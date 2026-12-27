@@ -18,8 +18,12 @@ internal static class VideoExport
         using var pipeline = await FramePipeline.LoadAsync(snapshot, token, trusted).ConfigureAwait(false);
         var size = pipeline.Size;
         var settings = snapshot.Document.Export;
-        var chapters = snapshot.Document.Scenes.Where(scene => !string.IsNullOrWhiteSpace(scene.Title))
-            .Select(scene => new VideoChapter(scene.StartSeconds, scene.Title)).ToArray();
+        var range = snapshot.Document.Range;
+        var start = range.RestartAnimation ? 0 : range.Start;
+        var chapters = snapshot.Document.Scenes.Where(scene => !string.IsNullOrWhiteSpace(scene.Title) &&
+                scene.StartSeconds < start + pipeline.Duration)
+            .Select(scene => new VideoChapter(Math.Max(0, scene.StartSeconds - start), scene.Title))
+            .GroupBy(chapter => chapter.StartSeconds).Select(group => group.Last()).ToArray();
         var options = new VideoExportOptions(MediaTools.Resolve("ffprobe"),
             settings.Hevc ? VideoCodec.Hevc : VideoCodec.H264, settings.PreferHardware,
             chapters, settings.CopyCompatibleAudio, overwrite);

@@ -14,16 +14,16 @@ internal sealed class LayoutNameDialog : Window
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        TextBox input = new() { Text = initial, PlaceholderText = "布局名称", IsVisible = !confirm };
+        TextBox input = new() { Text = initial, PlaceholderText = UiLanguage.Get("LayoutName"), IsVisible = !confirm };
         TextBlock status = new()
         {
             Foreground = Brushes.Salmon,
             IsVisible = false,
             TextWrapping = TextWrapping.Wrap
         };
-        Button ok = new() { Content = "确定", IsDefault = true };
+        Button ok = new() { Content = UiLanguage.Get("Ok"), IsDefault = true };
         ok.Classes.Add("accent");
-        Button cancel = new() { Content = "取消", IsCancel = true };
+        Button cancel = new() { Content = UiLanguage.Get("Cancel"), IsCancel = true };
         cancel.Click += (_, _) => Close();
         ok.Click += (_, _) =>
         {
@@ -34,7 +34,7 @@ internal sealed class LayoutNameDialog : Window
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                status.Text = ex.Message;
+                status.Text = UiLanguage.Translate(ex.Message);
                 status.IsVisible = true;
             }
         };

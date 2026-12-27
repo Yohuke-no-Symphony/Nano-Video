@@ -1,9 +1,9 @@
-using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using VisualMusic.Core.Frames;
+using VisualMusic.Core.Projects;
 
 namespace VisualMusic.Scripting;
 
@@ -21,17 +21,13 @@ internal sealed class ScriptCompilation
         """ + "\n";
 
     private const string METHOD = "public static object Evaluate(FrameContext frame, double energy)\n{\n";
-    private static readonly MetadataReference[] references = new[]
-    {
-        typeof(object).Assembly,
-        typeof(FrameContext).Assembly,
-        typeof(ScriptPort).Assembly,
-        typeof(Console).Assembly,
-        typeof(Enumerable).Assembly,
-        Assembly.Load("System.Runtime"),
-        Assembly.Load("System.Collections"),
-        Assembly.Load("System.Threading")
-    }.Select(assembly => MetadataReference.CreateFromFile(assembly.Location)).ToArray();
+    internal static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+        .Split(Path.PathSeparator)
+        .Where(path => Path.GetFileName(path) is "mscorlib.dll" or "netstandard.dll" or "Microsoft.CSharp.dll" ||
+            Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal))
+        .Append(typeof(FrameContext).Assembly.Location).Append(typeof(ScriptPort).Assembly.Location)
+        .Distinct().Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+    private readonly bool complete;
     private readonly SourceText text;
     private readonly ClassDeclarationSyntax node;
 
@@ -39,21 +35,42 @@ internal sealed class ScriptCompilation
     {
         text = SourceText.From(source);
         var options = new CSharpParseOptions(LanguageVersion.CSharp14);
-        var tree = CSharpSyntaxTree.ParseText(HEADER + source + "\n}", options, cancellationToken: token);
-        node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
-        IsMethodBody = !node.Members.Any(member => member is PropertyDeclarationSyntax or MethodDeclarationSyntax
-            { Identifier.ValueText: "Evaluate" });
-        if (IsMethodBody)
+        var tree = CSharpSyntaxTree.ParseText(source, options, cancellationToken: token);
+        var full = tree.GetCompilationUnitRoot(token).DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault();
+        if (full is not null && ScriptAsset.IsFullSource(source))
         {
-            tree = CSharpSyntaxTree.ParseText(HEADER + METHOD + source + "\n}\n}", options, cancellationToken: token);
-            node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
+            complete = true;
+            node = full;
         }
-        Compilation = CSharpCompilation.Create("VisualMusic.Node", [tree], references,
+        else
+        {
+            tree = CSharpSyntaxTree.ParseText(HEADER + source + "\n}", options, cancellationToken: token);
+            node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
+            IsMethodBody = !node.Members.Any(member => member is PropertyDeclarationSyntax or MethodDeclarationSyntax
+                { Identifier.ValueText: "Evaluate" });
+            if (IsMethodBody)
+            {
+                tree = CSharpSyntaxTree.ParseText(HEADER + METHOD + source + "\n}\n}", options, cancellationToken: token);
+                node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
+            }
+        }
+        Compilation = CSharpCompilation.Create("VisualMusic.Node", [tree], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
         Model = Compilation.GetSemanticModel(tree);
     }
 
-    internal int PrefixLength => HEADER.Length + (IsMethodBody ? METHOD.Length : 0);
+    internal ScriptCompilation(CSharpCompilation compilation, ClassDeclarationSyntax target)
+    {
+        complete = true;
+        node = target;
+        text = target.SyntaxTree.GetText();
+        Compilation = compilation;
+        Model = compilation.GetSemanticModel(target.SyntaxTree);
+    }
+
+    internal ClassDeclarationSyntax Target => node;
+    internal int? ClassStart => complete ? node.OpenBraceToken.Span.End : null;
+    internal int PrefixLength => complete ? 0 : HEADER.Length + (IsMethodBody ? METHOD.Length : 0);
     internal bool IsMethodBody { get; }
     internal CSharpCompilation Compilation { get; }
     internal SemanticModel Model { get; }
@@ -62,7 +79,7 @@ internal sealed class ScriptCompilation
     internal ScriptAnalysis Analyze(IEnumerable<Diagnostic> results, CancellationToken token = default)
     {
         var errors = results.Where(item => item.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
-            .Select(item => DiagnosticAt(item.Location.SourceSpan.Start, item.Id, item.GetMessage(), item.Severity == DiagnosticSeverity.Error))
+            .Select(item => DiagnosticAt(item.Location.SourceSpan.Start, item.Id, item.GetMessage(), item.Severity == DiagnosticSeverity.Error) with { Length = Math.Max(1, item.Location.SourceSpan.Length) })
             .ToList();
         foreach (var item in node.DescendantNodes())
         {
@@ -91,13 +108,15 @@ internal sealed class ScriptCompilation
         }
         var ports = new List<ScriptPort>();
         var identities = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var property in Properties)
+        var definition = Model.GetDeclaredSymbol(node, token);
+        var hierarchy = new List<INamedTypeSymbol>();
+        for (var type = definition; type is not null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
+        {
+            hierarchy.Add(type);
+        }
+        foreach (var symbol in hierarchy.SelectMany(type => type.GetMembers().OfType<IPropertySymbol>()).DistinctBy(p => p.Name))
         {
             token.ThrowIfCancellationRequested();
-            if (Model.GetDeclaredSymbol(property, token) is not IPropertySymbol symbol)
-            {
-                continue;
-            }
             var attributes = symbol.GetAttributes();
             var input = Find<InputAttribute>(attributes);
             var output = Find<OutputAttribute>(attributes);
@@ -110,7 +129,9 @@ internal sealed class ScriptCompilation
 
             void Error(string message)
             {
-                errors.Add(DiagnosticAt(property.Identifier.SpanStart, "VM2001", message, true));
+                var location = symbol.Locations.FirstOrDefault();
+                var target = location?.SourceTree == node.SyntaxTree ? location.SourceSpan.Start : node.Identifier.SpanStart;
+                errors.Add(DiagnosticAt(target, "VM2001", message, true));
             }
 
             if (declaration is null || input is not null && output is not null)
@@ -170,8 +191,8 @@ internal sealed class ScriptCompilation
             }
             ports.Add(new(id, name, isLayer ? "Layer" : "Number", output is not null, symbol.Name, initial, minimum, maximum));
         }
-        var definition = Model.GetDeclaredSymbol(node, token);
-        var methods = definition?.GetMembers("Evaluate").OfType<IMethodSymbol>().ToArray() ?? [];
+        var methods = hierarchy.Select(type => type.GetMembers("Evaluate").OfType<IMethodSymbol>().ToArray())
+            .FirstOrDefault(items => items.Length > 0) ?? [];
         if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsVoid: true,
                 DeclaredAccessibility: Accessibility.Public, Parameters: [{ RefKind: RefKind.None } parameter] }]
             || parameter.Type.ToDisplayString() != typeof(FrameContext).FullName)

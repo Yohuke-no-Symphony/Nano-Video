@@ -42,6 +42,7 @@ internal sealed partial class GraphCanvas : Control
     public double Zoom { get; private set; } = 1;
     public GraphScene Scene { get; private set; } = new(new([], []));
     public event Action<Guid>? EditSourceRequested;
+    public event Action<Guid>? EnterSubgraph;
     public event Action? ZoomChanged;
 
     private void Refresh()
@@ -90,8 +91,22 @@ internal sealed partial class GraphCanvas : Control
     private Point ToWorld(Point point) => (point - pan) / Zoom;
 
     internal ScriptAsset[] Scripts { get; set; } = [];
+    internal GraphAsset[] Graphs { get; set; } = [];
+    internal bool EditingChild { get; set; }
+    internal (double Zoom, Vector Pan) Viewport
+    {
+        get => (Zoom, pan);
+        set
+        {
+            fitOnResize = false;
+            (Zoom, pan) = value;
+            ZoomChanged?.Invoke();
+            InvalidateVisual();
+        }
+    }
 
-    public void AddNode(string kind, Point? at = null, string? operation = null, ScriptAsset? script = null)
+    public void AddNode(string kind, Point? at = null, string? operation = null, ScriptAsset? script = null,
+        GraphAsset? definition = null)
     {
         var center = ToWorld(new Rect(Bounds.Size).Center);
         var origin = at ?? center - new Vector(NodeCard.WIDTH / 2, 36);
@@ -100,8 +115,14 @@ internal sealed partial class GraphCanvas : Control
         {
             next = next.Translate(new(36, 36));
         }
-        var node = script is null ? NodeCatalog.Create(kind, next.Left, next.Top)
-            : script.AsNode() with { Id = Guid.NewGuid(), X = next.Left, Y = next.Top };
+        var node = kind switch
+        {
+            "Subgraph" when definition is not null => Subgraphs.Instance(definition, next.Left, next.Top),
+            "GraphInput" or "GraphOutput" when EditingChild => Subgraphs.Port(kind == "GraphInput",
+                kind == "GraphInput" ? "图输入" : "图输出", "Number", next.Left, next.Top),
+            _ when script is not null => script.AsNode() with { Id = Guid.NewGuid(), X = next.Left, Y = next.Top },
+            _ => NodeCatalog.Create(kind, next.Left, next.Top)
+        };
         if (operation is not null)
         {
             node.Settings["Operation"] = operation;
@@ -121,13 +142,14 @@ internal sealed partial class GraphCanvas : Control
     {
         Palette?.Hide();
         var flyout = new Flyout { Placement = at.HasValue ? PlacementMode.Pointer : PlacementMode.BottomEdgeAlignedLeft };
-        var palette = new NodePalette(NodePaletteEntry.ForProject(Scripts), entry =>
+        var palette = new NodePalette(NodePaletteEntry.ForProject(Scripts, Graphs, EditingChild), entry =>
         {
             flyout.Hide();
-            var current = entry.Script is null ? null : Scripts.FirstOrDefault(item => item.Id == entry.Script.Id);
-            if (entry.Script is null || current is not null)
+            var current = entry.Script is null ? null : Scripts.FirstOrDefault(item => item.IsNode && item.Id == entry.Script.Id);
+            var definition = Graphs.FirstOrDefault(item => item.Id == entry.Definition?.Id);
+            if ((entry.Script is null || current is not null) && (entry.Definition is null || definition is not null))
             {
-                AddNode(entry.Kind!, at, entry.Operation, current);
+                AddNode(entry.Kind!, at, entry.Operation, current, definition);
             }
         });
         flyout.Content = palette;
@@ -201,6 +223,10 @@ internal sealed partial class GraphCanvas : Control
                 if (card.Grouped)
                 {
                     editor.ToggleGroup();
+                }
+                else if (card.Members[0].Kind == "Subgraph")
+                {
+                    EnterSubgraph?.Invoke(card.Members[0].Id);
                 }
                 else if (card.Members[0].Kind is "Code" or "Draw" or "Shader")
                 {

@@ -35,11 +35,7 @@ internal sealed class CodeColorizer : DocumentColorizingTransformer
                 continue;
             }
             var start = Math.Clamp(diagnostic.Column - 1, 0, text.Length - 1);
-            var end = start + 1;
-            while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
-            {
-                end++;
-            }
+            var end = Math.Min(text.Length, start + Math.Max(1, diagnostic.Length));
             ChangeLinePart(line.Offset + start, line.Offset + end, element =>
             {
                 element.TextRunProperties.SetForegroundBrush(diagnostic.IsError ? error : value);

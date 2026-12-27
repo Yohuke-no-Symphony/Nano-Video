@@ -60,18 +60,21 @@ internal sealed partial class StudioController
         Section("Scenes", "场景与镜头", WorkbenchIcon.Button("Edit", "编辑场景", () => _ = RunAsync(EditScenes)));
         if (Document.Scenes.Length == 0)
         {
-            properties.Children.Add(new InspectorRow("范围", "整首曲目"));
+            var clip = Document.Range;
+            var range = clip.Start == 0 && clip.End is null ? "整首曲目" :
+                $"{clip.Start:0.###} s – {(clip.End.HasValue ? $"{clip.End:0.###} s" : "曲末")}";
+            properties.Children.Add(new InspectorRow("范围", range));
         }
         foreach (var scene in Document.Scenes)
         {
-            var locate = Button(scene.Title, () => Seek(scene.StartSeconds));
+            var locate = Button(scene.Title, () => Seek(Math.Max(0, scene.StartSeconds - AnimationStart)));
             locate.HorizontalContentAlignment = HorizontalAlignment.Left;
             locate.HorizontalAlignment = HorizontalAlignment.Stretch;
             locate.Classes.Add("flat");
             locate.Content = InspectorRow.Description(scene.Title);
             properties.Children.Add(new InspectorRow(TimeSpan.FromSeconds(scene.StartSeconds).ToString(@"hh\:mm\:ss"), locate));
         }
-        var issues = GraphCompiler.Validate(GraphData, true).Concat(AssetCatalog.BindingIssues(Document, true)).ToList();
+        var issues = GraphCompiler.Validate(GraphData, CurrentDefinition is null).Concat(AssetCatalog.BindingIssues(Document, true)).ToList();
         if (issues.Count > 0)
         {
             Section("Warning", "待处理");

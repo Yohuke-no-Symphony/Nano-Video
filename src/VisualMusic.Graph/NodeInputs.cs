@@ -57,7 +57,7 @@ public static class NodeInputs
 
     public static string Text(VisualNode node, string portId) => node.Settings.TryGetValue(portId, out var text)
         ? text : node.Kind is "Code" or "Draw" || portId is "pivotX" or "pivotY"
-            ? "" : Default(portId).ToString(CultureInfo.InvariantCulture);
+            ? "" : Default(node, portId).ToString(CultureInfo.InvariantCulture);
 
     public static VisualNode WithValue(VisualNode node, string portId, string text)
     {
@@ -78,7 +78,10 @@ public static class NodeInputs
     }
 
     public static double Value(VisualNode node, string portId) =>
-        node.Settings.TryGetValue(portId, out var text) ? Parse(node, portId, text) : Default(portId);
+        node.Settings.TryGetValue(portId, out var text) ? Parse(node, portId, text) : Default(node, portId);
+
+    private static double Default(VisualNode node, string id) => node.Kind == "Subgraph"
+        ? Numbers(node).FirstOrDefault(port => port.Id == id)?.DefaultValue ?? 0 : Default(id);
 
     private static double Default(string portId) => portId switch
     {

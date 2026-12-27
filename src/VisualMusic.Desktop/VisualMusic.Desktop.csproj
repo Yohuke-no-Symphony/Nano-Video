@@ -5,6 +5,7 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="Workbench/I18n/Languages/*.json" TargetPath="i18n/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="VisualMusic.Desktop.Ui.Tests" />
     <InternalsVisibleTo Include="VisualMusic.Export.Tests" />
     <Content Include="../../Templates/Builtin/**/*.vmusic" Link="Templates/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

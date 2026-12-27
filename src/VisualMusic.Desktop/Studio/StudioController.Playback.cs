@@ -62,7 +62,12 @@ internal sealed partial class StudioController
         };
         playbackTimer.Tick += (_, _) =>
         {
-            var time = player.PositionSeconds + soloOffset;
+            var time = player.PositionSeconds + soloOffset - Document.Range.Start;
+            if (pipeline is { } current && time >= current.Duration)
+            {
+                player.Pause();
+                time = current.Duration;
+            }
             if (!player.IsPlaying)
             {
                 playbackTimer.Stop();
@@ -101,7 +106,7 @@ internal sealed partial class StudioController
         {
             throw new InvalidOperationException("请先保存工程。");
         }
-        var window = new SceneEditorWindow(file, position);
+        var window = new SceneEditorWindow(file, position + AnimationStart);
         if (await window.ShowDialog<Core.Projects.SceneDefinition[]?>(Window) is { } scenes)
         {
             Edit(Document with { Scenes = scenes });
@@ -110,6 +115,12 @@ internal sealed partial class StudioController
 
     private async Task ReloadAsync()
     {
+        if (KeepRunningVersion && pipeline is not null && playbackTimeline == Document.TimelineId)
+        {
+            transport.Status = CompilationStatus ?? "正在使用上次成功版本";
+            return;
+        }
+        var wasPlaying = player.IsPlaying && playbackTimeline == Document.TimelineId;
         loading?.Cancel();
         loading?.Dispose();
         loading = new();
@@ -127,8 +138,13 @@ internal sealed partial class StudioController
         transport.Status = "正在分析…";
         try
         {
-            var trusted = trust.Allows(file.Document.Graph);
-            var loaded = await Task.Run(() => FramePipeline.LoadAsync(file, token, trusted), token);
+            if (!TryPlaybackFile(file, out var playback, out var status))
+            {
+                transport.Status = status;
+                return;
+            }
+            var trusted = trust.Allows(playback.Document);
+            var loaded = await Task.Run(() => FramePipeline.LoadAsync(playback, token, trusted), token);
             if (token.IsCancellationRequested)
             {
                 loaded.Dispose();
@@ -136,8 +152,14 @@ internal sealed partial class StudioController
             }
             var previous = pipeline;
             pipeline = loaded;
+            playbackTimeline = Document.TimelineId;
             previous?.Dispose();
             transport.Configure(Document, loaded.Duration);
+            if (restoreRange is { } view && view.Duration == loaded.Duration)
+            {
+                transport.Range = view;
+            }
+            restoreRange = null;
             ShowTracks(loaded);
             transport.EmptyPreview = Document.Assets.Length == 0 &&
                 Document.Graph?.Nodes.Any(n => n.Kind is "Code" or "Draw" or "Stage" or "Ring" or "Particles" or "Backdrop") != true
@@ -145,6 +167,14 @@ internal sealed partial class StudioController
             lastFrame = -1;
             transport.Status = Document.MasterId is null && Document.Assets.Length > 0 ? "请选择主音轨" : "";
             UpdatePosition(position);
+            if (wasPlaying)
+            {
+                await TogglePlayback();
+            }
+            if (CompilationStatus is { Length: > 0 } detail)
+            {
+                transport.Status = detail;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -184,12 +214,12 @@ internal sealed partial class StudioController
             }
             if (transport.SoloId is { } id && File is { } file && Document.Assets.FirstOrDefault(a => a.Id == id) is { } solo)
             {
-                player.Play(VisualMusic.Application.Projects.AssetCatalog.Resolve(file, solo), Math.Max(0, position - soloOffset));
+                player.Play(VisualMusic.Application.Projects.AssetCatalog.Resolve(file, solo), Math.Max(0, position + Document.Range.Start - soloOffset));
             }
             else
             {
                 transport.Status = "";
-                player.Play(pipeline.MasterPath, position);
+                player.Play(pipeline.MasterPath, position + Document.Range.Start);
             }
             transport.Playing = true;
             playbackTimer.Start();
@@ -201,7 +231,7 @@ internal sealed partial class StudioController
     {
         if (player.IsPlaying)
         {
-            player.Seek(Math.Max(0, time - soloOffset));
+            player.Seek(Math.Max(0, time + Document.Range.Start - soloOffset));
         }
         UpdatePosition(time);
     }
@@ -221,7 +251,7 @@ internal sealed partial class StudioController
             return;
         }
         lastFrame = index;
-        transport.Beat = current.Score?.PositionAt(position) is { } beat
+        transport.Beat = current.Score?.PositionAt(position + AnimationStart) is { } beat
             ? $"{beat.Bar}.{beat.Beat}    {beat.Numerator}/{beat.Denominator}    {beat.Bpm:0.##} BPM" : "";
         pendingFrame = (current, new(index, fps), loading?.Token ?? default);
         if (!presenting)
@@ -270,11 +300,16 @@ internal sealed partial class StudioController
 
     private async Task ExportAsync()
     {
-        if (code.HasUnappliedChanges)
+        await FlushScriptAsync();
+        if (pendingRefresh)
         {
-            throw new InvalidOperationException("代码尚未应用。请修复错误并应用后再导出。");
+            throw new InvalidOperationException("工程资产有外部改动，请先刷新再导出。");
         }
-        if (!trust.Allows(Document.Graph))
+        if (code.HasUnappliedChanges || CompilationStatus is not null)
+        {
+            throw new InvalidOperationException("请先保存并修复脚本中的错误，再导出视频。");
+        }
+        if (!trust.Allows(Document))
         {
             throw new InvalidOperationException("请检查节点源码并通过「代码」菜单允许本次运行。");
         }
@@ -284,7 +319,7 @@ internal sealed partial class StudioController
         }
         var picked = await Window.StorageProvider.SaveFilePickerAsync(new()
         {
-            Title = "导出视频", DefaultExtension = "mp4", SuggestedFileName = file.Document.Name + ".mp4",
+            Title = "导出视频", DefaultExtension = "mp4", SuggestedFileName = file.Document.TimelineName + ".mp4",
             FileTypeChoices = [new("MP4") { Patterns = ["*.mp4"] }]
         });
         if (picked?.TryGetLocalPath() is not { } path)

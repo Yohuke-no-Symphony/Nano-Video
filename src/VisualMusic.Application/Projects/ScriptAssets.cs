@@ -21,54 +21,81 @@ public static class ScriptAssets
                 throw new InvalidDataException("脚本资产标识重复。");
             }
         }
-        if (doc.Graph is not { } graph)
+        NodeGraph Bind(NodeGraph graph)
         {
-            return doc;
-        }
-        if (graph.Nodes is null || graph.Connections is null)
-        {
-            throw new InvalidDataException("节点图数据不完整。");
-        }
-
-        VisualNode[]? updated = null;
-        for (var i = 0; i < graph.Nodes.Length; i++)
-        {
-            var node = graph.Nodes[i] ?? throw new InvalidDataException("节点信息缺失。");
-            if (node.ScriptId is null && (node.Kind is not ("Code" or "Draw" or "Shader") ||
-                string.IsNullOrWhiteSpace(node.Source)))
+            if (graph.Nodes is null || graph.Connections is null)
             {
-                continue;
+                throw new InvalidDataException("节点图数据不完整。");
             }
 
-            var id = node.ScriptId ?? node.Id;
-            if (!scripts.TryGetValue(id, out var script))
+            VisualNode[]? updated = null;
+            for (var i = 0; i < graph.Nodes.Length; i++)
             {
-                if (string.IsNullOrWhiteSpace(node.Source) || node.Ports is null)
+                var node = graph.Nodes[i] ?? throw new InvalidDataException("节点信息缺失。");
+                if (node.ScriptId is null && (node.Kind is not ("Code" or "Draw" or "Shader") ||
+                    string.IsNullOrWhiteSpace(node.Source)))
                 {
-                    throw new InvalidDataException($"「{node.Label}」缺少脚本资产和可恢复的源码。");
+                    continue;
                 }
-                script = new(id, node.Kind, string.IsNullOrWhiteSpace(node.Label) ? node.Kind : node.Label,
-                    node.Source, [.. node.Ports]);
-                Validate(script);
-                scripts.Add(id, script);
+
+                var id = node.ScriptId ?? node.Id;
+                if (!scripts.TryGetValue(id, out var script))
+                {
+                    if (string.IsNullOrWhiteSpace(node.Source) || node.Ports is null)
+                    {
+                        throw new InvalidDataException($"「{node.Label}」缺少脚本资产和可恢复的源码。");
+                    }
+                    script = new(id, node.Kind, string.IsNullOrWhiteSpace(node.Label) ? node.Kind : node.Label,
+                        node.Source, [.. node.Ports]);
+                    Validate(script);
+                    scripts.Add(id, script);
+                }
+                if (node.Kind != script.Kind)
+                {
+                    throw new InvalidDataException($"「{node.Label}」与脚本资产的类型不一致。");
+                }
+                if (node.ScriptId != id || node.Source != script.Source || node.Ports is null ||
+                    !node.Ports.SequenceEqual(script.Ports))
+                {
+                    updated ??= [.. graph.Nodes];
+                    updated[i] = node with { ScriptId = id, Source = script.Source, Ports = [.. script.Ports] };
+                }
             }
-            if (node.Kind != script.Kind)
+
+            return updated is null ? graph : graph with { Nodes = updated };
+        }
+        var main = doc.Graph is null ? null : Bind(doc.Graph);
+        if (main != doc.Graph)
+        {
+            doc = doc with { Graph = main };
+        }
+        for (var i = 0; i < doc.Graphs.Length; i++)
+        {
+            var item = doc.Graphs[i];
+            var graph = Bind(item.Graph);
+            if (graph != item.Graph)
             {
-                throw new InvalidDataException($"「{node.Label}」与脚本资产的类型不一致。");
-            }
-            if (node.ScriptId != id || node.Source != script.Source || node.Ports is null ||
-                !node.Ports.SequenceEqual(script.Ports))
-            {
-                updated ??= [.. graph.Nodes];
-                updated[i] = node with { ScriptId = id, Source = script.Source, Ports = [.. script.Ports] };
+                var graphs = doc.Graphs.ToArray();
+                graphs[i] = item with { Graph = graph };
+                doc = doc with { Graphs = graphs };
             }
         }
-
+        for (var i = 0; i < doc.Timelines.Length; i++)
+        {
+            var item = doc.Timelines[i];
+            var bound = item.Id == doc.TimelineId ? main : item.Graph is { } graph ? Bind(graph) : null;
+            if (bound != item.Graph)
+            {
+                var timelines = doc.Timelines.ToArray();
+                timelines[i] = item with { Graph = bound };
+                doc = doc with { Timelines = timelines };
+            }
+        }
         if (scripts.Count != doc.Scripts.Length)
         {
             doc = doc with { Scripts = scripts.Values.ToArray() };
         }
-        return updated is null ? doc : doc with { Graph = graph with { Nodes = updated } };
+        return doc;
     }
 
     public static ProjectDocument Add(ProjectDocument doc, ScriptAsset asset, Guid folderId)
@@ -108,18 +135,20 @@ public static class ScriptAssets
             } : node).ToArray();
             graph = graph with { Nodes = nodes };
         }
-        return doc with
+        return Normalize(doc with
         {
             Graph = graph,
             Scripts = doc.Scripts.Select(item => item.Id == asset.Id ? asset : item).ToArray()
-        };
+        });
     }
 
     public static ProjectDocument Delete(ProjectDocument doc, Guid id)
     {
         doc = Normalize(doc);
         var asset = Find(doc, id);
-        if (doc.Graph?.Nodes.Any(node => node.ScriptId == id) == true)
+        if (doc.Graph?.Nodes.Any(node => node.ScriptId == id) == true ||
+            doc.Graphs.Any(g => g.Graph.Nodes.Any(node => node.ScriptId == id)) ||
+            doc.Timelines.Any(t => t.Id != doc.TimelineId && t.Graph?.Nodes.Any(node => node.ScriptId == id) == true))
         {
             throw new InvalidDataException($"「{asset.Label}」仍被节点引用，请先移除对应的节点。");
         }

@@ -1,0 +1,166 @@
+using System.Globalization;
+using SkiaSharp;
+using VisualMusic.Application.Projects;
+using VisualMusic.Application.Library;
+using VisualMusic.Core.Frames;
+using VisualMusic.Core.Projects;
+using VisualMusic.Desktop.Playback;
+using VisualMusic.Graph;
+
+namespace VisualMusic.Export.Tests;
+
+public sealed class TimelineRangeTests : IDisposable
+{
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("vm-cut-");
+
+    [Theory]
+    [InlineData(false, 35, 1050)]
+    [InlineData(true, 5, 150)]
+    public void IndependentClocksSelectAnimationOrigin(bool restart, double time, long index)
+    {
+        var range = new VideoRange(30, 45, restart);
+        var frame = range.Map(new(150, new(30)), 100);
+        Assert.Equal(time, frame.TimeSeconds);
+        Assert.Equal(index, frame.FrameIndex);
+        Assert.Equal(5, frame.TimelineSeconds);
+        Assert.Equal(35, frame.SourceSeconds);
+        Assert.Equal(1d / 3, frame.TimelineProgress);
+        Assert.Equal(.35, frame.SourceProgress);
+        Assert.Throws<InvalidDataException>(() => new VideoRange(2, 1).Duration(10));
+        Assert.Throws<InvalidDataException>(() => range.Duration(44));
+    }
+
+    [Fact]
+    public async Task SelectedIntervalUsesSourceAudioAndRebasesChapters()
+    {
+        var wav = Path.Combine(root.FullName, "校时.wav");
+        var output = Path.Combine(root.FullName, "选段.mp4");
+        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+            "aevalsrc=if(lt(t\\,1)\\,0\\,0.35*sin(2*PI*600*t)):d=2:s=48000", wav);
+        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("范围", 320, 180, new(24))
+        {
+            Range = new(1, 1.5), Graph = NodeCatalog.Default(), Scenes =
+            [
+                new(Guid.NewGuid(), "首章", 0), new(Guid.NewGuid(), "中段", 1.25), new(Guid.NewGuid(), "尾声", 1.75)
+            ]
+        }, masterAudio: wav);
+        var snapshot = ProjectStore.Open(file.Path);
+        using var cut = await FramePipeline.LoadAsync(snapshot, default);
+        using var full = await FramePipeline.LoadAsync(snapshot with
+        {
+            Document = snapshot.Document with { Range = new() }
+        }, default);
+        Assert.Equal(.5, cut.Duration, 4);
+        using var first = await Render(cut, 0);
+        using var reference = await Render(full, 24);
+        Assert.True(first.Bytes.AsSpan().SequenceEqual(reference.Bytes));
+        await VideoExport.RunAsync(snapshot, output, default);
+        using var probe = await ExportTools.ProbeAsync(output);
+        var chapters = probe.RootElement.GetProperty("chapters").EnumerateArray().ToArray();
+        Assert.Equal(2, chapters.Length);
+        Assert.Equal(.25, double.Parse(chapters[1].GetProperty("start_time").GetString()!, CultureInfo.InvariantCulture), 3);
+        var streams = probe.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        Assert.Equal("12", streams.Single(s => s.GetProperty("codec_type").GetString() == "video").GetProperty("nb_frames").GetString());
+        var pcm = Path.Combine(root.FullName, "audio.raw");
+        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-i", output, "-map", "0:a:0", "-ac", "1",
+            "-ar", "48000", "-f", "s16le", pcm);
+        var samples = File.ReadAllBytes(pcm);
+        Assert.InRange(samples.Length / 2, 23999, 25024);
+        Assert.True(Enumerable.Range(0, 4800).Max(i => (int)BitConverter.ToInt16(samples, 2 * i)) > 5000);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NotesAcrossTheInPointKeepTheirMidiBeatAndOffset(bool restart)
+    {
+        var wave = Path.Combine(root.FullName, "source.wav");
+        var midi = Path.Combine(root.FullName, "hold.mid");
+        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:d=3", wave);
+        File.WriteAllBytes(midi,
+        [
+            .. "MThd"u8, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96,
+            .. "MTrk"u8, 0, 0, 0, 13, 0, 0x90, 64, 96, 0x83, 0, 0x80, 64, 0, 0, 0xff, 0x2f, 0
+        ]);
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("跨选段长音") with
+        {
+            Range = new(1, 2, restart), Graph = NodeCatalog.Default()
+        }, masterAudio: wave);
+        file = AssetCatalog.Import(file, midi);
+        var score = file.Document.Assets.Single(a => a.Kind == AssetKind.Midi) with { OffsetSeconds = .125 };
+        using var pipeline = await FramePipeline.LoadAsync(file with
+        {
+            Document = file.Document with { Assets = [file.Document.Assets[0], score] }
+        }, default);
+        var animation = restart ? 0d : 1d;
+        var note = Assert.Single(pipeline.Performance(score.Id)!.Query(animation, animation + .01));
+        Assert.True(note.IsActive(animation));
+        Assert.Equal(.875, animation - note.Start, 6);
+        var beat = pipeline.Score!.PositionAt(animation);
+        Assert.Equal(2, beat.Beat);
+    }
+
+    [Fact]
+    public async Task MultiVideoProjectReopensWithTwoNestedGraphBranchesAndIndependentRanges()
+    {
+        var destination = Environment.GetEnvironmentVariable("VISUAL_MUSIC_TIMELINE_SAMPLE");
+        var folder = destination ?? root.FullName;
+        var source = Path.Combine(root.FullName, "校准信号.wav");
+        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+            "anoisesrc=color=pink:seed=524:amplitude=0.08:duration=8:sample_rate=48000", "-af",
+            "tremolo=f=1.4:d=0.96", source);
+        var catalog = new LibraryCatalog(root.FullName);
+        var template = catalog.OpenTemplate(catalog.ListTemplates().Single(t => t.Name == "星轨日蚀" && t.BuiltIn));
+        var graph = template.Document.Graph!;
+        var wave = SubgraphExtraction.Extract(graph, graph.Nodes.Where(n => n.Kind is "Waveform" or "Energy")
+            .Select(n => n.Id).ToHashSet(), "波形与响度");
+        var atmosphere = SubgraphExtraction.Extract(wave.Parent, wave.Parent.Nodes.Where(n => n.Kind is "Backdrop" or "Subgraph")
+            .Select(n => n.Id).ToHashSet(), "日蚀背景");
+        var orbit = SubgraphExtraction.Extract(atmosphere.Parent,
+            atmosphere.Parent.Nodes.Where(n => n.Kind is not ("Audio" or "Output" or "Blend" or "Subgraph"))
+                .Select(n => n.Id).ToHashSet(), "轨道刻度");
+        var document = new ProjectDocument("星轨演示", 960, 540, new(30))
+        {
+            TimelineName = "完整画面", Graph = orbit.Parent, Graphs = [wave.Asset, atmosphere.Asset, orbit.Asset]
+        };
+        var file = ProjectCreationService.Create(folder, document, masterAudio: source, linkAudio: false);
+        var original = file.Document.TimelineId;
+        var excerpt = TimelineFiles.Create(file.Document, "原片选段", original) with { Range = new(2, 6) };
+        var vertical = TimelineFiles.Create(excerpt, "竖屏短版", original) with
+        {
+            Range = new(2, 6, true), Width = 540, Height = 960
+        };
+        var saved = ProjectStore.Persist(file with { Document = TimelineFiles.Select(vertical, original) });
+        var project = ProjectStore.Open(saved.Path);
+        Assert.Equal(3, project.Document.Timelines.Length);
+        Assert.Equal(3, project.Document.Graphs.Length);
+        Assert.Single(project.Document.Assets);
+        var reel = ProjectStore.Open(Path.Combine(saved.DirectoryPath, "Assets/Timelines/竖屏短版.vmtimeline"));
+        Assert.Equal(540, reel.Document.Width);
+        Assert.True(reel.Document.Range.RestartAnimation);
+        var snippet = ProjectStore.Open(Path.Combine(saved.DirectoryPath, "Assets/Timelines/原片选段.vmtimeline"));
+        Assert.Equal(2, snippet.Document.Range.Start);
+        Assert.False(snippet.Document.Range.RestartAnimation);
+        using var pipeline = await FramePipeline.LoadAsync(snippet, default);
+        Assert.Equal(4, pipeline.Duration);
+        using var image = new SKBitmap(960, 540);
+        using var canvas = new SKCanvas(image);
+        var draw = await pipeline.EvaluateAsync(new(0, new(30)), default);
+        draw(canvas);
+        Assert.NotEqual(image.GetPixel(480, 270), image.GetPixel(280, 100));
+    }
+
+    private static async Task<SKBitmap> Render(FramePipeline pipe, int index)
+    {
+        var render = await pipe.EvaluateAsync(new FrameContext(index, new(24)), default);
+        var bitmap = new SKBitmap(320, 180);
+        using var canvas = new SKCanvas(bitmap);
+        render(canvas);
+        return bitmap;
+    }
+
+    public void Dispose()
+    {
+        root.Delete(true);
+    }
+}

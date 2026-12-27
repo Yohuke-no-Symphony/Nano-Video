@@ -4,6 +4,7 @@ public sealed record VisualNode(Guid Id, string Kind, string Label, double X, do
 {
     public Guid? AssetId { get; init; }
     public Guid? ScriptId { get; init; }
+    public Guid? GraphId { get; init; }
     public double Gain { get; init; } = 1;
     public uint Color { get; init; } = 0xFF73D8C1;
     public string Source { get; init; } = "";

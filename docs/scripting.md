@@ -6,7 +6,7 @@
 
 ## 调用
 
-每个 `ScriptWorkerClient` 首次执行时启动同目录的 `VisualMusic.Scripting --script-worker`。Windows 的文件名带 `.exe`。同一实例串行处理请求，源码不变时复用编译结果。使用完毕后异步释放实例，结束工作进程。
+每个 `ScriptWorkerClient` 首次执行时启动同目录的 `VisualMusic.Scripting --script-worker`。Windows 的文件名带 `.exe`。同一实例串行处理请求。同一版本的工程脚本共用一次程序集生成与加载，各节点每帧创建独立实例。使用完毕后异步释放实例，结束工作进程。
 
 ```csharp
 await using var worker = new ScriptWorkerClient();
@@ -16,7 +16,9 @@ var result = await worker.ExecuteAsync(
     frame, 1.25, TimeSpan.FromSeconds(10), cancellationToken);
 ```
 
-以上调用返回 `Value = 1.75`。代码是 C# 方法体，`frame` 提供工程帧号与时间，`energy` 是调用方提供的有限数值，省略时为零。返回值可以是有限数值、单个 `DrawCommand` 或其序列。绘图使用工程画布坐标和非预乘 ARGB 颜色。
+以上兼容旧方法体的调用返回 `Value = 1.75`。代码是 C# 方法体，`frame` 提供工程帧号与时间，`energy` 是调用方提供的有限数值，省略时为零。返回值可以是有限数值、单个 `DrawCommand` 或其序列。绘图使用工程画布坐标和非预乘 ARGB 颜色。
+
+使用完整工程时，先通过 `ProjectScripts.Compile(document.Scripts, cancellationToken)` 检查整个工程，确认 `Success` 后使用 `worker.SetProject(build.Scripts)` 注册这版源码。调用 `ExecuteAsync` 时用命名参数 `scriptId: asset.Id` 选择节点。任一文件改变后，重新编译并更新工作进程的工程版本。工作台中的静态编译只解析和检查源码，程序集由已授权的工作进程加载。
 
 ## 错误与恢复
 
@@ -40,35 +42,46 @@ var result = await worker.ExecuteAsync(
 
 双击「素材库 → 脚本」中的条目，或选中 C# 计算、C# 绘制或 SkSL 光效节点，在「代码」菜单选择「编辑所选节点」。点击底部诊断可定位到出错位置，多个问题可以逐条切换。输入点号或按 Ctrl / ⌘ + 空格查看代码提示，按 Enter 接受。SkSL 使用预置关键字和绑定参数提示，编译诊断来自 Skia。
 
-工作台的 C# 编辑器接收类成员和一个公开的帧方法。下面的脚本同时输出数值和图层。
+工作台的 C# 编辑器直接编辑完整源文件。下面的类同时输出数值和图层。
 
 ```csharp
-[Input("level", "强度", 0.5)]
-[Range(0, 1)]
-public double Level { get; set; }
+using VisualMusic.Core.Frames;
+using VisualMusic.Scripting;
 
-[Output("value", "结果")]
-public double Value { get; set; }
+namespace MyShow;
 
-[Output("layer", "图层")]
-public DrawCommand[] Layer { get; set; } = [];
-
-public void Evaluate(FrameContext frame)
+[NodeMenu("舞台/电平条")]
+public sealed class LevelMeter
 {
-    Value = Level * Level;
-    Layer = [new DrawCommand(20, 20, (float)(600 * Value), 30, 0xFF73D8C1)];
+    [Input("level", "强度", 0.5)]
+    [Range(0, 1)]
+    public double Level { get; set; }
+
+    [Output("value", "结果")]
+    public double Value { get; set; }
+
+    [Output("layer", "图层")]
+    public DrawCommand[] Layer { get; set; } = [];
+
+    public void Evaluate(FrameContext frame)
+    {
+        Value = Level * Level;
+        Layer = [new DrawCommand(20, 20, (float)(600 * Value), 30, 0xFF73D8C1)];
+    }
 }
 ```
 
 - `Input` 和 `Output` 的首个参数是脚本内唯一的端口 ID，第二个参数为显示名称。修改显示名称或 C# 成员名时保留 ID。输入属性需要公开的 `get` 和 `set`。至少声明一个输出，类型可以是 `double` 或 `DrawCommand[]`。
 - 数值输入使用 `double`，可以指定默认值与 `Range`。序列输入使用 `float[]`，可接频谱或波形。未连接时获得空数组，读取下标前先检查 `Length`。序列不接受数值默认值和 `Range`。
-- 打开端口面板可增加数值输入、序列输入、数值输出或图层输出。用「写入代码」更新声明并检查源码。旧方法体可继续使用，也可点击「将当前方法体展开为端口声明」保留原代码并生成对应属性。
-- 「应用」或 Ctrl / ⌘ + Enter 将源码和端口一起写入脚本资源，同步到引用它的节点。编译或端口检查出错时，仍保留上次已应用的结果。需要执行新代码时，请在检查后选择「代码 → 允许本次运行…」。授权只适用于当前工程已检查的代码，重新打开工程时需要再次授权。
-- `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，末参 `series` 接收 `IReadOnlyDictionary<string, float[]>`。两个字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
+- 端口面板可以增加数值输入、序列输入、数值输出或图层输出。用「写入代码」更新声明。修改继承的属性时，请在声明它的基类文件里编辑。
+- 编辑器会自动保存并编译。Ctrl / ⌘ + Enter 可以立即触发检查。底部诊断显示文件名和行列，当前文件内的错误带有红色波浪线与行末说明。编译失败时保留旧端口及连线，修复后更新所有引用。
+- `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，通过 `series` 接收 `IReadOnlyDictionary<string, float[]>`。两个字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
 
 ## 场景与画布
 
-工作台每帧创建新的脚本对象。使用 `frame.TimeSeconds` 取得工程时间，使用 `frame.Scene` 取得当前场景的信息。
+`frame.TimelineSeconds` 从时间轴选段起点计时，`frame.SourceSeconds` 对应原始主音轨位置。`frame.TimelineProgress` 和 `frame.SourceProgress` 分别给出两者的归一化进度。`frame.TimeSeconds` 是动画时间，默认沿用原始时间，选段启用重启动画后从零开始。
+
+`frame.Scene` 提供以下场景数据。
 
 | 属性 | 用法 |
 | --- | --- |

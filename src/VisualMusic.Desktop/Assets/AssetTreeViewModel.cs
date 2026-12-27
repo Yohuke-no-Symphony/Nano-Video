@@ -14,6 +14,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public event Action<ProjectDocument>? EditRequested;
     public event Action<Guid>? ScriptRequested;
+    public event Action<Guid>? TimelineRequested;
+    public event Action<Guid>? GraphRequested;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Empty))]
@@ -26,6 +28,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanRelink))]
     [NotifyPropertyChangedFor(nameof(CanSetMaster))]
     [NotifyPropertyChangedFor(nameof(InScripts))]
+    [NotifyPropertyChangedFor(nameof(InGraphs))]
+    [NotifyPropertyChangedFor(nameof(InTimelines))]
     [NotifyPropertyChangedFor(nameof(SelectedScript))]
     [NotifyPropertyChangedFor(nameof(SelectedScriptFolder))]
     private AssetTreeRow? selected;
@@ -41,8 +45,12 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public bool Empty => Visible.Length == 0;
     public bool CanRename => Selected is { IsRoot: false };
     public bool CanMoveSelection => Selected is { IsRoot: false } row && folders.Keys.Any(id => CanMove(row, id));
-    public bool CanRemove => Selected is { IsRoot: false } row && (!row.Script || row.References == 0);
-    public bool SelectedScript => Selected?.Script == true;
+    public bool CanRemove => Selected is { IsRoot: false } row && row.References == 0 && !row.Timeline ||
+        Selected is { Timeline: true, Master: false };
+    public bool OnTimeline(ProjectAsset asset) => TimelineFiles.IsTrack(document, asset);
+    public bool InTimelines => Selected?.RootId == AssetFolders.TimelineRoot;
+    public bool InGraphs => Selected?.RootId == AssetFolders.GraphRoot;
+    public bool SelectedScript => Selected is { Script: true, CanInsert: true };
     public bool SelectedScriptFolder => InScripts && Selected!.IsFolder;
     public bool CanRelink => Selected?.Asset is not null;
     public bool CanSetMaster => Selected is { Asset.Kind: AssetKind.Audio, Master: false, Missing: false };
@@ -67,6 +75,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public void SetContext(ProjectDocument current, ProjectFile? file)
     {
+        current = ScriptAssets.Normalize(current);
         document = current;
         CanCollect = current.Assets.Any(asset => asset.Linked);
         folders = AssetFolders.All(document).ToDictionary(folder => folder.Id,
@@ -94,13 +103,32 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 Asset = asset, Master = master, Missing = missing, Details = $"{kind}  ·  {state}\n{path}"
             });
         }
-        var instances = (current.Graph?.Nodes ?? []).ToLookup(node => node.ScriptId ?? node.Id);
-        foreach (var node in AssetFolders.Scripts(current))
+        var allNodes = current.Timelines.Where(t => t.Id != current.TimelineId)
+            .SelectMany(t => t.Graph?.Nodes ?? []).Concat(current.Graph?.Nodes ?? [])
+            .Concat(current.Graphs.SelectMany(g => g.Graph.Nodes)).ToArray();
+        foreach (var timeline in current.Timelines)
+        {
+            var parent = AssetDisk.Folder(current, timeline.Path, AssetFolders.TimelineRoot);
+            folders[parent].Children.Add(new(timeline.Id, timeline.Name, parent)
+            {
+                Timeline = true, Master = timeline.Id == current.TimelineId, Details = timeline.Path
+            });
+        }
+        foreach (var graph in current.Graphs)
+        {
+            var parent = AssetDisk.Folder(current, graph.Path, AssetFolders.GraphRoot);
+            folders[parent].Children.Add(new(graph.Id, graph.Name, parent)
+            {
+                Graph = true, References = allNodes.Count(n => n.GraphId == graph.Id), Details = graph.Path
+            });
+        }
+        var instances = allNodes.ToLookup(node => node.ScriptId ?? node.Id);
+        foreach (var node in current.Scripts)
         {
             var parent = AssetFolders.FolderOf(current, node);
-            folders[parent].Children.Add(new(node.Id, node.Label, parent)
+            folders[parent].Children.Add(new(node.Id, node.Path is null ? node.Label : Path.GetFileName(node.Path), parent)
             {
-                ScriptKind = node.Kind, References = instances[node.Id].Count(),
+                ScriptKind = node.Kind, CanInsert = node.IsNode, Missing = node.Missing, References = instances[node.Id].Count(),
                 Details = $"{VisualMusic.Graph.NodeCatalog.Kinds[node.Kind]}  ·  {instances[node.Id].Count()} 个节点引用"
             });
         }
@@ -193,6 +221,14 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             ScriptRequested?.Invoke(row.Id);
         }
+        else if (row.Timeline)
+        {
+            TimelineRequested?.Invoke(row.Id);
+        }
+        else if (row.Graph)
+        {
+            GraphRequested?.Invoke(row.Id);
+        }
     }
 
     public void SelectParent()
@@ -214,7 +250,12 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public void Rename(AssetTreeRow row, string name)
     {
-        var updated = row.IsFolder ? AssetFolders.Rename(document, row.Id, name)
+        if (row.Script && Path.GetExtension(name).Equals(Path.GetExtension(row.Name), StringComparison.OrdinalIgnoreCase))
+        {
+            name = Path.GetFileNameWithoutExtension(name);
+        }
+        var updated = row.Graph || row.Timeline ? ChangeFile(row, row.ParentId!.Value, name)
+            : row.IsFolder ? AssetFolders.Rename(document, row.Id, name)
             : row.Script ? AssetFolders.RenameScript(document, row.Id, name)
             : AssetFolders.RenameAsset(document, row.Id, name);
         EditRequested?.Invoke(updated);
@@ -262,12 +303,31 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public void Move(AssetTreeRow row, Guid destination)
     {
-        var updated = row.IsFolder ? AssetFolders.Move(document, row.Id, destination)
+        var updated = row.Graph || row.Timeline ? ChangeFile(row, destination, row.Name)
+            : row.IsFolder ? AssetFolders.Move(document, row.Id, destination)
             : row.Script ? AssetFolders.MoveScript(document, row.Id, destination)
             : AssetFolders.MoveAsset(document, row.Id, destination);
         Reveal(destination);
         Selected = row;
         EditRequested?.Invoke(updated);
+    }
+
+    private ProjectDocument ChangeFile(AssetTreeRow row, Guid destination, string name)
+    {
+        var folder = AssetFolders.RelativePath(document, destination);
+        var path = TimelineFiles.RelativeName(folder, name, row.Graph ? ".vmgraph" : ".vmtimeline");
+        if (folders[destination].Children.Any(r => r.Id != row.Id && r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidDataException("当前目录已有同名文件。");
+        }
+        return row.Graph ? document with
+        {
+            Graphs = document.Graphs.Select(g => g.Id == row.Id ? g with { Path = path, Name = name } : g).ToArray()
+        } : document with
+        {
+            TimelineName = document.TimelineId == row.Id ? name : document.TimelineName,
+            Timelines = document.Timelines.Select(t => t.Id == row.Id ? t with { Path = path, Name = name } : t).ToArray()
+        };
     }
 
     private void Reveal(Guid folder)
@@ -291,6 +351,14 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             EditRequested?.Invoke(AssetFolders.Delete(document, row.Id));
         }
+        else if (row.Timeline && !row.Master)
+        {
+            EditRequested?.Invoke(document with { Timelines = document.Timelines.Where(t => t.Id != row.Id).ToArray() });
+        }
+        else if (row.Graph && row.References == 0)
+        {
+            EditRequested?.Invoke(document with { Graphs = document.Graphs.Where(g => g.Id != row.Id).ToArray() });
+        }
         else if (row.Asset is { } asset)
         {
             EditRequested?.Invoke(AssetFolders.Prune(document with
@@ -305,7 +373,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     {
         if (CanSetMaster)
         {
-            EditRequested?.Invoke(document with { MasterId = Selected!.Id });
+            EditRequested?.Invoke(document with { MasterId = Selected!.Id, Range = new() });
         }
     }
 }

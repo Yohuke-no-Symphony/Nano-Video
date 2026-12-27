@@ -77,7 +77,7 @@ public sealed class StudioRecipeTests : IDisposable
             organized = AssetFolders.MoveAsset(organized, source.Id, organized.Folders[^1].Id);
         }
         file = file with { Document = organized };
-        ProjectStore.Save(file);
+        file = ProjectStore.Persist(file);
         var group = library.SaveGroup("星潮组合", file, graph, graph.Nodes.Select(n => n.Id).ToHashSet());
         var personal = library.OpenTemplate(library.SaveTemplate("星潮模板", file));
         var target = ProjectCreationService.Create(root.FullName, keep ? ProjectDocument.CreateDefault("星潮")

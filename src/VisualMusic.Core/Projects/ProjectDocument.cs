@@ -20,14 +20,22 @@ public sealed record ProjectDocument
     public const int CURRENT_VERSION = 1;
     public int FormatVersion { get; init; } = CURRENT_VERSION;
     public string Name { get; init; }
-    public int Width { get; }
-    public int Height { get; }
-    public FrameRate FrameRate { get; }
+    public int Width { get; init; }
+    public int Height { get; init; }
+    public FrameRate FrameRate { get; init; }
     public ProjectAsset[] Assets { get; init; } = [];
     public ScriptAsset[] Scripts { get; init; } = [];
     public AssetFolder[] Folders { get; init; } = [];
     public ImmutableDictionary<Guid, Guid> AssetFolderIds { get; init; } = ImmutableDictionary<Guid, Guid>.Empty;
     public ImmutableDictionary<Guid, Guid> ScriptFolderIds { get; init; } = ImmutableDictionary<Guid, Guid>.Empty;
+    public Guid TimelineId { get; init; }
+    public string TimelineName { get; init; } = "";
+    public TimelineDocument[] Timelines { get; init; } = [];
+    public Graph.GraphAsset[] Graphs { get; init; } = [];
+    public FileReference[] TimelineFiles { get; init; } = [];
+    public FileReference[] GraphFiles { get; init; } = [];
+    public Guid[]? TrackIds { get; init; }
+    public VideoRange Range { get; init; } = new();
     public Guid? MasterId { get; init; }
     public Graph.NodeGraph? Graph { get; init; }
     public SceneDefinition[] Scenes { get; init; } = [];

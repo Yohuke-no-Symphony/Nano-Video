@@ -44,13 +44,15 @@ internal static class NativeWorkbenchProbe
             var window = App.CreateMainWindow();
             window.Width = 1600;
             window.Height = 1020;
-            var studio = new StudioController(window, new StudioHost(folder.FullName));
+            var host = new StudioHost(folder.FullName);
+            var studio = new StudioController(window, host);
             var result = 1;
             window.Opened += async (_, _) =>
             {
                 try
                 {
                     studio.Attach(project);
+                    await VerifyChrome(window, host, output, timeout.Token);
                     await Capture(window, project, output, timeout.Token);
                     await CreateScript(studio, output, timeout.Token);
                     result = 0;
@@ -80,6 +82,42 @@ internal static class NativeWorkbenchProbe
         finally
         {
             folder.Delete(true);
+        }
+    }
+
+    private static async Task VerifyChrome(MainWindow window, StudioHost host, string output, CancellationToken token)
+    {
+        await Task.Delay(350, token);
+        if (OperatingSystem.IsMacOS() && window.TryGetPlatformHandle() is { HandleDescriptor: "NSWindow" } handle)
+        {
+            var lights = MacCaption.Measure(handle.Handle);
+            var origin = window.MenuBar.TranslatePoint(default, window)!.Value;
+            var center = origin.Y + window.MenuBar.Bounds.Height / 2;
+            Console.WriteLine($"AppKit buttons {lights} center={lights.Center.Y}; menu={origin.X},{center}");
+            if (lights.Width <= 0 || origin.X < lights.Right || Math.Abs(lights.Center.Y - center) > 1)
+            {
+                throw new InvalidOperationException("macOS 标题栏菜单和窗口按钮没有对齐。");
+            }
+        }
+        var settings = new PreferencesWindow(host, window.Commands);
+        try
+        {
+            settings.Show(window);
+            await Task.Delay(120, token);
+            Save(settings, output, "preferences-zh.png");
+            UiLanguage.Use("en-US");
+            settings.Pages.SelectedIndex = 2;
+            await Task.Delay(120, token);
+            Save(settings, output, "shortcuts-en.png");
+            UiLanguage.Use("ja-JP");
+            settings.Pages.SelectedIndex = 1;
+            await Task.Delay(120, token);
+            Save(settings, output, "editors-ja.png");
+        }
+        finally
+        {
+            settings.Close();
+            UiLanguage.Use("zh-CN");
         }
     }
 

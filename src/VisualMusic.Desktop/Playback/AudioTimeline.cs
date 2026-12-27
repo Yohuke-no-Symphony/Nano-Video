@@ -4,7 +4,7 @@ using VisualMusic.Desktop.Timeline;
 
 namespace VisualMusic.Desktop.Playback;
 
-internal sealed class AudioTimeline(PlaybackViewModel model, float[] peaks) : TimelineScrubber(model)
+internal sealed class AudioTimeline(PlaybackViewModel model, float[] peaks, double start = 0, double? sourceLength = null) : TimelineScrubber(model)
 {
     private static readonly IBrush fill = Brush.Parse("#192F2D");
     private static readonly Pen wave = new(Brush.Parse("#73D8C1"));
@@ -13,7 +13,7 @@ internal sealed class AudioTimeline(PlaybackViewModel model, float[] peaks) : Ti
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(fill, new(Bounds.Size));
-        DrawWaveform(context, Range, Bounds.Size, peaks, 0, Range.Duration, wave);
+        DrawWaveform(context, Range, Bounds.Size, peaks, -start, sourceLength ?? Range.Duration, wave);
     }
 
     internal static void DrawWaveform(DrawingContext context, TimelineRange range, Size size, float[] values,

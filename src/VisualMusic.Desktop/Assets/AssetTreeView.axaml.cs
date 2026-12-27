@@ -16,6 +16,11 @@ public sealed partial class AssetTreeView : UserControl
 {
     internal AssetTreeViewModel Model { get; } = new();
     internal event Action? ImportRequested;
+    internal event Action<Guid?>? NewTimelineRequested;
+    internal event Action? NewGraphRequested;
+    internal event Action<Guid>? InsertGraphRequested;
+    internal event Action<Guid>? ToggleTrackRequested;
+    internal event Action? RefreshRequested;
     internal event Action? CollectRequested;
     internal event Action? RelinkRequested;
     internal event Action<string, Guid>? CreateScriptRequested;
@@ -52,7 +57,7 @@ public sealed partial class AssetTreeView : UserControl
             yield return new MenuItem
             {
                 Icon = WorkbenchIcon.Create(kind == "Shader" ? "Shader" : "Code"),
-                Header = NodeCatalog.Kinds[kind],
+                Header = UiLanguage.Translate(NodeCatalog.Kinds[kind]),
                 Command = new RelayCommand(() => CreateScriptRequested?.Invoke(kind, Model.ScriptFolder))
             };
         }
@@ -61,6 +66,9 @@ public sealed partial class AssetTreeView : UserControl
     private static AssetTreeRow? RowAt(object? source) =>
         (source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as AssetTreeRow;
 
+    private void OnNewTimeline(object? sender, RoutedEventArgs e) => NewTimelineRequested?.Invoke(null);
+    private void OnNewGraph(object? sender, RoutedEventArgs e) => NewGraphRequested?.Invoke();
+    private void OnRefresh(object? sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
     private void OnImport(object? sender, RoutedEventArgs e) => ImportRequested?.Invoke();
     private void OnImportScript(object? sender, RoutedEventArgs e) => ImportScriptRequested?.Invoke();
     private void OnCollect(object? sender, RoutedEventArgs e) => CollectRequested?.Invoke();
@@ -140,19 +148,37 @@ public sealed partial class AssetTreeView : UserControl
         {
             menu.Items.Add(new MenuItem
             {
-                Icon = WorkbenchIcon.Create(icon), Header = label, Command = new RelayCommand(action), IsEnabled = enabled
+                Icon = WorkbenchIcon.Create(icon), Header = UiLanguage.Translate(label), Command = new RelayCommand(action), IsEnabled = enabled
             });
         }
 
+        if (Model.InTimelines)
+        {
+            Add("Timeline", "新建时间轴…", () => NewTimelineRequested?.Invoke(null));
+            if (row is { Timeline: true })
+            {
+                Add("Open", "打开时间轴", () => Model.Activate(row));
+                Add("Copy", "复制时间轴…", () => NewTimelineRequested?.Invoke(row.Id));
+            }
+        }
+        if (Model.InGraphs)
+        {
+            Add("Graph", "新建子图…", () => NewGraphRequested?.Invoke());
+            if (row is { Graph: true })
+            {
+                Add("Open", "打开子图", () => Model.Activate(row));
+                Add("Add", "添加到节点图", () => InsertGraphRequested?.Invoke(row.Id));
+            }
+        }
         if (row?.Script == true)
         {
             Add("Code", "编辑脚本", () => Model.Activate(row));
-            Add("Graph", "添加到节点图", () => InsertScriptRequested?.Invoke(row.Id));
+            Add("Graph", "添加到节点图", () => InsertScriptRequested?.Invoke(row.Id), row.CanInsert);
             Add("Export", "导出脚本…", () => ExportScriptRequested?.Invoke(row.Id));
         }
         if (Model.InScripts)
         {
-            var create = new MenuItem { Header = "新建脚本", Icon = WorkbenchIcon.Create("New") };
+            var create = new MenuItem { Header = UiLanguage.Get("NewScript"), Icon = WorkbenchIcon.Create("New") };
             foreach (var option in ScriptOptions())
             {
                 create.Items.Add(option);
@@ -164,7 +190,7 @@ public sealed partial class AssetTreeView : UserControl
         if (row?.IsFolder == true || row is null)
         {
             Add("FolderAdd", "新建子目录…", () => _ = NameAsync(null));
-            if (!Model.InScripts)
+            if (!Model.InScripts && !Model.InTimelines && !Model.InGraphs)
             {
                 Add("Import", "导入素材…", () => ImportRequested?.Invoke());
             }
@@ -174,6 +200,11 @@ public sealed partial class AssetTreeView : UserControl
             if (row.Asset.Kind == Core.Projects.AssetKind.Audio)
             {
                 Add("Star", "设为主音轨", Model.SetMaster, Model.CanSetMaster);
+            }
+            if (row.Asset.Kind != Core.Projects.AssetKind.Image && !row.Master)
+            {
+                Add("Timeline", Model.OnTimeline(row.Asset) ? "从当前时间轴移除" : "添加到当前时间轴",
+                    () => ToggleTrackRequested?.Invoke(row.Id));
             }
             Add("Relink", "重新定位…", () => RelinkRequested?.Invoke());
         }
@@ -188,7 +219,7 @@ public sealed partial class AssetTreeView : UserControl
         }
         else if (row?.Script == true)
         {
-            Add("Link", $"正在被 {row.References} 个节点引用", () => { }, false);
+            Add("Link", UiLanguage.Format("ScriptRefs", row.References), () => { }, false);
         }
         return menu;
     }
@@ -220,7 +251,7 @@ public sealed partial class AssetTreeView : UserControl
                 }
                 dialog.Close();
             }
-            catch (InvalidDataException error)
+            catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
             {
                 message.Text = error.Message;
                 message.IsVisible = true;
@@ -268,7 +299,7 @@ public sealed partial class AssetTreeView : UserControl
             return;
         }
         var message = row.IsFolder ? "子目录及素材将保留并移至上一级。" :
-            row.Script ? "脚本源码会从工程移除。已导出的文件会保留。" : "磁盘上的文件将保留。";
+            row.Linked ? "解除链接后磁盘上的文件将保留。" : "工程内的文件将移至废纸篓。";
         if (await Choose(Owner, "从工程移除", $"移除「{row.Name}」？{message}", "移除", "取消") == 1)
         {
             if (row.Script)
@@ -287,7 +318,7 @@ public sealed partial class AssetTreeView : UserControl
             action();
             RevealSelection();
         }
-        catch (InvalidDataException error)
+        catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
         {
             await Choose(Owner, "操作未完成", error.Message, "确定");
         }

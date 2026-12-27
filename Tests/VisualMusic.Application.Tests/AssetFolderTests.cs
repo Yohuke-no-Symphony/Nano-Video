@@ -18,7 +18,7 @@ public sealed class AssetFolderTests : IDisposable
             {"FormatVersion":1,"Name":"旧版","Width":320,"Height":180,"FrameRate":{"Numerator":24}}
             """);
         var document = ProjectStore.Open(path).Document;
-        Assert.Equal(["视觉", "脚本", "音频"], All(document).Select(folder => folder.Name));
+        Assert.Equal(["视觉", "脚本", "音频", "图", "时间轴"], All(document).Select(folder => folder.Name));
         Assert.All(All(document), folder =>
         {
             Assert.True(folder.IsRoot);

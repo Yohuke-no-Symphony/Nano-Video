@@ -97,7 +97,8 @@ public sealed class LibraryTests : IDisposable
             ClickUse(window, view);
             var result = await updated.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.Equal(graph.Nodes.Length + 1, result.Nodes.Length);
-            Assert.Equal(node.Source, result.Nodes[^1].Source);
+            Assert.Contains(node.Source, result.Nodes[^1].Source);
+            Assert.Contains("class ", result.Nodes[^1].Source);
             Assert.NotEqual(node.Id, result.Nodes[^1].Id);
         }
         finally

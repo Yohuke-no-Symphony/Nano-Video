@@ -27,7 +27,7 @@ public static class FfmpegVideoWriter
         var existed = output.Exists;
         var previous = existed ? (output.Length, output.LastWriteTimeUtc) : default;
         var chapters = options.Chapters?.ToArray();
-        var copyDuration = options.CopyCompatibleAudio
+        var copyDuration = options.CopyCompatibleAudio && document.Range.Start == 0 && document.Range.End is null
             ? await ExportProbe.CopyDurationAsync(options.FfprobePath ?? ProbePath(executable),
                 source.FullName, duration, token).ConfigureAwait(false)
             : null;
@@ -90,7 +90,9 @@ public static class FfmpegVideoWriter
             else
             {
                 var length = duration.ToString("0.#########", CultureInfo.InvariantCulture);
-                Add("-af", $"apad=whole_dur={length},atrim=end={length}", "-c:a", "aac", "-b:a", "256k");
+                var offset = document.Range.Start.ToString("R", CultureInfo.InvariantCulture);
+                var seek = document.Range.Start == 0 ? "" : $"atrim=start={offset},asetpts=PTS-STARTPTS,";
+                Add("-af", $"{seek}apad=whole_dur={length},atrim=end={length}", "-c:a", "aac", "-b:a", "256k");
             }
             Add("-movflags", "+faststart", temporary);
             await EncodeAsync(start, document, count, render, progress, parallelism, token).ConfigureAwait(false);

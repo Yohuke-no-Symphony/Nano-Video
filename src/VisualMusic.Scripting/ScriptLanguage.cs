@@ -1,4 +1,5 @@
 using System.Globalization;
+using VisualMusic.Core.Projects;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -20,6 +21,9 @@ public static class ScriptLanguage
         [Output("layer", "图层")]
         public DrawCommand[] Layer { get; set; } = [];
         """;
+
+    public static string CreateClass(string kind, string label, Guid id) =>
+        ScriptClassSource.Upgrade(new(id, kind, label, DefaultSource(kind), []));
 
     public static string DefaultSource(string kind)
     {
@@ -144,7 +148,10 @@ public static class ScriptLanguage
         var id = Guid.NewGuid().ToString("N");
         var label = title + number;
         var initial = layer || series ? " = [];" : "";
-        return $"[{(isOutput ? "Output" : "Input")}(\"{id}\", \"{label}\")]\npublic {type} {member} {{ get; set; }}{initial}\n\n" + source;
+        var declaration = $"[{(isOutput ? "Output" : "Input")}(\"{id}\", \"{label}\")]\npublic {type} {member} {{ get; set; }}{initial}\n\n";
+        return script.ClassStart is { } start
+            ? source.Insert(start, "\n    " + declaration.TrimEnd().Replace("\n", "\n    ") + "\n")
+            : declaration + source;
     }
 
     public static string ChangePort(string source, ScriptPort port, bool remove = false)

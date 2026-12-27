@@ -11,6 +11,9 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public AssetFolder? Folder { get; init; }
     public ProjectAsset? Asset { get; init; }
     public string? ScriptKind { get; init; }
+    public bool Timeline { get; init; }
+    public bool Graph { get; init; }
+    public bool CanInsert { get; init; }
     public int References { get; init; }
     public bool Master { get; init; }
     public bool Missing { get; init; }
@@ -23,7 +26,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public bool IsRoot => Folder?.IsRoot == true;
     public bool Linked => Asset?.Linked == true;
     public bool Script => ScriptKind is not null;
-    public string Icon => IsFolder ? Expanded ? "FolderOpen" : "Folder" : Asset?.Kind switch
+    public string Icon => IsFolder ? Expanded ? "FolderOpen" : "Folder" : Timeline ? "Timeline" : Graph ? "Graph" : Asset?.Kind switch
     {
         AssetKind.Audio => "Audio",
         AssetKind.Midi => "Midi",

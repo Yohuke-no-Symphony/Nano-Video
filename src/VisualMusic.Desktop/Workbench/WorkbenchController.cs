@@ -9,6 +9,7 @@ namespace VisualMusic.Desktop.Workbench;
 internal sealed class WorkbenchController : IDisposable
 {
     private readonly Window owner;
+    private readonly Action<Window>? register;
     private readonly WorkbenchFactory factory;
     private readonly Dictionary<WorkbenchPanel, WorkbenchTool> tools =
         Enum.GetValues<WorkbenchPanel>().ToDictionary(panel => panel, panel => new WorkbenchTool(panel));
@@ -16,9 +17,10 @@ internal sealed class WorkbenchController : IDisposable
     private readonly Dictionary<WorkbenchPanel, IToolDock> originalTabs = [];
     private IRootDock root = null!;
 
-    public WorkbenchController(Window owner, WorkbenchLayout initial)
+    public WorkbenchController(Window owner, WorkbenchLayout initial, Action<Window>? register = null)
     {
         this.owner = owner;
+        this.register = register;
         factory = new(tools, CreateWindow);
         Host = factory.CreateHost();
         owner.Opened += OwnerOpened;
@@ -28,6 +30,22 @@ internal sealed class WorkbenchController : IDisposable
     public DockControl Host { get; }
 
     public IEnumerable<WorkbenchTool> Tools => tools.Values;
+
+    public void RefreshLabels()
+    {
+        foreach (var tool in Tools)
+        {
+            tool.Title = UiLanguage.Get("Panel." + tool.Panel);
+        }
+        foreach (var window in floating)
+        {
+            if (window.Window?.Layout is { } layout &&
+                WorkbenchFactory.All(layout).OfType<WorkbenchTool>().FirstOrDefault() is { } tool)
+            {
+                window.Title = window.Window.Title = tool.Title;
+            }
+        }
+    }
 
     public bool IsVisible(WorkbenchPanel panel)
     {
@@ -236,6 +254,7 @@ internal sealed class WorkbenchController : IDisposable
     private FloatingWorkbenchWindow CreateWindow()
     {
         FloatingWorkbenchWindow host = new(factory, OnFloatingClosing);
+        register?.Invoke(host);
         floating.Add(host);
         host.Closed += (_, _) => floating.Remove(host);
         return host;

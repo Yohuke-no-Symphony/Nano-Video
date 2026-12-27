@@ -19,11 +19,11 @@ internal sealed partial class StudioController
         assets.ImportScriptRequested += () => _ = RunAsync(ImportScriptAsync);
         assets.ExportScriptRequested += id => _ = RunAsync(() => ExportScriptAsync(id));
         assets.OpenProjectRequested += () => _ = RunAsync(() => OpenScriptProjectAsync(true));
-        Menu("代码", "导入脚本…", ImportScriptAsync);
-        Menu("代码", "导出当前脚本…", () => ExportScriptAsync(editing));
-        Menu("代码", "生成脚本工程…", () => OpenScriptProjectAsync(false));
-        Menu("代码", "在 IDE 中打开脚本工程", () => OpenScriptProjectAsync(true));
-        Menu("代码", "从 IDE 同步脚本", () => SynchronizeScriptsAsync(false));
+        Menu("Code", "ImportScript", ImportScriptAsync);
+        Menu("Code", "ExportScript", () => ExportScriptAsync(editing));
+        Menu("Code", "GenerateProject", () => OpenScriptProjectAsync(false));
+        Menu("Code", "OpenIde", () => OpenScriptProjectAsync(true));
+        Menu("Code", "SyncIde", () => SynchronizeScriptsAsync(false));
         Opened += () =>
         {
             synchronizedFile = null;
@@ -31,7 +31,7 @@ internal sealed partial class StudioController
         };
         Window.Activated += (_, _) =>
         {
-            if (File is { } current && current.Path == synchronizedFile && !workspaceBusy && !code.HasUnappliedChanges)
+            if (host.Settings.AutoRefreshAssets && File is { } current && current.Path == synchronizedFile && !workspaceBusy && !code.HasUnappliedChanges)
             {
                 _ = RunAsync(() => SynchronizeScriptsAsync(true));
             }
@@ -48,7 +48,7 @@ internal sealed partial class StudioController
             return;
         }
         var asset = await Task.Run(() => ScriptWorkspace.ImportScript(path));
-        if (original == Document)
+        if (original == Document && await ConfirmExternalCodeAsync())
         {
             await AddScriptAsync(asset, folder);
         }
@@ -56,11 +56,12 @@ internal sealed partial class StudioController
 
     private async Task ExportScriptAsync(Guid? id)
     {
+        await FlushScriptAsync();
         var script = Document.Scripts.FirstOrDefault(item => item.Id == id)
             ?? throw new InvalidOperationException("请先打开需要导出的脚本。");
         if (editing == id && code.HasUnappliedChanges)
         {
-            throw new InvalidOperationException("请先应用编辑器中的修改，再导出脚本。");
+            throw new InvalidOperationException("请先保存编辑器中的修改，再导出脚本。");
         }
         var extension = ScriptSource.Extension(script.Kind);
         var target = await Window.StorageProvider.SaveFilePickerAsync(new()
@@ -77,9 +78,10 @@ internal sealed partial class StudioController
 
     private async Task OpenScriptProjectAsync(bool launch)
     {
+        await FlushScriptAsync();
         if (code.HasUnappliedChanges)
         {
-            throw new InvalidOperationException("请先应用源代码，再生成 IDE 工程。");
+            throw new InvalidOperationException("请先保存源代码，再生成 IDE 工程。");
         }
         if (File is null || model.Modified)
         {
@@ -96,7 +98,7 @@ internal sealed partial class StudioController
         }
         if (launch)
         {
-            OpenExternal(project);
+            ExternalEditorLauncher.Open(host.Settings.ExternalEditor, project);
         }
         else if (await Choose(Window, "已生成脚本工程", project, "打开所在目录", "完成") == 1)
         {
@@ -171,41 +173,33 @@ internal sealed partial class StudioController
         }
         if (code.HasUnappliedChanges)
         {
-            throw new InvalidOperationException("请先处理编辑器中未应用的修改，再同步外部脚本。");
+            throw new InvalidOperationException("请先处理编辑器中未保存的修改，再同步外部脚本。");
         }
 
         workspaceBusy = true;
         try
         {
-            var changes = await Task.Run(() => ScriptWorkspace.ReadChanges(original));
+            var next = await Task.Run(() => ScriptFiles.Refresh(original));
             if (File != original || code.HasUnappliedChanges)
             {
                 return;
             }
-            if (changes.Length > 0)
+            if (next.Document != original.Document)
             {
-                var updated = changes.Aggregate(original.Document, ScriptAssets.Update);
-                Edit(updated);
-                var next = File!;
-                await Task.Run(() => ScriptWorkspace.Export(next));
-                if (File == next)
-                {
-                    RememberWorkspace(next);
-                }
+                Edit(next.Document);
+            }
+            var current = File!;
+            if (!automatic || next.Document != original.Document)
+            {
+                await Task.Run(() => ScriptWorkspace.Export(current));
+            }
+            if (File == current)
+            {
+                RememberWorkspace(current);
             }
             if (!automatic)
             {
-                if (changes.Length == 0 && File == original)
-                {
-                    await Task.Run(() => ScriptWorkspace.Export(original));
-                    if (File == original)
-                    {
-                        RememberWorkspace(original);
-                    }
-                }
-                var message = changes.Length == 0 ? "脚本工程已同步。" :
-                    "已同步到工程并更新所有引用节点。\n" + string.Join("、", changes.Select(script => script.Label));
-                await Choose(Window, "脚本同步", message, "完成");
+                await Choose(Window, "脚本同步", CompilationStatus ?? "脚本工程已同步。", "完成");
             }
         }
         catch

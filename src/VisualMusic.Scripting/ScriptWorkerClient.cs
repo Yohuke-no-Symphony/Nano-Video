@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using VisualMusic.Core.Frames;
+using VisualMusic.Core.Projects;
 
 namespace VisualMusic.Scripting;
 
@@ -12,21 +13,30 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private Process? worker;
+    private ScriptAsset[]? project;
+    private long revision;
+    private long sentRevision = -1;
+
+    public void SetProject(IEnumerable<ScriptAsset> scripts)
+    {
+        project = scripts.Where(s => s.Kind != "Shader").ToArray();
+        revision++;
+    }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, TimeSpan timeout,
-        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null)
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null)
     {
-        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series);
+        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series, scriptId);
     }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, double energy, TimeSpan timeout,
-        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null)
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null)
     {
-        return ExecuteAsync(source, frame, new Dictionary<string, double> { ["energy"] = energy }, timeout, cancellationToken, series);
+        return ExecuteAsync(source, frame, new Dictionary<string, double> { ["energy"] = energy }, timeout, cancellationToken, series, scriptId);
     }
 
     public async Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, IReadOnlyDictionary<string, double> inputs, TimeSpan timeout,
-        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null)
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(frame);
@@ -61,7 +71,9 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             request.CancelAfter(timeout);
             // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
-            var message = new ScriptRequest(source, frame, snapshot.GetValueOrDefault("energy"), snapshot, samples);
+            var useProject = scriptId.HasValue && project?.Any(item => item.Id == scriptId) == true;
+            var message = new ScriptRequest(useProject ? "" : source, frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
+                useProject ? project : null, useProject ? scriptId : null, revision);
             return await Task.Run(() => ExchangeAsync(message, request.Token), request.Token)
                 .ConfigureAwait(false);
         }
@@ -103,10 +115,15 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             worker?.Dispose();
             worker = null;
             worker = StartWorker();
+            sentRevision = -1;
         }
 
         // Windows 上匿名管道的阻塞读取可能要等写端关闭才能结束。
         using var registration = cancellationToken.Register(static value => Terminate((Process)value!), worker);
+        if (request.Scripts is not null && sentRevision == request.Revision)
+        {
+            request = request with { Scripts = null };
+        }
         var json = JsonSerializer.Serialize(request);
         await worker.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
         var response = await worker.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
@@ -115,6 +132,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             throw new EndOfStreamException("进程在返回结果之前退出。");
         }
+        sentRevision = request.ScriptId is null ? -1 : request.Revision;
         return JsonSerializer.Deserialize<ScriptResult>(response) ?? throw new JsonException("进程未返回有效结果。");
     }
 

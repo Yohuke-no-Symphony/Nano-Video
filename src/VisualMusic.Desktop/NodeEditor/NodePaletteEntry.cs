@@ -1,3 +1,4 @@
+using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
 using VisualMusic.Graph;
 
@@ -6,19 +7,50 @@ namespace VisualMusic.Desktop.NodeEditor;
 internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind, string? Operation, NodePaletteEntry[] Children)
 {
     public ScriptAsset? Script { get; init; }
+    public GraphAsset? Definition { get; init; }
 
-    public static NodePaletteEntry ForProject(ScriptAsset[] scripts)
+    public static NodePaletteEntry ForProject(ScriptAsset[] scripts, GraphAsset[]? graphs = null, bool child = false)
     {
-        if (scripts.Length == 0)
+        var categories = Root.Children.ToList();
+        if (child)
         {
-            return Root;
+            var index = categories.FindIndex(category => category.Title == "图层与输出");
+            categories[index] = Section("图层", "Layers", "Transform", "Mask", "Blend");
+            categories.Add(Category("图接口", "Graph", new("图输入", "Graph", "GraphInput", null, []),
+                new("图输出", "Graph", "GraphOutput", null, [])));
         }
-        var items = scripts.OrderBy(item => item.Label).Select(item =>
-            new NodePaletteEntry(item.Label, item.Kind == "Shader" ? "Shader" : "Code", item.Kind, null, [])
+        if (graphs is { Length: > 0 })
+        {
+            categories.Add(Category("子图", "Graph", graphs.OrderBy(item => item.Name).Select(item =>
+                new NodePaletteEntry(item.Name, "Graph", "Subgraph", null, []) { Definition = item }).ToArray()));
+        }
+        foreach (var script in scripts.Where(s => s.IsNode).OrderBy(s => s.MenuPath).ThenBy(s => s.Label))
+        {
+            var path = script.MenuPath?.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            AddScript(categories, path is { Length: > 0 } ? path : ["工程脚本", script.Label], script);
+        }
+        return Root with { Children = categories.ToArray() };
+    }
+
+    private static void AddScript(List<NodePaletteEntry> entries, string[] path, ScriptAsset script)
+    {
+        if (path.Length == 1)
+        {
+            entries.Add(new(path[0], script.Kind == "Shader" ? "Shader" : "Code", script.Kind, null, [])
             {
-                Script = item
+                Script = script
             });
-        return Root with { Children = [.. Root.Children, Category("工程脚本", "Code", items.ToArray())] };
+            return;
+        }
+        var index = entries.FindIndex(entry => entry.Kind is null && entry.Title == path[0]);
+        if (index < 0)
+        {
+            index = entries.Count;
+            entries.Add(Category(path[0], "Code"));
+        }
+        var children = entries[index].Children.ToList();
+        AddScript(children, path[1..], script);
+        entries[index] = entries[index] with { Children = children.ToArray() };
     }
 
     public static NodePaletteEntry Root { get; } = Category("节点库", "Library",

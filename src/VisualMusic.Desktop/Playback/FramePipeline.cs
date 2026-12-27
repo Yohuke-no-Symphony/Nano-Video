@@ -35,7 +35,9 @@ internal sealed partial class FramePipeline : IDisposable
 
     public bool SupportsConcurrentFrames => passes.Count == 0 && workers.Count == 0;
     public SKSizeI Size => new(file.Document.Width, file.Document.Height);
-    public double Duration => file.Document.MasterId is { } id && tracks.TryGetValue(id, out var source)
+    public double Duration => file.Document.Range.Duration(SourceDuration);
+    private double AnimationDuration => file.Document.Range.RestartAnimation ? Duration : SourceDuration;
+    public double SourceDuration => file.Document.MasterId is { } id && tracks.TryGetValue(id, out var source)
         ? source.DurationSeconds : scores.Values.Select(m => m.Score.DurationSeconds).DefaultIfEmpty().Max();
     public MidiSource? Score => midi.Values.FirstOrDefault();
     public ScorePerformance? Performance(Guid id) => scores.GetValueOrDefault(id);
@@ -45,7 +47,13 @@ internal sealed partial class FramePipeline : IDisposable
 
     public static async Task<FramePipeline> LoadAsync(ProjectFile file, CancellationToken token, bool trusted = false)
     {
-        if (!trusted && ScriptTrust.Sources(file.Document.Graph).Any())
+        var document = file.Document;
+        var expanded = Subgraphs.Expand(document.Graph ?? NodeCatalog.Default(), document.Graphs);
+        var referenced = expanded.Nodes.Select(n => n.AssetId).Concat(document.Scenes.Select(s => s.ImageId)).ToHashSet();
+        var assets = document.Assets.Where(a => TimelineFiles.IsTrack(document, a) || referenced.Contains(a.Id) ||
+            a.Kind == AssetKind.Image && (document.Timelines.Length < 2 || expanded.Nodes.Any(n => n.Kind == "Draw"))).ToArray();
+        file = file with { Document = document with { Graph = expanded, Assets = assets } };
+        if (!trusted && ScriptTrust.Sources(file.Document).Any())
         {
             throw new InvalidOperationException("已暂停用户代码，请先检查源码，再从「代码」菜单允许运行。");
         }
@@ -57,15 +65,23 @@ internal sealed partial class FramePipeline : IDisposable
         var cache = new AudioSourceCache(Path.Combine(file.DirectoryPath, "caches", "audio"));
         try
         {
+            var compiled = ProjectScripts.Compile(document.Scripts, token);
+            if (!compiled.Success)
+            {
+                throw new InvalidDataException(compiled.Message);
+            }
             foreach (var node in pipeline.Order.Where(n => n.Kind is "Code" or "Draw"))
             {
-                var declaration = ScriptLanguage.Analyze(node.Source, token);
+                var declaration = node.ScriptId is { } scriptId && document.Scripts.Any(s => s.Id == scriptId)
+                    ? compiled.Analysis(scriptId) : ScriptLanguage.Analyze(node.Source, token);
                 if (!declaration.Success || !declaration.IsMethodBody &&
                     !node.Ports.SequenceEqual(declaration.Ports.Select(port => port.ToNodePort())))
                 {
-                    throw new InvalidDataException($"请重新检查并应用「{node.Label}」的源码和端口。");
+                    throw new InvalidDataException($"请检查「{node.Label}」的源码和端口。");
                 }
-                pipeline.workers.Add(node.Id, new());
+                var worker = new ScriptWorkerClient();
+                worker.SetProject(document.Scripts);
+                pipeline.workers.Add(node.Id, worker);
             }
             foreach (var node in pipeline.Order.Where(n => n.Kind == "Shader"))
             {
@@ -87,16 +103,18 @@ internal sealed partial class FramePipeline : IDisposable
                 }
                 else if (asset.Kind == AssetKind.Midi)
                 {
+                    var scoreAsset = document.Range.RestartAnimation && document.MasterId.HasValue
+                        ? asset with { OffsetSeconds = asset.OffsetSeconds - document.Range.Start } : asset;
                     if (Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
                     {
-                        var events = await Task.Run(() => ScorePerformance.FromEvents(asset, path), token).ConfigureAwait(false);
+                        var events = await Task.Run(() => ScorePerformance.FromEvents(scoreAsset, path), token).ConfigureAwait(false);
                         pipeline.scores.Add(asset.Id, events);
                     }
                     else
                     {
-                        var source = await MidiSource.LoadAsync(path, asset.OffsetSeconds, token).ConfigureAwait(false);
+                        var source = await MidiSource.LoadAsync(path, scoreAsset.OffsetSeconds, token).ConfigureAwait(false);
                         pipeline.midi.Add(asset.Id, source);
-                        pipeline.scores.Add(asset.Id, ScorePerformance.FromMidi(asset, source));
+                        pipeline.scores.Add(asset.Id, ScorePerformance.FromMidi(scoreAsset, source));
                     }
                 }
                 else if (asset.Kind == AssetKind.Image)
@@ -116,6 +134,7 @@ internal sealed partial class FramePipeline : IDisposable
                         .ConfigureAwait(false);
                 }
             }
+            _ = pipeline.Duration;
             return pipeline;
         }
         catch
@@ -136,7 +155,8 @@ internal sealed partial class FramePipeline : IDisposable
     public async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token)
     {
         var analysis = new Dictionary<Guid, AudioAnalysis>();
-        var shot = SceneSample.At(file.Document.Scenes, frame.TimeSeconds, Duration);
+        frame = file.Document.Range.Map(frame, SourceDuration);
+        var shot = SceneSample.At(file.Document.Scenes, frame.TimeSeconds, AnimationDuration);
         FrameContext? scriptFrame = null;
         async ValueTask Evaluate(FlowStep step)
         {
@@ -169,7 +189,7 @@ internal sealed partial class FramePipeline : IDisposable
                     }
                     scriptFrame ??= ScriptFrame(frame, shot);
                     var result = await workers[node.Id].ExecuteAsync(node.Source, scriptFrame, inputs,
-                        TimeSpan.FromSeconds(10), token, series: inputSeries).ConfigureAwait(false);
+                        TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId).ConfigureAwait(false);
                     if (!result.Success)
                     {
                         throw new InvalidDataException(string.Join(" · ", result.Diagnostics.Select(e =>
@@ -194,7 +214,7 @@ internal sealed partial class FramePipeline : IDisposable
                     {
                         var offset = id == file.Document.MasterId ? 0 :
                             file.Document.Assets.FirstOrDefault(a => a.Id == id)?.OffsetSeconds ?? 0;
-                        data = tracks.TryGetValue(id, out var source) ? new AudioTrack(id, source, offset).Analyze(frame.TimeSeconds, 96)
+                        data = tracks.TryGetValue(id, out var source) ? new AudioTrack(id, source, offset).Analyze(frame.SourceSeconds, 96)
                             : AudioAnalysis.Silence(96);
                         analysis[id] = data;
                     }
@@ -202,7 +222,7 @@ internal sealed partial class FramePipeline : IDisposable
                     break;
                 case "DualSpectrum":
                     var track = SpectrumInput(node);
-                    var seconds = frame.TimeSeconds - (track?.Id == file.Document.MasterId ? 0 : track?.OffsetSeconds ?? 0);
+                    var seconds = frame.SourceSeconds - (track?.Id == file.Document.MasterId ? 0 : track?.OffsetSeconds ?? 0);
                     var bands = track is null ? new float[DualWindowSpectrum.BANDS] : spectra[track.Id].SpectrumAt(seconds);
                     if (gain != 1)
                     {
@@ -301,7 +321,7 @@ internal sealed partial class FramePipeline : IDisposable
                     throw new InvalidDataException($"未识别的节点 {node.Label}");
             }
         }
-        var picture = await program.EvaluateAsync(frame, Duration, "layer", Evaluate, Compose, token)
+        var picture = await program.EvaluateAsync(frame, AnimationDuration, "layer", Evaluate, Compose, token)
             .ConfigureAwait(false) as Action<SKCanvas>;
         return canvas =>
         {
@@ -385,7 +405,7 @@ internal sealed partial class FramePipeline : IDisposable
 
     private void DrawScene(SKCanvas canvas, SceneSample shot, Guid? overrideId)
     {
-        shot = shot.Background(file.Document.Scenes, Duration);
+        shot = shot.Background(file.Document.Scenes, AnimationDuration);
         if (shot.Opacity < 1 && shot.Index > 0)
         {
             var old = file.Document.Scenes[shot.Index - 1];

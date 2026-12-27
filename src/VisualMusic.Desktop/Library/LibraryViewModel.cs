@@ -108,7 +108,7 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
         var sourceGraph = graph;
         var selection = selected.ToHashSet();
         var entry = await Task.Run(() => template && source is not null
-            ? catalog.SaveTemplate(name, source with { Document = source.Document with { Graph = sourceGraph } })
+            ? catalog.SaveTemplate(name, source)
             : catalog.SaveGroup(name, source, sourceGraph, selection, snapshot));
         Filter = "";
         Scope = 2;
@@ -123,6 +123,8 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
         Refresh();
     }
 
+    public Func<Task<bool>>? ConfirmCode { get; set; }
+
     public async Task UseAsync(LibraryEntry entry, double? x = null, double? y = null)
     {
         if (entry.IsTemplate)
@@ -133,6 +135,10 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
             return;
         }
 
+        if (ConfirmCode is not null && catalog.GroupHasCode(entry) && !await ConfirmCode())
+        {
+            return;
+        }
         var target = file;
         var original = graph;
         var current = target?.Document ?? unsaved;
@@ -143,6 +149,7 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
         }
 
         if (current is null || result.Assets.Length == current.Assets.Length
+            && result.Graphs.Length == current.Graphs.Length
             && result.Scripts.Length == current.Scripts.Length && result.Folders.Length == current.Folders.Length
             && result.AssetFolderIds.Count == current.AssetFolderIds.Count
             && result.ScriptFolderIds.Count == current.ScriptFolderIds.Count)

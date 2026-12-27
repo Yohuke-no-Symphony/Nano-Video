@@ -21,6 +21,7 @@ internal static class Program
         Console.SetOut(TextWriter.Null);
         Console.SetError(TextWriter.Null);
         CompiledScript? current = null;
+        CompiledProject? project = null;
         try
         {
             while (await input.ReadLineAsync() is { } line)
@@ -29,13 +30,25 @@ internal static class Program
                 try
                 {
                     var request = JsonSerializer.Deserialize<ScriptRequest>(line) ?? throw new InvalidDataException("缺少脚本请求。");
-                    if (current?.Source != request.Source)
+                    if (request.Scripts is not null)
                     {
-                        var next = new CompiledScript(request.Source);
-                        current?.Dispose();
-                        current = next;
+                        project?.Dispose();
+                        project = new CompiledProject(request.Scripts);
                     }
-                    result = current.Execute(request);
+                    if (request.ScriptId is { } id && project is not null)
+                    {
+                        result = project.Execute(id, request);
+                    }
+                    else
+                    {
+                        if (current?.Source != request.Source)
+                        {
+                            var next = new CompiledScript(request.Source);
+                            current?.Dispose();
+                            current = next;
+                        }
+                        result = current.Execute(request);
+                    }
                 }
                 catch (Exception exception)
                 {
@@ -48,6 +61,7 @@ internal static class Program
         finally
         {
             current?.Dispose();
+            project?.Dispose();
         }
     }
 }

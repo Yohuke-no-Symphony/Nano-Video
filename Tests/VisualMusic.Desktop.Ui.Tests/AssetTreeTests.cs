@@ -93,8 +93,9 @@ public sealed class AssetTreeTests
                     Assert.Equal(original.Scripts.Length + 1, studio.Document.Scripts.Length);
                     var added = studio.Document.Scripts[^1];
                     Assert.Equal(kind, added.Kind);
-                    Assert.Equal(kind == "Shader" ? NodeCatalog.Create("Shader", 0, 0).Source : ScriptLanguage.DefaultSource(kind),
+                    Assert.Equal(kind == "Shader" ? NodeCatalog.Create("Shader", 0, 0).Source : ScriptLanguage.CreateClass(kind, added.Label, added.Id),
                         added.Source);
+                    Assert.Equal(added.Source, File.ReadAllText(Path.Combine(file.DirectoryPath, added.Path!)));
                     Assert.Equal(added.Id, tree.Model.Selected?.Id);
                     Assert.Equal(folder, tree.Model.Selected?.ParentId);
                     Assert.Equal(added.Source, Assert.Single(code.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>()).Text);
@@ -176,11 +177,17 @@ public sealed class AssetTreeTests
             tree.Model.Activate(tree.Model.Visible.Single(row => row.Id == script.Id));
             Render(window);
             const string EDITED = """
+                using VisualMusic.Core.Frames;
+                using VisualMusic.Scripting;
+                [NodeMenu("公式/偏移")]
+                public class OffsetNode
+                {
                 [Input("bias", "偏移", 0)]
                 public double Bias { get; set; }
                 [Output("value", "结果")]
                 public double Value { get; set; }
                 public void Evaluate(FrameContext frame) { Value = Bias + frame.TimeSeconds; }
+                }
                 """;
             source.Text = EDITED;
             Assert.True(await code.ApplyAsync());
@@ -279,7 +286,7 @@ public sealed class AssetTreeTests
     }
 
     [AvaloniaFact]
-    public void CancelingNewScriptKeepsUnappliedSourceAndDoesNotAddANode()
+    public async Task InvalidDraftIsSavedWithoutChangingPortsOrCreatingANode()
     {
         var directory = Directory.CreateTempSubdirectory("vm-draft-");
         var window = App.CreateMainWindow();
@@ -299,22 +306,21 @@ public sealed class AssetTreeTests
             var source = Assert.Single(code.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>());
             source.Text = "draft";
             Assert.True(code.HasUnappliedChanges);
+            await studio.FlushScriptAsync();
+            Assert.False(code.HasUnappliedChanges);
+            var saved = Assert.Single(studio.Document.Scripts);
+            Assert.Equal("draft", saved.Source);
+            Assert.Equal("draft", File.ReadAllText(Path.Combine(file.DirectoryPath, saved.Path!)));
+            Assert.Equal(before.Scripts[0].Ports, saved.Ports);
+            Assert.Contains("编译失败", studio.CompilationStatus);
+            Assert.False(studio.KeepRunningVersion);
             var option = Assert.IsType<MenuFlyout>(tree.NewScriptButton.Flyout).Items.OfType<MenuItem>().First();
             option.Command!.Execute(null);
-            var question = Assert.Single(window.OwnedWindows);
-            Assert.Equal("未应用的源代码", question.Title);
-            question.Close(2);
-            Render(window);
-            Assert.Same(before, studio.Document);
-            Assert.Equal("draft", source.Text);
-            Assert.True(code.HasUnappliedChanges);
-            option.Command.Execute(null);
-            Assert.Single(window.OwnedWindows).Close(1);
             Render(window);
             Assert.Empty(window.OwnedWindows);
             Assert.False(code.HasUnappliedChanges);
-            Assert.Equal(ScriptLanguage.DefaultSource("Code"), source.Text);
-            Assert.Equal(before.Graph!.Nodes, studio.Document.Graph!.Nodes);
+            Assert.Contains("[NodeMenu(", source.Text);
+            Assert.Equal(before.Graph!.Nodes.Select(n => n.Id), studio.Document.Graph!.Nodes.Select(n => n.Id));
             Assert.Equal(before.Scripts.Length + 1, studio.Document.Scripts.Length);
             Assert.Equal(studio.Document.Scripts[^1].Id, tree.Model.Selected?.Id);
         }
@@ -335,7 +341,7 @@ public sealed class AssetTreeTests
         var model = new AssetTreeViewModel();
         model.EditRequested += updated => model.SetContext(document = updated, null);
         model.SetContext(document, null);
-        Assert.Equal(["视觉", "脚本", "音频"], model.Visible.Where(row => row.IsRoot).Select(row => row.Name));
+        Assert.Equal(["视觉", "脚本", "音频", "图", "时间轴"], model.Visible.Where(row => row.IsRoot).Select(row => row.Name));
         Assert.Equal(3, model.Visible.Count(row => row.Script));
         Assert.All(model.Visible.Where(row => row.Script), row => Assert.Equal(AssetFolders.ScriptRoot, row.ParentId));
         Assert.Equal(AssetFolders.AudioRoot, model.Visible.Single(row => row.Icon == "Midi").ParentId);

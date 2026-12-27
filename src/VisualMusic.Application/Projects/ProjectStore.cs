@@ -7,13 +7,42 @@ public static class ProjectStore
     public static ProjectFile Open(string path)
     {
         var fullPath = Path.GetFullPath(path);
+        if (fullPath.EndsWith(".vmtimeline", StringComparison.OrdinalIgnoreCase))
+        {
+            return OpenTimeline(fullPath);
+        }
         var document = JsonFile.Read<ProjectDocument>(fullPath);
         if (document.FormatVersion != ProjectDocument.CURRENT_VERSION)
         {
             throw new InvalidDataException($"不支持的工程版本 {document.FormatVersion}，原文件保持不变。");
         }
 
-        return Validate(new(fullPath, document));
+        var file = new ProjectFile(fullPath, document);
+        if (document.TimelineFiles.Length != 0)
+        {
+            file = ScriptFiles.Load(TimelineFiles.Load(file));
+        }
+        return Validate(file);
+    }
+
+    private static ProjectFile OpenTimeline(string fullPath)
+    {
+        var folder = new FileInfo(fullPath).Directory;
+        while (folder is not null && (folder.Name != "Timelines" || folder.Parent?.Name != "Assets"))
+        {
+            folder = folder.Parent;
+        }
+        var root = folder?.Parent?.Parent ?? throw new InvalidDataException("时间轴需放在工程的 Assets/Timelines 目录下。");
+        var candidates = root.GetFiles("*.vmusic");
+        if (candidates.Length != 1)
+        {
+            throw new InvalidDataException("请先选择时间轴所属的 .vmusic 工程。");
+        }
+        var file = Open(candidates[0].FullName);
+        var relative = Path.GetRelativePath(root.FullName, fullPath).Replace('\\', '/');
+        var timeline = file.Document.Timelines.FirstOrDefault(t => t.Path == relative)
+            ?? throw new InvalidDataException("时间轴尚未登记，请打开所属工程并刷新资产。");
+        return file with { Document = TimelineFiles.Activate(file.Document, timeline.Id) };
     }
 
     private static ProjectFile Validate(ProjectFile file)
@@ -39,7 +68,29 @@ public static class ProjectStore
 
     public static void Save(ProjectFile file)
     {
-        JsonFile.Write(file.Path, Validate(file).Document);
+        _ = Persist(file);
+    }
+
+    public static ProjectFile Persist(ProjectFile file)
+    {
+        file = Validate(file);
+        if (File.Exists(file.Path) && file.Document.TimelineFiles.Length == 0 &&
+            JsonFile.Read<ProjectDocument>(file.Path).TimelineFiles.Length == 0)
+        {
+            Backup(file, 20);
+        }
+        file = AssetDisk.Materialize(file);
+        file = TimelineFiles.Save(ScriptFiles.Save(file));
+        // 主清单只保存文件引用，备份则包含全部时间轴与脚本的快照。
+        var manifest = file.Document with
+        {
+            Timelines = [], Graphs = [], Graph = null, Scenes = [], MasterId = null,
+            Range = new(), TrackIds = null, Export = new(),
+            Scripts = file.Document.Scripts.Select(s => s.Path is null ? s : s with { Source = "" }).ToArray(),
+            Assets = file.Document.Assets.Select(a => a with { OffsetSeconds = 0, MarchGroups = [], SuiteGroups = [] }).ToArray()
+        };
+        JsonFile.Write(file.Path, manifest);
+        return file;
     }
 
     public static string Backup(ProjectFile file, int keep)
@@ -62,6 +113,11 @@ public static class ProjectStore
         {
             throw new InvalidDataException("备份版本不受支持。");
         }
-        return Validate(restored);
+        var document = ScriptFiles.ForRestore(current.Document, restored.Document) with
+        {
+            TimelineFiles = current.Document.TimelineFiles,
+            GraphFiles = current.Document.GraphFiles
+        };
+        return Validate(TimelineFiles.Prepare(current with { Document = document }));
     }
 }

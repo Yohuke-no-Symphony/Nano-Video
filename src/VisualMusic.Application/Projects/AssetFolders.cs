@@ -4,16 +4,36 @@ using VisualMusic.Core.Projects;
 
 namespace VisualMusic.Application.Projects;
 
-/// <summary>工程内的逻辑目录。三个分类根由应用提供，工程仅记录子目录和偏离默认位置的分配。</summary>
+/// <summary>工程资产的目录结构及稳定标识。</summary>
 public static class AssetFolders
 {
     public static Guid VisualRoot { get; } = new("00000000-0000-0000-0000-000000000001");
     public static Guid ScriptRoot { get; } = new("00000000-0000-0000-0000-000000000002");
     public static Guid AudioRoot { get; } = new("00000000-0000-0000-0000-000000000003");
 
+    public static Guid GraphRoot { get; } = new("00000000-0000-0000-0000-000000000004");
+    public static Guid TimelineRoot { get; } = new("00000000-0000-0000-0000-000000000005");
+
+    public static string RelativePath(ProjectDocument document, Guid folderId)
+    {
+        var components = new Stack<string>();
+        var index = document.Folders.ToDictionary(f => f.Id);
+        while (index.Remove(folderId, out var folder))
+        {
+            components.Push(folder.Name);
+            folderId = folder.ParentId!.Value;
+        }
+        var root = folderId == VisualRoot ? "Visual" : folderId == AudioRoot ? "Audio" :
+            folderId == ScriptRoot ? "Scripts" : folderId == GraphRoot ? "Graphs" :
+            folderId == TimelineRoot ? "Timelines" : throw new InvalidDataException("素材目录无效。");
+        components.Push(root);
+        return "Assets/" + string.Join('/', components);
+    }
+
     internal static IReadOnlyList<AssetFolder> Roots { get; } =
     [
-        new(VisualRoot, null, "视觉"), new(ScriptRoot, null, "脚本"), new(AudioRoot, null, "音频")
+        new(VisualRoot, null, "视觉"), new(ScriptRoot, null, "脚本"), new(AudioRoot, null, "音频"),
+        new(GraphRoot, null, "图"), new(TimelineRoot, null, "时间轴")
     ];
 
     public static AssetFolder[] All(ProjectDocument document) => [.. Roots, .. document.Folders];

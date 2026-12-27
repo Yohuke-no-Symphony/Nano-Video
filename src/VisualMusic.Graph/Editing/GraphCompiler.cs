@@ -24,6 +24,9 @@ public static class GraphCompiler
 
     public static GraphInspection Inspect(NodeGraph graph, bool requireOutput = false) => Inspect(graph, requireOutput, null);
 
+    // 展开子图前只检查显式连线。变量的活动范围由展开后真正参与求值的节点决定。
+    internal static IReadOnlyList<string> ValidateStructure(NodeGraph graph) => Inspect(graph, false, new HashSet<Guid>()).Errors;
+
     private static GraphInspection Inspect(NodeGraph graph, bool requireOutput, IReadOnlySet<Guid>? active)
     {
         Dictionary<Guid, VisualNode> nodes = [];

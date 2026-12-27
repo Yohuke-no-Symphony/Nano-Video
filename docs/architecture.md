@@ -17,16 +17,16 @@
 
 `Program.Main` 默认启动 Avalonia。`App.CreateStudioWindow` 创建 `StudioHost`，根据参数打开指定工程或显示欢迎页。`StudioController` 连接七个[工作台面板](workbench.md)、菜单和撤销历史。用户布局与工程文件分开存放。
 
-`ProjectDocument` 保存工程数据。`ProjectFile` 提供解析相对路径所需的工程位置。`AssetFolders` 用稳定标识组织「视觉」「脚本」「音频」下的多级目录，脚本资产独立于节点保存。
+`ProjectDocument` 提供当前时间轴的工作状态。`TimelineFiles.Capture` 把画布、主音轨、分轨偏移和分组、场景、主图、选段及导出设置写回对应的 `TimelineDocument`。切换时 `Activate` 按素材 ID 恢复另一条时间轴。`ProjectStore.Persist` 把时间轴和共享图分别写进 `.vmtimeline` 和 `.vmgraph`，最后保存 `.vmusic` 清单。备份保留可恢复的快照。
 
-`ProjectDocument.Scripts` 中的 `ScriptAsset` 是源码和端口的权威副本。实例通过 `ScriptId` 引用它，同时保留用于求值和兼容旧版的快照。`ScriptAssets.Normalize` 会在读取旧工程时将内嵌脚本转成资产。`ScriptAssets.Update` 一次更新所有引用，节点保留各自的参数与位置。导入[节点组](../NodeGroups/README.md)会重建脚本、节点与目录映射，组内重复引用仍共享同一份源码。
+`ProjectFile` 提供工程位置。`AssetFolders` 组织五个根目录与子目录，`AssetDisk` 负责工程内文件落盘和刷新。`TimelineFiles` 和 `ScriptFiles` 根据上次读取的文件摘要检测外部冲突。文件引用和两种动画时间模式见[多时间轴与子图](timelines.md)。
 
-`ScriptWorkspace` 根据已保存的工程生成[本地脚本工程](script-projects.md)。同步使用文件和源码两份摘要识别冲突，按文件原子替换，最后写同步记录。工作台从源码重新编译执行。
+`Assets/Scripts/` 中的 `.cs` 和 `.sksl` 是脚本源文件。`ScriptAssets.Normalize` 兼容旧工程，节点按 `ScriptId` 共享脚本，保留各实例的参数与位置。`ScriptWorkspace` 生成[本地脚本工程](script-projects.md)。C# 源文件按工程编译。节点组导入会映射脚本、子图、节点与目录标识。
 
 ## 从节点到一帧画面
 
-1. `FramePipeline.LoadAsync` 检查脚本授权和素材绑定，加载音频缓存、谱面与曲绘，为输出所需的代码节点准备工作进程和 SkSL 效果。
-2. `FramePipeline.EvaluateAsync` 将当前帧、时长和节点求值回调交给 `FlowProgram<Action<SKCanvas>>`。图模块决定分支、循环和变量的求值顺序，桌面回调按需取得媒体数据、调用脚本或产生图层。编程实例见[无代码指南](visual-programming.md)。
+1. `FramePipeline.LoadAsync` 检查脚本授权和素材绑定，通过 `Subgraphs.Expand` 展开图引用，加载音频缓存、谱面与曲绘，为输出所需的代码节点准备工作进程和 SkSL 效果。
+2. `FramePipeline.EvaluateAsync` 通过 `VideoRange.Map` 计算时间轴、源媒体和动画时间，将当前帧、时长和节点求值回调交给 `FlowProgram<Action<SKCanvas>>`。图模块决定分支、循环和变量的求值顺序，桌面回调按需取得媒体数据、调用脚本或产生图层。编程实例见[无代码指南](visual-programming.md)。
 3. 预览把同一套绘制逻辑交给窗口画布，`VideoExport.RunAsync` 在 CPU 离屏画布生成 BGRA 帧，交由 `FfmpegVideoWriter` 按顺序写入。运行 `--export` 时，`Program.Main` 直接通过 `ProjectStore.Open` 读取快照并调用该导出入口，无需启动桌面窗口。[导出说明](export.md)列出了并发条件和音轨处理方式。
 
 ## 验证范围

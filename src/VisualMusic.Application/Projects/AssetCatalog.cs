@@ -74,12 +74,14 @@ public static class AssetCatalog
             Document = document with
             {
                 Assets = [.. document.Assets, asset],
+                TrackIds = document.TrackIds is null || kind == AssetKind.Image
+                    ? document.TrackIds : [.. document.TrackIds, asset.Id],
                 MasterId = document.MasterId ?? (kind == AssetKind.Audio ? asset.Id : null)
             }
         };
     }
 
-    public static ProjectAsset Bind(string directory, ProjectAsset asset, string source, bool link)
+    public static ProjectAsset Bind(string directory, ProjectAsset asset, string source, bool link, string? folder = null)
     {
         if (!File.Exists(source))
         {
@@ -94,13 +96,15 @@ public static class AssetCatalog
             return asset with { Path = Path.GetFullPath(source), Linked = true };
         }
 
-        var relative = Path.Combine("sources", asset.Id.ToString("N"), Path.GetFileName(source));
+        var parent = folder ?? (asset.Kind == AssetKind.Image ? "Assets/Visual" : "Assets/Audio");
+        var relative = Path.Combine(parent, Path.GetFileName(source));
         var destination = Path.Combine(directory, relative);
-        if (File.Exists(destination))
+        for (var index = 2; File.Exists(destination); index++)
         {
-            relative = Path.Combine("sources", Guid.NewGuid().ToString("N"), Path.GetFileName(source));
+            relative = Path.Combine(parent, $"{Path.GetFileNameWithoutExtension(source)} {index}{Path.GetExtension(source)}");
             destination = Path.Combine(directory, relative);
         }
+        AssetDisk.CheckPath(directory, destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.Copy(source, destination);
         return asset with { Path = relative.Replace('\\', '/'), Linked = false };
@@ -117,7 +121,8 @@ public static class AssetCatalog
             }
         }
         var assets = file.Document.Assets.Select(asset => asset.Linked
-            ? Bind(file.DirectoryPath, asset, asset.Path, false)
+            ? Bind(file.DirectoryPath, asset, asset.Path, false,
+                AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, asset)))
             : asset).ToArray();
         return file with { Document = file.Document with { Assets = assets } };
     }

@@ -7,7 +7,8 @@ using VisualMusic.Rendering.Effects;
 
 namespace VisualMusic.Desktop.Playback;
 
-internal sealed class TrackStrip(PlaybackViewModel model, double length, double offset, float[] waveform, MarchScore? midi) : Control
+internal sealed class TrackStrip(PlaybackViewModel model, double length, double offset, float[] waveform, MarchScore? midi,
+    double sourceStart = 0, double animationStart = 0) : Control
 {
     private static readonly Pen wave = new(Brush.Parse("#76B7D7"));
     private static readonly Pen notes = new(Brush.Parse("#CCAFEB"), 1.5);
@@ -30,8 +31,8 @@ internal sealed class TrackStrip(PlaybackViewModel model, double length, double 
         {
             return;
         }
-        var start = offset + shift;
-        var end = midi is null ? start + length : midi.DurationSeconds + shift;
+        var start = offset + shift - sourceStart;
+        var end = midi is null ? start + length : midi.DurationSeconds + shift - animationStart;
         var left = Math.Max(0, range.Pixel(start, Bounds.Width));
         var right = Math.Min(Bounds.Width, range.Pixel(end, Bounds.Width));
         if (right > left)
@@ -46,7 +47,7 @@ internal sealed class TrackStrip(PlaybackViewModel model, double length, double 
         var last = double.NegativeInfinity;
         foreach (var marker in midi.Bars)
         {
-            var x = range.Pixel(marker + shift, Bounds.Width);
+            var x = range.Pixel(marker + shift - animationStart, Bounds.Width);
             if (x >= 0 && x <= Bounds.Width && x - last >= 8)
             {
                 context.DrawLine(bar, new(x, 0), new(x, Bounds.Height));
@@ -57,13 +58,13 @@ internal sealed class TrackStrip(PlaybackViewModel model, double length, double 
         // 谱面时间已含素材偏移，拖动期间只追加本次位移。
         foreach (var note in midi.Notes)
         {
-            if (note.End + shift < range.Start || note.Start + shift > range.Start + range.Span)
+            if (note.End + shift - animationStart < range.Start || note.Start + shift - animationStart > range.Start + range.Span)
             {
                 continue;
             }
             var y = 4 + (Bounds.Height - 8) * (high - note.Pitch + .5) / (high - low + 1);
-            var x = range.Pixel(note.Start + shift, Bounds.Width);
-            var finish = range.Pixel(note.End + shift, Bounds.Width);
+            var x = range.Pixel(note.Start + shift - animationStart, Bounds.Width);
+            var finish = range.Pixel(note.End + shift - animationStart, Bounds.Width);
             context.DrawLine(notes, new(x, y), new(Math.Max(x + 1, finish), y));
         }
     }

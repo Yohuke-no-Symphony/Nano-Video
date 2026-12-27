@@ -208,7 +208,7 @@ function Test-Payload {
     }
     foreach ($file in 'AvaloniaEdit.dll', 'Microsoft.CodeAnalysis.CSharp.dll', 'Microsoft.CodeAnalysis.dll',
         'System.Private.CoreLib.dll', 'System.Runtime.dll', 'System.Collections.dll', 'System.Linq.dll',
-        'System.Console.dll', 'System.Threading.dll') {
+        'System.Console.dll', 'System.Threading.dll', 'i18n/zh-CN.json', 'i18n/en-US.json', 'i18n/ja-JP.json') {
         Assert-File (Join-Path $Path $file)
     }
     foreach ($module in 'Desktop', 'Scripting', 'Application', 'Core', 'Export', 'Graph', 'Media', 'Rendering') {

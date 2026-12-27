@@ -32,9 +32,10 @@ public sealed class CodeEditorTests
             view.Edit(new(Guid.NewGuid(), "Code", "标签特别长的 C# 计算节点", 0, 0) { Source = "return energy;" });
             window.UpdateLayout();
             Assert.False(open.IsEffectivelyVisible);
-            var apply = Find<Button>(view, "ApplyCode");
-            Assert.True(apply.IsEffectivelyVisible);
-            Assert.InRange(apply.TranslatePoint(default, window)!.Value.X, 0, window.ClientSize.Width - apply.Bounds.Width);
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), item => item.Name == "ApplyCode");
+            var ports = Find<Button>(view, "TogglePorts");
+            Assert.True(ports.IsEffectivelyVisible);
+            Assert.InRange(ports.TranslatePoint(default, window)!.Value.X, 0, window.ClientSize.Width - ports.Bounds.Width);
             view.Clear();
             Assert.True(open.IsEffectivelyVisible);
         }
@@ -188,7 +189,7 @@ public sealed class CodeEditorTests
         try
         {
             window.Show();
-            editor.Edit(new VisualNode(Guid.NewGuid(), "Code", "计算", 0, 0) { Source = "return frame.Tim" });
+            editor.Edit(new VisualNode(Guid.NewGuid(), "Code", "计算", 0, 0) { Source = "return frame.TimeS" });
             var input = Find<TextEditor>(editor, "ScriptSource");
             input.CaretOffset = input.Text.Length;
             window.UpdateLayout();

@@ -13,6 +13,35 @@ public sealed class ProjectHistory
         redo.Clear();
     }
 
+    // 切回时间轴时只恢复该视频的历史，避免旧快照把其他视频和共享脚本回滚。
+    public void Rebase(ProjectDocument current)
+    {
+        RebaseStack(undo);
+        RebaseStack(redo);
+
+        void RebaseStack(Stack<ProjectDocument> stack)
+        {
+            var previous = stack.ToArray();
+            stack.Clear();
+            foreach (var item in previous.Reverse())
+            {
+                if (item.TimelineId != current.TimelineId || item.Timelines.Length == 0)
+                {
+                    continue;
+                }
+                var old = TimelineFiles.Capture(item).Timelines.Single(t => t.Id == item.TimelineId);
+                if (old.Tracks.Any(track => current.Assets.All(a => a.Id != track.AssetId)) ||
+                    old.Graph?.Nodes.Any(n => n.ScriptId.HasValue && current.Scripts.All(s => s.Id != n.ScriptId)) == true)
+                {
+                    continue;
+                }
+                var updated = current.Timelines.Select(t => t.Id == old.Id ? old with { Name = t.Name, Path = t.Path } : t).ToArray();
+                var restored = TimelineFiles.Activate(current with { Timelines = updated }, old.Id);
+                stack.Push(ScriptAssets.Normalize(restored));
+            }
+        }
+    }
+
     public ProjectDocument Undo(ProjectDocument current) => Move(undo, redo, current);
     public ProjectDocument Redo(ProjectDocument current) => Move(redo, undo, current);
 
@@ -24,6 +53,6 @@ public sealed class ProjectHistory
             return current;
         }
         destination.Push(current);
-        return project;
+        return project with { TimelineFiles = current.TimelineFiles, GraphFiles = current.GraphFiles };
     }
 }

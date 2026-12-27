@@ -23,6 +23,8 @@ internal sealed class TimelinePanel : UserControl
     private readonly ScrollViewer scroller;
     private const int HEADER_WIDTH = 168;
 
+    public TimelineTabs Tabs { get; } = new() { IsVisible = false };
+
     public TimelinePanel(PlaybackViewModel model)
     {
         this.model = model;
@@ -67,10 +69,12 @@ internal sealed class TimelinePanel : UserControl
         Grid.SetRow(cursor, 1);
         Grid.SetRowSpan(cursor, 2);
         cursor.Margin = new(HEADER_WIDTH, 0, 0, 0);
-        Content = panel;
+        Grid.SetRow(panel, 1);
+        Content = new Grid { RowDefinitions = new("Auto,*"), Children = { Tabs, panel } };
 
         void Layout()
         {
+            Tabs.IsVisible = model.HasTimeline && Bounds.Height >= 135;
             var compact = !empty.IsVisible && Bounds.Height < 92;
             times.IsVisible = !empty.IsVisible;
             times.Height = compact ? 28 : 23;
@@ -106,6 +110,10 @@ internal sealed class TimelinePanel : UserControl
         }
         model.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(model.HasTimeline))
+            {
+                Layout();
+            }
             if (e.PropertyName == nameof(model.Range))
             {
                 UpdateRange();

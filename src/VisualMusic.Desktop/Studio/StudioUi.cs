@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.Input;
+using VisualMusic.Desktop.Workbench;
 
 namespace VisualMusic.Desktop.Studio;
 
@@ -13,7 +14,7 @@ internal static class StudioUi
     {
         var result = new Button
         {
-            Content = label,
+            Content = UiLanguage.Translate(label),
             Command = new RelayCommand(click),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             Padding = new(10, 5),
@@ -27,7 +28,7 @@ internal static class StudioUi
     }
 
     public static TextBlock Label(string text, double size = 13) =>
-        new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+        new() { Text = UiLanguage.Translate(text), TextWrapping = TextWrapping.Wrap, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
 
     public static StackPanel Row(params Control[] children)
     {
@@ -46,7 +47,7 @@ internal static class StudioUi
     public static Window Dialog(string title, Control body, double width = 490) =>
         new()
         {
-            Title = title, Content = new Border { Padding = new(20), Child = body },
+            Title = UiLanguage.Translate(title), Content = new Border { Padding = new(20), Child = body },
             CanResize = false, SizeToContent = SizeToContent.Height, Width = width,
             Background = Brush.Parse("#1B1D20"), WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
@@ -73,9 +74,9 @@ internal static class StudioUi
     {
         var files = await owner.StorageProvider.OpenFilePickerAsync(new()
         {
-            Title = label,
+            Title = UiLanguage.Translate(label),
             AllowMultiple = multiple,
-            FileTypeFilter = [new FilePickerFileType(label) { Patterns = patterns }]
+            FileTypeFilter = [new FilePickerFileType(UiLanguage.Translate(label)) { Patterns = patterns }]
         });
         return files.Select(file => file.TryGetLocalPath()).OfType<string>().ToArray();
     }

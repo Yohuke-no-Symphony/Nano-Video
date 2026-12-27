@@ -66,20 +66,34 @@ public sealed class WorkbenchIcon : TemplatedControl
             Command = new RelayCommand(click),
             Classes = { "tool" }
         };
-        ToolTip.SetTip(button, tip);
-        AutomationProperties.SetName(button, tip);
+        if (UiLanguage.HasLabel(tip))
+        {
+            var label = button.GetResourceObservable("VM." + UiLanguage.Id(tip));
+            button.Bind(ToolTip.TipProperty, label);
+            button.Bind(AutomationProperties.NameProperty, label);
+        }
+        else
+        {
+            ToolTip.SetTip(button, tip);
+            AutomationProperties.SetName(button, tip);
+        }
         return button;
     }
 
-    public static StackPanel Caption(string name, string label)
+    public static StackPanel Caption(string name, string label, bool localize = true)
     {
+        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        if (localize && UiLanguage.HasLabel(label))
+        {
+            text.Bind(TextBlock.TextProperty, text.GetResourceObservable("VM." + UiLanguage.Id(label)));
+        }
         return new()
         {
             Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
                 new WorkbenchIcon { Kind = name, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center },
-                new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 }
+                text
             }
         };
     }

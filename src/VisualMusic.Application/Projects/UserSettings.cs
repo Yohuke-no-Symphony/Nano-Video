@@ -2,6 +2,11 @@ namespace VisualMusic.Application.Projects;
 
 public sealed record UserSettings
 {
+    public string Language { get; init; } = "system";
+    public Dictionary<string, string> Shortcuts { get; init; } = [];
+    public bool AutoRefreshAssets { get; init; } = true;
+    public bool OpenScriptsExternally { get; init; }
+    public string ExternalEditor { get; init; } = "";
     public string Workspace { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Visual Music");
     public bool LinkAudio { get; init; } = true;
     public bool LinkOther { get; init; }

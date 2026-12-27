@@ -112,6 +112,10 @@ public sealed class FlowProgram<TLayer> where TLayer : class
             {
                 case "Time":
                     step.Set("seconds", frame.TimeSeconds);
+                    step.Set("timelineSeconds", frame.TimelineSeconds);
+                    step.Set("sourceSeconds", frame.SourceSeconds);
+                    step.Set("timelineProgress", frame.TimelineProgress);
+                    step.Set("sourceProgress", frame.SourceProgress);
                     step.Set("frame", (double)frame.FrameIndex);
                     step.Set("progress", duration > 0 ? Math.Clamp(frame.TimeSeconds / duration, 0, 1) : 0d);
                     break;

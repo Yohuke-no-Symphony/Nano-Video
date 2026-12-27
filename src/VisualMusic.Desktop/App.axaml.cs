@@ -12,6 +12,7 @@ public sealed partial class App : Avalonia.Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        Workbench.UiLanguage.InstallResources();
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -33,7 +34,9 @@ public sealed partial class App : Avalonia.Application
     {
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VisualMusic");
         var host = new Studio.StudioHost(directory);
-        return host.Create(args?.FirstOrDefault(a => a.EndsWith(".vmusic", StringComparison.OrdinalIgnoreCase)),
+        Workbench.UiLanguage.Use(host.Settings.Language, true);
+        return host.Create(args?.FirstOrDefault(a => a.EndsWith(".vmusic", StringComparison.OrdinalIgnoreCase) ||
+            a.EndsWith(".vmtimeline", StringComparison.OrdinalIgnoreCase)),
             args is null or []);
     }
 

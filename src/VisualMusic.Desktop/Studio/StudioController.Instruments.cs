@@ -62,9 +62,8 @@ internal sealed partial class StudioController
             result = [];
         }
         var updated = suite ? asset with { SuiteGroups = result } : asset with { MarchGroups = result };
-        Edit(Document with
+        Edit(WithGraph(WithNode(node)) with
         {
-            Graph = WithNode(node),
             Assets = Document.Assets.Select(item => item.Id == updated.Id ? updated : item).ToArray()
         });
     }

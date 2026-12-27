@@ -38,6 +38,11 @@ public sealed partial class LibraryView : UserControl
         AttachedToVisualTree += (_, _) => Refresh();
     }
 
+    internal Func<Task<bool>>? ConfirmCode
+    {
+        set => model.ConfirmCode = value;
+    }
+
     public LibraryEntry? RequestedTemplate => model.RequestedTemplate;
 
     public event Action<NodeGraph>? GraphChanged

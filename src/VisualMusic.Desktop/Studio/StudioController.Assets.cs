@@ -20,7 +20,7 @@ internal sealed partial class StudioController
         assets.ImportRequested += () => _ = RunAsync(ImportAsync);
         assets.CollectRequested += () => _ = RunAsync(CollectAsync);
         assets.RelinkRequested += () => _ = RunAsync(RelinkAsync);
-        assets.Model.EditRequested += Edit;
+        assets.Model.EditRequested += EditAssetTree;
         assets.Model.ScriptRequested += id => _ = RunAsync(() => OpenCodeAsync(id));
         assets.CreateScriptRequested += (kind, folder) => _ = RunAsync(() => CreateScriptAsync(kind, folder));
         assets.InsertScriptRequested += InsertScript;
@@ -38,12 +38,16 @@ internal sealed partial class StudioController
     {
         var node = NodeCatalog.Create(kind, 0, 0);
         var script = new ScriptAsset(node.Id, kind, node.Label,
-            kind == "Shader" ? node.Source : ScriptLanguage.DefaultSource(kind), node.Ports);
+            kind == "Shader" ? node.Source : ScriptLanguage.CreateClass(kind, node.Label, node.Id), node.Ports);
         await AddScriptAsync(script, folder);
     }
 
     private async Task AddScriptAsync(ScriptAsset script, Guid folder)
     {
+        if (!await CanDiscardCode())
+        {
+            return;
+        }
         var original = Document;
         var names = original.Scripts.Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var label = script.Label;
@@ -52,14 +56,14 @@ internal sealed partial class StudioController
             label = $"{script.Label} {suffix}";
         }
         var document = ScriptAssets.Add(original, script with { Label = label }, folder);
-        if (!await CanDiscardCode() || Document != original)
-        {
-            return;
-        }
         if (code.HasUnappliedChanges)
         {
             code.Clear();
             editing = null;
+        }
+        if (File is { } file)
+        {
+            document = ScriptFiles.Save(file with { Document = document }).Document;
         }
         Edit(document);
         assets.SelectScript(script.Id);
@@ -68,7 +72,7 @@ internal sealed partial class StudioController
 
     private void InsertScript(Guid id)
     {
-        if (Document.Scripts.FirstOrDefault(item => item.Id == id) is not { } script)
+        if (Document.Scripts.FirstOrDefault(item => item.Id == id) is not { IsNode: true } script)
         {
             return;
         }
@@ -99,7 +103,7 @@ internal sealed partial class StudioController
             code.Clear();
             editing = null;
         }
-        Edit(next);
+        EditAssetTree(next);
     }
 
     private async Task ImportAsync()
@@ -142,11 +146,12 @@ internal sealed partial class StudioController
                     result = result with { Document = AssetFolders.MoveAsset(result.Document, imported.Id, folder) };
                 }
             }
-            return result;
+            return AssetDisk.Materialize(result);
         });
         if (file == File)
         {
             Edit(updated.Document);
+            RememberAssetState();
         }
     }
 

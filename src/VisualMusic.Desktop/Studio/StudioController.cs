@@ -29,24 +29,29 @@ internal sealed partial class StudioController
         Window = window;
         this.host = host;
         model = (MainWindowViewModel)window.DataContext!;
-        Menu("文件", "欢迎页与最近工程", WelcomeAsync);
-        Menu("文件", "新建工程…", () => CreateAsync(false), Key.N);
-        Menu("文件", "打开工程…", () => OpenPickerAsync(false), Key.O);
-        Menu("文件", "在新窗口打开…", () => OpenPickerAsync(true));
-        Menu("文件", "保存", SaveAsync, Key.S);
-        Menu("文件", "另存为…", () => CreateAsync(true), Key.S, true);
-        Menu("文件", "导入素材…", ImportAsync, Key.I);
-        Menu("文件", "收集项目素材", CollectAsync);
-        Menu("文件", "从备份恢复…", RecoverAsync);
-        Menu("文件", "偏好设置…", SettingsAsync);
-        Menu("编辑", "撤销", () => RestoreHistory(true), Key.Z);
-        Menu("编辑", "重做", () => RestoreHistory(false), Key.Z, true);
+        Menu("File", "Welcome", WelcomeAsync);
+        Menu("File", "New", () => CreateAsync(false), Key.N);
+        Menu("File", "Open", () => OpenPickerAsync(false), Key.O);
+        Menu("File", "OpenWindow", () => OpenPickerAsync(true));
+        Menu("File", "Save", SaveAsync, Key.S);
+        Menu("File", "SaveAs", () => CreateAsync(true), Key.S, true);
+        Menu("File", "Import", ImportAsync, Key.I);
+        Menu("File", "Refresh", RefreshAssetsAsync);
+        Menu("File", "Collect", CollectAsync);
+        Menu("File", "Restore", RecoverAsync);
+        Menu("File", "Settings", SettingsAsync);
+        Menu("Edit", "Undo", () => RestoreHistory(true), Key.Z);
+        Menu("Edit", "Redo", () => RestoreHistory(false), Key.Z, true);
         Window.SetPanel(WorkbenchPanel.Assets, CreateAssets());
         InitializeGraph();
         InitializeCode();
         InitializeScriptProjects();
         InitializeLibrary();
         InitializePlayback();
+        InitializeTimelineAssets();
+        ApplySettings();
+        host.SettingsChanged += ApplySettings;
+        Window.Closed += (_, _) => host.SettingsChanged -= ApplySettings;
         Window.Closing += OnClosing;
         Window.Closed += (_, _) => timer.Stop();
         timer.Tick += (_, _) => _ = RunAsync(AutoSaveAsync);
@@ -58,6 +63,8 @@ internal sealed partial class StudioController
     public ProjectDocument Document => model.Project;
     public event Action? Changed;
     public event Action? Opened;
+
+    private void ApplySettings() => Window.SetShortcuts(host.Settings.Shortcuts);
 
     private void Menu(string menu, string title, Func<Task> action, Key? key = null, bool shift = false)
     {
@@ -90,6 +97,7 @@ internal sealed partial class StudioController
 
     public void Attach(ProjectFile file)
     {
+        file = TimelineFiles.Prepare(file);
         if (file.Document.Graph is null)
         {
             file = file with { Document = file.Document with { Graph = Graph.NodeCatalog.Default() } };
@@ -127,24 +135,55 @@ internal sealed partial class StudioController
         Changed?.Invoke();
     }
 
-    private Task RestoreHistory(bool undo)
+    private async Task RestoreHistory(bool undo)
     {
-        Apply(undo ? history.Undo(Document) : history.Redo(Document));
-        return Task.CompletedTask;
+        await FlushScriptAsync();
+        var current = Document;
+        var target = undo ? history.Undo(current) : history.Redo(current);
+        if (current == target)
+        {
+            return;
+        }
+        var original = target;
+        try
+        {
+            if (File is { } file && current.TimelineId == target.TimelineId &&
+                target.Scripts.Any(s => current.Scripts.Any(now =>
+                    now.Id == s.Id && now.Path == s.Path && now.Source != s.Source)))
+            {
+                target = ScriptFiles.ForRestore(current, target);
+                target = ScriptFiles.Save(file with { Document = target }).Document;
+            }
+        }
+        catch
+        {
+            // 磁盘同步失败时恢复两个历史栈，以便解决冲突后继续撤销或重做。
+            _ = undo ? history.Redo(original) : history.Undo(original);
+            throw;
+        }
+        Apply(target);
     }
 
     private async Task SaveAsync()
     {
+        await FlushScriptAsync();
         if (File is null)
         {
             await CreateAsync(true);
             return;
         }
-        ProjectStore.Save(File);
+        if (pendingDocuments)
+        {
+            throw new IOException("时间轴或子图有外部改动，请先刷新资产。");
+        }
+        File = ProjectStore.Persist(File);
+        model.Project = File.Document;
         saved = Document;
         model.Modified = false;
         saveTime = DateTime.UtcNow;
         await SaveWorkspaceAsync();
+        RememberAssetState();
+        RefreshAssets();
     }
 
     private async Task AutoSaveAsync()
@@ -160,7 +199,7 @@ internal sealed partial class StudioController
             ProjectStore.Backup(File, host.Settings.BackupCount);
             backedUp = Document;
         }
-        if (model.Modified && (now - saveTime).TotalMinutes >= host.Settings.AutoSaveMinutes)
+        if (!pendingRefresh && model.Modified && (now - saveTime).TotalMinutes >= host.Settings.AutoSaveMinutes)
         {
             saveTime = now;
             await SaveAsync();
@@ -175,10 +214,10 @@ internal sealed partial class StudioController
         }
         var chosen = await Window.StorageProvider.OpenFilePickerAsync(new()
         {
-            Title = "恢复工程快照",
+            Title = UiLanguage.Get("ChooseBackup"),
             SuggestedStartLocation = await Window.StorageProvider.TryGetFolderFromPathAsync(
                 new Uri(Path.Combine(File.DirectoryPath, "backup"))),
-            FileTypeFilter = [new("工程备份") { Patterns = ["*.vmusic"] }]
+            FileTypeFilter = [new(UiLanguage.Get("BackupTitle")) { Patterns = ["*.vmusic"] }]
         });
         if (chosen.FirstOrDefault()?.Path.LocalPath is { } path)
         {
@@ -196,7 +235,7 @@ internal sealed partial class StudioController
         {
             return true;
         }
-        var choice = await Choose(Window, "工程尚未保存", $"保存对「{Document.Name}」的修改？", "保存", "放弃更改", "取消");
+        var choice = await Choose(Window, "工程尚未保存", UiLanguage.Format("SaveChanges", Document.Name), "保存", "放弃更改", "取消");
         if (choice == 1)
         {
             await SaveAsync();

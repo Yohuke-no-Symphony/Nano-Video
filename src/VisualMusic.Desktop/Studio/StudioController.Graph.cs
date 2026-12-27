@@ -21,12 +21,13 @@ internal sealed partial class StudioController
     private readonly StackPanel properties = new() { Margin = new Thickness(12), Spacing = 6 };
     private Guid? selectedNode;
 
-    private NodeGraph GraphData => Document.Graph!;
+    private NodeGraph GraphData => Subgraphs.Refresh(CurrentDefinition?.Graph ?? Document.Graph!, Document.Graphs);
 
     private void InitializeGraph()
     {
         model.Project = ScriptAssets.Normalize(Document with { Graph = NodeCatalog.Default() });
         saved = Document;
+        InitializeSubgraphs();
         Window.SetPanel(WorkbenchPanel.Graph, editor);
         Window.SetPanel(WorkbenchPanel.Properties, new ScrollViewer { Content = properties });
         editor.Edited += updated =>
@@ -34,7 +35,7 @@ internal sealed partial class StudioController
             var nodes = updated.Nodes.Select(node => node.Kind is "Code" or "Draw" && node.ScriptId is null &&
                 !GraphData.Nodes.Any(old => old.Id == node.Id) &&
                 node.Source == NodeCatalog.Create(node.Kind, 0, 0).Source
-                    ? node with { Source = ScriptLanguage.DefaultSource(node.Kind) }
+                    ? node with { Source = ScriptLanguage.CreateClass(node.Kind, node.Label, node.Id) }
                     : node).ToArray();
             ChangeGraph(updated with { Nodes = nodes });
         };
@@ -49,14 +50,20 @@ internal sealed partial class StudioController
 
     private void RefreshGraph()
     {
+        var switched = SwitchGraphContext();
+        RefreshNavigation();
         editor.Canvas.Scripts = Document.Scripts;
         editor.SetGraph(GraphData);
+        if (switched)
+        {
+            RestoreView();
+        }
         InspectSelection();
     }
 
     private void ChangeGraph(NodeGraph graph)
     {
-        Edit(Document with { Graph = graph });
+        Edit(WithGraph(graph));
     }
 
     private void ReplaceNode(VisualNode replacement) => ChangeGraph(WithNode(replacement));
@@ -80,9 +87,40 @@ internal sealed partial class StudioController
         var name = new TextBox { Text = node.Label };
         var gain = new TextBox { Text = node.Gain.ToString(CultureInfo.CurrentCulture) };
         var color = InspectorRow.ColorValue($"#{node.Color:X8}");
-        Section("Properties", NodeCatalog.Kinds.GetValueOrDefault(node.Kind, node.Kind),
+        var title = node.Kind switch
+        {
+            "GraphInput" => "图输入",
+            "GraphOutput" => "图输出",
+            "Subgraph" => "子图实例",
+            _ => NodeCatalog.Kinds.GetValueOrDefault(node.Kind, node.Kind)
+        };
+        Section("Properties", title,
             WorkbenchIcon.Button("Close", "取消选择", editor.ClearSelection));
         properties.Children.Add(new InspectorRow("名称", name));
+        var interfaceType = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var initialValue = new TextBox();
+        if (node.Kind is "GraphInput" or "GraphOutput")
+        {
+            interfaceType.ItemsSource = Subgraphs.Types;
+            interfaceType.SelectedItem = node.Ports[0].Type;
+            properties.Children.Add(new InspectorRow("端口类型", interfaceType));
+            if (node.Kind == "GraphInput")
+            {
+                initialValue.Text = (node.Ports[0].DefaultValue ?? 0).ToString("R", CultureInfo.InvariantCulture);
+                var row = new InspectorRow("默认数值", initialValue) { IsVisible = node.Ports[0].Type == "Number" };
+                interfaceType.SelectionChanged += (_, _) => row.IsVisible = interfaceType.SelectedItem is "Number";
+                properties.Children.Add(row);
+            }
+        }
+        if (node.Kind == "Subgraph")
+        {
+            var file = Document.Graphs.FirstOrDefault(graph => graph.Id == node.GraphId);
+            properties.Children.Add(new InspectorRow("子图文件", file is null ? "引用已丢失" : file.Name + ".vmgraph"));
+            if (file is not null)
+            {
+                properties.Children.Add(Button("打开子图", () => EnterSubgraph(node.Id)));
+            }
+        }
         var kind = node.Kind switch
         {
             "Audio" => AssetKind.Audio,
@@ -238,6 +276,16 @@ internal sealed partial class StudioController
                 }
             }
             ArgumentException.ThrowIfNullOrWhiteSpace(name.Text, "节点名称");
+            if (node.Kind is "GraphInput" or "GraphOutput")
+            {
+                var type = (string)interfaceType.SelectedItem!;
+                var value = node.Kind == "GraphInput" && type == "Number"
+                    ? ReadNumericProperty(initialValue.Text, "默认数值", false) : 0;
+                updated = updated with
+                {
+                    Ports = Subgraphs.Port(node.Kind == "GraphInput", name.Text, type, node.X, node.Y, value).Ports
+                };
+            }
             return updated with
             {
                 Label = name.Text!, Gain = scale, Color = Color.Parse(color.Text!).ToUInt32(),

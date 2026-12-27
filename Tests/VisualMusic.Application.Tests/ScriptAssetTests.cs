@@ -48,7 +48,16 @@ public sealed class ScriptAssetTests : IDisposable
         ProjectStore.Save(file);
         var reopened = ProjectStore.Open(path).Document;
         Assert.Equal(id, Assert.Single(reopened.Scripts).Id);
-        Assert.Equal("legacy", Assert.Single(reopened.Graph!.Nodes).Source);
+        var migrated = Assert.Single(reopened.Scripts);
+        Assert.Equal(kind == "Shader" ? "Assets/Scripts/光影/光柱.sksl" : "Assets/Scripts/光影/光柱.cs", migrated.Path);
+        Assert.Equal(migrated.Source, Assert.Single(reopened.Graph!.Nodes).Source);
+        Assert.Equal(migrated.Source, File.ReadAllText(Path.Combine(root.FullName, migrated.Path!)));
+        Assert.Contains("legacy", migrated.Source);
+        if (kind != "Shader")
+        {
+            Assert.Contains("NodeMenu(", migrated.Source);
+            Assert.Contains("public sealed class", migrated.Source);
+        }
         Assert.Equal(folder, reopened.ScriptFolderIds[id]);
     }
 
@@ -82,7 +91,8 @@ public sealed class ScriptAssetTests : IDisposable
             Assert.Null(project.Document.Graph);
             var item = Assert.Single(AssetFolders.Scripts(project.Document));
             Assert.Equal(script.Id, item.Id);
-            Assert.Equal(script.Source, item.Source);
+            Assert.Contains(script.Source, item.Source);
+            Assert.Contains("NodeMenu(", item.Source);
             Assert.Equal("辉光", item.Label);
             Assert.Equal(folder, AssetFolders.FolderOf(project.Document, item));
         }
@@ -145,10 +155,11 @@ public sealed class ScriptAssetTests : IDisposable
         var second = Instance(shared) with { Label = "实例乙" };
         var graph = new NodeGraph([first, second, Instance(other)], [new(first.Id, "out", second.Id, "in")]);
         var entry = catalog.SaveGroup("光效", null, graph, new HashSet<Guid> { first.Id, second.Id }, doc);
-        var package = JsonFile.Read<ProjectDocument>(entry.Path);
+        var package = ProjectStore.Open(entry.Path).Document;
         Assert.Equal(shared.Id, Assert.Single(package.Scripts).Id);
         Assert.Equal(shared.Id, Assert.Single(package.ScriptFolderIds).Key);
-        Assert.All(package.Graph!.Nodes, node => Assert.Equal(shared.Source, node.Source));
+        Assert.All(package.Graph!.Nodes, node => Assert.Equal(package.Scripts[0].Source, node.Source));
+        Assert.Contains(shared.Source, package.Scripts[0].Source);
 
         var target = AssetFolders.Create(ProjectDocument.CreateDefault("未保存"), AssetFolders.ScriptRoot, "已有目录");
         target = ScriptAssets.Add(target, shared, target.Folders[0].Id);
@@ -173,9 +184,29 @@ public sealed class ScriptAssetTests : IDisposable
             Assert.Contains(new Connection(instances[0].Id, "out", instances[1].Id, "in"), twice.Graph.Connections);
         }
         var changed = ScriptAssets.Update(twice, twice.Scripts[1] with { Source = "custom" });
-        Assert.Equal(["custom", "custom", shared.Source, shared.Source], changed.Graph!.Nodes.Select(node => node.Source));
+        Assert.Equal(["custom", "custom", package.Scripts[0].Source, package.Scripts[0].Source], changed.Graph!.Nodes.Select(node => node.Source));
         Assert.Equal(shared.Source, changed.Scripts[0].Source);
-        Assert.Equal(shared.Source, ProjectStore.Open(entry.Path).Document.Scripts[0].Source);
+        Assert.Equal(package.Scripts[0].Source, ProjectStore.Open(entry.Path).Document.Scripts[0].Source);
+    }
+
+    [Fact]
+    public void StaleActiveTimelineCannotResurrectDeletedScriptAndOtherTimelinesStillProtectReferences()
+    {
+        var script = Script();
+        var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("时间轴") with
+        {
+            Scripts = [script],
+            Graph = new([Instance(script)], [])
+        });
+        var active = project.Document;
+        var next = TimelineFiles.Create(active, "副本", active.TimelineId) with { Graph = new([], []) };
+        Assert.Throws<InvalidDataException>(() => ScriptAssets.Delete(next, script.Id));
+
+        var removed = ScriptAssets.Delete(active with { Graph = new([], []) }, script.Id);
+        Assert.Empty(ScriptAssets.Normalize(removed).Scripts);
+        Assert.Empty(Assert.Single(removed.Timelines).Graph!.Nodes);
+        var saved = ProjectStore.Persist(project with { Document = removed });
+        Assert.Empty(ProjectStore.Open(saved.Path).Document.Scripts);
     }
 
     [Fact]

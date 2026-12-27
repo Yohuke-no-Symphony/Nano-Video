@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
@@ -7,15 +8,34 @@ namespace VisualMusic.Scripting;
 
 internal sealed class CompiledScript : IDisposable
 {
-    private readonly AssemblyLoadContext context = new(null, isCollectible: true);
+    private readonly AssemblyLoadContext? context;
     private readonly ScriptAnalysis analysis;
     private readonly Func<FrameContext, double, object>? legacy;
     private readonly Type? node;
     private readonly MethodInfo? evaluate;
     private readonly Dictionary<string, PropertyInfo> properties = [];
 
+    internal CompiledScript(ProjectScripts project, Guid id, Assembly assembly)
+    {
+        Source = "";
+        analysis = project.Analysis(id);
+        if (!project.Success || !analysis.Success)
+        {
+            analysis = analysis with { Diagnostics = [.. project.Diagnostics, .. analysis.Diagnostics] };
+            return;
+        }
+        var typeName = project.Scripts.Single(script => script.Id == id).TypeName!;
+        node = assembly.GetType(typeName, throwOnError: true)!;
+        evaluate = node.GetMethod("Evaluate", [typeof(FrameContext)])!;
+        foreach (var port in analysis.Ports)
+        {
+            properties.Add(port.Id, node.GetProperty(port.Member)!);
+        }
+    }
+
     internal CompiledScript(string source)
     {
+        context = new(null, isCollectible: true);
         Source = source;
         var script = new ScriptCompilation(source);
         using var image = new MemoryStream();
@@ -27,7 +47,9 @@ internal sealed class CompiledScript : IDisposable
         }
 
         image.Position = 0;
-        node = context.LoadFromStream(image).GetType("Node", throwOnError: true)!;
+        var typeName = script.ClassStart is null ? "Node" :
+            script.Model.GetDeclaredSymbol(script.Target)!.ToDisplayString();
+        node = context.LoadFromStream(image).GetType(typeName, throwOnError: true)!;
         evaluate = node.GetMethod("Evaluate")!;
         if (analysis.IsMethodBody)
         {
@@ -119,6 +141,6 @@ internal sealed class CompiledScript : IDisposable
 
     public void Dispose()
     {
-        context.Unload();
+        context?.Unload();
     }
 }

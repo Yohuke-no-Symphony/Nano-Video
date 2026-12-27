@@ -28,6 +28,30 @@
           "Name": "进度",
           "Type": "Number",
           "IsOutput": true
+        },
+        {
+          "Id": "timelineSeconds",
+          "Name": "时间轴秒",
+          "Type": "Number",
+          "IsOutput": true
+        },
+        {
+          "Id": "sourceSeconds",
+          "Name": "源媒体秒",
+          "Type": "Number",
+          "IsOutput": true
+        },
+        {
+          "Id": "timelineProgress",
+          "Name": "时间轴进度",
+          "Type": "Number",
+          "IsOutput": true
+        },
+        {
+          "Id": "sourceProgress",
+          "Name": "源媒体进度",
+          "Type": "Number",
+          "IsOutput": true
         }
       ],
       "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",

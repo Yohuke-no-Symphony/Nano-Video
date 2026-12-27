@@ -7,6 +7,7 @@ internal sealed class GraphEditorViewModel
 {
     private readonly HashSet<Guid> selected = [];
     private NodeGraph? clipboard;
+    internal Func<NodeGraph, bool>? AllowPaste { get; set; }
 
     public NodeGraph Graph { get; private set; } = new([], []);
     public GraphInspection Inspection { get; private set; } = GraphCompiler.Inspect(new([], []));
@@ -141,7 +142,7 @@ internal sealed class GraphEditorViewModel
 
     public void Paste(double x, double y)
     {
-        if (clipboard is null)
+        if (clipboard is null || AllowPaste?.Invoke(clipboard) == false)
         {
             return;
         }

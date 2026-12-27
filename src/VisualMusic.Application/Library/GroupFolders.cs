@@ -15,7 +15,8 @@ internal static class GroupFolders
         });
         var byId = selected.Folders.ToDictionary(folder => folder.Id);
         var used = new HashSet<Guid>();
-        foreach (var folderId in selected.AssetFolderIds.Values.Concat(selected.ScriptFolderIds.Values))
+        var graphFolders = selected.Graphs.Select(asset => AssetDisk.Folder(source, asset.Path, AssetFolders.GraphRoot));
+        foreach (var folderId in selected.AssetFolderIds.Values.Concat(selected.ScriptFolderIds.Values).Concat(graphFolders))
         {
             var current = folderId;
             while (byId.TryGetValue(current, out var folder) && used.Add(current))

@@ -39,12 +39,16 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     [ObservableProperty]
     private string dimensions = "";
 
+    [ObservableProperty]
+    private bool hasTimeline;
+
     public FrameRate Rate { get; private set; } = new(60);
     public double AspectRatio { get; private set; } = 16d / 9;
     public int CanvasWidth { get; private set; } = 1920;
 
     public void Configure(ProjectDocument document, double duration, bool reset = false)
     {
+        HasTimeline = document.TimelineId != Guid.Empty;
         Rate = document.FrameRate;
         CanvasWidth = document.Width;
         AspectRatio = (double)document.Width / document.Height;

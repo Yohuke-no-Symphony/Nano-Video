@@ -16,22 +16,19 @@
       <Setter Property="MinHeight" Value="30" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="38,*,28">
-    <Border Background="{DynamicResource WorkbenchSurface}" BorderThickness="0,0,0,1"
+  <Grid RowDefinitions="Auto,*,28">
+    <Border x:Name="HeaderBar" Height="38" Background="{DynamicResource WorkbenchSurface}" BorderThickness="0,0,0,1"
             BorderBrush="{DynamicResource WorkbenchBorder}" chrome:WindowDecorationProperties.ElementRole="TitleBar">
-      <Grid x:Name="TitleBar" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
-        <Path Data="M1 8 V13 M5 5 V16 M9 1 V20 M13 7 V14 M17 4 V17 M21 8 V13"
-              Width="23" Height="21" VerticalAlignment="Center" IsHitTestVisible="False"
-              Stroke="{DynamicResource WorkbenchAccent}" StrokeThickness="2.25" StrokeLineCap="Round" />
-        <Menu Grid.Column="1" x:Name="MenuBar" Background="Transparent"
+      <Grid x:Name="TitleBar" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Menu x:Name="MenuBar" Background="Transparent"
               VerticalAlignment="Center" chrome:WindowDecorationProperties.ElementRole="User">
           <MenuItem x:Name="PanelMenu" Header="视图" />
           <MenuItem x:Name="LayoutMenu" Header="布局" />
         </Menu>
-        <TextBlock Grid.Column="2" Text="{Binding WindowTitle}" TextTrimming="CharacterEllipsis"
+        <TextBlock Grid.Column="1" Text="{Binding WindowTitle}" TextTrimming="CharacterEllipsis"
                    FontWeight="Medium" FontSize="13" Foreground="{DynamicResource WorkbenchMuted}"
                    VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False" />
-        <StackPanel x:Name="QuickActions" Grid.Column="3" Orientation="Horizontal" Spacing="3"
+        <StackPanel x:Name="QuickActions" Grid.Column="2" Orientation="Horizontal" Spacing="3"
                     VerticalAlignment="Center" chrome:WindowDecorationProperties.ElementRole="User" />
       </Grid>
     </Border>

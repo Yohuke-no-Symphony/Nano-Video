@@ -15,7 +15,8 @@ internal static class ScriptSource
     };
 
     internal static string Encode(ScriptAsset script) =>
-        script.Kind == "Shader" ? script.Source : ScriptFile.Wrap(script.Source, script.Kind, script.Id);
+        script.Kind == "Shader" || script.Path is not null || ScriptAsset.IsFullSource(script.Source)
+            ? script.Source : ScriptFile.Wrap(script.Source, script.Kind, script.Id);
 
     internal static ScriptAsset Decode(string path, string text, string? kind = null, ScriptAsset? existing = null)
     {
@@ -46,6 +47,14 @@ internal static class ScriptSource
         if (extension != ".cs")
         {
             throw new InvalidDataException("请选择 .cs 或 .sksl 文件。");
+        }
+        if (ScriptAsset.IsFullSource(text) && !text.StartsWith("namespace VisualMusic.Scripts.", StringComparison.Ordinal) &&
+            (text.Contains("NodeMenu", StringComparison.Ordinal) || !text.Contains("[Output(", StringComparison.Ordinal)))
+        {
+            var item = new ScriptAsset(id, kind ?? "Code", label, text, []);
+            var compiled = ProjectScripts.Compile([item]);
+            var script = compiled.Scripts[0];
+            return script with { Kind = kind ?? (script.Ports.Any(p => p.IsOutput && p.Type == "Layer") ? "Draw" : "Code") };
         }
         var (source, declaredKind) = ScriptFile.Unwrap(text);
         var analysis = ScriptLanguage.Analyze(source);

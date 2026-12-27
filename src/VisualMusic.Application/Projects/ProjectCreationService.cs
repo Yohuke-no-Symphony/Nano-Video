@@ -53,7 +53,7 @@ public static class ProjectCreationService
                 document = document with { Assets = copied.ToArray(), MasterId = master?.Id ?? document.MasterId };
             }
             var temporary = Path.Combine(stage, Path.GetFileName(path));
-            JsonFile.Write(temporary, document, false);
+            document = ProjectStore.Persist(new(temporary, document)).Document;
             _ = ProjectStore.Open(temporary);
             Directory.Move(stage, directory);
             return new(path, document);

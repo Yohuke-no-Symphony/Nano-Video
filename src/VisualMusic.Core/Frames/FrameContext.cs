@@ -8,9 +8,19 @@ public sealed record FrameContext(long FrameIndex, FrameRate FrameRate)
     public int CanvasWidth { get; init; }
     public int CanvasHeight { get; init; }
 
-    public double TimeSeconds => FrameIndex * (double)FrameRate.Denominator / FrameRate.Numerator;
+    public double? AnimationSeconds { get; init; }
+    public double? LocalSeconds { get; init; }
+    public double? MediaSeconds { get; init; }
+    public double TimelineSeconds => LocalSeconds ?? TimeSeconds;
+    public double SourceSeconds => MediaSeconds ?? TimeSeconds;
+    public double TimelineProgress { get; init; }
+    public double SourceProgress { get; init; }
 
-    public double EndSeconds => (FrameIndex + 1d) * FrameRate.Denominator / FrameRate.Numerator;
+    public double TimeSeconds => AnimationSeconds ?? FrameIndex * (double)FrameRate.Denominator / FrameRate.Numerator;
+
+    public double EndSeconds => AnimationSeconds.HasValue
+        ? TimeSeconds + (double)FrameRate.Denominator / FrameRate.Numerator
+        : (FrameIndex + 1d) * FrameRate.Denominator / FrameRate.Numerator;
 
     public double RandomValue(int seed, int stream = 0)
     {

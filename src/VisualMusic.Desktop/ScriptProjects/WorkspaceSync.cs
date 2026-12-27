@@ -14,11 +14,12 @@ internal sealed class WorkspaceSync
     private readonly Dictionary<string, ScriptBaseline> baseline;
     private readonly List<WorkspaceFile> pending = [];
 
-    internal WorkspaceSync(string project)
+    internal WorkspaceSync(string project, bool direct = false)
     {
         this.project = project;
         folder = Path.GetDirectoryName(project)!;
-        manifest = Path.Combine(folder, ".visualmusic-sync.json");
+        manifest = Path.Combine(folder, direct
+            ? $".{Path.GetFileName(project)}.sync.json" : ".visualmusic-sync.json");
         WorkspaceFile.RejectLink(folder);
         WorkspaceFile.RejectLink(Path.Combine(folder, "lib"));
         WorkspaceFile.RejectLink(project);

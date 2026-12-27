@@ -20,9 +20,10 @@ internal sealed partial class StudioController
     private void ShowTracks(FramePipeline current)
     {
         soloButtons.Clear();
-        var assets = Document.Assets.Where(asset => asset.Kind != AssetKind.Image)
+        var assets = Document.Assets.Where(asset => TimelineFiles.IsTrack(Document, asset))
             .OrderByDescending(asset => asset.Id == Document.MasterId).ToArray();
-        tracks.SetTracks(assets.Length, Document.Scenes);
+        tracks.SetTracks(assets.Length, Document.Scenes.Select(scene =>
+            scene with { StartSeconds = scene.StartSeconds - AnimationStart }).ToArray());
         foreach (var asset in assets)
         {
             var master = asset.Id == Document.MasterId;
@@ -40,14 +41,14 @@ internal sealed partial class StudioController
                 label.FontSize = 11;
                 label.Margin = new(23, 0, 0, 0);
                 header.Children.Add(label);
-                var primary = new AudioTimeline(transport, current.Peaks(asset.Id)) { Name = "MasterWaveform" };
+                var primary = new AudioTimeline(transport, current.Peaks(asset.Id), Document.Range.Start, current.SourceDuration) { Name = "MasterWaveform" };
                 ToolTip.SetTip(primary, "点击或拖动定位");
                 tracks.AddTrack(header, primary, 40);
                 continue;
             }
 
             var strip = new TrackStrip(transport, current.TrackLength(asset.Id), asset.OffsetSeconds,
-                current.Peaks(asset.Id), current.Performance(asset.Id)?.Score) { Cursor = new(StandardCursorType.SizeWestEast) };
+                current.Peaks(asset.Id), current.Performance(asset.Id)?.Score, Document.Range.Start, AnimationStart) { Cursor = new(StandardCursorType.SizeWestEast) };
             ToolTip.SetTip(strip, "点击定位，左右拖动调整偏移");
             strip.Moved += seconds => ReplaceAsset(asset with { OffsetSeconds = Math.Round(seconds, 4) });
             var value = new TextBox
@@ -127,7 +128,7 @@ internal sealed partial class StudioController
             SelectSolo(null);
             return playing ? TogglePlayback() : Task.CompletedTask;
         }
-        player.Play(AssetCatalog.Resolve(file, asset), Math.Max(0, position - asset.OffsetSeconds));
+        player.Play(AssetCatalog.Resolve(file, asset), Math.Max(0, position + Document.Range.Start - asset.OffsetSeconds));
         SelectSolo(asset);
         transport.Playing = true;
         playbackTimer.Start();

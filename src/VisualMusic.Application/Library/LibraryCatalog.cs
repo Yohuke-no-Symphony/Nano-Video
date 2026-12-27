@@ -50,22 +50,36 @@ public sealed class LibraryCatalog
 
         var ids = nodes.Select(node => node.Id).ToHashSet();
         var edges = graph.Connections.Where(edge => ids.Contains(edge.From) && ids.Contains(edge.To)).ToArray();
-        var dependencies = nodes.Where(node => node.AssetId.HasValue).Select(node => node.AssetId!.Value).ToHashSet();
+        NodeGraph selected = new(nodes, edges);
+        var definitions = GraphReferences.Resolve(selected, source.Graphs);
+        var referenced = nodes.Concat(definitions.SelectMany(asset => asset.Graph.Nodes)).ToArray();
+        var dependencies = referenced.Where(node => node.AssetId.HasValue).Select(node => node.AssetId!.Value).ToHashSet();
         var assets = source.Assets.Where(asset => dependencies.Contains(asset.Id)).ToArray();
         if (assets.Length != dependencies.Count)
         {
             throw new InvalidDataException("节点引用的素材已移除。请重新绑定素材后保存。");
         }
 
-        var scriptIds = nodes.Where(node => node.ScriptId.HasValue).Select(node => node.ScriptId!.Value).ToHashSet();
+        var scriptIds = referenced.Where(node => node.ScriptId.HasValue).Select(node => node.ScriptId!.Value).ToHashSet();
+        // C# 文件共同编译。没有可实例化节点的公共类也可能被选区或其子图使用。
+        var includeHelpers = source.Scripts.Any(script => scriptIds.Contains(script.Id) && script.Kind != "Shader");
+        var scripts = source.Scripts.Where(script => scriptIds.Contains(script.Id) ||
+            includeHelpers && script.Kind != "Shader" && !script.IsNode && !ScriptClassSource.IsGenerated(script.Source)).ToArray();
         var group = ProjectDocument.CreateDefault(name) with
         {
             Assets = assets,
-            Scripts = source.Scripts.Where(script => scriptIds.Contains(script.Id)).ToArray(),
-            Graph = new(nodes, edges)
+            Scripts = scripts,
+            Graphs = definitions,
+            Graph = selected
         };
         group = GroupFolders.Capture(source, group);
         return Save(name, new(file?.Path ?? Path.Combine(personal, "group.vmusic"), group), false);
+    }
+
+    public bool GroupHasCode(LibraryEntry entry)
+    {
+        EnsureMember(entry, false);
+        return OpenPackage(entry).Document.Scripts.Length != 0;
     }
 
     public ProjectDocument InsertGroup(LibraryEntry entry, ProjectFile? target, NodeGraph graph,
@@ -84,24 +98,16 @@ public sealed class LibraryCatalog
         }
 
         var assetIds = package.Document.Assets.ToDictionary(asset => asset.Id, _ => Guid.NewGuid());
-        var nodeIds = source.Nodes.ToDictionary(node => node.Id, _ => Guid.NewGuid());
-        // 每次插入创建独立的脚本副本，同一组内共享脚本的多个实例仍然共享一份源码。
-        var scriptIds = source.Nodes.Where(node => node.ScriptId.HasValue).Select(node => node.ScriptId!.Value)
-            .Distinct().ToDictionary(id => id, _ => Guid.NewGuid());
-        var scripts = package.Document.Scripts.Where(script => scriptIds.ContainsKey(script.Id))
-            .Select(script => script with { Id = scriptIds[script.Id], Ports = [.. script.Ports] });
         var document = target?.Document ?? unsaved ?? ProjectDocument.CreateDefault("未命名工程");
         document = ScriptAssets.Normalize(document with { Graph = graph });
-        graph = document.Graph!;
-        var added = Instantiate(source, graph, nodeIds, assetIds, scriptIds, x, y);
-        var copies = target is null ? [] : CopyDependencies(package, target, assetIds);
-        var combined = document with
+        var combined = new GroupInstantiation(package.Document, assetIds).Insert(document, target?.DirectoryPath, x, y);
+        var copies = target is null ? [] : CopyDependencies(package, target with { Document = combined }, assetIds);
+        return combined with
         {
-            Assets = [.. document.Assets, .. copies],
-            Scripts = [.. document.Scripts, .. scripts],
-            Graph = new([.. graph.Nodes, .. added.Nodes], [.. graph.Connections, .. added.Connections])
+            Assets = [.. combined.Assets, .. copies],
+            TrackIds = combined.TrackIds is null ? null : [.. combined.TrackIds, .. copies
+                .Where(asset => asset.Kind != AssetKind.Image).Select(asset => asset.Id)]
         };
-        return GroupFolders.Merge(combined, package.Document, scriptIds, assetIds);
     }
 
     public void Delete(LibraryEntry entry)
@@ -115,34 +121,6 @@ public sealed class LibraryCatalog
         Directory.Delete(Path.GetDirectoryName(entry.Path)!, true);
     }
 
-    private static NodeGraph Instantiate(NodeGraph source, NodeGraph destination, Dictionary<Guid, Guid> idMap,
-        Dictionary<Guid, Guid> assetIds, Dictionary<Guid, Guid> scriptIds, double? x, double? y)
-    {
-        var groups = source.Nodes.Where(node => node.GroupId.HasValue).Select(node => node.GroupId!.Value)
-            .Distinct().ToDictionary(id => id, _ => Guid.NewGuid());
-        var dx = (x ?? destination.Nodes.Select(node => node.X).DefaultIfEmpty(-195).Max() + 225)
-            - source.Nodes.Min(node => node.X);
-        var dy = (y ?? destination.Nodes.Select(node => node.Y).DefaultIfEmpty(40).Min())
-            - source.Nodes.Min(node => node.Y);
-
-        var nodes = source.Nodes.Select(node => node with
-        {
-            Id = idMap[node.Id],
-            X = node.X + dx,
-            Y = node.Y + dy,
-            GroupId = node.GroupId is { } group ? groups[group] : null,
-            AssetId = node.AssetId is { } asset ? assetIds[asset] : null,
-            ScriptId = node.ScriptId is { } script ? scriptIds[script] : null,
-            Settings = new(node.Settings),
-            Ports = [.. node.Ports]
-        }).ToArray();
-        var edges = source.Connections.Select(edge => edge with
-        {
-            From = idMap[edge.From], To = idMap[edge.To]
-        }).ToArray();
-        return new(nodes, edges);
-    }
-
     private static ProjectAsset[] CopyDependencies(ProjectFile source, ProjectFile target, Dictionary<Guid, Guid> assetIds)
     {
         if (assetIds.Count == 0)
@@ -150,22 +128,44 @@ public sealed class LibraryCatalog
             return [];
         }
 
-        // 整组复制完成后一次性移动，避免某一条素材缺失时只导入半个节点组。
-        var key = Guid.NewGuid().ToString("N");
-        var stage = Path.Combine(target.DirectoryPath, $".import-{key}");
-        var destination = Path.Combine(target.DirectoryPath, "sources", key);
+        // 先收齐所有文件，再逐个移入对应的 Assets 目录。中途失败只撤销本次导入的新文件。
+        var stage = Path.Combine(target.DirectoryPath, $".import-{Guid.NewGuid():N}");
+        var moved = new List<string>();
         try
         {
             var copies = source.Document.Assets.Select(asset =>
             {
                 var original = AssetCatalog.Resolve(source, asset);
-                var copy = AssetCatalog.Bind(stage, asset with { Id = assetIds[asset.Id] }, original, false);
-                return copy with { Path = $"sources/{key}/{copy.Id:N}/{Path.GetFileName(copy.Path)}" };
+                var copy = asset with { Id = assetIds[asset.Id] };
+                var folder = AssetFolders.RelativePath(target.Document, AssetFolders.FolderOf(target.Document, copy));
+                return AssetCatalog.Bind(stage, copy, original, false, folder);
             }).ToArray();
 
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            Directory.Move(Path.Combine(stage, "sources"), destination);
+            for (var i = 0; i < copies.Length; i++)
+            {
+                var relative = copies[i].Path;
+                var destination = AssetCatalog.Resolve(target, copies[i]);
+                var folder = Path.GetDirectoryName(destination)!;
+                for (var suffix = 2; Path.Exists(destination); suffix++)
+                {
+                    destination = Path.Combine(folder,
+                        $"{Path.GetFileNameWithoutExtension(relative)} {suffix}{Path.GetExtension(relative)}");
+                }
+                AssetDisk.CheckPath(target.DirectoryPath, destination);
+                Directory.CreateDirectory(folder);
+                File.Move(Path.Combine(stage, relative), destination);
+                moved.Add(destination);
+                copies[i] = copies[i] with { Path = Path.GetRelativePath(target.DirectoryPath, destination).Replace('\\', '/') };
+            }
             return copies;
+        }
+        catch
+        {
+            foreach (var path in moved)
+            {
+                File.Delete(path);
+            }
+            throw;
         }
         finally
         {
@@ -201,11 +201,32 @@ public sealed class LibraryCatalog
 
     private static void ValidateGraph(ProjectDocument document)
     {
-        if (document.Graph is not { } graph)
+        if (document.Scripts.FirstOrDefault(script => script.Missing) is { } missing)
         {
-            return;
+            throw new InvalidDataException($"脚本「{missing.Label}」缺失，请先修复文件。");
         }
+        foreach (var asset in document.Graphs)
+        {
+            ValidateNodes(asset.Graph, document);
+        }
+        foreach (var timeline in document.Timelines.Where(t => t.Id != document.TimelineId && t.Graph is not null))
+        {
+            ValidateNodes(timeline.Graph!, document);
+        }
+        if (document.Graph is not null)
+        {
+            ValidateNodes(document.Graph, document);
+        }
+        // 从所有定义一并出发，独立文件或其他时间轴里的循环也不能写入可复用包。
+        var references = document.Graphs.Select(asset =>
+            new VisualNode(Guid.NewGuid(), "Subgraph", asset.Name, 0, 0) { GraphId = asset.Id });
+        var roots = (document.Graph?.Nodes ?? []).Concat(document.Timelines
+            .Where(t => t.Id != document.TimelineId).SelectMany(t => t.Graph?.Nodes ?? []));
+        GraphReferences.Resolve(new([.. roots, .. references], []), document.Graphs);
+    }
 
+    private static void ValidateNodes(NodeGraph graph, ProjectDocument document)
+    {
         if (graph.Nodes is null || graph.Connections is null ||
             graph.Nodes.Any(node => node is null || node.Ports is null || node.Settings is null ||
                 !double.IsFinite(node.X) || !double.IsFinite(node.Y) || node.Id == Guid.Empty))
@@ -217,7 +238,8 @@ public sealed class LibraryCatalog
         var assets = document.Assets.Select(asset => asset.Id).ToHashSet();
         if (ids.Count != graph.Nodes.Length ||
             graph.Connections.Any(edge => edge is null || !ids.Contains(edge.From) || !ids.Contains(edge.To)) ||
-            graph.Nodes.Any(node => node.AssetId is { } assetId && !assets.Contains(assetId)))
+            graph.Nodes.Any(node => node.AssetId is { } assetId && !assets.Contains(assetId) ||
+                node.Kind != "Subgraph" && node.GraphId is not null))
         {
             throw new InvalidDataException("节点标识重复，或节点组引用了不存在的节点或素材。");
         }

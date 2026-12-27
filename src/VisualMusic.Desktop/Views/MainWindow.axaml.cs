@@ -11,7 +11,13 @@ namespace VisualMusic.Desktop.Views;
 public sealed partial class MainWindow : Window
 {
     private readonly WorkbenchLayoutStore store;
-    private readonly Dictionary<string, MenuItem> commands = [];
+    private readonly WorkbenchShortcuts shortcuts = new();
+    private readonly List<WorkbenchCommand> commands = [];
+    private readonly Dictionary<string, MenuItem> groups = [];
+    private readonly Dictionary<string, MenuItem> items = [];
+    private readonly Dictionary<string, Button> quickButtons = [];
+    private IReadOnlyDictionary<string, string>? overrides;
+    internal IReadOnlyList<WorkbenchCommand> Commands => commands;
     private bool canSaveSession = true;
 
     public MainWindow()
@@ -29,7 +35,8 @@ public sealed partial class MainWindow : Window
             ReportError(ex);
         }
 
-        Workbench = new(this, layout);
+        shortcuts.Attach(this);
+        Workbench = new(this, layout, shortcuts.Attach);
         DockArea.Child = Workbench.Host;
         DataContextChanged += (_, _) =>
         {
@@ -40,17 +47,10 @@ public sealed partial class MainWindow : Window
         };
         BuildPanelMenu();
         BuildLayoutMenu();
+        RefreshLabels();
+        UiLanguage.Changed += RefreshLabels;
         SizeChanged += (_, _) => QuickActions.IsVisible = Bounds.Width >= 980;
-        UpdateChrome();
-        Opened += (_, _) => UpdateChrome();
-        ScalingChanged += (_, _) => UpdateChrome();
-        PropertyChanged += (_, change) =>
-        {
-            if (change.Property == WindowDecorationMarginProperty || change.Property == WindowStateProperty)
-            {
-                UpdateChrome();
-            }
-        };
+        _ = new TitleBarChrome(this, HeaderBar, TitleBar);
     }
 
     internal WorkbenchController Workbench { get; }
@@ -67,61 +67,103 @@ public sealed partial class MainWindow : Window
 
     public void AddMenuCommand(string menu, string header, ICommand command, KeyGesture? gesture = null)
     {
-        if (!commands.TryGetValue(menu, out var group))
+        var id = UiLanguage.Id(header);
+        var groupId = UiLanguage.Id(menu);
+        if (!groups.TryGetValue(groupId, out var group))
         {
-            group = new() { Header = menu };
-            MenuBar.Items.Insert(commands.Count, group);
-            commands.Add(menu, group);
+            group = new() { Header = UiLanguage.Get(groupId) };
+            MenuBar.Items.Insert(groups.Count, group);
+            groups.Add(groupId, group);
         }
 
-        var icon = header switch
+        gesture ??= id switch
         {
-            "欢迎页与最近工程" => "Clock",
-            "新建工程…" => "New",
-            "打开工程…" or "在新窗口打开…" => "FolderOpen",
-            "保存" => "Save",
-            "另存为…" => "SaveAs",
-            "导入素材…" => "Import",
-            "收集项目素材" => "Collect",
-            "从备份恢复…" => "Restore",
-            "偏好设置…" => "Settings",
-            "撤销" => "Undo",
-            "重做" => "Redo",
-            "导出视频…" => "Export",
-            "编辑所选节点" => "Code",
-            "允许本次运行…" or "播放 / 暂停" => "Play",
-            "停止并撤销授权" => "Stop",
-            "回到起点" => "ToStart",
-            "场景与镜头…" => "Scenes",
+            "Play" => new(Key.Space),
+            "Refresh" => new(Key.F5),
             _ => null
         };
-        group.Items.Add(new MenuItem
+        var action = new WorkbenchCommand(groupId, id, command, gesture);
+        commands.Add(action);
+        var icon = action.Icon;
+        var item = new MenuItem
         {
-            Header = header, Command = command, InputGesture = gesture,
+            Header = action.Label, Command = command,
             Icon = icon is null ? null : WorkbenchIcon.Create(icon)
-        });
+        };
+        group.Items.Add(item);
+        items.Add(id, item);
         if (icon is "Save" or "Undo" or "Redo" or "Export")
         {
             var export = icon == "Export";
             var button = new Button
             {
                 Command = command,
-                Content = export ? WorkbenchIcon.Caption(icon, "导出") : new WorkbenchIcon { Kind = icon },
+                Content = new WorkbenchIcon { Kind = icon },
                 Classes = { export ? "primary" : "tool" },
                 Margin = export ? new Thickness(7, 0, 0, 0) : default
             };
-            ToolTip.SetTip(button, $"{header.TrimEnd('…')}  {gesture}");
-            Avalonia.Automation.AutomationProperties.SetName(button, header);
+            quickButtons[id] = button;
             QuickActions.Children.Add(button);
         }
-        if (gesture is not null)
+        SetShortcuts(overrides);
+    }
+
+    internal void SetShortcuts(IReadOnlyDictionary<string, string>? bindings)
+    {
+        overrides = bindings;
+        var active = ShortcutMap.Resolve(commands, bindings);
+        shortcuts.Configure(commands, active);
+        foreach (var action in commands)
         {
-            KeyBindings.Add(new KeyBinding { Gesture = gesture, Command = command });
+            var item = items[action.Id];
+            item.Header = action.Label;
+            item.InputGesture = active[action.Id];
+            if (quickButtons.TryGetValue(action.Id, out var button))
+            {
+                if (action.Id == "Export")
+                {
+                    button.Content = WorkbenchIcon.Caption("Export", UiLanguage.Get("ExportLabel"));
+                }
+                ToolTip.SetTip(button, $"{action.Label.TrimEnd('…')}  {ShortcutMap.Display(item.InputGesture)}".Trim());
+                Avalonia.Automation.AutomationProperties.SetName(button, action.Label);
+            }
+        }
+    }
+
+    private void RefreshLabels()
+    {
+        foreach (var (id, item) in groups)
+        {
+            item.Header = UiLanguage.Get(id);
+        }
+        PanelMenu.Header = UiLanguage.Get("View");
+        LayoutMenu.Header = UiLanguage.Get("Layout");
+        Workbench.RefreshLabels();
+        foreach (var menu in new[] { PanelMenu, LayoutMenu })
+        {
+            RefreshItems(menu);
+        }
+        SetShortcuts(overrides);
+    }
+
+    private static void RefreshItems(MenuItem menu)
+    {
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            if (item.Tag is string key)
+            {
+                item.Header = UiLanguage.Get(key);
+                if (key != "PersonalLayouts")
+                {
+                    RefreshItems(item);
+                }
+            }
         }
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        UiLanguage.Changed -= RefreshLabels;
         if (canSaveSession)
         {
             try
@@ -130,7 +172,7 @@ public sealed partial class MainWindow : Window
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                System.Diagnostics.Trace.TraceWarning("无法保存窗口布局 {0}", ex.Message);
+                System.Diagnostics.Trace.TraceWarning("无法保存窗口布局 {0}", UiLanguage.Translate(ex.Message));
             }
         }
         Workbench.Dispose();
@@ -155,33 +197,25 @@ public sealed partial class MainWindow : Window
         return new(directory, slot);
     }
 
-    private void UpdateChrome()
-    {
-        var fullScreen = WindowState == WindowState.FullScreen;
-        var left = !fullScreen && OperatingSystem.IsMacOS() ? Math.Max(92, WindowDecorationMargin.Left) : 12;
-        var right = !fullScreen && OperatingSystem.IsWindows() ? Math.Max(148, WindowDecorationMargin.Right) : 12;
-        TitleBar.Margin = new Thickness(left, 0, right, 0);
-    }
-
     private void BuildPanelMenu()
     {
         foreach (var tool in Workbench.Tools)
         {
             var panel = tool.Panel;
-            MenuItem show = new() { Header = tool.Title, Command = new RelayCommand(() => ShowPanel(panel)) };
+            MenuItem show = new() { Header = tool.Title, Tag = "Panel." + panel, Command = new RelayCommand(() => ShowPanel(panel)) };
             PanelMenu.Items.Add(show);
         }
 
         PanelMenu.Items.Add(new Separator());
-        MenuItem hide = new() { Header = "隐藏面板" };
-        MenuItem detach = new() { Header = "浮动面板" };
-        MenuItem restore = new() { Header = "停靠到主窗口" };
+        MenuItem hide = new() { Tag = "Hide" };
+        MenuItem detach = new() { Tag = "Float" };
+        MenuItem restore = new() { Tag = "Dock" };
         foreach (var tool in Workbench.Tools)
         {
             var panel = tool.Panel;
-            AddAction(hide, tool.Title, () => Workbench.Hide(panel));
-            AddAction(detach, tool.Title, () => Workbench.Float(panel));
-            AddAction(restore, tool.Title, () => Workbench.Dock(panel));
+            AddAction(hide, "Panel." + panel, () => Workbench.Hide(panel));
+            AddAction(detach, "Panel." + panel, () => Workbench.Float(panel));
+            AddAction(restore, "Panel." + panel, () => Workbench.Dock(panel));
         }
         PanelMenu.Items.Add(hide);
         PanelMenu.Items.Add(detach);
@@ -212,8 +246,8 @@ public sealed partial class MainWindow : Window
         AddAction(LayoutMenu, "编程", () => Workbench.Apply(WorkbenchLayout.Programming));
         AddAction(LayoutMenu, "预览", () => Workbench.Apply(WorkbenchLayout.Screening));
         LayoutMenu.Items.Add(new Separator());
-        AddAction(LayoutMenu, "另存布局…", () => OpenDialog("另存布局", null, name => store.SaveAs(name, Workbench.Capture())));
-        MenuItem personal = new() { Header = "个人布局" };
+        AddAction(LayoutMenu, "另存布局…", () => OpenDialog(UiLanguage.Get("NameLayout"), null, name => store.SaveAs(name, Workbench.Capture())));
+        MenuItem personal = new() { Tag = "PersonalLayouts" };
         LayoutMenu.Items.Add(personal);
         LayoutMenu.SubmenuOpened += (_, e) =>
         {
@@ -239,10 +273,10 @@ public sealed partial class MainWindow : Window
             {
                 MenuItem item = new() { Header = name };
                 AddAction(item, "应用", () => Workbench.Apply(layout));
-                AddAction(item, "更新…", () => OpenDialog($"用当前布局更新「{name}」？", null,
+                AddAction(item, "更新…", () => OpenDialog(UiLanguage.Format("ConfirmUpdate", name), null,
                     _ => store.Update(name, Workbench.Capture()), true));
-                AddAction(item, "重命名…", () => OpenDialog("重命名布局", name, value => store.Rename(name, value)));
-                AddAction(item, "删除…", () => OpenDialog($"删除布局「{name}」？", null, _ => store.Delete(name), true));
+                AddAction(item, "重命名…", () => OpenDialog(UiLanguage.Get("RenameLayout"), name, value => store.Rename(name, value)));
+                AddAction(item, "删除…", () => OpenDialog(UiLanguage.Format("ConfirmDelete", name), null, _ => store.Delete(name), true));
                 personal.Items.Add(item);
             }
         }
@@ -261,13 +295,13 @@ public sealed partial class MainWindow : Window
 
     private void ReportError(Exception ex)
     {
-        LayoutStatus.Text = ex.Message;
+        LayoutStatus.Text = UiLanguage.Translate(ex.Message);
         LayoutStatus.IsVisible = true;
-        ToolTip.SetTip(LayoutStatus, ex.Message);
+        ToolTip.SetTip(LayoutStatus, UiLanguage.Translate(ex.Message));
     }
 
     private static void AddAction(MenuItem menu, string header, Action action)
     {
-        menu.Items.Add(new MenuItem { Header = header, Command = new RelayCommand(action) });
+        menu.Items.Add(new MenuItem { Tag = UiLanguage.Id(header), Header = UiLanguage.Translate(header), Command = new RelayCommand(action) });
     }
 }

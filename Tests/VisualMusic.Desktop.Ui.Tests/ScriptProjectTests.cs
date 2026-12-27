@@ -35,6 +35,46 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.True(File.Exists(Path.Combine(root, "lib", "VisualMusic.Scripting.dll")));
         Assert.Empty(ScriptWorkspace.ReadChanges(file));
         File.WriteAllText(Path.Combine(root, "other.cs"), "this file is deliberately not in the project");
+        await BuildAsync(path);
+        Assert.True(File.Exists(Path.Combine(root, "bin", "Release", "net10.0", "VisualMusic.Scripts.dll")));
+    }
+
+    [Fact]
+    public async Task DirectProjectBuildsSharedHelpersAndTracksRenamesBySource()
+    {
+        var id = Guid.NewGuid();
+        var script = new ScriptAsset(id, "Code", "计算", ScriptLanguage.CreateClass("Code", "计算", id)
+            .Replace("Energy * Energy", "Energy * Common.Formula.Factor"), NodeCatalog.Create("Code", 0, 0).Ports);
+        var file = ProjectCreationService.Create(folder.FullName,
+            ProjectDocument.CreateDefault("脚本工程") with { Scripts = [script] });
+        var directory = Directory.CreateDirectory(Path.Combine(file.DirectoryPath, "Assets", "Scripts", "共享"));
+        var helper = Path.Combine(directory.FullName, "Formula.cs");
+        File.WriteAllText(helper, "namespace Common; public static class Formula { public static double Factor => 4; }");
+        file = ScriptFiles.Refresh(file);
+        var build = ProjectScripts.Compile(file.Document.Scripts, TestContext.Current.CancellationToken);
+        Assert.True(build.Success, build.Message);
+        Assert.Equal(id, Assert.Single(build.Scripts, s => s.IsNode).Id);
+        var shared = Assert.Single(build.Scripts, s => !s.IsNode);
+        var project = ScriptWorkspace.Export(file);
+        Assert.Equal(Path.ChangeExtension(file.Path, ".csproj"), project);
+        Assert.Contains("Assets/Scripts/共享/Formula.cs",
+            XDocument.Load(project).Descendants("Compile").Select(item => (string?)item.Attribute("Include")));
+        await BuildAsync(project);
+        var moved = Path.Combine(directory.FullName, "Constants.cs");
+        File.Move(helper, moved);
+        file = ScriptFiles.Refresh(file);
+        Assert.Equal(moved, ScriptWorkspace.SourceFile(file, shared.Id));
+        File.Delete(moved);
+        file = ScriptFiles.Refresh(file);
+        Assert.True(Assert.Single(file.Document.Scripts, s => s.Id == shared.Id).Missing);
+        Assert.False(ProjectScripts.Compile(file.Document.Scripts, TestContext.Current.CancellationToken).Success);
+        _ = ProjectStore.Persist(file);
+        Assert.False(File.Exists(moved));
+    }
+
+    private static async Task BuildAsync(string path)
+    {
+        var root = Path.GetDirectoryName(path)!;
         var start = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = root,
@@ -60,7 +100,6 @@ public sealed class ScriptProjectTests : IDisposable
                 process.Kill(true);
             }
         }
-        Assert.True(File.Exists(Path.Combine(root, "bin", "Release", "net10.0", "VisualMusic.Scripts.dll")));
     }
 
     [Fact]

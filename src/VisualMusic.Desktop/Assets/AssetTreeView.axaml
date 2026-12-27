@@ -62,62 +62,78 @@
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource WorkbenchBackground}">
     <WrapPanel x:Name="Tools" Orientation="Horizontal" Margin="5,4,3,3">
-      <Button Classes="tool" ToolTip.Tip="导入素材" AutomationProperties.Name="导入素材" Click="OnImport" IsVisible="{Binding !InScripts}">
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.AddAsset}" AutomationProperties.Name="{DynamicResource VM.AddAsset}" Click="OnImport" IsVisible="{Binding !InScripts}">
         <wb:WorkbenchIcon Kind="Import" />
       </Button>
-      <Button Classes="tool" ToolTip.Tip="导入脚本" AutomationProperties.Name="导入脚本" Click="OnImportScript"
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.AddScript}" AutomationProperties.Name="{DynamicResource VM.AddScript}" Click="OnImportScript"
               IsVisible="{Binding SelectedScriptFolder}">
         <wb:WorkbenchIcon Kind="Import" />
       </Button>
-      <Button Classes="tool" ToolTip.Tip="添加到节点图" AutomationProperties.Name="添加到节点图"
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.AddToGraph}" AutomationProperties.Name="{DynamicResource VM.AddToGraph}"
               Click="OnInsertScript" IsVisible="{Binding SelectedScript}">
         <wb:WorkbenchIcon Kind="Graph" />
       </Button>
-      <Button x:Name="CreateButton" Classes="tool" ToolTip.Tip="新建子目录" AutomationProperties.Name="新建子目录" Click="OnCreate">
+      <Button Classes="tool expanded" Click="OnNewTimeline" IsVisible="{Binding InTimelines}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <wb:WorkbenchIcon Kind="Timeline" /><TextBlock Text="{DynamicResource VM.NewTimelineLabel}" />
+        </StackPanel>
+      </Button>
+      <Button Classes="tool expanded" Click="OnNewGraph" IsVisible="{Binding InGraphs}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <wb:WorkbenchIcon Kind="Graph" /><TextBlock Text="{DynamicResource VM.NewGraphLabel}" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="CreateButton" Classes="tool" ToolTip.Tip="{DynamicResource VM.NewFolder}" AutomationProperties.Name="{DynamicResource VM.NewFolder}" Click="OnCreate">
         <wb:WorkbenchIcon Kind="FolderAdd" />
       </Button>
       <Button x:Name="NewScriptButton" Classes="tool" Classes.expanded="{Binding InScripts}"
-              ToolTip.Tip="新建脚本" AutomationProperties.Name="新建脚本">
+              ToolTip.Tip="{DynamicResource VM.NewScript}" AutomationProperties.Name="{DynamicResource VM.NewScript}">
         <StackPanel Orientation="Horizontal" Spacing="5">
           <wb:WorkbenchIcon Kind="Code" />
-          <TextBlock Text="新建脚本" IsVisible="{Binding InScripts}" />
+          <TextBlock Text="{DynamicResource VM.NewScript}" IsVisible="{Binding InScripts}" />
           <wb:WorkbenchIcon Kind="ChevronDown" Width="12" Height="12" IsVisible="{Binding InScripts}" />
         </StackPanel>
       </Button>
-      <Button Classes="tool" ToolTip.Tip="收集链接素材" AutomationProperties.Name="收集链接素材" Click="OnCollect"
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.CollectLink}" AutomationProperties.Name="{DynamicResource VM.CollectLink}" Click="OnCollect"
               IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanCollect}">
         <wb:WorkbenchIcon Kind="Collect" />
       </Button>
-      <Button Classes="tool" ToolTip.Tip="重新定位素材" AutomationProperties.Name="重新定位素材" Click="OnRelink"
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.RelinkAsset}" AutomationProperties.Name="{DynamicResource VM.RelinkAsset}" Click="OnRelink"
               IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanRelink}">
         <wb:WorkbenchIcon Kind="Relink" />
       </Button>
-      <Button Classes="tool" ToolTip.Tip="设为主音轨" AutomationProperties.Name="设为主音轨" Click="OnMaster"
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.SetMaster}" AutomationProperties.Name="{DynamicResource VM.SetMaster}" Click="OnMaster"
               IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanSetMaster}">
         <wb:WorkbenchIcon Kind="Star" />
       </Button>
-      <Button Classes="tool" ToolTip.Tip="移动到目录" AutomationProperties.Name="移动到目录" Click="OnMove" IsEnabled="{Binding CanMoveSelection}">
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.MoveAsset}" AutomationProperties.Name="{DynamicResource VM.MoveAsset}" Click="OnMove" IsEnabled="{Binding CanMoveSelection}">
         <wb:WorkbenchIcon Kind="Move" />
       </Button>
-      <Button Classes="tool" ToolTip.Tip="重命名 (F2)" AutomationProperties.Name="重命名" Click="OnRename" IsEnabled="{Binding CanRename}">
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.RenameTip}" AutomationProperties.Name="{DynamicResource VM.RenameAsset}" Click="OnRename" IsEnabled="{Binding CanRename}">
         <wb:WorkbenchIcon Kind="Edit" />
       </Button>
-      <Button Classes="tool" ToolTip.Tip="从工程移除" AutomationProperties.Name="从工程移除" Click="OnRemove" IsEnabled="{Binding CanRemove}">
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.RemoveAsset}" AutomationProperties.Name="{DynamicResource VM.RemoveAsset}" Click="OnRemove" IsEnabled="{Binding CanRemove}">
         <wb:WorkbenchIcon Kind="Remove" />
       </Button>
     </WrapPanel>
-    <TextBox Grid.Row="1" x:Name="Filter" Margin="8,0,8,6" FontSize="12" Padding="4,3" MinHeight="28"
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="8,0,5,6" ColumnSpacing="3">
+      <Button Grid.Column="1" Classes="tool" ToolTip.Tip="{DynamicResource VM.Refresh}"
+              AutomationProperties.Name="{DynamicResource VM.Refresh}" Click="OnRefresh">
+        <wb:WorkbenchIcon Kind="Refresh" />
+      </Button>
+      <TextBox x:Name="Filter" FontSize="12" Padding="4,3" MinHeight="28"
              Background="{DynamicResource WorkbenchSurface}" Text="{Binding Search, Mode=TwoWay}"
-             PlaceholderText="搜索素材和脚本" AutomationProperties.Name="搜索素材和脚本" VerticalContentAlignment="Center">
+             PlaceholderText="{DynamicResource VM.FindAsset}" AutomationProperties.Name="{DynamicResource VM.FindAsset}" VerticalContentAlignment="Center">
       <TextBox.InnerLeftContent>
         <wb:WorkbenchIcon Kind="Search" Width="15" Height="15" Margin="6,0,0,0" Foreground="{DynamicResource WorkbenchMuted}" />
       </TextBox.InnerLeftContent>
       <TextBox.InnerRightContent>
-        <Button Classes="flat" Width="22" Height="22" Click="OnClear" IsVisible="{Binding Searching}" ToolTip.Tip="清除搜索" AutomationProperties.Name="清除搜索">
+        <Button Classes="flat" Width="22" Height="22" Click="OnClear" IsVisible="{Binding Searching}" ToolTip.Tip="{DynamicResource VM.ClearSearch}" AutomationProperties.Name="{DynamicResource VM.ClearSearch}">
           <wb:WorkbenchIcon Kind="Close" Width="14" Height="14" />
         </Button>
       </TextBox.InnerRightContent>
-    </TextBox>
+      </TextBox>
+    </Grid>
     <ListBox Grid.Row="2" x:Name="Tree" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
              ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="OnDoubleTap"
              ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown">
@@ -125,7 +141,7 @@
         <DataTemplate x:DataType="local:AssetTreeRow">
           <Grid ColumnDefinitions="Auto,18,20,*,Auto" Height="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
             <Border Width="{Binding Indent}" MaxWidth="90" />
-            <Button Grid.Column="1" Classes="flat" IsVisible="{Binding IsFolder}" Click="OnExpand" AutomationProperties.Name="展开或折叠目录">
+            <Button Grid.Column="1" Classes="flat" IsVisible="{Binding IsFolder}" Click="OnExpand" AutomationProperties.Name="{DynamicResource VM.ExpandFolder}">
               <Panel>
                 <wb:WorkbenchIcon Kind="ChevronRight" IsVisible="{Binding !Expanded}" />
                 <wb:WorkbenchIcon Kind="ChevronDown" IsVisible="{Binding Expanded}" />
@@ -139,15 +155,15 @@
               <TextBlock Text="{Binding Count}" Foreground="{DynamicResource WorkbenchMuted}" FontSize="11" IsVisible="{Binding IsFolder}" />
               <TextBlock Text="{Binding References, StringFormat='×{0}'}" FontSize="11"
                          Foreground="{DynamicResource WorkbenchMuted}" IsVisible="{Binding Script}" />
-              <wb:WorkbenchIcon Kind="Star" Width="13" Height="13" IsVisible="{Binding Master}" Foreground="{DynamicResource WorkbenchAccent}" ToolTip.Tip="主音轨" />
-              <wb:WorkbenchIcon Kind="Link" Width="13" Height="13" IsVisible="{Binding Linked}" Foreground="{DynamicResource WorkbenchMuted}" ToolTip.Tip="链接素材" />
-              <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" IsVisible="{Binding Missing}" Foreground="#F7AF83" ToolTip.Tip="文件缺失" />
+              <wb:WorkbenchIcon Kind="Star" Width="13" Height="13" IsVisible="{Binding Master}" Foreground="{DynamicResource WorkbenchAccent}" ToolTip.Tip="{DynamicResource VM.Master}" />
+              <wb:WorkbenchIcon Kind="Link" Width="13" Height="13" IsVisible="{Binding Linked}" Foreground="{DynamicResource WorkbenchMuted}" ToolTip.Tip="{DynamicResource VM.Linked}" />
+              <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" IsVisible="{Binding Missing}" Foreground="#F7AF83" ToolTip.Tip="{DynamicResource VM.Missing}" />
             </StackPanel>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Grid.Row="2" Text="没有匹配的项目" IsVisible="{Binding Empty}" VerticalAlignment="Top"
+    <TextBlock Grid.Row="2" Text="{DynamicResource VM.NoMatches}" IsVisible="{Binding Empty}" VerticalAlignment="Top"
                HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" Margin="0,12" />
   </Grid>
 </UserControl>

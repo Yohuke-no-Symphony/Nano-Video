@@ -20,6 +20,10 @@ public sealed class CodeEditorView : UserControl
     private readonly CodeDocument document = new();
     private readonly CodePortPanel ports = new() { IsVisible = false };
     private readonly CodeColorizer colorizer = new();
+    private readonly CodeErrorRenderer errors = new();
+    private string? filePath;
+    internal Func<VisualNode, string, CancellationToken, Task<ScriptAnalysis>>? ProjectCheck { get; set; }
+    internal event Action<ScriptDiagnostic>? DiagnosticRequested;
     private readonly TextEditor editor = new()
     {
         Name = "ScriptSource", ShowLineNumbers = true, WordWrap = false, FontSize = 13,
@@ -32,7 +36,6 @@ public sealed class CodeEditorView : UserControl
     private readonly TextBlock message = Label("正在检查…");
     private readonly Button diagnostics = Button("");
     private readonly Button next = new() { Classes = { "tool" }, Content = WorkbenchIcon.Create("ChevronRight") };
-    private readonly Button apply = new() { Classes = { "primary" }, Content = WorkbenchIcon.Caption("Check", "应用") };
     private readonly Button toggle = new() { Classes = { "tool" }, Content = new WorkbenchIcon { Kind = "Properties" } };
     private readonly WorkbenchIcon state = new() { Width = 14, Height = 14, Kind = "Clock", Foreground = Muted };
     private readonly Grid workspace;
@@ -57,6 +60,7 @@ public sealed class CodeEditorView : UserControl
         editor.TextArea.TextView.CurrentLineBackground = Brush.Parse("#282C30");
         editor.TextArea.TextView.CurrentLineBorder = null;
         editor.TextArea.TextView.LineTransformers.Add(colorizer);
+        editor.TextArea.TextView.BackgroundRenderers.Add(errors);
         editor.TextArea.TextEntered += (_, args) =>
         {
             if (args.Text == "." || args.Text is { Length: 1 } text && char.IsLetter(text[0]) &&
@@ -68,10 +72,6 @@ public sealed class CodeEditorView : UserControl
         editor.TextChanged += (_, _) => OnSourceChanged();
         editor.TextArea.Caret.PositionChanged += (_, _) => UpdateCursor();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
-        apply.Name = "ApplyCode";
-        apply.Click += async (_, _) => await ApplyAsync();
-        AutomationProperties.SetName(apply, "应用到节点");
-        ToolTip.SetTip(apply, "应用到节点   Ctrl / ⌘ + Enter");
         toggle.Name = "TogglePorts";
         ToolTip.SetTip(toggle, "编辑输入与输出端口");
         AutomationProperties.SetName(toggle, "编辑端口");
@@ -123,9 +123,9 @@ public sealed class CodeEditorView : UserControl
         };
         var header = new Grid
         {
-            ColumnDefinitions = new("Auto,*,Auto,Auto"),
+            ColumnDefinitions = new("Auto,*,Auto"),
             Margin = new(8, 3), ColumnSpacing = 6,
-            Children = { badge, At(title, 1), At(toggle, 2), At(apply, 3) }
+            Children = { badge, At(title, 1), At(toggle, 2) }
         };
         var body = new Grid
         {
@@ -174,7 +174,7 @@ public sealed class CodeEditorView : UserControl
         checking?.Cancel();
         CloseSuggestions();
         analysis = null;
-        colorizer.Diagnostics = [];
+        colorizer.Diagnostics = errors.Diagnostics = [];
         document.Clear();
         editor.Document = new TextDocument();
         ports.Refresh("", "", new([], [], false));
@@ -196,6 +196,7 @@ public sealed class CodeEditorView : UserControl
             return;
         }
         editing = true;
+        filePath = null;
         CloseSuggestions();
         document.Edit(node);
         editor.Document = new TextDocument(node.Source);
@@ -213,12 +214,39 @@ public sealed class CodeEditorView : UserControl
         _ = CheckAsync(true);
     }
 
+    internal async Task FlushAsync()
+    {
+        if (!ports.Commit())
+        {
+            throw new InvalidDataException("请修复端口设置。");
+        }
+        if (document.IsDirty)
+        {
+            await CheckAsync(true);
+        }
+    }
+
+    internal void Report(ScriptAnalysis result, string? path)
+    {
+        filePath = path;
+        analysis = result;
+        colorizer.Diagnostics = errors.Diagnostics = result.Diagnostics
+            .Where(item => item.FilePath is null || path is null || item.FilePath == path).ToArray();
+        editor.TextArea.TextView.Redraw();
+        issue = Math.Max(0, Array.FindIndex(result.Diagnostics, item => item.IsError));
+        UpdateMessage();
+    }
+
     internal async Task<bool> ApplyAsync()
     {
         if (document.Node is null || !ports.Commit() || !await CheckAsync(true) || analysis is null)
         {
             Locate();
             return false;
+        }
+        if (ProjectCheck is not null)
+        {
+            return true;
         }
         var updated = document.Apply(analysis);
         UpdateTitle();
@@ -256,7 +284,7 @@ public sealed class CodeEditorView : UserControl
         state.Foreground = Muted;
         ToolTip.SetTip(diagnostics, null);
         analysis = null;
-        colorizer.Diagnostics = [];
+        colorizer.Diagnostics = errors.Diagnostics = [];
         next.IsVisible = false;
         ports.IsEnabled = false;
         try
@@ -265,11 +293,16 @@ public sealed class CodeEditorView : UserControl
             {
                 await Task.Delay(220, pending.Token);
             }
-            var value = await document.AnalyzeAsync(pending.Token);
+            var value = ProjectCheck is not null && document.Node is { } target
+                ? await ProjectCheck(target, document.Source, pending.Token)
+                : await document.AnalyzeAsync(pending.Token);
             pending.Token.ThrowIfCancellationRequested();
-            analysis = value;
-            colorizer.Diagnostics = value.Diagnostics;
-            editor.TextArea.TextView.Redraw();
+            if (ProjectCheck is not null && document.Node is { } saved)
+            {
+                document.Edit(saved with { Source = document.Source });
+                UpdateTitle();
+            }
+            Report(value, filePath);
             if (!ports.IsDirty)
             {
                 ports.Refresh(document.Source, document.Node!.Kind, value);
@@ -417,7 +450,8 @@ public sealed class CodeEditorView : UserControl
             state.Kind = "Warning";
             var item = issues[issue];
             var count = issues.Length > 1 ? $"{issue + 1}/{issues.Length}  " : "";
-            message.Text = $"{count}{item.Id}  ({item.Line}, {item.Column})  {item.Message}";
+            var file = item.FilePath is { } path ? Path.GetFileName(path) + "  " : "";
+            message.Text = $"{count}{file}{item.Id}  ({item.Line}, {item.Column})  {item.Message}";
             message.Foreground = item.IsError ? CodeUi.Error : Brush.Parse("#F3BC85");
         }
         state.Foreground = message.Foreground;
@@ -429,11 +463,21 @@ public sealed class CodeEditorView : UserControl
         if (analysis?.Diagnostics.Length > 0)
         {
             var item = analysis.Diagnostics[issue];
-            var line = editor.Document.GetLineByNumber(Math.Clamp(item.Line, 1, editor.LineCount));
-            var column = Math.Clamp(item.Column, 1, line.Length + 1);
-            editor.CaretOffset = line.Offset + column - 1;
-            editor.ScrollTo(line.LineNumber, column);
-            editor.TextArea.Focus();
+            if (item.FilePath is not null && DiagnosticRequested is not null)
+            {
+                DiagnosticRequested(item);
+                return;
+            }
+            LocateAt(item.Line, item.Column);
         }
+    }
+
+    internal void LocateAt(int number, int column)
+    {
+        var line = editor.Document.GetLineByNumber(Math.Clamp(number, 1, editor.LineCount));
+        column = Math.Clamp(column, 1, line.Length + 1);
+        editor.CaretOffset = line.Offset + column - 1;
+        editor.ScrollTo(line.LineNumber, column);
+        editor.TextArea.Focus();
     }
 }

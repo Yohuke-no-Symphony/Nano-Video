@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Frames;
 using VisualMusic.Core.Projects;
@@ -9,9 +10,17 @@ namespace VisualMusic.Desktop.ScriptProjects;
 /// <summary>为工程创建可独立构建的脚本工作区，读取修改时不执行用户代码。</summary>
 public static class ScriptWorkspace
 {
+    // 仍允许单独导出未迁移的旧式片段工作区。正式工程始终直接引用 Assets/Scripts。
+    private static bool Legacy(ProjectFile file) => file.Document.Scripts.All(s => s.Path is null) &&
+        file.Document.Scripts.Any(s => s.Kind != "Shader" && !ScriptAsset.IsFullSource(s.Source));
+
     public static string ProjectPath(ProjectFile file)
     {
         var path = Path.GetFullPath(file.Path);
+        if (!Legacy(file))
+        {
+            return Path.ChangeExtension(path, ".csproj");
+        }
         var suffix = WorkspaceFile.Hash(Path.GetFileName(path))[..16];
         return Path.Combine(Path.GetDirectoryName(path)!, $"Scripts-{suffix}", "VisualMusic.Scripts.csproj");
     }
@@ -19,19 +28,40 @@ public static class ScriptWorkspace
     public static string SourceFile(ProjectFile file, Guid id)
     {
         var script = file.Document.Scripts.Single(item => item.Id == id);
+        if (script.Path is not null)
+        {
+            return ScriptFiles.Resolve(file, script.Path);
+        }
+        if (!Legacy(file))
+        {
+            var directory = AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, script));
+            return ScriptFiles.Resolve(file, $"{directory}/{script.Label}{ScriptSource.Extension(script.Kind)}");
+        }
         return Path.Combine(Path.GetDirectoryName(ProjectPath(file))!, Name(script));
     }
 
     public static string Export(ProjectFile file)
     {
         var project = ProjectPath(file);
-        var sync = new WorkspaceSync(project);
+        var direct = !Legacy(file);
+        var sync = new WorkspaceSync(project, direct);
+        if (direct)
+        {
+            file = ScriptFiles.Save(file);
+        }
         var links = new ScriptLinks(file.Document);
         var entries = new StringBuilder();
         foreach (var script in file.Document.Scripts.OrderBy(item => item.Id))
         {
             var name = Name(script);
             var tag = script.Kind == "Shader" ? "None" : "Compile";
+            if (direct)
+            {
+                var include = SecurityElement.Escape(script.Path!.Replace("%", "%25").Replace("$", "%24")
+                    .Replace("@", "%40").Replace(";", "%3B").Replace("*", "%2A").Replace("?", "%3F"));
+                entries.AppendLine($"    <{tag} Include=\"{include}\" />");
+                continue;
+            }
             entries.AppendLine($"    <{tag} Include=\"{name}\" Link=\"{links.PathFor(script)}\" />");
             sync.AddSource(name, script);
         }
@@ -59,6 +89,17 @@ public static class ScriptWorkspace
     /// <summary>仅读取外部改动。调用方将返回值应用到工程后再 Export，确认新的同步基线。</summary>
     public static ScriptAsset[] ReadChanges(ProjectFile file)
     {
+        if (!Legacy(file))
+        {
+            var next = ScriptFiles.Refresh(file);
+            var result = ProjectScripts.Compile(next.Document.Scripts);
+            if (!result.Success)
+            {
+                throw new InvalidDataException(result.Message);
+            }
+            return result.Scripts.Where(item => !file.Document.Scripts.Any(s => s.Id == item.Id &&
+                s.Path == item.Path && s.Source == item.Source && s.Missing == item.Missing)).ToArray();
+        }
         var sync = new WorkspaceSync(ProjectPath(file));
         var changes = new List<ScriptAsset>();
         foreach (var script in file.Document.Scripts)
