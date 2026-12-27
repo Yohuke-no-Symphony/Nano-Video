@@ -1,0 +1,196 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+using VisualMusic.Core.Frames;
+
+namespace VisualMusic.Scripting;
+
+internal sealed class ScriptCompilation
+{
+    private const string HEADER = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using VisualMusic.Core.Frames;
+        using VisualMusic.Scripting;
+
+        public sealed class Node
+        {
+        """ + "\n";
+
+    private const string METHOD = "public static object Evaluate(FrameContext frame, double energy)\n{\n";
+    private static readonly MetadataReference[] references = new[]
+    {
+        typeof(object).Assembly,
+        typeof(FrameContext).Assembly,
+        typeof(ScriptPort).Assembly,
+        typeof(Console).Assembly,
+        typeof(Enumerable).Assembly,
+        Assembly.Load("System.Runtime"),
+        Assembly.Load("System.Collections"),
+        Assembly.Load("System.Threading")
+    }.Select(assembly => MetadataReference.CreateFromFile(assembly.Location)).ToArray();
+    private readonly SourceText text;
+    private readonly ClassDeclarationSyntax node;
+
+    internal ScriptCompilation(string source, CancellationToken token = default)
+    {
+        text = SourceText.From(source);
+        var options = new CSharpParseOptions(LanguageVersion.CSharp14);
+        var tree = CSharpSyntaxTree.ParseText(HEADER + source + "\n}", options, cancellationToken: token);
+        node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
+        IsMethodBody = !node.Members.Any(member => member is PropertyDeclarationSyntax or MethodDeclarationSyntax
+            { Identifier.ValueText: "Evaluate" });
+        if (IsMethodBody)
+        {
+            tree = CSharpSyntaxTree.ParseText(HEADER + METHOD + source + "\n}\n}", options, cancellationToken: token);
+            node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
+        }
+        Compilation = CSharpCompilation.Create("VisualMusic.Node", [tree], references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
+        Model = Compilation.GetSemanticModel(tree);
+    }
+
+    internal int PrefixLength => HEADER.Length + (IsMethodBody ? METHOD.Length : 0);
+    internal bool IsMethodBody { get; }
+    internal CSharpCompilation Compilation { get; }
+    internal SemanticModel Model { get; }
+    internal IEnumerable<PropertyDeclarationSyntax> Properties => node.Members.OfType<PropertyDeclarationSyntax>();
+
+    internal ScriptAnalysis Analyze(IEnumerable<Diagnostic> results, CancellationToken token = default)
+    {
+        var errors = results.Where(item => item.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .Select(item => DiagnosticAt(item.Location.SourceSpan.Start, item.Id, item.GetMessage(), item.Severity == DiagnosticSeverity.Error))
+            .ToList();
+        foreach (var item in node.DescendantNodes())
+        {
+            token.ThrowIfCancellationRequested();
+            var unstable = item switch
+            {
+                MemberAccessExpressionSyntax access => Model.GetSymbolInfo(access, token).Symbol?.ToDisplayString() is
+                    "System.DateTime.Now" or "System.DateTime.UtcNow" or "System.DateTime.Today" or
+                    "System.DateTimeOffset.Now" or "System.DateTimeOffset.UtcNow" or "System.Random.Shared" or
+                    "System.Environment.TickCount" or "System.Environment.TickCount64",
+                BaseObjectCreationExpressionSyntax creation when creation.ArgumentList?.Arguments.Count is null or 0 =>
+                    Model.GetTypeInfo(creation, token).Type?.ToDisplayString() == "System.Random",
+                FieldDeclarationSyntax field => field.Modifiers.Any(SyntaxKind.StaticKeyword) &&
+                    !field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword),
+                _ => false
+            };
+            if (unstable)
+            {
+                errors.Add(DiagnosticAt(item.SpanStart, "VM2004",
+                    "系统时间、未指定种子的随机数或可变静态字段可能导致跳转与导出结果不一致。可使用 frame.TimeSeconds 或 frame.RandomValue(seed)。", false));
+            }
+        }
+        if (IsMethodBody)
+        {
+            return new([], errors.ToArray(), true);
+        }
+        var ports = new List<ScriptPort>();
+        var identities = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in Properties)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Model.GetDeclaredSymbol(property, token) is not IPropertySymbol symbol)
+            {
+                continue;
+            }
+            var attributes = symbol.GetAttributes();
+            var input = Find<InputAttribute>(attributes);
+            var output = Find<OutputAttribute>(attributes);
+            var range = Find<RangeAttribute>(attributes);
+            var declaration = input ?? output;
+            if (declaration is null && range is null)
+            {
+                continue;
+            }
+
+            void Error(string message)
+            {
+                errors.Add(DiagnosticAt(property.Identifier.SpanStart, "VM2001", message, true));
+            }
+
+            if (declaration is null || input is not null && output is not null)
+            {
+                Error("每个端口只允许一个 Input 或 Output 声明。");
+                continue;
+            }
+            var values = declaration.ConstructorArguments;
+            if (values.Length < 2 || values[0].Value is not string id || string.IsNullOrWhiteSpace(id)
+                || values[1].Value is not string name || string.IsNullOrWhiteSpace(name) || !identities.Add(id))
+            {
+                Error("端口 ID 须唯一，ID 与名称均不能为空。");
+                continue;
+            }
+            if (symbol.IsStatic || symbol.GetMethod?.DeclaredAccessibility != Accessibility.Public ||
+                input is not null && (symbol.SetMethod?.DeclaredAccessibility != Accessibility.Public || symbol.SetMethod.IsInitOnly))
+            {
+                Error("端口须为可公开读取的实例属性，输入还须可公开写入。");
+                continue;
+            }
+            var isLayer = output is not null && symbol.Type is IArrayTypeSymbol { Rank: 1 } array &&
+                array.ElementType.ToDisplayString() == typeof(DrawCommand).FullName;
+            if (input is not null && symbol.Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Single })
+            {
+                if (range is not null || input.ApplicationSyntaxReference?.GetSyntax(token) is AttributeSyntax
+                    { ArgumentList.Arguments.Count: > 2 })
+                {
+                    Error("序列输入不支持数值默认值或 Range。未连接时传入空数组。");
+                    continue;
+                }
+                ports.Add(new(id, name, "Series", false, symbol.Name));
+                continue;
+            }
+            if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer)
+            {
+                Error("输入支持 double 或 float[]，输出支持 double 或 DrawCommand[]。");
+                continue;
+            }
+            var initial = values.Length > 2 && values[2].Value is double number ? number : 0;
+            double? minimum = null;
+            double? maximum = null;
+            if (range is not null)
+            {
+                if (output is not null || range.ConstructorArguments is not [{ Value: double min }, { Value: double max }]
+                    || !double.IsFinite(min) || !double.IsFinite(max) || min > max)
+                {
+                    Error("Range 仅用于数值输入，最小值和最大值须为有序有限数值。");
+                    continue;
+                }
+                minimum = min;
+                maximum = max;
+            }
+            if (!double.IsFinite(initial) || initial < minimum || initial > maximum)
+            {
+                Error("输入默认值必须为范围内的有限数值。");
+                continue;
+            }
+            ports.Add(new(id, name, isLayer ? "Layer" : "Number", output is not null, symbol.Name, initial, minimum, maximum));
+        }
+        var definition = Model.GetDeclaredSymbol(node, token);
+        var methods = definition?.GetMembers("Evaluate").OfType<IMethodSymbol>().ToArray() ?? [];
+        if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsVoid: true,
+                DeclaredAccessibility: Accessibility.Public, Parameters: [{ RefKind: RefKind.None } parameter] }]
+            || parameter.Type.ToDisplayString() != typeof(FrameContext).FullName)
+        {
+            errors.Add(DiagnosticAt(PrefixLength, "VM2002", "请定义 public void Evaluate(FrameContext frame)。", true));
+        }
+        if (!ports.Any(port => port.IsOutput))
+        {
+            errors.Add(DiagnosticAt(PrefixLength, "VM2003", "至少需要一个有效的 Output 端口。", true));
+        }
+        return new(ports.ToArray(), errors.ToArray(), false);
+    }
+
+    private static AttributeData? Find<T>(IEnumerable<AttributeData> attributes) where T : Attribute =>
+        attributes.FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == typeof(T).FullName);
+
+    private ScriptDiagnostic DiagnosticAt(int offset, string id, string message, bool isError)
+    {
+        var position = text.Lines.GetLinePosition(Math.Clamp(offset - PrefixLength, 0, text.Length));
+        return new(id, message, position.Line + 1, position.Character + 1, isError);
+    }
+}

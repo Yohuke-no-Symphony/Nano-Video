@@ -1,0 +1,102 @@
+# 脚本接口与 C# 工作进程
+
+要新建脚本、接入节点图或在 Rider 中编辑，先看[工作台与 IDE 脚本教程](script-projects.md)。本页介绍脚本端口、逐帧数据、绘图和工作进程。
+
+`VisualMusic.Scripting` 使用 Roslyn 编译 C# 脚本。桌面程序随包提供工作进程、编译器和运行时依赖。编译引用来自运行时程序集、`VisualMusic.Core` 和 `VisualMusic.Scripting`。运行脚本无需查找 SDK、调用 `dotnet` 或下载软件包。
+
+## 调用
+
+每个 `ScriptWorkerClient` 首次执行时启动同目录的 `VisualMusic.Scripting --script-worker`。Windows 的文件名带 `.exe`。同一实例串行处理请求，源码不变时复用编译结果。使用完毕后异步释放实例，结束工作进程。
+
+```csharp
+await using var worker = new ScriptWorkerClient();
+var frame = new FrameContext(30, new FrameRate(60));
+var result = await worker.ExecuteAsync(
+    "return frame.TimeSeconds + energy;",
+    frame, 1.25, TimeSpan.FromSeconds(10), cancellationToken);
+```
+
+以上调用返回 `Value = 1.75`。代码是 C# 方法体，`frame` 提供工程帧号与时间，`energy` 是调用方提供的有限数值，省略时为零。返回值可以是有限数值、单个 `DrawCommand` 或其序列。绘图使用工程画布坐标和非预乘 ARGB 颜色。
+
+## 错误与恢复
+
+- 调用方先检查 `ScriptResult.Success`。Roslyn 的诊断包含编号、消息和原始源码中从 1 起算的行列。警告不阻止执行。
+- 运行异常、无效返回值和进程不可用分别对应 `VM1000`、`VM1001` 和 `VM1002`，行列为零。进程退出后，下次调用会重新启动。
+- 超时从请求获得执行权时起算，包含启动、编译与运行。超时抛出 `TimeoutException`，主动取消抛出 `OperationCanceledException`。中断正在执行的请求会结束工作进程，取消排队请求不影响当前帧。
+
+**只执行已获信任的代码。** 工作进程用于隔离异常、超时和意外退出，具有与当前用户相同的系统权限。打开外部工程时应由调用方控制是否允许执行。编译引用清单无法限制文件、网络或进程访问。
+
+## 验证
+
+从仓库根目录运行 `dotnet test Tests/VisualMusic.Scripting.Tests -c Release`。测试覆盖独立进程、帧率与能量输入、绘图、错误定位、意外退出、取消、超时和恢复。
+
+验证自包含包时，从实际桌面发布目录启动工作进程，为标准输入写入一行 UTF-8 JSON，再关闭输入。下面的请求应返回 `Value = 1.75` 和 `Success = true`。
+
+```json
+{"Source":"return frame.TimeSeconds + energy;","Frame":{"FrameIndex":30,"FrameRate":{"Numerator":60,"Denominator":1}},"Energy":1.25}
+```
+
+## 在工作台编辑
+
+双击「素材库 → 脚本」中的条目，或选中 C# 计算、C# 绘制或 SkSL 光效节点，在「代码」菜单选择「编辑所选节点」。点击底部诊断可定位到出错位置，多个问题可以逐条切换。输入点号或按 Ctrl / ⌘ + 空格查看代码提示，按 Enter 接受。SkSL 使用预置关键字和绑定参数提示，编译诊断来自 Skia。
+
+工作台的 C# 编辑器接收类成员和一个公开的帧方法。下面的脚本同时输出数值和图层。
+
+```csharp
+[Input("level", "强度", 0.5)]
+[Range(0, 1)]
+public double Level { get; set; }
+
+[Output("value", "结果")]
+public double Value { get; set; }
+
+[Output("layer", "图层")]
+public DrawCommand[] Layer { get; set; } = [];
+
+public void Evaluate(FrameContext frame)
+{
+    Value = Level * Level;
+    Layer = [new DrawCommand(20, 20, (float)(600 * Value), 30, 0xFF73D8C1)];
+}
+```
+
+- `Input` 和 `Output` 的首个参数是脚本内唯一的端口 ID，第二个参数为显示名称。修改显示名称或 C# 成员名时保留 ID。输入属性需要公开的 `get` 和 `set`。至少声明一个输出，类型可以是 `double` 或 `DrawCommand[]`。
+- 数值输入使用 `double`，可以指定默认值与 `Range`。序列输入使用 `float[]`，可接频谱或波形。未连接时获得空数组，读取下标前先检查 `Length`。序列不接受数值默认值和 `Range`。
+- 打开端口面板可增加数值输入、序列输入、数值输出或图层输出。用「写入代码」更新声明并检查源码。旧方法体可继续使用，也可点击「将当前方法体展开为端口声明」保留原代码并生成对应属性。
+- 「应用」或 Ctrl / ⌘ + Enter 将源码和端口一起写入脚本资源，同步到引用它的节点。编译或端口检查出错时，仍保留上次已应用的结果。需要执行新代码时，请在检查后选择「代码 → 允许本次运行…」。授权只适用于当前工程已检查的代码，重新打开工程时需要再次授权。
+- `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，末参 `series` 接收 `IReadOnlyDictionary<string, float[]>`。两个字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
+
+## 场景与画布
+
+工作台每帧创建新的脚本对象。使用 `frame.TimeSeconds` 取得工程时间，使用 `frame.Scene` 取得当前场景的信息。
+
+| 属性 | 用法 |
+| --- | --- |
+| `Index`、`Title`、`Variant` | 场景序号从 0 开始，没有活动场景时为 -1。标题和变体编号由工程指定，可用于切换绘制样式。 |
+| `ElapsedSeconds`、`DurationSeconds` | 场景内经过的秒数和场景总秒数。计算进度时先确认场景有效且时长大于零。 |
+| `AnchorX`、`AnchorY` | 相对画布宽高的锚点坐标。有背景图时已计入镜头变换。分别乘以 `frame.CanvasWidth` 和 `frame.CanvasHeight` 得到像素位置。 |
+
+画布原点在左上角，向右和向下为正。绘制光晕时，用 `DrawCommand.Gradient` 设置 `RadialGradient`。中心对应位置 0，沿宽高两个半轴到达边缘时为 1。颜色与位置数组必须等长，至少两项，位置在 0 到 1 之间严格递增，绘图宽高均须大于零。`Additive = true` 对当前画布使用加法混合，适合叠加光点。默认采用普通透明混合。完整示例见[频谱光晕](script-projects.md)，其他形状见[二维绘图与场景](drawing.md)。
+
+## 可重复求值与光效
+
+`frame.RandomValue(seed, stream)` 对相同帧号和两个整数参数返回同一份随机样本，适合独立粒子或随帧闪烁。使用系统时钟、未指定种子的 `Random` 或可变静态字段时，Roslyn 会就常见用法提示 `VM2004`。它是警告，无法证明任意代码在所有执行顺序下都能重复。
+
+SkSL 光效节点的输入图层对应 `uniform shader inputLayer`。两个独立数值输入对应 `uniform float energy` 和 `uniform float motion`，后者未接线时为 1。时间 `time` 使用工程秒，`resolution` 是画布的浮点宽高，`uniform float4 tint` 来自节点颜色。接入序列后可从 `uniform shader spectrum` 的第 0 行读取频带。频带按 0 到 1 限幅，每个值精度为 8 位，`uniform float bandCount` 为频带数。以下代码用首个频带和能量控制光带强度，独立调整运动速度。
+
+```glsl
+uniform shader inputLayer;
+uniform shader spectrum;
+uniform float4 tint;
+uniform float time;
+uniform float energy;
+uniform float motion;
+uniform float2 resolution;
+
+half4 main(float2 p) {
+    float y = 0.5 + 0.3 * sin(time * motion);
+    float bass = spectrum.eval(float2(0.5, 0.5)).r;
+    float a = clamp((bass + energy) * exp(-30.0 * abs(p.y / resolution.y - y)), 0.0, 1.0);
+    return mix(inputLayer.eval(p), half4(tint.rgb, 1.0), a);
+}
+```

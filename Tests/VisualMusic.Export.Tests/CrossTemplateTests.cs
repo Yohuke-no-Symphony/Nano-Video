@@ -1,0 +1,134 @@
+using SkiaSharp;
+using VisualMusic.Application.Library;
+using VisualMusic.Application.Projects;
+using VisualMusic.Core.Graph;
+using VisualMusic.Core.Projects;
+using VisualMusic.Desktop.Playback;
+using VisualMusic.Graph;
+using VisualMusic.Media.Tests;
+
+namespace VisualMusic.Export.Tests;
+
+public sealed class CrossTemplateTests
+{
+    private const int SAMPLE_FRAME = 3;
+
+    [Fact]
+    public async Task CollectedRingAndLanesRenderAfterMovingWithoutSourcesOrCache()
+    {
+        using var fixture = new AudioFixture(.5);
+        var events = Path.Combine(fixture.DirectoryPath, "单次触发.json");
+        await File.WriteAllTextAsync(events, """
+            {"duration":0.5,"bpm":120,"beatsPerBar":4,"bars":1,
+             "tracks":[{"name":"校准","notes":[[0,0.375,60,100]]}]}
+            """);
+        var file = ProjectCreationService.Create(fixture.DirectoryPath, new("混合", 480, 270, new(24)));
+        file = AssetCatalog.Import(AssetCatalog.Import(file, fixture.Path, link: true), events, link: true);
+        var library = new LibraryCatalog(fixture.DirectoryPath);
+        var groups = library.ListGroups();
+        var ringGroup = Assert.Single(groups, entry => entry.BuiltIn && entry.Name == "环形频谱");
+        var laneGroup = Assert.Single(groups, entry => entry.BuiltIn && entry.Name == "弧形光轨");
+
+        var output = NodeCatalog.Create("Output", 960, 100);
+        var graph = library.InsertGroup(ringGroup, file, new([output], []), 0, 0).Graph!;
+        var ring = Assert.Single(graph.Nodes, n => n.Kind == "Ring");
+        var direct = new Connection(ring.Id, "layer", output.Id, "layer");
+        graph = graph with
+        {
+            Nodes = graph.Nodes.Select(n => n.Id == ring.Id
+                ? n with { Gain = 8, Settings = new(n.Settings) { ["AnchorX"] = "0.25" } }
+                : n).ToArray(),
+            Connections = [.. graph.Connections, direct]
+        };
+        var ringOnly = await RenderAsync(WithGraph(file, graph));
+        graph = library.InsertGroup(laneGroup, file, graph, 0, 480).Graph!;
+        var lanes = Assert.Single(graph.Nodes, n => n.Kind == "Lanes");
+        var internalEdges = graph.Connections.Where(edge => edge != direct).ToArray();
+        var lanesOnly = await RenderAsync(WithGraph(file, graph with
+        {
+            Connections = [.. internalEdges, direct with { From = lanes.Id }]
+        }));
+        var blend = NodeCatalog.Create("Blend", 740, 180);
+        graph = new([.. graph.Nodes, blend],
+        [
+            .. internalEdges,
+            new(lanes.Id, "layer", blend.Id, "bottom"),
+            new(ring.Id, "layer", blend.Id, "top"),
+            direct with { From = blend.Id }
+        ]);
+        file = WithGraph(file, graph);
+        var mixed = await RenderAsync(file);
+        Assert.NotEqual(ringOnly, mixed);
+        Assert.NotEqual(lanesOnly, mixed);
+
+        var reopened = await MoveAndReopenAsync(file, fixture, events);
+        Assert.Equal(graph.Connections, reopened.Document.Graph!.Connections);
+        var restored = Assert.Single(reopened.Document.Graph.Nodes, n => n.Id == ring.Id);
+        Assert.Equal(8, restored.Gain);
+        Assert.Equal("0.25", restored.Settings["AnchorX"]);
+        Assert.Equal(mixed, await RenderAsync(reopened));
+        await VerifyMovieAsync(reopened, mixed, ringOnly, lanesOnly);
+    }
+
+    private static async Task<ProjectFile> MoveAndReopenAsync(ProjectFile file, AudioFixture fixture, string events)
+    {
+        ProjectStore.Save(AssetCatalog.Collect(file));
+        File.Delete(fixture.Path);
+        File.Delete(events);
+        var moved = Path.Combine(fixture.DirectoryPath, "迁移后");
+        Directory.Move(file.DirectoryPath, moved);
+        var cache = Path.Combine(moved, "caches");
+        Assert.NotEmpty(Directory.EnumerateFiles(cache, "*", SearchOption.AllDirectories));
+        Directory.Delete(cache, true);
+        var reopened = ProjectStore.Open(Path.Combine(moved, Path.GetFileName(file.Path)));
+        var saved = await File.ReadAllTextAsync(reopened.Path);
+        Assert.DoesNotContain(Path.GetFileName(fixture.DirectoryPath), saved);
+        Assert.DoesNotContain("References", saved, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(file.Document.MasterId, reopened.Document.MasterId);
+        Assert.Equal(file.Document.Assets.Select(a => a.Id), reopened.Document.Assets.Select(a => a.Id));
+        Assert.All(reopened.Document.Assets, asset =>
+        {
+            Assert.False(asset.Linked);
+            Assert.False(Path.IsPathRooted(asset.Path));
+            Assert.True(File.Exists(AssetCatalog.Resolve(reopened, asset)));
+        });
+        return reopened;
+    }
+
+    private static async Task VerifyMovieAsync(ProjectFile file, byte[] mixed, byte[] ringOnly, byte[] lanesOnly)
+    {
+        var destination = Path.Combine(file.DirectoryPath, "混合.mp4");
+        await VideoExport.RunAsync(file, destination, default);
+        using var probe = await ExportTools.ProbeAsync(destination);
+        var streams = probe.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        var audio = Assert.Single(streams, s => s.GetProperty("codec_type").GetString() == "audio");
+        Assert.Equal(2, audio.GetProperty("channels").GetInt32());
+        var video = Assert.Single(streams, s => s.GetProperty("codec_type").GetString() == "video");
+        Assert.Equal(file.Document.Width, video.GetProperty("width").GetInt32());
+        Assert.Equal(file.Document.Height, video.GetProperty("height").GetInt32());
+        Assert.Equal("12", video.GetProperty("nb_frames").GetString());
+        Assert.Equal("24/1", video.GetProperty("avg_frame_rate").GetString());
+
+        // 有损压缩后，同一帧应比任意单独图层更接近混合预览。
+        var decoded = Path.Combine(file.DirectoryPath, "对照.bgra");
+        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-xerror", "-i", destination,
+            "-vf", $"select=eq(n\\,{SAMPLE_FRAME})", "-frames:v", "1", "-pix_fmt", "bgra", "-f", "rawvideo", decoded);
+        var pixels = await File.ReadAllBytesAsync(decoded);
+        Assert.Equal(mixed.Length, pixels.Length);
+        long Error(byte[] frame) => pixels.Zip(frame, (a, b) => (long)(a - b) * (a - b)).Sum();
+        Assert.True(Error(mixed) < Math.Min(Error(ringOnly), Error(lanesOnly)));
+    }
+
+    private static ProjectFile WithGraph(ProjectFile file, NodeGraph graph) =>
+        file with { Document = file.Document with { Graph = graph } };
+
+    private static async Task<byte[]> RenderAsync(ProjectFile file)
+    {
+        using var pipeline = await FramePipeline.LoadAsync(file, default);
+        var draw = await pipeline.EvaluateAsync(new(SAMPLE_FRAME, file.Document.FrameRate), default);
+        using var bitmap = new SKBitmap(pipeline.Size.Width, pipeline.Size.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var canvas = new SKCanvas(bitmap);
+        draw(canvas);
+        return bitmap.Bytes;
+    }
+}

@@ -1,0 +1,177 @@
+using VisualMusic.Core.Graph;
+
+namespace VisualMusic.Graph;
+
+public static class GraphCompiler
+{
+    public static IReadOnlyList<string> Validate(NodeGraph graph, bool requireOutput = false)
+    {
+        return Inspect(graph, requireOutput).Errors;
+    }
+
+    public static VisualNode[] Order(NodeGraph graph, bool requireOutput = false) => Order(graph, requireOutput, null);
+
+    internal static VisualNode[] Order(NodeGraph graph, bool requireOutput, IReadOnlySet<Guid>? active)
+    {
+        var result = Inspect(graph, requireOutput, active);
+        if (result.Errors.Count != 0)
+        {
+            throw new InvalidDataException(string.Join(Environment.NewLine, result.Errors));
+        }
+
+        return result.OrderedNodes;
+    }
+
+    public static GraphInspection Inspect(NodeGraph graph, bool requireOutput = false) => Inspect(graph, requireOutput, null);
+
+    private static GraphInspection Inspect(NodeGraph graph, bool requireOutput, IReadOnlySet<Guid>? active)
+    {
+        Dictionary<Guid, VisualNode> nodes = [];
+        Dictionary<(Guid Node, string Port, bool Output), NodePort> ports = [];
+        Dictionary<(Guid Node, string Port), Connection> incoming = [];
+        HashSet<Guid> invalidNodes = [];
+        HashSet<Connection> invalidConnections = [];
+        List<string> errors = [];
+
+        foreach (var node in graph.Nodes)
+        {
+            if (node.Id == Guid.Empty || !nodes.TryAdd(node.Id, node))
+            {
+                errors.Add($"「{node.Label}」的节点标识为空或重复。");
+                invalidNodes.Add(node.Id);
+                continue;
+            }
+
+            foreach (var port in node.Ports)
+            {
+                if (string.IsNullOrWhiteSpace(port.Id) || !ports.TryAdd((node.Id, port.Id, port.IsOutput), port))
+                {
+                    errors.Add($"「{node.Label}」的端口「{port.Name}」缺少唯一标识。");
+                    invalidNodes.Add(node.Id);
+                }
+            }
+        }
+
+        var outputs = graph.Nodes.Where(node => node.Kind == "Output").ToArray();
+        if (outputs.Length > 1 || requireOutput && outputs.Length == 0)
+        {
+            invalidNodes.UnionWith(outputs.Select(node => node.Id));
+            errors.Add("画面输出节点必须有且仅有一个。");
+        }
+
+        foreach (var edge in graph.Connections)
+        {
+            if (!nodes.TryGetValue(edge.From, out var from) || !nodes.TryGetValue(edge.To, out var to))
+            {
+                errors.Add($"连接 {edge.Output} → {edge.Input} 的节点已丢失。");
+                invalidConnections.Add(edge);
+                continue;
+            }
+
+            if (!ports.TryGetValue((edge.From, edge.Output, true), out var output) ||
+                !ports.TryGetValue((edge.To, edge.Input, false), out var input))
+            {
+                errors.Add($"端口已失效：{from.Label}.{edge.Output} → {to.Label}.{edge.Input}");
+                invalidConnections.Add(edge);
+                continue;
+            }
+
+            if (output.Type != input.Type)
+            {
+                errors.Add($"类型不匹配：{from.Label}.{output.Name} ({output.Type}) → {to.Label}.{input.Name} ({input.Type})");
+                invalidConnections.Add(edge);
+            }
+
+            if (!incoming.TryAdd((edge.To, edge.Input), edge))
+            {
+                errors.Add($"「{to.Label}」的输入「{input.Name}」存在多条连线。");
+                invalidConnections.Add(incoming[(edge.To, edge.Input)]);
+                invalidConnections.Add(edge);
+            }
+        }
+
+        // 编辑时报告全图的命名问题。执行时只解析目标依赖的变量，仍检查所有实体连线。
+        foreach (var duplicate in nodes.Values.Where(n => n.Kind == "SetVariable").GroupBy(NodeInputs.Name)
+            .Where(group => group.Count() > 1 && (active is null || group.Any(n => active.Contains(n.Id)))))
+        {
+            invalidNodes.UnionWith(duplicate.Select(node => node.Id));
+            errors.Add($"变量「{duplicate.Key}」只能有一个写入节点。");
+        }
+        var bindings = Bindings(nodes.Values).Where(edge => active is null || active.Contains(edge.To)).ToArray();
+        var unbound = nodes.Values.Where(node => node.Kind == "GetVariable" && (active is null || active.Contains(node.Id)))
+            .ExceptBy(bindings.Select(edge => edge.To), node => node.Id);
+        foreach (var node in unbound)
+        {
+            invalidNodes.Add(node.Id);
+            errors.Add($"找不到变量「{NodeInputs.Name(node)}」的写入节点。");
+        }
+        var ordered = Sort(nodes, [.. graph.Connections, .. bindings], invalidConnections, errors);
+        foreach (var edge in invalidConnections)
+        {
+            invalidNodes.Add(edge.From);
+            invalidNodes.Add(edge.To);
+        }
+        invalidConnections.ExceptWith(bindings);
+        return new(errors, invalidNodes, invalidConnections, errors.Count == 0 ? ordered : []);
+    }
+
+    // 按名读取仍然是数据依赖，需要与可见连线一起参与拓扑排序和环检测。
+    internal static Connection[] Bindings(IEnumerable<VisualNode> nodes)
+    {
+        var writers = nodes.Where(node => node.Kind == "SetVariable").ToLookup(NodeInputs.Name);
+        return nodes.Where(node => node.Kind == "GetVariable")
+            .SelectMany(node => writers[NodeInputs.Name(node)].Take(1)
+                .Select(writer => new Connection(writer.Id, "value", node.Id, "value"))).ToArray();
+    }
+
+    private static VisualNode[] Sort(Dictionary<Guid, VisualNode> nodes, Connection[] connections,
+        HashSet<Connection> invalid, List<string> errors)
+    {
+        // 显式栈记录当前依赖路径，避免把依赖环下游的合法连接一起标红。
+        var inputs = connections.Where(edge => !invalid.Contains(edge)).ToLookup(edge => edge.To);
+        var dependencies = nodes.Keys.ToDictionary(id => id, id => inputs[id].ToArray());
+        List<VisualNode> order = [];
+        HashSet<Guid> complete = [];
+        Dictionary<Guid, int> visiting = [];
+        List<(Guid Id, int Next)> path = [];
+        foreach (var id in nodes.Keys)
+        {
+            if (complete.Contains(id))
+            {
+                continue;
+            }
+
+            path.Add((id, 0));
+            visiting.Add(id, 0);
+            while (path.Count > 0)
+            {
+                var (current, next) = path[^1];
+                if (next == dependencies[current].Length)
+                {
+                    path.RemoveAt(path.Count - 1);
+                    visiting.Remove(current);
+                    complete.Add(current);
+                    order.Add(nodes[current]);
+                    continue;
+                }
+
+                var edge = dependencies[current][next];
+                path[^1] = (current, next + 1);
+                if (visiting.TryGetValue(edge.From, out var start))
+                {
+                    errors.Add($"循环依赖：{nodes[edge.From].Label} → {nodes[current].Label}");
+                    for (var i = start; i < path.Count; i++)
+                    {
+                        invalid.Add(dependencies[path[i].Id][path[i].Next - 1]);
+                    }
+                }
+                else if (!complete.Contains(edge.From))
+                {
+                    visiting.Add(edge.From, path.Count);
+                    path.Add((edge.From, 0));
+                }
+            }
+        }
+        return order.ToArray();
+    }
+}

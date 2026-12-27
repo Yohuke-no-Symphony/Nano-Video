@@ -1,0 +1,57 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:vm="using:VisualMusic.Desktop.ViewModels"
+        x:Class="VisualMusic.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle}"
+        Width="1440" Height="900" MinWidth="740" MinHeight="480"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="38"
+        WindowStartupLocation="CenterScreen" Background="#151719"
+        Foreground="{DynamicResource WorkbenchText}">
+  <Window.Styles>
+    <Style Selector="Menu#MenuBar > MenuItem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="10,5" />
+      <Setter Property="MinHeight" Value="30" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="38,*,28">
+    <Border Background="{DynamicResource WorkbenchSurface}" BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource WorkbenchBorder}" chrome:WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid x:Name="TitleBar" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
+        <Path Data="M1 8 V13 M5 5 V16 M9 1 V20 M13 7 V14 M17 4 V17 M21 8 V13"
+              Width="23" Height="21" VerticalAlignment="Center" IsHitTestVisible="False"
+              Stroke="{DynamicResource WorkbenchAccent}" StrokeThickness="2.25" StrokeLineCap="Round" />
+        <Menu Grid.Column="1" x:Name="MenuBar" Background="Transparent"
+              VerticalAlignment="Center" chrome:WindowDecorationProperties.ElementRole="User">
+          <MenuItem x:Name="PanelMenu" Header="视图" />
+          <MenuItem x:Name="LayoutMenu" Header="布局" />
+        </Menu>
+        <TextBlock Grid.Column="2" Text="{Binding WindowTitle}" TextTrimming="CharacterEllipsis"
+                   FontWeight="Medium" FontSize="13" Foreground="{DynamicResource WorkbenchMuted}"
+                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False" />
+        <StackPanel x:Name="QuickActions" Grid.Column="3" Orientation="Horizontal" Spacing="3"
+                    VerticalAlignment="Center" chrome:WindowDecorationProperties.ElementRole="User" />
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" x:Name="DockArea" Padding="6" ClipToBounds="True" />
+    <Border Grid.Row="2" Padding="12,0" Background="{DynamicResource WorkbenchSurface}"
+            BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+        <Path Data="M1 1 H8 L12 5 V15 H1 Z M8 1 V5 H12 M4 8 H9 M4 11 H8"
+              Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.2" StrokeJoin="Round"
+              Width="13" Height="16" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" x:Name="ProjectName" Text="{Binding Project.Name}" FontSize="12"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" x:Name="LayoutStatus" IsVisible="False" MaxWidth="280" FontSize="12"
+                   TextTrimming="CharacterEllipsis" Foreground="#F4BD77" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="3" x:Name="CanvasSize" Text="{Binding CanvasSizeText}"
+                   FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
+        <Border Grid.Column="4" Background="#43474C" Width="1" Height="12" />
+        <TextBlock Grid.Column="5" x:Name="FrameRate" Text="{Binding FrameRateText}"
+                   FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

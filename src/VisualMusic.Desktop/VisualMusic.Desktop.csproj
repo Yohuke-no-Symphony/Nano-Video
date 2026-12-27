@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <Product>Visual Music</Product>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VisualMusic.Desktop.Ui.Tests" />
+    <InternalsVisibleTo Include="VisualMusic.Export.Tests" />
+    <Content Include="../../Templates/Builtin/**/*.vmusic" Link="Templates/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../NodeGroups/Builtin/**/*.json" Link="NodeGroups/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../VisualMusic.Core/VisualMusic.Core.csproj" />
+    <ProjectReference Include="../VisualMusic.Application/VisualMusic.Application.csproj" />
+    <ProjectReference Include="../VisualMusic.Media/VisualMusic.Media.csproj" />
+    <ProjectReference Include="../VisualMusic.Graph/VisualMusic.Graph.csproj" />
+    <ProjectReference Include="../VisualMusic.Scripting/VisualMusic.Scripting.csproj" />
+    <ProjectReference Include="../VisualMusic.Rendering/VisualMusic.Rendering.csproj" />
+    <ProjectReference Include="../VisualMusic.Export/VisualMusic.Export.csproj" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Model.Mvvm" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Material.Icons" />
+  </ItemGroup>
+</Project>

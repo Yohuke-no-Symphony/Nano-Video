@@ -1,0 +1,134 @@
+{
+  "Nodes": [
+    {
+      "Id": "dc1a11c6-5efe-47d8-a59a-907dd3c0a3d6",
+      "Kind": "Audio",
+      "Label": "音频输入",
+      "X": 28,
+      "Y": 164,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "audio",
+          "Name": "音频",
+          "Type": "Audio",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "deaa0e36-4c10-4381-92ab-9fdd77b6b05a",
+      "GroupName": "环形频谱",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "2a9d723f-3236-426a-99cf-35bf8623b6d1",
+      "Kind": "Spectrum",
+      "Label": "频谱分析",
+      "X": 236,
+      "Y": 164,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "audio",
+          "Name": "音频",
+          "Type": "Audio",
+          "IsOutput": false
+        },
+        {
+          "Id": "series",
+          "Name": "数据",
+          "Type": "Series",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "deaa0e36-4c10-4381-92ab-9fdd77b6b05a",
+      "GroupName": "环形频谱",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "fcb6a5ac-eb4e-4819-9941-3180fbab78b3",
+      "Kind": "Midi",
+      "Label": "MIDI 输入",
+      "X": 236,
+      "Y": 274,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "notes",
+          "Name": "音符",
+          "Type": "Notes",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "deaa0e36-4c10-4381-92ab-9fdd77b6b05a",
+      "GroupName": "环形频谱",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "7d0ab41d-d2c3-481d-8af4-1e20f6638475",
+      "Kind": "Ring",
+      "Label": "环形频谱",
+      "X": 444,
+      "Y": 164,
+      "AssetId": null,
+      "Gain": 12,
+      "Color": 0,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "series",
+          "Name": "数据",
+          "Type": "Series",
+          "IsOutput": false
+        },
+        {
+          "Id": "notes",
+          "Name": "音符",
+          "Type": "Notes",
+          "IsOutput": false
+        },
+        {
+          "Id": "layer",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "deaa0e36-4c10-4381-92ab-9fdd77b6b05a",
+      "GroupName": "环形频谱",
+      "Collapsed": false,
+      "Settings": {}
+    }
+  ],
+  "Connections": [
+    {
+      "From": "dc1a11c6-5efe-47d8-a59a-907dd3c0a3d6",
+      "Output": "audio",
+      "To": "2a9d723f-3236-426a-99cf-35bf8623b6d1",
+      "Input": "audio"
+    },
+    {
+      "From": "2a9d723f-3236-426a-99cf-35bf8623b6d1",
+      "Output": "series",
+      "To": "7d0ab41d-d2c3-481d-8af4-1e20f6638475",
+      "Input": "series"
+    },
+    {
+      "From": "fcb6a5ac-eb4e-4819-9941-3180fbab78b3",
+      "Output": "notes",
+      "To": "7d0ab41d-d2c3-481d-8af4-1e20f6638475",
+      "Input": "notes"
+    }
+  ]
+}

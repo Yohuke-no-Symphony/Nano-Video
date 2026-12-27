@@ -1,0 +1,192 @@
+{
+  "Nodes": [
+    {
+      "Id": "0950864f-d839-4f73-b244-6420092b8b04",
+      "Kind": "Audio",
+      "Label": "音频输入",
+      "X": 36,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "audio",
+          "Name": "音频",
+          "Type": "Audio",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
+      "GroupName": "声控微粒",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "bea591e8-7962-4073-b6d2-6e3c34c4cca5",
+      "Kind": "Energy",
+      "Label": "音量包络",
+      "X": 260,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "audio",
+          "Name": "音频",
+          "Type": "Audio",
+          "IsOutput": false
+        },
+        {
+          "Id": "energy",
+          "Name": "能量",
+          "Type": "Number",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
+      "GroupName": "声控微粒",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "547bfed6-4d52-4862-ae34-dbfb39080b0d",
+      "Kind": "Compare",
+      "Label": "强声阈值",
+      "X": 484,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "a",
+          "Name": "A",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "b",
+          "Name": "B",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "value",
+          "Name": "结果",
+          "Type": "Number",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
+      "GroupName": "声控微粒",
+      "Collapsed": false,
+      "Settings": {
+        "b": "0.16"
+      }
+    },
+    {
+      "Id": "dd064a58-5318-42d3-acc5-a81a6445c04c",
+      "Kind": "Branch",
+      "Label": "强弱两档",
+      "X": 708,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "condition",
+          "Name": "条件",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "true",
+          "Name": "真",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "false",
+          "Name": "假",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "value",
+          "Name": "结果",
+          "Type": "Number",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
+      "GroupName": "声控微粒",
+      "Collapsed": false,
+      "Settings": {
+        "true": "1.05",
+        "false": "0.48"
+      }
+    },
+    {
+      "Id": "3aa0caee-f561-4f3f-bd9a-3effe6f1eb43",
+      "Kind": "Particles",
+      "Label": "声控微粒",
+      "X": 932,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 2615147263,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "energy",
+          "Name": "能量",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "layer",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
+      "GroupName": "声控微粒",
+      "Collapsed": false,
+      "Settings": {}
+    }
+  ],
+  "Connections": [
+    {
+      "From": "0950864f-d839-4f73-b244-6420092b8b04",
+      "Output": "audio",
+      "To": "bea591e8-7962-4073-b6d2-6e3c34c4cca5",
+      "Input": "audio"
+    },
+    {
+      "From": "bea591e8-7962-4073-b6d2-6e3c34c4cca5",
+      "Output": "energy",
+      "To": "547bfed6-4d52-4862-ae34-dbfb39080b0d",
+      "Input": "a"
+    },
+    {
+      "From": "547bfed6-4d52-4862-ae34-dbfb39080b0d",
+      "Output": "value",
+      "To": "dd064a58-5318-42d3-acc5-a81a6445c04c",
+      "Input": "condition"
+    },
+    {
+      "From": "dd064a58-5318-42d3-acc5-a81a6445c04c",
+      "Output": "value",
+      "To": "3aa0caee-f561-4f3f-bd9a-3effe6f1eb43",
+      "Input": "energy"
+    }
+  ]
+}

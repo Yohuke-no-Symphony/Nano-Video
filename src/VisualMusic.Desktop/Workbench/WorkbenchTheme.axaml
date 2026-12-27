@@ -1,0 +1,145 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dock="using:Dock.Avalonia.Controls">
+  <Styles.Resources>
+    <SolidColorBrush x:Key="WorkbenchBackground" Color="#1B1D20" />
+    <SolidColorBrush x:Key="WorkbenchSurface" Color="#242629" />
+    <SolidColorBrush x:Key="WorkbenchBorder" Color="#34373B" />
+    <SolidColorBrush x:Key="WorkbenchAccent" Color="#73D8C1" />
+    <SolidColorBrush x:Key="WorkbenchText" Color="#E1E5E7" />
+    <SolidColorBrush x:Key="WorkbenchMuted" Color="#ABB4B9" />
+  </Styles.Resources>
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="Button">
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="9,4" />
+    <Setter Property="Background" Value="#303337" />
+    <Setter Property="BorderBrush" Value="#404448" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.tool, Button.flat">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="#C3CCD1" />
+    <Setter Property="Padding" Value="6,2" />
+  </Style>
+  <Style Selector="Button.tool">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="Button.tool:pointerover /template/ ContentPresenter, Button.flat:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#393D41" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.tool:disabled /template/ ContentPresenter, Button.flat:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchAccent}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="#112822" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#91E9D4" />
+    <Setter Property="Foreground" Value="#10221E" />
+  </Style>
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="#61C1AA" />
+    <Setter Property="Foreground" Value="#10221E" />
+  </Style>
+  <Style Selector="TextBox, ComboBox">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="Background" Value="#17191B" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="#3A3E42" />
+  </Style>
+  <Style Selector="MenuItem, ComboBoxItem">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MinHeight" Value="28" />
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Background" Value="#303336" />
+    <Setter Property="BorderBrush" Value="#46494C" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl, dock|ToolTabStrip">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Border#PART_Border, dock|ToolTabStrip /template/ Border, dock|ToolTabStripItem /template/ Border, dock|ToolControl /template/ Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Grid#PART_Grip">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
+    <Setter Property="MinHeight" Value="30" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl:active /template/ Grid#PART_Grip">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ TextBlock#PART_Title">
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl:active /template/ TextBlock#PART_Title">
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Path">
+    <Setter Property="Fill" Value="{DynamicResource WorkbenchMuted}" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="RenderTransform">
+      <ScaleTransform ScaleX="0.66" ScaleY="0.66" />
+    </Setter>
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Button">
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="Margin" Value="1,0" />
+    <Setter Property="Width" Value="23" />
+    <Setter Property="Height" Value="23" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl:active /template/ Path">
+    <Setter Property="Fill" Value="{DynamicResource WorkbenchAccent}" />
+  </Style>
+  <Style Selector="dock|ToolControl /template/ Border#PART_Border">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="dock|ToolTabStripItem">
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="10,4" />
+  </Style>
+  <Style Selector="dock|ToolTabStripItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchBorder}" />
+  </Style>
+  <Style Selector="dock|ToolTabStripItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+    <Setter Property="Background" Value="#233A37" />
+  </Style>
+</Styles>

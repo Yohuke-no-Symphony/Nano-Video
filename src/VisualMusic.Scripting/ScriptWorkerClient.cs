@@ -1,0 +1,164 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using VisualMusic.Core.Frames;
+
+namespace VisualMusic.Scripting;
+
+/// <summary>在独立进程中执行可信工程的 C# 节点。每个实例串行处理帧，复用最近编译的源码。</summary>
+public sealed class ScriptWorkerClient : IAsyncDisposable
+{
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly CancellationTokenSource lifetime = new();
+    private Process? worker;
+
+    public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, TimeSpan timeout,
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null)
+    {
+        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series);
+    }
+
+    public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, double energy, TimeSpan timeout,
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null)
+    {
+        return ExecuteAsync(source, frame, new Dictionary<string, double> { ["energy"] = energy }, timeout, cancellationToken, series);
+    }
+
+    public async Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, IReadOnlyDictionary<string, double> inputs, TimeSpan timeout,
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(frame);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
+        ArgumentNullException.ThrowIfNull(inputs);
+        var snapshot = new Dictionary<string, double>(inputs);
+        if (snapshot.Values.Any(value => !double.IsFinite(value)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(inputs));
+        }
+        Dictionary<string, float[]>? samples = null;
+        if (series is { Count: > 0 })
+        {
+            // 上游可能在下一帧复用数组，排队和跨进程传输前固化本帧的值。
+            samples = new(series.Count);
+            foreach (var (id, sourceValues) in series)
+            {
+                ArgumentNullException.ThrowIfNull(sourceValues);
+                var values = sourceValues.ToArray();
+                if (values.Any(value => !float.IsFinite(value)))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(series), $"序列「{id}」含非有限值。");
+                }
+                samples.Add(id, values);
+            }
+        }
+
+        ObjectDisposedException.ThrowIf(lifetime.IsCancellationRequested, this);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+        await gate.WaitAsync(request.Token).ConfigureAwait(false);
+        try
+        {
+            request.CancelAfter(timeout);
+            // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
+            var message = new ScriptRequest(source, frame, snapshot.GetValueOrDefault("energy"), snapshot, samples);
+            return await Task.Run(() => ExchangeAsync(message, request.Token), request.Token)
+                .ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException or JsonException or Win32Exception)
+        {
+            await StopAsync().ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            lifetime.Token.ThrowIfCancellationRequested();
+            if (request.IsCancellationRequested)
+            {
+                throw new TimeoutException("代码节点运行超时，已终止工作进程。", error);
+            }
+            return ScriptResult.Failure("VM1002", $"代码工作进程不可用。{error.Message}");
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await lifetime.CancelAsync().ConfigureAwait(false);
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<ScriptResult> ExchangeAsync(ScriptRequest request, CancellationToken cancellationToken)
+    {
+        if (worker is null || worker.HasExited)
+        {
+            worker?.Dispose();
+            worker = null;
+            worker = StartWorker();
+        }
+
+        // Windows 上匿名管道的阻塞读取可能要等写端关闭才能结束。
+        using var registration = cancellationToken.Register(static value => Terminate((Process)value!), worker);
+        var json = JsonSerializer.Serialize(request);
+        await worker.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
+        var response = await worker.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (response is null)
+        {
+            throw new EndOfStreamException("进程在返回结果之前退出。");
+        }
+        return JsonSerializer.Deserialize<ScriptResult>(response) ?? throw new JsonException("进程未返回有效结果。");
+    }
+
+    private static Process StartWorker()
+    {
+        var fileName = typeof(ScriptWorkerClient).Assembly.GetName().Name + (OperatingSystem.IsWindows() ? ".exe" : "");
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, fileName))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = Encoding.UTF8,
+            ArgumentList = { Program.WORKER_ARGUMENT }
+        };
+        return Process.Start(start) ?? throw new IOException("无法启动代码工作进程。");
+    }
+
+    private static void Terminate(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (InvalidOperationException) when (process.HasExited)
+        {
+            // 进程已自行退出。
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        if (worker is { } process)
+        {
+            worker = null;
+            using (process)
+            {
+                Terminate(process);
+                await process.WaitForExitAsync().ConfigureAwait(false);
+            }
+        }
+    }
+}

@@ -1,0 +1,439 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using AvaloniaEdit;
+using AvaloniaEdit.CodeCompletion;
+using AvaloniaEdit.Document;
+using VisualMusic.Core.Graph;
+using VisualMusic.Desktop.Workbench;
+using VisualMusic.Scripting;
+using static VisualMusic.Desktop.CodeEditing.CodeUi;
+
+namespace VisualMusic.Desktop.CodeEditing;
+
+public sealed class CodeEditorView : UserControl
+{
+    private readonly CodeDocument document = new();
+    private readonly CodePortPanel ports = new() { IsVisible = false };
+    private readonly CodeColorizer colorizer = new();
+    private readonly TextEditor editor = new()
+    {
+        Name = "ScriptSource", ShowLineNumbers = true, WordWrap = false, FontSize = 13,
+        FontFamily = new("Menlo,Consolas,monospace"), Foreground = CodeUi.Text, Background = CodeUi.Background,
+        LineNumbersForeground = Brush.Parse("#758489"), LineNumbersMargin = new Thickness(8, 0, 10, 0)
+    };
+    private readonly TextBlock language = Label("C#", Accent);
+    private readonly TextBlock title = Label("", CodeUi.Text);
+    private readonly TextBlock cursor = Label("");
+    private readonly TextBlock message = Label("正在检查…");
+    private readonly Button diagnostics = Button("");
+    private readonly Button next = new() { Classes = { "tool" }, Content = WorkbenchIcon.Create("ChevronRight") };
+    private readonly Button apply = new() { Classes = { "primary" }, Content = WorkbenchIcon.Caption("Check", "应用") };
+    private readonly Button toggle = new() { Classes = { "tool" }, Content = new WorkbenchIcon { Kind = "Properties" } };
+    private readonly WorkbenchIcon state = new() { Width = 14, Height = 14, Kind = "Clock", Foreground = Muted };
+    private readonly Grid workspace;
+    private readonly Control empty;
+    private int issue;
+    private bool editing;
+    private ScriptAnalysis? analysis;
+    private CancellationTokenSource? checking;
+    private CancellationTokenSource? completing;
+    private CompletionWindow? suggestions;
+
+    public CodeEditorView()
+    {
+        Background = CodeUi.Background;
+        editor.Options.ConvertTabsToSpaces = true;
+        editor.Options.HighlightCurrentLine = true;
+        editor.Options.EnableHyperlinks = false;
+        editor.Options.EnableEmailHyperlinks = false;
+        editor.Options.LineHeightFactor = 1.3;
+        editor.TextArea.SelectionBrush = Brush.Parse("#354E55");
+        editor.TextArea.CaretBrush = Accent;
+        editor.TextArea.TextView.CurrentLineBackground = Brush.Parse("#282C30");
+        editor.TextArea.TextView.CurrentLineBorder = null;
+        editor.TextArea.TextView.LineTransformers.Add(colorizer);
+        editor.TextArea.TextEntered += (_, args) =>
+        {
+            if (args.Text == "." || args.Text is { Length: 1 } text && char.IsLetter(text[0]) &&
+                editor.CaretOffset - CodeDocument.WordStart(editor.Text, editor.CaretOffset) == 2)
+            {
+                _ = SuggestAsync();
+            }
+        };
+        editor.TextChanged += (_, _) => OnSourceChanged();
+        editor.TextArea.Caret.PositionChanged += (_, _) => UpdateCursor();
+        AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+        apply.Name = "ApplyCode";
+        apply.Click += async (_, _) => await ApplyAsync();
+        AutomationProperties.SetName(apply, "应用到节点");
+        ToolTip.SetTip(apply, "应用到节点   Ctrl / ⌘ + Enter");
+        toggle.Name = "TogglePorts";
+        ToolTip.SetTip(toggle, "编辑输入与输出端口");
+        AutomationProperties.SetName(toggle, "编辑端口");
+        toggle.Click += (_, _) =>
+        {
+            if (ports.IsVisible && !ports.Commit())
+            {
+                return;
+            }
+            SetPortVisibility(!ports.IsVisible);
+        };
+        ports.ReplaceRequested += value =>
+        {
+            editor.Document.Replace(0, editor.Document.TextLength, value);
+            _ = CheckAsync(true);
+        };
+        ports.DirtyChanged += () =>
+        {
+            editor.IsReadOnly = ports.IsDirty;
+            UpdateTitle();
+        };
+        diagnostics.Name = "CodeDiagnostics";
+        diagnostics.Content = new Grid
+        {
+            ColumnDefinitions = new("Auto,*"), ColumnSpacing = 5, Children = { state, At(message, 1) }
+        };
+        diagnostics.HorizontalAlignment = HorizontalAlignment.Stretch;
+        diagnostics.HorizontalContentAlignment = HorizontalAlignment.Left;
+        diagnostics.Background = Brushes.Transparent;
+        diagnostics.BorderThickness = new(0);
+        diagnostics.Padding = new(2, 0);
+        diagnostics.Click += (_, _) => Locate();
+        next.IsVisible = false;
+        AutomationProperties.SetName(next, "下一条诊断");
+        ToolTip.SetTip(next, "定位到下一条诊断");
+        next.Click += (_, _) =>
+        {
+            if (analysis?.Diagnostics.Length > 0)
+            {
+                issue = (issue + 1) % analysis.Diagnostics.Length;
+                UpdateMessage();
+                Locate();
+            }
+        };
+        var badge = new Border
+        {
+            Padding = new(6, 2), Background = Brush.Parse("#233C38"), CornerRadius = new(4),
+            VerticalAlignment = VerticalAlignment.Center, Child = language
+        };
+        var header = new Grid
+        {
+            ColumnDefinitions = new("Auto,*,Auto,Auto"),
+            Margin = new(8, 3), ColumnSpacing = 6,
+            Children = { badge, At(title, 1), At(toggle, 2), At(apply, 3) }
+        };
+        var body = new Grid
+        {
+            ColumnDefinitions = new("*,Auto"), ClipToBounds = true,
+            Children = { editor, At(ports, 1) }
+        };
+        var footer = new Grid
+        {
+            ColumnDefinitions = new("*,Auto,Auto"), Margin = new(8, 0), ColumnSpacing = 5,
+            Children = { diagnostics, At(next, 1), At(cursor, 2) }
+        };
+        workspace = new Grid
+        {
+            RowDefinitions = new("Auto,*,Auto"), Background = CodeUi.Surface, IsVisible = false,
+            Children = { header, At(body, row: 1), At(footer, row: 2) }
+        };
+        var open = new Button
+        {
+            Name = "OpenNodeGraph", Content = WorkbenchIcon.Caption("Graph", "打开节点图"), Classes = { "flat" }
+        };
+        open.Click += (_, _) => GraphRequested?.Invoke();
+        var hint = Label("双击素材库中的脚本或图中的代码节点开始编辑");
+        hint.TextWrapping = TextWrapping.Wrap;
+        hint.TextAlignment = TextAlignment.Center;
+        empty = new StackPanel
+        {
+            Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new(6, 0), Children = { hint, open }
+        };
+        open.HorizontalAlignment = HorizontalAlignment.Center;
+        SizeChanged += (_, _) =>
+        {
+            cursor.IsVisible = Bounds.Width >= 320;
+            hint.IsVisible = Bounds.Height >= 52;
+        };
+        Content = new Grid { Children = { workspace, empty } };
+    }
+
+    public event Action<VisualNode>? Applied;
+    public event Action? GraphRequested;
+
+    public bool HasUnappliedChanges => document.IsDirty || ports.IsDirty;
+
+    public void Clear()
+    {
+        checking?.Cancel();
+        CloseSuggestions();
+        analysis = null;
+        colorizer.Diagnostics = [];
+        document.Clear();
+        editor.Document = new TextDocument();
+        ports.Refresh("", "", new([], [], false));
+        SetPortVisibility(false);
+        workspace.IsVisible = false;
+        empty.IsVisible = true;
+    }
+
+    public void Edit(VisualNode node)
+    {
+        if (node.Kind is not ("Code" or "Draw" or "Shader"))
+        {
+            throw new ArgumentException("仅能编辑 Code、Draw 或 Shader 节点。", nameof(node));
+        }
+        if (document.Node?.Id == node.Id && document.Node.Source == node.Source)
+        {
+            document.Edit(node, preserveDraft: true);
+            UpdateTitle();
+            return;
+        }
+        editing = true;
+        CloseSuggestions();
+        document.Edit(node);
+        editor.Document = new TextDocument(node.Source);
+        editor.IsReadOnly = false;
+        editor.CaretOffset = 0;
+        ports.Refresh("", node.Kind, new([], [], false));
+        SetPortVisibility(false);
+        language.Text = document.IsShader ? "SkSL" : "C#";
+        toggle.IsVisible = !document.IsShader;
+        empty.IsVisible = false;
+        workspace.IsVisible = true;
+        editing = false;
+        UpdateTitle();
+        UpdateCursor();
+        _ = CheckAsync(true);
+    }
+
+    internal async Task<bool> ApplyAsync()
+    {
+        if (document.Node is null || !ports.Commit() || !await CheckAsync(true) || analysis is null)
+        {
+            Locate();
+            return false;
+        }
+        var updated = document.Apply(analysis);
+        UpdateTitle();
+        Applied?.Invoke(updated);
+        return true;
+    }
+
+    private void SetPortVisibility(bool visible)
+    {
+        ports.IsVisible = visible;
+        toggle.Foreground = visible ? Accent : CodeUi.Text;
+        toggle.Background = visible ? Brush.Parse("#25433F") : Brushes.Transparent;
+        editor.IsReadOnly = visible && ports.IsDirty;
+    }
+
+    private void OnSourceChanged()
+    {
+        if (editing || document.Node is null)
+        {
+            return;
+        }
+        document.Source = editor.Text;
+        UpdateTitle();
+        _ = CheckAsync(false);
+    }
+
+    private async Task<bool> CheckAsync(bool immediate)
+    {
+        checking?.Cancel();
+        using var pending = new CancellationTokenSource();
+        checking = pending;
+        message.Text = "正在检查…";
+        message.Foreground = Muted;
+        state.Kind = "Clock";
+        state.Foreground = Muted;
+        ToolTip.SetTip(diagnostics, null);
+        analysis = null;
+        colorizer.Diagnostics = [];
+        next.IsVisible = false;
+        ports.IsEnabled = false;
+        try
+        {
+            if (!immediate)
+            {
+                await Task.Delay(220, pending.Token);
+            }
+            var value = await document.AnalyzeAsync(pending.Token);
+            pending.Token.ThrowIfCancellationRequested();
+            analysis = value;
+            colorizer.Diagnostics = value.Diagnostics;
+            editor.TextArea.TextView.Redraw();
+            if (!ports.IsDirty)
+            {
+                ports.Refresh(document.Source, document.Node!.Kind, value);
+            }
+            ports.IsEnabled = true;
+            issue = Math.Max(0, Array.FindIndex(value.Diagnostics, item => item.IsError));
+            UpdateMessage();
+            return value.Success;
+        }
+        catch (OperationCanceledException) when (pending.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception error)
+        {
+            if (!pending.IsCancellationRequested)
+            {
+                ShowFailure(error);
+            }
+            return false;
+        }
+        finally
+        {
+            if (checking == pending)
+            {
+                checking = null;
+            }
+        }
+    }
+
+    internal async Task SuggestAsync()
+    {
+        CloseSuggestions();
+        using var pending = new CancellationTokenSource();
+        completing = pending;
+        var caret = editor.CaretOffset;
+        var source = document.Source;
+        try
+        {
+            var entries = await document.CompleteAsync(caret, pending.Token);
+            if (pending.IsCancellationRequested || caret != editor.CaretOffset || document.Source != source ||
+                entries.Length == 0 || !editor.IsKeyboardFocusWithin)
+            {
+                return;
+            }
+            var window = new CompletionWindow(editor.TextArea)
+            {
+                StartOffset = CodeDocument.WordStart(source, caret),
+                Width = 270, MaxHeight = 205
+            };
+            foreach (var entry in entries)
+            {
+                window.CompletionList.CompletionData.Add(new CodeSuggestion(entry));
+            }
+            window.Closed += (_, _) =>
+            {
+                if (suggestions == window)
+                {
+                    suggestions = null;
+                }
+            };
+            suggestions = window;
+            window.Show();
+            window.CompletionList.ApplyTemplate();
+            window.CompletionList.SelectItem(source[window.StartOffset..caret]);
+            window.CompletionList.SelectedItem = window.CompletionList.CompletionData[0];
+        }
+        catch (OperationCanceledException) when (pending.IsCancellationRequested)
+        {
+        }
+        catch (Exception error)
+        {
+            if (!pending.IsCancellationRequested)
+            {
+                ShowFailure(error);
+            }
+        }
+        finally
+        {
+            if (completing == pending)
+            {
+                completing = null;
+            }
+        }
+    }
+
+    private void CloseSuggestions()
+    {
+        completing?.Cancel();
+        suggestions?.Hide();
+        suggestions = null;
+    }
+
+    private void OnKey(object? sender, KeyEventArgs args)
+    {
+        if (args.KeyModifiers is not (KeyModifiers.Control or KeyModifiers.Meta))
+        {
+            return;
+        }
+        if (args.Key == Key.Space && editor.IsKeyboardFocusWithin)
+        {
+            args.Handled = true;
+            _ = SuggestAsync();
+        }
+        else if (args.Key == Key.Enter)
+        {
+            args.Handled = true;
+            _ = ApplyAsync();
+        }
+    }
+
+    private void UpdateTitle()
+    {
+        title.Text = document.Node?.Label + (HasUnappliedChanges ? "  •" : "");
+        ToolTip.SetTip(title, document.Node?.Label);
+    }
+
+    private void ShowFailure(Exception error)
+    {
+        state.Kind = "Warning";
+        state.Foreground = CodeUi.Error;
+        message.Text = error.Message;
+        message.Foreground = CodeUi.Error;
+        ToolTip.SetTip(diagnostics, message.Text);
+    }
+
+    private void UpdateCursor()
+    {
+        var caret = editor.TextArea.Caret;
+        cursor.Text = $"行 {caret.Line}  列 {caret.Column}";
+    }
+
+    private void UpdateMessage()
+    {
+        var issues = analysis?.Diagnostics ?? [];
+        next.IsVisible = issues.Length > 1;
+        if (issues.Length == 0)
+        {
+            state.Kind = "Check";
+            message.Text = "检查通过";
+            message.Foreground = Accent;
+        }
+        else
+        {
+            state.Kind = "Warning";
+            var item = issues[issue];
+            var count = issues.Length > 1 ? $"{issue + 1}/{issues.Length}  " : "";
+            message.Text = $"{count}{item.Id}  ({item.Line}, {item.Column})  {item.Message}";
+            message.Foreground = item.IsError ? CodeUi.Error : Brush.Parse("#F3BC85");
+        }
+        state.Foreground = message.Foreground;
+        ToolTip.SetTip(diagnostics, message.Text);
+    }
+
+    private void Locate()
+    {
+        if (analysis?.Diagnostics.Length > 0)
+        {
+            var item = analysis.Diagnostics[issue];
+            var line = editor.Document.GetLineByNumber(Math.Clamp(item.Line, 1, editor.LineCount));
+            var column = Math.Clamp(item.Column, 1, line.Length + 1);
+            editor.CaretOffset = line.Offset + column - 1;
+            editor.ScrollTo(line.LineNumber, column);
+            editor.TextArea.Focus();
+        }
+    }
+}

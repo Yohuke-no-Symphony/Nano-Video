@@ -1,0 +1,46 @@
+using Avalonia;
+using Avalonia.Media;
+using VisualMusic.Desktop.Timeline;
+
+namespace VisualMusic.Desktop.Playback;
+
+internal sealed class AudioTimeline(PlaybackViewModel model, float[] peaks) : TimelineScrubber(model)
+{
+    private static readonly IBrush fill = Brush.Parse("#192F2D");
+    private static readonly Pen wave = new(Brush.Parse("#73D8C1"));
+    private static readonly Pen center = new(Brush.Parse("#475D61"));
+
+    public override void Render(DrawingContext context)
+    {
+        context.FillRectangle(fill, new(Bounds.Size));
+        DrawWaveform(context, Range, Bounds.Size, peaks, 0, Range.Duration, wave);
+    }
+
+    internal static void DrawWaveform(DrawingContext context, TimelineRange range, Size size, float[] values,
+        double offset, double length, Pen pen)
+    {
+        var half = size.Height / 2;
+        if (values.Length == 0 || length <= 0 || range.Span <= 0 || size.Width <= 0 ||
+            offset >= range.Start + range.Span || offset + length <= range.Start)
+        {
+            return;
+        }
+        var left = range.Pixel(offset, size.Width);
+        var right = range.Pixel(offset + length, size.Width);
+        context.DrawLine(center, new(Math.Max(left, 0), half), new(Math.Min(right, size.Width), half));
+        var step = values.Length / (right - left);
+        // 横向缩小时保留像素覆盖区间的峰值，避免短促击打被跳过。
+        for (var x = Math.Max(0, Math.Floor(left)); x < Math.Min(size.Width, right); x++)
+        {
+            var first = Math.Clamp((int)((x - left) * step), 0, values.Length - 1);
+            var last = Math.Clamp((int)Math.Ceiling((x + 1 - left) * step), first + 1, values.Length);
+            var peak = 0f;
+            for (var i = first; i < last; i++)
+            {
+                peak = Math.Max(peak, values[i]);
+            }
+            var h = peak * half * .93;
+            context.DrawLine(pen, new(x + .5, half - h), new(x + .5, half + h));
+        }
+    }
+}

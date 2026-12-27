@@ -1,0 +1,124 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:VisualMusic.Desktop.Startup"
+        xmlns:wb="using:VisualMusic.Desktop.Workbench"
+        x:Class="VisualMusic.Desktop.Startup.WelcomeWindow"
+        x:DataType="local:WelcomeViewModel"
+        Width="840" Height="520" MinWidth="670" MinHeight="380"
+        Title="欢迎使用 Visual Music" WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="Button.action">
+      <Setter Property="Height" Value="35" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="12,4" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="10,9" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#263E3B" />
+    </Style>
+    <Style Selector="Button.pinned">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+    </Style>
+    <Style Selector="wb|WorkbenchIcon">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
+  <Grid ColumnDefinitions="195,*">
+    <Border Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}"
+            BorderThickness="0,0,1,0" Padding="14,20,14,14">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="7,3,0,25">
+          <Path Data="M1 8 V13 M5 5 V16 M9 1 V20 M13 7 V14 M17 4 V17 M21 8 V13"
+                Width="23" Height="21" VerticalAlignment="Center" Stroke="{DynamicResource WorkbenchAccent}"
+                StrokeThickness="2.25" StrokeLineCap="Round" />
+          <TextBlock Text="Visual Music" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Spacing="9">
+          <Button x:Name="NewProject" Classes="action primary" Click="OnNew">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <wb:WorkbenchIcon Kind="New" /><TextBlock Text="新建工程" />
+            </StackPanel>
+          </Button>
+          <Button Classes="action" Click="OnOpen">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <wb:WorkbenchIcon Kind="FolderOpen" /><TextBlock Text="打开工程…" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Row="3" Spacing="2">
+          <Button Classes="action flat" Click="OnSettings">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <wb:WorkbenchIcon Kind="Settings" /><TextBlock Text="偏好设置…" />
+            </StackPanel>
+          </Button>
+          <Button Classes="action flat" IsCancel="True" Click="OnBack">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <wb:WorkbenchIcon Kind="Layout" /><TextBlock Text="返回工作台" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" Margin="22,20,22,18" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="最近工程" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1" x:Name="Filter" Width="253" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="搜索工程名称或位置">
+          <TextBox.InnerLeftContent>
+            <wb:WorkbenchIcon Kind="Search" Margin="8,0,0,0" Foreground="{DynamicResource WorkbenchMuted}" />
+          </TextBox.InnerLeftContent>
+          <TextBox.InnerRightContent>
+            <Button Classes="tool" Click="OnClear" IsVisible="{Binding HasSearch}" ToolTip.Tip="清除搜索" AutomationProperties.Name="清除搜索">
+              <wb:WorkbenchIcon Kind="Close" Width="14" Height="14" />
+            </Button>
+          </TextBox.InnerRightContent>
+        </TextBox>
+      </Grid>
+      <ListBox Grid.Row="1" x:Name="Recent" ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+               Background="Transparent" BorderThickness="0" DoubleTapped="OnDoubleTap" ContextRequested="OnMenu"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="local:RecentProjectRow">
+            <Grid ColumnDefinitions="36,*,Auto,Auto" ColumnSpacing="10">
+              <Border Background="#32474A" CornerRadius="7" Height="36" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="#A0E8D8" FontSize="16"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" ToolTip.Tip="{Binding Path}">
+                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Path}" Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis" FontSize="11" />
+              </StackPanel>
+              <TextBlock Grid.Column="2" IsVisible="{Binding Missing}" Text="文件缺失" Foreground="#F7AF83" VerticalAlignment="Center" FontSize="12" />
+              <StackPanel Grid.Column="3" Orientation="Horizontal">
+                <Button Classes="tool" Classes.pinned="{Binding Pinned}" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}" Click="OnPin">
+                  <wb:WorkbenchIcon Kind="Pin" />
+                </Button>
+                <Button Classes="tool" Click="OnReveal" ToolTip.Tip="打开所在目录" AutomationProperties.Name="打开所在目录">
+                  <wb:WorkbenchIcon Kind="Reveal" />
+                </Button>
+                <Button Classes="tool" Click="OnRemove" ToolTip.Tip="从最近工程中移除" AutomationProperties.Name="从最近工程中移除">
+                  <wb:WorkbenchIcon Kind="Remove" />
+                </Button>
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel Grid.Row="1" IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                  Spacing="12" IsHitTestVisible="False">
+        <wb:WorkbenchIcon Kind="FolderOpen" Width="42" Height="42" HorizontalAlignment="Center" Foreground="#707B80" />
+        <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource WorkbenchMuted}" />
+      </StackPanel>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock IsVisible="{Binding HasError}" Text="{Binding Error}" Foreground="#F7AF83" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <Button Grid.Column="1" x:Name="OpenSelected" Content="打开所选工程" Padding="17,6"
+                Click="OnSelected" IsDefault="True" IsEnabled="{Binding CanOpen}" />
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>

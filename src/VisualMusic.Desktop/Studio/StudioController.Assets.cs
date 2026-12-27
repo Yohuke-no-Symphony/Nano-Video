@@ -1,0 +1,189 @@
+using Avalonia.Controls;
+using VisualMusic.Application.Projects;
+using VisualMusic.Core.Projects;
+using VisualMusic.Desktop.Assets;
+using VisualMusic.Desktop.NodeEditor;
+using VisualMusic.Desktop.Workbench;
+using VisualMusic.Graph;
+using VisualMusic.Scripting;
+using static VisualMusic.Desktop.Studio.StudioUi;
+
+namespace VisualMusic.Desktop.Studio;
+
+internal sealed partial class StudioController
+{
+    private readonly AssetTreeView assets = new();
+    private ProjectAsset? SelectedAsset => assets.Model.Selected?.Asset;
+
+    private Control CreateAssets()
+    {
+        assets.ImportRequested += () => _ = RunAsync(ImportAsync);
+        assets.CollectRequested += () => _ = RunAsync(CollectAsync);
+        assets.RelinkRequested += () => _ = RunAsync(RelinkAsync);
+        assets.Model.EditRequested += Edit;
+        assets.Model.ScriptRequested += id => _ = RunAsync(() => OpenCodeAsync(id));
+        assets.CreateScriptRequested += (kind, folder) => _ = RunAsync(() => CreateScriptAsync(kind, folder));
+        assets.InsertScriptRequested += InsertScript;
+        assets.DeleteScriptRequested += id => _ = RunAsync(() => DeleteScriptAsync(id));
+        Opened += assets.Model.Reset;
+        Changed += RefreshAssets;
+        Window.Opened += (_, _) => RefreshAssets();
+        RefreshAssets();
+        return assets;
+    }
+
+    private void RefreshAssets() => assets.Model.SetContext(Document, File);
+
+    private async Task CreateScriptAsync(string kind, Guid folder)
+    {
+        var node = NodeCatalog.Create(kind, 0, 0);
+        var script = new ScriptAsset(node.Id, kind, node.Label,
+            kind == "Shader" ? node.Source : ScriptLanguage.DefaultSource(kind), node.Ports);
+        await AddScriptAsync(script, folder);
+    }
+
+    private async Task AddScriptAsync(ScriptAsset script, Guid folder)
+    {
+        var original = Document;
+        var names = original.Scripts.Select(item => item.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var label = script.Label;
+        for (var suffix = 2; names.Contains(label); suffix++)
+        {
+            label = $"{script.Label} {suffix}";
+        }
+        var document = ScriptAssets.Add(original, script with { Label = label }, folder);
+        if (!await CanDiscardCode() || Document != original)
+        {
+            return;
+        }
+        if (code.HasUnappliedChanges)
+        {
+            code.Clear();
+            editing = null;
+        }
+        Edit(document);
+        assets.SelectScript(script.Id);
+        await OpenCodeAsync(script.Id);
+    }
+
+    private void InsertScript(Guid id)
+    {
+        if (Document.Scripts.FirstOrDefault(item => item.Id == id) is not { } script)
+        {
+            return;
+        }
+        var scene = editor.Canvas.Scene;
+        var node = script.AsNode() with { Id = Guid.NewGuid() };
+        var size = new GraphScene(new([node], [])).Bounds.Size;
+        var position = scene.Cards.Select(card => card.Bounds.BottomLeft + new Avalonia.Vector(0, 36))
+            .OrderBy(point => point.Y).ThenBy(point => point.X)
+            .FirstOrDefault(point => scene.Cards.All(card => !card.Bounds.Inflate(12).Intersects(new(point, size))),
+                scene.Bounds.BottomLeft + new Avalonia.Vector(0, 36));
+        node = node with { X = position.X, Y = position.Y };
+        ChangeGraph(GraphData with { Nodes = [.. GraphData.Nodes, node] });
+        editor.SelectNode(node.Id);
+        Window.ShowPanel(WorkbenchPanel.Graph);
+        editor.Canvas.Fit();
+    }
+
+    private async Task DeleteScriptAsync(Guid id)
+    {
+        var original = Document;
+        var next = ScriptAssets.Delete(original, id);
+        if (editing == id && !await CanDiscardCode() || Document != original)
+        {
+            return;
+        }
+        if (editing == id)
+        {
+            code.Clear();
+            editing = null;
+        }
+        Edit(next);
+    }
+
+    private async Task ImportAsync()
+    {
+        if (File is null)
+        {
+            await CreateAsync(true);
+        }
+        if (File is not { } file)
+        {
+            return;
+        }
+
+        var paths = await Pick(Window, "导入素材", true, "*.wav", "*.flac", "*.mp3", "*.m4a", "*.aac", "*.ogg", "*.aiff",
+            "*.opus", "*.mid", "*.midi", "*.json", "*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp");
+        if (paths.Length == 0)
+        {
+            return;
+        }
+        var decision = await Choose(Window, "素材存储方式",
+            $"导入 {paths.Length} 个文件。默认设置为音频{Mode(host.Settings.LinkAudio)}，其他素材{Mode(host.Settings.LinkOther)}。",
+            "按默认设置", "全部链接", "全部复制", "取消");
+        if (decision is < 1 or > 3)
+        {
+            return;
+        }
+        var folder = assets.Model.CurrentFolder;
+        var root = AssetFolders.RootOf(file.Document, folder);
+        var updated = await Task.Run(() =>
+        {
+            var result = file;
+            foreach (var path in paths)
+            {
+                var link = decision == 2 || decision == 1 &&
+                    (AssetCatalog.Classify(path) == AssetKind.Audio ? host.Settings.LinkAudio : host.Settings.LinkOther);
+                result = AssetCatalog.Import(result, path, link);
+                var imported = result.Document.Assets[^1];
+                if (root != folder && AssetFolders.FolderOf(result.Document, imported) == root)
+                {
+                    result = result with { Document = AssetFolders.MoveAsset(result.Document, imported.Id, folder) };
+                }
+            }
+            return result;
+        });
+        if (file == File)
+        {
+            Edit(updated.Document);
+        }
+    }
+
+    private static string Mode(bool linked) => linked ? "链接" : "复制";
+
+    private async Task RelinkAsync()
+    {
+        if (SelectedAsset is not { } asset || File is not { } file)
+        {
+            return;
+        }
+        if ((await Pick(Window, "重新定位素材", false, "*")).FirstOrDefault() is { } path)
+        {
+            var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked));
+            if (File == file)
+            {
+                ReplaceAsset(replacement);
+            }
+        }
+    }
+
+    private void ReplaceAsset(ProjectAsset asset)
+    {
+        Edit(Document with { Assets = Document.Assets.Select(a => a.Id == asset.Id ? asset : a).ToArray() });
+    }
+
+    private async Task CollectAsync()
+    {
+        if (File is not { } file)
+        {
+            return;
+        }
+        var updated = await Task.Run(() => AssetCatalog.Collect(file));
+        if (File == file)
+        {
+            Edit(updated.Document);
+            await SaveAsync();
+        }
+    }
+}

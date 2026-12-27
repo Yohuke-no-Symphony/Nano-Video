@@ -1,0 +1,336 @@
+{
+  "FormatVersion": 1,
+  "Name": "环形频谱与横条谱",
+  "Width": 1920,
+  "Height": 1080,
+  "FrameRate": {
+    "Numerator": 60,
+    "Denominator": 1
+  },
+  "Assets": [],
+  "MasterId": null,
+  "Graph": {
+    "Nodes": [
+      {
+        "Id": "6f0c5f74-65c9-45be-adb4-1229e4ca4e17",
+        "Kind": "Image",
+        "Label": "曲绘",
+        "X": 444,
+        "Y": 34,
+        "AssetId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "layer",
+            "Name": "图层",
+            "Type": "Layer",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": null,
+        "GroupName": null,
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "dc1a11c6-5efe-47d8-a59a-907dd3c0a3d6",
+        "Kind": "Audio",
+        "Label": "音频输入",
+        "X": 28,
+        "Y": 164,
+        "AssetId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "audio",
+            "Name": "音频",
+            "Type": "Audio",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": "deaa0e36-4c10-4381-92ab-9fdd77b6b05a",
+        "GroupName": "环形频谱",
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "2a9d723f-3236-426a-99cf-35bf8623b6d1",
+        "Kind": "Spectrum",
+        "Label": "频谱分析",
+        "X": 236,
+        "Y": 164,
+        "AssetId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "audio",
+            "Name": "音频",
+            "Type": "Audio",
+            "IsOutput": false
+          },
+          {
+            "Id": "series",
+            "Name": "数据",
+            "Type": "Series",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": "deaa0e36-4c10-4381-92ab-9fdd77b6b05a",
+        "GroupName": "环形频谱",
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "7d0ab41d-d2c3-481d-8af4-1e20f6638475",
+        "Kind": "Ring",
+        "Label": "环形频谱",
+        "X": 444,
+        "Y": 164,
+        "AssetId": null,
+        "Gain": 12,
+        "Color": 0,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "series",
+            "Name": "数据",
+            "Type": "Series",
+            "IsOutput": false
+          },
+          {
+            "Id": "notes",
+            "Name": "音符",
+            "Type": "Notes",
+            "IsOutput": false
+          },
+          {
+            "Id": "layer",
+            "Name": "图层",
+            "Type": "Layer",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": "deaa0e36-4c10-4381-92ab-9fdd77b6b05a",
+        "GroupName": "环形频谱",
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "fcb6a5ac-eb4e-4819-9941-3180fbab78b3",
+        "Kind": "Midi",
+        "Label": "MIDI 输入",
+        "X": 236,
+        "Y": 324,
+        "AssetId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "notes",
+            "Name": "音符",
+            "Type": "Notes",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": "91104334-4fbf-4764-8def-828662d9071f",
+        "GroupName": "分组横条谱",
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "58c66e9e-5a54-4a00-9c22-4a8a5cf87cda",
+        "Kind": "MarchBars",
+        "Label": "分组横条谱",
+        "X": 444,
+        "Y": 324,
+        "AssetId": null,
+        "Gain": 1,
+        "Color": 0,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "notes",
+            "Name": "音符",
+            "Type": "Notes",
+            "IsOutput": false
+          },
+          {
+            "Id": "layer",
+            "Name": "图层",
+            "Type": "Layer",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": "91104334-4fbf-4764-8def-828662d9071f",
+        "GroupName": "分组横条谱",
+        "Collapsed": false,
+        "Settings": {
+          "SwitchTime": "40",
+          "Speed": "300"
+        }
+      },
+      {
+        "Id": "2164a90b-5f55-45d6-afe1-3f5b7a6be27f",
+        "Kind": "Blend",
+        "Label": "曲绘与频谱",
+        "X": 652,
+        "Y": 80,
+        "AssetId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "bottom",
+            "Name": "底层",
+            "Type": "Layer",
+            "IsOutput": false
+          },
+          {
+            "Id": "top",
+            "Name": "前景",
+            "Type": "Layer",
+            "IsOutput": false
+          },
+          {
+            "Id": "layer",
+            "Name": "图层",
+            "Type": "Layer",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": null,
+        "GroupName": null,
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "ddbae082-f58c-4a65-938d-f6fc0a5e1bc6",
+        "Kind": "Blend",
+        "Label": "叠加横条谱",
+        "X": 860,
+        "Y": 164,
+        "AssetId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "bottom",
+            "Name": "底层",
+            "Type": "Layer",
+            "IsOutput": false
+          },
+          {
+            "Id": "top",
+            "Name": "前景",
+            "Type": "Layer",
+            "IsOutput": false
+          },
+          {
+            "Id": "layer",
+            "Name": "图层",
+            "Type": "Layer",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": null,
+        "GroupName": null,
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "40af58f5-f8d6-4e70-9f1e-bc9f63671a39",
+        "Kind": "Output",
+        "Label": "画面输出",
+        "X": 1068,
+        "Y": 164,
+        "AssetId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "layer",
+            "Name": "图层",
+            "Type": "Layer",
+            "IsOutput": false
+          }
+        ],
+        "GroupId": null,
+        "GroupName": null,
+        "Collapsed": false,
+        "Settings": {}
+      }
+    ],
+    "Connections": [
+      {
+        "From": "dc1a11c6-5efe-47d8-a59a-907dd3c0a3d6",
+        "Output": "audio",
+        "To": "2a9d723f-3236-426a-99cf-35bf8623b6d1",
+        "Input": "audio"
+      },
+      {
+        "From": "2a9d723f-3236-426a-99cf-35bf8623b6d1",
+        "Output": "series",
+        "To": "7d0ab41d-d2c3-481d-8af4-1e20f6638475",
+        "Input": "series"
+      },
+      {
+        "From": "fcb6a5ac-eb4e-4819-9941-3180fbab78b3",
+        "Output": "notes",
+        "To": "7d0ab41d-d2c3-481d-8af4-1e20f6638475",
+        "Input": "notes"
+      },
+      {
+        "From": "fcb6a5ac-eb4e-4819-9941-3180fbab78b3",
+        "Output": "notes",
+        "To": "58c66e9e-5a54-4a00-9c22-4a8a5cf87cda",
+        "Input": "notes"
+      },
+      {
+        "From": "6f0c5f74-65c9-45be-adb4-1229e4ca4e17",
+        "Output": "layer",
+        "To": "2164a90b-5f55-45d6-afe1-3f5b7a6be27f",
+        "Input": "bottom"
+      },
+      {
+        "From": "7d0ab41d-d2c3-481d-8af4-1e20f6638475",
+        "Output": "layer",
+        "To": "2164a90b-5f55-45d6-afe1-3f5b7a6be27f",
+        "Input": "top"
+      },
+      {
+        "From": "2164a90b-5f55-45d6-afe1-3f5b7a6be27f",
+        "Output": "layer",
+        "To": "ddbae082-f58c-4a65-938d-f6fc0a5e1bc6",
+        "Input": "bottom"
+      },
+      {
+        "From": "58c66e9e-5a54-4a00-9c22-4a8a5cf87cda",
+        "Output": "layer",
+        "To": "ddbae082-f58c-4a65-938d-f6fc0a5e1bc6",
+        "Input": "top"
+      },
+      {
+        "From": "ddbae082-f58c-4a65-938d-f6fc0a5e1bc6",
+        "Output": "layer",
+        "To": "40af58f5-f8d6-4e70-9f1e-bc9f63671a39",
+        "Input": "layer"
+      }
+    ]
+  },
+  "Scenes": [],
+  "Export": {
+    "Hevc": false,
+    "PreferHardware": false,
+    "CopyCompatibleAudio": true
+  }
+}

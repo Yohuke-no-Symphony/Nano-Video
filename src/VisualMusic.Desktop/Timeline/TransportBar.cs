@@ -1,0 +1,112 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using VisualMusic.Desktop.Workbench;
+using static VisualMusic.Desktop.Workbench.WorkbenchIcon;
+
+namespace VisualMusic.Desktop.Timeline;
+
+internal sealed class TransportBar : UserControl
+{
+    private static readonly IBrush accent = Brush.Parse("#73D8C1");
+    private static readonly IBrush muted = Brush.Parse("#ABB4B9");
+
+    public TransportBar(PlaybackViewModel model, bool preview, Control tools)
+    {
+        var first = Button("ToStart", "回到起点", () => model.Seek(0));
+        var last = Button("ToEnd", "定位到结尾", () => model.Seek(model.Range.Duration));
+        var previous = Button("Previous", "上一帧", () => model.Step(-1));
+        var next = Button("Next", "下一帧", () => model.Step(1));
+        var play = Button("Play", "播放", model.Toggle);
+        play.Name = preview ? "PreviewPlay" : "TimelinePlay";
+        var icon = (WorkbenchIcon)play.Content!;
+        icon.Foreground = accent;
+        icon.Width = icon.Height = 20;
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 1, VerticalAlignment = VerticalAlignment.Center,
+            Children = { first, previous, play, next, last }
+        };
+        var clock = Text("00:00.000", accent);
+        clock.Name = preview ? "PreviewTime" : "TimelineTime";
+        clock.FontFamily = new("Menlo, Consolas, monospace");
+        clock.Margin = new(9, 0, 0, 0);
+        var length = Text("", muted);
+        length.FontFamily = clock.FontFamily;
+        var beat = Text("", muted);
+        beat.Margin = new(12, 0, 0, 0);
+        var info = Text("", muted);
+        info.Margin = new(8, 0, 6, 0);
+        var time = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center,
+            Children = { clock, length, beat }
+        };
+        var panel = new Grid
+        {
+            ColumnDefinitions = new("Auto,Auto,*,Auto"), Margin = new(5, 0), ClipToBounds = true,
+            Children = { buttons, time, info, tools }
+        };
+        Grid.SetColumn(time, 1);
+        Grid.SetColumn(info, 2);
+        Grid.SetColumn(tools, 3);
+        Content = panel;
+        Background = Brush.Parse("#242629");
+        Height = 34;
+
+        void Layout()
+        {
+            var width = Bounds.Width;
+            first.IsVisible = last.IsVisible = !preview && width >= 365;
+            previous.IsVisible = next.IsVisible = width >= (preview ? 215 : 285);
+            clock.IsVisible = width >= (preview ? 309 : 365) || !preview && width is >= 162 and < 216;
+            length.IsVisible = !preview && width >= 506;
+            beat.IsVisible = !preview && width >= 750 && model.Status.Length == 0;
+        }
+
+        void Refresh()
+        {
+            play.IsEnabled = model.CanPlay || model.Playing || model.SoloId.HasValue;
+            first.IsEnabled = previous.IsEnabled = model.Position > 0;
+            last.IsEnabled = next.IsEnabled = model.Position < model.Range.Duration;
+            clock.Text = TimelineRange.Format(model.Position);
+            length.Text = "/  " + TimelineRange.Format(model.Range.Duration);
+            beat.Text = model.Beat;
+            var tip = model.Playing ? "暂停" : "播放";
+            icon.Kind = model.Playing ? "Pause" : "Play";
+            ToolTip.SetTip(play, tip);
+            AutomationProperties.SetName(play, tip);
+            var detail = preview ? model.Dimensions : model.Status;
+            info.Text = detail;
+            ToolTip.SetTip(info, detail.Length > 0 ? detail : null);
+            Layout();
+        }
+        SizeChanged += (_, _) => Layout();
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(model.Position))
+            {
+                clock.Text = TimelineRange.Format(model.Position);
+                first.IsEnabled = previous.IsEnabled = model.Position > 0;
+                last.IsEnabled = next.IsEnabled = model.Position < model.Range.Duration;
+            }
+            else if (e.PropertyName == nameof(model.Beat))
+            {
+                beat.Text = model.Beat;
+            }
+            else
+            {
+                Refresh();
+            }
+        };
+        Refresh();
+    }
+
+    internal static TextBlock Text(string label, IBrush? color = null) => new()
+    {
+        Text = label, Foreground = color ?? muted, FontSize = 12,
+        VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+    };
+}

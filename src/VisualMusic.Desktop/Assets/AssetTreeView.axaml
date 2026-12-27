@@ -1,0 +1,153 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:VisualMusic.Desktop.Assets"
+             xmlns:wb="using:VisualMusic.Desktop.Workbench"
+             x:Class="VisualMusic.Desktop.Assets.AssetTreeView"
+             x:DataType="local:AssetTreeViewModel">
+  <UserControl.Styles>
+    <Style Selector="WrapPanel#Tools Button.tool">
+      <Setter Property="Width" Value="26" />
+    </Style>
+    <Style Selector="WrapPanel#Tools Button.tool.expanded">
+      <Setter Property="Width" Value="92" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="4,0,9,0" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#263E3B" />
+    </Style>
+    <Style Selector="ListBoxItem.drop /template/ ContentPresenter">
+      <Setter Property="Background" Value="#28514C" />
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.folder">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.master">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+    </Style>
+    <Style Selector="TextBlock.missing">
+      <Setter Property="Foreground" Value="#F7AF83" />
+    </Style>
+    <Style Selector="wb|WorkbenchIcon">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="wb|WorkbenchIcon.folder">
+      <Setter Property="Foreground" Value="#D4B581" />
+    </Style>
+    <Style Selector="wb|WorkbenchIcon.script">
+      <Setter Property="Foreground" Value="#AAA7E7" />
+    </Style>
+    <Style Selector="wb|WorkbenchIcon.master">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+    </Style>
+    <Style Selector="Button.flat">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource WorkbenchBackground}">
+    <WrapPanel x:Name="Tools" Orientation="Horizontal" Margin="5,4,3,3">
+      <Button Classes="tool" ToolTip.Tip="导入素材" AutomationProperties.Name="导入素材" Click="OnImport" IsVisible="{Binding !InScripts}">
+        <wb:WorkbenchIcon Kind="Import" />
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="导入脚本" AutomationProperties.Name="导入脚本" Click="OnImportScript"
+              IsVisible="{Binding SelectedScriptFolder}">
+        <wb:WorkbenchIcon Kind="Import" />
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="添加到节点图" AutomationProperties.Name="添加到节点图"
+              Click="OnInsertScript" IsVisible="{Binding SelectedScript}">
+        <wb:WorkbenchIcon Kind="Graph" />
+      </Button>
+      <Button x:Name="CreateButton" Classes="tool" ToolTip.Tip="新建子目录" AutomationProperties.Name="新建子目录" Click="OnCreate">
+        <wb:WorkbenchIcon Kind="FolderAdd" />
+      </Button>
+      <Button x:Name="NewScriptButton" Classes="tool" Classes.expanded="{Binding InScripts}"
+              ToolTip.Tip="新建脚本" AutomationProperties.Name="新建脚本">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <wb:WorkbenchIcon Kind="Code" />
+          <TextBlock Text="新建脚本" IsVisible="{Binding InScripts}" />
+          <wb:WorkbenchIcon Kind="ChevronDown" Width="12" Height="12" IsVisible="{Binding InScripts}" />
+        </StackPanel>
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="收集链接素材" AutomationProperties.Name="收集链接素材" Click="OnCollect"
+              IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanCollect}">
+        <wb:WorkbenchIcon Kind="Collect" />
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="重新定位素材" AutomationProperties.Name="重新定位素材" Click="OnRelink"
+              IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanRelink}">
+        <wb:WorkbenchIcon Kind="Relink" />
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="设为主音轨" AutomationProperties.Name="设为主音轨" Click="OnMaster"
+              IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanSetMaster}">
+        <wb:WorkbenchIcon Kind="Star" />
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="移动到目录" AutomationProperties.Name="移动到目录" Click="OnMove" IsEnabled="{Binding CanMoveSelection}">
+        <wb:WorkbenchIcon Kind="Move" />
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="重命名 (F2)" AutomationProperties.Name="重命名" Click="OnRename" IsEnabled="{Binding CanRename}">
+        <wb:WorkbenchIcon Kind="Edit" />
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="从工程移除" AutomationProperties.Name="从工程移除" Click="OnRemove" IsEnabled="{Binding CanRemove}">
+        <wb:WorkbenchIcon Kind="Remove" />
+      </Button>
+    </WrapPanel>
+    <TextBox Grid.Row="1" x:Name="Filter" Margin="8,0,8,6" FontSize="12" Padding="4,3" MinHeight="28"
+             Background="{DynamicResource WorkbenchSurface}" Text="{Binding Search, Mode=TwoWay}"
+             PlaceholderText="搜索素材和脚本" AutomationProperties.Name="搜索素材和脚本" VerticalContentAlignment="Center">
+      <TextBox.InnerLeftContent>
+        <wb:WorkbenchIcon Kind="Search" Width="15" Height="15" Margin="6,0,0,0" Foreground="{DynamicResource WorkbenchMuted}" />
+      </TextBox.InnerLeftContent>
+      <TextBox.InnerRightContent>
+        <Button Classes="flat" Width="22" Height="22" Click="OnClear" IsVisible="{Binding Searching}" ToolTip.Tip="清除搜索" AutomationProperties.Name="清除搜索">
+          <wb:WorkbenchIcon Kind="Close" Width="14" Height="14" />
+        </Button>
+      </TextBox.InnerRightContent>
+    </TextBox>
+    <ListBox Grid.Row="2" x:Name="Tree" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="OnDoubleTap"
+             ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:AssetTreeRow">
+          <Grid ColumnDefinitions="Auto,18,20,*,Auto" Height="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+            <Border Width="{Binding Indent}" MaxWidth="90" />
+            <Button Grid.Column="1" Classes="flat" IsVisible="{Binding IsFolder}" Click="OnExpand" AutomationProperties.Name="展开或折叠目录">
+              <Panel>
+                <wb:WorkbenchIcon Kind="ChevronRight" IsVisible="{Binding !Expanded}" />
+                <wb:WorkbenchIcon Kind="ChevronDown" IsVisible="{Binding Expanded}" />
+              </Panel>
+            </Button>
+            <wb:WorkbenchIcon Grid.Column="2" Kind="{Binding Icon}" Width="16" Height="16"
+                              Classes.folder="{Binding IsFolder}" Classes.master="{Binding Master}" Classes.script="{Binding Script}" />
+            <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.folder="{Binding IsFolder}" Classes.master="{Binding Master}"
+                       Classes.missing="{Binding Missing}" Margin="4,0,3,0" />
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3">
+              <TextBlock Text="{Binding Count}" Foreground="{DynamicResource WorkbenchMuted}" FontSize="11" IsVisible="{Binding IsFolder}" />
+              <TextBlock Text="{Binding References, StringFormat='×{0}'}" FontSize="11"
+                         Foreground="{DynamicResource WorkbenchMuted}" IsVisible="{Binding Script}" />
+              <wb:WorkbenchIcon Kind="Star" Width="13" Height="13" IsVisible="{Binding Master}" Foreground="{DynamicResource WorkbenchAccent}" ToolTip.Tip="主音轨" />
+              <wb:WorkbenchIcon Kind="Link" Width="13" Height="13" IsVisible="{Binding Linked}" Foreground="{DynamicResource WorkbenchMuted}" ToolTip.Tip="链接素材" />
+              <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" IsVisible="{Binding Missing}" Foreground="#F7AF83" ToolTip.Tip="文件缺失" />
+            </StackPanel>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Grid.Row="2" Text="没有匹配的项目" IsVisible="{Binding Empty}" VerticalAlignment="Top"
+               HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" Margin="0,12" />
+  </Grid>
+</UserControl>

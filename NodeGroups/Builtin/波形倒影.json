@@ -1,0 +1,330 @@
+{
+  "Nodes": [
+    {
+      "Id": "dfd0068f-216a-4504-9477-2528734248e5",
+      "Kind": "Audio",
+      "Label": "音频输入",
+      "X": 36,
+      "Y": 170,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "audio",
+          "Name": "音频",
+          "Type": "Audio",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
+      "GroupName": "波形倒影",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "1efd7253-1105-4ec7-8961-5ff1de544fa2",
+      "Kind": "Waveform",
+      "Label": "波形分析",
+      "X": 260,
+      "Y": 170,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "audio",
+          "Name": "音频",
+          "Type": "Audio",
+          "IsOutput": false
+        },
+        {
+          "Id": "series",
+          "Name": "数据",
+          "Type": "Series",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
+      "GroupName": "波形倒影",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "a5019562-463c-4f7e-9e4a-2f4010534a93",
+      "Kind": "Bars",
+      "Label": "频带切片",
+      "X": 484,
+      "Y": 167,
+      "AssetId": null,
+      "Gain": 1.1,
+      "Color": 4286307318,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "series",
+          "Name": "数据",
+          "Type": "Series",
+          "IsOutput": false
+        },
+        {
+          "Id": "energy",
+          "Name": "能量",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "layer",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
+      "GroupName": "波形倒影",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "885a31eb-363f-49f6-add7-59343c13e138",
+      "Kind": "Transform",
+      "Label": "正向轮廓",
+      "X": 708,
+      "Y": 66,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "input",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": false
+        },
+        {
+          "Id": "x",
+          "Name": "水平偏移",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "y",
+          "Name": "垂直偏移",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "opacity",
+          "Name": "不透明度",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "scaleX",
+          "Name": "水平缩放",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "scaleY",
+          "Name": "垂直缩放",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "angle",
+          "Name": "旋转（度）",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "pivotX",
+          "Name": "中心 X",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "pivotY",
+          "Name": "中心 Y",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "layer",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
+      "GroupName": "波形倒影",
+      "Collapsed": false,
+      "Settings": {
+        "pivotY": "712.8",
+        "scaleX": "1",
+        "scaleY": ".45",
+        "y": "-172.8",
+        "opacity": ".94"
+      }
+    },
+    {
+      "Id": "36f0544b-a3c0-4f34-9d61-c4fc02845184",
+      "Kind": "Transform",
+      "Label": "水面倒影",
+      "X": 708,
+      "Y": 378,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "input",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": false
+        },
+        {
+          "Id": "x",
+          "Name": "水平偏移",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "y",
+          "Name": "垂直偏移",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "opacity",
+          "Name": "不透明度",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "scaleX",
+          "Name": "水平缩放",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "scaleY",
+          "Name": "垂直缩放",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "angle",
+          "Name": "旋转（度）",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "pivotX",
+          "Name": "中心 X",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "pivotY",
+          "Name": "中心 Y",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "layer",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
+      "GroupName": "波形倒影",
+      "Collapsed": false,
+      "Settings": {
+        "pivotY": "712.8",
+        "scaleX": "1",
+        "scaleY": "-.28",
+        "y": "-172.8",
+        "opacity": ".46"
+      }
+    },
+    {
+      "Id": "918b158e-3723-447f-8722-64311486710b",
+      "Kind": "Blend",
+      "Label": "合成倒影",
+      "X": 932,
+      "Y": 221,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "bottom",
+          "Name": "底层",
+          "Type": "Layer",
+          "IsOutput": false
+        },
+        {
+          "Id": "top",
+          "Name": "前景",
+          "Type": "Layer",
+          "IsOutput": false
+        },
+        {
+          "Id": "layer",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
+      "GroupName": "波形倒影",
+      "Collapsed": false,
+      "Settings": {}
+    }
+  ],
+  "Connections": [
+    {
+      "From": "dfd0068f-216a-4504-9477-2528734248e5",
+      "Output": "audio",
+      "To": "1efd7253-1105-4ec7-8961-5ff1de544fa2",
+      "Input": "audio"
+    },
+    {
+      "From": "1efd7253-1105-4ec7-8961-5ff1de544fa2",
+      "Output": "series",
+      "To": "a5019562-463c-4f7e-9e4a-2f4010534a93",
+      "Input": "series"
+    },
+    {
+      "From": "a5019562-463c-4f7e-9e4a-2f4010534a93",
+      "Output": "layer",
+      "To": "885a31eb-363f-49f6-add7-59343c13e138",
+      "Input": "input"
+    },
+    {
+      "From": "a5019562-463c-4f7e-9e4a-2f4010534a93",
+      "Output": "layer",
+      "To": "36f0544b-a3c0-4f34-9d61-c4fc02845184",
+      "Input": "input"
+    },
+    {
+      "From": "885a31eb-363f-49f6-add7-59343c13e138",
+      "Output": "layer",
+      "To": "918b158e-3723-447f-8722-64311486710b",
+      "Input": "bottom"
+    },
+    {
+      "From": "36f0544b-a3c0-4f34-9d61-c4fc02845184",
+      "Output": "layer",
+      "To": "918b158e-3723-447f-8722-64311486710b",
+      "Input": "top"
+    }
+  ]
+}

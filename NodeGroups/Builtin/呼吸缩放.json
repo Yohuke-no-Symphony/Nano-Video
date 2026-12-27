@@ -1,0 +1,242 @@
+{
+  "Nodes": [
+    {
+      "Id": "197fbf46-db95-4835-a19a-9fa5d7dff744",
+      "Kind": "Time",
+      "Label": "时间",
+      "X": 36,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "seconds",
+          "Name": "秒",
+          "Type": "Number",
+          "IsOutput": true
+        },
+        {
+          "Id": "frame",
+          "Name": "帧",
+          "Type": "Number",
+          "IsOutput": true
+        },
+        {
+          "Id": "progress",
+          "Name": "进度",
+          "Type": "Number",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",
+      "GroupName": "呼吸缩放",
+      "Collapsed": false,
+      "Settings": {}
+    },
+    {
+      "Id": "ae77d885-84cd-408d-957d-7117f53e0117",
+      "Kind": "Math",
+      "Label": "周期变化",
+      "X": 260,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "a",
+          "Name": "A",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "b",
+          "Name": "B",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "value",
+          "Name": "结果",
+          "Type": "Number",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",
+      "GroupName": "呼吸缩放",
+      "Collapsed": false,
+      "Settings": {
+        "Operation": "Sin"
+      }
+    },
+    {
+      "Id": "141f1b54-b73d-437f-a8c4-072153107638",
+      "Kind": "Remap",
+      "Label": "缩放范围",
+      "X": 484,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "value",
+          "Name": "数值",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "inMin",
+          "Name": "输入起点",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "inMax",
+          "Name": "输入终点",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "outMin",
+          "Name": "输出起点",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "outMax",
+          "Name": "输出终点",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "clamp",
+          "Name": "限制范围",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "value",
+          "Name": "结果",
+          "Type": "Number",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",
+      "GroupName": "呼吸缩放",
+      "Collapsed": false,
+      "Settings": {
+        "inMin": "-1",
+        "outMin": ".92",
+        "outMax": "1.08"
+      }
+    },
+    {
+      "Id": "a9af0a25-282c-4280-8d3d-9bff64d89a61",
+      "Kind": "Transform",
+      "Label": "缩放输入图层",
+      "X": 708,
+      "Y": 70,
+      "AssetId": null,
+      "Gain": 1,
+      "Color": 4285782209,
+      "Source": "",
+      "Ports": [
+        {
+          "Id": "input",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": false
+        },
+        {
+          "Id": "x",
+          "Name": "水平偏移",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "y",
+          "Name": "垂直偏移",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "opacity",
+          "Name": "不透明度",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "scaleX",
+          "Name": "水平缩放",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "scaleY",
+          "Name": "垂直缩放",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "angle",
+          "Name": "旋转（度）",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "pivotX",
+          "Name": "中心 X",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "pivotY",
+          "Name": "中心 Y",
+          "Type": "Number",
+          "IsOutput": false
+        },
+        {
+          "Id": "layer",
+          "Name": "图层",
+          "Type": "Layer",
+          "IsOutput": true
+        }
+      ],
+      "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",
+      "GroupName": "呼吸缩放",
+      "Collapsed": false,
+      "Settings": {}
+    }
+  ],
+  "Connections": [
+    {
+      "From": "197fbf46-db95-4835-a19a-9fa5d7dff744",
+      "Output": "seconds",
+      "To": "ae77d885-84cd-408d-957d-7117f53e0117",
+      "Input": "a"
+    },
+    {
+      "From": "ae77d885-84cd-408d-957d-7117f53e0117",
+      "Output": "value",
+      "To": "141f1b54-b73d-437f-a8c4-072153107638",
+      "Input": "value"
+    },
+    {
+      "From": "141f1b54-b73d-437f-a8c4-072153107638",
+      "Output": "value",
+      "To": "a9af0a25-282c-4280-8d3d-9bff64d89a61",
+      "Input": "scaleX"
+    },
+    {
+      "From": "141f1b54-b73d-437f-a8c4-072153107638",
+      "Output": "value",
+      "To": "a9af0a25-282c-4280-8d3d-9bff64d89a61",
+      "Input": "scaleY"
+    }
+  ]
+}
