@@ -3,11 +3,12 @@ using System.Numerics;
 namespace VisualMusic.Media;
 
 /// <summary>单个 Hann 窗及其对数三角滤波器组。构造后可供任意帧并发使用。</summary>
-internal sealed class SpectrumFilterBank
+internal sealed class SpectrumFilterBank : IDisposable
 {
-    private readonly int[] reversed;
+    private readonly AccelerateFft? accelerated;
+    private readonly int[] reversed = [];
     private readonly double[] window;
-    private readonly Complex[] roots;
+    private readonly Complex[] roots = [];
     private readonly int[] starts;
     private readonly double[][] weights;
 
@@ -15,11 +16,15 @@ internal sealed class SpectrumFilterBank
     {
         var scale = (double)sampleRate / length;
         window = Enumerable.Range(0, length).Select(i => 0.5 - 0.5 * Math.Cos(Math.Tau * i / (length - 1))).ToArray();
-        roots = Enumerable.Range(0, length / 2).Select(i => Complex.FromPolarCoordinates(1, -Math.Tau * i / length)).ToArray();
-        reversed = new int[length];
-        for (var i = 1; i < length; i++)
+        accelerated = AccelerateFft.TryCreate(length);
+        if (accelerated is null)
         {
-            reversed[i] = (reversed[i >> 1] >> 1) | ((i & 1) * (length >> 1));
+            roots = Enumerable.Range(0, length / 2).Select(i => Complex.FromPolarCoordinates(1, -Math.Tau * i / length)).ToArray();
+            reversed = new int[length];
+            for (var i = 1; i < length; i++)
+            {
+                reversed[i] = (reversed[i >> 1] >> 1) | ((i & 1) * (length >> 1));
+            }
         }
 
         var norm = 2 / (length * window.Sum(x => x * x));
@@ -48,37 +53,33 @@ internal sealed class SpectrumFilterBank
         }
     }
 
-    internal void Measure(ReadOnlySpan<float> stereo, Span<Complex> fft, Span<double> power, Span<double> bands)
+    internal void Measure(ReadOnlySpan<float> stereo, double[] real, double[] imaginary, Span<double> power,
+        Span<double> bands)
     {
         var length = window.Length;
         var offset = stereo.Length / 2 - length;
         for (var i = 0; i < length; i++)
         {
             var index = offset + i * 2;
-            fft[reversed[i]] = new Complex(stereo[index] * window[i], stereo[index + 1] * window[i]);
+            var target = accelerated is null ? reversed[i] : i;
+            real[target] = stereo[index] * window[i];
+            imaginary[target] = stereo[index + 1] * window[i];
         }
-
-        for (var size = 2; size <= length; size *= 2)
+        if (accelerated is not null)
         {
-            var half = size / 2;
-            var step = length / size;
-            for (var start = 0; start < length; start += size)
-            {
-                for (var i = 0; i < half; i++)
-                {
-                    var even = fft[start + i];
-                    var odd = fft[start + i + half] * roots[i * step];
-                    fft[start + i] = even + odd;
-                    fft[start + i + half] = even - odd;
-                }
-            }
+            accelerated.Transform(real, imaginary);
+        }
+        else
+        {
+            Transform(real, imaginary);
         }
         // 左声道作实部、右声道作虚部。正负频点的模平方之和为两路总功率的两倍。
         for (var bin = 0; bin <= length / 2; bin++)
         {
-            var positive = fft[bin];
-            var negative = fft[bin == 0 ? 0 : length - bin];
-            power[bin] = (Squared(positive) + Squared(negative)) * 0.25;
+            var mirror = bin == 0 ? 0 : length - bin;
+            var positive = real[bin] * real[bin] + imaginary[bin] * imaginary[bin];
+            var negative = real[mirror] * real[mirror] + imaginary[mirror] * imaginary[mirror];
+            power[bin] = (positive + negative) * 0.25;
         }
 
         for (var band = 0; band < weights.Length; band++)
@@ -94,5 +95,31 @@ internal sealed class SpectrumFilterBank
         }
     }
 
-    private static double Squared(Complex value) => value.Real * value.Real + value.Imaginary * value.Imaginary;
+    private void Transform(double[] real, double[] imaginary)
+    {
+        var length = window.Length;
+        for (var size = 2; size <= length; size *= 2)
+        {
+            var half = size / 2;
+            var step = length / size;
+            for (var start = 0; start < length; start += size)
+            {
+                for (var i = 0; i < half; i++)
+                {
+                    var even = start + i;
+                    var odd = even + half;
+                    var factor = roots[i * step];
+                    var x = real[odd] * factor.Real - imaginary[odd] * factor.Imaginary;
+                    var y = real[odd] * factor.Imaginary + imaginary[odd] * factor.Real;
+                    real[odd] = real[even] - x;
+                    imaginary[odd] = imaginary[even] - y;
+                    real[even] += x;
+                    imaginary[even] += y;
+                }
+            }
+        }
+    }
+
+    /// <summary>释放当前窗口使用的原生变换计划。</summary>
+    public void Dispose() => accelerated?.Dispose();
 }

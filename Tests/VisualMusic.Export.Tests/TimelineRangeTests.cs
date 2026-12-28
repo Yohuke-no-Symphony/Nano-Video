@@ -1,11 +1,12 @@
 using System.Globalization;
 using SkiaSharp;
 using VisualMusic.Application.Projects;
-using VisualMusic.Application.Library;
+using VisualMusic.Core.Graph;
 using VisualMusic.Core.Frames;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Playback;
 using VisualMusic.Graph;
+using VisualMusic.Timeline;
 
 namespace VisualMusic.Export.Tests;
 
@@ -39,11 +40,17 @@ public sealed class TimelineRangeTests : IDisposable
             "aevalsrc=if(lt(t\\,1)\\,0\\,0.35*sin(2*PI*600*t)):d=2:s=48000", wav);
         var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("范围", 320, 180, new(24))
         {
-            Range = new(1, 1.5), Graph = NodeCatalog.Default(), Scenes =
-            [
-                new(Guid.NewGuid(), "首章", 0), new(Guid.NewGuid(), "中段", 1.25), new(Guid.NewGuid(), "尾声", 1.75)
-            ]
-        }, masterAudio: wav);
+            Range = new(1, 1.5), Sequence = new()
+            {
+                Markers =
+                [
+                    new(Guid.NewGuid(), "尾声", 1.75, MarkerKind.Chapter),
+                    new(Guid.NewGuid(), "中段", 1.25, MarkerKind.Chapter),
+                    new(Guid.NewGuid(), "起奏点", 1.1, MarkerKind.Point),
+                    new(Guid.NewGuid(), "首章", 0, MarkerKind.Chapter)
+                ]
+            }
+        }, masterAudio: wav, masterDuration: 2);
         var snapshot = ProjectStore.Open(file.Path);
         using var cut = await FramePipeline.LoadAsync(snapshot, default);
         using var full = await FramePipeline.LoadAsync(snapshot with
@@ -58,6 +65,8 @@ public sealed class TimelineRangeTests : IDisposable
         using var probe = await ExportTools.ProbeAsync(output);
         var chapters = probe.RootElement.GetProperty("chapters").EnumerateArray().ToArray();
         Assert.Equal(2, chapters.Length);
+        Assert.Equal("首章", chapters[0].GetProperty("tags").GetProperty("title").GetString());
+        Assert.Equal("中段", chapters[1].GetProperty("tags").GetProperty("title").GetString());
         Assert.Equal(.25, double.Parse(chapters[1].GetProperty("start_time").GetString()!, CultureInfo.InvariantCulture), 3);
         var streams = probe.RootElement.GetProperty("streams").EnumerateArray().ToArray();
         Assert.Equal("12", streams.Single(s => s.GetProperty("codec_type").GetString() == "video").GetProperty("nb_frames").GetString());
@@ -84,19 +93,27 @@ public sealed class TimelineRangeTests : IDisposable
         ]);
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("跨选段长音") with
         {
-            Range = new(1, 2, restart), Graph = NodeCatalog.Default()
-        }, masterAudio: wave);
+            Range = new(1, 2, restart)
+        }, masterAudio: wave, masterDuration: 3);
         file = AssetCatalog.Import(file, midi);
-        var score = file.Document.Assets.Single(a => a.Kind == AssetKind.Midi) with { OffsetSeconds = .125 };
+        var score = file.Document.Assets.Single(a => a.Kind == AssetKind.Midi);
+        var midiTrack = new Track(Guid.NewGuid(), "长音", TrackKind.Midi)
+        {
+            Clips = [new(Guid.NewGuid(), "延迟", ClipKind.Midi, .125, 2) { AssetId = score.Id }]
+        };
+        var sequence = new TimelineSequence { Tracks = [.. file.Document.Sequence.Tracks, midiTrack] };
         using var pipeline = await FramePipeline.LoadAsync(file with
         {
-            Document = file.Document with { Assets = [file.Document.Assets[0], score] }
+            Document = file.Document with { Sequence = sequence }
         }, default);
-        var animation = restart ? 0d : 1d;
-        var note = Assert.Single(pipeline.Performance(score.Id)!.Query(animation, animation + .01));
-        Assert.True(note.IsActive(animation));
-        Assert.Equal(.875, animation - note.Start, 6);
-        var beat = pipeline.Score!.PositionAt(animation);
+        var timeline = new TimelineEngine(sequence);
+        var frame = file.Document.Range.Map(new(0, file.Document.FrameRate), timeline.Duration);
+        var track = timeline.At(frame.SourceSeconds).Tracks.Single(t => t.Track.Id == midiTrack.Id);
+        var sample = Assert.Single(track.Clips).SourceSeconds;
+        var note = Assert.Single(pipeline.Performance(score.Id)!.Query(sample, sample + .01));
+        Assert.True(note.IsActive(sample));
+        Assert.Equal(.875, sample - note.Start, 6);
+        var beat = pipeline.Score!.PositionAt(sample);
         Assert.Equal(2, beat.Beat);
     }
 
@@ -109,21 +126,36 @@ public sealed class TimelineRangeTests : IDisposable
         await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
             "anoisesrc=color=pink:seed=524:amplitude=0.08:duration=8:sample_rate=48000", "-af",
             "tremolo=f=1.4:d=0.96", source);
-        var catalog = new LibraryCatalog(root.FullName);
-        var template = catalog.OpenTemplate(catalog.ListTemplates().Single(t => t.Name == "星轨日蚀" && t.BuiltIn));
-        var graph = template.Document.Graph!;
+        var audio = NodeCatalog.Create("Audio", 20, 40);
+        var waveform = NodeCatalog.Create("Waveform", 260, 40);
+        var energy = NodeCatalog.Create("Energy", 260, 200);
+        var backdrop = NodeCatalog.Create("Backdrop", 520, 40);
+        var particles = NodeCatalog.Create("Particles", 520, 250);
+        var blend = NodeCatalog.Create("Blend", 800, 40);
+        var output = Subgraphs.Port(false, "画面输出", "Layer", 1060, 40);
+        var graph = new NodeGraph([audio, waveform, energy, backdrop, particles, blend, output],
+        [
+            new(audio.Id, "audio", waveform.Id, "audio"), new(audio.Id, "audio", energy.Id, "audio"),
+            new(waveform.Id, "series", backdrop.Id, "series"), new(energy.Id, "energy", backdrop.Id, "energy"),
+            new(energy.Id, "energy", particles.Id, "energy"), new(backdrop.Id, "layer", blend.Id, "bottom"),
+            new(particles.Id, "layer", blend.Id, "top"), new(blend.Id, "layer", output.Id, "value")
+        ]);
         var wave = SubgraphExtraction.Extract(graph, graph.Nodes.Where(n => n.Kind is "Waveform" or "Energy")
             .Select(n => n.Id).ToHashSet(), "波形与响度");
         var atmosphere = SubgraphExtraction.Extract(wave.Parent, wave.Parent.Nodes.Where(n => n.Kind is "Backdrop" or "Subgraph")
             .Select(n => n.Id).ToHashSet(), "日蚀背景");
-        var orbit = SubgraphExtraction.Extract(atmosphere.Parent,
-            atmosphere.Parent.Nodes.Where(n => n.Kind is not ("Audio" or "Output" or "Blend" or "Subgraph"))
-                .Select(n => n.Id).ToHashSet(), "轨道刻度");
+        var orbit = SubgraphExtraction.Extract(atmosphere.Parent, new HashSet<Guid> { particles.Id }, "星轨粒子");
+        var generator = new GraphAsset(Guid.NewGuid(), "星轨日蚀", orbit.Parent) { Kind = GraphKind.Generator };
+        var clip = new Clip(Guid.NewGuid(), "星轨日蚀", ClipKind.Effect, 0, 8)
+        {
+            Generator = new(Guid.NewGuid(), generator.Id)
+        };
         var document = new ProjectDocument("星轨演示", 960, 540, new(30))
         {
-            TimelineName = "完整画面", Graph = orbit.Parent, Graphs = [wave.Asset, atmosphere.Asset, orbit.Asset]
+            TimelineName = "完整画面", Graphs = [wave.Asset, atmosphere.Asset, orbit.Asset, generator],
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "星轨", TrackKind.Visual) { Clips = [clip] }] }
         };
-        var file = ProjectCreationService.Create(folder, document, masterAudio: source, linkAudio: false);
+        var file = ProjectCreationService.Create(folder, document, masterAudio: source, linkAudio: false, masterDuration: 8);
         var original = file.Document.TimelineId;
         var excerpt = TimelineFiles.Create(file.Document, "原片选段", original) with { Range = new(2, 6) };
         var vertical = TimelineFiles.Create(excerpt, "竖屏短版", original) with
@@ -133,7 +165,8 @@ public sealed class TimelineRangeTests : IDisposable
         var saved = ProjectStore.Persist(file with { Document = TimelineFiles.Select(vertical, original) });
         var project = ProjectStore.Open(saved.Path);
         Assert.Equal(3, project.Document.Timelines.Length);
-        Assert.Equal(3, project.Document.Graphs.Length);
+        Assert.Equal(3, project.Document.Graphs.Count(asset => asset.Kind == GraphKind.Subgraph));
+        Assert.Single(project.Document.Graphs, asset => asset.Kind == GraphKind.Generator);
         Assert.Single(project.Document.Assets);
         var reel = ProjectStore.Open(Path.Combine(saved.DirectoryPath, "Assets/Timelines/竖屏短版.vmtimeline"));
         Assert.Equal(540, reel.Document.Width);

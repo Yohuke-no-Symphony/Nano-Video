@@ -1,6 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using VisualMusic.Application.Projects;
+using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
+using VisualMusic.Desktop.Workbench;
+using VisualMusic.Graph;
 
 namespace VisualMusic.Desktop.Assets;
 
@@ -29,6 +32,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanSetMaster))]
     [NotifyPropertyChangedFor(nameof(InScripts))]
     [NotifyPropertyChangedFor(nameof(InGraphs))]
+    [NotifyPropertyChangedFor(nameof(InEffects))]
+    [NotifyPropertyChangedFor(nameof(CanCreateFolder))]
     [NotifyPropertyChangedFor(nameof(InTimelines))]
     [NotifyPropertyChangedFor(nameof(SelectedScript))]
     [NotifyPropertyChangedFor(nameof(SelectedScriptFolder))]
@@ -41,13 +46,16 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     [ObservableProperty]
     private bool canCollect;
 
+    [ObservableProperty]
+    private bool hasEditableGraph;
+
     public bool Searching => !string.IsNullOrWhiteSpace(Search);
     public bool Empty => Visible.Length == 0;
-    public bool CanRename => Selected is { IsRoot: false };
-    public bool CanMoveSelection => Selected is { IsRoot: false } row && folders.Keys.Any(id => CanMove(row, id));
-    public bool CanRemove => Selected is { IsRoot: false } row && row.References == 0 && !row.Timeline ||
-        Selected is { Timeline: true, Master: false };
-    public bool OnTimeline(ProjectAsset asset) => TimelineFiles.IsTrack(document, asset);
+    public bool CanRename => Selected is { Editable: true };
+    public bool CanCreateFolder => Selected?.ReadOnly != true && CurrentFolder != AssetFolders.MediaRoot;
+    public bool CanMoveSelection => Selected is { Editable: true } row && folders.Keys.Any(id => CanMove(row, id));
+    public bool CanRemove => Selected is { Editable: true, References: 0, ActiveTimeline: false };
+    public bool InEffects => Selected?.RootId == AssetFolders.EffectRoot;
     public bool InTimelines => Selected?.RootId == AssetFolders.TimelineRoot;
     public bool InGraphs => Selected?.RootId == AssetFolders.GraphRoot;
     public bool SelectedScript => Selected is { Script: true, CanInsert: true };
@@ -79,11 +87,24 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         document = current;
         CanCollect = current.Assets.Any(asset => asset.Linked);
         folders = AssetFolders.All(document).ToDictionary(folder => folder.Id,
-            folder => new AssetTreeRow(folder.Id, folder.Name, folder.ParentId) { Folder = folder });
+            folder => new AssetTreeRow(folder.Id,
+                AssetFolders.IsFixed(folder.Id) ? UiLanguage.Translate(folder.Name) : folder.Name, folder.ParentId)
+            {
+                Folder = folder
+            });
+        AddPresets();
         foreach (var folder in folders.Values.Where(row => row.ParentId.HasValue))
         {
             folders[folder.ParentId!.Value].Children.Add(folder);
         }
+        var allNodes = ProjectReferences.Nodes(current).ToArray();
+        var sequences = ProjectReferences.Sequences(current).ToArray();
+        var mediaRefs = sequences.SelectMany(ProjectReferences.Media)
+            .Concat(allNodes.Select(n => n.AssetId).OfType<Guid>())
+            .Concat(current.Timelines.Where(t => t.Id != current.TimelineId).Select(t => t.MasterId).OfType<Guid>())
+            .ToLookup(id => id);
+        var graphRefs = sequences.SelectMany(ProjectReferences.Effects).Select(effect => effect.GraphId)
+            .Concat(allNodes.Select(n => n.GraphId).OfType<Guid>()).ToLookup(id => id);
         foreach (var asset in current.Assets)
         {
             var parent = AssetFolders.FolderOf(current, asset);
@@ -92,34 +113,34 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             var master = asset.Id == current.MasterId;
             var kind = asset.Kind switch
             {
-                AssetKind.Image => "曲绘",
+                AssetKind.Image => "图片",
+                AssetKind.Video => "视频",
                 AssetKind.Midi => Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase)
                     ? "JSON 事件谱" : "MIDI",
-                _ => master ? "主音轨" : "分析轨"
+                _ => master ? "主音轨" : "音频"
             };
             var state = missing ? "文件缺失" : asset.Linked ? "链接" : "工程副本";
             folders[parent].Children.Add(new(asset.Id, asset.Name, parent)
             {
-                Asset = asset, Master = master, Missing = missing, Details = $"{kind}  ·  {state}\n{path}"
+                Asset = asset, Master = master, Missing = missing, References = mediaRefs[asset.Id].Count(),
+                Details = $"{UiLanguage.Translate(kind)}  ·  {UiLanguage.Translate(state)}\n{path}"
             });
         }
-        var allNodes = current.Timelines.Where(t => t.Id != current.TimelineId)
-            .SelectMany(t => t.Graph?.Nodes ?? []).Concat(current.Graph?.Nodes ?? [])
-            .Concat(current.Graphs.SelectMany(g => g.Graph.Nodes)).ToArray();
         foreach (var timeline in current.Timelines)
         {
             var parent = AssetDisk.Folder(current, timeline.Path, AssetFolders.TimelineRoot);
             folders[parent].Children.Add(new(timeline.Id, timeline.Name, parent)
             {
-                Timeline = true, Master = timeline.Id == current.TimelineId, Details = timeline.Path
+                Timeline = true, ActiveTimeline = timeline.Id == current.TimelineId, Details = timeline.Path
             });
         }
         foreach (var graph in current.Graphs)
         {
-            var parent = AssetDisk.Folder(current, graph.Path, AssetFolders.GraphRoot);
+            var parent = AssetDisk.Folder(current, graph.Path, AssetFolders.DefaultRoot(graph.Kind));
             folders[parent].Children.Add(new(graph.Id, graph.Name, parent)
             {
-                Graph = true, References = allNodes.Count(n => n.GraphId == graph.Id), Details = graph.Path
+                Graph = true, References = graphRefs[graph.Id].Count(), Details = graph.Path,
+                IsEffectGraph = graph.Kind != GraphKind.Subgraph
             });
         }
         var instances = allNodes.ToLookup(node => node.ScriptId ?? node.Id);
@@ -129,14 +150,36 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             folders[parent].Children.Add(new(node.Id, node.Path is null ? node.Label : Path.GetFileName(node.Path), parent)
             {
                 ScriptKind = node.Kind, CanInsert = node.IsNode, Missing = node.Missing, References = instances[node.Id].Count(),
-                Details = $"{VisualMusic.Graph.NodeCatalog.Kinds[node.Kind]}  ·  {instances[node.Id].Count()} 个节点引用"
+                Details = $"{UiLanguage.Translate(NodeCatalog.Kinds[node.Kind])}  ·  {UiLanguage.Format("AssetScriptCount", instances[node.Id].Count())}"
             });
         }
-        foreach (var root in folders.Values.Where(row => row.IsRoot))
+        foreach (var root in folders.Values.Where(row => row.ParentId is null))
         {
             Prepare(root, root.Id, 0);
         }
         Rebuild();
+    }
+
+    private void AddPresets()
+    {
+        var root = new Guid("00000000-0000-0000-0000-000000000010");
+        var name = UiLanguage.Get("BuiltinPresets");
+        folders.Add(root, new(root, name, null) { Folder = new(root, null, name), ReadOnly = true });
+        var index = 0;
+        foreach (var category in TransitionPresets.All.GroupBy(g => g.Category))
+        {
+            var id = new Guid(++index, 0, 0, new byte[8]);
+            var title = UiLanguage.Translate(category.Key);
+            var parent = new AssetTreeRow(id, title, root) { Folder = new(id, root, title), ReadOnly = true };
+            folders.Add(id, parent);
+            foreach (var preset in category)
+            {
+                parent.Children.Add(new(preset.Id, UiLanguage.Translate(preset.Name), id)
+                {
+                    Graph = true, IsEffectGraph = true, ReadOnly = true, PresetId = preset.Id, Details = title
+                });
+            }
+        }
     }
 
     private static void Prepare(AssetTreeRow row, Guid root, int depth)
@@ -147,12 +190,15 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             return;
         }
-        row.Children.Sort((first, second) => first.IsFolder != second.IsFolder
-            ? second.IsFolder.CompareTo(first.IsFolder)
-            : StringComparer.CurrentCultureIgnoreCase.Compare(first.Name, second.Name));
+        if (row.Id != AssetFolders.MediaRoot && !row.ReadOnly)
+        {
+            row.Children.Sort((first, second) => first.IsFolder != second.IsFolder
+                ? second.IsFolder.CompareTo(first.IsFolder)
+                : StringComparer.CurrentCultureIgnoreCase.Compare(first.Name, second.Name));
+        }
         foreach (var child in row.Children)
         {
-            Prepare(child, root, depth + 1);
+            Prepare(child, child.IsFixed ? child.Id : root, depth + 1);
             row.Count += child.IsFolder ? child.Count : 1;
         }
     }
@@ -168,7 +214,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         var previous = Selected;
         var rows = new List<AssetTreeRow>();
         var query = Search?.Trim() ?? "";
-        foreach (var root in folders.Values.Where(row => row.IsRoot))
+        foreach (var root in folders.Values.Where(row => row.ParentId is null))
         {
             Append(root, query.Length == 0);
         }
@@ -250,6 +296,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public void Rename(AssetTreeRow row, string name)
     {
+        if (!row.Editable)
+        {
+            return;
+        }
         if (row.Script && Path.GetExtension(name).Equals(Path.GetExtension(row.Name), StringComparison.OrdinalIgnoreCase))
         {
             name = Path.GetFileNameWithoutExtension(name);
@@ -263,7 +313,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public bool CanMove(AssetTreeRow row, Guid destination)
     {
-        if (row.IsRoot || row.ParentId == destination || !folders.ContainsKey(destination))
+        if (!row.Editable || row.ParentId == destination || !folders.ContainsKey(destination))
         {
             return false;
         }
@@ -303,6 +353,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public void Move(AssetTreeRow row, Guid destination)
     {
+        if (!CanMove(row, destination))
+        {
+            return;
+        }
         var updated = row.Graph || row.Timeline ? ChangeFile(row, destination, row.Name)
             : row.IsFolder ? AssetFolders.Move(document, row.Id, destination)
             : row.Script ? AssetFolders.MoveScript(document, row.Id, destination)
@@ -347,15 +401,19 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public void Remove(AssetTreeRow row)
     {
+        if (!row.Editable || row.References != 0 || row.ActiveTimeline)
+        {
+            return;
+        }
         if (row.IsFolder)
         {
             EditRequested?.Invoke(AssetFolders.Delete(document, row.Id));
         }
-        else if (row.Timeline && !row.Master)
+        else if (row.Timeline)
         {
             EditRequested?.Invoke(document with { Timelines = document.Timelines.Where(t => t.Id != row.Id).ToArray() });
         }
-        else if (row.Graph && row.References == 0)
+        else if (row.Graph)
         {
             EditRequested?.Invoke(document with { Graphs = document.Graphs.Where(g => g.Id != row.Id).ToArray() });
         }
@@ -373,7 +431,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     {
         if (CanSetMaster)
         {
-            EditRequested?.Invoke(document with { MasterId = Selected!.Id, Range = new() });
+            EditRequested?.Invoke(document with { MasterId = Selected!.Id });
         }
     }
 }

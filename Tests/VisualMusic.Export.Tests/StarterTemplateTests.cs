@@ -13,19 +13,16 @@ namespace VisualMusic.Export.Tests;
 public sealed class StarterTemplateTests
 {
     [Fact]
-    public void ArcTemplateStartsWithOneUnboundSceneAtTheOrigin()
+    public void LegacyTemplatesStayPackagedButNeverAppearInTheNewProjectList()
     {
         using var audio = new AudioFixture();
         var library = new LibraryCatalog(audio.DirectoryPath);
-        var template = Assert.Single(library.ListTemplates(), item => item.BuiltIn && item.Name == "弧形光轨舞台");
-        var project = library.CreateProject(template, audio.DirectoryPath, "新舞台");
-        var scene = Assert.Single(project.Document.Scenes);
-        Assert.Equal(0, scene.StartSeconds);
-        Assert.Null(scene.ImageId);
-        Assert.Equal(.5f, scene.AnchorX);
-        Assert.Equal(.5f, scene.AnchorY);
-        Assert.Empty(project.Document.Scripts);
-        Assert.Empty(ScriptTrust.Sources(project.Document.Graph));
+        var directory = Path.Combine(AppContext.BaseDirectory, "Templates", "Builtin");
+        var files = Directory.GetFiles(directory, "*.vmusic");
+        Assert.Equal(8, files.Length);
+        Assert.All(files, file => Assert.Throws<InvalidDataException>(() => ProjectStore.Open(file)));
+        Assert.Empty(library.ListTemplates());
+        Assert.NotEmpty(library.ListGroups());
     }
 
     [Theory]
@@ -35,39 +32,52 @@ public sealed class StarterTemplateTests
     [InlineData("棱镜隧道", "Prism")]
     [InlineData("水墨远山", "Ink")]
     [InlineData("声波等高线", "Contour")]
-    public async Task ImportingOnlyMasterAudioRendersMotionAndRespondsToAmplitude(string title, string mode)
+    public async Task PersonalGeneratorTemplateRendersMotionAndRespondsToIndependentAudioSampling(string title, string mode)
     {
         using var audio = new AudioFixture();
         using var quiet = new AudioFixture(silent: true);
         AddBroadbandSignal(audio.Path);
         var library = new LibraryCatalog(audio.DirectoryPath);
-        var entry = Assert.Single(library.ListTemplates(), item => item.BuiltIn && item.Name == title);
+        var input = NodeCatalog.Create("Audio", 0, 0);
+        var energy = NodeCatalog.Create("Energy", 160, 0) with { Gain = 4 };
+        var spectrum = NodeCatalog.Create("Spectrum", 160, 180);
+        var backdrop = NodeCatalog.Create("Backdrop", 360, 0) with { Settings = new() { ["Mode"] = mode } };
+        var output = Subgraphs.Port(false, "画面输出", "Layer", 600, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), title, new([input, spectrum, energy, backdrop, output],
+        [
+            new(input.Id, "audio", energy.Id, "audio"), new(input.Id, "audio", spectrum.Id, "audio"),
+            new(energy.Id, "energy", backdrop.Id, "energy"), new(spectrum.Id, "series", backdrop.Id, "series"),
+            new(backdrop.Id, "layer", output.Id, "value")
+        ])) { Kind = GraphKind.Generator };
+        var clip = new Clip(Guid.NewGuid(), title, ClipKind.Effect, 0, 2) { Generator = new(Guid.NewGuid(), graph.Id) };
+        var visual = new Track(Guid.NewGuid(), "画面", TrackKind.Visual) { Clips = [clip] };
+        var document = ProjectDocument.CreateDefault("演示") with
+        {
+            Sequence = new() { Tracks = [visual] }, Graphs = [graph]
+        };
+        var entry = library.SaveTemplate(title, ProjectCreationService.Create(audio.DirectoryPath, document));
         var empty = library.CreateProject(entry, audio.DirectoryPath, "试听");
         Assert.Empty(empty.Document.Assets);
-        var graph = empty.Document.Graph!;
-        Assert.Empty(ScriptTrust.Sources(graph));
-        Assert.Equal(graph.Nodes.Length, new FlowProgram<object>(graph).Nodes.Length);
-        Assert.All(graph.Nodes, node =>
-        {
-            Assert.Null(node.AssetId);
-            Assert.Equal(NodeCatalog.Create(node.Kind, 0, 0).Ports, node.Ports);
-        });
-        var backdrop = Assert.Single(graph.Nodes, node => node.Kind == "Backdrop");
-        Assert.Equal(mode, backdrop.Settings["Mode"]);
+        var actual = Assert.Single(empty.Document.Graphs);
+        Assert.Empty(ScriptTrust.Sources(actual.Graph));
         Assert.Contains(mode, Backdrop.Modes.Keys);
-        if (mode == "Orbit")
+        Assert.Equal(mode, Assert.Single(actual.Graph.Nodes, node => node.Kind == "Backdrop").Settings["Mode"]);
+        Assert.Equal(actual.Id, empty.Document.Sequence.Tracks[0].Clips[0].Generator!.GraphId);
+        ProjectFile Bound(string path)
         {
-            Assert.Contains(graph.Nodes, node => node.Kind == "SetVariable");
-            Assert.Contains(graph.Nodes, node => node.Kind == "GetVariable");
-            Assert.Contains(graph.Nodes, node => node.Kind == "LoopInput");
-            Assert.Equal(24, NodeInputs.Value(Assert.Single(graph.Nodes, node => node.Kind == "For"), "count"));
+            var imported = AssetCatalog.Import(empty, path, true);
+            var audioId = imported.Document.Assets.Single().Id;
+            var current = imported.Document.Sequence.Tracks[0].Clips[0];
+            var generator = current.Generator! with { Bindings = new() { [input.Id.ToString("N")] = audioId } };
+            var track = visual with { Clips = [current with { Generator = generator }] };
+            return imported with { Document = imported.Document with { Sequence = new() { Tracks = [track] } } };
         }
-
-        var project = AssetCatalog.Import(empty, audio.Path, true);
+        var project = Bound(audio.Path);
         Assert.Empty(AssetCatalog.BindingIssues(project.Document, true));
-        Assert.Equal(Assert.Single(project.Document.Assets).Id, project.Document.MasterId);
+        Assert.Null(project.Document.MasterId);
         using var pipeline = await FramePipeline.LoadAsync(project, default);
-        using var silent = await FramePipeline.LoadAsync(AssetCatalog.Import(empty, quiet.Path, true), default);
+        using var silent = await FramePipeline.LoadAsync(Bound(quiet.Path), default);
+        Assert.False(pipeline.Mix.HasAudio);
         using var first = await Render(pipeline, 12);
         using var second = await Render(pipeline, 51);
         using var muted = await Render(silent, 12);

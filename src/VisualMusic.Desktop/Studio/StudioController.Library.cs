@@ -12,11 +12,16 @@ internal sealed partial class StudioController
         library.AttachDropTarget(editor);
         library.GraphChanged += ChangeGraph;
         library.ConfirmCode = ConfirmExternalCodeAsync;
-        library.ProjectChanged += result => Edit(CurrentDefinition is null ? result :
+        library.ProjectChanged += result => Edit(
             WithGraph(result.Graph!, result with { Graph = Document.Graph }));
         library.CreateProject = entry => RunAsync(() => CreateAsync(false, entry));
         library.CreateTimeline = template => RunAsync(() => SaveAsync(template));
-        void Refresh() => library.SetContext(File, GraphData, editor.SelectedIds, Document);
+        void Refresh()
+        {
+            var editable = CurrentDefinition is not null && !IsPreset;
+            assets.Model.HasEditableGraph = editable;
+            library.SetContext(File, GraphData, editor.SelectedIds, Document, editable);
+        }
         Changed += Refresh;
         GraphNavigated += Refresh;
         editor.SelectionChanged += _ => Refresh();

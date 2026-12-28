@@ -24,12 +24,18 @@ public sealed class AutomationRecipeTests
         var master = Path.Combine(directory, "静音.wav");
         File.Move(fixture.Path, master);
         var file = ProjectCreationService.Create(directory, new("运动控制", WIDTH, HEIGHT, new(30)),
-            masterAudio: master, linkAudio: false);
+            masterAudio: master, linkAudio: false, masterDuration: 3);
         file = AssetCatalog.Import(file, Tile(directory, "青块", teal), link: false);
         file = AssetCatalog.Import(file, Tile(directory, "橙块", orange), link: false);
         var graph = BuildGraph(file.Document.Assets[1].Id, file.Document.Assets[2].Id);
         Assert.Empty(ScriptTrust.Sources(graph));
-        ProjectStore.Save(file with { Document = file.Document with { Graph = graph } });
+        var generator = new GraphAsset(Guid.NewGuid(), "运动", graph) { Kind = GraphKind.Generator };
+        var visual = new Track(Guid.NewGuid(), "运动轨", TrackKind.Visual)
+        {
+            Clips = [new(Guid.NewGuid(), "运动控制", ClipKind.Effect, 0, 3) { Generator = new(Guid.NewGuid(), generator.Id) }]
+        };
+        var sequence = file.Document.Sequence with { Tracks = [visual, .. file.Document.Sequence.Tracks] };
+        ProjectStore.Save(file with { Document = file.Document with { Graphs = [generator], Sequence = sequence } });
         file = ProjectStore.Open(file.Path);
         var movie = Path.Combine(directory, "运动控制.mp4");
         await ExportFromCliAsync(file.Path, movie);
@@ -94,7 +100,7 @@ public sealed class AutomationRecipeTests
         var decrease = Node("Math", "递减不透明度", 920, 520, ("Operation", "Subtract"), ("b", "0.15"));
         var copy = Node("Transform", "复制", 1150, 120);
         var repeat = Node("For", "For 循环", 1380, 120, ("Name", "队列"), ("count", "4"), ("initial", "1"));
-        var output = Node("Output", "画面输出", 1610, 120);
+        var output = Subgraphs.Port(false, "画面输出", "Layer", 1610, 120);
         return new([time, ease, distance, a, b, compare, branch, move, spacing, write, read, loop, offset, decrease,
             copy, repeat, output],
         [
@@ -108,7 +114,7 @@ public sealed class AutomationRecipeTests
             new(loop.Id, "accumulator", decrease.Id, "a"), new(decrease.Id, "value", repeat.Id, "next"),
             new(move.Id, "layer", copy.Id, "input"), new(offset.Id, "value", copy.Id, "x"),
             new(loop.Id, "accumulator", copy.Id, "opacity"), new(copy.Id, "layer", repeat.Id, "item"),
-            new(repeat.Id, "layer", output.Id, "layer")
+            new(repeat.Id, "layer", output.Id, "value")
         ]);
     }
 

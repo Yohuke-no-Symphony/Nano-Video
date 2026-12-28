@@ -130,6 +130,7 @@ public sealed class ColorPickerTests
             var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var graph = Assert.IsType<GraphEditorView>(tools[WorkbenchPanel.Graph]);
             var panel = Assert.IsType<StackPanel>(Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]).Content);
+            studio.CreateSubgraph("配色");
             graph.AddNode("Backdrop");
             var initial = studio.Document;
             var fields = panel.GetLogicalDescendants().OfType<TextBox>().ToArray();
@@ -144,7 +145,7 @@ public sealed class ColorPickerTests
                 Assert.Same(initial, studio.Document);
             }
             panel.Children.OfType<Button>().Single(b => Equals(b.Content, "应用属性")).Command!.Execute(null);
-            var node = studio.Document.Graph!.Nodes.Single(n => n.Kind == "Backdrop");
+            var node = studio.CurrentGraph.Nodes.Single(n => n.Kind == "Backdrop");
             Assert.Equal(0x83112233u, node.Color);
             Assert.Equal("#9764FF", node.Settings["SecondaryColor"]);
         }

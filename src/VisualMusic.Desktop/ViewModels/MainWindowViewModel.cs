@@ -20,6 +20,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
     private bool modified;
 
+    [ObservableProperty]
+    private string? scriptProjectError;
+
     public string WindowTitle => $"{Project.Name}{(Modified ? " *" : "")} — Visual Music";
 
     public string CanvasSizeText => $"{Project.Width} × {Project.Height}";

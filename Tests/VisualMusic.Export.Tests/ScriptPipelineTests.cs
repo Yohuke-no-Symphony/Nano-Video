@@ -14,9 +14,17 @@ public sealed class ScriptPipelineTests
     public async Task UntrustedCodeCannotRunAndChangingSourceInvalidatesTrust()
     {
         var draw = NodeCatalog.Create("Draw", 0, 0) with { Source = ScriptLanguage.DefaultSource("Draw") };
-        var output = NodeCatalog.Create("Output", 0, 0);
-        NodeGraph graph = new([draw, output], [new(draw.Id, "layer", output.Id, "layer")]);
-        var file = new ProjectFile(Path.GetFullPath("test.vmusic"), ProjectDocument.CreateDefault("脚本") with { Graph = graph });
+        var output = Subgraphs.Port(false, "输出", "Layer", 320, 0);
+        NodeGraph graph = new([draw, output], [new(draw.Id, "layer", output.Id, "value")]);
+        var asset = new GraphAsset(Guid.NewGuid(), "脚本绘制", graph) { Kind = GraphKind.Generator };
+        var layer = new Track(Guid.NewGuid(), "绘制", TrackKind.Visual)
+        {
+            Clips = [new(Guid.NewGuid(), "脚本", ClipKind.Effect, 0, 1) { Generator = new(Guid.NewGuid(), asset.Id) }]
+        };
+        var file = new ProjectFile(Path.GetFullPath("test.vmusic"), ProjectDocument.CreateDefault("脚本") with
+        {
+            Graphs = [asset], Sequence = new() { Tracks = [layer] }
+        });
         var trust = new ScriptTrust();
         Assert.False(trust.Allows(graph));
         await Assert.ThrowsAsync<InvalidOperationException>(() => FramePipeline.LoadAsync(file, default));

@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using VisualMusic.Application.Projects;
+using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Assets;
 using VisualMusic.Desktop.CodeEditing;
@@ -21,6 +22,104 @@ namespace VisualMusic.Desktop.Ui.Tests;
 
 public sealed class AssetTreeTests
 {
+    [AvaloniaFact]
+    public async Task ExternalLibraryDropsRespectFolderAndLinkPolicyWithoutAddingPlaybackSources()
+    {
+        var directory = Directory.CreateTempSubdirectory("vm-library-drop-");
+        var host = new StudioHost(directory.FullName);
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, host);
+        var document = AssetFolders.Create(ProjectDocument.CreateDefault("混合拖入"), AssetFolders.MidiRoot, "配器");
+        var file = ProjectCreationService.Create(directory.FullName, document with { Range = new(2, 9, false) });
+        studio.Attach(file);
+        try
+        {
+            window.Show();
+            var paths = new[] { "混音.wav", "封面.png", "谱面.mid", "星空.mov", "事件.json" }
+                .Select(name => Path.Combine(directory.FullName, name)).ToArray();
+            foreach (var path in paths)
+            {
+                File.WriteAllText(path, Path.GetFileName(path));
+            }
+            var folder = document.Folders.Single().Id;
+            var imported = await studio.ImportMediaAsync(paths, true, folder);
+            Assert.Equal(paths.Length, imported.Length);
+            Assert.Equal([true, false, false, false, false], imported.Select(a => a.Linked));
+            Assert.Equal([AssetFolders.AudioRoot, AssetFolders.VisualRoot, folder, AssetFolders.VideoRoot, folder],
+                imported.Select(a => AssetFolders.FolderOf(studio.Document, a)));
+            Assert.Null(studio.Document.MasterId);
+            Assert.Equal(file.Document.Range, studio.Document.Range);
+            Assert.Empty(studio.Document.Sequence.Tracks);
+            Assert.Equal(imported[0].Id, Assert.Single(await studio.ImportMediaAsync([paths[0]], false)).Id);
+            Assert.Equal(paths.Length, studio.Document.Assets.Length);
+            var extra = Path.Combine(directory.FullName, "额外.png");
+            File.WriteAllText(extra, "extra");
+            await Assert.ThrowsAsync<NotSupportedException>(() => studio.ImportMediaAsync([extra, "bad.unrecognized"], true));
+            Assert.True(File.Exists(extra));
+            Assert.Empty(Directory.GetFiles(file.DirectoryPath, "额外.png", SearchOption.AllDirectories));
+            Assert.Equal(paths.Length, studio.Document.Assets.Length);
+        }
+        finally
+        {
+            studio.Attach(file);
+            window.Close();
+            directory.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void PresetsOpenWithoutBecomingEditableProjectGraphs()
+    {
+        var model = new AssetTreeViewModel();
+        var graph = new GraphAsset(Guid.NewGuid(), "反色", new([], [])) { Kind = GraphKind.Filter };
+        model.SetContext(ProjectDocument.CreateDefault("独立图") with { Graphs = [graph] }, null);
+        var folders = model.Visible.Where(r => r.IsFixed).ToArray();
+        Assert.Equal(9, folders.Select(r => r.Icon).Distinct().Count());
+        Assert.Equal(AssetFolders.EffectRoot, model.Visible.Single(r => r.Id == graph.Id).ParentId);
+        var presets = model.Visible.Where(r => r.PresetId.HasValue).ToArray();
+        Assert.Equal(30, presets.Length);
+        Assert.Equal(3, presets.DistinctBy(p => p.ParentId).Count());
+        Guid? opened = null;
+        model.GraphRequested += id => opened = id;
+        model.Activate(presets[0]);
+        Assert.Equal(presets[0].Id, opened);
+        Assert.False(model.CanRemove);
+        Assert.False(model.CanRename);
+        Assert.False(model.CanMoveSelection);
+        Assert.False(model.CanCreateFolder);
+        Assert.False(model.CanMove(presets[0], AssetFolders.EffectRoot));
+    }
+
+    [AvaloniaFact]
+    public void ContextMenusOpenTheSelectedTimelineAndSubgraph()
+    {
+        var view = new AssetTreeView();
+        var graph = Subgraphs.Create("背景");
+        var document = ProjectDocument.CreateDefault("素材") with { Graphs = [graph] };
+        var file = TimelineFiles.Prepare(new(Path.GetFullPath("素材.vmusic"), document));
+        var model = view.Model;
+        model.SetContext(file.Document, null);
+        Guid? timelineId = null;
+        Guid? graphId = null;
+        model.TimelineRequested += id => timelineId = id;
+        model.GraphRequested += id => graphId = id;
+
+        Open(file.Document.TimelineId, "打开时间轴");
+        Assert.Equal(file.Document.TimelineId, timelineId);
+        Assert.Null(graphId);
+        Open(graph.Id, "打开子图");
+        Assert.Equal(graph.Id, graphId);
+
+        void Open(Guid id, string label)
+        {
+            model.Selected = model.Visible.Single(row => row.Id == id);
+            var menu = view.CreateContextMenu();
+            var open = Assert.Single(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, UiLanguage.Translate(label)));
+            Assert.NotNull(Assert.IsType<Avalonia.Controls.Shapes.Path>(open.Icon).Data);
+            open.Command!.Execute(null);
+        }
+    }
+
     [AvaloniaFact]
     public void SelectedScriptRootOffersCreationOnTheNarrowToolbar()
     {
@@ -60,8 +159,8 @@ public sealed class AssetTreeTests
         var directory = Directory.CreateTempSubdirectory("vm-scripts-");
         var window = App.CreateMainWindow();
         StudioController studio = new(window, new(directory.FullName));
-        var blank = ProjectDocument.CreateDefault("空工程") with { Graph = new([], []) };
-        var full = ProjectDocument.CreateDefault("已有图") with { Graph = NodeCatalog.Default(), ScriptNamespace = "Show.Nodes" };
+        var blank = ProjectDocument.CreateDefault("空工程") with { Graphs = [new(Guid.NewGuid(), "空白", new([], []))] };
+        var full = ProjectDocument.CreateDefault("已有图") with { Graphs = [new(Guid.NewGuid(), "测试", NodeCatalog.Default())], ScriptNamespace = "Show.Nodes" };
         full = AssetFolders.Create(full, AssetFolders.ScriptRoot, "表达式");
         full = AssetFolders.Create(full, full.Folders[0].Id, "图层");
         var first = ProjectCreationService.Create(directory.FullName, blank);
@@ -76,6 +175,7 @@ public sealed class AssetTreeTests
             foreach (var file in new[] { first, second })
             {
                 studio.Attach(file);
+                studio.OpenGraphFile(file.Document.Graphs.Single().Id);
                 var folder = file == first ? AssetFolders.ScriptRoot : full.Folders[1].Id;
                 tree.Model.Activate(tree.Model.Visible.Single(row => row.Id == folder));
                 var menu = tree.CreateContextMenu();
@@ -87,9 +187,9 @@ public sealed class AssetTreeTests
                     var option = options.OfType<MenuItem>().Single(item => Equals(item.Header, NodeCatalog.Kinds[kind]));
                     option.Command!.Execute(null);
                     Render(window);
-                    var graph = studio.Document.Graph!;
-                    Assert.Equal(original.Graph!.Nodes, graph.Nodes);
-                    Assert.Equal(original.Graph.Connections, graph.Connections);
+                    var graph = studio.Document.Graphs.Single().Graph;
+                    Assert.Equal(original.Graphs.Single().Graph.Nodes, graph.Nodes);
+                    Assert.Equal(original.Graphs.Single().Graph.Connections, graph.Connections);
                     Assert.Equal(original.Scripts.Length + 1, studio.Document.Scripts.Length);
                     var added = studio.Document.Scripts[^1];
                     Assert.Equal(kind, added.Kind);
@@ -113,7 +213,8 @@ public sealed class AssetTreeTests
                 InvokeMenu("保存");
                 var saved = studio.Document;
                 studio.Attach(ProjectStore.Open(file.Path));
-                Assert.Equal(saved.Graph!.Nodes.Select(node => node.Id), studio.Document.Graph!.Nodes.Select(node => node.Id));
+                studio.OpenGraphFile(file.Document.Graphs.Single().Id);
+                Assert.Equal(saved.Graphs.Single().Graph.Nodes.Select(node => node.Id), studio.Document.Graphs.Single().Graph.Nodes.Select(node => node.Id));
                 foreach (var script in saved.Scripts[^3..])
                 {
                     var reopened = tree.Model.Visible.Single(row => row.Id == script.Id);
@@ -126,7 +227,7 @@ public sealed class AssetTreeTests
                 graphEditor.AddNode("Code");
                 Assert.Equal(["ComputeNode", "ComputeNode2"], studio.Document.Scripts
                     .Where(script => script.Kind == "Code").Select(script => script.Label));
-                var instance = studio.Document.Graph!.Nodes[^1];
+                var instance = studio.Document.Graphs.Single().Graph.Nodes[^1];
                 Assert.Equal("ComputeNode2", instance.Label);
                 Assert.Equal($"{file.Document.ScriptNamespace}.ComputeNode2",
                     studio.Document.Scripts.Single(script => script.Id == instance.ScriptId).TypeName);
@@ -154,10 +255,11 @@ public sealed class AssetTreeTests
         var directory = Directory.CreateTempSubdirectory("vm-script-instances-");
         var window = App.CreateMainWindow();
         StudioController studio = new(window, new(directory.FullName));
-        var project = ProjectDocument.CreateDefault("共用脚本") with { Graph = new([], []) };
+        var project = ProjectDocument.CreateDefault("共用脚本") with { Graphs = [new(Guid.NewGuid(), "共享", new([], []))] };
         project = AssetFolders.Create(project, AssetFolders.ScriptRoot, "公式");
         var file = ProjectCreationService.Create(directory.FullName, project);
         studio.Attach(file);
+        studio.OpenGraphFile(file.Document.Graphs.Single().Id);
         try
         {
             window.Show();
@@ -178,11 +280,11 @@ public sealed class AssetTreeTests
             Assert.True(await code.ApplyAsync());
             Render(window);
             Assert.Equal(initial, Assert.Single(studio.Document.Scripts).Source);
-            Assert.Empty(studio.Document.Graph!.Nodes);
+            Assert.Empty(studio.Document.Graphs.Single().Graph.Nodes);
             var first = Insert();
             var second = Insert();
             Assert.NotEqual(first, second);
-            Assert.All(studio.Document.Graph.Nodes, node => Assert.Equal(initial, node.Source));
+            Assert.All(studio.Document.Graphs.Single().Graph.Nodes, node => Assert.Equal(initial, node.Source));
             tree.Model.Activate(tree.Model.Visible.Single(row => row.Id == script.Id));
             Render(window);
             const string EDITED = """
@@ -213,20 +315,20 @@ public sealed class AssetTreeTests
                 window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
                 window.KeyRelease(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
                 Render(window);
-                Assert.DoesNotContain(studio.Document.Graph!.Nodes, node => node.Id == id);
+                Assert.DoesNotContain(studio.Document.Graphs.Single().Graph.Nodes, node => node.Id == id);
                 Assert.Equal(script.Id, Assert.Single(studio.Document.Scripts).Id);
                 CheckReferences(id == first ? 1 : 0);
             }
             SaveAndReopen();
-            Assert.Empty(studio.Document.Graph!.Nodes);
+            Assert.Empty(studio.Document.Graphs.Single().Graph.Nodes);
             Assert.Equal(folder, tree.Model.Visible.Single(row => row.Id == script.Id).ParentId);
             Assert.Equal(EDITED, Assert.Single(studio.Document.Scripts).Source);
             Insert(toolbar: true);
-            Assert.Equal(EDITED, Assert.Single(studio.Document.Graph.Nodes).Source);
+            Assert.Equal(EDITED, Assert.Single(studio.Document.Graphs.Single().Graph.Nodes).Source);
 
             Guid Insert(bool toolbar = false)
             {
-                var count = studio.Document.Graph!.Nodes.Length;
+                var count = studio.Document.Graphs.Single().Graph.Nodes.Length;
                 CheckReferences(count);
                 if (toolbar)
                 {
@@ -245,8 +347,8 @@ public sealed class AssetTreeTests
                 }
                 Render(window);
                 Assert.Single(studio.Document.Scripts);
-                Assert.Equal(count + 1, studio.Document.Graph.Nodes.Length);
-                var instance = studio.Document.Graph.Nodes[^1];
+                Assert.Equal(count + 1, studio.Document.Graphs.Single().Graph.Nodes.Length);
+                var instance = studio.Document.Graphs.Single().Graph.Nodes[^1];
                 Assert.Equal(script.Id, instance.ScriptId);
                 Assert.NotEqual(script.Id, instance.Id);
                 Assert.Equal(instance.Id, Assert.Single(graph.SelectedIds));
@@ -268,8 +370,8 @@ public sealed class AssetTreeTests
                 Assert.Equal(EDITED, saved.Source);
                 Assert.Equal(["bias", "value"], saved.Ports.Select(port => port.Id));
                 CheckReferences(2);
-                Assert.Equal([first, second], studio.Document.Graph!.Nodes.Select(node => node.Id));
-                Assert.All(studio.Document.Graph.Nodes, node =>
+                Assert.Equal([first, second], studio.Document.Graphs.Single().Graph.Nodes.Select(node => node.Id));
+                Assert.All(studio.Document.Graphs.Single().Graph.Nodes, node =>
                 {
                     Assert.Equal(script.Id, node.ScriptId);
                     Assert.Equal(EDITED, node.Source);
@@ -283,6 +385,7 @@ public sealed class AssetTreeTests
                     .Single(action => Equals(action.Header, "保存"));
                 save.Command!.Execute(null);
                 studio.Attach(ProjectStore.Open(file.Path));
+                studio.OpenGraphFile(file.Document.Graphs.Single().Id);
                 Render(window);
             }
         }
@@ -301,8 +404,9 @@ public sealed class AssetTreeTests
         var window = App.CreateMainWindow();
         StudioController studio = new(window, new(directory.FullName));
         var file = ProjectCreationService.Create(directory.FullName,
-            ProjectDocument.CreateDefault("脚本草稿") with { Graph = NodeCatalog.Default() });
+            ProjectDocument.CreateDefault("脚本草稿") with { Graphs = [new(Guid.NewGuid(), "默认", NodeCatalog.Default())] });
         studio.Attach(file);
+        studio.OpenGraphFile(file.Document.Graphs.Single().Id);
         var before = studio.Document;
         try
         {
@@ -329,7 +433,7 @@ public sealed class AssetTreeTests
             Assert.Empty(window.OwnedWindows);
             Assert.False(code.HasUnappliedChanges);
             Assert.Contains("[NodeMenu(", source.Text);
-            Assert.Equal(before.Graph!.Nodes.Select(n => n.Id), studio.Document.Graph!.Nodes.Select(n => n.Id));
+            Assert.Equal(before.Graphs.Single().Graph.Nodes.Select(n => n.Id), studio.Document.Graphs.Single().Graph.Nodes.Select(n => n.Id));
             Assert.Equal(before.Scripts.Length + 1, studio.Document.Scripts.Length);
             Assert.Equal(studio.Document.Scripts[^1].Id, tree.Model.Selected?.Id);
         }
@@ -350,10 +454,10 @@ public sealed class AssetTreeTests
         var model = new AssetTreeViewModel();
         model.EditRequested += updated => model.SetContext(document = updated, null);
         model.SetContext(document, null);
-        Assert.Equal(["视觉", "脚本", "音频", "图", "时间轴"], model.Visible.Where(row => row.IsRoot).Select(row => row.Name));
+        Assert.Equal(["时间线", "媒体", "特效图", "子图", "脚本"], model.Visible.Where(row => row.IsRoot).Select(row => row.Name));
         Assert.Equal(3, model.Visible.Count(row => row.Script));
         Assert.All(model.Visible.Where(row => row.Script), row => Assert.Equal(AssetFolders.ScriptRoot, row.ParentId));
-        Assert.Equal(AssetFolders.AudioRoot, model.Visible.Single(row => row.Icon == "Midi").ParentId);
+        Assert.Equal(AssetFolders.MidiRoot, model.Visible.Single(row => row.Asset?.Kind == AssetKind.Midi).ParentId);
         model.CreateFolder(AssetFolders.ScriptRoot, "脚本组");
         var folder = model.Selected!.Id;
         model.CreateFolder(folder, "预处理");
@@ -386,7 +490,7 @@ public sealed class AssetTreeTests
     [AvaloniaFact]
     public void NarrowToolbarAndTreeSupportDragDropSearchAndMasterSelection()
     {
-        var document = AssetFolders.Create(Sample(), AssetFolders.AudioRoot, "配器");
+        var document = AssetFolders.Create(Sample(), AssetFolders.MidiRoot, "配器");
         var folder = document.Folders[0].Id;
         var view = new AssetTreeView();
         var model = view.Model;
@@ -416,7 +520,7 @@ public sealed class AssetTreeTests
                     Assert.True(button.Bounds.Right <= view.Tools.Bounds.Width);
                 });
             }
-            var midi = model.Visible.Single(row => row.Icon == "Midi");
+            var midi = model.Visible.Single(row => row.Asset?.Kind == AssetKind.Midi);
             var target = model.Visible.Single(row => row.Id == folder);
             var container = Assert.IsType<ListBoxItem>(view.Tree.ContainerFromItem(target));
             var point = container.TranslatePoint(new Rect(container.Bounds.Size).Center, view.Tree)!.Value;
@@ -427,7 +531,7 @@ public sealed class AssetTreeTests
             Render(window);
             Assert.Equal(DragDropEffects.Move, drop.DragEffects);
             Assert.Equal(folder, document.AssetFolderIds[midi.Id]);
-            var audio = model.Visible.Single(row => row.Icon == "Audio");
+            var audio = model.Visible.Single(row => row.Asset?.Kind == AssetKind.Audio);
             model.Selected = audio;
             Assert.True(model.CanSetMaster);
             model.SetMaster();
@@ -437,7 +541,7 @@ public sealed class AssetTreeTests
             model.Rename(model.Selected!, "混音");
             Assert.Equal("混音", model.Selected!.Name);
             Assert.Equal(audio.Asset!.Path, model.Selected.Asset!.Path);
-            Assert.True(model.Visible.Single(row => row.Icon == "Image").Missing);
+            Assert.True(model.Visible.Single(row => row.Asset?.Kind == AssetKind.Image).Missing);
             Render(window);
             if (Environment.GetEnvironmentVariable("VISUAL_MUSIC_ASSET_CAPTURE") is { } path)
             {
@@ -446,7 +550,7 @@ public sealed class AssetTreeTests
             }
             view.Filter.Text = "配器";
             Render(window);
-            Assert.Equal(["音频", "配器", "配器.mid"], model.Visible.Select(row => row.Name));
+            Assert.Equal(["媒体", "MIDI 与事件谱", "配器", "配器.mid"], model.Visible.Select(row => row.Name));
             model.Remove(model.Visible[^1]);
             Assert.Empty(document.AssetFolderIds);
             Assert.True(File.Exists(audio.Asset.Path));
@@ -466,7 +570,12 @@ public sealed class AssetTreeTests
     public void DoubleClickOnScriptOpensExistingCodePanel()
     {
         var directory = Directory.CreateTempSubdirectory("vm-assets-");
-        var window = new StudioHost(directory.FullName).Create();
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, new(directory.FullName));
+        var graph = new GraphAsset(Guid.NewGuid(), "材质", new([NodeCatalog.Create("Shader", 0, 0)], []));
+        var file = ProjectCreationService.Create(directory.FullName,
+            ProjectDocument.CreateDefault("脚本") with { Graphs = [graph] });
+        studio.Attach(file);
         try
         {
             window.Show();
@@ -476,6 +585,8 @@ public sealed class AssetTreeTests
             var view = Assert.IsType<AssetTreeView>(panels[WorkbenchPanel.Assets]);
             var shader = Assert.Single(view.Model.Visible, row => row.Script);
             Assert.Equal("Shader", shader.ScriptKind);
+            view.Tree.ScrollIntoView(shader);
+            Render(window);
             var item = Assert.IsType<ListBoxItem>(view.Tree.ContainerFromItem(shader));
             var center = item.TranslatePoint(new Rect(item.Bounds.Size).Center, window)!.Value;
             window.MouseDown(center, MouseButton.Left);

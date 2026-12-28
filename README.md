@@ -4,7 +4,7 @@
 
 <h1 align="center">Visual Music</h1>
 
-<p align="center">A node-based music visualizer for macOS and Windows</p>
+<p align="center">A timeline editor for music visuals on macOS and Windows</p>
 
 <p align="center">
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
@@ -17,62 +17,66 @@
   <a href="#run-from-source">Run from source</a>
 </p>
 
-Visual Music turns audio, MIDI and artwork into video. Start with one track and a template. In the node graph, you can make the spectrum curve as the music gets louder, light up a trail for each note or move the camera between scenes.
+Drag artwork and video onto the timeline, arrange your shots and drop transitions on cuts. To keep a spectrum or falling notes moving across shots, place a generator on a separate visual track and bind it to audio or MIDI. Open the graph editor when you want to customize the effect.
 
-![Visual Music showing the Aurora Peaks template, its node graph and the audio timeline](docs/assets/screenshot.png)
+![An earlier version of the Visual Music workspace](docs/assets/screenshot.png)
 
 ## Features
 
-- **Audio and MIDI.** Analyze individual stems, align them on the timeline and follow tempo and time signature changes in a [MIDI file](docs/tracks.md).
-- **Visual programming.** Connect waveforms, spectra and notes to layers. Use [branches and loops](docs/visual-programming.md) to switch scenes or repeat a shape without writing code.
-- **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share effects through subgraphs and set the framing, frame rate and range for each version.
-- **Workspace.** Arrange the [dockable panels](docs/workbench.md) for editing, coding or previewing. Save your layout separately from the project.
-- **Custom nodes.** Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [SkSL](docs/rendering.md) for shader effects.
-- **Video export.** Render the whole track or a selection to [MP4](docs/export.md) with H.264 or HEVC and chapter markers.
+- **Editing and transitions.** Trim, move and retime clips. Pick from 30 transitions. Expand clips and track groups to animate position, scale, opacity or effect parameters with keyframes.
+- **Audio and MIDI.** [Mix multiple audio tracks](docs/tracks.md) and choose a separate source for each analyzer. Mark sections and chapters, or follow tempo and time signature changes in a MIDI file.
+- **Visual programming.** Generate layers, apply filters to clips and groups, or build [custom transitions](docs/visual-programming.md) with two picture inputs. Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [SkSL](docs/rendering.md) for shader effects.
+- **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share media and graphs while keeping separate tracks, canvas sizes, frame rates, ranges and export settings.
+- **Workspace.** In Studio, Assets and Properties flank a tabbed area for preview, graphs and code. The timeline takes the lower 38% of the default layout. Arrange the [dockable panels](docs/workbench.md) and save your layout separately from the project.
+- **Video export.** Render a timeline or a selection to [MP4](docs/export.md) with H.264 or HEVC and chapter markers.
 
 ## Quickstart
 
-1. Choose **New project** (新建工程) and select **极光雪岭** (Aurora Peaks), the template shown above.
-2. Pick an audio file for **主音轨** (master audio), name the project and click **创建工程**. Press **Space** to preview.
-3. In the node graph, find **响度 → 弧高**. Change **输出终点** from `95` to `60` and press **Enter**. The spectrum now bends less during loud passages.
-4. Save with **Cmd/Ctrl + S**, then choose **File → Export video** to render an MP4.
+1. Choose **New project** and start with a blank project. Pick a song now or drag audio onto the timeline later.
+2. Drag two images from your file manager into **Assets**. Place them end to end on the same visual track. You can also drag files straight onto the timeline to import and place them in one step.
+3. Drag **Cross dissolve** from **Built-in presets** onto the cut. Select the transition and set its duration to 2 seconds in Properties. Two 5-second images now overlap for 2 seconds, giving you 8 seconds of visuals. Press **Space** to preview.
+4. To add an overlay that continues across the cut, create a generator under **Effect graphs**, drag it to the start of a separate visual track above the images and extend the effect clip to the end of the song.
+5. Save with **Cmd/Ctrl + S**, then choose **File → Export video** to render an MP4.
 
-The master track supplies the audio in the finished video. You can use a separate drum stem to drive particles and still hear the original mix. To change the mix, right-click an audio file in **Assets** and choose **Set as master audio**.
+Importing audio into Assets alone leaves it out of playback. Preview and export mix the audible tracks on the timeline. The transition changes only the visual track, so a longer song will keep playing. Extend the last image or set an export range to match the visuals.
 
 ## Templates
 
-Six of the [eight built-in templates](Templates/README.md) need only an audio file. Each starts at 1920 × 1080 and 60 fps. Try these edits in your own copy.
+New projects use format v2. The welcome screen and library show compatible templates only. These images illustrate the visual styles of earlier templates retained in the repository.
 
 | Neon Sunset · 霓虹落日 | Orbital Eclipse · 星轨日蚀 | Ink Mountains · 水墨远山 |
 | :---: | :---: | :---: |
 | ![Pink spectrum bars reflected below a sunset](docs/assets/neon-sunset.png) | ![Waveforms orbiting an eclipse](docs/assets/orbital-eclipse.png) | ![A spectrum over a lake beneath misty mountains](docs/assets/ink-mountains.png) |
-| Change the reflection’s vertical scale from `-0.134` to `-0.2` to lengthen it. | Try 12 copies spaced 30° apart instead of 24 at 15°. | Lower the minimum opacity below `0.33` to fade the spectrum during quiet passages. |
 
-With a score and artwork, try [circular spectra and scrolling notes](docs/march-effects.md) or [curved light trails](docs/suite-effects.md). To add just one effect, drag a [node group](NodeGroups/README.md) into an existing graph and connect its layer to the compositor or video output. You can also [save your own templates and groups](docs/library.md).
+For examples of music-driven layers, see [circular spectra and scrolling notes](docs/march-effects.md) or [curved light trails](docs/suite-effects.md). Drag a [node group](NodeGroups/README.md) into an editable graph and connect its layer to the graph output or a compositor. [Save a personal template](docs/library.md) to reuse a complete arrangement. Applying a template to an open project creates a new timeline with your existing audio, MIDI, markers and range. Assign sampling sources to the imported effects in Properties.
 
 ## Make a vertical cut
 
-In the timeline panel, click **Duplicate current timeline**, then **Timeline settings and range**. Set the canvas to 1080 × 1920 and the in and out points to 20 and 30 seconds. Both modes play the same ten seconds of audio.
+In **Assets → Timeline**, right-click the landscape version and choose **Duplicate timeline**. Open **Visuals → Timeline settings and range** and set the canvas to 1080 × 1920 and the in and out points to 20 and 30 seconds. Double-click a timeline file in Assets to switch versions.
 
 | Animation mode | First frame | Use it for |
 | --- | --- | --- |
-| Excerpt | Animation starts at 20 s | Keep the original camera and particle motion. |
-| Standalone edit | Animation starts at 0 s | Start a new title fade or transition. |
+| Excerpt | Animation starts at 20 s | Keep motion driven by the original animation clock. |
+| Standalone edit | Animation starts at 0 s | Restart a title fade driven by the animation clock. |
 
-A [shared subgraph](docs/timelines.md) updates every timeline that uses it. Expose position and scale as inputs to adjust each composition independently.
+Both modes sample seconds 20 through 30 of the original timeline. Clips, transitions and chapters stay aligned. Editing a [shared effect graph or subgraph](docs/timelines.md) updates all its uses. Change instance properties to adjust one clip.
 
 ## Project files
 
 | File | Contents |
 | --- | --- |
-| `.vmusic` | Project manifest, asset references and active timeline |
-| `Assets/Timelines/*.vmtimeline` | One video's tracks, main graph, scenes, canvas, range and export settings |
-| `Assets/Graphs/*.vmgraph` | A reusable subgraph |
+| `.vmusic` | v2 project manifest, media and file references, active timeline ID |
+| `Assets/Timelines/*.vmtimeline` | Tracks, groups, clips, effect instances, transitions, keyframes, markers, canvas, range and export settings |
+| `Assets/Media/` | Images, video, audio, MIDI and event scores copied into the project |
+| `Assets/Effects/*.vmgraph` | Generator, filter and transition graphs |
+| `Assets/Graphs/*.vmgraph` | Reusable subgraphs |
 | `Assets/Scripts/` | Shared C# and SkSL source files |
+
+This version opens v2 projects only. Earlier projects remain untouched.
 
 Audio files are linked by default. Before moving a project, choose **Assets → Collect project assets** and copy the entire project folder. Backups live in `backup/`. You can rebuild `caches/` after closing the project.
 
-To create a script, select the scripts folder in **Assets**, choose **New script**, then right-click the script and choose **Add to graph**. To [edit in Rider](docs/script-projects.md), select it as your external editor and choose **Code → Open script project in IDE**.
+To create a script, open an editable effect graph or subgraph, select the scripts folder in **Assets**, choose **New script**, then right-click the script and choose **Add to graph**. To [edit in Rider](docs/script-projects.md), select it as your external editor and choose **Code → Open script project in IDE**.
 
 **Script permissions.** Open unfamiliar projects in safe mode and review the source first. The script worker can access your files and network. Trust saved on this device also covers later edits made outside the app. Revoke it under **Code → Stop and revoke trust**.
 

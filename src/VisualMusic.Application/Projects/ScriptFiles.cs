@@ -19,7 +19,14 @@ public static class ScriptFiles
         return target.Scripts.SequenceEqual(scripts) ? target : target with { Scripts = scripts };
     }
 
-    public static ProjectFile Save(ProjectFile file)
+    /// <summary>保存工程内的全部脚本，校验每个源文件的磁盘版本。</summary>
+    public static ProjectFile Save(ProjectFile file) => Save(file, static _ => true);
+
+    /// <summary>只写入新脚本和当前编辑的文件，其他文件的外部改动留给下一次刷新。</summary>
+    public static ProjectFile SaveEdits(ProjectFile file, Guid? editedId = null) =>
+        Save(file, script => script.Path is null || script.Id == editedId);
+
+    private static ProjectFile Save(ProjectFile file, Func<ScriptAsset, bool> shouldWrite)
     {
         var document = ScriptAssets.Normalize(file.Document);
         var scripts = document.Scripts.ToArray();
@@ -49,7 +56,7 @@ public static class ScriptFiles
             {
                 throw new InvalidDataException($"多个脚本指向同一文件。{relative}");
             }
-            if (script.Missing)
+            if (script.Missing || !shouldWrite(script))
             {
                 continue;
             }

@@ -17,9 +17,15 @@ internal sealed partial class StudioController
     private Guid? standalone;
     private Guid[] instancePath = [];
     private Guid? currentGraphId;
-    private GraphAsset? CurrentDefinition => Document.Graphs.FirstOrDefault(asset => asset.Id == currentGraphId);
-    private GraphAsset GraphRoot => Document.Graphs.FirstOrDefault(asset => asset.Id == standalone)
-        ?? new(Document.TimelineId, string.IsNullOrEmpty(Document.TimelineName) ? "时间轴主图" : Document.TimelineName, Document.Graph!);
+    private static readonly GraphAsset emptyGraph = new(Guid.Empty, "", new([], []));
+    private GraphAsset? CurrentDefinition => Definition(currentGraphId);
+    internal NodeGraph CurrentGraph => GraphData;
+    private GraphAsset GraphRoot => Definition(standalone) ?? emptyGraph;
+    private bool IsPreset => currentGraphId is { } id && TransitionPresets.All.Any(g => g.Id == id);
+
+    private GraphAsset? Definition(Guid? id) => id is null ? null :
+        Document.Graphs.FirstOrDefault(asset => asset.Id == id) ?? TransitionPresets.All.FirstOrDefault(asset => asset.Id == id);
+
     private string ViewKey => $"{navigationTimeline:N}/{standalone:N}/{string.Join('/', instancePath)}";
     private event Action? GraphNavigated;
 
@@ -34,17 +40,15 @@ internal sealed partial class StudioController
             navigationTimeline = Document.TimelineId;
         };
         editor.Navigator.Navigate += path => NavigateGraph(standalone, path);
-        editor.Navigator.Main += OpenMainGraph;
         editor.Canvas.EnterSubgraph += EnterSubgraph;
         editor.NewGraph += extract => _ = RunAsync(() => CreateGraphAsync(extract));
         editor.AllowPaste = pasted =>
         {
             try
             {
-                if (pasted.Nodes.Any(node => CurrentDefinition is null
-                    ? node.Kind is "GraphInput" or "GraphOutput" : node.Kind == "Output"))
+                if (CurrentDefinition is null || IsPreset || pasted.Nodes.Any(node => node.Kind == "Output"))
                 {
-                    throw new InvalidDataException("图接口只允许放在子图中，画面输出只允许放在主图中。");
+                    throw new InvalidDataException("请在可编辑的图文件中粘贴有效的节点。");
                 }
                 Subgraphs.ValidateReferences(pasted, Document.Graphs, CurrentDefinition);
                 return true;
@@ -73,7 +77,7 @@ internal sealed partial class StudioController
 
     private void RefreshNavigation()
     {
-        if (!Document.Graphs.Any(item => item.Id == standalone))
+        if (Definition(standalone) is null)
         {
             standalone = null;
         }
@@ -97,8 +101,9 @@ internal sealed partial class StudioController
             graph = child.Graph;
         }
         editor.Navigator.Update(root, Document.Graphs, standalone.HasValue, instancePath);
-        editor.Canvas.EditingChild = currentGraphId.HasValue;
-        editor.Canvas.Graphs = Document.Graphs.Where(asset => !seen.Contains(asset.Id) && CanReference(asset)).ToArray();
+        editor.IsEnabled = currentGraphId.HasValue && !IsPreset;
+        editor.Canvas.EditingChild = true;
+        editor.Canvas.Graphs = Document.Graphs.Where(asset => asset.Kind == GraphKind.Subgraph && !seen.Contains(asset.Id) && CanReference(asset)).ToArray();
     }
 
     private bool CanReference(GraphAsset asset)
@@ -114,13 +119,17 @@ internal sealed partial class StudioController
         }
     }
 
-    internal void OpenMainGraph() => NavigateGraph(null, []);
-
-    internal void OpenSubgraph(Guid id)
+    internal void OpenGraphFile(Guid id)
     {
-        FindDefinition(id);
+        if (Definition(id) is null)
+        {
+            throw new InvalidDataException("图文件不存在。");
+        }
+        ClearSequenceSelection();
         NavigateGraph(id, []);
     }
+
+    internal void OpenSubgraph(Guid id) => OpenGraphFile(id);
 
     internal void EnterSubgraph(Guid referenceId)
     {
@@ -164,22 +173,33 @@ internal sealed partial class StudioController
 
     internal void InsertSubgraph(Guid id)
     {
+        if (CurrentDefinition is null || IsPreset)
+        {
+            throw new InvalidDataException("请先从素材库打开一个可编辑的特效图或子图。");
+        }
         var child = FindDefinition(id);
         Subgraphs.ValidateReferences(new([Subgraphs.Instance(child, 0, 0)], []), Document.Graphs, CurrentDefinition);
         Window.ShowPanel(WorkbenchPanel.Graph);
         editor.Canvas.AddNode("Subgraph", definition: child);
     }
 
-    private async Task CreateGraphAsync(bool extract)
+    private async Task CreateGraphAsync(bool extract, GraphKind kind = GraphKind.Subgraph)
     {
+        var label = kind switch
+        {
+            GraphKind.Generator => "生成特效",
+            GraphKind.Filter => "处理特效",
+            GraphKind.Transition => "转场",
+            _ => "子图"
+        };
         var index = 1;
-        while (Document.Graphs.Any(asset => asset.Name == $"子图 {index}"))
+        while (Document.Graphs.Any(asset => asset.Name == $"{label} {index}"))
         {
             index++;
         }
-        var name = new TextBox { Text = $"子图 {index}" };
+        var name = new TextBox { Text = $"{label} {index}" };
         var actions = Row();
-        var dialog = Dialog(extract ? "将选区提取为子图" : "新建透传子图", Column(Label("子图名称"), name, actions), 360);
+        var dialog = Dialog(extract ? "将选区提取为子图" : "新建" + label, Column(Label("文件名"), name, actions), 360);
         var accept = Button("确定", () => dialog.Close(true), true);
         accept.IsDefault = true;
         actions.Children.Add(accept);
@@ -197,7 +217,8 @@ internal sealed partial class StudioController
             }
             else
             {
-                CreateSubgraph(name.Text ?? "");
+                var graph = Locate(EffectGraphs.Create(kind, GraphName(name.Text ?? "")));
+                AddGraph(graph);
             }
             if (File is not null)
             {
@@ -215,27 +236,54 @@ internal sealed partial class StudioController
         }
         if (name.Length == 0 || name.EndsWith('.') || name.Any(c => char.IsControl(c) || "\\/:*?\"<>|".Contains(c)))
         {
-            throw new InvalidDataException("请输入有效的子图文件名。");
+            throw new InvalidDataException("请输入有效的图文件名。");
         }
         if (Document.Graphs.Any(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidDataException("已有同名子图，请换一个名称。");
+            throw new InvalidDataException("已有同名图，请换一个名称。");
         }
         return name;
     }
 
     private GraphAsset Locate(GraphAsset asset)
     {
-        var folder = assets.Model.InGraphs ? assets.Model.CurrentFolder : AssetFolders.GraphRoot;
+        var selected = asset.Kind == GraphKind.Subgraph ? assets.Model.InGraphs : assets.Model.InEffects;
+        var folder = selected ? assets.Model.CurrentFolder : AssetFolders.DefaultRoot(asset.Kind);
         var relative = TimelineFiles.RelativeName(AssetFolders.RelativePath(Document, folder), asset.Name, ".vmgraph");
         return asset with { Path = relative };
     }
 
-    internal void CreateSubgraph(string name)
+    private void AddGraph(GraphAsset asset)
     {
-        var asset = Locate(Subgraphs.Create(GraphName(name)));
-        Edit(Document with { Graphs = [.. Document.Graphs, asset] });
-        OpenSubgraph(asset.Id);
+        Edit(ScriptAssets.Normalize(Document with { Graphs = [.. Document.Graphs, asset] }));
+        OpenGraphFile(asset.Id);
+    }
+
+    internal void CreateSubgraph(string name) => AddGraph(Locate(Subgraphs.Create(GraphName(name))));
+
+    internal ProjectDocument DuplicateGraph(ProjectDocument document, Guid id, out Guid copyId)
+    {
+        var source = document.Graphs.FirstOrDefault(g => g.Id == id) ?? TransitionPresets.All.FirstOrDefault(g => g.Id == id)
+            ?? throw new InvalidDataException("图文件不存在。");
+        var name = source.Name + " 副本";
+        for (var index = 2; document.Graphs.Any(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); index++)
+        {
+            name = $"{source.Name} 副本 {index}";
+        }
+        var copy = Locate(EffectGraphs.Copy(source, name));
+        copyId = copy.Id;
+        return ScriptAssets.Normalize(document with { Graphs = [.. document.Graphs, copy] });
+    }
+
+    internal async Task<Guid?> CopyGraphAsync(Guid id)
+    {
+        Edit(DuplicateGraph(Document, id, out var copy));
+        OpenGraphFile(copy);
+        if (File is not null)
+        {
+            await SaveAsync();
+        }
+        return copy;
     }
 
     internal void ExtractSubgraph(string name)
@@ -248,9 +296,9 @@ internal sealed partial class StudioController
     private ProjectDocument WithGraph(NodeGraph graph, ProjectDocument? project = null)
     {
         var document = project ?? Document;
-        if (CurrentDefinition is not { } edited)
+        if (CurrentDefinition is not { } edited || IsPreset)
         {
-            return document with { Graph = graph };
+            throw new InvalidDataException("请先打开可编辑的图文件。");
         }
         var updated = edited with { Graph = graph };
         var graphs = document.Graphs.Select(item => item.Id == edited.Id ? updated : item).ToArray();
@@ -263,9 +311,7 @@ internal sealed partial class StudioController
         NodeGraph Refresh(NodeGraph item) => Subgraphs.Refresh(item, graphs);
         return document with
         {
-            Graph = Refresh(document.Graph!),
-            Graphs = graphs.Select(item => item with { Graph = Refresh(item.Graph) }).ToArray(),
-            Timelines = document.Timelines.Select(item => item.Graph is null ? item : item with { Graph = Refresh(item.Graph) }).ToArray()
+            Graphs = graphs.Select(item => item with { Graph = Refresh(item.Graph) }).ToArray()
         };
     }
 }

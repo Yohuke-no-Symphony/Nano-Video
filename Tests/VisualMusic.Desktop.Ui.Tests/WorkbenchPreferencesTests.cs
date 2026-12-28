@@ -82,7 +82,9 @@ public sealed class WorkbenchPreferencesTests
             Press(window, Key.Space);
             Assert.Equal(1, count);
 
-            graph.Canvas.Focus();
+            window.ShowPanel(WorkbenchPanel.Graph);
+            Render(window);
+            Assert.True(graph.Canvas.Focus());
             window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
             Assert.Equal(1, count);
             window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
@@ -163,6 +165,13 @@ public sealed class WorkbenchPreferencesTests
             dialog.Show(window);
             Render(dialog, "preferences-zh");
             var model = Assert.IsType<PreferencesViewModel>(dialog.DataContext);
+            var categories = dialog.Pages.Items.Cast<TabItem>().ToArray();
+            var general = categories[0].TranslatePoint(default, dialog)!.Value;
+            var tools = categories[1].TranslatePoint(default, dialog)!.Value;
+            Assert.Equal(general.X, tools.X);
+            Assert.True(tools.Y >= general.Y + categories[0].Bounds.Height);
+            var workspace = dialog.GetVisualDescendants().OfType<TextBox>().Single(box => box.Text == model.Workspace);
+            Assert.True(workspace.TranslatePoint(default, dialog)!.Value.X > general.X + categories[0].Bounds.Width);
             model.Refresh = 1;
             model.ScriptMode = 1;
             model.Language = Array.IndexOf(model.LanguageIds, "ja-JP");
@@ -184,9 +193,17 @@ public sealed class WorkbenchPreferencesTests
             dialog.RecordButton.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
             Press(dialog, Key.F9);
             Assert.Equal(Key.F9, model.Selected.Gesture!.Key);
+            dialog.RecordButton.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
+            Assert.True(model.Recording);
             dialog.Pages.SelectedIndex = 1;
+            Assert.False(model.Recording);
             UiLanguage.Use("ja-JP");
             Render(dialog, "editors-ja");
+            Assert.False(dialog.EditorLocation.IsEffectivelyVisible);
+            model.Editor = model.Editors.Single(choice => choice.Path is null);
+            Render(dialog);
+            Assert.True(dialog.EditorLocation.IsEffectivelyVisible);
+            model.Editor = model.Editors.Single(choice => choice.Path == "");
             Assert.Equal("ファイル", Assert.IsType<MenuItem>(window.MenuBar.Items[0]).Header);
             Assert.Equal("全ノードを表示", ToolTip.GetTip(caption));
             Assert.Equal(culture, CultureInfo.CurrentCulture);
@@ -226,7 +243,7 @@ public sealed class WorkbenchPreferencesTests
     {
         var original = UiLanguage.Current;
         var file = TimelineFiles.Prepare(new("test.vmusic", ProjectDocument.CreateDefault("保存")));
-        var tabs = new TimelineTabs();
+        var tabs = new TimelineSummary();
         var window = new Window { Width = 760, Height = 100, Content = tabs };
         try
         {

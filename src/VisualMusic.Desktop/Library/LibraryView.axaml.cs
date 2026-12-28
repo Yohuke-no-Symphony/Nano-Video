@@ -65,9 +65,10 @@ public sealed partial class LibraryView : UserControl
         remove => model.ProjectChanged -= value;
     }
 
-    public void SetContext(ProjectFile? file, NodeGraph graph, IReadOnlySet<Guid> selectedIds, ProjectDocument? unsaved = null)
+    public void SetContext(ProjectFile? file, NodeGraph graph, IReadOnlySet<Guid> selectedIds,
+        ProjectDocument? unsaved = null, bool editable = true)
     {
-        model.SetContext(file, graph, selectedIds, unsaved);
+        model.SetContext(file, graph, selectedIds, unsaved, editable);
     }
 
     public void AttachDropTarget(GraphEditorView target)
@@ -199,7 +200,7 @@ public sealed partial class LibraryView : UserControl
     {
         dragStart = e;
         origin = e.GetPosition(this);
-        dragging = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
+        dragging = model.HasEditableGraph && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
             FindEntry(e.Source) is { IsTemplate: false } entry ? entry : null;
     }
 
@@ -223,9 +224,9 @@ public sealed partial class LibraryView : UserControl
         }, disableControls: false);
     }
 
-    private static void OnDragOver(object? sender, DragEventArgs e)
+    private void OnDragOver(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.TryGetValue(GroupFormat) is not null)
+        if (model.HasEditableGraph && e.DataTransfer.TryGetValue(GroupFormat) is not null)
         {
             e.DragEffects = DragDropEffects.Copy;
             e.Handled = true;
@@ -234,7 +235,7 @@ public sealed partial class LibraryView : UserControl
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
-        if (editor is null || e.DataTransfer.TryGetValue(GroupFormat) is not { } entry)
+        if (!model.HasEditableGraph || editor is null || e.DataTransfer.TryGetValue(GroupFormat) is not { } entry)
         {
             return;
         }

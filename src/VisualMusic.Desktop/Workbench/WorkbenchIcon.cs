@@ -49,10 +49,17 @@ public sealed class WorkbenchIcon : TemplatedControl
 
     public static Path Create(string name, double size = 16, string? color = null)
     {
+        var geometry = GeometryFor(name);
+        var bounds = geometry.Bounds;
+        var scale = size / Math.Max(bounds.Width, bounds.Height);
+        geometry.Transform = new MatrixTransform(
+            Matrix.CreateTranslation(-bounds.Center.X, -bounds.Center.Y) *
+            Matrix.CreateScale(scale, scale) *
+            Matrix.CreateTranslation(size / 2, size / 2));
         return new()
         {
-            Data = GeometryFor(name), Width = size, Height = size,
-            Fill = Brush.Parse(color ?? "#C2C9CE"), Stretch = Stretch.Uniform,
+            Data = geometry, Width = size, Height = size,
+            Fill = Brush.Parse(color ?? "#C2C9CE"), Stretch = Stretch.None,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
         };
@@ -98,12 +105,12 @@ public sealed class WorkbenchIcon : TemplatedControl
         };
     }
 
-    private static Geometry GeometryFor(string name)
+    internal static Geometry GeometryFor(string name)
     {
         var kind = name switch
         {
             "Folder" => MaterialIconKind.FolderOutline,
-            "FolderOpen" => MaterialIconKind.FolderOpenOutline,
+            "FolderOpen" or "Open" => MaterialIconKind.FolderOpenOutline,
             "FolderAdd" => MaterialIconKind.FolderPlusOutline,
             "Import" => MaterialIconKind.Import,
             "Collect" => MaterialIconKind.PackageVariantClosed,
@@ -118,6 +125,11 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Midi" => MaterialIconKind.Piano,
             "Image" => MaterialIconKind.ImageOutline,
             "Code" => MaterialIconKind.CodeTags,
+            "OpenIde" => MaterialIconKind.ApplicationBracesOutline,
+            "OpenWindow" => MaterialIconKind.OpenInNew,
+            "Trust" => MaterialIconKind.ShieldCheckOutline,
+            "Revoke" => MaterialIconKind.ShieldOffOutline,
+            "Keyboard" => MaterialIconKind.KeyboardOutline,
             "Shader" => MaterialIconKind.CreationOutline,
             "Star" => MaterialIconKind.Star,
             "Check" => MaterialIconKind.Check,
@@ -144,6 +156,23 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Scenes" => MaterialIconKind.MovieOpenOutline,
             "Clock" => MaterialIconKind.ClockOutline,
             "Headphones" => MaterialIconKind.Headphones,
+            "Video" => MaterialIconKind.Filmstrip,
+            "Effect" => MaterialIconKind.CreationOutline,
+            "Presets" => MaterialIconKind.Bookshelf,
+            "Eye" => MaterialIconKind.EyeOutline,
+            "EyeOff" => MaterialIconKind.EyeOffOutline,
+            "Lock" => MaterialIconKind.LockOutline,
+            "Unlock" => MaterialIconKind.LockOpenOutline,
+            "Magnet" => MaterialIconKind.Magnet,
+            "Marker" => MaterialIconKind.BookmarkOutline,
+            "Ripple" => MaterialIconKind.ArrowExpandHorizontal,
+            "Split" => MaterialIconKind.ContentCut,
+            "Keyframe" => MaterialIconKind.CardsDiamondOutline,
+            "FilterTrack" => MaterialIconKind.FilterVariant,
+            "ClipTransform" => MaterialIconKind.CropRotate,
+            "Transition" => MaterialIconKind.Transition,
+            "EffectStack" => MaterialIconKind.FunctionVariant,
+            "Curve" => MaterialIconKind.VectorCurve,
             "Volume" => MaterialIconKind.VolumeHigh,
             "Mute" => MaterialIconKind.VolumeOff,
             "Loop" => MaterialIconKind.Repeat,
@@ -163,9 +192,12 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Properties" => MaterialIconKind.Tune,
             "Library" => MaterialIconKind.ViewGridOutline,
             "Layout" => MaterialIconKind.ViewDashboardOutline,
+            "Dock" => MaterialIconKind.DockWindow,
+            "Float" => MaterialIconKind.WindowRestore,
             "Screen" => MaterialIconKind.Monitor,
             "Layers" => MaterialIconKind.LayersOutline,
             "Timeline" => MaterialIconKind.TimelineClockOutline,
+            "NewTimeline" => MaterialIconKind.TimelinePlusOutline,
             "Note" => MaterialIconKind.MusicNoteOutline,
             "File" => MaterialIconKind.FileDocumentOutline,
             _ => throw new ArgumentException($"未知工作台图标 {name}", nameof(name))

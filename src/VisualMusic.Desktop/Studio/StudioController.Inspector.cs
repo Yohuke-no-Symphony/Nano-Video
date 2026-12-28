@@ -46,7 +46,7 @@ internal sealed partial class StudioController
         properties.Children.AddRange([
             new InspectorRow("主音轨", master?.Name ?? "未指定"),
             new InspectorRow("音频 / MIDI", $"{audio} / {midi}"),
-            new InspectorRow("视觉素材", Document.Assets.Count(a => a.Kind == AssetKind.Image).ToString())
+            new InspectorRow("视觉素材", Document.Assets.Count(a => a.Kind is AssetKind.Image or AssetKind.Video).ToString())
         ]);
         Section("Graph", "节点图", WorkbenchIcon.Button("Fit", "显示全部节点", () =>
         {
@@ -57,24 +57,11 @@ internal sealed partial class StudioController
             new InspectorRow("节点 / 连线", $"{GraphData.Nodes.Length} / {GraphData.Connections.Length}"),
             new InspectorRow("脚本资源", Document.Scripts.Length.ToString())
         ]);
-        Section("Scenes", "场景与镜头", WorkbenchIcon.Button("Edit", "编辑场景", () => _ = RunAsync(EditScenes)));
-        if (Document.Scenes.Length == 0)
-        {
-            var clip = Document.Range;
-            var range = clip.Start == 0 && clip.End is null ? "整首曲目" :
-                $"{clip.Start:0.###} s – {(clip.End.HasValue ? $"{clip.End:0.###} s" : "曲末")}";
-            properties.Children.Add(new InspectorRow("范围", range));
-        }
-        foreach (var scene in Document.Scenes)
-        {
-            var locate = Button(scene.Title, () => Seek(Math.Max(0, scene.StartSeconds - AnimationStart)));
-            locate.HorizontalContentAlignment = HorizontalAlignment.Left;
-            locate.HorizontalAlignment = HorizontalAlignment.Stretch;
-            locate.Classes.Add("flat");
-            locate.Content = InspectorRow.Description(scene.Title);
-            properties.Children.Add(new InspectorRow(TimeSpan.FromSeconds(scene.StartSeconds).ToString(@"hh\:mm\:ss"), locate));
-        }
-        var issues = GraphCompiler.Validate(GraphData, CurrentDefinition is null).Concat(AssetCatalog.BindingIssues(Document, true)).ToList();
+        Section("Timeline", "时间线");
+        properties.Children.Add(new InspectorRow("当前时间线", Document.TimelineName));
+        properties.Children.Add(new InspectorRow("轨道 / 标记",
+            $"{Document.Sequence.Tracks.Length} / {Document.Sequence.Markers.Length}"));
+        var issues = GraphCompiler.Validate(GraphData, false).Concat(AssetCatalog.BindingIssues(Document, true)).ToList();
         if (issues.Count > 0)
         {
             Section("Warning", "待处理");

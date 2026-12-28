@@ -29,10 +29,10 @@ public sealed class CrossTemplateTests
         var ringGroup = Assert.Single(groups, entry => entry.BuiltIn && entry.Name == "环形频谱");
         var laneGroup = Assert.Single(groups, entry => entry.BuiltIn && entry.Name == "弧形光轨");
 
-        var output = NodeCatalog.Create("Output", 960, 100);
+        var output = Subgraphs.Port(false, "画面输出", "Layer", 960, 100);
         var graph = library.InsertGroup(ringGroup, file, new([output], []), 0, 0).Graph!;
         var ring = Assert.Single(graph.Nodes, n => n.Kind == "Ring");
-        var direct = new Connection(ring.Id, "layer", output.Id, "layer");
+        var direct = new Connection(ring.Id, "layer", output.Id, "value");
         graph = graph with
         {
             Nodes = graph.Nodes.Select(n => n.Id == ring.Id
@@ -62,8 +62,8 @@ public sealed class CrossTemplateTests
         Assert.NotEqual(lanesOnly, mixed);
 
         var reopened = await MoveAndReopenAsync(file, fixture, events);
-        Assert.Equal(graph.Connections, reopened.Document.Graph!.Connections);
-        var restored = Assert.Single(reopened.Document.Graph.Nodes, n => n.Id == ring.Id);
+        Assert.Equal(graph.Connections, reopened.Document.Graphs.Single().Graph.Connections);
+        var restored = Assert.Single(reopened.Document.Graphs.Single().Graph.Nodes, n => n.Id == ring.Id);
         Assert.Equal(8, restored.Gain);
         Assert.Equal("0.25", restored.Settings["AnchorX"]);
         Assert.Equal(mixed, await RenderAsync(reopened));
@@ -119,8 +119,36 @@ public sealed class CrossTemplateTests
         Assert.True(Error(mixed) < Math.Min(Error(ringOnly), Error(lanesOnly)));
     }
 
-    private static ProjectFile WithGraph(ProjectFile file, NodeGraph graph) =>
-        file with { Document = file.Document with { Graph = graph } };
+    private static ProjectFile WithGraph(ProjectFile file, NodeGraph graph)
+    {
+        var audioId = file.Document.Assets.Single(a => a.Kind == AssetKind.Audio).Id;
+        var midiId = file.Document.Assets.Single(a => a.Kind == AssetKind.Midi).Id;
+        var audio = new Track(Guid.NewGuid(), "音频", TrackKind.Audio)
+        {
+            Clips = [new(Guid.NewGuid(), "音频", ClipKind.Audio, 0, .5) { AssetId = audioId }]
+        };
+        var midi = new Track(Guid.NewGuid(), "事件", TrackKind.Midi)
+        {
+            Clips = [new(Guid.NewGuid(), "事件", ClipKind.Midi, 0, .5) { AssetId = midiId }]
+        };
+        var asset = new GraphAsset(Guid.NewGuid(), "混合", graph) { Kind = GraphKind.Generator };
+        var generator = new EffectInstance(Guid.NewGuid(), asset.Id)
+        {
+            Bindings = graph.Nodes.Where(n => n.Kind is "Audio" or "Midi")
+                .ToDictionary(n => n.Id.ToString("N"), n => n.Kind == "Audio" ? audio.Id : midi.Id)
+        };
+        var visual = new Track(Guid.NewGuid(), "视觉", TrackKind.Visual)
+        {
+            Clips = [new(Guid.NewGuid(), "混合", ClipKind.Effect, 0, .5) { Generator = generator }]
+        };
+        return file with
+        {
+            Document = file.Document with
+            {
+                Graphs = [asset], MasterId = audioId, Sequence = new() { Tracks = [visual, midi, audio] }
+            }
+        };
+    }
 
     private static async Task<byte[]> RenderAsync(ProjectFile file)
     {

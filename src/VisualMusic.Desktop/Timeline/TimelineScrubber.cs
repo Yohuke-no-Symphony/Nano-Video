@@ -5,7 +5,7 @@ namespace VisualMusic.Desktop.Timeline;
 
 internal abstract class TimelineScrubber(PlaybackViewModel model) : Control
 {
-    protected TimelineRange Range => model.Range;
+    protected TimelineRange Range => model.Range.Duration > 0 ? model.Range : model.Editor.Range;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {

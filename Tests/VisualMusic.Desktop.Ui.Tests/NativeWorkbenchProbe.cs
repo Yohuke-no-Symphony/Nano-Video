@@ -212,7 +212,7 @@ internal static class NativeWorkbenchProbe
     private static async Task WaitForPreview(TimelinePanel timeline, CancellationToken token)
     {
         var model = (PlaybackViewModel)timeline.DataContext!;
-        while (!model.CanPlay || timeline.GetVisualDescendants().All(control => control.Name != "MasterWaveform"))
+        while (!model.CanPlay || model.Editor.Rows.Count == 0)
         {
             if (model.Status.Length > 0 && model.Status != "正在分析…")
             {

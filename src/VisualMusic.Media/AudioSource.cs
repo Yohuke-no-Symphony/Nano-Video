@@ -19,14 +19,19 @@ public sealed class AudioSource : IDisposable
 
     public static async Task<AudioSource> LoadAsync(string path, CancellationToken token = default)
     {
+        return new(await LoadPcmAsync(path, false, token).ConfigureAwait(false));
+    }
+
+    internal static async Task<FileStream> LoadPcmAsync(string path, bool stereo, CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
         var temporary = Path.Combine(Path.GetTempPath(), $"VisualMusic-{Guid.NewGuid():N}.pcm");
         var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read,
             4096, FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose);
         try
         {
-            await AudioDecoder.DecodeAsync(path, stream, token).ConfigureAwait(false);
-            return new(stream);
+            await AudioDecoder.DecodeAsync(path, stream, token, stereo).ConfigureAwait(false);
+            return stream;
         }
         catch
         {

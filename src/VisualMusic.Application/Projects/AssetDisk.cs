@@ -94,7 +94,7 @@ public static class AssetDisk
         {
             var relative = Relative(file, path);
             if (!directories.ContainsKey(relative) &&
-                directories.TryGetValue(Relative(file, Path.GetDirectoryName(path)!), out var parent))
+                directories.TryGetValue(Relative(file, Path.GetDirectoryName(path)!), out var parent) && parent != AssetFolders.MediaRoot)
             {
                 document = AssetFolders.Create(document, parent, Path.GetFileName(path));
                 directories[relative] = document.Folders[^1].Id;
@@ -122,11 +122,13 @@ public static class AssetDisk
                 }
                 continue;
             }
-            if (relative.StartsWith("Assets/Graphs/") && relative.EndsWith(".vmgraph", StringComparison.OrdinalIgnoreCase))
+            if ((relative.StartsWith("Assets/Graphs/") || relative.StartsWith("Assets/Effects/")) &&
+                relative.EndsWith(".vmgraph", StringComparison.OrdinalIgnoreCase))
             {
                 if (reloadDocuments)
                 {
                     var graph = JsonFile.Read<GraphAsset>(path);
+                    _ = TimelineFiles.Resolve(file.DirectoryPath, relative, AssetFolders.GraphDirectory(graph.Kind), ".vmgraph");
                     graphs.Add(graph with { Path = relative, Name = Path.GetFileNameWithoutExtension(path) });
                 }
                 continue;
@@ -181,7 +183,9 @@ public static class AssetDisk
                 document = document with { ScriptFolderIds = document.ScriptFolderIds.SetItem(script.Id, parent) };
             }
         }
-        return file with { Document = AssetFolders.Prune(document) };
+        document = AssetFolders.Prune(document);
+        ProjectReferences.ValidateGraphFiles(document.Graphs);
+        return file with { Document = document };
     }
 
     private static string Stamp(string path)

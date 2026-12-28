@@ -211,7 +211,7 @@ function Test-Payload {
         'System.Console.dll', 'System.Threading.dll', 'i18n/zh-CN.json', 'i18n/en-US.json', 'i18n/ja-JP.json') {
         Assert-File (Join-Path $Path $file)
     }
-    foreach ($module in 'Desktop', 'Scripting', 'Application', 'Core', 'Export', 'Graph', 'Media', 'Rendering') {
+    foreach ($module in 'Desktop', 'Scripting', 'Application', 'Core', 'Export', 'Graph', 'Media', 'Rendering', 'Timeline') {
         Assert-File (Join-Path $Path "VisualMusic.$module.dll")
     }
     foreach ($module in 'Desktop', 'Scripting') {
@@ -301,6 +301,23 @@ try {
             if ((Get-FileHash -LiteralPath $item.FullName).Hash -ne (Get-FileHash -LiteralPath $copy).Hash) {
                 throw "内置资源复制后内容不一致。$copy"
             }
+        }
+    }
+    $presets = @(Get-ChildItem -LiteralPath (Join-Path $root 'Presets/Transitions') -File -Filter '*.vmgraph')
+    $ids = [Collections.Generic.HashSet[Guid]]::new()
+    if ($presets.Count -ne 30) {
+        throw '内置转场应包含完整的 30 个图文件。'
+    }
+    foreach ($preset in $presets) {
+        $graph = Get-Content -LiteralPath $preset.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+        $id = [Guid]$graph.Id
+        if ($id -eq [Guid]::Empty -or -not $ids.Add($id) -or $graph.Kind -ne 3) {
+            throw "无效或重复的内置转场 $($preset.Name)"
+        }
+        $copy = Join-Path $payload "Presets/Transitions/$($preset.Name)"
+        Assert-File $copy
+        if ((Get-FileHash -LiteralPath $preset.FullName).Hash -ne (Get-FileHash -LiteralPath $copy).Hash) {
+            throw "内置转场复制后内容不一致。$copy"
         }
     }
     if ($tools) {

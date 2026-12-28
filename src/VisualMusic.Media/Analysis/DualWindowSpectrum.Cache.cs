@@ -25,14 +25,19 @@ public sealed partial class DualWindowSpectrum
 
     /// <summary>按音频内容、帧率和算法版本复用全曲分析。损坏的频谱在重新分析完成后原子替换。</summary>
     public static Task<DualWindowSpectrum> LoadCachedAsync(string path, FrameRate frameRate, string directory,
-        CancellationToken token = default)
+        CancellationToken token = default) => LoadCachedAsync(path, frameRate, directory, null, token);
+
+    /// <summary>读取或构建完整频谱，并报告缓存及计算进度。</summary>
+    public static Task<DualWindowSpectrum> LoadCachedAsync(string path, FrameRate frameRate, string directory,
+        IProgress<SpectrumProgress>? progress, CancellationToken token)
     {
-        return Task.Run(() => LoadCachedCoreAsync(path, frameRate, directory, token), token);
+        return Task.Run(() => LoadCachedCoreAsync(path, frameRate, directory, progress, token), token);
     }
 
     private static async Task<DualWindowSpectrum> LoadCachedCoreAsync(string path, FrameRate frameRate,
-        string directory, CancellationToken token)
+        string directory, IProgress<SpectrumProgress>? progress, CancellationToken token)
     {
+        progress?.Report(new(SpectrumStage.CheckingCache));
         var source = Path.GetFullPath(path);
         var lastWrite = File.GetLastWriteTimeUtc(source);
         using var file = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read,
@@ -60,6 +65,7 @@ public sealed partial class DualWindowSpectrum
                 break;
             }
             // 发起方取消或失败时，仍在等待的调用方可以接手。
+            progress?.Report(new(SpectrumStage.Waiting));
             if (await owner.Task.WaitAsync(token).ConfigureAwait(false) is { } shared)
             {
                 return shared;
@@ -70,7 +76,7 @@ public sealed partial class DualWindowSpectrum
         try
         {
             var cached = ReadCache(target, key, frameRate, token);
-            var spectrum = cached ?? await LoadAsync(source, frameRate, token).ConfigureAwait(false);
+            var spectrum = cached ?? await LoadCoreAsync(source, frameRate, progress, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (file.Length != length || File.GetLastWriteTimeUtc(source) != lastWrite)
             {
@@ -78,6 +84,7 @@ public sealed partial class DualWindowSpectrum
             }
             if (cached is null)
             {
+                progress?.Report(new(SpectrumStage.Saving));
                 spectrum.WriteCache(target, key, token);
             }
             result = spectrum;

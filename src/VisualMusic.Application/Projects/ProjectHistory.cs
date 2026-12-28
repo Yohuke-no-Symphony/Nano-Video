@@ -30,8 +30,11 @@ public sealed class ProjectHistory
                     continue;
                 }
                 var old = TimelineFiles.Capture(item).Timelines.Single(t => t.Id == item.TimelineId);
-                if (old.Tracks.Any(track => current.Assets.All(a => a.Id != track.AssetId)) ||
-                    old.Graph?.Nodes.Any(n => n.ScriptId.HasValue && current.Scripts.All(s => s.Id != n.ScriptId)) == true)
+                var assets = current.Assets.Select(asset => asset.Id).ToHashSet();
+                if (old.MasterId is { } master && !assets.Contains(master) ||
+                    ProjectReferences.Media(old.Sequence).Any(id => !assets.Contains(id)) ||
+                    ProjectReferences.Effects(old.Sequence).Any(effect => item.Graphs.Any(g => g.Id == effect.GraphId)
+                        && current.Graphs.All(g => g.Id != effect.GraphId)))
                 {
                     continue;
                 }

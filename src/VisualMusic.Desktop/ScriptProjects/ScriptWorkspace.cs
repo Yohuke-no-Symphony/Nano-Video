@@ -40,32 +40,40 @@ public static class ScriptWorkspace
         return Path.Combine(Path.GetDirectoryName(ProjectPath(file))!, Name(script));
     }
 
+    /// <summary>为命令行和旧式片段保留显式导出入口。</summary>
     public static string Export(ProjectFile file)
+    {
+        return Legacy(file) ? WriteProject(file, false) : UpdateProject(ScriptFiles.Save(file));
+    }
+
+    internal static string UpdateProject(ProjectFile file) => WriteProject(file, true);
+
+    private static string WriteProject(ProjectFile file, bool direct)
     {
         if (!ScriptLanguage.IsValidNamespace(file.Document.ScriptNamespace))
         {
             throw new InvalidDataException("工程的 C# 默认命名空间无效，请在工程设置中修改。");
         }
         var project = ProjectPath(file);
-        var direct = !Legacy(file);
         var sync = new WorkspaceSync(project, direct);
-        if (direct)
-        {
-            file = ScriptFiles.Save(file);
-        }
-        var links = new ScriptLinks(file.Document);
+        var links = direct ? null : new ScriptLinks(file.Document);
         var entries = new StringBuilder();
         foreach (var script in file.Document.Scripts.OrderBy(item => item.Id))
         {
-            var name = Name(script);
             var tag = script.Kind == "Shader" ? "None" : "Compile";
-            if (direct)
+            if (links is null)
             {
-                var include = SecurityElement.Escape(script.Path!.Replace("%", "%25").Replace("$", "%24")
+                if (script.Missing || script.Path is null)
+                {
+                    continue;
+                }
+                _ = ScriptFiles.Resolve(file, script.Path);
+                var include = SecurityElement.Escape(script.Path.Replace("%", "%25").Replace("$", "%24")
                     .Replace("@", "%40").Replace(";", "%3B").Replace("*", "%2A").Replace("?", "%3F"));
                 entries.AppendLine($"    <{tag} Include=\"{include}\" />");
                 continue;
             }
+            var name = Name(script);
             entries.AppendLine($"    <{tag} Include=\"{name}\" Link=\"{links.PathFor(script)}\" />");
             sync.AddSource(name, script);
         }

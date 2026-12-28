@@ -3,13 +3,15 @@ using System.Globalization;
 
 namespace VisualMusic.Media;
 
-/// <summary>播放原始音轨，跟随 ffplay 报告的音频设备时钟。</summary>
+/// <summary>播放素材或时间线混音，有声时跟随音频设备，无声时使用单调时钟。</summary>
 public sealed class AudioPlayer : IDisposable
 {
     private readonly object gate = new();
     private readonly string? audioDriver;
     private Process? active;
     private string? source;
+    private AudioMix? mix;
+    private double end = double.PositiveInfinity;
     private string? error;
     private double position;
     private long? tick;
@@ -26,7 +28,7 @@ public sealed class AudioPlayer : IDisposable
         {
             lock (gate)
             {
-                return active is not null;
+                return active is not null || tick.HasValue && PositionSeconds < end;
             }
         }
     }
@@ -48,8 +50,12 @@ public sealed class AudioPlayer : IDisposable
         {
             lock (gate)
             {
-                // ffplay 约每 30 ms 报告一次时钟，设备阻塞时不能让画面无限前进。
-                return tick is { } timestamp ? position + Math.Min(0.05, Stopwatch.GetElapsedTime(timestamp).TotalSeconds) : position;
+                if (tick is not { } timestamp)
+                {
+                    return position;
+                }
+                var elapsed = Stopwatch.GetElapsedTime(timestamp).TotalSeconds;
+                return Math.Min(end, position + (active == null ? elapsed : Math.Min(0.05, elapsed)));
             }
         }
     }
@@ -67,7 +73,27 @@ public sealed class AudioPlayer : IDisposable
             ObjectDisposedException.ThrowIf(disposed, this);
             Pause();
             source = absolute;
+            mix = null;
+            end = double.PositiveInfinity;
             position = seconds;
+            Resume();
+        }
+    }
+
+    /// <summary>从时间线的绝对位置开始播放，直到指定范围结束。</summary>
+    public void Play(AudioMix audio, double seconds, double endSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(audio);
+        ValidatePosition(seconds);
+        ValidatePosition(endSeconds);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            Pause();
+            source = null;
+            mix = audio;
+            end = endSeconds;
+            position = Math.Min(seconds, end);
             Resume();
         }
     }
@@ -77,8 +103,14 @@ public sealed class AudioPlayer : IDisposable
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (active is not null || source is null)
+            if (IsPlaying || source is null && mix is null || position >= end)
             {
+                return;
+            }
+            error = null;
+            if (mix is { HasAudio: false })
+            {
+                tick = Stopwatch.GetTimestamp();
                 return;
             }
             var start = new ProcessStartInfo(MediaTools.Resolve("ffplay"))
@@ -86,19 +118,27 @@ public sealed class AudioPlayer : IDisposable
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardError = true,
+                RedirectStandardInput = mix != null,
                 ArgumentList =
                 {
                     "-hide_banner", "-loglevel", "error", "-stats", "-nodisp", "-autoexit", "-vn", "-sn",
-                    "-sync", "audio", "-ss", position.ToString("R", CultureInfo.InvariantCulture), "-i", source
+                    "-sync", "audio"
                 }
             };
+            string[] input = mix == null
+                ? ["-ss", position.ToString("R", CultureInfo.InvariantCulture), "-i", source!]
+                : ["-f", "f32le", "-sample_rate", AudioMix.SAMPLE_RATE.ToString(CultureInfo.InvariantCulture),
+                    "-ch_layout", "stereo", "-i", "pipe:0"];
+            foreach (var argument in input)
+            {
+                start.ArgumentList.Add(argument);
+            }
             if (audioDriver is not null)
             {
                 start.Environment["SDL_AUDIODRIVER"] = audioDriver;
             }
-            error = null;
             active = Process.Start(start) ?? throw new IOException("无法启动 ffplay。");
-            _ = ObserveAsync(active);
+            _ = ObserveAsync(active, mix, position, end);
         }
     }
 
@@ -108,9 +148,9 @@ public sealed class AudioPlayer : IDisposable
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            var playing = active is not null;
+            var playing = IsPlaying;
             Pause();
-            position = seconds;
+            position = Math.Min(seconds, end);
             if (playing)
             {
                 Resume();
@@ -127,10 +167,7 @@ public sealed class AudioPlayer : IDisposable
             if (active is { } process)
             {
                 active = null;
-                if (!process.HasExited)
-                {
-                    process.Kill();
-                }
+                MediaTools.Stop(process);
             }
         }
     }
@@ -142,6 +179,8 @@ public sealed class AudioPlayer : IDisposable
             Pause();
             position = 0;
             source = null;
+            mix = null;
+            end = double.PositiveInfinity;
         }
     }
 
@@ -154,8 +193,26 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
-    private async Task ObserveAsync(Process process)
+    private static async Task<string?> FeedAsync(Stream stream, AudioMix mix, double start, double duration)
     {
+        try
+        {
+            await using (stream.ConfigureAwait(false))
+            {
+                await mix.WriteAsync(stream, start, duration).ConfigureAwait(false);
+            }
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            return exception.Message;
+        }
+    }
+
+    private async Task ObserveAsync(Process process, AudioMix? audio, double start, double endSeconds)
+    {
+        var feed = audio == null ? null : Task.Run(() =>
+            FeedAsync(process.StandardInput.BaseStream, audio, start, endSeconds - start));
         string? message = null;
         try
         {
@@ -177,7 +234,8 @@ public sealed class AudioPlayer : IDisposable
                     {
                         if (active == process)
                         {
-                            position = Math.Max(position, clock);
+                            var timeline = audio == null ? clock : start + clock;
+                            position = Math.Clamp(timeline, position, endSeconds);
                             tick = Stopwatch.GetTimestamp();
                         }
                     }
@@ -195,12 +253,17 @@ public sealed class AudioPlayer : IDisposable
         }
         finally
         {
+            if (feed != null)
+            {
+                var failure = await feed.ConfigureAwait(false);
+                message ??= failure;
+            }
             lock (gate)
             {
                 if (active == process)
                 {
-                    error = message ?? (tick is null ? "未收到 ffplay 音频时钟。" : null);
-                    position = PositionSeconds;
+                    error = message ?? (tick is null && audio == null ? "未收到 ffplay 音频时钟。" : null);
+                    position = audio != null && error == null ? endSeconds : PositionSeconds;
                     tick = null;
                     active = null;
                 }

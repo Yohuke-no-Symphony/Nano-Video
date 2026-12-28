@@ -5,7 +5,7 @@ namespace VisualMusic.Application.Projects;
 
 public static class ScriptAssets
 {
-    /// <summary>把旧工程或外部剪贴板里的内嵌脚本提升为工程资产；已存在的资产始终优先于节点快照。</summary>
+    /// <summary>将图文件或剪贴板里的内嵌脚本登记为工程资产，已登记的源码优先于节点快照。</summary>
     public static ProjectDocument Normalize(ProjectDocument doc)
     {
         if (doc.Scripts is null)
@@ -80,17 +80,6 @@ public static class ScriptAssets
                 doc = doc with { Graphs = graphs };
             }
         }
-        for (var i = 0; i < doc.Timelines.Length; i++)
-        {
-            var item = doc.Timelines[i];
-            var bound = item.Id == doc.TimelineId ? main : item.Graph is { } graph ? Bind(graph) : null;
-            if (bound != item.Graph)
-            {
-                var timelines = doc.Timelines.ToArray();
-                timelines[i] = item with { Graph = bound };
-                doc = doc with { Timelines = timelines };
-            }
-        }
         if (scripts.Count != doc.Scripts.Length)
         {
             doc = doc with { Scripts = scripts.Values.ToArray() };
@@ -124,20 +113,26 @@ public static class ScriptAssets
             return doc;
         }
 
-        var graph = doc.Graph;
-        if (graph is not null && graph.Nodes.Any(node => node.ScriptId == asset.Id))
+        NodeGraph UpdateNodes(NodeGraph graph)
         {
-            var nodes = graph.Nodes.Select(node => node.ScriptId == asset.Id ? node with
+            if (!graph.Nodes.Any(node => node.ScriptId == asset.Id))
             {
-                Label = node.Label == previous.Label ? asset.Label : node.Label,
-                Source = asset.Source,
-                Ports = [.. asset.Ports]
-            } : node).ToArray();
-            graph = graph with { Nodes = nodes };
+                return graph;
+            }
+            return graph with
+            {
+                Nodes = graph.Nodes.Select(node => node.ScriptId == asset.Id ? node with
+                {
+                    Label = node.Label == previous.Label ? asset.Label : node.Label,
+                    Source = asset.Source, Ports = [.. asset.Ports]
+                } : node).ToArray()
+            };
         }
+
         return Normalize(doc with
         {
-            Graph = graph,
+            Graph = doc.Graph is null ? null : UpdateNodes(doc.Graph),
+            Graphs = doc.Graphs.Select(g => g with { Graph = UpdateNodes(g.Graph) }).ToArray(),
             Scripts = doc.Scripts.Select(item => item.Id == asset.Id ? asset : item).ToArray()
         });
     }
@@ -146,9 +141,7 @@ public static class ScriptAssets
     {
         doc = Normalize(doc);
         var asset = Find(doc, id);
-        if (doc.Graph?.Nodes.Any(node => node.ScriptId == id) == true ||
-            doc.Graphs.Any(g => g.Graph.Nodes.Any(node => node.ScriptId == id)) ||
-            doc.Timelines.Any(t => t.Id != doc.TimelineId && t.Graph?.Nodes.Any(node => node.ScriptId == id) == true))
+        if (ProjectReferences.Nodes(doc).Any(node => node.ScriptId == id))
         {
             throw new InvalidDataException($"「{asset.Label}」仍被节点引用，请先移除对应的节点。");
         }

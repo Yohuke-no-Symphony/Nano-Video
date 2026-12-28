@@ -65,7 +65,7 @@ public sealed class SuiteEffectsTests
         using var initial = Render(sample, SuiteEffects.DrawStage);
         foreach (var scene in new[] { 1, 2, 3, 4, 512 })
         {
-            using var actual = Render(sample with { Scene = scene, AnchorX = .28f }, SuiteEffects.DrawStage);
+            using var actual = Render(sample with { Chapter = scene, AnchorX = .28f }, SuiteEffects.DrawStage);
             Assert.True(initial.GetPixelSpan().SequenceEqual(actual.GetPixelSpan()));
         }
     }
@@ -102,7 +102,7 @@ public sealed class SuiteEffectsTests
             Assert.InRange(t, starts[i], starts[i + 1]);
             var sample = frame with
             {
-                Frame = new(t * 60, new(60)), Scene = i, SceneTime = t - starts[i], SceneDuration = starts[i + 1] - starts[i],
+                Frame = new(t * 60, new(60)), Chapter = i, ChapterTime = t - starts[i], ChapterDuration = starts[i + 1] - starts[i],
                 Title = titles[i], Notes = midi.Query(t - 0.34, t + 1.58).ToArray(),
                 Spectrum = audio?.Analyze(t, 96).Spectrum ?? new float[96], Gain = 12
             };

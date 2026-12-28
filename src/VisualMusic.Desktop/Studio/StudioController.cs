@@ -36,14 +36,14 @@ internal sealed partial class StudioController
         Menu("File", "OpenWindow", () => OpenPickerAsync(true));
         Menu("File", "Save", SaveAsync, Key.S);
         Menu("File", "SaveAs", () => CreateAsync(true), Key.S, true);
-        Menu("File", "Import", ImportAsync, Key.I);
-        Menu("File", "Refresh", RefreshAssetsAsync);
-        Menu("File", "Collect", CollectAsync);
         Menu("File", "Restore", RecoverAsync);
         Menu("Edit", "Undo", () => RestoreHistory(true), Key.Z);
         Menu("Edit", "Redo", () => RestoreHistory(false), Key.Z, true);
         Menu("Edit", "ProjectSettings", ProjectSettingsAsync);
         Menu("Edit", "Settings", SettingsAsync);
+        Menu("Assets", "Import", ImportAsync, Key.I);
+        Menu("Assets", "Refresh", RefreshAssetsAsync);
+        Menu("Assets", "Collect", CollectAsync);
         Window.SetPanel(WorkbenchPanel.Assets, CreateAssets());
         InitializeGraph();
         InitializeCode();
@@ -100,10 +100,6 @@ internal sealed partial class StudioController
     public void Attach(ProjectFile file)
     {
         file = TimelineFiles.Prepare(file);
-        if (file.Document.Graph is null)
-        {
-            file = file with { Document = file.Document with { Graph = Graph.NodeCatalog.Default() } };
-        }
         file = file with { Document = ScriptAssets.Normalize(file.Document) };
         history = new();
         saved = backedUp = file.Document;
@@ -122,6 +118,7 @@ internal sealed partial class StudioController
         {
             return;
         }
+        document = SaveNewScripts(document);
         history.Record(Document);
         Apply(document);
     }
@@ -197,7 +194,7 @@ internal sealed partial class StudioController
         saved = Document;
         model.Modified = false;
         saveTime = DateTime.UtcNow;
-        await SaveWorkspaceAsync();
+        MaintainScriptProject(force: true);
         RememberAssetState();
         RefreshAssets();
     }
@@ -215,7 +212,8 @@ internal sealed partial class StudioController
             ProjectStore.Backup(File, host.Settings.BackupCount);
             backedUp = Document;
         }
-        if (!pendingRefresh && model.Modified && (now - saveTime).TotalMinutes >= host.Settings.AutoSaveMinutes)
+        if (!pendingRefresh && !(pendingScripts && host.Settings.AutoRefreshAssets) &&
+            model.Modified && (now - saveTime).TotalMinutes >= host.Settings.AutoSaveMinutes)
         {
             saveTime = now;
             await SaveAsync();

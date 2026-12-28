@@ -1,8 +1,8 @@
-using VisualMusic.Desktop.Assets;
 using Avalonia.Threading;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Projects;
-using VisualMusic.Graph;
+using VisualMusic.Desktop.Assets;
+using VisualMusic.Desktop.ScriptProjects;
 using static VisualMusic.Desktop.Studio.StudioUi;
 
 namespace VisualMusic.Desktop.Studio;
@@ -14,13 +14,15 @@ internal sealed partial class StudioController
     private Task assetInspection = Task.CompletedTask;
     private bool pendingDocuments;
     private bool pendingRefresh;
+    private bool pendingScripts;
 
     private void InitializeAssetRefresh()
     {
         assets.RefreshRequested += () => _ = RunAsync(RefreshAssetsAsync);
         Opened += () =>
         {
-            RememberAssetState();
+            observedFiles = Observe(File!);
+            pendingRefresh = pendingDocuments = pendingScripts = false;
             assetTimer.Start();
         };
         assetTimer.Tick += (_, _) =>
@@ -30,7 +32,7 @@ internal sealed partial class StudioController
                 _ = InspectAssetsAsync();
             }
         };
-        Window.Activated += (_, _) => _ = InspectAssetsAsync();
+        Window.Activated += (_, _) => _ = InspectAssetsAsync(onActivation: true);
         Window.Closed += (_, _) => assetTimer.Stop();
     }
 
@@ -63,48 +65,69 @@ internal sealed partial class StudioController
 
     private void RememberAssetState()
     {
-        observedFiles = File is null ? [] : Observe(File);
+        var next = File is null ? [] : Observe(File);
+        pendingScripts |= ChangedPaths(observedFiles, next).Any(IsScript);
+        observedFiles = next;
         pendingRefresh = pendingDocuments = false;
     }
 
-    internal async Task InspectAssetsAsync()
+    private static IEnumerable<string> ChangedPaths(Dictionary<string, (long Size, long Modified)> previous,
+        Dictionary<string, (long Size, long Modified)> next) =>
+        previous.Keys.Union(next.Keys).Where(k => next.GetValueOrDefault(k) != previous.GetValueOrDefault(k));
+
+    private static bool IsScript(string path) => Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".sksl";
+
+    internal async Task InspectAssetsAsync(bool onActivation = false)
     {
         // 窗口重新激活时，正在运行的扫描可能尚未观察到外部编辑器的最后一次写入。
         while (!assetInspection.IsCompleted)
         {
             await assetInspection;
         }
-        if (File is { } current && Window.IsVisible)
+        if (!importingMedia && File is { } current && Window.IsVisible)
         {
-            assetInspection = InspectChangesAsync(current);
+            assetInspection = InspectChangesAsync(current, onActivation);
             await assetInspection;
         }
     }
 
-    private async Task InspectChangesAsync(ProjectFile current)
+    private async Task InspectChangesAsync(ProjectFile current, bool onActivation)
     {
         try
         {
             var previous = observedFiles;
             var next = await Task.Run(() => Observe(current));
-            if (current != File || previous != observedFiles)
+            if (!ReferenceEquals(current, File) || previous != observedFiles || !Window.IsVisible)
             {
                 return;
             }
-            var changed = previous.Keys.Union(next.Keys)
-                .Where(k => next.GetValueOrDefault(k) != previous.GetValueOrDefault(k)).ToArray();
+            var changed = ChangedPaths(previous, next).ToArray();
             if (changed.Length > 0)
             {
-                pendingRefresh = true;
+                pendingScripts |= changed.Any(IsScript);
+                pendingRefresh |= changed.Any(path => !IsScript(path));
                 pendingDocuments |= changed.Any(p => Path.GetExtension(p).ToLowerInvariant() is ".vmtimeline" or ".vmgraph");
                 observedFiles = next;
-                transport.Status = "工程资产有更改，等待刷新";
+                if (pendingRefresh || !host.Settings.AutoRefreshAssets)
+                {
+                    transport.Status = "工程资产有更改，等待刷新";
+                }
+                if (!onActivation)
+                {
+                    return;
+                }
+            }
+            if (!host.Settings.AutoRefreshAssets || code.HasUnappliedChanges)
+            {
                 return;
             }
-            if (pendingRefresh && host.Settings.AutoRefreshAssets && !code.HasUnappliedChanges &&
-                !(pendingDocuments && model.Modified))
+            if (pendingRefresh && !(pendingDocuments && model.Modified))
             {
                 await RefreshAssetsAsync();
+            }
+            else if (pendingScripts || onActivation)
+            {
+                await RefreshScriptsAsync();
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
@@ -114,17 +137,45 @@ internal sealed partial class StudioController
         }
     }
 
-    internal async Task RefreshAssetsAsync()
+    internal async Task RefreshScriptsAsync()
     {
-        if (File is not { } file || !await CanDiscardCode())
+        if (File is not { } file || code.HasUnappliedChanges)
         {
             return;
         }
+        var previous = observedFiles;
+        var (next, build) = await Task.Run(() =>
+        {
+            var document = ScriptFiles.Refresh(file).Document;
+            return (document, document == file.Document ? null : ScriptVersion.Compile(document.Scripts));
+        });
+        if (!ReferenceEquals(file, File) || previous != observedFiles || code.HasUnappliedChanges ||
+            !Window.IsVisible || !host.Settings.AutoRefreshAssets)
+        {
+            return;
+        }
+        pendingScripts = false;
+        if (next != file.Document)
+        {
+            currentVersion = build;
+            Edit(next);
+        }
+    }
+
+    internal async Task RefreshAssetsAsync()
+    {
+        if (File is null || !await CanDiscardCode() || File is not { } file)
+        {
+            return;
+        }
+        if (code.HasUnappliedChanges)
+        {
+            code.Clear();
+        }
         var reload = !model.Modified;
         var snapshot = Observe(file);
-        pendingDocuments |= snapshot.Keys.Union(observedFiles.Keys).Any(k =>
-            Path.GetExtension(k).ToLowerInvariant() is ".vmtimeline" or ".vmgraph" &&
-            snapshot.GetValueOrDefault(k) != observedFiles.GetValueOrDefault(k));
+        pendingDocuments |= ChangedPaths(observedFiles, snapshot).Any(k =>
+            Path.GetExtension(k).ToLowerInvariant() is ".vmtimeline" or ".vmgraph");
         if (pendingDocuments && model.Modified)
         {
             if (await Choose(Window, "时间轴或图文件已更改", "重新加载前会将当前编辑内容写入工程备份。", "备份并重新加载", "取消") != 1)
@@ -135,18 +186,14 @@ internal sealed partial class StudioController
             reload = true;
         }
         var refreshed = await Task.Run(() => AssetDisk.Refresh(file, reload));
-        if (file != File)
+        if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
         {
             return;
         }
         var result = refreshed.Document;
-        if (result.Graph is null)
-        {
-            result = result with { Graph = NodeCatalog.Default() };
-        }
         // 扫描期间新到达的文件仍需在下一轮被发现。
         observedFiles = snapshot;
-        pendingRefresh = pendingDocuments = false;
+        pendingRefresh = pendingDocuments = pendingScripts = false;
         if (result.TimelineId != Document.TimelineId)
         {
             ActivateTimeline(result);
@@ -154,6 +201,10 @@ internal sealed partial class StudioController
         else
         {
             Apply(result);
+        }
+        if (model.ScriptProjectError is not null || !System.IO.File.Exists(ScriptWorkspace.ProjectPath(file)))
+        {
+            MaintainScriptProject(force: true);
         }
     }
 

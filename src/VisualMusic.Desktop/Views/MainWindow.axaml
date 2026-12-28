@@ -41,8 +41,13 @@
               Width="13" Height="16" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" x:Name="ProjectName" Text="{Binding Project.Name}" FontSize="12"
                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="2" x:Name="LayoutStatus" IsVisible="False" MaxWidth="280" FontSize="12"
-                   TextTrimming="CharacterEllipsis" Foreground="#F4BD77" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" MaxWidth="360" ClipToBounds="True">
+          <TextBlock Text="{Binding ScriptProjectError}" ToolTip.Tip="{Binding ScriptProjectError}"
+                     IsVisible="{Binding ScriptProjectError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     MaxWidth="330" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="#F4BD77" VerticalAlignment="Center" />
+          <TextBlock x:Name="LayoutStatus" IsVisible="False" MaxWidth="280" FontSize="12"
+                     TextTrimming="CharacterEllipsis" Foreground="#F4BD77" VerticalAlignment="Center" />
+        </StackPanel>
         <TextBlock Grid.Column="3" x:Name="CanvasSize" Text="{Binding CanvasSizeText}"
                    FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
         <Border Grid.Column="4" Background="#43474C" Width="1" Height="12" />

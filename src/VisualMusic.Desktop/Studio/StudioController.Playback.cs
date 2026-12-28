@@ -6,7 +6,6 @@ using Avalonia.Threading;
 using VisualMusic.Core.Frames;
 using VisualMusic.Desktop.Playback;
 using VisualMusic.Desktop.Rendering;
-using VisualMusic.Desktop.Scenes;
 using VisualMusic.Desktop.Timeline;
 using VisualMusic.Desktop.Workbench;
 using VisualMusic.Media;
@@ -26,6 +25,7 @@ internal sealed partial class StudioController
     private double position;
     private long lastFrame = -1;
     private bool resume;
+    private bool waitingForFirstFrame;
 
     private void InitializePlayback()
     {
@@ -34,11 +34,9 @@ internal sealed partial class StudioController
         transport.Configure(Document, 0, true);
         transport.ToggleRequested += () => _ = RunAsync(TogglePlayback);
         transport.ImportRequested += () => _ = RunAsync(ImportAsync);
-        transport.ScenesRequested += () => _ = RunAsync(EditScenes);
         transport.SeekRequested += Seek;
         Window.SetPanel(WorkbenchPanel.Preview, display);
         Window.SetPanel(WorkbenchPanel.Timeline, tracks);
-        Menu("画面", "场景与镜头…", EditScenes);
         Menu("文件", "导出视频…", ExportAsync, Key.E);
         Menu("播放", "播放 / 暂停", TogglePlayback);
         Menu("播放", "回到起点", () =>
@@ -62,7 +60,7 @@ internal sealed partial class StudioController
         };
         playbackTimer.Tick += (_, _) =>
         {
-            var time = player.PositionSeconds + soloOffset - Document.Range.Start;
+            var time = player.PositionSeconds - Document.Range.Start;
             if (pipeline is { } current && time >= current.Duration)
             {
                 player.Pause();
@@ -73,7 +71,6 @@ internal sealed partial class StudioController
                 playbackTimer.Stop();
                 transport.Playing = false;
                 var error = player.Error;
-                SelectSolo(null);
                 transport.Status = error ?? "";
             }
             UpdatePosition(time);
@@ -100,19 +97,6 @@ internal sealed partial class StudioController
         };
     }
 
-    private async Task EditScenes()
-    {
-        if (File is not { } file)
-        {
-            throw new InvalidOperationException("请先保存工程。");
-        }
-        var window = new SceneEditorWindow(file, position + AnimationStart);
-        if (await window.ShowDialog<Core.Projects.SceneDefinition[]?>(Window) is { } scenes)
-        {
-            Edit(Document with { Scenes = scenes });
-        }
-    }
-
     private async Task ReloadAsync()
     {
         if (KeepRunningVersion && pipeline is not null && playbackTimeline == Document.TimelineId)
@@ -126,7 +110,6 @@ internal sealed partial class StudioController
         loading = new();
         var token = loading.Token;
         player.Stop();
-        SelectSolo(null);
         resume = false;
         playbackTimer.Stop();
         transport.Playing = false;
@@ -135,16 +118,25 @@ internal sealed partial class StudioController
         {
             return;
         }
-        transport.Status = "正在分析…";
+        var analyzing = true;
+        waitingForFirstFrame = pipeline is null || waitingForFirstFrame;
+        ShowAnalysis(UiLanguage.Get("Analyzing"));
         try
         {
             if (!TryPlaybackFile(file, out var playback, out var status))
             {
-                transport.Status = status;
+                ShowAnalysis(status);
                 return;
             }
             var trusted = trust.Allows(playback.Document);
-            var loaded = await Task.Run(() => FramePipeline.LoadAsync(playback, token, trusted), token);
+            var progress = new Progress<SpectrumProgress>(value =>
+            {
+                if (analyzing && !token.IsCancellationRequested)
+                {
+                    ShowAnalysis(SpectrumStatus(value));
+                }
+            });
+            var loaded = await Task.Run(() => FramePipeline.LoadAsync(playback, token, trusted, progress), token);
             if (token.IsCancellationRequested)
             {
                 loaded.Dispose();
@@ -161,11 +153,12 @@ internal sealed partial class StudioController
             }
             restoreRange = null;
             ShowTracks(loaded);
-            transport.EmptyPreview = Document.Assets.Length == 0 &&
-                Document.Graph?.Nodes.Any(n => n.Kind is "Code" or "Draw" or "Stage" or "Ring" or "Particles" or "Backdrop") != true
-                ? "导入素材以预览画面" : "";
+            var empty = loaded.Duration <= 0;
+            transport.CanPlay = !empty;
+            waitingForFirstFrame &= !empty;
+            transport.EmptyPreview = empty ? "导入素材以预览画面" : waitingForFirstFrame ? UiLanguage.Get("PreparingFrame") : "";
             lastFrame = -1;
-            transport.Status = Document.MasterId is null && Document.Assets.Length > 0 ? "请选择主音轨" : "";
+            transport.Status = "";
             UpdatePosition(position);
             if (wasPlaying)
             {
@@ -176,7 +169,7 @@ internal sealed partial class StudioController
                 transport.Status = detail;
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
         catch (Exception ex)
@@ -192,11 +185,36 @@ internal sealed partial class StudioController
                 transport.Status = ex.Message;
             }
         }
+        finally
+        {
+            analyzing = false;
+        }
+
+        void ShowAnalysis(string message)
+        {
+            transport.Status = message;
+            if (waitingForFirstFrame)
+            {
+                transport.EmptyPreview = message;
+            }
+        }
     }
+
+    private static string SpectrumStatus(SpectrumProgress progress) => progress.Stage switch
+    {
+        SpectrumStage.CheckingCache => UiLanguage.Get("CheckingSpectrum"),
+        SpectrumStage.Waiting => UiLanguage.Get("WaitingForSpectrum"),
+        SpectrumStage.Decoding => UiLanguage.Get("DecodingStereo"),
+        SpectrumStage.Transforming => UiLanguage.Format("ComputingSpectrum",
+            progress.CompletedFrames * 100L / progress.TotalFrames),
+        SpectrumStage.Normalizing => UiLanguage.Get("NormalizingSpectrum"),
+        SpectrumStage.Saving => UiLanguage.Get("SavingSpectrum"),
+        _ => throw new ArgumentOutOfRangeException(nameof(progress))
+    };
 
     private Task TogglePlayback()
     {
-        if (pipeline is null || !transport.CanPlay && transport.SoloId is null)
+        if (pipeline is null || !transport.CanPlay)
         {
             return Task.CompletedTask;
         }
@@ -212,15 +230,8 @@ internal sealed partial class StudioController
             {
                 UpdatePosition(0);
             }
-            if (transport.SoloId is { } id && File is { } file && Document.Assets.FirstOrDefault(a => a.Id == id) is { } solo)
-            {
-                player.Play(VisualMusic.Application.Projects.AssetCatalog.Resolve(file, solo), Math.Max(0, position + Document.Range.Start - soloOffset));
-            }
-            else
-            {
-                transport.Status = "";
-                player.Play(pipeline.MasterPath, position + Document.Range.Start);
-            }
+            transport.Status = "";
+            player.Play(pipeline.Mix, position + Document.Range.Start, Document.Range.Start + pipeline.Duration);
             transport.Playing = true;
             playbackTimer.Start();
         }
@@ -231,7 +242,7 @@ internal sealed partial class StudioController
     {
         if (player.IsPlaying)
         {
-            player.Seek(Math.Max(0, time + Document.Range.Start - soloOffset));
+            player.Seek(Math.Max(0, time + Document.Range.Start));
         }
         UpdatePosition(time);
     }
@@ -251,7 +262,7 @@ internal sealed partial class StudioController
             return;
         }
         lastFrame = index;
-        transport.Beat = current.Score?.PositionAt(position + AnimationStart) is { } beat
+        transport.Beat = current.Score?.PositionAt(position + Document.Range.Start) is { } beat
             ? $"{beat.Bar}.{beat.Beat}    {beat.Numerator}/{beat.Denominator}    {beat.Bpm:0.##} BPM" : "";
         pendingFrame = (current, new(index, fps), loading?.Token ?? default);
         if (!presenting)
@@ -269,11 +280,17 @@ internal sealed partial class StudioController
         while (pendingFrame is { } request)
         {
             pendingFrame = null;
+            var token = request.Token;
             try
             {
-                var render = await request.Pipeline.EvaluateAsync(request.Frame, request.Token);
-                if (!request.Token.IsCancellationRequested && (player.IsPlaying || request.Frame.FrameIndex == lastFrame))
+                var render = await request.Pipeline.EvaluateAsync(request.Frame, token);
+                if (!token.IsCancellationRequested && (player.IsPlaying || request.Frame.FrameIndex == lastFrame))
                 {
+                    if (waitingForFirstFrame)
+                    {
+                        waitingForFirstFrame = false;
+                        transport.EmptyPreview = "";
+                    }
                     preview.Present(request.Pipeline.Size, (canvas, _) =>
                     {
                         try
@@ -282,24 +299,38 @@ internal sealed partial class StudioController
                         }
                         catch (Exception error)
                         {
-                            Dispatcher.UIThread.Post(() => transport.Status = error.Message);
+                            Dispatcher.UIThread.Post(() => ShowError(token, error));
                         }
                     });
                 }
             }
-            catch (OperationCanceledException)
-            {
-            }
             catch (Exception ex)
             {
-                transport.Status = ex.Message;
+                ShowError(token, ex);
             }
         }
         presenting = false;
+
+        void ShowError(CancellationToken token, Exception error)
+        {
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+            transport.Status = error.Message;
+            if (waitingForFirstFrame)
+            {
+                transport.EmptyPreview = error.Message;
+            }
+        }
     }
 
     private async Task ExportAsync()
     {
+        if (pipeline is null || pipeline.Duration <= 0)
+        {
+            throw new InvalidOperationException("当前时间线没有可导出的画面或混音。");
+        }
         await FlushScriptAsync();
         if (pendingRefresh)
         {
@@ -367,9 +398,11 @@ internal sealed partial class StudioController
             bar.Value = fraction;
             status.Text = $"正在导出   {fraction:P0}";
         });
+        var spectrumProgress = new Progress<SpectrumProgress>(value => status.Text = SpectrumStatus(value));
         try
         {
-            await Task.Run(() => VideoExport.RunAsync(snapshot, path, cancel.Token, progress, trusted: true, overwrite: replace));
+            await Task.Run(() => VideoExport.RunAsync(snapshot, path, cancel.Token, progress, trusted: true,
+                overwrite: replace, spectrumProgress: spectrumProgress));
             await Choose(Window, "已导出视频", path, "确定");
         }
         finally

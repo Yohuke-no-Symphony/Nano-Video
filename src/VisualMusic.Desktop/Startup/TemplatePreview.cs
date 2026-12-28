@@ -2,7 +2,7 @@ using SkiaSharp;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Playback;
-using VisualMusic.Graph;
+using VisualMusic.Desktop.Workbench;
 
 namespace VisualMusic.Desktop.Startup;
 
@@ -14,18 +14,10 @@ internal static class TemplatePreview
 
     public static ProjectFile? Source(ProjectChoice? choice, ProjectFile? template)
     {
-        if (choice is null || choice.Blank)
-        {
-            return null;
-        }
-        if (choice.Template is null)
-        {
-            return new(Path.Combine(AppContext.BaseDirectory, "default.vmusic"),
-                ProjectDocument.CreateDefault(choice.Name) with { Graph = NodeCatalog.Default() });
-        }
-        if (!choice.Template.BuiltIn || !choice.Template.IsTemplate || template is null ||
-            template.Path != choice.Template.Path || template.Document.Assets.Length != 0 ||
-            template.Document.Graph is not { Nodes.Length: > 0 } graph || ScriptTrust.Sources(graph).Any())
+        if (choice?.Template is not { BuiltIn: true, IsTemplate: true } entry || template is null ||
+            template.Path != entry.Path || template.Document.FormatVersion != ProjectDocument.CURRENT_VERSION ||
+            template.Document.Assets.Length > 0 || template.Document.Sequence.Tracks.Length == 0 ||
+            template.Document.Scripts.Length > 0 || template.Document.Graphs.Any(g => ScriptTrust.Sources(g.Graph).Any()))
         {
             return null;
         }
@@ -34,21 +26,12 @@ internal static class TemplatePreview
 
     public static string Inputs(ProjectChoice? choice, ProjectFile? template)
     {
-        if (choice?.Blank == true)
+        if (choice?.Blank == true || template is null)
         {
-            return "创建后添加节点并连接至画面输出。";
+            return "";
         }
-        var kinds = template?.Document.Graph?.Nodes.Select(node => node.Kind).ToHashSet();
-        var extra = new List<string>();
-        if (kinds?.Contains("Midi") == true)
-        {
-            extra.Add("MIDI 或事件谱");
-        }
-        if (kinds?.Contains("Image") == true)
-        {
-            extra.Add("曲绘");
-        }
-        return extra.Count == 0 ? "播放时使用主音轨" : $"播放时使用主音轨\n可附加 {string.Join("、", extra)}";
+        var tracks = template.Document.Sequence.Tracks;
+        return UiLanguage.Format("TemplateSummary", tracks.Length, tracks.Sum(t => t.Clips.Length));
     }
 
     public static async Task<byte[]> RenderAsync(ProjectFile file, CancellationToken token)

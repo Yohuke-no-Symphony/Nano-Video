@@ -22,10 +22,10 @@ public sealed class LibraryRoundTripTests : IDisposable
         var wave = Path.Combine(project.DirectoryPath, "外部音频.wav");
         File.WriteAllBytes(wave, [1, 2, 3]);
         project = AssetCatalog.Import(project, wave);
-        SceneDefinition chapter = new(Guid.NewGuid(), "章节", 4.5) { EndZoom = 1.08f, Variant = 2 };
+        var chapter = new TimelineMarker(Guid.NewGuid(), "章节", 4.5, MarkerKind.Chapter);
         project = project with
         {
-            Document = project.Document with { Scenes = [chapter], Export = new(Hevc: true) }
+            Document = project.Document with { Sequence = new() { Markers = [chapter] }, MasterId = project.Document.Assets[0].Id, Export = new(Hevc: true) }
         };
         var template = catalog.SaveTemplate("个人舞台", project);
         Assert.True(Assert.Single(project.Document.Assets).Linked);
@@ -35,7 +35,7 @@ public sealed class LibraryRoundTripTests : IDisposable
         var created = catalog.CreateProject(template, root.FullName, "独立副本");
         catalog.Delete(template);
         var opened = ProjectStore.Open(created.Path);
-        Assert.Equal(chapter, Assert.Single(opened.Document.Scenes));
+        Assert.Equal(chapter, Assert.Single(opened.Document.Sequence.Markers));
         Assert.True(opened.Document.Export.Hevc);
         var audio = Assert.Single(opened.Document.Assets);
         Assert.False(audio.Linked);
@@ -103,7 +103,10 @@ public sealed class LibraryRoundTripTests : IDisposable
     {
         var folder = Path.Combine(root.FullName, "app", "Templates", "Builtin");
         JsonFile.Write(Path.Combine(folder, "舞台.vmusic"), ProjectDocument.CreateDefault("舞台"));
+        var legacy = Path.Combine(folder, "旧舞台.vmusic");
+        File.WriteAllText(legacy, """{"FormatVersion":1}""");
         var entry = Assert.Single(catalog.ListTemplates());
+        Assert.Equal("""{"FormatVersion":1}""", File.ReadAllText(legacy));
         Assert.True(entry.BuiltIn);
         Assert.Throws<InvalidOperationException>(() => catalog.Delete(entry));
         Assert.Throws<InvalidDataException>(() => catalog.Delete(entry with { BuiltIn = false }));

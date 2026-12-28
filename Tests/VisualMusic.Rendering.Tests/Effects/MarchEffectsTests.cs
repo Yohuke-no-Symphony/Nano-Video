@@ -56,7 +56,8 @@ public sealed class MarchEffectsTests
     {
         var score = MarchScore.Load(Environment.GetEnvironmentVariable("VISUAL_MUSIC_MARCH_SCORE")!);
         Assert.Equal(16, score.TrackNames.Length);
-        Assert.Equal(6295, score.Notes.Length);
+        var example = Environment.GetEnvironmentVariable("VISUAL_MUSIC_MARCH_VARIANT") == "Example";
+        Assert.Equal(example ? 6214 : 6295, score.Notes.Length);
         Assert.Equal(291, score.DurationSeconds);
         Assert.Equal(8, score.Bars[4]);
         Assert.Equal(40, score.Bars[20]);

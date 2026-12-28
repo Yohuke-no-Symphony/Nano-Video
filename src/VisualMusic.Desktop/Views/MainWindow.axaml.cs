@@ -88,17 +88,21 @@ public sealed partial class MainWindow : Window
         var item = new MenuItem
         {
             Header = action.Label, Command = command,
-            Icon = icon is null ? null : WorkbenchIcon.Create(icon)
+            Icon = icon is null ? null : MenuIcon(icon)
         };
+        if (action.StartsSection && group.Items.Count > 0)
+        {
+            group.Items.Add(new Separator());
+        }
         group.Items.Add(item);
         items.Add(id, item);
-        if (icon is "Save" or "Undo" or "Redo" or "Export")
+        if (id is "Save" or "Undo" or "Redo" or "Export")
         {
-            var export = icon == "Export";
+            var export = id == "Export";
             var button = new Button
             {
                 Command = command,
-                Content = new WorkbenchIcon { Kind = icon },
+                Content = new WorkbenchIcon { Kind = id },
                 Classes = { export ? "primary" : "tool" },
                 Margin = export ? new Thickness(7, 0, 0, 0) : default
             };
@@ -199,55 +203,58 @@ public sealed partial class MainWindow : Window
 
     private void BuildPanelMenu()
     {
+        var hide = MenuEntry("Hide", "Close");
+        var detach = MenuEntry("Float", "Float");
+        var restore = MenuEntry("Dock", "Dock");
         foreach (var tool in Workbench.Tools)
         {
             var panel = tool.Panel;
-            MenuItem show = new() { Header = tool.Title, Tag = "Panel." + panel, Command = new RelayCommand(() => ShowPanel(panel)) };
+            var key = "Panel." + panel;
+            var icon = panel switch
+            {
+                WorkbenchPanel.Assets => "Folder",
+                WorkbenchPanel.Preview => "Screen",
+                _ => panel.ToString()
+            };
+            var show = MenuEntry(key, icon, () => ShowPanel(panel));
+            var close = MenuEntry(key, icon, () => Workbench.Hide(panel));
+            var floatPanel = MenuEntry(key, icon, () => Workbench.Float(panel));
+            var dock = MenuEntry(key, icon, () => Workbench.Dock(panel));
             PanelMenu.Items.Add(show);
+            hide.Items.Add(close);
+            detach.Items.Add(floatPanel);
+            restore.Items.Add(dock);
+            var panelIcon = show.Icon;
+            var check = WorkbenchIcon.Create("Check", 15, "#73D8C1");
+            PanelMenu.SubmenuOpened += (_, e) =>
+            {
+                if (!ReferenceEquals(e.Source, PanelMenu))
+                {
+                    return;
+                }
+                var visible = Workbench.IsVisible(panel);
+                var floating = Workbench.IsFloating(panel);
+                close.IsEnabled = visible;
+                floatPanel.IsEnabled = !floating;
+                dock.IsEnabled = floating;
+                show.Icon = visible ? check : panelIcon;
+            };
         }
-
         PanelMenu.Items.Add(new Separator());
-        MenuItem hide = new() { Tag = "Hide" };
-        MenuItem detach = new() { Tag = "Float" };
-        MenuItem restore = new() { Tag = "Dock" };
-        foreach (var tool in Workbench.Tools)
-        {
-            var panel = tool.Panel;
-            AddAction(hide, "Panel." + panel, () => Workbench.Hide(panel));
-            AddAction(detach, "Panel." + panel, () => Workbench.Float(panel));
-            AddAction(restore, "Panel." + panel, () => Workbench.Dock(panel));
-        }
         PanelMenu.Items.Add(hide);
         PanelMenu.Items.Add(detach);
         PanelMenu.Items.Add(restore);
-        PanelMenu.SubmenuOpened += (_, e) =>
-        {
-            if (!ReferenceEquals(e.Source, PanelMenu))
-            {
-                return;
-            }
-            var index = 0;
-            foreach (var tool in Workbench.Tools)
-            {
-                var visible = Workbench.IsVisible(tool.Panel);
-                var floating = Workbench.IsFloating(tool.Panel);
-                ((MenuItem)hide.Items[index]!).IsEnabled = visible;
-                ((MenuItem)detach.Items[index]!).IsEnabled = !floating;
-                ((MenuItem)restore.Items[index]!).IsEnabled = floating;
-                ((MenuItem)PanelMenu.Items[index]!).Icon = visible ? WorkbenchIcon.Create("Check", 15, "#73D8C1") : null;
-                index++;
-            }
-        };
     }
 
     private void BuildLayoutMenu()
     {
-        AddAction(LayoutMenu, "创作", () => Workbench.Apply(WorkbenchLayout.Studio));
-        AddAction(LayoutMenu, "编程", () => Workbench.Apply(WorkbenchLayout.Programming));
-        AddAction(LayoutMenu, "预览", () => Workbench.Apply(WorkbenchLayout.Screening));
+        LayoutMenu.Items.Add(MenuEntry("Studio", "Layout", () => Workbench.Apply(WorkbenchLayout.Studio)));
+        LayoutMenu.Items.Add(MenuEntry("Programming", "Code", () => Workbench.Apply(WorkbenchLayout.Programming)));
+        LayoutMenu.Items.Add(MenuEntry("Screening", "Screen", () => Workbench.Apply(WorkbenchLayout.Screening)));
         LayoutMenu.Items.Add(new Separator());
-        AddAction(LayoutMenu, "另存布局…", () => OpenDialog(UiLanguage.Get("NameLayout"), null, name => store.SaveAs(name, Workbench.Capture())));
-        MenuItem personal = new() { Tag = "PersonalLayouts" };
+        LayoutMenu.Items.Add(MenuEntry("SaveLayout", "SaveAs", () =>
+            OpenDialog(UiLanguage.Get("NameLayout"), null, name => store.SaveAs(name, Workbench.Capture()))));
+        var personal = MenuEntry("PersonalLayouts", "Folder");
         LayoutMenu.Items.Add(personal);
         LayoutMenu.SubmenuOpened += (_, e) =>
         {
@@ -256,12 +263,13 @@ public sealed partial class MainWindow : Window
                 PopulatePresets(personal);
             }
         };
-        AddAction(LayoutMenu, "恢复默认布局", () =>
+        LayoutMenu.Items.Add(new Separator());
+        LayoutMenu.Items.Add(MenuEntry("ResetLayout", "Restore", () =>
         {
             Workbench.Apply(WorkbenchLayout.Studio);
             canSaveSession = true;
             LayoutStatus.IsVisible = false;
-        });
+        }));
     }
 
     private void PopulatePresets(MenuItem personal)
@@ -271,12 +279,15 @@ public sealed partial class MainWindow : Window
         {
             foreach (var (name, layout) in store.Presets.OrderBy(pair => pair.Key, StringComparer.CurrentCulture))
             {
-                MenuItem item = new() { Header = name };
-                AddAction(item, "应用", () => Workbench.Apply(layout));
-                AddAction(item, "更新…", () => OpenDialog(UiLanguage.Format("ConfirmUpdate", name), null,
-                    _ => store.Update(name, Workbench.Capture()), true));
-                AddAction(item, "重命名…", () => OpenDialog(UiLanguage.Get("RenameLayout"), name, value => store.Rename(name, value)));
-                AddAction(item, "删除…", () => OpenDialog(UiLanguage.Format("ConfirmDelete", name), null, _ => store.Delete(name), true));
+                var item = new MenuItem { Header = name, Icon = MenuIcon("Layout") };
+                item.Items.Add(MenuEntry("Apply", "Check", () => Workbench.Apply(layout)));
+                item.Items.Add(MenuEntry("Change", "Save", () => OpenDialog(UiLanguage.Format("ConfirmUpdate", name), null,
+                    _ => store.Update(name, Workbench.Capture()), true)));
+                item.Items.Add(MenuEntry("Rename", "Edit", () =>
+                    OpenDialog(UiLanguage.Get("RenameLayout"), name, value => store.Rename(name, value))));
+                item.Items.Add(new Separator());
+                item.Items.Add(MenuEntry("Delete", "Trash", () =>
+                    OpenDialog(UiLanguage.Format("ConfirmDelete", name), null, _ => store.Delete(name), true)));
                 personal.Items.Add(item);
             }
         }
@@ -300,8 +311,17 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(LayoutStatus, UiLanguage.Translate(ex.Message));
     }
 
-    private static void AddAction(MenuItem menu, string header, Action action)
+    private static WorkbenchIcon MenuIcon(string name) =>
+        new() { Kind = name, Width = 18, Height = 18, IsHitTestVisible = false };
+
+    private static MenuItem MenuEntry(string key, string icon, Action? action = null)
     {
-        menu.Items.Add(new MenuItem { Tag = UiLanguage.Id(header), Header = UiLanguage.Translate(header), Command = new RelayCommand(action) });
+        return new()
+        {
+            Tag = key,
+            Header = UiLanguage.Get(key),
+            Icon = MenuIcon(icon),
+            Command = action is null ? null : new RelayCommand(action)
+        };
     }
 }

@@ -5,9 +5,15 @@ namespace VisualMusic.Desktop.Timeline;
 
 internal sealed partial class PlaybackViewModel : ObservableObject
 {
+    public TimelineEditorViewModel Editor { get; }
+
+    public PlaybackViewModel()
+    {
+        Editor = new(this);
+    }
+
     public event Action? ToggleRequested;
     public event Action? ImportRequested;
-    public event Action? ScenesRequested;
     public event Action<double>? SeekRequested;
     public event Action? ScrubStarted;
     public event Action? ScrubFinished;
@@ -23,9 +29,6 @@ internal sealed partial class PlaybackViewModel : ObservableObject
 
     [ObservableProperty]
     private string beat = "";
-
-    [ObservableProperty]
-    private Guid? soloId;
 
     [ObservableProperty]
     private string emptyPreview = "等待画面";
@@ -53,7 +56,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
         CanvasWidth = document.Width;
         AspectRatio = (double)document.Width / document.Height;
         Dimensions = $"{document.Width} × {document.Height}   {(double)Rate.Numerator / Rate.Denominator:0.##} fps";
-        CanPlay = !reset && document.MasterId.HasValue && duration > 0;
+        CanPlay = !reset && duration > 0;
         if (reset || Range.Duration != duration)
         {
             Range = new(duration, 0, duration);
@@ -86,7 +89,6 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public void Seek(double time) => SeekRequested?.Invoke(Math.Clamp(time, 0, Range.Duration));
     public void Toggle() => ToggleRequested?.Invoke();
     public void Import() => ImportRequested?.Invoke();
-    public void Scenes() => ScenesRequested?.Invoke();
     public void BeginScrub() => ScrubStarted?.Invoke();
     public void EndScrub() => ScrubFinished?.Invoke();
 }

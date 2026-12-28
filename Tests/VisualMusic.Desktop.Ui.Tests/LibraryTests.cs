@@ -8,6 +8,7 @@ using VisualMusic.Application.Library;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
+using VisualMusic.Desktop.Assets;
 using VisualMusic.Desktop.Library;
 using VisualMusic.Desktop.NodeEditor;
 using VisualMusic.Desktop.Startup;
@@ -20,6 +21,57 @@ namespace VisualMusic.Desktop.Ui.Tests;
 public sealed class LibraryTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("visual-music-ui-library-");
+
+    [AvaloniaFact]
+    public async Task InsertionRequiresAnEditableGraphAndDoesNotChangePresets()
+    {
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, new(root.FullName));
+        var graph = EffectGraphs.Create(GraphKind.Generator, "舞台");
+        var child = Subgraphs.Create("镜头");
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("空白") with
+        {
+            Graphs = [graph, child]
+        });
+        studio.Attach(file);
+        try
+        {
+            window.Show();
+            window.ShowPanel(WorkbenchPanel.Library);
+            Dispatcher.UIThread.RunJobs();
+            var panels = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+            var view = Assert.IsType<LibraryView>(panels[WorkbenchPanel.Library]);
+            var assets = Assert.IsType<AssetTreeView>(panels[WorkbenchPanel.Assets]);
+            var library = Assert.IsType<LibraryViewModel>(view.DataContext);
+            var group = library.Visible.First(item => !item.IsTemplate);
+            library.Current = group;
+            Assert.False(library.CanUse);
+            await library.UseAsync(group);
+            Assert.Same(file.Document, studio.Document);
+            studio.OpenGraphFile(graph.Id);
+            Assert.True(library.CanUse);
+            Assert.True(InsertSubgraph().IsEnabled);
+            var preset = TransitionPresets.All.First();
+            studio.OpenGraphFile(preset.Id);
+            Assert.False(library.CanUse);
+            Assert.False(InsertSubgraph().IsEnabled);
+            await library.UseAsync(group);
+            Assert.Equal(preset.Graph.Nodes, studio.CurrentGraph.Nodes);
+            Assert.Same(file.Document, studio.Document);
+
+            MenuItem InsertSubgraph()
+            {
+                assets.Model.Selected = assets.Model.Visible.Single(row => row.Id == child.Id);
+                return assets.CreateContextMenu().Items.OfType<MenuItem>()
+                    .Single(item => Equals(item.Header, "添加到节点图"));
+            }
+        }
+        finally
+        {
+            studio.Attach(file);
+            window.Close();
+        }
+    }
 
     [AvaloniaFact]
     public void TypeOriginAndSearchComposeInANarrowLibrary()
@@ -44,10 +96,10 @@ public sealed class LibraryTests : IDisposable
             Assert.False(view.UseButton.IsEnabled);
             view.Origin.SelectedIndex = 1;
             view.Search.Text = "横条谱";
-            Assert.Contains(model.Visible, item => item.BuiltIn && item.IsTemplate);
+            Assert.Empty(model.Visible);
+            Assert.False(view.UseButton.IsEnabled);
             Assert.False(view.DeleteButton.IsEnabled);
             window.UpdateLayout();
-            Assert.Equal("从模板新建", view.UseButton.Content);
             Assert.True(view.UseButton.Bounds.Width > 72);
             Assert.InRange(view.DeleteButton.TranslatePoint(default, window)!.Value.X, 0, window.ClientSize.Width - 28);
         }
@@ -153,10 +205,9 @@ public sealed class LibraryTests : IDisposable
     public async Task UsingTemplateInProjectAddsOneTimelineAndKeepsOriginalHistory()
     {
         var host = new StudioHost(root.FullName);
-        var source = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("最初工程") with
-        {
-            Graph = new([], [])
-        });
+        var source = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("最初工程"));
+        var graph = EffectGraphs.Create(GraphKind.Generator, "微粒");
+        var preset = new LibraryCatalog(root.FullName).SaveTemplate("微粒舞台", WithGenerator(source, graph));
         var window = App.CreateMainWindow();
         var studio = new StudioController(window, host);
         try
@@ -166,7 +217,7 @@ public sealed class LibraryTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             var view = Assert.IsType<LibraryView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Library).Body.Content);
             var model = Assert.IsType<LibraryViewModel>(view.DataContext);
-            var entry = model.Visible.Single(item => item.Name == "极光雪岭" && item.BuiltIn && item.IsTemplate);
+            var entry = model.Visible.Single(item => item == preset);
             model.Current = entry;
             Assert.Equal("从模板新建", view.UseButton.Content);
             studio.Attach(source);
@@ -184,12 +235,13 @@ public sealed class LibraryTests : IDisposable
             Assert.Empty(host.Settings.Recent);
             Assert.Equal(source.Path, studio.File!.Path);
             Assert.Equal(entry.Name, studio.Document.TimelineName);
-            Assert.Contains(studio.Document.Graph!.Nodes, n => n.Kind == "Backdrop");
+            Assert.Contains(studio.Document.Graphs.Single().Graph.Nodes, n => n.Kind == "Particles");
+            Assert.Single(studio.Document.Sequence.Tracks);
             var reopened = ProjectStore.Open(source.Path).Document;
             Assert.Equal(2, reopened.Timelines.Length);
             Assert.Equal(studio.Document.TimelineId, reopened.TimelineId);
             await studio.SwitchTimelineAsync(source.Document.TimelineId);
-            Assert.Empty(studio.Document.Graph!.Nodes);
+            Assert.Empty(studio.Document.Sequence.Tracks);
             Assert.Equal(640, studio.Document.Width);
             window.Commands.Single(c => c.Id == "Undo").Command.Execute(null);
             Assert.Equal(1920, studio.Document.Width);
@@ -206,10 +258,9 @@ public sealed class LibraryTests : IDisposable
     public async Task TemplateWithCodeRequiresApprovalBeforeImportAndNoProjectUsesTheCreationDialog()
     {
         var catalog = new LibraryCatalog(root.FullName);
-        var source = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("带脚本") with
-        {
-            Graph = new([NodeCatalog.Create("Code", 0, 0)], [])
-        });
+        var graph = EffectGraphs.Create(GraphKind.Generator, "代码");
+        graph = graph with { Graph = graph.Graph with { Nodes = [.. graph.Graph.Nodes, NodeCatalog.Create("Code", 0, 0)] } };
+        var source = WithGenerator(ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("带脚本")), graph);
         var entry = catalog.SaveTemplate("动画", source);
         var model = new LibraryViewModel(catalog);
         LibraryEntry? requested = null;
@@ -221,7 +272,7 @@ public sealed class LibraryTests : IDisposable
         await model.UseAsync(entry);
         Assert.Equal(entry, requested);
         requested = null;
-        model.SetContext(source, source.Document.Graph!, new HashSet<Guid>());
+        model.SetContext(source, graph.Graph, new HashSet<Guid>());
         var confirmed = false;
         model.ConfirmCode = () =>
         {
@@ -243,6 +294,7 @@ public sealed class LibraryTests : IDisposable
         var path = Path.Combine(root.FullName, "主音轨.wav");
         File.WriteAllBytes(path, [1, 2, 3]);
         file = AssetCatalog.Import(file, path);
+        file = file with { Document = file.Document with { MasterId = file.Document.Assets[0].Id } };
         var next = TimelineFiles.Create(file.Document, "短版", file.Document.TimelineId) with { Width = 720 };
         var entry = catalog.SaveTemplate("双时间轴", file with { Document = next });
         var model = new NewProjectViewModel(host, file.Document, file, false, entry)
@@ -260,6 +312,19 @@ public sealed class LibraryTests : IDisposable
         Assert.All(reopened.Document.Timelines, timeline => Assert.Equal(master.Id, timeline.MasterId));
         Assert.False(master.Linked);
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(reopened, master)));
+    }
+
+    private static ProjectFile WithGenerator(ProjectFile file, GraphAsset graph)
+    {
+        var clip = new Clip(Guid.NewGuid(), graph.Name, ClipKind.Effect, 0, 10)
+        {
+            Generator = new(Guid.NewGuid(), graph.Id)
+        };
+        var track = new Track(Guid.NewGuid(), "视觉", TrackKind.Visual) { Clips = [clip] };
+        return file with
+        {
+            Document = file.Document with { Graphs = [graph], Sequence = new() { Tracks = [track] } }
+        };
     }
 
     private static void ClickUse(Window window, LibraryView view)

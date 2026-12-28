@@ -5,14 +5,15 @@ namespace VisualMusic.Media;
 
 internal static class SpectrumEnvelopes
 {
-    internal static void Normalize(float[] table, FrameRate rate, CancellationToken token)
+    internal static void Normalize(float[] table, FrameRate rate, ParallelOptions options)
     {
         var reference = new double[STRIDE];
-        var samples = new float[table.Length / STRIDE];
-        var percentile = (samples.Length - 1) * 0.996;
+        var frames = table.Length / STRIDE;
+        var percentile = (frames - 1) * 0.996;
         var lower = (int)percentile;
         var upper = (int)Math.Ceiling(percentile);
-        for (var band = 0; band < STRIDE; band++)
+        var token = options.CancellationToken;
+        Parallel.For(0, STRIDE, options, () => new float[frames], (band, _, samples) =>
         {
             token.ThrowIfCancellationRequested();
             for (var frame = 0; frame < samples.Length; frame++)
@@ -21,7 +22,8 @@ internal static class SpectrumEnvelopes
             }
             Array.Sort(samples);
             reference[band] = samples[lower] + (samples[upper] - samples[lower]) * (percentile - lower);
-        }
+            return samples;
+        }, _ => { });
         Blur(reference.AsSpan(0, BANDS), Kernel(3));
         var smoothing = Kernel(0.6);
         var attack = 1 - Math.Pow(0.18, 30d * rate.Denominator / rate.Numerator);

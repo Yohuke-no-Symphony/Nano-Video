@@ -69,9 +69,20 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="#3A3E42" />
   </Style>
-  <Style Selector="MenuItem, ComboBoxItem">
+  <Style Selector="TextBox[AcceptsReturn=False]">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBoxItem">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="MinHeight" Value="28" />
+  </Style>
+  <Style Selector="MenuItem">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="11,5" />
   </Style>
   <Style Selector="ToolTip">
     <Setter Property="FontSize" Value="12" />
@@ -95,6 +106,7 @@
     <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ TextBlock#PART_Title">
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="Medium" />
@@ -134,6 +146,9 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Padding" Value="10,4" />
+  </Style>
+  <Style Selector="dock|ToolTabStripItem /template/ ContentPresenter#PART_HeaderPresenter">
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="dock|ToolTabStripItem:pointerover">
     <Setter Property="Background" Value="{DynamicResource WorkbenchBorder}" />

@@ -18,38 +18,46 @@ public sealed class TimelineTemplate
 
     internal static ProjectDocument SelectVisuals(string name, ProjectDocument source)
     {
-        var main = source.Graph ?? new NodeGraph([], []);
-        var children = GraphReferences.Resolve(main, source.Graphs);
-        var nodes = main.Nodes.Concat(children.SelectMany(child => child.Graph.Nodes));
-        var automatic = nodes.Any(node => node is { Kind: "Image", AssetId: null });
-        var images = source.Assets.Where(asset => asset.Kind == AssetKind.Image).Select(asset => asset.Id).ToArray();
-        var first = images.Length > 0 ? images[0] : (Guid?)null;
-        var scenes = source.Scenes;
-        if (automatic && first.HasValue)
+        var visual = SelectBranches(source.Sequence, track => track.Kind == TrackKind.Visual);
+        var ids = ProjectReferences.LocalSources(new() { Tracks = visual }).Concat(source.Assets
+            .Where(a => a.Kind is AssetKind.Image or AssetKind.Video).Select(a => a.Id)).ToHashSet();
+        EffectInstance Unbind(EffectInstance effect) => effect with
         {
-            scenes = scenes.Select((scene, index) => scene with
-            {
-                ImageId = scene.ImageId ?? (index < images.Length ? images[index] : first)
-            }).ToArray();
-        }
-
-        NodeGraph Bind(NodeGraph graph) => graph with
+            Bindings = effect.Bindings.Where(pair => ids.Contains(pair.Value)).ToDictionary()
+        };
+        var sequence = new TimelineSequence
         {
-            Nodes = graph.Nodes.Select(node => node.Kind switch
+            Tracks = visual.Select(track => track with
             {
-                "Audio" or "Midi" => node with { AssetId = null },
-                "Image" when scenes.Length == 0 && node.AssetId is null => node with { AssetId = first },
-                _ => node
+                Effects = track.Effects.Select(Unbind).ToArray(),
+                Transitions = track.Transitions.Select(t => t with { Effect = Unbind(t.Effect) }).ToArray(),
+                Clips = track.Clips.Select(clip => clip with
+                {
+                    Effects = clip.Effects.Select(Unbind).ToArray(),
+                    Generator = clip.Generator is { } generator ? Unbind(generator) : null
+                }).ToArray()
             }).ToArray()
         };
-
+        var used = ProjectReferences.Effects(sequence).Select(e => e.GraphId).ToHashSet();
+        var references = source.Graphs.Where(g => used.Contains(g.Id))
+            .Select(g => new VisualNode(Guid.NewGuid(), "Subgraph", g.Name, 0, 0) { GraphId = g.Id });
+        var graphs = GraphReferences.Resolve(new([.. references], []), source.Graphs);
+        NodeGraph Bind(NodeGraph graph) => graph with
+        {
+            Nodes = graph.Nodes.Select(node => node.Kind is "Audio" or "Midi" ? node with { AssetId = null } : node).ToArray()
+        };
         return new(name, source.Width, source.Height, source.FrameRate)
         {
-            Graph = Bind(main),
-            Graphs = children.Select(child => child with { Graph = Bind(child.Graph) }).ToArray(),
-            Export = source.Export,
-            Scenes = scenes
+            Sequence = sequence,
+            Graphs = graphs.Select(child => child with { Graph = Bind(child.Graph) }).ToArray(),
+            Export = source.Export
         };
+    }
+
+    private static Track[] SelectBranches(TimelineSequence source, Func<Track, bool> include)
+    {
+        var selected = source.Tracks.Where(include).SelectMany(source.Hierarchy).Select(t => t.Id).ToHashSet();
+        return source.Tracks.Where(t => selected.Contains(t.Id)).ToArray();
     }
 
     /// <summary>为当前工程新增并保存一条时间轴，返回以新时间轴为活动项的工程。</summary>
@@ -60,17 +68,16 @@ public sealed class TimelineTemplate
         var name = AvailableName(target, current, folder);
         var timeline = TimelineFiles.Create(current, name, current.TimelineId, folder);
         var assetIds = source.Assets.ToDictionary(asset => asset.Id, _ => Guid.NewGuid());
-        var next = new GroupInstantiation(source, assetIds).Instantiate(timeline, target.DirectoryPath) with
+        var definitions = new GroupInstantiation(source, assetIds);
+        var visuals = definitions.CopyVisualTracks();
+        var soundtrack = SelectBranches(timeline.Sequence, t => t.Kind is TrackKind.Audio or TrackKind.Midi);
+        var next = definitions.Instantiate(timeline, target.DirectoryPath) with
         {
             Width = source.Width,
             Height = source.Height,
             FrameRate = source.FrameRate,
             Export = source.Export,
-            Scenes = source.Scenes.Select(scene => scene with
-            {
-                Id = Guid.NewGuid(),
-                ImageId = scene.ImageId is { } id ? assetIds[id] : null
-            }).ToArray()
+            Sequence = timeline.Sequence with { Tracks = [.. visuals, .. soundtrack] }
         };
         var file = target with { Document = next };
         _ = TimelineFiles.PrepareSave(file);

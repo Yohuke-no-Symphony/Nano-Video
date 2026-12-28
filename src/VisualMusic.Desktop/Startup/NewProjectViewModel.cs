@@ -3,7 +3,7 @@ using VisualMusic.Application.Library;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Studio;
-using VisualMusic.Graph;
+using VisualMusic.Media;
 
 namespace VisualMusic.Desktop.Startup;
 
@@ -28,7 +28,6 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         height = document.Height.ToString();
         rate = FormatRate(document.FrameRate);
         Choices = [
-            new("默认频谱工程", "Waveform"),
             new("空白工程", "New", Blank: true),
             .. (copy ? [] : catalog.ListTemplates().Select(template =>
                 new ProjectChoice(template.Name, template.BuiltIn ? "Layers" : "Folder", template)))
@@ -163,7 +162,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
 
     public async Task<ProjectFile?> CreateAsync()
     {
-        if (Busy || Selected is not { } choice)
+        if (Busy || Selected is null)
         {
             return null;
         }
@@ -185,15 +184,18 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             else
             {
                 var format = ReadFormat();
-                document = new ProjectDocument(Name, format.Width, format.Height, format.Rate)
-                {
-                    Graph = choice.Blank ? new([], []) : NodeCatalog.Default()
-                };
+                document = new(Name, format.Width, format.Height, format.Rate);
             }
             var directory = Parent;
             var master = !Copy && HasAudio ? Audio : null;
             var link = LinkAudio;
-            return await Task.Run(() => ProjectCreationService.Create(directory, document, source, master, link));
+            var info = master is null ? null : await MediaProbe.ReadAsync(master);
+            if (info is { HasAudio: false })
+            {
+                throw new InvalidDataException("所选主音轨不包含音频流。");
+            }
+            return await Task.Run(() => ProjectCreationService.Create(directory, document, source, master, link,
+                info?.DurationSeconds));
         }
         catch (Exception error)
         {

@@ -9,6 +9,20 @@ internal static class AssetOperations
     {
         var old = file.Document;
         var directory = file.DirectoryPath;
+        foreach (var item in old.Assets.Where(a => next.Assets.All(n => n.Id != a.Id)))
+        {
+            if (ProjectReferences.UsesAsset(next, item.Id))
+            {
+                throw new InvalidDataException("仍有时间线或图引用该素材，请先解除引用。");
+            }
+        }
+        foreach (var graph in old.Graphs.Where(g => next.Graphs.All(n => n.Id != g.Id)))
+        {
+            if (ProjectReferences.UsesGraph(next, graph.Id))
+            {
+                throw new InvalidDataException("仍有时间线或图引用该图，请先解除引用。");
+            }
+        }
         foreach (var item in old.Folders)
         {
             if (next.Folders.Any(f => f.Id == item.Id))
@@ -117,14 +131,6 @@ internal static class AssetOperations
         }
         foreach (var item in old.Assets.Where(a => next.Assets.All(n => n.Id != a.Id)))
         {
-            if (old.Timelines.Any(t => t.Id != old.TimelineId && (t.MasterId == item.Id ||
-                t.Tracks.Any(track => track.AssetId == item.Id) || t.Scenes.Any(s => s.ImageId == item.Id) ||
-                t.Graph?.Nodes.Any(n => n.AssetId == item.Id) == true)) ||
-                old.Graphs.Any(g => g.Graph.Nodes.Any(n => n.AssetId == item.Id)) ||
-                old.Graph?.Nodes.Any(n => n.AssetId == item.Id) == true || old.Scenes.Any(s => s.ImageId == item.Id))
-            {
-                throw new InvalidDataException("仍有时间轴、场景或图引用该素材，请先解除引用。");
-            }
             if (!item.Linked && item.Path.StartsWith("Assets/", StringComparison.Ordinal))
             {
                 Relocate(item.Path, null);

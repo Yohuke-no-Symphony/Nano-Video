@@ -1,5 +1,4 @@
 using SkiaSharp;
-using VisualMusic.Application.Library;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
@@ -12,17 +11,12 @@ namespace VisualMusic.Desktop.Ui.Tests;
 public sealed class FlowPipelineTests
 {
     [Fact]
-    public async Task AutomaticArtworkStillRendersOnTheOriginalTimelineAfterAddingATemplate()
+    public async Task ArtworkIsOnlyVisibleOnTheTimelineContainingItsClip()
     {
         var root = Directory.CreateTempSubdirectory("vm-artwork-");
         try
         {
-            var image = Node("Image");
-            var output = Node("Output");
-            var document = new ProjectDocument("自动曲绘", 32, 32, new(60))
-            {
-                Graph = new([image, output], [new(image.Id, "layer", output.Id, "layer")])
-            };
+            var document = new ProjectDocument("独立曲绘", 32, 32, new(60));
             var project = ProjectCreationService.Create(root.FullName, document);
             var path = Path.Combine(root.FullName, "封面.png");
             using var bitmap = new SKBitmap(4, 4);
@@ -30,10 +24,14 @@ public sealed class FlowPipelineTests
             using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
             File.WriteAllBytes(path, png.ToArray());
             var original = AssetCatalog.Import(project, path);
-            var catalog = new LibraryCatalog(root.FullName);
-            var entry = catalog.ListTemplates().First(item => item.BuiltIn);
-            var created = catalog.OpenTimelineTemplate(entry).CreateTimeline(original);
-            var reopened = ProjectStore.Open(created.Path);
+            Assert.Empty(original.Document.Sequence.Tracks);
+            var clip = new Clip(Guid.NewGuid(), "封面", ClipKind.Image, 0, 4)
+                { AssetId = Assert.Single(original.Document.Assets).Id };
+            var track = new Track(Guid.NewGuid(), "画面", TrackKind.Visual) { Clips = [clip] };
+            var created = TimelineFiles.Create(original.Document with { Sequence = new() { Tracks = [track] } }, "空白");
+            ProjectStore.Save(original with { Document = created });
+            var reopened = ProjectStore.Open(original.Path);
+            Assert.Empty(reopened.Document.Sequence.Tracks);
             var previous = TimelineFiles.Select(reopened.Document, original.Document.TimelineId);
             using var pipeline = await FramePipeline.LoadAsync(reopened with { Document = previous }, TestContext.Current.CancellationToken);
             using var frame = await RenderAsync(pipeline);
@@ -69,7 +67,7 @@ public sealed class FlowPipelineTests
         var root = Directory.CreateTempSubdirectory("vm-rhythm-");
         try
         {
-            var document = new ProjectDocument("节奏", 32, 32, new(60)) { Graph = graph };
+            var document = GeneratorFixture.Attach(new("节奏", 32, 32, new(60)), graph);
             var path = ProjectCreationService.Create(root.FullName, document).Path;
             using var pipeline = await FramePipeline.LoadAsync(ProjectStore.Open(path), TestContext.Current.CancellationToken);
             using var first = await RenderAsync(pipeline);
@@ -83,6 +81,70 @@ public sealed class FlowPipelineTests
         {
             root.Delete(true);
         }
+    }
+
+    [Fact]
+    public async Task ProjectNodesShareOneWorkerAndCreateFreshInstancesForEachFrame()
+    {
+        const string CALCULATE = """
+            using VisualMusic.Core.Frames;
+            using VisualMusic.Scripting;
+
+            [NodeMenu("测试/进程")]
+            public sealed class Calculate
+            {
+                [Output("value", "进程")]
+                public double Value { get; set; }
+
+                public void Evaluate(FrameContext frame)
+                {
+                    Value = System.Environment.ProcessId;
+                }
+            }
+            """;
+        const string DRAW = """
+            using VisualMusic.Core.Frames;
+            using VisualMusic.Scripting;
+
+            [NodeMenu("测试/绘制")]
+            public sealed class Draw
+            {
+                [Input("id", "进程")]
+                public double Id { get; set; }
+
+                [Output("layer", "图层")]
+                public DrawCommand[] Layer { get; set; } = [];
+
+                public void Evaluate(FrameContext frame)
+                {
+                    if (Id == System.Environment.ProcessId && Layer.Length == 0)
+                    {
+                        Layer = [new DrawCommand(0, 0, 4, 4, 0xFFFF0000)];
+                    }
+                    else
+                    {
+                        Layer = [];
+                    }
+                }
+            }
+            """;
+        var build = ProjectScripts.Compile([new(Guid.NewGuid(), "Code", "进程", CALCULATE, []),
+            new(Guid.NewGuid(), "Draw", "绘制", DRAW, [])], TestContext.Current.CancellationToken);
+        Assert.True(build.Success, build.Message);
+        var calculate = build.Scripts[0].AsNode();
+        var draw = build.Scripts[1].AsNode();
+        var output = Node("Output");
+        var document = GeneratorFixture.Attach(new("共用脚本工程", 32, 32, new(60)) { Scripts = build.Scripts },
+            new([calculate, draw, output],
+            [
+                new(calculate.Id, "value", draw.Id, "id"), new(draw.Id, "layer", output.Id, "layer")
+            ]));
+        var file = new ProjectFile(Path.GetFullPath("flow.vmusic"), document);
+        using var pipeline = await FramePipeline.LoadAsync(file, TestContext.Current.CancellationToken, trusted: true);
+        using var first = await RenderAsync(pipeline);
+        using var second = await RenderAsync(pipeline, 1);
+        Assert.Equal(SKColors.Red, first.GetPixel(1, 1));
+        Assert.Equal(first.Bytes, second.Bytes);
     }
 
     [Fact]
@@ -181,7 +243,7 @@ public sealed class FlowPipelineTests
     }
 
     [Fact]
-    public async Task SceneAndSpectrumReachDrawingScriptsAtTheRequestedFrame()
+    public async Task ChapterAndSpectrumReachDrawingScriptsAtTheRequestedFrame()
     {
         const string SOURCE = """
             [Input("bands", "频谱")]
@@ -190,11 +252,11 @@ public sealed class FlowPipelineTests
             public DrawCommand[] Layer { get; set; } = [];
             public void Evaluate(FrameContext frame)
             {
-                var scene = frame.Scene;
-                if (scene.Index == 1 && scene.Variant == 301 && scene.Title == "片段" &&
-                    scene.ElapsedSeconds == .5 && scene.DurationSeconds == 2 && Bands.Length == 96)
+                var chapter = frame.Chapter;
+                if (chapter.Index == 1 && chapter.Title == "片段" &&
+                    chapter.ElapsedSeconds == .5 && chapter.DurationSeconds == 2 && Bands.Length == 96)
                 {
-                    Layer = [new DrawCommand(frame.CanvasWidth * scene.AnchorX, frame.CanvasHeight * scene.AnchorY,
+                    Layer = [new DrawCommand(frame.CanvasWidth * frame.Anchor.X, frame.CanvasHeight * frame.Anchor.Y,
                         3, 3, 0xFFFF0000)];
                 }
             }
@@ -206,22 +268,64 @@ public sealed class FlowPipelineTests
         };
         var spectrum = Node("DualSpectrum");
         var output = Node("Output");
-        var document = new ProjectDocument("场景输入", 32, 32, new(60))
+        var document = GeneratorFixture.Attach(new("章节输入", 32, 32, new(60))
         {
-            Scenes = [new(Guid.NewGuid(), "开场", 0),
-                new(Guid.NewGuid(), "片段", 1) { Variant = 301, AnchorX = .25f, AnchorY = .75f },
-                new(Guid.NewGuid(), "结尾", 3)],
-            Graph = new([draw, spectrum, output],
+            Sequence = new()
+            {
+                Markers = [new(Guid.NewGuid(), "开场", 0, MarkerKind.Chapter),
+                    new(Guid.NewGuid(), "片段", 1, MarkerKind.Chapter),
+                    new(Guid.NewGuid(), "结尾", 3, MarkerKind.Chapter)]
+            }
+        }, new([draw, spectrum, output],
             [
                 new(spectrum.Id, "series", draw.Id, "bands"), new(draw.Id, "layer", output.Id, "layer")
-            ])
-        };
+            ]));
         var file = new ProjectFile(Path.GetFullPath("flow.vmusic"), document);
         using var pipeline = await FramePipeline.LoadAsync(file, TestContext.Current.CancellationToken, trusted: true);
         using var actual = await RenderAsync(pipeline, 90);
         using var earlier = await RenderAsync(pipeline, 30);
-        Assert.Equal(SKColors.Red, actual.GetPixel(9, 25));
-        Assert.NotEqual(SKColors.Red, earlier.GetPixel(9, 25));
+        Assert.Equal(SKColors.Red, actual.GetPixel(17, 17));
+        Assert.NotEqual(SKColors.Red, earlier.GetPixel(17, 17));
+    }
+
+    [Fact]
+    public async Task GroupOpacityRunsAfterOpaqueFilterAndSharedGraphOverridesStayLocal()
+    {
+        var shader = Node("Shader") with
+        {
+            Source = "uniform float motion; half4 main(float2 p) { return half4(motion, 0, 0, 1); }"
+        };
+        var strength = Subgraphs.Port(true, "强度", "Number", 0, 0, 1);
+        var output = Subgraphs.Port(false, "画面", "Layer", 0, 0);
+        var input = Subgraphs.Port(true, "输入", "Layer", 0, 0);
+        var filter = new GraphAsset(Guid.NewGuid(), "着色", new([input, strength, shader, output],
+            [new(strength.Id, "value", shader.Id, "motion"), new(shader.Id, "layer", output.Id, "value")]))
+        {
+            Kind = GraphKind.Filter
+        };
+        var effect = new EffectInstance(Guid.NewGuid(), filter.Id);
+        var low = effect with { Id = Guid.NewGuid(), Parameters = new() { [strength.Id.ToString("N")] = .25 } };
+        var group = new Track(Guid.NewGuid(), "组", TrackKind.Group)
+        {
+            Effects = [effect with { Duration = 1 }, low with { Start = 1 }],
+            Transform = new() { Opacity = .5 }
+        };
+        var layer = new Track(Guid.NewGuid(), "画面", TrackKind.Visual)
+        {
+            ParentId = group.Id, Clips = [new(Guid.NewGuid(), "空层", ClipKind.Effect, 0, 2)]
+        };
+        var doc = new ProjectDocument("检查组透明度", 32, 32, new(60))
+        {
+            Graphs = [filter], Sequence = new() { Tracks = [group, layer] }
+        };
+        using var pipeline = await FramePipeline.LoadAsync(new(Path.GetFullPath("group.vmusic"), doc),
+            TestContext.Current.CancellationToken, trusted: true);
+        using var first = await RenderAsync(pipeline, 30);
+        using var second = await RenderAsync(pipeline, 90);
+        using var again = await RenderAsync(pipeline, 30);
+        Assert.InRange(first.GetPixel(0, 0).Red, (byte)134, (byte)136);
+        Assert.InRange(second.GetPixel(0, 0).Red, (byte)38, (byte)41);
+        Assert.Equal(first.Bytes, again.Bytes);
     }
 
     private static VisualNode Tile() => Node("Shader") with
@@ -234,7 +338,7 @@ public sealed class FlowPipelineTests
 
     private static Task<FramePipeline> LoadAsync(NodeGraph graph)
     {
-        var file = new ProjectFile(Path.GetFullPath("flow.vmusic"), new ProjectDocument("流程", 32, 32, new(60)) { Graph = graph });
+        var file = new ProjectFile(Path.GetFullPath("flow.vmusic"), GeneratorFixture.Attach(new("流程", 32, 32, new(60)), graph));
         return FramePipeline.LoadAsync(file, TestContext.Current.CancellationToken, trusted: true);
     }
 

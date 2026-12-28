@@ -170,7 +170,7 @@ public static class SuiteEffects
         paint.Color = Opacity(Ivory, 0.91f);
         paint.StrokeWidth = 1.8f;
         rail.Across(canvas, -RADIUS, RADIUS, 1, 0, paint);
-        var progress = data.SceneDuration > 0 ? (float)Math.Clamp(data.SceneTime / data.SceneDuration, 0, 1) : 0;
+        var progress = data.ChapterDuration > 0 ? (float)Math.Clamp(data.ChapterTime / data.ChapterDuration, 0, 1) : 0;
         var cursor = -RADIUS + 2 * RADIUS * progress;
         paint.StrokeWidth = 1.6f;
         rail.Across(canvas, -RADIUS, cursor, 1, 10.5f, paint);

@@ -216,6 +216,8 @@ public sealed class CodeEditorView : UserControl
             UpdateTitle();
             return;
         }
+        var sameScript = document.Node?.Id == node.Id;
+        var caret = editor.Document.GetLocation(editor.CaretOffset);
         editing = true;
         CloseSuggestions();
         document.Edit(node);
@@ -223,7 +225,14 @@ public sealed class CodeEditorView : UserControl
         colorizer.Highlights = [];
         editor.Document = new TextDocument(node.Source);
         editor.IsReadOnly = false;
-        editor.CaretOffset = 0;
+        if (sameScript)
+        {
+            MoveCaret(caret.Line, caret.Column);
+        }
+        else
+        {
+            editor.CaretOffset = 0;
+        }
         ports.Refresh("", node.Kind, new([], [], false));
         SetPortVisibility(false);
         language.Text = document.IsShader ? "SkSL" : "C#";
@@ -532,10 +541,15 @@ public sealed class CodeEditorView : UserControl
 
     internal void LocateAt(int number, int column)
     {
+        MoveCaret(number, column);
+        editor.TextArea.Focus();
+    }
+
+    private void MoveCaret(int number, int column)
+    {
         var line = editor.Document.GetLineByNumber(Math.Clamp(number, 1, editor.LineCount));
         column = Math.Clamp(column, 1, line.Length + 1);
         editor.CaretOffset = line.Offset + column - 1;
         editor.ScrollTo(line.LineNumber, column);
-        editor.TextArea.Focus();
     }
 }

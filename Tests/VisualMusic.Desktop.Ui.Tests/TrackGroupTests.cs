@@ -7,7 +7,9 @@ using Avalonia.Threading;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using VisualMusic.Application.Projects;
+using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
+using VisualMusic.Graph;
 using VisualMusic.Desktop.NodeEditor;
 using VisualMusic.Desktop.Scenes;
 using VisualMusic.Desktop.Studio;
@@ -24,11 +26,12 @@ public sealed class TrackGroupTests
         var directory = Directory.CreateTempSubdirectory("vm-inspector-");
         var window = App.CreateMainWindow();
         StudioController studio = new(window, new(directory.FullName));
-        var file = ProjectCreationService.Create(directory.FullName, ProjectDocument.CreateDefault("动态背景"));
+        var file = ProjectCreationService.Create(directory.FullName, ProjectWithEffect("动态背景"));
         studio.Attach(file);
         try
         {
             window.Show();
+            studio.OpenGraphFile(file.Document.Graphs.Single().Id);
             var (graph, panel) = Inspect(window);
             graph.AddNode("Backdrop");
             var mode = panel.GetLogicalDescendants().OfType<ComboBox>().Single();
@@ -37,7 +40,7 @@ public sealed class TrackGroupTests
             values[^2].Text = "0.875";
             values[^1].Text = "-0.25";
             panel.Children.OfType<Button>().Single(b => Equals(b.Content, "应用属性")).Command!.Execute(null);
-            var background = studio.Document.Graph!.Nodes.Single(node => node.Kind == "Backdrop");
+            var background = studio.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "Backdrop");
             Assert.Equal("Orbit", background.Settings["Mode"]);
             Assert.Equal("0.875", background.Settings["energy"]);
             Assert.Equal("-0.25", background.Settings["motion"]);
@@ -58,7 +61,7 @@ public sealed class TrackGroupTests
     public async Task InspectorSavesAutomaticScoreAndBoundMidiGroupsIndependently()
     {
         var directory = Directory.CreateTempSubdirectory("vm-groups-");
-        var file = ProjectCreationService.Create(directory.FullName, ProjectDocument.CreateDefault("分组"));
+        var file = ProjectCreationService.Create(directory.FullName, ProjectWithEffect("分组"));
         var score = Path.Combine(directory.FullName, "谱面.json");
         File.WriteAllText(score, """
             {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"圆号","notes":[]}]}
@@ -72,19 +75,20 @@ public sealed class TrackGroupTests
         try
         {
             window.Show();
+            studio.OpenGraphFile(file.Document.Graphs.Single().Id);
             Render(window);
             var (graph, panel) = Inspect(window);
             graph.AddNode("Midi");
             await Assign("进行曲分组…", "自动 · 圆号", 3);
             Assert.Equal(new[] { 3 }, studio.Document.Assets[0].MarchGroups);
-            Assert.Null(studio.Document.Graph!.Nodes.Single(node => node.Kind == "Midi").AssetId);
+            Assert.Null(studio.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "Midi").AssetId);
             panel.GetLogicalDescendants().OfType<ComboBox>().Single().SelectedIndex = 2;
             await Assign("组曲分组…", "自动 · 弦乐", 1);
             Assert.Equal(new[] { 3 }, studio.Document.Assets[0].MarchGroups);
             Assert.Empty(studio.Document.Assets[0].SuiteGroups);
             Assert.Empty(studio.Document.Assets[1].MarchGroups);
             Assert.Equal(new[] { 1 }, studio.Document.Assets[1].SuiteGroups);
-            Assert.Equal(studio.Document.Assets[1].Id, studio.Document.Graph!.Nodes.Single(node => node.Kind == "Midi").AssetId);
+            Assert.Equal(studio.Document.Assets[1].Id, studio.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "Midi").AssetId);
             Assert.All(file.Document.Assets, asset => Assert.Empty(asset.MarchGroups));
 
             async Task Assign(string text, string expected, int group)
@@ -121,10 +125,12 @@ public sealed class TrackGroupTests
         var directory = Directory.CreateTempSubdirectory("vm-bars-");
         var window = App.CreateMainWindow();
         StudioController studio = new(window, new(directory.FullName));
-        var file = ProjectCreationService.Create(directory.FullName, ProjectDocument.CreateDefault("参数"));
+        var file = ProjectCreationService.Create(directory.FullName, ProjectWithEffect("参数"));
+        studio.Attach(file);
         try
         {
             window.Show();
+            studio.OpenGraphFile(file.Document.Graphs.Single().Id);
             var (graph, panel) = Inspect(window);
             graph.AddNode("MarchBars");
             var original = studio.Document;
@@ -143,7 +149,7 @@ public sealed class TrackGroupTests
             fields[5].Text = "342.5";
             fields[6].Text = "40";
             apply.Execute(null);
-            var node = studio.Document.Graph!.Nodes.Single(node => node.Kind == "MarchBars");
+            var node = studio.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "MarchBars");
             Assert.Equal(1.25, node.Gain);
             Assert.Equal(0xFF011233, node.Color);
             Assert.Equal("342.5", node.Settings["Speed"]);
@@ -156,6 +162,11 @@ public sealed class TrackGroupTests
             directory.Delete(true);
         }
     }
+
+    private static ProjectDocument ProjectWithEffect(string name) => ProjectDocument.CreateDefault(name) with
+    {
+        Graphs = [EffectGraphs.Create(GraphKind.Generator, name)]
+    };
 
     private static (GraphEditorView Graph, StackPanel Panel) Inspect(MainWindow window)
     {

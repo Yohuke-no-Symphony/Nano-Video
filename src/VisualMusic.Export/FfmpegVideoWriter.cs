@@ -8,7 +8,7 @@ namespace VisualMusic.Export;
 
 public static class FfmpegVideoWriter
 {
-    public static async Task ExportAsync(string executable, string destination, string audio,
+    public static async Task ExportAsync(string executable, string destination, string? audio,
         ProjectDocument document, double duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
         IProgress<double>? progress = null, CancellationToken token = default, VideoExportOptions? options = null,
         int parallelism = 1)
@@ -17,24 +17,26 @@ public static class FfmpegVideoWriter
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(parallelism);
         options ??= new();
         var output = new FileInfo(Path.GetFullPath(destination));
-        var source = new FileInfo(Path.GetFullPath(audio));
+        var source = audio == null ? null : new FileInfo(Path.GetFullPath(audio));
         CheckDestination(output, source, document, options);
         if (!double.IsFinite(duration) || duration <= 0 || document.Width % 2 != 0 || document.Height % 2 != 0)
         {
-            throw new InvalidDataException("导出需要非空音频和偶数宽高的画布。");
+            throw new InvalidDataException("导出需要有效的时间范围和偶数宽高的画布。");
         }
-        var sourceVersion = (source.Length, source.LastWriteTimeUtc);
+        var sourceVersion = source == null ? default : (source.Length, source.LastWriteTimeUtc);
         var existed = output.Exists;
         var previous = existed ? (output.Length, output.LastWriteTimeUtc) : default;
         var chapters = options.Chapters?.ToArray();
-        var copyDuration = options.CopyCompatibleAudio && document.Range.Start == 0 && document.Range.End is null
+        var copyDuration = source != null && options.CopyCompatibleAudio && document.Range.Start == 0 && document.Range.End is null
             ? await ExportProbe.CopyDurationAsync(options.FfprobePath ?? ProbePath(executable),
                 source.FullName, duration, token).ConfigureAwait(false)
             : null;
         duration = copyDuration ?? duration;
+        var mix = copyDuration.HasValue ? null : options.Mix;
+        var hasAudio = source != null || mix != null;
         var metadata = ChapterMetadata.Build(chapters, duration);
         var fps = document.FrameRate;
-        var count = checked((long)Math.Ceiling(Math.BitDecrement(duration * fps.Numerator / fps.Denominator)));
+        var count = FrameCount(document.Range.Start, duration, fps);
         var size = $"{document.Width}x{document.Height}";
         var hardware = options.Codec == VideoCodec.Hevc ? "hevc_videotoolbox" : "h264_videotoolbox";
         var useHardware = options.PreferHardware && OperatingSystem.IsMacOS() &&
@@ -42,6 +44,7 @@ public static class FfmpegVideoWriter
         Directory.CreateDirectory(output.DirectoryName!);
         var temporary = Path.Combine(output.DirectoryName!, $".visualmusic-{Guid.NewGuid():N}.mp4");
         var chapterFile = temporary + ".ffmetadata";
+        var pcmFile = temporary + ".f32";
         try
         {
             var start = new ProcessStartInfo(executable)
@@ -60,14 +63,34 @@ public static class FfmpegVideoWriter
             }
             Add("-nostdin", "-n", "-hide_banner", "-loglevel", "error", "-xerror", "-f", "rawvideo",
                 "-pix_fmt", "bgra", "-s", size, "-framerate", $"{fps.Numerator}/{fps.Denominator}",
-                "-i", "pipe:0", "-i", source.FullName);
+                "-i", "pipe:0");
+            if (mix != null)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(mix.SampleRate);
+                await using (var stream = new FileStream(pcmFile, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                    65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    await mix.WriteAsync(stream, token).ConfigureAwait(false);
+                }
+                token.ThrowIfCancellationRequested();
+                Add("-f", "f32le", "-ar", mix.SampleRate.ToString(CultureInfo.InvariantCulture), "-ac", "2", "-i", pcmFile);
+            }
+            else if (source != null)
+            {
+                Add("-i", source.FullName);
+            }
             if (metadata != null)
             {
                 await File.WriteAllTextAsync(chapterFile, metadata, new UTF8Encoding(false), token).ConfigureAwait(false);
                 Add("-f", "ffmetadata", "-i", chapterFile);
             }
-            var metadataIndex = metadata == null ? "-1" : "2";
-            Add("-map", "0:v:0", "-map", "1:a:0", "-map_metadata", metadataIndex, "-map_chapters", metadataIndex);
+            var metadataIndex = metadata == null ? "-1" : hasAudio ? "2" : "1";
+            Add("-map", "0:v:0");
+            if (hasAudio)
+            {
+                Add("-map", "1:a:0");
+            }
+            Add("-map_metadata", metadataIndex, "-map_chapters", metadataIndex);
             if (useHardware)
             {
                 Add("-c:v", hardware, "-pix_fmt", "nv12", "-q:v", "73");
@@ -87,18 +110,18 @@ public static class FfmpegVideoWriter
             {
                 Add("-c:a", "copy");
             }
-            else
+            else if (hasAudio)
             {
                 var length = duration.ToString("0.#########", CultureInfo.InvariantCulture);
                 var offset = document.Range.Start.ToString("R", CultureInfo.InvariantCulture);
-                var seek = document.Range.Start == 0 ? "" : $"atrim=start={offset},asetpts=PTS-STARTPTS,";
+                var seek = mix != null || document.Range.Start == 0 ? "" : $"atrim=start={offset},asetpts=PTS-STARTPTS,";
                 Add("-af", $"{seek}apad=whole_dur={length},atrim=end={length}", "-c:a", "aac", "-b:a", "256k");
             }
             Add("-movflags", "+faststart", temporary);
             await EncodeAsync(start, document, count, render, progress, parallelism, token).ConfigureAwait(false);
-            source.Refresh();
+            source?.Refresh();
             output.Refresh();
-            if (!source.Exists || (source.Length, source.LastWriteTimeUtc) != sourceVersion)
+            if (source != null && (!source.Exists || (source.Length, source.LastWriteTimeUtc) != sourceVersion))
             {
                 throw new IOException("导出期间主音轨已被修改，请重新载入工程。");
             }
@@ -114,7 +137,16 @@ public static class FfmpegVideoWriter
         {
             File.Delete(temporary);
             File.Delete(chapterFile);
+            File.Delete(pcmFile);
         }
+    }
+
+    private static long FrameCount(double start, double duration, FrameRate rate)
+    {
+        var end = start + duration;
+        var rounding = start > 0 ? Math.BitIncrement(end) - end : 0;
+        var frames = (duration - rounding) * rate.Numerator / rate.Denominator;
+        return Math.Max(1, checked((long)Math.Ceiling(Math.BitDecrement(frames))));
     }
 
     private static async Task EncodeAsync(ProcessStartInfo start, ProjectDocument document, long count,
@@ -173,9 +205,9 @@ public static class FfmpegVideoWriter
         return File.Exists(path) ? path : name;
     }
 
-    private static void CheckDestination(FileInfo output, FileInfo source, ProjectDocument document, VideoExportOptions options)
+    private static void CheckDestination(FileInfo output, FileInfo? source, ProjectDocument document, VideoExportOptions options)
     {
-        if (!source.Exists)
+        if (source is { Exists: false })
         {
             throw new FileNotFoundException("找不到主音轨。", source.FullName);
         }
@@ -185,7 +217,7 @@ public static class FfmpegVideoWriter
         }
         var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         if (!output.Extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
-            output.FullName.Equals(source.FullName, comparison) || output.LinkTarget != null ||
+            output.FullName.Equals(source?.FullName, comparison) || output.LinkTarget != null ||
             document.Assets.Any(asset => asset.Linked && output.FullName.Equals(Path.GetFullPath(asset.Path), comparison)))
         {
             throw new InvalidDataException("请选择独立的 MP4 输出文件。");

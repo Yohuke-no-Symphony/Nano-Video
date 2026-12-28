@@ -6,7 +6,13 @@ public static class AssetCatalog
 {
     public static IEnumerable<string> BindingIssues(ProjectDocument document, bool includeUnassigned = false)
     {
-        foreach (var node in document.Graph?.Nodes ?? [])
+        var ids = document.Assets.Select(a => a.Id).ToHashSet();
+        ids.UnionWith(ProjectReferences.LocalSources(document.Sequence));
+        var instances = ProjectReferences.Effects(document.Sequence).Where(e => includeUnassigned || e.Enabled).ToArray();
+        var bound = instances.SelectMany(e => e.Bindings).Where(pair => ids.Contains(pair.Value))
+            .Select(pair => pair.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nodes = includeUnassigned ? ProjectReferences.Nodes(document) : ProjectReferences.ActiveNodes(document);
+        foreach (var node in nodes)
         {
             var kind = node.Kind switch
             {
@@ -23,17 +29,25 @@ public static class AssetCatalog
             {
                 yield return $"「{node.Label}」引用的素材已移除，请在节点属性中重新绑定。";
             }
-            else if (includeUnassigned && node.AssetId is null && !document.Assets.Any(a =>
+            else if (includeUnassigned && node.AssetId is null && !bound.Contains(node.Id.ToString("N")) &&
+                !bound.Contains(node.Id.ToString()) && !document.Assets.Any(a =>
                 a.Kind == kind && (kind != AssetKind.Audio || a.Id == document.MasterId)))
             {
                 yield return $"「{node.Label}」尚未绑定素材。";
             }
         }
-        foreach (var scene in document.Scenes)
+        foreach (var clip in document.Sequence.Tracks.SelectMany(t => t.Clips))
         {
-            if (scene.ImageId is { } id && !document.Assets.Any(a => a.Id == id && a.Kind == AssetKind.Image))
+            if (clip.AssetId is { } id && !ids.Contains(id))
             {
-                yield return $"「{scene.Title}」引用的曲绘已移除，请在场景与镜头中重新绑定。";
+                yield return $"「{clip.Name}」引用的素材已移除，请重新定位。";
+            }
+        }
+        foreach (var effect in instances)
+        {
+            foreach (var binding in effect.Bindings.Where(pair => !ids.Contains(pair.Value)))
+            {
+                yield return $"「{binding.Key}」引用的采样源已移除，请重新绑定。";
             }
         }
     }
@@ -42,6 +56,7 @@ public static class AssetCatalog
     {
         ".mid" or ".midi" or ".json" => AssetKind.Midi,
         ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" => AssetKind.Image,
+        ".mp4" or ".mov" or ".m4v" or ".mkv" or ".webm" or ".avi" or ".ts" or ".m2ts" or ".mpg" or ".mpeg" => AssetKind.Video,
         ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac" or ".ogg" or ".aiff" or ".opus" => AssetKind.Audio,
         _ => throw new NotSupportedException($"无法导入 {Path.GetFileName(path)}")
     };
@@ -63,22 +78,17 @@ public static class AssetCatalog
         return fullPath;
     }
 
-    public static ProjectFile Import(ProjectFile file, string source, bool? link = null)
+    public static ProjectFile Import(ProjectFile file, string source, bool? link = null, Guid? preferredFolder = null)
     {
         var kind = Classify(source);
         var asset = new ProjectAsset(Guid.NewGuid(), kind, Path.GetFullPath(source), true);
-        asset = Bind(file.DirectoryPath, asset, source, link ?? kind == AssetKind.Audio);
         var document = file.Document;
-        return file with
-        {
-            Document = document with
-            {
-                Assets = [.. document.Assets, asset],
-                TrackIds = document.TrackIds is null || kind == AssetKind.Image
-                    ? document.TrackIds : [.. document.TrackIds, asset.Id],
-                MasterId = document.MasterId ?? (kind == AssetKind.Audio ? asset.Id : null)
-            }
-        };
+        var root = AssetFolders.DefaultRoot(kind);
+        var folderId = preferredFolder is { } id && AssetFolders.RootOf(document, id) == root ? id : root;
+        asset = Bind(file.DirectoryPath, asset, source, link ?? kind == AssetKind.Audio,
+            AssetFolders.RelativePath(document, folderId));
+        document = document with { Assets = [.. document.Assets, asset] };
+        return file with { Document = folderId == root ? document : AssetFolders.MoveAsset(document, asset.Id, folderId) };
     }
 
     public static ProjectAsset Bind(string directory, ProjectAsset asset, string source, bool link, string? folder = null)
@@ -96,7 +106,7 @@ public static class AssetCatalog
             return asset with { Path = Path.GetFullPath(source), Linked = true };
         }
 
-        var parent = folder ?? (asset.Kind == AssetKind.Image ? "Assets/Visual" : "Assets/Audio");
+        var parent = folder ?? AssetFolders.MediaDirectory(asset.Kind);
         var relative = Path.Combine(parent, Path.GetFileName(source));
         var destination = Path.Combine(directory, relative);
         for (var index = 2; File.Exists(destination); index++)

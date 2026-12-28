@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Projects;
@@ -10,32 +8,34 @@ namespace VisualMusic.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private string? synchronizedFile;
-    private bool workspaceBusy;
-    private ProjectDocument? publishedScriptDocument;
+    private ScriptAsset[]? projectScripts;
+    private string? projectNamespace;
 
     private void InitializeScriptProjects()
     {
         assets.ImportScriptRequested += () => _ = RunAsync(ImportScriptAsync);
         assets.ExportScriptRequested += id => _ = RunAsync(() => ExportScriptAsync(id));
-        assets.OpenProjectRequested += () => _ = RunAsync(() => OpenScriptProjectAsync(true));
+        assets.OpenProjectRequested += () => _ = RunAsync(() => LaunchEditorAsync());
+        Menu("Code", "EditNode", () => OpenCodeAsync(selectedNode));
+        Menu("Code", "OpenIde", () => LaunchEditorAsync());
         Menu("Code", "ImportScript", ImportScriptAsync);
         Menu("Code", "ExportScript", () => ExportScriptAsync(editing));
-        Menu("Code", "GenerateProject", () => OpenScriptProjectAsync(false));
-        Menu("Code", "OpenIde", () => OpenScriptProjectAsync(true));
-        Menu("Code", "SyncIde", () => SynchronizeScriptsAsync(false));
+        Menu("Code", "Trust", AllowCodeAsync);
+        Menu("Code", "Revoke", () =>
+        {
+            workingVersion = null;
+            pipeline?.Dispose();
+            pipeline = null;
+            trust.Revoke();
+            return ReloadAsync();
+        });
         Opened += () =>
         {
-            synchronizedFile = null;
-            publishedScriptDocument = null;
+            projectScripts = null;
+            projectNamespace = null;
+            model.ScriptProjectError = null;
         };
-        Window.Activated += (_, _) =>
-        {
-            if (host.Settings.AutoRefreshAssets && File is { } current && current.Path == synchronizedFile && !workspaceBusy && !code.HasUnappliedChanges)
-            {
-                _ = RunAsync(() => SynchronizeScriptsAsync(true));
-            }
-        };
+        Changed += () => MaintainScriptProject();
     }
 
     private async Task ImportScriptAsync()
@@ -76,14 +76,10 @@ internal sealed partial class StudioController
         }
     }
 
-    private async Task OpenScriptProjectAsync(bool launch)
+    private async Task LaunchEditorAsync(Guid? id = null, int line = 1, int column = 1)
     {
         await FlushScriptAsync();
-        if (code.HasUnappliedChanges)
-        {
-            throw new InvalidOperationException("请先保存源代码，再生成 IDE 工程。");
-        }
-        if (File is null || model.Modified)
+        if (File is null || Document.TimelineFiles.Length == 0 || Document.Scripts.Any(script => script.Path is null))
         {
             await SaveAsync();
         }
@@ -91,127 +87,62 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var project = await PublishScriptsAsync(current);
-        if (project is null)
+        var project = ScriptWorkspace.UpdateProject(current);
+        model.ScriptProjectError = null;
+        var source = id.HasValue ? ScriptWorkspace.SourceFile(current, id.Value) : null;
+        ExternalEditorLauncher.Open(host.Settings.ExternalEditor, project, source, line, column);
+    }
+
+    private ProjectDocument SaveNewScripts(ProjectDocument document)
+    {
+        if (File is not { } file || file.Document.TimelineFiles.Length == 0 || document.Scripts == Document.Scripts ||
+            !document.Scripts.Any(script => script.Path is null && Document.Scripts.All(old => old.Id != script.Id)))
+        {
+            return document;
+        }
+        try
+        {
+            return ScriptFiles.SaveEdits(file with { Document = document }).Document;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            model.ScriptProjectError = error.Message;
+            return document;
+        }
+    }
+
+    private void MaintainScriptProject(bool force = false)
+    {
+        if (File is not { } file || file.Document.TimelineFiles.Length == 0)
         {
             return;
         }
-        if (launch)
-        {
-            ExternalEditorLauncher.Open(host.Settings.ExternalEditor, project);
-        }
-        else if (await Choose(Window, "已生成脚本工程", project, "打开所在目录", "完成") == 1)
-        {
-            OpenExternal(Path.GetDirectoryName(project)!);
-        }
-    }
-
-    private static void OpenExternal(string path)
-    {
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            throw new InvalidOperationException($"无法通过系统默认程序打开，请在 IDE 中打开 {path}", ex);
-        }
-    }
-
-    private void RememberWorkspace(ProjectFile file)
-    {
-        synchronizedFile = file.Path;
-        publishedScriptDocument = file.Document;
-    }
-
-    internal async Task<string?> PublishScriptsAsync(ProjectFile current)
-    {
-        if (workspaceBusy)
-        {
-            throw new InvalidOperationException("脚本正在同步，请稍后重试。");
-        }
-        workspaceBusy = true;
-        try
-        {
-            var path = await Task.Run(() => ScriptWorkspace.Export(current));
-            if (File != current)
-            {
-                return null;
-            }
-            RememberWorkspace(current);
-            return path;
-        }
-        finally
-        {
-            workspaceBusy = false;
-        }
-    }
-
-    private async Task SaveWorkspaceAsync()
-    {
-        if (File is { } current && synchronizedFile == current.Path && !workspaceBusy &&
-            (publishedScriptDocument?.Scripts != Document.Scripts || publishedScriptDocument.Folders != Document.Folders ||
-             publishedScriptDocument.ScriptFolderIds != Document.ScriptFolderIds ||
-             publishedScriptDocument.ScriptNamespace != Document.ScriptNamespace))
-        {
-            await PublishScriptsAsync(current);
-        }
-    }
-
-    internal async Task SynchronizeScriptsAsync(bool automatic)
-    {
-        if (workspaceBusy)
+        var scripts = file.Document.Scripts;
+        var previous = projectScripts;
+        force |= projectNamespace != file.Document.ScriptNamespace;
+        if (!force && scripts == previous)
         {
             return;
         }
-        if (File is not { } original || !System.IO.File.Exists(ScriptWorkspace.ProjectPath(original)))
+        projectScripts = scripts;
+        projectNamespace = file.Document.ScriptNamespace;
+        if (scripts.Any(script => script.Path is null) && model.ScriptProjectError is not null)
         {
-            if (automatic)
-            {
-                return;
-            }
-            throw new InvalidOperationException("请先在「代码」菜单生成脚本工程。");
+            return;
         }
-        if (code.HasUnappliedChanges)
+        if (!force && previous is not null && scripts.Length == previous.Length && scripts.Zip(previous).All(pair =>
+            pair.First.Path == pair.Second.Path && pair.First.Missing == pair.Second.Missing))
         {
-            throw new InvalidOperationException("请先处理编辑器中未保存的修改，再同步外部脚本。");
+            return;
         }
-
-        workspaceBusy = true;
         try
         {
-            var next = await Task.Run(() => ScriptFiles.Refresh(original));
-            if (File != original || code.HasUnappliedChanges)
-            {
-                return;
-            }
-            if (next.Document != original.Document)
-            {
-                Edit(next.Document);
-            }
-            var current = File!;
-            if (!automatic || next.Document != original.Document)
-            {
-                await Task.Run(() => ScriptWorkspace.Export(current));
-            }
-            if (File == current)
-            {
-                RememberWorkspace(current);
-            }
-            if (!automatic)
-            {
-                await Choose(Window, "脚本同步", CompilationStatus ?? "脚本工程已同步。", "完成");
-            }
+            ScriptWorkspace.UpdateProject(file);
+            model.ScriptProjectError = null;
         }
-        catch
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            // 自动读取遇到外部编辑冲突时只报告一次，保留两侧内容，由用户主动重试。
-            synchronizedFile = null;
-            throw;
-        }
-        finally
-        {
-            workspaceBusy = false;
+            model.ScriptProjectError = error.Message;
         }
     }
 }

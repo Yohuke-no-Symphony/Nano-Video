@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using System.Numerics;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using VisualMusic.Core.Frames;
 using VisualMusic.Core.Projects;
 
@@ -14,10 +14,13 @@ public sealed partial class DualWindowSpectrum
     private const int LONG_WINDOW = 8192;
     private const int SHORT_WINDOW = 2048;
     private const int STEREO_BYTES = sizeof(float) * 2;
+    private const int MAX_BLOCK_SAMPLES = 65536;
+    private const int MAX_BLOCK_FRAMES = 128;
     private readonly float[] table;
     private readonly FrameRate rate;
 
-    private DualWindowSpectrum(FileStream source, int sampleRate, FrameRate frameRate, CancellationToken token)
+    private DualWindowSpectrum(FileStream source, int sampleRate, FrameRate frameRate,
+        IProgress<SpectrumProgress>? progress, CancellationToken token)
     {
         rate = frameRate;
         var samples = source.Length / STEREO_BYTES;
@@ -27,33 +30,78 @@ public sealed partial class DualWindowSpectrum
         table = new float[checked(FrameCount * STRIDE)];
         var centers = Enumerable.Range(0, BANDS).Select(i => 40 * Math.Pow(15000d / 40, i / (BANDS - 1d))).ToArray();
         var blend = centers.Select(f => Math.Clamp(Math.Log2(f / 165) / 2, 0, 1)).Concat([0d, 1, 1, 1]).ToArray();
-        var bass = new SpectrumFilterBank(sampleRate, LONG_WINDOW, centers);
-        var treble = new SpectrumFilterBank(sampleRate, SHORT_WINDOW, centers);
-        var options = new ParallelOptions { CancellationToken = token };
-        Parallel.For(0, FrameCount, options,
-            () => (Stereo: new float[LONG_WINDOW * 2], Fft: new Complex[LONG_WINDOW], Power: new double[LONG_WINDOW / 2 + 1]),
-            (frame, _, work) =>
+        using var bass = new SpectrumFilterBank(sampleRate, LONG_WINDOW, centers);
+        using var treble = new SpectrumFilterBank(sampleRate, SHORT_WINDOW, centers);
+        var options = new ParallelOptions
+        {
+            CancellationToken = token, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1)
+        };
+        var handle = source.SafeFileHandle;
+        var blockFrames = (int)Math.Clamp((long)MAX_BLOCK_SAMPLES * rate.Numerator / divisor, 1, MAX_BLOCK_FRAMES);
+        var blockSamples = LONG_WINDOW + (int)Center(blockFrames - 1) + 1;
+        var completed = 0;
+        var progressLock = new Lock();
+        progress?.Report(new(SpectrumStage.Transforming, 0, FrameCount));
+        Parallel.For(0, (FrameCount + blockFrames - 1) / blockFrames, options,
+            () => (Stereo: new float[blockSamples * 2], Real: new double[LONG_WINDOW],
+                Imaginary: new double[LONG_WINDOW], Power: new double[LONG_WINDOW / 2 + 1]),
+            (block, _, work) =>
             {
-                var center = new FrameContext(frame, frameRate).SampleIndex(sampleRate);
-                Read(source, samples, center, work.Stereo);
+                var first = block * blockFrames;
+                var end = Math.Min(FrameCount, first + blockFrames);
+                var origin = Center(first);
+                var length = LONG_WINDOW + (int)(Center(end - 1) - origin);
+                Read(handle, samples, origin, work.Stereo.AsSpan(0, length * 2));
                 Span<double> low = stackalloc double[STRIDE];
                 Span<double> high = stackalloc double[STRIDE];
-                bass.Measure(work.Stereo, work.Fft, work.Power, low);
-                treble.Measure(work.Stereo, work.Fft, work.Power, high);
-                for (var i = 0; i < STRIDE; i++)
+                for (var frame = first; frame < end; frame++)
                 {
-                    var power = low[i] * (1 - blend[i]) + high[i] * blend[i];
-                    table[frame * STRIDE + i] = (float)(10 * Math.Log10(Math.Max(power, 1e-16)));
+                    token.ThrowIfCancellationRequested();
+                    var stereo = work.Stereo.AsSpan((int)(Center(frame) - origin) * 2, LONG_WINDOW * 2);
+                    bass.Measure(stereo, work.Real, work.Imaginary, work.Power, low);
+                    treble.Measure(stereo, work.Real, work.Imaginary, work.Power, high);
+                    for (var i = 0; i < STRIDE; i++)
+                    {
+                        var power = low[i] * (1 - blend[i]) + high[i] * blend[i];
+                        table[frame * STRIDE + i] = (float)(10 * Math.Log10(Math.Max(power, 1e-16)));
+                    }
                 }
+                ReportBlock(end - first);
                 return work;
             }, _ => { });
-        SpectrumEnvelopes.Normalize(table, frameRate, token);
+        token.ThrowIfCancellationRequested();
+        progress?.Report(new(SpectrumStage.Normalizing));
+        SpectrumEnvelopes.Normalize(table, frameRate, options);
+
+        long Center(int frame) => new FrameContext(frame, frameRate).SampleIndex(sampleRate);
+
+        void ReportBlock(int count)
+        {
+            if (progress is null)
+            {
+                return;
+            }
+            lock (progressLock)
+            {
+                var previous = completed;
+                completed += count;
+                if (completed * 100L / FrameCount != previous * 100L / FrameCount)
+                {
+                    progress.Report(new(SpectrumStage.Transforming, completed, FrameCount));
+                }
+            }
+        }
     }
 
     public int FrameCount { get; }
     public double DurationSeconds { get; }
 
-    public static async Task<DualWindowSpectrum> LoadAsync(string path, FrameRate frameRate, CancellationToken token = default)
+    /// <summary>以源采样率分析整首立体声音轨，所有频段使用全曲参考电平。</summary>
+    public static Task<DualWindowSpectrum> LoadAsync(string path, FrameRate frameRate, CancellationToken token = default) =>
+        LoadCoreAsync(path, frameRate, null, token);
+
+    private static async Task<DualWindowSpectrum> LoadCoreAsync(string path, FrameRate frameRate,
+        IProgress<SpectrumProgress>? progress, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var source = Path.GetFullPath(path);
@@ -61,12 +109,14 @@ public sealed partial class DualWindowSpectrum
         {
             throw new FileNotFoundException("找不到频谱分析音轨。", source);
         }
+        progress?.Report(new(SpectrumStage.Decoding));
         var sampleRate = await SampleRateAsync(source, token).ConfigureAwait(false);
         var temporary = Path.Combine(Path.GetTempPath(), $"VisualMusic-stereo-{Guid.NewGuid():N}.pcm");
         await using var pcm = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read,
             4096, FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose);
         await AudioDecoder.DecodeAsync(source, pcm, token, stereo: true, sampleRate: sampleRate).ConfigureAwait(false);
-        return await Task.Run(() => new DualWindowSpectrum(pcm, sampleRate, frameRate, token), token).ConfigureAwait(false);
+        return await Task.Run(() => new DualWindowSpectrum(pcm, sampleRate, frameRate, progress, token), token)
+            .ConfigureAwait(false);
     }
 
     public float[] SpectrumAt(double seconds) => Slice(seconds, 0, BANDS);
@@ -89,11 +139,11 @@ public sealed partial class DualWindowSpectrum
         return table.AsSpan(index * STRIDE + first, count).ToArray();
     }
 
-    private static void Read(FileStream file, long samples, long center, Span<float> buffer)
+    private static void Read(SafeFileHandle file, long samples, long center, Span<float> buffer)
     {
         var start = center - LONG_WINDOW / 2;
         var first = Math.Max(0, start);
-        var last = Math.Min(samples, start + LONG_WINDOW);
+        var last = Math.Min(samples, start + buffer.Length / 2);
         var skip = (int)(first - start) * 2;
         var count = (int)(last - first) * 2;
         buffer[..skip].Clear();
@@ -103,7 +153,7 @@ public sealed partial class DualWindowSpectrum
         var offset = first * STEREO_BYTES;
         while (!remaining.IsEmpty)
         {
-            var bytes = RandomAccess.Read(file.SafeFileHandle, remaining, offset);
+            var bytes = RandomAccess.Read(file, remaining, offset);
             if (bytes == 0)
             {
                 throw new EndOfStreamException("双声道音频缓存不完整。");

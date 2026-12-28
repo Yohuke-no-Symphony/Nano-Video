@@ -3,7 +3,6 @@ using System.Text.Json;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Playback;
-using VisualMusic.Graph;
 using VisualMusic.Media;
 using VisualMusic.Media.Tests;
 
@@ -16,11 +15,9 @@ public sealed class AudioOnlyExportTests
     {
         var full = Environment.GetEnvironmentVariable("VISUAL_MUSIC_TEST_1080P") == "1";
         using var fixture = new AudioFixture(full ? 10 : 1);
-        var project = new ProjectDocument("画面", full ? 1920 : 320, full ? 1080 : 180, new(60))
-        {
-            Graph = NodeCatalog.Default()
-        };
-        var file = AssetCatalog.Import(ProjectCreationService.Create(fixture.DirectoryPath, project), fixture.Path);
+        var project = new ProjectDocument("画面", full ? 1920 : 320, full ? 1080 : 180, new(60));
+        var file = ProjectCreationService.Create(fixture.DirectoryPath, project, masterAudio: fixture.Path,
+            masterDuration: full ? 10 : 1);
         ProjectStore.Save(file);
         var reopened = ProjectStore.Open(file.Path);
         var destination = Path.Combine(fixture.DirectoryPath, "导出.mp4");

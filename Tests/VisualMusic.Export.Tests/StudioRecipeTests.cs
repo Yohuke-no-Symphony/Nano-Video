@@ -13,36 +13,27 @@ public sealed class StudioRecipeTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("VisualMusic-recipe-");
 
     [Fact]
-    public async Task ExtendsMarchTemplateAndReusesItsPersonalGroupInAnEmptyProject()
+    public async Task CombinesEffectAssetsAndReusesAPersonalGroupInAnEmptyProject()
     {
         var delivery = Environment.GetEnvironmentVariable("VISUAL_MUSIC_RECIPE_DIR");
         var keep = !string.IsNullOrWhiteSpace(delivery);
         var library = new LibraryCatalog(root.FullName);
-        var template = Assert.Single(library.ListTemplates(), item => item.BuiltIn && item.Name == "环形频谱与横条谱");
-        var original = File.ReadAllBytes(template.Path);
-        var file = library.CreateProject(template, root.FullName, "工作稿");
+        var file = ProjectCreationService.Create(root.FullName, new("工作稿", 480, 270, new(24)));
         var master = await SignalAsync("粉红噪声", "anoisesrc=color=pink:seed=7:amplitude=0.08");
-        file = AssetCatalog.Import(file, master);
+        file = AssetCatalog.Import(file, master, link: false);
+        var masterId = file.Document.Assets.Single().Id;
+        file = file with { Document = file.Document with { MasterId = masterId } };
         var mirror = Assert.Single(library.ListGroups(), item => item.BuiltIn && item.Name == "镜像频谱");
-        var extended = library.InsertGroup(mirror, file, file.Document.Graph!, 28, 530);
-        var graph = extended.Graph!;
+        var imageNode = NodeCatalog.Create("Image", 0, 0);
+        var layer = NodeCatalog.Create("Blend", 750, 0);
+        var output = Subgraphs.Port(false, "画面输出", "Layer", 1040, 0);
+        var graph = library.InsertGroup(mirror, file, new([imageNode, layer, output], []), 28, 530).Graph!;
         var reflection = graph.Nodes.Single(n => n.Kind == "MirrorSpectrum");
-        var output = graph.Nodes.Single(n => n.Kind == "Output");
-        var direct = graph.Connections.Single(e => e.To == output.Id);
-        var blend = NodeCatalog.Create("Blend", 1070, 400);
-        graph = new([.. graph.Nodes.Where(n => n != output), blend, output with { X = 1300, Y = 400 }],
-        [
-            .. graph.Connections.Except([direct]), direct with { To = blend.Id, Input = "bottom" },
-            new(reflection.Id, "layer", blend.Id, "top"), new(blend.Id, "layer", output.Id, "layer")
-        ]);
-        file = file with { Document = extended with { Graph = graph } };
-        using (var audioOnly = await FramePipeline.LoadAsync(file, default))
+        graph = graph with
         {
-            Assert.Null(audioOnly.Score);
-            using var frame = await PreviewAsync(audioOnly, file.Document.FrameRate);
-            Assert.NotEqual(frame.GetPixel(0, 0), frame.GetPixel(frame.Width / 2, frame.Height / 2));
-        }
-
+            Connections = [.. graph.Connections, new(imageNode.Id, "layer", layer.Id, "bottom"),
+                new(reflection.Id, "layer", layer.Id, "top"), new(layer.Id, "layer", output.Id, "value")]
+        };
         var track = await SignalAsync("分析脉冲", "sine=frequency=937.5");
         var midi = Path.Combine(root.FullName, "单次触发.mid");
         File.WriteAllBytes(midi,
@@ -56,13 +47,9 @@ public sealed class StudioRecipeTests : IDisposable
         {
             file = AssetCatalog.Import(file, path);
         }
-        var scene = new SceneDefinition(Guid.NewGuid(), "星潮", 0)
-        {
-            ImageId = file.Document.Assets.Single(a => a.Kind == AssetKind.Image).Id,
-            AnchorX = .5f, AnchorY = .33f, EndZoom = 1.05f, Variant = 2
-        };
+        var imageId = file.Document.Assets.Single(a => a.Kind == AssetKind.Image).Id;
         graph = Customize(graph, file.Document, reflection.GroupId);
-        file = AssetCatalog.Collect(file with { Document = file.Document with { Graph = graph, Scenes = [scene] } });
+        file = AssetCatalog.Collect(Arrange(file, graph, masterId));
         var organized = AssetFolders.Create(file.Document, AssetFolders.ScriptRoot, "舞台");
         var stageFolder = organized.Folders[^1].Id;
         organized = AssetFolders.Create(organized, stageFolder, "光效");
@@ -72,7 +59,7 @@ public sealed class StudioRecipeTests : IDisposable
             organized = AssetFolders.MoveScript(organized, node.Id, node.Kind == "Shader" ? lightFolder : stageFolder);
         }
         organized = AssetFolders.Create(organized, AssetFolders.AudioRoot, "分析素材");
-        foreach (var source in organized.Assets.Where(item => item.Id != organized.MasterId && item.Kind != AssetKind.Image))
+        foreach (var source in organized.Assets.Where(item => item.Id != organized.MasterId && item.Kind == AssetKind.Audio))
         {
             organized = AssetFolders.MoveAsset(organized, source.Id, organized.Folders[^1].Id);
         }
@@ -84,14 +71,39 @@ public sealed class StudioRecipeTests : IDisposable
             : new("星潮", 480, 270, new(24)));
         var copy = library.InsertGroup(group, target, new([], []));
         var copiedImage = copy.Assets.Single(a => a.Kind == AssetKind.Image);
-        Assert.NotEqual(scene.ImageId, copiedImage.Id);
-        var restored = Assert.Single(personal.Document.Scenes) with { ImageId = copiedImage.Id };
+        Assert.NotEqual(imageId, copiedImage.Id);
+        Assert.Equal("星潮", Assert.Single(personal.Document.Sequence.Markers).Name);
         var audio = personal.Document.Assets.Single(a => a.Id == personal.Document.MasterId);
-        target = AssetCatalog.Import(target with { Document = copy with { Scenes = [restored] } },
-            AssetCatalog.Resolve(personal, audio), link: false);
+        target = AssetCatalog.Import(target with { Document = copy }, AssetCatalog.Resolve(personal, audio), link: false);
+        target = Arrange(target, copy.Graph!, target.Document.Assets.Last().Id);
         ProjectStore.Save(target);
-        Assert.Equal(original, File.ReadAllBytes(template.Path));
         await VerifyAsync(ProjectStore.Open(target.Path), keep ? delivery : null);
+    }
+
+    private static ProjectFile Arrange(ProjectFile file, NodeGraph graph, Guid master)
+    {
+        var asset = new GraphAsset(Guid.NewGuid(), "星潮", graph) { Kind = GraphKind.Generator };
+        var effect = new EffectInstance(Guid.NewGuid(), asset.Id);
+        var visual = new Track(Guid.NewGuid(), "演出", TrackKind.Visual)
+        {
+            Clips = [new(Guid.NewGuid(), "星潮", ClipKind.Effect, 0, 3) { Generator = effect }]
+        };
+        var audio = new Track(Guid.NewGuid(), "主音轨", TrackKind.Audio)
+        {
+            Clips = [new(Guid.NewGuid(), "音源", ClipKind.Audio, 0, 3) { AssetId = master }]
+        };
+        var sequence = new TimelineSequence
+        {
+            Tracks = [visual, audio],
+            Markers = [new(Guid.NewGuid(), "星潮", 0, MarkerKind.Chapter)]
+        };
+        return file with
+        {
+            Document = ScriptAssets.Normalize(file.Document with
+            {
+                Graph = null, Graphs = [asset], Sequence = sequence, MasterId = master
+            })
+        };
     }
 
     private static NodeGraph Customize(NodeGraph graph, ProjectDocument project, Guid? mirrorGroup)
@@ -100,7 +112,7 @@ public sealed class StudioRecipeTests : IDisposable
         var input = graph.Nodes.Single(n => n.Kind == "Audio" && n.GroupId == mirrorGroup);
         var image = graph.Nodes.Single(n => n.Kind == "Image");
         var spectrum = graph.Nodes.Single(n => n.Kind == "DualSpectrum");
-        var output = graph.Nodes.Single(n => n.Kind == "Output");
+        var output = graph.Nodes.Single(n => n.Kind == "GraphOutput");
         var prior = graph.Connections.Single(e => e.To == output.Id);
         var backdrop = graph.Connections.Single(e => e.From == image.Id);
         var stage = NodeCatalog.Create("Stage", 650, 350) with { Color = 0xFF85DAFF };
@@ -159,9 +171,9 @@ public sealed class StudioRecipeTests : IDisposable
         var effects = folders[AssetFolders.FolderOf(file.Document, shader)];
         Assert.Equal("光效", effects.Name);
         Assert.Equal("舞台", folders[effects.ParentId!.Value].Name);
-        Assert.Equal(2, file.Document.AssetFolderIds.Count);
+        Assert.Single(file.Document.AssetFolderIds);
         Assert.All(file.Document.Assets, a => Assert.False(a.Linked));
-        Assert.False(new ScriptTrust().Allows(file.Document.Graph));
+        Assert.False(new ScriptTrust().Allows(file.Document));
         using var pipeline = await FramePipeline.LoadAsync(file, default, trusted: true);
         Assert.Single(pipeline.Score!.Notes);
         var rate = file.Document.FrameRate;

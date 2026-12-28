@@ -1,7 +1,23 @@
+using System.Diagnostics;
+
 namespace VisualMusic.Media;
 
 public static class MediaTools
 {
+    internal static void Stop(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill();
+            }
+        }
+        catch (InvalidOperationException) when (process.HasExited)
+        {
+        }
+    }
+
     public static string Resolve(string toolName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);

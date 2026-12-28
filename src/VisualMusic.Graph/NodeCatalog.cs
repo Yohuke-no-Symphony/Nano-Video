@@ -10,6 +10,7 @@ public static class NodeCatalog
         ["Energy"] = "音量包络", ["Map"] = "数值映射", ["Bars"] = "频谱柱",
         ["SpectrumBand"] = "频段取值", ["Beat"] = "节拍", ["Oscillator"] = "振荡器", ["Pulse"] = "脉冲",
         ["Number"] = "数值", ["Time"] = "时间", ["Math"] = "数学运算", ["Compare"] = "比较",
+        ["Chapter"] = "当前章节", ["Marker"] = "标记与区间",
         ["Branch"] = "数值分支", ["LayerBranch"] = "图层分支", ["Transform"] = "图层变换", ["Remap"] = "区间映射",
         ["SetVariable"] = "写入变量", ["GetVariable"] = "读取变量",
         ["LoopInput"] = "循环输入", ["For"] = "For 循环",
@@ -33,7 +34,11 @@ public static class NodeCatalog
         {
             "Number" or "SetVariable" => [new("value", "数值", "Number", false), result],
             "GetVariable" => [result],
+            "Chapter" or "Marker" => [new("index", "序号", "Number", true), new("elapsed", "经过秒", "Number", true),
+                new("duration", "时长", "Number", true), new("progress", "进度", "Number", true),
+                new("active", "活动", "Number", true)],
             "Time" => [new("seconds", "秒", "Number", true), new("frame", "帧", "Number", true),
+                new("clipSeconds", "片段秒", "Number", true), new("clipSourceSeconds", "片段源秒", "Number", true),
                 new("progress", "进度", "Number", true),
                 new("timelineSeconds", "时间轴秒", "Number", true), new("sourceSeconds", "源媒体秒", "Number", true),
                 new("timelineProgress", "时间轴进度", "Number", true), new("sourceProgress", "源媒体进度", "Number", true)],
@@ -83,7 +88,8 @@ public static class NodeCatalog
             "Image" => [output],
             "Backdrop" => [energy, new("motion", "运动", "Number", false), series, output],
             "Blend" => [new("bottom", "底层", "Layer", false), new("top", "前景", "Layer", false), output],
-            "Shader" => [layer with { Id = "input" }, energy, new("motion", "运动", "Number", false), series, output],
+            "Shader" => [layer with { Id = "input" }, layer with { Id = "inputB", Name = "图层 B" },
+                new("progress", "转场进度", "Number", false), energy, new("motion", "运动", "Number", false), series, output],
             "Output" => [layer],
             _ => throw new ArgumentException($"未知节点 {kind}")
         };

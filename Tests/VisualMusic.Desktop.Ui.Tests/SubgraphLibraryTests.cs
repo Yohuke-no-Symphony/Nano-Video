@@ -51,7 +51,7 @@ public sealed class SubgraphLibraryTests : IDisposable
         ]);
         file = ProjectStore.Persist(file with
         {
-            Document = document with { Graph = main, Scripts = [helper], Graphs = [parent, leaf, unused] }
+            Document = document with { Scripts = [helper], Graphs = [parent, leaf, unused, new(Guid.NewGuid(), "编辑图", main)] }
         });
         var template = library.SaveTemplate("完整模板", file);
         var entry = library.SaveGroup("可移植", file, main, new HashSet<Guid> { first.Id, second.Id, sum.Id });
@@ -60,25 +60,26 @@ public sealed class SubgraphLibraryTests : IDisposable
         var created = library.CreateProject(template, root.FullName, "模板副本");
         library.Delete(template);
         var clone = ProjectStore.Open(created.Path);
-        Assert.Equal(3, clone.Document.Graphs.Length);
-        Assert.Empty(GraphCompiler.Validate(Subgraphs.Expand(clone.Document.Graph!, clone.Document.Graphs)));
+        Assert.Equal(4, clone.Document.Graphs.Length);
+        Assert.Empty(GraphCompiler.Validate(Subgraphs.Expand(clone.Document.Graphs.Single(g => g.Name == "编辑图").Graph, clone.Document.Graphs)));
         var target = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("引用工程"));
         var once = library.InsertGroup(entry, target, new([], []));
         Assert.Equal(2, once.Graphs.Length);
         Assert.Equal(2, once.Scripts.Length);
         Assert.Single(once.Assets);
         var twice = library.InsertGroup(entry, target with { Document = once }, once.Graph!);
-        Assert.All(twice.Assets, asset => Assert.StartsWith("Assets/Visual/", asset.Path, StringComparison.Ordinal));
+        Assert.All(twice.Assets, asset => Assert.StartsWith("Assets/Media/Images/", asset.Path, StringComparison.Ordinal));
         Assert.Equal(2, twice.Assets.DistinctBy(asset => asset.Path).Count());
         Assert.Equal(3, twice.Scripts.Length);
         CheckCompilation(twice);
-        ProjectStore.Save(target with { Document = twice });
+        var edited = new GraphAsset(Guid.NewGuid(), "编辑图", twice.Graph!);
+        ProjectStore.Save(target with { Document = twice with { Graphs = [.. twice.Graphs, edited] } });
         library.Delete(entry);
         var reopened = ProjectStore.Open(target.Path);
         var actual = reopened.Document;
         CheckCompilation(actual);
-        Assert.Equal(4, actual.Graphs.DistinctBy(g => g.Id).Count());
-        Assert.Equal(4, actual.Graphs.DistinctBy(g => g.Path).Count());
+        Assert.Equal(5, actual.Graphs.DistinctBy(g => g.Id).Count());
+        Assert.Equal(5, actual.Graphs.DistinctBy(g => g.Path).Count());
         Assert.Equal(2, actual.Graphs.Count(g => g.Path.StartsWith("Assets/Graphs/效果/", StringComparison.Ordinal)));
         Assert.DoesNotContain(actual.Graphs, g => file.Document.Graphs.Any(original => original.Id == g.Id));
         Assert.All(actual.Assets, item =>
@@ -86,7 +87,7 @@ public sealed class SubgraphLibraryTests : IDisposable
             Assert.False(item.Linked);
             Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(reopened, item)));
         });
-        var flat = Subgraphs.Expand(actual.Graph!, actual.Graphs);
+        var flat = Subgraphs.Expand(actual.Graphs.Single(g => g.Id == edited.Id).Graph, actual.Graphs);
         Assert.Empty(GraphCompiler.Validate(flat));
         Assert.Equal(4, flat.Nodes.Count(node => node.Kind == "Code"));
         Assert.Equal(2, flat.Nodes.Where(node => node.Kind == "Code").DistinctBy(node => node.ScriptId).Count());

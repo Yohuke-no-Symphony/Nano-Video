@@ -21,11 +21,13 @@ internal sealed partial class StudioController
     private readonly StackPanel properties = new() { Margin = new Thickness(12), Spacing = 6 };
     private Guid? selectedNode;
 
-    private NodeGraph GraphData => Subgraphs.Refresh(CurrentDefinition?.Graph ?? Document.Graph!, Document.Graphs);
+    private NodeGraph GraphData => Subgraphs.Refresh(CurrentDefinition?.Graph ?? new([], []), Document.Graphs);
 
     private void InitializeGraph()
     {
-        model.Project = ScriptAssets.Normalize(Document with { Graph = NodeCatalog.Default() });
+        assets.Model.GraphRequested += OpenGraphFile;
+        assets.NewEffectRequested += kind => _ = RunAsync(() => CreateGraphAsync(false, kind));
+        assets.CopyGraphRequested += id => _ = RunAsync(() => CopyGraphAsync(id));
         saved = Document;
         InitializeSubgraphs();
         Window.SetPanel(WorkbenchPanel.Graph, editor);
@@ -49,6 +51,10 @@ internal sealed partial class StudioController
         };
         editor.SelectionChanged += id =>
         {
+            if (id.HasValue)
+            {
+                ClearSequenceSelection();
+            }
             selectedNode = id;
             InspectSelection();
         };
@@ -71,7 +77,7 @@ internal sealed partial class StudioController
 
     private void ChangeGraph(NodeGraph graph)
     {
-        Edit(WithGraph(graph));
+        Edit(ScriptAssets.Normalize(WithGraph(graph)));
     }
 
     private void ReplaceNode(VisualNode replacement) => ChangeGraph(WithNode(replacement));
@@ -85,6 +91,16 @@ internal sealed partial class StudioController
     private void InspectSelection()
     {
         properties.Children.Clear();
+        if (ShowSequenceProperties())
+        {
+            return;
+        }
+        if (IsPreset)
+        {
+            Section("Graph", CurrentDefinition!.Name);
+            properties.Children.Add(Button("复制到工程并编辑", () => _ = RunAsync(() => CopyGraphAsync(CurrentDefinition!.Id))));
+            return;
+        }
         var node = GraphData.Nodes.FirstOrDefault(item => item.Id == selectedNode);
         if (node is null)
         {
@@ -137,9 +153,24 @@ internal sealed partial class StudioController
             _ => (AssetKind?)null
         };
         var asset = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        if (node.Kind == "Marker")
+        {
+            asset.Items.Add(new ComboBoxItem { Content = "由特效实例绑定" });
+            asset.SelectedIndex = 0;
+            foreach (var marker in Document.Sequence.Markers.OrderBy(m => m.Start))
+            {
+                var choice = new ComboBoxItem { Content = marker.Name, Tag = marker.Id };
+                asset.Items.Add(choice);
+                if (marker.Id == node.AssetId)
+                {
+                    asset.SelectedItem = choice;
+                }
+            }
+            properties.Children.Add(new InspectorRow("时间线标记", asset));
+        }
         if (kind.HasValue)
         {
-            asset.Items.Add(new ComboBoxItem { Content = kind == AssetKind.Audio ? "跟随主音轨" : "自动选择" });
+            asset.Items.Add(new ComboBoxItem { Content = "由特效实例绑定" });
             asset.SelectedIndex = 0;
             foreach (var item in Document.Assets.Where(a => a.Kind == kind))
             {
@@ -201,11 +232,7 @@ internal sealed partial class StudioController
             properties.Children.Add(new InspectorRow(label, input));
         }
 
-        if (node.Kind == "Stage")
-        {
-            properties.Children.Add(Button("编辑场景与锚点…", () => _ = RunAsync(EditScenes)));
-        }
-        else if (effect)
+        if (effect && node.Kind != "Stage")
         {
             AddParameter("AnchorX", "锚点 X", 0.5);
             AddParameter("AnchorY", "锚点 Y", 0.5);
@@ -298,7 +325,7 @@ internal sealed partial class StudioController
             return updated with
             {
                 Label = name.Text!, Gain = scale, Color = Color.Parse(color.Text!).ToUInt32(),
-                AssetId = kind.HasValue ? (asset.SelectedItem as ComboBoxItem)?.Tag as Guid? : node.AssetId
+                AssetId = kind.HasValue || node.Kind == "Marker" ? (asset.SelectedItem as ComboBoxItem)?.Tag as Guid? : node.AssetId
             };
         }
 

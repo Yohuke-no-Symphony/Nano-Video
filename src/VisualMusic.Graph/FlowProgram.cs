@@ -65,6 +65,9 @@ public sealed class FlowProgram<TLayer> where TLayer : class
 
     public VisualNode[] Nodes { get; }
 
+    public VisualNode? InputNode(VisualNode node, string port) =>
+        incoming[node.Id].FirstOrDefault(c => c.Input == port) is { } wire ? nodes[wire.From] : null;
+
     public async ValueTask<object?> EvaluateAsync(FrameContext frame, double duration, string output,
         Func<FlowStep, ValueTask>? evaluate = null, Func<IReadOnlyList<TLayer>, TLayer>? compose = null,
         CancellationToken token = default)
@@ -110,7 +113,16 @@ public sealed class FlowProgram<TLayer> where TLayer : class
 
             switch (node.Kind)
             {
+                case "Chapter":
+                    step.Set("index", (double)frame.Chapter.Index);
+                    step.Set("elapsed", frame.Chapter.ElapsedSeconds);
+                    step.Set("duration", frame.Chapter.DurationSeconds);
+                    step.Set("progress", frame.Chapter.Progress);
+                    step.Set("active", frame.Chapter.Index >= 0 ? 1d : 0d);
+                    break;
                 case "Time":
+                    step.Set("clipSeconds", frame.ClipSeconds);
+                    step.Set("clipSourceSeconds", frame.ClipSourceSeconds);
                     step.Set("seconds", frame.TimeSeconds);
                     step.Set("timelineSeconds", frame.TimelineSeconds);
                     step.Set("sourceSeconds", frame.SourceSeconds);

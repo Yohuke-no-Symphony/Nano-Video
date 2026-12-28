@@ -14,11 +14,16 @@ namespace VisualMusic.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private readonly AssetTreeView assets = new();
+    private bool importingMedia;
     private ProjectAsset? SelectedAsset => assets.Model.Selected?.Asset;
 
     private Control CreateAssets()
     {
         assets.ImportRequested += () => _ = RunAsync(ImportAsync);
+        assets.FilesDropped += (paths, folder) =>
+            _ = RunAsync(() => ImportMediaAsync(paths, true, folder));
+        UiLanguage.Changed += RefreshAssets;
+        Window.Closed += (_, _) => UiLanguage.Changed -= RefreshAssets;
         assets.CollectRequested += () => _ = RunAsync(CollectAsync);
         assets.RelinkRequested += () => _ = RunAsync(RelinkAsync);
         assets.Model.EditRequested += EditAssetTree;
@@ -72,10 +77,6 @@ internal sealed partial class StudioController
             code.Clear();
             editing = null;
         }
-        if (File is { } file)
-        {
-            document = ScriptFiles.Save(file with { Document = document }).Document;
-        }
         Edit(document);
         assets.SelectScript(script.Id);
         await OpenCodeAsync(script.Id);
@@ -83,7 +84,8 @@ internal sealed partial class StudioController
 
     private void InsertScript(Guid id)
     {
-        if (Document.Scripts.FirstOrDefault(item => item.Id == id) is not { IsNode: true } script)
+        if (CurrentDefinition is null || IsPreset ||
+            Document.Scripts.FirstOrDefault(item => item.Id == id) is not { IsNode: true } script)
         {
             return;
         }
@@ -129,7 +131,8 @@ internal sealed partial class StudioController
         }
 
         var paths = await Pick(Window, "导入素材", true, "*.wav", "*.flac", "*.mp3", "*.m4a", "*.aac", "*.ogg", "*.aiff",
-            "*.opus", "*.mid", "*.midi", "*.json", "*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp");
+            "*.opus", "*.mid", "*.midi", "*.json", "*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp",
+            "*.mp4", "*.mov", "*.m4v", "*.mkv", "*.webm", "*.avi", "*.ts", "*.m2ts", "*.mpg", "*.mpeg");
         if (paths.Length == 0)
         {
             return;
@@ -141,28 +144,77 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var folder = assets.Model.CurrentFolder;
-        var root = AssetFolders.RootOf(file.Document, folder);
-        var updated = await Task.Run(() =>
-        {
-            var result = file;
-            foreach (var path in paths)
-            {
-                var link = decision == 2 || decision == 1 &&
-                    (AssetCatalog.Classify(path) == AssetKind.Audio ? host.Settings.LinkAudio : host.Settings.LinkOther);
-                result = AssetCatalog.Import(result, path, link);
-                var imported = result.Document.Assets[^1];
-                if (root != folder && AssetFolders.FolderOf(result.Document, imported) == root)
-                {
-                    result = result with { Document = AssetFolders.MoveAsset(result.Document, imported.Id, folder) };
-                }
-            }
-            return AssetDisk.Materialize(result);
-        });
         if (file == File)
         {
-            Edit(updated.Document);
-            RememberAssetState();
+            await ImportMediaAsync(paths, true, assets.Model.Selected?.ReadOnly == true ? null : assets.Model.CurrentFolder,
+                decision == 1 ? null : decision == 2);
+        }
+    }
+
+    internal async Task<ProjectAsset[]> ImportMediaAsync(IReadOnlyList<string> paths, bool toLibraryOnly,
+        Guid? preferredFolder = null, bool? link = null)
+    {
+        if (File is null)
+        {
+            await CreateAsync(true);
+        }
+        if (File is not { } file || importingMedia || paths.Count == 0)
+        {
+            return [];
+        }
+        var settings = host.Settings;
+        var sources = paths.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToArray();
+        var copies = new List<ProjectAsset>();
+        var imported = new List<ProjectAsset>();
+        importingMedia = true;
+        var accepted = false;
+        try
+        {
+            var updated = await Task.Run(() =>
+            {
+                var result = file;
+                foreach (var path in sources)
+                {
+                    var existing = file.Document.Assets.FirstOrDefault(a => AssetCatalog.Resolve(file, a) == path);
+                    if (existing is not null)
+                    {
+                        imported.Add(existing);
+                        continue;
+                    }
+                    var audio = AssetCatalog.Classify(path) == AssetKind.Audio;
+                    result = AssetCatalog.Import(result, path, link ?? (audio ? settings.LinkAudio : settings.LinkOther),
+                        toLibraryOnly ? preferredFolder : null);
+                    var asset = result.Document.Assets[^1];
+                    imported.Add(asset);
+                    if (!asset.Linked)
+                    {
+                        copies.Add(asset);
+                    }
+                }
+                return result;
+            });
+            if (file != File)
+            {
+                return [];
+            }
+            if (file != updated)
+            {
+                Edit(updated.Document);
+                RememberAssetState();
+            }
+            accepted = true;
+            return [.. imported];
+        }
+        finally
+        {
+            if (!accepted)
+            {
+                foreach (var copy in copies)
+                {
+                    System.IO.File.Delete(AssetCatalog.Resolve(file, copy));
+                }
+            }
+            importingMedia = false;
         }
     }
 

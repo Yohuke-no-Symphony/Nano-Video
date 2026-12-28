@@ -31,7 +31,8 @@ internal sealed class ScriptTrust
     internal static IEnumerable<string> Sources(ProjectDocument document)
     {
         return document.Scripts.Where(s => s.Kind != "Shader" || s.Source != NodeCatalog.Create("Shader", 0, 0).Source)
-            .Select(s => s.Source).Concat(Sources(document.Graph)).Distinct();
+            .Select(s => s.Source).Concat(document.Graphs.SelectMany(g => Sources(g.Graph)))
+            .Concat(Sources(document.Graph)).Distinct();
     }
 
     public void Open(string directory, string path)

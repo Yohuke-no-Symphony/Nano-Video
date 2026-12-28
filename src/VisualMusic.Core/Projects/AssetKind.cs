@@ -4,5 +4,6 @@ public enum AssetKind
 {
     Audio,
     Midi,
-    Image
+    Image,
+    Video
 }

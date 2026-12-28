@@ -5,176 +5,188 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using VisualMusic.Core.Projects;
-using VisualMusic.Desktop.Playback;
+using VisualMusic.Desktop.Workbench;
 using static VisualMusic.Desktop.Workbench.WorkbenchIcon;
 
 namespace VisualMusic.Desktop.Timeline;
 
 internal sealed class TimelinePanel : UserControl
 {
-    private static readonly IBrush surface = Brush.Parse("#242629");
-    private readonly StackPanel rows = new() { Spacing = 1 };
-    private readonly List<Control> strips = [];
     private readonly PlaybackViewModel model;
     private readonly TimelineRuler ruler;
-    private readonly TimelineCursor cursor;
-    private readonly TextBlock count = TransportBar.Text("轨道");
-    private readonly Control empty;
-    private readonly ScrollViewer scroller;
-    private const int HEADER_WIDTH = 168;
-
-    public TimelineTabs Tabs { get; } = new() { IsVisible = false };
+    private readonly TimelineBoard board;
+    private readonly MarkerStrip markers;
+    private readonly TimelineSummary summary = new();
 
     public TimelinePanel(PlaybackViewModel model)
     {
         this.model = model;
         DataContext = model;
+        var editor = model.Editor;
         ruler = new(model) { Name = "TimelineRuler", Height = 23, ClipToBounds = true };
-        cursor = new(model) { Name = "Playhead", IsHitTestVisible = false, ClipToBounds = true };
-        ToolTip.SetTip(ruler, "拖动定位，按住 Ctrl 或 ⌘ 滚动缩放");
-        var import = Button("Add", "导入素材", model.Import);
-        var scenes = Button("Scenes", "场景与镜头", model.Scenes);
+        var cursor = new TimelineCursor(model) { Name = "Playhead", IsHitTestVisible = false, ClipToBounds = true };
+        markers = new(editor) { Name = "Markers", Height = 22, ClipToBounds = true };
+        board = new(editor) { Name = "TimelineBoard", ClipToBounds = true };
         var fit = Button("Fit", "显示完整时间线", model.Fit);
         var zoomIn = Button("ZoomIn", "放大时间线", () => model.Zoom(2));
         var zoomOut = Button("ZoomOut", "缩小时间线", () => model.Zoom(.5));
         zoomIn.Name = "TimelineZoomIn";
-        var divider = new Border { Width = 1, Height = 16, Background = Brush.Parse("#42474B"), Margin = new(5, 0) };
+        var gear = Button("Settings", "时间轴设置与选段", editor.Settings);
+        gear.Name = "TimelineSettings";
+        var ripple = Toggle("Ripple", "波纹编辑", () => editor.Ripple, value => editor.Ripple = value);
+        var snap = Toggle("Magnet", "吸附", () => editor.Snap, value => editor.Snap = value);
         var controls = new StackPanel
         {
             Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 1,
-            Children = { import, scenes, divider, zoomOut, zoomIn, fit }
+            Children = { summary, gear, ripple, snap, zoomOut, zoomIn, fit }
         };
         var toolbar = new TransportBar(model, false, controls);
-        count.Margin = new(1, 0);
-        var times = Row(count, ruler, 23);
-        scroller = new()
+        var add = Button("Add", "新建轨道", () => { });
+        add.Name = "NewTrack";
+        add.Flyout = TrackMenu(editor, null);
+        var marker = Button("Marker", "添加标记", () => { });
+        marker.Name = "AddMarker";
+        marker.Flyout = MarkerMenu(editor, () => editor.Now);
+        var heading = TransportBar.Text("轨道");
+        var header = new StackPanel
         {
-            Content = rows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            Orientation = Orientation.Horizontal, Margin = new(5, 0), Spacing = 3,
+            VerticalAlignment = VerticalAlignment.Center, Children = { add, marker, heading }
         };
-        var prompt = new Button
+        var scroll = new ScrollBar { Orientation = Orientation.Vertical, Width = 12, SmallChange = 46 };
+        var area = new Grid
         {
-            Content = Caption("Add", "导入音频或谱面"), Command = import.Command, Padding = new(8, 2),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            ColumnDefinitions = new($"{TimelineBoard.HEADER},*,Auto"), RowDefinitions = new("23,22,*"),
+            Background = Brush.Parse("#242629"), ClipToBounds = true,
+            Children = { header, ruler, markers, board, cursor, scroll }
         };
-        empty = new Border { Child = prompt };
-        var panel = new Grid
-        {
-            RowDefinitions = new("Auto,Auto,*"), Background = Brush.Parse("#1B1D20"),
-            ClipToBounds = true, Children = { toolbar, times, scroller, empty, cursor }
-        };
-        Grid.SetRow(times, 1);
-        Grid.SetRow(scroller, 2);
-        Grid.SetRow(empty, 2);
-        Grid.SetRow(cursor, 1);
-        Grid.SetRowSpan(cursor, 2);
-        cursor.Margin = new(HEADER_WIDTH, 0, 0, 0);
-        Grid.SetRow(panel, 1);
-        Content = new Grid { RowDefinitions = new("Auto,*"), Children = { Tabs, panel } };
+        Grid.SetRowSpan(header, 2);
+        Grid.SetColumn(ruler, 1);
+        Grid.SetColumn(markers, 1);
+        Grid.SetRow(markers, 1);
+        Grid.SetColumn(cursor, 1);
+        Grid.SetRowSpan(cursor, 3);
+        Grid.SetRow(board, 2);
+        Grid.SetColumnSpan(board, 2);
+        Grid.SetRow(scroll, 2);
+        Grid.SetColumn(scroll, 2);
+        Grid.SetRow(area, 1);
+        Content = new Grid { RowDefinitions = new("Auto,*"), Children = { toolbar, area } };
 
         void Layout()
         {
-            Tabs.IsVisible = model.HasTimeline && Bounds.Height >= 135;
-            var compact = !empty.IsVisible && Bounds.Height < 92;
-            times.IsVisible = !empty.IsVisible;
-            times.Height = compact ? 28 : 23;
-            count.IsVisible = !compact;
-            toolbar.Height = compact ? 28 : 34;
-            toolbar.Width = compact ? HEADER_WIDTH : double.NaN;
-            toolbar.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-            toolbar.ZIndex = 2;
-            Grid.SetRow(toolbar, compact ? 1 : 0);
-            import.IsVisible = divider.IsVisible = zoomIn.IsVisible = zoomOut.IsVisible = fit.IsVisible =
-                !compact && Bounds.Width >= 216;
+            var width = Bounds.Width;
+            summary.IsVisible = width >= 850 && model.HasTimeline;
+            summary.MaxWidth = Math.Clamp(width - 750, 0, 330);
+            gear.IsVisible = width >= 353;
+            snap.IsVisible = ripple.IsVisible = width >= 485;
+            zoomOut.IsVisible = fit.IsVisible = width >= 230;
+            var compact = Bounds.Height < 118;
+            var minimal = Bounds.Height is > 0 and < 93;
+            markers.IsVisible = (!compact || editor.Sequence.Markers.Length > 0) && !minimal;
+            ruler.IsVisible = !minimal;
+            header.IsVisible = !minimal;
+            area.RowDefinitions[0].Height = new GridLength(minimal ? 0 : 23);
+            area.RowDefinitions[1].Height = new GridLength(markers.IsVisible ? 22 : 0);
+            heading.Text = $"{UiLanguage.Translate("轨道")}   {editor.Sequence.Tracks.Length}";
+            summary.ShowProject(editor.Document);
+            scroll.ViewportSize = board.Bounds.Height;
+            scroll.LargeChange = Math.Max(46, board.Bounds.Height);
+            scroll.Maximum = Math.Max(0, board.ContentHeight - board.Bounds.Height);
+            scroll.IsVisible = scroll.Maximum > 0;
+            board.Offset = scroll.Value;
+            Refresh();
         }
-        SizeChanged += (_, _) => Layout();
-        empty.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == IsVisibleProperty)
-            {
-                Layout();
-            }
-        };
-        Layout();
 
-        void UpdateRange()
+        void Refresh()
         {
             fit.IsEnabled = zoomOut.IsEnabled = model.Range.Duration > model.Range.Span;
             zoomIn.IsEnabled = model.Range.Span > 1;
             ruler.InvalidateVisual();
+            markers.InvalidateVisual();
+            board.InvalidateVisual();
             cursor.InvalidateVisual();
-            foreach (var strip in strips)
-            {
-                strip.InvalidateVisual();
-            }
         }
+        board.ScrollRequested += delta => scroll.Value = Math.Clamp(scroll.Value + delta, 0, scroll.Maximum);
+        scroll.ValueChanged += (_, _) => board.Offset = scroll.Value;
+        SizeChanged += (_, _) => Layout();
+        board.SizeChanged += (_, _) => Layout();
+        editor.LayoutChanged += Layout;
+        editor.SelectionChanged += Refresh;
+        void LanguageChanged()
+        {
+            add.Flyout = TrackMenu(editor, null);
+            marker.Flyout = MarkerMenu(editor, () => editor.Now);
+            editor.Rebuild();
+        }
+        AttachedToVisualTree += (_, _) => UiLanguage.Changed += LanguageChanged;
+        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= LanguageChanged;
         model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(model.HasTimeline))
             {
                 Layout();
             }
-            if (e.PropertyName == nameof(model.Range))
+            else if (e.PropertyName == nameof(model.Range))
             {
-                UpdateRange();
+                Refresh();
             }
             else if (e.PropertyName == nameof(model.Position))
             {
                 cursor.InvalidateVisual();
+                if (editor.HasChannels)
+                {
+                    board.InvalidateVisual();
+                }
             }
         };
-        rows.SizeChanged += (_, _) =>
-        {
-            var gap = Math.Max(0, scroller.Bounds.Width - rows.Bounds.Width);
-            cursor.Margin = new(HEADER_WIDTH, 0, gap, 0);
-            times.Margin = new(0, 0, gap, 0);
-        };
-        scroller.AddHandler(PointerWheelChangedEvent, Navigate, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        times.PointerWheelChanged += Navigate;
-        UpdateRange();
-        Clear();
+        area.AddHandler(PointerWheelChangedEvent, Navigate, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        Layout();
     }
 
     public void Clear()
     {
-        strips.Clear();
-        rows.Children.Clear();
-        count.Text = "轨道";
-        empty.IsVisible = true;
-        scroller.IsVisible = false;
+        model.Editor.Pipeline = null;
+        board.InvalidateVisual();
     }
 
-    public void SetTracks(int tracks, SceneDefinition[] scenes)
+    public void RefreshMedia() => board.InvalidateVisual();
+
+    private static Button Toggle(string icon, string text, Func<bool> get, Action<bool> set)
     {
-        Clear();
-        count.Text = tracks == 0 ? "轨道" : $"轨道   {tracks}";
-        if (scenes.Length > 0 && model.Range.Duration > 0)
+        var button = Button(icon, text, () => set(!get()));
+        button.Name = "Timeline" + icon;
+        void Update() => ((WorkbenchIcon)button.Content!).Foreground = Brush.Parse(get() ? "#73D8C1" : "#8D969D");
+        button.Click += (_, _) =>
         {
-            AddTrack(Caption("Scenes", "场景"), new SceneStrip(model, scenes)
-            {
-                Cursor = new(StandardCursorType.Hand)
-            }, 23);
-        }
-    }
-
-    public void AddTrack(Control header, Control content, double height)
-    {
-        strips.Add(content);
-        rows.Children.Add(Row(header, content, height));
-        scroller.IsVisible = true;
-        empty.IsVisible = false;
-    }
-
-    private static Grid Row(Control header, Control content, double height)
-    {
-        var title = new Border { Child = header, Background = surface, Padding = new(9, 0, 6, 0) };
-        content.ClipToBounds = true;
-        Grid.SetColumn(content, 1);
-        return new()
-        {
-            ColumnDefinitions = new($"{HEADER_WIDTH},*"), Height = height, ClipToBounds = true, Background = Brush.Parse("#181A1D"),
-            Children = { title, content }
+            Avalonia.Threading.Dispatcher.UIThread.Post(Update);
         };
+        Update();
+        return button;
+    }
+
+    internal static MenuFlyout TrackMenu(TimelineEditorViewModel editor, Guid? parent)
+    {
+        var menu = new MenuFlyout();
+        foreach (var kind in Enum.GetValues<TrackKind>())
+        {
+            var item = new MenuItem { Header = TimelineEditorViewModel.TrackName(kind) };
+            item.Click += (_, _) => editor.AddTrack(kind, parent);
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    internal static MenuFlyout MarkerMenu(TimelineEditorViewModel editor, Func<double> time)
+    {
+        var menu = new MenuFlyout();
+        foreach (var kind in Enum.GetValues<MarkerKind>())
+        {
+            var item = new MenuItem { Header = UiLanguage.Get("Marker" + kind) };
+            item.Click += (_, _) => editor.AddMarker(kind, time());
+            menu.Items.Add(item);
+        }
+        return menu;
     }
 
     private void Navigate(object? sender, PointerWheelEventArgs e)
@@ -184,12 +196,15 @@ internal sealed class TimelinePanel : UserControl
         {
             var x = e.GetPosition(ruler).X / Math.Max(1, ruler.Bounds.Width);
             model.Zoom(delta > 0 ? 1.4 : 1 / 1.4, model.Range.At(x));
-            e.Handled = true;
         }
-        else if ((e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.Delta.X != 0) && model.Range.Span < model.Range.Duration)
+        else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.Delta.X != 0)
         {
             model.Range = model.Range.Pan(-delta * model.Range.Span * .1);
-            e.Handled = true;
         }
+        else
+        {
+            board.Scroll(-delta * 46);
+        }
+        e.Handled = true;
     }
 }

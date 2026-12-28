@@ -11,7 +11,7 @@ internal sealed partial class FramePipeline
 {
     private readonly Dictionary<Guid, ScorePerformance> scores = [];
 
-    private Action<SKCanvas> Effect(VisualNode node, FrameContext frame, SceneSample shot,
+    private Action<SKCanvas> Effect(VisualNode node, FrameContext frame,
         ScorePerformance? performance, float[] spectrum, float arcHeight)
     {
         float Parameter(string name, float fallback)
@@ -41,9 +41,9 @@ internal sealed partial class FramePipeline
         var groups = suite ? performance?.SuiteGroups : performance?.Groups;
         var anchor = new SKPoint(Parameter("AnchorX", .5f), Parameter("AnchorY", .5f));
         var data = new EffectFrame(frame, spectrum, notes ?? [], score?.Bars ?? [], score?.TrackNames ?? [],
-            groups ?? [], shot.Index, shot.Elapsed, shot.Duration,
+            groups ?? [], frame.Chapter.Index, frame.Chapter.ElapsedSeconds, frame.Chapter.DurationSeconds,
             anchor.X, anchor.Y, (float)node.Gain, node.Color,
-            Parameter("SwitchTime", 0), speed, shot.Scene.Title, score?.LowPitches, score?.HighPitches,
+            Parameter("SwitchTime", 0), speed, frame.Chapter.Title, score?.LowPitches, score?.HighPitches,
             Layout: suite ? performance?.SuiteLayout : performance?.Layout, ArcHeight: arcHeight);
         return canvas =>
         {

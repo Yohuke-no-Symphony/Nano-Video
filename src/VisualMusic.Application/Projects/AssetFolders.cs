@@ -14,6 +14,43 @@ public static class AssetFolders
     public static Guid GraphRoot { get; } = new("00000000-0000-0000-0000-000000000004");
     public static Guid TimelineRoot { get; } = new("00000000-0000-0000-0000-000000000005");
 
+    public static Guid MediaRoot { get; } = new("00000000-0000-0000-0000-000000000006");
+    public static Guid VideoRoot { get; } = new("00000000-0000-0000-0000-000000000007");
+    public static Guid MidiRoot { get; } = new("00000000-0000-0000-0000-000000000008");
+    public static Guid EffectRoot { get; } = new("00000000-0000-0000-0000-000000000009");
+
+    internal static IReadOnlyList<AssetFolder> Roots { get; } =
+    [
+        new(TimelineRoot, null, "时间线"), new(MediaRoot, null, "媒体"), new(EffectRoot, null, "特效图"),
+        new(GraphRoot, null, "子图"), new(ScriptRoot, null, "脚本"),
+        new(VisualRoot, MediaRoot, "图片"), new(VideoRoot, MediaRoot, "视频"),
+        new(AudioRoot, MediaRoot, "音频"), new(MidiRoot, MediaRoot, "MIDI 与事件谱")
+    ];
+
+    private static readonly Dictionary<Guid, string> paths = new()
+    {
+        [TimelineRoot] = "Timelines", [ScriptRoot] = "Scripts", [GraphRoot] = "Graphs", [EffectRoot] = "Effects",
+        [MediaRoot] = "Media", [VisualRoot] = "Media/Images", [VideoRoot] = "Media/Videos",
+        [AudioRoot] = "Media/Audio", [MidiRoot] = "Media/Midi"
+    };
+
+    public static bool IsFixed(Guid id) => paths.ContainsKey(id);
+
+    public static Guid DefaultRoot(AssetKind kind) => kind switch
+    {
+        AssetKind.Image => VisualRoot,
+        AssetKind.Video => VideoRoot,
+        AssetKind.Audio => AudioRoot,
+        AssetKind.Midi => MidiRoot,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    public static Guid DefaultRoot(GraphKind kind) => kind == GraphKind.Subgraph ? GraphRoot : EffectRoot;
+
+    public static string GraphDirectory(GraphKind kind) => paths[DefaultRoot(kind)];
+
+    internal static string MediaDirectory(AssetKind kind) => "Assets/" + paths[DefaultRoot(kind)];
+
     public static string RelativePath(ProjectDocument document, Guid folderId)
     {
         var components = new Stack<string>();
@@ -23,18 +60,13 @@ public static class AssetFolders
             components.Push(folder.Name);
             folderId = folder.ParentId!.Value;
         }
-        var root = folderId == VisualRoot ? "Visual" : folderId == AudioRoot ? "Audio" :
-            folderId == ScriptRoot ? "Scripts" : folderId == GraphRoot ? "Graphs" :
-            folderId == TimelineRoot ? "Timelines" : throw new InvalidDataException("素材目录无效。");
+        if (!paths.TryGetValue(folderId, out var root))
+        {
+            throw new InvalidDataException("素材目录无效。");
+        }
         components.Push(root);
         return "Assets/" + string.Join('/', components);
     }
-
-    internal static IReadOnlyList<AssetFolder> Roots { get; } =
-    [
-        new(VisualRoot, null, "视觉"), new(ScriptRoot, null, "脚本"), new(AudioRoot, null, "音频"),
-        new(GraphRoot, null, "图"), new(TimelineRoot, null, "时间轴")
-    ];
 
     public static AssetFolder[] All(ProjectDocument document) => [.. Roots, .. document.Folders];
 
@@ -168,7 +200,7 @@ public static class AssetFolders
     private static ProjectAsset Asset(ProjectDocument document, Guid id) =>
         document.Assets.FirstOrDefault(asset => asset.Id == id) ?? throw new InvalidDataException("素材不存在。");
 
-    private static Guid DefaultRoot(ProjectAsset asset) => asset.Kind == AssetKind.Image ? VisualRoot : AudioRoot;
+    private static Guid DefaultRoot(ProjectAsset asset) => DefaultRoot(asset.Kind);
 
     private static AssetFolder Editable(ProjectDocument document, Guid id) =>
         document.Folders.FirstOrDefault(folder => folder.Id == id && !folder.IsRoot)
@@ -207,7 +239,7 @@ public static class AssetFolders
         var names = new HashSet<(Guid, string)>();
         foreach (var folder in folders)
         {
-            if (folder?.ParentId is not { } parent || folder.Id == Guid.Empty || CleanName(folder.Name) != folder.Name)
+            if (folder?.ParentId is not { } parent || parent == MediaRoot || folder.Id == Guid.Empty || CleanName(folder.Name) != folder.Name)
             {
                 throw new InvalidDataException("目录名称或标识无效。");
             }

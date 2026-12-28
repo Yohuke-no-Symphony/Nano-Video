@@ -4,7 +4,10 @@ namespace VisualMusic.Core.Frames;
 
 public sealed record FrameContext(long FrameIndex, FrameRate FrameRate)
 {
-    public FrameScene Scene { get; init; } = new(-1, 0, "", 0, 0, .5f, .5f);
+    public FrameChapter Chapter { get; init; } = new(-1, "", 0, 0);
+    public FrameAnchor Anchor { get; init; } = new(.5f, .5f);
+    public double ClipSeconds { get; init; }
+    public double ClipSourceSeconds { get; init; }
     public int CanvasWidth { get; init; }
     public int CanvasHeight { get; init; }
 

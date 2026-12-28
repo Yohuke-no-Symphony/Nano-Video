@@ -23,25 +23,22 @@ public static class TimelineFiles
     }
 
     public static bool IsTrack(ProjectDocument document, ProjectAsset asset) =>
-        asset.Kind != AssetKind.Image && (document.TrackIds is null || document.MasterId == asset.Id ||
-            document.TrackIds.Contains(asset.Id));
+        asset.Kind is AssetKind.Audio or AssetKind.Midi &&
+        document.Sequence.Tracks
+            .Any(t => t.Clips.Any(c => c.AssetId == asset.Id));
 
     public static ProjectDocument Capture(ProjectDocument document)
     {
         var active = document.Timelines.Single(t => t.Id == document.TimelineId);
-        var tracks = document.Assets.Where(a => IsTrack(document, a))
-            .Select(a => new TimelineTrack(a.Id, a.OffsetSeconds, a.MarchGroups, a.SuiteGroups)).ToArray();
         var snapshot = active with
         {
             Name = document.TimelineName,
-            Tracks = tracks,
+            Sequence = document.Sequence,
             Width = document.Width,
             Height = document.Height,
             FrameRate = document.FrameRate,
             MasterId = document.MasterId,
             Range = document.Range,
-            Graph = document.Graph,
-            Scenes = document.Scenes,
             Export = document.Export
         };
         return document with { Timelines = document.Timelines.Select(t => t.Id == active.Id ? snapshot : t).ToArray() };
@@ -59,9 +56,12 @@ public static class TimelineFiles
         {
             throw new InvalidDataException("已有同名时间轴。");
         }
-        var item = copy.HasValue
-            ? document.Timelines.Single(t => t.Id == copy) with { Id = id, Name = name, Path = path }
-            : new TimelineDocument(id, name, path, document.Width, document.Height, document.FrameRate);
+        var item = new TimelineDocument(id, name, path, document.Width, document.Height, document.FrameRate);
+        if (copy is { } sourceId)
+        {
+            var original = document.Timelines.Single(t => t.Id == sourceId);
+            item = original with { Id = id, Name = name, Path = path, Sequence = SequenceCopy.Duplicate(original.Sequence) };
+        }
         return Activate(document with { Timelines = [.. document.Timelines, item] }, id);
     }
 
@@ -70,21 +70,16 @@ public static class TimelineFiles
         var timeline = document.Timelines.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidDataException("当前时间轴不存在。");
         if (timeline.Width <= 0 || timeline.Height <= 0 || timeline.FrameRate is null ||
-            timeline.Tracks.Any(track => !double.IsFinite(track.OffsetSeconds)))
+            timeline.Sequence?.Tracks is null || timeline.Sequence.Markers is null)
         {
-            throw new InvalidDataException("时间轴的画布尺寸、帧率或轨道偏移无效。");
+            throw new InvalidDataException("时间线的画布尺寸、帧率或轨道信息无效。");
         }
-        var tracks = timeline.Tracks.ToDictionary(track => track.AssetId);
         return document with
         {
             TimelineId = timeline.Id, TimelineName = timeline.Name,
-            MasterId = timeline.MasterId, Graph = timeline.Graph,
-            Scenes = timeline.Scenes, Export = timeline.Export,
+            Sequence = timeline.Sequence,
+            MasterId = timeline.MasterId, Export = timeline.Export,
             Width = timeline.Width, Height = timeline.Height, FrameRate = timeline.FrameRate, Range = timeline.Range,
-            TrackIds = tracks.Keys.ToArray(),
-            Assets = document.Assets.Select(a => tracks.TryGetValue(a.Id, out var track)
-                ? a with { OffsetSeconds = track.OffsetSeconds, MarchGroups = track.MarchGroups, SuiteGroups = track.SuiteGroups }
-                : a with { OffsetSeconds = 0, MarchGroups = [], SuiteGroups = [] }).ToArray()
         };
     }
 
@@ -151,7 +146,9 @@ public static class TimelineFiles
             string path;
             try
             {
-                path = Locate<GraphAsset>(file, reference, "Graphs", ".vmgraph", g => g.Id);
+                var directory = reference.Path.Replace('\\', '/').StartsWith("Assets/Effects/", StringComparison.Ordinal)
+                    ? "Effects" : "Graphs";
+                path = Locate<GraphAsset>(file, reference, directory, ".vmgraph", g => g.Id);
             }
             catch (FileNotFoundException)
             {
@@ -159,6 +156,8 @@ public static class TimelineFiles
                 return null;
             }
             var graph = JsonFile.Read<GraphAsset>(path);
+            _ = Resolve(file.DirectoryPath, Path.GetRelativePath(file.DirectoryPath, path),
+                AssetFolders.GraphDirectory(graph.Kind), ".vmgraph");
             if (graph.Id != reference.Id)
             {
                 throw new InvalidDataException($"图标识不匹配：{path}");
@@ -199,7 +198,7 @@ public static class TimelineFiles
         var timelines = document.Timelines.Select(t => string.IsNullOrEmpty(t.Path)
             ? t with { Path = RelativeName("Assets/Timelines", t.Name, ".vmtimeline") } : t).ToArray();
         var graphs = document.Graphs.Select(g => string.IsNullOrEmpty(g.Path)
-            ? g with { Path = RelativeName("Assets/Graphs", g.Name, ".vmgraph") } : g).ToArray();
+            ? g with { Path = RelativeName("Assets/" + AssetFolders.GraphDirectory(g.Kind), g.Name, ".vmgraph") } : g).ToArray();
 
         void Check<T>(string relative, string folder, string extension, Guid id, Func<T, Guid> key)
         {
@@ -221,7 +220,7 @@ public static class TimelineFiles
         }
         foreach (var item in graphs)
         {
-            Check<GraphAsset>(item.Path, "Graphs", ".vmgraph", item.Id, g => g.Id);
+            Check<GraphAsset>(item.Path, AssetFolders.GraphDirectory(item.Kind), ".vmgraph", item.Id, g => g.Id);
         }
         return document with { Timelines = timelines, Graphs = graphs };
     }
@@ -239,8 +238,7 @@ public static class TimelineFiles
 
         foreach (var item in document.Timelines)
         {
-            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path),
-                item with { Graph = item.Graph is null ? null : ReferencesOnly(item.Graph) });
+            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item);
         }
         foreach (var item in document.Graphs)
         {

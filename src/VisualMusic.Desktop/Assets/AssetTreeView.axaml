@@ -70,7 +70,7 @@
         <wb:WorkbenchIcon Kind="Import" />
       </Button>
       <Button Classes="tool" ToolTip.Tip="{DynamicResource VM.AddToGraph}" AutomationProperties.Name="{DynamicResource VM.AddToGraph}"
-              Click="OnInsertScript" IsVisible="{Binding SelectedScript}">
+              Click="OnInsertScript" IsVisible="{Binding SelectedScript}" IsEnabled="{Binding HasEditableGraph}">
         <wb:WorkbenchIcon Kind="Graph" />
       </Button>
       <Button Classes="tool expanded" Click="OnNewTimeline" IsVisible="{Binding InTimelines}">
@@ -83,7 +83,14 @@
           <wb:WorkbenchIcon Kind="Graph" /><TextBlock Text="{DynamicResource VM.NewGraphLabel}" />
         </StackPanel>
       </Button>
-      <Button x:Name="CreateButton" Classes="tool" ToolTip.Tip="{DynamicResource VM.NewFolder}" AutomationProperties.Name="{DynamicResource VM.NewFolder}" Click="OnCreate">
+      <Button x:Name="NewEffectButton" Classes="tool expanded" IsVisible="{Binding InEffects}"
+              AutomationProperties.Name="{DynamicResource VM.NewEffect}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <wb:WorkbenchIcon Kind="Effect" /><TextBlock Text="{DynamicResource VM.NewEffect}" />
+          <wb:WorkbenchIcon Kind="ChevronDown" Width="12" Height="12" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="CreateButton" Classes="tool" IsEnabled="{Binding CanCreateFolder}" ToolTip.Tip="{DynamicResource VM.NewFolder}" AutomationProperties.Name="{DynamicResource VM.NewFolder}" Click="OnCreate">
         <wb:WorkbenchIcon Kind="FolderAdd" />
       </Button>
       <Button x:Name="NewScriptButton" Classes="tool" Classes.expanded="{Binding InScripts}"
@@ -155,6 +162,8 @@
               <TextBlock Text="{Binding Count}" Foreground="{DynamicResource WorkbenchMuted}" FontSize="11" IsVisible="{Binding IsFolder}" />
               <TextBlock Text="{Binding References, StringFormat='×{0}'}" FontSize="11"
                          Foreground="{DynamicResource WorkbenchMuted}" IsVisible="{Binding Script}" />
+              <wb:WorkbenchIcon Kind="Check" Width="14" Height="14" IsVisible="{Binding ActiveTimeline}" Foreground="{DynamicResource WorkbenchAccent}" ToolTip.Tip="{DynamicResource VM.CurrentTimeline}" />
+              <wb:WorkbenchIcon Kind="Lock" Width="13" Height="13" IsVisible="{Binding PresetSection}" Foreground="{DynamicResource WorkbenchMuted}" />
               <wb:WorkbenchIcon Kind="Star" Width="13" Height="13" IsVisible="{Binding Master}" Foreground="{DynamicResource WorkbenchAccent}" ToolTip.Tip="{DynamicResource VM.Master}" />
               <wb:WorkbenchIcon Kind="Link" Width="13" Height="13" IsVisible="{Binding Linked}" Foreground="{DynamicResource WorkbenchMuted}" ToolTip.Tip="{DynamicResource VM.Linked}" />
               <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" IsVisible="{Binding Missing}" Foreground="#F7AF83" ToolTip.Tip="{DynamicResource VM.Missing}" />

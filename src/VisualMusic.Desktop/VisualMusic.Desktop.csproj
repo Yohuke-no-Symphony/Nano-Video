@@ -11,6 +11,7 @@
     <Content Include="../../Templates/Builtin/**/*.vmusic" Link="Templates/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../NodeGroups/Builtin/**/*.json" Link="NodeGroups/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../VisualMusic.Core/VisualMusic.Core.csproj" />
+    <ProjectReference Include="../VisualMusic.Timeline/VisualMusic.Timeline.csproj" />
     <ProjectReference Include="../VisualMusic.Application/VisualMusic.Application.csproj" />
     <ProjectReference Include="../VisualMusic.Media/VisualMusic.Media.csproj" />
     <ProjectReference Include="../VisualMusic.Graph/VisualMusic.Graph.csproj" />

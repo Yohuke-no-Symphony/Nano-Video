@@ -1,8 +1,16 @@
-# 二维绘图与 SkSL 验收
+# 时间线合成、二维绘图与 SkSL
 
 预览和导出共用 `FramePipeline.EvaluateAsync`。横条起止点、时值和命中时刻由 C# 按当前帧求值。`GeometryPass.Draw` 按[绘图命令](drawing.md)顺序绘制矩形、线段、椭圆、SVG 路径、文字和图片，命令颜色使用非预乘 ARGB。图层可继续做变换、透明度遮罩和合成，具体连线见[无代码指南](visual-programming.md)。
 
-「动态背景」是内置绘制节点，支持颜色、运动和音频输入。[六套音频模板](../Templates/README.md)展示了它与频谱、波形和粒子的组合。自定义光效可从「素材库 → 脚本 → 新建脚本 → SkSL 光效」添加。`RuntimeEffectPass` 复用已编译的效果，在管线释放时销毁。
+## 每帧的合成顺序
+
+1. `TimelineEngine.At` 按完整时间线秒数确定活动片段、转场及章节。图片和视频由 `LayerPass.Cover` 等比缩放、居中铺满画布，超出部分裁掉。视频按片段源时间及原始显示时间戳选帧，顺播复用解码器，回跳或远距离跳转时重新定位。特效片段由生成图产生画面。
+2. 对每个片段先应用基础变换，再按时间线展开列表从下到上的顺序运行附属处理图。只有启用且处于局部有效区间的处理图参与。可以在任意两个处理图之间加一层可排序的变换特效。
+3. 处于转场区间时，两张处理后的画面分别送到 A 和 B。转场进度为 `(当前时间 − B 的开始时间) / 转场时长`。两段视频在重叠期间分别解码，按自己的采样时间继续播放。旁路转场时进度小于 0.5 显示 A，之后显示 B。
+4. 对同轨结果应用轨道变换及处理图。按画面轨从下到上的顺序叠加。嵌套组先递归合成子画面，再应用组基础变换和处理图。组不透明度只作用于合成后的整体一次。例如两个完全重叠的不透明图层放入 50% 不透明度的组，结果是最上方的图层以 50% 不透明度覆盖组外背景。
+5. 最后将结果绘制到画布底色上。导出复用这一顺序。视频、SkSL 或脚本工作进程参与时逐帧求值，避免跨帧共享解码器或执行状态。
+
+「动态背景」是内置绘制节点，支持颜色、运动和音频输入。可在生成图中与频谱、波形和粒子组合。自定义光效可从「素材库 → 脚本 → 新建脚本 → SkSL 光效」添加。`RuntimeEffectPass` 复用已编译的效果，在管线释放时销毁。
 
 ## SkSL 参数
 
@@ -10,7 +18,14 @@
 
 | 声明 | 输入 |
 | --- | --- |
-| `uniform float time;` | 当前帧起点，单位为秒 |
+| `uniform float time;` | 动画时间 `frame.TimeSeconds`，以秒为单位，遵循选段动画模式 |
+| `uniform float clipTime;` | 画面片段局部秒数 `frame.ClipSeconds` |
+| `uniform float sourceTime;` | 片段源秒数 `frame.ClipSourceSeconds`，包含源入点与速率 |
+| `uniform float chapter;` | 当前章节序号，首章为 0，没有活动章节时为 −1 |
+| `uniform float chapterTime;` | 本章已过秒数 |
+| `uniform float chapterProgress;` | 本章归一化进度 |
+| `uniform float2 anchor;` | 绑定的归一化画面焦点，默认位于中心 |
+| `uniform float progress;` | 节点的「转场进度」数值输入，在转场图中连接同名图输入 |
 | `uniform float2 resolution;` | 逻辑画布的宽和高 |
 | `uniform float energy;` | 节点能量输入乘以增益 |
 | `uniform float motion;` | 节点的运动参数 |
@@ -18,9 +33,27 @@
 | `uniform float bandCount;` | 数据输入中的样本数，未接数据时为 0 |
 | `uniform shader spectrum;` | 单行灰度纹理。第 i 个样本用 `spectrum.eval(float2(i + 0.5, 0.5)).r` 读取。数值限制在 0 至 1 后量化到 8 位，空数据返回黑色 |
 | `uniform shader inputLayer;` | 可用 `inputLayer.eval(p)` 采样的图层。未传时为透明黑 |
+| `uniform shader inputLayerB;` | 第二路图层，以 `inputLayerB.eval(p)` 采样。未传时为透明黑 |
 | `uniform shader score;` | 仅用于直接调用绘制 API 的实验。声明后须显式传入数据纹理，桌面节点没有此输入 |
 
-构造函数会报告 SkSL 编译错误和未绑定的参数名。只有声明 `inputLayer` 才会创建输入图层的离屏表面。工程中的时间、轨道与命中运算保留在几何路径，避免因不同后端对数据纹理的取值范围处理不同而漏画事件。
+构造函数会报告 SkSL 编译错误和未绑定的参数名。对 `inputLayer` 和 `inputLayerB` 分别检查声明，按需创建各自的离屏表面。工程中的时间、轨道与命中运算保留在几何路径，避免因不同后端对数据纹理的取值范围处理不同而漏画事件。
+
+## 双输入 SkSL 转场
+
+在[转场图](visual-programming.md)里把「画面 A」「画面 B」「转场进度」分别接到 SkSL 节点的「图层」「图层 B」「转场进度」，再将图层输出接到图输出。下面的着色器用平滑曲线混合两张预乘图层。输入 0 时只显示 A，输入 1 时只显示 B。
+
+```glsl
+uniform shader inputLayer;
+uniform shader inputLayerB;
+uniform float progress;
+
+half4 main(float2 p) {
+    float t = smoothstep(0.0, 1.0, progress);
+    return mix(inputLayer.eval(p), inputLayerB.eval(p), t);
+}
+```
+
+这里使用切点的进度。两端的片段各有自己的局部时间，转场图没有单一片段时间。若需要在转场开始前就让其中一张图运动，可以在对应片段上设置位置或缩放关键帧。
 
 ## 复测
 

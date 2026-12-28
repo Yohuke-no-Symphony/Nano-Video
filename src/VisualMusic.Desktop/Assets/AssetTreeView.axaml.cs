@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
+using VisualMusic.Core.Graph;
 using VisualMusic.Desktop.Workbench;
 using VisualMusic.Graph;
 using static VisualMusic.Desktop.Studio.StudioUi;
@@ -17,9 +18,10 @@ public sealed partial class AssetTreeView : UserControl
     internal AssetTreeViewModel Model { get; } = new();
     internal event Action? ImportRequested;
     internal event Action<Guid?>? NewTimelineRequested;
-    internal event Action? NewGraphRequested;
+    internal event Action<GraphKind>? NewEffectRequested;
+    internal event Action<Guid>? CopyGraphRequested;
+    internal event Action<string[], Guid?>? FilesDropped;
     internal event Action<Guid>? InsertGraphRequested;
-    internal event Action<Guid>? ToggleTrackRequested;
     internal event Action? RefreshRequested;
     internal event Action? CollectRequested;
     internal event Action? RelinkRequested;
@@ -42,12 +44,35 @@ public sealed partial class AssetTreeView : UserControl
             menu.Items.Add(option);
         }
         NewScriptButton.Flyout = menu;
+        var effects = new MenuFlyout();
+        foreach (var option in EffectOptions())
+        {
+            effects.Items.Add(option);
+        }
+        NewEffectButton.Flyout = effects;
     }
 
     internal void SelectScript(Guid id)
     {
         Model.SelectScript(id);
         RevealSelection();
+    }
+
+    private IEnumerable<MenuItem> EffectOptions()
+    {
+        foreach (var (kind, label) in new[]
+        {
+            (GraphKind.Generator, "NewGenerator"), (GraphKind.Filter, "NewFilter"),
+            (GraphKind.Transition, "NewTransition")
+        })
+        {
+            yield return new MenuItem
+            {
+                Icon = WorkbenchIcon.Create("Effect"),
+                Header = UiLanguage.Get(label),
+                Command = new RelayCommand(() => NewEffectRequested?.Invoke(kind))
+            };
+        }
     }
 
     private IEnumerable<MenuItem> ScriptOptions()
@@ -67,7 +92,7 @@ public sealed partial class AssetTreeView : UserControl
         (source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as AssetTreeRow;
 
     private void OnNewTimeline(object? sender, RoutedEventArgs e) => NewTimelineRequested?.Invoke(null);
-    private void OnNewGraph(object? sender, RoutedEventArgs e) => NewGraphRequested?.Invoke();
+    private void OnNewGraph(object? sender, RoutedEventArgs e) => NewEffectRequested?.Invoke(GraphKind.Subgraph);
     private void OnRefresh(object? sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
     private void OnImport(object? sender, RoutedEventArgs e) => ImportRequested?.Invoke();
     private void OnImportScript(object? sender, RoutedEventArgs e) => ImportScriptRequested?.Invoke();
@@ -161,19 +186,34 @@ public sealed partial class AssetTreeView : UserControl
                 Add("Copy", "复制时间轴…", () => NewTimelineRequested?.Invoke(row.Id));
             }
         }
+        if (Model.InEffects)
+        {
+            foreach (var option in EffectOptions())
+            {
+                menu.Items.Add(option);
+            }
+        }
+        if (row is { IsEffectGraph: true })
+        {
+            Add("Open", "打开特效图", () => Model.Activate(row));
+        }
+        if (row is { Graph: true })
+        {
+            Add("Copy", row.ReadOnly ? "复制到工程…" : "复制图…", () => CopyGraphRequested?.Invoke(row.Id));
+        }
         if (Model.InGraphs)
         {
-            Add("Graph", "新建子图…", () => NewGraphRequested?.Invoke());
+            Add("Graph", "新建子图…", () => NewEffectRequested?.Invoke(GraphKind.Subgraph));
             if (row is { Graph: true })
             {
                 Add("Open", "打开子图", () => Model.Activate(row));
-                Add("Add", "添加到节点图", () => InsertGraphRequested?.Invoke(row.Id));
+                Add("Add", "添加到节点图", () => InsertGraphRequested?.Invoke(row.Id), Model.HasEditableGraph);
             }
         }
         if (row?.Script == true)
         {
             Add("Code", "编辑脚本", () => Model.Activate(row));
-            Add("Graph", "添加到节点图", () => InsertScriptRequested?.Invoke(row.Id), row.CanInsert);
+            Add("Graph", "添加到节点图", () => InsertScriptRequested?.Invoke(row.Id), row.CanInsert && Model.HasEditableGraph);
             Add("Export", "导出脚本…", () => ExportScriptRequested?.Invoke(row.Id));
         }
         if (Model.InScripts)
@@ -189,8 +229,11 @@ public sealed partial class AssetTreeView : UserControl
         }
         if (row?.IsFolder == true || row is null)
         {
-            Add("FolderAdd", "新建子目录…", () => _ = NameAsync(null));
-            if (!Model.InScripts && !Model.InTimelines && !Model.InGraphs)
+            if (Model.CanCreateFolder)
+            {
+                Add("FolderAdd", "新建子目录…", () => _ = NameAsync(null));
+            }
+            if (row?.ReadOnly != true && !Model.InScripts && !Model.InTimelines && !Model.InGraphs && !Model.InEffects)
             {
                 Add("Import", "导入素材…", () => ImportRequested?.Invoke());
             }
@@ -200,11 +243,6 @@ public sealed partial class AssetTreeView : UserControl
             if (row.Asset.Kind == Core.Projects.AssetKind.Audio)
             {
                 Add("Star", "设为主音轨", Model.SetMaster, Model.CanSetMaster);
-            }
-            if (row.Asset.Kind != Core.Projects.AssetKind.Image && !row.Master)
-            {
-                Add("Timeline", Model.OnTimeline(row.Asset) ? "从当前时间轴移除" : "添加到当前时间轴",
-                    () => ToggleTrackRequested?.Invoke(row.Id));
             }
             Add("Relink", "重新定位…", () => RelinkRequested?.Invoke());
         }

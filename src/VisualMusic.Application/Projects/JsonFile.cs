@@ -11,6 +11,9 @@ public static class JsonFile
         Converters = { new JsonStringEnumConverter() }
     };
 
+    internal static T Read<T>(JsonElement element) =>
+        element.Deserialize<T>(options) ?? throw new InvalidDataException("文件没有内容。");
+
     public static T Read<T>(string path)
     {
         using var file = File.OpenRead(path);

@@ -11,17 +11,16 @@ public sealed class AssetFolderTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("vm-folders-");
 
     [Fact]
-    public void LegacyProjectsDeriveRootsAndScriptsFromTheCurrentGraph()
+    public void FixedCategoriesAreImmutableAndEachMediaKindUsesItsOwnRoot()
     {
-        var path = Path.Combine(root.FullName, "旧版.vmusic");
-        File.WriteAllText(path, """
-            {"FormatVersion":1,"Name":"旧版","Width":320,"Height":180,"FrameRate":{"Numerator":24}}
-            """);
-        var document = ProjectStore.Open(path).Document;
-        Assert.Equal(["视觉", "脚本", "音频", "图", "时间轴"], All(document).Select(folder => folder.Name));
+        var document = ProjectDocument.CreateDefault("分类");
+        Assert.Equal(["时间线", "媒体", "特效图", "子图", "脚本"], All(document).Where(f => f.IsRoot).Select(f => f.Name));
+        Assert.Equal(["图片", "视频", "音频", "MIDI 与事件谱"],
+            All(document).Where(f => f.ParentId == MediaRoot).Select(f => f.Name));
+        Assert.Throws<InvalidDataException>(() => Create(document, MediaRoot, "未分类"));
         Assert.All(All(document), folder =>
         {
-            Assert.True(folder.IsRoot);
+            Assert.True(IsFixed(folder.Id));
             Assert.Throws<InvalidDataException>(() => Rename(document, folder.Id, "其他"));
             Assert.Throws<InvalidDataException>(() => Move(document, folder.Id, AudioRoot));
             Assert.Throws<InvalidDataException>(() => Delete(document, folder.Id));
@@ -29,7 +28,7 @@ public sealed class AssetFolderTests : IDisposable
         foreach (var kind in Enum.GetValues<AssetKind>())
         {
             var asset = new ProjectAsset(Guid.NewGuid(), kind, "未定位", true);
-            Assert.Equal(kind == AssetKind.Image ? VisualRoot : AudioRoot, FolderOf(document, asset));
+            Assert.Equal(DefaultRoot(kind), FolderOf(document, asset));
         }
         document = document with
         {
@@ -91,7 +90,7 @@ public sealed class AssetFolderTests : IDisposable
         Assert.Empty(cleared.ScriptFolderIds);
         var file = new ProjectFile(Path.Combine(root.FullName, "清理.vmusic"), cleared with { Graph = null });
         ProjectStore.Save(file);
-        var persisted = JsonFile.Read<ProjectDocument>(file.Path);
+        var persisted = ProjectStore.Open(file.Path).Document;
         Assert.Empty(persisted.ScriptFolderIds);
         Assert.Empty(persisted.AssetFolderIds);
     }
@@ -103,7 +102,7 @@ public sealed class AssetFolderTests : IDisposable
         var folders = new List<AssetFolder>();
         for (var index = 0; index < 128; index++)
         {
-            var folder = new AssetFolder(Guid.NewGuid(), parent, "分轨");
+            var folder = new AssetFolder(Guid.NewGuid(), parent, "轨");
             folders.Add(folder);
             parent = folder.Id;
         }

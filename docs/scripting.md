@@ -16,7 +16,7 @@ var result = await worker.ExecuteAsync(
     frame, 1.25, TimeSpan.FromSeconds(10), cancellationToken);
 ```
 
-以上兼容旧方法体的调用返回 `Value = 1.75`。代码是 C# 方法体，`frame` 提供工程帧号与时间，`energy` 是调用方提供的有限数值，省略时为零。返回值可以是有限数值、单个 `DrawCommand` 或其序列。绘图使用工程画布坐标和非预乘 ARGB 颜色。
+上述方法体调用返回 `Value = 1.75`。代码是 C# 方法体，`frame` 提供工程帧号与时间，`energy` 是调用方提供的有限数值，省略时为零。返回值可以是有限数值、单个 `DrawCommand` 或其序列。绘图使用工程画布坐标和非预乘 ARGB 颜色。
 
 使用完整工程时，先通过 `ProjectScripts.Compile(document.Scripts, cancellationToken)` 检查整个工程，确认 `Success` 后使用 `worker.SetProject(build.Scripts)` 注册这版源码。调用 `ExecuteAsync` 时用命名参数 `scriptId: asset.Id` 选择节点。任一文件改变后，重新编译并更新工作进程的工程版本。工作台中的静态编译只解析和检查源码，程序集由已授权的工作进程加载。
 
@@ -77,25 +77,32 @@ public sealed class LevelMeter
 - 编辑器会自动保存并编译。Ctrl / ⌘ + Enter 可以立即触发检查。底部诊断显示文件名和行列，当前文件内的错误带有红色波浪线与行末说明。编译失败时保留旧端口及连线，修复后更新所有引用。
 - `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，通过 `series` 接收 `IReadOnlyDictionary<string, float[]>`。两个字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
 
-## 场景与画布
+## FrameContext、播放时钟和画布
 
-`frame.TimelineSeconds` 从时间轴选段起点计时，`frame.SourceSeconds` 对应原始主音轨位置。`frame.TimelineProgress` 和 `frame.SourceProgress` 分别给出两者的归一化进度。`frame.TimeSeconds` 是动画时间，默认沿用原始时间，选段启用重启动画后从零开始。
+预览有声时跟随音频播放位置，无声时使用单调时钟。导出按有理数帧率逐帧推进。两者都把选段内的帧号交给 `VideoRange.Map`。脚本仅使用传入的 `FrameContext` 就可以重现同一帧，跳转时无需从头累加时间。
 
-`frame.Scene` 提供以下场景数据。
-
-| 属性 | 用法 |
+| 字段 | 含义 |
 | --- | --- |
-| `Index`、`Title`、`Variant` | 场景序号从 0 开始，没有活动场景时为 -1。标题和变体编号由工程指定，可用于切换绘制样式。 |
-| `ElapsedSeconds`、`DurationSeconds` | 场景内经过的秒数和场景总秒数。计算进度时先确认场景有效且时长大于零。 |
-| `AnchorX`、`AnchorY` | 相对画布宽高的锚点坐标。有背景图时已计入镜头变换。分别乘以 `frame.CanvasWidth` 和 `frame.CanvasHeight` 得到像素位置。 |
+| `frame.TimeSeconds`、`frame.FrameIndex` | 动画时间与帧号。「原片截取」沿用原时间，「独立短版」从零开始。 |
+| `frame.TimelineSeconds`、`frame.TimelineProgress` | 自选段起点经过的秒数及其在选段内的进度。 |
+| `frame.SourceSeconds`、`frame.SourceProgress` | 完整时间线上的绝对位置及其归一化进度。绝对位置已经包含入点。 |
+| `frame.ClipSeconds` | 当前画面片段开始后经过的秒数。片段上的生成图和处理图可用此值让每次出现都重新播放动画。 |
+| `frame.ClipSourceSeconds` | 当前片段的源入点加上 `ClipSeconds × Speed`。组和转场没有单一来源，两项片段时间保持默认值。 |
+| `frame.Chapter` | 按完整时间线位置选中的章节。它有 `Index`、`Title`、`ElapsedSeconds`、`DurationSeconds` 和 `Progress`。首章序号为 0，没有活动章节时为 −1。 |
+| `frame.Anchor.X`、`frame.Anchor.Y` | 实例「焦点来源」所指画面轨或片段的归一化焦点。未绑定或目标不在播放时默认为 (0.5, 0.5)。 |
+| `frame.CanvasWidth`、`frame.CanvasHeight` | 当前时间线的画布像素尺寸。 |
 
-画布原点在左上角，向右和向下为正。绘制光晕时，用 `DrawCommand.Gradient` 设置 `RadialGradient`。中心对应位置 0，沿宽高两个半轴到达边缘时为 1。颜色与位置数组必须等长，至少两项，位置在 0 到 1 之间严格递增，绘图宽高均须大于零。`Additive = true` 对当前画布使用加法混合，适合叠加光点。默认采用普通透明混合。完整示例见[频谱光晕](script-projects.md)，其他形状见[二维绘图与场景](drawing.md)。
+例如，选段从第 20 秒开始，当前播放到选段第 2 秒，`TimelineSeconds` 为 2，`SourceSeconds` 为 22。「独立短版」的 `TimeSeconds` 为 2，「原片截取」为 22。第 15 秒开始的章节若仍有效，`Chapter.ElapsedSeconds` 在两种模式下都为 7。需要对齐分轨时，通过音频或 MIDI 输入绑定到轨道，由帧管线处理对应片段的裁剪和变速。
+
+章节从本章标记开始，持续到下一章或完整时间线末尾。点标记与区间可在图中用「标记与区间」节点读取，把它的「活动」或「进度」接到脚本数值输入。画面焦点计入素材填充裁剪、片段及轨道层级的基础变换。以整轨作为来源时，转场前半取 A、后半取 B。将 `frame.Anchor.X`、`frame.Anchor.Y` 分别乘以画布宽、高即可得到像素位置。
+
+画布原点在左上角，向右和向下为正。绘制光晕时，用 `DrawCommand.Gradient` 设置 `RadialGradient`。中心对应位置 0，沿宽高两个半轴到达边缘时为 1。颜色与位置数组必须等长，至少两项，位置在 0 到 1 之间严格递增，绘图宽高均须大于零。`Additive = true` 对当前画布使用加法混合，适合叠加光点。默认采用普通透明混合。完整示例见[频谱光晕](script-projects.md)，其他形状见[二维绘图](drawing.md)。
 
 ## 可重复求值与光效
 
 `frame.RandomValue(seed, stream)` 对相同帧号和两个整数参数返回同一份随机样本，适合独立粒子或随帧闪烁。使用系统时钟、未指定种子的 `Random` 或可变静态字段时，Roslyn 会就常见用法提示 `VM2004`。它是警告，无法证明任意代码在所有执行顺序下都能重复。
 
-SkSL 光效节点的输入图层对应 `uniform shader inputLayer`。两个独立数值输入对应 `uniform float energy` 和 `uniform float motion`，后者未接线时为 1。时间 `time` 使用工程秒，`resolution` 是画布的浮点宽高，`uniform float4 tint` 来自节点颜色。接入序列后可从 `uniform shader spectrum` 的第 0 行读取频带。频带按 0 到 1 限幅，每个值精度为 8 位，`uniform float bandCount` 为频带数。以下代码用首个频带和能量控制光带强度，独立调整运动速度。
+SkSL 光效节点的输入图层对应 `uniform shader inputLayer`。转场图还可以把画面 B 与转场进度分别接到 `inputLayerB` 和 `progress`，详见[双输入转场与参数表](rendering.md)。两个独立数值输入对应 `uniform float energy` 和 `uniform float motion`，后者未接线时为 1。时间 `time` 使用动画秒，`resolution` 是画布的浮点宽高，`uniform float4 tint` 来自节点颜色。接入序列后可从 `uniform shader spectrum` 的第 0 行读取频带。频带按 0 到 1 限幅，每个值精度为 8 位，`uniform float bandCount` 为频带数。以下代码用首个频带和能量控制光带强度，独立调整运动速度。
 
 ```glsl
 uniform shader inputLayer;

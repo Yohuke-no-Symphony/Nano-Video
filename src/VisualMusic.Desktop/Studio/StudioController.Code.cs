@@ -29,16 +29,6 @@ internal sealed partial class StudioController
         code.GraphRequested += () => Window.ShowPanel(WorkbenchPanel.Graph);
         code.ProjectCheck = SaveAndCheckAsync;
         code.DiagnosticRequested += item => _ = RunAsync(() => LocateDiagnosticAsync(item));
-        Menu("Code", "EditNode", () => OpenCodeAsync(selectedNode));
-        Menu("Code", "Trust", AllowCodeAsync);
-        Menu("Code", "Revoke", () =>
-        {
-            workingVersion = null;
-            pipeline?.Dispose();
-            pipeline = null;
-            trust.Revoke();
-            return ReloadAsync();
-        });
         Opened += () =>
         {
             currentVersion = workingVersion = null;
@@ -174,7 +164,11 @@ internal sealed partial class StudioController
         {
             if (File is { } file)
             {
-                next = ScriptFiles.Save(file with { Document = next }).Document;
+                if (item.Missing)
+                {
+                    throw new IOException($"请先恢复缺失的脚本「{item.Label}」并刷新资产。");
+                }
+                next = ScriptFiles.SaveEdits(file with { Document = next }, item.Id).Document;
             }
             currentVersion = build;
             Edit(next);
@@ -221,17 +215,12 @@ internal sealed partial class StudioController
         {
             return;
         }
-        if (host.Settings.OpenScriptsExternally && File is { } file)
+        if (host.Settings.OpenScriptsExternally && File is not null)
         {
             try
             {
-                var path = await PublishScriptsAsync(file);
-                if (path is not null)
-                {
-                    ExternalEditorLauncher.Open(host.Settings.ExternalEditor, path,
-                        ScriptWorkspace.SourceFile(file, script.Id), line, column);
-                    return;
-                }
+                await LaunchEditorAsync(script.Id, line, column);
+                return;
             }
             catch (Exception error)
             {

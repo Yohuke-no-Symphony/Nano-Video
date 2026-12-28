@@ -19,7 +19,7 @@ internal static class ChapterMetadata
             var end = i + 1 < chapters.Count ? Milliseconds(chapters[i + 1].StartSeconds) : final;
             if (start < 0 || end <= start || end > final)
             {
-                throw new InvalidDataException("章节必须按时间递增，在音频范围内，且不能落在同一毫秒。");
+                throw new InvalidDataException("章节必须按时间递增，在导出范围内，且不能落在同一毫秒。");
             }
             if (string.IsNullOrWhiteSpace(chapter.Title) || chapter.Title.Contains('\0'))
             {

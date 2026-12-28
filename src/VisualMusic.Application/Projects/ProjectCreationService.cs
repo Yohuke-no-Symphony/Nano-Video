@@ -18,7 +18,7 @@ public static class ProjectCreationService
     }
 
     public static ProjectFile Create(string parent, ProjectDocument document, ProjectFile? original = null,
-        string? masterAudio = null, bool linkAudio = true)
+        string? masterAudio = null, bool linkAudio = true, double? masterDuration = null)
     {
         document = AssetFolders.Prune(document);
         var path = Target(parent, document.Name);
@@ -51,6 +51,23 @@ public static class ProjectCreationService
                     copied.Add(master);
                 }
                 document = document with { Assets = copied.ToArray(), MasterId = master?.Id ?? document.MasterId };
+                if (master is not null && masterDuration is { } duration &&
+                    !document.Sequence.Tracks.Any(t => t.Clips.Any(clip => clip.AssetId == master.Id)))
+                {
+                    if (!double.IsFinite(duration) || duration <= 0)
+                    {
+                        throw new InvalidDataException("所选主音轨没有可用时长。");
+                    }
+                    var clip = new Clip(Guid.NewGuid(), master.Name, ClipKind.Audio, 0, duration)
+                    {
+                        AssetId = master.Id, SourceDuration = duration
+                    };
+                    var track = new Track(Guid.NewGuid(), master.Name, TrackKind.Audio) { Clips = [clip] };
+                    document = document with
+                    {
+                        Sequence = document.Sequence with { Tracks = [.. document.Sequence.Tracks, track] }
+                    };
+                }
             }
             var temporary = Path.Combine(stage, Path.GetFileName(path));
             document = ProjectStore.Persist(new(temporary, document)).Document;

@@ -6,7 +6,7 @@ public sealed class ProjectDependencyTests
 {
     private static readonly string[] modules =
     [
-        "Core", "Application", "Media", "Graph", "Scripting", "Rendering", "Export", "Desktop"
+        "Core", "Timeline", "Application", "Media", "Graph", "Scripting", "Rendering", "Export", "Desktop"
     ];
 
     private static readonly StringComparer pathComparer =
@@ -59,10 +59,12 @@ public sealed class ProjectDependencyTests
         }
     }
 
-    [Fact]
-    public void CoreHasNoExplicitExternalDependencies()
+    [Theory]
+    [InlineData("Core")]
+    [InlineData("Timeline")]
+    public void DomainHasNoExplicitExternalDependencies(string module)
     {
-        var project = XDocument.Load(ProjectPath(FindRoot(), "Core"));
+        var project = XDocument.Load(ProjectPath(FindRoot(), module));
         Assert.DoesNotContain(project.Descendants(), item => item.Attribute("Include") is not null &&
             item.Name.LocalName is "PackageReference" or "FrameworkReference" or "Reference" or "COMReference" or "NativeReference");
     }

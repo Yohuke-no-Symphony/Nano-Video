@@ -54,7 +54,11 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
 
     public bool CanDelete => Current is { BuiltIn: false };
     public bool HasMessage => !string.IsNullOrEmpty(Message);
-    public bool CanUse => Current is not null;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUse))]
+    private bool hasEditableGraph;
+
+    public bool CanUse => Current is not null && (Current.IsTemplate || HasEditableGraph);
     public string UseLabel => Current?.IsTemplate == true
         ? CanSaveTemplate ? UiLanguage.Get("NewTimelineLabel") : "从模板新建"
         : "插入节点组";
@@ -65,14 +69,16 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     public Func<LibraryEntry, Task>? CreateProject { get; set; }
     public Func<TimelineTemplate, Task>? CreateTimeline { get; set; }
 
-    public void SetContext(ProjectFile? project, NodeGraph currentGraph, IReadOnlySet<Guid> selection, ProjectDocument? document = null)
+    public void SetContext(ProjectFile? project, NodeGraph currentGraph, IReadOnlySet<Guid> selection,
+        ProjectDocument? document = null, bool editable = true)
     {
         file = project;
         unsaved = document;
         graph = currentGraph;
         selected = selection;
         CanSaveTemplate = file is not null;
-        CanSaveGroup = selected.Count > 0;
+        HasEditableGraph = editable;
+        CanSaveGroup = editable && selected.Count > 0;
     }
 
     public void Refresh()
@@ -157,6 +163,10 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
             return;
         }
 
+        if (!HasEditableGraph)
+        {
+            return;
+        }
         if (ConfirmCode is not null && catalog.GroupHasCode(entry) && !await ConfirmCode())
         {
             return;
@@ -165,7 +175,7 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
         var original = graph;
         var current = target?.Document ?? unsaved;
         var result = await Task.Run(() => catalog.InsertGroup(entry, target, original, x, y, current));
-        if (!ReferenceEquals(graph, original) || current != (file?.Document ?? unsaved))
+        if (!HasEditableGraph || !ReferenceEquals(graph, original) || current != (file?.Document ?? unsaved))
         {
             throw new InvalidOperationException("工程已经更改，请重新插入节点组。");
         }

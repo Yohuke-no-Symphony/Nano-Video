@@ -7,49 +7,31 @@ namespace VisualMusic.Rendering.Tests;
 public sealed class LayerPassTests
 {
     [Fact]
-    public void CenteredTransitionLeavesChapterTimeIntactAndRestoresCameraOnSeek()
+    public void CoverAndTransformUseTheSameAnchorAfterSeeking()
     {
-        SceneDefinition[] scenes =
-        [
-            new(Guid.NewGuid(), "序章", 0),
-            new(Guid.NewGuid(), "钟针", 10)
-            {
-                Drift = .01f, AnchorX = .7f, AnchorY = .3f, TransitionSeconds = 2, CenteredTransition = true
-            }
-        ];
-        var lead = SceneSample.At(scenes, 9.5, 20);
-        Assert.Equal(0, lead.Index);
-        Assert.Equal(.15625f, lead.Background(scenes, 20).Opacity);
-        Assert.Equal(.5f, SceneSample.At(scenes, 10, 20).Opacity);
-        Assert.Equal(1f, SceneSample.At(scenes, 11, 20).Opacity);
-        var artwork = new SKSizeI(3840, 2160);
-        var output = new SKSizeI(1920, 1080);
-        var later = SceneSample.At(scenes, 17, 20);
-        var rect = later.Camera(artwork, output);
-        var anchor = later.Anchor(artwork, output);
-        Assert.Equal(rect.Left + rect.Width * .7f, anchor.X * output.Width, 3);
-        Assert.NotEqual(anchor, SceneSample.At(scenes, 12, 20).Anchor(artwork, output));
-        Assert.Equal(anchor, SceneSample.At(scenes, 17, 20).Anchor(artwork, output));
+        var size = new SKSizeI(960, 540);
+        var rect = LayerPass.Cover(new(1080, 1080), size);
+        Assert.Equal(-210, rect.Top);
+        var transform = new ClipTransform { X = 96, AnchorX = .25, ScaleX = 2, Rotation = 45 };
+        var anchor = LayerPass.Matrix(transform, size).MapPoint(240, 270);
+        Assert.Equal(336, anchor.X, 3);
+        Assert.Equal(270, anchor.Y, 3);
+        Assert.Equal(anchor, LayerPass.Matrix(transform, size).MapPoint(240, 270));
     }
 
     [Fact]
-    public void AnchorFollowsCenterCropAndCameraAcrossSceneBoundaries()
+    public void GroupOpacityIsAppliedOnceAfterItsChildren()
     {
-        SceneDefinition[] scenes =
-        [
-            new(Guid.NewGuid(), "一", 0),
-            new(Guid.NewGuid(), "二", 5)
-            {
-                EndZoom = 2, PanX = .1f, AnchorX = .25f, AnchorY = .5f, TransitionSeconds = 1
-            }
-        ];
-        Assert.Equal("一", SceneSample.At(scenes, 4.999, 10).Scene.Title);
-        Assert.Equal(0, SceneSample.At(scenes, 5, 10).Opacity);
-        Assert.Equal(.5f, SceneSample.At(scenes, 5.5, 10).Opacity);
-        var last = SceneSample.At(scenes, 10, 10);
-        var anchor = last.Anchor(new(1920, 1080), new(960, 540));
-        Assert.Equal(.1f, anchor.X, 4);
-        Assert.Equal(.5f, anchor.Y, 4);
+        using var bitmap = new SKBitmap(32, 32);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.Blue);
+        using var red = new SKPaint { Color = SKColors.Red };
+        LayerPass.Apply(canvas, new(32, 32), new() { Opacity = .5 }, layer =>
+        {
+            layer.DrawRect(0, 0, 32, 32, red);
+            layer.DrawRect(0, 0, 32, 32, red);
+        });
+        Assert.InRange(bitmap.GetPixel(5, 5).Red, (byte)127, (byte)128);
     }
 
     [Fact]

@@ -13,7 +13,6 @@ internal sealed class GraphNavigator : UserControl
     private readonly StackPanel trail = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private readonly Button menu = new() { Name = "GraphTreeButton", Content = "☰", Classes = { "flat" } };
     private readonly Button up;
-    private readonly Button timeline;
     private GraphAsset root = new(Guid.Empty, "", new([], []));
     private GraphAsset[] graphs = [];
     private Guid[] path = [];
@@ -21,12 +20,10 @@ internal sealed class GraphNavigator : UserControl
     public GraphNavigator()
     {
         IsVisible = false;
-        ToolTip.SetTip(menu, "当前主图与全部子图引用");
+        ToolTip.SetTip(menu, "当前图与全部子图引用");
         menu.Click += (_, _) => ShowTree();
         up = WorkbenchIcon.Button("Undo", "返回上一级图", () => Navigate?.Invoke(path[..^1]));
         up.Name = "GraphUp";
-        timeline = WorkbenchIcon.Button("Timeline", "返回当前时间轴主图", () => Main?.Invoke());
-        timeline.Name = "GraphMain";
         var strip = new ScrollViewer
         {
             Content = trail,
@@ -39,14 +36,13 @@ internal sealed class GraphNavigator : UserControl
             ColumnDefinitions = new("Auto,*"), Background = Brush.Parse("#1B1D20"),
             Children =
             {
-                new StackPanel { Margin = new(5, 0), Orientation = Orientation.Horizontal, Children = { menu, timeline, up } },
+                new StackPanel { Margin = new(5, 0), Orientation = Orientation.Horizontal, Children = { menu, up } },
                 strip
             }
         };
     }
 
     public event Action<Guid[]>? Navigate;
-    public event Action? Main;
     internal Flyout? Tree { get; private set; }
 
     public void Update(GraphAsset origin, GraphAsset[] definitions, bool standalone, Guid[] current)
@@ -54,8 +50,7 @@ internal sealed class GraphNavigator : UserControl
         root = origin;
         graphs = definitions;
         path = current;
-        IsVisible = standalone || graphs.Length > 0;
-        timeline.IsVisible = standalone;
+        IsVisible = standalone;
         up.IsVisible = path.Length > 0;
         trail.Children.Clear();
         if (!IsVisible)

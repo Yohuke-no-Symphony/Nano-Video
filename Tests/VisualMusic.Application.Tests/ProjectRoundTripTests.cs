@@ -21,7 +21,13 @@ public sealed class ProjectRoundTripTests : IDisposable
         var broken = project with
         {
             Graph = new([project.Graph.Nodes.Single() with { AssetId = id }], []),
-            Scenes = [new(Guid.NewGuid(), "夜景", 0) { ImageId = id }]
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "图片", TrackKind.Visual)
+                {
+                    Clips = [new(Guid.NewGuid(), "夜景", ClipKind.Image, 0, 2) { AssetId = id }]
+                }]
+            }
         };
         var issues = AssetCatalog.BindingIssues(broken).ToArray();
         Assert.Contains("木管", issues[0]);
@@ -39,6 +45,7 @@ public sealed class ProjectRoundTripTests : IDisposable
         file = AssetCatalog.Import(AssetCatalog.Import(file, audio), midi);
         Assert.True(file.Document.Assets[0].Linked);
         Assert.False(file.Document.Assets[1].Linked);
+        file = file with { Document = file.Document with { MasterId = file.Document.Assets[0].Id } };
         var id = file.Document.MasterId;
         file = AssetCatalog.Collect(file);
         ProjectStore.Save(file);
@@ -50,6 +57,24 @@ public sealed class ProjectRoundTripTests : IDisposable
         var reopened = ProjectStore.Open(copy.Path);
         Assert.Equal(id, reopened.Document.MasterId);
         Assert.All(reopened.Document.Assets, asset => Assert.True(File.Exists(AssetCatalog.Resolve(reopened, asset))));
+    }
+
+    [Fact]
+    public void EventScoreKeepsInstrumentGroupsOnTheSharedAsset()
+    {
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "events.json", true)
+        {
+            MarchGroups = [2, 3], SuiteGroups = [1, 4]
+        };
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("共用分组") with
+        {
+            Assets = [score]
+        });
+        var second = TimelineFiles.Create(file.Document, "另一个版本");
+        var opened = ProjectStore.Open(ProjectStore.Persist(file with { Document = second }).Path);
+        var asset = Assert.Single(opened.Document.Assets);
+        Assert.Equal(score.MarchGroups, asset.MarchGroups);
+        Assert.Equal(score.SuiteGroups, asset.SuiteGroups);
     }
 
     [Fact]
@@ -73,7 +98,7 @@ public sealed class ProjectRoundTripTests : IDisposable
         var initial = File.ReadAllText(file.Path);
         Assert.Throws<ArgumentException>(() => JsonFile.Write(file.Path, double.NaN));
         Assert.Equal(initial, File.ReadAllText(file.Path));
-        File.WriteAllText(file.Path, initial.Replace("\"FormatVersion\": 1", "\"FormatVersion\": 999"));
+        File.WriteAllText(file.Path, initial.Replace("\"FormatVersion\": 2", "\"FormatVersion\": 999"));
         Assert.Throws<InvalidDataException>(() => ProjectStore.Open(file.Path));
         Assert.Contains("999", File.ReadAllText(file.Path));
     }
@@ -89,7 +114,7 @@ public sealed class ProjectRoundTripTests : IDisposable
         File.Move(old, replacement);
         Assert.Throws<FileNotFoundException>(() => AssetCatalog.Collect(file));
         var asset = AssetCatalog.Bind(file.DirectoryPath, file.Document.Assets.Single(), replacement, true);
-        Assert.Equal(file.Document.MasterId, asset.Id);
+        Assert.Equal(file.Document.Assets.Single().Id, asset.Id);
         Assert.True(File.Exists(AssetCatalog.Resolve(file, asset)));
     }
 

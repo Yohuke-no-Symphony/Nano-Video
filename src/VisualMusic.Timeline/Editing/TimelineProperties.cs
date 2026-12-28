@@ -1,0 +1,184 @@
+using VisualMusic.Core.Projects;
+
+namespace VisualMusic.Timeline;
+
+/// <summary>以不可变快照编辑轨道、附属效果、标记和局部关键帧。</summary>
+public static class TimelineProperties
+{
+    public static bool IsLocked(TimelineSequence sequence, Track track) => sequence.Hierarchy(track).Any(t => t.Locked);
+
+    public static TimelineSequence AddTrack(TimelineSequence sequence, Track track)
+    {
+        if (track.Id == Guid.Empty || sequence.Tracks.Any(t => t.Id == track.Id) || string.IsNullOrWhiteSpace(track.Name))
+        {
+            throw new InvalidOperationException("轨道名称不能为空，标识不能重复。");
+        }
+        if (sequence.Hierarchy(track).Skip(1).Any(t => t.Locked))
+        {
+            throw new InvalidOperationException("无法在锁定的组中添加轨道。");
+        }
+        return sequence with { Tracks = [.. sequence.Tracks, track] };
+    }
+
+    public static TimelineSequence RemoveTrack(TimelineSequence sequence, Guid id)
+    {
+        var track = GetTrack(sequence, id);
+        if (IsLocked(sequence, track) || track.Clips.Length != 0 || track.Effects.Length != 0 ||
+            sequence.Tracks.Any(t => t.ParentId == id || Instances(t).Any(e => e.Bindings.ContainsValue(id))))
+        {
+            throw new InvalidOperationException("仅可移除未锁定、没有内容和引用的空轨道。");
+        }
+        return sequence with { Tracks = sequence.Tracks.Where(t => t.Id != id).ToArray() };
+    }
+
+    public static TimelineSequence ChangeTrack(TimelineSequence sequence, Guid id, Func<Track, Track> change)
+    {
+        var old = GetTrack(sequence, id);
+        var edited = change(old);
+        if (old == edited)
+        {
+            return sequence;
+        }
+        if (IsLocked(sequence, old) && (!old.Locked || edited != old with { Locked = false } ||
+            sequence.Hierarchy(old).Skip(1).Any(t => t.Locked)))
+        {
+            throw new InvalidOperationException("请先解锁轨道或所在组。");
+        }
+        if (edited.Id != old.Id || edited.Kind != old.Kind || old.ParentId != edited.ParentId ||
+            string.IsNullOrWhiteSpace(edited.Name) || edited.Volume < 0 || !double.IsFinite(edited.Volume))
+        {
+            throw new InvalidOperationException("轨道属性无效。");
+        }
+        return sequence with { Tracks = sequence.Tracks.Select(t => t.Id == id ? edited : t).ToArray() };
+    }
+
+    public static TimelineSequence ChangeClip(TimelineSequence sequence, Guid id, Func<Clip, Clip> change)
+    {
+        var track = sequence.Tracks.FirstOrDefault(t => t.Clips.Any(c => c.Id == id))
+            ?? throw new InvalidOperationException("片段不存在。");
+        var old = track.Clips.Single(c => c.Id == id);
+        var edited = change(old);
+        if (edited == old)
+        {
+            return sequence;
+        }
+        if (edited.Id != id || old.Kind != edited.Kind || old.Start != edited.Start || old.Duration != edited.Duration ||
+            string.IsNullOrWhiteSpace(edited.Name) || edited.Volume < 0 || !double.IsFinite(edited.Volume) ||
+            edited.FadeIn < 0 || edited.FadeOut < 0 || !double.IsFinite(edited.FadeIn + edited.FadeOut) ||
+            Math.Max(edited.FadeIn, edited.FadeOut) > edited.Duration)
+        {
+            throw new InvalidOperationException("片段属性或淡入淡出时间无效。");
+        }
+        return ChangeTrack(sequence, track.Id, t => t with
+        {
+            Clips = t.Clips.Select(c => c.Id == id ? edited : c).ToArray()
+        });
+    }
+
+    public static TimelineSequence SetMarker(TimelineSequence sequence, TimelineMarker marker)
+    {
+        if (marker.Start < 0 || !double.IsFinite(marker.Start + marker.Duration) ||
+            string.IsNullOrWhiteSpace(marker.Name) || marker.Id == Guid.Empty ||
+            (marker.Kind == MarkerKind.Region ? marker.Duration <= 0 : marker.Duration != 0) ||
+            marker.Kind == MarkerKind.Chapter && sequence.Markers.Any(m => m.Id != marker.Id &&
+                m.Kind == MarkerKind.Chapter && Math.Abs(m.Start - marker.Start) < .000001))
+        {
+            throw new InvalidOperationException("请检查标记名称、时间范围及是否存在相同时刻的章节。");
+        }
+        if (sequence.Markers.Contains(marker))
+        {
+            return sequence;
+        }
+        return sequence with
+        {
+            Markers = sequence.Markers.Where(m => m.Id != marker.Id).Append(marker).OrderBy(m => m.Start).ToArray()
+        };
+    }
+
+    public static TimelineSequence ChangeEffects(TimelineSequence sequence, Guid host, Func<EffectInstance[], EffectInstance[]> change)
+    {
+        if (sequence.Tracks.Any(t => t.Id == host && t.Kind == TrackKind.Group))
+        {
+            return ChangeTrack(sequence, host, t => t with { Effects = change(t.Effects) });
+        }
+        return ChangeClip(sequence, host, c => c with { Effects = change(c.Effects) });
+    }
+
+    public static TimelineSequence ChangeEffect(TimelineSequence sequence, Guid effectId, Func<EffectInstance, EffectInstance> change)
+    {
+        var track = sequence.Tracks.FirstOrDefault(t => Instances(t).Any(e => e.Id == effectId))
+            ?? throw new InvalidOperationException("特效不存在。");
+        var clip = track.Clips.FirstOrDefault(c => c.Generator?.Id == effectId || c.Effects.Any(e => e.Id == effectId));
+        var transition = track.Transitions.FirstOrDefault(x => x.Effect.Id == effectId);
+        var original = Instances(track).Single(e => e.Id == effectId);
+        var edited = change(original);
+        if (edited == original)
+        {
+            return sequence;
+        }
+        if (edited.Id != effectId || edited.Start < 0 || edited.Duration <= 0 ||
+            !double.IsFinite(edited.Start + (edited.Duration ?? 0)) ||
+            clip is not null && (edited.Start >= clip.Duration || edited.Start + edited.Duration > clip.Duration + 1e-7))
+        {
+            throw new InvalidOperationException("特效时间必须位于所属片段内。");
+        }
+        if (transition is not null)
+        {
+            return ChangeTrack(sequence, track.Id, t => t with
+            {
+                Transitions = t.Transitions.Select(x => x.Id == transition.Id ? x with { Effect = edited } : x).ToArray()
+            });
+        }
+        if (clip?.Generator?.Id == effectId)
+        {
+            return ChangeClip(sequence, clip.Id, c => c with { Generator = edited });
+        }
+        return ChangeEffects(sequence, clip?.Id ?? track.Id, effects =>
+            effects.Select(e => e.Id == effectId ? edited : e).ToArray());
+    }
+
+    public static TimelineSequence ReorderEffect(TimelineSequence sequence, Guid hostId, Guid id, Guid destination)
+    {
+        return ChangeEffects(sequence, hostId, effects =>
+        {
+            var from = Array.FindIndex(effects, e => e.Id == id);
+            var to = Array.FindIndex(effects, e => e.Id == destination);
+            if (from < 0 || to < 0 || from == to)
+            {
+                return effects;
+            }
+            var reordered = effects.ToList();
+            reordered.RemoveAt(from);
+            reordered.Insert(to, effects[from]);
+            return [.. reordered];
+        });
+    }
+
+    public static AnimationCurve[] SetKey(AnimationCurve[] curves, string property, double oldTime, Keyframe? next)
+    {
+        if (next is not null && (next.Time < 0 || !double.IsFinite(next.Time) || !double.IsFinite(next.Value) ||
+            !double.IsFinite(next.InTangent) || !double.IsFinite(next.OutTangent)))
+        {
+            throw new InvalidOperationException("关键帧需要有效的时间、值和切线。");
+        }
+        var curve = curves.FirstOrDefault(c => c.Property == property);
+        var keys = curve?.Keys.Where(k => Math.Abs(k.Time - oldTime) > 1e-7).ToList() ?? [];
+        if (next is not null)
+        {
+            if (keys.Any(k => Math.Abs(k.Time - next.Time) < 1e-7))
+            {
+                throw new InvalidOperationException("该位置已有关键帧。");
+            }
+            keys.Add(next);
+        }
+        var rest = curves.Where(c => c.Property != property);
+        return keys.Count == 0 ? [.. rest] : [.. rest, new(property, [.. keys.OrderBy(k => k.Time)])];
+    }
+
+    public static IEnumerable<EffectInstance> Instances(Track track) =>
+        track.Effects.Concat(track.Clips.SelectMany(c => c.Generator is null ? c.Effects : c.Effects.Append(c.Generator)))
+            .Concat(track.Transitions.Select(t => t.Effect));
+
+    private static Track GetTrack(TimelineSequence sequence, Guid id) =>
+        sequence.Tracks.SingleOrDefault(t => t.Id == id) ?? throw new InvalidOperationException("轨道不存在。");
+}

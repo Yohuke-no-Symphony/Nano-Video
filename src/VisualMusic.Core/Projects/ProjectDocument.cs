@@ -17,7 +17,9 @@ public sealed record ProjectDocument
         FrameRate = frameRate;
     }
 
-    public const int CURRENT_VERSION = 1;
+    public const int CURRENT_VERSION = 2;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public TimelineSequence Sequence { get; init; } = new();
     public int FormatVersion { get; init; } = CURRENT_VERSION;
     public string Name { get; init; }
     public string ScriptNamespace { get; init; } = ScriptClassSource.DEFAULT_NAMESPACE;
@@ -35,11 +37,10 @@ public sealed record ProjectDocument
     public Graph.GraphAsset[] Graphs { get; init; } = [];
     public FileReference[] TimelineFiles { get; init; } = [];
     public FileReference[] GraphFiles { get; init; } = [];
-    public Guid[]? TrackIds { get; init; }
     public VideoRange Range { get; init; } = new();
     public Guid? MasterId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public Graph.NodeGraph? Graph { get; init; }
-    public SceneDefinition[] Scenes { get; init; } = [];
     public ExportSettings Export { get; init; } = new();
 
     public static ProjectDocument CreateDefault(string name)

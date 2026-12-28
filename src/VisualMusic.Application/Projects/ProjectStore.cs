@@ -1,3 +1,4 @@
+using System.Text.Json;
 using VisualMusic.Core.Projects;
 
 namespace VisualMusic.Application.Projects;
@@ -11,18 +12,45 @@ public static class ProjectStore
         {
             return OpenTimeline(fullPath);
         }
-        var document = JsonFile.Read<ProjectDocument>(fullPath);
-        if (document.FormatVersion != ProjectDocument.CURRENT_VERSION)
-        {
-            throw new InvalidDataException($"不支持的工程版本 {document.FormatVersion}，原文件保持不变。");
-        }
-
+        var document = ReadDocument(fullPath);
         var file = new ProjectFile(fullPath, document);
         if (document.TimelineFiles.Length != 0)
         {
             file = ScriptFiles.Load(TimelineFiles.Load(file));
         }
         return Validate(file);
+    }
+
+    private static int Version(JsonElement root) =>
+        root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nameof(ProjectDocument.FormatVersion), out var value)
+            && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var version) ? version : 0;
+
+    internal static bool IsSupported(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var json = JsonDocument.Parse(stream);
+            return Version(json.RootElement) == ProjectDocument.CURRENT_VERSION;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static ProjectDocument ReadDocument(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var json = JsonDocument.Parse(stream);
+        var version = Version(json.RootElement);
+        if (version != ProjectDocument.CURRENT_VERSION)
+        {
+            throw new InvalidDataException($"不支持的工程版本 {version}，原文件保持不变。");
+        }
+        return json.RootElement.TryGetProperty(nameof(ProjectDocument.Timelines), out _)
+            ? JsonFile.Read<ProjectDocument>(json.RootElement)
+            : JsonFile.Read<ProjectManifest>(json.RootElement).ToProject();
     }
 
     private static ProjectFile OpenTimeline(string fullPath)
@@ -47,6 +75,10 @@ public static class ProjectStore
 
     private static ProjectFile Validate(ProjectFile file)
     {
+        if (file.Document.FormatVersion != ProjectDocument.CURRENT_VERSION)
+        {
+            throw new InvalidDataException("不支持的工程版本，原文件保持不变。");
+        }
         var assets = file.Document.Assets;
         if (assets is null || assets.Any(a => a.Id == Guid.Empty || !double.IsFinite(a.OffsetSeconds)) ||
             assets.DistinctBy(a => a.Id).Count() != assets.Length)
@@ -63,7 +95,9 @@ public static class ProjectStore
         {
             _ = AssetCatalog.Resolve(file, asset);
         }
-        return file with { Document = AssetFolders.Prune(file.Document) };
+        var normalized = AssetFolders.Prune(file.Document);
+        ProjectReferences.ValidateGraphFiles(normalized.Graphs);
+        return file with { Document = normalized };
     }
 
     public static void Save(ProjectFile file)
@@ -74,22 +108,13 @@ public static class ProjectStore
     public static ProjectFile Persist(ProjectFile file)
     {
         file = Validate(file);
-        if (File.Exists(file.Path) && file.Document.TimelineFiles.Length == 0 &&
-            JsonFile.Read<ProjectDocument>(file.Path).TimelineFiles.Length == 0)
+        if (File.Exists(file.Path) && !IsSupported(file.Path))
         {
-            Backup(file, 20);
+            throw new InvalidDataException("无法覆盖不支持的工程版本，原文件保持不变。");
         }
         file = AssetDisk.Materialize(file);
         file = TimelineFiles.Save(ScriptFiles.Save(file));
-        // 主清单只保存文件引用，备份则包含全部时间轴与脚本的快照。
-        var manifest = file.Document with
-        {
-            Timelines = [], Graphs = [], Graph = null, Scenes = [], MasterId = null,
-            Range = new(), TrackIds = null, Export = new(),
-            Scripts = file.Document.Scripts.Select(s => s.Path is null ? s : s with { Source = "" }).ToArray(),
-            Assets = file.Document.Assets.Select(a => a with { OffsetSeconds = 0, MarchGroups = [], SuiteGroups = [] }).ToArray()
-        };
-        JsonFile.Write(file.Path, manifest);
+        JsonFile.Write(file.Path, ProjectManifest.Capture(file.Document));
         return file;
     }
 
@@ -98,7 +123,7 @@ public static class ProjectStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(keep);
         var folder = Path.Combine(file.DirectoryPath, "backup");
         var path = Path.Combine(folder, $"snapshot-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}.vmusic");
-        JsonFile.Write(path, Validate(file).Document, false);
+        JsonFile.Write(path, TimelineFiles.Capture(TimelineFiles.Prepare(Validate(file)).Document), false);
         foreach (var old in Directory.EnumerateFiles(folder, "snapshot-*.vmusic").OrderDescending().Skip(keep))
         {
             File.Delete(old);
@@ -108,16 +133,12 @@ public static class ProjectStore
 
     public static ProjectFile Restore(ProjectFile current, string backupPath)
     {
-        var restored = current with { Document = JsonFile.Read<ProjectDocument>(backupPath) };
-        if (restored.Document.FormatVersion != ProjectDocument.CURRENT_VERSION)
-        {
-            throw new InvalidDataException("备份版本不受支持。");
-        }
-        var document = ScriptFiles.ForRestore(current.Document, restored.Document) with
+        var restored = ReadDocument(backupPath);
+        var document = ScriptFiles.ForRestore(current.Document, restored) with
         {
             TimelineFiles = current.Document.TimelineFiles,
             GraphFiles = current.Document.GraphFiles
         };
-        return Validate(TimelineFiles.Prepare(current with { Document = document }));
+        return Validate(current with { Document = TimelineFiles.Activate(document, document.TimelineId) });
     }
 }

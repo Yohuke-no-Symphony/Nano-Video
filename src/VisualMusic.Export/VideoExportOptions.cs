@@ -6,4 +6,5 @@ public sealed record VideoExportOptions(
     bool PreferHardware = false,
     IReadOnlyList<VideoChapter>? Chapters = null,
     bool CopyCompatibleAudio = true,
-    bool Overwrite = false);
+    bool Overwrite = false,
+    MixedAudioSource? Mix = null);

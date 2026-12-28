@@ -2,8 +2,58 @@ using VisualMusic.Core.Projects;
 
 namespace VisualMusic.Media.Tests.Analysis;
 
-public sealed class DualWindowSpectrumCacheTests
+public sealed class DualWindowSpectrumCacheTests : IProgress<SpectrumProgress>
 {
+    private readonly List<SpectrumProgress> reports = [];
+    private CancellationTokenSource? cancelOnProgress;
+
+    void IProgress<SpectrumProgress>.Report(SpectrumProgress value)
+    {
+        reports.Add(value);
+        if (value is { Stage: SpectrumStage.Transforming, CompletedFrames: > 0 })
+        {
+            cancelOnProgress?.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task ReportsCompletedFramesInOrderAndSkipsAnalysisWhenReopened()
+    {
+        using var input = new AudioFixture(5.125);
+        var root = Path.Combine(input.DirectoryPath, "cache");
+        var rate = new FrameRate(60000, 1001);
+        var spectrum = await DualWindowSpectrum.LoadCachedAsync(input.Path, rate, root, this, CancellationToken.None);
+        Assert.Equal([SpectrumStage.CheckingCache, SpectrumStage.Decoding, SpectrumStage.Transforming,
+            SpectrumStage.Normalizing, SpectrumStage.Saving], reports.Select(item => item.Stage).Distinct());
+        var frames = reports.Where(item => item.Stage == SpectrumStage.Transforming).ToArray();
+        Assert.All(frames, item => Assert.Equal(spectrum.FrameCount, item.TotalFrames));
+        Assert.Equal(0, frames[0].CompletedFrames);
+        Assert.Equal(spectrum.FrameCount, frames[^1].CompletedFrames);
+        Assert.InRange(frames.Length, 3, 101);
+        Assert.True(frames.Zip(frames.Skip(1)).All(pair => pair.First.CompletedFrames < pair.Second.CompletedFrames));
+
+        reports.Clear();
+        var reopened = await DualWindowSpectrum.LoadCachedAsync(input.Path, rate, root, this, CancellationToken.None);
+        Assert.Equal(SpectrumStage.CheckingCache, Assert.Single(reports).Stage);
+        Assert.Equal(spectrum.SpectrumAt(1.5), reopened.SpectrumAt(1.5));
+    }
+
+    [Fact]
+    public async Task CancellationDuringAnalysisDoesNotPublishPartialResultsOrBlockRetry()
+    {
+        using var input = new AudioFixture(4);
+        using var cancellation = new CancellationTokenSource();
+        cancelOnProgress = cancellation;
+        var root = Path.Combine(input.DirectoryPath, "cache");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            DualWindowSpectrum.LoadCachedAsync(input.Path, new(60), root, this, cancellation.Token));
+        Assert.Empty(Directory.GetFiles(root));
+        Assert.DoesNotContain(reports, item => item.Stage is SpectrumStage.Normalizing or SpectrumStage.Saving);
+        var retry = await DualWindowSpectrum.LoadCachedAsync(input.Path, new(60), root);
+        Assert.Equal(240, retry.FrameCount);
+        Assert.Single(Directory.GetFiles(root));
+    }
+
     [Fact]
     public async Task ReusesByContentAndSeparatesFrameRatesAndChangedSources()
     {

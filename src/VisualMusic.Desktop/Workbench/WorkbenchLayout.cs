@@ -7,11 +7,11 @@ internal sealed record WorkbenchLayout(LayoutNode Main, DetachedLayout[] Floatin
 {
     public static WorkbenchLayout Studio => new(
         Split(1, true,
-            Split(.75, false,
+            Split(.62, false,
                 Group(.19, WorkbenchPanel.Assets, WorkbenchPanel.Library),
-                Split(.60, true, Group(.55, Preview), Group(.45, WorkbenchPanel.Graph, Code)),
+                Group(.60, Preview, WorkbenchPanel.Graph, Code),
                 Group(.21, Properties)),
-            Group(.25, WorkbenchPanel.Timeline)), []);
+            Group(.38, WorkbenchPanel.Timeline)), []);
 
     public static WorkbenchLayout Programming => new(
         Split(1, false,

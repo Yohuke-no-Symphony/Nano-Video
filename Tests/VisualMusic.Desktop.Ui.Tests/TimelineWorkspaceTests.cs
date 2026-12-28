@@ -18,13 +18,10 @@ namespace VisualMusic.Desktop.Ui.Tests;
 public sealed class TimelineWorkspaceTests
 {
     [AvaloniaFact]
-    public async Task TimelineTabsAndAssetTreeSwitchViewsWithoutDiscardingOtherEdits()
+    public async Task AssetTreeSwitchesViewsWithoutDiscardingOtherEdits()
     {
         var root = Directory.CreateTempSubdirectory("vm-tabs-");
-        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原曲") with
-        {
-            Graph = NodeCatalog.Default()
-        });
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原曲"));
         var first = file.Document.TimelineId;
         var second = TimelineFiles.Create(file.Document, "节选", first) with { Range = new(30, 45, true) };
         var both = ProjectStore.Persist(file with { Document = TimelineFiles.Select(second, first) });
@@ -41,9 +38,8 @@ public sealed class TimelineWorkspaceTests
             var tree = assets.Model;
             Assert.Equal(2, tree.Visible.Count(r => r.Timeline));
             studio.Edit(studio.Document with { Width = 640 });
-            var button = tracks.Tabs.GetVisualDescendants().OfType<Button>()
-                .Single(b => Equals(ToolTip.GetTip(b), "节选.vmtimeline"));
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.DoesNotContain(tracks.GetVisualDescendants(), view => view.Name == "TimelineTabs");
+            tree.Activate(tree.Visible.Single(r => r.Id == second.TimelineId));
             Assert.Equal(second.TimelineId, studio.Document.TimelineId);
             Assert.Equal(30, studio.Document.Range.Start);
             studio.Edit(studio.Document with { Height = 900 });
@@ -80,7 +76,7 @@ public sealed class TimelineWorkspaceTests
         {
             studio.Attach(file);
             window.Show();
-            var directory = Path.Combine(file.DirectoryPath, "Assets/Visual");
+            var directory = Path.Combine(file.DirectoryPath, "Assets/Media/Images");
             var path = Path.Combine(directory, "外部图片.png");
             File.WriteAllBytes(path, [0]);
             await studio.InspectAssetsAsync();
@@ -139,7 +135,7 @@ public sealed class TimelineWorkspaceTests
                 await Task.Delay(30, limit.Token);
             }
             transport.Seek(2.4);
-            studio.EnterSubgraph(file.Document.Graph!.Nodes.Single(n => n.Label == "日蚀背景").Id);
+            studio.OpenGraphFile(file.Document.Graphs.First().Id);
             editor.Canvas.Fit();
             await Task.Delay(180, limit.Token);
             var treeButton = editor.Navigator.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "GraphTreeButton");

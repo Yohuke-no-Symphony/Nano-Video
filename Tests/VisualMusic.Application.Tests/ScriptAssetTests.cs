@@ -13,29 +13,25 @@ public sealed class ScriptAssetTests : IDisposable
     [InlineData("Code")]
     [InlineData("Draw")]
     [InlineData("Shader")]
-    public void LegacyScriptMigratesOnceAndKeepsItsFolderAndRunnableSnapshot(string kind)
+    public void EmbeddedScriptIsExtractedOnceAndKeepsItsFolderAndRunnableSnapshot(string kind)
     {
         var id = Guid.NewGuid();
         var folder = Guid.NewGuid();
-        var path = Path.Combine(root.FullName, "旧工程.vmusic");
-        var json = $$"""
-            {
-              "Name":"旧工程","Width":320,"Height":180,"FrameRate":{"Numerator":24},
-              "Folders":[{"Id":"{{folder}}","ParentId":"{{AssetFolders.ScriptRoot}}","Name":"光影"}],
-              "ScriptFolderIds":{"{{id}}":"{{folder}}"},
-              "Graph":{"Nodes":[
-                {"Id":"{{id}}","Kind":"{{kind}}","Label":"光柱","X":42,"Y":84,"Source":"legacy",
-                 "Ports":[{"Id":"in","Name":"输入","Type":"Number","IsOutput":false}]}
-              ],"Connections":[]}
-            }
-            """;
-        File.WriteAllText(path, json);
-        var file = ProjectStore.Open(path);
-        Assert.Equal(json, File.ReadAllText(path));
+        var path = Path.Combine(root.FullName, "共享图.vmusic");
+        var source = new VisualNode(id, kind, "光柱", 42, 84)
+        {
+            Source = "legacy", Ports = [new("in", "输入", "Number", false)]
+        };
+        var original = ProjectDocument.CreateDefault("共享图") with
+        {
+            Graphs = [new(Guid.NewGuid(), "光影", new([source], []))],
+            Folders = [new(folder, AssetFolders.ScriptRoot, "光影")]
+        };
+        var file = new ProjectFile(path, AssetFolders.MoveScript(original, id, folder));
         var document = file.Document;
         Assert.Same(document, ScriptAssets.Normalize(document));
         var asset = Assert.Single(document.Scripts);
-        var node = Assert.Single(document.Graph!.Nodes);
+        var node = Assert.Single(document.Graphs.Single().Graph.Nodes);
         Assert.Equal(id, asset.Id);
         Assert.Equal(id, node.ScriptId);
         Assert.Equal(id, asset.AsNode().Id);
@@ -50,7 +46,7 @@ public sealed class ScriptAssetTests : IDisposable
         Assert.Equal(id, Assert.Single(reopened.Scripts).Id);
         var migrated = Assert.Single(reopened.Scripts);
         Assert.Equal(kind == "Shader" ? "Assets/Scripts/光影/光柱.sksl" : "Assets/Scripts/光影/光柱.cs", migrated.Path);
-        Assert.Equal(migrated.Source, Assert.Single(reopened.Graph!.Nodes).Source);
+        Assert.Equal(migrated.Source, Assert.Single(reopened.Graphs.Single().Graph.Nodes).Source);
         Assert.Equal(migrated.Source, File.ReadAllText(Path.Combine(root.FullName, migrated.Path!)));
         Assert.Contains("legacy", migrated.Source);
         if (kind != "Shader")
@@ -158,7 +154,7 @@ public sealed class ScriptAssetTests : IDisposable
         var package = ProjectStore.Open(entry.Path).Document;
         Assert.Equal(shared.Id, Assert.Single(package.Scripts).Id);
         Assert.Equal(shared.Id, Assert.Single(package.ScriptFolderIds).Key);
-        Assert.All(package.Graph!.Nodes, node => Assert.Equal(package.Scripts[0].Source, node.Source));
+        Assert.All(package.Graphs.Single().Graph.Nodes, node => Assert.Equal(package.Scripts[0].Source, node.Source));
         Assert.Contains(shared.Source, package.Scripts[0].Source);
 
         var target = AssetFolders.Create(ProjectDocument.CreateDefault("未保存"), AssetFolders.ScriptRoot, "已有目录");
@@ -190,21 +186,21 @@ public sealed class ScriptAssetTests : IDisposable
     }
 
     [Fact]
-    public void StaleActiveTimelineCannotResurrectDeletedScriptAndOtherTimelinesStillProtectReferences()
+    public void DetachedGraphFilesStillProtectReferencesUntilTheirNodesAreRemoved()
     {
         var script = Script();
         var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("时间轴") with
         {
             Scripts = [script],
-            Graph = new([Instance(script)], [])
+            Graphs = [new(Guid.NewGuid(), "共享", new([Instance(script)], []))]
         });
         var active = project.Document;
         var next = TimelineFiles.Create(active, "副本", active.TimelineId) with { Graph = new([], []) };
         Assert.Throws<InvalidDataException>(() => ScriptAssets.Delete(next, script.Id));
 
-        var removed = ScriptAssets.Delete(active with { Graph = new([], []) }, script.Id);
+        var removed = ScriptAssets.Delete(active with { Graphs = [active.Graphs[0] with { Graph = new([], []) }] }, script.Id);
         Assert.Empty(ScriptAssets.Normalize(removed).Scripts);
-        Assert.Empty(Assert.Single(removed.Timelines).Graph!.Nodes);
+        Assert.Empty(Assert.Single(removed.Graphs).Graph.Nodes);
         var saved = ProjectStore.Persist(project with { Document = removed });
         Assert.Empty(ProjectStore.Open(saved.Path).Document.Scripts);
     }

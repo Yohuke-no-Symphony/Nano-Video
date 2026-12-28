@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using VisualMusic.Desktop.Rendering;
+using VisualMusic.Desktop.Workbench;
 using static VisualMusic.Desktop.Workbench.WorkbenchIcon;
 
 namespace VisualMusic.Desktop.Timeline;
@@ -13,7 +14,8 @@ internal sealed class PreviewPanel : UserControl
     private readonly PlaybackViewModel model;
     private readonly SkiaFrameView view;
     private readonly Grid viewport;
-    private readonly TextBlock scale = TransportBar.Text("适应");
+    private readonly PreviewHandles handles;
+    private readonly TextBlock scale = TransportBar.Text(UiLanguage.Get("SequenceFit"));
     private double zoom;
     private Vector translation;
     private Point? dragStart;
@@ -24,6 +26,7 @@ internal sealed class PreviewPanel : UserControl
         this.model = model;
         this.view = view;
         DataContext = model;
+        handles = new(model) { Name = "PreviewHandles" };
         var hint = TransportBar.Text(model.EmptyPreview);
         hint.HorizontalAlignment = HorizontalAlignment.Center;
         hint.MaxWidth = 440;
@@ -31,7 +34,7 @@ internal sealed class PreviewPanel : UserControl
         viewport = new()
         {
             Name = "PreviewViewport", Background = Brush.Parse("#111315"), ClipToBounds = true,
-            Children = { view, hint }
+            Children = { view, hint, handles }
         };
         scale.Width = 46;
         scale.TextAlignment = TextAlignment.Center;
@@ -139,9 +142,11 @@ internal sealed class PreviewPanel : UserControl
         translation = new(Math.Clamp(translation.X, -x, x), Math.Clamp(translation.Y, -y, y));
         var ratio = zoom > 0 ? zoom / FitScale : 1;
         view.RenderTransformOrigin = RelativePoint.Center;
-        view.RenderTransform = new MatrixTransform(Matrix.CreateScale(ratio, ratio) * Matrix.CreateTranslation(translation));
-        scale.Text = zoom > 0 ? $"{zoom * 100:0}%" : "适应";
-        ToolTip.SetTip(scale, $"适应窗口为 {FitScale * 100:0}% · 滚轮缩放，拖动画面平移");
+        var transform = Matrix.CreateScale(ratio, ratio) * Matrix.CreateTranslation(translation);
+        view.RenderTransform = new MatrixTransform(transform);
+        handles.UpdateView(transform);
+        scale.Text = zoom > 0 ? $"{zoom * 100:0}%" : UiLanguage.Get("SequenceFit");
+        ToolTip.SetTip(scale, UiLanguage.Format("SequencePreviewTip", FitScale * 100));
         viewport.Cursor = zoom > FitScale ? new(StandardCursorType.SizeAll) : Cursor.Default;
     }
 }

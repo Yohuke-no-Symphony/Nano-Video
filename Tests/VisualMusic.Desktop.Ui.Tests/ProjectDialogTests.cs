@@ -7,10 +7,13 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using VisualMusic.Application.Library;
 using VisualMusic.Application.Projects;
+using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Playback;
 using VisualMusic.Desktop.Startup;
 using VisualMusic.Desktop.Studio;
+using VisualMusic.Desktop.Timeline;
+using VisualMusic.Desktop.Workbench;
 using VisualMusic.Graph;
 
 namespace VisualMusic.Desktop.Ui.Tests;
@@ -90,7 +93,8 @@ public sealed class ProjectDialogTests : IDisposable
             Assert.NotNull(studio.File);
             Assert.Equal(new FrameRate(30000, 1001), studio.Document.FrameRate);
             Assert.Equal("分数帧率", studio.Document.Name);
-            Assert.NotEmpty(studio.Document.Graph!.Nodes);
+            Assert.Empty(studio.Document.Graphs);
+            Assert.Empty(studio.Document.Sequence.Tracks);
             Assert.Equal(studio.File.Path, Assert.Single(host.Settings.Recent).Path);
         }
         finally
@@ -136,10 +140,14 @@ public sealed class ProjectDialogTests : IDisposable
             var audio = Assert.Single(file.Document.Assets);
             Assert.Equal(audio.Id, file.Document.MasterId);
             Assert.False(audio.Linked);
+            var clip = Assert.Single(Assert.Single(file.Document.Sequence.Tracks).Clips);
+            Assert.Equal(audio.Id, clip.AssetId);
+            Assert.Equal(.1, clip.Duration, 3);
             Assert.True(File.Exists(AssetCatalog.Resolve(file, audio)));
             using var pipeline = await FramePipeline.LoadAsync(file, TestContext.Current.CancellationToken);
             Assert.Equal(.1, pipeline.Duration, 3);
-            Assert.Equal(AssetCatalog.Resolve(file, audio), pipeline.MasterPath);
+            Assert.True(pipeline.Mix.HasAudio);
+            Assert.Equal(.1, pipeline.TrackLength(audio.Id), 3);
         }
         finally
         {
@@ -159,7 +167,7 @@ public sealed class ProjectDialogTests : IDisposable
         model.Name = "空白";
         var file = await model.CreateAsync();
         Assert.NotNull(file);
-        Assert.Empty(file.Document.Graph!.Nodes);
+        Assert.Empty(file.Document.Graphs);
         Assert.Null(await model.CreateAsync());
         Assert.True(model.HasError);
         var copy = new NewProjectViewModel(host, file.Document, file, true);
@@ -172,12 +180,84 @@ public sealed class ProjectDialogTests : IDisposable
             Assert.False(dialog.FormatEditor.IsVisible);
             var duplicate = await copy.CreateAsync();
             Assert.NotNull(duplicate);
-            Assert.Empty(duplicate.Document.Graph!.Nodes);
+            Assert.Empty(duplicate.Document.Graphs);
             Assert.NotEqual(file.Path, duplicate.Path);
         }
         finally
         {
             dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OpeningProjectWaitsForExactSpectrumAndReusesItOnReopen()
+    {
+        var path = Path.Combine(directory.FullName, "静音.wav");
+        WriteSilence(path);
+        var input = NodeCatalog.Create("Audio", 0, 0);
+        var spectrum = NodeCatalog.Create("DualSpectrum", 250, 0);
+        var bars = NodeCatalog.Create("Bars", 500, 0);
+        var output = Subgraphs.Port(false, "画面输出", "Layer", 750, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), "频谱", new([input, spectrum, bars, output],
+        [
+            new(input.Id, "audio", spectrum.Id, "audio"), new(spectrum.Id, "series", bars.Id, "series"),
+            new(bars.Id, "layer", output.Id, "value")
+        ])) { Kind = GraphKind.Generator };
+        var clip = new Clip(Guid.NewGuid(), "双窗", ClipKind.Effect, 0, .1) { Generator = new(Guid.NewGuid(), graph.Id) };
+        var project = ProjectDocument.CreateDefault("双窗频谱") with
+        {
+            Graphs = [graph],
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "画面", TrackKind.Visual) { Clips = [clip] }] }
+        };
+        var file = ProjectCreationService.Create(directory.FullName, project, masterAudio: path, masterDuration: .1);
+        var audio = file.Document.Sequence.Tracks.Single(t => t.Kind == TrackKind.Audio);
+        var generator = clip.Generator! with { Bindings = new() { [input.Id.ToString("N")] = audio.Id } };
+        var visual = project.Sequence.Tracks[0] with { Clips = [clip with { Generator = generator }] };
+        file = ProjectStore.Persist(file with
+        {
+            Document = file.Document with { Sequence = new() { Tracks = [visual, audio] } }
+        });
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, Host());
+        var panel = Assert.IsType<TimelinePanel>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Timeline).Body.Content);
+        var model = Assert.IsType<PlaybackViewModel>(panel.DataContext);
+        var stages = new List<string>();
+        model.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(model.Status) && !model.CanPlay)
+            {
+                stages.Add(model.Status);
+            }
+        };
+        try
+        {
+            window.Show();
+            await OpenAsync();
+            Assert.Contains(UiLanguage.Format("ComputingSpectrum", 100), stages);
+            Assert.Contains(UiLanguage.Get("NormalizingSpectrum"), stages);
+            Assert.Contains(UiLanguage.Get("SavingSpectrum"), stages);
+            Assert.Single(Directory.GetFiles(Path.Combine(file.DirectoryPath, "caches", "spectrum"), "*.spectrum"));
+            stages.Clear();
+            await OpenAsync();
+            Assert.Contains(UiLanguage.Get("CheckingSpectrum"), stages);
+            Assert.DoesNotContain(UiLanguage.Get("DecodingStereo"), stages);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        async Task OpenAsync()
+        {
+            studio.Attach(file);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!model.CanPlay)
+            {
+                await Task.Delay(20, timeout.Token);
+            }
+            Render(window);
+            Assert.Empty(model.Status);
+            Assert.Empty(model.EmptyPreview);
         }
     }
 
@@ -207,7 +287,7 @@ public sealed class ProjectDialogTests : IDisposable
     }
 
     private ProjectFile Create(string name) =>
-        ProjectCreationService.Create(directory.FullName, ProjectDocument.CreateDefault(name) with { Graph = NodeCatalog.Default() });
+        ProjectCreationService.Create(directory.FullName, ProjectDocument.CreateDefault(name));
 
     private static void Render(Window window, string? name = null)
     {

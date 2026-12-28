@@ -1,0 +1,419 @@
+using VisualMusic.Core.Graph;
+using VisualMusic.Core.Projects;
+using VisualMusic.Desktop.Playback;
+using VisualMusic.Desktop.Workbench;
+using VisualMusic.Graph;
+using VisualMusic.Timeline;
+
+namespace VisualMusic.Desktop.Timeline;
+
+internal sealed partial class TimelineEditorViewModel
+{
+    private static readonly Dictionary<Guid, GraphAsset> presets = TransitionPresets.All.ToDictionary(g => g.Id);
+    private readonly HashSet<Guid> expanded = [];
+    private readonly HashSet<Guid> closedGroups = [];
+    private readonly HashSet<Guid> trackChannels = [];
+    private readonly List<TimelineRow> rows = [];
+    private readonly HashSet<Guid> selectedClips = [];
+    private readonly Dictionary<Guid, GraphAsset> graphs = [];
+    private readonly Dictionary<Guid, Transition> incoming = [];
+    private readonly PlaybackViewModel playback;
+    private readonly Dictionary<Guid, (HashSet<Guid> Expanded, HashSet<Guid> Closed, HashSet<Guid> Channels)> views = [];
+    private ProjectDocument document = ProjectDocument.CreateDefault("Timeline");
+    private double contentEnd;
+    private (double Time, Guid Id)[] snapPoints = [];
+    private Guid? filter;
+    private Clip[][] copied = [];
+    private double? pasteAt;
+
+    public TimelineEditorViewModel(PlaybackViewModel playback)
+    {
+        this.playback = playback;
+    }
+
+    public event Action<ProjectDocument>? Edited;
+    public event Action? LayoutChanged;
+    public event Action? SelectionChanged;
+    public event Action? SettingsRequested;
+    public event Action<Guid>? OpenGraph;
+    public event Action<Guid>? ExtractAudio;
+    public event Action<Guid?, double, AssetTreeDrop>? PlaceRequested;
+    public event Action<Guid>? RenameRequested;
+    public event Action<Guid>? TransformEffectRequested;
+    public ProjectDocument Document => document;
+    public TimelineSequence Sequence => document.Sequence;
+    public TimelineSelection Selection { get; private set; }
+    public IReadOnlySet<Guid> SelectedClips => selectedClips;
+    public IReadOnlyList<TimelineRow> Rows => rows;
+    public FramePipeline? Pipeline { get; set; }
+    public bool HasChannels { get; private set; }
+    public bool Ripple { get; set; } = true;
+    public bool Snap { get; set; } = true;
+    public Guid? FilterId => filter;
+    public double Origin => document.Range.Start;
+    public double Now => playback.Position + Origin;
+    public double Frame => (double)document.FrameRate.Denominator / document.FrameRate.Numerator;
+    public double End => Math.Max(Origin + playback.Range.Duration, contentEnd);
+    public TimelineRange Range
+    {
+        get
+        {
+            var view = playback.Range;
+            if (view.Duration > 0)
+            {
+                return view with { Start = view.Start + Origin };
+            }
+            var duration = Math.Max(30, End - Origin);
+            return new(duration, Origin, duration);
+        }
+    }
+
+    public bool IsExpanded(Guid id) => expanded.Contains(id);
+    public bool GroupClosed(Guid id) => closedGroups.Contains(id);
+    public GraphAsset? Graph(Guid id) => presets.GetValueOrDefault(id) ?? graphs.GetValueOrDefault(id);
+    public Transition? TransitionInto(Guid clipId) => incoming.GetValueOrDefault(clipId);
+
+    public string EffectTitle(EffectInstance effect)
+    {
+        var graph = Graph(effect.GraphId);
+        if (graph is null)
+        {
+            return UiLanguage.Translate("丢失的特效");
+        }
+        return presets.ContainsKey(graph.Id) ? UiLanguage.Translate(graph.Name) : graph.Name;
+    }
+
+    public void Settings() => SettingsRequested?.Invoke();
+    public void Open(Guid id) => OpenGraph?.Invoke(id);
+    public void Rename(Guid id) => RenameRequested?.Invoke(id);
+    public void Extract(Guid id) => ExtractAudio?.Invoke(id);
+    public void AddTransform(Guid id) => TransformEffectRequested?.Invoke(id);
+    public void Drop(Guid? trackId, double time, AssetTreeDrop data) => PlaceRequested?.Invoke(trackId, time, data);
+    public void Seek(double time) => playback.Seek(time - Origin);
+
+    public void Reset()
+    {
+        views.Clear();
+        expanded.Clear();
+        closedGroups.Clear();
+        trackChannels.Clear();
+        selectedClips.Clear();
+        copied = [];
+        Selection = default;
+        Pipeline = null;
+        filter = null;
+        pasteAt = null;
+    }
+
+    public void Show(ProjectDocument project)
+    {
+        if (project.TimelineId != document.TimelineId)
+        {
+            views[document.TimelineId] = (new(expanded), new(closedGroups), new(trackChannels));
+            expanded.Clear();
+            closedGroups.Clear();
+            trackChannels.Clear();
+            if (views.TryGetValue(project.TimelineId, out var restored))
+            {
+                expanded.UnionWith(restored.Expanded);
+                closedGroups.UnionWith(restored.Closed);
+                trackChannels.UnionWith(restored.Channels);
+            }
+            filter = null;
+            Pipeline = null;
+            Selection = default;
+            selectedClips.Clear();
+            pasteAt = null;
+        }
+        if (!ReferenceEquals(document.Sequence, project.Sequence))
+        {
+            incoming.Clear();
+            foreach (var cut in project.Sequence.Tracks.SelectMany(t => t.Transitions))
+            {
+                incoming[cut.RightId] = cut;
+            }
+            var points = new List<(double Time, Guid Id)>();
+            contentEnd = 0;
+            foreach (var clip in project.Sequence.Tracks.SelectMany(t => t.Clips))
+            {
+                points.Add((clip.Start, clip.Id));
+                points.Add((clip.End, clip.Id));
+                contentEnd = Math.Max(contentEnd, clip.End);
+            }
+            foreach (var marker in project.Sequence.Markers)
+            {
+                points.Add((marker.Start, marker.Id));
+                if (marker.Duration > 0)
+                {
+                    points.Add((marker.Start + marker.Duration, marker.Id));
+                }
+            }
+            points.Sort((a, b) => a.Time.CompareTo(b.Time));
+            snapPoints = [.. points];
+        }
+        document = project;
+        graphs.Clear();
+        foreach (var graph in document.Graphs)
+        {
+            graphs[graph.Id] = graph;
+        }
+        if (filter.HasValue && !Sequence.Tracks.Any(t => t.Id == filter))
+        {
+            filter = null;
+        }
+        selectedClips.IntersectWith(Sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id));
+        if (!HasSelection(Selection))
+        {
+            Selection = default;
+        }
+        Rebuild();
+    }
+
+    public bool HasSelection(TimelineSelection item)
+    {
+        if (item.MarkerId.HasValue)
+        {
+            return Sequence.Markers.Any(m => m.Id == item.MarkerId);
+        }
+        return Sequence.Tracks.FirstOrDefault(t => t.Id == item.TrackId) is { } track &&
+            (!item.ClipId.HasValue || track.Clips.Any(c => c.Id == item.ClipId)) &&
+            (!item.EffectId.HasValue || TimelineProperties.Instances(track).Any(e => e.Id == item.EffectId)) &&
+            (!item.TransitionId.HasValue || track.Transitions.Any(t => t.Id == item.TransitionId));
+    }
+
+    public void Select(TimelineSelection selection, bool extend = false, double? time = null)
+    {
+        pasteAt = time;
+        if (!extend)
+        {
+            selectedClips.Clear();
+        }
+        if (selection.ClipId is { } clip && !selectedClips.Add(clip) && extend)
+        {
+            selectedClips.Remove(clip);
+            selection = new(selection.TrackId);
+        }
+        Selection = selection;
+        SelectionChanged?.Invoke();
+    }
+
+    public void ToggleExpanded(Guid id)
+    {
+        var state = Sequence.Tracks.Any(t => t.Id == id && t.Kind == TrackKind.Group) ? closedGroups : expanded;
+        if (!state.Add(id))
+        {
+            state.Remove(id);
+        }
+        Rebuild();
+    }
+
+    public bool ChannelsOpen(TimelineRow row) => row.Effect is { } effect ? expanded.Contains(effect.Id) :
+        row.Clip is { } clip ? expanded.Contains(clip.Id) : trackChannels.Contains(row.Track.Id);
+
+    public void ToggleChannels(TimelineRow row)
+    {
+        if (row.Effect is not null || row.Clip is not null)
+        {
+            ToggleExpanded(row.Effect?.Id ?? row.HostId);
+            return;
+        }
+        if (!trackChannels.Add(row.Track.Id))
+        {
+            trackChannels.Remove(row.Track.Id);
+        }
+        Rebuild();
+    }
+
+    public void Filter(Guid id)
+    {
+        filter = filter == id ? null : id;
+        Rebuild();
+    }
+
+    public void Rebuild()
+    {
+        rows.Clear();
+        HasChannels = false;
+        var tracks = Sequence.Tracks.ToLookup(t => t.ParentId);
+        var spans = new Dictionary<Guid, (double Start, double End)>();
+        foreach (var track in Sequence.Tracks.Where(t => t.Clips.Length > 0 && t.ParentId.HasValue))
+        {
+            foreach (var parent in Sequence.Hierarchy(track).Skip(1))
+            {
+                var (start, end) = spans.GetValueOrDefault(parent.Id, (double.MaxValue, 0d));
+                spans[parent.Id] = (Math.Min(start, track.Clips[0].Start), Math.Max(end, track.Clips[^1].End));
+            }
+        }
+        var y = 0d;
+        void Add(Track track, int depth, bool locked, Clip? clip = null, EffectInstance? effect = null,
+            string? property = null, string? label = null, Transition? transition = null)
+        {
+            var row = new TimelineRow(track, depth, y, locked, clip, effect, property, label, transition);
+            if (row.IsTrack && spans.TryGetValue(track.Id, out var span))
+            {
+                row = row with { SpanStart = span.Start, SpanEnd = span.End };
+            }
+            if (row.IsTrack)
+            {
+                row = row with
+                {
+                    CanExpand = track.Kind is TrackKind.Group or TrackKind.Audio ||
+                        track.Clips.Any(c => c.Kind != ClipKind.Midi || c.Effects.Length > 0)
+                };
+            }
+            else if (row.Property is null)
+            {
+                row = row with
+                {
+                    CanExpand = effect is null || Graph(effect.GraphId) is { } graph && Parameters(graph).Any(),
+                    SummaryKeys = ChannelsOpen(row) ? [] : row.Curves.SelectMany(c => c.Keys)
+                        .Select(k => k.Time).Distinct().Order().ToArray()
+                };
+            }
+            else
+            {
+                HasChannels = true;
+                row = row with { DefaultValue = ChannelValue(row) };
+            }
+            rows.Add(row);
+            y += row.Height;
+        }
+
+        void Details(Track t, int depth, bool locked, Clip? clip)
+        {
+            void Instance(EffectInstance effect, Transition? transition = null)
+            {
+                var graph = Graph(effect.GraphId);
+                Add(t, depth, locked, clip, effect, label: EffectTitle(effect), transition: transition);
+                if (!expanded.Contains(effect.Id) || graph is null)
+                {
+                    return;
+                }
+                var preset = presets.ContainsKey(graph.Id);
+                foreach (var p in Parameters(graph))
+                {
+                    Add(t, depth + 1, locked, clip, effect, p.Id, preset ? UiLanguage.Translate(p.Name) : p.Name, transition);
+                }
+            }
+            if (clip is not null && TransitionInto(clip.Id) is { } transition)
+            {
+                Instance(transition.Effect, transition);
+            }
+            foreach (var effect in (clip?.Effects ?? t.Effects).Reverse())
+            {
+                Instance(effect);
+            }
+            if (clip?.Kind != ClipKind.Midi)
+            {
+                var audio = clip?.Kind == ClipKind.Audio || t.Kind == TrackKind.Audio;
+                Add(t, depth, locked, clip, label: UiLanguage.Translate(audio ? "音量" : "基础变换"));
+                if (clip is null ? trackChannels.Contains(t.Id) : expanded.Contains(clip.Id))
+                {
+                    IEnumerable<string> properties = audio ? [nameof(Clip.Volume)] : TransformChannels.Properties;
+                    if (t.Kind == TrackKind.Group)
+                    {
+                        properties = properties.Append(nameof(Track.Volume));
+                    }
+                    foreach (var property in properties)
+                    {
+                        Add(t, depth + 1, locked, clip, property: property, label: UiLanguage.Get("Channel" + property));
+                    }
+                }
+            }
+
+            if (clip?.Generator is { } generator)
+            {
+                Instance(generator);
+            }
+        }
+
+        void Visit(Track t, int depth, bool inherited)
+        {
+            var locked = t.Locked || inherited;
+            Add(t, depth, locked);
+            if (t.Kind == TrackKind.Group)
+            {
+                if (!closedGroups.Contains(t.Id))
+                {
+                    Details(t, depth + 1, locked, null);
+                    foreach (var child in tracks[t.Id])
+                    {
+                        Visit(child, depth + 1, locked);
+                    }
+                }
+            }
+            else if (expanded.Contains(t.Id))
+            {
+                if (t.Kind == TrackKind.Audio)
+                {
+                    Details(t, depth + 1, locked, null);
+                }
+                foreach (var clip in t.Clips)
+                {
+                    Details(t, depth + 1, locked, clip);
+                }
+            }
+        }
+        if (Sequence.Tracks.FirstOrDefault(t => t.Id == filter) is { } only)
+        {
+            Visit(only, 0, TimelineProperties.IsLocked(Sequence, only));
+        }
+        else
+        {
+            foreach (var track in tracks[null])
+            {
+                Visit(track, 0, false);
+            }
+        }
+        var branches = 0;
+        for (var i = rows.Count - 1; i >= 0; i--)
+        {
+            var row = rows[i];
+            var depth = Math.Min(row.Depth, TimelineRow.GUIDE_DEPTH);
+            branches &= (1 << (depth + 1)) - 1;
+            rows[i] = row with { Branches = branches };
+            branches |= 1 << depth;
+        }
+        LayoutChanged?.Invoke();
+    }
+
+    public static IEnumerable<NodePort> Parameters(GraphAsset graph) =>
+        Subgraphs.Ports(graph).Where(p => !p.IsOutput && p.Type == "Number")
+            .Where(p => !graph.Graph.Nodes.Any(n => n.Id.ToString("N") == p.Id &&
+                n.Settings.GetValueOrDefault("Role") == "Progress"));
+
+    public int RowAt(double position)
+    {
+        var left = 0;
+        var right = rows.Count;
+        while (left < right)
+        {
+            var mid = left + (right - left) / 2;
+            if (rows[mid].Top + rows[mid].Height <= position)
+            {
+                left = mid + 1;
+            }
+            else
+            {
+                right = mid;
+            }
+        }
+        return left;
+    }
+
+    public void Commit(Func<TimelineSequence, TimelineSequence> edit)
+    {
+        try
+        {
+            var sequence = edit(Sequence);
+            if (sequence != Sequence)
+            {
+                Edited?.Invoke(document with { Sequence = sequence });
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ArgumentException)
+        {
+            playback.Status = ex.Message;
+        }
+    }
+}

@@ -22,12 +22,12 @@ internal static class SuiteStage
             return;
         }
 
-        var local = (float)data.SceneTime;
-        var remaining = data.SceneDuration > 0 ? (float)(data.SceneDuration - local) : float.PositiveInfinity;
-        var opacity = (data.Scene <= 0 ? 1 : Ramp(0, .55f, local)) * Ramp(0, .55f, remaining);
+        var local = (float)data.ChapterTime;
+        var remaining = data.ChapterDuration > 0 ? (float)(data.ChapterDuration - local) : float.PositiveInfinity;
+        var opacity = (data.Chapter <= 0 ? 1 : Ramp(0, .55f, local)) * Ramp(0, .55f, remaining);
         var accent = data.Color == 0 ? Gold : new SKColor(data.Color);
         var level = data.Spectrum.Length == 0 ? 0 : Math.Clamp(data.Spectrum.Max() * data.Gain, 0, 1);
-        Title(canvas, Math.Max(0, data.Scene), data.Title, opacity, accent, level);
+        Title(canvas, Math.Max(0, data.Chapter), data.Title, opacity, accent, level);
     }
 
     private static void Title(SKCanvas canvas, int index, string title, float opacity, SKColor accent, float level)

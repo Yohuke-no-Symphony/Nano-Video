@@ -16,7 +16,7 @@ internal sealed class GroupInstantiation
     {
         this.package = package;
         assetIds = assets;
-        nodeIds[Guid.Empty] = package.Graph!.Nodes.ToDictionary(node => node.Id, _ => Guid.NewGuid());
+        nodeIds[Guid.Empty] = (package.Graph?.Nodes ?? []).ToDictionary(node => node.Id, _ => Guid.NewGuid());
         foreach (var asset in package.Graphs)
         {
             graphIds.Add(asset.Id, Guid.NewGuid());
@@ -69,9 +69,17 @@ internal sealed class GroupInstantiation
         {
             Scripts = [.. target.Scripts, .. scripts],
             Graphs = [.. target.Graphs, .. definitions],
-            Graph = Clone(package.Graph!, Guid.Empty, dx, dy)
+            Graph = package.Graph is { } graph ? Clone(graph, Guid.Empty, dx, dy) : target.Graph
         };
         return GroupFolders.Merge(combined, package, copied, assetIds);
+    }
+
+    internal Track[] CopyVisualTracks()
+    {
+        string Port(Guid graph, string key) => nodeIds.TryGetValue(graph, out var nodes) &&
+            Guid.TryParseExact(key, "N", out var id) && nodes.TryGetValue(id, out var mapped)
+                ? mapped.ToString("N") : key;
+        return SequenceCopy.Duplicate(package.Sequence, assetIds, graphIds, Port).Tracks;
     }
 
     private GraphAsset[] CopyDefinitions(ProjectDocument target, string? directory)
@@ -81,14 +89,15 @@ internal sealed class GroupInstantiation
         List<GraphAsset> copies = [];
         foreach (var graph in package.Graphs)
         {
+            var category = AssetFolders.GraphDirectory(graph.Kind);
             var folder = Path.GetDirectoryName(graph.Path)?.Replace('\\', '/');
             var name = graph.Name;
             string path;
             for (var index = 2; ; index++)
             {
-                path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets/Graphs" : folder, name, ".vmgraph");
+                path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets/" + category : folder, name, ".vmgraph");
                 if (!names.Contains(name) && !paths.Contains(path) &&
-                    (directory is null || !File.Exists(TimelineFiles.Resolve(directory, path, "Graphs", ".vmgraph"))))
+                    (directory is null || !File.Exists(TimelineFiles.Resolve(directory, path, category, ".vmgraph"))))
                 {
                     break;
                 }
@@ -96,7 +105,10 @@ internal sealed class GroupInstantiation
             }
             names.Add(name);
             paths.Add(path);
-            copies.Add(new(graphIds[graph.Id], name, Clone(graph.Graph, graph.Id, 0, 0)) { Path = path });
+            copies.Add(graph with
+            {
+                Id = graphIds[graph.Id], Name = name, Graph = Clone(graph.Graph, graph.Id, 0, 0), Path = path
+            });
         }
         return copies.ToArray();
     }

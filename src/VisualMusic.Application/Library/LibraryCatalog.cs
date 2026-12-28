@@ -6,6 +6,7 @@ namespace VisualMusic.Application.Library;
 
 public sealed class LibraryCatalog
 {
+    private const string GROUP_CATEGORY = "NodeGroup";
     private readonly string personal;
     private readonly string builtIn;
 
@@ -31,7 +32,7 @@ public sealed class LibraryCatalog
         var file = OpenTemplate(entry);
         var source = ScriptAssets.Normalize(file.Document);
         var visual = CollectDependencies(source, TimelineTemplate.SelectVisuals(entry.Name, source));
-        if (visual.Assets.Any(asset => asset.Kind != AssetKind.Image))
+        if (visual.Assets.Any(asset => asset.Kind is not (AssetKind.Image or AssetKind.Video)))
         {
             throw new InvalidDataException("模板画面引用了无效的曲绘。");
         }
@@ -69,14 +70,17 @@ public sealed class LibraryCatalog
             Graph = selected,
             Graphs = GraphReferences.Resolve(selected, source.Graphs)
         });
+        var graphId = Guid.NewGuid();
+        var definition = new GraphAsset(graphId, $"Group-{graphId:N}", selected) { Category = GROUP_CATEGORY };
+        group = group with { Graph = null, Graphs = [definition, .. group.Graphs] };
         return Save(name, new(file?.Path ?? Path.Combine(personal, "group.vmusic"), group), false);
     }
 
     private static ProjectDocument CollectDependencies(ProjectDocument source, ProjectDocument selection)
     {
-        var referenced = selection.Graph!.Nodes.Concat(selection.Graphs.SelectMany(asset => asset.Graph.Nodes)).ToArray();
-        var dependencies = referenced.Select(node => node.AssetId).Concat(selection.Scenes.Select(s => s.ImageId))
-            .OfType<Guid>().ToHashSet();
+        var referenced = ProjectReferences.Nodes(selection).ToArray();
+        var dependencies = referenced.Select(node => node.AssetId).OfType<Guid>()
+            .Concat(ProjectReferences.Media(selection.Sequence)).ToHashSet();
         var assets = source.Assets.Where(asset => dependencies.Contains(asset.Id)).ToArray();
         if (assets.Length != dependencies.Count)
         {
@@ -117,12 +121,7 @@ public sealed class LibraryCatalog
         document = ScriptAssets.Normalize(document with { Graph = graph });
         var combined = new GroupInstantiation(package.Document, assetIds).Insert(document, target?.DirectoryPath, x, y);
         var copies = target is null ? [] : CopyDependencies(package, target with { Document = combined }, assetIds);
-        return combined with
-        {
-            Assets = [.. combined.Assets, .. copies],
-            TrackIds = combined.TrackIds is null ? null : [.. combined.TrackIds, .. copies
-                .Where(asset => asset.Kind != AssetKind.Image).Select(asset => asset.Id)]
-        };
+        return combined with { Assets = [.. combined.Assets, .. copies] };
     }
 
     public void Delete(LibraryEntry entry)
@@ -204,6 +203,19 @@ public sealed class LibraryCatalog
         else
         {
             file = ProjectStore.Open(entry.Path);
+            if (!entry.IsTemplate)
+            {
+                var definitions = file.Document.Graphs;
+                var group = definitions.SingleOrDefault(g => g.Category == GROUP_CATEGORY)
+                    ?? throw new InvalidDataException("节点组缺少图文件。");
+                file = file with
+                {
+                    Document = file.Document with
+                    {
+                        Graph = group.Graph, Graphs = definitions.Where(g => g.Id != group.Id).ToArray()
+                    }
+                };
+            }
         }
 
         if (file.Document.Assets.Any(asset => asset.Linked || entry.BuiltIn))
@@ -224,10 +236,6 @@ public sealed class LibraryCatalog
         {
             ValidateNodes(asset.Graph, document);
         }
-        foreach (var timeline in document.Timelines.Where(t => t.Id != document.TimelineId && t.Graph is not null))
-        {
-            ValidateNodes(timeline.Graph!, document);
-        }
         if (document.Graph is not null)
         {
             ValidateNodes(document.Graph, document);
@@ -235,8 +243,7 @@ public sealed class LibraryCatalog
         // 从所有定义一并出发，独立文件或其他时间轴里的循环也不能写入可复用包。
         var references = document.Graphs.Select(asset =>
             new VisualNode(Guid.NewGuid(), "Subgraph", asset.Name, 0, 0) { GraphId = asset.Id });
-        var roots = (document.Graph?.Nodes ?? []).Concat(document.Timelines
-            .Where(t => t.Id != document.TimelineId).SelectMany(t => t.Graph?.Nodes ?? []));
+        var roots = document.Graph?.Nodes ?? [];
         GraphReferences.Resolve(new([.. roots, .. references], []), document.Graphs);
     }
 
@@ -311,7 +318,10 @@ public sealed class LibraryCatalog
             var pattern = template ? "*.vmusic" : "*.json";
             foreach (var file in Directory.EnumerateFiles(source, pattern).Order(StringComparer.CurrentCulture))
             {
-                result.Add(new(Path.GetFileNameWithoutExtension(file), file, true, template));
+                if (!template || ProjectStore.IsSupported(file))
+                {
+                    result.Add(new(Path.GetFileNameWithoutExtension(file), file, true, template));
+                }
             }
         }
 
@@ -322,7 +332,7 @@ public sealed class LibraryCatalog
             {
                 var name = Path.GetFileName(folder);
                 var path = Path.Combine(folder, $"{name}.vmusic");
-                if (File.Exists(path) && new DirectoryInfo(folder).LinkTarget is null)
+                if (File.Exists(path) && new DirectoryInfo(folder).LinkTarget is null && ProjectStore.IsSupported(path))
                 {
                     result.Add(new(name, path, false, template));
                 }

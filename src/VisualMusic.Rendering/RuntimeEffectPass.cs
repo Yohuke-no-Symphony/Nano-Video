@@ -13,8 +13,9 @@ public sealed class RuntimeEffectPass : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         effect = SKRuntimeEffect.CreateShader(source, out var errors)
             ?? throw new ArgumentException(errors, nameof(source));
-        var unknown = effect.Uniforms.Except(["resolution", "time", "energy", "motion", "tint", "bandCount"])
-            .Concat(effect.Children.Except(["inputLayer", "score", "spectrum"])).ToArray();
+        var unknown = effect.Uniforms.Except(["resolution", "time", "energy", "motion", "tint", "bandCount",
+                "progress", "chapter", "chapterTime", "chapterProgress", "anchor", "clipTime", "sourceTime"])
+            .Concat(effect.Children.Except(["inputLayer", "inputLayerB", "score", "spectrum"])).ToArray();
         if (unknown.Length > 0)
         {
             effect.Dispose();
@@ -23,11 +24,30 @@ public sealed class RuntimeEffectPass : IDisposable
     }
 
     public bool UsesInput => effect.Children.Contains("inputLayer");
+    public bool UsesInputB => effect.Children.Contains("inputLayerB");
 
     public void Draw(SKCanvas canvas, SKSizeI size, FrameContext frame, float energy, SKImage? input = null,
-        SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null)
+        SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
+        SKImage? inputB = null, float progress = 0)
     {
         using var uniforms = new SKRuntimeEffectUniforms(effect);
+        void Set(string key, double value)
+        {
+            if (uniforms.Contains(key))
+            {
+                uniforms[key] = (float)value;
+            }
+        }
+        Set("progress", progress);
+        Set("chapter", frame.Chapter.Index);
+        Set("chapterTime", frame.Chapter.ElapsedSeconds);
+        Set("chapterProgress", frame.Chapter.Progress);
+        Set("clipTime", frame.ClipSeconds);
+        Set("sourceTime", frame.ClipSourceSeconds);
+        if (uniforms.Contains("anchor"))
+        {
+            uniforms["anchor"] = new SKPoint(frame.Anchor.X, frame.Anchor.Y);
+        }
         if (uniforms.Contains("resolution"))
         {
             uniforms["resolution"] = new SKSize(size.Width, size.Height);
@@ -55,6 +75,11 @@ public sealed class RuntimeEffectPass : IDisposable
         }
 
         using var children = new SKRuntimeEffectChildren(effect);
+        using var second = UsesInputB ? inputB?.ToShader() ?? SKShader.CreateColor(SKColors.Transparent) : null;
+        if (second is not null)
+        {
+            children["inputLayerB"] = second;
+        }
         using var samples = children.Contains("spectrum") ? Spectrum(bands ?? []) : null;
         using var spectrum = samples?.ToRawShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp,
             new SKSamplingOptions(SKFilterMode.Nearest));

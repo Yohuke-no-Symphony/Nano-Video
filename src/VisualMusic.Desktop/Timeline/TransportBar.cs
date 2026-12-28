@@ -68,7 +68,7 @@ internal sealed class TransportBar : UserControl
 
         void Refresh()
         {
-            play.IsEnabled = model.CanPlay || model.Playing || model.SoloId.HasValue;
+            play.IsEnabled = model.CanPlay || model.Playing;
             first.IsEnabled = previous.IsEnabled = model.Position > 0;
             last.IsEnabled = next.IsEnabled = model.Position < model.Range.Duration;
             clock.Text = TimelineRange.Format(model.Position);

@@ -4,7 +4,6 @@ using VisualMusic.Application.Projects;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Timeline;
 using VisualMusic.Desktop.Workbench;
-using VisualMusic.Graph;
 using static VisualMusic.Desktop.Studio.StudioUi;
 
 namespace VisualMusic.Desktop.Studio;
@@ -14,54 +13,33 @@ internal sealed partial class StudioController
     private readonly Dictionary<Guid, (double Position, TimelineRange Range, ProjectHistory History)> timelineViews = [];
     private Guid playbackTimeline;
     private TimelineRange? restoreRange;
-    private double AnimationStart => Document.Range.RestartAnimation ? 0 : Document.Range.Start;
 
     private void InitializeTimelineAssets()
     {
-        Menu("File", "NewTimeline", () => NewTimelineAsync(null));
-        Menu("File", "DuplicateTimeline", () => NewTimelineAsync(Document.TimelineId));
+        Menu("Visual", "NewTimeline", () => NewTimelineAsync(null));
+        Menu("Visual", "DuplicateTimeline", () => NewTimelineAsync(Document.TimelineId));
         Menu("Visual", "TimelineSettings", TimelineSettingsAsync);
-        tracks.Tabs.Selected += id => _ = RunAsync(() => SwitchTimelineAsync(id));
-        tracks.Tabs.Create += () => _ = RunAsync(() => NewTimelineAsync(null));
-        tracks.Tabs.Duplicate += () => _ = RunAsync(() => NewTimelineAsync(Document.TimelineId));
-        tracks.Tabs.Configure += () => _ = RunAsync(TimelineSettingsAsync);
+        InitializeSequenceEditor();
         assets.Model.TimelineRequested += id => _ = RunAsync(() => SwitchTimelineAsync(id));
-        assets.Model.GraphRequested += OpenSubgraph;
         assets.NewTimelineRequested += id => _ = RunAsync(() => NewTimelineAsync(id));
-        assets.NewGraphRequested += () => _ = RunAsync(() => CreateGraphAsync(false));
         assets.InsertGraphRequested += id => _ = RunAsync(() =>
         {
             InsertSubgraph(id);
             return Task.CompletedTask;
         });
-        assets.ToggleTrackRequested += id =>
-        {
-            var ids = Document.Assets.Where(a => TimelineFiles.IsTrack(Document, a)).Select(a => a.Id).ToHashSet();
-            if (!ids.Remove(id))
-            {
-                ids.Add(id);
-            }
-            Edit(Document with { TrackIds = [.. ids] });
-        };
         Opened += () =>
         {
             timelineViews.Clear();
             restoreRange = null;
             playbackTimeline = Guid.Empty;
         };
-        Changed += () => tracks.Tabs.ShowProject(Document);
         InitializeAssetRefresh();
     }
 
     internal async Task SwitchTimelineAsync(Guid id)
     {
-        if (File is null || !await CanDiscardCode())
+        if (File is null || id == Document.TimelineId || !await CanDiscardCode())
         {
-            return;
-        }
-        if (id == Document.TimelineId)
-        {
-            OpenMainGraph();
             return;
         }
         ActivateTimeline(TimelineFiles.Select(Document, id));
@@ -84,7 +62,7 @@ internal sealed partial class StudioController
         preview.Present(new(next.Width, next.Height), (_, _) => { });
         pipeline?.Dispose();
         pipeline = null;
-        Apply(next with { Graph = next.Graph ?? NodeCatalog.Default() });
+        Apply(next);
     }
 
     private async Task NewTimelineAsync(Guid? copy)

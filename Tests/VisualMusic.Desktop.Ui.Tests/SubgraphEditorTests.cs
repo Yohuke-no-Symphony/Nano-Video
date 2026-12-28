@@ -28,10 +28,10 @@ public sealed class SubgraphEditorTests
         var first = Subgraphs.Instance(branch, 0, 0);
         var second = Subgraphs.Instance(branch, 300, 0);
         var output = NodeCatalog.Create("Output", 560, 0);
-        var document = ProjectDocument.CreateDefault("主图") with
+        var document = GeneratorFixture.Attach(ProjectDocument.CreateDefault("父图") with
         {
-            Graph = new([first, second, output], []), Graphs = [leaf, branch]
-        };
+            Graphs = [leaf, branch]
+        }, new([first, second, output], []));
         WithStudio(document, (studio, editor) =>
         {
             editor.Canvas.ZoomAt(new(50, 50), 0.73);
@@ -66,7 +66,7 @@ public sealed class SubgraphEditorTests
             studio.EnterSubgraph(nested.Id);
             var root = controls.Single(item => item.Tag is Guid[] { Length: 0 });
             root.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.False(editor.Canvas.EditingChild);
+            Assert.True(editor.Canvas.EditingChild);
             Assert.Equal(initial, editor.Canvas.Viewport);
             Assert.Equal(first.Id, Assert.Single(editor.SelectedIds));
             studio.EnterSubgraph(first.Id);
@@ -83,10 +83,10 @@ public sealed class SubgraphEditorTests
     {
         var child = Subgraphs.Create("透传");
         var node = Subgraphs.Instance(child, 0, 0);
-        var document = ProjectDocument.CreateDefault("完整版") with
+        var document = GeneratorFixture.Attach(ProjectDocument.CreateDefault("完整版") with
         {
-            Graph = new([node, NodeCatalog.Create("Output", 250, 0)], []), Graphs = [child]
-        };
+            Graphs = [child]
+        }, new([node, NodeCatalog.Create("Output", 250, 0)], []));
         WithStudio(document, (studio, editor) =>
         {
             var original = studio.Document.TimelineId;
@@ -95,7 +95,7 @@ public sealed class SubgraphEditorTests
             editor.Canvas.ZoomAt(new(40, 50), 0.67);
             var initial = editor.Canvas.Viewport;
             studio.ActivateTimeline(TimelineFiles.Create(studio.Document, "短版", original));
-            Assert.False(editor.Canvas.EditingChild);
+            Assert.False(editor.IsEnabled);
             Assert.Empty(editor.SelectedIds);
             editor.Canvas.ZoomAt(new(70, 20), 0.88);
             studio.ActivateTimeline(TimelineFiles.Select(studio.Document, original));
@@ -109,15 +109,15 @@ public sealed class SubgraphEditorTests
     public void EditingPublicPortChangesAllReferencesAndPersistsTheDefinitionSeparately()
     {
         var output = NodeCatalog.Create("Output", 250, 0);
-        WithStudio(ProjectDocument.CreateDefault("图文件") with { Graph = new([output], []) }, (studio, editor) =>
+        WithStudio(GeneratorFixture.Attach(ProjectDocument.CreateDefault("图文件"), new([output], [])), (studio, editor) =>
         {
             studio.CreateSubgraph("可复用.vmgraph");
-            var asset = Assert.Single(studio.Document.Graphs);
+            var asset = Assert.Single(studio.Document.Graphs, g => g.Kind == GraphKind.Subgraph);
             Assert.Equal("可复用", asset.Name);
-            studio.OpenMainGraph();
+            studio.OpenGraphFile(studio.Document.Graphs.Single(g => g.Kind == GraphKind.Generator).Id);
             studio.InsertSubgraph(asset.Id);
             studio.InsertSubgraph(asset.Id);
-            var instances = studio.Document.Graph!.Nodes.Where(node => node.Kind == "Subgraph").ToArray();
+            var instances = studio.CurrentGraph.Nodes.Where(node => node.Kind == "Subgraph").ToArray();
             Assert.Equal(2, instances.Length);
             studio.EnterSubgraph(instances[0].Id);
             editor.AddNode("GraphInput");
@@ -132,8 +132,8 @@ public sealed class SubgraphEditorTests
             ProjectStore.Save(studio.File!);
             var reopened = ProjectStore.Open(studio.File!.Path);
             Assert.True(File.Exists(Path.Combine(reopened.DirectoryPath, "Assets", "Graphs", "可复用.vmgraph")));
-            Assert.Contains(Assert.Single(reopened.Document.Graphs).Graph.Nodes, n => n.Id == id && n.Label == "偏移量");
-            var actual = reopened.Document.Graph!.Nodes.Where(node => node.Kind == "Subgraph").ToArray();
+            Assert.Contains(Assert.Single(reopened.Document.Graphs, g => g.Kind == GraphKind.Subgraph).Graph.Nodes, n => n.Id == id && n.Label == "偏移量");
+            var actual = reopened.Document.Graphs.Single(g => g.Kind == GraphKind.Generator).Graph.Nodes.Where(node => node.Kind == "Subgraph").ToArray();
             Assert.Equal(instances.Select(item => item.Id), actual.Select(item => item.Id));
             Assert.All(actual, node =>
             {
@@ -164,37 +164,42 @@ public sealed class SubgraphEditorTests
         var input = NodeCatalog.Create("Number", 0, 0);
         var bars = NodeCatalog.Create("Bars", 540, 0);
         var output = NodeCatalog.Create("Output", 800, 0);
-        var document = ProjectDocument.CreateDefault("公共类") with
-        {
-            Graph = new([input, bars, output], [new(bars.Id, "layer", output.Id, "layer")])
-        };
+        var document = GeneratorFixture.Attach(ProjectDocument.CreateDefault("公共类"),
+            new([input, bars, output], [new(bars.Id, "layer", output.Id, "layer")]));
         WithStudio(document, (studio, editor) =>
         {
             editor.AddNode("Code");
             var script = Assert.Single(studio.Document.Scripts);
             Assert.True(ScriptAsset.IsFullSource(script.Source));
-            var code = Assert.Single(studio.Document.Graph!.Nodes, item => item.Kind == "Code");
-            var graph = studio.Document.Graph!;
+            var code = Assert.Single(studio.CurrentGraph.Nodes, item => item.Kind == "Code");
+            var graph = studio.CurrentGraph;
             studio.Edit(studio.Document with
             {
-                Graph = graph with
+                Graphs = [studio.Document.Graphs.Single() with { Graph = graph with
                 {
                     Connections = [.. graph.Connections, new(input.Id, "value", code.Id, "energy"),
                         new(code.Id, "value", bars.Id, "energy")]
-                }
+                } }]
             });
             editor.SelectNode(code.Id);
             studio.ExtractSubgraph("公共计算");
-            var asset = Assert.Single(studio.Document.Graphs);
+            var asset = Assert.Single(studio.Document.Graphs, g => g.Kind == GraphKind.Subgraph);
             Assert.Equal(2, Subgraphs.Ports(asset).Length);
             studio.InsertSubgraph(asset.Id);
-            var expanded = Subgraphs.Expand(studio.Document.Graph!, studio.Document.Graphs);
+            var expanded = Subgraphs.Expand(NodeGraphForExpansion(studio.CurrentGraph), studio.Document.Graphs);
             var copies = expanded.Nodes.Where(node => node.Kind == "Code").ToArray();
             Assert.Equal(2, copies.Length);
             Assert.All(copies, node => Assert.Equal(script.Id, node.ScriptId));
             Assert.Equal(script.Id, Assert.Single(studio.Document.Scripts).Id);
             Assert.Empty(GraphCompiler.Validate(expanded, true));
         });
+    }
+
+    private static NodeGraph NodeGraphForExpansion(NodeGraph graph)
+    {
+        var sink = graph.Nodes.Single(n => n.Kind == "GraphOutput");
+        return new(graph.Nodes.Select(n => n == sink ? NodeCatalog.Create("Output", 0, 0) with { Id = n.Id } : n).ToArray(),
+            graph.Connections.Select(c => c.To == sink.Id ? c with { Input = "layer" } : c).ToArray());
     }
 
     [Fact]
@@ -216,16 +221,13 @@ public sealed class SubgraphEditorTests
         var b = NodeInputs.WithValue(Subgraphs.Instance(definition, 0, 0), input.Id.ToString("N"), "16");
         var blend = NodeCatalog.Create("Blend", 0, 0);
         var output = NodeCatalog.Create("Output", 0, 0);
-        var doc = new ProjectDocument("双实例", 32, 32, new(60))
-        {
-            Graphs = [definition],
-            Graph = new([a, b, blend, output],
+        var doc = GeneratorFixture.Attach(new("双实例", 32, 32, new(60)) { Graphs = [definition] },
+            new([a, b, blend, output],
             [
                 new(a.Id, layer.Id.ToString("N"), blend.Id, "bottom"),
                 new(b.Id, layer.Id.ToString("N"), blend.Id, "top"),
                 new(blend.Id, "layer", output.Id, "layer")
-            ])
-        };
+            ]));
         var token = TestContext.Current.CancellationToken;
         using var pipeline = await FramePipeline.LoadAsync(new(Path.GetFullPath("graph.vmusic"), doc), token, trusted: true);
         var render = await pipeline.EvaluateAsync(new(0, new(60)), token);
@@ -247,6 +249,7 @@ public sealed class SubgraphEditorTests
         {
             studio.Attach(file);
             window.Show();
+            studio.OpenGraphFile(studio.Document.Graphs.Single(g => g.Kind == GraphKind.Generator).Id);
             window.ShowPanel(WorkbenchPanel.Graph);
             Render(window);
             verify(studio, Assert.IsType<GraphEditorView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Graph).Body.Content));

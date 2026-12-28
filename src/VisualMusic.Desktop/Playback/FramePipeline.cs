@@ -1,4 +1,5 @@
 using SkiaSharp;
+using VisualMusic.Timeline;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Frames;
 using VisualMusic.Core.Graph;
@@ -17,47 +18,46 @@ internal sealed partial class FramePipeline : IDisposable
     private readonly Dictionary<Guid, MidiSource> midi = [];
     private readonly Dictionary<Guid, float[]> waveforms = [];
     private readonly Dictionary<Guid, SKImage> images = [];
-    private readonly Dictionary<Guid, RuntimeEffectPass> passes = [];
-    private readonly Dictionary<Guid, ScriptWorkerClient> workers = [];
+    private readonly Dictionary<Guid, VideoSource> videos = [];
+    private readonly Dictionary<(Guid Graph, Guid Node), RuntimeEffectPass> passes = [];
+    private readonly Dictionary<(Guid Graph, Guid Node), ScriptWorkerClient> workers = [];
     private readonly ProjectFile file;
-    private readonly FlowProgram<Action<SKCanvas>> program;
-    private VisualNode[] Order => program.Nodes;
-    private readonly NodeGraph graph;
+    private readonly TimelineEngine engine;
+    private readonly LayerSurfacePool surfaces;
+    private readonly Dictionary<Guid, FlowProgram<Action<SKCanvas>>> programs = [];
     private readonly ReaderWriterLockSlim gate = new();
     private bool disposed;
 
     private FramePipeline(ProjectFile file)
     {
         this.file = file;
-        graph = file.Document.Graph ?? NodeCatalog.Default();
-        program = new(graph);
+        var document = file.Document;
+        engine = new(document.Sequence);
+        surfaces = new(Size);
+        foreach (var id in ProjectReferences.Effects(document.Sequence).Where(e => e.Enabled).Select(e => e.GraphId).Distinct())
+        {
+            var asset = document.Graphs.FirstOrDefault(g => g.Id == id)
+                ?? TransitionPresets.All.FirstOrDefault(g => g.Id == id)
+                ?? throw new InvalidDataException($"缺少特效图 {id}。");
+            programs.Add(id, EffectProgramCache.Resolve(asset, document.Graphs));
+        }
     }
 
-    public bool SupportsConcurrentFrames => passes.Count == 0 && workers.Count == 0;
+    public AudioMix Mix { get; private set; } = AudioMix.Silent;
+    public bool SupportsConcurrentFrames => passes.Count == 0 && workers.Count == 0 && videos.Count == 0;
     public SKSizeI Size => new(file.Document.Width, file.Document.Height);
     public double Duration => file.Document.Range.Duration(SourceDuration);
     private double AnimationDuration => file.Document.Range.RestartAnimation ? Duration : SourceDuration;
-    public double SourceDuration => file.Document.MasterId is { } id && tracks.TryGetValue(id, out var source)
-        ? source.DurationSeconds : scores.Values.Select(m => m.Score.DurationSeconds).DefaultIfEmpty().Max();
+    public double SourceDuration => engine.Duration;
     public MidiSource? Score => midi.Values.FirstOrDefault();
     public ScorePerformance? Performance(Guid id) => scores.GetValueOrDefault(id);
     public float[] Peaks(Guid id) => waveforms.GetValueOrDefault(id) ?? [];
     public double TrackLength(Guid id) => tracks.GetValueOrDefault(id)?.DurationSeconds ?? 0;
-    public string MasterPath => AssetCatalog.Resolve(file, file.Document.Assets.Single(a => a.Id == file.Document.MasterId));
 
-    public static async Task<FramePipeline> LoadAsync(ProjectFile file, CancellationToken token, bool trusted = false)
+    public static async Task<FramePipeline> LoadAsync(ProjectFile file, CancellationToken token, bool trusted = false,
+        IProgress<SpectrumProgress>? spectrumProgress = null)
     {
         var document = file.Document;
-        var expanded = Subgraphs.Expand(document.Graph ?? NodeCatalog.Default(), document.Graphs);
-        var referenced = expanded.Nodes.Select(n => n.AssetId).Concat(document.Scenes.Select(s => s.ImageId)).ToHashSet();
-        if (document.Timelines.Length > 1 && expanded.Nodes.Any(node => node is { Kind: "Image", AssetId: null }))
-        {
-            var count = Math.Max(1, document.Scenes.Length);
-            referenced.UnionWith(document.Assets.Where(a => a.Kind == AssetKind.Image).Take(count).Select(a => (Guid?)a.Id));
-        }
-        var assets = document.Assets.Where(a => TimelineFiles.IsTrack(document, a) || referenced.Contains(a.Id) ||
-            a.Kind == AssetKind.Image && (document.Timelines.Length < 2 || expanded.Nodes.Any(n => n.Kind == "Draw"))).ToArray();
-        file = file with { Document = document with { Graph = expanded, Assets = assets } };
         if (!trusted && ScriptTrust.Sources(file.Document).Any())
         {
             throw new InvalidOperationException("已暂停用户代码，请先检查源码，再从「代码」菜单允许运行。");
@@ -70,29 +70,42 @@ internal sealed partial class FramePipeline : IDisposable
         var cache = new AudioSourceCache(Path.Combine(file.DirectoryPath, "caches", "audio"));
         try
         {
+            var nodes = pipeline.programs.SelectMany(p => p.Value.Nodes.Select(node => (Graph: p.Key, Node: node))).ToArray();
+            var referenced = ProjectReferences.Media(document.Sequence).ToHashSet();
+            referenced.UnionWith(nodes.Select(pair => pair.Node.AssetId).OfType<Guid>());
+            var clips = document.Sequence.Tracks.SelectMany(track => track.Clips).ToArray();
             var compiled = ProjectScripts.Compile(document.Scripts, token);
             if (!compiled.Success)
             {
                 throw new InvalidDataException(compiled.Message);
             }
-            foreach (var node in pipeline.Order.Where(n => n.Kind is "Code" or "Draw"))
+            ScriptWorkerClient? projectWorker = null;
+            foreach (var (graph, node) in nodes.Where(n => n.Node.Kind is "Code" or "Draw"))
             {
-                var declaration = node.ScriptId is { } scriptId && document.Scripts.Any(s => s.Id == scriptId)
-                    ? compiled.Analysis(scriptId) : ScriptLanguage.Analyze(node.Source, token);
+                var script = compiled.Scripts.FirstOrDefault(s => s.Id == node.ScriptId);
+                var declaration = script is null ? ScriptLanguage.Analyze(node.Source, token) : compiled.Analysis(script.Id);
                 if (!declaration.Success || !declaration.IsMethodBody &&
                     !node.Ports.SequenceEqual(declaration.Ports.Select(port => port.ToNodePort())))
                 {
                     throw new InvalidDataException($"请检查「{node.Label}」的源码和端口。");
                 }
-                var worker = new ScriptWorkerClient();
-                worker.SetProject(document.Scripts);
-                pipeline.workers.Add(node.Id, worker);
+                if (script is null)
+                {
+                    pipeline.workers.Add((graph, node.Id), new());
+                    continue;
+                }
+                if (projectWorker is null)
+                {
+                    projectWorker = new();
+                    projectWorker.SetProject(compiled.Scripts);
+                }
+                pipeline.workers.Add((graph, node.Id), projectWorker);
             }
-            foreach (var node in pipeline.Order.Where(n => n.Kind == "Shader"))
+            foreach (var (graph, node) in nodes.Where(n => n.Node.Kind == "Shader"))
             {
-                pipeline.passes.Add(node.Id, new(node.Source));
+                pipeline.passes.Add((graph, node.Id), new(node.Source));
             }
-            foreach (var asset in file.Document.Assets)
+            foreach (var asset in document.Assets.Where(a => referenced.Contains(a.Id)))
             {
                 token.ThrowIfCancellationRequested();
                 var path = AssetCatalog.Resolve(file, asset);
@@ -100,7 +113,12 @@ internal sealed partial class FramePipeline : IDisposable
                 {
                     throw new FileNotFoundException($"请重新定位 {asset.Name}", path);
                 }
-                if (asset.Kind == AssetKind.Audio)
+                if (asset.Kind == AssetKind.Video && clips.Any(c => c.AssetId == asset.Id && c.Kind == ClipKind.Video))
+                {
+                    pipeline.videos.Add(asset.Id, await VideoSource.OpenAsync(path, token).ConfigureAwait(false));
+                }
+                if (asset.Kind == AssetKind.Audio || asset.Kind == AssetKind.Video &&
+                    clips.Any(c => c.AssetId == asset.Id && c.Kind == ClipKind.Audio))
                 {
                     var track = await cache.LoadAsync(path, token).ConfigureAwait(false);
                     pipeline.tracks.Add(asset.Id, track);
@@ -108,8 +126,7 @@ internal sealed partial class FramePipeline : IDisposable
                 }
                 else if (asset.Kind == AssetKind.Midi)
                 {
-                    var scoreAsset = document.Range.RestartAnimation && document.MasterId.HasValue
-                        ? asset with { OffsetSeconds = asset.OffsetSeconds - document.Range.Start } : asset;
+                    var scoreAsset = asset with { OffsetSeconds = 0 };
                     if (Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
                     {
                         var events = await Task.Run(() => ScorePerformance.FromEvents(scoreAsset, path), token).ConfigureAwait(false);
@@ -129,15 +146,14 @@ internal sealed partial class FramePipeline : IDisposable
                     pipeline.images.Add(asset.Id, SKImage.FromBitmap(bitmap));
                 }
             }
-            foreach (var node in pipeline.Order.Where(n => n.Kind == "DualSpectrum"))
+            pipeline.Mix = await AudioMix.LoadAsync(document, asset => AssetCatalog.Resolve(file, asset), token, cache)
+                .ConfigureAwait(false);
+            foreach (var id in pipeline.SpectrumSources().Distinct())
             {
-                var input = pipeline.SpectrumInput(node);
-                if (input is not null && !pipeline.spectra.ContainsKey(input.Id))
-                {
-                    pipeline.spectra[input.Id] = await DualWindowSpectrum.LoadCachedAsync(AssetCatalog.Resolve(file, input),
-                        file.Document.FrameRate, Path.Combine(file.DirectoryPath, "caches", "spectrum"), token)
-                        .ConfigureAwait(false);
-                }
+                var input = document.Assets.First(a => a.Id == id);
+                pipeline.spectra[id] = await DualWindowSpectrum.LoadCachedAsync(AssetCatalog.Resolve(file, input),
+                    document.FrameRate, Path.Combine(file.DirectoryPath, "caches", "spectrum"), spectrumProgress, token)
+                    .ConfigureAwait(false);
             }
             _ = pipeline.Duration;
             return pipeline;
@@ -149,29 +165,42 @@ internal sealed partial class FramePipeline : IDisposable
         }
     }
 
-    private ProjectAsset? SpectrumInput(VisualNode node)
+    private async ValueTask<Action<SKCanvas>> RunGraph(EffectInstance effect, FrameContext frame, TimelineSample sample,
+        double local, Action<SKCanvas> first, CancellationToken token, Action<SKCanvas>? second = null, double progress = 0)
     {
-        var edge = graph.Connections.FirstOrDefault(c => c.To == node.Id && c.Input == "audio");
-        var audio = Order.FirstOrDefault(n => n.Id == edge?.From && n.Kind == "Audio");
-        return audio is null ? null : file.Document.Assets.FirstOrDefault(asset =>
-            asset.Kind == AssetKind.Audio && asset.Id == (audio.AssetId ?? file.Document.MasterId));
-    }
-
-    public async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token)
-    {
-        var analysis = new Dictionary<Guid, AudioAnalysis>();
-        frame = file.Document.Range.Map(frame, SourceDuration);
-        var shot = SceneSample.At(file.Document.Scenes, frame.TimeSeconds, AnimationDuration);
-        FrameContext? scriptFrame = null;
+        if (!effect.Enabled || local < effect.Start || effect.Duration is { } length && local >= effect.Start + length)
+        {
+            return first;
+        }
+        var program = programs[effect.GraphId];
+        frame = frame with { Anchor = Anchor(sample, effect.Bindings.GetValueOrDefault("Anchor")) };
         async ValueTask Evaluate(FlowStep step)
         {
             var node = step.Node;
+            var key = node.Id.ToString("N");
+            var binding = Binding(effect, node);
             var gain = (float)node.Gain;
             var energy = node.Kind is "Bars" or "Shader" or "Particles" or "Backdrop" ? (float)step.Number("energy") : 1f;
             Action<SKCanvas> empty = _ => { };
             void Layer(Action<SKCanvas> draw) => step.Set("layer", draw);
             switch (node.Kind)
             {
+                case "EffectInput":
+                    var input = node.Ports[0];
+                    var role = node.Settings.GetValueOrDefault("Role");
+                    step.Set("value", input.Type switch
+                    {
+                        "Layer" => role == "B" ? second ?? empty : first,
+                        "Number" when role == "Progress" => progress,
+                        "Number" => AnimationCurve.Sample(effect.Curves, key, local - effect.Start,
+                            effect.Parameters.GetValueOrDefault(key, input.DefaultValue ?? 0)),
+                        "Audio" or "Notes" => Source(sample, binding),
+                        _ => throw new InvalidDataException($"图接口「{node.Label}」类型无效。")
+                    });
+                    break;
+                case "Marker":
+                    QueryMarker(step, binding, sample, frame.FrameRate);
+                    break;
                 case "Code":
                 case "Draw":
                     var inputs = new Dictionary<string, double>();
@@ -192,8 +221,7 @@ internal sealed partial class FramePipeline : IDisposable
                             inputSeries[port.Id] = step.Input(port.Id, Array.Empty<float>());
                         }
                     }
-                    scriptFrame ??= ScriptFrame(frame, shot);
-                    var result = await workers[node.Id].ExecuteAsync(node.Source, scriptFrame, inputs,
+                    var result = await workers[(effect.GraphId, node.Id)].ExecuteAsync(node.Source, frame, inputs,
                         TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId).ConfigureAwait(false);
                     if (!result.Success)
                     {
@@ -210,25 +238,13 @@ internal sealed partial class FramePipeline : IDisposable
                     }
                     break;
                 case "Midi":
-                    var score = node.AssetId is { } midiId ? scores.GetValueOrDefault(midiId) : scores.Values.FirstOrDefault();
-                    step.Set("notes", score);
-                    break;
                 case "Audio":
-                    var id = node.AssetId ?? file.Document.MasterId ?? Guid.Empty;
-                    if (!analysis.TryGetValue(id, out var data))
-                    {
-                        var offset = id == file.Document.MasterId ? 0 :
-                            file.Document.Assets.FirstOrDefault(a => a.Id == id)?.OffsetSeconds ?? 0;
-                        data = tracks.TryGetValue(id, out var source) ? new AudioTrack(id, source, offset).Analyze(frame.SourceSeconds, 96)
-                            : AudioAnalysis.Silence(96);
-                        analysis[id] = data;
-                    }
-                    step.Set("audio", data);
+                    step.Set(node.Kind == "Midi" ? "notes" : "audio", Source(sample, binding));
                     break;
                 case "DualSpectrum":
-                    var track = SpectrumInput(node);
-                    var seconds = frame.SourceSeconds - (track?.Id == file.Document.MasterId ? 0 : track?.OffsetSeconds ?? 0);
-                    var bands = track is null ? new float[DualWindowSpectrum.BANDS] : spectra[track.Id].SpectrumAt(seconds);
+                    var source = step.Input("audio", default(SampledSource));
+                    var bands = spectra.TryGetValue(source.AssetId, out var dual)
+                        ? dual.SpectrumAt(source.Seconds) : new float[DualWindowSpectrum.BANDS];
                     if (gain != 1)
                     {
                         for (var i = 0; i < bands.Length; i++)
@@ -243,30 +259,33 @@ internal sealed partial class FramePipeline : IDisposable
                 case "MirrorSpectrum":
                 case "Ring":
                 case "MarchBars":
-                    Layer(Effect(node, frame, shot, step.Input<ScorePerformance?>("notes", null),
+                    var score = step.Input("notes", default(SampledSource));
+                    Layer(Effect(node, score == default ? frame : frame with { AnimationSeconds = score.Seconds },
+                        scores.GetValueOrDefault(score.AssetId),
                         step.Input("series", Array.Empty<float>()), (float)step.Number("arc")));
                     break;
                 case "Notes":
-                    var midiData = step.Input<ScorePerformance?>("notes", null);
+                    var notes = step.Input("notes", default(SampledSource));
+                    var midiData = scores.GetValueOrDefault(notes.AssetId);
                     var speed = Math.Max(1, Size.Width / 6f * gain);
                     var span = Size.Width / speed;
-                    var visible = midiData?.Query(frame.TimeSeconds - span, frame.TimeSeconds + span) ?? [];
+                    var visible = midiData?.Query(notes.Seconds - span, notes.Seconds + span) ?? [];
                     Layer(canvas =>
                     {
                         var spacing = Size.Height / 128f;
                         var bars = visible.Select(note => new DrawCommand(
-                            Size.Width / 2f + (float)(note.Start - frame.TimeSeconds) * speed,
+                            Size.Width / 2f + (float)(note.Start - notes.Seconds) * speed,
                             (127 - note.Pitch) * spacing, Math.Max(1, (float)(note.End - note.Start) * speed),
-                            spacing, note.IsActive(frame.TimeSeconds) ? 0xFFFFCB72 : node.Color));
+                            spacing, note.IsActive(notes.Seconds) ? 0xFFFFCB72 : node.Color));
                         GeometryPass.Draw(canvas, bars);
                     });
                     break;
                 case "Energy":
-                    step.Set("energy", step.Input("audio", AudioAnalysis.Silence(0)).Energy * node.Gain);
+                    step.Set("energy", Analyze(step.Input("audio", default(SampledSource))).Energy * node.Gain);
                     break;
                 case "Spectrum":
                 case "Waveform":
-                    var audio = step.Input("audio", AudioAnalysis.Silence(0));
+                    var audio = Analyze(step.Input("audio", default(SampledSource)));
                     var values = node.Kind == "Waveform" ? audio.Waveform : audio.Spectrum;
                     step.Set("series", values.Select(v => v * gain).ToArray());
                     break;
@@ -275,7 +294,7 @@ internal sealed partial class FramePipeline : IDisposable
                     Layer(canvas => DrawBars(canvas, spectrum, gain * energy, node.Color));
                     break;
                 case "Image":
-                    Layer(canvas => DrawScene(canvas, shot, node.AssetId));
+                    Layer(images.TryGetValue(binding, out var image) ? canvas => DrawImage(canvas, image) : empty);
                     break;
                 case "Backdrop":
                     var speedFactor = (float)step.Number("motion");
@@ -305,22 +324,15 @@ internal sealed partial class FramePipeline : IDisposable
                     break;
                 case "Shader":
                     var child = step.Input("input", empty);
+                    var childB = step.Input("inputB", empty);
                     var motion = (float)step.Number("motion");
+                    var phase = (float)step.Number("progress");
                     var frequencies = step.Input("series", Array.Empty<float>());
-                    Layer(canvas =>
-                    {
-                        var pass = passes[node.Id];
-                        using var surface = pass.UsesInput ? SKSurface.Create(new SKImageInfo(Size.Width, Size.Height))
-                            ?? throw new InvalidOperationException("无法创建 SkSL 输入图层。") : null;
-                        if (surface is not null)
-                        {
-                            surface.Canvas.Clear(SKColors.Transparent);
-                            child(surface.Canvas);
-                        }
-                        using var layer = surface?.Snapshot();
-                        pass.Draw(canvas, Size, frame, energy * gain, layer,
-                            motion: motion, tint: node.Color, bands: frequencies);
-                    });
+                    var pass = passes[(effect.GraphId, node.Id)];
+                    Layer(canvas => surfaces.WithInput(pass.UsesInput ? child : null, layer =>
+                        surfaces.WithInput(pass.UsesInputB ? childB : null, layerB =>
+                            pass.Draw(canvas, Size, frame, energy * gain, layer, motion: motion, tint: node.Color,
+                                bands: frequencies, inputB: layerB, progress: phase))));
                     break;
                 default:
                     throw new InvalidDataException($"未识别的节点 {node.Label}");
@@ -328,24 +340,7 @@ internal sealed partial class FramePipeline : IDisposable
         }
         var picture = await program.EvaluateAsync(frame, AnimationDuration, "layer", Evaluate, Compose, token)
             .ConfigureAwait(false) as Action<SKCanvas>;
-        return canvas =>
-        {
-            gate.EnterReadLock();
-            try
-            {
-                if (disposed)
-                {
-                    return;
-                }
-                using var background = new SKPaint { Color = new(15, 18, 23) };
-                canvas.DrawRect(SKRect.Create(Size.Width, Size.Height), background);
-                picture?.Invoke(canvas);
-            }
-            finally
-            {
-                gate.ExitReadLock();
-            }
-        };
+        return picture ?? (_ => { });
     }
 
     private static Action<SKCanvas> Compose(IReadOnlyList<Action<SKCanvas>> layers) => canvas =>
@@ -388,52 +383,6 @@ internal sealed partial class FramePipeline : IDisposable
         };
     }
 
-    private FrameContext ScriptFrame(FrameContext frame, SceneSample shot)
-    {
-        var anchor = BackgroundImage(shot) is { } image
-            ? shot.Anchor(new(image.Width, image.Height), Size)
-            : new SKPoint(shot.Scene.AnchorX, shot.Scene.AnchorY);
-        return frame with
-        {
-            CanvasWidth = Size.Width,
-            CanvasHeight = Size.Height,
-            Scene = new(shot.Index, shot.Scene.Variant, shot.Scene.Title, shot.Elapsed, shot.Duration, anchor.X, anchor.Y)
-        };
-    }
-
-    private SKImage? BackgroundImage(SceneSample shot, Guid? overrideId = null)
-    {
-        var id = overrideId ?? shot.Scene.ImageId;
-        return id.HasValue ? images.GetValueOrDefault(id.Value)
-            : images.Values.ElementAtOrDefault(Math.Max(shot.Index, 0)) ?? images.Values.FirstOrDefault();
-    }
-
-    private void DrawScene(SKCanvas canvas, SceneSample shot, Guid? overrideId)
-    {
-        shot = shot.Background(file.Document.Scenes, AnimationDuration);
-        if (shot.Opacity < 1 && shot.Index > 0)
-        {
-            var old = file.Document.Scenes[shot.Index - 1];
-            var duration = shot.Scene.StartSeconds - old.StartSeconds;
-            var previous = new SceneSample(old, shot.Index - 1, duration + shot.Elapsed, duration);
-            if (BackgroundImage(previous, overrideId) is { } last)
-            {
-                canvas.DrawImage(last, previous.Camera(new(last.Width, last.Height), Size));
-            }
-        }
-        if (BackgroundImage(shot, overrideId) is { } image)
-        {
-            using var paint = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255 * shot.Opacity)) };
-            canvas.DrawImage(image, shot.Camera(new(image.Width, image.Height), Size),
-                new SKSamplingOptions(SKFilterMode.Linear), paint);
-            if (shot.Scene.CenteredTransition && shot.Opacity < 1)
-            {
-                paint.Color = SKColors.Black.WithAlpha((byte)(207 * MathF.Sin(MathF.PI * shot.Opacity)));
-                canvas.DrawRect(SKRect.Create(Size.Width, Size.Height), paint);
-            }
-        }
-    }
-
     private void DrawBars(SKCanvas canvas, float[] values, float gain, uint color)
     {
         using var paint = new SKPaint { IsAntialias = true, Color = new(color) };
@@ -456,11 +405,13 @@ internal sealed partial class FramePipeline : IDisposable
                 return;
             }
             disposed = true;
-            foreach (var worker in workers.Values)
+            foreach (var worker in workers.Values.Distinct())
             {
                 worker.DisposeAsync().AsTask().GetAwaiter().GetResult();
             }
-            foreach (var resource in tracks.Values.Cast<IDisposable>().Concat(images.Values).Concat(passes.Values))
+            surfaces.Dispose();
+            Mix.Dispose();
+            foreach (var resource in tracks.Values.Cast<IDisposable>().Concat(images.Values).Concat(passes.Values).Concat(videos.Values))
             {
                 resource.Dispose();
             }

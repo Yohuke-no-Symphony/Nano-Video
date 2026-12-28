@@ -12,13 +12,20 @@ public sealed class AudioSourceCache(string cacheDirectory)
 
     public async Task<AudioSource> LoadAsync(string path, CancellationToken token = default)
     {
+        return new(await LoadPcmAsync(path, false, token).ConfigureAwait(false));
+    }
+
+    internal async Task<FileStream> LoadPcmAsync(string path, bool stereo, CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
         var absolutePath = Path.GetFullPath(path);
         var lastWrite = File.GetLastWriteTimeUtc(absolutePath);
         await using var input = new FileStream(absolutePath, FileMode.Open, FileAccess.Read, FileShare.Read,
             65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var hash = await SHA256.HashDataAsync(input, token).ConfigureAwait(false);
-        var key = $"mono-{AudioDecoder.SAMPLE_RATE}-v1-{Convert.ToHexStringLower(hash)}";
+        var layout = stereo ? "stereo" : "mono";
+        var frameSize = stereo ? 2 * sizeof(float) : sizeof(float);
+        var key = $"{layout}-{AudioDecoder.SAMPLE_RATE}-v1-{Convert.ToHexStringLower(hash)}";
         var gate = pending.GetOrAdd(key, static _ => new(1, 1));
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
@@ -28,7 +35,7 @@ public sealed class AudioSourceCache(string cacheDirectory)
             {
                 var length = Path.GetFileNameWithoutExtension(file).AsSpan(key.Length + 1);
                 if (long.TryParse(length, NumberStyles.None, CultureInfo.InvariantCulture, out var expected) &&
-                    expected > 0 && expected % sizeof(float) == 0 && new FileInfo(file).Length == expected)
+                    expected > 0 && expected % frameSize == 0 && new FileInfo(file).Length == expected)
                 {
                     return Open(file);
                 }
@@ -41,7 +48,7 @@ public sealed class AudioSourceCache(string cacheDirectory)
                 await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                     65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
                 {
-                    await AudioDecoder.DecodeAsync(absolutePath, stream, token).ConfigureAwait(false);
+                    await AudioDecoder.DecodeAsync(absolutePath, stream, token, stereo).ConfigureAwait(false);
                     bytes = stream.Length;
                 }
                 token.ThrowIfCancellationRequested();
@@ -64,6 +71,6 @@ public sealed class AudioSourceCache(string cacheDirectory)
         }
     }
 
-    private static AudioSource Open(string path) =>
-        new(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.RandomAccess));
+    private static FileStream Open(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.RandomAccess);
 }

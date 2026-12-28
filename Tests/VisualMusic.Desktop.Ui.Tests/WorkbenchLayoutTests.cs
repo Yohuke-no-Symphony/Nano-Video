@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Avalonia.Controls;
+using VisualMusic.Desktop.Studio;
 using VisualMusic.Desktop.Views;
 using VisualMusic.Desktop.Workbench;
 
@@ -101,6 +102,53 @@ public sealed class WorkbenchLayoutTests
         finally
         {
             window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void StudioMenusGroupCommandsAndFitAtMinimumWidthAcrossLanguages()
+    {
+        var folder = Directory.CreateTempSubdirectory("vm-menus-");
+        var window = App.CreateMainWindow();
+        var original = UiLanguage.Current;
+        try
+        {
+            _ = new StudioController(window, new(folder.FullName));
+            window.Width = window.MinWidth;
+            window.Show();
+            var menus = window.MenuBar.Items.Cast<MenuItem>().ToArray();
+            string[] groups = ["File", "Edit", "Assets", "Code", "Playback", "Visual", "View", "Layout"];
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                Render(window);
+                Assert.Equal(groups.Select(UiLanguage.Get), menus.Select(menu => menu.Header as string));
+                Assert.True(window.MenuBar.Bounds.Right <= window.TitleBar.Bounds.Width);
+                Assert.Equal(UiLanguage.Get("Settings"), Assert.IsType<MenuItem>(menus[1].Items.Last()).Header);
+            }
+
+            Assert.False(window.QuickActions.IsVisible);
+            Assert.Equal(4, window.QuickActions.Children.Count);
+            Assert.Equal("Visual", window.Commands.Single(command => command.Id == "NewTimeline").Group);
+            var refresh = window.Commands.Single(command => command.Id == "Refresh");
+            Assert.Equal("Assets", refresh.Group);
+            var item = menus[2].Items.OfType<MenuItem>().Single(entry => entry.Command == refresh.Command);
+            Assert.Equal(Key.F5, item.InputGesture?.Key);
+            Assert.Equal(2, menus[3].Items.OfType<Separator>().Count());
+            foreach (var menu in menus)
+            {
+                Assert.IsType<MenuItem>(menu.Items.First());
+                Assert.IsType<MenuItem>(menu.Items.Last());
+                Assert.DoesNotContain(menu.Items.Zip(menu.Items.Skip(1)),
+                    pair => pair.First is Separator && pair.Second is Separator);
+                Assert.All(menu.Items.OfType<MenuItem>(), entry => Assert.NotNull(entry.Icon));
+            }
+        }
+        finally
+        {
+            window.Close();
+            UiLanguage.Use(original);
+            folder.Delete(true);
         }
     }
 

@@ -10,7 +10,7 @@ public sealed record VideoRange(double Start = 0, double? End = null, bool Resta
         if (!double.IsFinite(Start) || !double.IsFinite(end) || Start < 0 || end > sourceLength + 1e-6 ||
             end <= Start && (Start != 0 || End.HasValue))
         {
-            throw new InvalidDataException("选段应位于主音轨内，且出点须晚于入点。");
+            throw new InvalidDataException("选段应位于时间线范围内，且出点须晚于入点。");
         }
         return end - Start;
     }
