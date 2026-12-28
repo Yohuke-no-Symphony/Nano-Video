@@ -188,6 +188,12 @@ internal sealed partial class TimelineBoard
             Item(track.Locked ? "Unlock" : "Lock", track.Locked ? "SequenceUnlock" : "SequenceLock",
                 () => editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Locked = !t.Locked })));
             Item("FilterTrack", "SequenceFilter", () => editor.Filter(track.Id));
+            if (editor.CanShowAudio(track))
+            {
+                var audio = WorkbenchMenu.Item("Waveform", UiLanguage.Get("TimelineAudioDisplay"));
+                AddAudioItems(audio.Items, track.Id);
+                menu.Items.Add(audio);
+            }
             menu.Items.Add(new Separator());
             if (track.Kind == TrackKind.Group)
             {

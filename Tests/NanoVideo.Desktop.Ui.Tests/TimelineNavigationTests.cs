@@ -8,11 +8,98 @@ using Avalonia.VisualTree;
 using SkiaSharp;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
+using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class TimelineNavigationTests
 {
+    [Fact]
+    public void SampleZoomAndOverviewHandlesShareLimitsAndKeepTheAnchor()
+    {
+        const double ANCHOR = 7112.125;
+        const double WIDTH = 1200;
+        var view = new TimelineRange(7200, ANCHOR - .5, 1);
+        var detail = view.Zoom(40, ANCHOR);
+        Assert.Equal(.025, detail.Span, 10);
+        Assert.Equal(WIDTH / 2, detail.Pixel(ANCHOR, WIDTH), 6);
+        Assert.Equal(WIDTH / 2 + 1, detail.Pixel(ANCHOR + 1d / AudioMix.SAMPLE_RATE, WIDTH), 6);
+        var closest = detail.Zoom(1e6, ANCHOR);
+        Assert.Equal(1d / AudioMix.SAMPLE_RATE, closest.Span, 12);
+        Assert.Equal(ANCHOR, closest.At(.5), 10);
+        Assert.Equal(closest.Span, detail.ResizeEdge(false, -1).Span);
+        Assert.Equal(closest.Span, detail.ResizeEdge(true, 1).Span);
+        Assert.Equal(7200, closest.Pan(200).At(.5), 9);
+        Assert.InRange(TimelineRuler.Step(closest, WIDTH), 1e-6, 5e-6);
+        Assert.Equal("01:05:01.125678", TimelineRange.Format(3901.125678, microseconds: true));
+        Assert.Equal("01:05:01.125679", TimelineRange.Format(3901.125679, microseconds: true));
+    }
+
+    [AvaloniaFact]
+    public void DeepZoomKeepsRulerGridAndLongClipAlignedInsideFractionalSelection()
+    {
+        var empty = new Track(Guid.NewGuid(), "标尺", TrackKind.Standard);
+        var image = new Track(Guid.NewGuid(), "长片", TrackKind.Standard)
+        {
+            Clips = [new(Guid.NewGuid(), "画面", ClipKind.Image, 0, 7300)]
+        };
+        var region = new TimelineMarker(Guid.NewGuid(), "范围", 0, MarkerKind.Region) { Duration = 7300 };
+        var document = ProjectDocument.CreateDefault("非整秒选段") with
+        {
+            Range = new(30.1234567, 7230.1234567),
+            Sequence = new() { Tracks = [empty, image], Markers = [region] }
+        };
+        var model = new PlaybackViewModel();
+        model.Configure(document, 7200);
+        model.Editor.Show(document);
+        model.Range = new TimelineRange(7200, 7100.124, 1).Zoom(1e8, 7100.624);
+        var panel = new TimelinePanel(model);
+        var window = new Window { Width = TimelineBoard.HEADER + 1200, Height = 300, Content = panel };
+        try
+        {
+            window.Show();
+            using var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            using var stream = new MemoryStream();
+            frame.Save(stream, PngBitmapEncoderOptions.Default);
+            stream.Position = 0;
+            using var pixels = SKBitmap.Decode(stream);
+            var ruler = panel.GetVisualDescendants().OfType<TimelineRuler>().Single();
+            var board = panel.GetVisualDescendants().OfType<TimelineBoard>().Single();
+            var markers = panel.GetVisualDescendants().OfType<MarkerStrip>().Single();
+            var start = ruler.TranslatePoint(default, window)!.Value;
+            var top = board.TranslatePoint(default, window)!.Value.Y;
+            var step = TimelineRuler.Step(model.Range, ruler.Bounds.Width);
+            var tick = Math.Round(model.Range.At(.5) / step) * step;
+            var relativeX = model.Range.Pixel(tick, ruler.Bounds.Width);
+            var absoluteX = model.Editor.Range.Pixel(tick + document.Range.Start, ruler.Bounds.Width);
+            Assert.InRange(Math.Abs(relativeX - absoluteX), 0, .01);
+            var x = (int)(start.X + relativeX);
+            var rulerY = (int)(start.Y + ruler.Bounds.Height - 8);
+            var gridY = (int)top + 30;
+            Assert.True(pixels.GetPixel(x, rulerY).Blue > pixels.GetPixel(x - 2, rulerY).Blue);
+            Assert.True(pixels.GetPixel(x, gridY).Blue > pixels.GetPixel(x - 2, gridY).Blue);
+            var markerTop = (int)markers.TranslatePoint(default, window)!.Value.Y;
+            Assert.True(pixels.GetPixel(x, markerTop + 12).Green > pixels.GetPixel(x, markerTop).Green);
+            var clipY = (int)(top + model.Editor.Rows[1].Top + 32);
+            Assert.True(pixels.GetPixel(x, clipY).Blue > pixels.GetPixel(x, gridY).Blue);
+            Assert.Equal(pixels.GetPixel(x, clipY), pixels.GetPixel((int)start.X + 5, clipY));
+            Assert.Equal(pixels.GetPixel(x, clipY), pixels.GetPixel((int)(start.X + ruler.Bounds.Width) - 5, clipY));
+            var pointer = new Point(start.X + ruler.Bounds.Width / 4, clipY);
+            var anchor = model.Range.At(.25);
+            window.MouseWheel(pointer, new(0, -1), RawInputModifiers.Control);
+            Assert.Equal(model.Range.MinimumSpan * 1.4, model.Range.Span, 12);
+            Assert.Equal(anchor, model.Range.At(.25), 10);
+            window.MouseWheel(pointer, new(0, 1), RawInputModifiers.Meta);
+            Assert.Equal(model.Range.MinimumSpan, model.Range.Span, 12);
+            Assert.Equal(anchor, model.Range.At(.25), 10);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [Theory]
     [InlineData(.4)]
     [InlineData(90)]
@@ -223,7 +310,7 @@ public sealed class TimelineNavigationTests
             var from = thumb.TranslatePoint(thumb.Viewport.Center, window)!.Value;
             var to = from.WithX(from.X + thumb.Bounds.Width - thumb.Viewport.Width);
             Drag(window, from, to);
-            Assert.Equal(1, model.Range.Span);
+            Assert.Equal(model.Range.MaximumSpan / 10000, model.Range.Span, 10);
             Assert.Equal(7200, model.Range.At(.5), 6);
             window.MouseDown(to, MouseButton.Left);
             model.Editor.Show(ProjectDocument.CreateDefault("新片"));

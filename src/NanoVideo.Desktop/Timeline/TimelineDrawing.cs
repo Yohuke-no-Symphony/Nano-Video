@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
-using NanoVideo.Desktop.Playback;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -16,7 +15,6 @@ internal static class TimelineDrawing
     private static readonly IBrush audioFill = Brush.Parse("#20413C");
     private static readonly IBrush effectFill = Brush.Parse("#57496F");
     private static readonly IBrush midiFill = Brush.Parse("#3C344F");
-    private static readonly Pen wave = new(audio);
     private static readonly Pen line = new(notes, 1.4);
 
     public static IBrush Tint(TrackKind kind) => kind == TrackKind.Group ? group : visual;
@@ -48,18 +46,16 @@ internal static class TimelineDrawing
     }
 
     public static void DrawMedia(DrawingContext context, TimelineEditorViewModel editor, Clip clip, double top,
-        TimelineRange range, double width)
+        TimelineRange range, double width, TimelineRow row)
     {
         if (clip.AssetId is not { } id || !clip.HasSound && clip.Kind != ClipKind.Midi)
         {
             return;
         }
         using var transform = context.PushTransform(Matrix.CreateTranslation(TimelineBoard.HEADER, top + 20));
-        if (clip.HasSound && editor.Pipeline is { } pipeline && pipeline.Peaks(id) is { Length: > 0 } peaks)
+        if (clip.HasSound)
         {
-            var offset = clip.Start + (pipeline.AudioOffset(id) - clip.SourceIn) / clip.Speed;
-            AudioTimeline.DrawWaveform(context, range, new(width, 20), peaks, offset,
-                pipeline.TrackLength(id) / clip.Speed, wave);
+            editor.AudioView?.Draw(context, clip, id, row, range, width);
         }
         else if (clip.Kind == ClipKind.Midi && editor.Pipeline?.Performance(id) is { } score)
         {

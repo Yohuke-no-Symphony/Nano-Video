@@ -367,6 +367,7 @@ internal sealed partial class StudioController
             if (await CanReplaceAsync())
             {
                 Window.IsEnabled = false;
+                SequenceEditor.AudioView?.Clear();
                 Operations.Close();
                 await Operations.DrainAsync();
                 confirmed = true;

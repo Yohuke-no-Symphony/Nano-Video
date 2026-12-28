@@ -66,3 +66,9 @@
 `NanoVideo.Architecture.Tests` 核对解决方案成员和项目文件直接声明的依赖。Core 与 Timeline 不应声明外部依赖，Graph 不得直接引入 Avalonia、SkiaSharp 和 Roslyn。它不展开 MSBuild 导入或传递包依赖。
 
 各模块测试分别覆盖工程持久化、剪辑和转场边界、混音与分轨分析、图求值、脚本和离屏绘制。`NanoVideo.Export.Tests` 包含实际生成并解码 MP4 的用例。`NanoVideo.Desktop.Ui.Tests` 通过 Avalonia Headless 加载工作台和控件。原生窗口管理、实际播放性能和系统 GPU 后端需要另行验证。构建和测试命令见 [README](../README.md)。
+
+## 时间轴音频分析的边界
+
+`FramePipeline` 向桌面端提供素材内容摘要和视频原声偏移。`TimelineAnalysisStore` 在媒体层按摘要独立打开工程双声道 PCM，按源采样帧读取分析块。块写入按源、算法和位置互斥，临时文件回读校验后原子发布。波形和频谱不参与预览首帧、脚本分析和导出路径。
+
+`StudioHost` 的 `TimelineAudioLibrary` 在各窗口间共享同一工程同一素材的分析会话。分析块和绘制图块各有 64 MiB 的 LRU 预算。每个会话通过任务中心分批工作，在批次之间重新选择可见区和播放头附近的请求。绘制只查询内存、提交需求并按片段换算坐标。最后一个窗口解除订阅时取消任务，释放读取句柄和图块。轨道偏好由 `TimelineViewStore` 单独保存在本机的 `TimelineViews/` 下。

@@ -9,12 +9,14 @@ public sealed class AudioSource : IDisposable
     private readonly FileStream pcm;
     private readonly long sampleCount;
 
-    internal AudioSource(FileStream pcm)
+    internal AudioSource(FileStream pcm, string? contentHash = null)
     {
         this.pcm = pcm;
+        ContentHash = contentHash;
         sampleCount = pcm.Length / sizeof(float);
     }
 
+    public string? ContentHash { get; }
     public int SampleRate => AudioDecoder.SAMPLE_RATE;
     public double DurationSeconds => (double)sampleCount / SampleRate;
 

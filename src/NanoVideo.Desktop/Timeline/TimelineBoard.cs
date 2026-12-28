@@ -69,6 +69,7 @@ internal sealed partial class TimelineBoard : Control
 
     public override void Render(DrawingContext context)
     {
+        editor.AudioView?.BeginFrame();
         var background = canvasFill;
         context.FillRectangle(background, new(Bounds.Size));
         var rows = editor.Rows;
@@ -121,10 +122,11 @@ internal sealed partial class TimelineBoard : Control
                 }
             }
             context.DrawLine(pen, new(x, y), new(x, y + h));
-            var label = TimelineRange.Format(tick);
-            var labelX = Math.Clamp(x + 4, HEADER, Math.Max(HEADER, Bounds.Width - 94));
-            context.FillRectangle(background, new(labelX, y + 1, 90, 18), 3);
-            TimelinePaint.Label(context, label, labelX + 4, y + 10, 85, pen.Brush, 11);
+            var label = TimelineRange.Format(tick - editor.Origin, microseconds: Units < .001);
+            var labelWidth = Math.Max(90, label.Length * 7 + 8);
+            var labelX = Math.Clamp(x + 4, HEADER, Math.Max(HEADER, Bounds.Width - labelWidth - 4));
+            context.FillRectangle(background, new(labelX, y + 1, labelWidth, 18), 3);
+            TimelinePaint.Label(context, label, labelX + 4, y + 10, labelWidth - 5, pen.Brush, 11);
         }
         if (reorderY is { } line)
         {
@@ -134,13 +136,13 @@ internal sealed partial class TimelineBoard : Control
 
     private void DrawGrid(DrawingContext context, double top, double height)
     {
-        var range = editor.Range;
+        var range = editor.RulerRange;
         var step = TimelineRuler.Step(range, WidthInPixels);
-        var first = Math.Ceiling(range.Start / step);
-        var last = Math.Floor((range.Start + range.Span) / step);
+        var first = (long)Math.Floor(range.Start / step);
+        var last = (long)Math.Floor((range.Start + range.Span) / step);
         for (var index = first; index <= last; index++)
         {
-            var x = Math.Floor(Pixel(index * step)) + .5;
+            var x = HEADER + Math.Floor(range.Pixel(index * step, WidthInPixels)) + .5;
             context.DrawLine(TimelinePaint.Grid, new(x, top), new(x, top + height));
         }
     }
@@ -164,6 +166,9 @@ internal sealed partial class TimelineBoard : Control
         return first;
     }
 
+    // 采样级缩放的长片段可跨越数十亿像素。只裁剪绘图坐标，圆角和描边仍留在视口外。
+    private double DrawingEdge(double x) => Math.Clamp(x, HEADER - 8, Math.Max(HEADER, Bounds.Width) + 8);
+
     private void DrawTrack(DrawingContext context, TimelineRow row)
     {
         var track = row.Track;
@@ -173,8 +178,8 @@ internal sealed partial class TimelineBoard : Control
         var clips = track.Clips;
         if (track.Kind == TrackKind.Group && row.SpanEnd > row.SpanStart)
         {
-            var startX = Pixel(row.SpanStart);
-            var endX = Pixel(row.SpanEnd);
+            var startX = DrawingEdge(Pixel(row.SpanStart));
+            var endX = DrawingEdge(Pixel(row.SpanEnd));
             var center = y + row.Height * .5;
             var span = new Rect(startX, center - 4, endX - startX, 8);
             context.FillRectangle(Brush.Parse("#534A3E"), span, 2);
@@ -196,8 +201,8 @@ internal sealed partial class TimelineBoard : Control
             var outgoing = i + 1 < clips.Length ? editor.TransitionInto(clips[i + 1].Id) : null;
             var titleLeft = incoming is null ? left : Pixel(clips[i - 1].End);
             var titleRight = outgoing is null ? right : Pixel(clips[i + 1].Start);
-            var bodyLeft = (left + titleLeft) / 2;
-            var bodyRight = (right + titleRight) / 2;
+            var bodyLeft = DrawingEdge((left + titleLeft) / 2);
+            var bodyRight = DrawingEdge((right + titleRight) / 2);
             const int PADDING = 3;
             var box = new Rect(bodyLeft + 1, y + PADDING, Math.Max(1, bodyRight - bodyLeft - 2),
                 row.Height - 2 * PADDING - 1);
@@ -209,7 +214,7 @@ internal sealed partial class TimelineBoard : Control
             var captionEnd = Math.Min(Bounds.Width, titleRight);
             using (context.PushClip(box))
             {
-                TimelineDrawing.DrawMedia(context, editor, clip, y, range, WidthInPixels);
+                TimelineDrawing.DrawMedia(context, editor, clip, y, range, WidthInPixels, row);
                 var center = y + (clip.AssetId.HasValue && (clip.HasSound || clip.Kind == ClipKind.Midi) ? 12 : row.Height / 2);
                 var titleX = captionStart + 8;
                 if (captionEnd - captionStart > 56)
@@ -233,7 +238,9 @@ internal sealed partial class TimelineBoard : Control
             }
             if (incoming is not null && titleLeft > HEADER)
             {
-                TimelineTransitionDrawing.Draw(context, new Rect(left, box.Top, titleLeft - left, box.Height),
+                var transitionLeft = DrawingEdge(left);
+                var span = new Rect(transitionLeft, box.Top, DrawingEdge(titleLeft) - transitionLeft, box.Height);
+                TimelineTransitionDrawing.Draw(context, span,
                     Bounds.Width, editor.EffectTitle(incoming.Effect), incoming.Effect.Enabled,
                     editor.Selection.TransitionId == incoming.Id);
             }
@@ -242,8 +249,8 @@ internal sealed partial class TimelineBoard : Control
 
     private void DrawEffect(DrawingContext context, TimelineRow row)
     {
-        var left = Pixel(row.Start);
-        var right = Pixel(row.Start + row.Duration(editor.End));
+        var left = DrawingEdge(Pixel(row.Start));
+        var right = DrawingEdge(Pixel(row.Start + row.Duration(editor.End)));
         if (right <= left || right <= HEADER || left >= Bounds.Width)
         {
             return;
@@ -256,7 +263,7 @@ internal sealed partial class TimelineBoard : Control
         var tint = selected ? TimelinePaint.Accent : enabled ? DetailTint(row) : TimelinePaint.Neutral;
         if (row.Clip is { } host)
         {
-            var origin = Pixel(host.Start) + 3;
+            var origin = DrawingEdge(Pixel(host.Start) + 3);
             context.DrawLine(linkedPen, new(origin, Top(row)), new(origin, center));
             context.DrawLine(linkedPen, new(origin, center), new(Math.Max(left, origin) + 3, center));
         }

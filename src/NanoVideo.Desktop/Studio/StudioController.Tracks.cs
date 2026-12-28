@@ -57,7 +57,17 @@ internal sealed partial class StudioController
         SequenceEditor.RenameRequested += id => _ = RunAsync(() => RenameTrackAsync(id));
         SequenceEditor.ExtractAudio += id => _ = RunAsync(() => ExtractAudioAsync(id));
         SequenceEditor.TransformEffectRequested += id => _ = RunAsync(() => AddTransformAsync(id));
-        Opened += SequenceEditor.Reset;
+        var audio = new TimelineAudioView(host.AudioLibrary, SequenceEditor, Operations.Id, tracks.RefreshMedia);
+        Opened += () =>
+        {
+            SequenceEditor.Reset();
+            SequenceEditor.ConfigureAudioViews(host.DirectoryPath, File!.Path);
+        };
+        Window.Closed += (_, _) =>
+        {
+            SequenceEditor.SaveAudioViews();
+            audio.Clear();
+        };
         Persisted += () => SequenceEditor.Show(Document);
         Changed += () =>
         {
@@ -72,6 +82,7 @@ internal sealed partial class StudioController
     private void ShowTracks(FramePipeline current)
     {
         SequenceEditor.Pipeline = current;
+        SequenceEditor.AudioView!.Show(File!, current);
         tracks.RefreshMedia();
     }
 

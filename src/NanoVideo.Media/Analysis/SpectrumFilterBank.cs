@@ -12,11 +12,11 @@ internal sealed class SpectrumFilterBank : IDisposable
     private readonly int[] starts;
     private readonly double[][] weights;
 
-    internal SpectrumFilterBank(int sampleRate, int length, double[] centers)
+    internal SpectrumFilterBank(int sampleRate, int length, double[] centers, bool allowAcceleration = true)
     {
         var scale = (double)sampleRate / length;
         window = Enumerable.Range(0, length).Select(i => 0.5 - 0.5 * Math.Cos(Math.Tau * i / (length - 1))).ToArray();
-        accelerated = AccelerateFft.TryCreate(length);
+        accelerated = allowAcceleration ? AccelerateFft.TryCreate(length) : null;
         if (accelerated is null)
         {
             roots = Enumerable.Range(0, length / 2).Select(i => Complex.FromPolarCoordinates(1, -Math.Tau * i / length)).ToArray();

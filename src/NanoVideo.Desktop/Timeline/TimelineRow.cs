@@ -14,7 +14,8 @@ internal sealed record TimelineRow(Track Track, int Depth, double Top, bool Lock
     public double SpanStart { get; init; }
     public double SpanEnd { get; init; }
     public bool IsTrack => Clip is null && Effect is null && Property is null && Label is null;
-    public double Height => IsTrack ? Track.Kind == TrackKind.Group ? 30 : 46
+    public double TrackHeight { get; init; } = TimelineTrackView.DEFAULT_HEIGHT;
+    public double Height => IsTrack ? Track.Kind == TrackKind.Group ? 30 : TrackHeight
         : Property is null ? 26 : Curve is null ? 22 : 54;
     public Guid HostId => Clip?.Id ?? Track.Id;
     public double Start => (Clip?.Start ?? 0) + (Effect?.Start ?? 0);

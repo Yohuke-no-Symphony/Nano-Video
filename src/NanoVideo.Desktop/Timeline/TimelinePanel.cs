@@ -60,7 +60,10 @@ internal sealed class TimelinePanel : UserControl
             Orientation = Orientation.Horizontal, Margin = new(5, 0), Spacing = 3,
             VerticalAlignment = VerticalAlignment.Center, Children = { add, marker, split, overwrite, heading }
         };
-        var scroll = new ScrollBar { Orientation = Orientation.Vertical, Width = 12, SmallChange = 46 };
+        var scroll = new ScrollBar
+        {
+            Orientation = Orientation.Vertical, Width = 12, SmallChange = TimelineTrackView.DEFAULT_HEIGHT
+        };
         var area = new Grid
         {
             ColumnDefinitions = new($"{TimelineBoard.HEADER},*,Auto"), RowDefinitions = new("Auto,23,22,*"),
@@ -102,7 +105,7 @@ internal sealed class TimelinePanel : UserControl
             heading.Text = $"{UiLanguage.Get("SequenceTrack")}   {editor.Sequence.Tracks.Length}";
             summary.ShowProject(editor.Document);
             scroll.ViewportSize = board.Bounds.Height;
-            scroll.LargeChange = Math.Max(46, board.Bounds.Height);
+            scroll.LargeChange = Math.Max(TimelineTrackView.DEFAULT_HEIGHT, board.Bounds.Height);
             scroll.Maximum = Math.Max(0, board.ContentHeight - board.Bounds.Height);
             scroll.IsVisible = scroll.Maximum > 0;
             board.Offset = scroll.Value;
@@ -171,6 +174,7 @@ internal sealed class TimelinePanel : UserControl
 
     public void Clear()
     {
+        model.Editor.AudioView?.Clear();
         model.Editor.Pipeline = null;
         board.InvalidateVisual();
     }
@@ -231,7 +235,11 @@ internal sealed class TimelinePanel : UserControl
     {
         var overMap = e.Source == minimap;
         var delta = e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X;
-        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+        if (e.KeyModifiers == KeyModifiers.Alt)
+        {
+            board.ResizeTrackAt(e.GetPosition(board), e.Delta.Y);
+        }
+        else if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {
             var x = e.GetPosition(ruler).X / Math.Max(1, ruler.Bounds.Width);
             var view = model.Range;
@@ -245,7 +253,7 @@ internal sealed class TimelinePanel : UserControl
         }
         else
         {
-            board.Scroll(-delta * 46);
+            board.Scroll(-delta * TimelineTrackView.DEFAULT_HEIGHT);
         }
         e.Handled = true;
     }

@@ -1,0 +1,18 @@
+using NanoVideo.Media;
+
+namespace NanoVideo.Desktop.Timeline;
+
+// 图块锚定在源采样网格上，移动、变速和视口平移都可以命中同一块。
+internal readonly record struct TimelineTileKey(long Start, long Step, bool Spectrum)
+{
+    public int Width => (int)Math.Clamp(4 * TimelineAudioSource.BLOCK_SAMPLES / Step, 1, 256);
+    public long Length => Step * Width;
+
+    public static TimelineTileKey At(long sample, double samplesPerPixel, bool spectrum)
+    {
+        var minimum = spectrum ? TimelineAudioBlock.HOP : 1;
+        var step = Math.Max(minimum, 1L << Math.Clamp(Math.ILogB(samplesPerPixel), 0, 50));
+        var key = new TimelineTileKey(0, step, spectrum);
+        return key with { Start = sample / key.Length * key.Length };
+    }
+}

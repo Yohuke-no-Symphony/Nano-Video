@@ -116,6 +116,13 @@ internal sealed partial class TimelineBoard
             editor.ToggleExpanded(track.Id);
             return;
         }
+        if (AudioButtonHit(row, p))
+        {
+            var menu = new MenuFlyout();
+            AddAudioItems(menu.Items, track.Id);
+            menu.ShowAt(this, true);
+            return;
+        }
         if (p.X >= ACTIONS_LEFT)
         {
             switch (HeaderAction(p))
@@ -377,6 +384,11 @@ internal sealed partial class TimelineBoard
             {
                 cursor = StandardCursorType.Hand;
                 tip = UiLanguage.Get("SequenceExpand");
+            }
+            else if (AudioButtonHit(row, p))
+            {
+                cursor = StandardCursorType.Hand;
+                tip = UiLanguage.Get("TimelineAudioDisplay");
             }
             else if (!row.IsTrack && p.X >= DETAIL_ACTION && !row.Locked)
             {

@@ -49,7 +49,15 @@ internal sealed partial class TimelineEditorViewModel
     public int CurveAxis { get; set; } = -1;
     public IReadOnlySet<Guid> SelectedClips => selectedClips;
     public IReadOnlyList<TimelineRow> Rows => rows;
-    public FramePipeline? Pipeline { get; set; }
+    public FramePipeline? Pipeline
+    {
+        get;
+        set
+        {
+            field = value;
+            audioAvailability.Clear();
+        }
+    }
     public bool HasChannels { get; private set; }
     public bool Ripple
     {
@@ -88,6 +96,7 @@ internal sealed partial class TimelineEditorViewModel
     }
     public Guid? FilterId => filter;
     public double Origin => document.Range.Start;
+    public TimelineRange RulerRange => playback.Range.ContentDuration > 0 ? playback.Range : Range with { Start = 0 };
     public double Now => playback.Position + Origin;
     public double Frame => (double)document.FrameRate.Denominator / document.FrameRate.Numerator;
     public double End => Math.Max(Origin + playback.Range.Duration, contentEnd);
@@ -165,6 +174,7 @@ internal sealed partial class TimelineEditorViewModel
     {
         if (project.TimelineId != document.TimelineId)
         {
+            SaveAudioViews();
             views[document.TimelineId] = (new(expanded), new(closedGroups), new(trackChannels));
             expanded.Clear();
             closedGroups.Clear();
@@ -183,6 +193,7 @@ internal sealed partial class TimelineEditorViewModel
         }
         if (!ReferenceEquals(document.Sequence, project.Sequence))
         {
+            audioAvailability.Clear();
             incoming.Clear();
             foreach (var cut in project.Sequence.Tracks.SelectMany(t => t.Transitions))
             {
@@ -323,6 +334,7 @@ internal sealed partial class TimelineEditorViewModel
             {
                 row = row with
                 {
+                    TrackHeight = TrackView(track.Id).Height,
                     CanExpand = track.Kind == TrackKind.Group ||
                         track.Clips.Any(c => c.Kind != ClipKind.Midi || c.Effects.Length > 0)
                 };

@@ -1,4 +1,5 @@
 using System.Globalization;
+using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -8,7 +9,7 @@ internal readonly record struct TimelineRange(double Duration, double Start, dou
     private const double TRAILING_FRACTION = .5;
 
     public double ContentDuration { get; init; } = Duration;
-    public double MinimumSpan => Math.Min(1, ContentDuration);
+    public double MinimumSpan => Math.Min(1d / AudioMix.SAMPLE_RATE, ContentDuration);
     public double MaximumSpan => ContentDuration / FIT_CONTENT_FRACTION;
     public double Extent => ContentDuration + Span * TRAILING_FRACTION;
     public double MaximumStart => Math.Max(0, Extent - Span);
@@ -54,10 +55,12 @@ internal readonly record struct TimelineRange(double Duration, double Start, dou
 
     public TimelineRange MoveTo(double start) => this with { Start = Math.Clamp(start, 0, MaximumStart) };
 
-    public static string Format(double seconds, bool milliseconds = true)
+    public static string Format(double seconds, bool milliseconds = true, bool microseconds = false)
     {
-        var time = TimeSpan.FromSeconds(Math.Round(seconds * 1000) / 1000);
+        var ticks = microseconds ? TimeSpan.TicksPerMicrosecond : TimeSpan.TicksPerMillisecond;
+        var time = TimeSpan.FromTicks((long)Math.Round(seconds * (TimeSpan.TicksPerSecond / ticks)) * ticks);
         var prefix = time.TotalHours >= 1 ? $"{(int)time.TotalHours:00}:" : "";
-        return prefix + time.ToString(milliseconds ? @"mm\:ss\.fff" : @"mm\:ss", CultureInfo.InvariantCulture);
+        var format = microseconds ? @"mm\:ss\.ffffff" : milliseconds ? @"mm\:ss\.fff" : @"mm\:ss";
+        return prefix + time.ToString(format, CultureInfo.InvariantCulture);
     }
 }

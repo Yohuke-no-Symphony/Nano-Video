@@ -16,7 +16,6 @@ internal sealed partial class FramePipeline : IDisposable
 {
     private readonly Dictionary<Guid, DualWindowSpectrum> spectra = [];
     private readonly Dictionary<Guid, AudioSource> tracks = [];
-    private readonly Dictionary<Guid, float[]> waveforms = [];
     private readonly Dictionary<Guid, SKImage> images = [];
     private readonly Dictionary<Guid, VideoSource> videos = [];
     private readonly Dictionary<(Guid Graph, Guid Node), RuntimeEffectPass> passes = [];
@@ -52,7 +51,7 @@ internal sealed partial class FramePipeline : IDisposable
     private double AnimationDuration => file.Document.Range.RestartAnimation ? Duration : SourceDuration;
     public double SourceDuration => engine.Duration;
     public ScorePerformance? Performance(Guid id) => scores.GetValueOrDefault(id);
-    public float[] Peaks(Guid id) => waveforms.GetValueOrDefault(id) ?? [];
+    public string? AudioContentHash(Guid id) => tracks.GetValueOrDefault(id)?.ContentHash;
     public double TrackLength(Guid id) => tracks.GetValueOrDefault(id)?.DurationSeconds ?? 0;
     public double AudioOffset(Guid id) => videos.GetValueOrDefault(id)?.Info.AudioOffsetSeconds ?? 0;
 
@@ -125,7 +124,6 @@ internal sealed partial class FramePipeline : IDisposable
                 {
                     var track = await cache.LoadAsync(path, token).ConfigureAwait(false);
                     pipeline.tracks.Add(asset.Id, track);
-                    pipeline.waveforms.Add(asset.Id, track.GetWaveform(2048, token));
                 }
                 else if (asset.Kind == AssetKind.Midi)
                 {

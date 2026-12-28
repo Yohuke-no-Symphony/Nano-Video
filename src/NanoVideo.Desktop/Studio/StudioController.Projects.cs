@@ -46,6 +46,10 @@ internal sealed partial class StudioController
         var dialog = new NewProjectDialog(new NewProjectViewModel(host, Document, File, copy, preset, operations: Operations));
         if (await dialog.ShowDialog<ProjectFile?>(Window) is { } file)
         {
+            if (copy)
+            {
+                SequenceEditor.SaveAudioViewsAs(host.DirectoryPath, file.Path);
+            }
             Attach(file);
             host.Configure(host.Settings.Opened(file));
             await RequestProjectTrustAsync();

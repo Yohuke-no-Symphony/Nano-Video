@@ -13,33 +13,54 @@ public sealed class AudioSourceCache(string cacheDirectory)
 
     public async Task<AudioSource> LoadAsync(string path, CancellationToken token = default)
     {
-        return new(await LoadPcmAsync(path, false, token).ConfigureAwait(false));
+        var (pcm, hash) = await OpenPcmAsync(path, false, null, token).ConfigureAwait(false);
+        return new(pcm, hash);
     }
 
     internal async Task<FileStream> LoadPcmAsync(string path, bool stereo, CancellationToken token)
+    {
+        var (pcm, _) = await OpenPcmAsync(path, stereo, null, token).ConfigureAwait(false);
+        return pcm;
+    }
+
+    internal async Task<FileStream> LoadStereoAsync(string path, string contentHash, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (contentHash.Length != SHA256.HashSizeInBytes * 2 || !contentHash.All(char.IsAsciiHexDigit))
+        {
+            throw new ArgumentException(nameof(contentHash));
+        }
+        var hash = contentHash.ToLowerInvariant();
+        if (Directory.Exists(directory) && TryOpen(CacheKey(true, hash), true) is { } cached)
+        {
+            return cached;
+        }
+        var (pcm, _) = await OpenPcmAsync(path, true, hash, token).ConfigureAwait(false);
+        return pcm;
+    }
+
+    private async Task<(FileStream Pcm, string Hash)> OpenPcmAsync(string path, bool stereo, string? expectedHash,
+        CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var absolutePath = Path.GetFullPath(path);
         var lastWrite = File.GetLastWriteTimeUtc(absolutePath);
         await using var input = new FileStream(absolutePath, FileMode.Open, FileAccess.Read, FileShare.Read,
             65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var hash = await SHA256.HashDataAsync(input, token).ConfigureAwait(false);
-        var layout = stereo ? "stereo" : "mono";
-        var frameSize = stereo ? 2 * sizeof(float) : sizeof(float);
-        var key = $"{layout}-{AudioDecoder.SAMPLE_RATE}-v2-{Convert.ToHexStringLower(hash)}";
+        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(input, token).ConfigureAwait(false));
+        if (expectedHash is not null && expectedHash != hash)
+        {
+            throw new IOException(LanguageCatalog.Get("MediaDecodeSourceChanged"));
+        }
+        var key = CacheKey(stereo, hash);
         var gate = pending.GetOrAdd(key, static _ => new(1, 1));
         await gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             Directory.CreateDirectory(directory);
-            foreach (var file in Directory.EnumerateFiles(directory, $"{key}.*.f32"))
+            if (TryOpen(key, stereo) is { } cached)
             {
-                var length = Path.GetFileNameWithoutExtension(file).AsSpan(key.Length + 1);
-                if (long.TryParse(length, NumberStyles.None, CultureInfo.InvariantCulture, out var expected) &&
-                    expected > 0 && expected % frameSize == 0 && new FileInfo(file).Length == expected)
-                {
-                    return Open(file);
-                }
+                return (cached, hash);
             }
 
             var temporary = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
@@ -59,7 +80,7 @@ public sealed class AudioSourceCache(string cacheDirectory)
                 }
                 var target = Path.Combine(directory, $"{key}.{bytes.ToString(CultureInfo.InvariantCulture)}.f32");
                 File.Move(temporary, target, overwrite: true);
-                return Open(target);
+                return (Open(target), hash);
             }
             finally
             {
@@ -70,6 +91,30 @@ public sealed class AudioSourceCache(string cacheDirectory)
         {
             gate.Release();
         }
+    }
+
+    internal static string Identity(FileStream pcm) =>
+        Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(pcm.Name));
+
+    private static string CacheKey(bool stereo, string hash)
+    {
+        var layout = stereo ? "stereo" : "mono";
+        return $"{layout}-{AudioDecoder.SAMPLE_RATE}-v2-{hash}";
+    }
+
+    private FileStream? TryOpen(string key, bool stereo)
+    {
+        var frameSize = stereo ? 2 * sizeof(float) : sizeof(float);
+        foreach (var file in Directory.EnumerateFiles(directory, $"{key}.*.f32"))
+        {
+            var length = Path.GetFileNameWithoutExtension(file).AsSpan(key.Length + 1);
+            if (long.TryParse(length, NumberStyles.None, CultureInfo.InvariantCulture, out var expected) &&
+                expected > 0 && expected % frameSize == 0 && new FileInfo(file).Length == expected)
+            {
+                return Open(file);
+            }
+        }
+        return null;
     }
 
     private static FileStream Open(string path) =>

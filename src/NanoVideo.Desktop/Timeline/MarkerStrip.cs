@@ -11,6 +11,7 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed class MarkerStrip : Control
 {
     private const double DRAG_THRESHOLD = 3;
+    private const double FLAG_WIDTH = 12;
     private readonly TimelineEditorViewModel editor;
     private TimelineMarker? active;
     private TimelineMarker? preview;
@@ -41,6 +42,8 @@ internal sealed class MarkerStrip : Control
             {
                 continue;
             }
+            x = Math.Max(x, -FLAG_WIDTH);
+            right = Math.Min(right, Bounds.Width + FLAG_WIDTH);
             var color = new SolidColorBrush(Color.FromUInt32(marker.Color));
             var selected = marker.Id == editor.Selection.MarkerId;
             if (marker.Kind == MarkerKind.Region && right > x)
@@ -55,7 +58,7 @@ internal sealed class MarkerStrip : Control
             else
             {
                 context.DrawLine(new Pen(color, selected ? 4 : 2), new(x + 1, 1), new(x + 1, 21));
-                context.FillRectangle(color, new(x, 1, Math.Max(1, Math.Min(12, right - x)), 4), 1);
+                context.FillRectangle(color, new(x, 1, Math.Clamp(right - x, 1, FLAG_WIDTH), 4), 1);
             }
             var start = Math.Max(x + 7, 3);
             TimelinePaint.Label(context, marker.Name, start, 12, Math.Min(Bounds.Width, right) - start - 5,

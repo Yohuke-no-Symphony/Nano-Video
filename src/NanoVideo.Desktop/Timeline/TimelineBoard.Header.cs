@@ -75,9 +75,14 @@ internal sealed partial class TimelineBoard
             DrawDetailHeader(context, row, left, middle, tint, selected);
             return;
         }
-        var kind = group ? "Folder" : "Layers";
+        var audio = editor.CanShowAudio(track);
+        var kind = group ? "Folder" : audio ? AudioIcon(editor.AudioMode(track.Id)) : "Layers";
         context.FillRectangle(tint, new(0, top + 1, 3, row.Height - 3));
-        TimelinePaint.Icon(context, kind, left + 26, middle, tint, 16);
+        if (audio && editor.IsAudioExpanded(track.Id))
+        {
+            context.FillRectangle(buttonActive, new(left + 17, middle - 9, 18, 18), 3);
+        }
+        TimelinePaint.Icon(context, kind, left + 26, middle, audio ? TimelinePaint.Accent : tint, 16);
         TimelinePaint.Label(context, track.Name, left + 39, middle, ACTIONS_LEFT - left - 41,
             selected ? TimelinePaint.Accent : TimelinePaint.Text);
         void Action(int index, string icon, bool active)

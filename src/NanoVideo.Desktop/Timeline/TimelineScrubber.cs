@@ -5,7 +5,7 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal abstract class TimelineScrubber(PlaybackViewModel model) : Control
 {
-    protected TimelineRange Range => model.Range.Duration > 0 ? model.Range : model.Editor.Range;
+    protected TimelineRange Range => model.Editor.RulerRange;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {

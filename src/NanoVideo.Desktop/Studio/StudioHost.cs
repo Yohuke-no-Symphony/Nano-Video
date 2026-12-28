@@ -4,6 +4,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Views;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Studio;
@@ -15,6 +16,7 @@ internal sealed class StudioHost
 
     public StudioHost(string directory)
     {
+        AudioLibrary = new(Tasks);
         DirectoryPath = directory;
         settingsPath = Path.Combine(directory, "settings.json");
         try
@@ -30,6 +32,7 @@ internal sealed class StudioHost
         Tasks.MaximumConcurrentTasks = Settings.MaximumConcurrentTasks;
     }
 
+    public TimelineAudioLibrary AudioLibrary { get; }
     public string DirectoryPath { get; }
     public IStudioTaskService Tasks { get; } = new StudioTaskService();
     public UserSettings Settings { get; private set; }
