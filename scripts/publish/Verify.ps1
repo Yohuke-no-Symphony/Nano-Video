@@ -1,0 +1,232 @@
+function Merge-NanoVideoPayload
+{
+    param([string] $Source, [string] $Destination)
+    foreach ($file in Get-ChildItem -LiteralPath $Source -File -Recurse -Force)
+    {
+        $relative = [IO.Path]::GetRelativePath($Source, $file.FullName)
+        $target = Join-Path $Destination $relative
+        if ([IO.File]::Exists($target)) { Assert-MatchingFile $file.FullName $target }
+        else
+        {
+            [void][IO.Directory]::CreateDirectory((Split-Path $target))
+            [IO.File]::Copy($file.FullName, $target)
+        }
+    }
+}
+
+function Test-NanoVideoResources
+{
+    param([string] $Payload)
+    $ids = [Collections.Generic.HashSet[guid]]::new()
+    foreach ($pattern in 'Templates/Builtin/*.nvproj','NodeGroups/Builtin/*.json','Presets/Transitions/*.nvgraph')
+    {
+        $items = @(Get-ChildItem "$script:RepositoryRoot/$pattern" -File)
+        if (!$items.Count) { throw "找不到内置资源 $pattern。" }
+        foreach ($item in $items)
+        {
+            if ($item.Extension -eq '.nvgraph')
+            {
+                $graph = Get-Content -LiteralPath $item.FullName -Raw | ConvertFrom-Json
+                $id = [guid]$graph.Id
+                if ($id -eq [guid]::Empty -or !$ids.Add($id) -or $graph.Kind -ne 3) { throw "无效或重复的转场 $item" }
+            }
+            Assert-MatchingFile $item.FullName (Join-Path $Payload ([IO.Path]::GetRelativePath($script:RepositoryRoot, $item.FullName)))
+        }
+    }
+    if ($ids.Count -ne 30) { throw '内置转场应包含完整的 30 个图文件。' }
+    foreach ($name in 'zh-CN','en-US','ja-JP')
+    {
+        Assert-MatchingFile "$script:RepositoryRoot/src/NanoVideo.Desktop/Workbench/I18n/Languages/$name.json" "$Payload/i18n/$name.json"
+    }
+}
+
+function Test-NanoVideoManagedPayload
+{
+    param([string] $Payload, [object] $BuildVersion)
+    foreach ($file in 'AvaloniaEdit.dll','Microsoft.CodeAnalysis.CSharp.dll','Microsoft.CodeAnalysis.dll',
+        'System.Private.CoreLib.dll','System.Runtime.dll','System.Collections.dll','System.Linq.dll','System.Console.dll','System.Threading.dll')
+    {
+        Assert-NonemptyFile "$Payload/$file"
+    }
+    foreach ($module in 'Desktop','Scripting','Application','Core','Export','Graph','Media','Rendering','Timeline','Pipeline','Export.Worker','Media.Interop')
+    {
+        $path = "$Payload/NanoVideo.$module.dll"
+        Assert-NonemptyFile $path
+        $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+        if ($info.FileVersion -ne $BuildVersion.FileVersion -or $info.ProductVersion -ne $BuildVersion.ProductVersion -or
+            [Reflection.AssemblyName]::GetAssemblyName($path).Version.ToString() -ne $BuildVersion.AssemblyVersion)
+        {
+            throw "$path 版本不符，实际版本 $($info.FileVersion) / $($info.ProductVersion)。"
+        }
+    }
+    $suffix = if ($IsWindows) { '.exe' } else { '' }
+    foreach ($module in 'Desktop','Scripting','Export.Worker')
+    {
+        Assert-NonemptyFile "$Payload/NanoVideo.$module$suffix"
+        Assert-NonemptyFile "$Payload/NanoVideo.$module.deps.json"
+        $runtime = Get-Content -LiteralPath "$Payload/NanoVideo.$module.runtimeconfig.json" -Raw | ConvertFrom-Json
+        if ('Microsoft.NETCore.App' -notin $runtime.runtimeOptions.includedFrameworks.name)
+        {
+            throw "NanoVideo.$module 未包含 .NET 运行时。"
+        }
+    }
+    $request = '{"Source":"return frame.TimeSeconds + energy;","Frame":{"FrameIndex":30,"FrameRate":{"Numerator":60,"Denominator":1}},"Energy":1.25}'
+    $response = $request | & "$Payload/NanoVideo.Scripting$suffix" --script-worker
+    if ($LASTEXITCODE -ne 0 -or !$response) { throw '脚本进程启动或编译失败。' }
+    $result = $response | ConvertFrom-Json
+    if (!$result.Success -or $result.Value -ne 1.75) { throw "脚本进程自检失败 $response" }
+    $test = Invoke-NanoVideoCommand "$Payload/NanoVideo.Export.Worker$suffix" @() $Payload
+    if ($test.ExitCode -ne 2) { throw "导出进程入口自检失败 $($test.Output)" }
+}
+
+function Test-NanoVideoNativeManifest
+{
+    param([string] $Payload, [object] $Environment, [string] $Configuration)
+    $base = "$script:RepositoryRoot/artifacts/native/$($Environment.Rid)/$Configuration"
+    Assert-MatchingFile "$base/native-manifest.json" "$Payload/native-manifest.json"
+    $manifest = Get-Content -LiteralPath "$Payload/native-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+    if ($manifest.Rid -ne $Environment.Rid -or $manifest.Configuration -ne $Configuration -or $manifest.Abi -ne 1 -or
+        $manifest.Ffmpeg -ne $Environment.Toolchain.version -or $manifest.SdkLockSha256 -ne (Get-FileHash "$script:RepositoryRoot/native/sdk-dependencies.json").Hash)
+    {
+        throw '原生库清单与当前平台、配置或 SDK 不匹配。'
+    }
+    foreach ($name in $manifest.Files.Keys)
+    {
+        if ((Get-FileHash -LiteralPath "$Payload/$name").Hash -ne $manifest.Files[$name]) { throw "$name 与原生库清单的摘要不一致。" }
+    }
+    return $manifest
+}
+
+function Test-NanoVideoPlatform
+{
+    param([string] $Payload, [object] $Environment, [string] $SigningIdentity)
+    if ($IsMacOS)
+    {
+        foreach ($name in 'libAvaloniaNative.dylib','libSkiaSharp.dylib','libHarfBuzzSharp.dylib','libcoreclr.dylib','libhostfxr.dylib')
+        {
+            Assert-NonemptyFile "$Payload/$name"
+        }
+        $binaries = @(Get-ChildItem -LiteralPath $Payload -File -Recurse | Where-Object {
+            $_.Extension -eq '.dylib' -or $_.Name -in 'NanoVideo.Desktop','NanoVideo.Export.Worker','NanoVideo.Scripting','ffmpeg','ffprobe','createdump'
+        })
+        foreach ($file in $binaries)
+        {
+            $null = Invoke-CheckedTool lipo @($file.FullName, '-verify_arch', 'arm64')
+            if ($file.Extension -eq '.dylib')
+            {
+                $id = Invoke-CheckedTool otool @('-arch', 'arm64', '-D', $file.FullName)
+                if ($id -match '\n/')
+                {
+                    $null = Invoke-CheckedTool install_name_tool @('-id', "@loader_path/$($file.Name)", $file.FullName)
+                }
+            }
+            foreach ($reference in Get-MacLibraryReferences $file.FullName)
+            {
+                if ($reference -notmatch '^@(loader_path|rpath|executable_path)/([^/]+)$') { throw "$file 包含外部依赖 $reference。" }
+                Assert-NonemptyFile (Join-Path $file.DirectoryName $Matches[2])
+            }
+            if ($file.Name -ne 'NanoVideo.Desktop')
+            {
+                Set-NanoVideoMacSignature $file.FullName $SigningIdentity
+            }
+        }
+        Test-NanoVideoAbi "$Payload/libnanovideo_media.dylib"
+    }
+    else
+    {
+        foreach ($name in 'libSkiaSharp.dll','libHarfBuzzSharp.dll','coreclr.dll','hostfxr.dll','vcruntime140.dll','msvcp140.dll')
+        {
+            Assert-NonemptyFile "$Payload/$name"
+        }
+        foreach ($file in Get-ChildItem -LiteralPath $Payload -Recurse -File | Where-Object Extension -In '.exe','.dll')
+        {
+            foreach ($dependency in Get-WindowsImports $file.FullName)
+            {
+                Assert-NonemptyFile (Join-Path $file.DirectoryName $dependency)
+            }
+        }
+        Test-NanoVideoAbi "$Payload/nanovideo_media.dll"
+    }
+    Assert-NanoVideoToolDirectory "$Payload/tools" $Environment.Toolchain
+}
+
+function Get-NanoVideoFileMap
+{
+    param([string] $Directory)
+    $files = [ordered]@{}
+    foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Recurse -Force | Sort-Object FullName)
+    {
+        $key = [IO.Path]::GetRelativePath($Directory, $file.FullName).Replace('\','/')
+        $files[$key] = (Get-FileHash -LiteralPath $file.FullName).Hash
+    }
+    return $files
+}
+
+function Test-NanoVideoPackage
+{
+    param([string] $Directory, [string] $ManifestName)
+    $manifest = Get-Content -LiteralPath (Join-Path $Directory $ManifestName) -Raw | ConvertFrom-Json -AsHashtable
+    $actual = Get-NanoVideoFileMap $Directory
+    $actual.Remove($ManifestName)
+    if ($actual.Count -ne $manifest.Files.Count -or !$actual.Count) { throw '发布清单文件数量不符。' }
+    foreach ($key in $manifest.Files.Keys)
+    {
+        if ($actual[$key] -ne $manifest.Files[$key]) { throw "文件缺失或摘要不符 $key" }
+    }
+}
+
+function Test-NanoVideoOfflineExport
+{
+    param([string] $Payload)
+    $directory = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) "nanovideo-export-$([guid]::NewGuid())"))
+    try
+    {
+        $root = $directory.FullName
+        $suffix = if ($IsWindows) { '.exe' } else { '' }
+        $isolated = @{
+            NANOVIDEO_FFMPEG = ''; NANOVIDEO_FFPROBE = ''; DYLD_LIBRARY_PATH = ''; DYLD_FALLBACK_LIBRARY_PATH = ''
+            PATH = if ($IsWindows) { [Environment]::SystemDirectory } else { '/usr/bin:/bin' }
+        }
+        $ffmpeg = "$Payload/tools/ffmpeg$suffix"
+        $ffprobe = "$Payload/tools/ffprobe$suffix"
+        $source = "$root/source.mp4"
+        $destination = "$root/export.mp4"
+        $asset = [guid]::NewGuid()
+        $timeline = [guid]::NewGuid()
+        $frameRate = @{ Numerator = 12; Denominator = 1 }
+        $clip = @{ Id = [guid]::NewGuid(); Name = 'Video'; Kind = 'Video'; AssetId = $asset; Start = 0; Duration = 0.25; IncludeAudio = $true }
+        $track = @{ Id = [guid]::NewGuid(); Name = 'Track'; Kind = 'Standard'; Clips = @($clip) }
+        $sequence = @{
+            Id = $timeline; Name = 'Timeline'; Path = ''; Width = 64; Height = 64; FrameRate = $frameRate
+            Export = @{ EncodeMode = 'Cpu'; DecodeMode = 'Cpu'; CopyCompatibleAudio = $false }
+            Sequence = @{ Tracks = @($track) }
+        }
+        $document = @{
+            FormatVersion = 2; Name = 'Smoke'; TimelineId = $timeline; Width = 64; Height = 64; FrameRate = $frameRate
+            Assets = @(@{ Id = $asset; Kind = 'Video'; Path = $source; Linked = $true })
+            Timelines = @($sequence)
+        }
+        $document | ConvertTo-Json -Depth 15 | Set-Content "$root/test.nvproj" -Encoding utf8NoBOM
+        $inputOptions = @('-v','error','-f','lavfi','-i','color=c=blue:s=64x64:r=12','-f','lavfi','-i',
+            'anullsrc=r=48000:cl=stereo','-t','0.25','-pix_fmt','yuv420p','-c:v','libx264','-c:a','aac',$source)
+        $commands = @(
+            @{ Binary = $ffmpeg; Options = $inputOptions },
+            @{ Binary = "$Payload/NanoVideo.Desktop$suffix"; Options = @('--export', "$root/test.nvproj", $destination) },
+            @{ Binary = $ffmpeg; Options = @('-v','error','-xerror','-i',$destination,'-f','null','-') },
+            @{ Binary = $ffprobe; Options = @('-v','error','-show_streams','-of','json',$destination) }
+        )
+        foreach ($command in $commands)
+        {
+            $result = Invoke-NanoVideoCommand $command.Binary $command.Options $root $isolated
+            if ($result.ExitCode -ne 0) { throw "离线导出自检失败 $($command.Binary) $($result.Output)" }
+        }
+        $streams = ($result.Output | ConvertFrom-Json).streams
+        if ($streams.Count -ne 2 -or $streams[0].codec_name -ne 'h264' -or $streams[0].nb_frames -ne '3' -or
+            $streams[1].codec_name -ne 'aac' -or $streams[1].channels -ne 2)
+        {
+            throw "离线导出的流或帧数异常 $($result.Output)"
+        }
+        Write-Host '随包工具与独立进程离线导出成功，H.264 三帧、AAC 双声道。'
+    }
+    finally { $directory.Delete($true) }
+}

@@ -1,0 +1,133 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace NanoVideo.Scripting;
+
+/// <summary>当前 C# 草稿的只读语义快照。所有位置均相对用户可见的源码。</summary>
+public sealed class ScriptEditorModel
+{
+    private readonly SemanticModel model;
+    private readonly string source;
+    private readonly int offset;
+
+    internal ScriptEditorModel(SemanticModel model, string source, int offset)
+    {
+        this.model = model;
+        this.source = source;
+        this.offset = offset;
+    }
+
+    /// <summary>为独立文件或旧版节点片段创建编辑器语义快照。</summary>
+    public static ScriptEditorModel Create(string source, CancellationToken token = default)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source, new(LanguageVersion.CSharp14), cancellationToken: token);
+        var unit = tree.GetCompilationUnitRoot(token);
+        if (unit.Usings.Count > 0 || unit.Members.Any(member => member is BaseTypeDeclarationSyntax
+                or BaseNamespaceDeclarationSyntax or DelegateDeclarationSyntax))
+        {
+            var compilation = CSharpCompilation.Create("NanoVideo.Editor", [tree], ScriptCompilation.References,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            return new(compilation.GetSemanticModel(tree), source, 0);
+        }
+        var script = new ScriptCompilation(source, token);
+        return new(script.Model, source, script.PrefixLength);
+    }
+
+    /// <summary>按源码顺序返回互不重叠的高亮范围。</summary>
+    public ScriptHighlight[] Highlight(CancellationToken token = default) =>
+        ScriptHighlighter.Classify(model, offset, source.Length, token);
+
+    /// <summary>根据光标所在的引用、类型或表达式上下文查找可见符号。</summary>
+    public ScriptCompletion[] Complete(int caret, CancellationToken token = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(caret);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, source.Length);
+        var root = model.SyntaxTree.GetRoot(token);
+        var position = offset + caret;
+        if (caret > 0 && ScriptHighlighter.IsNonCode(root, position - 1))
+        {
+            return [];
+        }
+        var start = caret;
+        while (start > 0 && SyntaxFacts.IsIdentifierPartCharacter(source[start - 1]))
+        {
+            start--;
+        }
+        var prefix = source[start..caret];
+        var previous = start == 0 ? default : root.FindToken(offset + start - 1);
+        var directive = previous.IsKind(SyntaxKind.SemicolonToken)
+            ? null : previous.Parent?.FirstAncestorOrSelf<UsingDirectiveSyntax>();
+        var namespacesOnly = directive is { Alias: null } && directive.StaticKeyword.IsKind(SyntaxKind.None);
+        IEnumerable<ISymbol> symbols;
+        var lookup = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (previous.IsKind(SyntaxKind.DotToken) || previous.IsKind(SyntaxKind.ColonColonToken))
+        {
+            symbols = Members(previous, position, token);
+        }
+        else if (directive is not null)
+        {
+            symbols = model.LookupNamespacesAndTypes(position);
+        }
+        else
+        {
+            symbols = model.LookupSymbols(position);
+            foreach (var keyword in SyntaxFacts.GetReservedKeywordKinds().Concat(SyntaxFacts.GetContextualKeywordKinds()))
+            {
+                var name = SyntaxFacts.GetText(keyword);
+                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    lookup[name] = name;
+                }
+            }
+        }
+        foreach (var symbol in symbols)
+        {
+            token.ThrowIfCancellationRequested();
+            if (namespacesOnly && symbol is not INamespaceSymbol || !symbol.CanBeReferencedByName)
+            {
+                continue;
+            }
+            var name = symbol.Name;
+            if (symbol is INamedTypeSymbol && name.EndsWith("Attribute", StringComparison.Ordinal) &&
+                previous.Parent?.FirstAncestorOrSelf<AttributeListSyntax>() is not null)
+            {
+                name = name[..^"Attribute".Length];
+            }
+            if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !lookup.ContainsKey(name))
+            {
+                lookup.Add(name, symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+            }
+        }
+        return lookup.OrderByDescending(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal))
+            .ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(pair => new ScriptCompletion(pair.Key, pair.Value)).ToArray();
+    }
+
+    private IEnumerable<ISymbol> Members(SyntaxToken separator, int position, CancellationToken token)
+    {
+        var receiver = separator.Parent switch
+        {
+            QualifiedNameSyntax qualified => qualified.Left,
+            AliasQualifiedNameSyntax alias => alias.Alias,
+            MemberAccessExpressionSyntax access => access.Expression,
+            _ => null
+        };
+        if (receiver is null)
+        {
+            return [];
+        }
+        var target = model.GetSymbolInfo(receiver, token).Symbol;
+        if (target is INamespaceSymbol space)
+        {
+            return model.LookupNamespacesAndTypes(position, space);
+        }
+        if (target is INamedTypeSymbol type)
+        {
+            return separator.Parent is NameSyntax ? model.LookupNamespacesAndTypes(position, type)
+                : model.LookupSymbols(position, type).Where(symbol => symbol.IsStatic || symbol is INamedTypeSymbol);
+        }
+        var instance = model.GetTypeInfo(receiver, token).Type;
+        return instance is null ? [] : model.LookupSymbols(position, instance).Where(symbol => !symbol.IsStatic);
+    }
+}

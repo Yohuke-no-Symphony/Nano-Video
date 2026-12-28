@@ -1,0 +1,272 @@
+using NanoVideo.Pipeline;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using SkiaSharp;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.NodeEditor;
+using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
+
+namespace NanoVideo.Desktop.Ui.Tests;
+
+public sealed class SubgraphEditorTests
+{
+    [AvaloniaFact]
+    public void TreeJumpsBetweenInstancesAndRestoresBreadcrumbSelectionAndViewport()
+    {
+        var leaf = Subgraphs.Create("叶片");
+        var nested = Subgraphs.Instance(leaf, 20, 20);
+        GraphAsset branch = new(Guid.NewGuid(), "分支", new([nested], []));
+        var first = Subgraphs.Instance(branch, 0, 0);
+        var second = Subgraphs.Instance(branch, 300, 0);
+        var output = NodeCatalog.Create("Output", 560, 0);
+        var document = GeneratorFixture.Attach(ProjectDocument.CreateDefault("父图") with
+        {
+            Graphs = [leaf, branch]
+        }, new([first, second, output], []));
+        WithStudio(document, (studio, editor) =>
+        {
+            editor.Canvas.ZoomAt(new(50, 50), 0.73);
+            var initial = editor.Canvas.Viewport;
+            studio.EnterSubgraph(first.Id);
+            editor.Canvas.ZoomAt(new(30, 30), 0.62);
+            var left = editor.Canvas.Viewport;
+            studio.EnterSubgraph(nested.Id);
+            Render(studio.Window);
+            Assert.True(editor.Canvas.EditingChild);
+            Assert.Empty(editor.Canvas.Graphs);
+            Assert.Throws<InvalidDataException>(() => studio.InsertSubgraph(branch.Id));
+            var controls = editor.Navigator.GetVisualDescendants().OfType<Button>();
+            controls.Single(item => item.Name == "GraphTreeButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(studio.Window);
+            var tree = Assert.IsType<Flyout>(editor.Navigator.Tree);
+            Assert.True(tree.IsOpen);
+            if (Environment.GetEnvironmentVariable("NANOVIDEO_SUBGRAPH_CAPTURE") is { } path)
+            {
+                using var frame = studio.Window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                frame.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            }
+            var content = Assert.IsType<ScrollViewer>(tree.Content);
+            var entries = content.GetVisualDescendants().OfType<Button>().Where(item => item.Tag is Guid[]).ToArray();
+            Assert.Contains(entries, item => item.Tag is Guid[] path && path.SequenceEqual([first.Id, nested.Id]));
+            var jump = entries.Single(item => item.Tag is Guid[] path && path.SequenceEqual([second.Id]));
+            jump.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(studio.Window);
+            Assert.NotEqual(left, editor.Canvas.Viewport);
+            Assert.Empty(editor.SelectedIds);
+            studio.EnterSubgraph(nested.Id);
+            var root = controls.Single(item => item.Tag is Guid[] { Length: 0 });
+            root.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(editor.Canvas.EditingChild);
+            Assert.Equal(initial, editor.Canvas.Viewport);
+            Assert.Equal(first.Id, Assert.Single(editor.SelectedIds));
+            studio.EnterSubgraph(first.Id);
+            Assert.Equal(left, editor.Canvas.Viewport);
+            Assert.Equal(nested.Id, Assert.Single(editor.SelectedIds));
+            studio.EnterSubgraph(nested.Id);
+            controls.Single(item => item.Name == "GraphUp").Command!.Execute(null);
+            Assert.Equal(left, editor.Canvas.Viewport);
+        });
+    }
+
+    [AvaloniaFact]
+    public void SwitchingTimelinesKeepsDistinctGraphPathsAndSelectionForCopies()
+    {
+        var child = Subgraphs.Create("透传");
+        var node = Subgraphs.Instance(child, 0, 0);
+        var document = GeneratorFixture.Attach(ProjectDocument.CreateDefault("完整版") with
+        {
+            Graphs = [child]
+        }, new([node, NodeCatalog.Create("Output", 250, 0)], []));
+        WithStudio(document, (studio, editor) =>
+        {
+            var original = studio.Document.TimelineId;
+            studio.EnterSubgraph(node.Id);
+            editor.SelectNode(child.Graph.Nodes[0].Id);
+            editor.Canvas.ZoomAt(new(40, 50), 0.67);
+            var initial = editor.Canvas.Viewport;
+            studio.ActivateTimeline(TimelineFiles.Create(studio.Document, "短版", original));
+            Assert.False(editor.IsEnabled);
+            Assert.Empty(editor.SelectedIds);
+            editor.Canvas.ZoomAt(new(70, 20), 0.88);
+            studio.ActivateTimeline(TimelineFiles.Select(studio.Document, original));
+            Assert.True(editor.Canvas.EditingChild);
+            Assert.Equal(initial, editor.Canvas.Viewport);
+            Assert.Equal(child.Graph.Nodes[0].Id, Assert.Single(editor.SelectedIds));
+        });
+    }
+
+    [AvaloniaFact]
+    public void EditingPublicPortChangesAllReferencesAndPersistsTheDefinitionSeparately()
+    {
+        var output = NodeCatalog.Create("Output", 250, 0);
+        WithStudio(GeneratorFixture.Attach(ProjectDocument.CreateDefault("图文件"), new([output], [])), (studio, editor) =>
+        {
+            studio.CreateSubgraph("可复用.nvgraph");
+            var asset = Assert.Single(studio.Document.Graphs, g => g.Kind == GraphKind.Subgraph);
+            Assert.Equal("可复用", asset.Name);
+            studio.OpenGraphFile(studio.Document.Graphs.Single(g => g.Kind == GraphKind.Generator).Id);
+            studio.InsertSubgraph(asset.Id);
+            studio.InsertSubgraph(asset.Id);
+            var instances = studio.CurrentGraph.Nodes.Where(node => node.Kind == "Subgraph").ToArray();
+            Assert.Equal(2, instances.Length);
+            studio.EnterSubgraph(instances[0].Id);
+            editor.AddNode("GraphInput");
+            var id = Assert.Single(editor.SelectedIds);
+            studio.Window.ShowPanel(WorkbenchPanel.Properties);
+            Render(studio.Window);
+            var inspector = (Control)studio.Window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Properties).Body.Content!;
+            var fields = inspector.GetVisualDescendants().OfType<TextBox>();
+            fields.Single(box => AutomationProperties.GetName(box) == "名称").Text = "偏移量";
+            fields.Single(box => AutomationProperties.GetName(box) == "默认数值").Text = "12";
+            inspector.GetVisualDescendants().OfType<Button>().Single(item => Equals(item.Content, "应用属性")).Command!.Execute(null);
+            ProjectStore.Save(studio.File!);
+            var reopened = ProjectStore.Open(studio.File!.Path);
+            Assert.True(File.Exists(Path.Combine(reopened.DirectoryPath, "Assets", "Graphs", "可复用.nvgraph")));
+            Assert.Contains(Assert.Single(reopened.Document.Graphs, g => g.Kind == GraphKind.Subgraph).Graph.Nodes, n => n.Id == id && n.Label == "偏移量");
+            var actual = reopened.Document.Graphs.Single(g => g.Kind == GraphKind.Generator).Graph.Nodes.Where(node => node.Kind == "Subgraph").ToArray();
+            Assert.Equal(instances.Select(item => item.Id), actual.Select(item => item.Id));
+            Assert.All(actual, node =>
+            {
+                Assert.Equal("偏移量", node.Ports.Single(port => port.Id == id.ToString("N")).Name);
+                Assert.Equal(12, NodeInputs.Value(node, id.ToString("N")));
+            });
+        });
+    }
+
+    [Fact]
+    public void PaletteMergesClassMenuPathsAndSkipsPlainClasses()
+    {
+        ScriptAsset first = new(Guid.NewGuid(), "Code", "类 A", "public class A {}", []) { MenuPath = "工具/信号/增益" };
+        var second = first with { Id = Guid.NewGuid(), MenuPath = "工具/信号/衰减" };
+        var plain = first with { Id = Guid.NewGuid(), MenuPath = null };
+        var root = NodePaletteEntry.ForProject([first, second, plain], [Subgraphs.Create("发光")], child: true);
+        var folder = root.Children.Single(item => item.Title == "工具").Children.Single(item => item.Title == "信号");
+        Assert.Equal(2, folder.Children.Length);
+        Assert.Equal(first.Id, Assert.Single(folder.Search("增益")).Script!.Id);
+        Assert.DoesNotContain(root.Search(""), entry => entry.Script?.Id == plain.Id || entry.Kind == "Output");
+        Assert.Contains(root.Search(""), entry => entry.Kind == "GraphInput");
+        Assert.Equal("发光", Assert.Single(root.Search("发光")).Definition!.Name);
+    }
+
+    [AvaloniaFact]
+    public void ExtractingAScriptKeepsItsClassAndIdentityWhenReusedInAnotherBranch()
+    {
+        var input = NodeCatalog.Create("Number", 0, 0);
+        var bars = NodeCatalog.Create("Bars", 540, 0);
+        var output = NodeCatalog.Create("Output", 800, 0);
+        var document = GeneratorFixture.Attach(ProjectDocument.CreateDefault("公共类"),
+            new([input, bars, output], [new(bars.Id, "layer", output.Id, "layer")]));
+        WithStudio(document, (studio, editor) =>
+        {
+            editor.AddNode("Code");
+            var script = Assert.Single(studio.Document.Scripts);
+            Assert.True(ScriptAsset.IsFullSource(script.Source));
+            var code = Assert.Single(studio.CurrentGraph.Nodes, item => item.Kind == "Code");
+            var graph = studio.CurrentGraph;
+            studio.Edit(studio.Document with
+            {
+                Graphs = [studio.Document.Graphs.Single() with { Graph = graph with
+                {
+                    Connections = [.. graph.Connections, new(input.Id, "value", code.Id, "energy"),
+                        new(code.Id, "value", bars.Id, "energy")]
+                } }]
+            });
+            editor.SelectNode(code.Id);
+            studio.ExtractSubgraph("公共计算");
+            var asset = Assert.Single(studio.Document.Graphs, g => g.Kind == GraphKind.Subgraph);
+            Assert.Equal(2, Subgraphs.Ports(asset).Length);
+            studio.InsertSubgraph(asset.Id);
+            var expanded = Subgraphs.Expand(NodeGraphForExpansion(studio.CurrentGraph), studio.Document.Graphs);
+            var copies = expanded.Nodes.Where(node => node.Kind == "Code").ToArray();
+            Assert.Equal(2, copies.Length);
+            Assert.All(copies, node => Assert.Equal(script.Id, node.ScriptId));
+            Assert.Equal(script.Id, Assert.Single(studio.Document.Scripts).Id);
+            Assert.Empty(GraphCompiler.Validate(expanded, true));
+        });
+    }
+
+    private static NodeGraph NodeGraphForExpansion(NodeGraph graph)
+    {
+        var sink = graph.Nodes.Single(n => n.Kind == "GraphOutput");
+        return new(graph.Nodes.Select(n => n == sink ? NodeCatalog.Create("Output", 0, 0) with { Id = n.Id } : n).ToArray(),
+            graph.Connections.Select(c => c.To == sink.Id ? c with { Input = "layer" } : c).ToArray());
+    }
+
+    [Fact]
+    public async Task PipelineRendersBothCopiesWithIndependentOffsets()
+    {
+        var tile = NodeCatalog.Create("Shader", 0, 0) with
+        {
+            Source = "half4 main(float2 p) { return p.x < 4 && p.y < 4 ? half4(1, 0, 0, 1) : half4(0); }"
+        };
+        var input = Subgraphs.Port(true, "偏移", "Number", 0, 0, 2);
+        var move = NodeCatalog.Create("Transform", 0, 0);
+        var layer = Subgraphs.Port(false, "图层", "Layer", 0, 0);
+        GraphAsset definition = new(Guid.NewGuid(), "方块", new([tile, move, input, layer],
+        [
+            new(input.Id, "value", move.Id, "x"), new(tile.Id, "layer", move.Id, "input"),
+            new(move.Id, "layer", layer.Id, "value")
+        ]));
+        var a = Subgraphs.Instance(definition, 0, 0);
+        var b = NodeInputs.WithValue(Subgraphs.Instance(definition, 0, 0), input.Id.ToString("N"), "16");
+        var blend = NodeCatalog.Create("Blend", 0, 0);
+        var output = NodeCatalog.Create("Output", 0, 0);
+        var doc = GeneratorFixture.Attach(new("双实例", 32, 32, new(60)) { Graphs = [definition] },
+            new([a, b, blend, output],
+            [
+                new(a.Id, layer.Id.ToString("N"), blend.Id, "bottom"),
+                new(b.Id, layer.Id.ToString("N"), blend.Id, "top"),
+                new(blend.Id, "layer", output.Id, "layer")
+            ]));
+        var token = TestContext.Current.CancellationToken;
+        using var pipeline = await FramePipeline.LoadAsync(new(Path.GetFullPath("graph.nvproj"), doc), token, trusted: true);
+        var render = await pipeline.EvaluateAsync(new(0, new(60)), token);
+        using var bitmap = new SKBitmap(32, 32);
+        using var canvas = new SKCanvas(bitmap);
+        render(canvas);
+        Assert.Equal(SKColors.Red, bitmap.GetPixel(3, 1));
+        Assert.Equal(SKColors.Red, bitmap.GetPixel(17, 1));
+        Assert.NotEqual(SKColors.Red, bitmap.GetPixel(10, 1));
+    }
+
+    private static void WithStudio(ProjectDocument project, Action<StudioController, GraphEditorView> verify)
+    {
+        var directory = Directory.CreateTempSubdirectory("vm-graph-");
+        var window = App.CreateMainWindow();
+        StudioController studio = new(window, new(directory.FullName));
+        var file = ProjectCreationService.Create(directory.FullName, project);
+        try
+        {
+            studio.Attach(file);
+            window.Show();
+            studio.OpenGraphFile(studio.Document.Graphs.Single(g => g.Kind == GraphKind.Generator).Id);
+            window.ShowPanel(WorkbenchPanel.Graph);
+            Render(window);
+            verify(studio, Assert.IsType<GraphEditorView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Graph).Body.Content));
+        }
+        finally
+        {
+            studio.Attach(file);
+            window.Close();
+            directory.Delete(true);
+        }
+    }
+
+    private static void Render(Window window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        using var capture = window.CaptureRenderedFrame();
+        Assert.NotNull(capture);
+    }
+}

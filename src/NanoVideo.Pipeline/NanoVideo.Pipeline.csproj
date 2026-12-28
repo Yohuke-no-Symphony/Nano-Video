@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsRidAgnostic>false</IsRidAgnostic>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NanoVideo.Desktop" />
+    <InternalsVisibleTo Include="NanoVideo.Export.Worker" />
+    <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
+    <InternalsVisibleTo Include="NanoVideo.Desktop.Ui.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
+    <ProjectReference Include="../NanoVideo.Application/NanoVideo.Application.csproj" />
+    <ProjectReference Include="../NanoVideo.Timeline/NanoVideo.Timeline.csproj" />
+    <ProjectReference Include="../NanoVideo.Graph/NanoVideo.Graph.csproj" />
+    <ProjectReference Include="../NanoVideo.Rendering/NanoVideo.Rendering.csproj" />
+    <ProjectReference Include="../NanoVideo.Media/NanoVideo.Media.csproj" />
+    <ProjectReference Include="../NanoVideo.Scripting/NanoVideo.Scripting.csproj" />
+  </ItemGroup>
+</Project>

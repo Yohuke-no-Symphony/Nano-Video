@@ -1,0 +1,3 @@
+add_executable(nv_decode_contracts decode_contracts.cpp)
+target_link_libraries(nv_decode_contracts PRIVATE nanovideo_media)
+add_test(NAME nanovideo.decode.contracts COMMAND nv_decode_contracts)

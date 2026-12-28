@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.ExportOptionsView"
+             x:DataType="wb:ExportOptionsViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
+    <TextBlock Classes="field" VerticalAlignment="Center" Text="{DynamicResource NV.VideoCodec}"/>
+    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="{Binding Codec,Mode=TwoWay}"
+              AutomationProperties.Name="{DynamicResource NV.VideoCodec}">
+      <ComboBoxItem Content="H.264"/>
+      <ComboBoxItem Content="HEVC"/>
+    </ComboBox>
+    <TextBlock Grid.Row="1" Classes="field" VerticalAlignment="Center" Text="{DynamicResource NV.ExportDecode}"/>
+    <wb:HardwareSelector Grid.Row="1" Grid.Column="1" x:Name="Decoder" SelectedIndex="{Binding DecodeMode,Mode=TwoWay}"
+                         AutomationProperties.Name="{DynamicResource NV.ExportDecode}"/>
+    <TextBlock Grid.Row="2" Classes="field" VerticalAlignment="Center" Text="{DynamicResource NV.ExportEncode}"/>
+    <wb:HardwareSelector Grid.Row="2" Grid.Column="1" x:Name="Encoder" SelectedIndex="{Binding EncodeMode,Mode=TwoWay}"
+                         AutomationProperties.Name="{DynamicResource NV.ExportEncode}"/>
+    <CheckBox Grid.Row="3" Grid.ColumnSpan="2" Content="{DynamicResource NV.CopyCompatibleAudio}"
+              IsChecked="{Binding CopyCompatibleAudio,Mode=TwoWay}"/>
+  </Grid>
+</UserControl>

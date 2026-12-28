@@ -1,0 +1,220 @@
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Application.Projects;
+
+/// <summary>以独立的关联标识同步样式、关键帧或特效，不共享文案、媒体文件引用和时间位置。</summary>
+public static class ClipLinks
+{
+    /// <summary>返回片段在指定关联范围中的资源标识。</summary>
+    public static Guid? Id(Clip clip, ClipLinkKind kind) => kind switch
+    {
+        ClipLinkKind.Style => clip.StyleLink,
+        ClipLinkKind.Animation => clip.AnimationLink,
+        ClipLinkKind.Effects => clip.EffectsLink,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    /// <summary>用来源的当前属性建立双向关联，保持目标片段在时间线上的身份。</summary>
+    public static ProjectDocument Connect(ProjectDocument document, Guid targetId, Guid sourceId, ClipLinkKind kind)
+    {
+        var clips = ProjectReferences.Sequences(document).SelectMany(sequence => sequence.Tracks)
+            .SelectMany(track => track.Clips).ToArray();
+        var source = clips.Single(c => c.Id == sourceId);
+        var target = clips.Single(c => c.Id == targetId);
+        if (sourceId == targetId || source.Kind != target.Kind)
+        {
+            throw new InvalidDataException("请选择另一个相同类型的片段。");
+        }
+        var group = Id(source, kind) ?? Guid.NewGuid();
+        var connected = Assign(source, kind, group);
+        return Update(document, clip => clip.Id == sourceId ? connected : clip.Id == targetId
+            ? Adopt(Assign(target, kind, group), connected, kind) : clip);
+    }
+
+    /// <summary>保留解除关联时的外观，特效定义与脚本一并独立化。</summary>
+    public static ProjectDocument Disconnect(ProjectDocument document, Guid target, ClipLinkKind kind)
+    {
+        var active = document.Sequence.Tracks.SelectMany(t => t.Clips).Single(c => c.Id == target);
+        if (Id(active, kind) is null)
+        {
+            return document;
+        }
+        var independent = Assign(active, kind, null);
+        if (kind == ClipLinkKind.Effects && (active.Generator is not null || active.Effects.Length > 0))
+        {
+            var definitions = new Clip(active.Id, active.Name, ClipKind.Effect, 0, active.Duration)
+            {
+                Generator = active.Generator, Effects = active.Effects
+            };
+            var source = new TimelineSequence
+            {
+                Tracks = [new(Guid.NewGuid(), active.Name, TrackKind.Standard) { Clips = [definitions] }]
+            };
+            document = CompositionCopy.Duplicate(document, source, true, out var sequence);
+            var copy = sequence.Tracks[0].Clips[0];
+            independent = independent with { Generator = copy.Generator, Effects = copy.Effects };
+        }
+        return Update(document, clip => clip.Id == target ? independent : clip);
+    }
+
+    /// <summary>传播一次编辑的属性差异，切分、裁剪和时间线切换不改动其他实例。</summary>
+    public static ProjectDocument Propagate(ProjectDocument previous, ProjectDocument current)
+    {
+        if (previous.TimelineId != current.TimelineId || previous.Sequence == current.Sequence)
+        {
+            return current;
+        }
+        var changes = new Dictionary<(ClipLinkKind Kind, Guid Id), Clip>();
+        var clips = current.Sequence.Tracks.SelectMany(t => t.Clips).Where(c =>
+            c.AnimationLink.HasValue || c.StyleLink.HasValue || c.EffectsLink.HasValue).ToArray();
+        if (clips.Length == 0)
+        {
+            return current;
+        }
+        var old = previous.Sequence.Tracks.SelectMany(t => t.Clips).ToDictionary(c => c.Id);
+        foreach (var clip in clips)
+        {
+            if (!old.TryGetValue(clip.Id, out var before) || before == clip || before.Duration != clip.Duration ||
+                before.SourceIn != clip.SourceIn)
+            {
+                continue;
+            }
+            if (clip.StyleLink is { } style && before.StyleLink == style &&
+                (clip.Text != before.Text || clip.Shape != before.Shape || clip.Box != before.Box ||
+                    clip.Transform.BlendMode != before.Transform.BlendMode))
+            {
+                changes[(ClipLinkKind.Style, style)] = clip;
+            }
+            if (clip.AnimationLink is { } animation && before.AnimationLink == animation &&
+                (clip.Curves != before.Curves || clip.Text?.Reveal != before.Text?.Reveal ||
+                    clip.Text?.Rise != before.Text?.Rise || clip.Shape?.StrokeEnd != before.Shape?.StrokeEnd))
+            {
+                changes[(ClipLinkKind.Animation, animation)] = clip;
+            }
+            if (clip.EffectsLink is { } effects && before.EffectsLink == effects &&
+                (clip.Generator != before.Generator || clip.Effects != before.Effects))
+            {
+                changes[(ClipLinkKind.Effects, effects)] = clip;
+            }
+        }
+        if (changes.Count == 0)
+        {
+            return current;
+        }
+        return Update(current, clip =>
+        {
+            foreach (var (key, source) in changes)
+            {
+                if (source.Id != clip.Id && Id(clip, key.Kind) == key.Id)
+                {
+                    clip = Adopt(clip, source, key.Kind);
+                }
+            }
+            return clip;
+        });
+    }
+
+    internal static ProjectDocument Rebase(ProjectDocument previous, ProjectDocument restored, ProjectDocument snapshot)
+    {
+        var kinds = Enum.GetValues<ClipLinkKind>();
+        IEnumerable<(ClipLinkKind, Guid)> Groups(ProjectDocument doc) =>
+            doc.Sequence.Tracks.SelectMany(t => t.Clips)
+                .SelectMany(clip => kinds.Where(kind => Id(clip, kind).HasValue)
+                    .Select(kind => (kind, Id(clip, kind)!.Value)));
+
+        var changes = Groups(previous).ToHashSet();
+        changes.SymmetricExceptWith(Groups(restored));
+        restored = Propagate(previous, restored);
+        if (changes.Count == 0)
+        {
+            return restored;
+        }
+        var peers = snapshot.Timelines.Where(t => t.Id != restored.TimelineId).SelectMany(t => t.Sequence.Tracks)
+            .SelectMany(t => t.Clips).ToDictionary(c => c.Id);
+        return Update(restored, clip =>
+        {
+            if (!peers.TryGetValue(clip.Id, out var peer))
+            {
+                return clip;
+            }
+            foreach (var kind in kinds)
+            {
+                var from = Id(clip, kind);
+                var to = Id(peer, kind);
+                if ((from is null || to is null) && (from ?? to) is { } group && changes.Contains((kind, group)))
+                {
+                    clip = Assign(clip, kind, to);
+                }
+            }
+            return clip;
+        });
+    }
+
+    private static Clip Assign(Clip clip, ClipLinkKind kind, Guid? group) => kind switch
+    {
+        ClipLinkKind.Style => clip with { StyleLink = group },
+        ClipLinkKind.Animation => clip with { AnimationLink = group },
+        ClipLinkKind.Effects => clip with { EffectsLink = group },
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    private static Clip Adopt(Clip clip, Clip source, ClipLinkKind kind) => kind switch
+    {
+        ClipLinkKind.Style => clip with
+        {
+            Transform = clip.Transform with { BlendMode = source.Transform.BlendMode },
+            Text = source.Text is { } style && clip.Text is { } text
+                ? style with { Content = text.Content, Reveal = text.Reveal, Rise = text.Rise } : clip.Text,
+            Shape = source.Shape is { } paint && clip.Shape is { } shape ? shape with
+            {
+                Fill = paint.Fill, GradientEnd = paint.GradientEnd, Stroke = paint.Stroke, StrokeWidth = paint.StrokeWidth,
+                Radius = paint.Radius, Glow = paint.Glow
+            } : clip.Shape,
+            Box = source.Box is { } sourceBox && clip.Box is { } box ? box with { Fit = sourceBox.Fit } : clip.Box
+        },
+        ClipLinkKind.Animation => clip with
+        {
+            Curves = Curves(source.Curves),
+            Text = source.Text is { } motion && clip.Text is { } label
+                ? label with { Reveal = motion.Reveal, Rise = motion.Rise } : clip.Text,
+            Shape = source.Shape is { } path && clip.Shape is { } outline
+                ? outline with { StrokeEnd = path.StrokeEnd } : clip.Shape
+        },
+        ClipLinkKind.Effects => clip with
+        {
+            Generator = source.Generator is { } generator ? AdoptEffect(generator, clip.Generator) : null,
+            Effects = source.Effects.Select((effect, index) => AdoptEffect(effect, clip.Effects.ElementAtOrDefault(index))).ToArray()
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    private static EffectInstance AdoptEffect(EffectInstance effect, EffectInstance? existing) => effect with
+    {
+        Id = existing?.Id ?? Guid.NewGuid(), Parameters = new(effect.Parameters), Curves = Curves(effect.Curves),
+        Bindings = existing?.GraphId == effect.GraphId ? new(existing.Bindings) : [],
+        AdditionalBindings = existing?.GraphId == effect.GraphId
+            ? existing.AdditionalBindings.ToDictionary(p => p.Key, p => p.Value.ToArray()) : []
+    };
+
+    private static AnimationCurve[] Curves(AnimationCurve[] curves) =>
+        curves.Select(c => c with { Keys = [.. c.Keys] }).ToArray();
+
+    private static ProjectDocument Update(ProjectDocument document, Func<Clip, Clip> update)
+    {
+        TimelineSequence Apply(TimelineSequence sequence)
+        {
+            var tracks = sequence.Tracks.Select(track =>
+            {
+                var clips = track.Clips.Select(update).ToArray();
+                return clips.SequenceEqual(track.Clips) ? track : track with { Clips = clips };
+            }).ToArray();
+            return tracks.SequenceEqual(sequence.Tracks) ? sequence : sequence with { Tracks = tracks };
+        }
+        var timelines = document.Timelines.Select(t =>
+        {
+            var sequence = t.Id == document.TimelineId ? t.Sequence : Apply(t.Sequence);
+            return sequence == t.Sequence ? t : t with { Sequence = sequence };
+        }).ToArray();
+        return document with { Sequence = Apply(document.Sequence), Timelines = timelines };
+    }
+}

@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Workbench.ProjectSettingsWindow"
+        x:DataType="wb:ProjectSettingsViewModel" Title="{DynamicResource NV.ProjectSettingsTitle}"
+        Width="720" Height="490" MinWidth="660" MinHeight="340" WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml"/>
+  </Window.Styles>
+  <Grid RowDefinitions="*,Auto">
+    <TabControl x:Name="Pages" TabStripPlacement="Left" SelectedIndex="{Binding Page,Mode=TwoWay}">
+      <TabItem Header="{DynamicResource NV.General}">
+        <TabItem.Icon>
+          <wb:WorkbenchIcon Kind="Properties"/>
+        </TabItem.Icon>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="9" ColumnSpacing="14">
+            <ContentControl Classes="section" Grid.ColumnSpan="2" Content="{DynamicResource NV.ProjectSettingsTitle}"/>
+            <TextBlock Grid.Row="1" Classes="field" Text="{DynamicResource NV.ProjectName}"/>
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="NameField" Text="{Binding Name,Mode=TwoWay}"
+                     AutomationProperties.Name="{DynamicResource NV.ProjectName}"/>
+            <ContentControl Grid.Row="2" Grid.ColumnSpan="2" Classes="section" Margin="0,12,0,0"
+                            Content="{DynamicResource NV.Code}"/>
+            <TextBlock Grid.Row="3" Classes="field" Text="{DynamicResource NV.ScriptNamespace}"/>
+            <TextBox Grid.Row="3" Grid.Column="1" x:Name="NamespaceField" Text="{Binding ScriptNamespace,Mode=TwoWay}"
+                     AutomationProperties.Name="{DynamicResource NV.ScriptNamespace}"/>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{DynamicResource NV.CurrentTimeline}">
+        <TabItem.Icon>
+          <wb:WorkbenchIcon Kind="Timeline"/>
+        </TabItem.Icon>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*"
+                RowSpacing="8" ColumnSpacing="14">
+            <ContentControl Classes="section" Grid.ColumnSpan="2">
+              <TextBlock Text="{Binding TimelineName}" TextTrimming="CharacterEllipsis" MaxWidth="330" ToolTip.Tip="{Binding TimelineName}"/>
+            </ContentControl>
+            <TextBlock Grid.Row="1" Classes="field" Text="{DynamicResource NV.CanvasWidth}"/>
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Width,Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasWidth}"/>
+            <TextBlock Grid.Row="2" Classes="field" Text="{DynamicResource NV.CanvasHeight}"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Height,Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasHeight}"/>
+            <TextBlock Grid.Row="3" Classes="field" Text="{DynamicResource NV.FrameRate}"/>
+            <TextBox Grid.Row="3" Grid.Column="1" x:Name="RateField" Text="{Binding Rate,Mode=TwoWay}"
+                     AutomationProperties.Name="{DynamicResource NV.FrameRate}"/>
+            <ContentControl Grid.Row="4" Grid.ColumnSpan="2" Classes="section" Margin="0,10,0,0" Content="{DynamicResource NV.ExportSettings}"/>
+            <wb:ExportOptionsView Grid.Row="5" Grid.ColumnSpan="2" DataContext="{Binding Export}"/>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+    <Border Grid.Row="1" Padding="18,11" Background="{DynamicResource WorkbenchSurface}"
+            BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="9">
+        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#F4A687"/>
+        <Button Grid.Column="1" x:Name="CancelButton" Classes="action" Content="{DynamicResource NV.Cancel}" IsCancel="True" Click="Cancel"/>
+        <Button Grid.Column="2" x:Name="ApplyButton" Classes="action primary" Content="{DynamicResource NV.Apply}" IsDefault="True" Click="Apply"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="../VisualMusic.Core/VisualMusic.Core.csproj" />
-  </ItemGroup>
-</Project>

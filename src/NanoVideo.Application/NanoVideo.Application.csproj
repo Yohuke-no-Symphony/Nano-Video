@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
+  </ItemGroup>
+</Project>

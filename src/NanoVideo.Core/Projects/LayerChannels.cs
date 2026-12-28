@@ -1,0 +1,96 @@
+namespace NanoVideo.Core.Projects;
+
+/// <summary>求值片段的文字、形状和遮罩动画属性。</summary>
+public static class LayerChannels
+{
+    public static IEnumerable<string> Properties(Clip clip)
+    {
+        if (clip.Text is not null)
+        {
+            yield return "FontSize";
+            yield return "Tracking";
+            yield return "Reveal";
+            yield return "Rise";
+        }
+        if (clip.Shape is not null)
+        {
+            yield return "StrokeWidth";
+            yield return "StrokeEnd";
+            yield return "Radius";
+            yield return "Glow";
+        }
+        if (clip.Mask is not null)
+        {
+            yield return "MaskOffsetX";
+            yield return "MaskOffsetY";
+            yield return "MaskWidth";
+            yield return "MaskHeight";
+            yield return "MaskFeather";
+        }
+    }
+
+    public static bool Supports(string property) =>
+        property is "FontSize" or "Tracking" or "Reveal" or "Rise" or "StrokeWidth" or "StrokeEnd" or "Radius"
+            or "Glow" or "MaskOffsetX" or "MaskOffsetY" or "MaskWidth" or "MaskHeight" or "MaskFeather";
+
+    public static double Value(Clip clip, string property) => property switch
+    {
+        "FontSize" => clip.Text?.FontSize ?? 0,
+        "Tracking" => clip.Text?.Tracking ?? 0,
+        "Reveal" => clip.Text?.Reveal ?? 0,
+        "Rise" => clip.Text?.Rise ?? 0,
+        "StrokeWidth" => clip.Shape?.StrokeWidth ?? 0,
+        "StrokeEnd" => clip.Shape?.StrokeEnd ?? 0,
+        "Radius" => clip.Shape?.Radius ?? 0,
+        "Glow" => clip.Shape?.Glow ?? 0,
+        "MaskOffsetX" => clip.Mask?.OffsetX ?? 0,
+        "MaskOffsetY" => clip.Mask?.OffsetY ?? 0,
+        "MaskWidth" => clip.Mask?.Width ?? 0,
+        "MaskHeight" => clip.Mask?.Height ?? 0,
+        "MaskFeather" => clip.Mask?.Feather ?? 0,
+        _ => throw new ArgumentOutOfRangeException(nameof(property))
+    };
+
+    public static Clip With(Clip clip, string property, double value) => property switch
+    {
+        "FontSize" when clip.Text is { } item =>
+            clip with { Text = item with { FontSize = Math.Clamp(value, 1, 8192) } },
+        "Tracking" when clip.Text is { } item =>
+            clip with { Text = item with { Tracking = Math.Clamp(value, -1024, 4096) } },
+        "Reveal" when clip.Text is { } item =>
+            clip with { Text = item with { Reveal = Math.Clamp(value, 0, 1) } },
+        "Rise" when clip.Text is { } item =>
+            clip with { Text = item with { Rise = Math.Clamp(value, -8192, 8192) } },
+        "StrokeWidth" when clip.Shape is { } item =>
+            clip with { Shape = item with { StrokeWidth = Math.Clamp(value, 0, 2048) } },
+        "StrokeEnd" when clip.Shape is { } item =>
+            clip with { Shape = item with { StrokeEnd = Math.Clamp(value, 0, 1) } },
+        "Radius" when clip.Shape is { } item =>
+            clip with { Shape = item with { Radius = Math.Clamp(value, 0, 8192) } },
+        "Glow" when clip.Shape is { } item =>
+            clip with { Shape = item with { Glow = Math.Clamp(value, 0, 128) } },
+        "MaskOffsetX" when clip.Mask is { } item =>
+            clip with { Mask = item with { OffsetX = Math.Clamp(value, -32768, 32768) } },
+        "MaskOffsetY" when clip.Mask is { } item =>
+            clip with { Mask = item with { OffsetY = Math.Clamp(value, -32768, 32768) } },
+        "MaskWidth" when clip.Mask is { } item =>
+            clip with { Mask = item with { Width = Math.Clamp(value, 0, 32768) } },
+        "MaskHeight" when clip.Mask is { } item =>
+            clip with { Mask = item with { Height = Math.Clamp(value, 0, 32768) } },
+        "MaskFeather" when clip.Mask is { } item =>
+            clip with { Mask = item with { Feather = Math.Clamp(value, 0, 256) } },
+        _ => clip
+    };
+
+    public static Clip At(Clip clip, double seconds)
+    {
+        foreach (var curve in clip.Curves)
+        {
+            if (curve.Keys.Length > 0 && Supports(curve.Property))
+            {
+                clip = With(clip, curve.Property, curve.Evaluate(seconds));
+            }
+        }
+        return clip;
+    }
+}

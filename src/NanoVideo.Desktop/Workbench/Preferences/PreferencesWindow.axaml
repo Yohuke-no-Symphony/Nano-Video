@@ -1,0 +1,133 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Workbench.PreferencesWindow"
+        x:DataType="wb:PreferencesViewModel" Title="{DynamicResource NV.SettingsTitle}"
+        Width="780" Height="520" MinWidth="668" MinHeight="412" WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml"/>
+  </Window.Styles>
+  <Grid RowDefinitions="*,Auto">
+    <TabControl x:Name="Pages" TabStripPlacement="Left">
+    <TabItem Header="{DynamicResource NV.General}">
+        <TabItem.Icon>
+          <wb:WorkbenchIcon Kind="Settings"/>
+        </TabItem.Icon>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
+            <ContentControl Classes="section" Grid.ColumnSpan="2" Content="{DynamicResource NV.WorkspaceGroup}"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="field" Text="{DynamicResource NV.UiLanguage}"/>
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Languages}" SelectedIndex="{Binding Language,Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.UiLanguage}"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Classes="field" Text="{DynamicResource NV.Workspace}"/>
+            <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBox Text="{Binding Workspace,Mode=TwoWay}" ToolTip.Tip="{Binding Workspace}"
+                       AutomationProperties.Name="{DynamicResource NV.Workspace}"/>
+              <Button Grid.Column="1" Classes="browse" Click="BrowseFolder">
+                <wb:WorkbenchIcon Kind="FolderOpen"/>
+              </Button>
+            </Grid>
+            <ContentControl Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Classes="section" Margin="0,11,0,0"
+                            Content="{DynamicResource NV.SaveAndBackup}"/>
+            <TextBlock Grid.Row="4" Grid.Column="0" Classes="field" Text="{DynamicResource NV.AutoSave}"/>
+            <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding AutoSave,Mode=TwoWay}"
+                           AutomationProperties.Name="{DynamicResource NV.AutoSave}"/>
+            <TextBlock Grid.Row="5" Grid.Column="0" Classes="field" Text="{DynamicResource NV.Backup}"/>
+            <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding Backup,Mode=TwoWay}"
+                           AutomationProperties.Name="{DynamicResource NV.Backup}"/>
+            <TextBlock Grid.Row="6" Grid.Column="0" Classes="field" Text="{DynamicResource NV.Keep}"/>
+            <NumericUpDown Grid.Row="6" Grid.Column="1" Value="{Binding Keep,Mode=TwoWay}"
+                           AutomationProperties.Name="{DynamicResource NV.Keep}"/>
+            <ContentControl Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Classes="section" Margin="0,11,0,0"
+                            Content="{DynamicResource NV.Assets}"/>
+            <TextBlock Grid.Row="8" Grid.Column="0" Classes="field" Text="{DynamicResource NV.RefreshMode}"/>
+            <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{Binding RefreshModes}" SelectedIndex="{Binding Refresh,Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.RefreshMode}"/>
+            <CheckBox Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding LinkAudio,Mode=TwoWay}" Content="{DynamicResource NV.LinkAudio}"/>
+            <CheckBox Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding LinkOther,Mode=TwoWay}" Content="{DynamicResource NV.LinkOther}"/>
+            <TextBlock Grid.Row="11" Classes="field" Text="{DynamicResource NV.PreviewDecode}"/>
+            <wb:HardwareSelector Grid.Row="11" Grid.Column="1" SelectedIndex="{Binding PreviewDecodeMode,Mode=TwoWay}"
+                                 AutomationProperties.Name="{DynamicResource NV.PreviewDecode}"/>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{DynamicResource NV.Tools}">
+        <TabItem.Icon>
+          <wb:WorkbenchIcon Kind="Code"/>
+        </TabItem.Icon>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
+            <ContentControl Grid.ColumnSpan="2" Classes="section" Content="{DynamicResource NV.ScriptEditor}"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="field" Text="{DynamicResource NV.OpenScripts}"/>
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ScriptModes}" SelectedIndex="{Binding ScriptMode,Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.OpenScripts}"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Classes="field" Text="{DynamicResource NV.Ide}"/>
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Editors}" SelectedItem="{Binding Editor,Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.Ide}"/>
+            <TextBlock Grid.Row="3" Grid.Column="0" IsVisible="{Binding IsCustom}" Classes="field" Text="{DynamicResource NV.EditorLocation}"/>
+            <Grid Grid.Row="3" Grid.Column="1" x:Name="EditorLocation" IsVisible="{Binding IsCustom}" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBox PlaceholderText="{DynamicResource NV.AppPath}" Text="{Binding EditorPath,Mode=TwoWay}"
+                       AutomationProperties.Name="{DynamicResource NV.EditorLocation}" ToolTip.Tip="{Binding EditorPath}"/>
+              <Button Grid.Column="1" Classes="browse" Click="BrowseEditor">
+                <wb:WorkbenchIcon Kind="FolderOpen"/>
+              </Button>
+            </Grid>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{DynamicResource NV.Shortcuts}">
+        <TabItem.Icon>
+          <wb:WorkbenchIcon Kind="Keyboard"/>
+        </TabItem.Icon>
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="22,18">
+          <TextBox Text="{Binding Filter,Mode=TwoWay}" PlaceholderText="{DynamicResource NV.Filter}"
+                   AutomationProperties.Name="{DynamicResource NV.Filter}">
+            <TextBox.InnerLeftContent>
+              <wb:WorkbenchIcon Kind="Search" Margin="7,0,0,0" Foreground="{DynamicResource WorkbenchMuted}"/>
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <ListBox Grid.Row="1" x:Name="ShortcutList" ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected,Mode=TwoWay}"
+                   Background="{DynamicResource WorkbenchSurface}" BorderThickness="1" BorderBrush="{DynamicResource WorkbenchBorder}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Padding" Value="10,5"/>
+                <Setter Property="MinHeight" Value="30"/>
+              </Style>
+              <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
+                <Setter Property="Background" Value="#2C4A45"/>
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="wb:ShortcutRow">
+                <Grid ColumnDefinitions="85,*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="{Binding Group}" Foreground="{DynamicResource WorkbenchMuted}" FontSize="12" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding Title}"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Display}" Foreground="{DynamicResource WorkbenchAccent}"
+                             VerticalAlignment="Center" FontSize="12"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+            <Button x:Name="RecordButton" Content="{Binding RecordLabel}" IsEnabled="{Binding CanEdit}" Click="Record"/>
+            <Button Grid.Column="1" Content="{DynamicResource NV.Clear}" IsEnabled="{Binding CanEdit}" Click="Clear"/>
+            <Button Grid.Column="3" Click="Reset" Content="{DynamicResource NV.Reset}"/>
+          </Grid>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <Border Grid.Row="1" Padding="18,11" Background="{DynamicResource WorkbenchSurface}"
+            BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="9">
+        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#F4A687"/>
+        <Button Grid.Column="1" Classes="action" Content="{DynamicResource NV.Cancel}" IsCancel="True" Click="Cancel"/>
+        <Button Grid.Column="2" x:Name="ApplyButton" Classes="action primary" Content="{DynamicResource NV.Apply}" Click="Apply"
+                IsEnabled="{Binding !Recording}"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

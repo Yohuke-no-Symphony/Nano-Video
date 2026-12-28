@@ -1,0 +1,55 @@
+using System.Text;
+using System.Text.Json;
+using NanoVideo.Application.Projects;
+
+namespace NanoVideo.Export.Worker;
+
+internal static class Program
+{
+    internal static async Task<int> Main(string[] args)
+    {
+        if (args is not ["--export-worker"])
+        {
+            return 2;
+        }
+        Console.OutputEncoding = new UTF8Encoding(false);
+        using var cancellation = new CancellationTokenSource();
+        var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
+        WorkerProgress? progress = null;
+        try
+        {
+            var line = await input.ReadLineAsync().ConfigureAwait(false);
+            var request = JsonSerializer.Deserialize<ExportRequest>(line ?? "")
+                ?? throw new InvalidDataException("导出请求为空。");
+            progress = new(request.JobId);
+            var snapshot = new ProjectFile(request.ProjectPath, request.Restore());
+            _ = Task.Run(() => WatchParentAsync(input, cancellation));
+            await OfflineRenderer.RunAsync(snapshot, request.TemporaryPath, cancellation.Token,
+                progress, request.Trusted).ConfigureAwait(false);
+            cancellation.Token.ThrowIfCancellationRequested();
+            progress.Complete(new FileInfo(request.TemporaryPath).Length);
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            progress?.Fail(error.Message);
+            return 1;
+        }
+    }
+
+    private static async Task WatchParentAsync(StreamReader input, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await input.ReadLineAsync().ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+        }
+        finally
+        {
+            await cancellation.CancelAsync().ConfigureAwait(false);
+        }
+    }
+}

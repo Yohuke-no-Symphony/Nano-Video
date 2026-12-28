@@ -1,0 +1,491 @@
+{
+  "FormatVersion": 2,
+  "Name": "水墨远山",
+  "Width": 1920,
+  "Height": 1080,
+  "FrameRate": {
+    "Numerator": 60,
+    "Denominator": 1
+  },
+  "TimelineId": "14426b64-a714-46aa-929a-d0949f4c1b15",
+  "Timelines": [
+    {
+      "Id": "14426b64-a714-46aa-929a-d0949f4c1b15",
+      "Name": "水墨远山",
+      "Path": "Assets/Timelines/水墨远山.nvtimeline",
+      "Width": 1920,
+      "Height": 1080,
+      "FrameRate": {
+        "Numerator": 60,
+        "Denominator": 1
+      },
+      "Sequence": {
+        "Tracks": [
+          {
+            "Id": "e5695396-b197-4d5d-9caa-e19d4ae9a037",
+            "Name": "水墨远山",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "e3e41262-58d8-4ccc-8b85-8858ee429f0c",
+                "Name": "水墨远山",
+                "Kind": "Effect",
+                "Start": 0,
+                "Duration": 12,
+                "Generator": {
+                  "Id": "409b440c-fc8e-442d-98b1-ed30767e1e1d",
+                  "GraphId": "677cea4a-ec73-4ffd-b4dc-3f69b5083852"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Graphs": [
+    {
+      "Id": "677cea4a-ec73-4ffd-b4dc-3f69b5083852",
+      "Name": "水墨远山",
+      "Kind": "Generator",
+      "Path": "Assets/Effects/水墨远山.nvgraph",
+      "Graph": {
+        "Nodes": [
+          {
+            "Id": "62a98dc3-84b4-4c9f-bcff-f54af415ec60",
+            "Kind": "Audio",
+            "Label": "主音频",
+            "X": 36,
+            "Y": 126,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "audio",
+                "Name": "音频",
+                "Type": "Audio",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "81fe978d-6821-4f4d-903f-4ffe973b2756",
+            "GroupName": "音频分析",
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "b38bdfd9-4b78-4296-82a3-96ed74b5a10a",
+            "Kind": "Energy",
+            "Label": "响度",
+            "X": 260,
+            "Y": 64,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "audio",
+                "Name": "音频",
+                "Type": "Audio",
+                "IsOutput": false
+              },
+              {
+                "Id": "energy",
+                "Name": "能量",
+                "Type": "Number",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "81fe978d-6821-4f4d-903f-4ffe973b2756",
+            "GroupName": "音频分析",
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "83cda42c-98bd-4b11-b89f-9baf2db7270d",
+            "Kind": "DualSpectrum",
+            "Label": "双窗频谱",
+            "X": 260,
+            "Y": 183,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "audio",
+                "Name": "音频",
+                "Type": "Audio",
+                "IsOutput": false
+              },
+              {
+                "Id": "series",
+                "Name": "数据",
+                "Type": "Series",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "81fe978d-6821-4f4d-903f-4ffe973b2756",
+            "GroupName": "音频分析",
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "e83f96ec-69ee-49d1-a0d8-72cecf719ff0",
+            "Kind": "Backdrop",
+            "Label": "水墨远山",
+            "X": 484,
+            "Y": 86,
+            "AssetId": null,
+            "Gain": 3.4,
+            "Color": 4279584592,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "energy",
+                "Name": "能量",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "motion",
+                "Name": "运动",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "series",
+                "Name": "数据",
+                "Type": "Series",
+                "IsOutput": false
+              },
+              {
+                "Id": "layer",
+                "Name": "图层",
+                "Type": "Layer",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": null,
+            "GroupName": null,
+            "Collapsed": false,
+            "Settings": {
+              "Mode": "Ink",
+              "SecondaryColor": "#E45837",
+              "motion": ".56"
+            }
+          },
+          {
+            "Id": "d0755738-ef5e-41a2-9f7b-66aaa7f370f1",
+            "Kind": "Bars",
+            "Label": "湖面涟漪",
+            "X": 484,
+            "Y": 362,
+            "AssetId": null,
+            "Gain": 0.96,
+            "Color": 4280509540,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "series",
+                "Name": "数据",
+                "Type": "Series",
+                "IsOutput": false
+              },
+              {
+                "Id": "energy",
+                "Name": "能量",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "layer",
+                "Name": "图层",
+                "Type": "Layer",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "8a1a4a72-3093-4dd9-ba6a-d92a525e0989",
+            "GroupName": "湖面倒影",
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "727a2c63-f5bf-4a59-96dd-e8b35b4905d1",
+            "Kind": "Remap",
+            "Label": "响度 → 浓淡",
+            "X": 484,
+            "Y": 495,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "value",
+                "Name": "数值",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "inMin",
+                "Name": "输入起点",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "inMax",
+                "Name": "输入终点",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "outMin",
+                "Name": "输出起点",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "outMax",
+                "Name": "输出终点",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "clamp",
+                "Name": "限制范围",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "value",
+                "Name": "结果",
+                "Type": "Number",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "8a1a4a72-3093-4dd9-ba6a-d92a525e0989",
+            "GroupName": "湖面倒影",
+            "Collapsed": false,
+            "Settings": {
+              "inMax": ".27",
+              "outMin": ".33",
+              "outMax": ".83",
+              "Operation": "SmoothStep"
+            }
+          },
+          {
+            "Id": "fccdb46d-b305-43c7-af5b-ccf54598f528",
+            "Kind": "Transform",
+            "Label": "映入湖中",
+            "X": 708,
+            "Y": 350,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "input",
+                "Name": "图层",
+                "Type": "Layer",
+                "IsOutput": false
+              },
+              {
+                "Id": "x",
+                "Name": "水平偏移",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "y",
+                "Name": "垂直偏移",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "opacity",
+                "Name": "不透明度",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "scaleX",
+                "Name": "水平缩放",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "scaleY",
+                "Name": "垂直缩放",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "angle",
+                "Name": "旋转（度）",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "pivotX",
+                "Name": "中心 X",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "pivotY",
+                "Name": "中心 Y",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "layer",
+                "Name": "图层",
+                "Type": "Layer",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "8a1a4a72-3093-4dd9-ba6a-d92a525e0989",
+            "GroupName": "湖面倒影",
+            "Collapsed": false,
+            "Settings": {
+              "pivotY": "712.8",
+              "y": "221",
+              "scaleX": ".81",
+              "scaleY": ".17"
+            }
+          },
+          {
+            "Id": "c206a9d3-98ed-4dd8-9b86-3646d288e2ed",
+            "Kind": "Blend",
+            "Label": "两岸与湖面",
+            "X": 932,
+            "Y": 133,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "bottom",
+                "Name": "底层",
+                "Type": "Layer",
+                "IsOutput": false
+              },
+              {
+                "Id": "top",
+                "Name": "前景",
+                "Type": "Layer",
+                "IsOutput": false
+              },
+              {
+                "Id": "layer",
+                "Name": "图层",
+                "Type": "Layer",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": null,
+            "GroupName": null,
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "ae69c16d-ff1c-446b-983f-4597c9247b6a",
+            "Kind": "GraphOutput",
+            "Label": "画面输出",
+            "X": 1156,
+            "Y": 133,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "value",
+                "Name": "画面输出",
+                "Type": "Layer",
+                "IsOutput": false
+              }
+            ],
+            "GroupId": null,
+            "GroupName": null,
+            "Collapsed": false,
+            "Settings": {}
+          }
+        ],
+        "Connections": [
+          {
+            "From": "62a98dc3-84b4-4c9f-bcff-f54af415ec60",
+            "Output": "audio",
+            "To": "b38bdfd9-4b78-4296-82a3-96ed74b5a10a",
+            "Input": "audio"
+          },
+          {
+            "From": "62a98dc3-84b4-4c9f-bcff-f54af415ec60",
+            "Output": "audio",
+            "To": "83cda42c-98bd-4b11-b89f-9baf2db7270d",
+            "Input": "audio"
+          },
+          {
+            "From": "b38bdfd9-4b78-4296-82a3-96ed74b5a10a",
+            "Output": "energy",
+            "To": "e83f96ec-69ee-49d1-a0d8-72cecf719ff0",
+            "Input": "energy"
+          },
+          {
+            "From": "83cda42c-98bd-4b11-b89f-9baf2db7270d",
+            "Output": "series",
+            "To": "e83f96ec-69ee-49d1-a0d8-72cecf719ff0",
+            "Input": "series"
+          },
+          {
+            "From": "b38bdfd9-4b78-4296-82a3-96ed74b5a10a",
+            "Output": "energy",
+            "To": "727a2c63-f5bf-4a59-96dd-e8b35b4905d1",
+            "Input": "value"
+          },
+          {
+            "From": "83cda42c-98bd-4b11-b89f-9baf2db7270d",
+            "Output": "series",
+            "To": "d0755738-ef5e-41a2-9f7b-66aaa7f370f1",
+            "Input": "series"
+          },
+          {
+            "From": "d0755738-ef5e-41a2-9f7b-66aaa7f370f1",
+            "Output": "layer",
+            "To": "fccdb46d-b305-43c7-af5b-ccf54598f528",
+            "Input": "input"
+          },
+          {
+            "From": "727a2c63-f5bf-4a59-96dd-e8b35b4905d1",
+            "Output": "value",
+            "To": "fccdb46d-b305-43c7-af5b-ccf54598f528",
+            "Input": "opacity"
+          },
+          {
+            "From": "e83f96ec-69ee-49d1-a0d8-72cecf719ff0",
+            "Output": "layer",
+            "To": "c206a9d3-98ed-4dd8-9b86-3646d288e2ed",
+            "Input": "bottom"
+          },
+          {
+            "From": "fccdb46d-b305-43c7-af5b-ccf54598f528",
+            "Output": "layer",
+            "To": "c206a9d3-98ed-4dd8-9b86-3646d288e2ed",
+            "Input": "top"
+          },
+          {
+            "From": "c206a9d3-98ed-4dd8-9b86-3646d288e2ed",
+            "Output": "layer",
+            "To": "ae69c16d-ff1c-446b-983f-4597c9247b6a",
+            "Input": "value"
+          }
+        ]
+      }
+    }
+  ]
+}

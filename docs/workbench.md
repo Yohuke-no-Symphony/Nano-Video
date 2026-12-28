@@ -64,7 +64,7 @@
 
 ## 工程设置与偏好设置
 
-- 「编辑 → 工程设置 → 常规」修改工程显示名称和[新建 C# 脚本的默认命名空间](script-projects.md)。应用后可以撤销或重做，保存工程会写入 `.vmusic`。修改显示名称会保留原文件名和目录。
+- 「编辑 → 工程设置 → 常规」修改工程显示名称和[新建 C# 脚本的默认命名空间](script-projects.md)。应用后可以撤销或重做，保存工程会写入 `.nvproj`。修改显示名称会保留原文件名和目录。
 - 「编辑 → 工程设置 → 当前时间轴」修改画布宽高、帧率和导出选项。帧率可以填写 `60` 或 `30000/1001`。每条时间轴单独保存这些参数。要更改入点和出点，可用「画面 → 时间轴设置与选段」。
 - 「编辑 → 偏好设置」管理语言、快捷键、外部编辑器、自动保存和资产刷新等本机选项，切换工程后仍然生效。
 
@@ -72,10 +72,10 @@
 
 拖动面板标题栏或标签可停靠和分组，拖动分隔条调整比例。「视图」可找回关闭的面板，用「浮动面板」移到独立窗口。「停靠到主窗口」会放回原分组，原分组已折叠时放入节点图所在分组或首个可用分组。
 
-「布局」提供创作、编程、预览三种内置方案。通过「另存布局」记录当前分栏及浮窗。「个人布局」支持应用、更新、重命名和删除。正常关闭时在系统本地应用数据目录下的 `VisualMusic/Layouts/` 保存会话。主窗口按可用序号分别保存 `session-N.json`，个人布局在 `layouts.json` 中共享。恢复时按当前显示器工作区和缩放比校正浮窗位置。
+「布局」提供创作、编程、预览三种内置方案。通过「另存布局」记录当前分栏及浮窗。「个人布局」支持应用、更新、重命名和删除。正常关闭时在系统本地应用数据目录下的 `NanoVideo/Layouts/` 保存会话。主窗口按可用序号分别保存 `session-N.json`，个人布局在 `layouts.json` 中共享。恢复时按当前显示器工作区和缩放比校正浮窗位置。
 
 ## 接入与测试
 
-桌面组合入口用 `MainWindow.SetPanel` 填充七个面板，用 `AddMenuCommand` 注册命令和快捷键。切换布局复用原控件和上下文。配色资源位于 `src/VisualMusic.Desktop/Workbench/WorkbenchTheme.axaml`。
+桌面组合入口用 `MainWindow.SetPanel` 填充七个面板，用 `AddMenuCommand` 注册命令和快捷键。切换布局复用原控件和上下文。配色资源位于 `src/NanoVideo.Desktop/Workbench/WorkbenchTheme.axaml`。
 
-运行 `dotnet test Tests/VisualMusic.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~WorkbenchLayoutTests`，检查快捷键、浮动、重新停靠、隐藏、控件保留、个人布局及跨屏校正。真实多显示器拖动和各系统原生窗口按钮需在相应设备上另行验收。
+运行 `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~WorkbenchLayoutTests`，检查快捷键、浮动、重新停靠、隐藏、控件保留、个人布局及跨屏校正。真实多显示器拖动和各系统原生窗口按钮需在相应设备上另行验收。

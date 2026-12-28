@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
+    <ProjectReference Include="../NanoVideo.Media.Interop/NanoVideo.Media.Interop.csproj" />
+    <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
+    <InternalsVisibleTo Include="NanoVideo.Media.Tests" />
+  </ItemGroup>
+</Project>

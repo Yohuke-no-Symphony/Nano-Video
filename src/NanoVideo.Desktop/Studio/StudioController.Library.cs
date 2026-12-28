@@ -1,0 +1,30 @@
+using NanoVideo.Desktop.Library;
+using NanoVideo.Desktop.Workbench;
+
+namespace NanoVideo.Desktop.Studio;
+
+internal sealed partial class StudioController
+{
+    private void InitializeLibrary()
+    {
+        var library = new LibraryView(host.DirectoryPath);
+        Window.SetPanel(WorkbenchPanel.Library, library);
+        library.AttachDropTarget(editor);
+        library.GraphChanged += ChangeGraph;
+        library.ConfirmCode = ConfirmExternalCodeAsync;
+        library.ProjectChanged += result => Edit(
+            WithGraph(result.Graph!, result with { Graph = Document.Graph }));
+        library.CreateProject = entry => RunAsync(() => CreateAsync(false, entry));
+        library.CreateTimeline = template => RunAsync(() => SaveAsync(template));
+        void Refresh()
+        {
+            var editable = CurrentDefinition is not null && !IsPreset;
+            assets.Model.HasEditableGraph = editable;
+            library.SetContext(File, GraphData, editor.SelectedIds, Document, editable);
+        }
+        Changed += Refresh;
+        GraphNavigated += Refresh;
+        editor.SelectionChanged += _ => Refresh();
+        Refresh();
+    }
+}

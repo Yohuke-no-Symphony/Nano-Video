@@ -1,0 +1,375 @@
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Timeline;
+
+/// <summary>所有剪辑命令都生成新快照，原有数组可安全用于撤销。</summary>
+public static partial class TimelineEdit
+{
+    private const double EPSILON = 1e-8;
+
+    public static TimelineSequence SetTransition(TimelineSequence sequence, Guid leftId, Guid rightId,
+        double duration, EffectInstance effect, bool ripple = false)
+    {
+        var track = Find(sequence, leftId);
+        var clips = Ordered(track);
+        var i = Array.FindIndex(clips, c => c.Id == leftId);
+        if (track.Kind != TrackKind.Standard || i + 1 >= clips.Length || clips[i + 1].Id != rightId ||
+            !clips[i].HasPicture || !clips[i + 1].HasPicture ||
+            !double.IsFinite(duration) || duration < 0)
+        {
+            throw new InvalidOperationException("转场需要相邻的视觉片段。");
+        }
+        var existing = track.Transitions.FirstOrDefault(t => t.LeftId == leftId && t.RightId == rightId);
+        var previous = existing?.Duration ?? 0;
+        if (Math.Abs(clips[i].End - clips[i + 1].Start - previous) > EPSILON)
+        {
+            throw new InvalidOperationException("切点处有空隙。");
+        }
+        var transitions = track.Transitions.Where(t => t != existing).ToList();
+        if (duration > 0)
+        {
+            transitions.Add(new(existing?.Id ?? Guid.NewGuid(), leftId, rightId, duration, effect));
+        }
+        for (var j = i + 1; j < clips.Length && (ripple || j == i + 1); j++)
+        {
+            clips[j] = clips[j] with { Start = clips[j].Start + previous - duration };
+        }
+        return Commit(sequence, track with { Clips = clips, Transitions = transitions.ToArray() });
+    }
+
+    public static TimelineSequence Insert(TimelineSequence sequence, Guid trackId, Clip clip,
+        bool ripple = false, bool overwrite = false) => InsertRange(sequence, trackId, [clip], ripple, overwrite);
+
+    /// <summary>以同一快照插入整批片段，相接的覆盖范围合并后再处理原有转场。</summary>
+    public static TimelineSequence InsertRange(TimelineSequence sequence, Guid trackId, IReadOnlyList<Clip> clips,
+        bool ripple = false, bool overwrite = false)
+    {
+        var ids = clips.Select(c => c.Id).ToHashSet();
+        if (ids.Count != clips.Count || ids.Contains(Guid.Empty) || sequence.Tracks.Any(t => t.Clips.Any(c => ids.Contains(c.Id))))
+        {
+            throw new InvalidOperationException("片段标识重复。");
+        }
+        return Place(sequence, clips.Select(clip => (trackId, clip)), [], ripple, overwrite);
+    }
+
+    public static TimelineSequence Delete(TimelineSequence sequence, IEnumerable<Guid> ids, bool ripple = false)
+    {
+        var removed = ids.ToHashSet();
+        return ClipBindings.Remove(RemoveClips(sequence, removed, ripple), removed);
+    }
+
+    private static TimelineSequence RemoveClips(TimelineSequence sequence, HashSet<Guid> removed, bool ripple)
+    {
+        foreach (var track in sequence.Tracks.Where(t => t.Clips.Any(c => removed.Contains(c.Id))))
+        {
+            var retained = new List<Clip>();
+            double shift = 0;
+            foreach (var c in Ordered(track))
+            {
+                if (removed.Contains(c.Id))
+                {
+                    shift += c.Duration - track.Transitions.Where(t => t.RightId == c.Id ||
+                        t.LeftId == c.Id && !removed.Contains(t.RightId)).Sum(t => t.Duration);
+                    continue;
+                }
+                retained.Add(ripple ? c with { Start = c.Start - shift } : c);
+            }
+            sequence = Commit(sequence, track with
+            {
+                Clips = retained.ToArray(),
+                Transitions = track.Transitions.Where(t => !removed.Contains(t.LeftId) && !removed.Contains(t.RightId)).ToArray()
+            });
+        }
+        return sequence;
+    }
+
+    public static TimelineSequence Move(TimelineSequence sequence, Guid clipId, Guid targetTrackId, double start,
+        bool ripple = false, bool overwrite = false)
+    {
+        var source = Find(sequence, clipId);
+        var clip = source.Clips.Single(c => c.Id == clipId);
+        if (source.Id == targetTrackId && Math.Abs(clip.Start - start) < EPSILON)
+        {
+            return sequence;
+        }
+        var deleted = RemoveClips(sequence, [clipId], ripple);
+        return Place(deleted, [(targetTrackId, clip with { Start = start })], [], ripple, overwrite);
+    }
+
+    public static TimelineSequence Resize(TimelineSequence sequence, Guid clipId, double start, double duration,
+        bool stretch = false, bool ripple = false, bool overwrite = false)
+    {
+        CheckMode(ripple, overwrite);
+        var track = Find(sequence, clipId);
+        var clips = Ordered(track);
+        var i = Array.FindIndex(clips, c => c.Id == clipId);
+        var old = clips[i];
+        clips[i] = Retime(old, start, duration, stretch);
+        if (overwrite && (start < old.Start - EPSILON || clips[i].End > old.End + EPSILON))
+        {
+            var ranges = new List<(double Start, double End)>();
+            if (start < old.Start - EPSILON)
+            {
+                ranges.Add((start, old.Start));
+            }
+            if (clips[i].End > old.End + EPSILON)
+            {
+                ranges.Add((old.End, clips[i].End));
+            }
+            var splits = new List<(Guid Original, Guid Additional)>();
+            var removed = new HashSet<Guid>();
+            var edited = Slice(track, ranges, splits, removed);
+            var updated = edited.Clips.Select(c => c.Id == clipId ? clips[i] : c).OrderBy(c => c.Start).ToArray();
+            return UpdateBindings(Commit(sequence, edited with { Clips = updated }), splits, removed);
+        }
+        var delta = clips[i].End - old.End;
+        for (var j = i + 1; j < clips.Length && ripple; j++)
+        {
+            clips[j] = clips[j] with { Start = clips[j].Start + delta };
+        }
+        return Commit(sequence, track with { Clips = clips });
+    }
+
+    public static TimelineSequence Roll(TimelineSequence sequence, Guid leftId, Guid rightId, double delta)
+    {
+        var track = Find(sequence, leftId);
+        var clips = Ordered(track);
+        var i = Array.FindIndex(clips, c => c.Id == leftId);
+        if (i + 1 >= clips.Length || clips[i + 1].Id != rightId || clips[i].End < clips[i + 1].Start - EPSILON)
+        {
+            throw new InvalidOperationException("请拖动相邻片段的公共边界。");
+        }
+        var right = clips[i + 1];
+        clips[i] = Retime(clips[i], clips[i].Start, clips[i].Duration + delta, false);
+        clips[i + 1] = Retime(right, right.Start + delta, right.Duration - delta, false);
+        return Commit(sequence, track with { Clips = clips });
+    }
+
+    public static TimelineSequence Paste(TimelineSequence sequence, Guid targetTrackId, IEnumerable<Clip> clips,
+        double start, bool ripple = false, bool overwrite = false) => Paste(sequence, [(targetTrackId, clips.ToArray())],
+            sequence.Tracks.SelectMany(t => t.Transitions), start, ripple, overwrite);
+
+    /// <summary>一次粘贴多轨片段和内部转场，保留时间差并重映射片段间的引用。</summary>
+    public static TimelineSequence Paste(TimelineSequence sequence, IEnumerable<(Guid TrackId, Clip[] Clips)> rows,
+        IEnumerable<Transition> transitions, double start, bool ripple = false, bool overwrite = false) =>
+        Paste(sequence, rows, transitions, start, out _, ripple, overwrite);
+
+    public static TimelineSequence Paste(TimelineSequence sequence, IEnumerable<(Guid TrackId, Clip[] Clips)> rows,
+        IEnumerable<Transition> transitions, double start, out Guid[] created, bool ripple = false, bool overwrite = false)
+    {
+        var items = rows.SelectMany(row => row.Clips.Select(clip => (row.TrackId, Clip: clip))).ToArray();
+        var ids = items.ToDictionary(item => item.Clip.Id, _ => Guid.NewGuid());
+        created = items.Select(item => ids[item.Clip.Id]).ToArray();
+        if (items.Length == 0)
+        {
+            return sequence;
+        }
+        var delta = start - items.Min(item => item.Clip.Start);
+        var links = items.SelectMany(item => new[] { item.Clip.StyleLink, item.Clip.AnimationLink, item.Clip.EffectsLink })
+            .OfType<Guid>().GroupBy(id => id).Where(group => group.Count() > 1)
+            .ToDictionary(group => group.Key, _ => Guid.NewGuid());
+        Guid? Link(Guid? id) => id is { } link && links.TryGetValue(link, out var copy) ? copy : null;
+        static AnimationCurve[] Curves(AnimationCurve[] curves) =>
+            curves.Select(curve => curve with { Keys = [.. curve.Keys] }).ToArray();
+
+        EffectInstance Clone(EffectInstance effect) => ClipBindings.Remap(effect, ids) with
+        {
+            Id = Guid.NewGuid(), Parameters = new(effect.Parameters), Curves = Curves(effect.Curves)
+        };
+        var copies = items.Select(item => (item.TrackId, Clip: item.Clip with
+        {
+            Id = ids[item.Clip.Id], Start = item.Clip.Start + delta,
+            StyleLink = Link(item.Clip.StyleLink), AnimationLink = Link(item.Clip.AnimationLink),
+            EffectsLink = Link(item.Clip.EffectsLink), TextOverrides = new(item.Clip.TextOverrides),
+            ImageOverrides = new(item.Clip.ImageOverrides),
+            Shape = item.Clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
+            Mask = item.Clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
+            Generator = item.Clip.Generator is null ? null : Clone(item.Clip.Generator),
+            Effects = item.Clip.Effects.Select(Clone).ToArray(), Curves = Curves(item.Clip.Curves)
+        }));
+        var cuts = transitions.Where(cut => ids.ContainsKey(cut.LeftId) && ids.ContainsKey(cut.RightId))
+            .Select(cut => cut with
+            {
+                Id = Guid.NewGuid(), LeftId = ids[cut.LeftId], RightId = ids[cut.RightId], Effect = Clone(cut.Effect)
+            });
+        return Place(sequence, copies, cuts, ripple, overwrite);
+    }
+
+    /// <summary>按片段 ID 匹配目标轨道，整组移动时保留内部转场、特效实例及其引用。</summary>
+    public static TimelineSequence Move(TimelineSequence sequence, IReadOnlyDictionary<Guid, Guid> destinations,
+        double delta, bool ripple = false, bool overwrite = false)
+    {
+        if (destinations.Count == 0)
+        {
+            return sequence;
+        }
+        var items = sequence.Tracks.SelectMany(track => track.Clips
+            .Where(c => destinations.ContainsKey(c.Id)).Select(clip => (Source: track.Id, Clip: clip))).ToArray();
+        if (items.Length != destinations.Count)
+        {
+            throw new InvalidOperationException("片段不存在。");
+        }
+        if (Math.Abs(delta) < EPSILON && items.All(item => destinations[item.Clip.Id] == item.Source))
+        {
+            return sequence;
+        }
+        var cuts = sequence.Tracks.SelectMany(t => t.Transitions)
+            .Where(t => destinations.ContainsKey(t.LeftId) && destinations.ContainsKey(t.RightId));
+        var moved = items.Select(item => (destinations[item.Clip.Id], item.Clip with { Start = item.Clip.Start + delta }));
+        return Place(RemoveClips(sequence, destinations.Keys.ToHashSet(), ripple), moved, cuts, ripple, overwrite);
+    }
+
+    private static TimelineSequence Place(TimelineSequence sequence, IEnumerable<(Guid TrackId, Clip Clip)> incoming,
+        IEnumerable<Transition> transitions, bool ripple, bool overwrite)
+    {
+        CheckMode(ripple, overwrite);
+        var cuts = transitions.ToDictionary(t => t.RightId);
+        var removed = new HashSet<Guid>();
+        var splits = new List<(Guid Original, Guid Additional)>();
+        foreach (var row in incoming.GroupBy(item => item.TrackId))
+        {
+            var track = Get(sequence, row.Key);
+            var clips = row.Select(item => item.Clip).OrderBy(c => c.Start).ToArray();
+            var internalCuts = clips.Where(c => cuts.ContainsKey(c.Id)).Select(c => cuts[c.Id]);
+            if (overwrite)
+            {
+                track = Slice(track, CoveredRanges(clips), splits, removed);
+            }
+            var retained = Ordered(track);
+            if (ripple)
+            {
+                var cursor = 0;
+                var shift = 0d;
+                for (var i = 0; i < retained.Length; i++)
+                {
+                    while (cursor < clips.Length && clips[cursor].Start <= retained[i].Start + shift + EPSILON)
+                    {
+                        var next = clips[cursor++];
+                        shift += next.Duration - (cuts.GetValueOrDefault(next.Id)?.Duration ?? 0);
+                    }
+                    retained[i] = retained[i] with { Start = retained[i].Start + shift };
+                }
+            }
+            sequence = Commit(sequence, track with
+            {
+                Clips = retained.Concat(clips).OrderBy(c => c.Start).ToArray(),
+                Transitions = [.. track.Transitions, .. internalCuts]
+            });
+        }
+        return UpdateBindings(sequence, splits, removed);
+    }
+
+    public static TimelineSequence MoveTrack(TimelineSequence sequence, Guid trackId, Guid? parentId, int index)
+    {
+        var source = Get(sequence, trackId);
+        var moved = source with { ParentId = parentId };
+        if (parentId is { } parent && (Get(sequence, parent).Kind != TrackKind.Group ||
+            sequence.Hierarchy(Get(sequence, parent)).Any(p => p.Id == trackId || p.Locked)))
+        {
+            throw new InvalidOperationException("不能移入自身、子组或锁定组。");
+        }
+        if (TimelineProperties.IsLocked(sequence, source))
+        {
+            throw new InvalidOperationException("轨道已锁定。");
+        }
+        var list = sequence.Tracks.Where(t => t.Id != trackId).ToList();
+        var siblings = list.Where(t => t.ParentId == parentId).ToArray();
+        var at = Math.Clamp(index, 0, siblings.Length);
+        list.Insert(at == siblings.Length ? list.Count : list.IndexOf(siblings[at]), moved);
+        return sequence with { Tracks = list.ToArray() };
+    }
+
+    private static Clip Retime(Clip clip, double start, double duration, bool stretch)
+    {
+        if (duration <= 0 || !double.IsFinite(duration + start))
+        {
+            throw new InvalidOperationException("片段时长无效。");
+        }
+        var factor = stretch ? duration / clip.Duration : 1;
+        var trim = stretch ? 0 : start - clip.Start;
+        var bound = clip.Kind is ClipKind.Video or ClipKind.Audio or ClipKind.Midi or ClipKind.Composition;
+        var offset = (clip.LocalOffset + trim) * factor;
+        var length = Math.Max((clip.LocalDuration ?? clip.Duration) * factor, offset + duration);
+        AnimationCurve[] Curves(AnimationCurve[] curves, double shift) =>
+            curves.Select(curve => curve with
+            {
+                Keys = curve.Keys.Select(k => k with
+                {
+                    Time = (k.Time - shift) * factor, InTangent = k.InTangent / factor, OutTangent = k.OutTangent / factor
+                }).ToArray()
+            }).ToArray();
+        EffectInstance Adjust(EffectInstance e)
+        {
+            var from = (e.Start - trim) * factor;
+            var end = from + (e.Duration ?? clip.Duration - e.Start) * factor;
+            return e with
+            {
+                Start = Math.Max(0, from),
+                Duration = e.Duration.HasValue ? Math.Min(end, duration) - Math.Max(0, from) : null,
+                Curves = Curves(e.Curves, Math.Max(0, -from / factor))
+            };
+        }
+        return clip with
+        {
+            Start = start, Duration = duration, SourceIn = bound ? clip.SourceIn + trim * clip.Speed : clip.SourceIn,
+            Speed = clip.Speed / factor, Curves = Curves(clip.Curves, trim),
+            Effects = clip.Effects.Select(Adjust).Where(e => e.Start < duration && e.Duration is null or > 0).ToArray(),
+            Generator = clip.Generator is null ? null : Adjust(clip.Generator),
+            LocalOffset = Math.Max(0, offset), LocalDuration = Math.Max(duration, length),
+            FadeIn = clip.FadeIn * factor, FadeOut = clip.FadeOut * factor
+        };
+    }
+
+    private static Track Get(TimelineSequence sequence, Guid id) =>
+        Array.Find(sequence.Tracks, t => t.Id == id) ?? throw new InvalidOperationException("轨道不存在。");
+
+    private static Track Find(TimelineSequence sequence, Guid id) =>
+        Array.Find(sequence.Tracks, t => t.Clips.Any(c => c.Id == id)) ?? throw new InvalidOperationException("片段不存在。");
+
+    private static Clip[] Ordered(Track t) => t.Clips.OrderBy(c => c.Start).ToArray();
+
+    private static TimelineSequence Commit(TimelineSequence sequence, Track track) =>
+        TimelineProperties.ChangeTrack(sequence, track.Id, _ => track);
+
+    internal static void Validate(Track track)
+    {
+        var remaining = track.Transitions.ToDictionary(t => t.RightId);
+        var clips = track.Clips;
+        for (var i = 0; i < clips.Length; i++)
+        {
+            var c = clips[i];
+            if (track.Kind != TrackKind.Standard || !double.IsFinite(c.End + c.SourceIn + c.Speed + c.LocalOffset) ||
+                c.Start < -EPSILON || c.Duration <= 0 || c.Speed <= 0 || c.SourceIn < -EPSILON ||
+                c.LocalOffset < -EPSILON || c.LocalDuration is { } local &&
+                (!double.IsFinite(local) || c.LocalOffset + c.Duration > local + EPSILON) ||
+                c.SourceDuration is { } length && (!double.IsFinite(length) || c.SourceTime(c.End) > length + EPSILON))
+            {
+                throw new InvalidOperationException("片段超出可用时间范围，或目标是轨道组。");
+            }
+            if (i == 0)
+            {
+                continue;
+            }
+            var prior = clips[i - 1];
+            var overlap = prior.End - c.Start;
+            if (remaining.Remove(c.Id, out var cut))
+            {
+                if (!prior.HasPicture || !c.HasPicture || prior.Id != cut.LeftId ||
+                    Math.Abs(overlap - cut.Duration) > EPSILON || !double.IsFinite(cut.Duration) || cut.Duration <= 0 ||
+                    cut.Duration > Math.Min(c.Duration, prior.Duration) + EPSILON ||
+                    i >= 2 && clips[i - 2].End - c.Start > EPSILON)
+                {
+                    throw new InvalidOperationException("转场超出相邻片段的可用长度。");
+                }
+            }
+            else if (overlap > EPSILON)
+            {
+                throw new InvalidOperationException("同轨片段不能直接重叠。");
+            }
+        }
+        if (remaining.Count > 0)
+        {
+            throw new InvalidOperationException("转场两侧的片段必须相邻。");
+        }
+    }
+}

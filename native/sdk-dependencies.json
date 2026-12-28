@@ -1,0 +1,221 @@
+{
+  "schemaVersion": 1,
+  "recipeRevision": 1,
+  "minimumMacOS": "14.0",
+  "sources": {
+    "ffmpeg": {
+      "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+      "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
+      "archive": "ffmpeg.tar.xz"
+    },
+    "dav1d": {
+      "url": "https://download.videolan.org/pub/videolan/dav1d/1.5.4/dav1d-1.5.4.tar.xz",
+      "sha256": "686616b7c69eb88d44459391ab25cac13b6647a3b288835c5784e71c1514a5c5",
+      "archive": "dav1d.tar.xz"
+    },
+    "x265": {
+      "url": "https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz",
+      "sha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
+      "archive": "x265.tar.gz"
+    },
+    "x264": {
+      "url": "https://github.com/mirror/x264/archive/b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.gz",
+      "sha256": "cd71a7515b0e9a012e1ac9b1f8415bebcaf6fc97d4db32286642ac4c0fbe24f9",
+      "archive": "x264.tar.gz"
+    },
+    "ffmpeg-windows": {
+      "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build-shared.7z",
+      "sha256": "6bc6f09cd4379ed914489728044c1e0115861a9d47f7a1c07d71b8bec02708d7",
+      "archive": "ffmpeg-windows.7z"
+    },
+    "msvc-runtime-windows": {
+      "url": "https://download.visualstudio.microsoft.com/download/pr/3984a6ef-2ffc-4c07-962e-bf9e9b862819/24a1c8dba0376d9b008ac2ba430d13c06664fc6f163511fd7866485030e289af/Microsoft.VC.14.51.CRT.Redist.X64.base.vsix",
+      "sha256": "24a1c8dba0376d9b008ac2ba430d13c06664fc6f163511fd7866485030e289af",
+      "archive": "msvc-runtime-windows.zip"
+    },
+    "libvpx": {
+      "url": "https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz",
+      "sha256": "1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a",
+      "archive": "libvpx.tar.gz"
+    },
+    "svt-av1": {
+      "url": "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.2.0/SVT-AV1-v4.2.0.tar.gz",
+      "sha256": "c7b13c4a84bd3751aa35fcc72be13e6875467e7c2216879251a486e5b1e4e740",
+      "archive": "svt-av1.tar.gz"
+    },
+    "opus": {
+      "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
+      "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+      "archive": "opus.tar.gz"
+    }
+  },
+  "packages": {
+    "ffmpeg": {
+      "version": "9.1",
+      "recipe": "ffmpeg",
+      "dependencies": [
+        "x264",
+        "x265",
+        "dav1d",
+        "libvpx",
+        "svt-av1",
+        "opus"
+      ],
+      "sources": [
+        "ffmpeg"
+      ],
+      "requiredFiles": [
+        "include/libavcodec/avcodec.h",
+        "include/libavformat/avformat.h",
+        "lib/libavcodec.dylib",
+        "lib/libavformat.dylib",
+        "bin/ffmpeg",
+        "bin/ffprobe"
+      ],
+      "windows": {
+        "source": "ffmpeg-windows",
+        "archiveRoot": "ffmpeg-9.1-full_build-shared",
+        "requiredFiles": [
+          "include/libavcodec/avcodec.h",
+          "bin/avcodec-63.dll",
+          "bin/ffmpeg.exe",
+          "bin/ffprobe.exe"
+        ]
+      },
+      "configureOptions": [
+        "--enable-shared",
+        "--disable-static",
+        "--disable-autodetect",
+        "--disable-ffplay",
+        "--disable-doc",
+        "--enable-gpl",
+        "--enable-libx264",
+        "--enable-libx265",
+        "--enable-libdav1d",
+        "--enable-libvpx",
+        "--enable-libsvtav1",
+        "--enable-libopus",
+        "--enable-pthreads",
+        "--enable-zlib",
+        "--enable-bzlib",
+        "--enable-iconv",
+        "--enable-securetransport",
+        "--enable-videotoolbox",
+        "--enable-audiotoolbox",
+        "--extra-libs=-liconv"
+      ]
+    },
+    "x264": {
+      "version": "r3222",
+      "recipe": "configure",
+      "dependencies": [],
+      "sources": [
+        "x264"
+      ],
+      "requiredFiles": [
+        "include/x264.h",
+        "lib/libx264.dylib",
+        "lib/pkgconfig/x264.pc"
+      ]
+    },
+    "x265": {
+      "version": "4.3",
+      "recipe": "x265",
+      "dependencies": [],
+      "sources": [
+        "x265"
+      ],
+      "requiredFiles": [
+        "include/x265.h",
+        "lib/libx265.dylib",
+        "lib/pkgconfig/x265.pc"
+      ]
+    },
+    "libvpx": {
+      "version": "1.17.0",
+      "recipe": "libvpx",
+      "dependencies": [],
+      "sources": [
+        "libvpx"
+      ],
+      "requiredFiles": [
+        "include/vpx/vpx_encoder.h",
+        "lib/libvpx.dylib",
+        "lib/pkgconfig/vpx.pc",
+        "share/licenses/libvpx/LICENSE",
+        "share/licenses/libvpx/PATENTS"
+      ]
+    },
+    "dav1d": {
+      "version": "1.5.4",
+      "recipe": "dav1d",
+      "dependencies": [],
+      "sources": [
+        "dav1d"
+      ],
+      "requiredFiles": [
+        "include/dav1d/dav1d.h",
+        "include/dav1d/version.h",
+        "lib/libdav1d.dylib",
+        "lib/pkgconfig/dav1d.pc",
+        "share/licenses/dav1d/COPYING"
+      ]
+    },
+    "svt-av1": {
+      "version": "4.2.0",
+      "recipe": "cmake",
+      "dependencies": [],
+      "sources": [
+        "svt-av1"
+      ],
+      "requiredFiles": [
+        "include/svt-av1/EbSvtAv1Enc.h",
+        "lib/libSvtAv1Enc.dylib",
+        "lib/pkgconfig/SvtAv1Enc.pc",
+        "share/licenses/svt-av1/LICENSE.md",
+        "share/licenses/svt-av1/PATENTS.md"
+      ]
+    },
+    "opus": {
+      "version": "1.6.1",
+      "recipe": "cmake",
+      "dependencies": [],
+      "sources": [
+        "opus"
+      ],
+      "requiredFiles": [
+        "include/opus/opus.h",
+        "lib/libopus.dylib",
+        "lib/pkgconfig/opus.pc",
+        "share/licenses/opus/COPYING"
+      ]
+    },
+    "msvc-runtime": {
+      "version": "14.51.36247",
+      "recipe": "msvc-runtime",
+      "platforms": [
+        "Windows"
+      ],
+      "dependencies": [],
+      "sources": [],
+      "windows": {
+        "source": "msvc-runtime-windows",
+        "archiveRoot": "Contents/VC/Redist/MSVC/14.51.36231/x64/Microsoft.VC145.CRT",
+        "requiredFiles": [
+          "bin/concrt140.dll",
+          "bin/msvcp140.dll",
+          "bin/msvcp140_1.dll",
+          "bin/msvcp140_2.dll",
+          "bin/msvcp140_atomic_wait.dll",
+          "bin/msvcp140_codecvt_ids.dll",
+          "bin/vccorlib140.dll",
+          "bin/vcruntime140.dll",
+          "bin/vcruntime140_1.dll",
+          "bin/vcruntime140_threads.dll",
+          "share/licenses/msvc-runtime/LICENSE-Microsoft-Visual-Cpp-Runtime.txt",
+          "share/licenses/msvc-runtime/NOTICE-Microsoft-Visual-Cpp-Runtime.txt"
+        ]
+      }
+    }
+  }
+}

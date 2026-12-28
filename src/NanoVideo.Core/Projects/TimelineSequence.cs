@@ -1,0 +1,31 @@
+namespace NanoVideo.Core.Projects;
+
+public sealed record TimelineSequence
+{
+    public Track[] Tracks { get; init; } = [];
+    public TimelineMarker[] Markers { get; init; } = [];
+
+    public IEnumerable<Track> Hierarchy(Track track)
+    {
+        for (var depth = 0; depth <= Tracks.Length; depth++)
+        {
+            yield return track;
+            if (track.ParentId is not { } parent)
+            {
+                yield break;
+            }
+            track = Array.Find(Tracks, t => t.Id == parent && t.Kind == TrackKind.Group)
+                ?? throw new InvalidDataException("轨道组不存在。");
+        }
+        throw new InvalidDataException("轨道组存在循环引用。");
+    }
+
+    public IEnumerable<Track> AudibleTracks()
+    {
+        var sources = Tracks.Where(t => t.Kind == TrackKind.Standard && t.Clips.Any(c => c.HasSound))
+            .Select(t => (Track: t, Parents: Hierarchy(t).ToArray())).ToArray();
+        var solo = sources.Any(s => s.Parents.Any(t => t.Solo));
+        return sources.Where(s => !s.Parents.Any(t => t.Muted) && (!solo || s.Parents.Any(t => t.Solo)))
+            .Select(s => s.Track);
+    }
+}

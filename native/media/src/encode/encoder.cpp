@@ -1,0 +1,298 @@
+#include "encoding.h"
+#include <cstdio>
+#include <filesystem>
+#include <limits>
+extern "C" {
+#include <libavutil/imgutils.h>
+}
+
+using namespace nv::encode;
+
+namespace nv::encode
+{
+int Interrupt(void *opaque)
+{
+    return static_cast<const std::atomic<bool> *>(opaque)->load() ? 1 : 0;
+}
+
+Output::~Output()
+{
+    if (format)
+    {
+        avio_closep(&format->pb);
+        avformat_free_context(format);
+    }
+}
+
+void Output::Create(const char *path, const char *container, std::atomic<bool> &cancelled)
+{
+    Require(path && *path, "Missing output path");
+    Require(!std::filesystem::exists(std::filesystem::path(reinterpret_cast<const char8_t *>(path))),
+        "Temporary output already exists");
+    Check(avformat_alloc_output_context2(&format, nullptr, container, path), "Create output container");
+    format->interrupt_callback = {Interrupt, &cancelled};
+    format->avoid_negative_ts = AVFMT_AVOID_NEG_TS_DISABLED;
+}
+
+void Output::Begin(const char *path, AVDictionary **options)
+{
+    Check(avio_open2(&format->pb, path, AVIO_FLAG_WRITE, &format->interrupt_callback, nullptr), "Open output");
+    Check(avformat_write_header(format, options), "Write output header");
+}
+
+void Output::Finish()
+{
+    Check(av_write_trailer(format), "Write trailer");
+    avio_flush(format->pb);
+    Check(format->pb->error, "Flush output");
+    Check(avio_closep(&format->pb), "Close output");
+}
+}
+
+nv_encoder::~nv_encoder()
+{
+    av_packet_free(&packet);
+    av_frame_free(&frame);
+    av_frame_free(&staging);
+    sws_free_context(&scale);
+}
+
+void nv_encoder::CheckCancel() const
+{
+    if (cancelled.load())
+    {
+        throw Error(NV_ENCODE_CANCELLED, "Encoding cancelled");
+    }
+}
+
+void nv_encoder::Open(const nv_encode_config &config, const char *path)
+{
+    Require(nv_media_check_runtime() == 0, "FFmpeg runtime mismatch");
+    Require(config.codec == NV_ENCODE_H264 || config.codec == NV_ENCODE_HEVC, "Invalid video codec");
+    Require(config.mode >= NV_ENCODE_AUTO && config.mode <= NV_ENCODE_GPU, "Invalid encoding mode");
+    Require(config.width > 0 && config.height > 0 && config.width <= std::numeric_limits<int32_t>::max() / 4 &&
+        config.width % 2 == 0 && config.height % 2 == 0, "Expected an even canvas");
+    Require(config.fps_num > 0 && config.fps_den > 0, "Invalid frame rate");
+    video.Create(path, "nut", cancelled);
+    videoPath = path;
+    codec = OpenCodec(config, fallback);
+    AVStream *stream = avformat_new_stream(video.format, nullptr);
+    frame = av_frame_alloc();
+    packet = av_packet_alloc();
+    if (!stream || !frame || !packet)
+    {
+        throw std::bad_alloc();
+    }
+    stream->time_base = codec->time_base;
+    stream->avg_frame_rate = stream->r_frame_rate = codec->framerate;
+    Check(avcodec_parameters_from_context(stream->codecpar, codec.get()), "Read encoder parameters");
+    frame->width = codec->width;
+    frame->height = codec->height;
+    frame->format = codec->pix_fmt;
+    frame->time_base = codec->time_base;
+    frame->sample_aspect_ratio = codec->sample_aspect_ratio;
+    frame->color_range = codec->color_range;
+    frame->colorspace = codec->colorspace;
+    frame->color_primaries = codec->color_primaries;
+    frame->color_trc = codec->color_trc;
+    frame->chroma_location = codec->chroma_sample_location;
+    Check(av_frame_get_buffer(frame, 0), "Allocate encoder frame");
+    scale = sws_getContext(config.width, config.height, AV_PIX_FMT_BGRA, config.width, config.height,
+        codec->pix_fmt, SWS_BICUBIC, nullptr, nullptr, nullptr);
+    if (!scale)
+    {
+        throw Error(NV_ENCODE_FAILED, "Create BGRA converter");
+    }
+    const auto *coefficients = sws_getCoefficients(SWS_CS_ITU709);
+    Check(sws_setColorspaceDetails(scale, coefficients, 1, coefficients, 0, 0, 1 << 16, 1 << 16),
+        "Configure BT.709 conversion");
+    video.Begin(path, nullptr);
+}
+
+void nv_encoder::Receive(bool draining)
+{
+    for (;;)
+    {
+        CheckCancel();
+        const int status = avcodec_receive_packet(codec.get(), packet);
+        if ((status == AVERROR(EAGAIN) && !draining) || (status == AVERROR_EOF && draining))
+        {
+            return;
+        }
+        Check(status, "Receive encoded frame");
+        Require(packet->pts == written, "Encoder did not preserve ordered frame timestamps");
+        packet->duration = 1;
+        av_packet_rescale_ts(packet, codec->time_base, video.format->streams[0]->time_base);
+        packet->stream_index = 0;
+        Check(av_interleaved_write_frame(video.format, packet), "Write encoded video");
+        ++written;
+    }
+}
+
+void nv_encoder::Push(const uint8_t *pixels, uint64_t length, int32_t stride, int64_t index)
+{
+    Require(!finished && index == submitted && index < INT64_MAX, "Frame index out of order");
+    const int row = codec->width * 4;
+    Require(pixels && stride >= row, "Invalid BGRA stride");
+    const uint64_t minimum = static_cast<uint64_t>(codec->height - 1) * stride + row;
+    Require(length >= minimum, "Invalid BGRA frame");
+    // libswscale may read 16 bytes beyond a plane. Managed renderers can supply tightly packed spans.
+    if (length - minimum < 16)
+    {
+        if (!staging)
+        {
+            staging = av_frame_alloc();
+            if (!staging)
+            {
+                throw std::bad_alloc();
+            }
+            staging->width = codec->width;
+            staging->height = codec->height;
+            staging->format = AV_PIX_FMT_BGRA;
+            Check(av_frame_get_buffer(staging, 0), "Allocate padded BGRA frame");
+        }
+        av_image_copy_plane(staging->data[0], staging->linesize[0], pixels, stride, row, codec->height);
+        pixels = staging->data[0];
+        stride = staging->linesize[0];
+    }
+    Check(av_frame_make_writable(frame), "Obtain encoder buffer");
+    const uint8_t *source[]{pixels, nullptr, nullptr, nullptr};
+    const int strides[]{stride, 0, 0, 0};
+    const int lines = sws_scale(scale, source, strides, 0, codec->height, frame->data, frame->linesize);
+    Check(lines, "Convert BGRA frame");
+    Require(lines == codec->height, "Incomplete BGRA conversion");
+    frame->pts = index;
+    frame->duration = 1;
+    Check(avcodec_send_frame(codec.get(), frame), "Submit video frame");
+    ++submitted;
+    Receive(false);
+}
+
+namespace
+{
+void CopyError(char *target, int32_t size, const char *text)
+{
+    if (target && size > 0)
+    {
+        std::snprintf(target, static_cast<size_t>(size), "%s", text);
+    }
+}
+
+template<class Action>
+int32_t Guard(char *message, int32_t capacity, Action action) noexcept
+{
+    try
+    {
+        action();
+        return NV_ENCODE_OK;
+    }
+    catch (const Error &e)
+    {
+        CopyError(message, capacity, e.what());
+        return e.code;
+    }
+    catch (const std::exception &e)
+    {
+        CopyError(message, capacity, e.what());
+    }
+    catch (...)
+    {
+        CopyError(message, capacity, "Unknown encoding error");
+    }
+    return NV_ENCODE_FAILED;
+}
+
+template<class Action>
+int32_t Invoke(nv_encoder *encoder, Action action) noexcept
+{
+    if (!encoder)
+    {
+        return NV_ENCODE_INVALID;
+    }
+    const int32_t status = Guard(encoder->error, sizeof(encoder->error), [&]()
+    {
+        encoder->CheckCancel();
+        Require(!encoder->finished, "Encoder already finalized");
+        action();
+    });
+    if (status != NV_ENCODE_OK)
+    {
+        encoder->finished = true;
+        return encoder->cancelled.load() ? static_cast<int32_t>(NV_ENCODE_CANCELLED) : status;
+    }
+    return status;
+}
+}
+
+int32_t nv_encoder_create(const nv_encode_config *config, const char *path, nv_encoder **encoder,
+    char *error, int32_t capacity)
+{
+    if (encoder)
+    {
+        *encoder = nullptr;
+    }
+    return Guard(error, capacity, [&]()
+    {
+        Require(config && config->size == sizeof(nv_encode_config) && encoder, "Invalid encoder configuration");
+        auto created = std::make_unique<nv_encoder>();
+        created->Open(*config, path);
+        *encoder = created.release();
+    });
+}
+
+const char *nv_encoder_name(const nv_encoder *encoder)
+{
+    return encoder ? encoder->codec->codec->name : "";
+}
+
+const char *nv_encoder_fallback(const nv_encoder *encoder)
+{
+    return encoder ? encoder->fallback.c_str() : "";
+}
+
+const char *nv_encoder_error(const nv_encoder *encoder)
+{
+    return encoder ? encoder->error : "Missing encoder";
+}
+
+int32_t nv_encoder_chapter(nv_encoder *encoder, int64_t start, int64_t end, const char *title)
+{
+    return Invoke(encoder, [&]()
+    {
+        Require(start >= 0 && end > start && title && *title &&
+            (encoder->chapters.empty() || start >= encoder->chapters.back().end), "Invalid chapter");
+        encoder->chapters.push_back({start, end, title});
+    });
+}
+
+int32_t nv_encoder_push(nv_encoder *encoder, const uint8_t *bgra, uint64_t bytes, int32_t stride, int64_t index)
+{
+    return Invoke(encoder, [&]() { encoder->Push(bgra, bytes, stride, index); });
+}
+
+int32_t nv_encoder_mux(nv_encoder *encoder, const char *outputPath, const char *audioPath)
+{
+    return Invoke(encoder, [&]()
+    {
+        Require(encoder->submitted > 0, "Cannot finalize an empty video");
+        encoder->finished = true;
+        Check(avcodec_send_frame(encoder->codec.get(), nullptr), "Flush video encoder");
+        encoder->Receive(true);
+        Require(encoder->written == encoder->submitted, "Encoder dropped frames");
+        encoder->video.Finish();
+        encoder->Mux(outputPath, audioPath);
+    });
+}
+
+void nv_encoder_cancel(nv_encoder *encoder)
+{
+    if (encoder)
+    {
+        encoder->cancelled.store(true);
+    }
+}
+
+void nv_encoder_destroy(nv_encoder *encoder)
+{
+    delete encoder;
+}

@@ -129,8 +129,8 @@
 有开发环境时，按 [README](../README.md) 准备 .NET SDK 和媒体工具。在仓库根目录执行以下命令，测试会生成静音 WAV、两张 PNG、完整生成图及其特效片段，再调用桌面程序的 `--export` 导出短片。
 
 ```sh
-VISUAL_MUSIC_AUTOMATION_DIR="$PWD/artifacts/examples" \
-  dotnet test Tests/VisualMusic.Export.Tests -c Release --filter FullyQualifiedName~AutomationRecipeTests
+NANOVIDEO_AUTOMATION_DIR="$PWD/artifacts/examples" \
+  dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AutomationRecipeTests
 ```
 
-打开 `artifacts/examples/运动控制/运动控制.vmusic`，旁边有成片、预览图和 `sources/`。已有同名目录时请换一个输出位置。省略环境变量只做临时验证。测试会抽取 10 帧，与倒序跳转的预览分别核对位置、颜色和透明度，允许视频有损压缩产生轻微色差。
+打开 `artifacts/examples/运动控制/运动控制.nvproj`，旁边有成片、预览图和 `sources/`。已有同名目录时请换一个输出位置。省略环境变量只做临时验证。测试会抽取 10 帧，与倒序跳转的预览分别核对位置、颜色和透明度，允许视频有损压缩产生轻微色差。

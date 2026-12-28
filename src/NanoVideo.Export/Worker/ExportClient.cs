@@ -1,0 +1,126 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Export.Worker;
+
+/// <summary>提交一次离屏导出，只有匹配任务成功结束后才将临时成片提交到目标路径。</summary>
+public static class ExportClient
+{
+    /// <summary>冻结当前工程和本次脚本授权，运行同目录的导出进程。</summary>
+    public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
+        string output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var jobId = Guid.NewGuid();
+        using var target = new ExportDestination(output, assets, overwrite, jobId);
+        var request = new ExportRequest(ExportRequest.PROTOCOL_VERSION, jobId, Path.GetFullPath(projectPath),
+            snapshot, snapshot.Graph, target.TemporaryPath, trusted);
+        var payload = JsonSerializer.Serialize(request);
+        token.ThrowIfCancellationRequested();
+        var name = OperatingSystem.IsWindows() ? "NanoVideo.Export.Worker.exe" : "NanoVideo.Export.Worker";
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, name))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = AppContext.BaseDirectory,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            ArgumentList = { "--export-worker" }
+        };
+        using var process = Process.Start(start) ?? throw new IOException("无法启动导出进程。");
+        var errors = process.StandardError.ReadToEndAsync();
+        var sent = false;
+        try
+        {
+            await process.StandardInput.WriteLineAsync(payload.AsMemory(), token).WaitAsync(token).ConfigureAwait(false);
+            sent = true;
+            var result = await ReceiveAsync(process.StandardOutput, jobId, report, token).ConfigureAwait(false);
+            await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var diagnostics = (await errors.ConfigureAwait(false)).Trim();
+            if (result is { Kind: ExportEventKind.Failed })
+            {
+                throw new InvalidOperationException(result.Message);
+            }
+            if (process.ExitCode != 0 || result is null)
+            {
+                throw new IOException($"导出进程异常退出 ({process.ExitCode})。{diagnostics}");
+            }
+            target.Commit(result.Bytes, token);
+            report(result);
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                await StopAsync(process, sent).ConfigureAwait(false);
+            }
+            await errors.ConfigureAwait(false);
+        }
+    }
+
+    internal static async Task<ExportEvent?> ReceiveAsync(TextReader stream, Guid jobId, Action<ExportEvent> report,
+        CancellationToken token)
+    {
+        ExportEvent? result = null;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var timeout = result is null ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(5);
+            var line = await stream.ReadLineAsync(token).AsTask().WaitAsync(timeout, token).ConfigureAwait(false);
+            if (line is null)
+            {
+                return result;
+            }
+            var current = JsonSerializer.Deserialize<ExportEvent>(line);
+            if (current is null || current.JobId != jobId || current.Version != ExportRequest.PROTOCOL_VERSION ||
+                !Enum.IsDefined(current.Kind) || result is not null ||
+                current is { Kind: ExportEventKind.Progress, Fraction: < 0 or >= 1 } ||
+                current.Kind == ExportEventKind.Completed && (current.Bytes <= 0 || current.Fraction != 1))
+            {
+                throw new InvalidDataException("导出进程返回了不匹配的消息。");
+            }
+            if (current.Kind is ExportEventKind.Failed or ExportEventKind.Completed)
+            {
+                result = current;
+            }
+            else
+            {
+                report(current);
+            }
+        }
+    }
+
+    private static async Task StopAsync(Process process, bool sent)
+    {
+        try
+        {
+            if (sent)
+            {
+                process.StandardInput.Close();
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                return;
+            }
+        }
+        catch (Exception error) when (error is TimeoutException or IOException)
+        {
+        }
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (InvalidOperationException) when (process.HasExited)
+        {
+        }
+        await process.WaitForExitAsync().ConfigureAwait(false);
+    }
+}

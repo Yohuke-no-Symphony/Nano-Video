@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
+    <ProjectReference Include="../NanoVideo.Application/NanoVideo.Application.csproj" />
+    <ProjectReference Include="../NanoVideo.Media/NanoVideo.Media.csproj" />
+    <ProjectReference Include="../NanoVideo.Pipeline/NanoVideo.Pipeline.csproj" />
+    <ProjectReference Include="../NanoVideo.Export/NanoVideo.Export.csproj" />
+    <ProjectReference Include="../NanoVideo.Rendering/NanoVideo.Rendering.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,57 @@
+using NanoVideo.Core.Projects;
+using SkiaSharp;
+
+namespace NanoVideo.Rendering;
+
+/// <summary>将图像源坐标映射到画布中的图层边界。</summary>
+public readonly record struct LayerLayout(SKRect Bounds, SKRect Image)
+{
+    /// <summary>计算含非零透明度的最小矩形，全透明图保留原始边界。</summary>
+    public static SKRect AlphaBounds(SKImage image)
+    {
+        var left = image.Width;
+        var top = image.Height;
+        var right = 0;
+        var bottom = 0;
+        using var mask = new SKBitmap(image.Width, image.Height, SKColorType.Alpha8, SKAlphaType.Premul);
+        if (!image.ReadPixels(mask.Info, mask.GetPixels(), mask.RowBytes, 0, 0))
+        {
+            throw new InvalidDataException("无法读取图像的透明度。");
+        }
+        var pixels = mask.GetPixelSpan();
+        for (var y = 0; y < image.Height; y++)
+        {
+            var row = pixels.Slice(y * mask.RowBytes, image.Width);
+            var first = row.IndexOfAnyExcept((byte)0);
+            if (first < 0)
+            {
+                continue;
+            }
+            left = Math.Min(first, left);
+            right = Math.Max(right, row.LastIndexOfAnyExcept((byte)0) + 1);
+            top = Math.Min(top, y);
+            bottom = y + 1;
+        }
+        return right > left ? new(left, top, right, bottom) : SKRect.Create(image.Width, image.Height);
+    }
+
+    /// <summary>将布局框置于画布中心，保留可见区域外的源像素。</summary>
+    public static LayerLayout Place(SKSizeI size, LayerBox? box, SKSizeI image = default, SKRect alpha = default)
+    {
+        var width = (float)(box?.Width ?? size.Width);
+        var height = (float)(box?.Height ?? size.Height);
+        var bounds = SKRect.Create((size.Width - width) / 2, (size.Height - height) / 2, width, height);
+        if (image.Width <= 0 || image.Height <= 0)
+        {
+            return new(bounds, bounds);
+        }
+        var crop = box?.Fit == ImageFit.Visible && !alpha.IsEmpty ? alpha : SKRect.Create(image.Width, image.Height);
+        var cover = box is null || box.Fit == ImageFit.Cover;
+        var scale = cover ? Math.Max(width / crop.Width, height / crop.Height) :
+            Math.Min(width / crop.Width, height / crop.Height);
+        var visible = SKRect.Create(bounds.MidX - crop.Width * scale / 2, bounds.MidY - crop.Height * scale / 2,
+            crop.Width * scale, crop.Height * scale);
+        return new(cover ? bounds : visible, SKRect.Create(visible.Left - crop.Left * scale,
+            visible.Top - crop.Top * scale, image.Width * scale, image.Height * scale));
+    }
+}

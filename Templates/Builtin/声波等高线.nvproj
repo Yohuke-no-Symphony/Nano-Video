@@ -1,0 +1,414 @@
+{
+  "FormatVersion": 2,
+  "Name": "声波等高线",
+  "Width": 1920,
+  "Height": 1080,
+  "FrameRate": {
+    "Numerator": 60,
+    "Denominator": 1
+  },
+  "TimelineId": "a576d325-3a2c-4471-80ba-c2be591394c7",
+  "Timelines": [
+    {
+      "Id": "a576d325-3a2c-4471-80ba-c2be591394c7",
+      "Name": "声波等高线",
+      "Path": "Assets/Timelines/声波等高线.nvtimeline",
+      "Width": 1920,
+      "Height": 1080,
+      "FrameRate": {
+        "Numerator": 60,
+        "Denominator": 1
+      },
+      "Sequence": {
+        "Tracks": [
+          {
+            "Id": "caa07aed-3bc7-45d0-a2e4-ba08bbb6856a",
+            "Name": "声波等高线",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "777351fe-944c-49a2-9f4a-d432888563fd",
+                "Name": "声波等高线",
+                "Kind": "Effect",
+                "Start": 0,
+                "Duration": 12,
+                "Generator": {
+                  "Id": "432100ed-e7a2-43e0-b9b7-45b1a5808136",
+                  "GraphId": "43f25a66-c1a4-4ad2-8d0d-827c047b2c42"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Graphs": [
+    {
+      "Id": "43f25a66-c1a4-4ad2-8d0d-827c047b2c42",
+      "Name": "声波等高线",
+      "Kind": "Generator",
+      "Path": "Assets/Effects/声波等高线.nvgraph",
+      "Graph": {
+        "Nodes": [
+          {
+            "Id": "8fe3b536-3ba2-46eb-8253-2b7caae84335",
+            "Kind": "Audio",
+            "Label": "主音频",
+            "X": 36,
+            "Y": 126,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "audio",
+                "Name": "音频",
+                "Type": "Audio",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "51031450-2ea5-48b5-aaf0-6e6078c6ade6",
+            "GroupName": "音频分析",
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "b063109c-fbb2-4674-bb56-f1bcc332db4c",
+            "Kind": "Energy",
+            "Label": "响度",
+            "X": 260,
+            "Y": 64,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "audio",
+                "Name": "音频",
+                "Type": "Audio",
+                "IsOutput": false
+              },
+              {
+                "Id": "energy",
+                "Name": "能量",
+                "Type": "Number",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "51031450-2ea5-48b5-aaf0-6e6078c6ade6",
+            "GroupName": "音频分析",
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "752ca4cd-a15c-479e-ab3f-17c6cf1af1dd",
+            "Kind": "Spectrum",
+            "Label": "频谱分析",
+            "X": 260,
+            "Y": 183,
+            "AssetId": null,
+            "Gain": 5,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "audio",
+                "Name": "音频",
+                "Type": "Audio",
+                "IsOutput": false
+              },
+              {
+                "Id": "series",
+                "Name": "数据",
+                "Type": "Series",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "51031450-2ea5-48b5-aaf0-6e6078c6ade6",
+            "GroupName": "音频分析",
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "813dc523-47d9-45b9-9780-b662068a7ebb",
+            "Kind": "Backdrop",
+            "Label": "声波等高线",
+            "X": 484,
+            "Y": 86,
+            "AssetId": null,
+            "Gain": 3.4,
+            "Color": 4282546943,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "energy",
+                "Name": "能量",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "motion",
+                "Name": "运动",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "series",
+                "Name": "数据",
+                "Type": "Series",
+                "IsOutput": false
+              },
+              {
+                "Id": "layer",
+                "Name": "图层",
+                "Type": "Layer",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": null,
+            "GroupName": null,
+            "Collapsed": false,
+            "Settings": {
+              "Mode": "Contour",
+              "SecondaryColor": "#FA247C",
+              "motion": "1"
+            }
+          },
+          {
+            "Id": "413f2148-7ea6-4975-acee-989e4e5096ab",
+            "Kind": "Compare",
+            "Label": "强声阈值",
+            "X": 484,
+            "Y": 336,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "a",
+                "Name": "A",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "b",
+                "Name": "B",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "value",
+                "Name": "结果",
+                "Type": "Number",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "9fb46d01-6aa8-456f-9ffc-a1ad3e851fec",
+            "GroupName": "随响度切换粒子大小",
+            "Collapsed": false,
+            "Settings": {
+              "b": "0.16"
+            }
+          },
+          {
+            "Id": "5a286bb5-4992-4594-b5cf-8320b0250190",
+            "Kind": "Branch",
+            "Label": "强弱两档",
+            "X": 708,
+            "Y": 336,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "condition",
+                "Name": "条件",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "true",
+                "Name": "真",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "false",
+                "Name": "假",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "value",
+                "Name": "结果",
+                "Type": "Number",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "9fb46d01-6aa8-456f-9ffc-a1ad3e851fec",
+            "GroupName": "随响度切换粒子大小",
+            "Collapsed": false,
+            "Settings": {
+              "true": "1.05",
+              "false": "0.48"
+            }
+          },
+          {
+            "Id": "00bac87a-48b6-4e79-8183-418dda65aa4d",
+            "Kind": "Particles",
+            "Label": "声控微粒",
+            "X": 932,
+            "Y": 336,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 2615147263,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "energy",
+                "Name": "能量",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "layer",
+                "Name": "图层",
+                "Type": "Layer",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": "9fb46d01-6aa8-456f-9ffc-a1ad3e851fec",
+            "GroupName": "随响度切换粒子大小",
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "2a8bdc97-c37c-441b-8e3c-ce6d7a4ac843",
+            "Kind": "Blend",
+            "Label": "星尘与声波",
+            "X": 1156,
+            "Y": 133,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "bottom",
+                "Name": "底层",
+                "Type": "Layer",
+                "IsOutput": false
+              },
+              {
+                "Id": "top",
+                "Name": "前景",
+                "Type": "Layer",
+                "IsOutput": false
+              },
+              {
+                "Id": "layer",
+                "Name": "图层",
+                "Type": "Layer",
+                "IsOutput": true
+              }
+            ],
+            "GroupId": null,
+            "GroupName": null,
+            "Collapsed": false,
+            "Settings": {}
+          },
+          {
+            "Id": "0fd6d050-4628-4f88-b329-c1276f87c6f4",
+            "Kind": "GraphOutput",
+            "Label": "画面输出",
+            "X": 1380,
+            "Y": 133,
+            "AssetId": null,
+            "Gain": 1,
+            "Color": 4285782209,
+            "Source": "",
+            "Ports": [
+              {
+                "Id": "value",
+                "Name": "画面输出",
+                "Type": "Layer",
+                "IsOutput": false
+              }
+            ],
+            "GroupId": null,
+            "GroupName": null,
+            "Collapsed": false,
+            "Settings": {}
+          }
+        ],
+        "Connections": [
+          {
+            "From": "8fe3b536-3ba2-46eb-8253-2b7caae84335",
+            "Output": "audio",
+            "To": "b063109c-fbb2-4674-bb56-f1bcc332db4c",
+            "Input": "audio"
+          },
+          {
+            "From": "8fe3b536-3ba2-46eb-8253-2b7caae84335",
+            "Output": "audio",
+            "To": "752ca4cd-a15c-479e-ab3f-17c6cf1af1dd",
+            "Input": "audio"
+          },
+          {
+            "From": "b063109c-fbb2-4674-bb56-f1bcc332db4c",
+            "Output": "energy",
+            "To": "813dc523-47d9-45b9-9780-b662068a7ebb",
+            "Input": "energy"
+          },
+          {
+            "From": "752ca4cd-a15c-479e-ab3f-17c6cf1af1dd",
+            "Output": "series",
+            "To": "813dc523-47d9-45b9-9780-b662068a7ebb",
+            "Input": "series"
+          },
+          {
+            "From": "b063109c-fbb2-4674-bb56-f1bcc332db4c",
+            "Output": "energy",
+            "To": "413f2148-7ea6-4975-acee-989e4e5096ab",
+            "Input": "a"
+          },
+          {
+            "From": "413f2148-7ea6-4975-acee-989e4e5096ab",
+            "Output": "value",
+            "To": "5a286bb5-4992-4594-b5cf-8320b0250190",
+            "Input": "condition"
+          },
+          {
+            "From": "5a286bb5-4992-4594-b5cf-8320b0250190",
+            "Output": "value",
+            "To": "00bac87a-48b6-4e79-8183-418dda65aa4d",
+            "Input": "energy"
+          },
+          {
+            "From": "813dc523-47d9-45b9-9780-b662068a7ebb",
+            "Output": "layer",
+            "To": "2a8bdc97-c37c-441b-8e3c-ce6d7a4ac843",
+            "Input": "bottom"
+          },
+          {
+            "From": "00bac87a-48b6-4e79-8183-418dda65aa4d",
+            "Output": "layer",
+            "To": "2a8bdc97-c37c-441b-8e3c-ce6d7a4ac843",
+            "Input": "top"
+          },
+          {
+            "From": "2a8bdc97-c37c-441b-8e3c-ce6d7a4ac843",
+            "Output": "layer",
+            "To": "0fd6d050-4628-4f88-b329-c1276f87c6f4",
+            "Input": "value"
+          }
+        ]
+      }
+    }
+  ]
+}

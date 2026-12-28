@@ -1,0 +1,108 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Desktop.Timeline;
+
+internal sealed partial class PlaybackViewModel : ObservableObject
+{
+    public TimelineEditorViewModel Editor { get; }
+
+    public PlaybackViewModel()
+    {
+        Editor = new(this);
+    }
+
+    public event Action? ToggleRequested;
+    public event Action? ImportRequested;
+    public event Action<double>? SeekRequested;
+    public event Action? ScrubStarted;
+    public event Action? ScrubFinished;
+
+    [ObservableProperty]
+    private bool canPlay;
+
+    [ObservableProperty]
+    private bool playing;
+
+    [ObservableProperty]
+    private string status = "";
+
+    [ObservableProperty]
+    private string beat = "";
+
+    [ObservableProperty]
+    private string emptyPreview = "等待画面";
+
+    [ObservableProperty]
+    private TimelineRange range;
+
+    [ObservableProperty]
+    private double position;
+
+    [ObservableProperty]
+    private string dimensions = "";
+
+    [ObservableProperty]
+    private bool hasTimeline;
+
+    public FrameRate Rate { get; private set; } = new(60);
+    public double AspectRatio { get; private set; } = 16d / 9;
+    public int CanvasWidth { get; private set; } = 1920;
+
+    public void Configure(ProjectDocument document, double duration, bool reset = false)
+    {
+        HasTimeline = document.TimelineId != Guid.Empty;
+        Rate = document.FrameRate;
+        CanvasWidth = document.Width;
+        AspectRatio = (double)document.Width / document.Height;
+        Dimensions = $"{document.Width} × {document.Height}   {(double)Rate.Numerator / Rate.Denominator:0.##} fps";
+        CanPlay = !reset && duration > 0;
+        var contentDuration = duration;
+        if (!document.Range.End.HasValue)
+        {
+            foreach (var track in document.Sequence.Tracks)
+            {
+                if (track.Clips.Length > 0)
+                {
+                    contentDuration = Math.Max(contentDuration, track.Clips[^1].End - document.Range.Start);
+                }
+            }
+        }
+        if (reset || Range.Duration != duration)
+        {
+            Position = 0;
+        }
+        if (reset || Range.Duration != duration || Range.ContentDuration != contentDuration)
+        {
+            Range = new TimelineRange(duration, 0, 0) { ContentDuration = contentDuration }.Fit();
+        }
+    }
+
+    public void SetPosition(double time)
+    {
+        Position = Math.Clamp(time, 0, Range.Duration);
+        if (Position < Range.Start || Position > Range.Start + Range.Span)
+        {
+            Range = Range.Pan(Position - Range.Start - Range.Span * .1);
+        }
+    }
+
+    public void Step(int direction)
+    {
+        var fps = (double)Rate.Numerator / Rate.Denominator;
+        var frame = Math.Floor(Math.BitIncrement(Position * fps));
+        Seek((frame + direction) / fps);
+    }
+
+    public void Zoom(double factor, double? anchor = null)
+    {
+        Range = Range.Zoom(factor, anchor ?? Math.Clamp(Position, Range.Start, Range.Start + Range.Span));
+    }
+
+    public void Fit() => Range = Range.Fit();
+    public void Seek(double time) => SeekRequested?.Invoke(Math.Clamp(time, 0, Range.Duration));
+    public void Toggle() => ToggleRequested?.Invoke();
+    public void Import() => ImportRequested?.Invoke();
+    public void BeginScrub() => ScrubStarted?.Invoke();
+    public void EndScrub() => ScrubFinished?.Invoke();
+}

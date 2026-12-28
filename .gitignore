@@ -19,7 +19,7 @@ Thumbs.db
 # Local projects, reference material and generated media
 /LocalProjects/
 /References/
-*.vmusic
+*.nvproj
 backup/
 caches/
 output/
@@ -38,7 +38,7 @@ output/
 *.webm
 
 # Distributable templates and test fixtures only
-!Templates/**/*.vmusic
+!Templates/**/*.nvproj
 !Tests/**/Fixtures/**/*.wav
 !Tests/**/Fixtures/**/*.mid
 !Tests/**/Fixtures/**/*.midi

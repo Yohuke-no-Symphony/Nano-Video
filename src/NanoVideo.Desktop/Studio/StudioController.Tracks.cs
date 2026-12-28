@@ -1,0 +1,179 @@
+using NanoVideo.Pipeline;
+using Avalonia.Controls;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
+using NanoVideo.Media;
+using NanoVideo.Rendering.Effects;
+using NanoVideo.Timeline;
+using static NanoVideo.Desktop.Studio.StudioUi;
+
+namespace NanoVideo.Desktop.Studio;
+
+internal sealed partial class StudioController
+{
+    private TimelinePanel tracks = null!;
+    private TimelineEditorViewModel SequenceEditor => transport.Editor;
+
+    private void InitializeSequenceEditor()
+    {
+        SequenceEditor.Edited += Edit;
+        SequenceEditor.SettingsRequested += () => _ = RunAsync(TimelineSettingsAsync);
+        SequenceEditor.SelectionChanged += InspectSelection;
+        SequenceEditor.OpenGraph += OpenGraphFile;
+        SequenceEditor.PlaceRequested += (track, time, drop) => _ = RunAsync(() => PlaceAsync(track, time, drop));
+        SequenceEditor.RenameRequested += id => _ = RunAsync(() => RenameTrackAsync(id));
+        SequenceEditor.ExtractAudio += id => _ = RunAsync(() => ExtractAudioAsync(id));
+        SequenceEditor.TransformEffectRequested += id => _ = RunAsync(() => AddTransformAsync(id));
+        Opened += SequenceEditor.Reset;
+        Changed += () =>
+        {
+            SequenceEditor.Show(Document);
+            InspectSelection();
+        };
+        SequenceEditor.Show(Document);
+    }
+
+    private void ShowTracks(FramePipeline current)
+    {
+        SequenceEditor.Pipeline = current;
+        tracks.RefreshMedia();
+    }
+
+    private async Task RenameTrackAsync(Guid id)
+    {
+        var track = Document.Sequence.Tracks.Single(t => t.Id == id);
+        var name = new TextBox { Text = track.Name };
+        var actions = Row();
+        var dialog = Dialog("重命名轨道", Column(name, actions), 355);
+        var accept = Button("确定", () => dialog.Close(true), true);
+        accept.IsDefault = true;
+        actions.Children.AddRange([accept, Button("取消", () => dialog.Close(false))]);
+        dialog.Opened += (_, _) =>
+        {
+            name.Focus();
+            name.SelectAll();
+        };
+        if (await dialog.ShowDialog<bool>(Window))
+        {
+            SequenceEditor.Commit(s => TimelineProperties.ChangeTrack(s, id, t => t with { Name = name.Text?.Trim() ?? "" }));
+        }
+    }
+
+    internal async Task PlaceAsync(Guid? target, double time, AssetTreeDrop data)
+    {
+        if (data.GraphId is { } graphId && SequenceEditor.Graph(graphId) is { } graph)
+        {
+            SequenceEditor.PlaceGraph(graph, target, time, data);
+            return;
+        }
+
+        if (data.Paths.Any(path => !SequenceEditor.AcceptsMedia(target, AssetCatalog.Classify(path))))
+        {
+            return;
+        }
+        var selected = default(TimelineSelection);
+        if (data.Asset is { } asset)
+        {
+            if (File is not { } current || !current.Document.Assets.Contains(asset) ||
+                !SequenceEditor.AcceptsMedia(target, asset.Kind))
+            {
+                return;
+            }
+            var next = await Prepare(current, [asset]);
+            if (File != current)
+            {
+                return;
+            }
+            Edit(next);
+        }
+        else if ((await ImportMediaAsync(data.Paths, false, place: Prepare)).Length == 0)
+        {
+            return;
+        }
+        SequenceEditor.Select(selected);
+
+        async Task<ProjectDocument> Prepare(ProjectFile file, ProjectAsset[] media)
+        {
+            var next = await PlaceMediaAsync(file, media, target, time);
+            var existing = file.Document.Sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
+            selected = next.Sequence.Tracks.SelectMany(track => track.Clips
+                .Where(clip => clip.Start == time && !existing.Contains(clip.Id))
+                .Select(clip => new TimelineSelection(track.Id, clip.Id))).First();
+            return next;
+        }
+    }
+
+    private async Task<ProjectDocument> PlaceMediaAsync(ProjectFile file, ProjectAsset[] media, Guid? target, double time)
+    {
+        var items = new List<(ProjectAsset Asset, double Duration)>();
+        var silentVideos = new HashSet<Guid>();
+        foreach (var item in media)
+        {
+            var path = AssetCatalog.Resolve(file, item);
+            var info = item.Kind is AssetKind.Video or AssetKind.Audio ? await MediaProbe.ReadAsync(path) : null;
+            if (item.Kind == AssetKind.Video && !info!.HasAudio)
+            {
+                silentVideos.Add(item.Id);
+            }
+            var duration = item.Kind switch
+            {
+                AssetKind.Image => 5,
+                AssetKind.Midi when Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase) =>
+                    await Task.Run(() => MarchScore.Load(path).DurationSeconds),
+                AssetKind.Midi => (await MidiSource.LoadAsync(path)).DurationSeconds,
+                _ => info!.DurationSeconds
+            };
+            if (duration <= 0 || !double.IsFinite(duration))
+            {
+                throw new InvalidDataException(UiLanguage.Translate("素材没有可用的时长"));
+            }
+            items.Add((item, duration));
+        }
+        return SequenceEditor.PlaceMedia(file.Document, target, time, items, silentVideos);
+    }
+
+    private async Task ExtractAudioAsync(Guid id)
+    {
+        if (File is not { } file)
+        {
+            return;
+        }
+        var source = Document.Sequence.Tracks.Single(t => t.Clips.Any(c => c.Id == id));
+        var video = source.Clips.Single(c => c.Id == id && c.Kind == ClipKind.Video);
+        if (!video.IncludeAudio || TimelineProperties.IsLocked(Document.Sequence, source))
+        {
+            return;
+        }
+        var asset = Document.Assets.Single(a => a.Id == video.AssetId);
+        var info = await MediaProbe.ReadAsync(AssetCatalog.Resolve(file, asset));
+        if (file != File)
+        {
+            return;
+        }
+        if (!info.HasAudio)
+        {
+            throw new InvalidOperationException(UiLanguage.Translate("视频没有音轨"));
+        }
+        var previous = Document.Sequence;
+        var updated = TimelineEdit.DetachAudio(previous, video.Id);
+        var track = updated.Tracks.Single(t => !previous.Tracks.Any(p => p.Id == t.Id));
+        SequenceEditor.Commit(_ => updated);
+        SequenceEditor.Select(new(track.Id, track.Clips.Single().Id));
+    }
+
+    private Task AddTransformAsync(Guid id)
+    {
+        var track = Document.Sequence.Tracks.Single(t => t.Id == id || t.Clips.Any(c => c.Id == id));
+        var graph = Locate(TransformGraph.Create(Document));
+        var instance = new EffectInstance(Guid.NewGuid(), graph.Id);
+        var sequence = TimelineProperties.ChangeEffects(Document.Sequence, id, effects => [.. effects, instance]);
+        Edit(Document with { Graphs = [.. Document.Graphs, graph], Sequence = sequence });
+        SequenceEditor.Reveal(track);
+        SequenceEditor.Select(new(track.Id, id == track.Id ? null : id, instance.Id));
+        return Task.CompletedTask;
+    }
+}

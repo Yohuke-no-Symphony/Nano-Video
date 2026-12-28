@@ -1,0 +1,11 @@
+target_sources(nanovideo_media PRIVATE audio.cpp audio_output_timeline.cpp)
+if(APPLE)
+    target_sources(nanovideo_media PRIVATE core_audio_output.cpp)
+    target_link_libraries(nanovideo_media PRIVATE
+        "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreFoundation")
+elseif(WIN32)
+    target_sources(nanovideo_media PRIVATE wasapi_audio_output.cpp)
+    target_link_libraries(nanovideo_media PRIVATE ole32 uuid ksuser avrt user32)
+else()
+    message(FATAL_ERROR "Playback requires CoreAudio or WASAPI.")
+endif()

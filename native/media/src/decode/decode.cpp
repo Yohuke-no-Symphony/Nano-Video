@@ -1,0 +1,191 @@
+#include "nv_decode.h"
+#include "color_resolution.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+extern "C"
+{
+#include <libswscale/swscale.h>
+}
+
+namespace
+{
+using namespace nanovideo::media;
+
+void require(bool condition, const char *message)
+{
+    if (!condition) { throw CoreError(ErrorCode::InvalidArgument, message); }
+}
+
+void report(char *message, uint32_t capacity, const char *detail)
+{
+    if (message && capacity) { std::snprintf(message, capacity, "%s", detail); }
+}
+
+template<class Function>
+int boundary(char *message, uint32_t capacity, const DecoderSessionInfo *info, Function operation) noexcept
+{
+    report(message, capacity, "");
+    try { return operation(); }
+    catch (const CoreError &e)
+    {
+        if (info && message && capacity)
+        { std::snprintf(message, capacity, "%s: %s", BackendName(info->activeBackend), e.what()); }
+        else { report(message, capacity, e.what()); }
+        return static_cast<int>(e.Code());
+    }
+    catch (const std::exception &e) { report(message, capacity, e.what()); }
+    catch (...) { report(message, capacity, "Unexpected video decoder failure"); }
+    return static_cast<int>(ErrorCode::NativeFailure);
+}
+
+struct VideoReader
+{
+    explicit VideoReader(int mode) : session({static_cast<DecodeMode>(mode)}) {}
+    ~VideoReader() { sws_free_context(&scaler); }
+
+    DecoderSession session;
+    int rotation = 0;
+    int64_t origin = 0;
+    SwsContext *scaler = nullptr;
+    FramePointer converted;
+
+    FramePointer read(double seconds)
+    {
+        if (seconds == -1) { return session.ReadFrame(); }
+        const auto base = session.StreamTimeBase();
+        const auto ticks = std::floor(seconds * base.den / base.num + 1e-9);
+        require(ticks < static_cast<double>(INT64_MAX) && origin <= INT64_MAX - static_cast<int64_t>(ticks),
+            "Seek position exceeds the video time base");
+        const auto timestamp = origin + static_cast<int64_t>(ticks);
+        session.Seek(timestamp);
+        return session.ReadFrameForSeek(timestamp);
+    }
+
+    void convert(AVFrame *source, uint8_t *pixels, int width, int height)
+    {
+        const auto transposed = rotation == 90 || rotation == 270;
+        const auto inputWidth = transposed ? height : width;
+        const auto inputHeight = transposed ? width : height;
+        if (av_frame_apply_cropping(source, AV_FRAME_CROP_UNALIGNED) < 0 ||
+            inputWidth != source->width || inputHeight != source->height)
+        { throw CoreError(ErrorCode::Unsupported, "Decoded dimensions differ from the probed video"); }
+        ApplyColor(source, ResolveColor(source, session.ColorContext()));
+        if (!converted)
+        {
+            scaler = sws_alloc_context();
+            converted.reset(av_frame_alloc());
+            if (!scaler || !converted) { throw std::bad_alloc(); }
+            scaler->backends = SWS_BACKEND_LEGACY;
+            scaler->intent = SWS_INTENT_PERCEPTUAL;
+            scaler->flags = SWS_ACCURATE_RND | SWS_BITEXACT;
+            scaler->scaler = SWS_SCALE_BILINEAR;
+            scaler->dither = SWS_DITHER_BAYER;
+            converted->width = inputWidth;
+            converted->height = inputHeight;
+            converted->format = AV_PIX_FMT_BGRA;
+            converted->color_range = AVCOL_RANGE_JPEG;
+            converted->colorspace = AVCOL_SPC_RGB;
+            converted->color_primaries = AVCOL_PRI_BT709;
+            converted->color_trc = AVCOL_TRC_IEC61966_2_1;
+            if (av_frame_get_buffer(converted.get(), 32) < 0) { throw std::bad_alloc(); }
+        }
+        converted->alpha_mode = source->alpha_mode;
+        if (av_frame_make_writable(converted.get()) < 0 ||
+            sws_scale_frame(scaler, converted.get(), source) < 0)
+        { throw CoreError(ErrorCode::Decode, "Cannot convert the decoded frame to BGRA"); }
+
+        const bool premultiplied = source->alpha_mode == AVALPHA_MODE_PREMULTIPLIED;
+        for (int y = 0; y < inputHeight; ++y)
+        {
+            const auto *row = converted->data[0] + static_cast<int64_t>(y) * converted->linesize[0];
+            if (rotation == 0 && !premultiplied)
+            {
+                std::memcpy(pixels + static_cast<size_t>(y) * width * 4, row, static_cast<size_t>(width) * 4);
+                continue;
+            }
+            for (int x = 0; x < inputWidth; ++x)
+            {
+                int ox = x, oy = y;
+                switch (rotation)
+                {
+                    case 90: ox = y; oy = height - 1 - x; break;
+                    case 180: ox = width - 1 - x; oy = height - 1 - y; break;
+                    case 270: ox = width - 1 - y; oy = x; break;
+                }
+                auto *out = pixels + (static_cast<size_t>(oy) * width + ox) * 4;
+                std::memcpy(out, row + static_cast<size_t>(x) * 4, 4);
+                if (premultiplied && out[3] != 255)
+                {
+                    const auto alpha = out[3];
+                    for (int i = 0; i < 3; ++i)
+                    { out[i] = alpha ? static_cast<uint8_t>(std::min(255, (out[i] * 255 + alpha / 2) / alpha)) : 0; }
+                }
+            }
+        }
+    }
+};
+}
+
+int nv_decode_create(void **session, int mode, char *error, uint32_t capacity)
+{
+    return boundary(error, capacity, nullptr, [&]
+    {
+        require(session, "Missing decoder destination");
+        *session = nullptr;
+        *session = new VideoReader(mode);
+        return NV_DECODE_OK;
+    });
+}
+
+int nv_decode_open(void *session, const char *path, int stream, int rotation, char *error, uint32_t capacity)
+{
+    return boundary(error, capacity, session ? &static_cast<VideoReader *>(session)->session.Info() : nullptr, [&]
+    {
+        require(session && path && rotation >= 0 && rotation < 360 && rotation % 90 == 0,
+            "Missing source or unsupported video rotation");
+        auto &reader = *static_cast<VideoReader *>(session);
+        reader.session.Open(path, stream);
+        reader.rotation = rotation;
+        const auto start = reader.session.SourceStream()->start_time;
+        reader.origin = start == AV_NOPTS_VALUE ? 0 : start;
+        return NV_DECODE_OK;
+    });
+}
+
+int nv_decode_read(void *session, double seek_seconds, uint8_t *pixels, uint32_t length,
+    int width, int height, double *seconds, int *backend, char *message, uint32_t capacity)
+{
+    return boundary(message, capacity, session ? &static_cast<VideoReader *>(session)->session.Info() : nullptr, [&]
+    {
+        require(session && pixels && seconds && backend && width > 0 && height > 0 &&
+            static_cast<uint64_t>(width) * height * 4 <= length && std::isfinite(seek_seconds) &&
+            (seek_seconds == -1 || seek_seconds >= 0), "Invalid read arguments or undersized BGRA buffer");
+        auto &reader = *static_cast<VideoReader *>(session);
+        auto frame = reader.read(seek_seconds);
+        if (!frame) { return NV_DECODE_EOF; }
+        const auto timing = reader.session.OutputDisplayTiming();
+        if (timing.value == AV_NOPTS_VALUE || timing.timeBase.den <= 0)
+        { throw CoreError(ErrorCode::DisplayTimingUnavailable, "Missing display timestamp"); }
+        const auto base = reader.session.StreamTimeBase();
+        const auto ticks = av_rescale_q(timing.value, timing.timeBase, base);
+        *seconds = (static_cast<double>(ticks) - reader.origin) * base.num / base.den;
+        reader.convert(frame.get(), pixels, width, height);
+        const auto &info = reader.session.Info();
+        *backend = static_cast<int>(info.activeBackend);
+        if (!info.fallbackReason.empty()) { report(message, capacity, info.fallbackReason.c_str()); }
+        return NV_DECODE_OK;
+    });
+}
+
+void nv_decode_cancel(void *session)
+{
+    if (session) { static_cast<VideoReader *>(session)->session.Cancel(); }
+}
+
+void nv_decode_destroy(void *session)
+{
+    delete static_cast<VideoReader *>(session);
+}

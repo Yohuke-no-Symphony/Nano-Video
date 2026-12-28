@@ -1,0 +1,42 @@
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
+
+namespace NanoVideo.Desktop.Timeline;
+
+internal static class TransformGraph
+{
+    public static GraphAsset Create(ProjectDocument document)
+    {
+        var transform = NodeCatalog.Create("Transform", 360, 80);
+        var input = Subgraphs.Port(true, UiLanguage.Translate("图层"), "Layer", 30, 80) with
+        {
+            Settings = new() { ["Role"] = "A" }
+        };
+        var output = Subgraphs.Port(false, UiLanguage.Translate("图层"), "Layer", 670, 80);
+        List<VisualNode> nodes = [input, transform, output];
+        List<Connection> edges = [new(input.Id, "value", transform.Id, "input"),
+            new(transform.Id, "layer", output.Id, "value")];
+        foreach (var port in transform.Ports.Where(p => !p.IsOutput && p.Type == "Number"))
+        {
+            var value = port.Id switch
+            {
+                "pivotX" => document.Width * .5,
+                "pivotY" => document.Height * .5,
+                "scaleX" or "scaleY" or "opacity" => 1,
+                _ => 0
+            };
+            var source = Subgraphs.Port(true, UiLanguage.Translate(port.Name), "Number", 30, 80 + 132 * (nodes.Count - 2), value);
+            nodes.Add(source);
+            edges.Add(new(source.Id, "value", transform.Id, port.Id));
+        }
+        var title = UiLanguage.Translate("图层变换");
+        var index = 1;
+        while (document.Graphs.Any(g => g.Name == $"{title} {index}"))
+        {
+            index++;
+        }
+        return new(Guid.NewGuid(), $"{title} {index}", new([.. nodes], [.. edges])) { Kind = GraphKind.Filter };
+    }
+}

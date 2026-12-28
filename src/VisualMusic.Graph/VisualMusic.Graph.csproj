@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <Content Include="../../Presets/Transitions/*.vmgraph" Link="Presets/Transitions/%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <ProjectReference Include="../VisualMusic.Core/VisualMusic.Core.csproj" />
-  </ItemGroup>
-</Project>

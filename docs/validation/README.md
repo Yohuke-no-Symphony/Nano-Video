@@ -2,7 +2,7 @@
 
 ## 分层时间线与特效图
 
-在 Apple 芯片 Mac 上用 .NET SDK 10.0.405 构建 Release，0 个警告，0 个错误。启用 Metal、VideoToolbox 和 1080p 用例，载入 Example 的事件谱、MIDI 和主混音，使用 `VISUAL_MUSIC_MARCH_VARIANT=Example`。10 个测试项目共通过 408 项，失败 0 项。未提供独立的 `VISUAL_MUSIC_SUITE_FEATURES` 频谱参考文件，跳过逐频段和包络对照 1 项。
+在 Apple 芯片 Mac 上用 .NET SDK 10.0.405 构建 Release，0 个警告，0 个错误。启用 Metal、VideoToolbox 和 1080p 用例，载入 Example 的事件谱、MIDI 和主混音，使用 `NANOVIDEO_MARCH_VARIANT=Example`。10 个测试项目共通过 408 项，失败 0 项。未提供独立的 `NANOVIDEO_SUITE_FEATURES` 频谱参考文件，跳过逐频段和包络对照 1 项。
 
 - 130 项 Avalonia 无头测试覆盖素材库、轨道展开、特效旁路、关键帧、转场复制和标记拖动等操作。标记横向移动不足 3 个逻辑像素时保持原位。
 - 校验本机发布目录中的 30 张转场图、8 套模板和 8 组节点与源文件逐字节一致。用发布程序直接导出测试工程的第二条时间线，两段各 10 秒的图片重叠 2 秒。ffprobe 读到 18 秒、60 fps、1,080 帧，两个章节在第 9 秒分界。
@@ -15,7 +15,7 @@
 
 - 文件和交互测试覆盖时间轴独立选段、标签顺序、轨道引用、跨层子图导航、外部重命名与冲突、脚本错误回退以及快捷键焦点保护。
 - 使用 macOS 原生窗口探针检查标题区。1600 × 1020 逻辑尺寸下，红绿灯按钮组中心与菜单中心纵向相差 0.5 pt。无头截图不包含系统窗口按钮。
-- macOS 自包含包直接导出两份 `.vmtimeline`。8 秒校准信号取第 2 到第 6 秒。原片截取为 960 × 540，独立短版为 540 × 960。随包 ffprobe 均报告 30 fps、120 帧，H.264 和 AAC 各长 4 秒。另一个 24 fps 用例比较选段与完整画面的对应帧，并解码声音、校验章节和起点。
+- macOS 自包含包直接导出两份 `.nvtimeline`。8 秒校准信号取第 2 到第 6 秒。原片截取为 960 × 540，独立短版为 540 × 960。随包 ffprobe 均报告 30 fps、120 帧，H.264 和 AAC 各长 4 秒。另一个 24 fps 用例比较选段与完整画面的对应帧，并解码声音、校验章节和起点。
 - 从 macOS 包导出包含[光晕示例](../script-projects.md)的脚本工程，用 `dotnet build` 验证两个本地程序集引用及源文件，0 警告、0 错误。外部 IDE 的实际窗口定位仍需在对应编辑器中验证。
 - 两个发行压缩包均通过完整性检查，包含三套语言资源、8 套模板、8 组节点和媒体工具。macOS 通过本地代码签名检查及脚本工作进程自检。Windows x64 通过文件、架构和运行时配置检查，未在 Windows 上启动。
 
@@ -26,27 +26,27 @@
 ## 构建与回归
 
 ```sh
-dotnet build VisualMusic.sln -c Release
-VISUAL_MUSIC_TEST_METAL=1 VISUAL_MUSIC_TEST_VIDEOTOOLBOX=1 VISUAL_MUSIC_TEST_1080P=1 \
-  dotnet test VisualMusic.sln -c Release --no-build
+dotnet build NanoVideo.sln -c Release
+NANOVIDEO_TEST_METAL=1 NANOVIDEO_TEST_VIDEOTOOLBOX=1 NANOVIDEO_TEST_1080P=1 \
+  dotnet test NanoVideo.sln -c Release --no-build
 ```
 
-本轮另行指定了 `VISUAL_MUSIC_MARCH_SCORE`、`VISUAL_MUSIC_SUITE_MIDI`、`VISUAL_MUSIC_SUITE_AUDIO` 和 `VISUAL_MUSIC_SUITE_FEATURES`。缺少本机素材或硬件时，条件测试会跳过。参考文件见[横条谱](../march-effects.md)和[弧形光轨](../suite-effects.md)。
+本轮另行指定了 `NANOVIDEO_MARCH_SCORE`、`NANOVIDEO_SUITE_MIDI`、`NANOVIDEO_SUITE_AUDIO` 和 `NANOVIDEO_SUITE_FEATURES`。缺少本机素材或硬件时，条件测试会跳过。参考文件见[横条谱](../march-effects.md)和[弧形光轨](../suite-effects.md)。
 
 Release 构建 0 警告、0 错误。9 个测试项目共通过 238 项，0 失败，0 跳过。各项数量为 Architecture 4、Core 9、Application 27、Media 18、Graph 20、Scripting 24、Rendering 25、Export 31、Desktop.Ui 80。Rider 对产品解决方案报告 0 个错误。
 
 - 无头交互覆盖脚本零引用创建、多实例同步、删除实例后重新打开和复用、外部文件冲突、目录变化、端口修改与撤销。另有独立脚本工程的真实编译测试。
 - 原生工作台检查了 1600 × 1020 窗口中的素材树、停靠面板、层级节点库、脚本创建和添加实例。原生探针使用临时工程和独立布局。
-- 从 macOS 发行包为一个含 4 份 C# 和 1 份 SkSL 的本机工程生成 `VisualMusic.Scripts.csproj`，用 .NET 10 编译成功。SkSL 由应用实际渲染验证。IDE 联动测试直接修改磁盘文件，尚未逐项验收 Rider 在独立脚本工程中的交互。
+- 从 macOS 发行包为一个含 4 份 C# 和 1 份 SkSL 的本机工程生成 `NanoVideo.Scripts.csproj`，用 .NET 10 编译成功。SkSL 由应用实际渲染验证。IDE 联动测试直接修改磁盘文件，尚未逐项验收 Rider 在独立脚本工程中的交互。
 
 ```sh
-dotnet build Tests/VisualMusic.Desktop.Ui.Tests -c Release -p:VisualMusicNativeCheck=true
-dotnet Tests/VisualMusic.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/VisualMusic.Desktop.Ui.Tests.dll "$PWD/artifacts/native"
+dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release -p:NanoVideoNativeCheck=true
+dotnet Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll "$PWD/artifacts/native"
 ```
 
 ## 原生预览
 
-在自包含 macOS 包中运行 `VisualMusic.Desktop --measure-preview <工程.vmusic>`。两个工程均使用内置节点，测量时未启用用户绘图脚本。1920 × 1080、60 fps 工程在 960 × 540 逻辑尺寸、2 倍缩放的 Metal 预览窗口中各播放 5 秒，再依次跳转 37 次。首次使用新的工程缓存目录，再次运行时复用缓存。操作系统文件缓存保留。首帧从托管入口起算。
+在自包含 macOS 包中运行 `NanoVideo.Desktop --measure-preview <工程.nvproj>`。两个工程均使用内置节点，测量时未启用用户绘图脚本。1920 × 1080、60 fps 工程在 960 × 540 逻辑尺寸、2 倍缩放的 Metal 预览窗口中各播放 5 秒，再依次跳转 37 次。首次使用新的工程缓存目录，再次运行时复用缓存。操作系统文件缓存保留。首帧从托管入口起算。
 
 | 工程 | 缓存 | 首帧耗时 | 5 秒内完成 | 帧率 | 跳转 p95 |
 | --- | --- | ---: | ---: | ---: | ---: |

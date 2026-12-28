@@ -1,0 +1,36 @@
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using SkiaSharp;
+
+namespace NanoVideo.Desktop.Rendering;
+
+internal sealed class SkiaFrameOperation(Rect bounds, SKSizeI size, Action<SKCanvas, GRContext?> draw) : ICustomDrawOperation
+{
+    public Rect Bounds { get; } = bounds;
+    public bool HitTest(Point point) => Bounds.Contains(point);
+    public bool Equals(ICustomDrawOperation? other) => ReferenceEquals(this, other);
+
+    public void Render(ImmediateDrawingContext context)
+    {
+        using var lease = context.TryGetFeature<ISkiaSharpApiLeaseFeature>()?.Lease();
+        if (lease is null)
+        {
+            return;
+        }
+
+        var canvas = lease.SkCanvas;
+        using var save = new SKAutoCanvasRestore(canvas);
+        var scale = (float)Math.Min(Bounds.Width / size.Width, Bounds.Height / size.Height);
+        canvas.Translate((float)(Bounds.Width - scale * size.Width) / 2, (float)(Bounds.Height - scale * size.Height) / 2);
+        canvas.Scale(scale);
+        canvas.ClipRect(SKRect.Create(size.Width, size.Height));
+        draw(canvas, lease.GrContext);
+    }
+
+    public void Dispose()
+    {
+    }
+}

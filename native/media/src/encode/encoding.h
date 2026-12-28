@@ -1,0 +1,100 @@
+#pragma once
+#include "nv_encode.h"
+
+#include <atomic>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/opt.h>
+#include <libswscale/swscale.h>
+}
+
+namespace nv::encode
+{
+class Error final : public std::runtime_error
+{
+public:
+    Error(int32_t status, const std::string &message) : std::runtime_error(message), code(status) {}
+    int32_t code;
+};
+
+inline void Check(int status, const char *operation)
+{
+    if (status < 0)
+    {
+        char message[AV_ERROR_MAX_STRING_SIZE]{};
+        av_strerror(status, message, sizeof(message));
+        throw Error(NV_ENCODE_FAILED, std::string(operation) + ": " + message);
+    }
+}
+
+inline void Require(bool condition, const char *message)
+{
+    if (!condition)
+    {
+        throw Error(NV_ENCODE_INVALID, message);
+    }
+}
+
+struct Dictionary
+{
+    AVDictionary *value = nullptr;
+    ~Dictionary() { av_dict_free(&value); }
+    void Set(const char *key, const char *text) { Check(av_dict_set(&value, key, text, 0), key); }
+};
+
+struct Output
+{
+    AVFormatContext *format = nullptr;
+    ~Output();
+    void Create(const char *path, const char *container, std::atomic<bool> &cancelled);
+    void Begin(const char *path, AVDictionary **options);
+    void Finish();
+};
+
+struct Chapter
+{
+    int64_t start;
+    int64_t end;
+    std::string title;
+};
+
+struct CodecDeleter
+{
+    void operator()(AVCodecContext *context) const { avcodec_free_context(&context); }
+};
+using Codec = std::unique_ptr<AVCodecContext, CodecDeleter>;
+
+int Interrupt(void *opaque);
+Codec OpenCodec(const nv_encode_config &config, std::string &failures);
+}
+
+struct nv_encoder
+{
+    std::atomic<bool> cancelled{false};
+    nv::encode::Codec codec;
+    nv::encode::Output video;
+    AVFrame *frame = nullptr;
+    AVFrame *staging = nullptr;
+    AVPacket *packet = nullptr;
+    SwsContext *scale = nullptr;
+    std::vector<nv::encode::Chapter> chapters;
+    std::string videoPath;
+    std::string fallback;
+    char error[2048]{};
+    int64_t submitted = 0;
+    int64_t written = 0;
+    bool finished = false;
+
+    ~nv_encoder();
+    void Open(const nv_encode_config &config, const char *path);
+    void Push(const uint8_t *pixels, uint64_t length, int32_t stride, int64_t index);
+    void Receive(bool draining);
+    void Mux(const char *outputPath, const char *audioPath);
+    void CheckCancel() const;
+};

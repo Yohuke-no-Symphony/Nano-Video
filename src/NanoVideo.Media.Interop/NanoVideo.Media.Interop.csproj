@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</NativeRid>
+    <NativeRid Condition="'$(NativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</NativeRid>
+    <MediaRoot>$(MSBuildThisFileDirectory)../../artifacts/native/$(NativeRid)/$(Configuration)/</MediaRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(MediaRoot)*.dylib;$(MediaRoot)*.dll;$(MediaRoot)native-manifest.json"
+             Condition="Exists('$(MediaRoot)native-manifest.json')"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MediaRoot)tools/**/*" Link="tools/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -23,18 +23,18 @@
 测试默认验证单音命中、反向拖动、镜像频谱及分组映射。五乐章的本地验收需要原版 MIDI，另可指定其授权 WAV 音轨。示例命令如下。
 
 ```sh
-VISUAL_MUSIC_SUITE_MIDI="/path/to/score.mid" \
-VISUAL_MUSIC_SUITE_AUDIO="/path/to/recording.wav" \
-dotnet test Tests/VisualMusic.Rendering.Tests -c Release --filter FullyQualifiedName~SuiteEffectsTests
+NANOVIDEO_SUITE_MIDI="/path/to/score.mid" \
+NANOVIDEO_SUITE_AUDIO="/path/to/recording.wav" \
+dotnet test Tests/NanoVideo.Rendering.Tests -c Release --filter FullyQualifiedName~SuiteEffectsTests
 ```
 
-MIDI 可指定单个文件、含唯一 `*Remix.mid` 的目录或含 `Remix 终章连弓版` 的本地根目录。测试读取 21 条演奏轨和 15,545 个原始事件，按指挥轨罗马数字标记区分五章，抽取 8、203、395、547、927 秒。若设置 `VISUAL_MUSIC_EFFECT_FRAMES` 指向空目录，保存五张透明背景帧。不给 WAV 时只检查静音频谱的绘制。
+MIDI 可指定单个文件、含唯一 `*Remix.mid` 的目录或含 `Remix 终章连弓版` 的本地根目录。测试读取 21 条演奏轨和 15,545 个原始事件，按指挥轨罗马数字标记区分五章，抽取 8、203、395、547、927 秒。若设置 `NANOVIDEO_EFFECT_FRAMES` 指向空目录，保存五张透明背景帧。不给 WAV 时只检查静音频谱的绘制。
 
 每个乐器组选一个起音，对比命中帧与前一帧相应弧线附近的绿色通道亮度。这项离屏抽检检查落点和信号连接。最终编码视频的帧时间戳、频谱相关性、轨道编码及转场仍需单独核验。
 
 ## 在编辑器里调整
 
-在本地示例 `Example.vmusic` 中，从素材库的「时间线」目录打开《深夜的舞曲》。展开「曲绘与月光」组可查看五个图片片段。每张图用位移和缩放关键帧控制镜头，组上的「月光束」滤镜处理合成画面。四个切点两侧各延长静帧一秒，形成两秒重叠区间。「暗场溶解」由内置交叉溶解复制而来，在重叠中点压暗画面。五个章节标记保持原有时间，与图片片段分开编辑。
+在本地示例 `Example.nvproj` 中，从素材库的「时间线」目录打开《深夜的舞曲》。展开「曲绘与月光」组可查看五个图片片段。每张图用位移和缩放关键帧控制镜头，组上的「月光束」滤镜处理合成画面。四个切点两侧各延长静帧一秒，形成两秒重叠区间。「暗场溶解」由内置交叉溶解复制而来，在重叠中点压暗画面。五个章节标记保持原有时间，与图片片段分开编辑。
 
 从底向上依次叠放漂浮星尘、双星轨迹、分章舞台、分章动画、弧形光轨和镜像频谱。示例保留分章舞台未连接频谱的设置。双窗频谱分别分析立体声并合并功率，结果保存在工程的 `caches/spectrum` 下。更换源内容、帧率或算法版本会重建缓存。
 

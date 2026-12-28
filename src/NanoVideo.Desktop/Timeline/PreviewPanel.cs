@@ -1,0 +1,182 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Rendering;
+using NanoVideo.Desktop.Workbench;
+using static NanoVideo.Desktop.Workbench.WorkbenchIcon;
+
+namespace NanoVideo.Desktop.Timeline;
+
+internal sealed class PreviewPanel : UserControl
+{
+    private readonly PlaybackViewModel model;
+    private readonly SkiaFrameView view;
+    private readonly Grid viewport;
+    private readonly PreviewHandles handles;
+    private readonly TextBlock scale = TransportBar.Text(UiLanguage.Get("SequenceFit"));
+    private double zoom;
+    private Vector translation;
+    private Point? dragStart;
+    private Vector original;
+
+    public PreviewPanel(PlaybackViewModel model, SkiaFrameView view)
+    {
+        this.model = model;
+        this.view = view;
+        DataContext = model;
+        handles = new(model) { Name = "PreviewHandles" };
+        var editor = new CanvasTextEditor { IsVisible = false };
+        handles.EditText += clip =>
+        {
+            if (clip.Text is { } text)
+            {
+                editor.MaxWidth = Math.Max(160, Bounds.Width * .85);
+                editor.Begin(new(clip.Id, text.Content));
+            }
+        };
+        editor.Finished += apply =>
+        {
+            editor.IsVisible = false;
+            if (apply && editor.DataContext is TextDraft draft &&
+                model.Editor.Sequence.Tracks.Any(track => track.Clips.Any(c => c.Id == draft.Id)))
+            {
+                model.Editor.ChangeText(draft.Id, draft.Content);
+            }
+        };
+        var hint = TransportBar.Text(model.EmptyPreview);
+        hint.HorizontalAlignment = HorizontalAlignment.Center;
+        hint.MaxWidth = 440;
+        hint.Margin = new(10, 0);
+        viewport = new()
+        {
+            Name = "PreviewViewport", Background = Brush.Parse("#111315"), ClipToBounds = true,
+            Children = { view, hint, handles, editor }
+        };
+        scale.Width = 46;
+        scale.TextAlignment = TextAlignment.Center;
+        scale.Name = "PreviewScale";
+        var minus = Button("Minus", "缩小画面", () => Zoom(.8));
+        var plus = Button("Plus", "放大画面", () => Zoom(1.25));
+        plus.Name = "PreviewZoomIn";
+        var fit = Button("Fit", "适应窗口（双击画面）", Reset);
+        fit.Name = "PreviewFit";
+        var text = Button("TextLayer", "添加文字", () => model.Editor.InsertLayer(ClipKind.Text));
+        var shape = Button("ShapeLayer", "添加形状", () => model.Editor.InsertLayer(ClipKind.Shape));
+        text.Name = "AddTextLayer";
+        shape.Name = "AddShapeLayer";
+        var tools = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 1,
+            Children = { text, shape, minus, scale, plus, fit }
+        };
+        var bar = new TransportBar(model, true, tools);
+        Grid.SetRow(bar, 1);
+        Content = new Grid { RowDefinitions = new("*,Auto"), Children = { viewport, bar }, ClipToBounds = true };
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(model.EmptyPreview))
+            {
+                hint.Text = model.EmptyPreview;
+                ToolTip.SetTip(hint, hint.Text?.Length > 0 ? hint.Text : null);
+            }
+            if (e.PropertyName == nameof(model.Dimensions))
+            {
+                Reset();
+            }
+        };
+        viewport.SizeChanged += (_, _) =>
+        {
+            var width = viewport.Bounds.Width;
+            text.IsVisible = shape.IsVisible = width >= 475;
+            minus.IsVisible = plus.IsVisible = width >= 350;
+            scale.IsVisible = width >= 555;
+            Apply();
+        };
+        viewport.PointerWheelChanged += (_, e) =>
+        {
+            Zoom(e.Delta.Y > 0 ? 1.25 : .8, e.GetPosition(viewport));
+            e.Handled = true;
+        };
+        viewport.PointerPressed += (_, e) =>
+        {
+            if (editor.IsVisible || !e.GetCurrentPoint(viewport).Properties.IsLeftButtonPressed)
+            {
+                return;
+            }
+            if (e.ClickCount == 2)
+            {
+                Reset();
+                e.Handled = true;
+            }
+            else if (zoom > FitScale)
+            {
+                dragStart = e.GetPosition(viewport);
+                original = translation;
+                e.Pointer.Capture(viewport);
+                e.Handled = true;
+            }
+        };
+        viewport.PointerMoved += (_, e) =>
+        {
+            if (dragStart is { } start)
+            {
+                translation = original + (e.GetPosition(viewport) - start);
+                Apply();
+            }
+        };
+        viewport.PointerReleased += (_, e) =>
+        {
+            if (e.Pointer.Captured == viewport)
+            {
+                e.Pointer.Capture(null);
+            }
+        };
+        viewport.PointerCaptureLost += (_, _) => dragStart = null;
+    }
+
+    private double FitScale => Math.Min(viewport.Bounds.Width, viewport.Bounds.Height * model.AspectRatio) / model.CanvasWidth;
+
+    public void Reset()
+    {
+        zoom = 0;
+        translation = default;
+        Apply();
+    }
+
+    private void Zoom(double factor, Point? focus = null)
+    {
+        var previous = zoom > 0 ? zoom : FitScale;
+        if (previous <= 0)
+        {
+            return;
+        }
+        zoom = Math.Clamp(previous * factor, Math.Min(FitScale, .05), Math.Max(FitScale, 4));
+        var center = new Rect(viewport.Bounds.Size).Center;
+        var pivot = (focus ?? center) - center;
+        translation = pivot - (pivot - translation) * (zoom / previous);
+        Apply();
+    }
+
+    private void Apply()
+    {
+        if (FitScale <= 0)
+        {
+            return;
+        }
+        var width = model.CanvasWidth * zoom;
+        var x = Math.Max(0, (width - viewport.Bounds.Width) / 2);
+        var y = Math.Max(0, (width / model.AspectRatio - viewport.Bounds.Height) / 2);
+        translation = new(Math.Clamp(translation.X, -x, x), Math.Clamp(translation.Y, -y, y));
+        var ratio = zoom > 0 ? zoom / FitScale : 1;
+        view.RenderTransformOrigin = RelativePoint.Center;
+        var transform = Matrix.CreateScale(ratio, ratio) * Matrix.CreateTranslation(translation);
+        view.RenderTransform = new MatrixTransform(transform);
+        handles.UpdateView(transform);
+        scale.Text = zoom > 0 ? $"{zoom * 100:0}%" : UiLanguage.Get("SequenceFit");
+        ToolTip.SetTip(scale, UiLanguage.Format("SequencePreviewTip", FitScale * 100));
+        viewport.Cursor = zoom > FitScale ? new(StandardCursorType.SizeAll) : Cursor.Default;
+    }
+}

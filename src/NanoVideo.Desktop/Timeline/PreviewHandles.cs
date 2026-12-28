@@ -1,0 +1,166 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Desktop.Timeline;
+
+internal sealed class PreviewHandles : Control
+{
+    private readonly PlaybackViewModel playback;
+    private PreviewOutline? drag;
+    private ClipTransform? pending;
+    private Point pressed;
+    private int handle;
+    private Matrix view = Matrix.Identity;
+    private PathHandles? path;
+    private int vertex = -1;
+
+    public event Action<Clip>? EditText;
+
+    public PreviewHandles(PlaybackViewModel playback)
+    {
+        this.playback = playback;
+        playback.Editor.LayoutChanged += InvalidateVisual;
+        playback.Editor.SelectionChanged += InvalidateVisual;
+        playback.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(playback.Position) or nameof(playback.Playing))
+            {
+                InvalidateVisual();
+            }
+        };
+    }
+
+    public void UpdateView(Matrix transform)
+    {
+        view = transform;
+        InvalidateVisual();
+    }
+
+    private PreviewOutline? Outline => playback.Playing ? null : PreviewOutline.Resolve(playback.Editor, Bounds.Size, view);
+
+    public override void Render(DrawingContext context)
+    {
+        context.FillRectangle(Brushes.Transparent, new(Bounds.Size));
+        if ((pending is null || drag is null ? Outline : drag with { Value = pending }) is not { } shape)
+        {
+            return;
+        }
+        var handles = shape.Handles();
+        for (var i = 0; i < 4; i++)
+        {
+            context.DrawLine(TimelinePaint.Active, handles[i], handles[(i + 1) % 4]);
+            context.DrawRectangle(TimelinePaint.Text, TimelinePaint.Edge,
+                new Rect(handles[i].X - 4, handles[i].Y - 4, 8, 8));
+        }
+        context.DrawLine(TimelinePaint.Active, (handles[0] + handles[1]) * .5, handles[4]);
+        context.DrawEllipse(TimelinePaint.Accent, TimelinePaint.Edge, handles[4], 5, 5);
+        context.DrawEllipse(null, TimelinePaint.Active, shape.Parent.Transform(shape.Pivot), 5, 5);
+        (path ?? PathHandles.Resolve(shape))?.Draw(context);
+    }
+
+    private PreviewOutline? Pick(Point point)
+    {
+        var editor = playback.Editor;
+        foreach (var track in editor.Sequence.Tracks)
+        {
+            foreach (var clip in track.Clips)
+            {
+                if (!clip.HasPicture || editor.Now < clip.Start || editor.Now >= clip.End)
+                {
+                    continue;
+                }
+                var selection = new TimelineSelection(track.Id, clip.Id);
+                var outline = PreviewOutline.Resolve(editor, Bounds.Size, view, selection);
+                if (outline is not null && outline.Hit(point) >= 0)
+                {
+                    editor.Select(selection);
+                    return outline;
+                }
+            }
+        }
+        return null;
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || playback.Playing ||
+            e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        {
+            return;
+        }
+        pressed = e.GetPosition(this);
+        var outline = Outline;
+        var controls = outline is null ? null : PathHandles.Resolve(outline);
+        vertex = controls?.Hit(pressed) ?? -1;
+        if (vertex < 0 && (outline is null || outline.Hit(pressed) is -1 or 5))
+        {
+            outline = Pick(pressed) ?? outline;
+        }
+        if (outline is null)
+        {
+            return;
+        }
+        handle = outline.Hit(pressed);
+        if (e.ClickCount > 1 && handle >= 0 && outline.Clip is { Text: not null } text)
+        {
+            EditText?.Invoke(text);
+            e.Handled = true;
+            return;
+        }
+        if (e.ClickCount == 1 && (handle >= 0 || vertex >= 0))
+        {
+            drag = outline;
+            path = vertex >= 0 ? controls : null;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        if (path is not null)
+        {
+            path = path.Drag(vertex, e.GetPosition(this));
+            InvalidateVisual();
+            e.Handled = true;
+        }
+        else if (drag is not null)
+        {
+            pending = drag.Drag(handle, pressed, e.GetPosition(this), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            InvalidateVisual();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        if (drag is not { } source)
+        {
+            return;
+        }
+        var value = pending;
+        var editedPath = path;
+        e.Pointer.Capture(null);
+        if (editedPath is not null && source.Clip is { } clip && source.Project == playback.Editor.Document)
+        {
+            playback.Editor.ChangePoints(clip.Id, editedPath.Mask, editedPath.Points);
+        }
+        else if (value is not null && source.Project == playback.Editor.Document && source.Value != value)
+        {
+            playback.Editor.Transform(source.Track, source.Clip, source.Value, value, source.Time);
+        }
+        e.Handled = true;
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        drag = null;
+        pending = null;
+        path = null;
+        vertex = -1;
+        InvalidateVisual();
+    }
+}

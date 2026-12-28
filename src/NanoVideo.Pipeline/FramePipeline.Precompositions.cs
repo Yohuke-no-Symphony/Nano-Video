@@ -1,0 +1,64 @@
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
+using NanoVideo.Media;
+using NanoVideo.Rendering;
+using NanoVideo.Timeline;
+using SkiaSharp;
+
+namespace NanoVideo.Pipeline;
+
+internal sealed partial class FramePipeline
+{
+    private readonly Dictionary<Guid, FramePipeline> compositions = [];
+
+    private async Task LoadCompositionsAsync(CancellationToken token, bool trusted,
+        IProgress<SpectrumProgress>? spectrumProgress, HardwareMode decodeMode)
+    {
+        var instances = file.Document.Sequence.Tracks.SelectMany(t => t.Clips)
+            .Where(c => c.Kind == ClipKind.Composition);
+        var shared = new Dictionary<Guid, FramePipeline>();
+        foreach (var clip in instances)
+        {
+            token.ThrowIfCancellationRequested();
+            var child = CompositionGraph.Resolve(file.Document, clip);
+            var defaults = clip.TextOverrides.Count == 0 && clip.ImageOverrides.Count == 0;
+            if (defaults && shared.TryGetValue(child.TimelineId, out var existing))
+            {
+                compositions.Add(clip.Id, existing);
+                continue;
+            }
+            var pipeline = await LoadAsync(file with { Document = child }, token, trusted, spectrumProgress, decodeMode, decoderSelected)
+                .ConfigureAwait(false);
+            compositions.Add(clip.Id, pipeline);
+            if (defaults)
+            {
+                shared.Add(child.TimelineId, pipeline);
+            }
+        }
+    }
+
+    private async ValueTask<Action<SKCanvas>> ComposeTimelineAsync(ClipSample clip, LayerBox? box,
+        CancellationToken token)
+    {
+        var child = compositions[clip.Clip.Id];
+        var seconds = clip.SourceSeconds;
+        if (seconds < 0 || seconds >= child.Duration)
+        {
+            return emptyLayer;
+        }
+        var rate = child.file.Document.FrameRate;
+        var index = checked((long)Math.Floor(Math.BitIncrement(seconds * rate.Numerator / rate.Denominator)));
+        var context = new FrameContext(index, rate) { AnimationSeconds = seconds };
+        var draw = await child.EvaluateAsync(context, token, true).ConfigureAwait(false);
+        box ??= new(Size.Width, Size.Height);
+        var placement = LayerLayout.Place(Size, box, child.Size);
+        return canvas => child.surfaces.WithInput(draw, image =>
+        {
+            if (image is not null)
+            {
+                DrawPlacedImage(canvas, image, placement, box.Fit == ImageFit.Cover);
+            }
+        });
+    }
+}

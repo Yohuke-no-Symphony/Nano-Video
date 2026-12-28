@@ -1,27 +1,20 @@
+#Requires -Version 7.2
 [CmdletBinding()]
 param(
-    [ValidateSet('Debug', 'Release')]
-    [string] $Configuration = 'Release'
+    [Alias('Rid')][string] $RuntimeIdentifier,
+    [ValidateSet('Debug','Release')][string] $Configuration = 'Release',
+    [string] $FfmpegRoot,
+    [ValidateRange(1,128)][int] $Jobs = 2,
+    [string] $Filter
 )
 
-$ErrorActionPreference = 'Stop'
-Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
-try {
-    dotnet restore VisualMusic.sln
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
-    }
-
-    dotnet build VisualMusic.sln -c $Configuration --no-restore
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
-    }
-
-    dotnet test VisualMusic.sln -c $Configuration --no-build
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
-    }
-}
-finally {
-    Pop-Location
-}
+. "$PSScriptRoot/build/Bootstrap.ps1"
+$environment = Resolve-NanoVideoEnvironment $RuntimeIdentifier $FfmpegRoot
+$version = Get-NanoVideoBuildVersion $script:RepositoryRoot
+Invoke-NanoVideoNativeBuild $environment $Configuration $Jobs
+$properties = @('-m:1') + (Get-NanoVideoVersionArguments $version)
+Invoke-CheckedTool dotnet (@('restore', 'NanoVideo.sln') + $properties) -Stream
+Invoke-CheckedTool dotnet (@('build', 'NanoVideo.sln', '-c', $Configuration, '--no-restore', '--disable-build-servers') + $properties) -Stream
+$test = @('test', 'NanoVideo.sln', '-c', $Configuration, '--no-build')
+if ($Filter) { $test += @('--filter', $Filter) }
+Invoke-CheckedTool dotnet ($test + $properties) -Stream

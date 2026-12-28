@@ -4,7 +4,7 @@
 
 ## 在内置编辑器中写 C#
 
-在「编辑 → 工程设置 → 常规」中设置新建 C# 脚本的默认命名空间，例如 `MyShow.Scripts`。默认值为 `VisualMusic.ProjectScripts`。工作台同步更新 IDE 工程的 `RootNamespace`，保留已有源文件中的命名空间。新建计算和绘制脚本时，工作台分别从 `ComputeNode` 和 `DrawNode` 开始命名。遇到重名时会追加数字，例如 `ComputeNode2`。
+在「编辑 → 工程设置 → 常规」中设置新建 C# 脚本的默认命名空间，例如 `MyShow.Scripts`。默认值为 `NanoVideo.ProjectScripts`。工作台同步更新 IDE 工程的 `RootNamespace`，保留已有源文件中的命名空间。新建计算和绘制脚本时，工作台分别从 `ComputeNode` 和 `DrawNode` 开始命名。遇到重名时会追加数字，例如 `ComputeNode2`。
 
 输入 `using System.` 可选择子命名空间。导入命名空间后，可以补全其中的类型和工程内其他文件声明的可见类。按 Ctrl+Space 或 ⌘+Space 可手动触发补全，按 Enter 接受当前项。编辑器根据当前草稿着色，未使用的 `using` 会淡显。引用错误会标在对应名称上，点击底部诊断可跳转到出错的文件和位置。检查与补全在安全模式下也可用。
 
@@ -18,8 +18,8 @@
 ```csharp
 using System;
 using System.Linq;
-using VisualMusic.Core.Frames;
-using VisualMusic.Scripting;
+using NanoVideo.Core.Frames;
+using NanoVideo.Scripting;
 
 namespace MyShow;
 
@@ -60,16 +60,16 @@ public sealed class Glow
 - 可以在同一工程中定义公共函数、接口、基类、泛型、结构体和枚举。未标记的类只参与编译。要共享计算逻辑，可在 `Assets/Scripts/Shared/` 新建辅助文件，在多个节点中通过命名空间引用。
 - 修改脚本会更新引用它的节点。保留端口 ID 可维持连线。移除脚本之前要先移除全部特效图和子图中对它的引用。
 - 右击脚本选择「导出脚本…」可得到独立的 `.cs` 或 `.sksl` 文件。选择目标目录再用「代码 → 导入脚本…」创建工程内的副本。跨工程交换时还需带上用到的辅助文件。若两个副本声明同名类型，请修改命名空间或类名。
-- 工作台拒绝打开旧格式工程。移动当前版本的工程时请一起复制 `.vmusic` 和 `Assets/`，其中包括时间线、图文件和脚本。链接的外部素材可在移动前先用「素材 → 收集项目素材」复制到工程。
+- 工作台拒绝打开旧格式工程。移动当前版本的工程时请一起复制 `.nvproj` 和 `Assets/`，其中包括时间线、图文件和脚本。链接的外部素材可在移动前先用「素材 → 收集项目素材」复制到工程。
 
 ## 用 Rider 或其他 IDE 编辑
 
-1. 新建或打开工程后，工作台自动在 `.vmusic` 旁维护同名的 `.csproj`。选择「代码 → 在 IDE 中打开脚本工程」，也可以直接用 Rider 打开这个文件。要让双击脚本直接跳到 IDE，在「编辑 → 偏好设置 → 外部工具」中选择外部编辑器和对应程序。
+1. 新建或打开工程后，工作台自动在 `.nvproj` 旁维护同名的 `.csproj`。选择「代码 → 在 IDE 中打开脚本工程」，也可以直接用 Rider 打开这个文件。要让双击脚本直接跳到 IDE，在「编辑 → 偏好设置 → 外部工具」中选择外部编辑器和对应程序。
 2. 直接编辑 `Assets/Scripts/` 下的 `.cs` 或 `.sksl`。默认情况下，工作台会在文件变动稳定后自动刷新，切回窗口时也会检查。编译成功后，已打开的编辑器、节点端口和预览同步更新。未保存的编辑器草稿会暂缓自动刷新。
 3. 可在工作台或 IDE 中新建、移动和重命名脚本。工作台自动维护 IDE 文件清单。外部移动时，工作台通过唯一的源码摘要识别原文件。要同时改名和修改内容，建议先在素材库改名，再编辑源码。
 4. 要手动控制刷新，在「编辑 → 偏好设置 → 常规」中将「资产刷新」设为「手动刷新」。按 F5、选择「素材 → 刷新资产」或点击素材库刷新按钮即可读取改动。
 
-`.csproj` 显式列出参与编译的文件，引用 `lib/` 下的 `VisualMusic.Core.dll` 和 `VisualMusic.Scripting.dll`。SkSL 作为 `None` 项交给工作台检查。工作台直接编译源码，手动添加到 IDE 工程的 NuGet 依赖不会自动加载。
+`.csproj` 显式列出参与编译的文件，引用 `lib/` 下的 `NanoVideo.Core.dll` 和 `NanoVideo.Scripting.dll`。SkSL 作为 `None` 项交给工作台检查。工作台直接编译源码，手动添加到 IDE 工程的 NuGet 依赖不会自动加载。
 
 ## 诊断、冲突和信任
 
@@ -87,8 +87,8 @@ public sealed class Glow
 日常编辑无需运行命令。要在命令行生成并验证脚本工程，可在保存工程后执行以下命令。第一条会打印工程绝对路径。
 
 ```sh
-VisualMusic.Desktop --script-project "工程/画面.vmusic"
+NanoVideo.Desktop --script-project "工程/画面.nvproj"
 dotnet build "工程/画面.csproj" -c Release
 ```
 
-从源码运行时，在仓库根目录执行 `dotnet run --project src/VisualMusic.Desktop -c Release -- --script-project "工程/画面.vmusic"`。命令行导出包含 C# 或自定义 SkSL 的工程时，确认代码可信后再给 `--export` 追加 `--trust-code`。详情见[导出说明](export.md)。
+从源码运行时，在仓库根目录执行 `dotnet run --project src/NanoVideo.Desktop -c Release -- --script-project "工程/画面.nvproj"`。命令行导出包含 C# 或自定义 SkSL 的工程时，确认代码可信后再给 `--export` 追加 `--trust-code`。详情见[导出说明](export.md)。

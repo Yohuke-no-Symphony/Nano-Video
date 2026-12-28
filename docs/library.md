@@ -21,10 +21,10 @@
 - 「保存模板」复制当前工程的全部素材，包括原来链接的外部文件。个人模板保留工程的所有时间线、特效图、共享子图、完整脚本库、主音轨及片段时间，创建工程时复制模板内的素材。
 - 「保存选区」递归收集选中节点引用的子图，保留脚本、参数、端口、分组和内部连线。选区包含 C# 节点时会一起收集普通辅助类。仅通过反射或代码间接使用的其他节点类可能需要另行导入。同一脚本在组内的多次引用共用一份副本，每次插入都会分配新的脚本标识。只收集显式绑定的素材，需要采样时可在特效实例中指定来源。导入时重新分配节点、分组和素材标识，并同步更新按接口节点标识建立的连线与参数。目标工程的主音轨不变。
 - 个人资源保存在用户数据目录的 `Library/Templates` 和 `Library/NodeGroups`。每项资源有独立文件夹和相对素材路径。删除时确认所选资源和库内副本，不影响已创建的工程。
-- 应用目录保留 `Templates/Builtin/*.vmusic` 的八份旧模板，当前版本会将其从列表中过滤。`NodeGroups/Builtin/*.json` 使用独立的 `NodeGraph` 格式，可继续插入。转场预设位于 `Presets/Transitions/*.vmgraph`，从素材库的「内置预设」区拖到切点。
+- 应用目录的 `Templates/Builtin/*.nvproj` 包含八份可直接打开的 v2 工程。`NodeGroups/Builtin/*.json` 使用独立的 `NodeGraph` 格式，可继续插入。转场预设位于 `Presets/Transitions/*.nvgraph`，从素材库的「内置预设」区拖到切点。
 
 ## 维护与测试
 
 `LibraryCatalog` 负责资源读写和依赖收集。`LibraryView` 通过 `SetContext` 更新工程及画布选区，`AttachDropTarget` 注册目标画布。模板按工程状态分流到 `CreateProject` 或 `CreateTimeline`，后者使用同一份 `TimelineTemplate` 检查脚本并导入。节点组按变更范围调用 `GraphChanged` 或 `ProjectChanged`。
 
-运行 `dotnet test Tests/VisualMusic.Application.Tests -c Release --filter FullyQualifiedName~Library` 验证跨工程复用、素材依赖与文件保护。运行 `dotnet test Tests/VisualMusic.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` 验证无头窗口中的工程模板和节点组按钮。
+运行 `dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~Library` 验证跨工程复用、素材依赖与文件保护。运行 `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` 验证无头窗口中的工程模板和节点组按钮。

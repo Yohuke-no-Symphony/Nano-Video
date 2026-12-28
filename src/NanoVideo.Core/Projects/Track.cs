@@ -1,0 +1,16 @@
+namespace NanoVideo.Core.Projects;
+
+public sealed record Track(Guid Id, string Name, TrackKind Kind)
+{
+    public Guid? ParentId { get; init; }
+    public Clip[] Clips { get; init; } = [];
+    public Transition[] Transitions { get; init; } = [];
+    public EffectInstance[] Effects { get; init; } = [];
+    public ClipTransform Transform { get; init; } = new();
+    public AnimationCurve[] Curves { get; init; } = [];
+    public bool Muted { get; init; }
+    public bool Solo { get; init; }
+    public bool Locked { get; init; }
+    public bool Visible { get; init; } = true;
+    public double Volume { get; init; } = 1;
+}

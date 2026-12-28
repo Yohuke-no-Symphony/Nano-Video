@@ -1,0 +1,88 @@
+namespace NanoVideo.Export.Worker;
+
+internal sealed class ExportDestination : IDisposable
+{
+    private readonly string destination;
+    private readonly FileVersion? original;
+    private readonly string staging;
+    private readonly Dictionary<string, FileVersion?> inputs;
+
+    internal ExportDestination(string path, IEnumerable<string> assets, bool overwrite, Guid jobId)
+    {
+        destination = Path.GetFullPath(path);
+        if (!string.Equals(Path.GetExtension(destination), ".mp4", StringComparison.OrdinalIgnoreCase) ||
+            Directory.Exists(destination) || new FileInfo(destination).LinkTarget is not null)
+        {
+            throw new InvalidDataException("请选择有效的 MP4 输出路径。");
+        }
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        inputs = assets.Select(Path.GetFullPath).Distinct(comparer).ToDictionary(p => p, FileVersion.Capture, comparer);
+        var resolved = ResolvePath(destination);
+        if (inputs.ContainsKey(destination) || inputs.Keys.Any(input => comparer.Equals(resolved, ResolvePath(input))))
+        {
+            throw new InvalidDataException("不能覆盖工程中的素材，请选择其他导出路径。");
+        }
+        original = FileVersion.Capture(destination);
+        if (original.HasValue && !overwrite)
+        {
+            throw new IOException("目标文件已存在。");
+        }
+        staging = Path.Combine(Path.GetDirectoryName(destination)!, $".nanovideo-{jobId:N}");
+        Directory.CreateDirectory(staging);
+    }
+
+    internal string TemporaryPath => Path.Combine(staging, "result.mp4");
+
+    private static string ResolvePath(string path)
+    {
+        var file = new FileInfo(path);
+        if (file.LinkTarget is not null && file.ResolveLinkTarget(true) is { } target)
+        {
+            file = new(target.FullName);
+        }
+        var suffix = file.Name;
+        for (var parent = file.Directory; parent is not null; parent = parent.Parent)
+        {
+            if (parent.LinkTarget is not null && parent.ResolveLinkTarget(true) is DirectoryInfo resolved)
+            {
+                parent = resolved;
+            }
+            if (parent.Parent is null)
+            {
+                return Path.Combine(parent.FullName, suffix);
+            }
+            suffix = Path.Combine(parent.Name, suffix);
+        }
+        return file.FullName;
+    }
+
+    internal void Commit(long expectedBytes, CancellationToken token)
+    {
+        var file = new FileInfo(TemporaryPath);
+        if (expectedBytes <= 0 || !file.Exists || file.LinkTarget is not null || file.Length != expectedBytes)
+        {
+            throw new InvalidDataException("导出结果缺失或与校验信息不符。");
+        }
+        foreach (var (path, version) in inputs)
+        {
+            if (version != FileVersion.Capture(path))
+            {
+                throw new IOException($"导出期间素材已被修改，请重新载入 {path}");
+            }
+        }
+        if (original != FileVersion.Capture(destination))
+        {
+            throw new IOException("导出期间目标已被修改，保留原文件。");
+        }
+        token.ThrowIfCancellationRequested();
+        File.Move(TemporaryPath, destination, original.HasValue);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(staging))
+        {
+            Directory.Delete(staging, true);
+        }
+    }
+}

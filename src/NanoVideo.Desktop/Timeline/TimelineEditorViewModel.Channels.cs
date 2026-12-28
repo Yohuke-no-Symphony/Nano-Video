@@ -1,0 +1,87 @@
+using NanoVideo.Core.Projects;
+using NanoVideo.Timeline;
+
+namespace NanoVideo.Desktop.Timeline;
+
+internal sealed partial class TimelineEditorViewModel
+{
+    public void RevealChannel(TimelineRow row)
+    {
+        foreach (var track in Sequence.Hierarchy(row.Track))
+        {
+            closedGroups.Remove(track.Id);
+        }
+        if (row.Track.Kind != TrackKind.Group)
+        {
+            expanded.Add(row.Track.Id);
+        }
+        if (row.Effect is null && row.Clip is null)
+        {
+            trackChannels.Add(row.Track.Id);
+        }
+        else
+        {
+            expanded.Add(row.Effect?.Id ?? row.HostId);
+        }
+        Rebuild();
+    }
+
+    public void SetChannel(TimelineRow row, double value, bool insert)
+    {
+        var time = Math.Clamp(Now - row.Start, 0, row.Duration(End));
+        if (insert || row.Curve is not null)
+        {
+            var old = row.Curve?.Keys.FirstOrDefault(k => Math.Abs(time - k.Time) <= 1e-7);
+            RevealChannel(row);
+            EditKey(row, time, old is null ? new(time, value) : old with { Value = value });
+            return;
+        }
+        var property = row.Property!;
+        if (row.Effect is { } effect)
+        {
+            Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e => e with
+            {
+                Parameters = new(e.Parameters) { [property] = value }
+            }));
+            return;
+        }
+        if (row.Clip is { } clip)
+        {
+            Commit(s => TimelineProperties.ChangeClip(s, clip.Id, c => property switch
+            {
+                nameof(Clip.Volume) => c with { Volume = value },
+                _ when LayerChannels.Supports(property) => LayerChannels.With(c, property, value),
+                _ => c with { Transform = TransformChannels.With(c.Transform, property, value) }
+            }));
+            return;
+        }
+        Commit(s => TimelineProperties.ChangeTrack(s, row.Track.Id, t => property == nameof(Track.Volume)
+            ? t with { Volume = value } : t with { Transform = TransformChannels.With(t.Transform, property, value) }));
+    }
+
+    public void Transform(Track track, Clip? clip, ClipTransform before, ClipTransform after, double time)
+    {
+        var properties = clip?.Transform ?? track.Transform;
+        var curves = clip?.Curves ?? track.Curves;
+        foreach (var property in TransformChannels.Properties)
+        {
+            var number = TransformChannels.Value(after, property);
+            if (TransformChannels.Value(before, property) == number)
+            {
+                continue;
+            }
+            if (curves.FirstOrDefault(c => c.Property == property) is { } curve)
+            {
+                var key = curve.Keys.FirstOrDefault(k => Math.Abs(k.Time - time) < 1e-7) ?? new(time, number);
+                curves = TimelineProperties.SetKey(curves, property, time, key with { Value = number });
+            }
+            else
+            {
+                properties = TransformChannels.With(properties, property, number);
+            }
+        }
+        Commit(s => clip is null
+            ? TimelineProperties.ChangeTrack(s, track.Id, t => t with { Transform = properties, Curves = curves })
+            : TimelineProperties.ChangeClip(s, clip.Id, c => c with { Transform = properties, Curves = curves }));
+    }
+}

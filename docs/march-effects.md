@@ -1,6 +1,6 @@
 # 环形频谱和横条谱
 
-在本地示例 `Example.vmusic` 中，从素材库的「时间线」目录打开《夜半节日进行曲》。七人合奏曲绘、环形频谱和分组横条谱分占三条视觉轨道。打开对应的特效图可以修改视觉逻辑，移动曲绘片段只影响背景。
+在本地示例 `Example.nvproj` 中，从素材库的「时间线」目录打开《夜半节日进行曲》。七人合奏曲绘、环形频谱和分组横条谱分占三条视觉轨道。打开对应的特效图可以修改视觉逻辑，移动曲绘片段只影响背景。
 
 环形频谱的音频输入绑定主混音轨，小节位置与分组横条谱都绑定同一条「同步横条谱」MIDI 轨。两张特效图各有独立实例。素材库还保留了原始编配 MIDI，默认画面读取已同步的事件谱。
 
@@ -20,7 +20,7 @@
 以《夜半节日进行曲》引鼓版为基准，使用已包含引奏的 291 秒谱面，避免二次延迟 8 秒。锚点取默认值，`SwitchTime` 为 40 秒，`Speed` 为 300。设置本地路径后执行以下命令。
 
 ```sh
-VISUAL_MUSIC_MARCH_SCORE="/path/to/score.json" dotnet test Tests/VisualMusic.Rendering.Tests -c Release --filter FullyQualifiedName~MarchEffectsTests
+NANOVIDEO_MARCH_SCORE="/path/to/score.json" dotnet test Tests/NanoVideo.Rendering.Tests -c Release --filter FullyQualifiedName~MarchEffectsTests
 ```
 
-原参考谱有 6,295 条事件。若使用 Example 的「同步横条谱.json」，同时指定 `VISUAL_MUSIC_MARCH_VARIANT=Example`，该版有 6,214 条事件。两个版本均检查 16 轨、长笛和铜管的进入时间、圆号双音分行、末拍命中。在独立的单音测试中检查每 12 帧左移 60 ± 1 像素。可另设 `VISUAL_MUSIC_EFFECT_FRAMES` 指向空目录，保存第 2900 帧的黑底谱面对照图。测试无需原曲绘或音轨，图中的频谱只显示静音刻度。素材文件留在本地。
+原参考谱有 6,295 条事件。若使用 Example 的「同步横条谱.json」，同时指定 `NANOVIDEO_MARCH_VARIANT=Example`，该版有 6,214 条事件。两个版本均检查 16 轨、长笛和铜管的进入时间、圆号双音分行、末拍命中。在独立的单音测试中检查每 12 帧左移 60 ± 1 像素。可另设 `NANOVIDEO_EFFECT_FRAMES` 指向空目录，保存第 2900 帧的黑底谱面对照图。测试无需原曲绘或音轨，图中的频谱只显示静音刻度。素材文件留在本地。

@@ -2,11 +2,11 @@
 
 要新建脚本、接入节点图或在 Rider 中编辑，先看[工作台与 IDE 脚本教程](script-projects.md)。本页介绍脚本端口、逐帧数据、绘图和工作进程。
 
-`VisualMusic.Scripting` 使用 Roslyn 编译 C# 脚本。桌面程序随包提供工作进程、编译器和运行时依赖。编译引用来自运行时程序集、`VisualMusic.Core` 和 `VisualMusic.Scripting`。运行脚本无需查找 SDK、调用 `dotnet` 或下载软件包。
+`NanoVideo.Scripting` 使用 Roslyn 编译 C# 脚本。桌面程序随包提供工作进程、编译器和运行时依赖。编译引用来自运行时程序集、`NanoVideo.Core` 和 `NanoVideo.Scripting`。运行脚本无需查找 SDK、调用 `dotnet` 或下载软件包。
 
 ## 调用
 
-每个 `ScriptWorkerClient` 首次执行时启动同目录的 `VisualMusic.Scripting --script-worker`。Windows 的文件名带 `.exe`。同一实例串行处理请求。同一版本的工程脚本共用一次程序集生成与加载，各节点每帧创建独立实例。使用完毕后异步释放实例，结束工作进程。
+每个 `ScriptWorkerClient` 首次执行时启动同目录的 `NanoVideo.Scripting --script-worker`。Windows 的文件名带 `.exe`。同一实例串行处理请求。同一版本的工程脚本共用一次程序集生成与加载，各节点每帧创建独立实例。使用完毕后异步释放实例，结束工作进程。
 
 ```csharp
 await using var worker = new ScriptWorkerClient();
@@ -30,7 +30,7 @@ var result = await worker.ExecuteAsync(
 
 ## 验证
 
-从仓库根目录运行 `dotnet test Tests/VisualMusic.Scripting.Tests -c Release`。测试覆盖独立进程、帧率与能量输入、绘图、错误定位、意外退出、取消、超时和恢复。
+从仓库根目录运行 `dotnet test Tests/NanoVideo.Scripting.Tests -c Release`。测试覆盖独立进程、帧率与能量输入、绘图、错误定位、意外退出、取消、超时和恢复。
 
 验证自包含包时，从实际桌面发布目录启动工作进程，为标准输入写入一行 UTF-8 JSON，再关闭输入。下面的请求应返回 `Value = 1.75` 和 `Success = true`。
 
@@ -45,8 +45,8 @@ var result = await worker.ExecuteAsync(
 工作台的 C# 编辑器直接编辑完整源文件。下面的类同时输出数值和图层。
 
 ```csharp
-using VisualMusic.Core.Frames;
-using VisualMusic.Scripting;
+using NanoVideo.Core.Frames;
+using NanoVideo.Scripting;
 
 namespace MyShow;
 

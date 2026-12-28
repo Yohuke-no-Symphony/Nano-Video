@@ -1,0 +1,177 @@
+using SkiaSharp;
+using NanoVideo.Core.Frames;
+using NanoVideo.Media;
+using NanoVideo.Core.Projects;
+using NanoVideo.Rendering;
+using NanoVideo.Timeline;
+
+namespace NanoVideo.Pipeline;
+
+internal sealed partial class FramePipeline
+{
+    private static readonly Action<SKCanvas> emptyLayer = _ => { };
+
+    public Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token) =>
+        EvaluateAsync(frame, token, false);
+
+    private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent)
+    {
+        token.ThrowIfCancellationRequested();
+        frame = file.Document.Range.Map(frame, SourceDuration);
+        var sample = engine.At(frame.SourceSeconds);
+        frame = frame with
+        {
+            CanvasWidth = Size.Width,
+            CanvasHeight = Size.Height,
+            Chapter = sample.Chapter is { } chapter
+                ? new(chapter.Index, chapter.Marker.Name, chapter.Elapsed, chapter.Duration) : new(-1, "", 0, 0)
+        };
+        var result = await ComposeTracks(frame, sample, token).ConfigureAwait(false);
+        return canvas =>
+        {
+            gate.EnterReadLock();
+            try
+            {
+                if (!disposed)
+                {
+                    if (!transparent)
+                    {
+                        using var background = new SKPaint { Color = new(15, 18, 23) };
+                        canvas.DrawRect(SKRect.Create(Size.Width, Size.Height), background);
+                    }
+                    result(canvas);
+                }
+            }
+            finally
+            {
+                gate.ExitReadLock();
+            }
+        };
+    }
+
+    private async Task<VideoFrame> ReadFrameAsync(Guid id, VideoSource video, double seconds, CancellationToken token)
+    {
+        var previous = video.Backend;
+        var frame = await video.GetFrameAsync(seconds, token).ConfigureAwait(false);
+        if (decoderSelected is not null && video.Backend is { } backend && backend != previous)
+        {
+            var asset = file.Document.Assets.First(item => item.Id == id);
+            decoderSelected(asset.Name, backend, video.FallbackReason);
+        }
+        return frame;
+    }
+
+    private ValueTask<Action<SKCanvas>> ComposeTracks(FrameContext frame, TimelineSample sample, CancellationToken token)
+    {
+        var layers = sample.Tracks.Where(t => t.PictureVisible &&
+                (t.Track.Kind == TrackKind.Group || t.Clips.Length > 0 && t.Clips[0].Clip.HasPicture))
+            .Reverse().ToLookup(t => t.Track.ParentId);
+        async ValueTask<Action<SKCanvas>> Group(Guid? parent)
+        {
+            List<Action<SKCanvas>> children = [];
+            foreach (var track in layers[parent])
+            {
+                token.ThrowIfCancellationRequested();
+                Action<SKCanvas> picture;
+                if (track.Track.Kind == TrackKind.Group)
+                {
+                    picture = await Group(track.Track.Id).ConfigureAwait(false);
+                }
+                else
+                {
+                    picture = await Picture(track.Clips[0], frame, sample, token).ConfigureAwait(false);
+                    if (track.Transition is { } cut && track.Clips.Length == 2)
+                    {
+                        var next = await Picture(track.Clips[1], frame, sample, token).ConfigureAwait(false);
+                        picture = cut.Effect.Enabled
+                            ? await RunGraph(cut.Effect, frame, sample, track.Progress * cut.Duration, picture,
+                                token, next, track.Progress).ConfigureAwait(false)
+                            : track.Progress < .5 ? picture : next;
+                    }
+                }
+                picture = await Process(picture, track.Transform, track.Track.Effects, frame, sample, sample.Seconds, token)
+                    .ConfigureAwait(false);
+                children.Add(picture);
+            }
+            return Compose(children);
+        }
+
+        return Group(null);
+    }
+
+    private async ValueTask<Action<SKCanvas>> Picture(ClipSample clip, FrameContext frame, TimelineSample sample,
+        CancellationToken token)
+    {
+        frame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
+        Action<SKCanvas> draw = emptyLayer;
+        var layer = LayerChannels.At(clip.Clip, clip.LocalSeconds);
+        var bounds = ContentBounds(layer);
+        if (layer.Kind == ClipKind.Composition)
+        {
+            draw = await ComposeTimelineAsync(clip, layer.Box, token).ConfigureAwait(false);
+        }
+        else if (layer.Text is { } text)
+        {
+            draw = canvas => TextPass.Draw(canvas, bounds, text);
+        }
+        else if (layer.Shape is { } shape)
+        {
+            draw = canvas => ShapePass.Draw(canvas, bounds, shape);
+        }
+        else if (clip.Clip.Generator is { } generator)
+        {
+            draw = await RunGraph(generator, frame, sample, clip.LocalSeconds, draw, token).ConfigureAwait(false);
+        }
+        else if (clip.Clip.AssetId is { } id)
+        {
+            if (images.TryGetValue(id, out var image))
+            {
+                var placement = Placement(layer, image);
+                draw = canvas => DrawPlacedImage(canvas, image, placement, layer.Box?.Fit == ImageFit.Cover);
+            }
+            else if (videos.TryGetValue(id, out var video))
+            {
+                var decoded = await ReadFrameAsync(id, video, clip.SourceSeconds, token).ConfigureAwait(false);
+                draw = canvas =>
+                {
+                    using var pixels = SKImage.FromPixelCopy(new SKImageInfo(decoded.Width, decoded.Height,
+                        SKColorType.Bgra8888, SKAlphaType.Unpremul), decoded.Bgra);
+                    DrawPlacedImage(canvas, pixels, LayerLayout.Place(Size, layer.Box, new(decoded.Width, decoded.Height)),
+                        layer.Box?.Fit == ImageFit.Cover);
+                };
+            }
+        }
+        if (layer.Mask is { } mask)
+        {
+            var original = draw;
+            draw = canvas => ShapePass.Mask(canvas, bounds, mask, original);
+        }
+        return await Process(draw, LocalTransform(layer, clip.Transform), layer.Effects, frame, sample, clip.LocalSeconds, token)
+            .ConfigureAwait(false);
+    }
+
+    private async ValueTask<Action<SKCanvas>> Process(Action<SKCanvas> source, ClipTransform transform,
+        EffectInstance[] effects, FrameContext frame, TimelineSample sample, double local, CancellationToken token)
+    {
+        if (effects.Length == 0)
+        {
+            return canvas => LayerPass.Apply(canvas, Size, transform, source);
+        }
+        var geometry = transform with { Opacity = 1, BlendMode = BlendMode.Normal };
+        Action<SKCanvas> result = canvas => LayerPass.Apply(canvas, Size, geometry, source);
+        foreach (var effect in effects)
+        {
+            result = await RunGraph(effect, frame, sample, local, result, token).ConfigureAwait(false);
+        }
+        if (transform.Opacity == 1 && transform.BlendMode == BlendMode.Normal)
+        {
+            return result;
+        }
+        var style = new ClipTransform { Opacity = transform.Opacity, BlendMode = transform.BlendMode };
+        return canvas => LayerPass.Apply(canvas, Size, style, result);
+    }
+
+    private void DrawImage(SKCanvas canvas, SKImage image) =>
+        canvas.DrawImage(image, LayerPass.Cover(new(image.Width, image.Height), Size),
+            new SKSamplingOptions(SKFilterMode.Linear));
+}

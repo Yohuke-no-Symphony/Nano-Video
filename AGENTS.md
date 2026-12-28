@@ -1,4 +1,4 @@
-# Visual Music 开发约定
+# NanoVideo 开发约定
 
 使用中文沟通，保留 API、命令和报错原文。改动前检查当前分支、未提交文件及[模块边界](docs/architecture.md)。只在用户明确要求时提交本次改动。
 

@@ -1,0 +1,4 @@
+add_executable(nv_encode_tests encode_tests.cpp)
+target_link_libraries(nv_encode_tests PRIVATE nanovideo_media)
+target_compile_features(nv_encode_tests PRIVATE cxx_std_20)
+add_test(NAME nv_encode_tests COMMAND nv_encode_tests)

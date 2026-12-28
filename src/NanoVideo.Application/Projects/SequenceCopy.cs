@@ -1,0 +1,75 @@
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Application.Projects;
+
+internal static class SequenceCopy
+{
+    internal static TimelineSequence Duplicate(TimelineSequence source,
+        IReadOnlyDictionary<Guid, Guid>? assets = null, IReadOnlyDictionary<Guid, Guid>? graphs = null,
+        Func<Guid, string, string>? portId = null, IReadOnlyDictionary<Guid, Guid>? sources = null,
+        IDictionary<Guid, Guid>? links = null, bool preserveIds = false)
+    {
+        var local = sources ?? ProjectReferences.LocalSources(source).ToDictionary(id => id, _ => Guid.NewGuid());
+        links ??= new Dictionary<Guid, Guid>();
+        Guid Resolve(Guid id) => local.TryGetValue(id, out var copy) ? copy : assets?.GetValueOrDefault(id, id) ?? id;
+        Guid? Link(Guid? link)
+        {
+            if (link is not { } id)
+            {
+                return null;
+            }
+            if (!links.TryGetValue(id, out var mapped))
+            {
+                mapped = Guid.NewGuid();
+                links.Add(id, mapped);
+            }
+            return mapped;
+        }
+
+        static AnimationCurve[] Curves(AnimationCurve[] curves) =>
+            curves.Select(curve => curve with { Keys = [.. curve.Keys] }).ToArray();
+
+        EffectInstance Effect(EffectInstance effect)
+        {
+            string Port(string key) => portId?.Invoke(effect.GraphId, key) ?? key;
+            return effect with
+            {
+                Id = preserveIds ? effect.Id : Guid.NewGuid(),
+                GraphId = graphs?.GetValueOrDefault(effect.GraphId, effect.GraphId) ?? effect.GraphId,
+                Parameters = effect.Parameters.ToDictionary(p => Port(p.Key), p => p.Value),
+                Bindings = effect.Bindings.ToDictionary(p => Port(p.Key), p => Resolve(p.Value)),
+                AdditionalBindings = effect.AdditionalBindings.ToDictionary(p => Port(p.Key), p => p.Value.Select(Resolve).ToArray()),
+                Curves = effect.Curves.Select(c => c with { Property = Port(c.Property), Keys = [.. c.Keys] }).ToArray()
+            };
+        }
+
+        return source with
+        {
+            Markers = source.Markers.Select(marker => marker with { Id = local[marker.Id] }).ToArray(),
+            Tracks = source.Tracks.Select(track => track with
+            {
+                Id = local[track.Id],
+                ParentId = track.ParentId is { } parent ? local[parent] : null,
+                Curves = Curves(track.Curves),
+                Effects = track.Effects.Select(Effect).ToArray(),
+                Clips = track.Clips.Select(clip => clip with
+                {
+                    Id = local[clip.Id], AssetId = clip.AssetId is { } id ? Resolve(id) : null,
+                    CompositionId = clip.CompositionId is { } child ? Resolve(child) : null,
+                    TextOverrides = clip.TextOverrides.ToDictionary(p => Resolve(p.Key), p => p.Value),
+                    ImageOverrides = clip.ImageOverrides.ToDictionary(p => Resolve(p.Key), p => Resolve(p.Value)),
+                    StyleLink = Link(clip.StyleLink), AnimationLink = Link(clip.AnimationLink), EffectsLink = Link(clip.EffectsLink),
+                    Shape = clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
+                    Mask = clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
+                    Curves = Curves(clip.Curves),
+                    Generator = clip.Generator is { } generator ? Effect(generator) : null,
+                    Effects = clip.Effects.Select(Effect).ToArray()
+                }).ToArray(),
+                Transitions = track.Transitions.Select(t => t with
+                {
+                    Id = preserveIds ? t.Id : Guid.NewGuid(), LeftId = local[t.LeftId], RightId = local[t.RightId], Effect = Effect(t.Effect)
+                }).ToArray()
+            }).ToArray()
+        };
+    }
+}

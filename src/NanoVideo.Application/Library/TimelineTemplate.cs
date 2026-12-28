@@ -1,0 +1,158 @@
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Application.Library;
+
+/// <summary>模板保存时选中的画面及其独立依赖。套用时沿用目标时间轴的曲目和选段。</summary>
+public sealed class TimelineTemplate
+{
+    private readonly ProjectFile package;
+
+    internal TimelineTemplate(ProjectFile package)
+    {
+        this.package = package;
+    }
+
+    public bool HasCode => package.Document.Scripts.Length > 0;
+
+    internal static ProjectDocument SelectVisuals(string name, ProjectDocument source)
+    {
+        CompositionGraph.Validate(source);
+        var sequence = VisualSequence(source, source.Sequence);
+        var timelines = ProjectReferences.Children(source, sequence).Select(t => t with
+        {
+            Sequence = VisualSequence(source, t.Sequence), MasterId = null
+        }).ToArray();
+        var graphs = ProjectReferences.Definitions(source, timelines.Select(t => t.Sequence).Prepend(sequence));
+        NodeGraph Bind(NodeGraph graph) => graph with
+        {
+            Nodes = graph.Nodes.Select(node => node.Kind is "Audio" or "Midi" ? node with { AssetId = null } : node).ToArray()
+        };
+        return new(name, source.Width, source.Height, source.FrameRate)
+        {
+            Sequence = sequence, Timelines = timelines,
+            Graphs = graphs.Select(child => child with { Graph = Bind(child.Graph) }).ToArray(),
+            Export = source.Export
+        };
+    }
+
+    private static TimelineSequence VisualSequence(ProjectDocument document, TimelineSequence source)
+    {
+        var visual = SelectBranches(source, clip => clip.HasPicture);
+        var ids = ProjectReferences.LocalSources(new() { Tracks = visual }).Concat(document.Assets
+            .Where(a => a.Kind is AssetKind.Image or AssetKind.Video).Select(a => a.Id)).ToHashSet();
+        EffectInstance Unbind(EffectInstance effect)
+        {
+            var bindings = new Dictionary<string, Guid>();
+            var additional = new Dictionary<string, Guid[]>();
+            foreach (var key in effect.Bindings.Keys)
+            {
+                var remaining = effect.Sources(key).Where(ids.Contains).ToArray();
+                if (remaining.Length > 0)
+                {
+                    bindings.Add(key, remaining[0]);
+                }
+                if (remaining.Length > 1)
+                {
+                    additional.Add(key, remaining[1..]);
+                }
+            }
+            return effect with { Bindings = bindings, AdditionalBindings = additional };
+        }
+
+        return new()
+        {
+            Tracks = visual.Select(track => track with
+            {
+                Effects = track.Effects.Select(Unbind).ToArray(),
+                Transitions = track.Transitions.Select(t => t with { Effect = Unbind(t.Effect) }).ToArray(),
+                Clips = track.Clips.Select(clip => clip with
+                {
+                    IncludeAudio = false,
+                    Effects = clip.Effects.Select(Unbind).ToArray(),
+                    Generator = clip.Generator is { } generator ? Unbind(generator) : null
+                }).ToArray()
+            }).ToArray()
+        };
+    }
+
+    private static Track[] SelectBranches(TimelineSequence source, Func<Clip, bool> include)
+    {
+        var selected = source.Tracks.Where(t => t.Clips.Any(include)).SelectMany(source.Hierarchy)
+            .Select(t => t.Id).ToHashSet();
+        return source.Tracks.Where(t => selected.Contains(t.Id)).Select(track =>
+        {
+            var clips = track.Clips.Where(include).ToArray();
+            var ids = clips.Select(c => c.Id).ToHashSet();
+            return track with
+            {
+                Clips = clips,
+                Transitions = track.Transitions.Where(t => ids.Contains(t.LeftId) && ids.Contains(t.RightId)).ToArray()
+            };
+        }).ToArray();
+    }
+
+    /// <summary>为当前工程新增并保存一条时间轴，返回以新时间轴为活动项的工程。</summary>
+    public ProjectFile CreateTimeline(ProjectFile target, string folder = "Assets/Timelines")
+    {
+        var source = package.Document;
+        var current = TimelineFiles.Prepare(target).Document;
+        var name = AvailableName(target, current, folder);
+        var timeline = TimelineFiles.Create(current, name, current.TimelineId, folder, linked: true);
+        var assetIds = source.Assets.ToDictionary(asset => asset.Id, _ => Guid.NewGuid());
+        var definitions = new GroupInstantiation(source, assetIds);
+        definitions.Register(source.Sequence);
+        timeline = definitions.CopyChildren(timeline, source.Timelines);
+        var visuals = definitions.CopySequence(source.Sequence).Tracks;
+        var soundtrack = SelectBranches(timeline.Sequence, clip => clip.Kind is ClipKind.Audio or ClipKind.Midi ||
+            clip.Kind == ClipKind.Video && clip.HasSound).Select(track => track with
+        {
+            Transitions = [],
+            Effects = [],
+            Clips = track.Clips.Select(clip => clip.Kind == ClipKind.Video ? clip with
+            {
+                Kind = ClipKind.Audio, Effects = [], Box = null, Mask = null,
+                Curves = clip.Curves.Where(c => c.Property == nameof(Clip.Volume)).ToArray()
+            } : clip).ToArray()
+        });
+        var next = definitions.Instantiate(timeline, target.DirectoryPath, independent: true) with
+        {
+            Width = source.Width,
+            Height = source.Height,
+            FrameRate = source.FrameRate,
+            Export = source.Export,
+            Sequence = timeline.Sequence with { Tracks = [.. visuals, .. soundtrack] }
+        };
+        var file = target with { Document = next };
+        _ = TimelineFiles.PrepareSave(file);
+        var copies = LibraryCatalog.CopyDependencies(package, file, assetIds);
+        try
+        {
+            return ProjectStore.Persist(file with { Document = next with { Assets = [.. next.Assets, .. copies] } });
+        }
+        catch
+        {
+            foreach (var copy in copies)
+            {
+                File.Delete(AssetCatalog.Resolve(file, copy));
+            }
+            throw;
+        }
+    }
+
+    private string AvailableName(ProjectFile file, ProjectDocument document, string folder)
+    {
+        var names = document.Timelines.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var name = package.Document.Name;
+        for (var suffix = 2; ; suffix++)
+        {
+            var path = TimelineFiles.RelativeName(folder, name, ".nvtimeline");
+            if (!names.Contains(name) && !Path.Exists(TimelineFiles.Resolve(file.DirectoryPath, path, "Timelines", ".nvtimeline")))
+            {
+                return name;
+            }
+            name = $"{package.Document.Name} {suffix}";
+        }
+    }
+}
