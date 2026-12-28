@@ -1,6 +1,7 @@
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -57,7 +58,7 @@ internal static class NativeWorkbenchProbe
                 try
                 {
                     await CaptureSpectrum(studio, host, project, output, timeout.Token);
-                    studio.OpenGraphFile(project.Document.Graphs.Single().Id);
+                    await OpenGenerator(studio, output, timeout.Token);
                     await VerifyChrome(window, host, output, timeout.Token);
                     await Capture(window, host, project, output, timeout.Token);
                     await CreateScript(studio, output, timeout.Token);
@@ -90,6 +91,34 @@ internal static class NativeWorkbenchProbe
         {
             folder.Delete(true);
         }
+    }
+
+    private static async Task OpenGenerator(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var timeline = window.GetVisualDescendants().OfType<TimelinePanel>().Single();
+        var board = timeline.GetVisualDescendants().OfType<TimelineBoard>().Single();
+        var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
+        var row = editor.Rows.First(r => r.IsTrack && r.Track.Clips.Any(c => c.Generator is not null));
+        var clip = row.Track.Clips.First(c => c.Generator is not null);
+        var x = TimelineBoard.HEADER + editor.Range.Pixel(clip.Start + clip.Duration / 2, board.Bounds.Width - TimelineBoard.HEADER);
+        var center = board.TranslatePoint(new(x, row.Top + row.Height / 2 - board.Offset), window)!.Value;
+        using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+        var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+        var up = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased);
+        for (var click = 1; click <= 2; click++)
+        {
+            board.RaiseEvent(new PointerPressedEventArgs(board, pointer, window, center, 0, down, KeyModifiers.None, click));
+            board.RaiseEvent(new PointerReleasedEventArgs(board, pointer, window, center, 0, up, KeyModifiers.None, MouseButton.Left));
+        }
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+        if (editor.Selection != new TimelineSelection(row.Track.Id, clip.Id) || !editor.SelectedClips.Contains(clip.Id) ||
+            !window.GetVisualDescendants().OfType<GraphEditorView>().Any(view => view.IsEffectivelyVisible) ||
+            !window.GetVisualDescendants().OfType<TextBox>().Any(box => box.IsEffectivelyVisible && box.Text == clip.Name))
+        {
+            throw new InvalidOperationException("双击生成片段后未同时显示节点图、片段选中框和片段属性。");
+        }
+        Save(window, output, "native-clip-graph.png");
     }
 
     private static async Task VerifyChrome(MainWindow window, StudioHost host, string output, CancellationToken token)

@@ -12,6 +12,7 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 
@@ -114,6 +115,41 @@ public sealed class SubgraphEditorTests
         {
             UiLanguage.Use(language);
         }
+    }
+
+    [AvaloniaFact]
+    public void EditingAndReplacingEffectGraphPreservesTheInspectedInstance()
+    {
+        var document = GeneratorFixture.Attach(new("实例属性", 320, 180, new(24)), NodeCatalog.Default());
+        WithStudio(document, (studio, graph) =>
+        {
+            var tools = studio.Window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var properties = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            var track = Assert.Single(editor.Sequence.Tracks);
+            var clip = Assert.Single(track.Clips);
+            var effect = clip.Generator!;
+            var instance = new TimelineSelection(track.Id, clip.Id, effect.Id);
+            graph.SelectNode(studio.CurrentGraph.Nodes[0].Id);
+            editor.Select(instance);
+            Assert.Empty(graph.SelectedIds);
+            Button Action(string key) => properties.GetVisualDescendants().OfType<Button>()
+                .Single(button => Equals(button.Content, UiLanguage.Get(key)));
+
+            Render(studio.Window);
+            Action("SequenceEditEffect").Command!.Execute(null);
+            Assert.Equal(instance, editor.Selection);
+            Render(studio.Window);
+            Action("SequenceDuplicate").Command!.Execute(null);
+            Assert.Equal(instance, editor.Selection);
+            var copy = editor.Sequence.Tracks.Single().Clips.Single().Generator!;
+            Assert.NotEqual(effect.GraphId, copy.GraphId);
+            Assert.Equal(editor.Graph(copy.GraphId)!.Graph.Nodes, studio.CurrentGraph.Nodes);
+            Render(studio.Window);
+            Action("SequenceReturn").Command!.Execute(null);
+            Assert.Equal(new TimelineSelection(track.Id, clip.Id), editor.Selection);
+        });
     }
 
     [AvaloniaFact]

@@ -119,14 +119,19 @@ internal sealed partial class StudioController
         }
     }
 
-    internal void OpenGraphFile(Guid id)
+    internal void OpenGraphFile(Guid id) => OpenGraphFile(id, fromTimeline: false);
+
+    private void OpenGraphFile(Guid id, bool fromTimeline)
     {
         if (Definition(id) is null)
         {
             throw new InvalidDataException(UiLanguage.Get("GraphFileMissing"));
         }
-        ClearSequenceSelection();
-        NavigateGraph(id, []);
+        if (!fromTimeline)
+        {
+            ClearSequenceSelection();
+        }
+        NavigateGraph(id, [], restoreSelection: !fromTimeline);
     }
 
     internal void OpenSubgraph(Guid id) => OpenGraphFile(id);
@@ -141,25 +146,25 @@ internal sealed partial class StudioController
         }
     }
 
-    private void NavigateGraph(Guid? rootId, Guid[] path)
+    private void NavigateGraph(Guid? rootId, Guid[] path, bool restoreSelection = true)
     {
         RememberView();
         standalone = rootId;
         instancePath = path;
         RefreshGraph();
-        RestoreView();
+        RestoreView(restoreSelection);
         GraphNavigated?.Invoke();
         Window.ShowPanel(WorkbenchPanel.Graph);
     }
 
     private void RememberView() => graphViews[ViewKey] = (editor.Canvas.Viewport, editor.SelectedIds.ToArray());
 
-    private void RestoreView()
+    private void RestoreView(bool restoreSelection = true)
     {
         if (graphViews.TryGetValue(ViewKey, out var savedView))
         {
             editor.Canvas.Viewport = savedView.View;
-            editor.RestoreSelection(savedView.Selection);
+            editor.RestoreSelection(restoreSelection ? savedView.Selection : []);
         }
         else
         {

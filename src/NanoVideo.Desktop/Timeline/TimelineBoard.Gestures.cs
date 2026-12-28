@@ -216,6 +216,12 @@ internal sealed partial class TimelineBoard
             editor.Seek(pressTime);
             return;
         }
+        if (clicks == 2 && clip.Generator is { } generator)
+        {
+            editor.Select(new(track.Id, clip.Id), time: pressTime);
+            editor.Open(generator.GraphId);
+            return;
+        }
         var extend = (modifiers & (KeyModifiers.Meta | KeyModifiers.Control | KeyModifiers.Shift)) != 0;
         var edge = Math.Abs(clip.Start - pressTime) <= 5 * Units ? TimelineGesture.Left :
             Math.Abs(clip.End - pressTime) <= 5 * Units ? TimelineGesture.Right : TimelineGesture.Move;
@@ -223,11 +229,7 @@ internal sealed partial class TimelineBoard
         {
             editor.Select(new(track.Id, clip.Id), extend && edge == TimelineGesture.Move, pressTime);
         }
-        if (clicks == 2 && clip.Generator is { } generator)
-        {
-            editor.Open(generator.GraphId);
-        }
-        else if (editor.SelectedClips.Contains(clip.Id))
+        if (editor.SelectedClips.Contains(clip.Id))
         {
             gesture = edge;
             dragged = clip;

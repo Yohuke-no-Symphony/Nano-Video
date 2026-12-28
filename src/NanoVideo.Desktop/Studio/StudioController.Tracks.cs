@@ -23,8 +23,18 @@ internal sealed partial class StudioController
     {
         SequenceEditor.Edited += Edit;
         SequenceEditor.SettingsRequested += () => _ = RunAsync(TimelineSettingsAsync);
-        SequenceEditor.SelectionChanged += InspectSelection;
-        SequenceEditor.OpenGraph += OpenGraphFile;
+        SequenceEditor.SelectionChanged += () =>
+        {
+            if (selectedNode.HasValue && SequenceEditor.Selection != default)
+            {
+                editor.ClearSelection();
+            }
+            else
+            {
+                InspectSelection();
+            }
+        };
+        SequenceEditor.OpenGraph += id => OpenGraphFile(id, fromTimeline: true);
         SequenceEditor.PlaceRequested += (track, time, drop) => _ = RunAsync(() => PlaceAsync(track, time, drop));
         SequenceEditor.RenameRequested += id => _ = RunAsync(() => RenameTrackAsync(id));
         SequenceEditor.ExtractAudio += id => _ = RunAsync(() => ExtractAudioAsync(id));

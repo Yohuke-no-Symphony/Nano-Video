@@ -26,14 +26,14 @@ internal sealed partial class StudioController
         var actions = new WrapPanel();
         if (TransitionPresets.NameId(graph) is null)
         {
-            actions.Children.Add(Button(UiLanguage.Resource("SequenceEditEffect"), () => OpenGraphFile(graph.Id)));
+            actions.Children.Add(Button(UiLanguage.Resource("SequenceEditEffect"), () => SequenceEditor.Open(graph.Id)));
         }
         actions.Children.Add(Button(UiLanguage.Resource("SequenceDuplicate"), () => _ = RunAsync(() =>
         {
             var next = DuplicateGraph(Document, graph.Id, out var copy);
             var sequence = TimelineProperties.ChangeEffect(next.Sequence, effect.Id, e => e with { GraphId = copy });
             Edit(next with { Sequence = sequence });
-            OpenGraphFile(copy);
+            SequenceEditor.Open(copy);
             return Task.CompletedTask;
         })));
         properties.Children.Add(actions);

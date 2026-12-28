@@ -99,6 +99,80 @@ public sealed class TimelineWorkspaceTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void DoubleClickingGeneratorKeepsClipSelectionAndInspector(bool previouslyOpened, bool multiSelect)
+    {
+        var root = Directory.CreateTempSubdirectory("nv-clip-graph-");
+        var other = Subgraphs.Create("子图");
+        var title = new Clip(Guid.NewGuid(), "片名", ClipKind.Text, 0, 5) { Text = new("标题") };
+        var titles = new Track(Guid.NewGuid(), "文字", TrackKind.Standard) { Clips = [title] };
+        var document = GeneratorFixture.Attach(new("片段选择", 320, 180, new(24))
+        {
+            Graphs = [other],
+            Sequence = new() { Tracks = [titles] }
+        }, NodeCatalog.Default());
+        var file = ProjectCreationService.Create(root.FullName, document);
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, new(root.FullName));
+        try
+        {
+            studio.Attach(file);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var graph = Assert.IsType<GraphEditorView>(tools[WorkbenchPanel.Graph]);
+            var properties = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            var track = editor.Sequence.Tracks[0];
+            var clip = Assert.Single(track.Clips);
+            var generator = clip.Generator!;
+            var node = editor.Graph(generator.GraphId)!.Graph.Nodes.First();
+            if (previouslyOpened)
+            {
+                studio.OpenGraphFile(generator.GraphId);
+                graph.SelectNode(node.Id);
+                studio.OpenGraphFile(other.Id);
+            }
+            if (multiSelect)
+            {
+                editor.Select(new(track.Id, clip.Id));
+                editor.Select(new(titles.Id, title.Id), extend: true);
+            }
+            using var frame = window.CaptureRenderedFrame();
+            var board = timeline.GetVisualDescendants().OfType<TimelineBoard>().Single();
+            var x = TimelineBoard.HEADER + editor.Range.Pixel(clip.Duration / 2, board.Bounds.Width - TimelineBoard.HEADER);
+            var center = board.TranslatePoint(new(x, editor.Rows[0].Height / 2), window)!.Value;
+            for (var click = 0; click < 2; click++)
+            {
+                window.MouseDown(center, MouseButton.Left);
+                window.MouseUp(center, MouseButton.Left);
+            }
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(studio.CurrentGraph.Nodes, item => item.Id == node.Id);
+            Assert.Equal(new TimelineSelection(track.Id, clip.Id), editor.Selection);
+            Assert.Equal(clip.Id, Assert.Single(editor.SelectedClips));
+            Assert.Empty(graph.SelectedIds);
+            Assert.Contains(properties.GetLogicalDescendants().OfType<TextBox>(), box => box.Text == clip.Name);
+
+            graph.SelectNode(node.Id);
+            Assert.Equal(clip.Id, editor.Selection.ClipId);
+            Assert.Contains(properties.GetLogicalDescendants().OfType<Button>(), button => Equals(button.Content, UiLanguage.Get("Properties")));
+            graph.ClearSelection();
+            Assert.Contains(properties.GetLogicalDescendants().OfType<TextBox>(), box => box.Text == clip.Name);
+            studio.OpenGraphFile(other.Id);
+            Assert.Equal(default, editor.Selection);
+            Assert.Empty(editor.SelectedClips);
+        }
+        finally
+        {
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
     [AvaloniaFact]
     public void InspectorEditsOnlyTheSelectedTitleAndUndoSurvivesOpeningTheChild()
     {

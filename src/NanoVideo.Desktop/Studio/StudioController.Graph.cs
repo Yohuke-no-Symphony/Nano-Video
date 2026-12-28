@@ -51,10 +51,6 @@ internal sealed partial class StudioController
         };
         editor.SelectionChanged += id =>
         {
-            if (id.HasValue)
-            {
-                ClearSequenceSelection();
-            }
             selectedNode = id;
             InspectSelection();
         };
@@ -105,7 +101,7 @@ internal sealed partial class StudioController
     private void InspectSelection()
     {
         properties.Children.Clear();
-        if (ShowSequenceProperties())
+        if (selectedNode is null && ShowSequenceProperties())
         {
             return;
         }
