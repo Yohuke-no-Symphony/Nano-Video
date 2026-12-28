@@ -7,13 +7,46 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 using VisualMusic.Core.Graph;
+using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.CodeEditing;
+using VisualMusic.Desktop.ScriptProjects;
 using VisualMusic.Scripting;
 
 namespace VisualMusic.Desktop.Ui.Tests;
 
 public sealed class CodeEditorTests
 {
+    [AvaloniaFact]
+    public void UnsavedFilesWithTheSameLabelKeepTheirOwnDiagnostics()
+    {
+        var first = new ScriptAsset(Guid.NewGuid(), "Code", "Script", "class First {}", []);
+        var second = first with { Id = Guid.NewGuid(), Source = "using MissingLibrary;\nclass Second {}" };
+        var version = ScriptVersion.Compile([first, second], TestContext.Current.CancellationToken);
+        var view = new CodeEditorView { Project = version.Build };
+        var window = new Window { Content = view };
+        try
+        {
+            window.Show();
+            view.Edit(first.AsNode());
+            view.Report(version.ForEditor(first.Id));
+            var textView = Find<TextEditor>(view, "ScriptSource").TextArea.TextView;
+            var renderer = Assert.Single(textView.BackgroundRenderers.OfType<CodeErrorRenderer>());
+            Assert.Empty(renderer.Diagnostics);
+            ScriptDiagnostic? selected = null;
+            view.DiagnosticRequested += item => selected = item;
+            Find<Button>(view, "CodeDiagnostics").RaiseEvent(new(Button.ClickEvent));
+            Assert.Equal(second.Id, selected?.ScriptId);
+            view.Edit(second.AsNode());
+            view.Report(version.ForEditor(second.Id));
+            Assert.Equal("CS0246", Assert.Single(renderer.Diagnostics).Id);
+        }
+        finally
+        {
+            view.Clear();
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void EmptyEditorOffersGraphNavigationAndReturnsAfterClosingSource()
     {

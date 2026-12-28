@@ -55,6 +55,22 @@ public sealed class ScriptLanguageTests
     }
 
     [Fact]
+    public void CompletesUsingsTypesAndKeywordsBeforeTheFileIsFinished()
+    {
+        static ScriptCompletion[] Suggestions(string source) => ScriptLanguage.Complete(source, source.Length);
+
+        Assert.Contains(Suggestions("us"), item => item.Name == "using");
+        Assert.Contains(Suggestions("public sealed cl"), item => item.Name == "class");
+        Assert.Contains(Suggestions("using Sys"), item => item.Name == "System");
+        Assert.Contains(Suggestions("using System."), item => item.Name == "Collections");
+        Assert.Contains(Suggestions("using System.Collections.Ge"), item => item.Name == "Generic");
+        Assert.Contains(Suggestions("using static System.Ma"), item => item.Name == "Math");
+        Assert.Contains(Suggestions("using System.Text;\nclass Probe { StringBu"), item => item.Name == "StringBuilder");
+        Assert.Empty(Suggestions("// using Sys"));
+        Assert.Empty(Suggestions("return \"class Sys"));
+    }
+
+    [Fact]
     public void OffersTypedMembersAndPreservesIdentityWhenEditingTheDeclaration()
     {
         const string TEXT = "return frame.Tim";

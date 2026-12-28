@@ -42,6 +42,10 @@ public static class ScriptWorkspace
 
     public static string Export(ProjectFile file)
     {
+        if (!ScriptLanguage.IsValidNamespace(file.Document.ScriptNamespace))
+        {
+            throw new InvalidDataException("工程的 C# 默认命名空间无效，请在工程设置中修改。");
+        }
         var project = ProjectPath(file);
         var direct = !Legacy(file);
         var sync = new WorkspaceSync(project, direct);
@@ -72,6 +76,7 @@ public static class ScriptWorkspace
               <PropertyGroup>
                 <TargetFramework>net10.0</TargetFramework>
                 <LangVersion>14.0</LangVersion>
+                <RootNamespace>{{SecurityElement.Escape(file.Document.ScriptNamespace)}}</RootNamespace>
                 <EnableDefaultItems>false</EnableDefaultItems>
                 <ImplicitUsings>disable</ImplicitUsings>
                 <Nullable>disable</Nullable>

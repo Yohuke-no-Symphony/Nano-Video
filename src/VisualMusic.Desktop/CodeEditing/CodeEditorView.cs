@@ -21,7 +21,6 @@ public sealed class CodeEditorView : UserControl
     private readonly CodePortPanel ports = new() { IsVisible = false };
     private readonly CodeColorizer colorizer = new();
     private readonly CodeErrorRenderer errors = new();
-    private string? filePath;
     internal Func<VisualNode, string, CancellationToken, Task<ScriptAnalysis>>? ProjectCheck { get; set; }
     internal event Action<ScriptDiagnostic>? DiagnosticRequested;
     private readonly TextEditor editor = new()
@@ -44,6 +43,7 @@ public sealed class CodeEditorView : UserControl
     private bool editing;
     private ScriptAnalysis? analysis;
     private CancellationTokenSource? checking;
+    private CancellationTokenSource? highlighting;
     private CancellationTokenSource? completing;
     private CompletionWindow? suggestions;
 
@@ -63,7 +63,8 @@ public sealed class CodeEditorView : UserControl
         editor.TextArea.TextView.BackgroundRenderers.Add(errors);
         editor.TextArea.TextEntered += (_, args) =>
         {
-            if (args.Text == "." || args.Text is { Length: 1 } text && char.IsLetter(text[0]) &&
+            if (args.Text == "." || args.Text == " " && editor.Text.AsSpan(0, editor.CaretOffset).EndsWith("using ") ||
+                args.Text is { Length: 1 } text && char.IsLetter(text[0]) &&
                 editor.CaretOffset - CodeDocument.WordStart(editor.Text, editor.CaretOffset) == 2)
             {
                 _ = SuggestAsync();
@@ -169,11 +170,31 @@ public sealed class CodeEditorView : UserControl
 
     public bool HasUnappliedChanges => document.IsDirty || ports.IsDirty;
 
+    internal ProjectScripts? Project
+    {
+        get => document.Project;
+        set
+        {
+            if (ReferenceEquals(document.Project, value))
+            {
+                return;
+            }
+            document.Project = value;
+            if (document.Node is not null && !document.IsDirty)
+            {
+                CloseSuggestions();
+                _ = HighlightAsync();
+            }
+        }
+    }
+
     public void Clear()
     {
         checking?.Cancel();
+        highlighting?.Cancel();
         CloseSuggestions();
         analysis = null;
+        colorizer.Highlights = [];
         colorizer.Diagnostics = errors.Diagnostics = [];
         document.Clear();
         editor.Document = new TextDocument();
@@ -196,9 +217,10 @@ public sealed class CodeEditorView : UserControl
             return;
         }
         editing = true;
-        filePath = null;
         CloseSuggestions();
         document.Edit(node);
+        colorizer.IsShader = document.IsShader;
+        colorizer.Highlights = [];
         editor.Document = new TextDocument(node.Source);
         editor.IsReadOnly = false;
         editor.CaretOffset = 0;
@@ -211,6 +233,7 @@ public sealed class CodeEditorView : UserControl
         editing = false;
         UpdateTitle();
         UpdateCursor();
+        _ = HighlightAsync();
         _ = CheckAsync(true);
     }
 
@@ -226,12 +249,11 @@ public sealed class CodeEditorView : UserControl
         }
     }
 
-    internal void Report(ScriptAnalysis result, string? path)
+    internal void Report(ScriptAnalysis result)
     {
-        filePath = path;
         analysis = result;
         colorizer.Diagnostics = errors.Diagnostics = result.Diagnostics
-            .Where(item => item.FilePath is null || path is null || item.FilePath == path).ToArray();
+            .Where(item => item.ScriptId is null || item.ScriptId == document.Node?.Id).ToArray();
         editor.TextArea.TextView.Redraw();
         issue = Math.Max(0, Array.FindIndex(result.Diagnostics, item => item.IsError));
         UpdateMessage();
@@ -270,7 +292,45 @@ public sealed class CodeEditorView : UserControl
         }
         document.Source = editor.Text;
         UpdateTitle();
+        _ = HighlightAsync();
         _ = CheckAsync(false);
+    }
+
+    private async Task HighlightAsync()
+    {
+        highlighting?.Cancel();
+        if (document.IsShader)
+        {
+            return;
+        }
+        using var pending = new CancellationTokenSource();
+        highlighting = pending;
+        try
+        {
+            var spans = await document.HighlightAsync(pending.Token);
+            if (!pending.IsCancellationRequested)
+            {
+                colorizer.Highlights = spans;
+                editor.TextArea.TextView.Redraw();
+            }
+        }
+        catch (OperationCanceledException) when (pending.IsCancellationRequested)
+        {
+        }
+        catch (Exception error)
+        {
+            if (!pending.IsCancellationRequested)
+            {
+                ShowFailure(error);
+            }
+        }
+        finally
+        {
+            if (highlighting == pending)
+            {
+                highlighting = null;
+            }
+        }
     }
 
     private async Task<bool> CheckAsync(bool immediate)
@@ -302,14 +362,12 @@ public sealed class CodeEditorView : UserControl
                 document.Edit(saved with { Source = document.Source });
                 UpdateTitle();
             }
-            Report(value, filePath);
+            Report(value);
             if (!ports.IsDirty)
             {
                 ports.Refresh(document.Source, document.Node!.Kind, value);
             }
             ports.IsEnabled = true;
-            issue = Math.Max(0, Array.FindIndex(value.Diagnostics, item => item.IsError));
-            UpdateMessage();
             return value.Success;
         }
         catch (OperationCanceledException) when (pending.IsCancellationRequested)
@@ -463,7 +521,7 @@ public sealed class CodeEditorView : UserControl
         if (analysis?.Diagnostics.Length > 0)
         {
             var item = analysis.Diagnostics[issue];
-            if (item.FilePath is not null && DiagnosticRequested is not null)
+            if (item.ScriptId is not null && item.ScriptId != document.Node?.Id && DiagnosticRequested is not null)
             {
                 DiagnosticRequested(item);
                 return;

@@ -151,7 +151,8 @@ internal sealed partial class StudioController
     {
         if (File is { } current && synchronizedFile == current.Path && !workspaceBusy &&
             (publishedScriptDocument?.Scripts != Document.Scripts || publishedScriptDocument.Folders != Document.Folders ||
-             publishedScriptDocument.ScriptFolderIds != Document.ScriptFolderIds))
+             publishedScriptDocument.ScriptFolderIds != Document.ScriptFolderIds ||
+             publishedScriptDocument.ScriptNamespace != Document.ScriptNamespace))
         {
             await PublishScriptsAsync(current);
         }

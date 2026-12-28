@@ -15,6 +15,7 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
         "Trust" => "Play",
         "Revoke" => "Stop",
         "Open" or "OpenWindow" => "FolderOpen",
+        "ProjectSettings" => "Properties",
         _ => null
     };
 }

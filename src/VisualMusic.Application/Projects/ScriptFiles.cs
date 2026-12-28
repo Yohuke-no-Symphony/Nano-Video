@@ -23,12 +23,13 @@ public static class ScriptFiles
     {
         var document = ScriptAssets.Normalize(file.Document);
         var scripts = document.Scripts.ToArray();
+        var sources = ScriptClassSource.UpgradeForProject(scripts);
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var writes = new List<(string Relative, string Source, string? Previous)>();
         for (var i = 0; i < scripts.Length; i++)
         {
             var script = scripts[i];
-            var source = ScriptClassSource.Upgrade(script);
+            var source = sources[i];
             var extension = Extension(script);
             var name = string.Concat(script.Label.Select(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c) ? '_' : c)).Trim(' ', '.');
             var directory = AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, script));

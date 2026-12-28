@@ -32,11 +32,19 @@ internal sealed partial class StudioController
         Window.SetPanel(WorkbenchPanel.Properties, new ScrollViewer { Content = properties });
         editor.Edited += updated =>
         {
-            var nodes = updated.Nodes.Select(node => node.Kind is "Code" or "Draw" && node.ScriptId is null &&
-                !GraphData.Nodes.Any(old => old.Id == node.Id) &&
-                node.Source == NodeCatalog.Create(node.Kind, 0, 0).Source
-                    ? node with { Source = ScriptLanguage.CreateClass(node.Kind, node.Label, node.Id) }
-                    : node).ToArray();
+            var added = new List<ScriptAsset>();
+            var nodes = updated.Nodes.Select(node =>
+            {
+                if (node.Kind is not ("Code" or "Draw") || node.ScriptId is not null ||
+                    GraphData.Nodes.Any(old => old.Id == node.Id) ||
+                    node.Source != NodeCatalog.Create(node.Kind, 0, 0).Source)
+                {
+                    return node;
+                }
+                var script = NewScript(node, Document.Scripts.Concat(added));
+                added.Add(script);
+                return node with { Label = script.Label, Source = script.Source };
+            }).ToArray();
             ChangeGraph(updated with { Nodes = nodes });
         };
         editor.SelectionChanged += id =>

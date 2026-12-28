@@ -10,20 +10,66 @@ namespace VisualMusic.Scripting;
 public static class ScriptLanguage
 {
     private const string INPUT = """
-        [Input("energy", "能量", 1)]
+        [Input("energy", "Energy", 1)]
         public double Energy { get; set; }
         """;
     private const string NUMBER = """
-        [Output("value", "结果")]
+        [Output("value", "Result")]
         public double Value { get; set; }
         """;
     private const string LAYER = """
-        [Output("layer", "图层")]
+        [Output("layer", "Layer")]
         public DrawCommand[] Layer { get; set; } = [];
         """;
 
-    public static string CreateClass(string kind, string label, Guid id) =>
-        ScriptClassSource.Upgrade(new(id, kind, label, DefaultSource(kind), []));
+    /// <summary>校验可用于文件范围命名空间的点分标识符。</summary>
+    public static bool IsValidNamespace(string? value) => !string.IsNullOrWhiteSpace(value) &&
+        value.Split('.').All(part => SyntaxFacts.IsValidIdentifier(part) && SyntaxFacts.GetKeywordKind(part) == SyntaxKind.None);
+
+    /// <summary>为新建的计算或绘制节点选择可同时用作文件名和类名的标识符。</summary>
+    public static string NextClassName(string kind, IEnumerable<ScriptAsset> scripts)
+    {
+        var stem = kind switch
+        {
+            "Code" => "ComputeNode",
+            "Draw" => "DrawNode",
+            _ => throw new ArgumentException("只有 Code 和 Draw 节点使用 C#。", nameof(kind))
+        };
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var script in scripts)
+        {
+            used.Add(script.Label);
+            if (script.Path is { } path)
+            {
+                used.Add(Path.GetFileNameWithoutExtension(path));
+            }
+            if (script.Kind == "Shader" || !script.Source.Contains(stem, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var root = CSharpSyntaxTree.ParseText(script.Source).GetRoot();
+            foreach (var type in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+            {
+                used.Add(type.Identifier.ValueText);
+            }
+        }
+        var name = stem;
+        for (var suffix = 2; used.Contains(name); suffix++)
+        {
+            name = stem + suffix;
+        }
+        return name;
+    }
+
+    /// <summary>按工程的命名空间创建可编辑的完整 C# 节点类。</summary>
+    public static string CreateClass(string kind, string label, Guid id, string scriptNamespace = ScriptClassSource.DEFAULT_NAMESPACE)
+    {
+        if (!IsValidNamespace(scriptNamespace))
+        {
+            throw new ArgumentException("请输入有效的 C# 命名空间。", nameof(scriptNamespace));
+        }
+        return ScriptClassSource.Upgrade(new(id, kind, label, DefaultSource(kind), []), scriptNamespace);
+    }
 
     public static string DefaultSource(string kind)
     {
@@ -51,58 +97,9 @@ public static class ScriptLanguage
         return script.Analyze(script.Compilation.GetDiagnostics(token), token);
     }
 
-    public static ScriptCompletion[] Complete(string source, int caret, CancellationToken token = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(caret);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, source.Length);
-        var script = new ScriptCompilation(source, token);
-        var model = script.Model;
-        var position = script.PrefixLength + caret;
-        var start = caret;
-        while (start > 0 && SyntaxFacts.IsIdentifierPartCharacter(source[start - 1]))
-        {
-            start--;
-        }
-        var prefix = source[start..caret];
-        var lookup = new Dictionary<string, string>(StringComparer.Ordinal);
-        IEnumerable<ISymbol> symbols;
-        if (start > 0 && source[start - 1] == '.')
-        {
-            var dot = model.SyntaxTree.GetRoot(token).FindToken(script.PrefixLength + start - 1);
-            if (dot.Parent is not MemberAccessExpressionSyntax access)
-            {
-                return [];
-            }
-            var target = model.GetSymbolInfo(access.Expression, token).Symbol;
-            var type = model.GetTypeInfo(access.Expression, token).Type;
-            if (type is null)
-            {
-                return [];
-            }
-            symbols = model.LookupSymbols(position, type).Where(symbol => symbol.IsStatic == (target is INamedTypeSymbol));
-        }
-        else
-        {
-            symbols = model.LookupSymbols(position).Where(item => item is ILocalSymbol or IParameterSymbol or IPropertySymbol
-                or IMethodSymbol or IFieldSymbol || item is INamedTypeSymbol && item.Name is "Math" or "MathF" or "DrawCommand"
-                    or "FrameContext" or "List" or "Array" or "Enumerable" or "Convert");
-            foreach (var keyword in new[] { "var", "double", "float", "return", "new", "if", "else", "for", "foreach", "Input", "Output", "Range" })
-            {
-                lookup[keyword] = keyword;
-            }
-        }
-        foreach (var symbol in symbols)
-        {
-            token.ThrowIfCancellationRequested();
-            if (symbol.CanBeReferencedByName && !lookup.ContainsKey(symbol.Name))
-            {
-                lookup.Add(symbol.Name, symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
-            }
-        }
-        return lookup.Where(pair => pair.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(pair => new ScriptCompletion(pair.Key, pair.Value)).ToArray();
-    }
+    /// <summary>为单个脚本或旧版节点片段提供补全。</summary>
+    public static ScriptCompletion[] Complete(string source, int caret, CancellationToken token = default) =>
+        ScriptEditorModel.Create(source, token).Complete(caret, token);
 
     public static string ExpandMethodBody(string source, string kind)
     {
@@ -132,12 +129,12 @@ public static class ScriptLanguage
         }
         var script = new ScriptCompilation(source);
         var names = script.Properties.Select(property => property.Identifier.ValueText).ToHashSet();
-        var (stem, title, type) = (series, layer, isOutput) switch
+        var (stem, type) = (series, layer, isOutput) switch
         {
-            (true, _, _) => ("Series", "序列", "float[]"),
-            (_, true, _) => ("Drawing", "图层", "DrawCommand[]"),
-            (_, _, true) => ("Output", "输出", "double"),
-            _ => ("Input", "输入", "double")
+            (true, _, _) => ("Series", "float[]"),
+            (_, true, _) => ("Drawing", "DrawCommand[]"),
+            (_, _, true) => ("Output", "double"),
+            _ => ("Input", "double")
         };
         var number = 1;
         while (names.Contains(stem + number))
@@ -146,7 +143,7 @@ public static class ScriptLanguage
         }
         var member = stem + number;
         var id = Guid.NewGuid().ToString("N");
-        var label = title + number;
+        var label = $"{stem} {number}";
         var initial = layer || series ? " = [];" : "";
         var declaration = $"[{(isOutput ? "Output" : "Input")}(\"{id}\", \"{label}\")]\npublic {type} {member} {{ get; set; }}{initial}\n\n";
         return script.ClassStart is { } start

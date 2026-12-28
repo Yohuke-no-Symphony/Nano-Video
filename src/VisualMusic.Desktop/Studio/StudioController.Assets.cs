@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using VisualMusic.Application.Projects;
+using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Assets;
 using VisualMusic.Desktop.NodeEditor;
@@ -37,9 +38,19 @@ internal sealed partial class StudioController
     private async Task CreateScriptAsync(string kind, Guid folder)
     {
         var node = NodeCatalog.Create(kind, 0, 0);
-        var script = new ScriptAsset(node.Id, kind, node.Label,
-            kind == "Shader" ? node.Source : ScriptLanguage.CreateClass(kind, node.Label, node.Id), node.Ports);
+        var script = NewScript(node, Document.Scripts);
         await AddScriptAsync(script, folder);
+    }
+
+    private ScriptAsset NewScript(VisualNode node, IEnumerable<ScriptAsset> scripts)
+    {
+        if (node.Kind == "Shader")
+        {
+            return new(node.Id, node.Kind, node.Label, node.Source, node.Ports);
+        }
+        var name = ScriptLanguage.NextClassName(node.Kind, scripts);
+        var source = ScriptLanguage.CreateClass(node.Kind, name, node.Id, Document.ScriptNamespace);
+        return new(node.Id, node.Kind, name, source, node.Ports);
     }
 
     private async Task AddScriptAsync(ScriptAsset script, Guid folder)

@@ -40,9 +40,10 @@ internal sealed partial class StudioController
         Menu("File", "Refresh", RefreshAssetsAsync);
         Menu("File", "Collect", CollectAsync);
         Menu("File", "Restore", RecoverAsync);
-        Menu("File", "Settings", SettingsAsync);
         Menu("Edit", "Undo", () => RestoreHistory(true), Key.Z);
         Menu("Edit", "Redo", () => RestoreHistory(false), Key.Z, true);
+        Menu("Edit", "ProjectSettings", ProjectSettingsAsync);
+        Menu("Edit", "Settings", SettingsAsync);
         Window.SetPanel(WorkbenchPanel.Assets, CreateAssets());
         InitializeGraph();
         InitializeCode();

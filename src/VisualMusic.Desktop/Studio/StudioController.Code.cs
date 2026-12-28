@@ -86,6 +86,7 @@ internal sealed partial class StudioController
                 RefreshGraph();
             }
         }
+        code.Project = currentVersion?.Build;
         if (editing is { } id && !code.HasUnappliedChanges)
         {
             if (Document.Scripts.FirstOrDefault(script => script.Id == id) is { } updated)
@@ -93,7 +94,7 @@ internal sealed partial class StudioController
                 code.Edit(updated.AsNode());
                 if (currentVersion is { } build)
                 {
-                    code.Report(build.ForEditor(id), updated.Path);
+                    code.Report(build.ForEditor(id));
                 }
             }
             else
@@ -205,7 +206,7 @@ internal sealed partial class StudioController
 
     private Task LocateDiagnosticAsync(ScriptDiagnostic issue)
     {
-        var script = Document.Scripts.FirstOrDefault(item => item.Path == issue.FilePath);
+        var script = Document.Scripts.FirstOrDefault(item => item.Id == issue.ScriptId);
         return script is null ? Task.CompletedTask : OpenCodeAsync(script.Id, issue.Line, issue.Column);
     }
 
@@ -241,7 +242,7 @@ internal sealed partial class StudioController
         code.Edit(script.AsNode());
         if (currentVersion is { } build)
         {
-            code.Report(build.ForEditor(script.Id), script.Path);
+            code.Report(build.ForEditor(script.Id));
         }
         Window.ShowPanel(WorkbenchPanel.Code);
         if (line > 0)

@@ -2,6 +2,8 @@ using System.Xml.Linq;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
@@ -20,6 +22,97 @@ namespace VisualMusic.Desktop.Ui.Tests;
 
 public sealed class IdeSyncTests
 {
+    [AvaloniaFact]
+    public async Task ProjectNamespaceIsSyncedWithoutRewritingExistingSources()
+    {
+        await WithWorkspace(async (studio, script, path) =>
+        {
+            var project = ScriptWorkspace.ProjectPath(studio.File!);
+            studio.Edit(studio.Document with { ScriptNamespace = "Demo.Scripts" });
+            await SaveAsync(studio);
+            Assert.Equal("Demo.Scripts", XDocument.Load(project).Descendants("RootNamespace").Single().Value);
+            Assert.Equal(script.Source, File.ReadAllText(path));
+            Assert.Equal("Demo.Scripts", ProjectStore.Open(studio.File!.Path).Document.ScriptNamespace);
+            await CommandAsync(studio, "撤销");
+            await SaveAsync(studio);
+            Assert.Equal(ScriptClassSource.DEFAULT_NAMESPACE, XDocument.Load(project).Descendants("RootNamespace").Single().Value);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task ImportErrorStaysInItsFileAndTheDiagnosticOpensTheFailingIdentifier()
+    {
+        await WithWorkspace(async (studio, script, path) =>
+        {
+            var helper = Path.Combine(Path.GetDirectoryName(path)!, "Helpers.cs");
+            File.WriteAllText(helper, "using MissingLibrary;\npublic class MotionBase {}");
+            await studio.SynchronizeScriptsAsync(true);
+            var input = OpenEditor(studio, script.Id);
+            var renderer = Assert.Single(input.TextArea.TextView.BackgroundRenderers.OfType<CodeErrorRenderer>());
+            Assert.Empty(renderer.Diagnostics);
+            var view = Assert.Single(input.GetVisualAncestors().OfType<CodeEditorView>());
+            var button = view.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "CodeDiagnostics");
+            button.RaiseEvent(new(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(File.ReadAllText(helper), input.Text);
+            var issue = Assert.Single(renderer.Diagnostics, issue => issue.Id == "CS0246");
+            Assert.Equal("MissingLibrary", input.Text.Substring(input.CaretOffset, issue.Length));
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task EditorColorsProjectSymbolsAndCompletesUnsavedImportsAndBaseTypes()
+    {
+        await WithWorkspace(async (studio, script, path) =>
+        {
+            var helper = Path.Combine(Path.GetDirectoryName(path)!, "Helpers.cs");
+            File.WriteAllText(helper, "namespace SharedTools; public class MotionBase {}");
+            await studio.SynchronizeScriptsAsync(true);
+            var input = OpenEditor(studio, script.Id);
+            var view = Assert.Single(input.GetVisualAncestors().OfType<CodeEditorView>());
+            var textView = input.TextArea.TextView;
+            var colorizer = Assert.Single(textView.LineTransformers.OfType<CodeColorizer>());
+            await Accept("using SharedToo", "SharedTools");
+            await Accept("using SharedTools;\nclass Motion : MotionBa", "MotionBase");
+            input.Text = "using SharedTools;\nusing System.Text;\nclass Motion : MotionBase {}";
+            await studio.FlushScriptAsync();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var unused = input.Text.IndexOf("using System.Text;", StringComparison.Ordinal);
+            while (!colorizer.Highlights.Any(span => span.Kind == ScriptHighlightKind.UnusedImport && span.Start == unused))
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+            input.ScrollTo(1, 1);
+            studio.Window.UpdateLayout();
+            using var frame = studio.Window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            Assert.Equal(ColorAt(1, 0), ColorAt(3, 0));
+            Assert.NotEqual(ColorAt(1, 0), ColorAt(1, 6));
+            Assert.NotEqual(ColorAt(1, 0), ColorAt(2, 0));
+            Assert.Equal(ColorAt(3, 6), ColorAt(3, 15));
+            Assert.NotEqual(ColorAt(3, 6), ColorAt(3, 0));
+            Assert.Empty(colorizer.Diagnostics);
+
+            async Task Accept(string draft, string expected)
+            {
+                input.Text = draft;
+                input.CaretOffset = draft.Length;
+                studio.Window.UpdateLayout();
+                input.TextArea.Focus();
+                await view.SuggestAsync();
+                studio.Window.UpdateLayout();
+                studio.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "Enter");
+                studio.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "Enter");
+                Assert.EndsWith(expected, input.Text, StringComparison.Ordinal);
+            }
+
+            IBrush? ColorAt(int number, int column) => textView.GetVisualLine(number)!.Elements.Single(element =>
+                element.RelativeTextOffset <= column && element.RelativeTextOffset + element.DocumentLength > column)
+                .TextRunProperties.ForegroundBrush;
+        });
+    }
+
     [AvaloniaFact]
     public async Task ExternalSourceAndPortsRefreshEditorAndBothInstancesAcrossSaveAndReopen()
     {
@@ -43,7 +136,7 @@ public sealed class IdeSyncTests
             CheckInstances();
 
             static string Modify(string source) => source.Replace("Energy * Energy", "Energy * 3", StringComparison.Ordinal)
-                .Replace("\"energy\", \"能量\"", "\"level\", \"强度\"", StringComparison.Ordinal);
+                .Replace("\"energy\", \"Energy\"", "\"level\", \"强度\"", StringComparison.Ordinal);
 
             void CheckInstances()
             {

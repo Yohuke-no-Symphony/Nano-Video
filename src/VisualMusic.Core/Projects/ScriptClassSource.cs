@@ -6,38 +6,86 @@ namespace VisualMusic.Core.Projects;
 
 public static class ScriptClassSource
 {
+    public const string DEFAULT_NAMESPACE = "VisualMusic.ProjectScripts";
+
     private static readonly JsonSerializerOptions options = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    private static readonly Regex generatedNamespace = new(
-        @"\A(?:\s*using [\w.]+;)*\s*namespace VisualMusic\.ProjectScripts\.Id([0-9a-fA-F]{32});[ \t]*\r?\n\s*\[NodeMenu\(",
+    private static readonly Regex generatedClass = new(
+        """\A(?:\s*using [\w.]+;)*\s*namespace (?<space>VisualMusic\.ProjectScripts(?:\.Id[0-9a-fA-F]{32}|\.Copy\d+)?);\s*\[NodeMenu\("(?:Project Scripts|工程脚本)/[^\r\n]*"\)\]\s*public sealed class @?(?<name>\w+)""",
         RegexOptions.NonBacktracking);
 
-    public static bool IsGenerated(string source) => generatedNamespace.IsMatch(source);
+    public static bool IsGenerated(string source) => generatedClass.IsMatch(source);
 
-    public static string Upgrade(ScriptAsset script)
+    /// <summary>为旧片段和导入的模板副本分配独立类型，已保存的源文件始终保持原样。</summary>
+    public static string[] UpgradeForProject(IReadOnlyList<ScriptAsset> scripts)
     {
-        if (script.Kind == "Shader" || script.Path is not null)
+        var sources = scripts.Select(script => Upgrade(script)).ToArray();
+        if (scripts.All(script => script.Path is not null || script.Kind == "Shader"))
+        {
+            return sources;
+        }
+        var reserved = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var script in scripts)
+        {
+            if (script.Path is null || script.Kind == "Shader")
+            {
+                continue;
+            }
+            if (script.TypeName is { } type)
+            {
+                reserved.Add(type);
+                continue;
+            }
+            var declaration = generatedClass.Match(script.Source);
+            if (declaration.Success)
+            {
+                reserved.Add($"{declaration.Groups["space"].Value}.{declaration.Groups["name"].Value}");
+            }
+        }
+        for (var i = 0; i < scripts.Count; i++)
+        {
+            if (scripts[i].Path is not null || scripts[i].Kind == "Shader")
+            {
+                continue;
+            }
+            var declaration = generatedClass.Match(sources[i]);
+            if (!declaration.Success)
+            {
+                continue;
+            }
+            var space = declaration.Groups["space"];
+            var name = declaration.Groups["name"].Value;
+            var candidate = space.Value;
+            for (var suffix = 2; !reserved.Add($"{candidate}.{name}"); suffix++)
+            {
+                candidate = $"{DEFAULT_NAMESPACE}.Copy{suffix}";
+            }
+            if (candidate != space.Value)
+            {
+                sources[i] = sources[i][..space.Index] + candidate + sources[i][(space.Index + space.Length)..];
+            }
+        }
+        return sources;
+    }
+
+    /// <summary>将旧版方法体或成员声明封装为完整节点类。</summary>
+    public static string Upgrade(ScriptAsset script, string scriptNamespace = DEFAULT_NAMESPACE)
+    {
+        if (script.Kind == "Shader" || script.Path is not null || ScriptAsset.IsFullSource(script.Source))
         {
             return script.Source;
-        }
-        if (ScriptAsset.IsFullSource(script.Source))
-        {
-            // 从库导入的新文件需要独立类型标识，仅替换生成模板声明中的 GUID。
-            var id = generatedNamespace.Match(script.Source).Groups[1];
-            return id.Success ? script.Source[..id.Index] + script.Id.ToString("N") +
-                script.Source[(id.Index + id.Length)..] : script.Source;
         }
         var body = script.Source;
         if (!Regex.IsMatch(body, @"\b(?:void\s+Evaluate\s*\(|(?:Input|Output)(?:Attribute)?\s*\()"))
         {
             var draw = script.Kind == "Draw";
             var output = draw
-                ? "[Output(\"layer\", \"图层\")]\npublic DrawCommand[] Layer { get; set; } = [];"
-                : "[Output(\"value\", \"结果\")]\npublic double Value { get; set; }";
+                ? "[Output(\"layer\", \"Layer\")]\npublic DrawCommand[] Layer { get; set; } = [];"
+                : "[Output(\"value\", \"Result\")]\npublic double Value { get; set; }";
             var assign = draw
                 ? "Layer = result is DrawCommand c ? [c] : ((IEnumerable<DrawCommand>)result).ToArray();"
                 : "Value = Convert.ToDouble(result);";
             body = $$"""
-                [Input("energy", "能量")]
+                [Input("energy", "Energy")]
                 public double Energy { get; set; }
 
                 {{output}}
@@ -59,7 +107,11 @@ public static class ScriptClassSource
         {
             className = "Script" + className;
         }
-        var menu = JsonSerializer.Serialize("工程脚本/" + script.Label.Replace('/', '／'), options);
+        if (char.IsLower(className[0]))
+        {
+            className = char.ToUpperInvariant(className[0]) + className[1..];
+        }
+        var menu = JsonSerializer.Serialize("Project Scripts/" + script.Label.Replace('/', '／'), options);
         return $$"""
             using System;
             using System.Collections.Generic;
@@ -67,10 +119,10 @@ public static class ScriptClassSource
             using VisualMusic.Core.Frames;
             using VisualMusic.Scripting;
 
-            namespace VisualMusic.ProjectScripts.Id{{script.Id:N}};
+            namespace {{scriptNamespace}};
 
             [NodeMenu({{menu}})]
-            public sealed class @{{className}}
+            public sealed class {{className}}
             {
                 {{body.Replace("\n", "\n    ")}}
             }

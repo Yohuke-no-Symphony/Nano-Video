@@ -16,6 +16,7 @@ internal sealed class CodeDocument
     ];
 
     internal VisualNode? Node { get; private set; }
+    internal ProjectScripts? Project { get; set; }
     internal string Source { get; set; } = "";
     internal bool IsShader => Node?.Kind == "Shader";
     internal bool IsDirty => Node is not null && Source != Node.Source;
@@ -78,11 +79,22 @@ internal sealed class CodeDocument
         var source = Source;
         if (!IsShader)
         {
-            return Task.Run(() => ScriptLanguage.Complete(source, caret, token), token);
+            return WithEditorModelAsync(model => model.Complete(caret, token), token);
         }
         var prefix = source[WordStart(source, caret)..caret];
         return Task.FromResult(shaderKeywords.Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
             .Select(name => new ScriptCompletion(name, "SkSL")).ToArray());
+    }
+
+    internal Task<ScriptHighlight[]> HighlightAsync(CancellationToken token) =>
+        WithEditorModelAsync(model => model.Highlight(token), token);
+
+    private Task<T> WithEditorModelAsync<T>(Func<ScriptEditorModel, T> query, CancellationToken token)
+    {
+        var source = Source;
+        var id = Node!.Id;
+        var project = Project;
+        return Task.Run(() => query(project?.GetEditorModel(id, source, token) ?? ScriptEditorModel.Create(source, token)), token);
     }
 
     internal static int WordStart(string source, int caret)

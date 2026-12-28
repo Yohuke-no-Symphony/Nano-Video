@@ -13,6 +13,16 @@ public sealed class ScriptProjectTests : IDisposable
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("vm-script-");
 
     [Fact]
+    public void ShaderCompilationPreservesPortLabelsByIdentity()
+    {
+        var shader = Script("Shader");
+        var custom = shader with { Ports = shader.Ports.Select(port => port with { Name = port.Id }).Reverse().ToArray() };
+        var version = ScriptVersion.Compile([custom], TestContext.Current.CancellationToken);
+        Assert.True(version.Success);
+        Assert.Equal(shader.Ports.Select(port => port.Id), Assert.Single(version.Scripts).Ports.Select(port => port.Name));
+    }
+
+    [Fact]
     public async Task BuildsStandaloneSdkProjectWithMixedScriptsAndIdeNames()
     {
         var scripts = new[] { Script("Code"), Script("Draw"), Script("Code", true), Script("Draw", true), Script("Shader") };
@@ -112,7 +122,7 @@ public sealed class ScriptProjectTests : IDisposable
         ScriptWorkspace.Export(file);
         var path = ScriptWorkspace.SourceFile(file, numeric.Id);
         var modified = File.ReadAllText(path).Replace("Energy * Energy", "Energy * 3")
-            .Replace("\"energy\", \"能量\"", "\"amp\", \"振幅\"");
+            .Replace("\"energy\", \"Energy\"", "\"amp\", \"振幅\"");
         File.WriteAllText(path, modified);
         var changed = Assert.Single(ScriptWorkspace.ReadChanges(file));
         Assert.Equal(numeric.Id, changed.Id);

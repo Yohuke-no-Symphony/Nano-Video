@@ -29,13 +29,20 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
                     throw new ArgumentException("脚本文件缺失。");
                 }
                 using var pass = new RuntimeEffectPass(item.Source);
-                result[index] = item with { Ports = NodeCatalog.Create("Shader", 0, 0).Ports };
+                var ports = NodeCatalog.Create("Shader", 0, 0).Ports.Select(port =>
+                    item.Ports.FirstOrDefault(existing => existing.Id == port.Id && existing.Type == port.Type &&
+                        existing.IsOutput == port.IsOutput) is { Name.Length: > 0 } existing
+                        ? port with { Name = existing.Name } : port).ToArray();
+                result[index] = item with { Ports = ports };
             }
             catch (ArgumentException error)
             {
                 var match = System.Text.RegularExpressions.Regex.Match(error.Message, @"error:\s*(\d+):\s*([^\r\n]+)");
                 errors.Add(new("SkSL", match.Success ? match.Groups[2].Value : error.Message,
-                    int.TryParse(match.Groups[1].Value, out var line) ? line : 1, 1, true) { FilePath = item.Path });
+                    int.TryParse(match.Groups[1].Value, out var line) ? line : 1, 1, true)
+                {
+                    ScriptId = item.Id, FilePath = item.Path ?? $"{item.Label}.sksl"
+                });
             }
         }
         return new(result, errors.ToArray(), build);
@@ -45,7 +52,7 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
     {
         var asset = Scripts.Single(s => s.Id == id);
         var ports = asset.MenuPath is null ? [] : Build.Analysis(id).Ports;
-        return new(ports, Errors.OrderByDescending(d => d.FilePath == asset.Path).ToArray(), false);
+        return new(ports, Errors.OrderByDescending(d => d.ScriptId == id).ToArray(), false);
     }
 
     internal bool Matches(ScriptAsset[] scripts) => scripts.Length == Scripts.Length &&

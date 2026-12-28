@@ -20,6 +20,7 @@ public sealed record ProjectDocument
     public const int CURRENT_VERSION = 1;
     public int FormatVersion { get; init; } = CURRENT_VERSION;
     public string Name { get; init; }
+    public string ScriptNamespace { get; init; } = ScriptClassSource.DEFAULT_NAMESPACE;
     public int Width { get; init; }
     public int Height { get; init; }
     public FrameRate FrameRate { get; init; }

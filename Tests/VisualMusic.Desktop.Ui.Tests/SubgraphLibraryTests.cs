@@ -100,8 +100,7 @@ public sealed class SubgraphLibraryTests : IDisposable
     {
         var library = new LibraryCatalog(root.FullName);
         var code = NodeCatalog.Create("Code", 0, 0);
-        var text = ScriptLanguage.CreateClass(code.Kind, code.Label, code.Id)
-            .Replace($"VisualMusic.ProjectScripts.Id{code.Id:N}", "Custom.MyNodes", StringComparison.Ordinal);
+        var text = ScriptLanguage.CreateClass(code.Kind, code.Label, code.Id, "Custom.MyNodes");
         code = code with { Source = text };
         NodeGraph source = new([code], []);
         var entry = library.SaveGroup("作者定义", null, source, new HashSet<Guid> { code.Id });

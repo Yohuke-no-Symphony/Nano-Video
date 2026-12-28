@@ -193,15 +193,18 @@ internal sealed class ScriptCompilation
         }
         var methods = hierarchy.Select(type => type.GetMembers("Evaluate").OfType<IMethodSymbol>().ToArray())
             .FirstOrDefault(items => items.Length > 0) ?? [];
+        ScriptDiagnostic ClassError(string id, string message) => complete
+            ? DiagnosticAt(node.Identifier.SpanStart, id, message, true) with { Length = Math.Max(1, node.Identifier.Span.Length) }
+            : DiagnosticAt(PrefixLength, id, message, true);
         if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsVoid: true,
                 DeclaredAccessibility: Accessibility.Public, Parameters: [{ RefKind: RefKind.None } parameter] }]
             || parameter.Type.ToDisplayString() != typeof(FrameContext).FullName)
         {
-            errors.Add(DiagnosticAt(PrefixLength, "VM2002", "请定义 public void Evaluate(FrameContext frame)。", true));
+            errors.Add(ClassError("VM2002", "请定义 public void Evaluate(FrameContext frame)。"));
         }
         if (!ports.Any(port => port.IsOutput))
         {
-            errors.Add(DiagnosticAt(PrefixLength, "VM2003", "至少需要一个有效的 Output 端口。", true));
+            errors.Add(ClassError("VM2003", "至少需要一个有效的 Output 端口。"));
         }
         return new(ports.ToArray(), errors.ToArray(), false);
     }

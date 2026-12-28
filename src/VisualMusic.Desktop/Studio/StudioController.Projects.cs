@@ -1,6 +1,7 @@
 using VisualMusic.Desktop.Workbench;
 using VisualMusic.Application.Library;
 using VisualMusic.Application.Projects;
+using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Startup;
 using static VisualMusic.Desktop.Studio.StudioUi;
 
@@ -52,4 +53,13 @@ internal sealed partial class StudioController
     }
 
     private Task SettingsAsync() => new PreferencesWindow(host, Window.Commands).ShowDialog(Window);
+
+    private async Task ProjectSettingsAsync()
+    {
+        var dialog = new ProjectSettingsWindow(() => Document);
+        if (await dialog.ShowDialog<ProjectDocument?>(Window) is { } updated)
+        {
+            Edit(updated);
+        }
+    }
 }

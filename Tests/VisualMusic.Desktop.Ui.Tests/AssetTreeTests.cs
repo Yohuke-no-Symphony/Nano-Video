@@ -61,7 +61,7 @@ public sealed class AssetTreeTests
         var window = App.CreateMainWindow();
         StudioController studio = new(window, new(directory.FullName));
         var blank = ProjectDocument.CreateDefault("空工程") with { Graph = new([], []) };
-        var full = ProjectDocument.CreateDefault("已有图") with { Graph = NodeCatalog.Default() };
+        var full = ProjectDocument.CreateDefault("已有图") with { Graph = NodeCatalog.Default(), ScriptNamespace = "Show.Nodes" };
         full = AssetFolders.Create(full, AssetFolders.ScriptRoot, "表达式");
         full = AssetFolders.Create(full, full.Folders[0].Id, "图层");
         var first = ProjectCreationService.Create(directory.FullName, blank);
@@ -93,7 +93,8 @@ public sealed class AssetTreeTests
                     Assert.Equal(original.Scripts.Length + 1, studio.Document.Scripts.Length);
                     var added = studio.Document.Scripts[^1];
                     Assert.Equal(kind, added.Kind);
-                    Assert.Equal(kind == "Shader" ? NodeCatalog.Create("Shader", 0, 0).Source : ScriptLanguage.CreateClass(kind, added.Label, added.Id),
+                    Assert.Equal(kind == "Shader" ? NodeCatalog.Create("Shader", 0, 0).Source :
+                        ScriptLanguage.CreateClass(kind, added.Label, added.Id, original.ScriptNamespace),
                         added.Source);
                     Assert.Equal(added.Source, File.ReadAllText(Path.Combine(file.DirectoryPath, added.Path!)));
                     Assert.Equal(added.Id, tree.Model.Selected?.Id);
@@ -121,6 +122,14 @@ public sealed class AssetTreeTests
                     Assert.Equal(script.Source, restored.Source);
                     Assert.Equal(script.Ports, restored.Ports);
                 }
+                var graphEditor = Assert.IsType<GraphEditorView>(panels[WorkbenchPanel.Graph]);
+                graphEditor.AddNode("Code");
+                Assert.Equal(["ComputeNode", "ComputeNode2"], studio.Document.Scripts
+                    .Where(script => script.Kind == "Code").Select(script => script.Label));
+                var instance = studio.Document.Graph!.Nodes[^1];
+                Assert.Equal("ComputeNode2", instance.Label);
+                Assert.Equal($"{file.Document.ScriptNamespace}.ComputeNode2",
+                    studio.Document.Scripts.Single(script => script.Id == instance.ScriptId).TypeName);
             }
 
             void InvokeMenu(string title)

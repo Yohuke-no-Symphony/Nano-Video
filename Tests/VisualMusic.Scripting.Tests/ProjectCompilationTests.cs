@@ -98,6 +98,80 @@ public sealed class ProjectCompilationTests
     }
 
     [Fact]
+    public void CompletesDraftsAgainstOtherFilesWithoutChangingTheSavedCompilation()
+    {
+        var file = Asset("节点", EFFECT);
+        var project = ProjectScripts.Compile([file, Asset("公共", COMMON)]);
+
+        ScriptCompletion[] Complete(string draft) => project.GetEditorModel(file.Id, draft).Complete(draft.Length);
+
+        Assert.Contains(Complete("using Com"), item => item.Name == "Common");
+        Assert.Contains(Complete("using Alias = Common.Ma"), item => item.Name == "MathTools");
+        Assert.Contains(Complete("using Common;\nclass Test : Mot"), item => item.Name == "Motion");
+        Assert.Contains(Complete("class Test { Common.Sig"), item => item.Name == "Signal");
+        Assert.Contains(Complete("using Common;\nclass Test { double Run() => MathTools.Pu"), item => item.Name == "Pulse");
+        Assert.Contains(Complete("using Common;\ncl"), item => item.Name == "class");
+        Assert.DoesNotContain(Complete("using Show;\nclass Test { Sta"), item => item.Name == "Star");
+        Assert.DoesNotContain(Complete("using Common."), item => item.Name == "MathTools");
+        Assert.Equal(EFFECT, project.Scripts[0].Source);
+        Assert.True(project.Success, project.Message);
+    }
+
+    [Fact]
+    public void HighlightsOnlyRealTokensAndFadesOnlyUnusedImportsInTheCurrentFile()
+    {
+        const string SOURCE = """
+            using Common;
+            using System.Text;
+            namespace Show;
+            /* using Fake;
+               class Wrong */
+            public sealed class @Glow
+            {
+                public Signal Read() => new Signal(1);
+                public string Name => "class Glow";
+            }
+            """;
+        var file = Asset("脚本", SOURCE);
+        var project = ProjectScripts.Compile([file, Asset("公共", COMMON)]);
+        var spans = project.GetEditorModel(file.Id, SOURCE).Highlight();
+        string[] Tokens(ScriptHighlightKind kind) => spans.Where(span => span.Kind == kind)
+            .Select(span => SOURCE.Substring(span.Start, span.Length)).ToArray();
+
+        Assert.True(project.Success, project.Message);
+        Assert.DoesNotContain(project.Diagnostics, item => item.Id == "CS8019");
+        Assert.Contains("using", Tokens(ScriptHighlightKind.Keyword));
+        Assert.Single(Tokens(ScriptHighlightKind.Keyword), text => text == "class");
+        Assert.Contains("Common", Tokens(ScriptHighlightKind.Namespace));
+        Assert.Contains("@Glow", Tokens(ScriptHighlightKind.Type));
+        Assert.Equal(2, Tokens(ScriptHighlightKind.Type).Count(text => text == "Signal"));
+        Assert.Equal(["using System.Text;"], Tokens(ScriptHighlightKind.UnusedImport));
+        Assert.Contains("\"class Glow\"", Tokens(ScriptHighlightKind.Literal));
+        Assert.Contains("class Wrong", Assert.Single(Tokens(ScriptHighlightKind.Comment)));
+    }
+
+    [Fact]
+    public void NodeContractErrorsPointToTheClassInsteadOfItsFirstImport()
+    {
+        var file = Asset("节点", "using VisualMusic.Scripting;\n[NodeMenu(\"Show/Star\")]\npublic class Star {}");
+        var project = ProjectScripts.Compile([file]);
+        Assert.Equal(["VM2002", "VM2003"], project.Diagnostics.Select(issue => issue.Id));
+        Assert.All(project.Diagnostics, issue =>
+            Assert.Equal((file.Path, 3, 14, 4), (issue.FilePath, issue.Line, issue.Column, issue.Length)));
+    }
+
+    [Fact]
+    public void ReportsUnresolvedImportsAndDuplicateClassesOnTheirOwnIdentifiers()
+    {
+        var file = Asset("脚本", "using MissingLibrary;\nnamespace Show;\npublic class Star {}");
+        var project = ProjectScripts.Compile([Asset("原始", "namespace Show; public class Star {}"), file]);
+        var missing = Assert.Single(project.Diagnostics, item => item.Id == "CS0246");
+        var duplicate = Assert.Single(project.Diagnostics, item => item.Id == "CS0101");
+        Assert.Equal((file.Path, 1, 7, "MissingLibrary".Length), (missing.FilePath, missing.Line, missing.Column, missing.Length));
+        Assert.Equal((file.Path, 3, 14, 4), (duplicate.FilePath, duplicate.Line, duplicate.Column, duplicate.Length));
+    }
+
+    [Fact]
     public void GeneratedAndLegacyScriptsCompileTogetherAndMenuIsMandatory()
     {
         var id = Guid.NewGuid();
@@ -108,11 +182,11 @@ public sealed class ProjectCompilationTests
         Assert.True(compiled.Success, compiled.Message);
         Assert.Equal(2, compiled.Scripts.Count(s => s.IsNode));
         Assert.False(compiled.Scripts[^1].IsNode);
-        Assert.Contains("工程脚本/速度", compiled.Scripts[0].MenuPath);
+        Assert.Contains("Project Scripts/速度", compiled.Scripts[0].MenuPath);
         Assert.Contains("public sealed class", blank.Source);
         var updated = ScriptLanguage.AddPort(blank.Source, false, series: true);
         Assert.True(ScriptLanguage.Analyze(updated, default).Success);
-        var invalid = ProjectScripts.Compile([blank with { Source = blank.Source.Replace("工程脚本/速度", "a//b") }],
+        var invalid = ProjectScripts.Compile([blank with { Source = blank.Source.Replace("Project Scripts/速度", "a//b") }],
             default);
         Assert.False(invalid.Success);
         Assert.Contains(invalid.Diagnostics, item => item.Id == "VM2005");

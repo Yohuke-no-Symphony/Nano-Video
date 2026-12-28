@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using VisualMusic.Core.Projects;
 
 namespace VisualMusic.Scripting;
@@ -10,6 +11,7 @@ public sealed class ProjectScripts
 {
     private readonly Dictionary<Guid, ScriptAnalysis> analyses = [];
     private readonly List<ScriptDiagnostic> diagnostics = [];
+    private readonly Dictionary<Guid, SyntaxTree> files = [];
     internal CSharpCompilation Compilation { get; }
 
     public ScriptAsset[] Scripts { get; }
@@ -27,34 +29,53 @@ public sealed class ProjectScripts
     public static ProjectScripts Compile(IEnumerable<ScriptAsset> scripts, CancellationToken token = default) =>
         new(scripts.ToArray(), token);
 
+    /// <summary>用当前草稿替换工程中的对应语法树，不更改已编译的版本。</summary>
+    public ScriptEditorModel GetEditorModel(Guid id, string source, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!files.TryGetValue(id, out var tree))
+        {
+            return ScriptEditorModel.Create(source, token);
+        }
+        var compilation = Compilation;
+        if (tree.GetText(token).ToString() != source)
+        {
+            var draft = tree.WithChangedText(SourceText.From(source));
+            compilation = compilation.ReplaceSyntaxTree(tree, draft);
+            tree = draft;
+        }
+        return new(compilation.GetSemanticModel(tree), source, 0);
+    }
+
     private ProjectScripts(ScriptAsset[] scripts, CancellationToken token)
     {
         Scripts = scripts;
-        var trees = new Dictionary<SyntaxTree, int>();
-        for (var i = 0; i < scripts.Length; i++)
+        var sources = ScriptClassSource.UpgradeForProject(scripts);
+        for (var index = 0; index < scripts.Length; index++)
         {
-            var asset = scripts[i];
+            var asset = scripts[index];
             if (asset.Kind == "Shader")
             {
                 continue;
             }
-            var path = asset.Path ?? $"{asset.Label}-{asset.Id:N}.cs";
+            var path = asset.Path ?? $"{asset.Label}.cs";
             if (asset.Missing)
             {
-                diagnostics.Add(new("VM2006", "工程脚本文件缺失。", 1, 1, true) { FilePath = path });
+                diagnostics.Add(new("VM2006", "工程脚本文件缺失。", 1, 1, true) { ScriptId = asset.Id, FilePath = path });
                 continue;
             }
-            var tree = CSharpSyntaxTree.ParseText(ScriptClassSource.Upgrade(asset), new(LanguageVersion.CSharp14),
+            var tree = CSharpSyntaxTree.ParseText(sources[index], new(LanguageVersion.CSharp14),
                 path, cancellationToken: token);
-            trees.Add(tree, i);
+            files.Add(asset.Id, tree);
         }
-        Compilation = CSharpCompilation.Create("VisualMusic.Project", trees.Keys, ScriptCompilation.References,
+        Compilation = CSharpCompilation.Create("VisualMusic.Project", files.Values, ScriptCompilation.References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
-        if (trees.Count == 0)
+        if (files.Count == 0)
         {
             return;
         }
 
+        var scriptIds = files.ToDictionary(pair => pair.Value, pair => pair.Key);
         foreach (var error in Compilation.GetDiagnostics(token).Where(item =>
                      item.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error))
         {
@@ -62,13 +83,18 @@ public sealed class ProjectScripts
             diagnostics.Add(new(error.Id, error.GetMessage(), location.StartLinePosition.Line + 1,
                 location.StartLinePosition.Character + 1, error.Severity == DiagnosticSeverity.Error)
             {
+                ScriptId = error.Location.SourceTree is { } tree ? scriptIds[tree] : null,
                 FilePath = location.Path, Length = Math.Max(1, error.Location.SourceSpan.Length)
             });
         }
-        foreach (var (tree, index) in trees)
+        for (var index = 0; index < scripts.Length; index++)
         {
-            var model = Compilation.GetSemanticModel(tree);
             var asset = scripts[index];
+            if (!files.TryGetValue(asset.Id, out var tree))
+            {
+                continue;
+            }
+            var model = Compilation.GetSemanticModel(tree);
             string? menu = null;
             string? typeName = null;
             foreach (var declaration in tree.GetRoot(token).DescendantNodes().OfType<ClassDeclarationSyntax>())
@@ -87,7 +113,10 @@ public sealed class ProjectScripts
                 {
                     var point = declaration.Identifier.GetLocation().GetLineSpan().StartLinePosition;
                     diagnostics.Add(new("VM2005", "每个文件限一个带 NodeMenu 的非抽象、非泛型顶层节点类，需公开无参构造和有效菜单路径。",
-                        point.Line + 1, point.Character + 1, true) { FilePath = tree.FilePath, Length = declaration.Identifier.Span.Length });
+                        point.Line + 1, point.Character + 1, true)
+                    {
+                        ScriptId = asset.Id, FilePath = tree.FilePath, Length = declaration.Identifier.Span.Length
+                    });
                     continue;
                 }
                 menu = string.Join('/', path.Split('/').Select(value => value.Trim()));
@@ -95,7 +124,7 @@ public sealed class ProjectScripts
                 var node = new ScriptCompilation(Compilation, declaration);
                 var result = node.Analyze([], token);
                 analyses[asset.Id] = result;
-                diagnostics.AddRange(result.Diagnostics.Select(issue => issue with { FilePath = tree.FilePath }));
+                diagnostics.AddRange(result.Diagnostics.Select(issue => issue with { ScriptId = asset.Id, FilePath = tree.FilePath }));
             }
             var ports = analyses.TryGetValue(asset.Id, out var item) ? item.Ports.Select(p => p.ToNodePort()).ToArray() : [];
             Scripts[index] = asset with { MenuPath = menu, TypeName = typeName, Ports = ports };
