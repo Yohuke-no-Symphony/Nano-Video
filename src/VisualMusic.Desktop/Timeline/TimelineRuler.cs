@@ -39,7 +39,7 @@ internal sealed class TimelineRuler(PlaybackViewModel model) : TimelineScrubber(
 
     internal static double Step(TimelineRange range, double width)
     {
-        var interval = range.Span / width * (range.Span <= 10 || range.Duration >= 3600 ? 78 : 58);
+        var interval = range.Span / width * (range.Span <= 10 || range.Extent >= 3600 ? 78 : 58);
         ReadOnlySpan<double> steps = [.05, .1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
         foreach (var step in steps)
         {

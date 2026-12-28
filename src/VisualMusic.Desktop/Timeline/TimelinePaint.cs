@@ -12,6 +12,7 @@ internal static class TimelinePaint
     public static readonly IBrush Text = Brush.Parse("#E5EBEF");
     public static readonly Pen Edge = new(Brush.Parse("#41454C"));
     public static readonly Pen Active = new(Accent, 1.6);
+    public static readonly Pen Playhead = new(Brush.Parse("#FFCA7E"), 1.4);
     public static readonly IBrush Neutral = Brush.Parse("#848C98");
     public static readonly IBrush Effect = Brush.Parse("#B69AE8");
     public static readonly IBrush Transition = Brush.Parse("#ECBB80");

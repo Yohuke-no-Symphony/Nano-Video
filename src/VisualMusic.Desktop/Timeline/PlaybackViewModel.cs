@@ -57,10 +57,24 @@ internal sealed partial class PlaybackViewModel : ObservableObject
         AspectRatio = (double)document.Width / document.Height;
         Dimensions = $"{document.Width} × {document.Height}   {(double)Rate.Numerator / Rate.Denominator:0.##} fps";
         CanPlay = !reset && duration > 0;
+        var contentDuration = duration;
+        if (!document.Range.End.HasValue)
+        {
+            foreach (var track in document.Sequence.Tracks)
+            {
+                if (track.Clips.Length > 0)
+                {
+                    contentDuration = Math.Max(contentDuration, track.Clips[^1].End - document.Range.Start);
+                }
+            }
+        }
         if (reset || Range.Duration != duration)
         {
-            Range = new(duration, 0, duration);
             Position = 0;
+        }
+        if (reset || Range.Duration != duration || Range.ContentDuration != contentDuration)
+        {
+            Range = new TimelineRange(duration, 0, 0) { ContentDuration = contentDuration }.Fit();
         }
     }
 
@@ -85,7 +99,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
         Range = Range.Zoom(factor, anchor ?? Math.Clamp(Position, Range.Start, Range.Start + Range.Span));
     }
 
-    public void Fit() => Range = new(Range.Duration, 0, Range.Duration);
+    public void Fit() => Range = Range.Fit();
     public void Seek(double time) => SeekRequested?.Invoke(Math.Clamp(time, 0, Range.Duration));
     public void Toggle() => ToggleRequested?.Invoke();
     public void Import() => ImportRequested?.Invoke();

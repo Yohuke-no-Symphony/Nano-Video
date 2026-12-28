@@ -44,13 +44,16 @@ public sealed class TimelinePanelTests
             var board = panel.GetVisualDescendants().OfType<TimelineBoard>().Single();
             var cursor = panel.GetVisualDescendants().OfType<TimelineCursor>().Single();
             Assert.Equal(At(window, ruler, 0).X, At(window, cursor, 0).X);
-            Click(window, At(window, ruler, .5));
+            Click(window, AtTime(window, ruler, model.Range, 50));
             Assert.Equal(50, model.Position, 5);
+            var span = model.Range.Span;
             Click(window, At(window, Find(panel, "TimelineZoomIn"), .5));
-            Assert.Equal(new TimelineRange(100, 25, 50), model.Range);
+            Assert.Equal(100, model.Range.Duration);
+            Assert.Equal(span / 2, model.Range.Span, 6);
+            Assert.Equal(25, model.Range.Start, 6);
             var y = board.TranslatePoint(new Point(0, 19), window)!.Value.Y;
-            var x = At(window, ruler, .2).X;
-            Drag(window, new(x, y), new(x + ruler.Bounds.Width * .1, y));
+            var x = AtTime(window, ruler, model.Range, 35).X;
+            Drag(window, new(x, y), new(AtTime(window, ruler, model.Range, 40).X, y));
             var change = Assert.Single(edits);
             Assert.Equal(37, change.Sequence.Tracks.Single().Clips.Single().Start, 1);
             Assert.Equal(marker, Assert.Single(change.Sequence.Markers));
@@ -211,17 +214,18 @@ public sealed class TimelinePanelTests
         {
             window.Show();
             using var frame = window.CaptureRenderedFrame();
-            var middle = new Point(TimelineBoard.HEADER + 320, 19);
+            var scale = (board.Bounds.Width - TimelineBoard.HEADER) / model.Range.Span;
+            var middle = new Point(TimelineBoard.HEADER + 10 * scale, 19);
             window.MouseMove(middle);
             Assert.Equal($"夜幕溶解 · {TimelineRange.Format(duration)}", ToolTip.GetTip(board));
             Click(window, middle.WithY(5));
             Assert.Equal(cut.Id, model.Editor.Selection.TransitionId);
-            Click(window, middle.WithX(middle.X + duration * 16 + 12));
+            Click(window, middle.WithX(middle.X + duration * scale / 2 + 12));
             Assert.Null(ToolTip.GetTip(board));
             Assert.Null(model.Editor.Selection.TransitionId);
             Assert.Equal(right.Id, model.Editor.Selection.ClipId);
             model.Editor.Snap = false;
-            Drag(window, middle, middle.WithX(middle.X - 16));
+            Drag(window, middle, middle.WithX(middle.X - scale / 2));
             var updated = Assert.Single(model.Editor.Sequence.Tracks.Single().Transitions);
             Assert.Equal(duration + .5, updated.Duration, 6);
             Assert.Same(updated, model.Editor.TransitionInto(right.Id));
@@ -253,33 +257,34 @@ public sealed class TimelinePanelTests
             using var frame = window.CaptureRenderedFrame();
             var board = panel.GetVisualDescendants().OfType<TimelineBoard>().Single();
             var markers = panel.GetVisualDescendants().OfType<MarkerStrip>().Single();
-            Point AtBoard(double fraction) => new(At(window, markers, fraction).X,
+            Point AtMarker(double time) => AtTime(window, markers, editor.Range, time);
+            Point AtBoard(double time) => new(AtMarker(time).X,
                 board.TranslatePoint(new Point(0, 17), window)!.Value.Y);
-            Click(window, AtBoard(.2));
+            Click(window, AtBoard(2));
             window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, null);
-            Click(window, AtBoard(.35));
+            Click(window, AtBoard(3.5));
             window.KeyPress(Key.V, RawInputModifiers.Control, PhysicalKey.V, null);
             Assert.Equal(3, editor.Sequence.Tracks.Single().Clips.Length);
             Assert.Equal(7, editor.Sequence.Tracks.Single().Clips.Last().Start);
-            Click(window, AtBoard(.43));
+            Click(window, AtBoard(4.3));
             window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
             Assert.Equal([a, b], editor.Sequence.Tracks.Single().Clips);
             window.KeyPress(Key.M, RawInputModifiers.None, PhysicalKey.M, null);
             var marker = Assert.Single(editor.Sequence.Markers);
             Assert.Equal(3.5, marker.Start, 6);
             editor.Snap = false;
-            var origin = At(window, markers, .35);
+            var origin = AtMarker(3.5);
             Drag(window, origin, origin + new Vector(1, 0));
             Assert.Equal(marker, Assert.Single(editor.Sequence.Markers));
             editor.Snap = true;
-            Drag(window, At(window, markers, .35), At(window, markers, .63));
+            Drag(window, AtMarker(3.5), AtMarker(6.3));
             Assert.Equal(6.3, Assert.Single(editor.Sequence.Markers).Start, 6);
             editor.AddMarker(MarkerKind.Region, 8);
-            Drag(window, At(window, markers, .9), At(window, markers, .97));
+            Drag(window, AtMarker(9), AtMarker(9.7));
             Assert.Equal(1.7, editor.Sequence.Markers.Last().Duration, 6);
             editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Locked = true }));
             var snapshot = editor.Sequence;
-            Click(window, AtBoard(.2));
+            Click(window, AtBoard(2));
             window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
             Assert.Same(snapshot, editor.Sequence);
             Assert.NotEqual("", model.Status);
@@ -325,7 +330,7 @@ public sealed class TimelinePanelTests
             using var frame = window.CaptureRenderedFrame();
             var board = panel.GetVisualDescendants().OfType<TimelineBoard>().Single();
             var ruler = panel.GetVisualDescendants().OfType<TimelineRuler>().Single();
-            Point InRow(TimelineRow row, double t) => new(At(window, ruler, t / 10).X,
+            Point InRow(TimelineRow row, double t) => new(AtTime(window, ruler, editor.Range, t).X,
                 board.TranslatePoint(new Point(0, row.Top + row.Height * .5), window)!.Value.Y);
             TimelineRow Effect(EffectInstance effect) => editor.Rows.Single(r => r.Effect?.Id == effect.Id && r.Property is null);
             Drag(window, InRow(Effect(second), 4), InRow(Effect(first), 4));
@@ -521,6 +526,9 @@ public sealed class TimelinePanelTests
 
     private static Point At(Window window, Control view, double fraction) =>
         view.TranslatePoint(new(view.Bounds.Width * fraction, view.Bounds.Height / 2), window)!.Value;
+
+    private static Point AtTime(Window window, Control view, TimelineRange range, double time) =>
+        At(window, view, (time - range.Start) / range.Span);
 
     private static void Click(Window window, Point p)
     {

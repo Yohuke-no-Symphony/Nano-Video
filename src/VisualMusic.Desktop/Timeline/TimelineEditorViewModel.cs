@@ -59,7 +59,7 @@ internal sealed partial class TimelineEditorViewModel
         get
         {
             var view = playback.Range;
-            if (view.Duration > 0)
+            if (view.ContentDuration > 0)
             {
                 return view with { Start = view.Start + Origin };
             }

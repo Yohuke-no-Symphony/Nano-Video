@@ -13,6 +13,7 @@ namespace VisualMusic.Desktop.Timeline;
 internal sealed class TimelinePanel : UserControl
 {
     private readonly PlaybackViewModel model;
+    private readonly TimelineMinimap minimap;
     private readonly TimelineRuler ruler;
     private readonly TimelineBoard board;
     private readonly MarkerStrip markers;
@@ -23,6 +24,7 @@ internal sealed class TimelinePanel : UserControl
         this.model = model;
         DataContext = model;
         var editor = model.Editor;
+        minimap = new(model) { Name = "TimelineMinimap", Margin = new(0, 2) };
         ruler = new(model) { Name = "TimelineRuler", Height = 23, ClipToBounds = true };
         var cursor = new TimelineCursor(model) { Name = "Playhead", IsHitTestVisible = false, ClipToBounds = true };
         markers = new(editor) { Name = "Markers", Height = 22, ClipToBounds = true };
@@ -30,6 +32,7 @@ internal sealed class TimelinePanel : UserControl
         var fit = Button("Fit", "显示完整时间线", model.Fit);
         var zoomIn = Button("ZoomIn", "放大时间线", () => model.Zoom(2));
         var zoomOut = Button("ZoomOut", "缩小时间线", () => model.Zoom(.5));
+        fit.Name = "TimelineFit";
         zoomIn.Name = "TimelineZoomIn";
         var gear = Button("Settings", "时间轴设置与选段", editor.Settings);
         gear.Name = "TimelineSettings";
@@ -56,19 +59,22 @@ internal sealed class TimelinePanel : UserControl
         var scroll = new ScrollBar { Orientation = Orientation.Vertical, Width = 12, SmallChange = 46 };
         var area = new Grid
         {
-            ColumnDefinitions = new($"{TimelineBoard.HEADER},*,Auto"), RowDefinitions = new("23,22,*"),
+            ColumnDefinitions = new($"{TimelineBoard.HEADER},*,Auto"), RowDefinitions = new("Auto,23,22,*"),
             Background = Brush.Parse("#242629"), ClipToBounds = true,
-            Children = { header, ruler, markers, board, cursor, scroll }
+            Children = { header, minimap, ruler, markers, board, cursor, scroll }
         };
-        Grid.SetRowSpan(header, 2);
+        Grid.SetRowSpan(header, 3);
+        Grid.SetColumn(minimap, 1);
+        Grid.SetRow(ruler, 1);
         Grid.SetColumn(ruler, 1);
         Grid.SetColumn(markers, 1);
-        Grid.SetRow(markers, 1);
+        Grid.SetRow(markers, 2);
+        Grid.SetRow(cursor, 1);
         Grid.SetColumn(cursor, 1);
         Grid.SetRowSpan(cursor, 3);
-        Grid.SetRow(board, 2);
+        Grid.SetRow(board, 3);
         Grid.SetColumnSpan(board, 2);
-        Grid.SetRow(scroll, 2);
+        Grid.SetRow(scroll, 3);
         Grid.SetColumn(scroll, 2);
         Grid.SetRow(area, 1);
         Content = new Grid { RowDefinitions = new("Auto,*"), Children = { toolbar, area } };
@@ -81,13 +87,14 @@ internal sealed class TimelinePanel : UserControl
             gear.IsVisible = width >= 353;
             snap.IsVisible = ripple.IsVisible = width >= 485;
             zoomOut.IsVisible = fit.IsVisible = width >= 230;
-            var compact = Bounds.Height < 118;
+            var compact = Bounds.Height < 146;
             var minimal = Bounds.Height is > 0 and < 93;
+            minimap.Height = compact ? 16 : 24;
             markers.IsVisible = (!compact || editor.Sequence.Markers.Length > 0) && !minimal;
             ruler.IsVisible = !minimal;
             header.IsVisible = !minimal;
-            area.RowDefinitions[0].Height = new GridLength(minimal ? 0 : 23);
-            area.RowDefinitions[1].Height = new GridLength(markers.IsVisible ? 22 : 0);
+            area.RowDefinitions[1].Height = new GridLength(minimal ? 0 : 23);
+            area.RowDefinitions[2].Height = new GridLength(markers.IsVisible ? 22 : 0);
             heading.Text = $"{UiLanguage.Translate("轨道")}   {editor.Sequence.Tracks.Length}";
             summary.ShowProject(editor.Document);
             scroll.ViewportSize = board.Bounds.Height;
@@ -100,8 +107,12 @@ internal sealed class TimelinePanel : UserControl
 
         void Refresh()
         {
-            fit.IsEnabled = zoomOut.IsEnabled = model.Range.Duration > model.Range.Span;
-            zoomIn.IsEnabled = model.Range.Span > 1;
+            var view = model.Range;
+            fit.IsEnabled = view.Start > 0 || view.Span != view.MaximumSpan;
+            zoomOut.IsEnabled = view.Span < view.MaximumSpan;
+            zoomIn.IsEnabled = view.Span > view.MinimumSpan;
+            minimap.IsVisible = view.ContentDuration > 0 && Bounds.Width >= TimelineBoard.HEADER + 80 && Bounds.Height >= 118;
+            minimap.Refresh();
             ruler.InvalidateVisual();
             markers.InvalidateVisual();
             board.InvalidateVisual();
@@ -133,6 +144,7 @@ internal sealed class TimelinePanel : UserControl
             }
             else if (e.PropertyName == nameof(model.Position))
             {
+                minimap.RefreshPosition();
                 cursor.InvalidateVisual();
                 if (editor.HasChannels)
                 {
@@ -191,14 +203,18 @@ internal sealed class TimelinePanel : UserControl
 
     private void Navigate(object? sender, PointerWheelEventArgs e)
     {
+        var overMap = e.Source == minimap;
         var delta = e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X;
         if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
         {
             var x = e.GetPosition(ruler).X / Math.Max(1, ruler.Bounds.Width);
-            model.Zoom(delta > 0 ? 1.4 : 1 / 1.4, model.Range.At(x));
+            var view = model.Range;
+            var anchor = overMap ? Math.Clamp(x * view.Extent, view.Start, view.At(1)) : view.At(x);
+            model.Zoom(delta > 0 ? 1.4 : 1 / 1.4, anchor);
         }
-        else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.Delta.X != 0)
+        else if (overMap || e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.Delta.X != 0)
         {
+            delta = e.Delta.X != 0 ? e.Delta.X : delta;
             model.Range = model.Range.Pan(-delta * model.Range.Span * .1);
         }
         else

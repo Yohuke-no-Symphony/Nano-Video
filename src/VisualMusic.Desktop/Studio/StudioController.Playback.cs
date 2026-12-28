@@ -147,7 +147,8 @@ internal sealed partial class StudioController
             playbackTimeline = Document.TimelineId;
             previous?.Dispose();
             transport.Configure(Document, loaded.Duration);
-            if (restoreRange is { } view && view.Duration == loaded.Duration)
+            if (restoreRange is { } view && view.Duration == loaded.Duration &&
+                view.ContentDuration == transport.Range.ContentDuration)
             {
                 transport.Range = view;
             }
