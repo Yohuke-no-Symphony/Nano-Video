@@ -1,55 +1,118 @@
-# Visual Music
+<p align="center">
+  <img src="src/VisualMusic.Desktop/Assets/AppIcon.png" width="112" alt="Visual Music conductor icon" />
+</p>
 
-用音频、MIDI 与曲绘制作音乐可视化视频。项目使用 .NET 10、Avalonia 和 SkiaSharp，桌面目标为 Apple 芯片 Mac 和 Windows x64。可用节点图组织数据和图层，也可以在图中加入独立的 C# 计算、C# 二维绘图和 SkSL 光效节点。
+<h1 align="center">Visual Music</h1>
 
-## 第一个工程
+<p align="center">A node-based music visualizer for macOS and Windows</p>
 
-1. 在欢迎页选择「新建工程」。可选「默认频谱工程」「空白工程」或 [8 套内置模板](Templates/README.md)。想用一条音频快速看到完整画面，可从「霓虹落日」开始。
-2. 创建时可直接选择主音轨。也可以稍后在「素材库」导入音频，首条自动成为主音轨，右击其他音频可选「设为主音轨」。其余分轨可独立试听和分析。音频默认链接，其他素材默认复制，导入时可改。
-3. 按需导入 MIDI、事件谱或曲绘。选择节点，在「属性」中绑定素材、调整增益和颜色，点击「应用属性」。分轨可在时间线上拖动或输入毫秒偏移。MIDI 依原始速度图和拍号计时。
-4. 右击节点图空白处，按类别查找节点。将输出拖到同类型输入，未接线的数值可直接在节点上编辑。也可在「模板与节点组」插入 [8 个独立节点组](NodeGroups/README.md)。[无代码连线示例](docs/visual-programming.md)演示按帧淡入、分支切换和循环复制。
-5. 用「画面 → 场景与镜头」编辑场景、章节、镜头和锚点。保存工程，选择「文件 → 导出视频」。成片只使用主音轨，支持 H.264 或 HEVC。移交工程之前使用「文件 → 收集项目素材」并复制整个工程目录。
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-**编写脚本**　选中「素材库 → 脚本」或其子目录，点击「新建脚本」并选择「C# 计算」「C# 绘制」或「SkSL 光效」。新脚本会在编辑器中打开，可以先保存备用。右击脚本选择「添加到节点图」即可创建实例，移除实例会保留脚本。使用「代码 → 生成脚本工程…」可在 Rider 中开发，详见[脚本复用和 IDE 同步](docs/script-projects.md)。
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#templates">Templates</a> ·
+  <a href="#command-line">Command line</a> ·
+  <a href="#run-from-source">Run from source</a>
+</p>
 
-**脚本权限**　打开陌生工程时，先用安全模式检查源码。信任可以仅限本次会话，也可按工程路径在本机记住。后者包括外部编辑器写入的代码，可在「代码」菜单撤销。工作进程可以读写当前用户的文件，超时保护无法替代系统沙箱。
+Visual Music turns audio, MIDI and artwork into video. Start with one track and a template. In the node graph, you can make the spectrum curve as the music gets louder, light up a trail for each note or move the camera between scenes.
 
-## 工程与工作台
+![Visual Music showing the Aurora Peaks template, its node graph and the audio timeline](docs/assets/screenshot.png)
 
-一个工程可产出多条视频。在时间线面板复制当前时间轴，打开「画面 → 时间轴设置与选段」，修改尺寸、帧率和入出点。选择「原片截取」保留原曲动画进度，或用「独立短版」从零开始动画。用子图复用不同版本的画面效果。详见[多时间轴与子图](docs/timelines.md)。
+## Features
 
-`.vmusic` 登记工程素材与文件引用。`Assets/` 下有「视觉」「脚本」「音频」「图」「时间轴」五个根目录，均支持多层目录。工作台整理工程内文件时会调整磁盘路径，链接的外部文件保留原位置。移交工程时请收集素材并复制整个工程目录。`backup/` 保存备份，`caches/` 可在关闭工程后重建。欢迎页可搜索、置顶和移除最近项。
+- **Audio and MIDI.** Analyze individual stems, align them on the timeline and follow tempo and time signature changes in a [MIDI file](docs/tracks.md).
+- **Visual programming.** Connect waveforms, spectra and notes to layers. Use [branches and loops](docs/visual-programming.md) to switch scenes or repeat a shape without writing code.
+- **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share effects through subgraphs and set the framing, frame rate and range for each version.
+- **Workspace.** Arrange the [dockable panels](docs/workbench.md) for editing, coding or previewing. Save your layout separately from the project.
+- **Custom nodes.** Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [SkSL](docs/rendering.md) for shader effects.
+- **Video export.** Render the whole track or a selection to [MP4](docs/export.md) with H.264 or HEVC and chapter markers.
 
-菜单和标题栏共用窗口顶部。拖动面板标题可调整停靠位置。「视图」可找回或浮动面板，「布局」提供创作、编程、预览和个人方案。个人布局与音乐工程分开保存。详见[工作台](docs/workbench.md)。
+## Quickstart
 
-## 构建、运行和测试
+1. Choose **New project** (新建工程) and select **极光雪岭** (Aurora Peaks), the template shown above.
+2. Pick an audio file for **主音轨** (master audio), name the project and click **创建工程**. Press **Space** to preview.
+3. In the node graph, find **响度 → 弧高**. Change **输出终点** from `95` to `60` and press **Enter**. The spectrum now bends less during loud passages.
+4. Save with **Cmd/Ctrl + S**, then choose **File → Export video** to render an MP4.
 
-使用 [global.json](global.json) 指定的 .NET 10.0.4xx SDK。在仓库根目录执行以下命令。首次还原需要 NuGet 或本地包缓存，媒体功能和相关测试需要 FFmpeg、ffprobe 和 ffplay。可执行文件查找规则见[媒体工具](docs/media.md)。
+The master track supplies the audio in the finished video. You can use a separate drum stem to drive particles and still hear the original mix. To change the mix, right-click an audio file in **Assets** and choose **Set as master audio**.
+
+## Templates
+
+Six of the [eight built-in templates](Templates/README.md) need only an audio file. Each starts at 1920 × 1080 and 60 fps. Try these edits in your own copy.
+
+| Neon Sunset · 霓虹落日 | Orbital Eclipse · 星轨日蚀 | Ink Mountains · 水墨远山 |
+| :---: | :---: | :---: |
+| ![Pink spectrum bars reflected below a sunset](docs/assets/neon-sunset.png) | ![Waveforms orbiting an eclipse](docs/assets/orbital-eclipse.png) | ![A spectrum over a lake beneath misty mountains](docs/assets/ink-mountains.png) |
+| Change the reflection’s vertical scale from `-0.134` to `-0.2` to lengthen it. | Try 12 copies spaced 30° apart instead of 24 at 15°. | Lower the minimum opacity below `0.33` to fade the spectrum during quiet passages. |
+
+With a score and artwork, try [circular spectra and scrolling notes](docs/march-effects.md) or [curved light trails](docs/suite-effects.md). To add just one effect, drag a [node group](NodeGroups/README.md) into an existing graph and connect its layer to the compositor or video output. You can also [save your own templates and groups](docs/library.md).
+
+## Make a vertical cut
+
+In the timeline panel, click **Duplicate current timeline**, then **Timeline settings and range**. Set the canvas to 1080 × 1920 and the in and out points to 20 and 30 seconds. Both modes play the same ten seconds of audio.
+
+| Animation mode | First frame | Use it for |
+| --- | --- | --- |
+| Excerpt | Animation starts at 20 s | Keep the original camera and particle motion. |
+| Standalone edit | Animation starts at 0 s | Start a new title fade or transition. |
+
+A [shared subgraph](docs/timelines.md) updates every timeline that uses it. Expose position and scale as inputs to adjust each composition independently.
+
+## Project files
+
+| File | Contents |
+| --- | --- |
+| `.vmusic` | Project manifest, asset references and active timeline |
+| `Assets/Timelines/*.vmtimeline` | One video's tracks, main graph, scenes, canvas, range and export settings |
+| `Assets/Graphs/*.vmgraph` | A reusable subgraph |
+| `Assets/Scripts/` | Shared C# and SkSL source files |
+
+Audio files are linked by default. Before moving a project, choose **Assets → Collect project assets** and copy the entire project folder. Backups live in `backup/`. You can rebuild `caches/` after closing the project.
+
+To create a script, select the scripts folder in **Assets**, choose **New script**, then right-click the script and choose **Add to graph**. To [edit in Rider](docs/script-projects.md), select it as your external editor and choose **Code → Open script project in IDE**.
+
+**Script permissions.** Open unfamiliar projects in safe mode and review the source first. The script worker can access your files and network. Trust saved on this device also covers later edits made outside the app. Revoke it under **Code → Stop and revoke trust**.
+
+## Command line
+
+With `VisualMusic.Desktop` on your `PATH`, open a project, export its active timeline or a specific timeline, or measure preview performance.
 
 ```sh
+VisualMusic.Desktop "Aurora/Aurora.vmusic"
+VisualMusic.Desktop --export "Aurora/Aurora.vmusic" "full.mp4"
+VisualMusic.Desktop --export "Aurora/Assets/Timelines/Portrait.vmtimeline" "portrait.mp4"
+VisualMusic.Desktop --measure-preview "Aurora/Aurora.vmusic"
+```
+
+The CLI refuses to overwrite an existing file. Append `--trust-code` to an export only after reviewing and trusting the project's scripts. The preview benchmark closes its window when it finishes.
+
+## Run from source
+
+Visual Music uses Avalonia and SkiaSharp and targets Apple silicon Macs and Windows x64. Install Git LFS and the .NET 10.0.4xx SDK specified in [global.json](global.json). Put `ffmpeg`, `ffprobe` and `ffplay` on your `PATH` or [configure their locations](docs/media.md). The first restore needs NuGet access or a populated package cache.
+
+### Build and launch
+
+Run from the repository root. Git LFS stores the icon and README images.
+
+```sh
+git lfs install --local
+git lfs pull
 dotnet restore VisualMusic.sln
 dotnet build VisualMusic.sln -c Release --no-restore
-dotnet test VisualMusic.sln -c Release --no-build
 dotnet run --project src/VisualMusic.Desktop -c Release --no-build
 ```
 
-也可用 Rider 打开 [VisualMusic.sln](VisualMusic.sln) 并启动 `VisualMusic.Desktop`，或用 PowerShell 7 运行 `pwsh -NoProfile -File scripts/build.ps1` 构建并测试。自包含包的构建步骤见[发布](docs/publishing.md)。本机验证和待验收平台见[验收记录](docs/validation/README.md)。
-
-## 从命令行打开或导出
+### Test and package
 
 ```sh
-VisualMusic.Desktop "工程/画面.vmusic"
-VisualMusic.Desktop --export "工程/画面.vmusic" "成片.mp4"
-VisualMusic.Desktop --export "工程/Assets/Timelines/竖屏版.vmtimeline" "竖屏版.mp4"
-VisualMusic.Desktop --measure-preview "工程/画面.vmusic"
+dotnet test VisualMusic.sln -c Release --no-build
 ```
 
-CLI 拒绝覆盖已有文件。只有在审阅并信任工程代码后才可给导出命令追加 `--trust-code`。性能采样窗口会在完成后退出。桌面预览使用可用的 Skia 后端，离屏导出采用 CPU 光栅化，硬件编码与渲染分别配置。
+You can also open [VisualMusic.sln](VisualMusic.sln) in Rider and run `VisualMusic.Desktop`, or build and test with PowerShell 7 using `pwsh -NoProfile -File ./scripts/build.ps1`.
 
-## 开发资料
+See the [architecture](docs/architecture.md), [packaging guide](docs/publishing.md) and [platform validation notes](docs/validation/README.md). The detailed guides are in Simplified Chinese.
 
-- [模块与引用](docs/architecture.md) · [模板与节点组](docs/library.md) · [MP4 导出](docs/export.md)
-- [分轨和 MIDI](docs/tracks.md) · [C# 节点](docs/scripting.md) · [绘图命令](docs/drawing.md) · [SkSL](docs/rendering.md)
-- [环形频谱与横条谱](docs/march-effects.md) · [弧形光轨舞台](docs/suite-effects.md)
-
-个人工程和本地参考素材放入已忽略的 `LocalProjects/`、`References/`。打包和验证产物放入 `artifacts/`。请勿提交参考音乐、谱面、曲绘或本机路径。
+Keep personal projects in `LocalProjects/`, reference media in `References/` and build outputs in `artifacts/`. Keep music, scores, artwork and machine-specific paths out of version control.
