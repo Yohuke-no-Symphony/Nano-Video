@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Timeline;
@@ -91,7 +92,7 @@ internal sealed partial class StudioController
             pipeline = null;
             tracks.Clear();
         };
-        Changed += () => _ = ReloadAsync();
+        SequenceEditor.PreviewRequested += draft => TryRefreshFrame(draft);
         Window.Closed += (_, _) =>
         {
             CancelPreview();
@@ -100,6 +101,18 @@ internal sealed partial class StudioController
             player.Dispose();
             pipeline?.Dispose();
         };
+    }
+
+    private bool TryRefreshFrame(ProjectDocument snapshot)
+    {
+        if (pipeline is null || frameLifetime is null || loading is { Completion.IsCompleted: false } ||
+            currentVersion is { Success: false } || !pipeline.TryUpdateVisuals(snapshot))
+        {
+            return false;
+        }
+        lastFrame = -1;
+        UpdatePosition(position);
+        return true;
     }
 
     private void CancelPreview()
@@ -323,7 +336,8 @@ internal sealed partial class StudioController
             try
             {
                 var render = await request.Pipeline.EvaluateAsync(request.Frame, token);
-                if (!token.IsCancellationRequested && (player.IsPlaying || request.Frame.FrameIndex == lastFrame))
+                // 暂停时同一帧也可能已有更新的拖动位置在等待。
+                if (!token.IsCancellationRequested && (player.IsPlaying || pendingFrame is null))
                 {
                     if (waitingForFirstFrame)
                     {

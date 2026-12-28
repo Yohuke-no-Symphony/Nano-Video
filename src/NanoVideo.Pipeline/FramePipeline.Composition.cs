@@ -18,7 +18,7 @@ internal sealed partial class FramePipeline
     {
         token.ThrowIfCancellationRequested();
         frame = file.Document.Range.Map(frame, SourceDuration);
-        var sample = engine.At(frame.SourceSeconds);
+        var sample = (previewEngine ?? engine).At(frame.SourceSeconds);
         frame = frame with
         {
             CanvasWidth = Size.Width,

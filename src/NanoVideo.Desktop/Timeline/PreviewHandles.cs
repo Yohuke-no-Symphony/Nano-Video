@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Desktop.Timeline;
@@ -16,6 +17,8 @@ internal sealed class PreviewHandles : Control
     private Matrix view = Matrix.Identity;
     private PathHandles? path;
     private int vertex = -1;
+    private bool previewQueued;
+    private bool previewed;
 
     public event Action<Clip>? EditText;
 
@@ -124,39 +127,63 @@ internal sealed class PreviewHandles : Control
         if (path is not null)
         {
             path = path.Drag(vertex, e.GetPosition(this));
-            InvalidateVisual();
-            e.Handled = true;
         }
         else if (drag is not null)
         {
             pending = drag.Drag(handle, pressed, e.GetPosition(this), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-            InvalidateVisual();
-            e.Handled = true;
+        }
+        else
+        {
+            return;
+        }
+        if (!previewQueued)
+        {
+            previewQueued = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                previewQueued = false;
+                ApplyDrag(previewOnly: true);
+            }, DispatcherPriority.Render);
+        }
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    private void ApplyDrag(bool previewOnly)
+    {
+        if (drag is not { } source || source.Project != playback.Editor.Document)
+        {
+            return;
+        }
+        previewed |= previewOnly;
+        if (path is not null && source.Clip is { } clip)
+        {
+            playback.Editor.ChangePoints(clip.Id, path.Mask, path.Points, previewOnly);
+        }
+        else if (pending is { } value && (previewOnly || source.Value != value))
+        {
+            playback.Editor.Transform(source.Track, source.Clip, source.Value, value, source.Time, previewOnly);
         }
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        if (drag is not { } source)
+        if (drag is null)
         {
             return;
         }
-        var value = pending;
-        var editedPath = path;
+        ApplyDrag(previewOnly: false);
         e.Pointer.Capture(null);
-        if (editedPath is not null && source.Clip is { } clip && source.Project == playback.Editor.Document)
-        {
-            playback.Editor.ChangePoints(clip.Id, editedPath.Mask, editedPath.Points);
-        }
-        else if (value is not null && source.Project == playback.Editor.Document && source.Value != value)
-        {
-            playback.Editor.Transform(source.Track, source.Clip, source.Value, value, source.Time);
-        }
         e.Handled = true;
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        if (previewed && drag?.Project == playback.Editor.Document)
+        {
+            playback.Editor.RestorePreview();
+        }
+        previewed = false;
         drag = null;
         pending = null;
         path = null;

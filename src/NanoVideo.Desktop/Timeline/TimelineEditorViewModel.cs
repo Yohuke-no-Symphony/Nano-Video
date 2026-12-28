@@ -33,6 +33,7 @@ internal sealed partial class TimelineEditorViewModel
     }
 
     public event Action<ProjectDocument>? Edited;
+    public event Action<ProjectDocument>? PreviewRequested;
     public event Action? LayoutChanged;
     public event Action? ModeChanged;
     public event Action? SelectionChanged;
@@ -465,15 +466,21 @@ internal sealed partial class TimelineEditorViewModel
         return left;
     }
 
-    public void Commit(Func<TimelineSequence, TimelineSequence> edit) =>
-        CommitProject(project => project with { Sequence = edit(project.Sequence) });
+    public void Commit(Func<TimelineSequence, TimelineSequence> edit, bool previewOnly = false) =>
+        CommitProject(project => project with { Sequence = edit(project.Sequence) }, previewOnly);
 
-    private void CommitProject(Func<ProjectDocument, ProjectDocument> edit)
+    public void RestorePreview() => PreviewRequested?.Invoke(document);
+
+    private void CommitProject(Func<ProjectDocument, ProjectDocument> edit, bool previewOnly = false)
     {
         try
         {
             var next = edit(document);
-            if (next != document)
+            if (previewOnly)
+            {
+                PreviewRequested?.Invoke(next);
+            }
+            else if (next != document)
             {
                 Edited?.Invoke(next);
             }

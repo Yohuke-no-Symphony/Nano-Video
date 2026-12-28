@@ -153,6 +153,7 @@ internal sealed partial class StudioController
         Opened?.Invoke();
         currentVersion = compiled;
         Changed?.Invoke();
+        _ = ReloadAsync();
     }
 
     public void Edit(ProjectDocument document)
@@ -165,10 +166,10 @@ internal sealed partial class StudioController
         }
         document = SaveNewScripts(document);
         history.Record(Document);
-        Apply(document);
+        Apply(document, reusePreview: true);
     }
 
-    private void Apply(ProjectDocument document)
+    private void Apply(ProjectDocument document, bool reusePreview = false)
     {
         model.Project = document;
         model.Modified = saved != document;
@@ -177,6 +178,10 @@ internal sealed partial class StudioController
             File = File with { Document = document };
         }
         Changed?.Invoke();
+        if (!reusePreview || !TryRefreshFrame(Document))
+        {
+            _ = ReloadAsync();
+        }
     }
 
     private async Task RestoreHistory(bool undo)
@@ -205,7 +210,7 @@ internal sealed partial class StudioController
             _ = undo ? history.Redo(original) : history.Undo(original);
             throw;
         }
-        Apply(target);
+        Apply(target, reusePreview: true);
     }
 
     private Task SaveAsync() => SaveAsync(null);

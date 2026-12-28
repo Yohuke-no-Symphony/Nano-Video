@@ -59,7 +59,8 @@ internal sealed partial class TimelineEditorViewModel
             ? t with { Volume = value } : t with { Transform = TransformChannels.With(t.Transform, property, value) }));
     }
 
-    public void Transform(Track track, Clip? clip, ClipTransform before, ClipTransform after, double time)
+    public void Transform(Track track, Clip? clip, ClipTransform before, ClipTransform after, double time,
+        bool previewOnly = false)
     {
         var properties = clip?.Transform ?? track.Transform;
         var curves = clip?.Curves ?? track.Curves;
@@ -82,6 +83,6 @@ internal sealed partial class TimelineEditorViewModel
         }
         Commit(s => clip is null
             ? TimelineProperties.ChangeTrack(s, track.Id, t => t with { Transform = properties, Curves = curves })
-            : TimelineProperties.ChangeClip(s, clip.Id, c => c with { Transform = properties, Curves = curves }));
+            : TimelineProperties.ChangeClip(s, clip.Id, c => c with { Transform = properties, Curves = curves }), previewOnly);
     }
 }

@@ -42,7 +42,7 @@ internal sealed partial class TimelineEditorViewModel
             ? old with { Text = text with { Content = content } } : old));
     }
 
-    public void ChangePoints(Guid id, bool mask, BezierPoint[] points)
+    public void ChangePoints(Guid id, bool mask, BezierPoint[] points, bool previewOnly = false)
     {
         Commit(sequence => TimelineProperties.ChangeClip(sequence, id, old =>
         {
@@ -51,6 +51,6 @@ internal sealed partial class TimelineEditorViewModel
                 return old with { Mask = matte with { Points = points } };
             }
             return old.Shape is { } shape ? old with { Shape = shape with { Points = points } } : old;
-        }));
+        }), previewOnly);
     }
 }
