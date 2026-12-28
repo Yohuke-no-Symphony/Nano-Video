@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
@@ -33,7 +34,7 @@ public static class ScriptLanguage
         {
             "Code" => "ComputeNode",
             "Draw" => "DrawNode",
-            _ => throw new ArgumentException("只有 Code 和 Draw 节点使用 C#。", nameof(kind))
+            _ => throw new ArgumentException(LanguageCatalog.Get("ScriptOnlyCodeAndDraw"), nameof(kind))
         };
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var script in scripts)
@@ -66,7 +67,7 @@ public static class ScriptLanguage
     {
         if (!IsValidNamespace(scriptNamespace))
         {
-            throw new ArgumentException("请输入有效的 C# 命名空间。", nameof(scriptNamespace));
+            throw new ArgumentException(LanguageCatalog.Get("ScriptNamespaceRequired"), nameof(scriptNamespace));
         }
         return ScriptClassSource.Upgrade(new(id, kind, label, DefaultSource(kind), []), scriptNamespace);
     }
@@ -87,7 +88,7 @@ public static class ScriptLanguage
                     Layer = [new DrawCommand(240, 520, (float)(1440 * Energy), 40, 0xFF73D8C1)];
                 }
                 """,
-            _ => throw new ArgumentException("只有 Code 和 Draw 节点使用 C#。", nameof(kind))
+            _ => throw new ArgumentException(LanguageCatalog.Get("ScriptOnlyCodeAndDraw"), nameof(kind))
         };
     }
 
@@ -125,7 +126,7 @@ public static class ScriptLanguage
     {
         if (series && (isOutput || layer))
         {
-            throw new ArgumentException("序列只能作为输入端口。", nameof(series));
+            throw new ArgumentException(LanguageCatalog.Get("ScriptSeriesInputOnly"), nameof(series));
         }
         var script = new ScriptCompilation(source);
         var names = script.Properties.Select(property => property.Identifier.ValueText).ToHashSet();

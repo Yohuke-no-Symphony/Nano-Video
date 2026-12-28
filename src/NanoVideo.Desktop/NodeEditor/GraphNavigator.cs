@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.NodeEditor;
 
@@ -16,13 +17,14 @@ internal sealed class GraphNavigator : UserControl
     private GraphAsset root = new(Guid.Empty, "", new([], []));
     private GraphAsset[] graphs = [];
     private Guid[] path = [];
+    private UiLabel RootTitle => TransitionPresets.NameId(root) is { } id ? UiLanguage.Resource(id) : root.Name;
 
     public GraphNavigator()
     {
         IsVisible = false;
-        ToolTip.SetTip(menu, "当前图与全部子图引用");
+        UiLanguage.Bind(menu, ToolTip.TipProperty, "GraphTree");
         menu.Click += (_, _) => ShowTree();
-        up = WorkbenchIcon.Button("Undo", "返回上一级图", () => Navigate?.Invoke(path[..^1]));
+        up = WorkbenchIcon.Button("Undo", "GoParent", () => Navigate?.Invoke(path[..^1]));
         up.Name = "GraphUp";
         var strip = new ScrollViewer
         {
@@ -57,7 +59,7 @@ internal sealed class GraphNavigator : UserControl
         {
             return;
         }
-        trail.Children.Add(Link(root.Name, []));
+        trail.Children.Add(Link(RootTitle, []));
         var graph = root.Graph;
         for (var i = 0; i < path.Length; i++)
         {
@@ -74,9 +76,10 @@ internal sealed class GraphNavigator : UserControl
         return same.Count > 1 ? $"{item.Label} · {same.IndexOf(item) + 1}" : item.Label;
     }
 
-    private Button Link(string text, Guid[] target)
+    private Button Link(UiLabel text, Guid[] target)
     {
-        var button = new Button { Content = text, Tag = target, Classes = { "flat" }, FontSize = 12 };
+        var button = new Button { Tag = target, Classes = { "flat" }, FontSize = 12 };
+        text.Bind(button, ContentControl.ContentProperty);
         if (path.SequenceEqual(target))
         {
             button.Foreground = Brush.Parse("#73D8C1");
@@ -95,13 +98,13 @@ internal sealed class GraphNavigator : UserControl
         var panel = new ScrollViewer
         {
             MaxHeight = 380, MinWidth = 228, MaxWidth = 490, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = Branch(root, root.Name, [], [])
+            Content = Branch(root, RootTitle, [], [])
         };
         Tree = new() { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
         Tree.ShowAt(menu);
     }
 
-    private Control Branch(GraphAsset asset, string text, Guid[] target, HashSet<Guid> ancestors)
+    private Control Branch(GraphAsset asset, UiLabel text, Guid[] target, HashSet<Guid> ancestors)
     {
         var link = Link(text, target);
         var children = asset.Graph.Nodes.Where(n => n.Kind == "Subgraph").ToArray();
@@ -126,7 +129,7 @@ internal sealed class GraphNavigator : UserControl
                     {
                         descendants.Children.Add(new TextBlock
                         {
-                            Text = $"{title} · {(definition is null ? "文件缺失" : "循环引用")}",
+                            Text = $"{title} · {UiLanguage.Get(definition is null ? "Missing" : "GraphCycle")}",
                             Foreground = Brush.Parse("#FF9993"), Margin = new(28, 5)
                         });
                         continue;

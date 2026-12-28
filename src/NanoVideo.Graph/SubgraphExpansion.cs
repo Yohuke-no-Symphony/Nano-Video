@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 using Socket = (System.Guid Node, string Port, bool Output);
 
 namespace NanoVideo.Graph;
@@ -42,7 +43,8 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
     {
         if (GraphCompiler.ValidateStructure(graph).FirstOrDefault() is { } error)
         {
-            throw new InvalidDataException($"{instance?.Label ?? "主图"}：{error}");
+            throw new InvalidDataException(LanguageCatalog.Format("GraphStructureError",
+                instance?.Label ?? LanguageCatalog.Get("GraphRootLabel"), error));
         }
         Guid Map(Guid node) => instance is null ? node : InstanceId(instance.Id, node);
         foreach (var edge in graph.Connections)
@@ -60,9 +62,9 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
                     pending.Enqueue((definitions.First(d => d.Id == node.GraphId).Graph, node));
                     break;
                 case "GraphInput" or "GraphOutput" when instance is null:
-                    throw new InvalidDataException("主图不能包含子图接口。");
+                    throw new InvalidDataException(LanguageCatalog.Get("GraphRootHasInterface"));
                 case "Output" when instance is not null:
-                    throw new InvalidDataException($"子图「{instance.Label}」应使用图输出接口。");
+                    throw new InvalidDataException(LanguageCatalog.Format("GraphSubgraphNeedsOutput", instance.Label));
                 case "GraphInput":
                     Socket external = (instance!.Id, port, false);
                     if (node.Ports[0].Type == "Number" && !links.ContainsKey(external))

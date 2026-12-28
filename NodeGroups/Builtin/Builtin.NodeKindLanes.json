@@ -3,7 +3,7 @@
     {
       "Id": "bc4956a6-8dc2-4e54-8c11-e6487159b231",
       "Kind": "Midi",
-      "Label": "MIDI 输入",
+      "Label": "NodeKindMidi",
       "X": 236,
       "Y": 448,
       "AssetId": null,
@@ -13,20 +13,20 @@
       "Ports": [
         {
           "Id": "notes",
-          "Name": "音符",
+          "Name": "NodeNotes",
           "Type": "Notes",
           "IsOutput": true
         }
       ],
       "GroupId": "2fbaf0b1-9b45-4703-bc46-660bc5c9d7c6",
-      "GroupName": "弧形光轨",
+      "GroupName": "NodeKindLanes",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "867ab045-152e-47ab-96ec-152eac04132a",
       "Kind": "Lanes",
-      "Label": "弧形光轨",
+      "Label": "NodeKindLanes",
       "X": 444,
       "Y": 448,
       "AssetId": null,
@@ -36,25 +36,25 @@
       "Ports": [
         {
           "Id": "notes",
-          "Name": "音符",
+          "Name": "NodeNotes",
           "Type": "Notes",
           "IsOutput": false
         },
         {
           "Id": "arc",
-          "Name": "弧高",
+          "Name": "PortArc",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "2fbaf0b1-9b45-4703-bc46-660bc5c9d7c6",
-      "GroupName": "弧形光轨",
+      "GroupName": "NodeKindLanes",
       "Collapsed": false,
       "Settings": {
         "Speed": "300"

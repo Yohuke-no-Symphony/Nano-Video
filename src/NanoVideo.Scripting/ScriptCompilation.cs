@@ -79,7 +79,12 @@ internal sealed class ScriptCompilation
     internal ScriptAnalysis Analyze(IEnumerable<Diagnostic> results, CancellationToken token = default)
     {
         var errors = results.Where(item => item.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
-            .Select(item => DiagnosticAt(item.Location.SourceSpan.Start, item.Id, item.GetMessage(), item.Severity == DiagnosticSeverity.Error) with { Length = Math.Max(1, item.Location.SourceSpan.Length) })
+            .Select(item =>
+            {
+                var position = Position(item.Location.SourceSpan.Start);
+                return new ScriptDiagnostic(item.Id, item.GetMessage(), position.Line + 1, position.Character + 1,
+                    item.Severity == DiagnosticSeverity.Error) { Length = Math.Max(1, item.Location.SourceSpan.Length) };
+            })
             .ToList();
         foreach (var item in node.DescendantNodes())
         {
@@ -98,8 +103,7 @@ internal sealed class ScriptCompilation
             };
             if (unstable)
             {
-                errors.Add(DiagnosticAt(item.SpanStart, "VM2004",
-                    "系统时间、未指定种子的随机数或可变静态字段可能导致跳转与导出结果不一致。可使用 frame.TimeSeconds 或 frame.RandomValue(seed)。", false));
+                errors.Add(DiagnosticAt(item.SpanStart, "VM2004", "ScriptUnstableEvaluation", false));
             }
         }
         if (IsMethodBody)
@@ -127,29 +131,29 @@ internal sealed class ScriptCompilation
                 continue;
             }
 
-            void Error(string message)
+            void Error(string messageId)
             {
                 var location = symbol.Locations.FirstOrDefault();
                 var target = location?.SourceTree == node.SyntaxTree ? location.SourceSpan.Start : node.Identifier.SpanStart;
-                errors.Add(DiagnosticAt(target, "VM2001", message, true));
+                errors.Add(DiagnosticAt(target, "VM2001", messageId, true));
             }
 
             if (declaration is null || input is not null && output is not null)
             {
-                Error("每个端口只允许一个 Input 或 Output 声明。");
+                Error("ScriptPortDeclaration");
                 continue;
             }
             var values = declaration.ConstructorArguments;
             if (values.Length < 2 || values[0].Value is not string id || string.IsNullOrWhiteSpace(id)
                 || values[1].Value is not string name || string.IsNullOrWhiteSpace(name) || !identities.Add(id))
             {
-                Error("端口 ID 须唯一，ID 与名称均不能为空。");
+                Error("ScriptPortIdentity");
                 continue;
             }
             if (symbol.IsStatic || symbol.GetMethod?.DeclaredAccessibility != Accessibility.Public ||
                 input is not null && (symbol.SetMethod?.DeclaredAccessibility != Accessibility.Public || symbol.SetMethod.IsInitOnly))
             {
-                Error("端口须为可公开读取的实例属性，输入还须可公开写入。");
+                Error("ScriptPortAccess");
                 continue;
             }
             var isLayer = output is not null && symbol.Type is IArrayTypeSymbol { Rank: 1 } array &&
@@ -159,7 +163,7 @@ internal sealed class ScriptCompilation
                 if (range is not null || input.ApplicationSyntaxReference?.GetSyntax(token) is AttributeSyntax
                     { ArgumentList.Arguments.Count: > 2 })
                 {
-                    Error("序列输入不支持数值默认值或 Range。未连接时传入空数组。");
+                    Error("ScriptSeriesAttributes");
                     continue;
                 }
                 ports.Add(new(id, name, "Series", false, symbol.Name));
@@ -167,7 +171,7 @@ internal sealed class ScriptCompilation
             }
             if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer)
             {
-                Error("输入支持 double 或 float[]，输出支持 double 或 DrawCommand[]。");
+                Error("ScriptPortTypes");
                 continue;
             }
             var initial = values.Length > 2 && values[2].Value is double number ? number : 0;
@@ -178,7 +182,7 @@ internal sealed class ScriptCompilation
                 if (output is not null || range.ConstructorArguments is not [{ Value: double min }, { Value: double max }]
                     || !double.IsFinite(min) || !double.IsFinite(max) || min > max)
                 {
-                    Error("Range 仅用于数值输入，最小值和最大值须为有序有限数值。");
+                    Error("ScriptRangeBounds");
                     continue;
                 }
                 minimum = min;
@@ -186,25 +190,25 @@ internal sealed class ScriptCompilation
             }
             if (!double.IsFinite(initial) || initial < minimum || initial > maximum)
             {
-                Error("输入默认值必须为范围内的有限数值。");
+                Error("ScriptInputDefault");
                 continue;
             }
             ports.Add(new(id, name, isLayer ? "Layer" : "Number", output is not null, symbol.Name, initial, minimum, maximum));
         }
         var methods = hierarchy.Select(type => type.GetMembers("Evaluate").OfType<IMethodSymbol>().ToArray())
             .FirstOrDefault(items => items.Length > 0) ?? [];
-        ScriptDiagnostic ClassError(string id, string message) => complete
-            ? DiagnosticAt(node.Identifier.SpanStart, id, message, true) with { Length = Math.Max(1, node.Identifier.Span.Length) }
-            : DiagnosticAt(PrefixLength, id, message, true);
+        ScriptDiagnostic ClassError(string id, string messageId) => complete
+            ? DiagnosticAt(node.Identifier.SpanStart, id, messageId, true) with { Length = Math.Max(1, node.Identifier.Span.Length) }
+            : DiagnosticAt(PrefixLength, id, messageId, true);
         if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsVoid: true,
                 DeclaredAccessibility: Accessibility.Public, Parameters: [{ RefKind: RefKind.None } parameter] }]
             || parameter.Type.ToDisplayString() != typeof(FrameContext).FullName)
         {
-            errors.Add(ClassError("VM2002", "请定义 public void Evaluate(FrameContext frame)。"));
+            errors.Add(ClassError("VM2002", "ScriptEvaluateRequired"));
         }
         if (!ports.Any(port => port.IsOutput))
         {
-            errors.Add(ClassError("VM2003", "至少需要一个有效的 Output 端口。"));
+            errors.Add(ClassError("VM2003", "ScriptOutputRequired"));
         }
         return new(ports.ToArray(), errors.ToArray(), false);
     }
@@ -212,9 +216,11 @@ internal sealed class ScriptCompilation
     private static AttributeData? Find<T>(IEnumerable<AttributeData> attributes) where T : Attribute =>
         attributes.FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == typeof(T).FullName);
 
-    private ScriptDiagnostic DiagnosticAt(int offset, string id, string message, bool isError)
+    private LinePosition Position(int offset) => text.Lines.GetLinePosition(Math.Clamp(offset - PrefixLength, 0, text.Length));
+
+    private ScriptDiagnostic DiagnosticAt(int offset, string id, string messageId, bool isError)
     {
-        var position = text.Lines.GetLinePosition(Math.Clamp(offset - PrefixLength, 0, text.Length));
-        return new(id, message, position.Line + 1, position.Character + 1, isError);
+        var position = Position(offset);
+        return ScriptDiagnostic.Localized(id, messageId, position.Line + 1, position.Character + 1, isError);
     }
 }

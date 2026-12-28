@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
@@ -14,7 +15,7 @@ public static class MediaProbe
         var input = Path.GetFullPath(path);
         if (!File.Exists(input))
         {
-            throw new FileNotFoundException("媒体文件不存在。", input);
+            throw new FileNotFoundException(LanguageCatalog.Get("MediaFileMissing"), input);
         }
         var start = new ProcessStartInfo(MediaTools.Resolve("ffprobe"))
         {
@@ -29,7 +30,8 @@ public static class MediaProbe
                 "-of", "json", input
             }
         };
-        using var process = Process.Start(start) ?? throw new IOException("无法启动 ffprobe。");
+        using var process = Process.Start(start)
+            ?? throw new IOException(LanguageCatalog.Format("MediaToolStartFailed", "ffprobe"));
         using var stop = token.Register(() => MediaTools.Stop(process));
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
@@ -38,7 +40,8 @@ public static class MediaProbe
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0)
         {
-            throw new InvalidDataException($"无法读取媒体信息。{(await errors.ConfigureAwait(false)).Trim()}");
+            var detail = (await errors.ConfigureAwait(false)).Trim();
+            throw new InvalidDataException(LanguageCatalog.Format("MediaProbeFailed", detail));
         }
         using var json = JsonDocument.Parse(await output.ConfigureAwait(false));
         var root = json.RootElement;
@@ -81,7 +84,7 @@ public static class MediaProbe
                     {
                         if (!rotation.TryGetInt32(out angle) || angle % 90 != 0)
                         {
-                            throw new InvalidDataException("视频旋转角度必须是 90° 的整数倍。");
+                            throw new InvalidDataException(LanguageCatalog.Get("MediaInvalidRotation"));
                         }
                         angle = (angle % 360 + 360) % 360;
                         if (angle is 90 or 270)
@@ -103,7 +106,7 @@ public static class MediaProbe
         }
         if (duration <= 0 || streamIndex < 0 && !audio)
         {
-            throw new InvalidDataException("未找到具有有效时长的视频或音频流。");
+            throw new InvalidDataException(LanguageCatalog.Get("MediaInvalidStreamDuration"));
         }
         return new(duration, width, height, audio, streamIndex)
         {

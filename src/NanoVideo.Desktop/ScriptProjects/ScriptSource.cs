@@ -1,4 +1,5 @@
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Rendering;
 using NanoVideo.Scripting;
@@ -11,7 +12,7 @@ internal static class ScriptSource
     {
         "Shader" => ".sksl",
         "Code" or "Draw" => ".cs",
-        _ => throw new InvalidDataException($"不支持的脚本类型 {kind}。")
+        _ => throw new InvalidDataException(UiLanguage.Format("ScriptUnsupportedKind", kind))
     };
 
     internal static string Encode(ScriptAsset script) =>
@@ -26,7 +27,7 @@ internal static class ScriptSource
         }
         catch (Exception error) when (error is ArgumentException or InvalidDataException)
         {
-            throw new InvalidDataException($"脚本「{existing?.Label ?? Path.GetFileName(path)}」无效。{error.Message}", error);
+            throw new InvalidDataException(UiLanguage.Format("ScriptInvalid", existing?.Label ?? Path.GetFileName(path), error.Message), error);
         }
     }
 
@@ -37,7 +38,7 @@ internal static class ScriptSource
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (kind is not null && extension != Extension(kind))
         {
-            throw new InvalidDataException($"脚本类型 {kind} 应使用 {Extension(kind)} 扩展名。");
+            throw new InvalidDataException(UiLanguage.Format("ScriptWrongExtension", kind, Extension(kind)));
         }
         if (extension == ".sksl")
         {
@@ -46,7 +47,7 @@ internal static class ScriptSource
         }
         if (extension != ".cs")
         {
-            throw new InvalidDataException("请选择 .cs 或 .sksl 文件。");
+            throw new InvalidDataException(UiLanguage.Get("ScriptChooseFile"));
         }
         if (ScriptAsset.IsFullSource(text) && !text.StartsWith("namespace NanoVideo.Scripts.", StringComparison.Ordinal) &&
             (text.Contains("NodeMenu", StringComparison.Ordinal) || !text.Contains("[Output(", StringComparison.Ordinal)))
@@ -60,7 +61,7 @@ internal static class ScriptSource
         var analysis = ScriptLanguage.Analyze(source);
         if (analysis.Diagnostics.FirstOrDefault(item => item.IsError) is { } error)
         {
-            throw new InvalidDataException($"第 {error.Line} 行第 {error.Column} 列 {error.Id} {error.Message}");
+            throw new InvalidDataException(UiLanguage.Format("ScriptDiagnosticLocation", error.Line, error.Column, error.Id, error.Message));
         }
         kind ??= declaredKind ?? (analysis.Ports.Any(p => p.IsOutput && p.Type == "Layer") ? "Draw" : "Code");
         var ports = analysis.IsMethodBody

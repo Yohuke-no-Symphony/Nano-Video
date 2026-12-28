@@ -78,7 +78,7 @@ internal sealed class MarkerStrip : Control
             if (clicked is not null)
             {
                 editor.Select(new(MarkerId: clicked.Id));
-                var delete = new MenuItem { Header = UiLanguage.Translate("删除标记") };
+                var delete = new MenuItem { Header = UiLanguage.Get("SequenceDeleteMarker") };
                 delete.Click += (_, _) => editor.Delete();
                 menu.Items.Add(delete);
             }

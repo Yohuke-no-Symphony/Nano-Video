@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -30,8 +31,19 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     [ObservableProperty]
     private string beat = "";
 
-    [ObservableProperty]
-    private string emptyPreview = "等待画面";
+    private UiLabel previewHint = UiLanguage.Resource("SequenceEmpty");
+
+    public bool HasPreviewDetails => previewHint.Arguments is null && previewHint.Value.Length > 0;
+
+    public string EmptyPreview
+    {
+        get => previewHint.ToString();
+        set => SetPreviewLabel(value);
+    }
+
+    public void SetPreviewHint(string? key) => SetPreviewLabel(key is null ? "" : UiLanguage.Resource(key));
+
+    public void SetPreviewLabel(UiLabel label) => SetProperty(ref previewHint, label, nameof(EmptyPreview));
 
     [ObservableProperty]
     private TimelineRange range;

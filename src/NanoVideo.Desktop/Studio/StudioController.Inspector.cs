@@ -14,7 +14,7 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private void Section(string icon, string title, Control? action = null)
+    private void Section(string icon, UiLabel title, Control? action = null)
     {
         var heading = WorkbenchIcon.Caption(icon, title);
         heading.Children.OfType<TextBlock>().Single().FontWeight = FontWeight.SemiBold;
@@ -33,38 +33,38 @@ internal sealed partial class StudioController
 
     private void ProjectOverview()
     {
-        Section("Screen", "画布", WorkbenchIcon.Button("Export", "导出视频", () => _ = RunAsync(ExportAsync)));
+        Section("Screen", UiLanguage.Resource("InspectorCanvas"), WorkbenchIcon.Button("Export", "VideoExport", () => _ = RunAsync(ExportAsync)));
         properties.Children.AddRange([
-            new InspectorRow("工程", Document.Name),
-            new InspectorRow("尺寸", model.CanvasSizeText),
-            new InspectorRow("帧率", model.FrameRateText)
+            new InspectorRow(UiLanguage.Resource("InspectorProject"), Document.Name),
+            new InspectorRow(UiLanguage.Resource("InspectorSize"), model.CanvasSizeText),
+            new InspectorRow(UiLanguage.Resource("FrameRateLabel"), model.FrameRateText)
         ]);
-        Section("Folder", "工程素材", WorkbenchIcon.Button("Import", "导入素材", () => _ = RunAsync(ImportAsync)));
+        Section("Folder", UiLanguage.Resource("InspectorAssets"), WorkbenchIcon.Button("Import", "AddAsset", () => _ = RunAsync(ImportAsync)));
         var master = Document.Assets.FirstOrDefault(a => a.Id == Document.MasterId);
         var audio = Document.Assets.Count(a => a.Kind == AssetKind.Audio);
         var midi = Document.Assets.Count(a => a.Kind == AssetKind.Midi);
         properties.Children.AddRange([
-            new InspectorRow("主音轨", master?.Name ?? "未指定"),
-            new InspectorRow("音频 / MIDI", $"{audio} / {midi}"),
-            new InspectorRow("视觉素材", Document.Assets.Count(a => a.Kind is AssetKind.Image or AssetKind.Video).ToString())
+            new InspectorRow(UiLanguage.Resource("Master"), master?.Name ?? UiLanguage.Resource("SequenceUnbound")),
+            new InspectorRow(UiLanguage.Resource("InspectorAudioMidi"), $"{audio} / {midi}"),
+            new InspectorRow(UiLanguage.Resource("InspectorVisualAssets"), Document.Assets.Count(a => a.Kind is AssetKind.Image or AssetKind.Video).ToString())
         ]);
-        Section("Graph", "节点图", WorkbenchIcon.Button("Fit", "显示全部节点", () =>
+        Section("Graph", UiLanguage.Resource("Panel.Graph"), WorkbenchIcon.Button("Fit", "FitAll", () =>
         {
             Window.ShowPanel(WorkbenchPanel.Graph);
             editor.Canvas.Fit();
         }));
         properties.Children.AddRange([
-            new InspectorRow("节点 / 连线", $"{GraphData.Nodes.Length} / {GraphData.Connections.Length}"),
-            new InspectorRow("脚本资源", Document.Scripts.Length.ToString())
+            new InspectorRow(UiLanguage.Resource("InspectorGraphStats"), $"{GraphData.Nodes.Length} / {GraphData.Connections.Length}"),
+            new InspectorRow(UiLanguage.Resource("InspectorScripts"), Document.Scripts.Length.ToString())
         ]);
-        Section("Timeline", "时间线");
-        properties.Children.Add(new InspectorRow("当前时间线", Document.TimelineName));
-        properties.Children.Add(new InspectorRow("轨道 / 标记",
+        Section("Timeline", UiLanguage.Resource("Panel.Timeline"));
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorTimeline"), Document.TimelineName));
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorTrackStats"),
             $"{Document.Sequence.Tracks.Length} / {Document.Sequence.Markers.Length}"));
-        var issues = GraphCompiler.Validate(GraphData, false).Concat(AssetCatalog.BindingIssues(Document, true)).ToList();
+        var issues = GraphCompiler.Validate(GraphData, false).Concat(AssetCatalog.BindingIssues(Document, true, NodeLabels.Title)).ToList();
         if (issues.Count > 0)
         {
-            Section("Warning", "待处理");
+            Section("Warning", UiLanguage.Resource("InspectorIssues"));
             foreach (var error in issues)
             {
                 var message = Label(error, 12);
@@ -74,25 +74,36 @@ internal sealed partial class StudioController
         }
     }
 
+    private static UiLabel PortLabel(VisualNode node, NodePort port) =>
+        NodeLabels.PortId(node, port) is { } id ? UiLanguage.Resource(id) : port.Name;
+
     private void Connections(VisualNode node)
     {
-        Section("Link", "端口与连接");
+        Section("Link", UiLanguage.Resource("InspectorConnections"));
+        var graph = GraphData;
         foreach (var port in node.Ports)
         {
-            var edges = GraphData.Connections.Where(edge => port.IsOutput
+            var edges = graph.Connections.Where(edge => port.IsOutput
                 ? edge.From == node.Id && edge.Output == port.Id
                 : edge.To == node.Id && edge.Input == port.Id);
-            var names = edges.Select(edge => GraphData.Nodes.FirstOrDefault(n =>
-                n.Id == (port.IsOutput ? edge.To : edge.From))?.Label ?? "节点已移除").ToArray();
-            var type = port.Type switch
+            var neighbors = edges.Select(edge => graph.Nodes.FirstOrDefault(n =>
+                n.Id == (port.IsOutput ? edge.To : edge.From))).ToArray();
+            UiLabel type = port.Type switch
             {
-                "Number" => "数值", "Audio" => "音频", "Series" => "序列",
-                "Notes" => "音符", "Layer" => "图层", _ => port.Type
+                "Number" => UiLanguage.Resource("SequenceValue"),
+                "Audio" => UiLanguage.Resource("AssetAudio"),
+                "Series" => UiLanguage.Resource("PortSeries"),
+                "Notes" => UiLanguage.Resource("NodeNotes"),
+                "Layer" => UiLanguage.Resource("SequenceLayer"),
+                _ => port.Type
             };
-            var value = InspectorRow.Description(names.Length == 0 ? type : string.Join("、", names));
+            var value = InspectorRow.Description(neighbors.Length == 0 ? type : new UiLabel(() =>
+                string.Join(UiLanguage.Get("InspectorConnectionSeparator"), neighbors.Select(neighbor =>
+                    neighbor is null ? UiLanguage.Get("InspectorNodeRemoved") : NodeLabels.Title(neighbor)))));
             value.Foreground = GraphCanvas.Tint(port.Type);
-            properties.Children.Add(new InspectorRow((port.IsOutput ? "出  " : "入  ") + port.Name, value,
-                $"{port.Name} · {type} · {port.Id}"));
+            var label = PortLabel(node, port);
+            var title = UiLanguage.Resource(port.IsOutput ? "InspectorOutput" : "InspectorInput", label);
+            properties.Children.Add(new InspectorRow(title, value, new UiLabel(() => $"{label} · {type} · {port.Id}")));
         }
     }
 }

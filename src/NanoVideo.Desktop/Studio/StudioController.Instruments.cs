@@ -3,6 +3,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Scenes;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Media;
 using NanoVideo.Rendering.Effects;
 using static NanoVideo.Desktop.Studio.StudioUi;
@@ -15,14 +16,14 @@ internal sealed partial class StudioController
     {
         if (!available)
         {
-            properties.Children.Add(Label("导入 MIDI 或 JSON 事件谱后可设置轨道分组。", 12));
+            properties.Children.Add(Label(UiLanguage.Resource("GroupImportHint"), 12));
             return;
         }
 
-        var march = Button("进行曲分组…", () => _ = RunAsync(() => EditGroups(readProperties(), false)));
-        var suite = Button("组曲分组…", () => _ = RunAsync(() => EditGroups(readProperties(), true)));
+        var march = Button(UiLanguage.Resource("GroupMarch"), () => _ = RunAsync(() => EditGroups(readProperties(), false)));
+        var suite = Button(UiLanguage.Resource("GroupSuite"), () => _ = RunAsync(() => EditGroups(readProperties(), true)));
         var actions = new WrapPanel { Children = { march, suite } };
-        ToolTip.SetTip(actions, "确认分组时会一并应用 MIDI 节点属性，引用该素材的节点共用分组。");
+        UiLanguage.Bind(actions, ToolTip.TipProperty, "GroupHint");
         properties.Children.Add(actions);
     }
 
@@ -33,7 +34,7 @@ internal sealed partial class StudioController
     {
         if (File is not { } file)
         {
-            throw new InvalidOperationException("请先保存工程。");
+            throw new InvalidOperationException(UiLanguage.Get("SaveProjectFirst"));
         }
         var asset = Document.Assets.First(item =>
             item.Kind == AssetKind.Midi && (node.AssetId is null || node.AssetId == item.Id));
@@ -50,7 +51,7 @@ internal sealed partial class StudioController
         var assignments = suite ? asset.SuiteGroups : asset.MarchGroups;
         var dialog = new TrackGroupWindow(tracks, names, defaults, assignments)
         {
-            Title = $"{(suite ? "组曲分组" : "进行曲分组")} · {asset.Name}"
+            Title = UiLanguage.Format(suite ? "GroupSuiteTitle" : "GroupMarchTitle", asset.Name)
         };
         if (await dialog.ShowDialog<int[]?>(Window) is not { } result || File != file)
         {

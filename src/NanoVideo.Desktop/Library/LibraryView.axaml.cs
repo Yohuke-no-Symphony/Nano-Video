@@ -9,6 +9,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.NodeEditor;
+using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Library;
@@ -35,7 +36,12 @@ public sealed partial class LibraryView : UserControl
         ResourcesList.AddHandler(PointerPressedEvent, OnBeginDrag, RoutingStrategies.Tunnel, true);
         ResourcesList.AddHandler(PointerMovedEvent, OnDrag, RoutingStrategies.Tunnel, true);
         ResourcesList.AddHandler(PointerReleasedEvent, (_, _) => dragging = null, RoutingStrategies.Tunnel, true);
-        AttachedToVisualTree += (_, _) => Refresh();
+        AttachedToVisualTree += (_, _) =>
+        {
+            UiLanguage.Changed += model.RefreshLabels;
+            Refresh();
+        };
+        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= model.RefreshLabels;
     }
 
     internal Func<Task<bool>>? ConfirmCode
@@ -126,12 +132,13 @@ public sealed partial class LibraryView : UserControl
 
     private Task SaveAsync(bool template) => RunAsync(async () =>
     {
-        var name = new TextBox { Text = template ? model.ProjectName : "", PlaceholderText = "资源名称" };
-        var text = template ? "工程模板将包含所有素材的独立副本。" : "节点组将保留内部连线、源码及绑定的素材副本。";
+        var name = new TextBox { Text = template ? model.ProjectName : "", PlaceholderText = UiLanguage.Get("LibraryName") };
+        var text = UiLanguage.Get(template ? "LibraryTemplateCopy" : "LibraryGroupCopy");
         var actions = Row();
-        var dialog = Dialog(template ? "保存个人模板" : "保存节点组", Column(name, Label(text, 12), actions), 368);
-        actions.Children.Add(Button("保存", () => dialog.Close(true), true));
-        actions.Children.Add(Button("取消", () => dialog.Close(false)));
+        var title = UiLanguage.Get(template ? "LibrarySavePersonalTemplate" : "LibrarySaveGroup");
+        var dialog = Dialog(title, Column(name, Label(text, 12), actions), 368);
+        actions.Children.Add(Button(UiLanguage.Get("Save"), () => dialog.Close(true), true));
+        actions.Children.Add(Button(UiLanguage.Get("Cancel"), () => dialog.Close(false)));
         if (await dialog.ShowDialog<bool>((Window)TopLevel.GetTopLevel(this)!))
         {
             await model.SaveAsync(name.Text?.Trim() ?? "", template);
@@ -148,7 +155,8 @@ public sealed partial class LibraryView : UserControl
         _ = RunAsync(async () =>
         {
             var owner = (Window)TopLevel.GetTopLevel(this)!;
-            if (await Choose(owner, "删除个人资源", $"删除「{current.Name}」和库内素材副本？已创建的工程将保留。", "删除", "取消") == 1)
+            var message = UiLanguage.Format("LibraryConfirmDelete", current.Name);
+            if (await Choose(owner, UiLanguage.Get("LibraryDelete"), message, UiLanguage.Get("DeleteLabel"), UiLanguage.Get("Cancel")) == 1)
             {
                 model.Delete(current);
             }

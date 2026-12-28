@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
@@ -58,7 +59,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
                 var values = sourceValues.ToArray();
                 if (values.Any(value => !float.IsFinite(value)))
                 {
-                    throw new ArgumentOutOfRangeException(nameof(series), $"序列「{id}」含非有限值。");
+                    throw new ArgumentOutOfRangeException(nameof(series), LanguageCatalog.Format("ScriptNonFiniteSeries", id));
                 }
                 samples.Add(id, values);
             }
@@ -73,7 +74,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
             var useProject = scriptId.HasValue && project?.Any(item => item.Id == scriptId) == true;
             var message = new ScriptRequest(useProject ? "" : source, frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
-                useProject ? project : null, useProject ? scriptId : null, revision);
+                useProject ? project : null, useProject ? scriptId : null, revision, LanguageCatalog.Current);
             return await Task.Run(() => ExchangeAsync(message, request.Token), request.Token)
                 .ConfigureAwait(false);
         }
@@ -84,9 +85,9 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             lifetime.Token.ThrowIfCancellationRequested();
             if (request.IsCancellationRequested)
             {
-                throw new TimeoutException("代码节点运行超时，已终止工作进程。", error);
+                throw new TimeoutException(LanguageCatalog.Get("ScriptWorkerTimeout"), error);
             }
-            return ScriptResult.Failure("VM1002", $"代码工作进程不可用。{error.Message}");
+            return ScriptResult.Failure("VM1002", LanguageCatalog.Format("ScriptWorkerUnavailable", error.Message));
         }
         finally
         {
@@ -130,10 +131,11 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (response is null)
         {
-            throw new EndOfStreamException("进程在返回结果之前退出。");
+            throw new EndOfStreamException(LanguageCatalog.Get("ScriptWorkerExited"));
         }
         sentRevision = request.ScriptId is null ? -1 : request.Revision;
-        return JsonSerializer.Deserialize<ScriptResult>(response) ?? throw new JsonException("进程未返回有效结果。");
+        return JsonSerializer.Deserialize<ScriptResult>(response)
+            ?? throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
     }
 
     private static Process StartWorker()
@@ -149,7 +151,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             StandardOutputEncoding = Encoding.UTF8,
             ArgumentList = { Program.WORKER_ARGUMENT }
         };
-        return Process.Start(start) ?? throw new IOException("无法启动代码工作进程。");
+        return Process.Start(start) ?? throw new IOException(LanguageCatalog.Get("ScriptWorkerStartFailed"));
     }
 
     private static void Terminate(Process process)

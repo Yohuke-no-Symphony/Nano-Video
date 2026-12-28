@@ -1,5 +1,6 @@
 using Avalonia;
 using NanoVideo.Core.Graph;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.NodeEditor;
 
@@ -44,6 +45,7 @@ internal sealed class GraphScene
         rectangles.Aggregate((first, next) => first.Union(next)).Inflate(new Thickness(14, 36, 14, 14));
 
     public NodeCard[] Cards { get; }
+    public string LanguageId { get; } = UiLanguage.Current;
     public NodeCard[][] Expanded { get; }
     public Rect Bounds { get; }
 

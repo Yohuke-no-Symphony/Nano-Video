@@ -87,8 +87,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         document = current;
         CanCollect = current.Assets.Any(asset => asset.Linked);
         folders = AssetFolders.All(document).ToDictionary(folder => folder.Id,
-            folder => new AssetTreeRow(folder.Id,
-                AssetFolders.IsFixed(folder.Id) ? UiLanguage.Translate(folder.Name) : folder.Name, folder.ParentId)
+            folder => new AssetTreeRow(folder.Id, folder.Name, folder.ParentId)
             {
                 Folder = folder
             });
@@ -113,17 +112,17 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             var master = asset.Id == current.MasterId;
             var kind = asset.Kind switch
             {
-                AssetKind.Image => "图片",
-                AssetKind.Video => "视频",
+                AssetKind.Image => UiLanguage.Get("AssetImages"),
+                AssetKind.Video => UiLanguage.Get("AssetVideos"),
                 AssetKind.Midi => Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase)
-                    ? "JSON 事件谱" : "MIDI",
-                _ => master ? "主音轨" : "音频"
+                    ? UiLanguage.Get("AssetEvents") : "MIDI",
+                _ => UiLanguage.Get(master ? "Master" : "AssetAudio")
             };
-            var state = missing ? "文件缺失" : asset.Linked ? "链接" : "工程副本";
+            var state = UiLanguage.Get(missing ? "Missing" : asset.Linked ? "AssetLinked" : "AssetCopy");
             folders[parent].Children.Add(new(asset.Id, asset.Name, parent)
             {
                 Asset = asset, Master = master, Missing = missing, References = mediaRefs[asset.Id].Count(),
-                Details = $"{UiLanguage.Translate(kind)}  ·  {UiLanguage.Translate(state)}\n{path}"
+                Details = $"{kind}  ·  {state}\n{path}"
             });
         }
         foreach (var timeline in current.Timelines)
@@ -150,7 +149,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             folders[parent].Children.Add(new(node.Id, node.Path is null ? node.Label : Path.GetFileName(node.Path), parent)
             {
                 ScriptKind = node.Kind, CanInsert = node.IsNode, Missing = node.Missing, References = instances[node.Id].Count(),
-                Details = $"{UiLanguage.Translate(NodeCatalog.Kinds[node.Kind])}  ·  {UiLanguage.Format("AssetScriptCount", instances[node.Id].Count())}"
+                Details = $"{UiLanguage.Get(node.Kind + "Item")}  ·  {UiLanguage.Format("AssetScriptCount", instances[node.Id].Count())}"
             });
         }
         foreach (var root in folders.Values.Where(row => row.ParentId is null))
@@ -166,15 +165,15 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         var name = UiLanguage.Get("BuiltinPresets");
         folders.Add(root, new(root, name, null) { Folder = new(root, null, name), ReadOnly = true });
         var index = 0;
-        foreach (var category in TransitionPresets.All.GroupBy(g => g.Category))
+        foreach (var category in TransitionPresets.ByCategory)
         {
             var id = new Guid(++index, 0, 0, new byte[8]);
-            var title = UiLanguage.Translate(category.Key);
+            var title = UiLanguage.Get(category.Key);
             var parent = new AssetTreeRow(id, title, root) { Folder = new(id, root, title), ReadOnly = true };
             folders.Add(id, parent);
             foreach (var preset in category)
             {
-                parent.Children.Add(new(preset.Id, UiLanguage.Translate(preset.Name), id)
+                parent.Children.Add(new(preset.Id, UiLanguage.Get(TransitionPresets.NameId(preset)!), id)
                 {
                     Graph = true, IsEffectGraph = true, ReadOnly = true, PresetId = preset.Id, Details = title
                 });
@@ -372,7 +371,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         var path = TimelineFiles.RelativeName(folder, name, row.Graph ? ".nvgraph" : ".nvtimeline");
         if (folders[destination].Children.Any(r => r.Id != row.Id && r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidDataException("当前目录已有同名文件。");
+            throw new InvalidDataException(UiLanguage.Get("AssetFileExists"));
         }
         return row.Graph ? document with
         {

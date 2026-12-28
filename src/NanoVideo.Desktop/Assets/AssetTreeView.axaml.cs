@@ -8,7 +8,6 @@ using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.Workbench;
-using NanoVideo.Graph;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Assets;
@@ -38,6 +37,16 @@ public sealed partial class AssetTreeView : UserControl
         DataContext = Model;
         InitializeComponent();
         InitializeDrag();
+        AttachedToVisualTree += (_, _) =>
+        {
+            RefreshMenus();
+            UiLanguage.Changed += RefreshMenus;
+        };
+        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshMenus;
+    }
+
+    private void RefreshMenus()
+    {
         var menu = new MenuFlyout();
         foreach (var option in ScriptOptions())
         {
@@ -82,7 +91,7 @@ public sealed partial class AssetTreeView : UserControl
             yield return new MenuItem
             {
                 Icon = WorkbenchIcon.Create(kind == "Shader" ? "Shader" : "Code"),
-                Header = UiLanguage.Translate(NodeCatalog.Kinds[kind]),
+                Header = UiLanguage.Get(kind + "Item"),
                 Command = new RelayCommand(() => CreateScriptRequested?.Invoke(kind, Model.ScriptFolder))
             };
         }
@@ -173,17 +182,17 @@ public sealed partial class AssetTreeView : UserControl
         {
             menu.Items.Add(new MenuItem
             {
-                Icon = WorkbenchIcon.Create(icon), Header = UiLanguage.Translate(label), Command = new RelayCommand(action), IsEnabled = enabled
+                Icon = WorkbenchIcon.Create(icon), Header = label, Command = new RelayCommand(action), IsEnabled = enabled
             });
         }
 
         if (Model.InTimelines)
         {
-            Add("Timeline", "新建时间轴…", () => NewTimelineRequested?.Invoke(null));
+            Add("Timeline", UiLanguage.Get("NewTimeline"), () => NewTimelineRequested?.Invoke(null));
             if (row is { Timeline: true })
             {
-                Add("Open", "打开时间轴", () => Model.Activate(row));
-                Add("Copy", "复制时间轴…", () => NewTimelineRequested?.Invoke(row.Id));
+                Add("Open", UiLanguage.Get("OpenTimeline"), () => Model.Activate(row));
+                Add("Copy", UiLanguage.Get("DuplicateTimelineLabel"), () => NewTimelineRequested?.Invoke(row.Id));
             }
         }
         if (Model.InEffects)
@@ -195,26 +204,26 @@ public sealed partial class AssetTreeView : UserControl
         }
         if (row is { IsEffectGraph: true })
         {
-            Add("Open", "打开特效图", () => Model.Activate(row));
+            Add("Open", UiLanguage.Get("OpenEffect"), () => Model.Activate(row));
         }
         if (row is { Graph: true })
         {
-            Add("Copy", row.ReadOnly ? "复制到工程…" : "复制图…", () => CopyGraphRequested?.Invoke(row.Id));
+            Add("Copy", UiLanguage.Get(row.ReadOnly ? "CopyPreset" : "DuplicateEffect"), () => CopyGraphRequested?.Invoke(row.Id));
         }
         if (Model.InGraphs)
         {
-            Add("Graph", "新建子图…", () => NewEffectRequested?.Invoke(GraphKind.Subgraph));
+            Add("Graph", UiLanguage.Get("CreateGraph"), () => NewEffectRequested?.Invoke(GraphKind.Subgraph));
             if (row is { Graph: true })
             {
-                Add("Open", "打开子图", () => Model.Activate(row));
-                Add("Add", "添加到节点图", () => InsertGraphRequested?.Invoke(row.Id), Model.HasEditableGraph);
+                Add("Open", UiLanguage.Get("OpenGraph"), () => Model.Activate(row));
+                Add("Add", UiLanguage.Get("AddToGraph"), () => InsertGraphRequested?.Invoke(row.Id), Model.HasEditableGraph);
             }
         }
         if (row?.Script == true)
         {
-            Add("Code", "编辑脚本", () => Model.Activate(row));
-            Add("Graph", "添加到节点图", () => InsertScriptRequested?.Invoke(row.Id), row.CanInsert && Model.HasEditableGraph);
-            Add("Export", "导出脚本…", () => ExportScriptRequested?.Invoke(row.Id));
+            Add("Code", UiLanguage.Get("EditScript"), () => Model.Activate(row));
+            Add("Graph", UiLanguage.Get("AddToGraph"), () => InsertScriptRequested?.Invoke(row.Id), row.CanInsert && Model.HasEditableGraph);
+            Add("Export", UiLanguage.Get("ExportScriptItem"), () => ExportScriptRequested?.Invoke(row.Id));
         }
         if (Model.InScripts)
         {
@@ -224,36 +233,36 @@ public sealed partial class AssetTreeView : UserControl
                 create.Items.Add(option);
             }
             menu.Items.Add(create);
-            Add("Import", "导入脚本…", () => ImportScriptRequested?.Invoke());
-            Add("Code", "在 IDE 中打开脚本工程", () => OpenProjectRequested?.Invoke());
+            Add("Import", UiLanguage.Get("ImportScript"), () => ImportScriptRequested?.Invoke());
+            Add("Code", UiLanguage.Get("OpenIde"), () => OpenProjectRequested?.Invoke());
         }
         if (row?.IsFolder == true || row is null)
         {
             if (Model.CanCreateFolder)
             {
-                Add("FolderAdd", "新建子目录…", () => _ = NameAsync(null));
+                Add("FolderAdd", UiLanguage.Get("CreateFolder"), () => _ = NameAsync(null));
             }
             if (row?.ReadOnly != true && !Model.InScripts && !Model.InTimelines && !Model.InGraphs && !Model.InEffects)
             {
-                Add("Import", "导入素材…", () => ImportRequested?.Invoke());
+                Add("Import", UiLanguage.Get("Import"), () => ImportRequested?.Invoke());
             }
         }
         if (row?.Asset is not null)
         {
             if (row.Asset.Kind == Core.Projects.AssetKind.Audio)
             {
-                Add("Star", "设为主音轨", Model.SetMaster, Model.CanSetMaster);
+                Add("Star", UiLanguage.Get("SetMaster"), Model.SetMaster, Model.CanSetMaster);
             }
-            Add("Relink", "重新定位…", () => RelinkRequested?.Invoke());
+            Add("Relink", UiLanguage.Get("Relink"), () => RelinkRequested?.Invoke());
         }
         if (Model.CanRename)
         {
-            Add("Edit", "重命名…", () => _ = NameAsync(row));
-            Add("Move", "移动到目录…", () => _ = MoveAsync(), Model.CanMoveSelection);
+            Add("Edit", UiLanguage.Get("Rename"), () => _ = NameAsync(row));
+            Add("Move", UiLanguage.Get("Move"), () => _ = MoveAsync(), Model.CanMoveSelection);
         }
         if (Model.CanRemove)
         {
-            Add("Remove", row!.IsFolder ? "移除目录…" : "从工程移除…", () => _ = RemoveAsync());
+            Add("Remove", UiLanguage.Get(row!.IsFolder ? "RemoveFolder" : "RemoveProject"), () => _ = RemoveAsync());
         }
         else if (row?.Script == true)
         {
@@ -265,16 +274,19 @@ public sealed partial class AssetTreeView : UserControl
     private async Task NameAsync(AssetTreeRow? row)
     {
         var parent = Model.CurrentFolder;
-        var input = new TextBox { Text = row?.Name ?? "", PlaceholderText = row is null ? "目录名称" : "新名称" };
+        var input = new TextBox
+        {
+            Text = row?.Name ?? "", PlaceholderText = UiLanguage.Get(row is null ? "AssetFolderName" : "AssetNewName")
+        };
         var message = Label("", 12);
         message.Foreground = Brush.Parse("#F7AF83");
         message.IsVisible = false;
         var actions = Row();
         actions.HorizontalAlignment = HorizontalAlignment.Right;
-        var dialog = Dialog(row is null ? "新建子目录" : "重命名", Column(input, message, actions), 360);
-        var cancel = Button("取消", () => dialog.Close());
+        var dialog = Dialog(UiLanguage.Get(row is null ? "NewFolder" : "RenameAsset"), Column(input, message, actions), 360);
+        var cancel = Button(UiLanguage.Get("Cancel"), () => dialog.Close());
         cancel.IsCancel = true;
-        var submit = Button("确定", () =>
+        var submit = Button(UiLanguage.Get("Ok"), () =>
         {
             try
             {
@@ -321,9 +333,9 @@ public sealed partial class AssetTreeView : UserControl
         choices.SelectedIndex = 0;
         var actions = Row();
         actions.HorizontalAlignment = HorizontalAlignment.Right;
-        var dialog = Dialog("移动到目录", Column(Label(row.Name), choices, actions), 380);
-        actions.Children.Add(Button("取消", () => dialog.Close(false)));
-        actions.Children.Add(Button("移动", () => dialog.Close(true), true));
+        var dialog = Dialog(UiLanguage.Get("MoveAsset"), Column(Label(row.Name), choices, actions), 380);
+        actions.Children.Add(Button(UiLanguage.Get("Cancel"), () => dialog.Close(false)));
+        actions.Children.Add(Button(UiLanguage.Get("AssetMoveConfirm"), () => dialog.Close(true), true));
         if (await dialog.ShowDialog<bool>(Owner) && choices.SelectedItem is ComboBoxItem { Tag: Guid target })
         {
             await ApplyAsync(() => Model.Move(row, target));
@@ -336,9 +348,9 @@ public sealed partial class AssetTreeView : UserControl
         {
             return;
         }
-        var message = row.IsFolder ? "子目录及素材将保留并移至上一级。" :
-            row.Linked ? "解除链接后磁盘上的文件将保留。" : "工程内的文件将移至废纸篓。";
-        if (await Choose(Owner, "从工程移除", $"移除「{row.Name}」？{message}", "移除", "取消") == 1)
+        var hint = UiLanguage.Get(row.IsFolder ? "AssetRemoveFolderHint" : row.Linked ? "AssetUnlinkHint" : "AssetRemoveFileHint");
+        var message = UiLanguage.Format("AssetConfirmRemove", row.Name, hint);
+        if (await Choose(Owner, UiLanguage.Get("RemoveAsset"), message, UiLanguage.Get("Remove"), UiLanguage.Get("Cancel")) == 1)
         {
             if (row.Script)
             {
@@ -358,7 +370,7 @@ public sealed partial class AssetTreeView : UserControl
         }
         catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
         {
-            await Choose(Owner, "操作未完成", error.Message, "确定");
+            await Choose(Owner, UiLanguage.Get("ActionFailed"), error.Message, UiLanguage.Get("Ok"));
         }
     }
 

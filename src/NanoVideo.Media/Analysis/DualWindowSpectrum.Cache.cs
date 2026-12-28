@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
@@ -80,7 +81,7 @@ public sealed partial class DualWindowSpectrum
             token.ThrowIfCancellationRequested();
             if (file.Length != length || File.GetLastWriteTimeUtc(source) != lastWrite)
             {
-                throw new IOException("分析期间音频源文件发生变化，请重新加载。");
+                throw new IOException(LanguageCatalog.Get("MediaAnalysisSourceChanged"));
             }
             if (cached is null)
             {

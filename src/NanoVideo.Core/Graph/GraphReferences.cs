@@ -1,3 +1,5 @@
+using NanoVideo.Localization;
+
 namespace NanoVideo.Core.Graph;
 
 public static class GraphReferences
@@ -9,7 +11,7 @@ public static class GraphReferences
         {
             if (asset.Id == Guid.Empty || !index.TryAdd(asset.Id, asset))
             {
-                throw new InvalidDataException($"子图「{asset.Name}」的标识丢失或重复。");
+                throw new InvalidDataException(LanguageCatalog.Format("SubgraphInvalidId", asset.Name));
             }
         }
         HashSet<Guid> complete = [];
@@ -34,11 +36,13 @@ public static class GraphReferences
                 }
                 if (node.GraphId is not { } id || !index.TryGetValue(id, out var child))
                 {
-                    throw new InvalidDataException("找不到子图：" + string.Join(" → ", path.Append(node.Label)));
+                    throw new InvalidDataException(LanguageCatalog.Format("SubgraphReferenceMissing",
+                        string.Join(" → ", path.Append(node.Label))));
                 }
                 if (active.Contains(id))
                 {
-                    throw new InvalidDataException("子图循环引用：" + string.Join(" → ", path.Append(child.Name)));
+                    throw new InvalidDataException(LanguageCatalog.Format("SubgraphCircularReference",
+                        string.Join(" → ", path.Append(child.Name))));
                 }
                 if (!complete.Contains(id))
                 {

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Scripting;
 using static NanoVideo.Desktop.CodeEditing.CodeUi;
 
@@ -15,21 +16,22 @@ internal sealed class CodePortPanel : UserControl
         Name = "ScriptPorts", FontSize = 12, MinHeight = 26, Height = 30,
         HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new(7, 2)
     };
-    private readonly TextBox label = Field("名称");
-    private readonly TextBox initial = Field("默认");
-    private readonly TextBox min = Field("最小");
-    private readonly TextBox max = Field("最大");
+    private readonly TextBox label = Field("SequenceName");
+    private readonly TextBox initial = Field("NodeDefault");
+    private readonly TextBox min = Field("PortMinimum");
+    private readonly TextBox max = Field("PortMaximum");
     private readonly TextBlock identity = Label("");
     private readonly TextBlock error = Label("", CodeUi.Error);
-    private readonly Button convert = Button("将当前方法体展开为端口声明");
-    private readonly Button save = Button("写入代码", true);
-    private readonly Button remove = Button("移除");
+    private readonly Button convert = Button("PortExpandBody");
+    private readonly Button save = Button("PortWrite", true);
+    private readonly Button remove = Button("Remove");
     private readonly StackPanel controls;
     private readonly Grid limits;
     private ScriptPort[] definitions = [];
     private ScriptPort? current;
     private string original = "";
     private string kind = "";
+    private string? errorId;
     private bool loading;
 
     internal CodePortPanel()
@@ -48,13 +50,13 @@ internal sealed class CodePortPanel : UserControl
             ColumnDefinitions = new("*,*,*"), ColumnSpacing = 4,
             Children = { initial, At(min, 1), At(max, 2) }
         };
-        var addInput = Button("+ 数值输入");
-        var addSeries = Button("+ 序列输入");
-        var addNumber = Button("+ 数值输出");
-        var addLayer = Button("+ 图层输出");
+        var addInput = Button("PortAddNumberInput");
+        var addSeries = Button("PortAddSeriesInput");
+        var addNumber = Button("PortAddNumberOutput");
+        var addLayer = Button("PortAddLayerOutput");
         addInput.Name = "AddNumberInput";
         addSeries.Name = "AddSeriesInput";
-        ToolTip.SetTip(addSeries, "接收频谱或波形等 float[] 序列，未连接时为空数组");
+        UiLanguage.Bind(addSeries, ToolTip.TipProperty, "PortSeriesTip");
         controls = new StackPanel
         {
             Spacing = 6,
@@ -120,21 +122,29 @@ internal sealed class CodePortPanel : UserControl
 
     internal void Refresh(string source, string nodeKind, ScriptAnalysis analysis)
     {
-        loading = true;
-        var previous = current?.Id;
         definitions = analysis.Ports;
         original = source;
         kind = nodeKind;
         convert.IsVisible = analysis.IsMethodBody;
         controls.IsVisible = !analysis.IsMethodBody;
+        RefreshLabels();
+        Select(ports.SelectedIndex < 0 ? null : definitions[ports.SelectedIndex]);
+    }
+
+    internal void RefreshLabels()
+    {
+        if (errorId is not null)
+        {
+            error.Text = UiLanguage.Get(errorId);
+        }
+        loading = true;
         ports.ItemsSource = definitions.Select(item =>
         {
-            var type = item.Type switch { "Series" => "序列", "Layer" => "图层", _ => "数值" };
-            return $"{type}{(item.IsOutput ? "输出" : "输入")}   {item.Name}   ·   {item.Member}";
+            var type = item.Type switch { "Series" => "PortSeries", "Layer" => "SequenceLayer", _ => "SequenceValue" };
+            return UiLanguage.Format(item.IsOutput ? "PortOutput" : "PortInput", UiLanguage.Get(type), item.Name, item.Member);
         }).ToArray();
-        var selected = Array.FindIndex(definitions, port => port.Id == previous);
+        var selected = Array.FindIndex(definitions, port => port.Id == current?.Id);
         ports.SelectedIndex = definitions.Length == 0 ? -1 : Math.Max(0, selected);
-        Select(ports.SelectedIndex < 0 ? null : definitions[ports.SelectedIndex]);
         loading = false;
     }
 
@@ -146,14 +156,14 @@ internal sealed class CodePortPanel : UserControl
         }
         if (string.IsNullOrWhiteSpace(label.Text))
         {
-            return ShowError("请填写端口名称。");
+            return ShowError("PortNameRequired");
         }
         var port = current with { Name = label.Text.Trim() };
         if (current.IsNumericInput)
         {
             if (!TryNumber(initial.Text, out var value))
             {
-                return ShowError("请输入有效的默认值。");
+                return ShowError("PortInvalidDefault");
             }
             port = port with { DefaultValue = value, Minimum = null, Maximum = null };
             if (!string.IsNullOrWhiteSpace(min.Text) || !string.IsNullOrWhiteSpace(max.Text))
@@ -161,7 +171,7 @@ internal sealed class CodePortPanel : UserControl
                 if (!TryNumber(min.Text, out var minimum) || !TryNumber(max.Text, out var maximum)
                     || minimum > value || value > maximum)
                 {
-                    return ShowError("请确保最小值 ≤ 默认值 ≤ 最大值。");
+                    return ShowError("PortInvalidRange");
                 }
                 port = port with { Minimum = minimum, Maximum = maximum };
             }
@@ -177,6 +187,7 @@ internal sealed class CodePortPanel : UserControl
         loading = true;
         current = port;
         ports.IsEnabled = true;
+        errorId = null;
         error.IsVisible = false;
         identity.IsVisible = label.IsVisible = save.IsVisible = remove.IsVisible = port is not null;
         limits.IsVisible = port?.IsNumericInput == true;
@@ -202,17 +213,19 @@ internal sealed class CodePortPanel : UserControl
         }
     }
 
-    private bool ShowError(string message)
+    private bool ShowError(string messageId)
     {
-        error.Text = message;
+        errorId = messageId;
+        error.Text = UiLanguage.Get(messageId);
         error.IsVisible = true;
         return false;
     }
 
-    private static TextBox Field(string hint)
+    private static TextBox Field(string hintId)
     {
-        var value = new TextBox { PlaceholderText = hint, FontSize = 12, Height = 28, MinHeight = 0, Padding = new(5, 2) };
-        ToolTip.SetTip(value, hint);
+        var value = new TextBox { FontSize = 12, Height = 28, MinHeight = 0, Padding = new(5, 2) };
+        UiLanguage.Bind(value, TextBox.PlaceholderTextProperty, hintId);
+        UiLanguage.Bind(value, ToolTip.TipProperty, hintId);
         return value;
     }
 

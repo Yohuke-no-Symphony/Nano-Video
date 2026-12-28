@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Scenes;
 
@@ -7,7 +8,7 @@ public sealed class TrackGroupWindow : Window
 {
     public TrackGroupWindow(string[] tracks, IReadOnlyList<string> groupNames, int[] defaults, int[] assignments)
     {
-        Title = "轨道分组";
+        Title = UiLanguage.Get("TrackGroupTitle");
         Width = 590;
         Height = 620;
         MinWidth = 420;

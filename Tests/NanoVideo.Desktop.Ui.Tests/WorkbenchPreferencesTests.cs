@@ -69,7 +69,7 @@ public sealed class WorkbenchPreferencesTests
         {
             window.SetPanel(WorkbenchPanel.Assets, new StackPanel { Children = { button, text, code } });
             window.SetPanel(WorkbenchPanel.Graph, graph);
-            window.AddMenuCommand("播放", "播放 / 暂停", new RelayCommand(() => count++));
+            window.AddMenuCommand("Playback", "Play", new RelayCommand(() => count++));
             window.Show();
             Render(window);
             button.Focus();
@@ -157,7 +157,7 @@ public sealed class WorkbenchPreferencesTests
         var window = App.CreateMainWindow();
         var originalLanguage = UiLanguage.Current;
         var culture = CultureInfo.CurrentCulture;
-        var caption = WorkbenchIcon.Button("Fit", "显示全部节点", () => { });
+        var caption = WorkbenchIcon.Button("Fit", "FitAll", () => { });
         var count = 0;
         window.SetPanel(WorkbenchPanel.Assets, caption);
         window.AddMenuCommand("File", "Refresh", new RelayCommand(() => count++));
@@ -322,6 +322,40 @@ public sealed class WorkbenchPreferencesTests
         Assert.Equal("zh-CN", UiLanguage.Resolve("system", CultureInfo.GetCultureInfo("zh-TW")));
         Assert.Equal("ja-JP", UiLanguage.Resolve("system", CultureInfo.GetCultureInfo("ja")));
         Assert.Equal("en-US", UiLanguage.Resolve("system", CultureInfo.GetCultureInfo("de-DE")));
+    }
+
+    [AvaloniaFact]
+    public void InspectorSwitchesLanguageAndDialogContentKeepsUserNames()
+    {
+        var original = UiLanguage.Current;
+        var directory = Directory.CreateTempSubdirectory("nv-inspector-");
+        var window = App.CreateMainWindow();
+        try
+        {
+            var controller = new StudioController(window, new StudioHost(directory.FullName));
+            window.Show();
+            var properties = window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Properties).Body;
+            foreach (var language in new[] { "en-US", "ja-JP", "zh-CN" })
+            {
+                UiLanguage.Use(language);
+                Render(window);
+                var labels = properties.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+                Assert.Contains(UiLanguage.Get("Master"), labels);
+                Assert.Contains(UiLanguage.Get("SequenceUnbound"), labels);
+                Assert.Equal("保存", StudioUi.Label("保存").Text);
+                Assert.Equal("取消", StudioUi.Button("取消", () => { }).Content);
+                Assert.Equal("Save", StudioUi.Label("Save").Text);
+                var play = Assert.Single(controller.Window.Commands, command => command.Id == "Play");
+                Assert.Equal("Playback", play.Group);
+                Assert.Equal(UiLanguage.Get("Play"), play.Label);
+            }
+        }
+        finally
+        {
+            window.Close();
+            UiLanguage.Use(original);
+            directory.Delete(true);
+        }
     }
 
     [AvaloniaFact]

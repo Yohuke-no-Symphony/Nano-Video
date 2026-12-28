@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -61,7 +62,7 @@ public static class ProjectReferences
             {
                 if (clip.CompositionId is not { } id || !lookup.TryGetValue(id, out var timeline))
                 {
-                    throw new InvalidDataException($"找不到预合成「{clip.Name}」。");
+                    throw new InvalidDataException(LanguageCatalog.Format("CompositionNotFound", clip.Name));
                 }
                 if (ids.Add(id))
                 {

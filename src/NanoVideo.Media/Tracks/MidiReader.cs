@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
@@ -12,7 +13,7 @@ internal ref struct MidiReader(ReadOnlySpan<byte> data)
     {
         if ((uint)count > (uint)remaining.Length)
         {
-            throw new InvalidDataException("MIDI 数据块不完整。");
+            throw new InvalidDataException(LanguageCatalog.Get("MidiIncompleteChunk"));
         }
         var result = remaining[..count];
         remaining = remaining[count..];
@@ -24,7 +25,7 @@ internal ref struct MidiReader(ReadOnlySpan<byte> data)
     internal byte ReadDataByte()
     {
         var value = ReadByte();
-        return value < 128 ? value : throw new InvalidDataException("无效的 MIDI 数据字节。");
+        return value < 128 ? value : throw new InvalidDataException(LanguageCatalog.Get("MidiInvalidByte"));
     }
 
     internal ushort ReadUInt16() => BinaryPrimitives.ReadUInt16BigEndian(Read(2));
@@ -33,7 +34,7 @@ internal ref struct MidiReader(ReadOnlySpan<byte> data)
     {
         if (!Read(4).SequenceEqual(name))
         {
-            throw new InvalidDataException("MIDI 文件缺少标准头或轨道块。");
+            throw new InvalidDataException(LanguageCatalog.Get("MidiMissingChunk"));
         }
         return new(Read(BinaryPrimitives.ReadInt32BigEndian(Read(4))));
     }
@@ -50,6 +51,6 @@ internal ref struct MidiReader(ReadOnlySpan<byte> data)
                 return value;
             }
         }
-        throw new InvalidDataException("MIDI 变长整数超过四个字节。");
+        throw new InvalidDataException(LanguageCatalog.Get("MidiVariableLengthOverflow"));
     }
 }

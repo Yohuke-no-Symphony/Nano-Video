@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -10,7 +11,7 @@ public static class ScriptAssets
     {
         if (doc.Scripts is null)
         {
-            throw new InvalidDataException("脚本资产表缺失。");
+            throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetTableMissing"));
         }
         var scripts = new Dictionary<Guid, ScriptAsset>();
         foreach (var asset in doc.Scripts)
@@ -18,20 +19,21 @@ public static class ScriptAssets
             Validate(asset);
             if (!scripts.TryAdd(asset.Id, asset))
             {
-                throw new InvalidDataException("脚本资产标识重复。");
+                throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetDuplicateId"));
             }
         }
         NodeGraph Bind(NodeGraph graph)
         {
             if (graph.Nodes is null || graph.Connections is null)
             {
-                throw new InvalidDataException("节点图数据不完整。");
+                throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetIncompleteGraph"));
             }
 
             VisualNode[]? updated = null;
             for (var i = 0; i < graph.Nodes.Length; i++)
             {
-                var node = graph.Nodes[i] ?? throw new InvalidDataException("节点信息缺失。");
+                var node = graph.Nodes[i]
+                    ?? throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetMissingNode"));
                 if (node.ScriptId is null && (node.Kind is not ("Code" or "Draw" or "Shader") ||
                     string.IsNullOrWhiteSpace(node.Source)))
                 {
@@ -43,7 +45,7 @@ public static class ScriptAssets
                 {
                     if (string.IsNullOrWhiteSpace(node.Source) || node.Ports is null)
                     {
-                        throw new InvalidDataException($"「{node.Label}」缺少脚本资产和可恢复的源码。");
+                        throw new InvalidDataException(LanguageCatalog.Format("ScriptAssetMissingSource", node.Label));
                     }
                     script = new(id, node.Kind, string.IsNullOrWhiteSpace(node.Label) ? node.Kind : node.Label,
                         node.Source, [.. node.Ports]);
@@ -52,7 +54,7 @@ public static class ScriptAssets
                 }
                 if (node.Kind != script.Kind)
                 {
-                    throw new InvalidDataException($"「{node.Label}」与脚本资产的类型不一致。");
+                    throw new InvalidDataException(LanguageCatalog.Format("ScriptAssetTypeMismatch", node.Label));
                 }
                 if (node.ScriptId != id || node.Source != script.Source || node.Ports is null ||
                     !node.Ports.SequenceEqual(script.Ports))
@@ -93,7 +95,7 @@ public static class ScriptAssets
         Validate(asset);
         if (doc.Scripts.Any(item => item.Id == asset.Id))
         {
-            throw new InvalidDataException("脚本资产标识已存在。");
+            throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetIdTaken"));
         }
         var added = doc with { Scripts = [.. doc.Scripts, asset] };
         return AssetFolders.MoveScript(added, asset.Id, folderId);
@@ -106,7 +108,7 @@ public static class ScriptAssets
         var previous = Find(doc, asset.Id);
         if (previous.Kind != asset.Kind)
         {
-            throw new InvalidDataException("无法改变脚本资产类型。");
+            throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetTypeImmutable"));
         }
         if (previous == asset)
         {
@@ -143,7 +145,7 @@ public static class ScriptAssets
         var asset = Find(doc, id);
         if (ProjectReferences.Nodes(doc).Any(node => node.ScriptId == id))
         {
-            throw new InvalidDataException($"「{asset.Label}」仍被节点引用，请先移除对应的节点。");
+            throw new InvalidDataException(LanguageCatalog.Format("ScriptAssetInUse", asset.Label));
         }
         return doc with
         {
@@ -153,7 +155,8 @@ public static class ScriptAssets
     }
 
     internal static ScriptAsset Find(ProjectDocument doc, Guid id) =>
-        doc.Scripts.FirstOrDefault(script => script.Id == id) ?? throw new InvalidDataException("脚本不存在。");
+        doc.Scripts.FirstOrDefault(script => script.Id == id)
+            ?? throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetNotFound"));
 
     private static void Validate(ScriptAsset asset)
     {
@@ -161,7 +164,7 @@ public static class ScriptAssets
             string.IsNullOrWhiteSpace(asset.Label) || asset.Source is null || asset.Ports is null ||
             asset.Ports.Any(port => port is null))
         {
-            throw new InvalidDataException("脚本资产标识、名称、类型、源码或端口无效。");
+            throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetInvalid"));
         }
     }
 }

@@ -3,7 +3,7 @@
     {
       "Id": "fcb6a5ac-eb4e-4819-9941-3180fbab78b3",
       "Kind": "Midi",
-      "Label": "MIDI 输入",
+      "Label": "NodeKindMidi",
       "X": 236,
       "Y": 324,
       "AssetId": null,
@@ -13,20 +13,20 @@
       "Ports": [
         {
           "Id": "notes",
-          "Name": "音符",
+          "Name": "NodeNotes",
           "Type": "Notes",
           "IsOutput": true
         }
       ],
       "GroupId": "91104334-4fbf-4764-8def-828662d9071f",
-      "GroupName": "分组横条谱",
+      "GroupName": "NodeKindMarchBars",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "58c66e9e-5a54-4a00-9c22-4a8a5cf87cda",
       "Kind": "MarchBars",
-      "Label": "分组横条谱",
+      "Label": "NodeKindMarchBars",
       "X": 444,
       "Y": 324,
       "AssetId": null,
@@ -36,19 +36,19 @@
       "Ports": [
         {
           "Id": "notes",
-          "Name": "音符",
+          "Name": "NodeNotes",
           "Type": "Notes",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "91104334-4fbf-4764-8def-828662d9071f",
-      "GroupName": "分组横条谱",
+      "GroupName": "NodeKindMarchBars",
       "Collapsed": false,
       "Settings": {
         "SwitchTime": "0",

@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
@@ -21,6 +22,46 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class LibraryTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nanovideo-ui-library-");
+
+    [AvaloniaFact]
+    public void SwitchingLanguagePreservesLibraryFiltersAndUsesLocalizedSearchLabels()
+    {
+        var original = UiLanguage.Current;
+        var node = NodeCatalog.Create("Spectrum", 0, 0);
+        var catalog = new LibraryCatalog(root.FullName);
+        var group = catalog.SaveGroup("保存", null, new([node], []), new HashSet<Guid> { node.Id });
+        var view = new LibraryView(root.FullName);
+        var window = new Window { Width = 290, Height = 360, Content = view };
+        try
+        {
+            window.Show();
+            var model = Assert.IsType<LibraryViewModel>(view.DataContext);
+            view.Origin.SelectedIndex = 2;
+            view.Kinds.SelectedIndex = 2;
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(2, view.Origin.SelectedIndex);
+                Assert.Equal(2, view.Kinds.SelectedIndex);
+                Assert.Equal(pack.Strings["LibrarySearch"], view.Search.PlaceholderText);
+                Assert.Equal(pack.Strings["LibraryInsertGroup"], view.UseButton.Content);
+                Assert.Contains(view.Origin.GetVisualDescendants().OfType<TextBlock>(),
+                    item => item.Text == pack.Strings["LibraryPersonal"]);
+                Assert.Equal(pack.Strings["NodeGroup"], Assert.IsType<ListBoxItem>(view.Kinds.SelectedItem).Content);
+                view.Search.Text = pack.Strings["NodeGroup"].ToLowerInvariant();
+                Assert.Equal(group, Assert.Single(model.Visible));
+                view.Search.Text = pack.Strings["LibraryPersonal"].ToLowerInvariant();
+                Assert.Equal("保存", Assert.Single(model.Visible).Name);
+                view.Search.Text = "";
+            }
+        }
+        finally
+        {
+            window.Close();
+            UiLanguage.Use(original);
+        }
+    }
 
     [AvaloniaFact]
     public async Task InsertionRequiresAnEditableGraphAndDoesNotChangePresets()

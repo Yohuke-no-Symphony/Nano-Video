@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -44,18 +45,20 @@ public static class CompositionGraph
             }
             if (!active.Add(id))
             {
-                throw new InvalidDataException($"预合成循环引用：{string.Join(" → ", path.Append(name))}");
+                throw new InvalidDataException(LanguageCatalog.Format("CompositionCircularReference",
+                    string.Join(" → ", path.Append(name))));
             }
             path.Add(name);
             foreach (var clip in sequence.Tracks.SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Composition))
             {
                 if (clip.CompositionId is not { } child || !timelines.TryGetValue(child, out var timeline))
                 {
-                    throw new InvalidDataException($"找不到预合成：{string.Join(" → ", path.Append(clip.Name))}");
+                    throw new InvalidDataException(LanguageCatalog.Format("CompositionMissingReference",
+                        string.Join(" → ", path.Append(clip.Name))));
                 }
                 if (clip.Speed <= 0 || !double.IsFinite(clip.Speed))
                 {
-                    throw new InvalidDataException($"预合成「{clip.Name}」的速度必须为正数。");
+                    throw new InvalidDataException(LanguageCatalog.Format("CompositionSpeedInvalid", clip.Name));
                 }
                 Visit(child, timeline.Name, timeline.Sequence);
             }
@@ -75,7 +78,7 @@ public static class CompositionGraph
     {
         if (instance.Kind != ClipKind.Composition || instance.CompositionId is not { } id)
         {
-            throw new InvalidDataException($"「{instance.Name}」没有关联时间线。");
+            throw new InvalidDataException(LanguageCatalog.Format("CompositionMissingTimeline", instance.Name));
         }
         var result = TimelineFiles.Activate(document, id);
         if (instance.TextOverrides.Count == 0 && instance.ImageOverrides.Count == 0)
@@ -96,7 +99,8 @@ public static class CompositionGraph
             {
                 if (!document.Assets.Any(a => a.Id == image && a.Kind == AssetKind.Image))
                 {
-                    throw new InvalidDataException($"「{instance.Name}」的字段「{field.FieldName}」引用的图片不可用。");
+                    throw new InvalidDataException(LanguageCatalog.Format("CompositionMissingImage",
+                        instance.Name, field.FieldName));
                 }
                 return field with { AssetId = image };
             }

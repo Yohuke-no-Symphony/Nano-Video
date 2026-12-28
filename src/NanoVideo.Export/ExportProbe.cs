@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Export;
@@ -18,7 +19,7 @@ internal static class ExportProbe
         var root = document.RootElement;
         if (!root.TryGetProperty("streams", out var streams) || streams.GetArrayLength() == 0)
         {
-            throw new InvalidDataException("主音轨文件中没有音频流。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportNoAudioStream"));
         }
         var stream = streams[0];
         if (!root.TryGetProperty("format", out var format) ||
@@ -48,13 +49,13 @@ internal static class ExportProbe
         var sound = streams.Where(s => Text(s, "codec_type") == "audio").ToArray();
         if (video.Length != 1 || sound.Length != (audio.FilePath == null ? 0 : 1))
         {
-            throw new InvalidDataException("成片的音视频流数量与导出设置不符。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportStreamCountMismatch"));
         }
         if (!result.RootElement.TryGetProperty("frames", out var decoded) ||
             !decoded.EnumerateArray().Any(f => Text(f, "media_type") == "video" &&
                 f.TryGetProperty("best_effort_timestamp", out var pts) && pts.GetInt64() == 0))
         {
-            throw new InvalidDataException("无法解码成片首帧或起点有误。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidFirstFrame"));
         }
         var picture = video[0];
         var hevc = codec == VideoCodec.Hevc;
@@ -68,19 +69,19 @@ internal static class ExportProbe
             !long.TryParse(Text(picture, "nb_frames"), out var frames) || frames != count ||
             !RateMatches(Text(picture, "avg_frame_rate"), document.FrameRate))
         {
-            throw new InvalidDataException("成片编码格式、尺寸、色彩、帧数或帧率与工程不符。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportVideoMismatch"));
         }
         if (sound.Length == 1 && (Text(sound[0], "codec_name") != "aac" ||
             !int.TryParse(Text(sound[0], "sample_rate"), out var rate) || rate <= 0 ||
             !TimeMatches(sound[0], "start_time", 0, 1d / rate) ||
             !TimeMatches(sound[0], "duration", audio.Duration, .001 + 1d / rate)))
         {
-            throw new InvalidDataException("成片音轨格式或播放区间与导出设置不符。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportAudioMismatch"));
         }
         var markers = result.RootElement.GetProperty("chapters");
         if (markers.GetArrayLength() != chapters.Length)
         {
-            throw new InvalidDataException("成片章节数量与时间线不符。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportChapterCountMismatch"));
         }
         for (var i = 0; i < chapters.Length; ++i)
         {
@@ -96,7 +97,7 @@ internal static class ExportProbe
             }
             if (Text(actual.GetProperty("tags"), "title") != chapter.Title || !start || !end)
             {
-                throw new InvalidDataException($"成片第 {i + 1} 章的标题或时间与时间线不符。");
+                throw new InvalidDataException(LanguageCatalog.Format("ExportChapterMismatch", i + 1));
             }
         }
     }

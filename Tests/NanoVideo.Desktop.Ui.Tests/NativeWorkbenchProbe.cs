@@ -13,6 +13,7 @@ using NanoVideo.Desktop.CodeEditing;
 using NanoVideo.Desktop.Library;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Rendering;
+using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Views;
@@ -55,7 +56,7 @@ internal static class NativeWorkbenchProbe
                     studio.Attach(project);
                     studio.OpenGraphFile(project.Document.Graphs.Single().Id);
                     await VerifyChrome(window, host, output, timeout.Token);
-                    await Capture(window, project, output, timeout.Token);
+                    await Capture(window, host, project, output, timeout.Token);
                     await CreateScript(studio, output, timeout.Token);
                     result = 0;
                 }
@@ -175,7 +176,7 @@ internal static class NativeWorkbenchProbe
         }
     }
 
-    private static async Task Capture(MainWindow window, ProjectFile project, string output, CancellationToken token)
+    private static async Task Capture(MainWindow window, StudioHost host, ProjectFile project, string output, CancellationToken token)
     {
         var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
         var editor = (GraphEditorView)tools[WorkbenchPanel.Graph]!;
@@ -204,6 +205,51 @@ internal static class NativeWorkbenchProbe
         library.ResourcesList.ScrollIntoView(library.ResourcesList.SelectedItem);
         await Task.Delay(220, token);
         Save(window, output, "native.png");
+        try
+        {
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                var setup = new NewProjectDialog(new NewProjectViewModel(host, project.Document, null, false));
+                try
+                {
+                    setup.Show(window);
+                    await Task.Delay(160, token);
+                    if (setup.Title != pack.Strings["NewProjectTitle"] ||
+                        !Equals(setup.Submit.Content, pack.Strings["CreateProject"]) ||
+                        !window.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text == pack.Strings["PortMotion"]) ||
+                        !window.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, pack.Strings["Properties"])) ||
+                        !library.Origin.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text == pack.Strings["LibraryAll"]) ||
+                        !window.GetVisualDescendants().OfType<ComboBox>().SelectMany(c => c.GetVisualDescendants())
+                            .OfType<TextBlock>().Any(b => b.Text == pack.Strings[NodeLabels.OperationId("Backdrop", "Aurora")]))
+                    {
+                        throw new InvalidOperationException($"Missing localization in {pack.LanguageID}");
+                    }
+                    Save(setup, output, $"new-project-{pack.LanguageID}.png");
+                    if (pack.LanguageID != "zh-CN")
+                    {
+                        Save(window, output, $"workbench-{pack.LanguageID}.png");
+                    }
+                }
+                finally
+                {
+                    setup.Close();
+                }
+                window.ShowPanel(WorkbenchPanel.Graph);
+                await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+                var energy = editor.Canvas.Scene.Socket(backdrop.Id, "energy", false);
+                if (!editor.Canvas.IsEffectivelyVisible || energy?.Label != pack.Strings["PortEnergy"])
+                {
+                    throw new InvalidOperationException($"Graph port in {pack.LanguageID}: {energy?.Label}");
+                }
+                Save(window, output, $"graph-{pack.LanguageID}.png");
+                window.ShowPanel(WorkbenchPanel.Preview);
+            }
+        }
+        finally
+        {
+            UiLanguage.Use("zh-CN");
+        }
 
         window.ShowPanel(WorkbenchPanel.Graph);
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
@@ -228,7 +274,7 @@ internal static class NativeWorkbenchProbe
         var model = (PlaybackViewModel)timeline.DataContext!;
         while (!model.CanPlay || model.Editor.Rows.Count == 0)
         {
-            if (model.Status.Length > 0 && model.Status != "正在分析…")
+            if (model.Status.Length > 0 && model.Status != UiLanguage.Get("Analyzing"))
             {
                 throw new InvalidDataException(model.Status);
             }
@@ -256,7 +302,7 @@ internal static class NativeWorkbenchProbe
             {
                 throw new InvalidOperationException("脚本创建菜单未显示。");
             }
-            var option = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, NodeCatalog.Kinds["Shader"]));
+            var option = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("ShaderItem")));
             option.Command!.Execute(null);
         }
         finally
@@ -277,7 +323,7 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("脚本、素材目录与编辑器未同步。");
         }
         Save(window, output, "native-script.png");
-        var add = assets.CreateContextMenu().Items.OfType<MenuItem>().Single(item => Equals(item.Header, "添加到节点图"));
+        var add = assets.CreateContextMenu().Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("AddToGraph")));
         add.Command!.Execute(null);
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
         var node = studio.CurrentGraph.Nodes[^1];

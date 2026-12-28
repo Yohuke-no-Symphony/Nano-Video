@@ -37,7 +37,7 @@ public sealed partial class WelcomeWindow : Window
         }
         if (!File.Exists(row.Path))
         {
-            Model.Error = "工程文件缺失，请重新定位并打开工程。";
+            Model.Error = UiLanguage.Get("RecentProjectMissing");
             return;
         }
         Close(row.Path);
@@ -66,8 +66,8 @@ public sealed partial class WelcomeWindow : Window
             Icon = WorkbenchIcon.Create(icon), Header = name, Command = new RelayCommand(action)
         });
         Add("Pin", row.PinLabel, () => Model.Update(row, false));
-        Add("Reveal", "打开所在目录", () => Model.Reveal(row));
-        Add("Remove", "移除记录", () => Model.Update(row, true));
+        Add("Reveal", UiLanguage.Get("RevealProject"), () => Model.Reveal(row));
+        Add("Remove", UiLanguage.Get("RemoveRecentEntry"), () => Model.Update(row, true));
         menu.Open(Recent);
         e.Handled = true;
     }

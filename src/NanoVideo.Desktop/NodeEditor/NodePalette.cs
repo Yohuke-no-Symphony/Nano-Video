@@ -15,7 +15,7 @@ internal sealed class NodePalette : UserControl
     private readonly TextBlock heading = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button back;
     private readonly StackPanel rows = new() { Spacing = 1 };
-    private readonly TextBox search = new() { PlaceholderText = "搜索节点或运算…", InnerLeftContent = WorkbenchIcon.Create("Search", 14) };
+    private readonly TextBox search = new() { InnerLeftContent = WorkbenchIcon.Create("Search", 14) };
     private readonly ScrollViewer scroll;
     private readonly Action<NodePaletteEntry> add;
     private readonly NodePaletteEntry root;
@@ -27,7 +27,8 @@ internal sealed class NodePalette : UserControl
         this.root = root;
         Width = 252;
         path.Push(root);
-        back = WorkbenchIcon.Button("Undo", "返回上级", Back);
+        UiLanguage.Bind(search, TextBox.PlaceholderTextProperty, "NodePaletteSearch");
+        back = WorkbenchIcon.Button("Undo", "GoStart", Back);
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { back, heading } };
         scroll = new() { Content = rows, MaxHeight = 292, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Content = new StackPanel { Spacing = 5, Children = { search, header, scroll } };
@@ -105,12 +106,12 @@ internal sealed class NodePalette : UserControl
         scroll.Offset = default;
         var category = path.Peek();
         back.IsVisible = Filtering || path.Count > 1;
-        heading.Text = Filtering ? "搜索结果" : category.Title;
+        heading.Text = Filtering ? UiLanguage.Get("NodePaletteResults") : category.Title;
         heading.Margin = new(back.IsVisible ? 0 : 7, 4);
         var items = Filtering ? root.Search(search.Text!.Trim()) : category.Children;
         foreach (var item in items)
         {
-            var caption = WorkbenchIcon.Caption(item.Icon, item.Title);
+            var caption = WorkbenchIcon.Caption(item.Icon, item.Title, false);
             var content = new Grid { ColumnDefinitions = new("*,Auto"), Children = { caption } };
             if (item.Kind is null)
             {
@@ -134,7 +135,7 @@ internal sealed class NodePalette : UserControl
         }
         else
         {
-            rows.Children.Add(new TextBlock { Text = "未找到节点", Margin = new(7, 12) });
+            rows.Children.Add(new TextBlock { Text = UiLanguage.Get("NodePaletteEmpty"), Margin = new(7, 12) });
         }
     }
 }

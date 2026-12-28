@@ -34,7 +34,7 @@ internal sealed class LayoutNameDialog : Window
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                status.Text = UiLanguage.Translate(ex.Message);
+                status.Text = ex.Message;
                 status.IsVisible = true;
             }
         };

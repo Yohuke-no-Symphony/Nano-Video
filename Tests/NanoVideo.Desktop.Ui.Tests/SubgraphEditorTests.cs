@@ -20,6 +20,103 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class SubgraphEditorTests
 {
     [AvaloniaFact]
+    public void GraphLabelsChangeWithoutRewritingTheProjectOrUnappliedNames()
+    {
+        var language = UiLanguage.Current;
+        var energy = NodeCatalog.Create("Energy", 0, 0);
+        var background = NodeCatalog.Create("Backdrop", 240, 0);
+        var output = NodeCatalog.Create("Output", 480, 0);
+        var graph = new NodeGraph([energy, background, output],
+            [new(energy.Id, "energy", background.Id, "energy"), new(background.Id, "layer", output.Id, "layer")]);
+        var document = GeneratorFixture.Attach(ProjectDocument.CreateDefault("保存"), graph);
+        try
+        {
+            WithStudio(document, (studio, editor) =>
+            {
+                var saved = studio.Document;
+                var project = studio.File!;
+                var graphPath = Path.Combine(project.DirectoryPath, saved.Graphs.Single().Path);
+                var projectBytes = File.ReadAllBytes(project.Path);
+                var graphBytes = File.ReadAllBytes(graphPath);
+                var properties = studio.Window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Properties).Body;
+                editor.SelectNode(background.Id);
+                Render(studio.Window);
+                var name = properties.GetVisualDescendants().OfType<TextBox>()
+                    .Single(input => AutomationProperties.GetName(input) == UiLanguage.Get("SequenceName"));
+                foreach (var pack in UiLanguage.Packs)
+                {
+                    UiLanguage.Use(pack.LanguageID);
+                    Render(studio.Window);
+                    var card = Assert.Single(editor.Canvas.Scene.Cards, item => item.Ids.Contains(background.Id));
+                    Assert.Equal(pack.Strings["NodeKindBackdrop"], card.Title);
+                    Assert.Equal(card.Title, name.Text);
+                    var socket = editor.Canvas.Scene.Socket(background.Id, "energy", false)!;
+                    Assert.Equal("能量", socket.Port.Name);
+                    Assert.Equal(pack.Strings["PortEnergy"], socket.Label);
+                    var labels = properties.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).ToArray();
+                    Assert.Contains(pack.Strings["PortMotion"], labels);
+                    Assert.Contains(pack.Strings["NodeKindEnergy"], labels);
+                    Assert.Contains(UiLanguage.Format("InspectorInput", socket.Label), labels);
+                    Assert.Same(saved, studio.Document);
+                }
+                var apply = properties.GetVisualDescendants().OfType<Button>()
+                    .Single(button => Equals(button.Content, UiLanguage.Get("Properties")));
+                apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Render(studio.Window);
+                Assert.Equal(background.Label, studio.CurrentGraph.Nodes.Single(n => n.Id == background.Id).Label);
+                var draft = properties.GetVisualDescendants().OfType<TextBox>()
+                    .Single(input => AutomationProperties.GetName(input) == UiLanguage.Get("SequenceName"));
+                draft.Text = "保存";
+                UiLanguage.Use("en-US");
+                Render(studio.Window);
+                Assert.Contains(draft, properties.GetVisualDescendants());
+                Assert.Equal("保存", draft.Text);
+                Assert.Equal(projectBytes, File.ReadAllBytes(project.Path));
+                Assert.Equal(graphBytes, File.ReadAllBytes(graphPath));
+            });
+        }
+        finally
+        {
+            UiLanguage.Use(language);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ReadOnlyPresetUsesLocalizedBreadcrumbsAndCardsWithoutChangingTheSource()
+    {
+        var language = UiLanguage.Current;
+        var preset = TransitionPresets.All[0];
+        var document = GeneratorFixture.Attach(ProjectDocument.CreateDefault("转场"), NodeCatalog.Default());
+        try
+        {
+            WithStudio(document, (studio, editor) =>
+            {
+                studio.OpenGraphFile(preset.Id);
+                var before = studio.Document;
+                foreach (var pack in UiLanguage.Packs)
+                {
+                    UiLanguage.Use(pack.LanguageID);
+                    Render(studio.Window);
+                    Assert.False(editor.IsEnabled);
+                    var title = pack.Strings["TransitionDissolve"];
+                    var breadcrumb = editor.Navigator.GetVisualDescendants().OfType<Button>()
+                        .Single(button => button.Tag is Guid[] { Length: 0 });
+                    Assert.Equal(title, breadcrumb.Content);
+                    var shader = Assert.Single(editor.Canvas.Scene.Cards, card => card.Members[0].Kind == "Shader");
+                    Assert.Equal(title, shader.Title);
+                    Assert.Equal(pack.Strings["PortMotion"], Assert.Single(shader.Sockets, s => s.Port.Id == "motion").Label);
+                    Assert.Equal(preset.Graph.Nodes, studio.CurrentGraph.Nodes);
+                    Assert.Same(before, studio.Document);
+                }
+            });
+        }
+        finally
+        {
+            UiLanguage.Use(language);
+        }
+    }
+
+    [AvaloniaFact]
     public void TreeJumpsBetweenInstancesAndRestoresBreadcrumbSelectionAndViewport()
     {
         var leaf = Subgraphs.Create("叶片");

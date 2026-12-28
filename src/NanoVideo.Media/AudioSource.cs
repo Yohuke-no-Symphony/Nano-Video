@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
@@ -96,7 +97,7 @@ public sealed class AudioSource : IDisposable
             var count = RandomAccess.Read(pcm.SafeFileHandle, bytes, offset);
             if (count == 0)
             {
-                throw new EndOfStreamException("音频分析缓存不完整。");
+                throw new EndOfStreamException(LanguageCatalog.Get("MediaAnalysisCacheIncomplete"));
             }
             bytes = bytes[count..];
             offset += count;

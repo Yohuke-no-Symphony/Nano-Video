@@ -9,12 +9,82 @@ using Avalonia.VisualTree;
 using SkiaSharp;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.NodeEditor;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
+using NanoVideo.Rendering;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class NodeEditorTests
 {
+    [AvaloniaFact]
+    public void AllBuiltInNodesAndOperationsUseLocalizedLabelsAndKeepTheirKeys()
+    {
+        var original = UiLanguage.Current;
+        try
+        {
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                var entries = NodePaletteEntry.Root.Search("").ToArray();
+                foreach (var kind in NodeCatalog.Kinds.Keys)
+                {
+                    var title = pack.Strings[NodeLabels.KindId(kind)];
+                    var operations = NodeInputs.Operations(kind);
+                    if (operations.Count == 0)
+                    {
+                        Assert.Equal(title, Assert.Single(entries, item => item.Kind == kind).Title);
+                        continue;
+                    }
+                    foreach (var key in operations.Keys)
+                    {
+                        var label = pack.Strings[NodeLabels.OperationId(kind, key)];
+                        Assert.Equal(label, Assert.Single(entries, item => item.Kind == kind && item.Operation == key).Title);
+                        var node = NodeCatalog.Create(kind, 0, 0) with { Label = "图层" };
+                        node.Settings["Operation"] = key;
+                        var card = Assert.Single(new GraphScene(new([node], [])).Cards);
+                        Assert.Equal(node.Label, card.Title);
+                        Assert.Equal(label, Assert.Single(card.Fields, field => field.IsOperation).Display);
+                        Assert.Equal(key, NodeInputs.Operation(node));
+                    }
+                }
+                foreach (var key in Backdrop.Modes.Keys)
+                {
+                    Assert.NotEmpty(pack.Strings[NodeLabels.OperationId("Backdrop", key)]);
+                }
+            }
+        }
+        finally
+        {
+            UiLanguage.Use(original);
+        }
+    }
+
+    [AvaloniaFact]
+    public void LocalizedPaletteKeepsGraphNamesAndChildGraphRules()
+    {
+        var original = UiLanguage.Current;
+        var graph = Subgraphs.Create("添加节点");
+        try
+        {
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                var palette = NodePaletteEntry.ForProject([], [graph], child: true);
+                Assert.Equal(pack.Strings["NodePalette"], palette.Title);
+                Assert.Contains(palette.Children, item => item.Title == pack.Strings["NodeLogicAndFlow"]);
+                var entries = palette.Search("").ToArray();
+                Assert.DoesNotContain(entries, item => item.Kind == "Output");
+                Assert.Equal(pack.Strings["GraphInput"], Assert.Single(entries, item => item.Kind == "GraphInput").Title);
+                Assert.Equal(graph.Name, Assert.Single(entries, item => item.Definition == graph).Title);
+            }
+        }
+        finally
+        {
+            UiLanguage.Use(original);
+        }
+    }
+
     [AvaloniaFact]
     public void FitsDefaultGraphAndCommitsOneEditPerDragAtAnyZoom()
     {

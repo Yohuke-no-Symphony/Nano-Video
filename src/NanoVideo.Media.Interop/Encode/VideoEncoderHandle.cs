@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
@@ -30,7 +31,8 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
             session.SetHandle(pointer);
             if (status != 0)
             {
-                throw new InvalidDataException($"无法初始化编码器。{Marshal.PtrToStringUTF8((nint)error)}");
+                var detail = Marshal.PtrToStringUTF8((nint)error) ?? string.Empty;
+                throw new InvalidDataException(LanguageCatalog.Format("MediaEncoderInitFailed", detail));
             }
             session.Backend = Marshal.PtrToStringUTF8(NativeMethods.EncoderName(session))!;
             var reason = Marshal.PtrToStringUTF8(NativeMethods.EncoderFallback(session));
@@ -87,7 +89,7 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
         if (status != 0)
         {
             var error = Marshal.PtrToStringUTF8(NativeMethods.EncoderError(this));
-            throw new InvalidDataException($"视频编码或封装失败（{Backend}）。{error}");
+            throw new InvalidDataException(LanguageCatalog.Format("MediaVideoEncodeFailed", Backend, error ?? string.Empty));
         }
     }
 }

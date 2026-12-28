@@ -1,4 +1,5 @@
 using System.Text;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
@@ -21,11 +22,11 @@ internal sealed class MidiFile
         Division = header.ReadUInt16();
         if (format > 1 || (Division & 0x8000) != 0)
         {
-            throw new NotSupportedException("仅支持按每四分音符脉冲数计时的标准 MIDI 格式 0 和 1。");
+            throw new NotSupportedException(LanguageCatalog.Get("MidiUnsupportedFormat"));
         }
         if (Division == 0 || count == 0 || format == 0 && count != 1)
         {
-            throw new InvalidDataException("MIDI 轨数或每四分音符脉冲数无效。");
+            throw new InvalidDataException(LanguageCatalog.Get("MidiInvalidHeader"));
         }
         for (var track = 0; track < count; track++)
         {
@@ -36,7 +37,7 @@ internal sealed class MidiFile
     private void ReadTrack(MidiReader input, int index, CancellationToken token)
     {
         var active = new Dictionary<(int Channel, int Pitch), Queue<(long Tick, int Velocity)>>();
-        var name = $"轨道 {index + 1}";
+        var name = LanguageCatalog.Format("MidiDefaultTrackName", index + 1);
         var tick = 0L;
         byte running = 0;
         while (input.HasData)
@@ -64,14 +65,14 @@ internal sealed class MidiFile
                     case 0x51:
                         if (payload.Length != 3 || (payload[0] | payload[1] | payload[2]) == 0)
                         {
-                            throw new InvalidDataException("MIDI 速度事件无效。");
+                            throw new InvalidDataException(LanguageCatalog.Get("MidiInvalidTempo"));
                         }
                         Tempos[tick] = (payload[0] << 16) | (payload[1] << 8) | payload[2];
                         break;
                     case 0x58:
                         if (payload.Length != 4 || payload[0] == 0 || payload[1] >= 31)
                         {
-                            throw new InvalidDataException("MIDI 拍号事件无效。");
+                            throw new InvalidDataException(LanguageCatalog.Get("MidiInvalidTimeSignature"));
                         }
                         Meters[tick] = (payload[0], 1 << payload[1]);
                         break;
@@ -86,7 +87,7 @@ internal sealed class MidiFile
             }
             if (first >= 0xf0 || first < 0x80 && running == 0)
             {
-                throw new InvalidDataException("MIDI 通道事件缺少有效的状态字节。");
+                throw new InvalidDataException(LanguageCatalog.Get("MidiMissingStatus"));
             }
             if (first >= 0x80)
             {

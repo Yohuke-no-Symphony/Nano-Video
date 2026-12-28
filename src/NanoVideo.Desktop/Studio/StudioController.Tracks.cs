@@ -49,10 +49,10 @@ internal sealed partial class StudioController
         var track = Document.Sequence.Tracks.Single(t => t.Id == id);
         var name = new TextBox { Text = track.Name };
         var actions = Row();
-        var dialog = Dialog("重命名轨道", Column(name, actions), 355);
-        var accept = Button("确定", () => dialog.Close(true), true);
+        var dialog = Dialog(UiLanguage.Get("SequenceRename"), Column(name, actions), 355);
+        var accept = Button(UiLanguage.Get("Ok"), () => dialog.Close(true), true);
         accept.IsDefault = true;
-        actions.Children.AddRange([accept, Button("取消", () => dialog.Close(false))]);
+        actions.Children.AddRange([accept, Button(UiLanguage.Get("Cancel"), () => dialog.Close(false))]);
         dialog.Opened += (_, _) =>
         {
             name.Focus();
@@ -130,7 +130,7 @@ internal sealed partial class StudioController
             };
             if (duration <= 0 || !double.IsFinite(duration))
             {
-                throw new InvalidDataException(UiLanguage.Translate("素材没有可用的时长"));
+                throw new InvalidDataException(UiLanguage.Get("SequenceInvalidMedia"));
             }
             items.Add((item, duration));
         }
@@ -157,7 +157,7 @@ internal sealed partial class StudioController
         }
         if (!info.HasAudio)
         {
-            throw new InvalidOperationException(UiLanguage.Translate("视频没有音轨"));
+            throw new InvalidOperationException(UiLanguage.Get("SequenceNoAudio"));
         }
         var previous = Document.Sequence;
         var updated = TimelineEdit.DetachAudio(previous, video.Id);

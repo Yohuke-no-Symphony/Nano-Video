@@ -8,6 +8,7 @@ using NanoVideo.Graph;
 using NanoVideo.Media;
 using NanoVideo.Rendering;
 using NanoVideo.Scripting;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Pipeline;
 
@@ -39,7 +40,7 @@ internal sealed partial class FramePipeline : IDisposable
         {
             var asset = document.Graphs.FirstOrDefault(g => g.Id == id)
                 ?? TransitionPresets.All.FirstOrDefault(g => g.Id == id)
-                ?? throw new InvalidDataException($"缺少特效图 {id}。");
+                ?? throw new InvalidDataException(LanguageCatalog.Format("PipelineMissingEffect", id));
             programs.Add(id, EffectProgramCache.Resolve(asset, document.Graphs));
         }
     }
@@ -64,9 +65,9 @@ internal sealed partial class FramePipeline : IDisposable
         var document = file.Document;
         if (!trusted && ScriptSources.Enumerate(file.Document).Any())
         {
-            throw new InvalidOperationException("已暂停用户代码，请先检查源码，再从「代码」菜单允许运行。");
+            throw new InvalidOperationException(LanguageCatalog.Get("PipelineScriptTrust"));
         }
-        if (AssetCatalog.BindingIssues(file.Document).FirstOrDefault() is { } missing)
+        if (AssetCatalog.BindingIssues(file.Document, nodeTitle: NodeLabels.Title).FirstOrDefault() is { } missing)
         {
             throw new InvalidDataException(missing);
         }
@@ -91,7 +92,7 @@ internal sealed partial class FramePipeline : IDisposable
                 if (!declaration.Success || !declaration.IsMethodBody &&
                     !node.Ports.SequenceEqual(declaration.Ports.Select(port => port.ToNodePort())))
                 {
-                    throw new InvalidDataException($"请检查「{node.Label}」的源码和端口。");
+                    throw new InvalidDataException(LanguageCatalog.Format("PipelineCheckScript", NodeLabels.Title(node)));
                 }
                 if (script is null)
                 {
@@ -115,7 +116,7 @@ internal sealed partial class FramePipeline : IDisposable
                 var path = AssetCatalog.Resolve(file, asset);
                 if (!File.Exists(path))
                 {
-                    throw new FileNotFoundException($"请重新定位 {asset.Name}", path);
+                    throw new FileNotFoundException(LanguageCatalog.Format("PipelineLocateAsset", asset.Name), path);
                 }
                 if (asset.Kind == AssetKind.Video)
                 {
@@ -144,7 +145,7 @@ internal sealed partial class FramePipeline : IDisposable
                 }
                 else if (asset.Kind == AssetKind.Image)
                 {
-                    using var bitmap = SKBitmap.Decode(path) ?? throw new InvalidDataException($"无法读取曲绘 {asset.Name}");
+                    using var bitmap = SKBitmap.Decode(path) ?? throw new InvalidDataException(LanguageCatalog.Format("PipelineReadArtwork", asset.Name));
                     bitmap.SetImmutable();
                     pipeline.images.Add(asset.Id, SKImage.FromBitmap(bitmap));
                 }
@@ -197,7 +198,7 @@ internal sealed partial class FramePipeline : IDisposable
                         "Number" => AnimationCurve.Sample(effect.Curves, key, local - effect.Start,
                             effect.Parameters.GetValueOrDefault(key, input.DefaultValue ?? 0)),
                         "Audio" or "Notes" => Source(sample, effect, node, input.Type == "Audio"),
-                        _ => throw new InvalidDataException($"图接口「{node.Label}」类型无效。")
+                        _ => throw new InvalidDataException(LanguageCatalog.Format("PipelineInvalidInterface", NodeLabels.Title(node)))
                     });
                     break;
                 case "Marker":
@@ -338,7 +339,7 @@ internal sealed partial class FramePipeline : IDisposable
                                 bands: frequencies, inputB: layerB, progress: phase))));
                     break;
                 default:
-                    throw new InvalidDataException($"未识别的节点 {node.Label}");
+                    throw new InvalidDataException(LanguageCatalog.Format("GraphUnknownNode", NodeLabels.Title(node)));
             }
         }
         var picture = await program.EvaluateAsync(frame, AnimationDuration, "layer", Evaluate, Compose, token)

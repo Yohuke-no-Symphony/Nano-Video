@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -11,7 +12,7 @@ public static class ProjectCreationService
         if (name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
             name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0 || name.EndsWith('.') || name != name.Trim())
         {
-            throw new ArgumentException("工程名称含有无效字符。");
+            throw new ArgumentException(LanguageCatalog.Get("ProjectInvalidNameCharacters"));
         }
 
         return Path.Combine(Path.GetFullPath(parent), name, name + ".nvproj");
@@ -25,7 +26,7 @@ public static class ProjectCreationService
         var directory = Path.GetDirectoryName(path)!;
         if (Path.Exists(directory))
         {
-            throw new IOException("目标已存在，请修改名称或父目录。");
+            throw new IOException(LanguageCatalog.Get("ProjectDestinationExists"));
         }
 
         Directory.CreateDirectory(parent);
@@ -56,7 +57,7 @@ public static class ProjectCreationService
                 {
                     if (!double.IsFinite(duration) || duration <= 0)
                     {
-                        throw new InvalidDataException("所选主音轨没有可用时长。");
+                        throw new InvalidDataException(LanguageCatalog.Get("ProjectMasterDurationInvalid"));
                     }
                     var clip = new Clip(Guid.NewGuid(), master.Name, ClipKind.Audio, 0, duration)
                     {

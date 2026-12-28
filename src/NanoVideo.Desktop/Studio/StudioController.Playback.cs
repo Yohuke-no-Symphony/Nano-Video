@@ -39,9 +39,9 @@ internal sealed partial class StudioController
         transport.SeekRequested += Seek;
         Window.SetPanel(WorkbenchPanel.Preview, display);
         Window.SetPanel(WorkbenchPanel.Timeline, tracks);
-        Menu("文件", "导出视频…", ExportAsync, Key.E);
-        Menu("播放", "播放 / 暂停", TogglePlayback);
-        Menu("播放", "回到起点", () =>
+        Menu("File", "Export", ExportAsync, Key.E);
+        Menu("Playback", "Play", TogglePlayback);
+        Menu("Playback", "ToStart", () =>
         {
             Seek(0);
             return Task.CompletedTask;
@@ -82,7 +82,7 @@ internal sealed partial class StudioController
             position = 0;
             display.Reset();
             transport.Configure(Document, 0, true);
-            transport.EmptyPreview = "正在载入画面…";
+            transport.SetPreviewHint("LoadingPreview");
             preview.Present(new(Document.Width, Document.Height), (_, _) => { });
             pipeline?.Dispose();
             pipeline = null;
@@ -103,7 +103,7 @@ internal sealed partial class StudioController
     {
         if (KeepRunningVersion && pipeline is not null && playbackTimeline == Document.TimelineId)
         {
-            transport.Status = CompilationStatus ?? "正在使用上次成功版本";
+            transport.Status = CompilationStatus ?? UiLanguage.Get("UsingLastBuild");
             return;
         }
         var wasPlaying = player.IsPlaying && playbackTimeline == Document.TimelineId;
@@ -122,7 +122,7 @@ internal sealed partial class StudioController
         }
         var analyzing = true;
         waitingForFirstFrame = pipeline is null || waitingForFirstFrame;
-        ShowAnalysis(UiLanguage.Get("Analyzing"));
+        ShowAnalysis(UiLanguage.Resource("Analyzing"));
         try
         {
             if (!TryPlaybackFile(file, out var playback, out var status))
@@ -169,7 +169,7 @@ internal sealed partial class StudioController
             var empty = loaded.Duration <= 0;
             transport.CanPlay = !empty;
             waitingForFirstFrame &= !empty;
-            transport.EmptyPreview = empty ? "导入素材以预览画面" : waitingForFirstFrame ? UiLanguage.Get("PreparingFrame") : "";
+            transport.SetPreviewHint(empty ? "ImportForPreview" : waitingForFirstFrame ? "PreparingFrame" : null);
             lastFrame = -1;
             transport.Status = "";
             UpdatePosition(position);
@@ -203,25 +203,25 @@ internal sealed partial class StudioController
             analyzing = false;
         }
 
-        void ShowAnalysis(string message)
+        void ShowAnalysis(UiLabel message)
         {
-            transport.Status = message;
+            transport.Status = message.ToString();
             if (waitingForFirstFrame)
             {
-                transport.EmptyPreview = message;
+                transport.SetPreviewLabel(message);
             }
         }
     }
 
-    private static string SpectrumStatus(SpectrumProgress progress) => progress.Stage switch
+    private static UiLabel SpectrumStatus(SpectrumProgress progress) => progress.Stage switch
     {
-        SpectrumStage.CheckingCache => UiLanguage.Get("CheckingSpectrum"),
-        SpectrumStage.Waiting => UiLanguage.Get("WaitingForSpectrum"),
-        SpectrumStage.Decoding => UiLanguage.Get("DecodingStereo"),
-        SpectrumStage.Transforming => UiLanguage.Format("ComputingSpectrum",
+        SpectrumStage.CheckingCache => UiLanguage.Resource("CheckingSpectrum"),
+        SpectrumStage.Waiting => UiLanguage.Resource("WaitingForSpectrum"),
+        SpectrumStage.Decoding => UiLanguage.Resource("DecodingStereo"),
+        SpectrumStage.Transforming => UiLanguage.Resource("ComputingSpectrum",
             progress.CompletedFrames * 100L / progress.TotalFrames),
-        SpectrumStage.Normalizing => UiLanguage.Get("NormalizingSpectrum"),
-        SpectrumStage.Saving => UiLanguage.Get("SavingSpectrum"),
+        SpectrumStage.Normalizing => UiLanguage.Resource("NormalizingSpectrum"),
+        SpectrumStage.Saving => UiLanguage.Resource("SavingSpectrum"),
         _ => throw new ArgumentOutOfRangeException(nameof(progress))
     };
 
@@ -352,24 +352,24 @@ internal sealed partial class StudioController
         }
         if (pipeline is null || pipeline.Duration <= 0)
         {
-            throw new InvalidOperationException("当前时间线没有可导出的画面或混音。");
+            throw new InvalidOperationException(UiLanguage.Get("ExportEmptyTimeline"));
         }
         await FlushScriptAsync();
         if (pendingRefresh)
         {
-            throw new InvalidOperationException("工程资产有外部改动，请先刷新再导出。");
+            throw new InvalidOperationException(UiLanguage.Get("ExportRefreshAssets"));
         }
         if (code.HasUnappliedChanges || CompilationStatus is not null)
         {
-            throw new InvalidOperationException("请先保存并修复脚本中的错误，再导出视频。");
+            throw new InvalidOperationException(UiLanguage.Get("ExportFixScripts"));
         }
         if (!trust.Allows(Document))
         {
-            throw new InvalidOperationException("请检查节点源码并通过「代码」菜单允许本次运行。");
+            throw new InvalidOperationException(UiLanguage.Get("ExportTrustScripts"));
         }
         if (File is not { } file)
         {
-            throw new InvalidOperationException("请先保存工程。");
+            throw new InvalidOperationException(UiLanguage.Get("SaveProjectFirst"));
         }
         var picked = await Window.StorageProvider.SaveFilePickerAsync(new()
         {
@@ -382,17 +382,18 @@ internal sealed partial class StudioController
         }
 
         var replace = System.IO.File.Exists(path);
-        if (replace && await Choose(Window, "确认替换", UiLanguage.Format("ReplaceVideoPrompt", path), "替换", "取消") != 1)
+        if (replace && await Choose(Window, UiLanguage.Get("ConfirmReplace"), UiLanguage.Format("ReplaceVideoPrompt", path),
+            UiLanguage.Get("Replace"), UiLanguage.Get("Cancel")) != 1)
         {
             return;
         }
         var settings = file.Document.Export;
         var draft = new ExportOptionsViewModel(settings);
         var buttons = Row();
-        var options = Dialog("导出设置", Column(Label($"{model.CanvasSizeText}    {model.FrameRateText}    MP4", 16),
+        var options = Dialog(UiLanguage.Get("ExportSettings"), Column(Label($"{model.CanvasSizeText}    {model.FrameRateText}    MP4", 16),
             new ExportOptionsView { DataContext = draft }, buttons));
-        buttons.Children.Add(Button("开始导出", () => options.Close(true), true));
-        buttons.Children.Add(Button("取消", options.Close));
+        buttons.Children.Add(Button(UiLanguage.Get("StartExport"), () => options.Close(true), true));
+        buttons.Children.Add(Button(UiLanguage.Get("Cancel"), options.Close));
         if (!await options.ShowDialog<bool>(Window) || file != File || !trust.Allows(file.Document))
         {
             return;
@@ -418,7 +419,7 @@ internal sealed partial class StudioController
             ToolTip.SetTip(details, string.Join(Environment.NewLine, backends));
             details.IsVisible = true;
         });
-        var dialog = Dialog("导出视频", Column(status, bar, details, Button("取消", cancel.Cancel)));
+        var dialog = Dialog(UiLanguage.Get("VideoExport"), Column(status, bar, details, Button(UiLanguage.Get("Cancel"), cancel.Cancel)));
         dialog.Closing += (_, _) => cancel.Cancel();
         dialog.Show(Window);
         var progress = new Progress<double>(fraction =>
@@ -426,12 +427,12 @@ internal sealed partial class StudioController
             bar.Value = fraction;
             status.Text = UiLanguage.Format("ExportingVideo", Math.Min(fraction, fraction < 1 ? .99 : 1));
         });
-        var spectrumProgress = new Progress<SpectrumProgress>(value => status.Text = SpectrumStatus(value));
+        var spectrumProgress = new Progress<SpectrumProgress>(value => status.Text = SpectrumStatus(value).ToString());
         try
         {
             await Task.Run(() => VideoExport.RunAsync(snapshot, path, cancel.Token, progress, trusted: true,
                 overwrite: replace, spectrumProgress: spectrumProgress, diagnostic: ((IProgress<ExportEvent>)diagnostic).Report));
-            await Choose(Window, "已导出视频", path, "确定");
+            await Choose(Window, UiLanguage.Get("ExportComplete"), path, UiLanguage.Get("Ok"));
         }
         finally
         {

@@ -1,4 +1,5 @@
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Rendering;
 using NanoVideo.Scripting;
@@ -26,7 +27,7 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
             {
                 if (item.Missing)
                 {
-                    throw new ArgumentException("脚本文件缺失。");
+                    throw new ArgumentException(UiLanguage.Get("MissingSource"));
                 }
                 using var pass = new RuntimeEffectPass(item.Source);
                 var ports = NodeCatalog.Create("Shader", 0, 0).Ports.Select(port =>

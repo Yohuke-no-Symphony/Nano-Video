@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
@@ -8,8 +9,8 @@ public static class Subgraphs
 
     public static GraphAsset Create(string name)
     {
-        var input = Port(true, "图层输入", "Layer", 40, 80);
-        var output = Port(false, "图层输出", "Layer", 400, 80);
+        var input = Port(true, LanguageCatalog.Get("GraphLayerInput"), "Layer", 40, 80);
+        var output = Port(false, LanguageCatalog.Get("GraphLayerOutput"), "Layer", 400, 80);
         return new(Guid.NewGuid(), name, new([input, output], [new(input.Id, "value", output.Id, "value")]));
     }
 
@@ -17,7 +18,7 @@ public static class Subgraphs
     {
         if (!Types.Contains(type) || !double.IsFinite(defaultValue))
         {
-            throw new ArgumentException("图接口类型或默认值无效。");
+            throw new ArgumentException(LanguageCatalog.Get("GraphInvalidInterface"));
         }
         return new(Guid.NewGuid(), input ? "GraphInput" : "GraphOutput", name, x, y)
         {
@@ -36,7 +37,7 @@ public static class Subgraphs
             if (node.Ports is not [{ Id: "value" } port] || port.IsOutput != (node.Kind == "GraphInput") ||
                 !Types.Contains(port.Type))
             {
-                throw new InvalidDataException($"子图「{asset.Name}」的接口「{node.Label}」无效。");
+                throw new InvalidDataException(LanguageCatalog.Format("GraphInvalidSubgraphPort", asset.Name, node.Label));
             }
             ports.Add(port with { Id = node.Id.ToString("N"), Name = node.Label, IsOutput = !port.IsOutput });
         }

@@ -1,5 +1,6 @@
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.ScriptProjects;
 
@@ -17,7 +18,7 @@ internal sealed class ScriptLinks(ProjectDocument document)
             if (names.Count >= folders.Count || !folders.TryGetValue(current, out var folder) ||
                 folder.ParentId is not { } parent)
             {
-                throw new InvalidDataException($"脚本「{script.Label}」目录无效。");
+                throw new InvalidDataException(UiLanguage.Format("ScriptInvalidFolder", script.Label));
             }
             names.Push(SafeName(folder.Name));
             current = parent;

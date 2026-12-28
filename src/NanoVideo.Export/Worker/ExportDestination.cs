@@ -1,3 +1,5 @@
+using NanoVideo.Localization;
+
 namespace NanoVideo.Export.Worker;
 
 internal sealed class ExportDestination : IDisposable
@@ -13,19 +15,19 @@ internal sealed class ExportDestination : IDisposable
         if (!string.Equals(Path.GetExtension(destination), ".mp4", StringComparison.OrdinalIgnoreCase) ||
             Directory.Exists(destination) || new FileInfo(destination).LinkTarget is not null)
         {
-            throw new InvalidDataException("请选择有效的 MP4 输出路径。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidPath"));
         }
         var comparer = StringComparer.OrdinalIgnoreCase;
         inputs = assets.Select(Path.GetFullPath).Distinct(comparer).ToDictionary(p => p, FileVersion.Capture, comparer);
         var resolved = ResolvePath(destination);
         if (inputs.ContainsKey(destination) || inputs.Keys.Any(input => comparer.Equals(resolved, ResolvePath(input))))
         {
-            throw new InvalidDataException("不能覆盖工程中的素材，请选择其他导出路径。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportWouldOverwriteAsset"));
         }
         original = FileVersion.Capture(destination);
         if (original.HasValue && !overwrite)
         {
-            throw new IOException("目标文件已存在。");
+            throw new IOException(LanguageCatalog.Get("ExportFileExists"));
         }
         staging = Path.Combine(Path.GetDirectoryName(destination)!, $".nanovideo-{jobId:N}");
         Directory.CreateDirectory(staging);
@@ -61,18 +63,18 @@ internal sealed class ExportDestination : IDisposable
         var file = new FileInfo(TemporaryPath);
         if (expectedBytes <= 0 || !file.Exists || file.LinkTarget is not null || file.Length != expectedBytes)
         {
-            throw new InvalidDataException("导出结果缺失或与校验信息不符。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportResultInvalid"));
         }
         foreach (var (path, version) in inputs)
         {
             if (version != FileVersion.Capture(path))
             {
-                throw new IOException($"导出期间素材已被修改，请重新载入 {path}");
+                throw new IOException(LanguageCatalog.Format("ExportAssetChanged", path));
             }
         }
         if (original != FileVersion.Capture(destination))
         {
-            throw new IOException("导出期间目标已被修改，保留原文件。");
+            throw new IOException(LanguageCatalog.Get("ExportTargetChanged"));
         }
         token.ThrowIfCancellationRequested();
         File.Move(TemporaryPath, destination, original.HasValue);

@@ -1,20 +1,20 @@
 {
   "Id": "a36f6f20-1e26-495b-9a26-000000000000",
-  "Name": "像素化",
-  "Category": "风格化",
+  "Name": "TransitionPixel",
+  "Category": "TransitionStyle",
   "Kind": 3,
   "Graph": {
     "Nodes": [
       {
         "Id": "a36f6f20-1e26-495b-9a26-000000000001",
         "Kind": "GraphInput",
-        "Label": "画面 A",
+        "Label": "PortPictureA",
         "X": 50,
         "Y": 30,
         "Ports": [
           {
             "Id": "value",
-            "Name": "画面 A",
+            "Name": "PortPictureA",
             "Type": "Layer",
             "IsOutput": true
           }
@@ -26,13 +26,13 @@
       {
         "Id": "a36f6f20-1e26-495b-9a26-000000000002",
         "Kind": "GraphInput",
-        "Label": "画面 B",
+        "Label": "PortPictureB",
         "X": 50,
         "Y": 165,
         "Ports": [
           {
             "Id": "value",
-            "Name": "画面 B",
+            "Name": "PortPictureB",
             "Type": "Layer",
             "IsOutput": true
           }
@@ -44,13 +44,13 @@
       {
         "Id": "a36f6f20-1e26-495b-9a26-000000000003",
         "Kind": "GraphInput",
-        "Label": "转场进度",
+        "Label": "PortTransitionProgress",
         "X": 50,
         "Y": 300,
         "Ports": [
           {
             "Id": "value",
-            "Name": "转场进度",
+            "Name": "PortTransitionProgress",
             "Type": "Number",
             "IsOutput": true
           }
@@ -62,13 +62,13 @@
       {
         "Id": "a36f6f20-1e26-495b-9a26-000000000004",
         "Kind": "GraphInput",
-        "Label": "缓动指数",
+        "Label": "SequenceEasing",
         "X": 50,
         "Y": 435,
         "Ports": [
           {
             "Id": "value",
-            "Name": "缓动指数",
+            "Name": "SequenceEasing",
             "Type": "Number",
             "IsOutput": true,
             "DefaultValue": 1
@@ -79,50 +79,50 @@
       {
         "Id": "a36f6f20-1e26-495b-9a26-000000000005",
         "Kind": "Shader",
-        "Label": "像素化",
+        "Label": "TransitionPixel",
         "X": 385,
         "Y": 115,
         "Source": "uniform shader inputLayer;\nuniform shader inputLayerB;\nuniform float2 resolution;\nuniform float progress;\nuniform float motion;\nhalf4 main(float2 p) {\n    half4 a=inputLayer.eval(p), b=inputLayerB.eval(p);\n    if (progress<=0.0) return a;\n    if (progress>=1.0) return b;\n    float t=pow(progress,clamp(motion,.1,8.0));\n    float amp=4.0*t*(1.0-t);\n    float2 r=resolution, c=r*.5, u=p/r, q=u-.5, d=p-c;\n    float sz=1.0+floor(amp*r.y*.035);float2 pos=(floor(p/sz)+.5)*sz;return mix(inputLayer.eval(pos),inputLayerB.eval(pos),t);\n}",
         "Ports": [
           {
             "Id": "input",
-            "Name": "图层",
+            "Name": "SequenceLayer",
             "Type": "Layer",
             "IsOutput": false
           },
           {
             "Id": "inputB",
-            "Name": "图层 B",
+            "Name": "PortLayerB",
             "Type": "Layer",
             "IsOutput": false
           },
           {
             "Id": "progress",
-            "Name": "转场进度",
+            "Name": "PortTransitionProgress",
             "Type": "Number",
             "IsOutput": false
           },
           {
             "Id": "energy",
-            "Name": "能量",
+            "Name": "PortEnergy",
             "Type": "Number",
             "IsOutput": false
           },
           {
             "Id": "motion",
-            "Name": "运动",
+            "Name": "PortMotion",
             "Type": "Number",
             "IsOutput": false
           },
           {
             "Id": "series",
-            "Name": "数据",
+            "Name": "PortData",
             "Type": "Series",
             "IsOutput": false
           },
           {
             "Id": "layer",
-            "Name": "图层",
+            "Name": "SequenceLayer",
             "Type": "Layer",
             "IsOutput": true
           }
@@ -131,13 +131,13 @@
       {
         "Id": "a36f6f20-1e26-495b-9a26-000000000006",
         "Kind": "GraphOutput",
-        "Label": "画面输出",
+        "Label": "NodeKindOutput",
         "X": 740,
         "Y": 140,
         "Ports": [
           {
             "Id": "value",
-            "Name": "画面输出",
+            "Name": "NodeKindOutput",
             "Type": "Layer",
             "IsOutput": false
           }

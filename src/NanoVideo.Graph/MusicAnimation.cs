@@ -1,3 +1,5 @@
+using NanoVideo.Localization;
+
 namespace NanoVideo.Graph;
 
 internal static class MusicAnimation
@@ -31,7 +33,7 @@ internal static class MusicAnimation
         var bpm = step.Number("bpm");
         if (bpm <= 0)
         {
-            throw new InvalidDataException("节拍的 BPM 必须大于零。");
+            throw new InvalidDataException(LanguageCatalog.Get("GraphInvalidBpm"));
         }
         var beats = SnapCycle((Clock(step, "seconds", seconds) - step.Number("offset")) * bpm / 60);
         var index = Math.Floor(beats);

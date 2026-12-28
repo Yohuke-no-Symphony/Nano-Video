@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
@@ -40,7 +41,7 @@ public static class GraphCompiler
         {
             if (node.Id == Guid.Empty || !nodes.TryAdd(node.Id, node))
             {
-                errors.Add($"「{node.Label}」的节点标识为空或重复。");
+                errors.Add(LanguageCatalog.Format("GraphInvalidNodeId", NodeLabels.Title(node)));
                 invalidNodes.Add(node.Id);
                 continue;
             }
@@ -49,7 +50,8 @@ public static class GraphCompiler
             {
                 if (string.IsNullOrWhiteSpace(port.Id) || !ports.TryAdd((node.Id, port.Id, port.IsOutput), port))
                 {
-                    errors.Add($"「{node.Label}」的端口「{port.Name}」缺少唯一标识。");
+                    errors.Add(LanguageCatalog.Format("GraphInvalidPortId",
+                        NodeLabels.Title(node), NodeLabels.Port(node, port)));
                     invalidNodes.Add(node.Id);
                 }
             }
@@ -59,14 +61,14 @@ public static class GraphCompiler
         if (outputs.Length > 1 || requireOutput && outputs.Length == 0)
         {
             invalidNodes.UnionWith(outputs.Select(node => node.Id));
-            errors.Add("画面输出节点必须有且仅有一个。");
+            errors.Add(LanguageCatalog.Get("GraphOutputCount"));
         }
 
         foreach (var edge in graph.Connections)
         {
             if (!nodes.TryGetValue(edge.From, out var from) || !nodes.TryGetValue(edge.To, out var to))
             {
-                errors.Add($"连接 {edge.Output} → {edge.Input} 的节点已丢失。");
+                errors.Add(LanguageCatalog.Format("GraphMissingConnectionNode", edge.Output, edge.Input));
                 invalidConnections.Add(edge);
                 continue;
             }
@@ -74,20 +76,24 @@ public static class GraphCompiler
             if (!ports.TryGetValue((edge.From, edge.Output, true), out var output) ||
                 !ports.TryGetValue((edge.To, edge.Input, false), out var input))
             {
-                errors.Add($"端口已失效：{from.Label}.{edge.Output} → {to.Label}.{edge.Input}");
+                errors.Add(LanguageCatalog.Format("GraphInvalidConnectionPort",
+                    NodeLabels.Title(from), edge.Output, NodeLabels.Title(to), edge.Input));
                 invalidConnections.Add(edge);
                 continue;
             }
 
             if (output.Type != input.Type)
             {
-                errors.Add($"类型不匹配：{from.Label}.{output.Name} ({output.Type}) → {to.Label}.{input.Name} ({input.Type})");
+                errors.Add(LanguageCatalog.Format("GraphConnectionTypeMismatch",
+                    NodeLabels.Title(from), NodeLabels.Port(from, output), output.Type,
+                    NodeLabels.Title(to), NodeLabels.Port(to, input), input.Type));
                 invalidConnections.Add(edge);
             }
 
             if (!incoming.TryAdd((edge.To, edge.Input), edge))
             {
-                errors.Add($"「{to.Label}」的输入「{input.Name}」存在多条连线。");
+                errors.Add(LanguageCatalog.Format("GraphMultipleInputConnections",
+                    NodeLabels.Title(to), NodeLabels.Port(to, input)));
                 invalidConnections.Add(incoming[(edge.To, edge.Input)]);
                 invalidConnections.Add(edge);
             }
@@ -98,7 +104,7 @@ public static class GraphCompiler
             .Where(group => group.Count() > 1 && (active is null || group.Any(n => active.Contains(n.Id)))))
         {
             invalidNodes.UnionWith(duplicate.Select(node => node.Id));
-            errors.Add($"变量「{duplicate.Key}」只能有一个写入节点。");
+            errors.Add(LanguageCatalog.Format("GraphVariableMultipleWriters", NodeLabels.Variable(duplicate.First())));
         }
         var bindings = Bindings(nodes.Values).Where(edge => active is null || active.Contains(edge.To)).ToArray();
         var unbound = nodes.Values.Where(node => node.Kind == "GetVariable" && (active is null || active.Contains(node.Id)))
@@ -106,7 +112,7 @@ public static class GraphCompiler
         foreach (var node in unbound)
         {
             invalidNodes.Add(node.Id);
-            errors.Add($"找不到变量「{NodeInputs.Name(node)}」的写入节点。");
+            errors.Add(LanguageCatalog.Format("GraphVariableMissingWriter", NodeLabels.Variable(node)));
         }
         var dependencies = graph.Connections.Concat(bindings).Where(edge => !invalidConnections.Contains(edge)).ToArray();
         var ordered = Sort(nodes, dependencies, invalidConnections, errors);
@@ -167,7 +173,8 @@ public static class GraphCompiler
                 path[^1] = (current, next + 1);
                 if (visiting.TryGetValue(edge.From, out var start))
                 {
-                    errors.Add($"循环依赖：{nodes[edge.From].Label} → {nodes[current].Label}");
+                    errors.Add(LanguageCatalog.Format("GraphCircularDependency",
+                        NodeLabels.Title(nodes[edge.From]), NodeLabels.Title(nodes[current])));
                     for (var i = start; i < path.Count; i++)
                     {
                         invalid.Add(dependencies[path[i].Id][path[i].Next - 1]);

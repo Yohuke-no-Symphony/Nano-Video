@@ -22,6 +22,51 @@ public sealed class ProjectDialogTests : IDisposable
 {
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("vm-dialog-");
 
+
+    [AvaloniaFact]
+    public void WelcomeAndNewProjectUseActiveLanguageWithoutTranslatingNames()
+    {
+        var original = UiLanguage.Current;
+        var host = Host();
+        var file = Create("保存");
+        host.Configure(host.Settings.Opened(file));
+        try
+        {
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                var recent = new WelcomeViewModel(host);
+                var welcome = new WelcomeWindow { DataContext = recent };
+                var draft = new NewProjectViewModel(host, file.Document, null, false);
+                var setup = new NewProjectDialog(draft);
+                try
+                {
+                    welcome.Show();
+                    setup.Show();
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal(pack.Strings["WelcomeTitle"], welcome.Title);
+                    Assert.Equal(pack.Strings["OpenSelectedProject"], welcome.OpenSelected.Content);
+                    Assert.Equal("保存", Assert.Single(recent.Visible).Name);
+                    Assert.Equal(pack.Strings["NewProjectTitle"], setup.Title);
+                    Assert.Equal(pack.Strings["UntitledProject"], draft.Name);
+                    Assert.Equal(pack.Strings["CreateProject"], setup.Submit.Content);
+                    draft.Rate = "1/0";
+                    Assert.Equal(pack.Strings["InvalidFrameRate"], draft.Error);
+                    var copy = new NewProjectViewModel(host, file.Document, file, true);
+                    Assert.Equal(UiLanguage.Format("ProjectCopyName", "保存"), copy.Name);
+                }
+                finally
+                {
+                    setup.Close();
+                    welcome.Close();
+                }
+            }
+        }
+        finally
+        {
+            UiLanguage.Use(original);
+        }
+    }
     [AvaloniaFact]
     public async Task WelcomeSearchPinRemoveAndOpenPreserveTheProject()
     {

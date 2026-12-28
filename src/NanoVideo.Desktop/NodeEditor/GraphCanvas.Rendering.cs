@@ -3,6 +3,7 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
 using NanoVideo.Core.Graph;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.NodeEditor;
 
@@ -51,7 +52,7 @@ internal sealed partial class GraphCanvas
         {
             var area = GraphScene.GroupBounds(group.Select(card => card.Bounds.Translate(Offset(card.Members[0].Id))));
             context.DrawRectangle(groupShade, new Pen(highlight, 1), area, 9, 9);
-            Label(context, group[0].Members[0].GroupName ?? "节点组", area.Left + 14, area.Top + 16,
+            Label(context, group[0].Members[0].GroupName ?? UiLanguage.Get("NodeGroup"), area.Left + 14, area.Top + 16,
                 area.Width - 28, highlight, 13);
         }
 
@@ -121,9 +122,10 @@ internal sealed partial class GraphCanvas
             var color = Tint(socket.Port.Type);
             context.DrawEllipse(color, new Pen(hoveredPort ? text : background, 1.5), socket.Position, radius, radius);
             var x = socket.Port.IsOutput ? bounds.Right - 13 : bounds.Left + 13;
-            var width = card.Fields.Any(field => field.IsPort && field.Bounds.Center.Y == socket.Position.Y)
-                ? socket.Port.IsOutput ? 43 : 54 : bounds.Width / 2 - 16;
-            Label(context, socket.Port.Name, x, socket.Position.Y, width,
+            var field = card.Fields.FirstOrDefault(f => f.IsPort && f.Bounds.Center.Y == socket.Position.Y);
+            var width = field is null ? bounds.Width / 2 - 16 :
+                socket.Port.IsOutput ? x - field.Bounds.Right - 2 : field.Bounds.Left - x - 2;
+            Label(context, socket.Label, x, socket.Position.Y, width,
                 hoveredPort ? color : muted, 13, false, socket.Port.IsOutput);
         }
     }

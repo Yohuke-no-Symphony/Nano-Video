@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -12,6 +14,7 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.NodeEditor;
+using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
@@ -21,6 +24,81 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class TimelineWorkspaceTests
 {
+    [AvaloniaFact]
+    public void PreviewRefreshesPlaybackActionsAndHintsWithoutTranslatingRawMessages()
+    {
+        var original = UiLanguage.Current;
+        var model = new PlaybackViewModel { CanPlay = true };
+        var preview = new PreviewPanel(model, new SkiaFrameView());
+        var window = new Window { Width = 720, Height = 400, Content = preview };
+        try
+        {
+            window.Show();
+            UiLanguage.Use("en-US");
+            using var frame = window.CaptureRenderedFrame();
+            var play = preview.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PreviewPlay");
+            var labels = preview.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            var hint = labels.Single(label => label.Text == "Waiting for preview");
+            var scale = labels.Single(label => label.Name == "PreviewScale");
+            Assert.Equal("Play", ToolTip.GetTip(play));
+            Assert.Equal("Play", AutomationProperties.GetName(play));
+            Assert.Equal("Fit", scale.Text);
+
+            model.Playing = true;
+            model.SetPreviewHint("PreparingFrame");
+            UiLanguage.Use("ja-JP");
+            Assert.Equal(UiLanguage.Get("Pause"), ToolTip.GetTip(play));
+            Assert.Equal(UiLanguage.Get("Pause"), AutomationProperties.GetName(play));
+            Assert.Equal(UiLanguage.Get("SequenceFit"), scale.Text);
+            Assert.Equal(UiLanguage.Get("PreparingFrame"), hint.Text);
+            Assert.False(hint.IsHitTestVisible);
+
+            model.Playing = false;
+            model.EmptyPreview = "保存";
+            UiLanguage.Use("en-US");
+            Assert.Equal("Play", ToolTip.GetTip(play));
+            Assert.Equal("保存", hint.Text);
+            Assert.True(hint.IsHitTestVisible);
+            Assert.Equal("保存", ToolTip.GetTip(hint));
+        }
+        finally
+        {
+            window.Close();
+            UiLanguage.Use(original);
+        }
+    }
+
+    [AvaloniaFact]
+    public void TimelineLocalizesControlHintsButKeepsTrackNamesVerbatim()
+    {
+        var original = UiLanguage.Current;
+        var model = new PlaybackViewModel();
+        var track = new Track(Guid.NewGuid(), "播放", TrackKind.Standard);
+        model.Editor.Show(ProjectDocument.CreateDefault("时间线") with { Sequence = new() { Tracks = [track] } });
+        var panel = new TimelinePanel(model);
+        var window = new Window { Width = 840, Height = 300, Content = panel };
+        try
+        {
+            window.Show();
+            UiLanguage.Use("en-US");
+            using var frame = window.CaptureRenderedFrame();
+            var board = panel.GetVisualDescendants().OfType<TimelineBoard>().Single();
+            var split = panel.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "TimelineSplit");
+            Assert.Equal("Split clip", ToolTip.GetTip(split));
+            window.MouseMove(board.TranslatePoint(new Point(60, 20), window)!.Value);
+            Assert.Equal(track.Name, ToolTip.GetTip(board));
+            UiLanguage.Use("ja-JP");
+            Assert.Equal(UiLanguage.Get("SequenceSplit"), ToolTip.GetTip(split));
+            window.MouseMove(board.TranslatePoint(new Point(65, 20), window)!.Value);
+            Assert.Equal(track.Name, ToolTip.GetTip(board));
+        }
+        finally
+        {
+            window.Close();
+            UiLanguage.Use(original);
+        }
+    }
+
     [AvaloniaFact]
     public void InspectorEditsOnlyTheSelectedTitleAndUndoSurvivesOpeningTheChild()
     {

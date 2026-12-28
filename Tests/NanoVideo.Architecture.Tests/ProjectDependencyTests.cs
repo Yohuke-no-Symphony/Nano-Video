@@ -6,7 +6,7 @@ public sealed class ProjectDependencyTests
 {
     private static readonly string[] modules =
     [
-        "Core", "Timeline", "Application", "Media", "Graph", "Scripting", "Rendering", "Export", "Desktop",
+        "Localization", "Core", "Timeline", "Application", "Media", "Graph", "Scripting", "Rendering", "Export", "Desktop",
         "Pipeline", "Media.Interop", "Export.Worker"
     ];
 
@@ -47,7 +47,8 @@ public sealed class ProjectDependencyTests
             var project = XDocument.Load(path);
             string[] allowed = module switch
             {
-                "Core" or "Media.Interop" => [],
+                "Localization" => [],
+                "Core" or "Media.Interop" => ["Localization"],
                 "Media" or "Export" => ["Core", "Media.Interop"],
                 "Pipeline" => ["Core", "Application", "Timeline", "Media", "Rendering", "Graph", "Scripting"],
                 "Export.Worker" => ["Core", "Application", "Media", "Pipeline", "Export", "Rendering"],
@@ -64,6 +65,7 @@ public sealed class ProjectDependencyTests
     }
 
     [Theory]
+    [InlineData("Localization")]
     [InlineData("Core")]
     [InlineData("Timeline")]
     public void DomainHasNoExplicitExternalDependencies(string module)

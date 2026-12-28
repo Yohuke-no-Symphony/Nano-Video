@@ -22,8 +22,8 @@
       <Grid x:Name="TitleBar" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
         <Menu x:Name="MenuBar" Background="Transparent"
               VerticalAlignment="Center" chrome:WindowDecorationProperties.ElementRole="User">
-          <MenuItem x:Name="PanelMenu" Header="视图" />
-          <MenuItem x:Name="LayoutMenu" Header="布局" />
+          <MenuItem x:Name="PanelMenu" Header="{DynamicResource NV.View}" />
+          <MenuItem x:Name="LayoutMenu" Header="{DynamicResource NV.Layout}" />
         </Menu>
         <TextBlock Grid.Column="1" Text="{Binding WindowTitle}" TextTrimming="CharacterEllipsis"
                    FontWeight="Medium" FontSize="13" Foreground="{DynamicResource WorkbenchMuted}"

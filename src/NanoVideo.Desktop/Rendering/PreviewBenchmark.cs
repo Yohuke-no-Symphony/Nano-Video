@@ -4,6 +4,7 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using NanoVideo.Application.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Rendering;
 
@@ -16,7 +17,7 @@ internal static class PreviewBenchmark
         var view = new SkiaFrameView();
         var window = new Window
         {
-            Title = "NanoVideo · 预览性能采样",
+            Title = UiLanguage.Get("PreviewBenchmarkTitle"),
             Width = 960, Height = 540, CanResize = false, Content = view
         };
         var cancel = new CancellationTokenSource();

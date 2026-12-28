@@ -1,3 +1,5 @@
+using NanoVideo.Localization;
+
 namespace NanoVideo.Core.Projects;
 
 public sealed record TimelineSequence
@@ -15,9 +17,9 @@ public sealed record TimelineSequence
                 yield break;
             }
             track = Array.Find(Tracks, t => t.Id == parent && t.Kind == TrackKind.Group)
-                ?? throw new InvalidDataException("轨道组不存在。");
+                ?? throw new InvalidDataException(LanguageCatalog.Get("TrackGroupNotFound"));
         }
-        throw new InvalidDataException("轨道组存在循环引用。");
+        throw new InvalidDataException(LanguageCatalog.Get("TrackGroupCircularReference"));
     }
 
     public IEnumerable<Track> AudibleTracks()

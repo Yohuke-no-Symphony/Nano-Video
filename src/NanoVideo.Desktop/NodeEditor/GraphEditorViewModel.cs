@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.NodeEditor;
@@ -17,6 +18,14 @@ internal sealed class GraphEditorViewModel
     public event Action<Guid?>? SelectionChanged;
     public event Action? SelectionUpdated;
     public event Action? GraphUpdated;
+
+    public void RefreshDiagnostics()
+    {
+        if (Inspection.Errors.Count > 0)
+        {
+            Inspection = GraphCompiler.Inspect(Graph);
+        }
+    }
 
     public void SetGraph(NodeGraph graph)
     {
@@ -81,7 +90,7 @@ internal sealed class GraphEditorViewModel
         {
             if (string.IsNullOrWhiteSpace(text))
             {
-                throw new InvalidDataException("请输入名称。");
+                throw new InvalidDataException(UiLanguage.Get("NodeNameRequired"));
             }
             updated = node with { Settings = new(node.Settings) { [field.Key] = text.Trim() } };
         }
@@ -202,7 +211,7 @@ internal sealed class GraphEditorViewModel
         {
             var id = Guid.NewGuid();
             var index = Graph.Nodes.Where(node => node.GroupId.HasValue).Select(node => node.GroupId).Distinct().Count() + 1;
-            Transform(selected, node => node with { GroupId = id, GroupName = $"节点组 {index}", Collapsed = true });
+            Transform(selected, node => node with { GroupId = id, GroupName = UiLanguage.Format("NodeGroupName", index), Collapsed = true });
         }
     }
 

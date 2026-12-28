@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -55,7 +56,7 @@ public static class TimelineFiles
         if (document.Timelines.Any(t => t.Path.Equals(path, StringComparison.OrdinalIgnoreCase) ||
             t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidDataException("已有同名时间轴。");
+            throw new InvalidDataException(LanguageCatalog.Get("DuplicateTimelineName"));
         }
         var item = new TimelineDocument(id, name, path, document.Width, document.Height, document.FrameRate);
         if (copy is { } sourceId)
@@ -78,11 +79,11 @@ public static class TimelineFiles
     internal static ProjectDocument Activate(ProjectDocument document, Guid id)
     {
         var timeline = document.Timelines.SingleOrDefault(item => item.Id == id)
-            ?? throw new InvalidDataException("当前时间轴不存在。");
+            ?? throw new InvalidDataException(LanguageCatalog.Get("MissingTimeline"));
         if (timeline.Width <= 0 || timeline.Height <= 0 || timeline.FrameRate is null ||
             timeline.Sequence?.Tracks is null || timeline.Sequence.Markers is null)
         {
-            throw new InvalidDataException("时间线的画布尺寸、帧率或轨道信息无效。");
+            throw new InvalidDataException(LanguageCatalog.Get("TimelineInvalidSettings"));
         }
         return document with
         {
@@ -108,7 +109,7 @@ public static class TimelineFiles
             relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
             !full.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException($"工程内文件位置无效：{path}");
+            throw new InvalidDataException(LanguageCatalog.Format("ProjectInvalidFileLocation", path));
         }
         AssetDisk.CheckPath(directory, full);
         return full;
@@ -135,7 +136,7 @@ public static class TimelineFiles
                 return matches[0];
             }
         }
-        throw new FileNotFoundException($"找不到工程引用的文件：{reference.Path}", path);
+        throw new FileNotFoundException(LanguageCatalog.Format("ProjectReferenceFileMissing", reference.Path), path);
     }
 
     internal static ProjectFile Load(ProjectFile file)
@@ -147,7 +148,7 @@ public static class TimelineFiles
             var timeline = JsonFile.Read<TimelineDocument>(path);
             if (timeline.Id != reference.Id)
             {
-                throw new InvalidDataException($"时间轴标识不匹配：{path}");
+                throw new InvalidDataException(LanguageCatalog.Format("TimelineIdMismatch", path));
             }
             return timeline with { Path = Path.GetRelativePath(file.DirectoryPath, path).Replace('\\', '/'), Name = Path.GetFileNameWithoutExtension(path) };
         }).ToArray();
@@ -170,7 +171,7 @@ public static class TimelineFiles
                 AssetFolders.GraphDirectory(graph.Kind), ".nvgraph");
             if (graph.Id != reference.Id)
             {
-                throw new InvalidDataException($"图标识不匹配：{path}");
+                throw new InvalidDataException(LanguageCatalog.Format("ProjectGraphIdMismatch", path));
             }
             return graph with { Path = Path.GetRelativePath(file.DirectoryPath, path).Replace('\\', '/'), Name = Path.GetFileNameWithoutExtension(path) };
         }).OfType<GraphAsset>().ToArray();
@@ -239,11 +240,11 @@ public static class TimelineFiles
             var path = Resolve(file.DirectoryPath, relative, folder, extension);
             if (HasChanged(file, path, reference))
             {
-                throw new IOException($"「{relative}」有外部改动，请先刷新资产。");
+                throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", relative));
             }
             if (!names.Add(path) || File.Exists(path) && key(JsonFile.Read<T>(path)) != id)
             {
-                throw new IOException($"同名文件已存在：{relative}");
+                throw new IOException(LanguageCatalog.Format("ProjectFileAlreadyExists", relative));
             }
         }
         var timelineFiles = document.TimelineFiles.ToDictionary(r => r.Id);

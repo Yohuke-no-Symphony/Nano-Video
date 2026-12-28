@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
@@ -12,12 +13,13 @@ public static class JsonFile
     };
 
     internal static T Read<T>(JsonElement element) =>
-        element.Deserialize<T>(options) ?? throw new InvalidDataException("文件没有内容。");
+        element.Deserialize<T>(options) ?? throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile"));
 
     public static T Read<T>(string path)
     {
         using var file = File.OpenRead(path);
-        return JsonSerializer.Deserialize<T>(file, options) ?? throw new InvalidDataException("文件没有内容。");
+        return JsonSerializer.Deserialize<T>(file, options)
+            ?? throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile"));
     }
 
     public static void Write<T>(string path, T value, bool overwrite = true)

@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Core.Projects;
 
@@ -9,8 +10,11 @@ public static class ScriptClassSource
     public const string DEFAULT_NAMESPACE = "NanoVideo.ProjectScripts";
 
     private static readonly JsonSerializerOptions options = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    // Legacy generated scripts used the original Chinese menu path, independent of the active language.
     private static readonly Regex generatedClass = new(
-        """\A(?:\s*using [\w.]+;)*\s*namespace (?<space>NanoVideo\.ProjectScripts(?:\.Id[0-9a-fA-F]{32}|\.Copy\d+)?);\s*\[NodeMenu\("(?:Project Scripts|工程脚本)/[^\r\n]*"\)\]\s*public sealed class @?(?<name>\w+)""",
+        """\A(?:\s*using [\w.]+;)*\s*namespace (?<space>NanoVideo\.ProjectScripts(?:\.Id[0-9a-fA-F]{32}|\.Copy\d+)?);""" +
+        $$"""\s*\[NodeMenu\("(?:Project Scripts|{{Regex.Escape(LanguageCatalog.DefaultText("NodeProjectScripts"))}})/[^\r\n]*"\)\]""" +
+        """\s*public sealed class @?(?<name>\w+)""",
         RegexOptions.NonBacktracking);
 
     public static bool IsGenerated(string source) => generatedClass.IsMatch(source);

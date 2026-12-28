@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
@@ -23,7 +24,7 @@ internal static partial class NativeMethods
         var path = Path.Combine(AppContext.BaseDirectory, library);
         if (!File.Exists(path))
         {
-            throw new DllNotFoundException($"找不到 {path}，请先运行 build-native.ps1 并重新构建。");
+            throw new DllNotFoundException(LanguageCatalog.Format("MediaNativeLibraryMissing", path));
         }
         return NativeLibrary.Load(path, typeof(NativeMethods).Assembly, DllImportSearchPath.UseDllDirectoryForDependencies |
             DllImportSearchPath.System32);

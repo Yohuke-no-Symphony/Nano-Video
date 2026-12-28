@@ -1,1 +1,5 @@
-<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../NanoVideo.Localization/NanoVideo.Localization.csproj" />
+  </ItemGroup>
+</Project>

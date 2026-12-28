@@ -23,7 +23,7 @@ public sealed class ProjectScripts
     public ScriptAnalysis Analysis(Guid id)
     {
         return analyses.TryGetValue(id, out var value) ? value :
-            new([], [new("VM2005", "请为可实例化的节点类声明 NodeMenu。", 1, 1, true)], false);
+            new([], [ScriptDiagnostic.Localized("VM2005", "ScriptMenuRequired", 1, 1, true)], false);
     }
 
     public static ProjectScripts Compile(IEnumerable<ScriptAsset> scripts, CancellationToken token = default) =>
@@ -61,7 +61,10 @@ public sealed class ProjectScripts
             var path = asset.Path ?? $"{asset.Label}.cs";
             if (asset.Missing)
             {
-                diagnostics.Add(new("VM2006", "工程脚本文件缺失。", 1, 1, true) { ScriptId = asset.Id, FilePath = path });
+                diagnostics.Add(ScriptDiagnostic.Localized("VM2006", "ScriptProjectFileMissing", 1, 1, true) with
+                {
+                    ScriptId = asset.Id, FilePath = path
+                });
                 continue;
             }
             var tree = CSharpSyntaxTree.ParseText(sources[index], new(LanguageVersion.CSharp14),
@@ -112,8 +115,8 @@ public sealed class ProjectScripts
                     string.IsNullOrWhiteSpace(path) || path.Split('/').Any(string.IsNullOrWhiteSpace))
                 {
                     var point = declaration.Identifier.GetLocation().GetLineSpan().StartLinePosition;
-                    diagnostics.Add(new("VM2005", "每个文件限一个带 NodeMenu 的非抽象、非泛型顶层节点类，需公开无参构造和有效菜单路径。",
-                        point.Line + 1, point.Character + 1, true)
+                    diagnostics.Add(ScriptDiagnostic.Localized("VM2005", "ScriptMenuClass",
+                        point.Line + 1, point.Character + 1, true) with
                     {
                         ScriptId = asset.Id, FilePath = tree.FilePath, Length = declaration.Identifier.Span.Length
                     });

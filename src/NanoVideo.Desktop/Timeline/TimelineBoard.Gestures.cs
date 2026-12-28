@@ -361,11 +361,11 @@ internal sealed partial class TimelineBoard
         {
             tip = HeaderAction(p) switch
             {
-                0 => "显示或隐藏画面",
-                1 => "静音",
-                2 => "独听",
-                3 => "仅显示此轨道",
-                _ => "锁定或解锁"
+                0 => UiLanguage.Get("SequenceEye"),
+                1 => UiLanguage.Get("SequenceMute"),
+                2 => UiLanguage.Get("SequenceSolo"),
+                3 => UiLanguage.Get("SequenceFilter"),
+                _ => UiLanguage.Get("SequenceToggleLock")
             };
             cursor = StandardCursorType.Hand;
         }
@@ -374,19 +374,19 @@ internal sealed partial class TimelineBoard
             if (p.X < Left(row) + 18 && row.CanExpand)
             {
                 cursor = StandardCursorType.Hand;
-                tip = "展开或折叠";
+                tip = UiLanguage.Get("SequenceExpand");
             }
             else if (!row.IsTrack && p.X >= DETAIL_ACTION && !row.Locked)
             {
                 if (row.Property is not null && editor.Now >= row.Start && editor.Now <= row.Start + row.Duration(editor.End))
                 {
                     cursor = StandardCursorType.Hand;
-                    tip = CurrentKey(row) is null ? "添加关键帧" : "删除关键帧";
+                    tip = CurrentKey(row) is null ? UiLanguage.Get("SequenceAddKey") : UiLanguage.Get("SequenceDeleteKey");
                 }
                 else if (row.Property is null && row.Effect is not null)
                 {
                     cursor = StandardCursorType.Hand;
-                    tip = row.Effect.Enabled ? "禁用特效" : "启用";
+                    tip = row.Effect.Enabled ? UiLanguage.Get("SequenceDisableEffect") : UiLanguage.Get("SequenceEnableEffect");
                 }
             }
             else
@@ -408,7 +408,7 @@ internal sealed partial class TimelineBoard
             var right = clip?.End ?? row.Start + row.Duration(editor.End);
             if (row.Property is not null)
             {
-                tip = "双击添加关键帧";
+                tip = UiLanguage.Get("SequenceKeyTip");
                 cursor = StandardCursorType.Cross;
             }
             else if (!row.IsTrack && (row.Effect is null || row.Transition is not null || row.Effect.Id == row.Clip?.Generator?.Id))
@@ -429,7 +429,7 @@ internal sealed partial class TimelineBoard
             currentCursor = cursor;
             Cursor = cursor == StandardCursorType.Arrow ? Cursor.Default : new(cursor);
         }
-        ToolTip.SetTip(this, tip.Length == 0 ? null : UiLanguage.Translate(tip));
+        ToolTip.SetTip(this, tip.Length == 0 ? null : tip);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)

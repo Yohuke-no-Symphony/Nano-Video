@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.ColorEditing;
 
@@ -28,8 +29,8 @@ internal static class ColorField
                 Child = new Panel { Children = { pattern, sample } }
             }
         };
-        ToolTip.SetTip(picker, "选择颜色");
-        AutomationProperties.SetName(picker, allowAlpha ? "选择主色" : "选择副色");
+        UiLanguage.Bind(picker, ToolTip.TipProperty, "ColorChoose");
+        UiLanguage.Bind(picker, AutomationProperties.NameProperty, allowAlpha ? "ColorChoosePrimary" : "ColorChooseSecondary");
         var input = new TextBox
         {
             Text = text, InnerLeftContent = picker, MinWidth = 0, Padding = new(4, 3)

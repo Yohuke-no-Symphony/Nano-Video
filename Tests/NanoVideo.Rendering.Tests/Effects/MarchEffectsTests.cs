@@ -1,11 +1,42 @@
 using SkiaSharp;
 using NanoVideo.Core.Frames;
+using NanoVideo.Localization;
 using NanoVideo.Rendering.Effects;
 
 namespace NanoVideo.Rendering.Tests.Effects;
 
+[Collection(nameof(RenderingLocalizationCollection))]
 public sealed class MarchEffectsTests
 {
+    [Fact]
+    public void GroupNamesFollowTheEditorLanguageWithoutChangingTrackMatchingOrRenderedCaptions()
+    {
+        var original = LanguageCatalog.Current;
+        string[] tracks = ["Trumpet", "法国号", "Trombone", "低音号", "小军鼓", "Flute"];
+        var frame = Frame(0, [], tracks);
+        using var reference = Render(frame);
+        using var intro = Render(frame with { SwitchTime = 5 });
+        try
+        {
+            foreach (var pack in LanguageCatalog.Packs)
+            {
+                LanguageCatalog.Use(pack.LanguageID);
+                Assert.Equal(pack.Strings["InstrumentTrumpet"], InstrumentGroups.MarchNames[0]);
+                Assert.Equal(pack.Strings["InstrumentPercussion"], InstrumentGroups.SuiteNames[0]);
+                Assert.Equal([0, 1, 2, 3, 4, 5], InstrumentGroups.March(tracks));
+                Assert.Equal([5, 5, 5, 5, 0, 1], InstrumentGroups.Suite(tracks));
+                using var localized = Render(frame);
+                using var localizedIntro = Render(frame with { SwitchTime = 5 });
+                Assert.True(reference.GetPixelSpan().SequenceEqual(localized.GetPixelSpan()));
+                Assert.True(intro.GetPixelSpan().SequenceEqual(localizedIntro.GetPixelSpan()));
+            }
+        }
+        finally
+        {
+            LanguageCatalog.Use(original);
+        }
+    }
+
     [Fact]
     public void NarrowDigitsRemainLegibleAfterTheMeasurePassesThePlayhead()
     {

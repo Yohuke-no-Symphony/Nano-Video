@@ -6,6 +6,7 @@
     <MediaRoot>$(MSBuildThisFileDirectory)../../artifacts/native/$(NativeRid)/$(Configuration)/</MediaRoot>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../NanoVideo.Localization/NanoVideo.Localization.csproj" />
     <Content Include="$(MediaRoot)*.dylib;$(MediaRoot)*.dll;$(MediaRoot)native-manifest.json"
              Condition="Exists('$(MediaRoot)native-manifest.json')"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

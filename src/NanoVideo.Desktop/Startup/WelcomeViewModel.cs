@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Startup;
 
@@ -36,7 +37,7 @@ internal sealed partial class WelcomeViewModel : ObservableObject
     public bool HasError => Error.Length > 0;
     public bool Empty => Visible.Length == 0;
     public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
-    public string EmptyText => HasSearch ? "没有匹配的工程" : "暂无最近工程";
+    public string EmptyText => UiLanguage.Get(HasSearch ? "NoMatchingProjects" : "NoRecentProjects");
 
     private void Reload()
     {
@@ -81,7 +82,7 @@ internal sealed partial class WelcomeViewModel : ObservableObject
             var folder = Path.GetDirectoryName(row.Path);
             if (!Directory.Exists(folder))
             {
-                Error = "找不到工程所在目录，请检查磁盘连接或重新打开工程。";
+                Error = UiLanguage.Get("ProjectFolderMissing");
                 return;
             }
             Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });

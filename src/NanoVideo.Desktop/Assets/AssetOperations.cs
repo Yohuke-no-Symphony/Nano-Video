@@ -1,5 +1,6 @@
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Assets;
 
@@ -13,14 +14,14 @@ internal static class AssetOperations
         {
             if (ProjectReferences.UsesAsset(next, item.Id))
             {
-                throw new InvalidDataException("仍有时间线或图引用该素材，请先解除引用。");
+                throw new InvalidDataException(UiLanguage.Get("AssetInUse"));
             }
         }
         foreach (var graph in old.Graphs.Where(g => next.Graphs.All(n => n.Id != g.Id)))
         {
             if (ProjectReferences.UsesGraph(next, graph.Id))
             {
-                throw new InvalidDataException("仍有时间线或图引用该图，请先解除引用。");
+                throw new InvalidDataException(UiLanguage.Get("AssetGraphInUse"));
             }
         }
         foreach (var item in old.Folders)
@@ -37,7 +38,7 @@ internal static class AssetOperations
                 var parent = Path.GetDirectoryName(source)!;
                 if (entries.Any(path => Path.Exists(Path.Combine(parent, Path.GetFileName(path)))))
                 {
-                    throw new IOException("上级目录已有同名文件，无法移除该目录。");
+                    throw new IOException(UiLanguage.Get("AssetParentConflict"));
                 }
                 foreach (var path in entries)
                 {
@@ -88,7 +89,7 @@ internal static class AssetOperations
             if (!source.StartsWith("Assets/", StringComparison.Ordinal) || source.Contains('\\') ||
                 source.Split('/').Any(part => part is "." or ".." or ""))
             {
-                throw new InvalidDataException("只允许整理 Assets 目录下的工程文件。");
+                throw new InvalidDataException(UiLanguage.Get("AssetOutsideProject"));
             }
             var path = Path.Combine(directory, Updated(source));
             AssetDisk.CheckPath(directory, path);
@@ -108,7 +109,7 @@ internal static class AssetOperations
             AssetDisk.CheckPath(directory, full);
             if (!Path.GetFullPath(full).StartsWith(Path.Combine(directory, "Assets") + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
-                throw new InvalidDataException("目标超出素材目录。");
+                throw new InvalidDataException(UiLanguage.Get("AssetOutsideFolder"));
             }
             if (File.Exists(path) && path != full)
             {

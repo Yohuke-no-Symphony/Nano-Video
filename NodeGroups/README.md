@@ -6,13 +6,13 @@
 
 | 组 | 主要输入与用途 |
 | --- | --- |
-| [环形频谱](Builtin/环形频谱.json) | 音频驱动 80 段频谱，谱面提供小节位置 |
-| [分组横条谱](Builtin/分组横条谱.json) | MIDI 或事件谱驱动声部横条，默认直接合奏 |
-| [分章舞台](Builtin/分章舞台.json) | 双窗频谱和工程场景驱动舞台与标题。需要底图时另接曲绘与图层合成 |
-| [弧形光轨](Builtin/弧形光轨.json) | MIDI 或事件谱驱动六组音符、和弦与长音 |
-| [镜像频谱](Builtin/镜像频谱.json) | 双窗立体声分析产生 96 个频段，两侧共 192 根柱，乐器活动调整辉光 |
-| [呼吸缩放](Builtin/呼吸缩放.json) | 将已有图层接到组内「图层变换」的图层输入。时间经正弦与区间映射，使缩放在 0.92 至 1.08 间变化 |
-| [声控微粒](Builtin/声控微粒.json) | 音量与 0.16 比较，分支为粒子选择 1.05 或 0.48 的强度 |
-| [波形倒影](Builtin/波形倒影.json) | 以 0.45 和 −0.28 的垂直缩放叠加两层波形。非 1080 高度的画布可调整中心 Y 和垂直偏移 |
+| [环形频谱](Builtin/Builtin.NodeKindRing.json) | 音频驱动 80 段频谱，谱面提供小节位置 |
+| [分组横条谱](Builtin/Builtin.NodeKindMarchBars.json) | MIDI 或事件谱驱动声部横条，默认直接合奏 |
+| [分章舞台](Builtin/Builtin.NodeKindStage.json) | 双窗频谱和工程场景驱动舞台与标题。需要底图时另接曲绘与图层合成 |
+| [弧形光轨](Builtin/Builtin.NodeKindLanes.json) | MIDI 或事件谱驱动六组音符、和弦与长音 |
+| [镜像频谱](Builtin/Builtin.NodeKindMirrorSpectrum.json) | 双窗立体声分析产生 96 个频段，两侧共 192 根柱，乐器活动调整辉光 |
+| [呼吸缩放](Builtin/Builtin.LibraryBreathingZoom.json) | 将已有图层接到组内「图层变换」的图层输入。时间经正弦与区间映射，使缩放在 0.92 至 1.08 间变化 |
+| [声控微粒](Builtin/Builtin.LibraryAudioParticles.json) | 音量与 0.16 比较，分支为粒子选择 1.05 或 0.48 的强度 |
+| [波形倒影](Builtin/Builtin.LibraryWaveMirror.json) | 以 0.45 和 −0.28 的垂直缩放叠加两层波形。非 1080 高度的画布可调整中心 Y 和垂直偏移 |
 
 完整组合见[工程模板](../Templates/README.md)。从零连线可参考[位移、换色和循环复制](../docs/visual-programming.md)。

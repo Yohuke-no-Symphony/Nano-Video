@@ -15,11 +15,11 @@ internal sealed class TransportBar : UserControl
 
     public TransportBar(PlaybackViewModel model, bool preview, Control tools)
     {
-        var first = Button("ToStart", "回到起点", () => model.Seek(0));
-        var last = Button("ToEnd", "定位到结尾", () => model.Seek(model.Range.Duration));
-        var previous = Button("Previous", "上一帧", () => model.Step(-1));
-        var next = Button("Next", "下一帧", () => model.Step(1));
-        var play = Button("Play", "播放", model.Toggle);
+        var first = Button("ToStart", "ToStart", () => model.Seek(0));
+        var last = Button("ToEnd", "ToEnd", () => model.Seek(model.Range.Duration));
+        var previous = Button("Previous", "Previous", () => model.Step(-1));
+        var next = Button("Next", "Next", () => model.Step(1));
+        var play = Button("Play", "SequencePlay", model.Toggle);
         play.Name = preview ? "PreviewPlay" : "TimelinePlay";
         var icon = (WorkbenchIcon)play.Content!;
         icon.Foreground = accent;
@@ -74,10 +74,14 @@ internal sealed class TransportBar : UserControl
             clock.Text = TimelineRange.Format(model.Position);
             length.Text = "/  " + TimelineRange.Format(model.Range.Duration);
             beat.Text = model.Beat;
-            var tip = model.Playing ? "暂停" : "播放";
-            icon.Kind = model.Playing ? "Pause" : "Play";
-            ToolTip.SetTip(play, tip);
-            AutomationProperties.SetName(play, tip);
+            var kind = model.Playing ? "Pause" : "Play";
+            if (icon.Kind != kind)
+            {
+                icon.Kind = kind;
+                var key = model.Playing ? "Pause" : "SequencePlay";
+                UiLanguage.Bind(play, ToolTip.TipProperty, key);
+                UiLanguage.Bind(play, AutomationProperties.NameProperty, key);
+            }
             var detail = preview ? model.Dimensions : model.Status;
             info.Text = detail;
             ToolTip.SetTip(info, detail.Length > 0 ? detail : null);

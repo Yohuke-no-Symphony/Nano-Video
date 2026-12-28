@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -34,7 +35,7 @@ public sealed class LibraryCatalog
         var visual = CollectDependencies(source, TimelineTemplate.SelectVisuals(entry.Name, source));
         if (visual.Assets.Any(asset => asset.Kind is not (AssetKind.Image or AssetKind.Video)))
         {
-            throw new InvalidDataException("模板画面引用了无效的曲绘。");
+            throw new InvalidDataException(LanguageCatalog.Get("LibraryInvalidArtwork"));
         }
         return new(file with { Document = visual });
     }
@@ -59,7 +60,7 @@ public sealed class LibraryCatalog
         var nodes = graph.Nodes.Where(node => selection.Contains(node.Id)).ToArray();
         if (nodes.Length == 0)
         {
-            throw new InvalidDataException("请先在节点图选中要保存的节点。");
+            throw new InvalidDataException(LanguageCatalog.Get("LibrarySelectionRequired"));
         }
 
         var ids = nodes.Select(node => node.Id).ToHashSet();
@@ -84,7 +85,7 @@ public sealed class LibraryCatalog
         var assets = source.Assets.Where(asset => dependencies.Contains(asset.Id)).ToArray();
         if (assets.Length != dependencies.Count)
         {
-            throw new InvalidDataException("节点引用的素材已移除。请重新绑定素材后保存。");
+            throw new InvalidDataException(LanguageCatalog.Get("LibraryMissingAsset"));
         }
 
         var scripts = ProjectReferences.Scripts(source, referenced);
@@ -102,18 +103,18 @@ public sealed class LibraryCatalog
     {
         EnsureMember(entry, false);
         var package = OpenPackage(entry);
-        var source = package.Document.Graph ?? throw new InvalidDataException("节点组没有节点图。");
+        var source = package.Document.Graph ?? throw new InvalidDataException(LanguageCatalog.Get("LibraryMissingGraph"));
         if (source.Nodes.Length == 0)
         {
-            throw new InvalidDataException("节点组为空。");
+            throw new InvalidDataException(LanguageCatalog.Get("LibraryEmptyGroup"));
         }
         if (package.Document.Assets.Length > 0 && target is null)
         {
-            throw new InvalidOperationException("此节点组含有素材，请先创建工程。");
+            throw new InvalidOperationException(LanguageCatalog.Get("LibraryProjectRequired"));
         }
 
         var assetIds = package.Document.Assets.ToDictionary(asset => asset.Id, _ => Guid.NewGuid());
-        var document = target?.Document ?? unsaved ?? ProjectDocument.CreateDefault("未命名工程");
+        var document = target?.Document ?? unsaved ?? ProjectDocument.CreateDefault(LanguageCatalog.Get("UntitledProject"));
         document = ScriptAssets.Normalize(document with { Graph = graph });
         var combined = new GroupInstantiation(package.Document, assetIds).Insert(document, target?.DirectoryPath, x, y);
         var copies = target is null ? [] : CopyDependencies(package, target with { Document = combined }, assetIds);
@@ -125,7 +126,7 @@ public sealed class LibraryCatalog
         EnsureMember(entry, entry.IsTemplate);
         if (entry.BuiltIn)
         {
-            throw new InvalidOperationException("无法删除内置资源。");
+            throw new InvalidOperationException(LanguageCatalog.Get("LibraryReadOnly"));
         }
 
         Directory.Delete(Path.GetDirectoryName(entry.Path)!, true);
@@ -191,19 +192,24 @@ public sealed class LibraryCatalog
         ProjectFile file;
         if (entry.BuiltIn && !entry.IsTemplate)
         {
+            var graph = JsonFile.Read<NodeGraph>(entry.Path);
             file = new(entry.Path, ScriptAssets.Normalize(ProjectDocument.CreateDefault(entry.Name) with
             {
-                Graph = JsonFile.Read<NodeGraph>(entry.Path)
+                Graph = entry.NameId is null ? graph : BuiltinLibrary.Graph(graph)
             }));
         }
         else
         {
             file = ProjectStore.Open(entry.Path);
+            if (entry.NameId is not null)
+            {
+                file = file with { Document = BuiltinLibrary.Template(file.Document) };
+            }
             if (!entry.IsTemplate)
             {
                 var definitions = file.Document.Graphs;
                 var group = definitions.SingleOrDefault(g => g.Category == GROUP_CATEGORY)
-                    ?? throw new InvalidDataException("节点组缺少图文件。");
+                    ?? throw new InvalidDataException(LanguageCatalog.Get("LibraryMissingGraphFile"));
                 file = file with
                 {
                     Document = file.Document with
@@ -216,7 +222,7 @@ public sealed class LibraryCatalog
 
         if (file.Document.Assets.Any(asset => asset.Linked || entry.BuiltIn))
         {
-            throw new InvalidDataException("内置资源不能携带本机素材，个人资源需使用库内副本。");
+            throw new InvalidDataException(LanguageCatalog.Get("LibraryLocalMedia"));
         }
         ValidateGraph(file.Document);
         return file;
@@ -226,7 +232,7 @@ public sealed class LibraryCatalog
     {
         if (document.Scripts.FirstOrDefault(script => script.Missing) is { } missing)
         {
-            throw new InvalidDataException($"脚本「{missing.Label}」缺失，请先修复文件。");
+            throw new InvalidDataException(LanguageCatalog.Format("LibraryMissingScript", missing.Label));
         }
         foreach (var asset in document.Graphs)
         {
@@ -249,7 +255,7 @@ public sealed class LibraryCatalog
             graph.Nodes.Any(node => node is null || node.Ports is null || node.Settings is null ||
                 !double.IsFinite(node.X) || !double.IsFinite(node.Y) || node.Id == Guid.Empty))
         {
-            throw new InvalidDataException("节点组数据无效。");
+            throw new InvalidDataException(LanguageCatalog.Get("LibraryInvalidGroup"));
         }
 
         var ids = graph.Nodes.Select(node => node.Id).ToHashSet();
@@ -259,7 +265,7 @@ public sealed class LibraryCatalog
             graph.Nodes.Any(node => node.AssetId is { } assetId && !assets.Contains(assetId) ||
                 node.Kind != "Subgraph" && node.GraphId is not null))
         {
-            throw new InvalidDataException("节点标识重复，或节点组引用了不存在的节点或素材。");
+            throw new InvalidDataException(LanguageCatalog.Get("LibraryInvalidReferences"));
         }
     }
 
@@ -271,7 +277,7 @@ public sealed class LibraryCatalog
         var directory = Path.GetDirectoryName(path)!;
         if (Path.Exists(directory))
         {
-            throw new IOException("名称已被使用，请换一个名称。");
+            throw new IOException(LanguageCatalog.Get("LibraryNameInUse"));
         }
 
         var stage = Path.Combine(root, $".saving-{Guid.NewGuid():N}");
@@ -300,7 +306,7 @@ public sealed class LibraryCatalog
     {
         if (entry.IsTemplate != template || !List(template).Contains(entry))
         {
-            throw new InvalidDataException("该资源已移除或不属于当前资源库。");
+            throw new InvalidDataException(LanguageCatalog.Get("LibraryMissingEntry"));
         }
     }
 
@@ -316,7 +322,7 @@ public sealed class LibraryCatalog
             {
                 if (!template || ProjectStore.IsSupported(file))
                 {
-                    result.Add(new(Path.GetFileNameWithoutExtension(file), file, true, template));
+                    result.Add(BuiltinLibrary.Entry(file, template));
                 }
             }
         }

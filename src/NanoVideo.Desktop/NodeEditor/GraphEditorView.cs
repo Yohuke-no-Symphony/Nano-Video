@@ -30,21 +30,21 @@ public sealed class GraphEditorView : UserControl
         Canvas = new(editor);
         scale = new() { Classes = { "flat" }, MinWidth = 48, Content = "100%" };
         scale.Click += (_, _) => Canvas.ZoomAt(new Rect(Canvas.Bounds.Size).Center, 1);
-        ToolTip.SetTip(scale, "恢复到 100%");
-        var fit = ActionButton("Fit", "居中显示全部节点 (F)", Canvas.Fit);
-        duplicate = ActionButton("Copy", "复制所选节点与内部连线 (Ctrl/⌘ D)", editor.Duplicate);
-        remove = ActionButton("Trash", "移除所选节点或连线 (Delete)", editor.Delete);
-        group = ActionButton("Group", "封装、展开或折叠节点组 (Ctrl/⌘ G)", editor.ToggleGroup);
-        ungroup = ActionButton("Ungroup", "保留节点和连线，解除节点组 (Ctrl/⌘ Shift G)", editor.Ungroup);
-        var create = ActionButton("Graph", "新建透传子图", () => NewGraph?.Invoke(false));
-        extract = ActionButton("Layers", "将所选节点提取为子图", () => NewGraph?.Invoke(true));
+        UiLanguage.Bind(scale, ToolTip.TipProperty, "GraphResetZoom");
+        var fit = ActionButton("Fit", "FitNodes", Canvas.Fit);
+        duplicate = ActionButton("Copy", "CopyNodes", editor.Duplicate);
+        remove = ActionButton("Trash", "RemoveNodes", editor.Delete);
+        group = ActionButton("Group", "GroupNodes", editor.ToggleGroup);
+        ungroup = ActionButton("Ungroup", "UngroupNodes", editor.Ungroup);
+        var create = ActionButton("Graph", "PassGraph", () => NewGraph?.Invoke(false));
+        extract = ActionButton("Layers", "ExtractGraph", () => NewGraph?.Invoke(true));
         var add = new Button
         {
-            Content = WorkbenchIcon.Caption("Plus", "添加节点"),
+            Content = WorkbenchIcon.Caption("Plus", "AddNode"),
             Classes = { "flat" }, Foreground = Brush.Parse("#73D8C1")
         };
         add.Click += (_, _) => Canvas.ShowPalette(add);
-        ToolTip.SetTip(add, "右击画布也能打开节点库");
+        UiLanguage.Bind(add, ToolTip.TipProperty, "GraphPaletteTip");
         StackPanel actions = new()
         {
             Spacing = 2,
@@ -71,6 +71,12 @@ public sealed class GraphEditorView : UserControl
         editor.SelectionUpdated += Refresh;
         editor.GraphUpdated += Refresh;
         Canvas.ZoomChanged += () => scale.Content = $"{Canvas.Zoom:P0}";
+        AttachedToVisualTree += (_, _) =>
+        {
+            UiLanguage.Changed += RefreshLanguage;
+            RefreshLanguage();
+        };
+        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshLanguage;
         Refresh();
     }
 
@@ -122,16 +128,23 @@ public sealed class GraphEditorView : UserControl
         Background = Brush.Parse("#41454A"), Width = 1, Height = 15, Margin = new(4, 0)
     };
 
-    private Button ActionButton(string icon, string tip, Action action) => WorkbenchIcon.Button(icon, tip, () =>
+    private Button ActionButton(string icon, string tipId, Action action) => WorkbenchIcon.Button(icon, tipId, () =>
     {
         action();
         Canvas.Focus();
     });
 
+    private void RefreshLanguage()
+    {
+        editor.RefreshDiagnostics();
+        Refresh();
+    }
+
     private void Refresh()
     {
         var inGroup = editor.CurrentGroup.HasValue;
-        ToolTip.SetTip(group, (inGroup ? editor.IsCollapsed ? "展开" : "折叠" : "封装") + "节点组 (Ctrl/⌘ G)");
+        var tipId = !inGroup ? "GraphGroupCreate" : editor.IsCollapsed ? "GraphGroupExpand" : "GraphGroupCollapse";
+        ToolTip.SetTip(group, UiLanguage.Get(tipId));
         group.IsEnabled = inGroup || editor.Selected.Count > 1;
         ungroup.IsEnabled = inGroup;
         duplicate.IsEnabled = editor.Selected.Count != 0;

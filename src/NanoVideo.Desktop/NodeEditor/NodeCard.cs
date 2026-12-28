@@ -1,5 +1,6 @@
 using Avalonia;
 using NanoVideo.Core.Graph;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.NodeEditor;
@@ -28,9 +29,11 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
         if (!grouped && (NodeInputs.HasName(head.Kind) || operations.Count > 0))
         {
             var rectangle = new Rect(left + 12, top + HEADER + 5, WIDTH - 24, 21);
+            var key = NodeInputs.Operation(head);
             fields.Add(operations.Count == 0
-                ? new(rectangle, "Name", "名称", NodeInputs.Name(head), false)
-                : new(rectangle, "Operation", "运算", operations.GetValueOrDefault(NodeInputs.Operation(head), "请选择"), false));
+                ? new(rectangle, "Name", UiLanguage.Get("SequenceName"), NodeLabels.Variable(head), false)
+                : new(rectangle, "Operation", UiLanguage.Get("NodeOperation"),
+                    UiLanguage.Get(operations.ContainsKey(key) ? NodeLabels.OperationId(head.Kind, key) : "NodeChoose"), false));
         }
         var heading = HEADER + fields.Count * ROW;
         foreach (var node in members)
@@ -50,6 +53,7 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
                     ports.Add(new(output, output, "Missing", true));
                 }
             }
+            var outputRows = ports.Count(port => port.IsOutput);
             foreach (var port in ports)
             {
                 if (grouped)
@@ -67,17 +71,20 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
                 var row = port.IsOutput ? outputCount++ : inputCount++;
                 var x = left + (port.IsOutput ? WIDTH : 0);
                 var center = top + heading + 16 + row * ROW;
-                sockets.Add(new(node.Id, port, new(x, center)));
+                var label = NodeLabels.Port(node, port);
+                sockets.Add(new(node.Id, port, new(x, center), label));
                 if (!grouped && !port.IsOutput && port.Type == "Number" && !inputs[node.Id].Any(e => e.Input == port.Id))
                 {
-                    fields.Add(new(new(left + 68, center - 10, 56, 20), port.Id, port.Name,
-                        NodeInputs.Text(node, port.Id), true, NodeInputs.UsesClock(node, port.Id) ? "时间" : null));
+                    // Allow longer translated labels when the opposite socket is unused.
+                    var fieldLeft = row < outputRows ? left + 68 : left + WIDTH - 12 - 56;
+                    fields.Add(new(new(fieldLeft, center - 10, 56, 20), port.Id, label,
+                        NodeInputs.Text(node, port.Id), true, NodeInputs.UsesClock(node, port.Id) ? UiLanguage.Get("NodeTime") : null));
                 }
             }
         }
 
         var height = heading + 10 + Math.Max(1, Math.Max(inputCount, outputCount)) * ROW;
-        var title = grouped ? $"{members[0].GroupName ?? "节点组"} · {members.Length}" : members[0].Label;
+        var title = grouped ? $"{head.GroupName ?? UiLanguage.Get("NodeGroup")} · {members.Length}" : NodeLabels.Title(head);
         return new(members, new(left, top, WIDTH, height), sockets.ToArray(), title, grouped) { Fields = fields.ToArray() };
     }
 }

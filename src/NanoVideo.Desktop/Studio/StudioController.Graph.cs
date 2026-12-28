@@ -59,7 +59,21 @@ internal sealed partial class StudioController
             InspectSelection();
         };
         Changed += RefreshGraph;
+        UiLanguage.Changed += RefreshGraphLanguage;
+        Window.Closed += (_, _) => UiLanguage.Changed -= RefreshGraphLanguage;
         RefreshGraph();
+    }
+
+    private void RefreshGraphLanguage()
+    {
+        if (IsPreset)
+        {
+            editor.SetGraph(TransitionPresets.Localize(CurrentDefinition!).Graph);
+        }
+        else if (selectedNode is null && SequenceEditor.Selection == default)
+        {
+            InspectSelection();
+        }
     }
 
     private void RefreshGraph()
@@ -67,7 +81,7 @@ internal sealed partial class StudioController
         var switched = SwitchGraphContext();
         RefreshNavigation();
         editor.Canvas.Scripts = Document.Scripts;
-        editor.SetGraph(GraphData);
+        editor.SetGraph(IsPreset ? TransitionPresets.Localize(CurrentDefinition!).Graph : GraphData);
         if (switched)
         {
             RestoreView();
@@ -95,10 +109,10 @@ internal sealed partial class StudioController
         {
             return;
         }
-        if (IsPreset)
+        if (CurrentDefinition is { } preset && TransitionPresets.NameId(preset) is { } presetId)
         {
-            Section("Graph", CurrentDefinition!.Name);
-            properties.Children.Add(Button("复制到工程并编辑", () => _ = RunAsync(() => CopyGraphAsync(CurrentDefinition!.Id))));
+            Section("Graph", UiLanguage.Resource(presetId));
+            properties.Children.Add(Button(UiLanguage.Resource("GraphCopyEdit"), () => _ = RunAsync(() => CopyGraphAsync(preset.Id))));
             return;
         }
         var node = GraphData.Nodes.FirstOrDefault(item => item.Id == selectedNode);
@@ -108,30 +122,24 @@ internal sealed partial class StudioController
             return;
         }
 
-        var name = new TextBox { Text = node.Label };
+        var name = new NodeNameEditor(node.Label, NodeLabels.TitleId(node));
         var gain = new TextBox { Text = node.Gain.ToString(CultureInfo.CurrentCulture) };
         var color = InspectorRow.ColorValue($"#{node.Color:X8}");
-        var title = node.Kind switch
-        {
-            "GraphInput" => "图输入",
-            "GraphOutput" => "图输出",
-            "Subgraph" => "子图实例",
-            _ => NodeCatalog.Kinds.GetValueOrDefault(node.Kind, node.Kind)
-        };
+        var title = UiLanguage.Resource(NodeLabels.KindId(node.Kind));
         Section("Properties", title,
-            WorkbenchIcon.Button("Close", "取消选择", editor.ClearSelection));
-        properties.Children.Add(new InspectorRow("名称", name));
+            WorkbenchIcon.Button("Close", "ClearSelection", editor.ClearSelection));
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceName"), name.Input));
         var interfaceType = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         var initialValue = new TextBox();
         if (node.Kind is "GraphInput" or "GraphOutput")
         {
             interfaceType.ItemsSource = Subgraphs.Types;
             interfaceType.SelectedItem = node.Ports[0].Type;
-            properties.Children.Add(new InspectorRow("端口类型", interfaceType));
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphPortType"), interfaceType));
             if (node.Kind == "GraphInput")
             {
                 initialValue.Text = (node.Ports[0].DefaultValue ?? 0).ToString("R", CultureInfo.InvariantCulture);
-                var row = new InspectorRow("默认数值", initialValue) { IsVisible = node.Ports[0].Type == "Number" };
+                var row = new InspectorRow(UiLanguage.Resource("GraphDefaultNumber"), initialValue) { IsVisible = node.Ports[0].Type == "Number" };
                 interfaceType.SelectionChanged += (_, _) => row.IsVisible = interfaceType.SelectedItem is "Number";
                 properties.Children.Add(row);
             }
@@ -139,10 +147,11 @@ internal sealed partial class StudioController
         if (node.Kind == "Subgraph")
         {
             var file = Document.Graphs.FirstOrDefault(graph => graph.Id == node.GraphId);
-            properties.Children.Add(new InspectorRow("子图文件", file is null ? "引用已丢失" : file.Name + ".nvgraph"));
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphSubgraphFile"),
+                file is null ? UiLanguage.Resource("GraphMissingReference") : file.Name + ".nvgraph"));
             if (file is not null)
             {
-                properties.Children.Add(Button("打开子图", () => EnterSubgraph(node.Id)));
+                properties.Children.Add(Button(UiLanguage.Resource("OpenGraph"), () => EnterSubgraph(node.Id)));
             }
         }
         var kind = node.Kind switch
@@ -155,7 +164,7 @@ internal sealed partial class StudioController
         var asset = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         if (node.Kind == "Marker")
         {
-            asset.Items.Add(new ComboBoxItem { Content = "由特效实例绑定" });
+            asset.Items.Add(Choice("GraphInstanceBinding"));
             asset.SelectedIndex = 0;
             foreach (var marker in Document.Sequence.Markers.OrderBy(m => m.Start))
             {
@@ -166,11 +175,11 @@ internal sealed partial class StudioController
                     asset.SelectedItem = choice;
                 }
             }
-            properties.Children.Add(new InspectorRow("时间线标记", asset));
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphTimelineMarker"), asset));
         }
         if (kind.HasValue)
         {
-            asset.Items.Add(new ComboBoxItem { Content = "由特效实例绑定" });
+            asset.Items.Add(Choice("GraphInstanceBinding"));
             asset.SelectedIndex = 0;
             foreach (var item in Document.Assets.Where(a => SourceCompatibility.Accepts(kind.Value, a.Kind)))
             {
@@ -181,23 +190,24 @@ internal sealed partial class StudioController
                     asset.SelectedItem = choice;
                 }
             }
-            properties.Children.Add(new InspectorRow("绑定素材", asset));
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphBoundAsset"), asset));
         }
 
         var effect = node.Kind is "Ring" or "MarchBars" or "Lanes" or "MirrorSpectrum" or "Stage";
         if (effect || node.Kind is "Map" or "Spectrum" or "DualSpectrum" or "Energy" or "Waveform" or "Code"
             or "Shader" or "Bars" or "Notes" or "Particles" or "Backdrop")
         {
-            properties.Children.Add(new InspectorRow("增益", gain));
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphGain"), gain));
         }
         if (effect || node.Kind is "Shader" or "Bars" or "Notes" or "Particles" or "Backdrop")
         {
-            properties.Children.Add(new InspectorRow("颜色 · ARGB", color));
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphColor"), color));
         }
-        var variable = new TextBox { Text = NodeInputs.Name(node) };
+        var variable = new NodeNameEditor(NodeInputs.Name(node), NodeLabels.VariableId(node));
         if (NodeInputs.HasName(node.Kind))
         {
-            properties.Children.Add(new InspectorRow(node.Kind is "LoopInput" or "For" ? "循环名" : "变量名", variable));
+            properties.Children.Add(new InspectorRow(
+                UiLanguage.Resource(node.Kind is "LoopInput" or "For" ? "GraphLoopName" : "GraphVariableName"), variable.Input));
         }
         var backdrop = node.Kind == "Backdrop";
         var options = backdrop ? Backdrop.Modes : NodeInputs.Operations(node.Kind);
@@ -206,23 +216,25 @@ internal sealed partial class StudioController
         if (options.Count > 0)
         {
             var selected = backdrop ? node.Settings.GetValueOrDefault("Mode", "Aurora") : NodeInputs.Operation(node);
-            foreach (var (key, label) in options)
+            foreach (var key in options.Keys)
             {
-                var choice = new ComboBoxItem { Content = label, Tag = key };
+                var choice = Choice(NodeLabels.OperationId(node.Kind, key));
+                choice.Tag = key;
                 operation.Items.Add(choice);
                 if (key == selected)
                 {
                     operation.SelectedItem = choice;
                 }
             }
-            properties.Children.Add(new InspectorRow(backdrop ? "背景样式" : node.Kind == "Remap" ? "曲线" : "运算", operation));
+            var labelId = backdrop ? "GraphBackdrop" : node.Kind == "Remap" ? "GraphCurve" : "NodeOperation";
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource(labelId), operation));
         }
         if (backdrop)
         {
-            properties.Children.Add(new InspectorRow("副色 · RGB", secondary));
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphSecondaryColor"), secondary));
         }
-        var parameters = new Dictionary<string, (TextBox Input, string Label)>();
-        void AddParameter(string id, string label, double initial)
+        var parameters = new Dictionary<string, (TextBox Input, UiLabel Label)>();
+        void AddParameter(string id, UiLabel label, double initial)
         {
             var input = new TextBox
             {
@@ -234,30 +246,30 @@ internal sealed partial class StudioController
 
         if (effect && node.Kind != "Stage")
         {
-            AddParameter("AnchorX", "锚点 X", 0.5);
-            AddParameter("AnchorY", "锚点 Y", 0.5);
+            AddParameter("AnchorX", UiLanguage.Resource("ChannelAnchorX"), 0.5);
+            AddParameter("AnchorY", UiLanguage.Resource("ChannelAnchorY"), 0.5);
             if (node.Kind is "MarchBars" or "Lanes")
             {
-                AddParameter("Speed", "速度 · px/s", 300);
+                AddParameter("Speed", UiLanguage.Resource("GraphSpeed"), 300);
             }
             if (node.Kind == "MarchBars")
             {
-                AddParameter("SwitchTime", "合奏起点 · 秒", 0);
+                AddParameter("SwitchTime", UiLanguage.Resource("GraphEnsembleStart"), 0);
             }
         }
         if (node.Kind is "Code" or "Draw" or "Shader")
         {
             if (Document.Scripts.FirstOrDefault(script => script.Id == node.ScriptId) is { } definition)
             {
-                properties.Children.Add(new InspectorRow("脚本", definition.Label));
+                properties.Children.Add(new InspectorRow(UiLanguage.Resource("AssetScripts"), definition.Label));
             }
-            properties.Children.Add(Button("编辑代码", () => _ = RunAsync(() => OpenCodeAsync(node.Id))));
+            properties.Children.Add(Button(UiLanguage.Resource("Editor"), () => _ = RunAsync(() => OpenCodeAsync(node.Id))));
         }
         var ports = NodeInputs.Numbers(node).ToArray();
         var editors = new Dictionary<string, TextBox>();
         if (ports.Length > 0)
         {
-            Section("Properties", "输入参数");
+            Section("Properties", UiLanguage.Resource("GraphParameters"));
             var defaults = node.Kind is "Code" or "Draw"
                 ? ScriptLanguage.Analyze(node.Source).Ports.Where(p => !p.IsOutput).DistinctBy(p => p.Id)
                     .ToDictionary(p => p.Id, p => p.DefaultValue.ToString("R", CultureInfo.InvariantCulture))
@@ -267,37 +279,53 @@ internal sealed partial class StudioController
                 var connected = GraphData.Connections.Any(edge => edge.To == node.Id && edge.Input == port.Id);
                 var input = new TextBox
                 {
-                    Text = connected ? "连线控制" : NodeInputs.Text(node, port.Id),
-                    PlaceholderText = NodeInputs.UsesClock(node, port.Id) ? "动画时间（秒）" :
-                        defaults.GetValueOrDefault(port.Id, port.Id is "pivotX" or "pivotY" ? "画布中心" : "默认"),
                     IsEnabled = !connected
                 };
+                if (connected)
+                {
+                    UiLanguage.Bind(input, TextBox.TextProperty, "GraphConnected");
+                }
+                else
+                {
+                    input.Text = NodeInputs.Text(node, port.Id);
+                }
+                var usesClock = NodeInputs.UsesClock(node, port.Id);
+                if (!usesClock && defaults.TryGetValue(port.Id, out var initial))
+                {
+                    input.PlaceholderText = initial;
+                }
+                else
+                {
+                    var hint = usesClock ? "GraphAnimationTime" :
+                        port.Id is "pivotX" or "pivotY" ? "GraphCanvasCenter" : "NodeDefault";
+                    UiLanguage.Bind(input, TextBox.PlaceholderTextProperty, hint);
+                }
                 editors[port.Id] = input;
-                properties.Children.Add(new InspectorRow(port.Name, input));
+                properties.Children.Add(new InspectorRow(PortLabel(node, port), input));
             }
         }
         VisualNode ReadProperties()
         {
-            var scale = ReadNumericProperty(gain.Text, "增益", true);
+            var scale = ReadNumericProperty(gain.Text, UiLanguage.Get("GraphGain"), true);
             var settings = new Dictionary<string, string>(node.Settings);
             foreach (var (id, parameter) in parameters)
             {
-                var value = ReadNumericProperty(parameter.Input.Text, parameter.Label, effect);
+                var value = ReadNumericProperty(parameter.Input.Text, parameter.Label.ToString(), effect);
                 if (effect)
                 {
                     ValidateEffectParameter(id, value);
                 }
                 settings[id] = value.ToString("R", CultureInfo.InvariantCulture);
             }
-            if (NodeInputs.HasName(node.Kind))
+            if (NodeInputs.HasName(node.Kind) && variable.Value != NodeInputs.Name(node))
             {
-                ArgumentException.ThrowIfNullOrWhiteSpace(variable.Text, "名称");
-                settings["Name"] = variable.Text.Trim();
+                ArgumentException.ThrowIfNullOrWhiteSpace(variable.Value, UiLanguage.Get("SequenceName"));
+                settings["Name"] = variable.Value.Trim();
             }
             if (options.Count > 0)
             {
                 settings[backdrop ? "Mode" : "Operation"] = (operation.SelectedItem as ComboBoxItem)?.Tag as string
-                    ?? throw new InvalidDataException("请选择有效的选项。");
+                    ?? throw new InvalidDataException(UiLanguage.Get("GraphInvalidOption"));
             }
             if (backdrop)
             {
@@ -311,25 +339,26 @@ internal sealed partial class StudioController
                     updated = NodeInputs.WithValue(updated, id, input.Text ?? "");
                 }
             }
-            ArgumentException.ThrowIfNullOrWhiteSpace(name.Text, "节点名称");
+            var nodeName = name.Value;
+            ArgumentException.ThrowIfNullOrWhiteSpace(nodeName, UiLanguage.Get("GraphNodeName"));
             if (node.Kind is "GraphInput" or "GraphOutput")
             {
                 var type = (string)interfaceType.SelectedItem!;
                 var value = node.Kind == "GraphInput" && type == "Number"
-                    ? ReadNumericProperty(initialValue.Text, "默认数值", false) : 0;
+                    ? ReadNumericProperty(initialValue.Text, UiLanguage.Get("GraphDefaultNumber"), false) : 0;
                 updated = updated with
                 {
-                    Ports = Subgraphs.Port(node.Kind == "GraphInput", name.Text, type, node.X, node.Y, value).Ports
+                    Ports = Subgraphs.Port(node.Kind == "GraphInput", nodeName, type, node.X, node.Y, value).Ports
                 };
             }
             return updated with
             {
-                Label = name.Text!, Gain = scale, Color = Color.Parse(color.Text!).ToUInt32(),
+                Label = nodeName, Gain = scale, Color = Color.Parse(color.Text!).ToUInt32(),
                 AssetId = kind.HasValue || node.Kind == "Marker" ? (asset.SelectedItem as ComboBoxItem)?.Tag as Guid? : node.AssetId
             };
         }
 
-        properties.Children.Add(Button("应用属性", () => _ = RunAsync(() =>
+        properties.Children.Add(Button(UiLanguage.Resource("Properties"), () => _ = RunAsync(() =>
         {
             ReplaceNode(ReadProperties());
             return Task.CompletedTask;
@@ -349,7 +378,7 @@ internal sealed partial class StudioController
              !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) ||
             !double.IsFinite(number) || singlePrecision && !float.IsFinite((float)number))
         {
-            throw new ArgumentException($"{label}需要有效数值。");
+            throw new ArgumentException(UiLanguage.Format("GraphNumericRequired", label));
         }
         return number;
     }
@@ -359,11 +388,11 @@ internal sealed partial class StudioController
         switch (id)
         {
             case "AnchorX" or "AnchorY" when value is < 0 or > 1:
-                throw new ArgumentException("锚点坐标需位于 0 与 1 之间。");
+                throw new ArgumentException(UiLanguage.Get("GraphInvalidAnchor"));
             case "Speed" when (float)value <= 0:
-                throw new ArgumentException("移动速度必须大于 0。");
+                throw new ArgumentException(UiLanguage.Get("GraphInvalidSpeed"));
             case "SwitchTime" when value < 0:
-                throw new ArgumentException("合奏起点不能为负数。");
+                throw new ArgumentException(UiLanguage.Get("GraphInvalidEnsembleStart"));
         }
     }
 }

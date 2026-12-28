@@ -1,3 +1,5 @@
+using NanoVideo.Localization;
+
 namespace NanoVideo.Core.Projects;
 
 public sealed record AnimationCurve(string Property, Keyframe[] Keys)
@@ -18,7 +20,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
     {
         if (Keys.Length == 0)
         {
-            throw new InvalidOperationException("曲线没有关键帧。");
+            throw new InvalidOperationException(LanguageCatalog.Get("AnimationCurveEmpty"));
         }
         if (time <= Keys[0].Time)
         {

@@ -1,5 +1,6 @@
 using NanoVideo.Core.Projects;
 using SkiaSharp;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Rendering;
 
@@ -16,7 +17,7 @@ public readonly record struct LayerLayout(SKRect Bounds, SKRect Image)
         using var mask = new SKBitmap(image.Width, image.Height, SKColorType.Alpha8, SKAlphaType.Premul);
         if (!image.ReadPixels(mask.Info, mask.GetPixels(), mask.RowBytes, 0, 0))
         {
-            throw new InvalidDataException("无法读取图像的透明度。");
+            throw new InvalidDataException(LanguageCatalog.Get("RenderAlphaReadFailed"));
         }
         var pixels = mask.GetPixelSpan();
         for (var y = 0; y < image.Height; y++)

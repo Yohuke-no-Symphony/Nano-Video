@@ -1,4 +1,5 @@
 using SkiaSharp;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Pipeline;
 
@@ -27,7 +28,7 @@ internal sealed class LayerSurfacePool : IDisposable
         {
             available.TryPop(out surface);
         }
-        surface ??= SKSurface.Create(info) ?? throw new InvalidOperationException("无法创建 SkSL 输入图层。");
+        surface ??= SKSurface.Create(info) ?? throw new InvalidOperationException(LanguageCatalog.Get("PipelineSkSLInput"));
         try
         {
             using (var restore = new SKAutoCanvasRestore(surface.Canvas))

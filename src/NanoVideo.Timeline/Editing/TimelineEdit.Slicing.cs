@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
@@ -11,7 +12,7 @@ public static partial class TimelineEdit
         var clip = track.Clips.Single(c => c.Id == clipId);
         if (!double.IsFinite(time) || time <= clip.Start + EPSILON || time >= clip.End - EPSILON)
         {
-            throw new InvalidOperationException("切分点必须位于片段内部。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceSplitPosition"));
         }
         var splits = new List<(Guid Original, Guid Additional)>();
         var removed = new HashSet<Guid>();
@@ -26,7 +27,7 @@ public static partial class TimelineEdit
         var clip = source.Clips.Single(c => c.Id == clipId);
         if (clip.Kind != ClipKind.Video || !clip.HasSound || clip.AssetId is null)
         {
-            throw new InvalidOperationException("此片段没有可分离的原声。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceNoOriginalAudio"));
         }
         static AnimationCurve[] VolumeCurves(AnimationCurve[] curves) =>
             curves.Where(c => c.Property == nameof(Clip.Volume)).Select(c => c with { Keys = [.. c.Keys] }).ToArray();
@@ -55,7 +56,7 @@ public static partial class TimelineEdit
     {
         if (ripple && overwrite)
         {
-            throw new InvalidOperationException("请在波纹编辑和覆盖编辑中选择一种。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceChooseEditMode"));
         }
     }
 
@@ -142,7 +143,7 @@ public static partial class TimelineEdit
                 }
                 if (ranges.Any(r => r.Start < end - EPSILON && r.End > start + EPSILON))
                 {
-                    throw new InvalidOperationException("不能在转场内部切分或局部覆盖，请先调整转场。");
+                    throw new InvalidOperationException(LanguageCatalog.Get("SequenceSplitTransition"));
                 }
                 cuts.Add(tails.TryGetValue(cut.LeftId, out var id) ? cut with { LeftId = id } : cut);
             }

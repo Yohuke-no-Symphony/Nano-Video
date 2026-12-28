@@ -44,7 +44,7 @@ internal sealed class WorkbenchLayoutStore
         var presets = LoadPresets();
         if (!presets.TryAdd(CheckName(name), layout))
         {
-            throw new InvalidDataException("已有同名布局。");
+            throw new InvalidDataException(UiLanguage.Get("LayoutExists"));
         }
 
         SavePresets(presets);
@@ -56,7 +56,7 @@ internal sealed class WorkbenchLayoutStore
         var presets = LoadPresets();
         if (!presets.ContainsKey(name))
         {
-            throw new InvalidDataException("此布局已被其他窗口移除。");
+            throw new InvalidDataException(UiLanguage.Get("LayoutGone"));
         }
 
         presets[name] = layout;
@@ -68,7 +68,7 @@ internal sealed class WorkbenchLayoutStore
         var presets = LoadPresets();
         if (!presets.Remove(name, out var original) || !presets.TryAdd(CheckName(newName), original))
         {
-            throw new InvalidDataException("布局已移除或名称已被占用。");
+            throw new InvalidDataException(UiLanguage.Get("LayoutUnavailable"));
         }
 
         SavePresets(presets);
@@ -87,7 +87,7 @@ internal sealed class WorkbenchLayoutStore
     {
         if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl))
         {
-            throw new InvalidDataException("请输入有效的布局名称。");
+            throw new InvalidDataException(UiLanguage.Get("InvalidName"));
         }
         return name.Trim();
     }
@@ -96,7 +96,7 @@ internal sealed class WorkbenchLayoutStore
     {
         if (layout is null || !layout.IsValid())
         {
-            throw new InvalidDataException("无法读取布局，面板配置无效。");
+            throw new InvalidDataException(UiLanguage.Get("InvalidPanel"));
         }
     }
 
@@ -131,11 +131,11 @@ internal sealed class WorkbenchLayoutStore
         try
         {
             using var stream = File.OpenRead(path);
-            return JsonSerializer.Deserialize<T>(stream) ?? throw new InvalidDataException("布局数据为空。");
+            return JsonSerializer.Deserialize<T>(stream) ?? throw new InvalidDataException(UiLanguage.Get("EmptyLayout"));
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException("布局文件损坏。", ex);
+            throw new InvalidDataException(UiLanguage.Get("DamagedLayout"), ex);
         }
     }
 

@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
@@ -17,13 +18,13 @@ public static partial class TimelineEdit
             !clips[i].HasPicture || !clips[i + 1].HasPicture ||
             !double.IsFinite(duration) || duration < 0)
         {
-            throw new InvalidOperationException("转场需要相邻的视觉片段。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceTransitionNeedsVisuals"));
         }
         var existing = track.Transitions.FirstOrDefault(t => t.LeftId == leftId && t.RightId == rightId);
         var previous = existing?.Duration ?? 0;
         if (Math.Abs(clips[i].End - clips[i + 1].Start - previous) > EPSILON)
         {
-            throw new InvalidOperationException("切点处有空隙。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceGapAtCut"));
         }
         var transitions = track.Transitions.Where(t => t != existing).ToList();
         if (duration > 0)
@@ -47,7 +48,7 @@ public static partial class TimelineEdit
         var ids = clips.Select(c => c.Id).ToHashSet();
         if (ids.Count != clips.Count || ids.Contains(Guid.Empty) || sequence.Tracks.Any(t => t.Clips.Any(c => ids.Contains(c.Id))))
         {
-            throw new InvalidOperationException("片段标识重复。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceDuplicateClipId"));
         }
         return Place(sequence, clips.Select(clip => (trackId, clip)), [], ripple, overwrite);
     }
@@ -137,7 +138,7 @@ public static partial class TimelineEdit
         var i = Array.FindIndex(clips, c => c.Id == leftId);
         if (i + 1 >= clips.Length || clips[i + 1].Id != rightId || clips[i].End < clips[i + 1].Start - EPSILON)
         {
-            throw new InvalidOperationException("请拖动相邻片段的公共边界。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceDragSharedBoundary"));
         }
         var right = clips[i + 1];
         clips[i] = Retime(clips[i], clips[i].Start, clips[i].Duration + delta, false);
@@ -207,7 +208,7 @@ public static partial class TimelineEdit
             .Where(c => destinations.ContainsKey(c.Id)).Select(clip => (Source: track.Id, Clip: clip))).ToArray();
         if (items.Length != destinations.Count)
         {
-            throw new InvalidOperationException("片段不存在。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceMissingClip"));
         }
         if (Math.Abs(delta) < EPSILON && items.All(item => destinations[item.Clip.Id] == item.Source))
         {
@@ -266,11 +267,11 @@ public static partial class TimelineEdit
         if (parentId is { } parent && (Get(sequence, parent).Kind != TrackKind.Group ||
             sequence.Hierarchy(Get(sequence, parent)).Any(p => p.Id == trackId || p.Locked)))
         {
-            throw new InvalidOperationException("不能移入自身、子组或锁定组。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidTrackMove"));
         }
         if (TimelineProperties.IsLocked(sequence, source))
         {
-            throw new InvalidOperationException("轨道已锁定。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceLockedTrack"));
         }
         var list = sequence.Tracks.Where(t => t.Id != trackId).ToList();
         var siblings = list.Where(t => t.ParentId == parentId).ToArray();
@@ -283,7 +284,7 @@ public static partial class TimelineEdit
     {
         if (duration <= 0 || !double.IsFinite(duration + start))
         {
-            throw new InvalidOperationException("片段时长无效。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidDuration"));
         }
         var factor = stretch ? duration / clip.Duration : 1;
         var trim = stretch ? 0 : start - clip.Start;
@@ -321,10 +322,12 @@ public static partial class TimelineEdit
     }
 
     private static Track Get(TimelineSequence sequence, Guid id) =>
-        Array.Find(sequence.Tracks, t => t.Id == id) ?? throw new InvalidOperationException("轨道不存在。");
+        Array.Find(sequence.Tracks, t => t.Id == id)
+            ?? throw new InvalidOperationException(LanguageCatalog.Get("SequenceMissingTrack"));
 
     private static Track Find(TimelineSequence sequence, Guid id) =>
-        Array.Find(sequence.Tracks, t => t.Clips.Any(c => c.Id == id)) ?? throw new InvalidOperationException("片段不存在。");
+        Array.Find(sequence.Tracks, t => t.Clips.Any(c => c.Id == id))
+            ?? throw new InvalidOperationException(LanguageCatalog.Get("SequenceMissingClip"));
 
     private static Clip[] Ordered(Track t) => t.Clips.OrderBy(c => c.Start).ToArray();
 
@@ -344,7 +347,7 @@ public static partial class TimelineEdit
                 (!double.IsFinite(local) || c.LocalOffset + c.Duration > local + EPSILON) ||
                 c.SourceDuration is { } length && (!double.IsFinite(length) || c.SourceTime(c.End) > length + EPSILON))
             {
-                throw new InvalidOperationException("片段超出可用时间范围，或目标是轨道组。");
+                throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidClipTarget"));
             }
             if (i == 0)
             {
@@ -359,17 +362,17 @@ public static partial class TimelineEdit
                     cut.Duration > Math.Min(c.Duration, prior.Duration) + EPSILON ||
                     i >= 2 && clips[i - 2].End - c.Start > EPSILON)
                 {
-                    throw new InvalidOperationException("转场超出相邻片段的可用长度。");
+                    throw new InvalidOperationException(LanguageCatalog.Get("SequenceTransitionTooLong"));
                 }
             }
             else if (overlap > EPSILON)
             {
-                throw new InvalidOperationException("同轨片段不能直接重叠。");
+                throw new InvalidOperationException(LanguageCatalog.Get("SequenceClipOverlap"));
             }
         }
         if (remaining.Count > 0)
         {
-            throw new InvalidOperationException("转场两侧的片段必须相邻。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceTransitionAdjacency"));
         }
     }
 }

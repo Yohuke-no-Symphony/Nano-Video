@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
@@ -29,7 +30,12 @@ internal static class Program
                 ScriptResult result;
                 try
                 {
-                    var request = JsonSerializer.Deserialize<ScriptRequest>(line) ?? throw new InvalidDataException("缺少脚本请求。");
+                    var request = JsonSerializer.Deserialize<ScriptRequest>(line)
+                        ?? throw new InvalidDataException(LanguageCatalog.Get("ScriptMissingRequest"));
+                    if (request.LanguageId is { } language && language != LanguageCatalog.Current)
+                    {
+                        LanguageCatalog.Use(language);
+                    }
                     if (request.Scripts is not null)
                     {
                         project?.Dispose();

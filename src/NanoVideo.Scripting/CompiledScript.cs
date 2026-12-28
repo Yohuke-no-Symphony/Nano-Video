@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
 using NanoVideo.Core.Frames;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
@@ -87,7 +88,7 @@ internal sealed class CompiledScript : IDisposable
                     layers["layer"] = commands.ToArray();
                     break;
                 default:
-                    return ScriptResult.Failure("VM1001", "请返回有限数值、DrawCommand 或其序列。");
+                    return ScriptResult.Failure("VM1001", LanguageCatalog.Get("ScriptReturnType"));
             }
         }
         else
@@ -104,7 +105,7 @@ internal sealed class CompiledScript : IDisposable
                     ?? (port.Id == "energy" ? request.Energy : port.DefaultValue);
                 if (!double.IsFinite(input) || input < port.Minimum || input > port.Maximum)
                 {
-                    return ScriptResult.Failure("VM1004", $"输入「{port.Name}」超出端口范围。");
+                    return ScriptResult.Failure("VM1004", LanguageCatalog.Format("ScriptInputOutsideRange", port.Name));
                 }
                 properties[port.Id].SetValue(instance, input);
             }
@@ -122,7 +123,7 @@ internal sealed class CompiledScript : IDisposable
                 }
                 else
                 {
-                    return ScriptResult.Failure("VM1001", $"输出「{port.Name}」缺少结果。");
+                    return ScriptResult.Failure("VM1001", LanguageCatalog.Format("ScriptMissingOutput", port.Name));
                 }
             }
         }
@@ -130,7 +131,7 @@ internal sealed class CompiledScript : IDisposable
             .Any(command => command is null || !float.IsFinite(command.X) || !float.IsFinite(command.Y)
                 || !float.IsFinite(command.Width) || !float.IsFinite(command.Height)))
         {
-            return ScriptResult.Failure("VM1001", "代码节点输出包含无效绘图指令或非有限数值。");
+            return ScriptResult.Failure("VM1001", LanguageCatalog.Get("ScriptInvalidOutput"));
         }
         return new(numbers.Count == 0 ? null : numbers.Values.First(), layers.Values.FirstOrDefault() ?? [], analysis.Diagnostics)
         {

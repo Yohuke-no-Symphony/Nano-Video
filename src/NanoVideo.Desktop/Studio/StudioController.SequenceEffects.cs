@@ -4,6 +4,7 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
 using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -14,9 +15,8 @@ internal sealed partial class StudioController
     private void InspectEffect(Track track, Clip? clip, EffectInstance effect, Transition? transition)
     {
         var graph = SequenceEditor.Graph(effect.GraphId);
-        var builtin = !Document.Graphs.Any(g => g.Id == effect.GraphId);
-        var name = graph is null ? UiLanguage.Translate("丢失的特效") : builtin ? UiLanguage.Translate(graph.Name) : graph.Name;
-        Section("Effect", name, clip?.Generator?.Id == effect.Id ? null : DeleteSelection("移除特效"));
+        var name = SequenceEditor.EffectLabel(effect);
+        Section("Effect", name, clip?.Generator?.Id == effect.Id ? null : DeleteSelection("SequenceRemoveEffect"));
         if (graph is null)
         {
             return;
@@ -24,11 +24,11 @@ internal sealed partial class StudioController
         void Update(EffectInstance change) =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, _ => change));
         var actions = new WrapPanel();
-        if (!builtin)
+        if (TransitionPresets.NameId(graph) is null)
         {
-            actions.Children.Add(Button("编辑特效图", () => OpenGraphFile(graph.Id)));
+            actions.Children.Add(Button(UiLanguage.Resource("SequenceEditEffect"), () => OpenGraphFile(graph.Id)));
         }
-        actions.Children.Add(Button("复制并替换", () => _ = RunAsync(() =>
+        actions.Children.Add(Button(UiLanguage.Resource("SequenceDuplicate"), () => _ = RunAsync(() =>
         {
             var next = DuplicateGraph(Document, graph.Id, out var copy);
             var sequence = TimelineProperties.ChangeEffect(next.Sequence, effect.Id, e => e with { GraphId = copy });
@@ -37,26 +37,26 @@ internal sealed partial class StudioController
             return Task.CompletedTask;
         })));
         properties.Children.Add(actions);
-        SequenceFlag("启用", effect.Enabled, value => Update(effect with { Enabled = value }));
+        SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, value => Update(effect with { Enabled = value }));
         if (transition is not null)
         {
-            SequenceNumber("转场时长", transition.Duration, value => SequenceEditor.Commit(s =>
+            SequenceNumber(UiLanguage.Resource("SequenceTransitionDuration"), transition.Duration, value => SequenceEditor.Commit(s =>
                 TimelineEdit.SetTransition(s, transition.LeftId, transition.RightId, value, effect, SequenceEditor.Ripple)));
         }
         else if (clip?.Generator?.Id != effect.Id)
         {
-            SequenceNumber("局部时间", effect.Start, value => Update(effect with { Start = value }));
+            SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, value => Update(effect with { Start = value }));
             var duration = effect.Duration ?? Math.Max(0, (clip?.Duration ?? SequenceEditor.End) - effect.Start);
-            SequenceNumber("时长", duration, value => Update(effect with { Duration = value }));
+            SequenceNumber(UiLanguage.Resource("SequenceDuration"), duration, value => Update(effect with { Duration = value }));
             if (effect.Duration.HasValue)
             {
-                properties.Children.Add(Button("延伸至末尾", () => Update(effect with { Duration = null })));
+                properties.Children.Add(Button(UiLanguage.Resource("SequenceExtend"), () => Update(effect with { Duration = null })));
             }
         }
         foreach (var port in TimelineEditorViewModel.Parameters(graph))
         {
             InspectChannel(new(track, 0, 0, false, clip, effect, port.Id, port.Name, transition),
-                builtin ? UiLanguage.Translate(port.Name) : port.Name);
+                TimelineEditorViewModel.ParameterLabel(graph, port));
         }
         foreach (var node in graph.Graph.Nodes)
         {
@@ -75,14 +75,15 @@ internal sealed partial class StudioController
             };
             if (sources is not null)
             {
-                InspectBinding(effect, node.Label, node.Id.ToString("N"), sources, node.AssetId);
+                var title = NodeLabels.TitleId(node) is { } id ? UiLanguage.Resource(id) : node.Label;
+                InspectBinding(effect, title, node.Id.ToString("N"), sources, node.AssetId);
             }
         }
         if (graph.Kind is GraphKind.Generator or GraphKind.Filter)
         {
-            InspectBinding(effect, UiLanguage.Translate("焦点来源"), "Anchor", BindingChoices(AssetKind.Image, false));
+            InspectBinding(effect, UiLanguage.Resource("SequenceAnchor"), "Anchor", BindingChoices(AssetKind.Image, false));
         }
-        properties.Children.Add(Button("返回片段或轨道", () => SequenceEditor.Select(new(track.Id, clip?.Id))));
+        properties.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () => SequenceEditor.Select(new(track.Id, clip?.Id))));
     }
 
     private IEnumerable<(Guid Id, string Name)> BindingChoices(AssetKind input, bool includeAssets = true)
@@ -112,13 +113,13 @@ internal sealed partial class StudioController
         }
     }
 
-    private void InspectBinding(EffectInstance effect, string title, string key,
+    private void InspectBinding(EffectInstance effect, UiLabel title, string key,
         IEnumerable<(Guid Id, string Name)> choices, Guid? fallback = null)
     {
         var sources = choices.ToList();
         var current = effect.Bindings.GetValueOrDefault(key);
-        var label = fallback.HasValue ? "使用图默认值" : "未指定";
-        sources.Insert(0, (Guid.Empty, UiLanguage.Translate(label)));
+        var label = UiLanguage.Get(fallback.HasValue ? "SequenceDefault" : "SequenceUnbound");
+        sources.Insert(0, (Guid.Empty, label));
         var selected = sources.FindIndex(item => item.Id == current);
         if (effect.AdditionalBindings.ContainsKey(key))
         {
@@ -131,7 +132,7 @@ internal sealed partial class StudioController
         {
             var asset = Document.Assets.FirstOrDefault(a => a.Id == current);
             selected = sources.Count;
-            sources.Add((current, asset?.Name ?? UiLanguage.Translate("来源已移除")));
+            sources.Add((current, asset?.Name ?? UiLanguage.Get("SequenceDeleted")));
         }
         var field = new ComboBox
         {

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.CodeEditing;
 
@@ -15,15 +16,20 @@ internal static class CodeUi
     internal static readonly IBrush Accent = Brush.Parse("#73D8C1");
     internal static readonly IBrush Error = Brush.Parse("#FF948D");
 
-    internal static Button Button(string text, bool primary = false)
+    internal static Button Button(string? labelId = null, bool primary = false)
     {
-        return new()
+        var button = new Button
         {
-            Content = text, FontSize = 12, Height = 26, MinHeight = 0,
+            FontSize = 12, Height = 26, MinHeight = 0,
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
             Background = primary ? Accent : Border, Foreground = primary ? Background : Text,
             Padding = new Thickness(9, 0), CornerRadius = new(4)
         };
+        if (labelId is not null)
+        {
+            UiLanguage.Bind(button, ContentControl.ContentProperty, labelId);
+        }
+        return button;
     }
 
     internal static TextBlock Label(string text, IBrush? foreground = null) => new()

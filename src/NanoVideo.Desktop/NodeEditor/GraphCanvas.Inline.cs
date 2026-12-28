@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.NodeEditor;
@@ -21,11 +22,11 @@ internal sealed partial class GraphCanvas
         if (field.IsOperation)
         {
             var menu = new MenuFlyout { Placement = PlacementMode.Pointer };
-            foreach (var (key, label) in NodeInputs.Operations(node.Kind))
+            foreach (var key in NodeInputs.Operations(node.Kind).Keys)
             {
                 menu.Items.Add(new MenuItem
                 {
-                    Header = label,
+                    Header = UiLanguage.Get(NodeLabels.OperationId(node.Kind, key)),
                     Command = new RelayCommand(() => editor.SetField(node.Id, field, key))
                 });
             }
@@ -39,7 +40,13 @@ internal sealed partial class GraphCanvas
             Text = field.Text, MinWidth = 0, Padding = new(5, 3), FontSize = 13,
             PlaceholderText = field.Display
         };
-        AutomationProperties.SetName(box, $"{node.Label} · {field.Label}");
+        UiLanguage.Bind(box, AutomationProperties.NameProperty, () =>
+        {
+            var label = field.IsPort
+                ? NodeLabels.Port(node, node.Ports.First(port => !port.IsOutput && port.Id == field.Key))
+                : UiLanguage.Get("SequenceName");
+            return $"{NodeLabels.Title(node)} · {label}";
+        });
         editing = box;
         LogicalChildren.Add(box);
         VisualChildren.Add(box);

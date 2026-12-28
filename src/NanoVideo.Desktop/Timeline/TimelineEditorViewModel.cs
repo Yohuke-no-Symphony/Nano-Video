@@ -105,19 +105,24 @@ internal sealed partial class TimelineEditorViewModel
 
     public bool IsExpanded(Guid id) => expanded.Contains(id);
     public bool GroupClosed(Guid id) => closedGroups.Contains(id);
-    public GraphAsset? Graph(Guid id) => presets.GetValueOrDefault(id) ?? graphs.GetValueOrDefault(id);
+    public GraphAsset? Graph(Guid id) => graphs.GetValueOrDefault(id) ?? presets.GetValueOrDefault(id);
     public Transition? TransitionInto(Guid clipId) => incoming.GetValueOrDefault(clipId);
     public double? SourceDuration(Guid assetId) => sourceDurations.TryGetValue(assetId, out var value) ? value : null;
 
-    public string EffectTitle(EffectInstance effect)
+    public string EffectTitle(EffectInstance effect) => EffectLabel(effect).ToString();
+
+    public UiLabel EffectLabel(EffectInstance effect)
     {
         var graph = Graph(effect.GraphId);
         if (graph is null)
         {
-            return UiLanguage.Translate("丢失的特效");
+            return UiLanguage.Resource("SequenceMissing");
         }
-        return presets.ContainsKey(graph.Id) ? UiLanguage.Translate(graph.Name) : graph.Name;
+        return TransitionPresets.NameId(graph) is { } id ? UiLanguage.Resource(id) : graph.Name;
     }
+
+    public static UiLabel ParameterLabel(GraphAsset graph, NodePort port) =>
+        TransitionPresets.PortId(graph, port) is { } id ? UiLanguage.Resource(id) : port.Name;
 
     public void Settings() => SettingsRequested?.Invoke();
     public void Open(Guid id) => OpenGraph?.Invoke(id);
@@ -344,10 +349,9 @@ internal sealed partial class TimelineEditorViewModel
                 {
                     return;
                 }
-                var preset = presets.ContainsKey(graph.Id);
                 foreach (var p in Parameters(graph))
                 {
-                    Add(t, depth + 1, locked, clip, effect, p.Id, preset ? UiLanguage.Translate(p.Name) : p.Name, transition);
+                    Add(t, depth + 1, locked, clip, effect, p.Id, ParameterLabel(graph, p).ToString(), transition);
                 }
             }
             if (clip is not null && TransitionInto(clip.Id) is { } transition)
@@ -362,7 +366,7 @@ internal sealed partial class TimelineEditorViewModel
             {
                 var picture = clip?.HasPicture ?? t.Kind == TrackKind.Group;
                 var sound = clip?.HasSound ?? true;
-                Add(t, depth, locked, clip, label: UiLanguage.Translate(picture ? "基础变换" : "音量"));
+                Add(t, depth, locked, clip, label: UiLanguage.Get(picture ? "SequenceTransform" : "ChannelVolume"));
                 if (clip is null ? trackChannels.Contains(t.Id) : expanded.Contains(clip.Id))
                 {
                     IEnumerable<string> properties = picture ? TransformChannels.Properties : [];

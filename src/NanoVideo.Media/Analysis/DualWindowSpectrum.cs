@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using NanoVideo.Core.Frames;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
@@ -122,7 +123,7 @@ public sealed partial class DualWindowSpectrum
         var source = Path.GetFullPath(path);
         if (!File.Exists(source))
         {
-            throw new FileNotFoundException("找不到频谱分析音轨。", source);
+            throw new FileNotFoundException(LanguageCatalog.Get("MediaSpectrumTrackMissing"), source);
         }
         progress?.Report(new(SpectrumStage.Decoding));
         var sampleRate = await SampleRateAsync(source, token).ConfigureAwait(false);
@@ -171,7 +172,7 @@ public sealed partial class DualWindowSpectrum
             var bytes = RandomAccess.Read(file, remaining, offset);
             if (bytes == 0)
             {
-                throw new EndOfStreamException("双声道音频缓存不完整。");
+                throw new EndOfStreamException(LanguageCatalog.Get("MediaStereoCacheIncomplete"));
             }
             remaining = remaining[bytes..];
             offset += bytes;
@@ -199,7 +200,8 @@ public sealed partial class DualWindowSpectrum
                 "-of", "default=noprint_wrappers=1:nokey=1", source
             }
         };
-        using var process = Process.Start(start) ?? throw new IOException("无法启动 ffprobe。");
+        using var process = Process.Start(start)
+            ?? throw new IOException(LanguageCatalog.Format("MediaToolStartFailed", "ffprobe"));
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         try
@@ -217,7 +219,8 @@ public sealed partial class DualWindowSpectrum
         }
         if (process.ExitCode != 0 || !int.TryParse(await output.ConfigureAwait(false), out var rate) || rate <= 0)
         {
-            throw new InvalidDataException($"无法读取音频采样率。{await error.ConfigureAwait(false)}");
+            var detail = await error.ConfigureAwait(false);
+            throw new InvalidDataException(LanguageCatalog.Format("MediaSampleRateReadFailed", detail));
         }
         return rate;
     }

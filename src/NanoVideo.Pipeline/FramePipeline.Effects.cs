@@ -4,6 +4,8 @@ using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
 using NanoVideo.Rendering;
 using NanoVideo.Rendering.Effects;
+using NanoVideo.Localization;
+using NanoVideo.Graph;
 
 namespace NanoVideo.Pipeline;
 
@@ -21,14 +23,14 @@ internal sealed partial class FramePipeline
                 return fallback;
             }
             return float.TryParse(text, CultureInfo.InvariantCulture, out var value) && float.IsFinite(value)
-                ? value : throw new InvalidDataException($"{node.Label} 的 {name} 参数无效。");
+                ? value : throw new InvalidDataException(LanguageCatalog.Format("PipelineInvalidParameter", NodeLabels.Title(node), name));
         }
 
         var score = performance?.Score;
         var speed = Parameter("Speed", 300);
         if (speed <= 0)
         {
-            throw new InvalidDataException("滚动速度必须大于零。");
+            throw new InvalidDataException(LanguageCatalog.Get("PipelineScrollSpeed"));
         }
         var now = frame.TimeSeconds;
         var suite = node.Kind is "Stage" or "Lanes" or "MirrorSpectrum";

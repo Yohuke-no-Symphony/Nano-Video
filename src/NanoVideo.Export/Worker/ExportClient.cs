@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Export.Worker;
@@ -16,7 +17,7 @@ public static class ExportClient
         var jobId = Guid.NewGuid();
         using var target = new ExportDestination(output, assets, overwrite, jobId);
         var request = new ExportRequest(ExportRequest.PROTOCOL_VERSION, jobId, Path.GetFullPath(projectPath),
-            snapshot, snapshot.Graph, target.TemporaryPath, trusted);
+            snapshot, snapshot.Graph, target.TemporaryPath, trusted, LanguageCatalog.Current);
         var payload = JsonSerializer.Serialize(request);
         token.ThrowIfCancellationRequested();
         var name = OperatingSystem.IsWindows() ? "NanoVideo.Export.Worker.exe" : "NanoVideo.Export.Worker";
@@ -33,7 +34,7 @@ public static class ExportClient
             StandardErrorEncoding = Encoding.UTF8,
             ArgumentList = { "--export-worker" }
         };
-        using var process = Process.Start(start) ?? throw new IOException("无法启动导出进程。");
+        using var process = Process.Start(start) ?? throw new IOException(LanguageCatalog.Get("ExportWorkerStartFailed"));
         var errors = process.StandardError.ReadToEndAsync();
         var sent = false;
         try
@@ -50,7 +51,7 @@ public static class ExportClient
             }
             if (process.ExitCode != 0 || result is null)
             {
-                throw new IOException($"导出进程异常退出 ({process.ExitCode})。{diagnostics}");
+                throw new IOException(LanguageCatalog.Format("ExportWorkerExitFailed", process.ExitCode, diagnostics));
             }
             target.Commit(result.Bytes, token);
             report(result);
@@ -84,7 +85,7 @@ public static class ExportClient
                 current is { Kind: ExportEventKind.Progress, Fraction: < 0 or >= 1 } ||
                 current.Kind == ExportEventKind.Completed && (current.Bytes <= 0 || current.Fraction != 1))
             {
-                throw new InvalidDataException("导出进程返回了不匹配的消息。");
+                throw new InvalidDataException(LanguageCatalog.Get("ExportWorkerInvalidMessage"));
             }
             if (current.Kind is ExportEventKind.Failed or ExportEventKind.Completed)
             {

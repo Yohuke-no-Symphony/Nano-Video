@@ -1,3 +1,5 @@
+using NanoVideo.Localization;
+
 namespace NanoVideo.Core.Projects;
 
 /// <summary>在时间线快照内更新既有绑定，切分后的单段仍可被独立选择。</summary>
@@ -8,7 +10,7 @@ public static class ClipBindings
     {
         if (original == Guid.Empty || additional == Guid.Empty || original == additional)
         {
-            throw new ArgumentException("切分前后片段应具有独立标识。");
+            throw new ArgumentException(LanguageCatalog.Get("ClipSplitRequiresUniqueIds"));
         }
         return Rewrite(sequence, id => id == original, ids => ids.Contains(additional) ? ids : [.. ids, additional]);
     }

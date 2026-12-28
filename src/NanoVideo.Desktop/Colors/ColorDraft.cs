@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.ColorEditing;
 
@@ -50,7 +51,7 @@ internal sealed class ColorDraft : ObservableObject
             if ((digits.Length != 6 && !(AllowAlpha && digits.Length == 8))
                 || !uint.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var raw))
             {
-                SetError(AllowAlpha ? "请输入 #AARRGGBB 或 #RRGGBB" : "请输入 #RRGGBB");
+                SetError(UiLanguage.Get(AllowAlpha ? "ColorInvalidArgb" : "ColorInvalidRgb"));
                 return;
             }
             var color = Color.FromUInt32(digits.Length == 6 ? raw | 0xFF000000 : raw);
@@ -89,7 +90,7 @@ internal sealed class ColorDraft : ObservableObject
         if (!TryByte(red, out var r) || !TryByte(green, out var g) || !TryByte(blue, out var b)
             || !TryByte(alpha, out var a))
         {
-            SetError("通道值应为 0 至 255 的整数");
+            SetError(UiLanguage.Get("ColorInvalidChannel"));
             return;
         }
         var color = Color.FromArgb(AllowAlpha ? a : byte.MaxValue, r, g, b);

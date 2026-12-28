@@ -1,5 +1,6 @@
 using SkiaSharp;
 using NanoVideo.Core.Frames;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Rendering;
 
@@ -19,7 +20,7 @@ public sealed class RuntimeEffectPass : IDisposable
         if (unknown.Length > 0)
         {
             effect.Dispose();
-            throw new ArgumentException($"未绑定的 SkSL 参数 {string.Join(", ", unknown)}", nameof(source));
+            throw new ArgumentException(LanguageCatalog.Format("RenderUnboundSkSL", string.Join(", ", unknown)), nameof(source));
         }
     }
 
@@ -104,7 +105,7 @@ public sealed class RuntimeEffectPass : IDisposable
         }
 
         using var shader = effect.ToShader(uniforms, children)
-            ?? throw new InvalidOperationException("无法实例化 SkSL 着色器。");
+            ?? throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));
         using var paint = new SKPaint { Shader = shader };
         canvas.DrawRect(0, 0, size.Width, size.Height, paint);
     }

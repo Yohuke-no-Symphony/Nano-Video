@@ -31,7 +31,7 @@ internal sealed partial class StudioController
 
     private async Task OpenPickerAsync(bool newWindow)
     {
-        if ((await Pick(Window, "打开工程", false, "*.nvproj", "*.nvtimeline")).FirstOrDefault() is { } path)
+        if ((await Pick(Window, UiLanguage.Get("OpenProject"), false, "*.nvproj", "*.nvtimeline")).FirstOrDefault() is { } path)
         {
             await host.OpenAsync(this, path, newWindow);
         }

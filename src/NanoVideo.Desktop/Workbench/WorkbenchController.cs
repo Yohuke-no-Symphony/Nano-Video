@@ -127,7 +127,7 @@ internal sealed class WorkbenchController : IDisposable
     {
         if (!layout.IsValid())
         {
-            throw new InvalidDataException("布局中存在无效或重复的面板。");
+            throw new InvalidDataException(UiLanguage.Get("InvalidLayoutPanels"));
         }
 
         ReleaseLayout();

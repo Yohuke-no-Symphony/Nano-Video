@@ -32,8 +32,8 @@ public sealed class CodeEditorView : UserControl
     private readonly TextBlock language = Label("C#", Accent);
     private readonly TextBlock title = Label("", CodeUi.Text);
     private readonly TextBlock cursor = Label("");
-    private readonly TextBlock message = Label("正在检查…");
-    private readonly Button diagnostics = Button("");
+    private readonly TextBlock message = Label("");
+    private readonly Button diagnostics = Button();
     private readonly Button next = new() { Classes = { "tool" }, Content = WorkbenchIcon.Create("ChevronRight") };
     private readonly Button toggle = new() { Classes = { "tool" }, Content = new WorkbenchIcon { Kind = "Properties" } };
     private readonly WorkbenchIcon state = new() { Width = 14, Height = 14, Kind = "Clock", Foreground = Muted };
@@ -74,8 +74,8 @@ public sealed class CodeEditorView : UserControl
         editor.TextArea.Caret.PositionChanged += (_, _) => UpdateCursor();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         toggle.Name = "TogglePorts";
-        ToolTip.SetTip(toggle, "编辑输入与输出端口");
-        AutomationProperties.SetName(toggle, "编辑端口");
+        UiLanguage.Bind(toggle, ToolTip.TipProperty, "CodeEditPortsTip");
+        UiLanguage.Bind(toggle, AutomationProperties.NameProperty, "CodeEditPorts");
         toggle.Click += (_, _) =>
         {
             if (ports.IsVisible && !ports.Commit())
@@ -106,8 +106,8 @@ public sealed class CodeEditorView : UserControl
         diagnostics.Padding = new(2, 0);
         diagnostics.Click += (_, _) => Locate();
         next.IsVisible = false;
-        AutomationProperties.SetName(next, "下一条诊断");
-        ToolTip.SetTip(next, "定位到下一条诊断");
+        UiLanguage.Bind(next, AutomationProperties.NameProperty, "CodeNextDiagnostic");
+        UiLanguage.Bind(next, ToolTip.TipProperty, "CodeNextDiagnosticTip");
         next.Click += (_, _) =>
         {
             if (analysis?.Diagnostics.Length > 0)
@@ -145,10 +145,11 @@ public sealed class CodeEditorView : UserControl
         };
         var open = new Button
         {
-            Name = "OpenNodeGraph", Content = WorkbenchIcon.Caption("Graph", "打开节点图"), Classes = { "flat" }
+            Name = "OpenNodeGraph", Content = WorkbenchIcon.Caption("Graph", "OpenNodeGraph"), Classes = { "flat" }
         };
         open.Click += (_, _) => GraphRequested?.Invoke();
-        var hint = Label("双击素材库中的脚本或图中的代码节点开始编辑");
+        var hint = Label("");
+        UiLanguage.Bind(hint, TextBlock.TextProperty, "CodeStartHint");
         hint.TextWrapping = TextWrapping.Wrap;
         hint.TextAlignment = TextAlignment.Center;
         empty = new StackPanel
@@ -163,6 +164,12 @@ public sealed class CodeEditorView : UserControl
             hint.IsVisible = Bounds.Height >= 52;
         };
         Content = new Grid { Children = { workspace, empty } };
+        AttachedToVisualTree += (_, _) =>
+        {
+            UiLanguage.Changed += RefreshLabels;
+            RefreshLabels();
+        };
+        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshLabels;
     }
 
     public event Action<VisualNode>? Applied;
@@ -208,7 +215,7 @@ public sealed class CodeEditorView : UserControl
     {
         if (node.Kind is not ("Code" or "Draw" or "Shader"))
         {
-            throw new ArgumentException("仅能编辑 Code、Draw 或 Shader 节点。", nameof(node));
+            throw new ArgumentException(UiLanguage.Get("CodeUnsupportedNode"), nameof(node));
         }
         if (document.Node?.Id == node.Id && document.Node.Source == node.Source)
         {
@@ -250,7 +257,7 @@ public sealed class CodeEditorView : UserControl
     {
         if (!ports.Commit())
         {
-            throw new InvalidDataException("请修复端口设置。");
+            throw new InvalidDataException(UiLanguage.Get("CodeFixPorts"));
         }
         if (document.IsDirty)
         {
@@ -347,7 +354,7 @@ public sealed class CodeEditorView : UserControl
         checking?.Cancel();
         using var pending = new CancellationTokenSource();
         checking = pending;
-        message.Text = "正在检查…";
+        message.Text = UiLanguage.Get("CodeChecking");
         message.Foreground = Muted;
         state.Kind = "Clock";
         state.Foreground = Muted;
@@ -499,7 +506,21 @@ public sealed class CodeEditorView : UserControl
     private void UpdateCursor()
     {
         var caret = editor.TextArea.Caret;
-        cursor.Text = $"行 {caret.Line}  列 {caret.Column}";
+        cursor.Text = UiLanguage.Format("CodeCursor", caret.Line, caret.Column);
+    }
+
+    private void RefreshLabels()
+    {
+        UpdateCursor();
+        ports.RefreshLabels();
+        if (state.Kind == "Clock")
+        {
+            message.Text = UiLanguage.Get("CodeChecking");
+        }
+        else if (state.Kind == "Check")
+        {
+            UpdateMessage();
+        }
     }
 
     private void UpdateMessage()
@@ -509,7 +530,7 @@ public sealed class CodeEditorView : UserControl
         if (issues.Length == 0)
         {
             state.Kind = "Check";
-            message.Text = "检查通过";
+            message.Text = UiLanguage.Get("CodePassed");
             message.Foreground = Accent;
         }
         else

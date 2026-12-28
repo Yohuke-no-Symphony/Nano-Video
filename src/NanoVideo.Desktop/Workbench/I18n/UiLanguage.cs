@@ -1,33 +1,44 @@
 using System.Globalization;
-using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Desktop.Workbench;
 
 internal static class UiLanguage
 {
     private static readonly CultureInfo system = CultureInfo.CurrentUICulture;
-    private static readonly LanguagePack[] packs = new[] { "zh-CN", "en-US", "ja-JP" }.Select(Read).ToArray();
-    private static readonly Dictionary<string, string> ids = packs[0].Strings
-        .GroupBy(pair => pair.Value).ToDictionary(g => g.Key, g => g.First().Key);
-    private static LanguagePack current = packs[0];
 
     public static event Action? Changed;
-    public static IReadOnlyList<LanguagePack> Packs => packs;
-    public static string Current => current.LanguageID;
-    public static string Id(string text) => ids.GetValueOrDefault(text, text);
-    public static string Get(string key) => current.Strings.GetValueOrDefault(key)
-        ?? packs[1].Strings.GetValueOrDefault(key) ?? key;
-    public static string Translate(string text) => ids.TryGetValue(text, out var key) ? Get(key) : text;
-    public static bool HasLabel(string text) => ids.ContainsKey(text);
-    public static string Format(string key, params object[] values) =>
-        string.Format(CultureInfo.CurrentCulture, Get(key), values);
+    public static IReadOnlyList<LanguagePack> Packs => LanguageCatalog.Packs;
+    public static string Current => LanguageCatalog.Current;
+    public static string Get(string key) => LanguageCatalog.Get(key);
+    public static string Format(string key, params object[] values) => LanguageCatalog.Format(key, values);
+
+    public static UiLabel Resource(string key, params object[] arguments) => new(key, arguments);
+
+    public static void Bind(Control control, AvaloniaProperty property, string key, params object[] arguments)
+    {
+        if (arguments.Length > 0)
+        {
+            Bind(control, property, () => Format(key, arguments));
+            return;
+        }
+        // Menus and docked panels can be constructed before they have a resource parent.
+        control.Bind(property, control.GetResourceObservable("NV." + key, value => value as string ?? Get(key)));
+    }
+
+    public static void Bind(Control control, AvaloniaProperty property, Func<string> text)
+    {
+        // Nested labels can change even when the format string is identical in two languages.
+        control.Bind(property, control.GetResourceObservable("NV.CurrentLanguage", _ => text()));
+    }
 
     internal static string Resolve(string? id, CultureInfo culture)
     {
         if (id != "system")
         {
-            return packs.Any(pack => pack.LanguageID == id) ? id! : "en-US";
+            return Packs.Any(pack => pack.LanguageID == id) ? id! : "en-US";
         }
         return culture.TwoLetterISOLanguageName switch
         {
@@ -44,7 +55,7 @@ internal static class UiLanguage
         {
             return;
         }
-        current = packs.Single(pack => pack.LanguageID == next);
+        LanguageCatalog.Use(next);
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(next);
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture;
         InstallResources();
@@ -55,7 +66,7 @@ internal static class UiLanguage
     {
         if (Avalonia.Application.Current is { } app)
         {
-            foreach (var key in packs[1].Strings.Keys)
+            foreach (var key in Packs[1].Strings.Keys)
             {
                 app.Resources["NV." + key] = Get(key);
                 if (key.StartsWith("ToolChromeControl", StringComparison.Ordinal))
@@ -69,15 +80,7 @@ internal static class UiLanguage
                     app.Resources[key] = Get(key);
                 }
             }
+            app.Resources["NV.CurrentLanguage"] = Current;
         }
-    }
-
-    private static LanguagePack Read(string id)
-    {
-        var path = Path.Combine(AppContext.BaseDirectory, "i18n", id + ".json");
-        using var stream = File.OpenRead(path);
-        var pack = JsonSerializer.Deserialize<LanguagePack>(stream);
-        return pack is { Strings: not null } && pack.LanguageID == id ? pack :
-            throw new InvalidDataException($"Invalid language pack {path}");
     }
 }

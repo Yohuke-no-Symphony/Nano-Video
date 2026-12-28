@@ -10,12 +10,47 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.CodeEditing;
 using NanoVideo.Desktop.ScriptProjects;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class CodeEditorTests
 {
+    [AvaloniaFact]
+    public async Task ChangingLanguagePreservesDraftPortNameAndUpdatesEditorControls()
+    {
+        var original = UiLanguage.Current;
+        var editor = new CodeEditorView();
+        var window = new Window { Width = 780, Height = 440, Content = editor };
+        try
+        {
+            window.Show();
+            editor.Edit(new(Guid.NewGuid(), "Code", "脚本", 0, 0) { Source = ScriptLanguage.DefaultSource("Code") });
+            Assert.True(await editor.ApplyAsync());
+            var toggle = Find<Button>(editor, "TogglePorts");
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            var name = Find<TextBox>(editor, "PortLabel");
+            name.Text = "图层";
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                window.UpdateLayout();
+                Assert.Equal(pack.Strings["PortWrite"], Find<Button>(editor, "WritePort").Content);
+                Assert.Equal(pack.Strings["CodeEditPortsTip"], ToolTip.GetTip(toggle));
+                Assert.Equal(pack.Strings["SequenceName"], name.PlaceholderText);
+                Assert.Equal("图层", name.Text);
+                Assert.True(editor.HasUnappliedChanges);
+            }
+        }
+        finally
+        {
+            window.Close();
+            UiLanguage.Use(original);
+        }
+    }
+
     [AvaloniaFact]
     public void UnsavedFilesWithTheSameLabelKeepTheirOwnDiagnostics()
     {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Export;
@@ -33,7 +34,7 @@ internal sealed record PreparedAudio(string? FilePath, double Duration)
                 await mix.WriteAsync(stream, token).ConfigureAwait(false);
                 if (stream.Length == 0 || stream.Length % (2 * sizeof(float)) != 0)
                 {
-                    throw new InvalidDataException("混音结果不是有效的双声道浮点 PCM。");
+                    throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidMix"));
                 }
             }
             arguments.AddRange(["-f", "f32le", "-ar", mix.SampleRate.ToString(CultureInfo.InvariantCulture),

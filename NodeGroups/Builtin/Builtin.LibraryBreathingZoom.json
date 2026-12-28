@@ -3,7 +3,7 @@
     {
       "Id": "197fbf46-db95-4835-a19a-9fa5d7dff744",
       "Kind": "Time",
-      "Label": "时间",
+      "Label": "NodeTime",
       "X": 36,
       "Y": 70,
       "AssetId": null,
@@ -13,56 +13,56 @@
       "Ports": [
         {
           "Id": "seconds",
-          "Name": "秒",
+          "Name": "PortSeconds",
           "Type": "Number",
           "IsOutput": true
         },
         {
           "Id": "frame",
-          "Name": "帧",
+          "Name": "PortFrame",
           "Type": "Number",
           "IsOutput": true
         },
         {
           "Id": "progress",
-          "Name": "进度",
+          "Name": "PortProgress",
           "Type": "Number",
           "IsOutput": true
         },
         {
           "Id": "timelineSeconds",
-          "Name": "时间轴秒",
+          "Name": "PortTimelineSeconds",
           "Type": "Number",
           "IsOutput": true
         },
         {
           "Id": "sourceSeconds",
-          "Name": "源媒体秒",
+          "Name": "PortSourceSeconds",
           "Type": "Number",
           "IsOutput": true
         },
         {
           "Id": "timelineProgress",
-          "Name": "时间轴进度",
+          "Name": "PortTimelineProgress",
           "Type": "Number",
           "IsOutput": true
         },
         {
           "Id": "sourceProgress",
-          "Name": "源媒体进度",
+          "Name": "PortSourceProgress",
           "Type": "Number",
           "IsOutput": true
         }
       ],
       "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",
-      "GroupName": "呼吸缩放",
+      "GroupName": "LibraryBreathingZoom",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "ae77d885-84cd-408d-957d-7117f53e0117",
       "Kind": "Math",
-      "Label": "周期变化",
+      "Label": "LibraryPeriodicChange",
       "X": 260,
       "Y": 70,
       "AssetId": null,
@@ -72,25 +72,25 @@
       "Ports": [
         {
           "Id": "a",
-          "Name": "A",
+          "Name": "PortA",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "b",
-          "Name": "B",
+          "Name": "PortB",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "value",
-          "Name": "结果",
+          "Name": "PortResult",
           "Type": "Number",
           "IsOutput": true
         }
       ],
       "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",
-      "GroupName": "呼吸缩放",
+      "GroupName": "LibraryBreathingZoom",
       "Collapsed": false,
       "Settings": {
         "Operation": "Sin"
@@ -99,7 +99,7 @@
     {
       "Id": "141f1b54-b73d-437f-a8c4-072153107638",
       "Kind": "Remap",
-      "Label": "缩放范围",
+      "Label": "LibraryScaleRange",
       "X": 484,
       "Y": 70,
       "AssetId": null,
@@ -109,49 +109,49 @@
       "Ports": [
         {
           "Id": "value",
-          "Name": "数值",
+          "Name": "SequenceValue",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "inMin",
-          "Name": "输入起点",
+          "Name": "PortInMin",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "inMax",
-          "Name": "输入终点",
+          "Name": "PortInMax",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "outMin",
-          "Name": "输出起点",
+          "Name": "PortOutMin",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "outMax",
-          "Name": "输出终点",
+          "Name": "PortOutMax",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "clamp",
-          "Name": "限制范围",
+          "Name": "PortClamp",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "value",
-          "Name": "结果",
+          "Name": "PortResult",
           "Type": "Number",
           "IsOutput": true
         }
       ],
       "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",
-      "GroupName": "呼吸缩放",
+      "GroupName": "LibraryBreathingZoom",
       "Collapsed": false,
       "Settings": {
         "inMin": "-1",
@@ -162,7 +162,7 @@
     {
       "Id": "a9af0a25-282c-4280-8d3d-9bff64d89a61",
       "Kind": "Transform",
-      "Label": "缩放输入图层",
+      "Label": "LibraryScaleInput",
       "X": 708,
       "Y": 70,
       "AssetId": null,
@@ -172,67 +172,67 @@
       "Ports": [
         {
           "Id": "input",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": false
         },
         {
           "Id": "x",
-          "Name": "水平偏移",
+          "Name": "SequenceX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "y",
-          "Name": "垂直偏移",
+          "Name": "SequenceY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "opacity",
-          "Name": "不透明度",
+          "Name": "ChannelOpacity",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "scaleX",
-          "Name": "水平缩放",
+          "Name": "ChannelScaleX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "scaleY",
-          "Name": "垂直缩放",
+          "Name": "ChannelScaleY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "angle",
-          "Name": "旋转（度）",
+          "Name": "ChannelRotation",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "pivotX",
-          "Name": "中心 X",
+          "Name": "SequencePivotX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "pivotY",
-          "Name": "中心 Y",
+          "Name": "SequencePivotY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "7cdf5b8b-195b-4a42-91d2-9fc169cf8d29",
-      "GroupName": "呼吸缩放",
+      "GroupName": "LibraryBreathingZoom",
       "Collapsed": false,
       "Settings": {}
     }

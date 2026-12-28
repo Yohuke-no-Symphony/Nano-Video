@@ -27,14 +27,14 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <Grid ColumnDefinitions="*,Auto" Margin="14,14,18,12" ColumnSpacing="14">
       <TextBox x:Name="SearchBox" Text="{Binding Search, Mode=TwoWay}"
-               PlaceholderText="搜索轨道名或编号" FontSize="13" />
+               PlaceholderText="{DynamicResource NV.TrackGroupSearch}" FontSize="13" />
       <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource WorkbenchAccent}" />
     </Grid>
     <Border Grid.Row="1" Background="{DynamicResource WorkbenchSurface}" Padding="14,7,20,7">
       <Grid ColumnDefinitions="36,*,190">
-        <TextBlock Classes="subtle" Text="编号" />
-        <TextBlock Grid.Column="1" Classes="subtle" Text="轨道" />
-        <TextBlock Grid.Column="2" Classes="subtle" Text="分组" />
+        <TextBlock Classes="subtle" Text="{DynamicResource NV.TrackGroupNumber}" />
+        <TextBlock Grid.Column="1" Classes="subtle" Text="{DynamicResource NV.SequenceTrack}" />
+        <TextBlock Grid.Column="2" Classes="subtle" Text="{DynamicResource NV.TrackGroupLabel}" />
       </Grid>
     </Border>
     <ListBox Grid.Row="2" x:Name="Tracks" ItemsSource="{Binding Visible}" BorderThickness="0" Background="Transparent"
@@ -55,9 +55,9 @@
                Text="{Binding EmptyText}" IsVisible="{Binding Empty}" />
     <Border Grid.Row="3" Background="{DynamicResource WorkbenchSurface}" Padding="14,12">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-        <Button x:Name="ResetButton" Content="全部设为自动" Command="{Binding ResetCommand}" />
-        <Button Grid.Column="1" x:Name="CancelButton" Content="取消" Command="{Binding CancelCommand}" IsCancel="True" />
-        <Button Grid.Column="2" x:Name="SaveButton" Content="确定" Command="{Binding SaveCommand}" IsDefault="True"
+        <Button x:Name="ResetButton" Content="{DynamicResource NV.TrackGroupReset}" Command="{Binding ResetCommand}" />
+        <Button Grid.Column="1" x:Name="CancelButton" Content="{DynamicResource NV.Cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button Grid.Column="2" x:Name="SaveButton" Content="{DynamicResource NV.Ok}" Command="{Binding SaveCommand}" IsDefault="True"
                 Background="{DynamicResource WorkbenchAccent}" Foreground="#11201E" />
       </Grid>
     </Border>

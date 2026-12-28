@@ -3,7 +3,7 @@
     {
       "Id": "bc0f4512-2769-463c-b5fb-2ce0d537138e",
       "Kind": "Audio",
-      "Label": "音频输入",
+      "Label": "NodeKindAudio",
       "X": 28,
       "Y": 292,
       "AssetId": null,
@@ -13,20 +13,20 @@
       "Ports": [
         {
           "Id": "audio",
-          "Name": "音频",
+          "Name": "AssetAudio",
           "Type": "Audio",
           "IsOutput": true
         }
       ],
       "GroupId": "a5033712-64d7-41e6-995c-7da8cfb66558",
-      "GroupName": "镜像频谱",
+      "GroupName": "NodeKindMirrorSpectrum",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "1a5dadf4-4bf4-44cf-aade-a9edca59d3a1",
       "Kind": "DualSpectrum",
-      "Label": "双窗频谱",
+      "Label": "NodeKindDualSpectrum",
       "X": 236,
       "Y": 292,
       "AssetId": null,
@@ -36,26 +36,26 @@
       "Ports": [
         {
           "Id": "audio",
-          "Name": "音频",
+          "Name": "AssetAudio",
           "Type": "Audio",
           "IsOutput": false
         },
         {
           "Id": "series",
-          "Name": "数据",
+          "Name": "PortData",
           "Type": "Series",
           "IsOutput": true
         }
       ],
       "GroupId": "a5033712-64d7-41e6-995c-7da8cfb66558",
-      "GroupName": "镜像频谱",
+      "GroupName": "NodeKindMirrorSpectrum",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "bc4956a6-8dc2-4e54-8c11-e6487159b231",
       "Kind": "Midi",
-      "Label": "MIDI 输入",
+      "Label": "NodeKindMidi",
       "X": 236,
       "Y": 402,
       "AssetId": null,
@@ -65,20 +65,20 @@
       "Ports": [
         {
           "Id": "notes",
-          "Name": "音符",
+          "Name": "NodeNotes",
           "Type": "Notes",
           "IsOutput": true
         }
       ],
       "GroupId": "a5033712-64d7-41e6-995c-7da8cfb66558",
-      "GroupName": "镜像频谱",
+      "GroupName": "NodeKindMirrorSpectrum",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "02c51087-9f59-4206-9f99-f30877b267f9",
       "Kind": "MirrorSpectrum",
-      "Label": "镜像频谱",
+      "Label": "NodeKindMirrorSpectrum",
       "X": 444,
       "Y": 292,
       "AssetId": null,
@@ -88,31 +88,31 @@
       "Ports": [
         {
           "Id": "series",
-          "Name": "数据",
+          "Name": "PortData",
           "Type": "Series",
           "IsOutput": false
         },
         {
           "Id": "notes",
-          "Name": "音符",
+          "Name": "NodeNotes",
           "Type": "Notes",
           "IsOutput": false
         },
         {
           "Id": "arc",
-          "Name": "弧高",
+          "Name": "PortArc",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "a5033712-64d7-41e6-995c-7da8cfb66558",
-      "GroupName": "镜像频谱",
+      "GroupName": "NodeKindMirrorSpectrum",
       "Collapsed": false,
       "Settings": {}
     }

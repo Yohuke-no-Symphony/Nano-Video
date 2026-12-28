@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -8,11 +9,11 @@ internal static class ExternalEditorLauncher
     {
         if (!File.Exists(project))
         {
-            throw new FileNotFoundException("脚本工程不存在。", project);
+            throw new FileNotFoundException(UiLanguage.Get("MissingProject"), project);
         }
         if (source is not null && !File.Exists(source))
         {
-            throw new FileNotFoundException("脚本文件不存在。", source);
+            throw new FileNotFoundException(UiLanguage.Get("MissingSource"), source);
         }
         using var process = Process.Start(Build(editor, project, source, line, column));
     }
@@ -26,7 +27,7 @@ internal static class ExternalEditorLauncher
         var app = OperatingSystem.IsMacOS() && IsBundle(editor);
         if (!Path.IsPathFullyQualified(editor) || (!app && !File.Exists(editor)))
         {
-            throw new FileNotFoundException("找不到外部编辑器，请检查偏好设置。", editor);
+            throw new FileNotFoundException(UiLanguage.Get("MissingIde"), editor);
         }
 
         var name = Path.GetFileNameWithoutExtension(editor);

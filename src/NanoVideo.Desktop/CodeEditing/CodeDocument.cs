@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using NanoVideo.Core.Graph;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Rendering;
 using NanoVideo.Scripting;
 
@@ -40,7 +41,7 @@ internal sealed class CodeDocument
     {
         if (Node is null || !analysis.Success)
         {
-            throw new InvalidOperationException("修复错误后再应用。");
+            throw new InvalidOperationException(UiLanguage.Get("CodeFixErrors"));
         }
         var ports = IsShader || analysis.IsMethodBody ? Node.Ports : analysis.Ports.Select(port => port.ToNodePort()).ToArray();
         Node = Node with { Source = Source, Ports = ports };

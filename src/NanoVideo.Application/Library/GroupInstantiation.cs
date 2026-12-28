@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -59,7 +60,7 @@ internal sealed class GroupInstantiation
                 }
                 if (script.TypeName is { Length: > 0 } type && target.Scripts.Any(s => s.TypeName == type))
                 {
-                    throw new InvalidDataException($"工程内已有不同版本的类「{type}」，请先消除名称冲突。");
+                    throw new InvalidDataException(LanguageCatalog.Format("LibraryClassConflict", type));
                 }
             }
             var id = Guid.NewGuid();

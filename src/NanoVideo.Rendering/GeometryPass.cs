@@ -1,5 +1,6 @@
 using SkiaSharp;
 using NanoVideo.Core.Frames;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Rendering;
 
@@ -34,11 +35,11 @@ public static class GeometryPass
                 case ShapeKind.Path:
                     using (var path = SKPath.ParseSvgPathData(command.Content))
                     {
-                        canvas.DrawPath(path ?? throw new InvalidDataException("SVG 路径错误。"), paint);
+                        canvas.DrawPath(path ?? throw new InvalidDataException(LanguageCatalog.Get("RenderInvalidPath")), paint);
                     }
                     break;
                 case ShapeKind.Text:
-                    using (var typeface = SKFontManager.Default.MatchCharacter('字'))
+                    using (var typeface = SKFontManager.Default.MatchCharacter(LanguageCatalog.DefaultText("RenderFontSample")[0]))
                     using (var font = new SKFont(typeface ?? SKTypeface.Default, command.Height))
                     {
                         canvas.DrawText(command.Content, 0, -font.Metrics.Ascent, SKTextAlign.Left, font, paint);
@@ -47,12 +48,12 @@ public static class GeometryPass
                 case ShapeKind.Image:
                     if (images is null || !Guid.TryParse(command.Content, out var id) || !images.TryGetValue(id, out var image))
                     {
-                        throw new InvalidDataException("绘图指令引用了未绑定的图片。");
+                        throw new InvalidDataException(LanguageCatalog.Get("RenderMissingImage"));
                     }
                     canvas.DrawImage(image, rect, paint);
                     break;
                 default:
-                    throw new InvalidDataException("不支持的绘图类型。");
+                    throw new InvalidDataException(LanguageCatalog.Get("RenderUnsupportedShape"));
             }
         }
     }
@@ -66,13 +67,13 @@ public static class GeometryPass
         if (gradient.Colors is not { Length: >= 2 } colors || gradient.Stops is not { } stops ||
             stops.Length != colors.Length || command.Width <= 0 || command.Height <= 0)
         {
-            throw new InvalidDataException("径向渐变需要正的宽高和至少两对颜色与位置。");
+            throw new InvalidDataException(LanguageCatalog.Get("RenderInvalidGradient"));
         }
         for (var i = 0; i < stops.Length; i++)
         {
             if (!float.IsFinite(stops[i]) || stops[i] is < 0 or > 1 || (i > 0 && stops[i] <= stops[i - 1]))
             {
-                throw new InvalidDataException("渐变位置应在 0 到 1 之间严格递增。");
+                throw new InvalidDataException(LanguageCatalog.Get("RenderInvalidStops"));
             }
         }
         var rx = command.Width / 2;

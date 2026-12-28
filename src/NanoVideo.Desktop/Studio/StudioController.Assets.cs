@@ -131,16 +131,16 @@ internal sealed partial class StudioController
             return;
         }
 
-        var paths = await Pick(Window, "导入素材", true, "*.wav", "*.flac", "*.mp3", "*.m4a", "*.aac", "*.ogg", "*.aiff",
+        var paths = await Pick(Window, UiLanguage.Get("AddAsset"), true, "*.wav", "*.flac", "*.mp3", "*.m4a", "*.aac", "*.ogg", "*.aiff",
             "*.opus", "*.mid", "*.midi", "*.json", "*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp",
             "*.mp4", "*.mov", "*.m4v", "*.mkv", "*.webm", "*.avi", "*.ts", "*.m2ts", "*.mpg", "*.mpeg");
         if (paths.Length == 0)
         {
             return;
         }
-        var decision = await Choose(Window, "素材存储方式",
-            $"导入 {paths.Length} 个文件。默认设置为音频{Mode(host.Settings.LinkAudio)}，其他素材{Mode(host.Settings.LinkOther)}。",
-            "按默认设置", "全部链接", "全部复制", "取消");
+        var decision = await Choose(Window, UiLanguage.Get("AssetMode"),
+            UiLanguage.Format("ImportAssetDefaults", paths.Length, Mode(host.Settings.LinkAudio), Mode(host.Settings.LinkOther)),
+            UiLanguage.Get("UseDefaults"), UiLanguage.Get("LinkAll"), UiLanguage.Get("CopyAll"), UiLanguage.Get("Cancel"));
         if (decision is < 1 or > 3)
         {
             return;
@@ -232,7 +232,7 @@ internal sealed partial class StudioController
         }
     }
 
-    private static string Mode(bool linked) => linked ? "链接" : "复制";
+    private static string Mode(bool linked) => UiLanguage.Get(linked ? "ImportLink" : "ImportCopy");
 
     private async Task RelinkAsync()
     {
@@ -240,7 +240,7 @@ internal sealed partial class StudioController
         {
             return;
         }
-        if ((await Pick(Window, "重新定位素材", false, "*")).FirstOrDefault() is { } path)
+        if ((await Pick(Window, UiLanguage.Get("RelinkAsset"), false, "*")).FirstOrDefault() is { } path)
         {
             var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked));
             if (File == file)

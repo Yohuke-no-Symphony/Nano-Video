@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
@@ -65,7 +66,8 @@ public sealed unsafe class NativeAudioDecoder : SafeHandleZeroOrMinusOneIsInvali
         }
         if (result != 0)
         {
-            throw new InvalidDataException($"音频解码失败（{path}）。{Marshal.PtrToStringUTF8((nint)error)}");
+            var detail = Marshal.PtrToStringUTF8((nint)error) ?? string.Empty;
+            throw new InvalidDataException(LanguageCatalog.Format("MediaAudioDecodeFailed", path, detail));
         }
     }
 }

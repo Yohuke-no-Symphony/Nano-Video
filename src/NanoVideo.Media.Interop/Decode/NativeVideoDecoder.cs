@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
@@ -47,7 +48,7 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
                 1 => "VideoToolbox",
                 2 => "D3D11VA",
                 3 => "Vulkan",
-                _ => throw new InvalidDataException("未知解码后端。")
+                _ => throw new InvalidDataException(LanguageCatalog.Get("MediaUnknownDecoder"))
             };
             if (*message != 0)
             {
@@ -74,7 +75,8 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
         }
         if (result != 0)
         {
-            throw new InvalidDataException($"视频解码失败（{path}）。{Marshal.PtrToStringUTF8((nint)message)}");
+            var detail = Marshal.PtrToStringUTF8((nint)message) ?? string.Empty;
+            throw new InvalidDataException(LanguageCatalog.Format("MediaVideoDecodeFailed", path, detail));
         }
     }
 }

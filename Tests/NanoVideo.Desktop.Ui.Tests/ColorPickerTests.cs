@@ -117,6 +117,51 @@ public sealed class ColorPickerTests
     }
 
     [AvaloniaFact]
+    public void InspectorKeepsUnappliedEditsWhenLabelsChange()
+    {
+        var original = UiLanguage.Current;
+        var directory = Directory.CreateTempSubdirectory("nv-draft-");
+        var file = ProjectCreationService.Create(directory.FullName, ProjectDocument.CreateDefault("保存"));
+        var window = App.CreateMainWindow();
+        StudioController studio = new(window, new(directory.FullName));
+        try
+        {
+            studio.Attach(file);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+            var graph = Assert.IsType<GraphEditorView>(tools[WorkbenchPanel.Graph]);
+            var panel = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            studio.CreateSubgraph("配色");
+            graph.AddNode("Backdrop");
+            Render(window);
+            var before = studio.Document;
+            var color = panel.GetLogicalDescendants().OfType<TextBox>()
+                .Single(box => AutomationProperties.GetName(box) == UiLanguage.Get("GraphColor"));
+            color.Text = "#83112233";
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                Render(window);
+                Assert.Contains(color, panel.GetLogicalDescendants().OfType<TextBox>());
+                Assert.Equal("#83112233", color.Text);
+                Assert.Equal(pack.Strings["GraphColor"], AutomationProperties.GetName(color));
+                Assert.Contains(panel.GetLogicalDescendants().OfType<Button>(), b => Equals(b.Content, pack.Strings["Properties"]));
+                var mode = Assert.Single(panel.GetVisualDescendants().OfType<ComboBox>());
+                Assert.Contains(mode.GetVisualDescendants().OfType<TextBlock>(),
+                    item => item.Text == pack.Strings["NodeBackdropAurora"]);
+                Assert.Same(before, studio.Document);
+            }
+        }
+        finally
+        {
+            studio.Attach(file);
+            window.Close();
+            UiLanguage.Use(original);
+            directory.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task InspectorWritesArgbAndRgbOnlyWhenApplyingNodeProperties()
     {
         var directory = Directory.CreateTempSubdirectory("vm-color-");

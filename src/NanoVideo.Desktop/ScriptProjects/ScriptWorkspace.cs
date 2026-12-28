@@ -3,6 +3,7 @@ using System.Security;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.ScriptProjects;
@@ -52,7 +53,7 @@ public static class ScriptWorkspace
     {
         if (!ScriptLanguage.IsValidNamespace(file.Document.ScriptNamespace))
         {
-            throw new InvalidDataException("工程的 C# 默认命名空间无效，请在工程设置中修改。");
+            throw new InvalidDataException(UiLanguage.Get("ScriptInvalidNamespace"));
         }
         var project = ProjectPath(file);
         var sync = new WorkspaceSync(project, direct);
@@ -130,12 +131,12 @@ public static class ScriptWorkspace
         var full = Path.GetFullPath(path);
         if (!string.Equals(Path.GetExtension(full), ScriptSource.Extension(script.Kind), StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException($"请选择 {ScriptSource.Extension(script.Kind)} 文件。", nameof(path));
+            throw new ArgumentException(UiLanguage.Format("ScriptChooseExtension", ScriptSource.Extension(script.Kind)), nameof(path));
         }
         var previous = WorkspaceFile.Read(full);
         if (previous is not null && !overwrite)
         {
-            throw new IOException($"文件已经存在。{full}");
+            throw new IOException(UiLanguage.Format("ScriptFileExists", full));
         }
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         var data = Encoding.UTF8.GetBytes(ScriptSource.Encode(script));
@@ -146,7 +147,7 @@ public static class ScriptWorkspace
     public static ScriptAsset ImportScript(string path, string? kind = null)
     {
         var full = Path.GetFullPath(path);
-        var data = WorkspaceFile.Read(full) ?? throw new FileNotFoundException("找不到脚本文件。", full);
+        var data = WorkspaceFile.Read(full) ?? throw new FileNotFoundException(UiLanguage.Get("MissingSource"), full);
         return ScriptSource.Decode(full, WorkspaceFile.Decode(data), kind);
     }
 

@@ -1,13 +1,14 @@
 # 项目结构与引用方向
 
-`NanoVideo.sln` 用 `src` 和 `Tests` 两个解决方案文件夹区分产品与测试。十二个产品项目面向 .NET 10。`Desktop` 组装各模块，桌面与命令行共用工程读写、求值和导出代码。
+`NanoVideo.sln` 用 `src` 和 `Tests` 两个解决方案文件夹区分产品与测试。十三个产品项目面向 .NET 10。`Desktop` 组装各模块，桌面与命令行共用工程读写、求值和导出代码。
 
 | 项目 | 直接引用的产品项目 | 职责 |
 | --- | --- | --- |
-| Core | 无 | 工程、素材目录、轨道、片段、标记、动画曲线、节点与端口模型，有理数帧率、帧上下文和绘图命令 |
+| Localization | 无 | 共享语言包、按 ID 查找文案和格式化消息 |
+| Core | Localization | 工程、素材目录、轨道、片段、标记、动画曲线、节点与端口模型，有理数帧率、帧上下文和绘图命令 |
 | Timeline | Core | 剪辑、分组和转场命令，按时间计算活动片段、采样位置、变换、章节及完整时长 |
 | Application | Core | 工程保存、备份、另存和收集，素材归类与重定位，模板和节点组复用 |
-| Media.Interop | 无 | 原生音视频接口、句柄和错误转换 |
+| Media.Interop | Localization | 原生音视频接口、句柄和错误转换 |
 | Media | Core、Media.Interop | 音视频解码、立体声混音、播放时钟、分析缓存，MIDI 速度图、拍号和事件查询 |
 | Graph | Core | 节点目录、特效图编译、转场预设、端口和连线校验、变量依赖、分支与循环求值。通过回调处理具体图层类型 |
 | Scripting | Core | Roslyn 分析、补全和编译，独立 C# 工作进程及通信 |
@@ -16,6 +17,12 @@
 | Pipeline | Core、Application、Timeline、Graph、Rendering、Media、Scripting | 按帧求值，调度脚本、媒体采样、图层与预合成 |
 | Export.Worker | Core、Application、Media、Pipeline、Export、Rendering | 在独立进程中渲染和编码 |
 | Desktop | Core、Application、Timeline、Graph、Rendering、Media、Pipeline、Export、Scripting | Avalonia 工作台、脚本授权、播放及命令行入口。构建时另生成 Export.Worker，不引用它的程序集 |
+
+## 本地化
+
+[Localization](../src/NanoVideo.Localization) 将三份语言包复制到输出目录的 `i18n`。各模块通过 `LanguageCatalog` 按 ID 读取文案，桌面端通过 `UiLanguage` 更新 Avalonia 资源，脚本和导出进程接收调用方的语言 ID。添加文案时同步维护三份 JSON，并保持格式参数一致。
+
+内置模板和节点组使用 `Builtin.<ID>` 文件名，资源库在打开时解析其中的文案。保存后的工程和个人资源保留用户命名。内置节点和端口在序列化时保留兼容旧工程的默认名称，显示时由 `NodeLabels` 根据类型和端口标识解析文案。
 
 ## 原生媒体边界
 

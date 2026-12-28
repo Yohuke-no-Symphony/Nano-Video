@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
@@ -11,11 +12,11 @@ public static class TimelineProperties
     {
         if (track.Id == Guid.Empty || sequence.Tracks.Any(t => t.Id == track.Id) || string.IsNullOrWhiteSpace(track.Name))
         {
-            throw new InvalidOperationException("轨道名称不能为空，标识不能重复。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidTrackIdentity"));
         }
         if (sequence.Hierarchy(track).Skip(1).Any(t => t.Locked))
         {
-            throw new InvalidOperationException("无法在锁定的组中添加轨道。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceCannotAddToLockedGroup"));
         }
         TimelineEdit.Validate(track);
         return sequence with { Tracks = [.. sequence.Tracks, track] };
@@ -27,7 +28,7 @@ public static class TimelineProperties
         if (IsLocked(sequence, track) || track.Clips.Length != 0 || track.Effects.Length != 0 ||
             sequence.Tracks.Any(t => t.ParentId == id || Instances(t).Any(e => e.BindingSources().Contains(id))))
         {
-            throw new InvalidOperationException("仅可移除未锁定、没有内容和引用的空轨道。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceCannotRemoveTrack"));
         }
         return sequence with { Tracks = sequence.Tracks.Where(t => t.Id != id).ToArray() };
     }
@@ -43,12 +44,12 @@ public static class TimelineProperties
         if (IsLocked(sequence, old) && (!old.Locked || edited != old with { Locked = false } ||
             sequence.Hierarchy(old).Skip(1).Any(t => t.Locked)))
         {
-            throw new InvalidOperationException("请先解锁轨道或所在组。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceTrackLocked"));
         }
         if (edited.Id != old.Id || edited.Kind != old.Kind || old.ParentId != edited.ParentId ||
             string.IsNullOrWhiteSpace(edited.Name) || edited.Volume < 0 || !double.IsFinite(edited.Volume))
         {
-            throw new InvalidOperationException("轨道属性无效。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidTrackProperties"));
         }
         if (edited.Clips != old.Clips || edited.Transitions != old.Transitions)
         {
@@ -60,7 +61,7 @@ public static class TimelineProperties
     public static TimelineSequence ChangeClip(TimelineSequence sequence, Guid id, Func<Clip, Clip> change)
     {
         var track = sequence.Tracks.FirstOrDefault(t => t.Clips.Any(c => c.Id == id))
-            ?? throw new InvalidOperationException("片段不存在。");
+            ?? throw new InvalidOperationException(LanguageCatalog.Get("SequenceMissingClip"));
         var old = track.Clips.Single(c => c.Id == id);
         var edited = change(old);
         if (edited == old)
@@ -72,7 +73,7 @@ public static class TimelineProperties
             edited.FadeIn < 0 || edited.FadeOut < 0 || !double.IsFinite(edited.FadeIn + edited.FadeOut) ||
             Math.Max(edited.FadeIn, edited.FadeOut) > (edited.LocalDuration ?? edited.Duration) + 1e-8)
         {
-            throw new InvalidOperationException("片段属性或淡入淡出时间无效。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidClipProperties"));
         }
         return ChangeTrack(sequence, track.Id, t => t with
         {
@@ -88,7 +89,7 @@ public static class TimelineProperties
             marker.Kind == MarkerKind.Chapter && sequence.Markers.Any(m => m.Id != marker.Id &&
                 m.Kind == MarkerKind.Chapter && Math.Abs(m.Start - marker.Start) < .000001))
         {
-            throw new InvalidOperationException("请检查标记名称、时间范围及是否存在相同时刻的章节。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidMarker"));
         }
         if (sequence.Markers.Contains(marker))
         {
@@ -112,7 +113,7 @@ public static class TimelineProperties
     public static TimelineSequence ChangeEffect(TimelineSequence sequence, Guid effectId, Func<EffectInstance, EffectInstance> change)
     {
         var track = sequence.Tracks.FirstOrDefault(t => Instances(t).Any(e => e.Id == effectId))
-            ?? throw new InvalidOperationException("特效不存在。");
+            ?? throw new InvalidOperationException(LanguageCatalog.Get("SequenceEffectNotFound"));
         var clip = track.Clips.FirstOrDefault(c => c.Generator?.Id == effectId || c.Effects.Any(e => e.Id == effectId));
         var transition = track.Transitions.FirstOrDefault(x => x.Effect.Id == effectId);
         var original = Instances(track).Single(e => e.Id == effectId);
@@ -125,7 +126,7 @@ public static class TimelineProperties
             !double.IsFinite(edited.Start + (edited.Duration ?? 0)) ||
             clip is not null && (edited.Start >= clip.Duration || edited.Start + edited.Duration > clip.Duration + 1e-7))
         {
-            throw new InvalidOperationException("特效时间必须位于所属片段内。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceEffectOutsideClip"));
         }
         if (transition is not null)
         {
@@ -164,7 +165,7 @@ public static class TimelineProperties
         if (next is not null && (next.Time < 0 || !double.IsFinite(next.Time) || !double.IsFinite(next.Value) ||
             !double.IsFinite(next.InTangent) || !double.IsFinite(next.OutTangent)))
         {
-            throw new InvalidOperationException("关键帧需要有效的时间、值和切线。");
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
         }
         var curve = curves.FirstOrDefault(c => c.Property == property);
         var keys = curve?.Keys.Where(k => Math.Abs(k.Time - oldTime) > 1e-7).ToList() ?? [];
@@ -172,7 +173,7 @@ public static class TimelineProperties
         {
             if (keys.Any(k => Math.Abs(k.Time - next.Time) < 1e-7))
             {
-                throw new InvalidOperationException("该位置已有关键帧。");
+                throw new InvalidOperationException(LanguageCatalog.Get("SequenceDuplicateKeyframe"));
             }
             keys.Add(next);
         }
@@ -185,5 +186,6 @@ public static class TimelineProperties
             .Concat(track.Transitions.Select(t => t.Effect));
 
     private static Track GetTrack(TimelineSequence sequence, Guid id) =>
-        sequence.Tracks.SingleOrDefault(t => t.Id == id) ?? throw new InvalidOperationException("轨道不存在。");
+        sequence.Tracks.SingleOrDefault(t => t.Id == id)
+            ?? throw new InvalidOperationException(LanguageCatalog.Get("SequenceMissingTrack"));
 }

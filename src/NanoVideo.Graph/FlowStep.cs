@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
@@ -18,15 +19,21 @@ public sealed class FlowStep
 
     public T Input<T>(string port, T fallback) => Inputs.GetValueOrDefault(port) is T value ? value : fallback;
 
-    public double Number(string port) => Inputs.TryGetValue(port, out var value)
-        ? value is double number ? number : throw new InvalidDataException($"「{Node.Label}」的 {port} 未收到数值。")
-        : NodeInputs.Value(Node, port);
+    public double Number(string port)
+    {
+        if (!Inputs.TryGetValue(port, out var value))
+        {
+            return NodeInputs.Value(Node, port);
+        }
+        return value is double number ? number :
+            throw new InvalidDataException(LanguageCatalog.Format("GraphMissingNumericInput", NodeLabels.Title(Node), port));
+    }
 
     public void Set(string port, object? value)
     {
         if (value is double number && !double.IsFinite(number))
         {
-            throw new InvalidDataException($"「{Node.Label}」计算出了非有限数值，请检查输入。");
+            throw new InvalidDataException(LanguageCatalog.Format("GraphNonFiniteResult", NodeLabels.Title(Node)));
         }
         Outputs[port] = value;
     }

@@ -8,15 +8,16 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed class InspectorRow : UserControl
 {
-    public InspectorRow(string title, Control value, string? tip = null)
+    public InspectorRow(UiLabel title, Control value, UiLabel? tip = null)
     {
         var caption = new TextBlock
         {
-            Text = title, FontSize = 12, Foreground = Brush.Parse("#AEB6BC"),
+            FontSize = 12, Foreground = Brush.Parse("#AEB6BC"),
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
         };
-        ToolTip.SetTip(caption, tip ?? title);
-        AutomationProperties.SetName(value, title);
+        title.Bind(caption, TextBlock.TextProperty);
+        (tip ?? title).Bind(caption, ToolTip.TipProperty);
+        title.Bind(value, AutomationProperties.NameProperty);
         Grid.SetColumn(value, 1);
         Content = new Grid
         {
@@ -25,18 +26,19 @@ internal sealed class InspectorRow : UserControl
         };
     }
 
-    public InspectorRow(string title, string value) : this(title, Description(value))
+    public InspectorRow(UiLabel title, UiLabel value) : this(title, Description(value))
     {
     }
 
-    public static TextBlock Description(string value)
+    public static TextBlock Description(UiLabel value)
     {
         var label = new TextBlock
         {
-            Text = value, FontSize = 12, Foreground = Brush.Parse("#E1E5E7"),
+            FontSize = 12, Foreground = Brush.Parse("#E1E5E7"),
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
         };
-        ToolTip.SetTip(label, value);
+        value.Bind(label, TextBlock.TextProperty);
+        value.Bind(label, ToolTip.TipProperty);
         return label;
     }
 

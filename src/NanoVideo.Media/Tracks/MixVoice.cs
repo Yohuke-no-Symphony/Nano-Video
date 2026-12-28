@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
@@ -78,7 +79,7 @@ internal sealed class MixVoice(Clip clip, Track[] hierarchy, FileStream pcm, str
             var count = RandomAccess.Read(pcm.SafeFileHandle, bytes, offset);
             if (count == 0)
             {
-                throw new EndOfStreamException("立体声缓存被截断。");
+                throw new EndOfStreamException(LanguageCatalog.Get("MediaStereoCacheTruncated"));
             }
             offset += count;
             bytes = bytes[count..];

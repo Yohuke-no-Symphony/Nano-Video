@@ -3,7 +3,7 @@
     {
       "Id": "0950864f-d839-4f73-b244-6420092b8b04",
       "Kind": "Audio",
-      "Label": "音频输入",
+      "Label": "NodeKindAudio",
       "X": 36,
       "Y": 70,
       "AssetId": null,
@@ -13,20 +13,20 @@
       "Ports": [
         {
           "Id": "audio",
-          "Name": "音频",
+          "Name": "AssetAudio",
           "Type": "Audio",
           "IsOutput": true
         }
       ],
       "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
-      "GroupName": "声控微粒",
+      "GroupName": "LibraryAudioParticles",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "bea591e8-7962-4073-b6d2-6e3c34c4cca5",
       "Kind": "Energy",
-      "Label": "音量包络",
+      "Label": "NodeKindEnergy",
       "X": 260,
       "Y": 70,
       "AssetId": null,
@@ -36,26 +36,26 @@
       "Ports": [
         {
           "Id": "audio",
-          "Name": "音频",
+          "Name": "AssetAudio",
           "Type": "Audio",
           "IsOutput": false
         },
         {
           "Id": "energy",
-          "Name": "能量",
+          "Name": "PortEnergy",
           "Type": "Number",
           "IsOutput": true
         }
       ],
       "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
-      "GroupName": "声控微粒",
+      "GroupName": "LibraryAudioParticles",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "547bfed6-4d52-4862-ae34-dbfb39080b0d",
       "Kind": "Compare",
-      "Label": "强声阈值",
+      "Label": "LibraryLoudThreshold",
       "X": 484,
       "Y": 70,
       "AssetId": null,
@@ -65,25 +65,25 @@
       "Ports": [
         {
           "Id": "a",
-          "Name": "A",
+          "Name": "PortA",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "b",
-          "Name": "B",
+          "Name": "PortB",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "value",
-          "Name": "结果",
+          "Name": "PortResult",
           "Type": "Number",
           "IsOutput": true
         }
       ],
       "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
-      "GroupName": "声控微粒",
+      "GroupName": "LibraryAudioParticles",
       "Collapsed": false,
       "Settings": {
         "b": "0.16"
@@ -92,7 +92,7 @@
     {
       "Id": "dd064a58-5318-42d3-acc5-a81a6445c04c",
       "Kind": "Branch",
-      "Label": "强弱两档",
+      "Label": "LibraryLevels",
       "X": 708,
       "Y": 70,
       "AssetId": null,
@@ -102,31 +102,31 @@
       "Ports": [
         {
           "Id": "condition",
-          "Name": "条件",
+          "Name": "PortCondition",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "true",
-          "Name": "真",
+          "Name": "PortTrue",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "false",
-          "Name": "假",
+          "Name": "PortFalse",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "value",
-          "Name": "结果",
+          "Name": "PortResult",
           "Type": "Number",
           "IsOutput": true
         }
       ],
       "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
-      "GroupName": "声控微粒",
+      "GroupName": "LibraryAudioParticles",
       "Collapsed": false,
       "Settings": {
         "true": "1.05",
@@ -136,7 +136,7 @@
     {
       "Id": "3aa0caee-f561-4f3f-bd9a-3effe6f1eb43",
       "Kind": "Particles",
-      "Label": "声控微粒",
+      "Label": "LibraryAudioParticles",
       "X": 932,
       "Y": 70,
       "AssetId": null,
@@ -146,19 +146,19 @@
       "Ports": [
         {
           "Id": "energy",
-          "Name": "能量",
+          "Name": "PortEnergy",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "4f4ff32a-a636-46af-9890-bbd9630e047f",
-      "GroupName": "声控微粒",
+      "GroupName": "LibraryAudioParticles",
       "Collapsed": false,
       "Settings": {}
     }

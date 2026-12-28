@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using NanoVideo.Localization;
 using NanoVideo.Media.Interop;
 
 namespace NanoVideo.Media;
@@ -14,7 +15,7 @@ internal static class AudioDecoder
         var source = Path.GetFullPath(path);
         if (!File.Exists(source))
         {
-            throw new FileNotFoundException("找不到音频文件。", source);
+            throw new FileNotFoundException(LanguageCatalog.Get("MediaAudioMissing"), source);
         }
         return Task.Run(() =>
         {
@@ -31,7 +32,7 @@ internal static class AudioDecoder
             destination.Flush();
             if (destination.Length == 0)
             {
-                throw new InvalidDataException($"未读取到音频采样（{source}）。");
+                throw new InvalidDataException(LanguageCatalog.Format("MediaAudioNoSamples", source));
             }
         }, token);
     }

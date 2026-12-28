@@ -1,28 +1,23 @@
 using System.Globalization;
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
 public static class NodeInputs
 {
-    private static readonly IReadOnlyDictionary<string, string> math = new Dictionary<string, string>
-    {
-        ["Add"] = "相加 +", ["Subtract"] = "相减 −", ["Multiply"] = "相乘 ×", ["Divide"] = "相除 ÷",
-        ["Modulo"] = "取余 %", ["Power"] = "乘方", ["Min"] = "最小值", ["Max"] = "最大值",
-        ["Sin"] = "正弦（弧度）", ["Cos"] = "余弦（弧度）", ["Tan"] = "正切（弧度）",
-        ["Abs"] = "绝对值", ["Floor"] = "向下取整", ["Ceiling"] = "向上取整", ["Round"] = "四舍五入",
-        ["Sqrt"] = "平方根"
-    };
-    private static readonly IReadOnlyDictionary<string, string> comparisons = new Dictionary<string, string>
-    {
-        ["Greater"] = "大于 >", ["GreaterOrEqual"] = "大于等于 ≥", ["Less"] = "小于 <",
-        ["LessOrEqual"] = "小于等于 ≤", ["Equal"] = "等于 =", ["NotEqual"] = "不等于 ≠"
-    };
-    private static readonly IReadOnlyDictionary<string, string> curves = new Dictionary<string, string>
-    {
-        ["Linear"] = "线性", ["SmoothStep"] = "三次平滑", ["SmootherStep"] = "五次平滑",
-        ["EaseIn"] = "缓入", ["EaseOut"] = "缓出", ["EaseInOut"] = "缓入缓出"
-    };
+    private static readonly IReadOnlyDictionary<string, string> math = Options("Math",
+        "Add", "Subtract", "Multiply", "Divide", "Modulo", "Power", "Min", "Max",
+        "Sin", "Cos", "Tan", "Abs", "Floor", "Ceiling", "Round", "Sqrt");
+
+    private static readonly IReadOnlyDictionary<string, string> comparisons = Options("Compare",
+        "Greater", "GreaterOrEqual", "Less", "LessOrEqual", "Equal", "NotEqual");
+
+    private static readonly IReadOnlyDictionary<string, string> curves = Options("Remap",
+        "Linear", "SmoothStep", "SmootherStep", "EaseIn", "EaseOut", "EaseInOut");
+
+    private static IReadOnlyDictionary<string, string> Options(string kind, params string[] keys) =>
+        keys.ToDictionary(key => key, key => LanguageCatalog.DefaultText(NodeLabels.OperationId(kind, key)));
 
     public static IEnumerable<NodePort> Numbers(VisualNode node) =>
         node.Ports.Where(port => !port.IsOutput && port.Type == "Number");
@@ -51,8 +46,7 @@ public static class NodeInputs
         {
             return "";
         }
-        return node.Settings.TryGetValue("Name", out var text) && !string.IsNullOrWhiteSpace(text)
-            ? text.Trim() : node.Kind is "LoopInput" or "For" ? "循环" : "变量";
+        return NodeLabels.VariableId(node) is { } id ? LanguageCatalog.DefaultText(id) : node.Settings["Name"].Trim();
     }
 
     public static string Text(VisualNode node, string portId) => node.Settings.TryGetValue(portId, out var text)
@@ -67,7 +61,7 @@ public static class NodeInputs
     {
         if (!Numbers(node).Any(port => port.Id == portId))
         {
-            throw new InvalidDataException("请指定数值输入端口。");
+            throw new InvalidDataException(LanguageCatalog.Get("NodeNumericPortRequired"));
         }
         var settings = new Dictionary<string, string>(node.Settings);
         if (string.IsNullOrWhiteSpace(text))
@@ -102,5 +96,6 @@ public static class NodeInputs
 
     private static double Parse(VisualNode node, string portId, string value) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number)
-            ? number : throw new InvalidDataException($"「{node.Label}」的 {portId} 需要有限数值。");
+            ? number : throw new InvalidDataException(
+                LanguageCatalog.Format("NodeFiniteValueRequired", NodeLabels.Title(node), portId));
 }

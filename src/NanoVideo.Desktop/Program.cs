@@ -2,6 +2,7 @@ using Avalonia;
 using NanoVideo.Application.Projects;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.ScriptProjects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop;
 
@@ -17,7 +18,7 @@ internal static class Program
         {
             if (args.Length != 2)
             {
-                Console.Error.WriteLine("用法  NanoVideo.Desktop --script-project <path.nvproj>");
+                Console.Error.WriteLine(UiLanguage.Format("Usage", "--script-project"));
                 return 2;
             }
             try
@@ -33,7 +34,7 @@ internal static class Program
         }
         if (args is ["--measure-preview", ..] && args.Length != 2)
         {
-            Console.Error.WriteLine("用法  NanoVideo.Desktop --measure-preview <path.nvproj>");
+            Console.Error.WriteLine(UiLanguage.Format("Usage", "--measure-preview"));
             return 2;
         }
         if (args is ["--export", var path, var output, ..] &&

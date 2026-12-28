@@ -10,11 +10,11 @@ internal static class TransformGraph
     public static GraphAsset Create(ProjectDocument document)
     {
         var transform = NodeCatalog.Create("Transform", 360, 80);
-        var input = Subgraphs.Port(true, UiLanguage.Translate("图层"), "Layer", 30, 80) with
+        var input = Subgraphs.Port(true, UiLanguage.Get("SequenceLayer"), "Layer", 30, 80) with
         {
             Settings = new() { ["Role"] = "A" }
         };
-        var output = Subgraphs.Port(false, UiLanguage.Translate("图层"), "Layer", 670, 80);
+        var output = Subgraphs.Port(false, UiLanguage.Get("SequenceLayer"), "Layer", 670, 80);
         List<VisualNode> nodes = [input, transform, output];
         List<Connection> edges = [new(input.Id, "value", transform.Id, "input"),
             new(transform.Id, "layer", output.Id, "value")];
@@ -27,11 +27,11 @@ internal static class TransformGraph
                 "scaleX" or "scaleY" or "opacity" => 1,
                 _ => 0
             };
-            var source = Subgraphs.Port(true, UiLanguage.Translate(port.Name), "Number", 30, 80 + 132 * (nodes.Count - 2), value);
+            var source = Subgraphs.Port(true, NodeLabels.Port(transform, port), "Number", 30, 80 + 132 * (nodes.Count - 2), value);
             nodes.Add(source);
             edges.Add(new(source.Id, "value", transform.Id, port.Id));
         }
-        var title = UiLanguage.Translate("图层变换");
+        var title = UiLanguage.Get("SequenceLayerTransform");
         var index = 1;
         while (document.Graphs.Any(g => g.Name == $"{title} {index}"))
         {

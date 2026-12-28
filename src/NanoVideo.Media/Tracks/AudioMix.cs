@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
@@ -44,7 +45,7 @@ public sealed class AudioMix : IDisposable
                     if (clip.AssetId is not { } id || !assets.TryGetValue(id, out var asset) ||
                         asset.Kind is not (AssetKind.Audio or AssetKind.Video))
                     {
-                        throw new InvalidDataException($"音频片段「{clip.Name}」缺少可播放的素材。");
+                        throw new InvalidDataException(LanguageCatalog.Format("MediaClipAudioMissing", clip.Name));
                     }
                     if (silent.Contains(id))
                     {
@@ -122,7 +123,7 @@ public sealed class AudioMix : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(firstSample);
         if (stereo.Length % 2 != 0)
         {
-            throw new ArgumentException("请提供完整的左右声道采样帧。", nameof(stereo));
+            throw new ArgumentException(LanguageCatalog.Get("MediaStereoFramesRequired"), nameof(stereo));
         }
         lock (gate)
         {

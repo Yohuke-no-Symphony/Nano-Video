@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -19,13 +20,21 @@ public static class AssetFolders
     public static Guid MidiRoot { get; } = new("00000000-0000-0000-0000-000000000008");
     public static Guid EffectRoot { get; } = new("00000000-0000-0000-0000-000000000009");
 
-    internal static IReadOnlyList<AssetFolder> Roots { get; } =
-    [
-        new(TimelineRoot, null, "时间线"), new(MediaRoot, null, "媒体"), new(EffectRoot, null, "特效图"),
-        new(GraphRoot, null, "子图"), new(ScriptRoot, null, "脚本"),
-        new(VisualRoot, MediaRoot, "图片"), new(VideoRoot, MediaRoot, "视频"),
-        new(AudioRoot, MediaRoot, "音频"), new(MidiRoot, MediaRoot, "MIDI 与事件谱")
-    ];
+    private static readonly Dictionary<string, AssetFolder[]> localizedRoots = LanguageCatalog.Packs.ToDictionary(
+        pack => pack.LanguageID, pack => new AssetFolder[]
+        {
+            new(TimelineRoot, null, pack.Strings["Panel.Timeline"]),
+            new(MediaRoot, null, pack.Strings["AssetMedia"]),
+            new(EffectRoot, null, pack.Strings["AssetEffects"]),
+            new(GraphRoot, null, pack.Strings["AssetSubgraphs"]),
+            new(ScriptRoot, null, pack.Strings["AssetScripts"]),
+            new(VisualRoot, MediaRoot, pack.Strings["AssetImages"]),
+            new(VideoRoot, MediaRoot, pack.Strings["AssetVideos"]),
+            new(AudioRoot, MediaRoot, pack.Strings["AssetAudio"]),
+            new(MidiRoot, MediaRoot, pack.Strings["AssetMidi"])
+        });
+
+    internal static IReadOnlyList<AssetFolder> Roots => localizedRoots[LanguageCatalog.Current];
 
     private static readonly Dictionary<Guid, string> paths = new()
     {
@@ -62,7 +71,7 @@ public static class AssetFolders
         }
         if (!paths.TryGetValue(folderId, out var root))
         {
-            throw new InvalidDataException("素材目录无效。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetFolderInvalid"));
         }
         components.Push(root);
         return "Assets/" + string.Join('/', components);
@@ -85,7 +94,8 @@ public static class AssetFolders
     public static string DisplayName(ProjectDocument document, ProjectAsset asset) => asset.Name;
 
     public static Guid RootOf(ProjectDocument document, Guid folderId) =>
-        RootIndex(document.Folders).TryGetValue(folderId, out var root) ? root : throw new InvalidDataException("目录不存在。");
+        RootIndex(document.Folders).TryGetValue(folderId, out var root) ? root
+            : throw new InvalidDataException(LanguageCatalog.Get("AssetFolderMissing"));
 
     public static ProjectDocument Create(ProjectDocument document, Guid parentId, string name)
     {
@@ -150,7 +160,7 @@ public static class AssetFolders
         if (document.Assets.Any(other => other.Id != assetId && FolderOf(document, other) == FolderOf(document, asset) &&
             string.Equals(name, other.Name, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidDataException("当前目录已有同名素材。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetNameConflict"));
         }
         var alias = name == Path.GetFileName(asset.Path) ? null : name;
         return document with { Assets = document.Assets.Select(a => a.Id == assetId ? a with { Alias = alias } : a).ToArray() };
@@ -164,7 +174,7 @@ public static class AssetFolders
         if (document.Scripts.Any(other => other.Id != scriptId && FolderOf(document, other) == FolderOf(document, script) &&
             string.Equals(name, other.Label, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidDataException("当前目录已有同名脚本。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetScriptNameConflict"));
         }
         return ScriptAssets.Update(document, script with { Label = name });
     }
@@ -175,7 +185,7 @@ public static class AssetFolders
         document = ScriptAssets.Normalize(document);
         if (document.Folders is null || document.AssetFolderIds is null || document.ScriptFolderIds is null)
         {
-            throw new InvalidDataException("素材目录信息不完整。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetFolderIncomplete"));
         }
         if (document.Folders.Length == 0 && document.AssetFolderIds.IsEmpty && document.ScriptFolderIds.IsEmpty)
         {
@@ -198,19 +208,20 @@ public static class AssetFolders
     }
 
     private static ProjectAsset Asset(ProjectDocument document, Guid id) =>
-        document.Assets.FirstOrDefault(asset => asset.Id == id) ?? throw new InvalidDataException("素材不存在。");
+        document.Assets.FirstOrDefault(asset => asset.Id == id)
+            ?? throw new InvalidDataException(LanguageCatalog.Get("AssetNotFound"));
 
     private static Guid DefaultRoot(ProjectAsset asset) => DefaultRoot(asset.Kind);
 
     private static AssetFolder Editable(ProjectDocument document, Guid id) =>
         document.Folders.FirstOrDefault(folder => folder.Id == id && !folder.IsRoot)
-            ?? throw new InvalidDataException("目录不存在，或不能修改分类根目录。");
+            ?? throw new InvalidDataException(LanguageCatalog.Get("AssetFolderNotEditable"));
 
     private static void RequireRoot(ProjectDocument document, Guid folderId, Guid root)
     {
         if (RootOf(document, folderId) != root)
         {
-            throw new InvalidDataException("请在同一分类下选择目标目录。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetFolderWrongCategory"));
         }
     }
 
@@ -219,7 +230,7 @@ public static class AssetFolders
         if (string.IsNullOrWhiteSpace(name) || name.Trim() is "." or ".." || name.IndexOfAny(['/', '\\']) >= 0 ||
             name.Any(char.IsControl))
         {
-            throw new InvalidDataException("名称不能为空或含有路径分隔符和控制字符。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetInvalidName"));
         }
         return name.Trim();
     }
@@ -241,11 +252,11 @@ public static class AssetFolders
         {
             if (folder?.ParentId is not { } parent || parent == MediaRoot || folder.Id == Guid.Empty || CleanName(folder.Name) != folder.Name)
             {
-                throw new InvalidDataException("目录名称或标识无效。");
+                throw new InvalidDataException(LanguageCatalog.Get("AssetFolderInvalidIdentity"));
             }
             if (!names.Add((parent, folder.Name.Normalize().ToUpperInvariant())))
             {
-                throw new InvalidDataException("同一级目录中已有此名称。");
+                throw new InvalidDataException(LanguageCatalog.Get("AssetFolderNameConflict"));
             }
         }
         var children = folders.ToLookup(folder => folder.ParentId!.Value);
@@ -257,14 +268,14 @@ public static class AssetFolders
             {
                 if (!result.TryAdd(folder.Id, result[parent]))
                 {
-                    throw new InvalidDataException("目录标识重复。");
+                    throw new InvalidDataException(LanguageCatalog.Get("AssetFolderDuplicateId"));
                 }
                 pending.Enqueue(folder.Id);
             }
         }
         if (result.Count != folders.Length + Roots.Count)
         {
-            throw new InvalidDataException("父目录不存在，或目录之间形成了循环。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetFolderInvalidParent"));
         }
         return result;
     }

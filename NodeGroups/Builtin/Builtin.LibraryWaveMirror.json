@@ -3,7 +3,7 @@
     {
       "Id": "dfd0068f-216a-4504-9477-2528734248e5",
       "Kind": "Audio",
-      "Label": "音频输入",
+      "Label": "NodeKindAudio",
       "X": 36,
       "Y": 170,
       "AssetId": null,
@@ -13,20 +13,20 @@
       "Ports": [
         {
           "Id": "audio",
-          "Name": "音频",
+          "Name": "AssetAudio",
           "Type": "Audio",
           "IsOutput": true
         }
       ],
       "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
-      "GroupName": "波形倒影",
+      "GroupName": "LibraryWaveMirror",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "1efd7253-1105-4ec7-8961-5ff1de544fa2",
       "Kind": "Waveform",
-      "Label": "波形分析",
+      "Label": "NodeKindWaveform",
       "X": 260,
       "Y": 170,
       "AssetId": null,
@@ -36,26 +36,26 @@
       "Ports": [
         {
           "Id": "audio",
-          "Name": "音频",
+          "Name": "AssetAudio",
           "Type": "Audio",
           "IsOutput": false
         },
         {
           "Id": "series",
-          "Name": "数据",
+          "Name": "PortData",
           "Type": "Series",
           "IsOutput": true
         }
       ],
       "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
-      "GroupName": "波形倒影",
+      "GroupName": "LibraryWaveMirror",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "a5019562-463c-4f7e-9e4a-2f4010534a93",
       "Kind": "Bars",
-      "Label": "频带切片",
+      "Label": "LibrarySpectrumSlice",
       "X": 484,
       "Y": 167,
       "AssetId": null,
@@ -65,32 +65,32 @@
       "Ports": [
         {
           "Id": "series",
-          "Name": "数据",
+          "Name": "PortData",
           "Type": "Series",
           "IsOutput": false
         },
         {
           "Id": "energy",
-          "Name": "能量",
+          "Name": "PortEnergy",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
-      "GroupName": "波形倒影",
+      "GroupName": "LibraryWaveMirror",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "885a31eb-363f-49f6-add7-59343c13e138",
       "Kind": "Transform",
-      "Label": "正向轮廓",
+      "Label": "LibraryForwardOutline",
       "X": 708,
       "Y": 66,
       "AssetId": null,
@@ -100,67 +100,67 @@
       "Ports": [
         {
           "Id": "input",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": false
         },
         {
           "Id": "x",
-          "Name": "水平偏移",
+          "Name": "SequenceX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "y",
-          "Name": "垂直偏移",
+          "Name": "SequenceY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "opacity",
-          "Name": "不透明度",
+          "Name": "ChannelOpacity",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "scaleX",
-          "Name": "水平缩放",
+          "Name": "ChannelScaleX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "scaleY",
-          "Name": "垂直缩放",
+          "Name": "ChannelScaleY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "angle",
-          "Name": "旋转（度）",
+          "Name": "ChannelRotation",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "pivotX",
-          "Name": "中心 X",
+          "Name": "SequencePivotX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "pivotY",
-          "Name": "中心 Y",
+          "Name": "SequencePivotY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
-      "GroupName": "波形倒影",
+      "GroupName": "LibraryWaveMirror",
       "Collapsed": false,
       "Settings": {
         "pivotY": "712.8",
@@ -173,7 +173,7 @@
     {
       "Id": "36f0544b-a3c0-4f34-9d61-c4fc02845184",
       "Kind": "Transform",
-      "Label": "水面倒影",
+      "Label": "LibraryWaterMirror",
       "X": 708,
       "Y": 378,
       "AssetId": null,
@@ -183,67 +183,67 @@
       "Ports": [
         {
           "Id": "input",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": false
         },
         {
           "Id": "x",
-          "Name": "水平偏移",
+          "Name": "SequenceX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "y",
-          "Name": "垂直偏移",
+          "Name": "SequenceY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "opacity",
-          "Name": "不透明度",
+          "Name": "ChannelOpacity",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "scaleX",
-          "Name": "水平缩放",
+          "Name": "ChannelScaleX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "scaleY",
-          "Name": "垂直缩放",
+          "Name": "ChannelScaleY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "angle",
-          "Name": "旋转（度）",
+          "Name": "ChannelRotation",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "pivotX",
-          "Name": "中心 X",
+          "Name": "SequencePivotX",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "pivotY",
-          "Name": "中心 Y",
+          "Name": "SequencePivotY",
           "Type": "Number",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
-      "GroupName": "波形倒影",
+      "GroupName": "LibraryWaveMirror",
       "Collapsed": false,
       "Settings": {
         "pivotY": "712.8",
@@ -256,7 +256,7 @@
     {
       "Id": "918b158e-3723-447f-8722-64311486710b",
       "Kind": "Blend",
-      "Label": "合成倒影",
+      "Label": "LibraryBlendReflection",
       "X": 932,
       "Y": 221,
       "AssetId": null,
@@ -266,25 +266,25 @@
       "Ports": [
         {
           "Id": "bottom",
-          "Name": "底层",
+          "Name": "PortBackground",
           "Type": "Layer",
           "IsOutput": false
         },
         {
           "Id": "top",
-          "Name": "前景",
+          "Name": "PortForeground",
           "Type": "Layer",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "d70d2366-8225-4036-8907-60144d98d8e6",
-      "GroupName": "波形倒影",
+      "GroupName": "LibraryWaveMirror",
       "Collapsed": false,
       "Settings": {}
     }

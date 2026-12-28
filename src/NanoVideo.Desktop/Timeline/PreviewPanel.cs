@@ -58,13 +58,13 @@ internal sealed class PreviewPanel : UserControl
         scale.Width = 46;
         scale.TextAlignment = TextAlignment.Center;
         scale.Name = "PreviewScale";
-        var minus = Button("Minus", "缩小画面", () => Zoom(.8));
-        var plus = Button("Plus", "放大画面", () => Zoom(1.25));
+        var minus = Button("Minus", "ShrinkPreview", () => Zoom(.8));
+        var plus = Button("Plus", "ZoomPreview", () => Zoom(1.25));
         plus.Name = "PreviewZoomIn";
-        var fit = Button("Fit", "适应窗口（双击画面）", Reset);
+        var fit = Button("Fit", "FitPreview", Reset);
         fit.Name = "PreviewFit";
-        var text = Button("TextLayer", "添加文字", () => model.Editor.InsertLayer(ClipKind.Text));
-        var shape = Button("ShapeLayer", "添加形状", () => model.Editor.InsertLayer(ClipKind.Shape));
+        var text = Button("TextLayer", "NewTextLayer", () => model.Editor.InsertLayer(ClipKind.Text));
+        var shape = Button("ShapeLayer", "NewShapeLayer", () => model.Editor.InsertLayer(ClipKind.Shape));
         text.Name = "AddTextLayer";
         shape.Name = "AddShapeLayer";
         var tools = new StackPanel
@@ -75,12 +75,29 @@ internal sealed class PreviewPanel : UserControl
         var bar = new TransportBar(model, true, tools);
         Grid.SetRow(bar, 1);
         Content = new Grid { RowDefinitions = new("*,Auto"), Children = { viewport, bar }, ClipToBounds = true };
+        void RefreshHint()
+        {
+            hint.Text = model.EmptyPreview;
+            hint.IsVisible = hint.Text.Length > 0;
+            hint.IsHitTestVisible = model.HasPreviewDetails;
+            ToolTip.SetTip(hint, model.HasPreviewDetails ? hint.Text : null);
+        }
+        void RefreshLabels()
+        {
+            RefreshHint();
+            RefreshScale();
+        }
+        AttachedToVisualTree += (_, _) =>
+        {
+            UiLanguage.Changed += RefreshLabels;
+            RefreshLabels();
+        };
+        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshLabels;
         model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(model.EmptyPreview))
             {
-                hint.Text = model.EmptyPreview;
-                ToolTip.SetTip(hint, hint.Text?.Length > 0 ? hint.Text : null);
+                RefreshHint();
             }
             if (e.PropertyName == nameof(model.Dimensions))
             {
@@ -175,8 +192,13 @@ internal sealed class PreviewPanel : UserControl
         var transform = Matrix.CreateScale(ratio, ratio) * Matrix.CreateTranslation(translation);
         view.RenderTransform = new MatrixTransform(transform);
         handles.UpdateView(transform);
+        RefreshScale();
+        viewport.Cursor = zoom > FitScale ? new(StandardCursorType.SizeAll) : Cursor.Default;
+    }
+
+    private void RefreshScale()
+    {
         scale.Text = zoom > 0 ? $"{zoom * 100:0}%" : UiLanguage.Get("SequenceFit");
         ToolTip.SetTip(scale, UiLanguage.Format("SequencePreviewTip", FitScale * 100));
-        viewport.Cursor = zoom > FitScale ? new(StandardCursorType.SizeAll) : Cursor.Default;
     }
 }

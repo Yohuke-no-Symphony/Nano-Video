@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
@@ -54,7 +55,7 @@ public sealed class AudioSourceCache(string cacheDirectory)
                 token.ThrowIfCancellationRequested();
                 if (lastWrite != File.GetLastWriteTimeUtc(absolutePath))
                 {
-                    throw new IOException("解码期间音频源文件发生变化，请重新加载。");
+                    throw new IOException(LanguageCatalog.Get("MediaDecodeSourceChanged"));
                 }
                 var target = Path.Combine(directory, $"{key}.{bytes.ToString(CultureInfo.InvariantCulture)}.f32");
                 File.Move(temporary, target, overwrite: true);

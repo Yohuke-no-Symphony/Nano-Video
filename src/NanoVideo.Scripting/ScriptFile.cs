@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
@@ -11,7 +12,7 @@ public static class ScriptFile
     {
         if (kind is not ("Code" or "Draw"))
         {
-            throw new ArgumentException("C# 脚本类型须为 Code 或 Draw。", nameof(kind));
+            throw new ArgumentException(LanguageCatalog.Get("ScriptFileKind"), nameof(kind));
         }
         // 复用编译器实际使用的 using、类和旧版方法签名。独立命名空间避免多个 Node 重名。
         var script = new ScriptCompilation(source);
@@ -29,7 +30,7 @@ public static class ScriptFile
         }
         if (root.Members.Count != 1 || (space?.Members ?? root.Members) is not [ClassDeclarationSyntax type])
         {
-            throw new InvalidDataException("一个脚本文件只能包含一个脚本类。");
+            throw new InvalidDataException(LanguageCatalog.Get("ScriptFileSingleClass"));
         }
         if (root.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error) is { } error)
         {

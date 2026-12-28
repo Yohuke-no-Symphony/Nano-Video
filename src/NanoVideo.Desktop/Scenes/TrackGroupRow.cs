@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Scenes;
 
@@ -9,8 +10,10 @@ internal sealed class TrackGroupRow : ObservableObject
     public TrackGroupRow(int number, string name, IReadOnlyList<string> groups, int automatic, int assignment)
     {
         Number = number.ToString("D2");
-        Name = string.IsNullOrWhiteSpace(name) ? "未命名轨道" : name;
-        var label = automatic >= 0 && automatic < groups.Count ? $"自动 · {groups[automatic]}" : "自动";
+        Name = string.IsNullOrWhiteSpace(name) ? UiLanguage.Get("TrackUnnamed") : name;
+        var label = automatic >= 0 && automatic < groups.Count
+            ? UiLanguage.Format("TrackGroupAuto", groups[automatic])
+            : UiLanguage.Get("HardwareAuto");
         Choices = [label, .. groups];
         SelectedIndex = assignment + 1;
     }

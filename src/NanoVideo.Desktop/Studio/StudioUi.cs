@@ -10,16 +10,16 @@ namespace NanoVideo.Desktop.Studio;
 
 internal static class StudioUi
 {
-    public static Button Button(string label, Action click, bool primary = false)
+    public static Button Button(UiLabel label, Action click, bool primary = false)
     {
         var result = new Button
         {
-            Content = UiLanguage.Translate(label),
             Command = new RelayCommand(click),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             Padding = new(10, 5),
             FontSize = 12
         };
+        label.Bind(result, ContentControl.ContentProperty);
         if (primary)
         {
             result.Classes.Add("primary");
@@ -27,8 +27,14 @@ internal static class StudioUi
         return result;
     }
 
-    public static TextBlock Label(string text, double size = 13) =>
-        new() { Text = UiLanguage.Translate(text), TextWrapping = TextWrapping.Wrap, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+    public static TextBlock Label(UiLabel text, double size = 13)
+    {
+        var label = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+        text.Bind(label, TextBlock.TextProperty);
+        return label;
+    }
+
+    public static ComboBoxItem Choice(string labelId) => new() { Content = UiLanguage.Resource(labelId) };
 
     public static StackPanel Row(params Control[] children)
     {
@@ -47,7 +53,7 @@ internal static class StudioUi
     public static Window Dialog(string title, Control body, double width = 490) =>
         new()
         {
-            Title = UiLanguage.Translate(title), Content = new Border { Padding = new(20), Child = body },
+            Title = title, Content = new Border { Padding = new(20), Child = body },
             CanResize = false, SizeToContent = SizeToContent.Height, Width = width,
             Background = Brush.Parse("#1B1D20"), WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
@@ -74,9 +80,9 @@ internal static class StudioUi
     {
         var files = await owner.StorageProvider.OpenFilePickerAsync(new()
         {
-            Title = UiLanguage.Translate(label),
+            Title = label,
             AllowMultiple = multiple,
-            FileTypeFilter = [new FilePickerFileType(UiLanguage.Translate(label)) { Patterns = patterns }]
+            FileTypeFilter = [new FilePickerFileType(label) { Patterns = patterns }]
         });
         return files.Select(file => file.TryGetLocalPath()).OfType<string>().ToArray();
     }

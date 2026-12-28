@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NanoVideo.Localization;
 using NanoVideo.Media.Interop;
 
 namespace NanoVideo.Media;
@@ -71,7 +72,7 @@ public sealed class AudioPlayer : IDisposable
         var absolute = Path.GetFullPath(path);
         if (!File.Exists(absolute))
         {
-            throw new FileNotFoundException("找不到要播放的音频。", absolute);
+            throw new FileNotFoundException(LanguageCatalog.Get("MediaPlaybackAudioMissing"), absolute);
         }
         lock (gate)
         {

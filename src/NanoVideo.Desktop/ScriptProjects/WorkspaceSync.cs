@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.ScriptProjects;
 
@@ -32,19 +33,19 @@ internal sealed class WorkspaceSync
         try
         {
             baseline = JsonSerializer.Deserialize<Dictionary<string, ScriptBaseline>>(data)
-                ?? throw new InvalidDataException("脚本同步记录为空。");
+                ?? throw new InvalidDataException(UiLanguage.Get("ScriptSyncEmpty"));
             if (!baseline.ContainsKey(Path.GetFileName(project)) ||
                 !baseline.ContainsKey("lib/NanoVideo.Core.dll") ||
                 !baseline.ContainsKey("lib/NanoVideo.Scripting.dll") ||
                 baseline.Any(item => item.Value is null || !IsHash(item.Value.FileHash) ||
                     Path.GetExtension(item.Key) is ".cs" or ".sksl" && !IsHash(item.Value.SourceHash)))
             {
-                throw new InvalidDataException($"脚本同步记录不完整，未改写现有文件。{manifest}");
+                throw new InvalidDataException(UiLanguage.Format("ScriptSyncIncomplete", manifest));
             }
         }
         catch (JsonException error)
         {
-            throw new InvalidDataException($"脚本同步记录损坏，未改写现有文件。{manifest}", error);
+            throw new InvalidDataException(UiLanguage.Format("ScriptSyncCorrupt", manifest), error);
         }
     }
 
@@ -57,11 +58,11 @@ internal sealed class WorkspaceSync
         var last = baseline.GetValueOrDefault(name);
         if (bytes is null)
         {
-            return last is null ? null : throw new FileNotFoundException($"外部脚本「{script.Label}」已丢失。", path);
+            return last is null ? null : throw new FileNotFoundException(UiLanguage.Format("ScriptExternalMissing", script.Label), path);
         }
         if (last is null)
         {
-            throw new IOException($"脚本「{script.Label}」未建立同步记录，已保留外部文件。{path}");
+            throw new IOException(UiLanguage.Format("ScriptSyncMissing", script.Label, path));
         }
         if (WorkspaceFile.Hash(bytes) == last.FileHash)
         {
@@ -94,7 +95,7 @@ internal sealed class WorkspaceSync
                 if (external.Source != script.Source)
                 {
                     throw last.SourceHash == sourceHash
-                        ? new IOException($"请先读取外部脚本「{script.Label}」的改动。{path}")
+                        ? new IOException(UiLanguage.Format("ScriptReadChanges", script.Label, path))
                         : Conflict(script.Label, path);
                 }
                 // IDE 可能重排 using 或调整文件头，保留已经同步的外部文件原样。
@@ -127,7 +128,7 @@ internal sealed class WorkspaceSync
             var path = Path.Combine(folder, name);
             if (actual is not null && actual != baseline.GetValueOrDefault(name)?.FileHash)
             {
-                throw new IOException($"文件已在外部修改，未覆盖。{path}");
+                throw new IOException(UiLanguage.Format("ScriptExternalChange", path));
             }
             pending.Add(new(path, data, actual));
         }
@@ -156,5 +157,5 @@ internal sealed class WorkspaceSync
     }
 
     private static IOException Conflict(string name, string path) =>
-        new($"脚本「{name}」在工作台与外部均有修改，请先解决冲突。{path}");
+        new(UiLanguage.Format("ScriptSyncConflict", name, path));
 }

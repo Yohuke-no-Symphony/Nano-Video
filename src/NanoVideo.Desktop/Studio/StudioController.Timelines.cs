@@ -98,12 +98,13 @@ internal sealed partial class StudioController
         var linked = new CheckBox
         {
             IsVisible = original is not null,
-            Content = UiLanguage.Translate("关联嵌套合成与特效")
+            Content = UiLanguage.Get("CompositionLinkCopy")
         };
-        var dialog = Dialog(original is null ? "新建时间轴" : "复制时间轴", Column(Label("时间轴名称"), name, linked, actions), 375);
-        var accept = Button("创建", () => dialog.Close(true), true);
+        var dialog = Dialog(UiLanguage.Get(original is null ? "NewTimelineLabel" : "CopyTimeline"),
+            Column(Label(UiLanguage.Get("TimelineName")), name, linked, actions), 375);
+        var accept = Button(UiLanguage.Get("Create"), () => dialog.Close(true), true);
         accept.IsDefault = true;
-        actions.Children.AddRange([accept, Button("取消", () => dialog.Close(false))]);
+        actions.Children.AddRange([accept, Button(UiLanguage.Get("Cancel"), () => dialog.Close(false))]);
         dialog.Opened += (_, _) =>
         {
             name.Focus();
@@ -142,15 +143,15 @@ internal sealed partial class StudioController
         var error = Label("", 12);
         error.IsVisible = false;
         var dialog = Dialog(UiLanguage.Format("TimelineTitle", Document.TimelineName), Column(
-            Label("画布与帧率"), Row(width, Label("×"), height, Label("像素"), fps, Label("fps")),
+            Label(UiLanguage.Get("CanvasRate")), Row(width, Label("×"), height, Label(UiLanguage.Get("Pixels")), fps, Label("fps")),
             Label(sourceLength > 0 ? UiLanguage.Format("MasterRangeLength", TimelineRange.Format(sourceLength)) :
                 UiLanguage.Get("MasterRange")),
-            Row(Label("入点"), start, Label("出点"), end, Button("整曲", () =>
+            Row(Label(UiLanguage.Get("InPoint")), start, Label(UiLanguage.Get("OutPoint")), end, Button(UiLanguage.Get("FullTrack"), () =>
             {
                 start.Text = "0";
                 end.Text = "";
             })), mode, error, actions), 510);
-        actions.Children.Add(Button("确定", () =>
+        actions.Children.Add(Button(UiLanguage.Get("Ok"), () =>
         {
             var parts = fps.Text?.Split('/') ?? [];
             var denominator = 1;
@@ -174,7 +175,7 @@ internal sealed partial class StudioController
             });
             dialog.Close();
         }, true));
-        actions.Children.Add(Button("取消", dialog.Close));
+        actions.Children.Add(Button(UiLanguage.Get("Cancel"), dialog.Close));
         await dialog.ShowDialog(Window);
     }
 }

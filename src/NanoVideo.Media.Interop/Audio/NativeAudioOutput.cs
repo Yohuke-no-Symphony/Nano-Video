@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
@@ -29,7 +30,7 @@ public sealed unsafe class NativeAudioOutput : SafeHandleZeroOrMinusOneIsInvalid
     {
         if (stereo.Length % 2 != 0)
         {
-            throw new ArgumentException("缺少配对声道。", nameof(stereo));
+            throw new ArgumentException(LanguageCatalog.Get("MediaUnpairedChannel"), nameof(stereo));
         }
         var error = stackalloc byte[CAPACITY];
         fixed (float* samples = stereo)
@@ -55,7 +56,8 @@ public sealed unsafe class NativeAudioOutput : SafeHandleZeroOrMinusOneIsInvalid
     {
         if (result != 0)
         {
-            throw new IOException($"音频输出设备异常。{Marshal.PtrToStringUTF8((nint)error)}");
+            var detail = Marshal.PtrToStringUTF8((nint)error) ?? string.Empty;
+            throw new IOException(LanguageCatalog.Format("MediaAudioOutputFailed", detail));
         }
     }
 }

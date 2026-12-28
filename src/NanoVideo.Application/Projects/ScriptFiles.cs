@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -44,7 +45,7 @@ public static class ScriptFiles
             var path = Resolve(file, relative);
             if (!relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException($"脚本扩展名与类型不符。{relative}");
+                throw new InvalidDataException(LanguageCatalog.Format("ScriptFileExtensionMismatch", relative));
             }
             for (var n = 2; script.Path is null && (used.Contains(relative) ||
                 File.Exists(path) && File.ReadAllText(path, utf8) != source); n++)
@@ -54,7 +55,7 @@ public static class ScriptFiles
             }
             if (!used.Add(relative))
             {
-                throw new InvalidDataException($"多个脚本指向同一文件。{relative}");
+                throw new InvalidDataException(LanguageCatalog.Format("ScriptFileDuplicatePath", relative));
             }
             if (script.Missing || !shouldWrite(script))
             {
@@ -66,11 +67,11 @@ public static class ScriptFiles
             {
                 if (actual is null && script.SourceHash is not null && File.Exists(file.Path))
                 {
-                    throw new IOException($"脚本「{script.Label}」在外部被删除或移动，请先刷新资产。");
+                    throw new IOException(LanguageCatalog.Format("ScriptFileMoved", script.Label));
                 }
                 if (actual is not null && actual != script.SourceHash)
                 {
-                    throw new IOException($"脚本「{script.Label}」存在外部改动，请先刷新资产。已保留双方内容。");
+                    throw new IOException(LanguageCatalog.Format("ScriptFileExternalChanges", script.Label));
                 }
                 writes.Add((relative, source, actual));
             }
@@ -94,7 +95,7 @@ public static class ScriptFiles
             var path = Resolve(file, relative);
             if (!relative.EndsWith(Extension(script), StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException($"脚本扩展名与类型不符。{relative}");
+                throw new InvalidDataException(LanguageCatalog.Format("ScriptFileExtensionMismatch", relative));
             }
             if (!File.Exists(path))
             {
@@ -139,7 +140,7 @@ public static class ScriptFiles
             if (original is { Missing: false, SourceHash: not null } && Hash(original.Source) != original.SourceHash &&
                 hash != original.SourceHash && source != original.Source)
             {
-                throw new IOException($"脚本「{label}」内外修改冲突，请先合并。");
+                throw new IOException(LanguageCatalog.Format("ScriptFileConflict", label));
             }
             var asset = original ?? new(Guid.NewGuid(), shader ? "Shader" : "Code", label, source, []);
             if (original is not null && original.SourceHash == hash && !original.Missing && original.Path == relative)
@@ -171,7 +172,7 @@ public static class ScriptFiles
         if (!relative.StartsWith(ROOT + "/", StringComparison.Ordinal) || relative.Contains('\\') ||
             relative.Split('/').Any(part => part is "." or ".." || part.Contains(':')))
         {
-            throw new InvalidDataException($"脚本路径必须位于 {ROOT}。{relative}");
+            throw new InvalidDataException(LanguageCatalog.Format("ScriptFileOutsideRoot", ROOT, relative));
         }
         var path = Path.GetFullPath(file.DirectoryPath);
         foreach (var part in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
@@ -181,7 +182,7 @@ public static class ScriptFiles
             if (info.LinkTarget is not null || info.Attributes != (FileAttributes)(-1) &&
                 info.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
-                throw new IOException($"脚本路径不允许使用符号链接。{relative}");
+                throw new IOException(LanguageCatalog.Format("ScriptFileSymlink", relative));
             }
         }
         return path;
@@ -211,7 +212,7 @@ public static class ScriptFiles
             path = Resolve(file, relative);
             if ((File.Exists(path) ? Hash(File.ReadAllText(path, utf8)) : null) != previous)
             {
-                throw new IOException($"写入前脚本又发生变化。{relative}");
+                throw new IOException(LanguageCatalog.Format("ScriptFileChangedBeforeWrite", relative));
             }
             File.Move(temp, path, previous is not null);
         }

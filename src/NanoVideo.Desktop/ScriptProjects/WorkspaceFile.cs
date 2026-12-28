@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.ScriptProjects;
 
@@ -23,7 +24,7 @@ internal sealed record WorkspaceFile(string Path, byte[] Data, string? PreviousH
         if (info.LinkTarget is not null || info.Attributes != (FileAttributes)(-1) &&
             info.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            throw new IOException($"脚本工作区不允许使用符号链接或重解析点。{path}");
+            throw new IOException(UiLanguage.Format("ScriptRejectLink", path));
         }
     }
 
@@ -32,7 +33,7 @@ internal sealed record WorkspaceFile(string Path, byte[] Data, string? PreviousH
         RejectLink(path);
         if (Directory.Exists(path))
         {
-            throw new IOException($"文件位置已被目录占用。{path}");
+            throw new IOException(UiLanguage.Format("ScriptFolderAtPath", path));
         }
         return File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
@@ -54,7 +55,7 @@ internal sealed record WorkspaceFile(string Path, byte[] Data, string? PreviousH
             var current = Read(Path);
             if ((current is null ? null : Hash(current)) != PreviousHash)
             {
-                throw new IOException($"写入前文件又有改动，已中止同步。{Path}");
+                throw new IOException(UiLanguage.Format("ScriptChangedDuringSync", Path));
             }
             File.Move(temp, Path, PreviousHash is not null);
         }

@@ -144,7 +144,7 @@ internal sealed partial class TimelineBoard
         var menu = new MenuFlyout();
         void Item(string title, Action action, bool allowed = true)
         {
-            var item = new MenuItem { Header = UiLanguage.Translate(title), IsEnabled = allowed };
+            var item = new MenuItem { Header = title, IsEnabled = allowed };
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
@@ -154,25 +154,25 @@ internal sealed partial class TimelineBoard
             {
                 var key = row.Curve?.Keys.FirstOrDefault(k => Math.Abs(k.Time + row.Start - time) <= Units * 6);
                 editor.Select(row.Selection with { KeyTime = key?.Time });
-                Item("添加关键帧", () => editor.AddKey(row, time), !row.Locked);
+                Item(UiLanguage.Get("SequenceAddKey"), () => editor.AddKey(row, time), !row.Locked);
                 if (key is not null)
                 {
-                    Item("删除关键帧", () => editor.EditKey(row, key.Time, null), !row.Locked);
+                    Item(UiLanguage.Get("SequenceDeleteKey"), () => editor.EditKey(row, key.Time, null), !row.Locked);
                 }
             }
             else
             {
                 editor.Select(row.Selection);
-                Item("展开或折叠", () => editor.ToggleChannels(row), row.CanExpand);
+                Item(UiLanguage.Get("SequenceExpand"), () => editor.ToggleChannels(row), row.CanExpand);
                 if (row.Effect is { } effect)
                 {
                     if (editor.Document.Graphs.Any(g => g.Id == effect.GraphId))
                     {
-                        Item("编辑特效图", () => editor.Open(effect.GraphId));
+                        Item(UiLanguage.Get("SequenceEditEffect"), () => editor.Open(effect.GraphId));
                     }
                     if (row.Clip?.Generator?.Id != effect.Id)
                     {
-                        Item("移除特效", editor.Delete, !row.Locked);
+                        Item(UiLanguage.Get("SequenceRemoveEffect"), editor.Delete, !row.Locked);
                     }
                 }
             }
@@ -180,26 +180,26 @@ internal sealed partial class TimelineBoard
         else if (clip is null)
         {
             editor.Select(new(track.Id), time: time);
-            Item("重命名轨道", () => editor.Rename(track.Id), !row.Locked);
-            Item(track.Locked ? "解锁轨道" : "锁定轨道",
+            Item(UiLanguage.Get("SequenceRename"), () => editor.Rename(track.Id), !row.Locked);
+            Item(UiLanguage.Get(track.Locked ? "SequenceUnlock" : "SequenceLock"),
                 () => editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Locked = !t.Locked })));
-            Item("仅显示此轨道", () => editor.Filter(track.Id));
+            Item(UiLanguage.Get("SequenceFilter"), () => editor.Filter(track.Id));
             if (track.Kind == TrackKind.Group)
             {
                 foreach (var kind in Enum.GetValues<TrackKind>())
                 {
                     Item("＋ " + TimelineEditorViewModel.TrackName(kind), () => editor.AddTrack(kind, track.Id), !row.Locked);
                 }
-                Item("添加变换特效", () => editor.AddTransform(track.Id), !row.Locked);
+                Item(UiLanguage.Get("SequenceAddTransform"), () => editor.AddTransform(track.Id), !row.Locked);
             }
             else
             {
-                Item("添加文字", () => editor.InsertLayer(ClipKind.Text, track.Id, time), !row.Locked);
-                Item("添加形状", () => editor.InsertLayer(ClipKind.Shape, track.Id, time), !row.Locked);
-                Item("粘贴", editor.Paste, !row.Locked);
-                Item("关联粘贴", () => editor.Paste(true), !row.Locked);
+                Item(UiLanguage.Get("NewTextLayer"), () => editor.InsertLayer(ClipKind.Text, track.Id, time), !row.Locked);
+                Item(UiLanguage.Get("NewShapeLayer"), () => editor.InsertLayer(ClipKind.Shape, track.Id, time), !row.Locked);
+                Item(UiLanguage.Get("StringTextFlyoutPasteText"), editor.Paste, !row.Locked);
+                Item(UiLanguage.Get("SequencePasteLinked"), () => editor.Paste(true), !row.Locked);
             }
-            Item("删除空轨道", editor.Delete, !row.Locked && track.Clips.Length == 0 && track.Effects.Length == 0 &&
+            Item(UiLanguage.Get("SequenceDeleteTrack"), editor.Delete, !row.Locked && track.Clips.Length == 0 && track.Effects.Length == 0 &&
                 !editor.Sequence.Tracks.Any(t => t.ParentId == track.Id));
         }
         else
@@ -208,26 +208,26 @@ internal sealed partial class TimelineBoard
             {
                 editor.Select(new(track.Id, clip.Id), time: time);
             }
-            Item("复制", editor.Copy);
-            Item("粘贴", editor.Paste, !row.Locked);
-            Item("关联粘贴", () => editor.Paste(true), !row.Locked);
-            Item("切分片段", () => editor.Split(time), !row.Locked && time > clip.Start && time < clip.End);
-            Item("删除片段", editor.Delete, !row.Locked);
+            Item(UiLanguage.Get("StringTextFlyoutCopyText"), editor.Copy);
+            Item(UiLanguage.Get("StringTextFlyoutPasteText"), editor.Paste, !row.Locked);
+            Item(UiLanguage.Get("SequencePasteLinked"), () => editor.Paste(true), !row.Locked);
+            Item(UiLanguage.Get("SequenceSplit"), () => editor.Split(time), !row.Locked && time > clip.Start && time < clip.End);
+            Item(UiLanguage.Get("SequenceDeleteClip"), editor.Delete, !row.Locked);
             if (clip.Kind == ClipKind.Video && clip.HasSound)
             {
-                Item("分离音频", () => editor.Extract(clip.Id), !row.Locked);
+                Item(UiLanguage.Get("SequenceExtract"), () => editor.Extract(clip.Id), !row.Locked);
             }
             if (clip.HasPicture)
             {
-                Item("添加变换特效", () => editor.AddTransform(clip.Id), !row.Locked);
+                Item(UiLanguage.Get("SequenceAddTransform"), () => editor.AddTransform(clip.Id), !row.Locked);
                 if (CutAt(track, time) is { Left.HasPicture: true, Right.HasPicture: true } pair)
                 {
-                    foreach (var group in TransitionPresets.All.GroupBy(a => a.Category))
+                    foreach (var group in TransitionPresets.ByCategory)
                     {
-                        var category = new MenuItem { Header = UiLanguage.Translate(group.Key), IsEnabled = !row.Locked };
+                        var category = new MenuItem { Header = UiLanguage.Get(group.Key), IsEnabled = !row.Locked };
                         foreach (var graph in group)
                         {
-                            var option = new MenuItem { Header = UiLanguage.Translate(graph.Name) };
+                            var option = new MenuItem { Header = UiLanguage.Get(TransitionPresets.NameId(graph)!) };
                             option.Click += (_, _) => editor.PlaceGraph(graph, track.Id, time,
                                 new(null, graph.Id, [], LeftId: pair.Left.Id, RightId: pair.Right.Id));
                             category.Items.Add(option);

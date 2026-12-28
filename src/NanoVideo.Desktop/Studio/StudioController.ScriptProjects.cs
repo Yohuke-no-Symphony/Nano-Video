@@ -2,6 +2,7 @@ using Avalonia.Platform.Storage;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.ScriptProjects;
+using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
@@ -42,7 +43,7 @@ internal sealed partial class StudioController
     {
         var folder = assets.Model.ScriptFolder;
         var original = Document;
-        var path = (await Pick(Window, "导入脚本", false, "*.cs", "*.sksl")).FirstOrDefault();
+        var path = (await Pick(Window, UiLanguage.Get("AddScript"), false, "*.cs", "*.sksl")).FirstOrDefault();
         if (path is null)
         {
             return;
@@ -58,15 +59,15 @@ internal sealed partial class StudioController
     {
         await FlushScriptAsync();
         var script = Document.Scripts.FirstOrDefault(item => item.Id == id)
-            ?? throw new InvalidOperationException("请先打开需要导出的脚本。");
+            ?? throw new InvalidOperationException(UiLanguage.Get("ScriptOpenBeforeExport"));
         if (editing == id && code.HasUnappliedChanges)
         {
-            throw new InvalidOperationException("请先保存编辑器中的修改，再导出脚本。");
+            throw new InvalidOperationException(UiLanguage.Get("ScriptSaveBeforeExport"));
         }
         var extension = ScriptSource.Extension(script.Kind);
         var target = await Window.StorageProvider.SaveFilePickerAsync(new()
         {
-            Title = "导出脚本", SuggestedFileName = script.Label + extension,
+            Title = UiLanguage.Get("ScriptExportTitle"), SuggestedFileName = script.Label + extension,
             DefaultExtension = extension.TrimStart('.'), ShowOverwritePrompt = true,
             FileTypeChoices = [new FilePickerFileType(script.Kind == "Shader" ? "SkSL" : "C#") { Patterns = ["*" + extension] }]
         });

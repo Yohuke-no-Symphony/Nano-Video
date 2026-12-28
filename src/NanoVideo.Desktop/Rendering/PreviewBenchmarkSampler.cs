@@ -2,6 +2,7 @@ using NanoVideo.Pipeline;
 using System.Diagnostics;
 using SkiaSharp;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Rendering;
 
@@ -117,7 +118,7 @@ internal sealed class PreviewBenchmarkSampler(
         using var row = new SKBitmap(size.Width, 1);
         if (!surface.ReadPixels(row.Info, row.GetPixels(), row.RowBytes, 0, size.Height / 2))
         {
-            throw new InvalidOperationException("无法读取预览像素。");
+            throw new InvalidOperationException(UiLanguage.Get("PreviewReadPixelsFailed"));
         }
         var colors = row.Pixels;
         readback = new { pixels = colors.Length, distinctColors = colors.Distinct().Count() };

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
@@ -55,11 +56,14 @@ public sealed class FlowProgram<TLayer> where TLayer : class
         }
         if (!loops.TryGetValue(sink, out var missing))
         {
-            throw new InvalidDataException("求值目标不存在。");
+            throw new InvalidDataException(LanguageCatalog.Get("GraphTargetMissing"));
         }
         if (missing.Count > 0)
         {
-            throw new InvalidDataException($"循环输入「{string.Join("、", missing)}」只能连接到同名 For 的循环体。");
+            var names = Nodes.Where(node => node.Kind == "LoopInput" && missing.Contains(NodeInputs.Name(node)))
+                .DistinctBy(NodeInputs.Name).Select(NodeLabels.Variable);
+            throw new InvalidDataException(LanguageCatalog.Format("GraphLoopInputScope",
+                string.Join(LanguageCatalog.Get("InspectorConnectionSeparator"), names)));
         }
     }
 
@@ -182,7 +186,7 @@ public sealed class FlowProgram<TLayer> where TLayer : class
                     var count = step.Number("count");
                     if (count < 0 || count >= long.MaxValue)
                     {
-                        throw new InvalidDataException("循环次数须为非负且在有效范围内。");
+                        throw new InvalidDataException(LanguageCatalog.Get("GraphLoopCountRange"));
                     }
                     var value = step.Number("initial");
                     var body = edges.Where(e => e.Input is "next" or "item").ToArray();
@@ -208,14 +212,14 @@ public sealed class FlowProgram<TLayer> where TLayer : class
                 case "Output":
                     if (!step.Connected("layer"))
                     {
-                        throw new InvalidDataException("请向画面输出连接图层。");
+                        throw new InvalidDataException(LanguageCatalog.Get("GraphConnectLayer"));
                     }
                     step.Set("layer", step.Input<TLayer?>("layer", null));
                     break;
                 default:
                     if (evaluate is null)
                     {
-                        throw new InvalidDataException($"未识别的节点 {node.Label}");
+                        throw new InvalidDataException(LanguageCatalog.Format("GraphUnknownNode", NodeLabels.Title(node)));
                     }
                     await evaluate(step).ConfigureAwait(false);
                     break;
@@ -234,7 +238,7 @@ public sealed class FlowProgram<TLayer> where TLayer : class
         var end = step.Number("inMax");
         if (start == end)
         {
-            throw new InvalidDataException("映射输入区间的起点和终点不能相同。");
+            throw new InvalidDataException(LanguageCatalog.Get("GraphRemapRange"));
         }
         var t = (step.Number("value") - start) / (end - start);
         if (step.Number("clamp") != 0)
@@ -249,7 +253,7 @@ public sealed class FlowProgram<TLayer> where TLayer : class
             "EaseIn" => t * t,
             "EaseOut" => t * (2 - t),
             "EaseInOut" => t < .5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t),
-            _ => throw new InvalidDataException("无法识别映射曲线。")
+            _ => throw new InvalidDataException(LanguageCatalog.Get("GraphUnknownRemapCurve"))
         };
         return step.Number("outMin") * (1 - weight) + step.Number("outMax") * weight;
     }
@@ -282,7 +286,7 @@ public sealed class FlowProgram<TLayer> where TLayer : class
             "LessOrEqual" => a <= b ? 1 : 0,
             "Equal" => a == b ? 1 : 0,
             "NotEqual" => a != b ? 1 : 0,
-            _ => throw new InvalidDataException($"未知的运算「{operation}」。")
+            _ => throw new InvalidDataException(LanguageCatalog.Format("GraphUnknownOperation", operation))
         };
     }
 }

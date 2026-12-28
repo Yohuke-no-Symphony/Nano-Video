@@ -32,7 +32,7 @@
     <Border IsVisible="{Binding !Copy}" Width="236" Background="{DynamicResource WorkbenchSurface}"
             BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,0,1,0" Padding="10,18,10,12">
       <Grid RowDefinitions="Auto,*" RowSpacing="14">
-        <TextBlock Margin="8,0" Text="工程模板" FontWeight="SemiBold" FontSize="15" />
+        <TextBlock Margin="8,0" Text="{DynamicResource NV.ProjectTemplate}" FontWeight="SemiBold" FontSize="15" />
         <ListBox Grid.Row="1" x:Name="Templates" ItemsSource="{Binding Choices}" Background="Transparent"
                  BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  SelectedItem="{Binding Selected, Mode=TwoWay}">
@@ -51,56 +51,56 @@
     <Grid Grid.Column="1" RowDefinitions="*,Auto">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="24,18,24,14" Spacing="17">
-          <TextBlock FontWeight="SemiBold" Text="工程设置" FontSize="15" />
-          <Grid ColumnDefinitions="70,*,34" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="13">
-            <TextBlock Classes="field" Text="工程名称" />
+          <TextBlock FontWeight="SemiBold" Text="{DynamicResource NV.ProjectSettingsTitle}" FontSize="15" />
+          <Grid ColumnDefinitions="100,*,34" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="13">
+            <TextBlock Classes="field" Text="{DynamicResource NV.ProjectName}" />
             <TextBox x:Name="ProjectName" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Name, Mode=TwoWay}" />
-            <TextBlock Grid.Row="1" Classes="field" Text="父目录" />
+            <TextBlock Grid.Row="1" Classes="field" Text="{DynamicResource NV.ProjectParent}" />
             <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Parent, Mode=TwoWay}" />
-            <Button Grid.Row="1" Grid.Column="2" Width="34" Height="31" Padding="0" ToolTip.Tip="选择父目录"
-                    AutomationProperties.Name="选择父目录" Click="OnBrowse">
+            <Button Grid.Row="1" Grid.Column="2" Width="34" Height="31" Padding="0" ToolTip.Tip="{DynamicResource NV.ChooseProjectParent}"
+                    AutomationProperties.Name="{DynamicResource NV.ChooseProjectParent}" Click="OnBrowse">
               <wb:WorkbenchIcon Kind="FolderOpen" />
             </Button>
             <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,-5,0,0" Classes="field" Text="{Binding Target}"
                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Target}" />
           </Grid>
           <Border Height="1" Background="{DynamicResource WorkbenchBorder}" />
-          <Grid ColumnDefinitions="70,*" ColumnSpacing="12">
-            <TextBlock Classes="field" Text="画布尺寸" />
+          <Grid ColumnDefinitions="100,*" ColumnSpacing="12">
+            <TextBlock Classes="field" Text="{DynamicResource NV.CanvasSize}" />
             <Grid x:Name="FormatEditor" Grid.Column="1" ColumnDefinitions="*,Auto,*,Auto,1.35*,Auto"
                   IsVisible="{Binding CanEditFormat}" ColumnSpacing="8">
-              <TextBox Text="{Binding Width, Mode=TwoWay}" AutomationProperties.Name="画布宽度" />
+              <TextBox Text="{Binding Width, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasWidth}" />
               <TextBlock Grid.Column="1" Classes="field" Text="×" />
-              <TextBox Grid.Column="2" Text="{Binding Height, Mode=TwoWay}" AutomationProperties.Name="画布高度" />
-              <TextBlock Grid.Column="3" Classes="field" Text="帧率" Margin="10,0,0,0" />
+              <TextBox Grid.Column="2" Text="{Binding Height, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasHeight}" />
+              <TextBlock Grid.Column="3" Classes="field" Text="{DynamicResource NV.FrameRateLabel}" Margin="10,0,0,0" />
               <TextBox x:Name="FrameRateInput" Grid.Column="4" Text="{Binding Rate, Mode=TwoWay}"
-                       ToolTip.Tip="支持整数或分数，例如 60、30000/1001" AutomationProperties.Name="帧率" />
+                       ToolTip.Tip="{DynamicResource NV.FrameRateTip}" AutomationProperties.Name="{DynamicResource NV.FrameRateLabel}" />
               <TextBlock Grid.Column="5" Classes="field" Text="fps" />
             </Grid>
             <TextBlock Grid.Column="1" IsVisible="{Binding !CanEditFormat}" Text="{Binding FormatSummary}" />
           </Grid>
-          <Grid x:Name="AudioEditor" IsVisible="{Binding !Copy}" ColumnDefinitions="70,*,34" ColumnSpacing="12"
+          <Grid x:Name="AudioEditor" IsVisible="{Binding !Copy}" ColumnDefinitions="100,*,34" ColumnSpacing="12"
                 RowDefinitions="Auto,Auto" RowSpacing="5">
-            <TextBlock Classes="field" Text="主音轨" />
+            <TextBlock Classes="field" Text="{DynamicResource NV.Master}" />
             <TextBox x:Name="AudioPath" Grid.Column="1" Text="{Binding Audio, Mode=TwoWay}"
-                     PlaceholderText="可选，选择后自动设为主音轨" ToolTip.Tip="{Binding Audio}">
+                     PlaceholderText="{DynamicResource NV.OptionalMasterAudio}" ToolTip.Tip="{Binding Audio}">
               <TextBox.InnerRightContent>
                 <Button Classes="tool" Click="OnClearAudio" IsVisible="{Binding HasAudio}"
-                        ToolTip.Tip="清除音频" AutomationProperties.Name="清除音频">
+                        ToolTip.Tip="{DynamicResource NV.ClearAudio}" AutomationProperties.Name="{DynamicResource NV.ClearAudio}">
                   <wb:WorkbenchIcon Kind="Close" Width="14" Height="14" />
                 </Button>
               </TextBox.InnerRightContent>
             </TextBox>
             <Button Grid.Column="2" Click="OnPickAudio" Width="34" Height="31" Padding="0"
-                    ToolTip.Tip="选择音频文件" AutomationProperties.Name="选择音频文件">
+                    ToolTip.Tip="{DynamicResource NV.ChooseAudio}" AutomationProperties.Name="{DynamicResource NV.ChooseAudio}">
               <wb:WorkbenchIcon Kind="Audio" />
             </Button>
-            <CheckBox Grid.Row="1" Grid.Column="1" FontSize="12" MinHeight="25" IsEnabled="{Binding HasAudio}"
-                      IsChecked="{Binding LinkAudio, Mode=TwoWay}" Content="链接原文件，取消勾选则复制到工程" />
+            <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" FontSize="12" MinHeight="25" IsEnabled="{Binding HasAudio}"
+                      IsChecked="{Binding LinkAudio, Mode=TwoWay}" Content="{DynamicResource NV.LinkOriginalAudio}" />
           </Grid>
           <Grid IsVisible="{Binding !Copy}" ColumnDefinitions="Auto,*">
             <Border x:Name="PreviewBox" Width="192" Height="108" Background="#101214" Margin="0,0,16,0"
-                    ClipToBounds="True" CornerRadius="6" IsVisible="False" ToolTip.Tip="模板静音画面 · 第 8 秒">
+                    ClipToBounds="True" CornerRadius="6" IsVisible="False" ToolTip.Tip="{DynamicResource NV.TemplatePreviewTip}">
               <Grid>
                 <ProgressBar x:Name="RenderingPreview" IsIndeterminate="True" VerticalAlignment="Center"
                              HorizontalAlignment="Center" Width="92" Height="2" />
@@ -110,7 +110,7 @@
             <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
               <TextBlock Text="{Binding Selected.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
               <TextBlock Text="{Binding InputSummary}" TextWrapping="Wrap" Classes="field" LineHeight="20" />
-              <TextBlock Text="静音预览 · 第 8 秒" IsVisible="{Binding #PreviewBox.IsVisible}"
+              <TextBlock Text="{DynamicResource NV.TemplatePreviewTime}" IsVisible="{Binding #PreviewBox.IsVisible}"
                          FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" />
             </StackPanel>
           </Grid>
@@ -120,7 +120,7 @@
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
           <ProgressBar IsVisible="{Binding Busy}" IsIndeterminate="True" Height="3" VerticalAlignment="Center" />
           <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="#F7AF83" TextWrapping="Wrap" FontSize="12" />
-          <Button Grid.Column="1" Content="取消" IsCancel="True" MinWidth="70" Click="OnCancel" />
+          <Button Grid.Column="1" Content="{DynamicResource NV.Cancel}" IsCancel="True" MinWidth="70" Click="OnCancel" />
           <Button x:Name="Submit" Grid.Column="2" Classes="primary" Content="{Binding SubmitText}" IsDefault="True"
                   IsEnabled="{Binding CanCreate}" MinWidth="95" Click="OnSubmit" />
         </Grid>

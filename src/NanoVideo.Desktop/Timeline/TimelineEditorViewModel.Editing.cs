@@ -282,7 +282,7 @@ internal sealed partial class TimelineEditorViewModel
         if (selection.MarkerId is { } marker)
         {
             Commit(s => s.Tracks.SelectMany(TimelineProperties.Instances).Any(e => e.Bindings.ContainsValue(marker))
-                ? throw new InvalidOperationException(UiLanguage.Translate("标记正被特效引用"))
+                ? throw new InvalidOperationException(UiLanguage.Get("SequenceMarkerBound"))
                 : s with { Markers = s.Markers.Where(m => m.Id != marker).ToArray() });
         }
         else if (selection.Property is not null)
@@ -367,7 +367,7 @@ internal sealed partial class TimelineEditorViewModel
         {
             if (index + copied.Length > tracks.Length)
             {
-                throw new InvalidOperationException(UiLanguage.Translate("目标轨道数量不足"));
+                throw new InvalidOperationException(UiLanguage.Get("SequenceFewTracks"));
             }
             var rows = copied.Select((clips, offset) => (tracks[index + offset].Id, clips));
             var sequence = TimelineEdit.Paste(project.Sequence, rows, copiedTransitions, pasteAt ?? Now, out var ids,
@@ -387,7 +387,7 @@ internal sealed partial class TimelineEditorViewModel
                 var original = originals[i];
                 if (!sources.TryGetValue(original.Id, out var source))
                 {
-                    throw new InvalidOperationException(UiLanguage.Translate("片段不存在。"));
+                    throw new InvalidOperationException(UiLanguage.Get("SequenceMissingClip"));
                 }
                 if (original.Kind == ClipKind.Composition || !original.HasPicture)
                 {
@@ -395,7 +395,7 @@ internal sealed partial class TimelineEditorViewModel
                 }
                 if (TimelineProperties.IsLocked(source.Sequence, source.Track))
                 {
-                    throw new InvalidOperationException(UiLanguage.Translate("请先解锁轨道或所在组。"));
+                    throw new InvalidOperationException(UiLanguage.Get("SequenceTrackLocked"));
                 }
                 foreach (var kind in Enum.GetValues<ClipLinkKind>())
                 {
@@ -434,7 +434,7 @@ internal sealed partial class TimelineEditorViewModel
         var to = Array.FindIndex(tracks, t => t.Id == target);
         if (from < 0 || to < 0)
         {
-            throw new InvalidOperationException(UiLanguage.Translate("目标轨道数量不足"));
+            throw new InvalidOperationException(UiLanguage.Get("SequenceFewTracks"));
         }
         var destinations = new Dictionary<Guid, Guid>();
         for (var i = 0; i < tracks.Length; i++)
@@ -444,7 +444,7 @@ internal sealed partial class TimelineEditorViewModel
                 var destination = i + to - from;
                 if (destination < 0 || destination >= tracks.Length)
                 {
-                    throw new InvalidOperationException(UiLanguage.Translate("目标轨道数量不足"));
+                    throw new InvalidOperationException(UiLanguage.Get("SequenceFewTracks"));
                 }
                 destinations.Add(selected.Id, tracks[destination].Id);
             }

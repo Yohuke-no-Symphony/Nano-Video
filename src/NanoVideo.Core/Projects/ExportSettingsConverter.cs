@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Core.Projects;
 
@@ -11,7 +12,7 @@ internal sealed class ExportSettingsConverter : JsonConverter<ExportSettings>
         var json = document.RootElement;
         if (json.ValueKind != JsonValueKind.Object)
         {
-            throw new JsonException("导出设置无效。");
+            throw new JsonException(LanguageCatalog.Get("ExportInvalidSettings"));
         }
         var fallback = json.TryGetProperty("PreferHardware", out var legacy) && legacy.ValueKind == JsonValueKind.False
             ? HardwareMode.Cpu : HardwareMode.Auto;
@@ -27,7 +28,8 @@ internal sealed class ExportSettingsConverter : JsonConverter<ExportSettings>
                 return defaultMode;
             }
             var result = mode.Deserialize<HardwareMode>(options);
-            return Enum.IsDefined(result) ? result : throw new JsonException($"无效的硬件模式 {mode}");
+            return Enum.IsDefined(result) ? result
+                : throw new JsonException(LanguageCatalog.Format("ExportInvalidHardwareMode", mode));
         }
     }
 

@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using NanoVideo.Application.Projects;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Export.Worker;
 
@@ -20,8 +22,14 @@ internal static class Program
         {
             var line = await input.ReadLineAsync().ConfigureAwait(false);
             var request = JsonSerializer.Deserialize<ExportRequest>(line ?? "")
-                ?? throw new InvalidDataException("导出请求为空。");
+                ?? throw new InvalidDataException(LanguageCatalog.Get("ExportWorkerEmptyRequest"));
             progress = new(request.JobId);
+            if (request.LanguageId is { } languageId)
+            {
+                LanguageCatalog.Use(languageId);
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(LanguageCatalog.Current);
+                CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture;
+            }
             var snapshot = new ProjectFile(request.ProjectPath, request.Restore());
             _ = Task.Run(() => WatchParentAsync(input, cancellation));
             await OfflineRenderer.RunAsync(snapshot, request.TemporaryPath, cancellation.Token,

@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Pipeline;
 using System.Runtime.InteropServices;
 using SkiaSharp;
@@ -42,7 +43,7 @@ internal static class OfflineRenderer
             {
                 var buffer = buffers[frame.FrameIndex % parallelism];
                 using var surface = SKSurface.Create(info, Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0), info.RowBytes)
-                    ?? throw new InvalidOperationException("无法初始化离屏画布。");
+                    ?? throw new InvalidOperationException(LanguageCatalog.Get("ExportSurfaceInitFailed"));
                 var draw = await pipeline.EvaluateAsync(frame, cancellation).ConfigureAwait(false);
                 draw(surface.Canvas);
                 return buffer;

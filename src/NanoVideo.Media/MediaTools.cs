@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
@@ -30,7 +31,7 @@ public static class MediaTools
         if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } configured)
         {
             return File.Exists(configured) ? Path.GetFullPath(configured)
-                : throw new FileNotFoundException($"{variable} 指定的程序不存在。", configured);
+                : throw new FileNotFoundException(LanguageCatalog.Format("MediaToolConfiguredMissing", variable), configured);
         }
 
         var executable = OperatingSystem.IsWindows() ? name + ".exe" : name;
@@ -44,6 +45,6 @@ public static class MediaTools
                 return Path.GetFullPath(candidate);
             }
         }
-        throw new FileNotFoundException($"找不到 {executable}，请将它放入应用的 tools 目录，或配置 {variable}。");
+        throw new FileNotFoundException(LanguageCatalog.Format("MediaToolMissing", executable, variable));
     }
 }

@@ -29,31 +29,31 @@ internal sealed class TimelinePanel : UserControl
         var cursor = new TimelineCursor(model) { Name = "Playhead", IsHitTestVisible = false, ClipToBounds = true };
         markers = new(editor) { Name = "Markers", Height = 22, ClipToBounds = true };
         board = new(editor) { Name = "TimelineBoard", ClipToBounds = true };
-        var fit = Button("Fit", "显示完整时间线", model.Fit);
-        var zoomIn = Button("ZoomIn", "放大时间线", () => model.Zoom(2));
-        var zoomOut = Button("ZoomOut", "缩小时间线", () => model.Zoom(.5));
+        var fit = Button("Fit", "FitTimeline", model.Fit);
+        var zoomIn = Button("ZoomIn", "ZoomTimeline", () => model.Zoom(2));
+        var zoomOut = Button("ZoomOut", "ShrinkTimeline", () => model.Zoom(.5));
         fit.Name = "TimelineFit";
         zoomIn.Name = "TimelineZoomIn";
-        var gear = Button("Settings", "时间轴设置与选段", editor.Settings);
+        var gear = Button("Settings", "CurrentTimelineSettings", editor.Settings);
         gear.Name = "TimelineSettings";
-        var ripple = Toggle(editor, "Ripple", "波纹编辑", () => editor.Ripple, value => editor.Ripple = value);
-        var overwrite = Toggle(editor, "Layers", "覆盖编辑", () => editor.Overwrite, value => editor.Overwrite = value);
+        var ripple = Toggle(editor, "Ripple", "SequenceRipple", () => editor.Ripple, value => editor.Ripple = value);
+        var overwrite = Toggle(editor, "Layers", "SequenceOverwrite", () => editor.Overwrite, value => editor.Overwrite = value);
         overwrite.Name = "TimelineOverwrite";
-        var snap = Toggle(editor, "Magnet", "吸附", () => editor.Snap, value => editor.Snap = value);
+        var snap = Toggle(editor, "Magnet", "SequenceSnap", () => editor.Snap, value => editor.Snap = value);
         var controls = new StackPanel
         {
             Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 1,
             Children = { summary, gear, ripple, snap, zoomOut, zoomIn, fit }
         };
         var toolbar = new TransportBar(model, false, controls);
-        var add = Button("Add", "新建轨道", () => { });
+        var add = Button("Add", "SequenceNewTrack", () => { });
         add.Name = "NewTrack";
         add.Flyout = TrackMenu(editor, null);
-        var marker = Button("Marker", "添加标记", () => { });
+        var marker = Button("Marker", "SequenceAddMarker", () => { });
         marker.Name = "AddMarker";
         marker.Flyout = MarkerMenu(editor, () => editor.Now);
-        var heading = TransportBar.Text("轨道");
-        var split = Button("Split", "切分片段", () => editor.Split(editor.Now));
+        var heading = TransportBar.Text("");
+        var split = Button("Split", "SequenceSplit", () => editor.Split(editor.Now));
         split.Name = "TimelineSplit";
         var header = new StackPanel
         {
@@ -99,7 +99,7 @@ internal sealed class TimelinePanel : UserControl
             header.IsVisible = !minimal;
             area.RowDefinitions[1].Height = new GridLength(minimal ? 0 : 23);
             area.RowDefinitions[2].Height = new GridLength(markers.IsVisible ? 22 : 0);
-            heading.Text = $"{UiLanguage.Translate("轨道")}   {editor.Sequence.Tracks.Length}";
+            heading.Text = $"{UiLanguage.Get("SequenceTrack")}   {editor.Sequence.Tracks.Length}";
             summary.ShowProject(editor.Document);
             scroll.ViewportSize = board.Bounds.Height;
             scroll.LargeChange = Math.Max(46, board.Bounds.Height);
@@ -128,13 +128,22 @@ internal sealed class TimelinePanel : UserControl
         board.SizeChanged += (_, _) => Layout();
         editor.LayoutChanged += Layout;
         editor.SelectionChanged += Refresh;
+        var language = UiLanguage.Current;
         void LanguageChanged()
         {
+            language = UiLanguage.Current;
             add.Flyout = TrackMenu(editor, null);
             marker.Flyout = MarkerMenu(editor, () => editor.Now);
             editor.Rebuild();
         }
-        AttachedToVisualTree += (_, _) => UiLanguage.Changed += LanguageChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            UiLanguage.Changed += LanguageChanged;
+            if (language != UiLanguage.Current)
+            {
+                LanguageChanged();
+            }
+        };
         DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= LanguageChanged;
         model.PropertyChanged += (_, e) =>
         {
@@ -168,9 +177,9 @@ internal sealed class TimelinePanel : UserControl
 
     public void RefreshMedia() => board.InvalidateVisual();
 
-    private static Button Toggle(TimelineEditorViewModel editor, string icon, string text, Func<bool> get, Action<bool> set)
+    private static Button Toggle(TimelineEditorViewModel editor, string icon, string tipId, Func<bool> get, Action<bool> set)
     {
-        var button = Button(icon, text, () => set(!get()));
+        var button = Button(icon, tipId, () => set(!get()));
         button.Name = "Timeline" + icon;
         void Update() => ((WorkbenchIcon)button.Content!).Foreground = Brush.Parse(get() ? "#73D8C1" : "#8D969D");
         editor.ModeChanged += Update;

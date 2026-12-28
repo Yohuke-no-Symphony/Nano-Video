@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -10,14 +11,14 @@ public static class AssetDisk
         var relative = Path.GetRelativePath(directory, fullPath);
         if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar))
         {
-            throw new InvalidDataException("工程内文件超出工程目录。");
+            throw new InvalidDataException(LanguageCatalog.Get("ProjectPathOutsideFolder"));
         }
         foreach (var component in relative.Split(Path.DirectorySeparatorChar))
         {
             directory = Path.Combine(directory, component);
             if (new FileInfo(directory).LinkTarget is not null)
             {
-                throw new InvalidDataException("工程内写入路径不可经过符号链接。");
+                throw new InvalidDataException(LanguageCatalog.Get("ProjectPathSymlink"));
             }
         }
     }
@@ -160,7 +161,7 @@ public static class AssetDisk
             if (timelines.Count == 0 || timelines.Select(t => t.Id).Distinct().Count() != timelines.Count ||
                 graphs.Select(g => g.Id).Distinct().Count() != graphs.Count)
             {
-                throw new InvalidDataException("请保留至少一条时间轴，并检查重复的时间轴或图标识。");
+                throw new InvalidDataException(LanguageCatalog.Get("ProjectInvalidAssetIndex"));
             }
             var tabOrder = document.Timelines.Select((t, index) => (t.Id, index))
                 .ToDictionary(item => item.Id, item => item.index);

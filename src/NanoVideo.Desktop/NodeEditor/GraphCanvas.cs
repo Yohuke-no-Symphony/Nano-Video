@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.NodeEditor;
@@ -30,6 +31,12 @@ internal sealed partial class GraphCanvas : Control
         ClipToBounds = true;
         editor.SelectionUpdated += InvalidateVisual;
         editor.GraphUpdated += Refresh;
+        AttachedToVisualTree += (_, _) =>
+        {
+            UiLanguage.Changed += RefreshLabels;
+            RefreshLabels();
+        };
+        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshLabels;
         SizeChanged += (_, _) =>
         {
             if (fitOnResize)
@@ -44,6 +51,27 @@ internal sealed partial class GraphCanvas : Control
     public event Action<Guid>? EditSourceRequested;
     public event Action<Guid>? EnterSubgraph;
     public event Action? ZoomChanged;
+
+    private void RefreshLabels()
+    {
+        if (Scene.LanguageId == UiLanguage.Current)
+        {
+            return;
+        }
+        Scene = new(editor.Graph);
+        if (hovered is not null)
+        {
+            hovered = Scene.Socket(hovered.NodeId, hovered.Port.Id, hovered.Port.IsOutput);
+        }
+        UpdatePortTip();
+        InvalidateVisual();
+    }
+
+    private void UpdatePortTip()
+    {
+        ToolTip.SetTip(this, hovered is null ? null :
+            UiLanguage.Format("GraphDisconnectPort", hovered.Label, hovered.Port.Type));
+    }
 
     private void Refresh()
     {
@@ -123,7 +151,7 @@ internal sealed partial class GraphCanvas : Control
         {
             "Subgraph" when definition is not null => Subgraphs.Instance(definition, next.Left, next.Top),
             "GraphInput" or "GraphOutput" when EditingChild => Subgraphs.Port(kind == "GraphInput",
-                kind == "GraphInput" ? "图输入" : "图输出", "Number", next.Left, next.Top),
+                UiLanguage.Get(NodeLabels.KindId(kind)), "Number", next.Left, next.Top),
             _ when script is not null => script.AsNode() with { Id = Guid.NewGuid(), X = next.Left, Y = next.Top },
             _ => NodeCatalog.Create(kind, next.Left, next.Top)
         };
@@ -282,7 +310,7 @@ internal sealed partial class GraphCanvas : Control
         if (hovered != port)
         {
             hovered = port;
-            ToolTip.SetTip(this, port is null ? null : $"{port.Port.Name} · {port.Port.Type} · 右击断开");
+            UpdatePortTip();
             InvalidateVisual();
         }
         if (gesture != GraphGesture.None)

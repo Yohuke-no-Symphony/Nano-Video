@@ -5,7 +5,7 @@
         x:Class="NanoVideo.Desktop.Startup.WelcomeWindow"
         x:DataType="local:WelcomeViewModel"
         Width="840" Height="520" MinWidth="670" MinHeight="380"
-        Title="欢迎使用 NanoVideo" WindowStartupLocation="CenterOwner">
+        Title="{DynamicResource NV.WelcomeTitle}" WindowStartupLocation="CenterOwner">
   <Window.Styles>
     <Style Selector="Button.action">
       <Setter Property="Height" Value="35" />
@@ -42,24 +42,24 @@
         <StackPanel Grid.Row="1" Spacing="9">
           <Button x:Name="NewProject" Classes="action primary" Click="OnNew">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="New" /><TextBlock Text="新建工程" />
+              <wb:WorkbenchIcon Kind="New" /><TextBlock Text="{DynamicResource NV.NewProjectTitle}" />
             </StackPanel>
           </Button>
           <Button Classes="action" Click="OnOpen">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="FolderOpen" /><TextBlock Text="打开工程…" />
+              <wb:WorkbenchIcon Kind="FolderOpen" /><TextBlock Text="{DynamicResource NV.Open}" />
             </StackPanel>
           </Button>
         </StackPanel>
         <StackPanel Grid.Row="3" Spacing="2">
           <Button Classes="action flat" Click="OnSettings">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="Settings" /><TextBlock Text="偏好设置…" />
+              <wb:WorkbenchIcon Kind="Settings" /><TextBlock Text="{DynamicResource NV.Settings}" />
             </StackPanel>
           </Button>
           <Button Classes="action flat" IsCancel="True" Click="OnBack">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="Layout" /><TextBlock Text="返回工作台" />
+              <wb:WorkbenchIcon Kind="Layout" /><TextBlock Text="{DynamicResource NV.BackToWorkbench}" />
             </StackPanel>
           </Button>
         </StackPanel>
@@ -67,13 +67,13 @@
     </Border>
     <Grid Grid.Column="1" Margin="22,20,22,18" RowDefinitions="Auto,*,Auto" RowSpacing="14">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="最近工程" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-        <TextBox Grid.Column="1" x:Name="Filter" Width="253" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="搜索工程名称或位置">
+        <TextBlock Text="{DynamicResource NV.RecentProjects}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1" x:Name="Filter" Width="253" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.SearchRecentProjects}">
           <TextBox.InnerLeftContent>
             <wb:WorkbenchIcon Kind="Search" Margin="8,0,0,0" Foreground="{DynamicResource WorkbenchMuted}" />
           </TextBox.InnerLeftContent>
           <TextBox.InnerRightContent>
-            <Button Classes="tool" Click="OnClear" IsVisible="{Binding HasSearch}" ToolTip.Tip="清除搜索" AutomationProperties.Name="清除搜索">
+            <Button Classes="tool" Click="OnClear" IsVisible="{Binding HasSearch}" ToolTip.Tip="{DynamicResource NV.ClearSearch}" AutomationProperties.Name="{DynamicResource NV.ClearSearch}">
               <wb:WorkbenchIcon Kind="Close" Width="14" Height="14" />
             </Button>
           </TextBox.InnerRightContent>
@@ -93,15 +93,15 @@
                 <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding Path}" Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis" FontSize="11" />
               </StackPanel>
-              <TextBlock Grid.Column="2" IsVisible="{Binding Missing}" Text="文件缺失" Foreground="#F7AF83" VerticalAlignment="Center" FontSize="12" />
+              <TextBlock Grid.Column="2" IsVisible="{Binding Missing}" Text="{DynamicResource NV.Missing}" Foreground="#F7AF83" VerticalAlignment="Center" FontSize="12" />
               <StackPanel Grid.Column="3" Orientation="Horizontal">
                 <Button Classes="tool" Classes.pinned="{Binding Pinned}" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}" Click="OnPin">
                   <wb:WorkbenchIcon Kind="Pin" />
                 </Button>
-                <Button Classes="tool" Click="OnReveal" ToolTip.Tip="打开所在目录" AutomationProperties.Name="打开所在目录">
+                <Button Classes="tool" Click="OnReveal" ToolTip.Tip="{DynamicResource NV.RevealProject}" AutomationProperties.Name="{DynamicResource NV.RevealProject}">
                   <wb:WorkbenchIcon Kind="Reveal" />
                 </Button>
-                <Button Classes="tool" Click="OnRemove" ToolTip.Tip="从最近工程中移除" AutomationProperties.Name="从最近工程中移除">
+                <Button Classes="tool" Click="OnRemove" ToolTip.Tip="{DynamicResource NV.RemoveRecentProject}" AutomationProperties.Name="{DynamicResource NV.RemoveRecentProject}">
                   <wb:WorkbenchIcon Kind="Remove" />
                 </Button>
               </StackPanel>
@@ -116,7 +116,7 @@
       </StackPanel>
       <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <TextBlock IsVisible="{Binding HasError}" Text="{Binding Error}" Foreground="#F7AF83" VerticalAlignment="Center" TextWrapping="Wrap" />
-        <Button Grid.Column="1" x:Name="OpenSelected" Content="打开所选工程" Padding="17,6"
+        <Button Grid.Column="1" x:Name="OpenSelected" Content="{DynamicResource NV.OpenSelectedProject}" Padding="17,6"
                 Click="OnSelected" IsDefault="True" IsEnabled="{Binding CanOpen}" />
       </Grid>
     </Grid>

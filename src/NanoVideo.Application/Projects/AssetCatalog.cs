@@ -1,10 +1,13 @@
+using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
 public static class AssetCatalog
 {
-    public static IEnumerable<string> BindingIssues(ProjectDocument document, bool includeUnassigned = false)
+    public static IEnumerable<string> BindingIssues(ProjectDocument document, bool includeUnassigned = false,
+        Func<VisualNode, string>? nodeTitle = null)
     {
         var ids = document.Assets.Select(a => a.Id).ToHashSet();
         ids.UnionWith(ProjectReferences.LocalSources(document.Sequence));
@@ -27,27 +30,27 @@ public static class AssetCatalog
             }
             if (node.AssetId is { } id && !document.Assets.Any(a => a.Id == id && SourceCompatibility.Accepts(kind.Value, a.Kind)))
             {
-                yield return $"「{node.Label}」引用的素材已移除，请在节点属性中重新绑定。";
+                yield return LanguageCatalog.Format("AssetBindingRemoved", nodeTitle?.Invoke(node) ?? node.Label);
             }
             else if (includeUnassigned && node.AssetId is null && !bound.Contains(node.Id.ToString("N")) &&
                 !bound.Contains(node.Id.ToString()) && !document.Assets.Any(a =>
                 a.Kind == kind && (kind != AssetKind.Audio || a.Id == document.MasterId)))
             {
-                yield return $"「{node.Label}」尚未绑定素材。";
+                yield return LanguageCatalog.Format("AssetBindingMissing", nodeTitle?.Invoke(node) ?? node.Label);
             }
         }
         foreach (var clip in document.Sequence.Tracks.SelectMany(t => t.Clips))
         {
             if (clip.AssetId is { } id && !ids.Contains(id))
             {
-                yield return $"「{clip.Name}」引用的素材已移除，请重新定位。";
+                yield return LanguageCatalog.Format("AssetClipRemoved", clip.Name);
             }
         }
         foreach (var effect in instances)
         {
             foreach (var binding in effect.Bindings.Where(pair => effect.Sources(pair.Key).Any(source => !ids.Contains(source))))
             {
-                yield return $"「{binding.Key}」引用的采样源已移除，请重新绑定。";
+                yield return LanguageCatalog.Format("AssetSourceRemoved", binding.Key);
             }
         }
     }
@@ -58,7 +61,7 @@ public static class AssetCatalog
         ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" => AssetKind.Image,
         ".mp4" or ".mov" or ".m4v" or ".mkv" or ".webm" or ".avi" or ".ts" or ".m2ts" or ".mpg" or ".mpeg" => AssetKind.Video,
         ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac" or ".ogg" or ".aiff" or ".opus" => AssetKind.Audio,
-        _ => throw new NotSupportedException($"无法导入 {Path.GetFileName(path)}")
+        _ => throw new NotSupportedException(LanguageCatalog.Format("AssetImportUnsupported", Path.GetFileName(path)))
     };
 
     public static string Resolve(ProjectFile file, ProjectAsset asset)
@@ -73,7 +76,7 @@ public static class AssetCatalog
         if (Path.IsPathRooted(asset.Path) || Path.IsPathRooted(relative) || relative == ".." ||
             relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         {
-            throw new InvalidDataException("工程内素材路径超出工程目录。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetPathOutsideProject"));
         }
         return fullPath;
     }
@@ -95,11 +98,11 @@ public static class AssetCatalog
     {
         if (!File.Exists(source))
         {
-            throw new FileNotFoundException($"素材不存在，请重新定位 {source}", source);
+            throw new FileNotFoundException(LanguageCatalog.Format("AssetRelinkMissing", source), source);
         }
         if (asset.Kind != Classify(source))
         {
-            throw new InvalidDataException("所选文件与原素材类型不同。");
+            throw new InvalidDataException(LanguageCatalog.Get("AssetRelinkTypeMismatch"));
         }
         if (link)
         {
@@ -127,7 +130,8 @@ public static class AssetCatalog
         {
             if (!File.Exists(asset.Path))
             {
-                throw new FileNotFoundException($"需先重新定位 {asset.Name}", asset.Path);
+                throw new FileNotFoundException(LanguageCatalog.Format("AssetRelinkBeforeCollect",
+                    asset.Name), asset.Path);
             }
         }
         var assets = file.Document.Assets.Select(asset => asset.Linked

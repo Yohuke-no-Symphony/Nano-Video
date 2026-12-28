@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
@@ -48,7 +49,7 @@ public sealed class VideoSource : IDisposable
         var info = await MediaProbe.ReadAsync(absolute, token).ConfigureAwait(false);
         if (!info.HasVideo || info.Width <= 0 || info.Height <= 0 || (long)info.Width * info.Height > Array.MaxLength / 4)
         {
-            throw new InvalidDataException("素材没有有效的视频画面。");
+            throw new InvalidDataException(LanguageCatalog.Get("MediaNoVideo"));
         }
         return new(absolute, info, cacheBytes, mode);
     }
@@ -110,7 +111,7 @@ public sealed class VideoSource : IDisposable
                     return node.Value;
                 }
             }
-            return cache.First?.Value ?? throw new InvalidDataException("没有可读取的视频帧。");
+            return cache.First?.Value ?? throw new InvalidDataException(LanguageCatalog.Get("MediaNoFrames"));
         }
         catch
         {

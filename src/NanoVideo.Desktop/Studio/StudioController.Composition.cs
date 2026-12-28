@@ -21,7 +21,7 @@ internal sealed partial class StudioController
         var choices = CompositionGraph.Candidates(Document);
         if (choices.Length == 0)
         {
-            throw new InvalidOperationException(UiLanguage.Translate("请先创建另一条时间线。"));
+            throw new InvalidOperationException(UiLanguage.Get("CompositionCreateFirst"));
         }
         var picker = new ComboBox
         {
@@ -31,8 +31,8 @@ internal sealed partial class StudioController
         };
         var actions = Row();
         var dialog = Dialog(UiLanguage.Get("InsertComposition"), Column(picker, actions), 375);
-        actions.Children.Add(Button("插入", () => dialog.Close(true), true));
-        actions.Children.Add(Button("取消", () => dialog.Close(false)));
+        actions.Children.Add(Button(UiLanguage.Resource("CompositionInsert"), () => dialog.Close(true), true));
+        actions.Children.Add(Button(UiLanguage.Resource("Cancel"), () => dialog.Close(false)));
         if (await dialog.ShowDialog<bool>(Window) && picker.SelectedIndex >= 0)
         {
             var track = Document.Sequence.Tracks.FirstOrDefault(t => t.Id == SequenceEditor.Selection.TrackId);
@@ -81,15 +81,15 @@ internal sealed partial class StudioController
 
         if (clip.Kind is ClipKind.Image or ClipKind.Text)
         {
-            SequenceText("公开字段名", clip.FieldName ?? "", value =>
+            SequenceText(UiLanguage.Resource("CompositionFieldName"), clip.FieldName ?? "", value =>
                 Update(c => c with { FieldName = string.IsNullOrWhiteSpace(value) ? null : value }));
         }
         if (clip.CompositionId is { } id && Document.Timelines.FirstOrDefault(t => t.Id == id) is { } child)
         {
             Section("Layers", child.Name);
             properties.Children.Add(Row(
-                Button("进入预合成", () => _ = RunAsync(() => EnterCompositionAsync(id))),
-                Button("独立副本", () => _ = RunAsync(() =>
+                Button(UiLanguage.Resource("CompositionOpen"), () => _ = RunAsync(() => EnterCompositionAsync(id))),
+                Button(UiLanguage.Resource("CompositionDetach"), () => _ = RunAsync(() =>
                 {
                     Edit(CompositionGraph.CloneAssets(Document, [clip.Id]));
                     return Task.CompletedTask;
@@ -129,7 +129,7 @@ internal sealed partial class StudioController
             }
             if (clip.TextOverrides.Count + clip.ImageOverrides.Count > 0)
             {
-                properties.Children.Add(Button("恢复字段默认值", () => Update(c => c with
+                properties.Children.Add(Button(UiLanguage.Resource("CompositionReset"), () => Update(c => c with
                 {
                     TextOverrides = [], ImageOverrides = []
                 })));
@@ -138,7 +138,7 @@ internal sealed partial class StudioController
         var hasLinks = clip.AnimationLink.HasValue || clip.EffectsLink.HasValue || clip.StyleLink.HasValue;
         if (hasLinks || Document.Timelines.Length > 1 || track.Clips.Length > 1 || Document.Sequence.Tracks.Length > 1)
         {
-            properties.Children.Add(Button(hasLinks ? "管理关联" : "关联属性", () => _ = RunAsync(() => LinkClipAsync(clip))));
+            properties.Children.Add(Button(UiLanguage.Resource(hasLinks ? "CompositionLinks" : "CompositionLinkProperties"), () => _ = RunAsync(() => LinkClipAsync(clip))));
         }
     }
 
@@ -149,19 +149,19 @@ internal sealed partial class StudioController
                 .Where(c => c.Id != target.Id && c.Kind == target.Kind)
                 .Select(c => (Name: $"{t.Name} / {c.Name}  ·  {c.Start:0.##} s", Clip: c))).ToArray();
         var links = Enum.GetValues<ClipLinkKind>();
-        var labels = new[] { "样式", "动画", "特效" };
+        var labels = new[] { UiLanguage.Get("CompositionStyle"), UiLanguage.Get("CompositionAnimation"), UiLanguage.Get("SequenceEffects") };
         var source = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         var kind = new ComboBox
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = links.Select((item, i) => UiLanguage.Translate(labels[i]) +
-                (ClipLinks.Id(target, item).HasValue ? " · " + UiLanguage.Translate("已关联") : "")).ToArray(),
+            ItemsSource = links.Select((item, i) => labels[i] +
+                (ClipLinks.Id(target, item).HasValue ? " · " + UiLanguage.Get("CompositionLinked") : "")).ToArray(),
             SelectedIndex = 0
         };
         var actions = Row();
-        var dialog = Dialog("关联属性", Column(kind, source, actions), 430);
-        var connect = Button("关联", () => dialog.Close(1), true);
-        var disconnect = Button("解除关联", () => dialog.Close(2));
+        var dialog = Dialog(UiLanguage.Get("CompositionLinkProperties"), Column(kind, source, actions), 430);
+        var connect = Button(UiLanguage.Resource("CompositionLink"), () => dialog.Close(1), true);
+        var disconnect = Button(UiLanguage.Resource("CompositionUnlink"), () => dialog.Close(2));
         void RefreshLinks()
         {
             if (kind.SelectedIndex < 0)
@@ -178,7 +178,7 @@ internal sealed partial class StudioController
         }
         kind.SelectionChanged += (_, _) => RefreshLinks();
         RefreshLinks();
-        actions.Children.AddRange([connect, disconnect, Button("取消", () => dialog.Close(0))]);
+        actions.Children.AddRange([connect, disconnect, Button(UiLanguage.Resource("Cancel"), () => dialog.Close(0))]);
         var action = await dialog.ShowDialog<int>(Window);
         if (action == 1 && source.SelectedIndex >= 0)
         {

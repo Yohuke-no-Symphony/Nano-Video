@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Xml.Linq;
+using Avalonia.Headless.XUnit;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.ScriptProjects;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Scripting;
 
@@ -150,7 +152,7 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Contains("CS0103", Assert.Throws<InvalidDataException>(() => ScriptWorkspace.ReadChanges(file)).Message);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void DetectsBothSidedConflictsAndPreservesUserProjectEditsBeforeWritingAnySource()
     {
         var a = Script("Code", true);
@@ -162,7 +164,20 @@ public sealed class ScriptProjectTests : IDisposable
         var original = File.ReadAllText(path);
         var local = Project("冲突", a with { Source = "return 7;" }, b with { Source = b.Source + "\n// 本地" });
         File.AppendAllText(shader, "\n// 外部");
-        Assert.Contains("冲突", Assert.Throws<IOException>(() => ScriptWorkspace.ReadChanges(local)).Message);
+        var originalLanguage = UiLanguage.Current;
+        try
+        {
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                var conflict = Assert.Throws<IOException>(() => ScriptWorkspace.ReadChanges(local));
+                Assert.Equal(string.Format(pack.Strings["ScriptSyncConflict"], b.Label, shader), conflict.Message);
+            }
+        }
+        finally
+        {
+            UiLanguage.Use(originalLanguage);
+        }
         Assert.Throws<IOException>(() => ScriptWorkspace.Export(local));
         Assert.Equal(original, File.ReadAllText(path));
         Assert.EndsWith("外部", File.ReadAllText(shader));

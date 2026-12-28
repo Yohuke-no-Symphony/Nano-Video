@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -50,7 +51,7 @@ public static class ProjectStore
         var version = Version(json.RootElement);
         if (version != ProjectDocument.CURRENT_VERSION)
         {
-            throw new InvalidDataException($"不支持的工程版本 {version}，原文件保持不变。");
+            throw new InvalidDataException(LanguageCatalog.Format("ProjectVersionUnsupported", version));
         }
         return json.RootElement.TryGetProperty(nameof(ProjectDocument.Timelines), out _)
             ? JsonFile.Read<ProjectDocument>(json.RootElement)
@@ -64,16 +65,17 @@ public static class ProjectStore
         {
             folder = folder.Parent;
         }
-        var root = folder?.Parent?.Parent ?? throw new InvalidDataException("时间轴需放在工程的 Assets/Timelines 目录下。");
+        var root = folder?.Parent?.Parent
+            ?? throw new InvalidDataException(LanguageCatalog.Get("TimelineProjectLocation"));
         var candidates = root.GetFiles("*.nvproj");
         if (candidates.Length != 1)
         {
-            throw new InvalidDataException("请先选择时间轴所属的 .nvproj 工程。");
+            throw new InvalidDataException(LanguageCatalog.Get("TimelineSelectProject"));
         }
         var file = Open(candidates[0].FullName);
         var relative = Path.GetRelativePath(root.FullName, fullPath).Replace('\\', '/');
         var timeline = file.Document.Timelines.FirstOrDefault(t => t.Path == relative)
-            ?? throw new InvalidDataException("时间轴尚未登记，请打开所属工程并刷新资产。");
+            ?? throw new InvalidDataException(LanguageCatalog.Get("TimelineUnregistered"));
         return file with { Document = TimelineFiles.Activate(file.Document, timeline.Id) };
     }
 
@@ -81,18 +83,18 @@ public static class ProjectStore
     {
         if (file.Document.FormatVersion != ProjectDocument.CURRENT_VERSION)
         {
-            throw new InvalidDataException("不支持的工程版本，原文件保持不变。");
+            throw new InvalidDataException(LanguageCatalog.Get("ProjectUnsupportedFormat"));
         }
         var assets = file.Document.Assets;
         if (assets is null || assets.Any(a => a.Id == Guid.Empty || !double.IsFinite(a.OffsetSeconds)) ||
             assets.DistinctBy(a => a.Id).Count() != assets.Length)
         {
-            throw new InvalidDataException("素材标识或时间偏移无效。");
+            throw new InvalidDataException(LanguageCatalog.Get("ProjectInvalidAsset"));
         }
 
         if (file.Document.MasterId is { } master && !assets.Any(a => a.Id == master && a.Kind == AssetKind.Audio))
         {
-            throw new InvalidDataException("找不到指定的主音轨。");
+            throw new InvalidDataException(LanguageCatalog.Get("ProjectMasterMissing"));
         }
 
         foreach (var asset in assets)
@@ -115,7 +117,7 @@ public static class ProjectStore
         file = Validate(file);
         if (File.Exists(file.Path) && !IsSupported(file.Path))
         {
-            throw new InvalidDataException("无法覆盖不支持的工程版本，原文件保持不变。");
+            throw new InvalidDataException(LanguageCatalog.Get("ProjectUnsupportedOverwrite"));
         }
         file = AssetDisk.Materialize(file);
         file = TimelineFiles.Save(ScriptFiles.Save(file));

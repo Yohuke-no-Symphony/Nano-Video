@@ -1,3 +1,5 @@
+using NanoVideo.Localization;
+
 namespace NanoVideo.Export;
 
 internal readonly record struct ChapterMetadata(long Start, long End, string Title)
@@ -17,11 +19,11 @@ internal readonly record struct ChapterMetadata(long Start, long End, string Tit
             var end = i + 1 < chapters.Count ? Milliseconds(chapters[i + 1].StartSeconds) : final;
             if (start < 0 || end <= start || end > final)
             {
-                throw new InvalidDataException("章节必须按时间递增，在导出范围内，且不能落在同一毫秒。");
+                throw new InvalidDataException(LanguageCatalog.Get("ExportChapterOrderInvalid"));
             }
             if (string.IsNullOrWhiteSpace(chapter.Title) || chapter.Title.Contains('\0'))
             {
-                throw new InvalidDataException($"第 {i + 1} 章的标题无效。");
+                throw new InvalidDataException(LanguageCatalog.Format("ExportChapterTitleInvalid", i + 1));
             }
             result[i] = new(start, end, chapter.Title.ReplaceLineEndings("\n"));
         }
@@ -32,7 +34,7 @@ internal readonly record struct ChapterMetadata(long Start, long End, string Tit
     {
         if (!double.IsFinite(seconds) || seconds < 0)
         {
-            throw new InvalidDataException("章节时间无效。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportChapterTimeInvalid"));
         }
         return checked((long)Math.Round(seconds * 1000, MidpointRounding.AwayFromZero));
     }

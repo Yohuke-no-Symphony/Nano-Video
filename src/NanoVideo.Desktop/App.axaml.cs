@@ -1,9 +1,12 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Templates;
 using Avalonia.Markup.Xaml;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.ViewModels;
 using NanoVideo.Desktop.Views;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop;
 
@@ -12,7 +15,13 @@ public sealed partial class App : Avalonia.Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        Workbench.UiLanguage.InstallResources();
+        UiLanguage.InstallResources();
+        DataTemplates.Add(new FuncDataTemplate<UiLabel>((label, _) =>
+        {
+            var text = new TextBlock();
+            label.Bind(text, TextBlock.TextProperty);
+            return text;
+        }));
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -34,7 +43,7 @@ public sealed partial class App : Avalonia.Application
     {
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NanoVideo");
         var host = new Studio.StudioHost(directory);
-        Workbench.UiLanguage.Use(host.Settings.Language, true);
+        UiLanguage.Use(host.Settings.Language, true);
         return host.Create(args?.FirstOrDefault(a => a.EndsWith(".nvproj", StringComparison.OrdinalIgnoreCase) ||
             a.EndsWith(".nvtimeline", StringComparison.OrdinalIgnoreCase)),
             args is null or []);
@@ -44,7 +53,7 @@ public sealed partial class App : Avalonia.Application
     {
         return new()
         {
-            DataContext = new MainWindowViewModel(ProjectDocument.CreateDefault("未命名工程"))
+            DataContext = new MainWindowViewModel(ProjectDocument.CreateDefault(UiLanguage.Get("UntitledProject")))
         };
     }
 }

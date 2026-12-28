@@ -65,10 +65,8 @@ public sealed partial class MainWindow : Window
         Workbench.Show(panel);
     }
 
-    public void AddMenuCommand(string menu, string header, ICommand command, KeyGesture? gesture = null)
+    public void AddMenuCommand(string groupId, string id, ICommand command, KeyGesture? gesture = null)
     {
-        var id = UiLanguage.Id(header);
-        var groupId = UiLanguage.Id(menu);
         if (!groups.TryGetValue(groupId, out var group))
         {
             group = new() { Header = UiLanguage.Get(groupId) };
@@ -126,7 +124,7 @@ public sealed partial class MainWindow : Window
             {
                 if (action.Id == "Export")
                 {
-                    button.Content = WorkbenchIcon.Caption("Export", UiLanguage.Get("ExportLabel"));
+                    button.Content = WorkbenchIcon.Caption("Export", "ExportLabel");
                 }
                 ToolTip.SetTip(button, $"{action.Label.TrimEnd('…')}  {ShortcutMap.Display(item.InputGesture)}".Trim());
                 Avalonia.Automation.AutomationProperties.SetName(button, action.Label);
@@ -140,8 +138,6 @@ public sealed partial class MainWindow : Window
         {
             item.Header = UiLanguage.Get(id);
         }
-        PanelMenu.Header = UiLanguage.Get("View");
-        LayoutMenu.Header = UiLanguage.Get("Layout");
         Workbench.RefreshLabels();
         foreach (var menu in new[] { PanelMenu, LayoutMenu })
         {
@@ -176,7 +172,7 @@ public sealed partial class MainWindow : Window
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                System.Diagnostics.Trace.TraceWarning("无法保存窗口布局 {0}", UiLanguage.Translate(ex.Message));
+                System.Diagnostics.Trace.TraceWarning(UiLanguage.Format("SaveLayoutFailed", ex.Message));
             }
         }
         Workbench.Dispose();
@@ -306,9 +302,9 @@ public sealed partial class MainWindow : Window
 
     private void ReportError(Exception ex)
     {
-        LayoutStatus.Text = UiLanguage.Translate(ex.Message);
+        LayoutStatus.Text = ex.Message;
         LayoutStatus.IsVisible = true;
-        ToolTip.SetTip(LayoutStatus, UiLanguage.Translate(ex.Message));
+        ToolTip.SetTip(LayoutStatus, ex.Message);
     }
 
     private static WorkbenchIcon MenuIcon(string name) =>

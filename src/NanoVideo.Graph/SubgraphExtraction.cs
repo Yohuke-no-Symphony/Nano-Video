@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
@@ -10,14 +11,14 @@ public static class SubgraphExtraction
         var members = graph.Nodes.Where(node => selection.Contains(node.Id)).ToList();
         if (members.Count == 0 || members.Any(node => node.Kind is "GraphInput" or "GraphOutput" or "Output"))
         {
-            throw new InvalidDataException("请选择至少一个普通节点，选区不能包括主图输出或子图接口。");
+            throw new InvalidDataException(LanguageCatalog.Get("GraphExtractionSelection"));
         }
         foreach (var group in graph.Nodes.Where(node => NodeInputs.HasName(node.Kind))
             .GroupBy(node => (Variable: node.Kind is "SetVariable" or "GetVariable", Name: NodeInputs.Name(node))))
         {
             if (group.Any(node => selection.Contains(node.Id)) && group.Any(node => !selection.Contains(node.Id)))
             {
-                throw new InvalidDataException($"请同时选中「{group.Key.Name}」的全部变量或循环节点。");
+                throw new InvalidDataException(LanguageCatalog.Format("GraphExtractionGroup", NodeLabels.Variable(group.First())));
             }
         }
         var left = members.Min(node => node.X);
@@ -43,8 +44,9 @@ public static class SubgraphExtraction
             {
                 var source = graph.Nodes.FirstOrDefault(node => node.Id == edge.From);
                 var port = source?.Ports.FirstOrDefault(port => port.Id == edge.Output && port.IsOutput)
-                    ?? throw new InvalidDataException("请先修复选区边缘的失效端口。");
-                terminal = Subgraphs.Port(toInside, $"{source!.Label} · {port.Name}", port.Type,
+                    ?? throw new InvalidDataException(LanguageCatalog.Get("GraphExtractionBoundary"));
+                var label = $"{NodeLabels.Title(source!)} · {NodeLabels.Port(source!, port)}";
+                terminal = Subgraphs.Port(toInside, label, port.Type,
                     toInside ? left - 260 : right + 260, top + 120 * (toInside ? inputs++ : outputs++));
                 members.Add(terminal);
                 published.Add((edge.From, edge.Output), terminal);
@@ -71,7 +73,7 @@ public static class SubgraphExtraction
         NodeGraph parent = new([.. graph.Nodes.Where(node => !selection.Contains(node.Id)), instance], outer.ToArray());
         if (GraphCompiler.ValidateStructure(parent).FirstOrDefault() is { } error)
         {
-            throw new InvalidDataException("无法提取子图，请调整选区。" + error);
+            throw new InvalidDataException(LanguageCatalog.Format("GraphExtractionFailed", error));
         }
         return (asset, parent, instance);
     }

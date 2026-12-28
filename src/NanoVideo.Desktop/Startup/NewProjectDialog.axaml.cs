@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Startup;
@@ -16,6 +17,7 @@ public sealed partial class NewProjectDialog : Window
         InitializeComponent();
         Opened += (_, _) =>
         {
+            UiLanguage.Changed += Model.RefreshLabels;
             ProjectName.Focus();
             ProjectName.SelectAll();
             if (!Model.Copy && Model.Selected is { } choice)
@@ -27,6 +29,7 @@ public sealed partial class NewProjectDialog : Window
         };
         Closed += (_, _) =>
         {
+            UiLanguage.Changed -= Model.RefreshLabels;
             Model.PropertyChanged -= OnModelChanged;
             ClearThumbnail();
         };
@@ -85,7 +88,7 @@ public sealed partial class NewProjectDialog : Window
             if (!token.IsCancellationRequested)
             {
                 PreviewBox.IsVisible = false;
-                System.Diagnostics.Trace.TraceWarning("模板缩略图生成失败 {0}", ex.Message);
+                System.Diagnostics.Trace.TraceWarning(UiLanguage.Get("TemplatePreviewError"), ex.Message);
             }
         }
     }
@@ -112,7 +115,7 @@ public sealed partial class NewProjectDialog : Window
 
     private async void OnPickAudio(object? sender, RoutedEventArgs e)
     {
-        var files = await Pick(this, "选择主音轨", false,
+        var files = await Pick(this, UiLanguage.Get("SelectMasterAudio"), false,
             "*.wav", "*.flac", "*.mp3", "*.m4a", "*.aac", "*.ogg", "*.aiff", "*.opus");
         if (files.FirstOrDefault() is { } path)
         {

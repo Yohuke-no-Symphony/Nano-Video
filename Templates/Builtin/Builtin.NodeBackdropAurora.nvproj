@@ -1,18 +1,18 @@
 {
   "FormatVersion": 2,
-  "Name": "声波等高线",
+  "Name": "NodeBackdropAurora",
   "Width": 1920,
   "Height": 1080,
   "FrameRate": {
     "Numerator": 60,
     "Denominator": 1
   },
-  "TimelineId": "a576d325-3a2c-4471-80ba-c2be591394c7",
+  "TimelineId": "64147de4-dfcd-4ed3-81c3-797dbcfadb70",
   "Timelines": [
     {
-      "Id": "a576d325-3a2c-4471-80ba-c2be591394c7",
-      "Name": "声波等高线",
-      "Path": "Assets/Timelines/声波等高线.nvtimeline",
+      "Id": "64147de4-dfcd-4ed3-81c3-797dbcfadb70",
+      "Name": "NodeBackdropAurora",
+      "Path": "Assets/Timelines/NodeBackdropAurora.nvtimeline",
       "Width": 1920,
       "Height": 1080,
       "FrameRate": {
@@ -22,19 +22,19 @@
       "Sequence": {
         "Tracks": [
           {
-            "Id": "caa07aed-3bc7-45d0-a2e4-ba08bbb6856a",
-            "Name": "声波等高线",
+            "Id": "c81a0d9a-3e0a-4ff0-918e-2d032d3f4b01",
+            "Name": "NodeBackdropAurora",
             "Kind": "Standard",
             "Clips": [
               {
-                "Id": "777351fe-944c-49a2-9f4a-d432888563fd",
-                "Name": "声波等高线",
+                "Id": "95afe5f7-2930-4da4-894e-43ccd5ec89c7",
+                "Name": "NodeBackdropAurora",
                 "Kind": "Effect",
                 "Start": 0,
                 "Duration": 12,
                 "Generator": {
-                  "Id": "432100ed-e7a2-43e0-b9b7-45b1a5808136",
-                  "GraphId": "43f25a66-c1a4-4ad2-8d0d-827c047b2c42"
+                  "Id": "211679da-ea46-4228-bc14-0032cb9dc1df",
+                  "GraphId": "16d79221-1af9-49a9-924c-51f668e3c7d0"
                 }
               }
             ]
@@ -45,16 +45,16 @@
   ],
   "Graphs": [
     {
-      "Id": "43f25a66-c1a4-4ad2-8d0d-827c047b2c42",
-      "Name": "声波等高线",
+      "Id": "16d79221-1af9-49a9-924c-51f668e3c7d0",
+      "Name": "NodeBackdropAurora",
       "Kind": "Generator",
-      "Path": "Assets/Effects/声波等高线.nvgraph",
+      "Path": "Assets/Effects/NodeBackdropAurora.nvgraph",
       "Graph": {
         "Nodes": [
           {
-            "Id": "8fe3b536-3ba2-46eb-8253-2b7caae84335",
+            "Id": "3010807c-421a-4cc6-a25d-d0b15d258da5",
             "Kind": "Audio",
-            "Label": "主音频",
+            "Label": "LibraryMainAudio",
             "X": 36,
             "Y": 126,
             "AssetId": null,
@@ -64,20 +64,20 @@
             "Ports": [
               {
                 "Id": "audio",
-                "Name": "音频",
+                "Name": "AssetAudio",
                 "Type": "Audio",
                 "IsOutput": true
               }
             ],
-            "GroupId": "51031450-2ea5-48b5-aaf0-6e6078c6ade6",
-            "GroupName": "音频分析",
+            "GroupId": "b52c2a74-40d2-4f65-9345-89a1ca369ee3",
+            "GroupName": "LibraryAudioAnalysis",
             "Collapsed": false,
             "Settings": {}
           },
           {
-            "Id": "b063109c-fbb2-4674-bb56-f1bcc332db4c",
+            "Id": "f66eb4df-fce3-419e-ab55-7ff1060b9b94",
             "Kind": "Energy",
-            "Label": "响度",
+            "Label": "LibraryLoudness",
             "X": 260,
             "Y": 64,
             "AssetId": null,
@@ -87,83 +87,83 @@
             "Ports": [
               {
                 "Id": "audio",
-                "Name": "音频",
+                "Name": "AssetAudio",
                 "Type": "Audio",
                 "IsOutput": false
               },
               {
                 "Id": "energy",
-                "Name": "能量",
+                "Name": "PortEnergy",
                 "Type": "Number",
                 "IsOutput": true
               }
             ],
-            "GroupId": "51031450-2ea5-48b5-aaf0-6e6078c6ade6",
-            "GroupName": "音频分析",
+            "GroupId": "b52c2a74-40d2-4f65-9345-89a1ca369ee3",
+            "GroupName": "LibraryAudioAnalysis",
             "Collapsed": false,
             "Settings": {}
           },
           {
-            "Id": "752ca4cd-a15c-479e-ab3f-17c6cf1af1dd",
-            "Kind": "Spectrum",
-            "Label": "频谱分析",
+            "Id": "b67cd925-dfdb-4c2d-8cfa-0712a72024a1",
+            "Kind": "DualSpectrum",
+            "Label": "NodeKindDualSpectrum",
             "X": 260,
             "Y": 183,
             "AssetId": null,
-            "Gain": 5,
+            "Gain": 1,
             "Color": 4285782209,
             "Source": "",
             "Ports": [
               {
                 "Id": "audio",
-                "Name": "音频",
+                "Name": "AssetAudio",
                 "Type": "Audio",
                 "IsOutput": false
               },
               {
                 "Id": "series",
-                "Name": "数据",
+                "Name": "PortData",
                 "Type": "Series",
                 "IsOutput": true
               }
             ],
-            "GroupId": "51031450-2ea5-48b5-aaf0-6e6078c6ade6",
-            "GroupName": "音频分析",
+            "GroupId": "b52c2a74-40d2-4f65-9345-89a1ca369ee3",
+            "GroupName": "LibraryAudioAnalysis",
             "Collapsed": false,
             "Settings": {}
           },
           {
-            "Id": "813dc523-47d9-45b9-9780-b662068a7ebb",
+            "Id": "958bcb46-e8e0-4e6c-91c1-0f56ec2d0134",
             "Kind": "Backdrop",
-            "Label": "声波等高线",
+            "Label": "NodeBackdropAurora",
             "X": 484,
             "Y": 86,
             "AssetId": null,
             "Gain": 3.4,
-            "Color": 4282546943,
+            "Color": 4282842580,
             "Source": "",
             "Ports": [
               {
                 "Id": "energy",
-                "Name": "能量",
+                "Name": "PortEnergy",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "motion",
-                "Name": "运动",
+                "Name": "PortMotion",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "series",
-                "Name": "数据",
+                "Name": "PortData",
                 "Type": "Series",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
@@ -172,126 +172,123 @@
             "GroupName": null,
             "Collapsed": false,
             "Settings": {
-              "Mode": "Contour",
-              "SecondaryColor": "#FA247C",
-              "motion": "1"
+              "Mode": "Aurora",
+              "SecondaryColor": "#9764FF",
+              "motion": "0.68"
             }
           },
           {
-            "Id": "413f2148-7ea6-4975-acee-989e4e5096ab",
-            "Kind": "Compare",
-            "Label": "强声阈值",
+            "Id": "2748d084-47ba-47bc-a1cf-2132ad43a120",
+            "Kind": "Remap",
+            "Label": "LibraryLoudnessToArc",
             "X": 484,
-            "Y": 336,
+            "Y": 319,
             "AssetId": null,
             "Gain": 1,
             "Color": 4285782209,
             "Source": "",
             "Ports": [
               {
-                "Id": "a",
-                "Name": "A",
+                "Id": "value",
+                "Name": "SequenceValue",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
-                "Id": "b",
-                "Name": "B",
+                "Id": "inMin",
+                "Name": "PortInMin",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "inMax",
+                "Name": "PortInMax",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "outMin",
+                "Name": "PortOutMin",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "outMax",
+                "Name": "PortOutMax",
+                "Type": "Number",
+                "IsOutput": false
+              },
+              {
+                "Id": "clamp",
+                "Name": "PortClamp",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "value",
-                "Name": "结果",
+                "Name": "PortResult",
                 "Type": "Number",
                 "IsOutput": true
               }
             ],
-            "GroupId": "9fb46d01-6aa8-456f-9ffc-a1ad3e851fec",
-            "GroupName": "随响度切换粒子大小",
+            "GroupId": "6f917413-b10b-48fc-85a7-c28b59b2ee2a",
+            "GroupName": "LibraryDynamicArc",
             "Collapsed": false,
             "Settings": {
-              "b": "0.16"
+              "inMax": "0.32",
+              "outMin": "18",
+              "outMax": "95",
+              "Operation": "EaseOut"
             }
           },
           {
-            "Id": "5a286bb5-4992-4594-b5cf-8320b0250190",
-            "Kind": "Branch",
-            "Label": "强弱两档",
+            "Id": "50fb7278-ee6d-4bcc-b9f3-f3872b42f18a",
+            "Kind": "MirrorSpectrum",
+            "Label": "LibraryIceSpectrum",
             "X": 708,
-            "Y": 336,
+            "Y": 333,
             "AssetId": null,
             "Gain": 1,
-            "Color": 4285782209,
+            "Color": 4289132287,
             "Source": "",
             "Ports": [
               {
-                "Id": "condition",
-                "Name": "条件",
-                "Type": "Number",
+                "Id": "series",
+                "Name": "PortData",
+                "Type": "Series",
                 "IsOutput": false
               },
               {
-                "Id": "true",
-                "Name": "真",
-                "Type": "Number",
+                "Id": "notes",
+                "Name": "NodeNotes",
+                "Type": "Notes",
                 "IsOutput": false
               },
               {
-                "Id": "false",
-                "Name": "假",
-                "Type": "Number",
-                "IsOutput": false
-              },
-              {
-                "Id": "value",
-                "Name": "结果",
-                "Type": "Number",
-                "IsOutput": true
-              }
-            ],
-            "GroupId": "9fb46d01-6aa8-456f-9ffc-a1ad3e851fec",
-            "GroupName": "随响度切换粒子大小",
-            "Collapsed": false,
-            "Settings": {
-              "true": "1.05",
-              "false": "0.48"
-            }
-          },
-          {
-            "Id": "00bac87a-48b6-4e79-8183-418dda65aa4d",
-            "Kind": "Particles",
-            "Label": "声控微粒",
-            "X": 932,
-            "Y": 336,
-            "AssetId": null,
-            "Gain": 1,
-            "Color": 2615147263,
-            "Source": "",
-            "Ports": [
-              {
-                "Id": "energy",
-                "Name": "能量",
+                "Id": "arc",
+                "Name": "PortArc",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
             ],
-            "GroupId": "9fb46d01-6aa8-456f-9ffc-a1ad3e851fec",
-            "GroupName": "随响度切换粒子大小",
+            "GroupId": "6f917413-b10b-48fc-85a7-c28b59b2ee2a",
+            "GroupName": "LibraryDynamicArc",
             "Collapsed": false,
-            "Settings": {}
+            "Settings": {
+              "AnchorY": "0.52"
+            }
           },
           {
-            "Id": "2a8bdc97-c37c-441b-8e3c-ce6d7a4ac843",
+            "Id": "2e126748-f44b-485c-a704-37c513769d25",
             "Kind": "Blend",
-            "Label": "星尘与声波",
-            "X": 1156,
+            "Label": "LibrarySnowIce",
+            "X": 932,
             "Y": 133,
             "AssetId": null,
             "Gain": 1,
@@ -300,19 +297,19 @@
             "Ports": [
               {
                 "Id": "bottom",
-                "Name": "底层",
+                "Name": "PortBackground",
                 "Type": "Layer",
                 "IsOutput": false
               },
               {
                 "Id": "top",
-                "Name": "前景",
+                "Name": "PortForeground",
                 "Type": "Layer",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
@@ -323,10 +320,10 @@
             "Settings": {}
           },
           {
-            "Id": "0fd6d050-4628-4f88-b329-c1276f87c6f4",
+            "Id": "1d86e73b-280f-4081-b1a5-588d35508866",
             "Kind": "GraphOutput",
-            "Label": "画面输出",
-            "X": 1380,
+            "Label": "NodeKindOutput",
+            "X": 1156,
             "Y": 133,
             "AssetId": null,
             "Gain": 1,
@@ -335,7 +332,7 @@
             "Ports": [
               {
                 "Id": "value",
-                "Name": "画面输出",
+                "Name": "NodeKindOutput",
                 "Type": "Layer",
                 "IsOutput": false
               }
@@ -348,63 +345,63 @@
         ],
         "Connections": [
           {
-            "From": "8fe3b536-3ba2-46eb-8253-2b7caae84335",
+            "From": "3010807c-421a-4cc6-a25d-d0b15d258da5",
             "Output": "audio",
-            "To": "b063109c-fbb2-4674-bb56-f1bcc332db4c",
+            "To": "f66eb4df-fce3-419e-ab55-7ff1060b9b94",
             "Input": "audio"
           },
           {
-            "From": "8fe3b536-3ba2-46eb-8253-2b7caae84335",
+            "From": "3010807c-421a-4cc6-a25d-d0b15d258da5",
             "Output": "audio",
-            "To": "752ca4cd-a15c-479e-ab3f-17c6cf1af1dd",
+            "To": "b67cd925-dfdb-4c2d-8cfa-0712a72024a1",
             "Input": "audio"
           },
           {
-            "From": "b063109c-fbb2-4674-bb56-f1bcc332db4c",
+            "From": "f66eb4df-fce3-419e-ab55-7ff1060b9b94",
             "Output": "energy",
-            "To": "813dc523-47d9-45b9-9780-b662068a7ebb",
+            "To": "958bcb46-e8e0-4e6c-91c1-0f56ec2d0134",
             "Input": "energy"
           },
           {
-            "From": "752ca4cd-a15c-479e-ab3f-17c6cf1af1dd",
+            "From": "b67cd925-dfdb-4c2d-8cfa-0712a72024a1",
             "Output": "series",
-            "To": "813dc523-47d9-45b9-9780-b662068a7ebb",
+            "To": "958bcb46-e8e0-4e6c-91c1-0f56ec2d0134",
             "Input": "series"
           },
           {
-            "From": "b063109c-fbb2-4674-bb56-f1bcc332db4c",
+            "From": "f66eb4df-fce3-419e-ab55-7ff1060b9b94",
             "Output": "energy",
-            "To": "413f2148-7ea6-4975-acee-989e4e5096ab",
-            "Input": "a"
+            "To": "2748d084-47ba-47bc-a1cf-2132ad43a120",
+            "Input": "value"
           },
           {
-            "From": "413f2148-7ea6-4975-acee-989e4e5096ab",
+            "From": "b67cd925-dfdb-4c2d-8cfa-0712a72024a1",
+            "Output": "series",
+            "To": "50fb7278-ee6d-4bcc-b9f3-f3872b42f18a",
+            "Input": "series"
+          },
+          {
+            "From": "2748d084-47ba-47bc-a1cf-2132ad43a120",
             "Output": "value",
-            "To": "5a286bb5-4992-4594-b5cf-8320b0250190",
-            "Input": "condition"
+            "To": "50fb7278-ee6d-4bcc-b9f3-f3872b42f18a",
+            "Input": "arc"
           },
           {
-            "From": "5a286bb5-4992-4594-b5cf-8320b0250190",
-            "Output": "value",
-            "To": "00bac87a-48b6-4e79-8183-418dda65aa4d",
-            "Input": "energy"
-          },
-          {
-            "From": "813dc523-47d9-45b9-9780-b662068a7ebb",
+            "From": "958bcb46-e8e0-4e6c-91c1-0f56ec2d0134",
             "Output": "layer",
-            "To": "2a8bdc97-c37c-441b-8e3c-ce6d7a4ac843",
+            "To": "2e126748-f44b-485c-a704-37c513769d25",
             "Input": "bottom"
           },
           {
-            "From": "00bac87a-48b6-4e79-8183-418dda65aa4d",
+            "From": "50fb7278-ee6d-4bcc-b9f3-f3872b42f18a",
             "Output": "layer",
-            "To": "2a8bdc97-c37c-441b-8e3c-ce6d7a4ac843",
+            "To": "2e126748-f44b-485c-a704-37c513769d25",
             "Input": "top"
           },
           {
-            "From": "2a8bdc97-c37c-441b-8e3c-ce6d7a4ac843",
+            "From": "2e126748-f44b-485c-a704-37c513769d25",
             "Output": "layer",
-            "To": "0fd6d050-4628-4f88-b329-c1276f87c6f4",
+            "To": "1d86e73b-280f-4081-b1a5-588d35508866",
             "Input": "value"
           }
         ]

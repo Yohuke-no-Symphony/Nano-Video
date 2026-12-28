@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Export;
 
@@ -19,7 +20,8 @@ internal static class ExportTool
         {
             start.ArgumentList.Add(argument);
         }
-        using var process = Process.Start(start) ?? throw new IOException($"无法启动 {executable}。");
+        using var process = Process.Start(start)
+            ?? throw new IOException(LanguageCatalog.Format("MediaToolStartFailed", executable));
         using var stop = token.Register(() => Stop(process));
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -35,7 +37,8 @@ internal static class ExportTool
             return null;
         }
         var message = (await stderr.ConfigureAwait(false)).Trim();
-        throw new InvalidDataException($"{Path.GetFileName(executable)} 退出，错误码 {process.ExitCode}。{message}");
+        throw new InvalidDataException(LanguageCatalog.Format(
+            "MediaToolExitFailed", Path.GetFileName(executable), process.ExitCode, message));
     }
 
     private static void Stop(Process process)

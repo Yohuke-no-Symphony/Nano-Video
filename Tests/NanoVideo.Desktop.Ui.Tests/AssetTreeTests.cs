@@ -104,17 +104,17 @@ public sealed class AssetTreeTests
         model.TimelineRequested += id => timelineId = id;
         model.GraphRequested += id => graphId = id;
 
-        Open(file.Document.TimelineId, "打开时间轴");
+        Open(file.Document.TimelineId, "OpenTimeline");
         Assert.Equal(file.Document.TimelineId, timelineId);
         Assert.Null(graphId);
-        Open(graph.Id, "打开子图");
+        Open(graph.Id, "OpenGraph");
         Assert.Equal(graph.Id, graphId);
 
-        void Open(Guid id, string label)
+        void Open(Guid id, string labelId)
         {
             model.Selected = model.Visible.Single(row => row.Id == id);
             var menu = view.CreateContextMenu();
-            var open = Assert.Single(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, UiLanguage.Translate(label)));
+            var open = Assert.Single(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, UiLanguage.Get(labelId)));
             Assert.NotNull(Assert.IsType<Avalonia.Controls.Shapes.Path>(open.Icon).Data);
             open.Command!.Execute(null);
         }

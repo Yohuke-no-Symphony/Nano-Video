@@ -100,7 +100,7 @@ internal sealed partial class TimelineBoard : Control
         var bottom = ContentHeight - 38 - offset;
         if (bottom < Bounds.Height)
         {
-            TimelinePaint.Label(context, "＋  " + UiLanguage.Translate("新建轨道"), 12, bottom + 18, HEADER - 16,
+            TimelinePaint.Label(context, "＋  " + UiLanguage.Get("SequenceNewTrack"), 12, bottom + 18, HEADER - 16,
                 TimelinePaint.Muted);
             context.DrawLine(TimelinePaint.Edge, new(HEADER, bottom), new(HEADER, Bounds.Height));
         }

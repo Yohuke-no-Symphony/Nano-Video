@@ -3,6 +3,7 @@ using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Startup;
@@ -21,14 +22,16 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         this.original = original;
         Copy = copy;
         catalog = new(host.DirectoryPath);
-        name = preset?.Name ?? (copy && original is not null ? document.Name + " 副本" : "未命名工程");
+        name = preset?.Name ?? (copy && original is not null
+            ? UiLanguage.Format("ProjectCopyName", document.Name)
+            : UiLanguage.Get("UntitledProject"));
         parent = host.Settings.Workspace;
         linkAudio = host.Settings.LinkAudio;
         width = document.Width.ToString();
         height = document.Height.ToString();
         rate = FormatRate(document.FrameRate);
         Choices = [
-            new("空白工程", "New", Blank: true),
+            new("", "New", blank: true),
             .. (copy ? [] : catalog.ListTemplates().Select(template =>
                 new ProjectChoice(template.Name, template.BuiltIn ? "Layers" : "Folder", template)))
         ];
@@ -37,8 +40,8 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     }
 
     public bool Copy { get; }
-    public string Title => Copy ? "另存为独立工程" : "新建工程";
-    public string SubmitText => Copy ? "保存副本" : "创建工程";
+    public string Title => UiLanguage.Get(Copy ? "SaveProjectCopyTitle" : "NewProjectTitle");
+    public string SubmitText => UiLanguage.Get(Copy ? "SaveProjectCopy" : "CreateProject");
     public bool CanEditFormat => !Copy && Selected?.Template is null;
     public bool HasAudio => !string.IsNullOrWhiteSpace(Audio);
     public bool HasError => !string.IsNullOrEmpty(Error);
@@ -92,6 +95,26 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanCreate))]
     private bool busy;
 
+    public void RefreshLabels()
+    {
+        foreach (var choice in Choices)
+        {
+            choice.RefreshLabels();
+        }
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(SubmitText));
+        OnPropertyChanged(nameof(InputSummary));
+        if (!Busy && Selected?.Template is { BuiltIn: true })
+        {
+            OnSelectedChanged(Selected);
+            OnPropertyChanged(nameof(PreviewSource));
+        }
+        else if (!Busy)
+        {
+            UpdatePreview();
+        }
+    }
+
     partial void OnNameChanged(string value) => UpdatePreview();
     partial void OnParentChanged(string value) => UpdatePreview();
     partial void OnSelectedChanged(ProjectChoice? value)
@@ -113,14 +136,14 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     {
         if (!int.TryParse(Width, out var w) || w <= 0 || !int.TryParse(Height, out var h) || h <= 0)
         {
-            throw new ArgumentException("画布宽高必须是正整数。");
+            throw new ArgumentException(UiLanguage.Get("InvalidCanvasSize"));
         }
         var values = (Rate ?? "").Split('/');
         var denominator = 1;
         if (values.Length > 2 || !int.TryParse(values[0], out var numerator) || numerator <= 0 ||
             values.Length == 2 && (!int.TryParse(values[1], out denominator) || denominator <= 0))
         {
-            throw new ArgumentException("帧率应为正整数或分数，例如 60 或 30000/1001。");
+            throw new ArgumentException(UiLanguage.Get("InvalidFrameRate"));
         }
         return (w, h, new(numerator, denominator));
     }
@@ -138,7 +161,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             }
             if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Parent))
             {
-                throw new ArgumentException("请填写工程名称和父目录。");
+                throw new ArgumentException(UiLanguage.Get("ProjectLocationRequired"));
             }
             Target = ProjectCreationService.Target(Parent, Name);
             if (CanEditFormat)
@@ -147,11 +170,11 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             }
             if (Path.Exists(Path.GetDirectoryName(Target)))
             {
-                throw new IOException("目标目录已存在，请修改工程名称或父目录。");
+                throw new IOException(UiLanguage.Get("ProjectFolderExists"));
             }
             if (HasAudio && (!File.Exists(Audio) || AssetCatalog.Classify(Audio) != AssetKind.Audio))
             {
-                throw new InvalidDataException("找不到主音轨，请选择可用的音频文件。");
+                throw new InvalidDataException(UiLanguage.Get("MasterAudioMissing"));
             }
         }
         catch (Exception error)
@@ -192,7 +215,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             var info = master is null ? null : await MediaProbe.ReadAsync(master);
             if (info is { HasAudio: false })
             {
-                throw new InvalidDataException("所选主音轨不包含音频流。");
+                throw new InvalidDataException(UiLanguage.Get("MasterAudioNoStream"));
             }
             return await Task.Run(() => ProjectCreationService.Create(directory, document, source, master, link,
                 info?.DurationSeconds));

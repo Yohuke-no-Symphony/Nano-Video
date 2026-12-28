@@ -106,7 +106,7 @@ internal sealed partial class StudioController
         {
             if (Window.IsVisible)
             {
-                await Choose(Window, "操作未完成", error.Message, "确定");
+                await Choose(Window, UiLanguage.Get("ActionFailed"), error.Message, UiLanguage.Get("Ok"));
             }
         }
     }
@@ -193,7 +193,7 @@ internal sealed partial class StudioController
         }
         if (pendingDocuments)
         {
-            throw new IOException("时间轴或子图有外部改动，请先刷新资产。");
+            throw new IOException(UiLanguage.Get("ExternalChangesPending"));
         }
         try
         {
@@ -272,7 +272,8 @@ internal sealed partial class StudioController
         {
             return true;
         }
-        var choice = await Choose(Window, "工程尚未保存", UiLanguage.Format("SaveChanges", Document.Name), "保存", "放弃更改", "取消");
+        var choice = await Choose(Window, UiLanguage.Get("Unsaved"), UiLanguage.Format("SaveChanges", Document.Name),
+            UiLanguage.Get("Save"), UiLanguage.Get("Discard"), UiLanguage.Get("Cancel"));
         if (choice == 1)
         {
             await SaveAsync();

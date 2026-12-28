@@ -1,5 +1,6 @@
 using SkiaSharp;
 using NanoVideo.Core.Frames;
+using NanoVideo.Localization;
 using static NanoVideo.Rendering.Effects.EffectInk;
 
 namespace NanoVideo.Rendering.Effects;
@@ -48,11 +49,11 @@ internal sealed class MarchRows
             AddIntro(5, 51.5f - lift * 0.38f, Name(5));
             if (data.TrackNames.Any(InstrumentGroups.IsSnare))
             {
-                AddIntro(4, 113 - lift * 0.8f, "小军鼓");
+                AddIntro(4, 113 - lift * 0.8f, LanguageCatalog.DefaultText("InstrumentSnare"));
             }
             if (data.TrackNames.Any(InstrumentGroups.IsBassDrum))
             {
-                AddIntro(4, 155 - lift * 0.6f, "大鼓");
+                AddIntro(4, 155 - lift * 0.6f, LanguageCatalog.DefaultText("InstrumentBassDrum"));
             }
         }
         else
@@ -76,7 +77,7 @@ internal sealed class MarchRows
     }
 
     private string Name(int id) => data.GroupNames is { } names && names.Length > id && !string.IsNullOrWhiteSpace(names[id])
-        ? names[id] : InstrumentGroups.MarchNames[id];
+        ? names[id] : InstrumentGroups.MarchCaption(id);
 
     private float Activity(int group)
     {
@@ -121,7 +122,7 @@ internal sealed class MarchRows
     internal void DrawLabels(SKCanvas canvas)
     {
         using var paint = new SKPaint { IsAntialias = true };
-        using var font = Font("乐器", 17.5f);
+        using var font = Font(LanguageCatalog.DefaultText("InstrumentLabel"), 17.5f);
         foreach (var (name, center, color, level) in labels)
         {
             Glow(canvas, 24.5f, center, 34, 27, Opacity(color, 0.4f * level));

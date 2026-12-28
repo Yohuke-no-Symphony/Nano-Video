@@ -3,6 +3,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.ScriptProjects;
+using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
@@ -111,7 +112,7 @@ internal sealed partial class StudioController
                 observedFiles = next;
                 if (pendingRefresh || !host.Settings.AutoRefreshAssets)
                 {
-                    transport.Status = "工程资产有更改，等待刷新";
+                    transport.Status = UiLanguage.Get("AssetRefreshPending");
                 }
                 if (!onActivation)
                 {
@@ -191,7 +192,8 @@ internal sealed partial class StudioController
         if (pendingDocuments && !reload)
         {
             pendingRefresh = true;
-            if (await Choose(Window, "时间轴或图文件已更改", "重新加载前会将当前编辑内容写入工程备份。", "备份并重新加载", "取消") != 1 ||
+            if (await Choose(Window, UiLanguage.Get("ExternalFilesChanged"), UiLanguage.Get("BackupBeforeReload"),
+                    UiLanguage.Get("BackupReload"), UiLanguage.Get("Cancel")) != 1 ||
                 !ReferenceEquals(file, File) || code.HasUnappliedChanges)
             {
                 return;
@@ -228,7 +230,7 @@ internal sealed partial class StudioController
         {
             if (pendingDocuments)
             {
-                throw new InvalidDataException("请先刷新外部修改的时间轴或图文件。");
+                throw new InvalidDataException(UiLanguage.Get("RefreshFilesFirst"));
             }
             next = AssetOperations.Apply(current, next);
         }

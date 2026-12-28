@@ -3,7 +3,7 @@
     {
       "Id": "bc0f4512-2769-463c-b5fb-2ce0d537138e",
       "Kind": "Audio",
-      "Label": "音频输入",
+      "Label": "NodeKindAudio",
       "X": 28,
       "Y": 155,
       "AssetId": null,
@@ -13,20 +13,20 @@
       "Ports": [
         {
           "Id": "audio",
-          "Name": "音频",
+          "Name": "AssetAudio",
           "Type": "Audio",
           "IsOutput": true
         }
       ],
       "GroupId": "dd841c7a-a913-411a-9977-c69b461b46c9",
-      "GroupName": "分章舞台",
+      "GroupName": "NodeKindStage",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "1a5dadf4-4bf4-44cf-aade-a9edca59d3a1",
       "Kind": "DualSpectrum",
-      "Label": "双窗频谱",
+      "Label": "NodeKindDualSpectrum",
       "X": 236,
       "Y": 155,
       "AssetId": null,
@@ -36,26 +36,26 @@
       "Ports": [
         {
           "Id": "audio",
-          "Name": "音频",
+          "Name": "AssetAudio",
           "Type": "Audio",
           "IsOutput": false
         },
         {
           "Id": "series",
-          "Name": "数据",
+          "Name": "PortData",
           "Type": "Series",
           "IsOutput": true
         }
       ],
       "GroupId": "dd841c7a-a913-411a-9977-c69b461b46c9",
-      "GroupName": "分章舞台",
+      "GroupName": "NodeKindStage",
       "Collapsed": false,
       "Settings": {}
     },
     {
       "Id": "cc696737-d0d6-4977-80d2-140ff2257211",
       "Kind": "Stage",
-      "Label": "分章舞台",
+      "Label": "NodeKindStage",
       "X": 444,
       "Y": 155,
       "AssetId": null,
@@ -65,19 +65,19 @@
       "Ports": [
         {
           "Id": "series",
-          "Name": "数据",
+          "Name": "PortData",
           "Type": "Series",
           "IsOutput": false
         },
         {
           "Id": "layer",
-          "Name": "图层",
+          "Name": "SequenceLayer",
           "Type": "Layer",
           "IsOutput": true
         }
       ],
       "GroupId": "dd841c7a-a913-411a-9977-c69b461b46c9",
-      "GroupName": "分章舞台",
+      "GroupName": "NodeKindStage",
       "Collapsed": false,
       "Settings": {}
     }

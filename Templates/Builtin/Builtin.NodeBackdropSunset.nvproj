@@ -1,18 +1,18 @@
 {
   "FormatVersion": 2,
-  "Name": "棱镜隧道",
+  "Name": "NodeBackdropSunset",
   "Width": 1920,
   "Height": 1080,
   "FrameRate": {
     "Numerator": 60,
     "Denominator": 1
   },
-  "TimelineId": "e8c9411d-4211-4b06-86a1-02e67794db46",
+  "TimelineId": "5128bcff-d2bf-4a81-bf09-cfa73e0351d3",
   "Timelines": [
     {
-      "Id": "e8c9411d-4211-4b06-86a1-02e67794db46",
-      "Name": "棱镜隧道",
-      "Path": "Assets/Timelines/棱镜隧道.nvtimeline",
+      "Id": "5128bcff-d2bf-4a81-bf09-cfa73e0351d3",
+      "Name": "NodeBackdropSunset",
+      "Path": "Assets/Timelines/NodeBackdropSunset.nvtimeline",
       "Width": 1920,
       "Height": 1080,
       "FrameRate": {
@@ -22,19 +22,19 @@
       "Sequence": {
         "Tracks": [
           {
-            "Id": "35f07830-f946-49b8-8c36-9d9fff05b4ea",
-            "Name": "棱镜隧道",
+            "Id": "db019698-6741-4e38-8ec8-c6fca599d706",
+            "Name": "NodeBackdropSunset",
             "Kind": "Standard",
             "Clips": [
               {
-                "Id": "2f438388-a80c-4772-83bd-f99d95fa9a07",
-                "Name": "棱镜隧道",
+                "Id": "c446a6dd-750c-4d2c-b281-6ac80b5a2d77",
+                "Name": "NodeBackdropSunset",
                 "Kind": "Effect",
                 "Start": 0,
                 "Duration": 12,
                 "Generator": {
-                  "Id": "623e3f96-bab3-4ec9-b1e9-996a16af7e9a",
-                  "GraphId": "c621bc41-19da-4117-a1ca-02d498188e70"
+                  "Id": "87bf674f-d98c-43ff-9ef5-69c5c3d92156",
+                  "GraphId": "cd28c01e-9715-4bfd-b88f-185a90e02206"
                 }
               }
             ]
@@ -45,16 +45,16 @@
   ],
   "Graphs": [
     {
-      "Id": "c621bc41-19da-4117-a1ca-02d498188e70",
-      "Name": "棱镜隧道",
+      "Id": "cd28c01e-9715-4bfd-b88f-185a90e02206",
+      "Name": "NodeBackdropSunset",
       "Kind": "Generator",
-      "Path": "Assets/Effects/棱镜隧道.nvgraph",
+      "Path": "Assets/Effects/NodeBackdropSunset.nvgraph",
       "Graph": {
         "Nodes": [
           {
-            "Id": "64d7dd90-e7b3-4f8b-b02f-c84092f18317",
+            "Id": "558320b8-748c-4a05-8c25-5ab40cd068a1",
             "Kind": "Audio",
-            "Label": "主音频",
+            "Label": "LibraryMainAudio",
             "X": 36,
             "Y": 126,
             "AssetId": null,
@@ -64,20 +64,20 @@
             "Ports": [
               {
                 "Id": "audio",
-                "Name": "音频",
+                "Name": "AssetAudio",
                 "Type": "Audio",
                 "IsOutput": true
               }
             ],
-            "GroupId": "83397899-79a2-4e4c-bc1d-1854550dc329",
-            "GroupName": "音频分析",
+            "GroupId": "014442f2-4ebc-46a3-8490-ec6ecc9342db",
+            "GroupName": "LibraryAudioAnalysis",
             "Collapsed": false,
             "Settings": {}
           },
           {
-            "Id": "85139953-0b24-400b-a857-ded2b7c56890",
+            "Id": "02c248c1-79a1-481f-84ce-8da1a72bf046",
             "Kind": "Energy",
-            "Label": "响度",
+            "Label": "LibraryLoudness",
             "X": 260,
             "Y": 64,
             "AssetId": null,
@@ -87,83 +87,83 @@
             "Ports": [
               {
                 "Id": "audio",
-                "Name": "音频",
+                "Name": "AssetAudio",
                 "Type": "Audio",
                 "IsOutput": false
               },
               {
                 "Id": "energy",
-                "Name": "能量",
+                "Name": "PortEnergy",
                 "Type": "Number",
                 "IsOutput": true
               }
             ],
-            "GroupId": "83397899-79a2-4e4c-bc1d-1854550dc329",
-            "GroupName": "音频分析",
+            "GroupId": "014442f2-4ebc-46a3-8490-ec6ecc9342db",
+            "GroupName": "LibraryAudioAnalysis",
             "Collapsed": false,
             "Settings": {}
           },
           {
-            "Id": "ecc9f37d-e3fd-44bf-b5ea-547d863bc209",
-            "Kind": "Waveform",
-            "Label": "波形分析",
+            "Id": "ba7c6971-4096-4ff6-9185-f68d528ddc08",
+            "Kind": "Spectrum",
+            "Label": "NodeKindSpectrum",
             "X": 260,
             "Y": 183,
             "AssetId": null,
-            "Gain": 1,
+            "Gain": 5,
             "Color": 4285782209,
             "Source": "",
             "Ports": [
               {
                 "Id": "audio",
-                "Name": "音频",
+                "Name": "AssetAudio",
                 "Type": "Audio",
                 "IsOutput": false
               },
               {
                 "Id": "series",
-                "Name": "数据",
+                "Name": "PortData",
                 "Type": "Series",
                 "IsOutput": true
               }
             ],
-            "GroupId": "83397899-79a2-4e4c-bc1d-1854550dc329",
-            "GroupName": "音频分析",
+            "GroupId": "014442f2-4ebc-46a3-8490-ec6ecc9342db",
+            "GroupName": "LibraryAudioAnalysis",
             "Collapsed": false,
             "Settings": {}
           },
           {
-            "Id": "5f50cff4-af5d-4902-b01f-ef3cfd55e422",
+            "Id": "d5ae647a-bacd-4a2f-844b-0dda4f080abb",
             "Kind": "Backdrop",
-            "Label": "棱镜隧道",
+            "Label": "NodeBackdropSunset",
             "X": 484,
             "Y": 86,
             "AssetId": null,
             "Gain": 3.4,
-            "Color": 4279435207,
+            "Color": 4294950199,
             "Source": "",
             "Ports": [
               {
                 "Id": "energy",
-                "Name": "能量",
+                "Name": "PortEnergy",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "motion",
-                "Name": "运动",
+                "Name": "PortMotion",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "series",
-                "Name": "数据",
+                "Name": "PortData",
                 "Type": "Series",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
@@ -172,52 +172,52 @@
             "GroupName": null,
             "Collapsed": false,
             "Settings": {
-              "Mode": "Prism",
-              "SecondaryColor": "#EC37FE",
-              "motion": "1.48"
+              "Mode": "Sunset",
+              "SecondaryColor": "#FC207E",
+              "motion": "1.7"
             }
           },
           {
-            "Id": "02665fab-252e-4d03-80d7-72cddaa288ae",
+            "Id": "1c978de1-93bb-4cfe-b3d3-7095f69184b9",
             "Kind": "Bars",
-            "Label": "频带切片",
+            "Label": "LibrarySpectrumSlice",
             "X": 484,
-            "Y": 413,
+            "Y": 411,
             "AssetId": null,
-            "Gain": 1.2,
-            "Color": 4289658869,
+            "Gain": 1.08,
+            "Color": 4294949593,
             "Source": "",
             "Ports": [
               {
                 "Id": "series",
-                "Name": "数据",
+                "Name": "PortData",
                 "Type": "Series",
                 "IsOutput": false
               },
               {
                 "Id": "energy",
-                "Name": "能量",
+                "Name": "PortEnergy",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
             ],
-            "GroupId": "e59d2f61-eeb9-4368-a122-f065824b60f6",
-            "GroupName": "悬浮波形",
+            "GroupId": "28ba9dbe-7f2d-4266-8134-3a9859b68f80",
+            "GroupName": "LibraryHorizonReflection",
             "Collapsed": false,
             "Settings": {}
           },
           {
-            "Id": "f997f492-8823-44df-bed5-371aec2be03c",
+            "Id": "570a87b3-50b8-456a-b6df-1cfb2d27fe56",
             "Kind": "Transform",
-            "Label": "正向轮廓",
+            "Label": "LibraryForwardOutline",
             "X": 708,
-            "Y": 312,
+            "Y": 310,
             "AssetId": null,
             "Gain": 1,
             "Color": 4285782209,
@@ -225,82 +225,82 @@
             "Ports": [
               {
                 "Id": "input",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": false
               },
               {
                 "Id": "x",
-                "Name": "水平偏移",
+                "Name": "SequenceX",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "y",
-                "Name": "垂直偏移",
+                "Name": "SequenceY",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "opacity",
-                "Name": "不透明度",
+                "Name": "ChannelOpacity",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "scaleX",
-                "Name": "水平缩放",
+                "Name": "ChannelScaleX",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "scaleY",
-                "Name": "垂直缩放",
+                "Name": "ChannelScaleY",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "angle",
-                "Name": "旋转（度）",
+                "Name": "ChannelRotation",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "pivotX",
-                "Name": "中心 X",
+                "Name": "SequencePivotX",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "pivotY",
-                "Name": "中心 Y",
+                "Name": "SequencePivotY",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
             ],
-            "GroupId": "e59d2f61-eeb9-4368-a122-f065824b60f6",
-            "GroupName": "悬浮波形",
+            "GroupId": "28ba9dbe-7f2d-4266-8134-3a9859b68f80",
+            "GroupName": "LibraryHorizonReflection",
             "Collapsed": false,
             "Settings": {
               "pivotY": "712.8",
-              "scaleX": ".225",
-              "scaleY": ".108",
-              "y": "-172.8",
+              "scaleX": "1.12",
+              "scaleY": ".33",
+              "y": "-52",
               "opacity": ".94"
             }
           },
           {
-            "Id": "552c3641-ff35-485a-a640-d06e7004718f",
+            "Id": "c9142386-166f-4a41-9789-8c1494aa5297",
             "Kind": "Transform",
-            "Label": "水面倒影",
+            "Label": "LibraryWaterMirror",
             "X": 708,
-            "Y": 624,
+            "Y": 622,
             "AssetId": null,
             "Gain": 1,
             "Color": 4285782209,
@@ -308,82 +308,82 @@
             "Ports": [
               {
                 "Id": "input",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": false
               },
               {
                 "Id": "x",
-                "Name": "水平偏移",
+                "Name": "SequenceX",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "y",
-                "Name": "垂直偏移",
+                "Name": "SequenceY",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "opacity",
-                "Name": "不透明度",
+                "Name": "ChannelOpacity",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "scaleX",
-                "Name": "水平缩放",
+                "Name": "ChannelScaleX",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "scaleY",
-                "Name": "垂直缩放",
+                "Name": "ChannelScaleY",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "angle",
-                "Name": "旋转（度）",
+                "Name": "ChannelRotation",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "pivotX",
-                "Name": "中心 X",
+                "Name": "SequencePivotX",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "pivotY",
-                "Name": "中心 Y",
+                "Name": "SequencePivotY",
                 "Type": "Number",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
             ],
-            "GroupId": "e59d2f61-eeb9-4368-a122-f065824b60f6",
-            "GroupName": "悬浮波形",
+            "GroupId": "28ba9dbe-7f2d-4266-8134-3a9859b68f80",
+            "GroupName": "LibraryHorizonReflection",
             "Collapsed": false,
             "Settings": {
               "pivotY": "712.8",
-              "scaleX": ".225",
-              "scaleY": "-.108",
-              "y": "-172.8",
+              "scaleX": "1.12",
+              "scaleY": "-.134",
+              "y": "-52",
               "opacity": ".46"
             }
           },
           {
-            "Id": "43fde9a6-5619-42e1-a0c3-62da319eda59",
+            "Id": "e7678d1d-fe0c-4dc2-bdd2-0f813301f208",
             "Kind": "Blend",
-            "Label": "合成倒影",
+            "Label": "LibraryBlendReflection",
             "X": 932,
-            "Y": 467,
+            "Y": 465,
             "AssetId": null,
             "Gain": 1,
             "Color": 4285782209,
@@ -391,32 +391,32 @@
             "Ports": [
               {
                 "Id": "bottom",
-                "Name": "底层",
+                "Name": "PortBackground",
                 "Type": "Layer",
                 "IsOutput": false
               },
               {
                 "Id": "top",
-                "Name": "前景",
+                "Name": "PortForeground",
                 "Type": "Layer",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
             ],
-            "GroupId": "e59d2f61-eeb9-4368-a122-f065824b60f6",
-            "GroupName": "悬浮波形",
+            "GroupId": "28ba9dbe-7f2d-4266-8134-3a9859b68f80",
+            "GroupName": "LibraryHorizonReflection",
             "Collapsed": false,
             "Settings": {}
           },
           {
-            "Id": "53779983-05ed-4b37-b5ad-a75b28d5f3b3",
+            "Id": "ebacfd86-eade-4280-b16e-f74abde18fac",
             "Kind": "Blend",
-            "Label": "隧道与波形",
+            "Label": "LibraryBlendSkyline",
             "X": 1156,
             "Y": 133,
             "AssetId": null,
@@ -426,19 +426,19 @@
             "Ports": [
               {
                 "Id": "bottom",
-                "Name": "底层",
+                "Name": "PortBackground",
                 "Type": "Layer",
                 "IsOutput": false
               },
               {
                 "Id": "top",
-                "Name": "前景",
+                "Name": "PortForeground",
                 "Type": "Layer",
                 "IsOutput": false
               },
               {
                 "Id": "layer",
-                "Name": "图层",
+                "Name": "SequenceLayer",
                 "Type": "Layer",
                 "IsOutput": true
               }
@@ -449,9 +449,9 @@
             "Settings": {}
           },
           {
-            "Id": "29ffac3a-ebf7-4358-b1a0-b288f611f49a",
+            "Id": "b05d5afd-9a44-4536-b312-f993517f4fc2",
             "Kind": "GraphOutput",
-            "Label": "画面输出",
+            "Label": "NodeKindOutput",
             "X": 1380,
             "Y": 133,
             "AssetId": null,
@@ -461,7 +461,7 @@
             "Ports": [
               {
                 "Id": "value",
-                "Name": "画面输出",
+                "Name": "NodeKindOutput",
                 "Type": "Layer",
                 "IsOutput": false
               }
@@ -474,75 +474,75 @@
         ],
         "Connections": [
           {
-            "From": "64d7dd90-e7b3-4f8b-b02f-c84092f18317",
+            "From": "558320b8-748c-4a05-8c25-5ab40cd068a1",
             "Output": "audio",
-            "To": "85139953-0b24-400b-a857-ded2b7c56890",
+            "To": "02c248c1-79a1-481f-84ce-8da1a72bf046",
             "Input": "audio"
           },
           {
-            "From": "64d7dd90-e7b3-4f8b-b02f-c84092f18317",
+            "From": "558320b8-748c-4a05-8c25-5ab40cd068a1",
             "Output": "audio",
-            "To": "ecc9f37d-e3fd-44bf-b5ea-547d863bc209",
+            "To": "ba7c6971-4096-4ff6-9185-f68d528ddc08",
             "Input": "audio"
           },
           {
-            "From": "85139953-0b24-400b-a857-ded2b7c56890",
+            "From": "02c248c1-79a1-481f-84ce-8da1a72bf046",
             "Output": "energy",
-            "To": "5f50cff4-af5d-4902-b01f-ef3cfd55e422",
+            "To": "d5ae647a-bacd-4a2f-844b-0dda4f080abb",
             "Input": "energy"
           },
           {
-            "From": "ecc9f37d-e3fd-44bf-b5ea-547d863bc209",
+            "From": "ba7c6971-4096-4ff6-9185-f68d528ddc08",
             "Output": "series",
-            "To": "5f50cff4-af5d-4902-b01f-ef3cfd55e422",
+            "To": "d5ae647a-bacd-4a2f-844b-0dda4f080abb",
             "Input": "series"
           },
           {
-            "From": "ecc9f37d-e3fd-44bf-b5ea-547d863bc209",
+            "From": "ba7c6971-4096-4ff6-9185-f68d528ddc08",
             "Output": "series",
-            "To": "02665fab-252e-4d03-80d7-72cddaa288ae",
+            "To": "1c978de1-93bb-4cfe-b3d3-7095f69184b9",
             "Input": "series"
           },
           {
-            "From": "02665fab-252e-4d03-80d7-72cddaa288ae",
+            "From": "1c978de1-93bb-4cfe-b3d3-7095f69184b9",
             "Output": "layer",
-            "To": "f997f492-8823-44df-bed5-371aec2be03c",
+            "To": "570a87b3-50b8-456a-b6df-1cfb2d27fe56",
             "Input": "input"
           },
           {
-            "From": "02665fab-252e-4d03-80d7-72cddaa288ae",
+            "From": "1c978de1-93bb-4cfe-b3d3-7095f69184b9",
             "Output": "layer",
-            "To": "552c3641-ff35-485a-a640-d06e7004718f",
+            "To": "c9142386-166f-4a41-9789-8c1494aa5297",
             "Input": "input"
           },
           {
-            "From": "f997f492-8823-44df-bed5-371aec2be03c",
+            "From": "570a87b3-50b8-456a-b6df-1cfb2d27fe56",
             "Output": "layer",
-            "To": "43fde9a6-5619-42e1-a0c3-62da319eda59",
+            "To": "e7678d1d-fe0c-4dc2-bdd2-0f813301f208",
             "Input": "bottom"
           },
           {
-            "From": "552c3641-ff35-485a-a640-d06e7004718f",
+            "From": "c9142386-166f-4a41-9789-8c1494aa5297",
             "Output": "layer",
-            "To": "43fde9a6-5619-42e1-a0c3-62da319eda59",
+            "To": "e7678d1d-fe0c-4dc2-bdd2-0f813301f208",
             "Input": "top"
           },
           {
-            "From": "5f50cff4-af5d-4902-b01f-ef3cfd55e422",
+            "From": "d5ae647a-bacd-4a2f-844b-0dda4f080abb",
             "Output": "layer",
-            "To": "53779983-05ed-4b37-b5ad-a75b28d5f3b3",
+            "To": "ebacfd86-eade-4280-b16e-f74abde18fac",
             "Input": "bottom"
           },
           {
-            "From": "43fde9a6-5619-42e1-a0c3-62da319eda59",
+            "From": "e7678d1d-fe0c-4dc2-bdd2-0f813301f208",
             "Output": "layer",
-            "To": "53779983-05ed-4b37-b5ad-a75b28d5f3b3",
+            "To": "ebacfd86-eade-4280-b16e-f74abde18fac",
             "Input": "top"
           },
           {
-            "From": "53779983-05ed-4b37-b5ad-a75b28d5f3b3",
+            "From": "ebacfd86-eade-4280-b16e-f74abde18fac",
             "Output": "layer",
-            "To": "29ffac3a-ebf7-4358-b1a0-b288f611f49a",
+            "To": "b05d5afd-9a44-4536-b312-f993517f4fc2",
             "Input": "value"
           }
         ]

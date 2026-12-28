@@ -65,7 +65,7 @@ public sealed class WorkbenchIcon : TemplatedControl
         };
     }
 
-    public static Button Button(string name, string tip, Action click)
+    public static Button Button(string name, string tipId, Action click)
     {
         var button = new Button
         {
@@ -73,27 +73,18 @@ public sealed class WorkbenchIcon : TemplatedControl
             Command = new RelayCommand(click),
             Classes = { "tool" }
         };
-        if (UiLanguage.HasLabel(tip))
-        {
-            var label = button.GetResourceObservable("NV." + UiLanguage.Id(tip));
-            button.Bind(ToolTip.TipProperty, label);
-            button.Bind(AutomationProperties.NameProperty, label);
-        }
-        else
-        {
-            ToolTip.SetTip(button, tip);
-            AutomationProperties.SetName(button, tip);
-        }
+        UiLanguage.Bind(button, ToolTip.TipProperty, tipId);
+        UiLanguage.Bind(button, AutomationProperties.NameProperty, tipId);
         return button;
     }
 
     public static StackPanel Caption(string name, string label, bool localize = true)
+        => Caption(name, localize ? UiLanguage.Resource(label) : label);
+
+    internal static StackPanel Caption(string name, UiLabel label)
     {
-        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
-        if (localize && UiLanguage.HasLabel(label))
-        {
-            text.Bind(TextBlock.TextProperty, text.GetResourceObservable("NV." + UiLanguage.Id(label)));
-        }
+        var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        label.Bind(text, TextBlock.TextProperty);
         return new()
         {
             Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center,
@@ -202,7 +193,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "NewTimeline" => MaterialIconKind.TimelinePlusOutline,
             "Note" => MaterialIconKind.MusicNoteOutline,
             "File" => MaterialIconKind.FileDocumentOutline,
-            _ => throw new ArgumentException($"未知工作台图标 {name}", nameof(name))
+            _ => throw new ArgumentException(UiLanguage.Format("UnknownWorkbenchIcon", name), nameof(name))
         };
         return StreamGeometry.Parse(MaterialIconDataProvider.GetData(kind));
     }

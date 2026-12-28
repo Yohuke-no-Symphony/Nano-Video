@@ -36,7 +36,7 @@ function Test-NanoVideoResources
     if ($ids.Count -ne 30) { throw '内置转场应包含完整的 30 个图文件。' }
     foreach ($name in 'zh-CN','en-US','ja-JP')
     {
-        Assert-MatchingFile "$script:RepositoryRoot/src/NanoVideo.Desktop/Workbench/I18n/Languages/$name.json" "$Payload/i18n/$name.json"
+        Assert-MatchingFile "$script:RepositoryRoot/src/NanoVideo.Localization/Languages/$name.json" "$Payload/i18n/$name.json"
     }
 }
 
@@ -48,7 +48,7 @@ function Test-NanoVideoManagedPayload
     {
         Assert-NonemptyFile "$Payload/$file"
     }
-    foreach ($module in 'Desktop','Scripting','Application','Core','Export','Graph','Media','Rendering','Timeline','Pipeline','Export.Worker','Media.Interop')
+    foreach ($module in 'Desktop','Scripting','Application','Core','Export','Graph','Media','Rendering','Timeline','Pipeline','Export.Worker','Media.Interop','Localization')
     {
         $path = "$Payload/NanoVideo.$module.dll"
         Assert-NonemptyFile $path

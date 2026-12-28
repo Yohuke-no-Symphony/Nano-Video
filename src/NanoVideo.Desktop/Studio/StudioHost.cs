@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia.Controls;
 using NanoVideo.Application.Projects;
 using NanoVideo.Desktop.Views;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -39,7 +40,7 @@ internal sealed class StudioHost
         Settings = settings;
         if (languageChanged)
         {
-            Workbench.UiLanguage.Use(settings.Language);
+            UiLanguage.Use(settings.Language);
         }
         if (preferencesChanged || languageChanged)
         {
@@ -57,7 +58,7 @@ internal sealed class StudioHost
         {
             if (SettingsError is not null)
             {
-                await StudioUi.Choose(window, "读取偏好设置失败", SettingsError, "确定");
+                await StudioUi.Choose(window, UiLanguage.Get("PreferencesReadFailed"), SettingsError, UiLanguage.Get("Ok"));
             }
             if (path is not null)
             {

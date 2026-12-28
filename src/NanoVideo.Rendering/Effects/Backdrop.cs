@@ -1,6 +1,7 @@
 using SkiaSharp;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 using static System.MathF;
 using static NanoVideo.Rendering.Effects.EffectInk;
 
@@ -19,11 +20,9 @@ public sealed class Backdrop
     private readonly SKColor b;
     private readonly float[] bands;
 
-    public static IReadOnlyDictionary<string, string> Modes { get; } = new Dictionary<string, string>
-    {
-        ["Aurora"] = "极光雪岭", ["Sunset"] = "霓虹落日", ["Orbit"] = "星轨日蚀",
-        ["Prism"] = "棱镜隧道", ["Ink"] = "水墨远山", ["Contour"] = "声波等高线"
-    };
+    public static IReadOnlyDictionary<string, string> Modes { get; } =
+        new[] { "Aurora", "Sunset", "Orbit", "Prism", "Ink", "Contour" }
+            .ToDictionary(key => key, key => LanguageCatalog.DefaultText("NodeBackdrop" + key));
 
     private Backdrop(SKCanvas canvas, SKPaint paint, VisualNode node, double time, float energy, float[] bands)
     {
@@ -35,7 +34,7 @@ public sealed class Backdrop
         a = new SKColor(node.Color).WithAlpha(255);
         var text = node.Settings.GetValueOrDefault("SecondaryColor", "#A88CFF");
         b = SKColor.TryParse(text, out var second)
-            ? second.WithAlpha(255) : throw new InvalidDataException($"「{node.Label}」副色应为 #RRGGBB。");
+            ? second.WithAlpha(255) : throw new InvalidDataException(LanguageCatalog.Format("BackdropInvalidSecondary", node.Label));
     }
 
     public static void Draw(SKCanvas canvas, SKSizeI size, FrameContext frame, VisualNode node,
@@ -67,7 +66,7 @@ public sealed class Backdrop
                 scene.Contour();
                 break;
             default:
-                throw new InvalidDataException($"「{node.Label}」背景模式无效。");
+                throw new InvalidDataException(LanguageCatalog.Format("BackdropInvalidMode", node.Label));
         }
     }
 

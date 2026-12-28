@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -28,7 +29,7 @@ internal sealed record ProjectManifest(
             Folders is null || AssetFolderIds is null || ScriptFolderIds is null ||
             TimelineFiles.All(item => item.Id != TimelineId))
         {
-            throw new InvalidDataException("工程清单不完整或缺少当前时间线。");
+            throw new InvalidDataException(LanguageCatalog.Get("ProjectManifestIncomplete"));
         }
         return ProjectDocument.CreateDefault(Name) with
         {

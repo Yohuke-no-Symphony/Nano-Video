@@ -20,7 +20,7 @@ internal sealed partial class StudioController
 
     internal bool KeepRunningVersion => currentVersion is { Success: false } && workingVersion is not null && trust.IsTrusted;
     internal string? CompilationStatus => currentVersion is { Success: false }
-        ? KeepRunningVersion ? "编译失败 · 正在使用上次成功版本" : "编译失败 · 没有可用版本，已暂停"
+        ? UiLanguage.Get(KeepRunningVersion ? "CompileFailedFallback" : "CompileFailedPaused")
         : null;
 
     private void InitializeCode()
@@ -121,16 +121,16 @@ internal sealed partial class StudioController
 
     internal async Task<bool> ConfirmExternalCodeAsync()
     {
-        return !trust.IsTrusted || await Choose(Window, "导入外部脚本",
-            "当前工程已获得运行权限。确认来源可信后，新导入的脚本可随工程运行。", "取消", "信任并导入") == 2;
+        return !trust.IsTrusted || await Choose(Window, UiLanguage.Get("ImportExternal"),
+            UiLanguage.Get("ConfirmScript"), UiLanguage.Get("Cancel"), UiLanguage.Get("GrantImport")) == 2;
     }
 
     private async Task AllowCodeAsync()
     {
         var opened = File?.Path;
-        var result = await Choose(Window, "工程脚本信任",
-            "安全模式允许查看和编辑源码。信任后，工程内脚本以及通过 IDE、Git 或其他工具写入的修改均可运行，并可读写文件和访问网络。",
-            "安全模式打开", "信任并打开", "信任并在本机记住");
+        var result = await Choose(Window, UiLanguage.Get("CodeTrust"),
+            UiLanguage.Get("TrustPrompt"),
+            UiLanguage.Get("Safe"), UiLanguage.Get("Grant"), UiLanguage.Get("Remember"));
         if (File?.Path != opened || result is not (2 or 3))
         {
             return;
@@ -154,7 +154,7 @@ internal sealed partial class StudioController
         token.ThrowIfCancellationRequested();
         if (editing != node.Id || Document != snapshot)
         {
-            throw new IOException("工程内容已变化，请重新保存脚本。");
+            throw new IOException(UiLanguage.Get("ScriptSaveAgain"));
         }
         if (build.Success)
         {
@@ -166,7 +166,7 @@ internal sealed partial class StudioController
             {
                 if (item.Missing)
                 {
-                    throw new IOException($"请先恢复缺失的脚本「{item.Label}」并刷新资产。");
+                    throw new IOException(UiLanguage.Format("ScriptRestoreMissing", item.Label));
                 }
                 next = ScriptFiles.SaveEdits(file with { Document = next }, item.Id).Document;
             }
@@ -183,7 +183,7 @@ internal sealed partial class StudioController
             await code.FlushAsync();
             if (code.HasUnappliedChanges)
             {
-                throw new IOException("源代码未能写入，请检查编辑器诊断并处理外部修改。");
+                throw new IOException(UiLanguage.Get("ScriptWriteFailed"));
             }
         }
     }
@@ -195,7 +195,7 @@ internal sealed partial class StudioController
             await code.FlushAsync();
         }
         return !code.HasUnappliedChanges ||
-            await Choose(Window, "未保存的源代码", "离开将丢失未保存的修改。", "放弃修改", "返回编辑") == 1;
+            await Choose(Window, UiLanguage.Get("Changes"), UiLanguage.Get("Leave"), UiLanguage.Get("DropChanges"), UiLanguage.Get("ReturnEditor")) == 1;
     }
 
     private Task LocateDiagnosticAsync(ScriptDiagnostic issue)
@@ -209,7 +209,7 @@ internal sealed partial class StudioController
         var scriptId = GraphData.Nodes.FirstOrDefault(n => n.Id == id)?.ScriptId ?? id;
         if (Document.Scripts.FirstOrDefault(s => s.Id == scriptId) is not { } script)
         {
-            throw new InvalidOperationException("请选择一个 C# 或 SkSL 节点。");
+            throw new InvalidOperationException(UiLanguage.Get("ScriptSelectNode"));
         }
         if (editing != scriptId && !await CanDiscardCode())
         {
@@ -224,7 +224,7 @@ internal sealed partial class StudioController
             }
             catch (Exception error)
             {
-                transport.Status = $"外部编辑器打开失败，已切换到内置编辑器。{error.Message}";
+                transport.Status = UiLanguage.Format("ScriptExternalFallback", error.Message);
             }
         }
         editing = scriptId;

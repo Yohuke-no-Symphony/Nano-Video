@@ -5,6 +5,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Graph;
 using NanoVideo.Rendering;
 using NanoVideo.Timeline;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Pipeline;
 
@@ -42,7 +43,7 @@ internal sealed partial class FramePipeline
         var previous = pictureRequest.Value;
         if (previous is { } path && path.Effects.Contains(effect.Id))
         {
-            throw new InvalidDataException($"「{node.Label}」的画面来源存在循环绑定。");
+            throw new InvalidDataException(LanguageCatalog.Format("PipelinePictureCycle", NodeLabels.Title(node)));
         }
         var rows = new Dictionary<Guid, TrackSample>();
         foreach (var track in sample.Tracks.Where(t => t.PictureVisible && t.Track.Kind == TrackKind.Standard))

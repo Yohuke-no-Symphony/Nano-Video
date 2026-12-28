@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -23,7 +24,7 @@ public static class ClipLinks
         var target = clips.Single(c => c.Id == targetId);
         if (sourceId == targetId || source.Kind != target.Kind)
         {
-            throw new InvalidDataException("请选择另一个相同类型的片段。");
+            throw new InvalidDataException(LanguageCatalog.Get("ClipLinkSelectSameKind"));
         }
         var group = Id(source, kind) ?? Guid.NewGuid();
         var connected = Assign(source, kind, group);

@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
@@ -15,15 +16,22 @@ public static class EffectGraphs
             return Copy(TransitionPresets.All[0], name);
         }
         var source = kind == GraphKind.Filter
-            ? Subgraphs.Port(true, "输入画面", "Layer", 40, 80) with { Settings = new() { ["Role"] = "A" } }
+            ? Subgraphs.Port(true, LanguageCatalog.Get("GraphPictureInput"), "Layer", 40, 80) with
+            {
+                Settings = new() { ["Role"] = "A" }
+            }
             : NodeCatalog.Create("Particles", 40, 80);
-        var output = Subgraphs.Port(false, "画面输出", "Layer", 380, 80);
+        var output = Subgraphs.Port(false, LanguageCatalog.Get("NodeKindOutput"), "Layer", 380, 80);
         return new(Guid.NewGuid(), name, new([source, output],
             [new(source.Id, kind == GraphKind.Filter ? "value" : "layer", output.Id, "value")])) { Kind = kind };
     }
 
     public static GraphAsset Copy(GraphAsset source, string name)
     {
+        if (source.Kind == GraphKind.Transition)
+        {
+            source = TransitionPresets.Localize(source);
+        }
         var nodes = source.Graph.Nodes.Select(node => node with
         {
             Settings = new(node.Settings),
@@ -39,7 +47,7 @@ public static class EffectGraphs
         var outputs = asset.Graph.Nodes.Where(n => n.Kind == "GraphOutput").ToArray();
         if (outputs.Length != 1 || outputs[0].Ports is not [{ Type: "Layer", IsOutput: false }])
         {
-            throw new InvalidDataException($"特效图「{asset.Name}」需要唯一的图层输出。");
+            throw new InvalidDataException(LanguageCatalog.Format("GraphEffectOutputCount", asset.Name));
         }
         var sink = outputs[0].Id;
         var root = new NodeGraph(asset.Graph.Nodes.Select(node => node.Kind switch

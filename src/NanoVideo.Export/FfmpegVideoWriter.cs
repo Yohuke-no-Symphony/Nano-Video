@@ -1,3 +1,4 @@
+using NanoVideo.Localization;
 using NanoVideo.Media.Interop;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
@@ -21,7 +22,7 @@ public static class FfmpegVideoWriter
         CheckDestination(output, source, document, options);
         if (!double.IsFinite(duration) || duration <= 0 || document.Width % 2 != 0 || document.Height % 2 != 0)
         {
-            throw new InvalidDataException("导出需要有效的时间范围和偶数宽高的画布。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidDimensionsOrRange"));
         }
         var sourceVersion = source == null ? default : (source.Length, source.LastWriteTimeUtc);
         var existed = output.Exists;
@@ -44,12 +45,12 @@ public static class FfmpegVideoWriter
             output.Refresh();
             if (source != null && (!source.Exists || (source.Length, source.LastWriteTimeUtc) != sourceVersion))
             {
-                throw new IOException("导出期间主音轨已被修改，请重新载入工程。");
+                throw new IOException(LanguageCatalog.Get("ExportMasterChanged"));
             }
             if (output.LinkTarget != null || output.Exists != existed ||
                 existed && (output.Length, output.LastWriteTimeUtc) != previous)
             {
-                throw new IOException("导出期间目标已被修改，保留原文件。");
+                throw new IOException(LanguageCatalog.Get("ExportTargetChanged"));
             }
             token.ThrowIfCancellationRequested();
             File.Move(temporary, output.FullName, existed);
@@ -93,7 +94,7 @@ public static class FfmpegVideoWriter
             token.ThrowIfCancellationRequested();
             if (bytes.Length != frameSize)
             {
-                throw new InvalidDataException("渲染帧的尺寸与画布不符。");
+                throw new InvalidDataException(LanguageCatalog.Get("ExportFrameSizeMismatch"));
             }
             encoder.Write(bytes.Span, stride, i);
             if (i % 12 == 0)
@@ -117,7 +118,7 @@ public static class FfmpegVideoWriter
     {
         if (source is { Exists: false })
         {
-            throw new FileNotFoundException("找不到主音轨。", source.FullName);
+            throw new FileNotFoundException(LanguageCatalog.Get("ExportMasterMissing"), source.FullName);
         }
         if (!Enum.IsDefined(options.Codec) || !Enum.IsDefined(options.EncodeMode))
         {
@@ -128,11 +129,11 @@ public static class FfmpegVideoWriter
             output.FullName.Equals(source?.FullName, comparison) || output.LinkTarget != null ||
             document.Assets.Any(asset => asset.Linked && output.FullName.Equals(Path.GetFullPath(asset.Path), comparison)))
         {
-            throw new InvalidDataException("请选择独立的 MP4 输出文件。");
+            throw new InvalidDataException(LanguageCatalog.Get("ExportSeparateFileRequired"));
         }
         if (output.Exists && !options.Overwrite)
         {
-            throw new IOException("目标视频已存在，请确认覆盖或选择其他名称。");
+            throw new IOException(LanguageCatalog.Get("ExportVideoExists"));
         }
     }
 }

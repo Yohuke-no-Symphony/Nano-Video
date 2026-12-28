@@ -28,8 +28,9 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     [ObservableProperty]
     private int kind;
 
-    public string[] Scopes { get; } = ["全部", "内置", "个人"];
-    public string[] Kinds { get; } = ["全部", "模板", "节点组"];
+    public UiLabel[] Scopes { get; } =
+        [UiLanguage.Resource("LibraryAll"), UiLanguage.Resource("LibraryBuiltIn"), UiLanguage.Resource("LibraryPersonal")];
+
     public bool Empty => Visible.Length == 0;
 
     [ObservableProperty]
@@ -59,9 +60,9 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     private bool hasEditableGraph;
 
     public bool CanUse => Current is not null && (Current.IsTemplate || HasEditableGraph);
-    public string UseLabel => Current?.IsTemplate == true
-        ? CanSaveTemplate ? UiLanguage.Get("NewTimelineLabel") : "从模板新建"
-        : "插入节点组";
+    public string UseLabel => UiLanguage.Get(Current?.IsTemplate == true
+        ? CanSaveTemplate ? "NewTimelineLabel" : "LibraryFromTemplate"
+        : "LibraryInsertGroup");
     public string? ProjectName => file?.Document.Name;
 
     public event Action<NodeGraph>? GraphChanged;
@@ -85,6 +86,15 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     {
         resources = [.. catalog.ListTemplates(), .. catalog.ListGroups()];
         FilterItems();
+        OnPropertyChanged(nameof(UseLabel));
+    }
+
+    public void RefreshLabels()
+    {
+        // Rebind localized built-in names without rescanning the personal library.
+        resources = resources.Select(entry => entry.BuiltIn ? entry with { } : entry).ToArray();
+        FilterItems();
+        OnPropertyChanged(nameof(UseLabel));
     }
 
     partial void OnFilterChanged(string value)
@@ -99,11 +109,15 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     {
         var query = Filter?.Trim() ?? "";
         var previous = Current;
+        var template = UiLanguage.Get("ProjectTemplate");
+        var group = UiLanguage.Get("NodeGroup");
+        var builtIn = UiLanguage.Get("LibraryBuiltIn");
+        var personal = UiLanguage.Get("LibraryPersonal");
         Visible = resources.Where(entry =>
             (Scope <= 0 || entry.BuiltIn == (Scope == 1)) && (Kind <= 0 || entry.IsTemplate == (Kind == 1)) &&
             (entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            entry.KindLabel.Contains(query, StringComparison.Ordinal) ||
-            entry.OriginLabel.Contains(query, StringComparison.Ordinal))).ToArray();
+            (entry.IsTemplate ? template : group).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            (entry.BuiltIn ? builtIn : personal).Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray();
         Current = previous is not null && Visible.Contains(previous) ? previous : Visible.FirstOrDefault();
     }
 
@@ -111,7 +125,7 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     {
         if (template && file is null)
         {
-            throw new InvalidOperationException("请先创建工程。");
+            throw new InvalidOperationException(UiLanguage.Get("ProjectRequired"));
         }
         var source = file;
         var snapshot = unsaved;
@@ -154,7 +168,7 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
             }
             if (file != project)
             {
-                throw new InvalidOperationException("工程已经更改，请重新套用模板。");
+                throw new InvalidOperationException(UiLanguage.Get("LibraryTemplateChanged"));
             }
             if (CreateTimeline is not null)
             {
@@ -177,7 +191,7 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
         var result = await Task.Run(() => catalog.InsertGroup(entry, target, original, x, y, current));
         if (!HasEditableGraph || !ReferenceEquals(graph, original) || current != (file?.Document ?? unsaved))
         {
-            throw new InvalidOperationException("工程已经更改，请重新插入节点组。");
+            throw new InvalidOperationException(UiLanguage.Get("LibraryGroupChanged"));
         }
 
         if (current is null || result.Assets.Length == current.Assets.Length

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NanoVideo.Core.Frames;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Rendering.Effects;
 
@@ -26,7 +27,7 @@ public sealed record MarchScore(NoteEvent[] Notes, double[] Bars, string[] Track
         if (!double.IsFinite(duration) || duration <= 0 || !double.IsFinite(bpm) || bpm <= 0 ||
             beats <= 0 || count <= 0 || !double.IsFinite(offset))
         {
-            throw new InvalidDataException("横条谱的时长、速度、拍号或小节位置无效。");
+            throw new InvalidDataException(LanguageCatalog.Get("MarchInvalidTiming"));
         }
         var bars = Enumerable.Range(0, count).Select(i => offset + i * (60d * beats / bpm)).ToArray();
         var notes = new List<NoteEvent>();
@@ -39,7 +40,7 @@ public sealed record MarchScore(NoteEvent[] Notes, double[] Bars, string[] Track
             {
                 if (values.GetArrayLength() != 4)
                 {
-                    throw new InvalidDataException($"第 {index + 1} 轨缺少起止时间、音高或力度。");
+                    throw new InvalidDataException(LanguageCatalog.Format("MarchIncompleteNote", index + 1));
                 }
                 var start = values[0].GetDouble();
                 var end = values[1].GetDouble();
@@ -47,7 +48,7 @@ public sealed record MarchScore(NoteEvent[] Notes, double[] Bars, string[] Track
                 var velocity = values[3].GetSingle();
                 if (start < 0 || end <= start || end > duration || pitch is < 0 or > 127 || velocity is < 0 or > 127)
                 {
-                    throw new InvalidDataException($"第 {index + 1} 轨在 {start} 秒的音符无效。");
+                    throw new InvalidDataException(LanguageCatalog.Format("MarchInvalidNote", index + 1, start));
                 }
                 notes.Add(new(start, end, index, pitch, velocity / 127));
             }
