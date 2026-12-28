@@ -29,14 +29,25 @@ internal sealed partial class GraphCanvas : Control
         this.editor = editor;
         Focusable = true;
         ClipToBounds = true;
-        editor.SelectionUpdated += InvalidateVisual;
+        editor.SelectionUpdated += () =>
+        {
+            if (numberNode is not null && !editor.Selected.Contains(numberNode.Id))
+            {
+                EndGesture();
+            }
+            InvalidateVisual();
+        };
         editor.GraphUpdated += Refresh;
         AttachedToVisualTree += (_, _) =>
         {
             UiLanguage.Changed += RefreshLabels;
             RefreshLabels();
         };
-        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshLabels;
+        DetachedFromVisualTree += (_, _) =>
+        {
+            EndGesture();
+            UiLanguage.Changed -= RefreshLabels;
+        };
         SizeChanged += (_, _) =>
         {
             if (fitOnResize)
@@ -58,7 +69,7 @@ internal sealed partial class GraphCanvas : Control
         {
             return;
         }
-        Scene = new(editor.Graph);
+        Scene = new(editor.Graph, expandedPorts);
         if (hovered is not null)
         {
             hovered = Scene.Socket(hovered.NodeId, hovered.Port.Id, hovered.Port.IsOutput);
@@ -75,13 +86,13 @@ internal sealed partial class GraphCanvas : Control
 
     private void Refresh()
     {
-        if (connection is not null)
+        if (connection is not null || numberNode is not null)
         {
             EndGesture();
         }
         CancelField();
         var previous = Scene.Cards.SelectMany(card => card.Ids).ToHashSet();
-        Scene = new(editor.Graph);
+        Scene = new(editor.Graph, expandedPorts);
         if (previous.Count == 0 || !editor.Graph.Nodes.Any(node => previous.Contains(node.Id)))
         {
             Fit();
@@ -220,6 +231,11 @@ internal sealed partial class GraphCanvas : Control
         {
             return;
         }
+        if (gesture == GraphGesture.AdjustNumber)
+        {
+            e.Handled = true;
+            return;
+        }
         Focus();
         var local = e.GetPosition(this);
         anchor = cursor = local;
@@ -247,10 +263,37 @@ internal sealed partial class GraphCanvas : Control
         }
         else if (Scene.Cards.LastOrDefault(card => card.Bounds.Contains(point)) is { } card)
         {
+            if (card.Sockets.FirstOrDefault(item => item.Port.Type == "Vector2" && item.Toggle.Contains(point)) is { } vector)
+            {
+                if (vector.Expanded)
+                {
+                    expandedPorts.Remove(vector.Key);
+                }
+                else
+                {
+                    expandedPorts.Add(vector.Key);
+                }
+                Refresh();
+                return;
+            }
             if (card.Fields.FirstOrDefault(item => item.Bounds.Contains(point)) is { } field)
             {
                 editor.Select(card.Ids);
+                if (field.CompactPort is { } compact)
+                {
+                    // 打开宽输入框时同时露出对应的分量连线口。
+                    expandedPorts.Add((card.Members[0].Id, compact, false));
+                    Refresh();
+                    card = Scene.Cards.First(item => item.Members[0].Id == card.Members[0].Id);
+                    field = card.Fields.First(item => item.Key == field.Key);
+                }
                 EditField(card, field);
+                return;
+            }
+            if (card.Fields.FirstOrDefault(item => item.IsPort && item.LabelBounds.Contains(point)) is { } numeric)
+            {
+                editor.Select(card.Ids);
+                StartAdjusting(card.Members[0], numeric, e.Pointer);
                 return;
             }
             var selected = card.Ids.All(editor.Selected.Contains);
@@ -306,12 +349,25 @@ internal sealed partial class GraphCanvas : Control
     {
         base.OnPointerMoved(e);
         cursor = e.GetPosition(this);
+        if (gesture == GraphGesture.AdjustNumber)
+        {
+            if (e.Pointer == activePointer)
+            {
+                AdjustNumber();
+            }
+            e.Handled = true;
+            return;
+        }
         if (gesture == GraphGesture.Pan)
         {
             pan = initialPan + (cursor - anchor);
         }
 
-        var port = Scene.SocketAt(ToWorld(cursor), PortRadius);
+        var point = ToWorld(cursor);
+        var port = Scene.SocketAt(point, PortRadius);
+        var card = Scene.Cards.LastOrDefault(item => item.Bounds.Contains(point));
+        Cursor = port is null && card?.Fields.Any(field => field.IsPort && field.LabelBounds.Contains(point)) == true
+            ? numberCursor : null;
         if (hovered != port)
         {
             hovered = port;
@@ -334,6 +390,16 @@ internal sealed partial class GraphCanvas : Control
         }
 
         cursor = e.GetPosition(this);
+        if (gesture == GraphGesture.AdjustNumber)
+        {
+            if (activePointer == e.Pointer)
+            {
+                AdjustNumber();
+                EndGesture(true);
+            }
+            e.Handled = true;
+            return;
+        }
         var completed = gesture;
         var drag = connection;
         EndGesture();
@@ -366,10 +432,13 @@ internal sealed partial class GraphCanvas : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
-        EndGesture();
+        if (activePointer is not null)
+        {
+            EndGesture();
+        }
     }
 
-    private void EndGesture()
+    private void EndGesture(bool commit = false)
     {
         gesture = GraphGesture.None;
         connection = null;
@@ -379,6 +448,7 @@ internal sealed partial class GraphCanvas : Control
         {
             pointer.Capture(null);
         }
+        FinishAdjusting(commit);
         InvalidateVisual();
     }
 
@@ -402,6 +472,15 @@ internal sealed partial class GraphCanvas : Control
         base.OnKeyDown(e);
         if (e.Source != this)
         {
+            return;
+        }
+        if (gesture == GraphGesture.AdjustNumber)
+        {
+            if (e.Key == Key.Escape)
+            {
+                EndGesture();
+            }
+            e.Handled = true;
             return;
         }
         var command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;

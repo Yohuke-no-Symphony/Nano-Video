@@ -1,6 +1,5 @@
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
-using NanoVideo.Graph;
 using NanoVideo.Rendering;
 using NanoVideo.Scripting;
 
@@ -30,11 +29,7 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
                     throw new ArgumentException(UiLanguage.Get("MissingSource"));
                 }
                 using var pass = new RuntimeEffectPass(item.Source);
-                var ports = NodeCatalog.Create("Shader", 0, 0).Ports.Select(port =>
-                    item.Ports.FirstOrDefault(existing => existing.Id == port.Id && existing.Type == port.Type &&
-                        existing.IsOutput == port.IsOutput) is { Name.Length: > 0 } existing
-                        ? port with { Name = existing.Name } : port).ToArray();
-                result[index] = item with { Ports = ports };
+                result[index] = item with { Ports = ShaderPorts.Resolve(pass, item.Ports) };
             }
             catch (ArgumentException error)
             {
@@ -52,7 +47,10 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
     internal ScriptAnalysis ForEditor(Guid id)
     {
         var asset = Scripts.Single(s => s.Id == id);
-        var ports = asset.MenuPath is null ? [] : Build.Analysis(id).Ports;
+        var ports = asset.Kind == "Shader"
+            ? asset.Ports.Where(port => port.Type == "Vector2" && !port.IsOutput)
+                .Select(port => new ScriptPort(port.Id, port.Name, port.Type, false, port.Id)).ToArray()
+            : asset.MenuPath is null ? [] : Build.Analysis(id).Ports;
         return new(ports, Errors.OrderByDescending(d => d.ScriptId == id).ToArray(), false);
     }
 

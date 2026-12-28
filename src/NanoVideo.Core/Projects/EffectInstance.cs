@@ -6,6 +6,7 @@ public sealed record EffectInstance(Guid Id, Guid GraphId)
     public double? Duration { get; init; }
     public bool Enabled { get; init; } = true;
     public Dictionary<string, double> Parameters { get; init; } = [];
+    public Dictionary<string, Vector2> VectorParameters { get; init; } = [];
     public Dictionary<string, Guid> Bindings { get; init; } = [];
     public Dictionary<string, Guid[]> AdditionalBindings { get; init; } = [];
     public AnimationCurve[] Curves { get; init; } = [];

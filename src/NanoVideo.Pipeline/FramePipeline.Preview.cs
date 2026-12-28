@@ -1,3 +1,5 @@
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Timeline;
 
@@ -5,49 +7,141 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
-    private TimelineEngine? previewEngine;
+    private FramePreview? preview;
+    private readonly AsyncLocal<FramePreview?> evaluating = new();
 
-    // 只替换下一帧的采样索引。已在求值的帧继续使用自己的 TimelineSample。
-    public bool TryUpdateVisuals(ProjectDocument next)
+    public bool TryUpdateVisuals(ProjectDocument next, bool draft = false)
     {
-        var loaded = file.Document;
-        if (!SameResources(loaded, next) ||
-            loaded.Sequence with { Tracks = next.Sequence.Tracks } != next.Sequence ||
-            loaded.Sequence.Tracks.Length != next.Sequence.Tracks.Length)
+        try
         {
-            return false;
-        }
-        for (var i = 0; i < next.Sequence.Tracks.Length; i++)
-        {
-            if (!CanReuseTrack(loaded.Sequence.Tracks[i], next.Sequence.Tracks[i]))
+            if (!SameResources(file.Document, next) || !TrySnapshot(next, draft, out var snapshot))
             {
                 return false;
             }
+            preview = snapshot;
+            return true;
         }
-        var updated = next.Sequence == loaded.Sequence ? engine : new TimelineEngine(next.Sequence);
-        if (updated.Duration != SourceDuration)
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException)
         {
             return false;
         }
-        previewEngine = updated;
+    }
+
+    private bool TrySnapshot(ProjectDocument next, bool draft, out FramePreview snapshot)
+    {
+        snapshot = null!;
+        var loaded = file.Document;
+        if (loaded.Sequence.Tracks.Length != next.Sequence.Tracks.Length ||
+            loaded.Sequence.Tracks.Zip(next.Sequence.Tracks).Any(p => !CanReuseTrack(p.First, p.Second, draft)))
+        {
+            return false;
+        }
+        var updated = next.Sequence == loaded.Sequence ? engine : new TimelineEngine(next.Sequence);
+        if (!draft && updated.Duration != SourceDuration)
+        {
+            return false;
+        }
+
+        var resolved = programs;
+        if (!loaded.Graphs.SequenceEqual(next.Graphs))
+        {
+            resolved = new(programs);
+            foreach (var asset in next.Graphs.Where(g => programs.ContainsKey(g.Id)))
+            {
+                resolved[asset.Id] = EffectProgramCache.Resolve(asset, next.Graphs);
+            }
+        }
+        Dictionary<FramePipeline, FramePreview>? children = null;
+        if (compositions.Count > 0)
+        {
+            children = [];
+            foreach (var clip in next.Sequence.Tracks.SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Composition))
+            {
+                var child = compositions[clip.Id];
+                if (children.ContainsKey(child))
+                {
+                    continue;
+                }
+                var document = CompositionGraph.Resolve(next, clip);
+                if (!SameResources(child.file.Document, document) || !child.TrySnapshot(document, draft, out var nested))
+                {
+                    return false;
+                }
+                children.Add(child, nested);
+            }
+        }
+        snapshot = new(updated, next.Sequence.Markers, resolved, children);
         return true;
     }
 
     private static bool SameResources(ProjectDocument loaded, ProjectDocument next)
     {
-        // 保存会重新生成索引和活动时间线的存档副本。其他时间线可能被预合成引用，必须保持不变。
+        // 保存会重新生成索引。预合成使用其实际引用的时间线逐层核对。
         var indexed = loaded with
         {
             Sequence = next.Sequence, Timelines = next.Timelines, TimelineFiles = next.TimelineFiles,
             GraphFiles = next.GraphFiles, Assets = next.Assets, Scripts = next.Scripts, Graphs = next.Graphs
         };
         return indexed == next && loaded.Assets.SequenceEqual(next.Assets) &&
-            loaded.Scripts.SequenceEqual(next.Scripts) && loaded.Graphs.SequenceEqual(next.Graphs) &&
-            (loaded.Timelines == next.Timelines || loaded.Timelines.Where(t => t.Id != loaded.TimelineId)
-                .SequenceEqual(next.Timelines.Where(t => t.Id != next.TimelineId)));
+            loaded.Scripts.SequenceEqual(next.Scripts) && CompatibleGraphs(loaded.Graphs, next.Graphs);
     }
 
-    private static bool CanReuseTrack(Track original, Track next)
+    private static bool CompatibleGraphs(GraphAsset[] original, GraphAsset[] edited)
+    {
+        if (original == edited)
+        {
+            return true;
+        }
+        if (original.Length != edited.Length)
+        {
+            return false;
+        }
+        for (var i = 0; i < original.Length; i++)
+        {
+            if (original[i] == edited[i])
+            {
+                continue;
+            }
+            var a = original[i].Graph;
+            var b = edited[i].Graph;
+            if (original[i] with { Graph = b } != edited[i] || a.Nodes.Length != b.Nodes.Length ||
+                !a.Connections.SequenceEqual(b.Connections))
+            {
+                return false;
+            }
+            for (var j = 0; j < a.Nodes.Length; j++)
+            {
+                var before = a.Nodes[j];
+                var after = b.Nodes[j];
+                if (before == after)
+                {
+                    continue;
+                }
+                if (before with { Settings = after.Settings, Gain = after.Gain, Ports = after.Ports } != after ||
+                    before.Ports.Length != after.Ports.Length ||
+                    before.Ports.Zip(after.Ports).Any(p => p.First with
+                    {
+                        DefaultValue = p.Second.DefaultValue, VectorDefaultValue = p.Second.VectorDefaultValue
+                    } != p.Second))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool SameEffect(EffectInstance? a, EffectInstance? b) =>
+        a == b || a is not null && b is not null && a with
+        {
+            Parameters = b.Parameters, VectorParameters = b.VectorParameters, Curves = b.Curves,
+            Start = b.Start, Duration = b.Duration
+        } == b;
+
+    private static bool SameEffects(EffectInstance[] a, EffectInstance[] b) =>
+        a == b || a.Length == b.Length && a.Zip(b).All(p => SameEffect(p.First, p.Second));
+
+    private static bool CanReuseTrack(Track original, Track next, bool draft)
     {
         if (original == next)
         {
@@ -55,9 +149,13 @@ internal sealed partial class FramePipeline
         }
         var track = original with
         {
-            Transform = next.Transform, Curves = next.Curves, Clips = next.Clips, Transitions = next.Transitions
+            Transform = next.Transform, Curves = next.Curves, Clips = next.Clips, Transitions = next.Transitions, Effects = next.Effects
         };
-        if (track != next || !original.Transitions.SequenceEqual(next.Transitions) ||
+        if (track != next || !SameEffects(original.Effects, next.Effects) ||
+            original.Transitions.Length != next.Transitions.Length ||
+            original.Transitions.Zip(next.Transitions).Any(p => p.First with
+                { Effect = p.Second.Effect, Duration = draft ? p.Second.Duration : p.First.Duration } != p.Second ||
+                !SameEffect(p.First.Effect, p.Second.Effect)) ||
             !SameVolume(original.Curves, next.Curves) || original.Clips.Length != next.Clips.Length)
         {
             return false;
@@ -73,10 +171,13 @@ internal sealed partial class FramePipeline
             var visual = clip with
             {
                 Transform = edited.Transform, Curves = edited.Curves, Box = edited.Box, Mask = edited.Mask,
-                Text = edited.Text, Shape = edited.Shape, FocusX = edited.FocusX, FocusY = edited.FocusY,
-                Start = clip.Kind is ClipKind.Text or ClipKind.Shape or ClipKind.Image ? edited.Start : clip.Start
+                Text = edited.Text, Shape = edited.Shape, Focus = edited.Focus,
+                Effects = edited.Effects, Generator = edited.Generator,
+                Duration = draft ? edited.Duration : clip.Duration, Speed = draft ? edited.Speed : clip.Speed,
+                Start = draft || clip.Kind is ClipKind.Text or ClipKind.Shape or ClipKind.Image ? edited.Start : clip.Start
             };
-            if (visual != edited || !SameVolume(clip.Curves, edited.Curves))
+            if (visual != edited || !SameVolume(clip.Curves, edited.Curves) ||
+                !SameEffects(clip.Effects, edited.Effects) || !SameEffect(clip.Generator, edited.Generator))
             {
                 return false;
             }

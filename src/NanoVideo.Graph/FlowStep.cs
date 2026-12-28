@@ -1,4 +1,5 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
@@ -29,12 +30,36 @@ public sealed class FlowStep
             throw new InvalidDataException(LanguageCatalog.Format("GraphMissingNumericInput", NodeLabels.Title(Node), port));
     }
 
+    public bool HasVector(string port)
+    {
+        var (x, y) = VectorPorts.Components(Node.Kind, port);
+        return Connected(port) || Connected(x) || Connected(y) || Node.Settings.ContainsKey(x) || Node.Settings.ContainsKey(y);
+    }
+
+    public Vector2 Vector(string port, Vector2 fallback = default)
+    {
+        if (Inputs.TryGetValue(port, out var value))
+        {
+            return value is Vector2 result ? result :
+                throw new InvalidDataException(LanguageCatalog.Format("GraphMissingNumericInput", NodeLabels.Title(Node), port));
+        }
+        var (x, y) = VectorPorts.Components(Node.Kind, port);
+        var literal = NodeInputs.Vector(Node, port, fallback);
+        return new(Connected(x) ? Number(x) : literal.X, Connected(y) ? Number(y) : literal.Y);
+    }
+
     public void Set(string port, object? value)
     {
-        if (value is double number && !double.IsFinite(number))
+        if (value is double number && !double.IsFinite(number) || value is Vector2 { IsFinite: false })
         {
             throw new InvalidDataException(LanguageCatalog.Format("GraphNonFiniteResult", NodeLabels.Title(Node)));
         }
         Outputs[port] = value;
+        if (value is Vector2 vector)
+        {
+            var (x, y) = VectorPorts.Components(Node.Kind, port);
+            Outputs[x] = vector.X;
+            Outputs[y] = vector.Y;
+        }
     }
 }

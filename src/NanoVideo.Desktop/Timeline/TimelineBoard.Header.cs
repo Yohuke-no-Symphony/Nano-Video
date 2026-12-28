@@ -27,7 +27,7 @@ internal sealed partial class TimelineBoard
     }
 
     private Keyframe? CurrentKey(TimelineRow row) =>
-        row.Curve?.Keys.FirstOrDefault(k => Math.Abs(k.Time + row.Start - editor.Now) < 1e-7);
+        row.Curve?.KeyAt(editor.Now - row.Start);
 
     private static IBrush DetailTint(TimelineRow row) => row.Transition is not null ? TimelinePaint.Transition :
         row.Effect is not null ? TimelinePaint.Effect : TimelineDrawing.Tint(row.Track.Kind);
@@ -104,9 +104,13 @@ internal sealed partial class TimelineBoard
         {
             var local = editor.Now - row.Start;
             var active = local >= 0 && local <= row.Duration(editor.End);
-            var value = row.Curve?.Evaluate(local) ?? row.DefaultValue;
-            TimelinePaint.Label(context, row.Label!, left + 8, middle, HEADER - left - 98, color, 11);
-            TimelinePaint.Label(context, value.ToString("0.###"), HEADER - 78, middle, 49,
+            var value = row.DefaultVector is { } fallback
+                ? FormatVector(row.Curve?.EvaluateVector(local) ?? fallback)
+                : (row.Curve?.Evaluate(local) ?? row.DefaultValue).ToString("0.###");
+            static string FormatVector(Vector2 v) => $"{v.X:0.##}, {v.Y:0.##}";
+            TimelinePaint.Label(context, row.Label!, left + 8, middle, HEADER - left - (row.DefaultVector.HasValue ? 121 : 98), color, 11);
+            var width = row.DefaultVector.HasValue ? 72 : 49;
+            TimelinePaint.Label(context, value, HEADER - width - 29, middle, width,
                 row.Curve is null ? TimelinePaint.Neutral : TimelinePaint.Accent, 11);
             if (active && CurrentKey(row) is not null)
             {

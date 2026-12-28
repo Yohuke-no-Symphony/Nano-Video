@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using NanoVideo.Core.Graph;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.NodeEditor;
 
@@ -20,6 +21,9 @@ internal sealed partial class GraphBlackboardView : UserControl
         InitializeComponent();
     }
 
+    public event Action? DragStarted;
+    public event Action? DragCanceled;
+    public event Action<Guid, int, double, bool>? LiteralChanged;
     public event Action? AddRequested;
     public event Action<Guid>? RemoveRequested;
     public event Action<Guid, int>? MoveRequested;
@@ -85,6 +89,30 @@ internal sealed partial class GraphBlackboardView : UserControl
         }
     }
 
+    private static int Component(TextBox field) => field.Name switch
+    {
+        "BlackboardX" => 0,
+        "BlackboardY" => 1,
+        _ => -1
+    };
+
+    private void OnLabelLoaded(object? sender, RoutedEventArgs e)
+    {
+        var label = (NumericDragLabel)sender!;
+        label.Culture = System.Globalization.CultureInfo.InvariantCulture;
+        label.Started = () => DragStarted?.Invoke();
+        label.Preview = value => Change(value, true);
+        label.Completed = value => Change(value, false);
+        label.Canceled = () => DragCanceled?.Invoke();
+        void Change(double value, bool preview)
+        {
+            if (label.DataContext is BlackboardInputViewModel row && rows.Contains(row))
+            {
+                LiteralChanged?.Invoke(row.Id, Component(label.Input), value, preview);
+            }
+        }
+    }
+
     private void OnFieldKeyDown(object? sender, KeyEventArgs e)
     {
         if (sender is TextBox field && e.Key is Key.Enter or Key.Escape)
@@ -106,6 +134,23 @@ internal sealed partial class GraphBlackboardView : UserControl
     {
         if (refreshing || field.DataContext is not BlackboardInputViewModel row || !rows.Contains(row))
         {
+            return;
+        }
+        var axis = Component(field);
+        if (axis >= 0)
+        {
+            var parsed = BlackboardInputViewModel.TryNumber(field.Text, out var component);
+            var error = !parsed && key == Key.Enter;
+            field.Classes.Set("invalid", error);
+            ToolTip.SetIsOpen(field, error);
+            if (!error)
+            {
+                if (parsed && row.IsVector && key != Key.Escape && component != row.Vector.Component(axis))
+                {
+                    LiteralChanged?.Invoke(row.Id, axis, component, false);
+                }
+                field.SetCurrentValue(TextBox.TextProperty, axis == 0 ? row.X : row.Y);
+            }
             return;
         }
         var isName = field.Name == "BlackboardName";

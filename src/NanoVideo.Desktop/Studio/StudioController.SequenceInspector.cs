@@ -40,7 +40,7 @@ internal sealed partial class StudioController
         var clip = track.Clips.FirstOrDefault(c => c.Id == selection.ClipId);
         var first = properties.Children.Count;
         if (selection.KeyTime is { } time && SequenceEditor.Channel(selection) is { } row &&
-            row.Curve?.Keys.FirstOrDefault(k => Math.Abs(k.Time - time) < 1e-7) is { } key)
+            row.Curve?.KeyAt(time) is { } key)
         {
             InspectKey(row, key);
         }
@@ -129,8 +129,8 @@ internal sealed partial class StudioController
         }
         if (clip.Kind is ClipKind.Image or ClipKind.Video)
         {
-            SequenceNumber(UiLanguage.Resource("SequenceFocusX"), clip.FocusX, v => Update(clip with { FocusX = Math.Clamp(v, 0, 1) }));
-            SequenceNumber(UiLanguage.Resource("SequenceFocusY"), clip.FocusY, v => Update(clip with { FocusY = Math.Clamp(v, 0, 1) }));
+            SequenceVector(UiLanguage.Resource("SequenceFocus"), clip.Focus,
+                v => Update(clip with { Focus = new(Math.Clamp(v.X, 0, 1), Math.Clamp(v.Y, 0, 1)) }), "SequenceFocus");
         }
         if (clip.HasPicture)
         {
@@ -178,12 +178,19 @@ internal sealed partial class StudioController
         }
         Section("Curve", title, DeleteSelection("SequenceDeleteKey"));
         SequenceNumber(UiLanguage.Resource("SequenceLocal"), key.Time, value => Update(key with { Time = value }));
-        SequenceNumber(UiLanguage.Resource("SequenceValue"), key.Value, value => Update(key with { Value = value }));
-        SequenceChoice(UiLanguage.Resource("SequenceInterpolation"), key.Interpolation, "Interpolation", mode => Update(key with { Interpolation = mode }));
-        if (key.Interpolation == InterpolationKind.Cubic)
+        if (key.IsVector)
         {
-            SequenceNumber(UiLanguage.Resource("SequenceInTangent"), key.InTangent, value => Update(key with { InTangent = value }));
-            SequenceNumber(UiLanguage.Resource("SequenceOutTangent"), key.OutTangent, value => Update(key with { OutTangent = value }));
+            InspectVectorKey(row, key, Update);
+        }
+        else
+        {
+            SequenceNumber(UiLanguage.Resource("SequenceValue"), key.Value, value => Update(key with { Value = value }));
+            SequenceChoice(UiLanguage.Resource("SequenceInterpolation"), key.Interpolation, "Interpolation", mode => Update(key with { Interpolation = mode }));
+            if (key.Interpolation == InterpolationKind.Cubic)
+            {
+                SequenceNumber(UiLanguage.Resource("SequenceInTangent"), key.InTangent, value => Update(key with { InTangent = value }));
+                SequenceNumber(UiLanguage.Resource("SequenceOutTangent"), key.OutTangent, value => Update(key with { OutTangent = value }));
+            }
         }
         properties.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () => SequenceEditor.Select(new(row.Track.Id, row.Clip?.Id))));
     }
@@ -204,10 +211,17 @@ internal sealed partial class StudioController
             }
         }
 
-        var time = Math.Clamp(SequenceEditor.Now - row.Start, 0, row.Duration(SequenceEditor.End));
-        var value = AnimationCurve.Sample(row.Curves, row.Property!, time, SequenceEditor.ChannelValue(row));
-        return SequenceNumber(title, value, number => Write(number, false, SequenceEditor.SetChannel),
-            number => Write(number, true, SequenceEditor.SetChannel), panel);
+        double Time() => Math.Clamp(SequenceEditor.Now - row.Start, 0, row.Duration(SequenceEditor.End));
+        if (SequenceEditor.VectorChannel(row) is { } fallback)
+        {
+            Vector2 Sample() => AnimationCurve.SampleVector(row.Curves, row.Property!, Time(), fallback);
+            return SequenceVector(title, Sample(), v => Write(v, false, SequenceEditor.SetVectorChannel), row.Property!,
+                v => Write(v, true, SequenceEditor.SetVectorChannel), panel, row.Curve is null ? null : Sample);
+        }
+        var basis = SequenceEditor.ChannelValue(row);
+        double SampleNumber() => AnimationCurve.Sample(row.Curves, row.Property!, Time(), basis);
+        return SequenceNumber(title, SampleNumber(), number => Write(number, false, SequenceEditor.SetChannel),
+            number => Write(number, true, SequenceEditor.SetChannel), panel, row.Curve is null ? null : SampleNumber);
     }
 
     private Button DeleteSelection(string title) => WorkbenchIcon.Button("Trash", title, () =>
@@ -220,16 +234,49 @@ internal sealed partial class StudioController
         SequenceEditor.Delete();
     });
 
-    private Grid SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null, Panel? panel = null)
+    private Grid SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null,
+        Panel? panel = null, Func<double>? sample = null)
     {
         static double Read(string text) => double.TryParse(text, out var result) && double.IsFinite(result) ? result :
             throw new InvalidOperationException(UiLanguage.Get("SequenceInvalidNumber"));
-        return SequenceText(title, value.ToString("G12"), text => set(Read(text)), key is null ? null : text => key(Read(text)), panel: panel);
+        var input = new TextBox { Text = value.ToString("R"), MinWidth = 36, FontSize = 12, Padding = new(5, 3) };
+        var drag = new NumericDragLabel(input, Increment(title.Value));
+        (drag.Minimum, drag.Maximum) = title.Value switch
+        {
+            "ChannelOpacity" or "ChannelReveal" or "ChannelStrokeEnd" => (0, 1),
+            "ChannelVolume" or "SequenceStart" or "SequenceLocal" or "SequenceFadeIn" or "SequenceFadeOut"
+                or "SequenceTransitionDuration" => (0, double.MaxValue),
+            "SequenceSpeed" or "SequenceDuration" => (Math.Min(value, .01), double.MaxValue),
+            "LayerContentWidth" or "LayerContentHeight" => (1, double.MaxValue),
+            "LineHeight" => (.5, 5),
+            "ChannelFontSize" => (1, 8192),
+            "ChannelTracking" => (-1024, 4096),
+            "ChannelRise" => (-8192, 8192),
+            "ChannelStrokeWidth" => (0, 2048),
+            "ChannelRadius" => (0, 8192),
+            "ChannelGlow" => (0, 128),
+            "ChannelMaskWidth" or "ChannelMaskHeight" => (0, 32768),
+            "ChannelMaskFeather" => (0, 256),
+            _ => (double.MinValue, double.MaxValue)
+        };
+        BindSequenceDrag(drag, set);
+        return SequenceText(title, input.Text, text => set(Read(text)), key is null ? null : text => key(Read(text)), input, panel, drag, sample);
     }
 
-    private Grid SequenceText(UiLabel title, string value, Action<string> set, Action<string>? key = null, TextBox? input = null, Panel? panel = null)
+    private Grid SequenceText(UiLabel title, string value, Action<string> set, Action<string>? key = null, TextBox? input = null, Panel? panel = null,
+        NumericDragLabel? drag = null, Func<double>? sample = null)
     {
         input ??= new TextBox { Text = value, MinWidth = 36, FontSize = 12, Padding = new(5, 3) };
+        if (sample is not null)
+        {
+            FollowPlayhead(input, () =>
+            {
+                if (input.Text == value)
+                {
+                    input.Text = value = sample().ToString("R");
+                }
+            });
+        }
         void Submit(Action<string> change) => _ = RunAsync(() =>
         {
             change(input.Text?.Trim() ?? "");
@@ -237,7 +284,7 @@ internal sealed partial class StudioController
         });
         var apply = WorkbenchIcon.Button("Check", "Apply", () => Submit(set));
         apply.IsVisible = false;
-        input.TextChanged += (_, _) => apply.IsVisible = input.Text != value;
+        input.TextChanged += (_, _) => apply.IsVisible = dragDocument is null && input.Text != value;
         input.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -259,7 +306,7 @@ internal sealed partial class StudioController
             Grid.SetColumn(add, 2);
             grid.Children.Add(add);
         }
-        (panel ?? properties).Children.Add(new InspectorRow(title, grid));
+        (panel ?? properties).Children.Add(new InspectorRow(title, grid, drag: drag));
         return grid;
     }
 

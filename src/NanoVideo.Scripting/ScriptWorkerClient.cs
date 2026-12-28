@@ -25,19 +25,23 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
     }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, TimeSpan timeout,
-        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null)
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
+        IReadOnlyDictionary<string, Vector2>? vectors = null)
     {
-        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series, scriptId);
+        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series, scriptId, vectors);
     }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, double energy, TimeSpan timeout,
-        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null)
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
+        IReadOnlyDictionary<string, Vector2>? vectors = null)
     {
-        return ExecuteAsync(source, frame, new Dictionary<string, double> { ["energy"] = energy }, timeout, cancellationToken, series, scriptId);
+        return ExecuteAsync(source, frame, new Dictionary<string, double> { ["energy"] = energy }, timeout,
+            cancellationToken, series, scriptId, vectors);
     }
 
     public async Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, IReadOnlyDictionary<string, double> inputs, TimeSpan timeout,
-        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null)
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
+        IReadOnlyDictionary<string, Vector2>? vectors = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(frame);
@@ -47,6 +51,11 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         if (snapshot.Values.Any(value => !double.IsFinite(value)))
         {
             throw new ArgumentOutOfRangeException(nameof(inputs));
+        }
+        var vectorSnapshot = vectors is { Count: > 0 } ? new Dictionary<string, Vector2>(vectors) : null;
+        if (vectorSnapshot?.Values.Any(value => !value.IsFinite) == true)
+        {
+            throw new ArgumentOutOfRangeException(nameof(vectors));
         }
         Dictionary<string, float[]>? samples = null;
         if (series is { Count: > 0 })
@@ -74,7 +83,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
             var useProject = scriptId.HasValue && project?.Any(item => item.Id == scriptId) == true;
             var message = new ScriptRequest(useProject ? "" : source, frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
-                useProject ? project : null, useProject ? scriptId : null, revision, LanguageCatalog.Current);
+                useProject ? project : null, useProject ? scriptId : null, revision, LanguageCatalog.Current, vectorSnapshot);
             return await Task.Run(() => ExchangeAsync(message, request.Token), request.Token)
                 .ConfigureAwait(false);
         }

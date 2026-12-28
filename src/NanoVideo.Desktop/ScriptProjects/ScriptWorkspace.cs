@@ -106,10 +106,12 @@ public static class ScriptWorkspace
         if (!Legacy(file))
         {
             var next = ScriptFiles.Refresh(file);
-            var result = ProjectScripts.Compile(next.Document.Scripts);
+            var result = ScriptVersion.Compile(next.Document.Scripts);
             if (!result.Success)
             {
-                throw new InvalidDataException(result.Message);
+                throw new InvalidDataException(string.Join(Environment.NewLine, result.Errors
+                    .Where(error => error.IsError)
+                    .Select(error => $"{error.FilePath}({error.Line},{error.Column}): {error.Id} {error.Message}")));
             }
             return result.Scripts.Where(item => !file.Document.Scripts.Any(s => s.Id == item.Id &&
                 s.Path == item.Path && s.Source == item.Source && s.Missing == item.Missing)).ToArray();

@@ -84,14 +84,16 @@ internal sealed partial class StudioController
         var graph = GraphData;
         foreach (var port in node.Ports)
         {
+            var ids = NodeInputs.Components(node, port).Select(c => c.Id).Append(port.Id).ToHashSet();
             var edges = graph.Connections.Where(edge => port.IsOutput
-                ? edge.From == node.Id && edge.Output == port.Id
-                : edge.To == node.Id && edge.Input == port.Id);
+                ? edge.From == node.Id && ids.Contains(edge.Output)
+                : edge.To == node.Id && ids.Contains(edge.Input));
             var neighbors = edges.Select(edge => graph.Nodes.FirstOrDefault(n =>
                 n.Id == (port.IsOutput ? edge.To : edge.From))).ToArray();
             UiLabel type = port.Type switch
             {
                 "Number" => UiLanguage.Resource("SequenceValue"),
+                "Vector2" => UiLanguage.Resource("GraphTypeVector2"),
                 "Audio" => UiLanguage.Resource("AssetAudio"),
                 "Series" => UiLanguage.Resource("PortSeries"),
                 "Notes" => UiLanguage.Resource("NodeNotes"),

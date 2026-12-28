@@ -191,7 +191,8 @@ public static class ClipLinks
 
     private static EffectInstance AdoptEffect(EffectInstance effect, EffectInstance? existing) => effect with
     {
-        Id = existing?.Id ?? Guid.NewGuid(), Parameters = new(effect.Parameters), Curves = Curves(effect.Curves),
+        Id = existing?.Id ?? Guid.NewGuid(), Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
+        Curves = Curves(effect.Curves),
         Bindings = existing?.GraphId == effect.GraphId ? new(existing.Bindings) : [],
         AdditionalBindings = existing?.GraphId == effect.GraphId
             ? existing.AdditionalBindings.ToDictionary(p => p.Key, p => p.Value.ToArray()) : []

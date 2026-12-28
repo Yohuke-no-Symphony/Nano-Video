@@ -9,13 +9,14 @@ public sealed record GraphInspection(
     VisualNode[] OrderedNodes)
 {
     internal Dictionary<(Guid Node, string Port, bool Output), NodePort> Ports { get; init; } = [];
+    internal HashSet<(Guid Node, string Port, bool Output)> BlockedInputs { get; init; } = [];
     internal Connection[] Dependencies { get; init; } = [];
 
     /// <summary>返回从指定端口正向或反向连线时，能新建或替换连接且不会形成循环依赖的端口。</summary>
     public IReadOnlySet<(Guid Node, string Port, bool Output)> ConnectionTargets((Guid Node, string Port, bool Output) source)
     {
         HashSet<(Guid Node, string Port, bool Output)> targets = [];
-        if (!Ports.TryGetValue(source, out var origin))
+        if (BlockedInputs.Contains(source) || !Ports.TryGetValue(source, out var origin))
         {
             return targets;
         }
@@ -39,7 +40,7 @@ public sealed record GraphInspection(
 
         foreach (var (key, port) in Ports)
         {
-            if (key.Output != source.Output && port.Type == origin.Type && !blocked.Contains(key.Node))
+            if (key.Output != source.Output && port.Type == origin.Type && !blocked.Contains(key.Node) && !BlockedInputs.Contains(key))
             {
                 targets.Add(key);
             }

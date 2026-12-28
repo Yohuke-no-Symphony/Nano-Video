@@ -12,13 +12,15 @@ internal sealed partial class FramePipeline
     private static readonly Action<SKCanvas> emptyLayer = _ => { };
 
     public Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token) =>
-        EvaluateAsync(frame, token, false);
+        EvaluateAsync(frame, token, false, preview);
 
-    private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent)
+    private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent,
+        FramePreview? snapshot)
     {
         token.ThrowIfCancellationRequested();
         frame = file.Document.Range.Map(frame, SourceDuration);
-        var sample = (previewEngine ?? engine).At(frame.SourceSeconds);
+        evaluating.Value = snapshot;
+        var sample = (snapshot?.Engine ?? engine).At(frame.SourceSeconds);
         frame = frame with
         {
             CanvasWidth = Size.Width,

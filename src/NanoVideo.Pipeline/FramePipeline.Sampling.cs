@@ -81,13 +81,14 @@ internal sealed partial class FramePipeline
 
     private void QueryMarker(FlowStep step, Guid id, TimelineSample sample, FrameRate rate)
     {
-        var marker = engine.Marker(id);
-        var index = Array.FindIndex(file.Document.Sequence.Markers, m => m.Id == id);
+        var timeline = evaluating.Value?.Engine ?? engine;
+        var marker = timeline.Marker(id);
+        var index = Array.FindIndex(evaluating.Value?.Markers ?? file.Document.Sequence.Markers, m => m.Id == id);
         var elapsed = marker is null ? 0 : sample.Seconds - marker.Start;
         var duration = marker?.Duration ?? 0;
         if (marker is { Kind: MarkerKind.Chapter })
         {
-            duration = engine.At(marker.Start).Chapter?.Duration ?? 0;
+            duration = timeline.At(marker.Start).Chapter?.Duration ?? 0;
         }
         var active = marker is not null && elapsed >= 0 &&
             elapsed < (duration > 0 ? duration : (double)rate.Denominator / rate.Numerator);
@@ -121,12 +122,9 @@ internal sealed partial class FramePipeline
     {
         var transform = TopPicture(sample, ids)?.Clip.Transform;
         step.Set("active", transform is null ? 0d : 1d);
-        step.Set("x", transform?.X ?? 0);
-        step.Set("y", transform?.Y ?? 0);
-        step.Set("anchorX", transform?.AnchorX ?? 0);
-        step.Set("anchorY", transform?.AnchorY ?? 0);
-        step.Set("scaleX", transform?.ScaleX ?? 0);
-        step.Set("scaleY", transform?.ScaleY ?? 0);
+        step.Set("position", transform?.Position ?? default);
+        step.Set("anchor", transform?.Anchor ?? default);
+        step.Set("scale", transform?.Scale ?? default);
         step.Set("rotation", transform?.Rotation ?? 0);
         step.Set("opacity", transform?.Opacity ?? 0);
     }
@@ -141,7 +139,7 @@ internal sealed partial class FramePipeline
         var layer = LayerChannels.At(selected.Clip, selected.LocalSeconds);
         var rect = ContentBounds(layer);
         var point = LayerPass.Matrix(LocalTransform(layer, selected.Transform), Size).MapPoint(
-            rect.Left + rect.Width * (float)layer.FocusX, rect.Top + rect.Height * (float)layer.FocusY);
+            rect.Left + rect.Width * (float)layer.Focus.X, rect.Top + rect.Height * (float)layer.Focus.Y);
         foreach (var parent in file.Document.Sequence.Hierarchy(source.Track.Track))
         {
             var transform = sample.Tracks.First(t => t.Track.Id == parent.Id).Transform;

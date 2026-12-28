@@ -98,7 +98,7 @@ public sealed class ProjectRoundTripTests : IDisposable
         var initial = File.ReadAllText(file.Path);
         Assert.Throws<ArgumentException>(() => JsonFile.Write(file.Path, double.NaN));
         Assert.Equal(initial, File.ReadAllText(file.Path));
-        File.WriteAllText(file.Path, initial.Replace("\"FormatVersion\": 2", "\"FormatVersion\": 999"));
+        File.WriteAllText(file.Path, initial.Replace($"\"FormatVersion\": {ProjectDocument.CURRENT_VERSION}", "\"FormatVersion\": 999"));
         Assert.Throws<InvalidDataException>(() => ProjectStore.Open(file.Path));
         Assert.Contains("999", File.ReadAllText(file.Path));
     }

@@ -16,11 +16,11 @@ public static class LayerPass
 
     public static SKMatrix Matrix(ClipTransform transform, SKSizeI size)
     {
-        var x = (float)(size.Width * transform.AnchorX);
-        var y = (float)(size.Height * transform.AnchorY);
-        return SKMatrix.CreateTranslation((float)transform.X + x, (float)transform.Y + y)
+        var x = (float)(size.Width * transform.Anchor.X);
+        var y = (float)(size.Height * transform.Anchor.Y);
+        return SKMatrix.CreateTranslation((float)transform.Position.X + x, (float)transform.Position.Y + y)
             .PreConcat(SKMatrix.CreateRotationDegrees((float)transform.Rotation))
-            .PreConcat(SKMatrix.CreateScale((float)transform.ScaleX, (float)transform.ScaleY))
+            .PreConcat(SKMatrix.CreateScale((float)transform.Scale.X, (float)transform.Scale.Y))
             .PreConcat(SKMatrix.CreateTranslation(-x, -y));
     }
 

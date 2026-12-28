@@ -122,8 +122,12 @@ public static class ScriptLanguage
             """;
     }
 
-    public static string AddPort(string source, bool isOutput, bool layer = false, bool series = false)
+    public static string AddPort(string source, bool isOutput, bool layer = false, bool series = false, bool vector = false)
     {
+        if (vector && (layer || series))
+        {
+            throw new ArgumentException(LanguageCatalog.Get("ScriptPortTypes"), nameof(vector));
+        }
         if (series && (isOutput || layer))
         {
             throw new ArgumentException(LanguageCatalog.Get("ScriptSeriesInputOnly"), nameof(series));
@@ -132,11 +136,18 @@ public static class ScriptLanguage
         var names = script.Properties.Select(property => property.Identifier.ValueText).ToHashSet();
         var (stem, type) = (series, layer, isOutput) switch
         {
+            _ when vector => (isOutput ? "VectorOutput" : "VectorInput", "Vector2"),
             (true, _, _) => ("Series", "float[]"),
             (_, true, _) => ("Drawing", "DrawCommand[]"),
             (_, _, true) => ("Output", "double"),
             _ => ("Input", "double")
         };
+        if (vector && script.ClassStart is { } position)
+        {
+            // 用户的完整源文件可能没有导入向量命名空间，或者同名类型来自 System.Numerics。
+            type = script.Compilation.GetTypeByMetadataName(typeof(Vector2).FullName!)!
+                .ToMinimalDisplayString(script.Model, position);
+        }
         var number = 1;
         while (names.Contains(stem + number))
         {
@@ -167,7 +178,7 @@ public static class ScriptLanguage
         static string Literal(string value) => SymbolDisplay.FormatLiteral(value, true);
         static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
         var changes = new List<TextChange>();
-        var range = port.IsNumericInput && port.Minimum is { } min && port.Maximum is { } max
+        var range = (port.IsNumericInput || port.IsVectorInput) && port.Minimum is { } min && port.Maximum is { } max
             ? $"Range({Number(min)}, {Number(max)})" : "";
         var hasRange = false;
         foreach (var attribute in attributes)
@@ -197,6 +208,10 @@ public static class ScriptLanguage
             if (name == typeof(InputAttribute).FullName || name == typeof(OutputAttribute).FullName)
             {
                 var args = port.IsNumericInput ? ", " + Number(port.DefaultValue) : "";
+                if (port.IsVectorInput && port.VectorDefaultValue is { } vector)
+                {
+                    args = $", {Number(vector.X)}, {Number(vector.Y)}";
+                }
                 var replacement = $"{(port.IsOutput ? "Output" : "Input")}({Literal(port.Id)}, {Literal(port.Name)}{args})";
                 changes.Add(new(InSource(syntax.Span), replacement));
             }

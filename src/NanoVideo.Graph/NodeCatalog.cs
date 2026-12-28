@@ -91,15 +91,18 @@ public static class NodeCatalog
             ["LayerBranch"] = [condition, Input("true", "PortTrue", "Layer"), Input("false", "PortFalse", "Layer"), output],
             ["Transform"] =
             [
-                picture, Input("x", "SequenceX"), Input("y", "SequenceY"), Input("opacity", "ChannelOpacity"),
-                Input("scaleX", "ChannelScaleX"), Input("scaleY", "ChannelScaleY"), Input("angle", "ChannelRotation"),
-                Input("pivotX", "SequencePivotX"), Input("pivotY", "SequencePivotY"), output
+                picture, Input("position", "ChannelPosition", "Vector2"), Input("opacity", "ChannelOpacity"),
+                (new("scale", LanguageCatalog.DefaultText("ChannelScale"), "Vector2", false)
+                    { VectorDefaultValue = new(1, 1) }, "ChannelScale"),
+                Input("angle", "ChannelRotation"), Input("pivot", "SequencePivot", "Vector2"), output
             ],
             ["Remap"] =
             [
                 value, Input("inMin", "PortInMin"), Input("inMax", "PortInMax"),
                 Input("outMin", "PortOutMin"), Input("outMax", "PortOutMax"), Input("clamp", "PortClamp"), result
             ],
+            ["CombineVector2"] = [Input("x", "VectorAxisX"), Input("y", "VectorAxisY"), Output("value", "PortResult", "Vector2")],
+            ["SplitVector2"] = [Input("value", "SequenceValue", "Vector2"), Output("x", "VectorAxisX"), Output("y", "VectorAxisY")],
             ["SetVariable"] = [value, result],
             ["GetVariable"] = [result],
             ["LoopInput"] = [Output("index", "PortIndex"), Output("accumulator", "PortAccumulator")],
@@ -114,8 +117,8 @@ public static class NodeCatalog
             ["Blend"] = [Input("bottom", "PortBackground", "Layer"), Input("top", "PortForeground", "Layer"), output],
             ["LayerProperties"] =
             [
-                active, Output("x", "ChannelX"), Output("y", "ChannelY"), Output("anchorX", "ChannelAnchorX"),
-                Output("anchorY", "ChannelAnchorY"), Output("scaleX", "ChannelScaleX"), Output("scaleY", "ChannelScaleY"),
+                active, Output("position", "ChannelPosition", "Vector2"), Output("anchor", "ChannelAnchor", "Vector2"),
+                Output("scale", "ChannelScale", "Vector2"),
                 Output("rotation", "ChannelRotation"), Output("opacity", "ChannelOpacity")
             ],
             ["Stage"] = [series, output],

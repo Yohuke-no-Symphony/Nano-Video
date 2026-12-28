@@ -114,6 +114,7 @@ public sealed class TimelineFilesTests : IDisposable
         var effect = new EffectInstance(Guid.NewGuid(), graph.Id)
         {
             Bindings = new() { ["Anchor"] = left.Id, ["Chapter"] = marker.Id, ["Image"] = image.Id },
+            VectorParameters = new() { ["Position"] = new(1, 2) },
             Parameters = new() { ["Mix"] = .25 }, Curves = [new("Mix", [new(0, 0), new(2, 1)])]
         };
         var transition = new Transition(Guid.NewGuid(), left.Id, right.Id, 2, effect);
@@ -142,8 +143,10 @@ public sealed class TimelineFilesTests : IDisposable
         Assert.Equal(other.Sequence.Markers[0].Id, fade.Effect.Bindings["Chapter"]);
         Assert.NotEqual(marker.Id, other.Sequence.Markers[0].Id);
         fade.Effect.Parameters["Mix"] = .75;
+        fade.Effect.VectorParameters["Position"] = new(10, 20);
         fade.Effect.Curves[0].Keys[0] = new(0, .5);
         Assert.Equal(.25, effect.Parameters["Mix"]);
+        Assert.Equal(new Vector2(1, 2), effect.VectorParameters["Position"]);
         Assert.Equal(0, effect.Curves[0].Keys[0].Value);
     }
 
@@ -170,7 +173,7 @@ public sealed class TimelineFilesTests : IDisposable
         file = ProjectStore.Persist(file with { Document = cut });
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(file.Path));
         var metadata = manifest.RootElement;
-        Assert.Equal(2, metadata.GetProperty("FormatVersion").GetInt32());
+        Assert.Equal(3, metadata.GetProperty("FormatVersion").GetInt32());
         foreach (var key in new[] { "Sequence", "Timelines", "Graphs", "MasterId", "Export", "Range", "Width", "FrameRate" })
         {
             Assert.False(metadata.TryGetProperty(key, out _));

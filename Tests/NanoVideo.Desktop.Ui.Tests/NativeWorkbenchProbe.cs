@@ -119,6 +119,7 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("双击生成片段后未同时显示节点图、片段选中框和片段属性。");
         }
         Save(window, output, "native-clip-graph.png");
+        await CheckVectorInspector(window, editor, output, token);
         window.ShowPanel(WorkbenchPanel.Effects);
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
         var effects = (ScrollViewer)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Effects).Body.Content!;
@@ -141,6 +142,85 @@ internal static class NativeWorkbenchProbe
         Save(window, output, "native-blackboard.png");
         toggle.IsChecked = false;
         window.ShowPanel(WorkbenchPanel.Properties);
+    }
+
+    private static async Task CheckVectorInspector(MainWindow window, TimelineEditorViewModel editor,
+        string output, CancellationToken token)
+    {
+        var panel = (ScrollViewer)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties).Body.Content!;
+        var axes = panel.GetVisualDescendants().OfType<VectorEditor>().ToArray();
+        if (axes.Length != 3 || axes.Any(pair => pair.XLabel.Bounds.Width < 12 || pair.YLabel.Bounds.Width < 12))
+        {
+            throw new InvalidOperationException("变换面板未显示位置、缩放和锚点的分量标签。");
+        }
+        axes[0].BringIntoView();
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+        var background = panel.Background;
+        var width = panel.Width;
+        try
+        {
+            panel.Background = (Avalonia.Media.IBrush)panel.FindResource("WorkbenchBackground")!;
+            Save(panel, output, "vector-inspector.png");
+            panel.Width = 210;
+            panel.UpdateLayout();
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+            if (axes.Any(pair => pair.Children.OfType<TextBox>().Any(field => field.Bounds.Width < 38)))
+            {
+                throw new InvalidOperationException("窄栏未保留分量输入区域。");
+            }
+            Save(panel, output, "vector-inspector-narrow.png");
+        }
+        finally
+        {
+            panel.Width = width;
+            panel.Background = background;
+            panel.UpdateLayout();
+        }
+        window.ShowPanel(WorkbenchPanel.Preview);
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+        var view = window.GetVisualDescendants().OfType<SkiaFrameView>().Single();
+        byte[] Pixels()
+        {
+            using var capture = new RenderTargetBitmap(PixelSize.FromSize(view.Bounds.Size, 1));
+            capture.Render(view);
+            using var stream = new MemoryStream();
+            capture.Save(stream, PngBitmapEncoderOptions.Default);
+            using var bitmap = SKBitmap.Decode(stream.ToArray());
+            return bitmap.Bytes;
+        }
+        var source = Pixels();
+        var pipeline = editor.Pipeline;
+        var label = axes[0].XLabel;
+        var box = axes[0].Children.OfType<TextBox>().First();
+        var original = box.Text;
+        var before = editor.Document;
+        var start = label.TranslatePoint(new Rect(label.Bounds.Size).Center, window)!.Value;
+        using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+        var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+        label.RaiseEvent(new PointerPressedEventArgs(label, pointer, window, start, 0, down, KeyModifiers.None, 1));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        label.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, label, pointer, window,
+            start.WithX(start.X + 96), 1, down, KeyModifiers.None));
+        if (editor.Document != before || box.Text == original)
+        {
+            throw new InvalidOperationException("拖动位置标签时未生成独立预览草稿。");
+        }
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Render, token);
+        if (Pixels().SequenceEqual(source))
+        {
+            throw new InvalidOperationException("位置拖动期间的预览像素未改变。");
+        }
+        Console.WriteLine($"Vector drag to captured frame including PNG round trip · {watch.Elapsed.TotalMilliseconds:F1} ms");
+        Save(window, output, "vector-drag.png");
+        pointer.Capture(null);
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Render, token);
+        if (editor.Document != before || box.Text != original || pipeline != editor.Pipeline || !Pixels().SequenceEqual(source))
+        {
+            throw new InvalidOperationException("失去指针捕获后位置未恢复。");
+        }
+        window.ShowPanel(WorkbenchPanel.Graph);
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+        Console.WriteLine($"Vector inspector · {panel.Bounds.Size} · drag and cancel passed");
     }
 
     private static async Task VerifyChrome(MainWindow window, StudioHost host, string output, CancellationToken token)
@@ -196,11 +276,17 @@ internal static class NativeWorkbenchProbe
         var input = graph.Graph.Nodes.Single(node => node.Kind == "Audio");
         var speed = Subgraphs.Port(true, "漂移速度", "Number", 30, 360, .68);
         var source = Subgraphs.Port(true, "前景", "Layer", 30, 470);
+        var sink = graph.Graph.Nodes.Single(node => node.Kind == "GraphOutput");
+        var link = graph.Graph.Connections.Single(edge => edge.To == sink.Id);
+        var transform = NodeCatalog.Create("Transform", sink.X, sink.Y);
+        var offset = Subgraphs.Port(true, "画面偏移", "Vector2", sink.X - 220, sink.Y + 320, new Vector2(0, 0));
         var backdrop = graph.Graph.Nodes.Single(node => node.Kind == "Backdrop");
         graph = graph with
         {
-            Graph = new([.. graph.Graph.Nodes, speed, source],
-                [.. graph.Graph.Connections, new(speed.Id, "value", backdrop.Id, "motion")])
+            Graph = new([.. graph.Graph.Nodes.Where(n => n != sink), speed, offset, source, transform, sink with { X = sink.X + 230 }],
+                [.. graph.Graph.Connections.Where(edge => edge != link), new(speed.Id, "value", backdrop.Id, "motion"),
+                    link with { To = transform.Id, Input = "input" }, new(offset.Id, "value", transform.Id, "position"),
+                    new(transform.Id, "layer", sink.Id, link.Input)])
         };
         var track = sequence.Tracks.Single();
         var clip = track.Clips.Single();

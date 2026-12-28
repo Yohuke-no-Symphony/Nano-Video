@@ -321,7 +321,7 @@ public sealed class TimelinePanelTests
         };
         var clip = new Clip(Guid.NewGuid(), "选中图像", ClipKind.Image, 4, 8)
         {
-            Curves = [new("Y", [new(0, 0), new(4, 0)])]
+            Curves = [new("Position", [new(0, new Vector2()), new(4, new Vector2())])]
         };
         var track = new Track(Guid.NewGuid(), "图片", TrackKind.Standard) { ParentId = parent.Id, Clips = [clip] };
         var project = ProjectDocument.CreateDefault("拖动") with { Sequence = new() { Tracks = [parent, track] } };
@@ -344,7 +344,8 @@ public sealed class TimelinePanelTests
             var updated = Assert.Single(edits).Sequence.Tracks.Last().Clips.Single();
             Assert.Equal(0, updated.Transform.Y);
             var key = Assert.Single(updated.Curves).Keys.Single(k => k.Time == 2);
-            Assert.Equal(-20, key.Value, 4);
+            Assert.Equal(-20, key.Vector.Y, 4);
+            Assert.Equal(0, key.Vector.X, 4);
         }
         finally
         {
@@ -512,7 +513,7 @@ public sealed class TimelinePanelTests
         var transform = editor.Rows.Single(r => r.Track == root && !r.IsTrack);
         editor.ToggleChannels(transform);
         Assert.False(editor.GroupClosed(root.Id));
-        Assert.Contains(editor.Rows, r => r.Track.Id == root.Id && r.Property == "X");
+        Assert.Contains(editor.Rows, r => r.Track.Id == root.Id && r.Property == "Position");
         Assert.Contains(editor.Rows, r => r.Track.Id == track.Id);
         editor.ToggleChannels(transform);
         editor.ToggleExpanded(track.Id);

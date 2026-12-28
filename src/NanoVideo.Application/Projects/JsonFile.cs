@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
@@ -13,13 +14,31 @@ public static class JsonFile
     };
 
     internal static T Read<T>(JsonElement element) =>
-        element.Deserialize<T>(options) ?? throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile"));
+        VectorMigration.Upgrade(element.Deserialize<T>(options) ??
+            throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile")), element);
 
     public static T Read<T>(string path)
     {
         using var file = File.OpenRead(path);
-        return JsonSerializer.Deserialize<T>(file, options)
-            ?? throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile"));
+        if (typeof(T) == typeof(TimelineDocument) || typeof(T) == typeof(ProjectDocument))
+        {
+            using var json = JsonDocument.Parse(file);
+            return Read<T>(json.RootElement);
+        }
+        return VectorMigration.Upgrade(JsonSerializer.Deserialize<T>(file, options)
+            ?? throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile")), default);
+    }
+
+    internal static void Write<T>(string path, T value, ProjectUpgrade? upgrade)
+    {
+        if (upgrade is null)
+        {
+            Write(path, value);
+        }
+        else
+        {
+            upgrade.Replace(path, () => Write(path, value));
+        }
     }
 
     public static void Write<T>(string path, T value, bool overwrite = true)

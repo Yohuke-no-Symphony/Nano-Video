@@ -37,6 +37,7 @@ internal static class SequenceCopy
                 Id = preserveIds ? effect.Id : Guid.NewGuid(),
                 GraphId = graphs?.GetValueOrDefault(effect.GraphId, effect.GraphId) ?? effect.GraphId,
                 Parameters = effect.Parameters.ToDictionary(p => Port(p.Key), p => p.Value),
+                VectorParameters = effect.VectorParameters.ToDictionary(p => Port(p.Key), p => p.Value),
                 Bindings = effect.Bindings.ToDictionary(p => Port(p.Key), p => Resolve(p.Value)),
                 AdditionalBindings = effect.AdditionalBindings.ToDictionary(p => Port(p.Key), p => p.Value.Select(Resolve).ToArray()),
                 Curves = effect.Curves.Select(c => c with { Property = Port(c.Property), Keys = [.. c.Keys] }).ToArray()

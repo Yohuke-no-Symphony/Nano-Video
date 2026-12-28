@@ -494,11 +494,18 @@ internal sealed partial class TimelineBoard
                 break;
             case TimelineGesture.Key when keyframe is { } key && source.Curve is { } curve:
                 var (_, span) = TimelineDrawing.ValueRange(curve);
-                editor.EditKey(source, key.Time, key with
+                var moved = key with { Time = Math.Clamp(time - source.Start, 0, source.Duration(editor.End)) };
+                var delta = (pressed.Y - p.Y) * span / 36;
+                if (!key.IsVector)
                 {
-                    Time = Math.Clamp(time - source.Start, 0, source.Duration(editor.End)),
-                    Value = key.Value + (pressed.Y - p.Y) * span / 36
-                });
+                    moved = moved with { Value = key.Value + delta };
+                }
+                else if (editor.CurveAxis is 0 or 1)
+                {
+                    var axis = editor.CurveAxis;
+                    moved = moved with { Vector = key.Vector.WithComponent(axis, key.Vector.Component(axis) + delta) };
+                }
+                editor.EditKey(source, key.Time, moved);
                 break;
         }
     }

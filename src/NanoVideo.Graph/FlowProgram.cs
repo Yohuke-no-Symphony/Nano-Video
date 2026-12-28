@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
@@ -147,10 +148,22 @@ public sealed class FlowProgram<TLayer> where TLayer : class
                 case "Pulse":
                     MusicAnimation.Pulse(step, frame.TimeSeconds);
                     break;
+                case "CombineVector2":
+                    step.Set("value", new Vector2(step.Number("x"), step.Number("y")));
+                    break;
+                case "SplitVector2":
+                    var vector = step.Vector("value");
+                    step.Set("x", vector.X);
+                    step.Set("y", vector.Y);
+                    break;
+                case "VectorRelay":
+                    step.Set("value", step.Vector("value"));
+                    break;
                 case "Number":
                 case "SetVariable":
                 case "GetVariable":
-                    step.Set("value", step.Number("value"));
+                    step.Set("value", node.Ports.Any(p => p.IsOutput && p.Type == "Vector2")
+                        ? step.Vector("value") : step.Number("value"));
                     break;
                 case "Map":
                     step.Set("value", step.Number("energy") * node.Gain);

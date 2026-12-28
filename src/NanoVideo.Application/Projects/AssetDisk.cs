@@ -23,7 +23,9 @@ public static class AssetDisk
         }
     }
 
-    public static ProjectFile Materialize(ProjectFile file)
+    public static ProjectFile Materialize(ProjectFile file) => Materialize(file, null);
+
+    internal static ProjectFile Materialize(ProjectFile file, ProjectUpgrade? upgrade)
     {
         var document = file.Document;
         foreach (var folder in AssetFolders.All(document))
@@ -57,10 +59,12 @@ public static class AssetDisk
                 if (asset.Path.StartsWith("Assets/", StringComparison.Ordinal))
                 {
                     File.Move(source, target);
+                    upgrade?.Moved(source, target);
                 }
                 else
                 {
                     File.Copy(source, target);
+                    upgrade?.Copied(target);
                 }
             }
             return asset with { Path = Relative(file, target), Fingerprint = Stamp(target) };

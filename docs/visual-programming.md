@@ -11,7 +11,7 @@
 | 特效图 → 转场图 | 同一画面轨的切点 | 用「转场进度」混合「画面 A」和「画面 B」，把结果接到「画面输出」。 |
 | 子图 | 另一张可编辑图中 | 把多次用到的运算或绘图逻辑提取为子图，经图输入和图输出与外部相连。 |
 
-前三种图在「素材库 → 特效图」中新建，每份只保留一个类型为 `Layer` 的图输出。双击文件编辑共享逻辑。要让多个实例使用不同的音频或 MIDI，节点先选「由特效实例绑定」，再选中时间线上的实例，在「特效」中指定对应轨道。效果参数可以通过「图接口 → 图输入」公开，设类型为 `Number`，填名称与默认值，再在实例上设置数值或关键帧。
+前三种图在「素材库 → 特效图」中新建，每份只保留一个类型为 `Layer` 的图输出。双击文件编辑共享逻辑。要让多个实例使用不同的音频或 MIDI，节点先选「由特效实例绑定」，再选中时间线上的实例，在「特效」中指定对应轨道。效果参数可以通过「图接口 → 图输入」公开，设类型为 `Number` 或 `Vector2`，填名称与默认值，再在实例上设置数值或关键帧。
 
 ## 从黑板公开图输入
 
@@ -22,6 +22,12 @@
 
 删除变量也会移除对应的读取节点和连线。改类型前先断开连线。若父图或时间线实例仍有赋值、连线或关键帧，需先解除这些引用才能改类型或删除。删除后重建同名变量会获得新的标识。
 
+### 连接向量
+
+以位置为例，在黑板新建 `Vector2` 输入，分别填写 X、Y。把读取节点的输出接到「图层变换」的位置，或展开端口单独为 X 和 Y 接入数值。一个输入使用整条向量线或分量线。连接的分量只读，另一分量仍可手填或拖动标签预览。也可以用 `CombineVector2` 合并两个数值，或用 `SplitVector2` 拆开向量。
+
+子图输入输出和同帧读写变量均支持向量。同名变量的读取和写入类型须一致。自定义向量端口的分量标识为 `端口ID.X` 和 `端口ID.Y`，内置图层变换等沿用旧分量标识，旧连线和手填值仍然生效。像素轴心留空时取当前画布中心。
+
 ### 从 C# 写入当前时间线
 
 使用 `NanoVideo.Timeline.EffectInputs`。传入特效实例的 `Id` 和图输入节点的 `Id`。读取节点与输入节点的标识不同。下面的操作都返回新的工程快照，调用方负责应用或保存结果。
@@ -29,6 +35,8 @@
 ```csharp
 var speed = GraphBlackboard.Inputs(graph.Graph).Single(node => node.Label == "速度");
 project = EffectInputs.SetNumber(project, effect.Id, speed.Id, 1.25);
+var position = GraphBlackboard.Inputs(graph.Graph).Single(node => node.Label == "位置");
+project = EffectInputs.SetVector(project, effect.Id, position.Id, new(120, 40));
 project = EffectInputs.Bind(project, effect.Id, audioInput.Id, audioTrack.Id);
 project = EffectInputs.Reset(project, effect.Id, speed.Id);
 ```

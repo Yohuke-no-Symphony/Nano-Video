@@ -6,8 +6,11 @@ public sealed record LayerMask
     public VectorKind Kind { get; init; }
     public double Width { get; init; } = 320;
     public double Height { get; init; } = 180;
-    public double OffsetX { get; init; }
-    public double OffsetY { get; init; }
+    public Vector2 Offset { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double OffsetX { get => Offset.X; init => Offset = Offset with { X = value }; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double OffsetY { get => Offset.Y; init => Offset = Offset with { Y = value }; }
     public double Feather { get; init; }
     public bool Inverted { get; init; }
     public BezierPoint[] Points { get; init; } = [];

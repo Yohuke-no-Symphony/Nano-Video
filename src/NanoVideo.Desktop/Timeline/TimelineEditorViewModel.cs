@@ -46,6 +46,7 @@ internal sealed partial class TimelineEditorViewModel
     public ProjectDocument Document => document;
     public TimelineSequence Sequence => document.Sequence;
     public TimelineSelection Selection { get; private set; }
+    public int CurveAxis { get; set; } = -1;
     public IReadOnlySet<Guid> SelectedClips => selectedClips;
     public IReadOnlyList<TimelineRow> Rows => rows;
     public FramePipeline? Pipeline { get; set; }
@@ -254,6 +255,10 @@ internal sealed partial class TimelineEditorViewModel
             selectedClips.Remove(clip);
             selection = new(selection.TrackId);
         }
+        if (Selection with { KeyTime = null } != selection with { KeyTime = null })
+        {
+            CurveAxis = -1;
+        }
         Selection = selection;
         SelectionChanged?.Invoke();
     }
@@ -334,7 +339,9 @@ internal sealed partial class TimelineEditorViewModel
             else
             {
                 HasChannels = true;
-                row = row with { DefaultValue = ChannelValue(row) };
+                row = VectorChannel(row) is { } vector
+                    ? row with { DefaultVector = vector }
+                    : row with { DefaultValue = ChannelValue(row) };
             }
             rows.Add(row);
             y += row.Height;
@@ -443,7 +450,7 @@ internal sealed partial class TimelineEditorViewModel
     }
 
     public static IEnumerable<NodePort> Parameters(GraphAsset graph) =>
-        Subgraphs.Ports(graph).Where(p => !p.IsOutput && p.Type == "Number")
+        Subgraphs.Ports(graph).Where(p => !p.IsOutput && p.Type is "Number" or "Vector2")
             .Where(p => !graph.Graph.Nodes.Any(n => n.Id.ToString("N") == p.Id &&
                 n.Settings.GetValueOrDefault("Role") == "Progress"));
 
@@ -476,7 +483,7 @@ internal sealed partial class TimelineEditorViewModel
         try
         {
             var next = edit(document);
-            if (previewOnly)
+            if (previewOnly || previewingField)
             {
                 PreviewRequested?.Invoke(next);
             }

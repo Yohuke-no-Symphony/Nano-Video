@@ -121,6 +121,7 @@ public static class ScriptClassSource
             using System.Collections.Generic;
             using System.Linq;
             using NanoVideo.Core.Frames;
+            using NanoVideo.Core.Projects;
             using NanoVideo.Scripting;
 
             namespace {{scriptNamespace}};

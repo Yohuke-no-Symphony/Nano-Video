@@ -73,7 +73,7 @@ public static class SubgraphExtraction
             if (!published.TryGetValue((edge.From, edge.Output), out var terminal))
             {
                 var source = byId.GetValueOrDefault(edge.From);
-                var port = source?.Ports.FirstOrDefault(port => port.Id == edge.Output && port.IsOutput)
+                var port = (source is null ? null : NodeInputs.Endpoints(source).FirstOrDefault(p => p.Id == edge.Output && p.IsOutput))
                     ?? throw new InvalidDataException(LanguageCatalog.Get("GraphExtractionBoundary"));
                 var label = $"{NodeLabels.Title(source!)} · {NodeLabels.Port(source!, port)}";
                 terminal = Subgraphs.Port(toInside, label, port.Type,

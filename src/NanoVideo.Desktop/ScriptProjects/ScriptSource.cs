@@ -43,7 +43,7 @@ internal static class ScriptSource
         if (extension == ".sksl")
         {
             using var effect = new RuntimeEffectPass(text);
-            return new(id, "Shader", label, text, existing?.Ports ?? NodeCatalog.Create("Shader", 0, 0).Ports);
+            return new(id, "Shader", label, text, ShaderPorts.Resolve(effect, existing?.Ports ?? []));
         }
         if (extension != ".cs")
         {

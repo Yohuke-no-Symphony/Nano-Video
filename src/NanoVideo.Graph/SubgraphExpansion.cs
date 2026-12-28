@@ -23,7 +23,7 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
         List<Connection> wires = [];
         foreach (var node in nodes)
         {
-            foreach (var port in node.Ports.Where(p => !p.IsOutput))
+            foreach (var port in NodeInputs.Endpoints(node).Where(p => !p.IsOutput))
             {
                 Socket socket = (node.Id, port.Id, false);
                 while (links.TryGetValue(socket, out var source))
@@ -63,12 +63,18 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
                     break;
                 case "BlackboardRead":
                     // 读取与声明指向同一输出，保留采样源身份，嵌套实例各自使用本地声明。
-                    links.Add((node.Id, "value", true), (Map(original.BlackboardInputId!.Value), "value", true));
+                    foreach (var endpoint in NodeInputs.Endpoints(node))
+                    {
+                        links.Add((node.Id, endpoint.Id, true), (Map(original.BlackboardInputId!.Value), endpoint.Id, true));
+                    }
                     break;
                 case "GraphInput" or "GraphOutput" when instance is null:
                     throw new InvalidDataException(LanguageCatalog.Get("GraphRootHasInterface"));
                 case "Output" when instance is not null:
                     throw new InvalidDataException(LanguageCatalog.Format("GraphSubgraphNeedsOutput", instance.Label));
+                case "GraphInput" or "GraphOutput" when node.Ports[0].Type == "Vector2":
+                    AddVectorInterface(node, instance!, port);
+                    break;
                 case "GraphInput":
                     Socket external = (instance!.Id, port, false);
                     if (node.Ports[0].Type == "Number" && !links.ContainsKey(external))
@@ -104,6 +110,40 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
                     break;
             }
         }
+    }
+
+    // 子图边界允许一轴接线另一轴手填，也允许从整个向量单独读取一轴。
+    private void AddVectorInterface(VisualNode node, VisualNode instance, string key)
+    {
+        var input = node.Kind == "GraphInput";
+        var value = input ? NodeInputs.Vector(instance, key) : NodeInputs.Vector(node, "value");
+        nodes.Add(node with
+        {
+            Kind = "VectorRelay",
+            Settings = [],
+            Ports =
+            [
+                new("value", node.Label, "Vector2", false) { VectorDefaultValue = value },
+                new("value", node.Label, "Vector2", true)
+            ]
+        });
+
+        void Route(string inner, string outer)
+        {
+            if (input)
+            {
+                links.Add((node.Id, inner, false), (instance.Id, outer, false));
+            }
+            else
+            {
+                links.Add((instance.Id, outer, true), (node.Id, inner, true));
+            }
+        }
+        Route("value", key);
+        var inner = VectorPorts.Components(node.Kind, "value");
+        var outer = VectorPorts.Components(instance.Kind, key);
+        Route(inner.X, outer.X);
+        Route(inner.Y, outer.Y);
     }
 
     private static VisualNode Constant(VisualNode node, string value) => NodeCatalog.Create("Number", node.X, node.Y) with

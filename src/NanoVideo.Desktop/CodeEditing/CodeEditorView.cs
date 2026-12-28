@@ -243,7 +243,6 @@ public sealed class CodeEditorView : UserControl
         ports.Refresh("", node.Kind, new([], [], false));
         SetPortVisibility(false);
         language.Text = document.IsShader ? "SkSL" : "C#";
-        toggle.IsVisible = !document.IsShader;
         empty.IsVisible = false;
         workspace.IsVisible = true;
         editing = false;
@@ -375,7 +374,14 @@ public sealed class CodeEditorView : UserControl
             pending.Token.ThrowIfCancellationRequested();
             if (ProjectCheck is not null && document.Node is { } saved)
             {
-                document.Edit(saved with { Source = document.Source });
+                if (document.IsShader && value.Success)
+                {
+                    document.Apply(value);
+                }
+                else
+                {
+                    document.Edit(saved with { Source = document.Source });
+                }
                 UpdateTitle();
             }
             Report(value);

@@ -31,7 +31,7 @@
     <Style Selector="TextBox#BlackboardNumber">
       <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.GraphDefaultNumber}" />
     </Style>
-    <Style Selector="TextBox#BlackboardNumber.invalid">
+    <Style Selector="TextBox#BlackboardNumber.invalid, TextBox#BlackboardX.invalid, TextBox#BlackboardY.invalid">
       <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.PortInvalidDefault}" />
     </Style>
   </UserControl.Styles>
@@ -51,8 +51,8 @@
                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="local:BlackboardInputViewModel">
-            <Grid ColumnDefinitions="20,*,24,24" RowDefinitions="Auto,Auto" RowSpacing="4" ColumnSpacing="3">
-              <Border x:Name="BlackboardDrag" Grid.RowSpan="2" Cursor="SizeAll" Background="Transparent"
+            <Grid ColumnDefinitions="20,*,24,24" RowDefinitions="Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="3">
+              <Border x:Name="BlackboardDrag" Grid.RowSpan="3" Cursor="SizeAll" Background="Transparent"
                       PointerPressed="OnDragPressed" ToolTip.Tip="{DynamicResource NV.BlackboardDrag}"
                       AutomationProperties.Name="{DynamicResource NV.BlackboardDrag}">
                 <wb:WorkbenchIcon Kind="Expand" Foreground="{DynamicResource WorkbenchMuted}"
@@ -72,9 +72,22 @@
               <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" ColumnDefinitions="98,*" ColumnSpacing="5">
                 <ComboBox x:Name="BlackboardType" ItemsSource="{Binding Types}" SelectedItem="{Binding Type, Mode=OneWay}"
                           AutomationProperties.Name="{DynamicResource NV.GraphPortType}" SelectionChanged="OnTypeChanged" />
-                <TextBox Grid.Column="1" x:Name="BlackboardNumber" Text="{Binding Literal, Mode=OneWay}" IsVisible="{Binding IsNumber}"
-                         Foreground="#FFB565" PlaceholderText="{DynamicResource NV.GraphDefaultNumber}"
-                         AutomationProperties.Name="{DynamicResource NV.GraphDefaultNumber}"
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,*" IsVisible="{Binding IsNumber}" ColumnSpacing="3">
+                  <wb:NumericDragLabel Text="{DynamicResource NV.SequenceValue}" Input="{Binding #BlackboardNumber}" Loaded="OnLabelLoaded"
+                                       ToolTip.Tip="{DynamicResource NV.GraphDefaultNumber}" />
+                  <TextBox Grid.Column="1" x:Name="BlackboardNumber" Text="{Binding Literal, Mode=OneWay}"
+                           Foreground="#FFB565" PlaceholderText="{DynamicResource NV.GraphDefaultNumber}"
+                           AutomationProperties.Name="{DynamicResource NV.GraphDefaultNumber}"
+                           KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
+                </Grid>
+              </Grid>
+              <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto,*"
+                    ColumnSpacing="3" IsVisible="{Binding IsVector}">
+                <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisX}" Input="{Binding #BlackboardX}" Loaded="OnLabelLoaded" Foreground="#F19B91" />
+                <TextBox Grid.Column="1" x:Name="BlackboardX" Text="{Binding X, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisX}"
+                         KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
+                <wb:NumericDragLabel Grid.Column="2" Text="{DynamicResource NV.VectorAxisY}" Input="{Binding #BlackboardY}" Loaded="OnLabelLoaded" Foreground="#8AD5BF" />
+                <TextBox Grid.Column="3" x:Name="BlackboardY" Text="{Binding Y, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisY}"
                          KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
               </Grid>
             </Grid>

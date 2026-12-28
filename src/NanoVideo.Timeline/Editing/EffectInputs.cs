@@ -25,6 +25,24 @@ public static class EffectInputs
         IReadOnlyList<GraphAsset>? presets = null) =>
         Change(project, effectId, presets, (graph, instance) => SetNumber(graph, instance, inputId, value));
 
+    /// <summary>设置向量的实例基础值，保留该实例已有的分量曲线。</summary>
+    public static EffectInstance SetVector(GraphAsset graph, EffectInstance instance, Guid inputId, Vector2 value)
+    {
+        if (InputType(graph, instance, inputId) != "Vector2")
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("GraphInvalidInterface"));
+        }
+        if (!value.IsFinite)
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidNumber"));
+        }
+        return instance with { VectorParameters = new(instance.VectorParameters) { [inputId.ToString("N")] = value } };
+    }
+
+    public static ProjectDocument SetVector(ProjectDocument project, Guid effectId, Guid inputId, Vector2 value,
+        IReadOnlyList<GraphAsset>? presets = null) =>
+        Change(project, effectId, presets, (graph, instance) => SetVector(graph, instance, inputId, value));
+
     /// <summary>将音频、音符或图层输入绑定到一个来源。传入 null 恢复默认来源。</summary>
     public static EffectInstance Bind(GraphAsset graph, EffectInstance instance, Guid inputId, Guid? sourceId) =>
         Bind(graph, instance, inputId, sourceId, null);
@@ -36,7 +54,8 @@ public static class EffectInputs
     public static bool HasOverride(EffectInstance instance, Guid inputId)
     {
         var key = inputId.ToString("N");
-        return instance.Parameters.ContainsKey(key) || instance.Bindings.ContainsKey(key) ||
+        return instance.Parameters.ContainsKey(key) || instance.VectorParameters.ContainsKey(key) ||
+            instance.Bindings.ContainsKey(key) ||
             instance.AdditionalBindings.ContainsKey(key) || instance.Curves.Any(curve => curve.Property == key);
     }
 
@@ -47,9 +66,12 @@ public static class EffectInputs
         var key = inputId.ToString("N");
         var parameters = new Dictionary<string, double>(instance.Parameters);
         parameters.Remove(key);
+        var vectors = new Dictionary<string, Vector2>(instance.VectorParameters);
+        vectors.Remove(key);
         return instance.Bind(key, null) with
         {
             Parameters = parameters,
+            VectorParameters = vectors,
             Curves = instance.Curves.Where(curve => curve.Property != key).ToArray()
         };
     }
@@ -77,7 +99,7 @@ public static class EffectInputs
         if (graph.Id == Guid.Empty || graph.Id != instance.GraphId || graph.Kind == GraphKind.Subgraph ||
             inputId == Guid.Empty || input is not { Kind: "GraphInput" } || input.Settings.ContainsKey("Role") ||
             input.Ports is not [{ Id: "value", IsOutput: true } port] ||
-            port.Type is not ("Number" or "Layer" or "Audio" or "Notes"))
+            port.Type is not ("Number" or "Vector2" or "Layer" or "Audio" or "Notes"))
         {
             throw new InvalidOperationException(LanguageCatalog.Get("GraphInvalidInterface"));
         }

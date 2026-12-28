@@ -41,7 +41,7 @@ internal sealed partial class GraphCanvas
         UiLanguage.Bind(box, AutomationProperties.NameProperty, () =>
         {
             var label = field.IsPort
-                ? NodeLabels.Port(node, node.Ports.First(port => !port.IsOutput && port.Id == field.Key))
+                ? NodeLabels.Port(node, NodeInputs.Endpoints(node).First(port => !port.IsOutput && port.Id == field.Key))
                 : UiLanguage.Get("SequenceName");
             return $"{NodeLabels.Title(node)} · {label}";
         });

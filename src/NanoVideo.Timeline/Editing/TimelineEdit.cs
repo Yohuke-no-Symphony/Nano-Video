@@ -175,7 +175,8 @@ public static partial class TimelineEdit
 
         EffectInstance Clone(EffectInstance effect) => ClipBindings.Remap(effect, ids) with
         {
-            Id = Guid.NewGuid(), Parameters = new(effect.Parameters), Curves = Curves(effect.Curves)
+            Id = Guid.NewGuid(), Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
+            Curves = Curves(effect.Curves)
         };
         var copies = items.Select(item => (item.TrackId, Clip: item.Clip with
         {
@@ -296,7 +297,8 @@ public static partial class TimelineEdit
             {
                 Keys = curve.Keys.Select(k => k with
                 {
-                    Time = (k.Time - shift) * factor, InTangent = k.InTangent / factor, OutTangent = k.OutTangent / factor
+                    Time = (k.Time - shift) * factor, InTangent = k.InTangent / factor, OutTangent = k.OutTangent / factor,
+                    InTangentY = k.InTangentY / factor, OutTangentY = k.OutTangentY / factor
                 }).ToArray()
             }).ToArray();
         EffectInstance Adjust(EffectInstance e)

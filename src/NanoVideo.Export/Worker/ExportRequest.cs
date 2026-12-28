@@ -7,11 +7,12 @@ namespace NanoVideo.Export.Worker;
 internal sealed record ExportRequest(int Version, Guid JobId, string ProjectPath, ProjectDocument Snapshot,
     NodeGraph? ActiveGraph, string TemporaryPath, bool Trusted, string? LanguageId = null)
 {
-    internal const int PROTOCOL_VERSION = 1;
+    internal const int PROTOCOL_VERSION = 2;
 
     internal ProjectDocument Restore()
     {
-        if (Version != PROTOCOL_VERSION || JobId == Guid.Empty || !Path.IsPathFullyQualified(ProjectPath) ||
+        if (Version != PROTOCOL_VERSION || Snapshot.FormatVersion != ProjectDocument.CURRENT_VERSION ||
+            JobId == Guid.Empty || !Path.IsPathFullyQualified(ProjectPath) ||
             !Path.IsPathFullyQualified(TemporaryPath))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportWorkerInvalidRequest"));

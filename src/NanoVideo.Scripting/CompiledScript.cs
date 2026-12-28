@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
 using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
@@ -72,6 +73,7 @@ internal sealed class CompiledScript : IDisposable
             return new(null, [], analysis.Diagnostics);
         }
         var numbers = new Dictionary<string, double>();
+        var vectors = new Dictionary<string, Vector2>();
         var layers = new Dictionary<string, DrawCommand[]>();
         if (legacy is not null)
         {
@@ -101,6 +103,18 @@ internal sealed class CompiledScript : IDisposable
                     properties[port.Id].SetValue(instance, request.Series?.GetValueOrDefault(port.Id) ?? []);
                     continue;
                 }
+                if (port.IsVectorInput)
+                {
+                    var vector = request.Vectors?.TryGetValue(port.Id, out var value) == true
+                        ? value : port.VectorDefaultValue.GetValueOrDefault();
+                    if (!vector.IsFinite || vector.X < port.Minimum || vector.X > port.Maximum ||
+                        vector.Y < port.Minimum || vector.Y > port.Maximum)
+                    {
+                        return ScriptResult.Failure("VM1004", LanguageCatalog.Format("ScriptInputOutsideRange", port.Name));
+                    }
+                    properties[port.Id].SetValue(instance, vector);
+                    continue;
+                }
                 var input = request.Inputs?.GetValueOrDefault(port.Id, port.DefaultValue)
                     ?? (port.Id == "energy" ? request.Energy : port.DefaultValue);
                 if (!double.IsFinite(input) || input < port.Minimum || input > port.Maximum)
@@ -117,6 +131,10 @@ internal sealed class CompiledScript : IDisposable
                 {
                     numbers[port.Id] = number;
                 }
+                else if (value is Vector2 vector)
+                {
+                    vectors[port.Id] = vector;
+                }
                 else if (value is DrawCommand[] commands)
                 {
                     layers[port.Id] = commands;
@@ -127,7 +145,8 @@ internal sealed class CompiledScript : IDisposable
                 }
             }
         }
-        if (numbers.Values.Any(value => !double.IsFinite(value)) || layers.Values.SelectMany(layer => layer)
+        if (vectors.Values.Any(value => !value.IsFinite) || numbers.Values.Any(value => !double.IsFinite(value)) ||
+            layers.Values.SelectMany(layer => layer)
             .Any(command => command is null || !float.IsFinite(command.X) || !float.IsFinite(command.Y)
                 || !float.IsFinite(command.Width) || !float.IsFinite(command.Height)))
         {
@@ -136,6 +155,7 @@ internal sealed class CompiledScript : IDisposable
         return new(numbers.Count == 0 ? null : numbers.Values.First(), layers.Values.FirstOrDefault() ?? [], analysis.Diagnostics)
         {
             Outputs = numbers,
+            Vectors = vectors,
             Layers = layers
         };
     }

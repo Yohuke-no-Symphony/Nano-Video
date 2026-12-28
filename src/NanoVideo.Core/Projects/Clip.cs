@@ -27,8 +27,11 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public EffectInstance? Generator { get; init; }
     public EffectInstance[] Effects { get; init; } = [];
     public ClipTransform Transform { get; init; } = new();
-    public double FocusX { get; init; } = .5;
-    public double FocusY { get; init; } = .5;
+    public Vector2 Focus { get; init; } = new(.5, .5);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double FocusX { get => Focus.X; init => Focus = Focus with { X = value }; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double FocusY { get => Focus.Y; init => Focus = Focus with { Y = value }; }
     public AnimationCurve[] Curves { get; init; } = [];
     public double SourceIn { get; init; }
     public double? SourceDuration { get; init; }

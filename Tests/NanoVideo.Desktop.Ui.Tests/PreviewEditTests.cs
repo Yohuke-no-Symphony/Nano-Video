@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -10,6 +11,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Views;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Pipeline;
 using NanoVideo.Timeline;
 using SkiaSharp;
@@ -25,14 +27,14 @@ public sealed class PreviewEditTests : IDisposable
     {
         var clip = new Clip(Guid.NewGuid(), "标题", ClipKind.Text, 0, 5)
         {
-            Text = new("标题"), Curves = [new(nameof(ClipTransform.X), [new(0, 0)])]
+            Text = new("标题"), Curves = [new(nameof(ClipTransform.Position), [new(0, new Vector2())])]
         };
         await WithPreview(clip, async (window, editor, pipeline, host) =>
         {
             editor.Seek(1);
             var track = editor.Sequence.Tracks.Single();
             editor.Transform(track, clip, clip.Transform, clip.Transform with { X = 100 }, 1);
-            Assert.Equal(100, editor.Sequence.Tracks.Single().Clips.Single().Curves.Single().Keys.Last().Value);
+            Assert.Equal(new Vector2(100, 0), editor.Sequence.Tracks.Single().Clips.Single().Curves.Single().Keys.Last().Vector);
             editor.ChangeText(clip.Id, "修改标题");
             await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
             Assert.Same(pipeline, editor.Pipeline);
@@ -109,6 +111,65 @@ public sealed class PreviewEditTests : IDisposable
                 draw(canvas);
                 return bitmap.GetPixel(x, 180);
             }
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task PositionLabelPreviewsBeforeReleaseAndCommitsOneUndoStep()
+    {
+        var clip = new Clip(Guid.NewGuid(), "方块", ClipKind.Shape, 0, 5)
+        {
+            Shape = new(), Box = new(50, 50), Transform = new() { Position = new(0, 30) }
+        };
+        await WithPreview(clip, async (window, editor, pipeline, host) =>
+        {
+            var track = editor.Sequence.Tracks.Single();
+            editor.Select(new(track.Id, clip.Id));
+            var commits = 0;
+            editor.Edited += _ => commits++;
+            Vector2 Position() => editor.Sequence.Tracks.Single().Clips.Single().Transform.Position;
+            async Task<SKColor> Pixel(int x)
+            {
+                var draw = await pipeline.EvaluateAsync(new(0, editor.Document.FrameRate), TestContext.Current.CancellationToken);
+                using var bitmap = new SKBitmap(640, 360);
+                using var canvas = new SKCanvas(bitmap);
+                draw(canvas);
+                return bitmap.GetPixel(x, 210);
+            }
+            Point Start()
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var label = window.GetVisualDescendants().OfType<VectorEditor>().First(v => v.IsEffectivelyVisible).XLabel;
+                label.BringIntoView();
+                window.UpdateLayout();
+                return label.TranslatePoint(new Rect(label.Bounds.Size).Center, window)!.Value;
+            }
+            var start = Start();
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(start.WithX(start.X + 80));
+            Assert.Equal(SKColors.White, await Pixel(400));
+            Assert.Equal(new Vector2(80, 30), PreviewOutline.Resolve(editor, new(640, 360), Matrix.Identity)!.Value.Position);
+            Assert.Equal(new Vector2(0, 30), Position());
+            Assert.Equal(0, commits);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            window.MouseUp(start, MouseButton.Left);
+            Assert.Equal(SKColors.White, await Pixel(320));
+            Assert.NotEqual(SKColors.White, await Pixel(400));
+            Assert.Null(editor.FieldPreview);
+            Assert.Equal(0, commits);
+            start = Start();
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(start.WithX(start.X + 40));
+            window.MouseMove(start.WithX(start.X + 80));
+            window.MouseUp(start.WithX(start.X + 80), MouseButton.Left);
+            Assert.Equal(1, commits);
+            Assert.Equal(new Vector2(80, 30), Position());
+            var command = window.Commands.Single(item => item.Id == "Undo").Command;
+            await Assert.IsAssignableFrom<IAsyncRelayCommand>(command).ExecuteAsync(null);
+            await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(new Vector2(0, 30), Position());
+            Assert.Same(pipeline, editor.Pipeline);
         });
     }
 

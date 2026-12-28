@@ -178,7 +178,7 @@ public static class TimelineFiles
         return Index(file with { Document = Activate(document with { Timelines = timelines, Graphs = graphs }, document.TimelineId) });
     }
 
-    private static string? Revision(string path)
+    internal static string? Revision(string path)
     {
         if (!File.Exists(path))
         {
@@ -261,7 +261,7 @@ public static class TimelineFiles
         return document with { Timelines = timelines, Graphs = graphs };
     }
 
-    internal static ProjectFile Save(ProjectFile file)
+    internal static ProjectFile Save(ProjectFile file, ProjectUpgrade? upgrade)
     {
         var document = PrepareSave(file);
         static NodeGraph ReferencesOnly(NodeGraph graph)
@@ -274,11 +274,11 @@ public static class TimelineFiles
 
         foreach (var item in document.Timelines)
         {
-            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item);
+            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item, upgrade);
         }
         foreach (var item in document.Graphs)
         {
-            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item with { Graph = ReferencesOnly(item.Graph) });
+            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item with { Graph = ReferencesOnly(item.Graph) }, upgrade);
         }
         return Index(file with { Document = document });
     }

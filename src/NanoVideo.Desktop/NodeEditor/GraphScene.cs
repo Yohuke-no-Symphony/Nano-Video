@@ -8,7 +8,7 @@ internal sealed class GraphScene
 {
     private readonly Dictionary<(Guid Id, string Port, bool Output), NodeSocket> ports = [];
 
-    public GraphScene(NodeGraph graph)
+    public GraphScene(NodeGraph graph, IReadOnlySet<(Guid Node, string Port, bool Output)>? expandedPorts = null)
     {
         var inputs = graph.Connections.ToLookup(edge => edge.To);
         var outputs = graph.Connections.ToLookup(edge => edge.From);
@@ -24,7 +24,7 @@ internal sealed class GraphScene
                 continue;
             }
 
-            var card = NodeCard.Create(grouped ? groups[node.GroupId!.Value].ToArray() : [node], grouped, inputs, outputs);
+            var card = NodeCard.Create(grouped ? groups[node.GroupId!.Value].ToArray() : [node], grouped, inputs, outputs, expandedPorts);
             cards.Add(card);
             foreach (var socket in card.Sockets)
             {

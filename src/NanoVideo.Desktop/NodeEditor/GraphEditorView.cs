@@ -144,6 +144,24 @@ public sealed class GraphEditorView : UserControl
     }
     public IReadOnlySet<Guid> SelectedIds => editor.Selected;
 
+    public event Action? NumberDragStarted
+    {
+        add => Canvas.NumberDragStarted += value;
+        remove => Canvas.NumberDragStarted -= value;
+    }
+
+    public event Action<NodeGraph?>? PreviewRequested
+    {
+        add => Canvas.PreviewRequested += value;
+        remove => Canvas.PreviewRequested -= value;
+    }
+
+    public Func<VisualNode, string, double?>? NumberFallback
+    {
+        get => Canvas.NumberFallback;
+        set => Canvas.NumberFallback = value;
+    }
+
     public event Action<NodeGraph>? Edited
     {
         add => editor.Edited += value;

@@ -21,8 +21,7 @@ public static class LayerChannels
         }
         if (clip.Mask is not null)
         {
-            yield return "MaskOffsetX";
-            yield return "MaskOffsetY";
+            yield return "MaskOffset";
             yield return "MaskWidth";
             yield return "MaskHeight";
             yield return "MaskFeather";
@@ -31,7 +30,22 @@ public static class LayerChannels
 
     public static bool Supports(string property) =>
         property is "FontSize" or "Tracking" or "Reveal" or "Rise" or "StrokeWidth" or "StrokeEnd" or "Radius"
-            or "Glow" or "MaskOffsetX" or "MaskOffsetY" or "MaskWidth" or "MaskHeight" or "MaskFeather";
+            or "Glow" or "MaskOffset" or "MaskOffsetX" or "MaskOffsetY" or "MaskWidth" or "MaskHeight" or "MaskFeather";
+
+    public static Vector2 VectorValue(Clip clip, string property) => property switch
+    {
+        "MaskOffset" => clip.Mask?.Offset ?? default,
+        _ => throw new ArgumentOutOfRangeException(nameof(property))
+    };
+
+    public static Clip With(Clip clip, string property, Vector2 value) => property switch
+    {
+        "MaskOffset" when clip.Mask is { } mask => clip with
+        {
+            Mask = mask with { Offset = new(Math.Clamp(value.X, -32768, 32768), Math.Clamp(value.Y, -32768, 32768)) }
+        },
+        _ => clip
+    };
 
     public static double Value(Clip clip, string property) => property switch
     {
@@ -88,7 +102,8 @@ public static class LayerChannels
         {
             if (curve.Keys.Length > 0 && Supports(curve.Property))
             {
-                clip = With(clip, curve.Property, curve.Evaluate(seconds));
+                clip = curve.IsVector ? With(clip, curve.Property, curve.EvaluateVector(seconds))
+                    : With(clip, curve.Property, curve.Evaluate(seconds));
             }
         }
         return clip;

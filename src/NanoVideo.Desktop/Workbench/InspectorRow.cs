@@ -8,22 +8,35 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed class InspectorRow : UserControl
 {
-    public InspectorRow(UiLabel title, Control value, UiLabel? tip = null)
+    public InspectorRow(UiLabel title, Control value, UiLabel? tip = null, NumericDragLabel? drag = null, bool vector = false)
     {
-        var caption = new TextBlock
-        {
-            FontSize = 12, Foreground = Brush.Parse("#AEB6BC"),
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
-        };
+        var caption = drag ?? new TextBlock();
+        caption.FontSize = 12;
+        caption.Foreground = Brush.Parse("#AEB6BC");
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        caption.TextTrimming = TextTrimming.CharacterEllipsis;
         title.Bind(caption, TextBlock.TextProperty);
         (tip ?? title).Bind(caption, ToolTip.TipProperty);
         title.Bind(value, AutomationProperties.NameProperty);
         Grid.SetColumn(value, 1);
-        Content = new Grid
+        var grid = new Grid
         {
-            ColumnDefinitions = new("0.42*,0.58*"), ColumnSpacing = 6, MinHeight = 20,
+            ColumnDefinitions = new("0.36*,0.64*"), ColumnSpacing = 6, MinHeight = 20,
             Children = { caption, value }
         };
+        Content = grid;
+        if (vector || value is VectorEditor)
+        {
+            grid.RowDefinitions = new("Auto,Auto");
+            grid.SizeChanged += (_, e) =>
+            {
+                var stack = e.NewSize.Width < 230;
+                Grid.SetColumnSpan(caption, stack ? 2 : 1);
+                Grid.SetColumn(value, stack ? 0 : 1);
+                Grid.SetColumnSpan(value, stack ? 2 : 1);
+                Grid.SetRow(value, stack ? 1 : 0);
+            };
+        }
     }
 
     public InspectorRow(UiLabel title, UiLabel value) : this(title, Description(value))

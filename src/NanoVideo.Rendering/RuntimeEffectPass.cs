@@ -1,5 +1,7 @@
+using System.Text.RegularExpressions;
 using SkiaSharp;
 using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Rendering;
@@ -7,6 +9,16 @@ namespace NanoVideo.Rendering;
 /// <summary>编译一次 SkSL，使用当前帧参数绘制到调用方提供的画布。</summary>
 public sealed class RuntimeEffectPass : IDisposable
 {
+    private static readonly Regex comments = new(@"//[^\r\n]*|/\*.*?\*/",
+        RegexOptions.Singleline | RegexOptions.NonBacktracking);
+    private static readonly Regex vectors = new(@"\buniform\s+float2\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*;",
+        RegexOptions.NonBacktracking);
+    private static readonly string[] parameters =
+    [
+        "resolution", "time", "energy", "motion", "tint", "bandCount", "progress", "chapter", "chapterTime",
+        "chapterProgress", "anchor", "clipTime", "sourceTime"
+    ];
+    private static readonly string[] childrenNames = ["inputLayer", "inputLayerB", "score", "spectrum"];
     private readonly SKRuntimeEffect effect;
 
     public RuntimeEffectPass(string source)
@@ -14,9 +26,14 @@ public sealed class RuntimeEffectPass : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         effect = SKRuntimeEffect.CreateShader(source, out var errors)
             ?? throw new ArgumentException(errors, nameof(source));
-        var unknown = effect.Uniforms.Except(["resolution", "time", "energy", "motion", "tint", "bandCount",
-                "progress", "chapter", "chapterTime", "chapterProgress", "anchor", "clipTime", "sourceTime"])
-            .Concat(effect.Children.Except(["inputLayer", "inputLayerB", "score", "spectrum"])).ToArray();
+        // SkiaSharp 暴露编译后的 uniform 名称，不暴露类型。仅将实际声明且已编译的 float2 绑定到图端口。
+        var names = vectors.Matches(comments.Replace(source, " "))
+            .SelectMany(match => match.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries))
+            .ToHashSet(StringComparer.Ordinal);
+        VectorUniforms = effect.Uniforms.Where(name => names.Contains(name) && name is not ("resolution" or "anchor")).ToArray();
+        var reserved = parameters.Concat(childrenNames).Concat(["input", "inputB", "series", "layer"]);
+        var unknown = effect.Uniforms.Except(parameters).Except(VectorUniforms)
+            .Concat(effect.Children.Except(childrenNames)).Concat(VectorUniforms.Intersect(reserved)).ToArray();
         if (unknown.Length > 0)
         {
             effect.Dispose();
@@ -26,12 +43,22 @@ public sealed class RuntimeEffectPass : IDisposable
 
     public bool UsesInput => effect.Children.Contains("inputLayer");
     public bool UsesInputB => effect.Children.Contains("inputLayerB");
+    public IReadOnlyList<string> VectorUniforms { get; }
 
     public void Draw(SKCanvas canvas, SKSizeI size, FrameContext frame, float energy, SKImage? input = null,
         SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
-        SKImage? inputB = null, float progress = 0)
+        SKImage? inputB = null, float progress = 0, IReadOnlyDictionary<string, Vector2>? vectors = null)
     {
         using var uniforms = new SKRuntimeEffectUniforms(effect);
+        foreach (var name in VectorUniforms)
+        {
+            var vector = vectors?.GetValueOrDefault(name) ?? default;
+            if (!float.IsFinite((float)vector.X) || !float.IsFinite((float)vector.Y))
+            {
+                throw new ArgumentOutOfRangeException(nameof(vectors), LanguageCatalog.Format("ScriptInputOutsideRange", name));
+            }
+            uniforms[name] = new SKPoint((float)vector.X, (float)vector.Y);
+        }
         void Set(string key, double value)
         {
             if (uniforms.Contains(key))

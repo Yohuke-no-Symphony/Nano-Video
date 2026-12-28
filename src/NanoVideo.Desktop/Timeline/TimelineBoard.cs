@@ -304,12 +304,24 @@ internal sealed partial class TimelineBoard : Control
         var (min, span) = TimelineDrawing.ValueRange(curve);
         double Y(double value) => y + 45 - 36 * (value - min) / span;
         Point? last = null;
+        Point? lastY = null;
         for (var x = start; x <= finish; x += 2)
         {
-            var next = new Point(x, Y(curve.Evaluate((x - Pixel(row.Start)) * Units)));
+            var time = (x - Pixel(row.Start)) * Units;
+            var vector = curve.IsVector ? curve.EvaluateVector(time) : default;
+            var next = new Point(x, Y(curve.IsVector ? vector.X : curve.Evaluate(time)));
             if (last is { } previous)
             {
                 context.DrawLine(TimelinePaint.Active, previous, next);
+            }
+            if (curve.IsVector)
+            {
+                var other = new Point(x, Y(vector.Y));
+                if (lastY is { } prior)
+                {
+                    context.DrawLine(TimelinePaint.VectorY, prior, other);
+                }
+                lastY = other;
             }
             last = next;
         }
@@ -318,7 +330,7 @@ internal sealed partial class TimelineBoard : Control
             var x = Pixel(row.Start + key.Time);
             if (x >= start && x <= finish)
             {
-                TimelinePaint.Diamond(context, new(x, Y(key.Value)),
+                TimelinePaint.Diamond(context, new(x, key.IsVector ? y + 27 : Y(key.Value)),
                     editor.Selection == (row.Selection with { KeyTime = key.Time }));
             }
         }

@@ -15,7 +15,7 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
     public IEnumerable<Guid> Ids => Members.Select(node => node.Id);
 
     public static NodeCard Create(VisualNode[] members, bool grouped, ILookup<Guid, Connection> inputs,
-        ILookup<Guid, Connection> outputs)
+        ILookup<Guid, Connection> outputs, IReadOnlySet<(Guid Node, string Port, bool Output)>? expandedPorts)
     {
         var left = members.Min(node => node.X);
         var top = members.Min(node => node.Y);
@@ -25,10 +25,12 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
         List<NodeSocket> sockets = [];
         List<NodeField> fields = [];
         var head = members[0];
+        var hasVectors = members.Any(n => n.Ports.Any(p => p.Type == "Vector2"));
+        var width = hasVectors ? 216 : WIDTH;
         var operations = NodeInputs.Operations(head.Kind);
         if (!grouped && (NodeInputs.HasName(head.Kind) || operations.Count > 0))
         {
-            var rectangle = new Rect(left + 12, top + HEADER + 5, WIDTH - 24, 21);
+            var rectangle = new Rect(left + 12, top + HEADER + 5, width - 24, 21);
             var key = NodeInputs.Operation(head);
             fields.Add(operations.Count == 0
                 ? new(rectangle, "Name", UiLanguage.Get("SequenceName"), NodeLabels.Variable(head), false)
@@ -38,24 +40,55 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
         var heading = HEADER + fields.Count * ROW;
         foreach (var node in members)
         {
-            var ports = node.Ports.ToList();
-            foreach (var input in inputs[node.Id].Select(edge => edge.Input).Distinct())
+            var wired = inputs[node.Id].Select(edge => edge.Input).ToHashSet();
+            var sent = outputs[node.Id].Select(edge => edge.Output).ToHashSet();
+            List<NodePort> ports = [];
+            var opened = new HashSet<(string Id, bool Output)>();
+            var components = new Dictionary<(string Id, bool Output), string>();
+            foreach (var port in node.Ports)
+            {
+                ports.Add(port);
+                if (port.Type != "Vector2")
+                {
+                    continue;
+                }
+                var axes = NodeInputs.Components(node, port);
+                if (expandedPorts?.Contains((node.Id, port.Id, port.IsOutput)) == true ||
+                    axes.Any(axis => (port.IsOutput ? sent : wired).Contains(axis.Id)))
+                {
+                    opened.Add((port.Id, port.IsOutput));
+                    foreach (var axis in axes)
+                    {
+                        components[(axis.Id, axis.IsOutput)] = port.Id;
+                        ports.Add(axis);
+                    }
+                }
+            }
+            foreach (var input in wired)
             {
                 if (ports.All(port => port.IsOutput || port.Id != input))
                 {
                     ports.Add(new(input, input, "Missing", false));
                 }
             }
-            foreach (var output in outputs[node.Id].Select(edge => edge.Output).Distinct())
+            foreach (var output in sent)
             {
                 if (ports.All(port => !port.IsOutput || port.Id != output))
                 {
                     ports.Add(new(output, output, "Missing", true));
                 }
             }
+            var compactRows = new HashSet<int>();
             var outputRows = ports.Count(port => port.IsOutput);
-            foreach (var port in ports)
+            foreach (var port in ports.OrderBy(p => p.IsOutput))
             {
+                if (port.IsOutput && !grouped && hasVectors)
+                {
+                    while (compactRows.Contains(outputCount))
+                    {
+                        outputCount++;
+                    }
+                }
                 if (grouped)
                 {
                     var neighbors = port.IsOutput
@@ -69,22 +102,50 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
                 }
 
                 var row = port.IsOutput ? outputCount++ : inputCount++;
-                var x = left + (port.IsOutput ? WIDTH : 0);
+                var x = left + (port.IsOutput ? width : 0);
                 var center = top + heading + 16 + row * ROW;
                 var label = NodeLabels.Port(node, port);
-                sockets.Add(new(node.Id, port, new(x, center), label));
-                if (!grouped && !port.IsOutput && port.Type == "Number" && !inputs[node.Id].Any(e => e.Input == port.Id))
+                var expanded = opened.Contains((port.Id, port.IsOutput));
+                var parent = components.GetValueOrDefault((port.Id, port.IsOutput));
+                sockets.Add(new(node.Id, port, new(x, center), label)
                 {
-                    // Allow longer translated labels when the opposite socket is unused.
-                    var fieldLeft = row < outputRows ? left + 68 : left + WIDTH - 12 - 56;
-                    fields.Add(new(new(fieldLeft, center - 10, 56, 20), port.Id, label,
-                        NodeInputs.Text(node, port.Id), true, NodeInputs.UsesClock(node, port.Id) ? UiLanguage.Get("NodeTime") : null));
+                    Expanded = expanded, Component = parent is not null
+                });
+                if (grouped || port.IsOutput || wired.Contains(port.Id) || parent is not null && wired.Contains(parent))
+                {
+                    continue;
+                }
+                if (port.Type == "Number")
+                {
+                    var sharesRow = row - compactRows.Count < outputRows;
+                    var fieldLeft = sharesRow ? left + 68 : hasVectors ? left + 100 : left + width - 12 - 56;
+                    var fieldWidth = !sharesRow && hasVectors ? width - 108 : 56;
+                    fields.Add(new(new(fieldLeft, center - 10, fieldWidth, 20), port.Id, label,
+                        NodeInputs.Text(node, port.Id), true, NodeInputs.UsesClock(node, port.Id) ? UiLanguage.Get("NodeTime") : null)
+                    {
+                        LabelBounds = new(left + 12, center - 10, fieldLeft - left - 12, 20)
+                    });
+                }
+                else if (port.Type == "Vector2" && !expanded)
+                {
+                    compactRows.Add(row);
+                    var axes = NodeInputs.Components(node, port);
+                    for (var index = 0; index < axes.Length; index++)
+                    {
+                        var axis = axes[index];
+                        var start = left + 84 + index * 62;
+                        fields.Add(new(new(start + 16, center - 10, 46, 20), axis.Id, axis.Name,
+                            NodeInputs.Text(node, axis.Id), true)
+                        {
+                            LabelBounds = new(start, center - 10, 16, 20), CompactPort = port.Id
+                        });
+                    }
                 }
             }
         }
 
         var height = heading + 10 + Math.Max(1, Math.Max(inputCount, outputCount)) * ROW;
         var title = grouped ? $"{head.GroupName ?? UiLanguage.Get("NodeGroup")} · {members.Length}" : NodeLabels.Title(head);
-        return new(members, new(left, top, WIDTH, height), sockets.ToArray(), title, grouped) { Fields = fields.ToArray() };
+        return new(members, new(left, top, width, height), sockets.ToArray(), title, grouped) { Fields = fields.ToArray() };
     }
 }

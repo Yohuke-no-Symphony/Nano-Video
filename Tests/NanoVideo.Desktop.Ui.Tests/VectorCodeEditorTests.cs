@@ -1,0 +1,142 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.CodeEditing;
+using NanoVideo.Desktop.ScriptProjects;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
+using NanoVideo.Scripting;
+
+namespace NanoVideo.Desktop.Ui.Tests;
+
+public sealed class VectorCodeEditorTests
+{
+    [Fact]
+    public void ExternalShaderEditsRefreshUniformPortsAndReportInvalidChanges()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string SOURCE = "uniform float2 offset; half4 main(float2 p) { return half4(offset, 0, 1); }";
+            var script = ScriptSource.Decode("movement.sksl", SOURCE);
+            var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("External") with
+            {
+                Scripts = [script]
+            });
+            var path = ScriptWorkspace.SourceFile(file, script.Id);
+            File.WriteAllText(path, SOURCE.Replace("offset", "pivot"));
+            var changed = Assert.Single(ScriptWorkspace.ReadChanges(file));
+            Assert.Equal("pivot", Assert.Single(changed.Ports, port => port.Type == "Vector2").Id);
+            File.WriteAllText(path, "uniform float2 ;");
+            Assert.Contains("SkSL", Assert.Throws<InvalidDataException>(() => ScriptWorkspace.ReadChanges(file)).Message);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void ImportAndCompileDiscoverShaderUniformsAndPreserveTheirLabels()
+    {
+        const string SOURCE = """
+            uniform float2 anchor;
+            uniform float2 offset;
+            half4 main(float2 p) { return half4(anchor + offset, 0, 1); }
+            """;
+        var script = ScriptSource.Decode("movement.sksl", SOURCE);
+        Assert.Equal("offset", Assert.Single(script.Ports, port => port.Type == "Vector2").Id);
+        var renamed = script with
+        {
+            Ports = script.Ports.Select(p => p.Id == "offset" ? p with { Name = "偏移" } : p).ToArray()
+        };
+        var version = ScriptVersion.Compile([renamed], TestContext.Current.CancellationToken);
+        Assert.True(version.Success);
+        Assert.Equal("偏移", Assert.Single(version.ForEditor(script.Id).Ports).Name);
+        var broken = ScriptVersion.Compile([renamed with { Source = "uniform float2 ;" }], TestContext.Current.CancellationToken);
+        Assert.False(broken.Success);
+        Assert.Equal(renamed.Ports, broken.Scripts[0].Ports);
+        var updated = ScriptSource.Decode("movement.sksl", SOURCE.Replace("offset", "sourcePosition"), existing: renamed);
+        Assert.Equal(script.Id, updated.Id);
+        Assert.Equal("sourcePosition", Assert.Single(updated.Ports, port => port.Type == "Vector2").Id);
+    }
+
+    [AvaloniaFact]
+    public async Task ShaderEditorAddsUniformAndReconcilesAfterDirectEdits()
+    {
+        var editor = new CodeEditorView();
+        var window = new Window { Width = 810, Height = 460, Content = editor };
+        try
+        {
+            window.Show();
+            VisualNode? applied = null;
+            editor.Applied += value => applied = value;
+            var shader = NodeCatalog.Create("Shader", 0, 0);
+            editor.Edit(shader);
+            Assert.True(await editor.ApplyAsync());
+            Click(editor, "TogglePorts");
+            window.UpdateLayout();
+            Click(editor, "AddVectorUniform");
+            Assert.True(await editor.ApplyAsync());
+            Assert.NotNull(applied);
+            var port = Assert.Single(applied.Ports, p => p.Type == "Vector2");
+            Assert.Contains($"uniform float2 {port.Id};", applied.Source);
+            Field<TextEditor>(editor, "ScriptSource").Text = shader.Source;
+            Assert.True(await editor.ApplyAsync());
+            Assert.Equal(shader.Ports, applied.Ports);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task VectorPortPanelEditsBothComponentsAndValidatesBothBounds()
+    {
+        var editor = new CodeEditorView();
+        var window = new Window { Width = 810, Height = 460, Content = editor };
+        try
+        {
+            window.Show();
+            VisualNode? applied = null;
+            editor.Applied += value => applied = value;
+            editor.Edit(NodeCatalog.Create("Code", 0, 0) with { Source = ScriptLanguage.DefaultSource("Code") });
+            Assert.True(await editor.ApplyAsync());
+            Click(editor, "TogglePorts");
+            window.UpdateLayout();
+            Click(editor, "AddVectorInput");
+            Assert.True(await editor.ApplyAsync());
+            window.UpdateLayout();
+            Assert.NotNull(applied);
+            var input = Assert.Single(applied.Ports, p => p.Type == "Vector2");
+            Assert.True(Assert.Single(editor.GetVisualDescendants().OfType<VectorEditor>()).IsEffectivelyVisible);
+            Field<TextBox>(editor, "PortDefaultX").Text = "-2.5";
+            Field<TextBox>(editor, "PortDefaultY").Text = "12";
+            Field<TextBox>(editor, "PortMinimum").Text = "-3";
+            Field<TextBox>(editor, "PortMaximum").Text = "7";
+            Assert.False(await editor.ApplyAsync());
+            Field<TextBox>(editor, "PortDefaultY").Text = "6.5";
+            Assert.True(await editor.ApplyAsync());
+            Assert.Equal(new Vector2(-2.5, 6.5), Assert.Single(applied.Ports, p => p.Id == input.Id).VectorDefaultValue);
+            Click(editor, "AddVectorOutput");
+            Assert.True(await editor.ApplyAsync());
+            Assert.Single(applied.Ports, p => p.IsOutput && p.Type == "Vector2");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static T Field<T>(Control editor, string name) where T : Control =>
+        editor.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
+
+    private static void Click(Control editor, string name) =>
+        Field<Button>(editor, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+}

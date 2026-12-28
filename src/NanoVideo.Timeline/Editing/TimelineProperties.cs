@@ -162,16 +162,22 @@ public static class TimelineProperties
 
     public static AnimationCurve[] SetKey(AnimationCurve[] curves, string property, double oldTime, Keyframe? next)
     {
-        if (next is not null && (next.Time < 0 || !double.IsFinite(next.Time) || !double.IsFinite(next.Value) ||
-            !double.IsFinite(next.InTangent) || !double.IsFinite(next.OutTangent)))
+        var curve = curves.FirstOrDefault(c => c.Property == property);
+        if (next is not null && (next.Time < 0 || !next.IsValid ||
+            curve is { Keys.Length: > 0 } && curve.IsVector != next.IsVector))
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
         }
-        var curve = curves.FirstOrDefault(c => c.Property == property);
-        var keys = curve?.Keys.Where(k => Math.Abs(k.Time - oldTime) > 1e-7).ToList() ?? [];
+        // 两条旧轨合并后可能有间隔小于编辑容差的键，只替换最近的那个。
+        var keys = curve?.Keys.ToList() ?? [];
+        var previous = curve?.KeyAt(oldTime);
+        if (previous is not null)
+        {
+            keys.Remove(previous);
+        }
         if (next is not null)
         {
-            if (keys.Any(k => Math.Abs(k.Time - next.Time) < 1e-7))
+            if (previous?.Time != next.Time && keys.Any(k => Math.Abs(k.Time - next.Time) < 1e-7))
             {
                 throw new InvalidOperationException(LanguageCatalog.Get("SequenceDuplicateKeyframe"));
             }

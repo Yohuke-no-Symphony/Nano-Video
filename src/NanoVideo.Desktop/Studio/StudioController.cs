@@ -250,9 +250,9 @@ internal sealed partial class StudioController
             {
                 return;
             }
+            File = result;
             if (template is null)
             {
-                File = result;
                 model.Project = result.Document;
                 Persisted?.Invoke();
             }

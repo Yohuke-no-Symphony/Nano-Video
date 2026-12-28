@@ -1,5 +1,6 @@
 using System.Globalization;
 using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
@@ -21,6 +22,66 @@ public static class NodeInputs
 
     public static IEnumerable<NodePort> Numbers(VisualNode node) =>
         node.Ports.Where(port => !port.IsOutput && port.Type == "Number");
+
+    public static IEnumerable<NodePort> Vectors(VisualNode node) =>
+        node.Ports.Where(port => !port.IsOutput && port.Type == "Vector2");
+
+    public static NodePort[] Components(VisualNode node, NodePort vector)
+    {
+        if (vector.Type != "Vector2")
+        {
+            return [];
+        }
+        var (x, y) = VectorPorts.Components(node.Kind, vector.Id);
+        return
+        [
+            new(x, "X", "Number", vector.IsOutput) { DefaultValue = vector.VectorDefaultValue?.X },
+            new(y, "Y", "Number", vector.IsOutput) { DefaultValue = vector.VectorDefaultValue?.Y }
+        ];
+    }
+
+    public static IEnumerable<NodePort> Endpoints(VisualNode node)
+    {
+        foreach (var port in node.Ports)
+        {
+            yield return port;
+            foreach (var axis in Components(node, port))
+            {
+                yield return axis;
+            }
+        }
+    }
+
+    public static VisualNode WithVariableType(VisualNode node, string type)
+    {
+        if (node.Kind is not ("GetVariable" or "SetVariable") || type is not ("Number" or "Vector2"))
+        {
+            throw new ArgumentException(LanguageCatalog.Get("GraphInvalidInterface"));
+        }
+        return node with { Ports = node.Ports.Select(port => port with { Type = type }).ToArray() };
+    }
+
+    public static Vector2 Vector(VisualNode node, string portId, Vector2 fallback = default)
+    {
+        foreach (var port in node.Ports)
+        {
+            if (!port.IsOutput && port.Id == portId && port.VectorDefaultValue is { } initial)
+            {
+                fallback = initial;
+                break;
+            }
+        }
+        var (x, y) = VectorPorts.Components(node.Kind, portId);
+        return new(node.Settings.TryGetValue(x, out var a) ? Parse(node, x, a) : fallback.X,
+            node.Settings.TryGetValue(y, out var b) ? Parse(node, y, b) : fallback.Y);
+    }
+
+    public static VisualNode WithVector(VisualNode node, string portId, Vector2 value)
+    {
+        var (x, y) = VectorPorts.Components(node.Kind, portId);
+        var next = WithValue(node, x, value.X.ToString("R", CultureInfo.InvariantCulture));
+        return WithValue(next, y, value.Y.ToString("R", CultureInfo.InvariantCulture));
+    }
 
     public static IReadOnlyDictionary<string, string> Operations(string kind) => kind switch
     {
@@ -57,9 +118,39 @@ public static class NodeInputs
     public static bool UsesClock(VisualNode node, string portId) =>
         (node.Kind, portId) is ("Beat" or "Oscillator", "seconds") or ("Pulse", "phase");
 
+    public static double DragStep(VisualNode node, string portId) => (node.Kind, portId) switch
+    {
+        ("Transform", "x" or "y" or "pivotX" or "pivotY" or "angle") => 1,
+        ("Transform", "opacity") or ("SpectrumBand", "start" or "end") or ("Pulse", "attack" or "width") => .005,
+        ("For", "count") or ("Beat", "bpm") or ("Lanes", "arc") => 1,
+        _ => .01
+    };
+
+    public static double ClampDrag(VisualNode node, string portId, double value)
+    {
+        if (node.Kind is "Code" or "Draw")
+        {
+            foreach (var port in node.Ports)
+            {
+                if (!port.IsOutput && port.Minimum is { } min && port.Maximum is { } max && min <= max &&
+                    (port.Id == portId || port.Type == "Vector2" && (port.Id + ".X" == portId || port.Id + ".Y" == portId)))
+                {
+                    return Math.Clamp(value, min, max);
+                }
+            }
+        }
+        return (node.Kind, portId) switch
+        {
+            ("Transform", "opacity") or ("SpectrumBand", "start" or "end") or ("Pulse", "attack" or "width")
+                => Math.Clamp(value, 0, 1),
+            ("For", "count") => Math.Max(0, value),
+            _ => value
+        };
+    }
+
     public static VisualNode WithValue(VisualNode node, string portId, string text)
     {
-        if (!Numbers(node).Any(port => port.Id == portId))
+        if (!Endpoints(node).Any(port => !port.IsOutput && port.Type == "Number" && port.Id == portId))
         {
             throw new InvalidDataException(LanguageCatalog.Get("NodeNumericPortRequired"));
         }
@@ -80,7 +171,7 @@ public static class NodeInputs
 
     private static double Default(VisualNode node, string id) => (node.Kind, id) switch
     {
-        ("Subgraph", _) => Numbers(node).FirstOrDefault(port => port.Id == id)?.DefaultValue ?? 0,
+        ("Subgraph", _) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
         ("SpectrumBand", "end") or ("Pulse", "width") => .25,
         ("Beat", "bpm") => 120,
         ("Oscillator", "frequency") => 1,

@@ -17,8 +17,8 @@ internal sealed record PathHandles(bool Mask, Matrix Matrix, BezierPoint[] Point
         if (layer.Mask is { Kind: VectorKind.Path } mask)
         {
             var center = outline.Area.Center;
-            var offset = Matrix.CreateTranslation(center.X + mask.OffsetX - mask.Width / 2,
-                center.Y + mask.OffsetY - mask.Height / 2);
+            var offset = Matrix.CreateTranslation(center.X + mask.Offset.X - mask.Width / 2,
+                center.Y + mask.Offset.Y - mask.Height / 2);
             return new(true, offset * outline.Matrix, mask.Points);
         }
         return layer.Shape is { Kind: VectorKind.Path } shape

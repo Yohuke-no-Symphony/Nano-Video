@@ -92,7 +92,14 @@ internal sealed partial class StudioController
             pipeline = null;
             tracks.Clear();
         };
-        SequenceEditor.PreviewRequested += draft => TryRefreshFrame(draft);
+        SequenceEditor.PreviewRequested += draft =>
+        {
+            var snapshot = ClipLinks.Propagate(Document, draft);
+            if (TryRefreshFrame(snapshot) && dragDocument is not null)
+            {
+                SequenceEditor.FieldPreview = snapshot.Sequence;
+            }
+        };
         Window.Closed += (_, _) =>
         {
             CancelPreview();
@@ -106,7 +113,15 @@ internal sealed partial class StudioController
     private bool TryRefreshFrame(ProjectDocument snapshot)
     {
         if (pipeline is null || frameLifetime is null || loading is { Completion.IsCompleted: false } ||
-            currentVersion is { Success: false } || !pipeline.TryUpdateVisuals(snapshot))
+            currentVersion is { Success: false } && !KeepRunningVersion)
+        {
+            return false;
+        }
+        if (KeepRunningVersion)
+        {
+            snapshot = ScriptAssets.Normalize(snapshot with { Scripts = workingVersion!.Scripts });
+        }
+        if (!pipeline.TryUpdateVisuals(snapshot, dragDocument is not null))
         {
             return false;
         }
@@ -316,14 +331,14 @@ internal sealed partial class StudioController
         lastFrame = index;
         transport.Beat = current.Score?.PositionAt(position + Document.Range.Start) is { } beat
             ? $"{beat.Bar}.{beat.Beat}    {beat.Numerator}/{beat.Denominator}    {beat.Bpm:0.##} BPM" : "";
-        pendingFrame = (current, new(index, fps), frameLifetime?.Token ?? default);
+        pendingFrame = (current, new(index, fps), frameLifetime?.Token ?? default, previewGeneration);
         if (!presenting)
         {
             _ = PresentAsync();
         }
     }
 
-    private (FramePipeline Pipeline, FrameContext Frame, CancellationToken Token)? pendingFrame;
+    private (FramePipeline Pipeline, FrameContext Frame, CancellationToken Token, long Generation)? pendingFrame;
     private bool presenting;
 
     private async Task PresentAsync()
@@ -337,7 +352,8 @@ internal sealed partial class StudioController
             {
                 var render = await request.Pipeline.EvaluateAsync(request.Frame, token);
                 // 暂停时同一帧也可能已有更新的拖动位置在等待。
-                if (!token.IsCancellationRequested && (player.IsPlaying || pendingFrame is null))
+                if (!token.IsCancellationRequested && request.Generation == previewGeneration &&
+                    (player.IsPlaying || dragDocument is not null || pendingFrame is null))
                 {
                     if (waitingForFirstFrame)
                     {
@@ -352,21 +368,21 @@ internal sealed partial class StudioController
                         }
                         catch (Exception error)
                         {
-                            Dispatcher.UIThread.Post(() => ShowError(token, error));
+                            Dispatcher.UIThread.Post(() => ShowError(token, error, request.Generation));
                         }
                     });
                 }
             }
             catch (Exception ex)
             {
-                ShowError(token, ex);
+                ShowError(token, ex, request.Generation);
             }
         }
         presenting = false;
 
-        void ShowError(CancellationToken token, Exception error)
+        void ShowError(CancellationToken token, Exception error, long generation)
         {
-            if (token.IsCancellationRequested)
+            if (token.IsCancellationRequested || generation != previewGeneration)
             {
                 return;
             }

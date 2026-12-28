@@ -36,7 +36,9 @@
 
 `ProjectDocument.Sequence` 是当前时间线的工作副本。`TimelineFiles.Capture` 把轨道、片段、特效实例、转场和标记组成的 `TimelineSequence` 连同画布、帧率、主音频素材标识、选段和导出设置写回 `TimelineDocument`。`Select` 先保存当前状态，再由 `Activate` 载入目标时间线。普通复制为嵌套合成、图与脚本分配新标识，重映射绑定和公开字段，共用原始媒体。主动关联的实例保留共享设计引用。
 
-`ProjectStore.Persist` 分别写入 `.nvtimeline`、`.nvgraph` 和脚本，再由 `ProjectManifest.Capture` 生成 v2 的 `.nvproj` 清单。清单记录素材、目录、文件引用和当前时间线标识。备份保留可恢复的工程快照。打开和恢复会检查格式版本。[模板列表](library.md)过滤旧版本。节点组使用独立的 `NodeGraph` 格式。
+`ProjectStore.Persist` 分别写入 `.nvtimeline`、`.nvgraph` 和脚本，再由 `ProjectManifest.Capture` 生成 v3 的 `.nvproj` 清单。清单记录素材、目录、文件引用和当前时间线标识。备份保留可恢复的工程快照。打开和恢复会检查格式版本。[模板列表](library.md)和读取器接受 v2、v3。旧工程在读取时将分轴属性和曲线合并，首次覆盖保存前保留原件，详见[工程文件](timelines.md)。节点组使用独立的 `NodeGraph` 格式。
+
+`NanoVideo.Core.Projects.Vector2` 保存两个双精度分量。端口的 `VectorDefaultValue`、实例的 `VectorParameters` 和关键帧的向量值都使用同一类型。旧图的内置分量标识由 `VectorPorts` 映射，用户定义的端口按声明类型处理。导出工作进程协议为 2，工程快照为 v3。桌面端与工作进程应来自同一构建。
 
 `ProjectFile` 提供工程位置。`AssetFolders` 组织时间线、媒体、特效图、子图、脚本五个根目录与子目录，`AssetDisk` 负责工程内文件落盘和刷新。`TimelineFiles` 和 `ScriptFiles` 根据上次读取的文件摘要检测外部冲突。文件引用和两种动画时间模式见[时间线与特效图](timelines.md)。
 

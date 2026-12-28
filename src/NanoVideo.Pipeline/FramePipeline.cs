@@ -173,7 +173,7 @@ internal sealed partial class FramePipeline : IDisposable
         {
             return first;
         }
-        var program = programs[effect.GraphId];
+        var program = (evaluating.Value?.Programs ?? programs)[effect.GraphId];
         sample = pictureRequest.Value?.Sample ?? sample;
         frame = frame with { Anchor = Anchor(sample, effect.Sources("Anchor")) };
         async ValueTask Evaluate(FlowStep step)
@@ -197,6 +197,8 @@ internal sealed partial class FramePipeline : IDisposable
                         "Number" when role == "Progress" => progress,
                         "Number" => AnimationCurve.Sample(effect.Curves, key, local - effect.Start,
                             effect.Parameters.GetValueOrDefault(key, input.DefaultValue ?? 0)),
+                        "Vector2" => AnimationCurve.SampleVector(effect.Curves, key, local - effect.Start,
+                            effect.VectorParameters.GetValueOrDefault(key, input.VectorDefaultValue ?? default)),
                         "Audio" or "Notes" => Source(sample, effect, node, input.Type == "Audio"),
                         _ => throw new InvalidDataException(LanguageCatalog.Format("PipelineInvalidInterface", NodeLabels.Title(node)))
                     });
@@ -215,9 +217,15 @@ internal sealed partial class FramePipeline : IDisposable
                             inputs[port.Id] = step.Number(port.Id);
                         }
                     }
+                    Dictionary<string, Vector2>? inputVectors = null;
                     Dictionary<string, float[]>? inputSeries = null;
                     foreach (var port in node.Ports)
                     {
+                        if (!port.IsOutput && port.Type == "Vector2" && step.HasVector(port.Id))
+                        {
+                            inputVectors ??= [];
+                            inputVectors[port.Id] = step.Vector(port.Id);
+                        }
                         if (!port.IsOutput && port.Type == "Series" && step.Connected(port.Id))
                         {
                             inputSeries ??= [];
@@ -225,13 +233,18 @@ internal sealed partial class FramePipeline : IDisposable
                         }
                     }
                     var result = await workers[(effect.GraphId, node.Id)].ExecuteAsync(node.Source, frame, inputs,
-                        TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId).ConfigureAwait(false);
+                        TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId, vectors: inputVectors)
+                        .ConfigureAwait(false);
                     if (!result.Success)
                     {
                         throw new InvalidDataException(string.Join(" · ", result.Diagnostics.Select(e =>
                             $"{node.Label} ({e.Line},{e.Column}) {e.Message}")));
                     }
                     foreach (var pair in result.Outputs)
+                    {
+                        step.Set(pair.Key, pair.Value * node.Gain);
+                    }
+                    foreach (var pair in result.Vectors)
                     {
                         step.Set(pair.Key, pair.Value * node.Gain);
                     }
@@ -333,10 +346,13 @@ internal sealed partial class FramePipeline : IDisposable
                     var phase = (float)step.Number("progress");
                     var frequencies = step.Input("series", Array.Empty<float>());
                     var pass = passes[(effect.GraphId, node.Id)];
+                    // 绘制回调可能晚于当前节点求值，先捕获本帧的参数。
+                    var vectors = pass.VectorUniforms.Count == 0 ? null :
+                        pass.VectorUniforms.ToDictionary(name => name, name => step.Vector(name));
                     Layer(canvas => surfaces.WithInput(pass.UsesInput ? child : null, layer =>
                         surfaces.WithInput(pass.UsesInputB ? childB : null, layerB =>
                             pass.Draw(canvas, Size, frame, energy * gain, layer, motion: motion, tint: node.Color,
-                                bands: frequencies, inputB: layerB, progress: phase))));
+                                bands: frequencies, inputB: layerB, progress: phase, vectors: vectors))));
                     break;
                 default:
                     throw new InvalidDataException(LanguageCatalog.Format("GraphUnknownNode", NodeLabels.Title(node)));
@@ -357,14 +373,9 @@ internal sealed partial class FramePipeline : IDisposable
 
     private Action<SKCanvas> Transform(FlowStep step, Action<SKCanvas> draw)
     {
-        float Pivot(string port, float center) => step.Connected(port) || step.Node.Settings.ContainsKey(port)
-            ? (float)step.Number(port) : center;
-        var pivotX = Pivot("pivotX", Size.Width * .5f);
-        var pivotY = Pivot("pivotY", Size.Height * .5f);
-        var x = (float)step.Number("x");
-        var y = (float)step.Number("y");
-        var scaleX = (float)step.Number("scaleX");
-        var scaleY = (float)step.Number("scaleY");
+        var pivot = step.Vector("pivot", new(Size.Width * .5, Size.Height * .5));
+        var position = step.Vector("position");
+        var scale = step.Vector("scale", new(1, 1));
         var angle = (float)step.Number("angle");
         var opacity = step.Number("opacity");
         return canvas =>
@@ -374,10 +385,10 @@ internal sealed partial class FramePipeline : IDisposable
                 return;
             }
             using var restore = new SKAutoCanvasRestore(canvas);
-            canvas.Translate(x + pivotX, y + pivotY);
+            canvas.Translate((float)(position.X + pivot.X), (float)(position.Y + pivot.Y));
             canvas.RotateDegrees(angle);
-            canvas.Scale(scaleX, scaleY);
-            canvas.Translate(-pivotX, -pivotY);
+            canvas.Scale((float)scale.X, (float)scale.Y);
+            canvas.Translate(-(float)pivot.X, -(float)pivot.Y);
             if (opacity < 1)
             {
                 using var paint = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255)) };

@@ -21,6 +21,7 @@ internal sealed partial class GraphCanvas
     private static readonly ImmutableSolidColorBrush warning = new(0xFFFF827E);
     private static readonly ImmutableSolidColorBrush boxSelection = new(0x2273D8C1);
     private static readonly ImmutableSolidColorBrush groupShade = new(0x15258B85);
+    private static readonly ImmutableSolidColorBrush vectors = new(0xFF9DDF8A);
     private static readonly ImmutableSolidColorBrush numbers = new(0xFFF3BA76);
     private static readonly ImmutableSolidColorBrush series = new(0xFFA79BF6);
     private static readonly ImmutableSolidColorBrush notes = new(0xFFF3A2BB);
@@ -121,10 +122,25 @@ internal sealed partial class GraphCanvas
             using var portOpacity = dimPort ? context.PushOpacity(DIMMED_OPACITY) : default;
             var color = Tint(socket.Port.Type);
             context.DrawEllipse(color, new Pen(hoveredPort ? text : background, 1.5), socket.Position, radius, radius);
-            var x = socket.Port.IsOutput ? bounds.Right - 13 : bounds.Left + 13;
+            var direction = socket.Port.IsOutput ? -1 : 1;
+            var x = socket.Position.X + direction * (socket.Component ? 28 : 13);
+            if (socket.Port.Type == "Vector2")
+            {
+                var arrow = socket.Toggle.Center;
+                var pen = new Pen(color, 1.5);
+                var tip = socket.Expanded ? new Vector(0, 2) : new Vector(direction * 2, 0);
+                var side = socket.Expanded ? new Vector(4, -2) : new Vector(-direction * 2, 4);
+                context.DrawLine(pen, arrow + side, arrow + tip);
+                context.DrawLine(pen, arrow + (socket.Expanded ? new Vector(-4, -2) : new Vector(-direction * 2, -4)), arrow + tip);
+                x += direction * 16;
+            }
             var field = card.Fields.FirstOrDefault(f => f.IsPort && f.Bounds.Center.Y == socket.Position.Y);
-            var width = field is null ? bounds.Width / 2 - 16 :
-                socket.Port.IsOutput ? x - field.Bounds.Right - 2 : field.Bounds.Left - x - 2;
+            var width = field is null ? bounds.Width / 2 - 16 - (socket.Port.Type == "Vector2" || socket.Component ? 16 : 0) :
+                socket.Port.IsOutput ? x - field.Bounds.Right - 2 : field.LabelBounds.Right - x - 2;
+            if (field?.CompactPort is not null)
+            {
+                width = field.LabelBounds.Left - x - 2;
+            }
             Label(context, socket.Label, x, socket.Position.Y, width,
                 hoveredPort ? color : muted, 13, false, socket.Port.IsOutput);
         }
@@ -150,7 +166,13 @@ internal sealed partial class GraphCanvas
             using var fieldOpacity = dimField ? context.PushOpacity(DIMMED_OPACITY) : default;
             var area = field.Bounds;
             context.DrawRectangle(background, new Pen(edge, .8), area, 4, 4);
-            Label(context, field.Display, area.X + 6, area.Center.Y, area.Width - (field.IsOperation ? 26 : 11),
+            if (field.CompactPort is not null)
+            {
+                Label(context, field.Label, field.LabelBounds.X + 2, area.Center.Y, 14, muted, 12);
+            }
+            var display = ReferenceEquals(field, numberField) && numberText is not null ? numberText : field.Display;
+            var padding = field.CompactPort is not null ? 4 : 6;
+            Label(context, display, area.X + padding, area.Center.Y, area.Width - (field.IsOperation ? 26 : 2 * padding - 1),
                 field.IsPort ? numbers : text, 12);
             if (field.IsOperation)
             {
@@ -179,6 +201,7 @@ internal sealed partial class GraphCanvas
             "Notes" => notes,
             "Layer" => layers,
             "Number" => numbers,
+            "Vector2" => vectors,
             "Missing" => warning,
             _ => muted
         };

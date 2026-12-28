@@ -1,10 +1,22 @@
 using System.Text.Json;
+using NanoVideo.Core.Projects;
 using NanoVideo.Export.Worker;
 
 namespace NanoVideo.Export.Tests;
 
 public sealed class WorkerProtocolTests
 {
+    [Fact]
+    public void RejectsLegacyScalarWorkerAndProjectSnapshots()
+    {
+        var project = ProjectDocument.CreateDefault("Vector");
+        var request = new ExportRequest(1, Guid.NewGuid(), Path.GetFullPath("sample.nvproj"),
+            project, null, Path.GetFullPath("sample.mp4"), false);
+        Assert.Throws<InvalidDataException>(() => request.Restore());
+        var old = request with { Version = ExportRequest.PROTOCOL_VERSION, Snapshot = project with { FormatVersion = 2 } };
+        Assert.Throws<InvalidDataException>(() => old.Restore());
+    }
+
     [Fact]
     public async Task EarlyExitDoesNotPublishSuccessOrReplaceDestination()
     {

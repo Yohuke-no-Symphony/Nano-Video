@@ -32,8 +32,11 @@ internal sealed partial class TimelineEditorViewModel
         var time = Math.Clamp(Now - row.Start, 0, row.Duration(End));
         if (insert || row.Curve is not null)
         {
-            var old = row.Curve?.Keys.FirstOrDefault(k => Math.Abs(time - k.Time) <= 1e-7);
-            RevealChannel(row);
+            var old = row.Curve?.KeyAt(time);
+            if (!previewingField)
+            {
+                RevealChannel(row);
+            }
             EditKey(row, time, old is null ? new(time, value) : old with { Value = value });
             return;
         }
@@ -77,6 +80,22 @@ internal sealed partial class TimelineEditorViewModel
         var curves = clip?.Curves ?? track.Curves;
         foreach (var property in TransformChannels.Properties)
         {
+            if (TransformChannels.IsVector(property))
+            {
+                var vector = TransformChannels.VectorValue(after, property);
+                if (TransformChannels.VectorValue(before, property) != vector)
+                {
+                    if (curves.Any(c => c.Property == property))
+                    {
+                        curves = WithVectorKey(curves, property, time, vector);
+                    }
+                    else
+                    {
+                        properties = TransformChannels.With(properties, property, vector);
+                    }
+                }
+                continue;
+            }
             var number = TransformChannels.Value(after, property);
             if (TransformChannels.Value(before, property) == number)
             {
@@ -84,7 +103,7 @@ internal sealed partial class TimelineEditorViewModel
             }
             if (curves.FirstOrDefault(c => c.Property == property) is { } curve)
             {
-                var key = curve.Keys.FirstOrDefault(k => Math.Abs(k.Time - time) < 1e-7) ?? new(time, number);
+                var key = curve.KeyAt(time) ?? new(time, number);
                 curves = TimelineProperties.SetKey(curves, property, time, key with { Value = number });
             }
             else

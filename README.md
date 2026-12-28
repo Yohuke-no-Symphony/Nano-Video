@@ -67,14 +67,14 @@ Both modes sample seconds 20 through 30 of the original timeline. Clips, transit
 
 | File | Contents |
 | --- | --- |
-| `.nvproj` | v2 project manifest, media and file references, active timeline ID |
+| `.nvproj` | v3 project manifest, media and file references, active timeline ID |
 | `Assets/Timelines/*.nvtimeline` | Tracks, groups, clips, effect instances, transitions, keyframes, markers, canvas, range and export settings |
 | `Assets/Media/` | Images, video, audio, MIDI and event scores copied into the project |
 | `Assets/Effects/*.nvgraph` | Generator, filter and transition graphs |
 | `Assets/Graphs/*.nvgraph` | Reusable subgraphs |
 | `Assets/Scripts/` | Shared C# and SkSL source files |
 
-This version opens v2 projects only. Earlier projects remain untouched.
+This version reads v2 and v3 projects and writes v3. Opening a v2 project converts it in memory. Before overwriting it, NanoVideo backs up the original project files under `backup/v2-*/`. Media files remain linked. Clients that only support v2 cannot open v3.
 
 Audio files are linked by default. Before moving a project, choose **Assets → Collect project assets** and copy the entire project folder. Backups live in `backup/`. You can rebuild `caches/` after closing the project.
 

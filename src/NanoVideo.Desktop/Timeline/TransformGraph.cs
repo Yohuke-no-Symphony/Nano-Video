@@ -18,16 +18,14 @@ internal static class TransformGraph
         List<VisualNode> nodes = [input, transform, output];
         List<Connection> edges = [new(input.Id, "value", transform.Id, "input"),
             new(transform.Id, "layer", output.Id, "value")];
-        foreach (var port in transform.Ports.Where(p => !p.IsOutput && p.Type == "Number"))
+        foreach (var port in transform.Ports.Where(p => !p.IsOutput && p.Type is "Number" or "Vector2"))
         {
-            var value = port.Id switch
-            {
-                "pivotX" => document.Width * .5,
-                "pivotY" => document.Height * .5,
-                "scaleX" or "scaleY" or "opacity" => 1,
-                _ => 0
-            };
-            var source = Subgraphs.Port(true, NodeLabels.Port(transform, port), "Number", 30, 80 + 132 * (nodes.Count - 2), value);
+            var name = NodeLabels.Port(transform, port);
+            var y = 80 + 132 * (nodes.Count - 2);
+            var source = port.Type == "Vector2"
+                ? Subgraphs.Port(true, name, port.Type, 30, y, port.Id == "pivot"
+                    ? new Vector2(document.Width * .5, document.Height * .5) : port.VectorDefaultValue ?? default)
+                : Subgraphs.Port(true, name, port.Type, 30, y, NodeInputs.Value(transform, port.Id));
             nodes.Add(source);
             edges.Add(new(source.Id, "value", transform.Id, port.Id));
         }

@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using NanoVideo.Core.Frames;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
@@ -14,6 +15,7 @@ internal sealed class ScriptCompilation
         using System.Collections.Generic;
         using System.Linq;
         using NanoVideo.Core.Frames;
+        using NanoVideo.Core.Projects;
         using NanoVideo.Scripting;
 
         public sealed class Node
@@ -112,6 +114,7 @@ internal sealed class ScriptCompilation
         }
         var ports = new List<ScriptPort>();
         var identities = new HashSet<string>(StringComparer.Ordinal);
+        var vectorType = Compilation.GetTypeByMetadataName(typeof(Vector2).FullName!);
         var definition = Model.GetDeclaredSymbol(node, token);
         var hierarchy = new List<INamedTypeSymbol>();
         for (var type = definition; type is not null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
@@ -169,12 +172,24 @@ internal sealed class ScriptCompilation
                 ports.Add(new(id, name, "Series", false, symbol.Name));
                 continue;
             }
-            if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer)
+            var isVector = SymbolEqualityComparer.Default.Equals(symbol.Type, vectorType);
+            if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer && !isVector ||
+                !isVector && values.Length == 4)
             {
                 Error("ScriptPortTypes");
                 continue;
             }
+            if (isVector)
+            {
+                var (componentX, componentY) = VectorPorts.Components("Code", id);
+                if (!identities.Add(componentX) || !identities.Add(componentY))
+                {
+                    Error("ScriptPortIdentity");
+                    continue;
+                }
+            }
             var initial = values.Length > 2 && values[2].Value is double number ? number : 0;
+            var y = values.Length == 4 && values[3].Value is double second ? second : 0;
             double? minimum = null;
             double? maximum = null;
             if (range is not null)
@@ -188,12 +203,18 @@ internal sealed class ScriptCompilation
                 minimum = min;
                 maximum = max;
             }
-            if (!double.IsFinite(initial) || initial < minimum || initial > maximum)
+            if (!double.IsFinite(initial) || initial < minimum || initial > maximum ||
+                isVector && (!double.IsFinite(y) || y < minimum || y > maximum ||
+                    input?.ApplicationSyntaxReference?.GetSyntax(token) is AttributeSyntax { ArgumentList.Arguments.Count: 3 }))
             {
                 Error("ScriptInputDefault");
                 continue;
             }
-            ports.Add(new(id, name, isLayer ? "Layer" : "Number", output is not null, symbol.Name, initial, minimum, maximum));
+            var portType = isLayer ? "Layer" : isVector ? "Vector2" : "Number";
+            ports.Add(new(id, name, portType, output is not null, symbol.Name, isVector ? 0 : initial, minimum, maximum)
+            {
+                VectorDefaultValue = isVector && input is not null ? new(initial, y) : null
+            });
         }
         var methods = hierarchy.Select(type => type.GetMembers("Evaluate").OfType<IMethodSymbol>().ToArray())
             .FirstOrDefault(items => items.Length > 0) ?? [];

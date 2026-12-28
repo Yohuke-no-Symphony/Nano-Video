@@ -1,11 +1,12 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
 public static class Subgraphs
 {
-    public static IReadOnlyList<string> Types { get; } = ["Number", "Layer", "Series", "Audio", "Notes"];
+    public static IReadOnlyList<string> Types { get; } = ["Number", "Layer", "Series", "Audio", "Notes", "Vector2"];
 
     public static GraphAsset Create(string name)
     {
@@ -22,8 +23,25 @@ public static class Subgraphs
         }
         return new(Guid.NewGuid(), input ? "GraphInput" : "GraphOutput", name, x, y)
         {
-            Ports = [new("value", name, type, input) { DefaultValue = input && type == "Number" ? defaultValue : null }]
+            Ports =
+            [
+                new("value", name, type, input)
+                {
+                    DefaultValue = input && type == "Number" ? defaultValue : null,
+                    VectorDefaultValue = input && type == "Vector2" ? new(0, 0) : null
+                }
+            ]
         };
+    }
+
+    public static VisualNode Port(bool input, string name, string type, double x, double y, Vector2 defaultValue)
+    {
+        if (type != "Vector2" || !defaultValue.IsFinite)
+        {
+            throw new ArgumentException(LanguageCatalog.Get("GraphInvalidInterface"));
+        }
+        var node = Port(input, name, type, x, y);
+        return node with { Ports = [node.Ports[0] with { VectorDefaultValue = input ? defaultValue : null }] };
     }
 
     public static VisualNode Instance(GraphAsset asset, double x, double y) =>
@@ -35,7 +53,7 @@ public static class Subgraphs
         foreach (var node in asset.Graph.Nodes.Where(n => n.Kind is "GraphInput" or "GraphOutput"))
         {
             if (node.Ports is not [{ Id: "value" } port] || port.IsOutput != (node.Kind == "GraphInput") ||
-                !Types.Contains(port.Type))
+                !Types.Contains(port.Type) || port.VectorDefaultValue is { IsFinite: false })
             {
                 throw new InvalidDataException(LanguageCatalog.Format("GraphInvalidSubgraphPort", asset.Name, node.Label));
             }
@@ -47,6 +65,7 @@ public static class Subgraphs
     // 保留失效的连线，让父图可定位并修复，不以同名端口猜测重连。
     public static NodeGraph Refresh(NodeGraph graph, IReadOnlyList<GraphAsset> definitions)
     {
+        graph = VectorPorts.Upgrade(graph);
         VisualNode[]? nodes = null;
         for (var i = 0; i < graph.Nodes.Length; i++)
         {

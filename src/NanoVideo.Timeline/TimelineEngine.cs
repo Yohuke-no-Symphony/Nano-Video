@@ -80,14 +80,22 @@ public sealed class TimelineEngine
             return source;
         }
         double Value(string key, double fallback) => AnimationCurve.Sample(curves, key, seconds, fallback);
+        Vector2 Pair(string key, Vector2 fallback, string x, string y)
+        {
+            foreach (var curve in curves)
+            {
+                if (curve.Property == key && curve.Keys.Length != 0)
+                {
+                    return curve.EvaluateVector(seconds);
+                }
+            }
+            return new(Value(x, fallback.X), Value(y, fallback.Y));
+        }
         return source with
         {
-            X = Value(nameof(source.X), source.X),
-            Y = Value(nameof(source.Y), source.Y),
-            AnchorX = Value(nameof(source.AnchorX), source.AnchorX),
-            AnchorY = Value(nameof(source.AnchorY), source.AnchorY),
-            ScaleX = Value(nameof(source.ScaleX), source.ScaleX),
-            ScaleY = Value(nameof(source.ScaleY), source.ScaleY),
+            Position = Pair(nameof(source.Position), source.Position, nameof(source.X), nameof(source.Y)),
+            Anchor = Pair(nameof(source.Anchor), source.Anchor, nameof(source.AnchorX), nameof(source.AnchorY)),
+            Scale = Pair(nameof(source.Scale), source.Scale, nameof(source.ScaleX), nameof(source.ScaleY)),
             Rotation = Value(nameof(source.Rotation), source.Rotation),
             Opacity = Math.Clamp(Value(nameof(source.Opacity), source.Opacity), 0, 1)
         };

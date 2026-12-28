@@ -23,11 +23,13 @@ public static class ScriptFiles
     /// <summary>保存工程内的全部脚本，校验每个源文件的磁盘版本。</summary>
     public static ProjectFile Save(ProjectFile file) => Save(file, static _ => true);
 
+    internal static ProjectFile Save(ProjectFile file, ProjectUpgrade? upgrade) => Save(file, static _ => true, upgrade);
+
     /// <summary>只写入新脚本和当前编辑的文件，其他文件的外部改动留给下一次刷新。</summary>
     public static ProjectFile SaveEdits(ProjectFile file, Guid? editedId = null) =>
         Save(file, script => script.Path is null || script.Id == editedId);
 
-    private static ProjectFile Save(ProjectFile file, Func<ScriptAsset, bool> shouldWrite)
+    private static ProjectFile Save(ProjectFile file, Func<ScriptAsset, bool> shouldWrite, ProjectUpgrade? upgrade = null)
     {
         var document = ScriptAssets.Normalize(file.Document);
         var scripts = document.Scripts.ToArray();
@@ -79,7 +81,14 @@ public static class ScriptFiles
         }
         foreach (var (relative, source, previous) in writes)
         {
-            Write(file, relative, source, previous);
+            if (upgrade is null)
+            {
+                Write(file, relative, source, previous);
+            }
+            else
+            {
+                upgrade.Replace(Resolve(file, relative), () => Write(file, relative, source, previous));
+            }
         }
         return Replace(file, document, scripts);
     }

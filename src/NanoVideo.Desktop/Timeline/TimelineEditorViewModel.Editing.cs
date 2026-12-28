@@ -476,10 +476,15 @@ internal sealed partial class TimelineEditorViewModel
     public void AddKey(TimelineRow row, double time)
     {
         var local = Math.Clamp(time - row.Start, 0, row.Duration(End));
-        var old = row.Curve?.Keys.FirstOrDefault(k => Math.Abs(k.Time - local) < 1e-7);
+        var old = row.Curve?.KeyAt(local);
         if (old is not null)
         {
             Select(row.Selection with { KeyTime = old.Time });
+            return;
+        }
+        if (VectorChannel(row) is { } vector)
+        {
+            SetVectorKey(row, local, row.Curve?.EvaluateVector(local) ?? vector);
             return;
         }
         EditKey(row, local, new(local, row.Curve?.Evaluate(local) ?? ChannelValue(row)));
@@ -494,6 +499,9 @@ internal sealed partial class TimelineEditorViewModel
             : row.Clip is { } clip
                 ? TimelineProperties.ChangeClip(s, clip.Id, c => c with { Curves = Change(c.Curves) })
                 : TimelineProperties.ChangeTrack(s, row.Track.Id, t => t with { Curves = Change(t.Curves) }));
-        Select(row.Selection with { KeyTime = next?.Time });
+        if (!previewingField)
+        {
+            Select(row.Selection with { KeyTime = next?.Time });
+        }
     }
 }

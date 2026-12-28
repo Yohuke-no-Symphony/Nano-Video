@@ -41,8 +41,8 @@ internal sealed partial class FramePipeline
         var bounds = ContentBounds(clip);
         return transform with
         {
-            AnchorX = (bounds.Left + bounds.Width * transform.AnchorX) / Size.Width,
-            AnchorY = (bounds.Top + bounds.Height * transform.AnchorY) / Size.Height
+            Anchor = new((bounds.Left + bounds.Width * transform.Anchor.X) / Size.Width,
+                (bounds.Top + bounds.Height * transform.Anchor.Y) / Size.Height)
         };
     }
 

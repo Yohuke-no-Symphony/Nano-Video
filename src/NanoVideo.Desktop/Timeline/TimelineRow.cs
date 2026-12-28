@@ -9,6 +9,7 @@ internal sealed record TimelineRow(Track Track, int Depth, double Top, bool Lock
     public bool CanExpand { get; init; }
     public int Branches { get; init; }
     public double[] SummaryKeys { get; init; } = [];
+    public Vector2? DefaultVector { get; init; }
     public double DefaultValue { get; init; }
     public double SpanStart { get; init; }
     public double SpanEnd { get; init; }

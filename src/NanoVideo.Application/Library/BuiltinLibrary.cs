@@ -67,7 +67,9 @@ internal static class BuiltinLibrary
             Settings = settings,
             Ports = node.Ports.Select(port => port with
             {
-                Name = node.Kind is "GraphInput" or "GraphOutput" ? label : LanguageCatalog.DefaultText(port.Name)
+                Name = node.Kind is "GraphInput" or "GraphOutput" ? label
+                    : port.Type == "Vector2" ? LanguageCatalog.Packs[0].Strings.GetValueOrDefault(port.Name, port.Name)
+                    : LanguageCatalog.DefaultText(port.Name)
             }).ToArray()
         };
     }

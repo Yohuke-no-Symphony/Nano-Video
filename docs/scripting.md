@@ -71,11 +71,49 @@ public sealed class LevelMeter
 }
 ```
 
-- `Input` 和 `Output` 的首个参数是脚本内唯一的端口 ID，第二个参数为显示名称。修改显示名称或 C# 成员名时保留 ID。输入属性需要公开的 `get` 和 `set`。至少声明一个输出，类型可以是 `double` 或 `DrawCommand[]`。
+- `Input` 和 `Output` 的首个参数是脚本内唯一的端口 ID，第二个参数为显示名称。修改显示名称或 C# 成员名时保留 ID。输入属性需要公开的 `get` 和 `set`。至少声明一个输出，类型可以是 `double`、`Vector2` 或 `DrawCommand[]`。
 - 数值输入使用 `double`，可以指定默认值与 `Range`。序列输入使用 `float[]`，可接频谱或波形。未连接时获得空数组，读取下标前先检查 `Length`。序列不接受数值默认值和 `Range`。
-- 端口面板可以增加数值输入、序列输入、数值输出或图层输出。用「写入代码」更新声明。修改继承的属性时，请在声明它的基类文件里编辑。
+- 端口面板可以增加数值和向量的输入输出、序列输入或图层输出。用「写入代码」更新声明。修改继承的属性时，请在声明它的基类文件里编辑。
 - 编辑器会自动保存并编译。Ctrl / ⌘ + Enter 可以立即触发检查。底部诊断显示文件名和行列，当前文件内的错误带有红色波浪线与行末说明。编译失败时保留旧端口及连线，修复后更新所有引用。
-- `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，通过 `series` 接收 `IReadOnlyDictionary<string, float[]>`。两个字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
+- `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，通过 `series` 接收 `IReadOnlyDictionary<string, float[]>`。向量输入通过 `vectors` 传入，结果在 `ScriptResult.Vectors` 中。各字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
+
+### 位置加偏移
+
+使用 `NanoVideo.Core.Projects.Vector2`。输入的两个默认值依次对应 X、Y，省略时为零。`Range` 对两个分量分别检查。向量支持加减、逐分量乘除以及标量缩放。
+
+```csharp
+using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
+using NanoVideo.Scripting;
+
+public sealed class MovePoint
+{
+    [Input("position", "位置")]
+    public Vector2 Position { get; set; }
+
+    [Input("offset", "偏移", 12, 4)]
+    public Vector2 Offset { get; set; }
+
+    [Output("result", "结果")]
+    public Vector2 Result { get; set; }
+
+    public void Evaluate(FrameContext frame)
+    {
+        Result = Position + Offset;
+    }
+}
+```
+
+把黑板位置接入 `position`。将 `result` 接到图层变换的位置，或接到下面这段 SkSL 的 `offset`。这里使用画布像素，采样坐标减去偏移会让内容向右、向下移动。
+
+```glsl
+uniform shader inputLayer;
+uniform float2 offset;
+
+half4 main(float2 p) {
+    return inputLayer.eval(p - offset);
+}
+```
 
 ## FrameContext、播放时钟和画布
 
@@ -94,7 +132,7 @@ public sealed class LevelMeter
 
 例如，选段从第 20 秒开始，当前播放到选段第 2 秒，`TimelineSeconds` 为 2，`SourceSeconds` 为 22。「独立短版」的 `TimeSeconds` 为 2，「原片截取」为 22。第 15 秒开始的章节若仍有效，`Chapter.ElapsedSeconds` 在两种模式下都为 7。需要对齐分轨时，通过音频或 MIDI 输入绑定到轨道，由帧管线处理对应片段的裁剪和变速。
 
-章节从本章标记开始，持续到下一章或完整时间线末尾。点标记与区间可在图中用「标记与区间」节点读取，把它的「活动」或「进度」接到脚本数值输入。画面焦点计入素材填充裁剪、片段及轨道层级的基础变换。以整轨作为来源时，转场前半取 A、后半取 B。将 `frame.Anchor.X`、`frame.Anchor.Y` 分别乘以画布宽、高即可得到像素位置。
+章节从本章标记开始，持续到下一章或完整时间线末尾。点标记与区间可在图中用「标记与区间」节点读取，把它的「活动」或「进度」接到脚本数值输入。画面焦点计入素材填充裁剪、片段及轨道层级的基础变换。以整轨作为来源时，转场前半取 A、后半取 B。可直接用 `Vector2 focus = frame.Anchor;` 取得向量。用 `focus * new Vector2(frame.CanvasWidth, frame.CanvasHeight)` 得到像素位置。旧脚本仍可单独读取浮点分量 `frame.Anchor.X`、`frame.Anchor.Y`。
 
 画布原点在左上角，向右和向下为正。绘制光晕时，用 `DrawCommand.Gradient` 设置 `RadialGradient`。中心对应位置 0，沿宽高两个半轴到达边缘时为 1。颜色与位置数组必须等长，至少两项，位置在 0 到 1 之间严格递增，绘图宽高均须大于零。`Additive = true` 对当前画布使用加法混合，适合叠加光点。默认采用普通透明混合。完整示例见[频谱光晕](script-projects.md)，其他形状见[二维绘图](drawing.md)。
 

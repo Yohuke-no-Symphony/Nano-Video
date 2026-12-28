@@ -7,21 +7,21 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip? Clip, ClipTransform Value, Matrix Parent, double Time)
 {
     public Rect Area { get; init; } = new(0, 0, Project.Width, Project.Height);
-    private Point Anchor => new(Area.X + Area.Width * Value.AnchorX, Area.Y + Area.Height * Value.AnchorY);
-    public Point Pivot => new(Anchor.X + Value.X, Anchor.Y + Value.Y);
+    private Point Anchor => new(Area.X + Area.Width * Value.Anchor.X, Area.Y + Area.Height * Value.Anchor.Y);
+    public Point Pivot => new(Anchor.X + Value.Position.X, Anchor.Y + Value.Position.Y);
     public Matrix Matrix => Local(Project, Value with
     {
-        AnchorX = Anchor.X / Project.Width,
-        AnchorY = Anchor.Y / Project.Height
+        Anchor = new(Anchor.X / Project.Width, Anchor.Y / Project.Height)
     }) * Parent;
 
     public static PreviewOutline? Resolve(TimelineEditorViewModel editor, Size size, Matrix view, TimelineSelection? targetSelection = null)
     {
         var selection = targetSelection ?? editor.Selection;
         var document = editor.Document;
-        var track = editor.Sequence.Tracks.FirstOrDefault(t => t.Id == selection.TrackId);
+        var sequence = editor.FieldPreview ?? editor.Sequence;
+        var track = sequence.Tracks.FirstOrDefault(t => t.Id == selection.TrackId);
         if (track is null || size.Width <= 0 || size.Height <= 0 ||
-            editor.Sequence.Hierarchy(track).Any(t => t.Locked || !t.Visible))
+            sequence.Hierarchy(track).Any(t => t.Locked || !t.Visible))
         {
             return null;
         }
@@ -32,7 +32,7 @@ internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip
         }
         var fit = Math.Min(size.Width / document.Width, size.Height / document.Height);
         var parent = Matrix.Identity;
-        foreach (var owner in editor.Sequence.Hierarchy(track).Skip(clip is null ? 1 : 0))
+        foreach (var owner in sequence.Hierarchy(track).Skip(clip is null ? 1 : 0))
         {
             parent *= Local(document, TimelineEngine.TransformAt(owner.Transform, owner.Curves, editor.Now));
         }
@@ -54,11 +54,11 @@ internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip
 
     private static Matrix Local(ProjectDocument project, ClipTransform transform)
     {
-        var x = project.Width * transform.AnchorX;
-        var y = project.Height * transform.AnchorY;
-        return Matrix.CreateTranslation(-x, -y) * Matrix.CreateScale(transform.ScaleX, transform.ScaleY) *
+        var x = project.Width * transform.Anchor.X;
+        var y = project.Height * transform.Anchor.Y;
+        return Matrix.CreateTranslation(-x, -y) * Matrix.CreateScale(transform.Scale.X, transform.Scale.Y) *
             Matrix.CreateRotation(transform.Rotation * Math.PI / 180) *
-            Matrix.CreateTranslation(x + transform.X, y + transform.Y);
+            Matrix.CreateTranslation(x + transform.Position.X, y + transform.Position.Y);
     }
 
     public Point[] Handles()
@@ -95,7 +95,7 @@ internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip
         var to = parent.Transform(current);
         if (handle == 5)
         {
-            return Value with { X = Value.X + to.X - from.X, Y = Value.Y + to.Y - from.Y };
+            return Value with { Position = Value.Position + new Vector2(to.X - from.X, to.Y - from.Y) };
         }
         var start = (Vector)(from - Pivot);
         var end = (Vector)(to - Pivot);
@@ -118,6 +118,6 @@ internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip
             x = Math.Abs(first.X) > 1e-6 ? last.X / first.X : 1;
             y = Math.Abs(first.Y) > 1e-6 ? last.Y / first.Y : 1;
         }
-        return Value with { ScaleX = Value.ScaleX * x, ScaleY = Value.ScaleY * y };
+        return Value with { Scale = Value.Scale * new Vector2(x, y) };
     }
 }

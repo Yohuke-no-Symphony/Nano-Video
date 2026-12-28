@@ -1,4 +1,5 @@
 using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Rendering.Effects;
 
@@ -26,6 +27,10 @@ public sealed record EffectFrame(
     NoteLayout? Layout = null,
     float ArcHeight = 83)
 {
+    public Vector2 Anchor { get; init; } = new(AnchorX, AnchorY);
+    public float AnchorX { get => (float)Anchor.X; init => Anchor = Anchor with { X = value }; }
+    public float AnchorY { get => (float)Anchor.Y; init => Anchor = Anchor with { Y = value }; }
+
     public int BarIndex
     {
         get

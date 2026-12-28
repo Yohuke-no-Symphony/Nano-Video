@@ -6,6 +6,8 @@ namespace NanoVideo.Application.Projects;
 
 public static class ProjectStore
 {
+    private const int LEGACY_VERSION = 2;
+
     public static ProjectFile Open(string path)
     {
         var fullPath = Path.GetFullPath(path);
@@ -13,9 +15,9 @@ public static class ProjectStore
         {
             return OpenTimeline(fullPath);
         }
-        var document = ReadDocument(fullPath);
-        var file = new ProjectFile(fullPath, document);
-        if (document.TimelineFiles.Length != 0)
+        var document = ReadDocument(fullPath, out var revision);
+        var file = new ProjectFile(fullPath, document) { LegacyRevision = revision };
+        if (document.Timelines.Length == 0 && document.TimelineFiles.Length != 0)
         {
             file = ScriptFiles.Load(TimelineFiles.Load(file));
         }
@@ -30,32 +32,36 @@ public static class ProjectStore
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nameof(ProjectDocument.FormatVersion), out var value)
             && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var version) ? version : 0;
 
-    internal static bool IsSupported(string path)
+    internal static bool IsSupported(string path) => StoredVersion(path) is LEGACY_VERSION or ProjectDocument.CURRENT_VERSION;
+
+    private static int StoredVersion(string path)
     {
         try
         {
             using var stream = File.OpenRead(path);
             using var json = JsonDocument.Parse(stream);
-            return Version(json.RootElement) == ProjectDocument.CURRENT_VERSION;
+            return Version(json.RootElement);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return false;
+            return 0;
         }
     }
 
-    private static ProjectDocument ReadDocument(string path)
+    private static ProjectDocument ReadDocument(string path, out string? revision)
     {
         using var stream = File.OpenRead(path);
         using var json = JsonDocument.Parse(stream);
         var version = Version(json.RootElement);
-        if (version != ProjectDocument.CURRENT_VERSION)
+        if (version is not (LEGACY_VERSION or ProjectDocument.CURRENT_VERSION))
         {
             throw new InvalidDataException(LanguageCatalog.Format("ProjectVersionUnsupported", version));
         }
-        return json.RootElement.TryGetProperty(nameof(ProjectDocument.Timelines), out _)
+        revision = version == LEGACY_VERSION ? TimelineFiles.Revision(path) : null;
+        var document = json.RootElement.TryGetProperty(nameof(ProjectDocument.Timelines), out _)
             ? JsonFile.Read<ProjectDocument>(json.RootElement)
             : JsonFile.Read<ProjectManifest>(json.RootElement).ToProject();
+        return document with { FormatVersion = ProjectDocument.CURRENT_VERSION };
     }
 
     private static ProjectFile OpenTimeline(string fullPath)
@@ -115,14 +121,33 @@ public static class ProjectStore
     public static ProjectFile Persist(ProjectFile file)
     {
         file = Validate(file);
-        if (File.Exists(file.Path) && !IsSupported(file.Path))
+        if (file.LegacyRevision is { } revision && TimelineFiles.Revision(file.Path) != revision)
+        {
+            throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", Path.GetFileName(file.Path)));
+        }
+        var version = File.Exists(file.Path) ? StoredVersion(file.Path) : ProjectDocument.CURRENT_VERSION;
+        if (version is not (LEGACY_VERSION or ProjectDocument.CURRENT_VERSION))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ProjectUnsupportedOverwrite"));
         }
-        file = AssetDisk.Materialize(file);
-        file = TimelineFiles.Save(ScriptFiles.Save(file));
-        JsonFile.Write(file.Path, ProjectManifest.Capture(file.Document));
-        return file;
+        ProjectUpgrade? upgrade = null;
+        if (version == LEGACY_VERSION)
+        {
+            _ = TimelineFiles.PrepareSave(file);
+            upgrade = new(file);
+        }
+        try
+        {
+            file = AssetDisk.Materialize(file, upgrade);
+            file = TimelineFiles.Save(ScriptFiles.Save(file, upgrade), upgrade);
+            JsonFile.Write(file.Path, ProjectManifest.Capture(file.Document), upgrade);
+            return file with { LegacyRevision = null };
+        }
+        catch (Exception failure)
+        {
+            upgrade?.Rollback(failure);
+            throw;
+        }
     }
 
     public static string Backup(ProjectFile file, int keep)
@@ -140,7 +165,11 @@ public static class ProjectStore
 
     public static ProjectFile Restore(ProjectFile current, string backupPath)
     {
-        var restored = ReadDocument(backupPath);
+        var restored = ReadDocument(backupPath, out _);
+        if (restored.Timelines.Length == 0 && restored.TimelineFiles.Length != 0)
+        {
+            restored = Open(backupPath).Document;
+        }
         var document = ScriptFiles.ForRestore(current.Document, restored) with
         {
             TimelineFiles = current.Document.TimelineFiles,

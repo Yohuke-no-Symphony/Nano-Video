@@ -5,4 +5,5 @@ namespace NanoVideo.Scripting;
 
 internal sealed record ScriptRequest(string Source, FrameContext Frame, double Energy,
     IReadOnlyDictionary<string, double>? Inputs = null, IReadOnlyDictionary<string, float[]>? Series = null,
-    ScriptAsset[]? Scripts = null, Guid? ScriptId = null, long Revision = 0, string? LanguageId = null);
+    ScriptAsset[]? Scripts = null, Guid? ScriptId = null, long Revision = 0, string? LanguageId = null,
+    IReadOnlyDictionary<string, Vector2>? Vectors = null);

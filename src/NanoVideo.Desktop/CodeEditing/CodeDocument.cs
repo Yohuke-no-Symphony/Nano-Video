@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using NanoVideo.Core.Graph;
+using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Rendering;
 using NanoVideo.Scripting;
@@ -43,7 +44,9 @@ internal sealed class CodeDocument
         {
             throw new InvalidOperationException(UiLanguage.Get("CodeFixErrors"));
         }
-        var ports = IsShader || analysis.IsMethodBody ? Node.Ports : analysis.Ports.Select(port => port.ToNodePort()).ToArray();
+        var ports = IsShader
+            ? ShaderPorts.Resolve(analysis.Ports, Node.Ports, Node.Ports.Where(port => port.Type != "Vector2"))
+            : analysis.IsMethodBody ? Node.Ports : analysis.Ports.Select(port => port.ToNodePort()).ToArray();
         Node = Node with { Source = Source, Ports = ports };
         return Node;
     }
@@ -61,7 +64,7 @@ internal sealed class CodeDocument
             try
             {
                 using var pass = new RuntimeEffectPass(source);
-                return new ScriptAnalysis([], [], false);
+                return new ScriptAnalysis(ShaderPorts.Describe(pass), [], false);
             }
             catch (ArgumentException error)
             {
@@ -83,7 +86,8 @@ internal sealed class CodeDocument
             return WithEditorModelAsync(model => model.Complete(caret, token), token);
         }
         var prefix = source[WordStart(source, caret)..caret];
-        return Task.FromResult(shaderKeywords.Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
+        return Task.FromResult(shaderKeywords.Concat(Node!.Ports.Where(port => port.Type == "Vector2").Select(port => port.Id))
+            .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
             .Select(name => new ScriptCompletion(name, "SkSL")).ToArray());
     }
 

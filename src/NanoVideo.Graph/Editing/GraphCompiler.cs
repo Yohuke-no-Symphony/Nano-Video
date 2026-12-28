@@ -46,7 +46,7 @@ public static class GraphCompiler
                 continue;
             }
 
-            foreach (var port in node.Ports)
+            foreach (var port in NodeInputs.Endpoints(node))
             {
                 if (string.IsNullOrWhiteSpace(port.Id) || !ports.TryAdd((node.Id, port.Id, port.IsOutput), port))
                 {
@@ -114,6 +114,34 @@ public static class GraphCompiler
             }
         }
 
+        HashSet<(Guid Node, string Port, bool Output)> blocked = [];
+        foreach (var node in nodes.Values)
+        {
+            foreach (var vector in NodeInputs.Vectors(node))
+            {
+                var whole = incoming.GetValueOrDefault((node.Id, vector.Id));
+                foreach (var component in NodeInputs.Components(node, vector))
+                {
+                    if (whole is not null)
+                    {
+                        blocked.Add((node.Id, component.Id, false));
+                    }
+                    if (!incoming.TryGetValue((node.Id, component.Id), out var axis))
+                    {
+                        continue;
+                    }
+                    blocked.Add((node.Id, vector.Id, false));
+                    if (whole is not null)
+                    {
+                        invalidConnections.Add(whole);
+                        invalidConnections.Add(axis);
+                        errors.Add(LanguageCatalog.Format("GraphMultipleInputConnections",
+                            NodeLabels.Title(node), NodeLabels.Port(node, vector)));
+                    }
+                }
+            }
+        }
+
         // 编辑时报告全图的命名问题。执行时只解析目标依赖的变量，仍检查所有实体连线。
         foreach (var duplicate in nodes.Values.Where(n => n.Kind == "SetVariable").GroupBy(NodeInputs.Name)
             .Where(group => group.Count() > 1 && (active is null || group.Any(n => active.Contains(n.Id)))))
@@ -122,6 +150,22 @@ public static class GraphCompiler
             errors.Add(LanguageCatalog.Format("GraphVariableMultipleWriters", NodeLabels.Variable(duplicate.First())));
         }
         var bindings = Bindings(nodes.Values).Where(edge => active is null || active.Contains(edge.To)).ToArray();
+        foreach (var binding in bindings)
+        {
+            var writer = nodes[binding.From];
+            var reader = nodes[binding.To];
+            var write = ports.GetValueOrDefault((writer.Id, "value", true));
+            var read = ports.GetValueOrDefault((reader.Id, "value", true));
+            if (write is null || read is null || write.Type != read.Type || write.Type is not ("Number" or "Vector2") ||
+                ports.GetValueOrDefault((writer.Id, "value", false))?.Type != write.Type)
+            {
+                invalidNodes.Add(writer.Id);
+                invalidNodes.Add(reader.Id);
+                errors.Add(LanguageCatalog.Format("GraphConnectionTypeMismatch",
+                    NodeLabels.Title(writer), NodeLabels.Variable(writer), write?.Type ?? "",
+                    NodeLabels.Title(reader), NodeLabels.Variable(reader), read?.Type ?? ""));
+            }
+        }
         var unbound = nodes.Values.Where(node => node.Kind == "GetVariable" && (active is null || active.Contains(node.Id)))
             .ExceptBy(bindings.Select(edge => edge.To), node => node.Id);
         foreach (var node in unbound)
@@ -139,6 +183,7 @@ public static class GraphCompiler
         invalidConnections.ExceptWith(bindings);
         return new(errors, invalidNodes, invalidConnections, errors.Count == 0 ? ordered : [])
         {
+            BlockedInputs = blocked,
             Ports = ports,
             Dependencies = dependencies
         };

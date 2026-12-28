@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Desktop.Workbench;
@@ -14,10 +15,18 @@ internal sealed class CodePortPanel : UserControl
     private readonly ComboBox ports = new()
     {
         Name = "ScriptPorts", FontSize = 12, MinHeight = 26, Height = 30,
-        HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new(7, 2)
+        HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new(7, 2),
+        ItemTemplate = new FuncDataTemplate<string>((text, _) =>
+        {
+            var caption = Label(text, CodeUi.Text);
+            ToolTip.SetTip(caption, text);
+            return caption;
+        })
     };
     private readonly TextBox label = Field("SequenceName");
     private readonly TextBox initial = Field("NodeDefault");
+    private readonly TextBox initialX = Field("NodeDefault");
+    private readonly TextBox initialY = Field("NodeDefault");
     private readonly TextBox min = Field("PortMinimum");
     private readonly TextBox max = Field("PortMaximum");
     private readonly TextBlock identity = Label("");
@@ -26,6 +35,9 @@ internal sealed class CodePortPanel : UserControl
     private readonly Button save = Button("PortWrite", true);
     private readonly Button remove = Button("Remove");
     private readonly StackPanel controls;
+    private readonly Grid addPorts;
+    private readonly Button addUniform = Button("PortAddVectorInput");
+    private readonly VectorEditor vectorDefault;
     private readonly Grid limits;
     private ScriptPort[] definitions = [];
     private ScriptPort? current;
@@ -38,6 +50,13 @@ internal sealed class CodePortPanel : UserControl
     {
         label.Name = "PortLabel";
         initial.Name = "PortDefault";
+        initialX.Name = "PortDefaultX";
+        initialY.Name = "PortDefaultY";
+        vectorDefault = new(initialX, initialY, .01);
+        foreach (var axis in new[] { vectorDefault.XLabel, vectorDefault.YLabel })
+        {
+            axis.Culture = CultureInfo.InvariantCulture;
+        }
         min.Name = "PortMinimum";
         max.Name = "PortMaximum";
         save.Name = "WritePort";
@@ -54,20 +73,34 @@ internal sealed class CodePortPanel : UserControl
         var addSeries = Button("PortAddSeriesInput");
         var addNumber = Button("PortAddNumberOutput");
         var addLayer = Button("PortAddLayerOutput");
+        var addVectorInput = Button("PortAddVectorInput");
+        var addVectorOutput = Button("PortAddVectorOutput");
+        addVectorInput.Name = "AddVectorInput";
+        addVectorOutput.Name = "AddVectorOutput";
+        addUniform.Name = "AddVectorUniform";
         addInput.Name = "AddNumberInput";
         addSeries.Name = "AddSeriesInput";
         UiLanguage.Bind(addSeries, ToolTip.TipProperty, "PortSeriesTip");
+        addPorts = new()
+        {
+            ColumnDefinitions = new("*,*"), RowDefinitions = new("Auto,Auto,Auto"), ColumnSpacing = 4, RowSpacing = 4,
+            Children =
+            {
+                addInput, At(addNumber, 1), At(addVectorInput, 0, 1), At(addVectorOutput, 1, 1),
+                At(addSeries, 0, 2), At(addLayer, 1, 2)
+            }
+        };
+        foreach (var button in addPorts.Children.OfType<Button>())
+        {
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+        addUniform.HorizontalAlignment = HorizontalAlignment.Stretch;
         controls = new StackPanel
         {
             Spacing = 6,
             Children =
             {
-                new Grid
-                {
-                    ColumnDefinitions = new("*,*"), RowDefinitions = new("Auto,Auto"), ColumnSpacing = 4, RowSpacing = 4,
-                    Children = { addInput, At(addSeries, 1), At(addNumber, 0, 1), At(addLayer, 1, 1) }
-                },
-                ports, identity, label, limits,
+                addPorts, addUniform, ports, identity, label, vectorDefault, limits,
                 new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 6, Children = { save, At(remove, 1) } }
             }
         };
@@ -101,7 +134,19 @@ internal sealed class CodePortPanel : UserControl
         addSeries.Click += (_, _) => Add(false, false, series: true);
         addNumber.Click += (_, _) => Add(true, false);
         addLayer.Click += (_, _) => Add(true, true);
-        foreach (var field in new[] { label, initial, min, max })
+        addVectorInput.Click += (_, _) => Add(false, false, vector: true);
+        addVectorOutput.Click += (_, _) => Add(true, false, vector: true);
+        addUniform.Click += (_, _) =>
+        {
+            var index = 1;
+            while (original.Contains($"offset{index}", StringComparison.Ordinal))
+            {
+                index++;
+            }
+            current = null;
+            ReplaceRequested?.Invoke($"uniform float2 offset{index};\n{original}");
+        };
+        foreach (var field in new[] { label, initial, initialX, initialY, min, max })
         {
             field.TextChanged += (_, _) =>
             {
@@ -117,14 +162,21 @@ internal sealed class CodePortPanel : UserControl
     internal event Action<string>? ReplaceRequested;
     internal event Action? DirtyChanged;
 
-    internal bool IsDirty => current is not null && (current.Name != label.Text || current.IsNumericInput &&
-        (initial.Text != Format(current.DefaultValue) || min.Text != Format(current.Minimum) || max.Text != Format(current.Maximum)));
+    internal bool IsDirty => kind != "Shader" && current is not null && (current.Name != label.Text ||
+        current.IsNumericInput && initial.Text != Format(current.DefaultValue) ||
+        current.IsVectorInput && (initialX.Text != Format(current.VectorDefaultValue?.X) ||
+            initialY.Text != Format(current.VectorDefaultValue?.Y)) ||
+        (current.IsNumericInput || current.IsVectorInput) &&
+            (min.Text != Format(current.Minimum) || max.Text != Format(current.Maximum)));
 
     internal void Refresh(string source, string nodeKind, ScriptAnalysis analysis)
     {
         definitions = analysis.Ports;
         original = source;
         kind = nodeKind;
+        addPorts.IsVisible = kind != "Shader";
+        addUniform.IsVisible = kind == "Shader";
+        ports.IsVisible = definitions.Length != 0;
         convert.IsVisible = analysis.IsMethodBody;
         controls.IsVisible = !analysis.IsMethodBody;
         RefreshLabels();
@@ -140,7 +192,17 @@ internal sealed class CodePortPanel : UserControl
         loading = true;
         ports.ItemsSource = definitions.Select(item =>
         {
-            var type = item.Type switch { "Series" => "PortSeries", "Layer" => "SequenceLayer", _ => "SequenceValue" };
+            if (kind == "Shader")
+            {
+                return $"float2   {item.Member}";
+            }
+            var type = item.Type switch
+            {
+                "Series" => "PortSeries",
+                "Layer" => "SequenceLayer",
+                "Vector2" => "PortVector",
+                _ => "SequenceValue"
+            };
             return UiLanguage.Format(item.IsOutput ? "PortOutput" : "PortInput", UiLanguage.Get(type), item.Name, item.Member);
         }).ToArray();
         var selected = Array.FindIndex(definitions, port => port.Id == current?.Id);
@@ -159,17 +221,27 @@ internal sealed class CodePortPanel : UserControl
             return ShowError("PortNameRequired");
         }
         var port = current with { Name = label.Text.Trim() };
-        if (current.IsNumericInput)
+        if (current.IsNumericInput || current.IsVectorInput)
         {
-            if (!TryNumber(initial.Text, out var value))
+            if (!TryNumber(current.IsVectorInput ? initialX.Text : initial.Text, out var value))
             {
                 return ShowError("PortInvalidDefault");
             }
-            port = port with { DefaultValue = value, Minimum = null, Maximum = null };
+            var y = value;
+            if (current.IsVectorInput && !TryNumber(initialY.Text, out y))
+            {
+                return ShowError("PortInvalidDefault");
+            }
+            port = port with
+            {
+                DefaultValue = current.IsNumericInput ? value : 0,
+                VectorDefaultValue = current.IsVectorInput ? new(value, y) : null,
+                Minimum = null, Maximum = null
+            };
             if (!string.IsNullOrWhiteSpace(min.Text) || !string.IsNullOrWhiteSpace(max.Text))
             {
                 if (!TryNumber(min.Text, out var minimum) || !TryNumber(max.Text, out var maximum)
-                    || minimum > value || value > maximum)
+                    || minimum > value || value > maximum || minimum > y || y > maximum)
                 {
                     return ShowError("PortInvalidRange");
                 }
@@ -189,27 +261,35 @@ internal sealed class CodePortPanel : UserControl
         ports.IsEnabled = true;
         errorId = null;
         error.IsVisible = false;
-        identity.IsVisible = label.IsVisible = save.IsVisible = remove.IsVisible = port is not null;
-        limits.IsVisible = port?.IsNumericInput == true;
+        identity.IsVisible = port is not null && kind != "Shader";
+        label.IsVisible = save.IsVisible = remove.IsVisible = port is not null && kind != "Shader";
+        initial.IsVisible = port?.IsNumericInput == true;
+        vectorDefault.IsVisible = kind != "Shader" && port?.IsVectorInput == true;
+        limits.IsVisible = initial.IsVisible || vectorDefault.IsVisible;
+        limits.ColumnDefinitions[0].Width = initial.IsVisible ? GridLength.Star : new GridLength(0);
         if (port is not null)
         {
             identity.Text = $"ID   {port.Id}";
             ToolTip.SetTip(identity, identity.Text);
             label.Text = port.Name;
             initial.Text = Format(port.DefaultValue);
+            initialX.Text = Format(port.VectorDefaultValue?.X);
+            initialY.Text = Format(port.VectorDefaultValue?.Y);
             min.Text = Format(port.Minimum);
             max.Text = Format(port.Maximum);
+            vectorDefault.XLabel.Minimum = vectorDefault.YLabel.Minimum = port.Minimum ?? double.MinValue;
+            vectorDefault.XLabel.Maximum = vectorDefault.YLabel.Maximum = port.Maximum ?? double.MaxValue;
         }
         loading = false;
         DirtyChanged?.Invoke();
     }
 
-    private void Add(bool output, bool layer, bool series = false)
+    private void Add(bool output, bool layer, bool series = false, bool vector = false)
     {
         if (Commit())
         {
             current = null;
-            ReplaceRequested?.Invoke(ScriptLanguage.AddPort(original, output, layer, series));
+            ReplaceRequested?.Invoke(ScriptLanguage.AddPort(original, output, layer, series, vector));
         }
     }
 

@@ -26,6 +26,7 @@ internal sealed class PreviewHandles : Control
     {
         this.playback = playback;
         playback.Editor.LayoutChanged += InvalidateVisual;
+        playback.Editor.FieldPreviewChanged += InvalidateVisual;
         playback.Editor.SelectionChanged += InvalidateVisual;
         playback.PropertyChanged += (_, e) =>
         {
