@@ -36,7 +36,7 @@ internal sealed partial class StudioController
             projectNamespace = null;
             model.ScriptProjectError = null;
         };
-        Changed += () => MaintainScriptProject();
+        Changed += MaintainScriptProject;
     }
 
     private async Task ImportScriptAsync()
@@ -48,7 +48,12 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var asset = await Task.Run(() => ScriptWorkspace.ImportScript(path));
+        var asset = await Operations.RunAsync("Tasks.ImportScript", context => Task.Run(() =>
+        {
+            var imported = ScriptWorkspace.ImportScript(path);
+            context.CancellationToken.ThrowIfCancellationRequested();
+            return imported;
+        }, context.CancellationToken), canCancel: true, resource: path);
         if (original == Document && await ConfirmExternalCodeAsync())
         {
             await AddScriptAsync(asset, folder);
@@ -73,7 +78,9 @@ internal sealed partial class StudioController
         });
         if (target?.TryGetLocalPath() is { } path)
         {
-            await Task.Run(() => ScriptWorkspace.ExportScript(script, path, overwrite: true));
+            await Operations.RunAsync("Tasks.ExportScript",
+                _ => Task.Run(() => ScriptWorkspace.ExportScript(script, path, overwrite: true)),
+                restrictEditing: false, resource: path);
         }
     }
 
@@ -88,7 +95,7 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var project = ScriptWorkspace.UpdateProject(current);
+        var project = await Operations.RunAsync("Tasks.SyncScripts", _ => Task.Run(() => ScriptWorkspace.UpdateProject(current)));
         model.ScriptProjectError = null;
         var source = id.HasValue ? ScriptWorkspace.SourceFile(current, id.Value) : null;
         ExternalEditorLauncher.Open(host.Settings.ExternalEditor, project, source, line, column);
@@ -112,7 +119,23 @@ internal sealed partial class StudioController
         }
     }
 
-    private void MaintainScriptProject(bool force = false)
+    private async Task SyncScriptProjectAsync(ProjectFile file)
+    {
+        try
+        {
+            await Task.Run(() => ScriptWorkspace.UpdateProject(file));
+            projectScripts = file.Document.Scripts;
+            projectNamespace = file.Document.ScriptNamespace;
+            model.ScriptProjectError = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            model.ScriptProjectError = error.Message;
+        }
+    }
+
+    // Synchronous edits must publish renamed and added files before the next IDE read.
+    private void MaintainScriptProject()
     {
         if (File is not { } file || file.Document.TimelineFiles.Length == 0)
         {
@@ -120,7 +143,7 @@ internal sealed partial class StudioController
         }
         var scripts = file.Document.Scripts;
         var previous = projectScripts;
-        force |= projectNamespace != file.Document.ScriptNamespace;
+        var force = projectNamespace != file.Document.ScriptNamespace;
         if (!force && scripts == previous)
         {
             return;

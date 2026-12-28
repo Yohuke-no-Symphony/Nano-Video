@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Avalonia.Controls;
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
+using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 
@@ -24,20 +26,30 @@ internal sealed class StudioHost
             Settings = new();
             SettingsError = ex.Message;
         }
+        Settings = Normalize(Settings);
+        Tasks.MaximumConcurrentTasks = Settings.MaximumConcurrentTasks;
     }
 
     public string DirectoryPath { get; }
+    public IStudioTaskService Tasks { get; } = new StudioTaskService();
     public UserSettings Settings { get; private set; }
     public string? SettingsError { get; }
     public event Action? SettingsChanged;
 
+    private static UserSettings Normalize(UserSettings settings) => settings with
+    {
+        MaximumConcurrentTasks = Math.Clamp(settings.MaximumConcurrentTasks, 1, StudioTaskService.MAX_CONCURRENCY)
+    };
+
     public void Configure(UserSettings settings)
     {
+        settings = Normalize(settings);
         var languageChanged = Settings.Language != settings.Language;
         var preferencesChanged = Settings.Shortcuts != settings.Shortcuts || Settings.AutoRefreshAssets != settings.AutoRefreshAssets ||
             Settings.ExternalEditor != settings.ExternalEditor || Settings.OpenScriptsExternally != settings.OpenScriptsExternally;
         JsonFile.Write(settingsPath, settings);
         Settings = settings;
+        Tasks.MaximumConcurrentTasks = settings.MaximumConcurrentTasks;
         if (languageChanged)
         {
             UiLanguage.Use(settings.Language);
@@ -75,43 +87,72 @@ internal sealed class StudioHost
     public async Task OpenAsync(StudioController current, string path, bool newWindow)
     {
         var absolute = Path.GetFullPath(path);
-        var requested = absolute.EndsWith(".nvtimeline", StringComparison.OrdinalIgnoreCase) ? ProjectStore.Open(absolute) : null;
-        absolute = requested?.Path ?? absolute;
-        var comparer = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var existing = sessions.FirstOrDefault(item => string.Equals(item.File?.Path, absolute, comparer));
-        if (existing is not null)
+        var timeline = absolute.EndsWith(".nvtimeline", StringComparison.OrdinalIgnoreCase);
+        if (await ActivateExistingAsync(absolute, null))
         {
-            if (existing.Window.WindowState == WindowState.Minimized)
-            {
-                existing.Window.WindowState = WindowState.Normal;
-            }
-            if (requested is not null)
-            {
-                await existing.SwitchTimelineAsync(requested.Document.TimelineId);
-            }
-            existing.Window.Activate();
             return;
         }
-        if (newWindow)
+        if (newWindow && !timeline)
         {
             Create(path).Show();
             return;
         }
 
-        var file = requested ?? ProjectStore.Open(absolute);
-        if (Settings.AutoRefreshAssets && file.Document.TimelineFiles.Length > 0)
+        var refresh = Settings.AutoRefreshAssets;
+        var (file, build) = await current.Operations.RunAsync("Tasks.OpenProject", context => Task.Run(() =>
         {
-            file = await Task.Run(() => AssetDisk.Refresh(file));
-            if (!sessions.Contains(current))
+            var token = context.CancellationToken;
+            var loaded = ProjectStore.Open(absolute);
+            token.ThrowIfCancellationRequested();
+            if (refresh && loaded.Document.TimelineFiles.Length > 0)
             {
-                return;
+                context.ReportProgress(new("Tasks.RefreshAssets"));
+                loaded = AssetDisk.Refresh(loaded);
             }
-        }
-        if (await current.CanReplaceAsync())
+            ScriptVersion? compiled = null;
+            if (loaded.Document.Scripts.Length > 0)
+            {
+                context.ReportProgress(new("Tasks.CompileScripts"));
+                compiled = ScriptVersion.Compile(loaded.Document.Scripts, token);
+            }
+            token.ThrowIfCancellationRequested();
+            return (loaded, compiled);
+        }, context.CancellationToken), canCancel: true, resource: absolute);
+        if (!sessions.Contains(current) || await ActivateExistingAsync(file.Path, timeline ? file.Document.TimelineId : null))
         {
-            current.Attach(file);
+            return;
+        }
+        if (newWindow)
+        {
+            var window = Create();
+            current = sessions.Single(item => item.Window == window);
+            window.Show();
+        }
+        if (await current.CanReplaceAsync() && sessions.Contains(current))
+        {
+            current.Attach(file, build);
             Configure(Settings.Opened(file));
             await current.RequestProjectTrustAsync();
         }
+    }
+
+    private async Task<bool> ActivateExistingAsync(string path, Guid? timeline)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var existing = sessions.FirstOrDefault(item => string.Equals(item.File?.Path, path, comparison));
+        if (existing is null)
+        {
+            return false;
+        }
+        if (existing.Window.WindowState == WindowState.Minimized)
+        {
+            existing.Window.WindowState = WindowState.Normal;
+        }
+        if (timeline.HasValue)
+        {
+            await existing.SwitchTimelineAsync(timeline.Value);
+        }
+        existing.Window.Activate();
+        return true;
     }
 }

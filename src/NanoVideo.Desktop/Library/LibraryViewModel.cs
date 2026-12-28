@@ -1,14 +1,17 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Library;
 
-internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : ObservableObject
+internal sealed partial class LibraryViewModel(LibraryCatalog catalog, StudioTaskScope? operations = null) : ObservableObject
 {
+    private readonly StudioTaskScope tasks = operations ?? new(new StudioTaskService(), static () => null);
     private ProjectFile? file;
     private ProjectDocument? unsaved;
     private NodeGraph graph = new([], []);
@@ -82,9 +85,13 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
         CanSaveGroup = editable && selected.Count > 0;
     }
 
-    public void Refresh()
+    private LibraryEntry[] ReadResources() => [.. catalog.ListTemplates(), .. catalog.ListGroups()];
+
+    public void Refresh() => Refresh(ReadResources());
+
+    private void Refresh(LibraryEntry[] entries)
     {
-        resources = [.. catalog.ListTemplates(), .. catalog.ListGroups()];
+        resources = entries;
         FilterItems();
         OnPropertyChanged(nameof(UseLabel));
     }
@@ -131,20 +138,36 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
         var snapshot = unsaved;
         var sourceGraph = graph;
         var selection = selected.ToHashSet();
-        var entry = await Task.Run(() => template && source is not null
-            ? catalog.SaveTemplate(name, source)
-            : catalog.SaveGroup(name, source, sourceGraph, selection, snapshot));
+        var (entry, entries) = await tasks.RunAsync(template ? "Tasks.SaveTemplate" : "Tasks.SaveGroup", context =>
+        {
+            context.ReportProgress(new(Detail: name));
+            return Task.Run(() =>
+            {
+                var saved = template && source is not null
+                    ? catalog.SaveTemplate(name, source)
+                    : catalog.SaveGroup(name, source, sourceGraph, selection, snapshot);
+                return (saved, ReadResources());
+            });
+        }, resource: catalog.TargetPath(name, template));
         Filter = "";
         Scope = 2;
         Kind = template ? 1 : 2;
-        Refresh();
+        Refresh(entries);
         Current = entry;
     }
 
-    public void Delete(LibraryEntry entry)
+    public async Task DeleteAsync(LibraryEntry entry)
     {
-        catalog.Delete(entry);
-        Refresh();
+        var entries = await tasks.RunAsync("Tasks.DeleteLibraryEntry", context =>
+        {
+            context.ReportProgress(new(Detail: entry.Name));
+            return Task.Run(() =>
+            {
+                catalog.Delete(entry);
+                return ReadResources();
+            });
+        }, resource: entry.Path);
+        Refresh(entries);
     }
 
     public Func<Task<bool>>? ConfirmCode { get; set; }
@@ -161,7 +184,13 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
                 }
                 return;
             }
-            var template = await Task.Run(() => catalog.OpenTimelineTemplate(entry));
+            var template = await tasks.RunAsync("Tasks.LoadTemplate", async context =>
+            {
+                context.ReportProgress(new(Detail: entry.Name));
+                var loaded = await Task.Run(() => catalog.OpenTimelineTemplate(entry), context.CancellationToken);
+                context.CancellationToken.ThrowIfCancellationRequested();
+                return loaded;
+            }, restrictEditing: false, canCancel: true, resource: entry.Path);
             if (template.HasCode && ConfirmCode is not null && !await ConfirmCode())
             {
                 return;
@@ -181,30 +210,45 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
         {
             return;
         }
-        if (ConfirmCode is not null && catalog.GroupHasCode(entry) && !await ConfirmCode())
-        {
-            return;
-        }
         var target = file;
         var original = graph;
         var current = target?.Document ?? unsaved;
-        var result = await Task.Run(() => catalog.InsertGroup(entry, target, original, x, y, current));
-        if (!HasEditableGraph || !ReferenceEquals(graph, original) || current != (file?.Document ?? unsaved))
+        await tasks.RunAsync("Tasks.InsertGroup", async context =>
         {
-            throw new InvalidOperationException(UiLanguage.Get("LibraryGroupChanged"));
-        }
+            context.ReportProgress(new(Detail: entry.Name));
+            if (ConfirmCode is { } confirm && await Task.Run(() => catalog.GroupHasCode(entry), context.CancellationToken))
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!await confirm())
+                {
+                    throw new OperationCanceledException();
+                }
+            }
 
-        if (current is null || result.Assets.Length == current.Assets.Length
-            && result.Graphs.Length == current.Graphs.Length
-            && result.Scripts.Length == current.Scripts.Length && result.Folders.Length == current.Folders.Length
-            && result.AssetFolderIds.Count == current.AssetFolderIds.Count
-            && result.ScriptFolderIds.Count == current.ScriptFolderIds.Count)
+            CheckTarget();
+            context.EnterCommit();
+            var result = await Task.Run(() => catalog.InsertGroup(entry, target, original, x, y, current));
+            CheckTarget();
+            if (current is null || result.Assets.Length == current.Assets.Length
+                && result.Graphs.Length == current.Graphs.Length
+                && result.Scripts.Length == current.Scripts.Length && result.Folders.Length == current.Folders.Length
+                && result.AssetFolderIds.Count == current.AssetFolderIds.Count
+                && result.ScriptFolderIds.Count == current.ScriptFolderIds.Count)
+            {
+                GraphChanged?.Invoke(result.Graph!);
+            }
+            else
+            {
+                ProjectChanged?.Invoke(result);
+            }
+        }, canCancel: true, resource: entry.Path);
+
+        void CheckTarget()
         {
-            GraphChanged?.Invoke(result.Graph!);
-        }
-        else
-        {
-            ProjectChanged?.Invoke(result);
+            if (!HasEditableGraph || !ReferenceEquals(graph, original) || current != (file?.Document ?? unsaved))
+            {
+                throw new InvalidOperationException(UiLanguage.Get("LibraryGroupChanged"));
+            }
         }
     }
 }

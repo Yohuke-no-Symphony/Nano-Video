@@ -150,30 +150,36 @@ internal sealed partial class StudioController
         }
         var updated = item with { Source = source };
         var next = ScriptAssets.Update(snapshot, updated);
-        var build = await Task.Run(() => ScriptVersion.Compile(next.Scripts, token), token);
-        token.ThrowIfCancellationRequested();
-        if (editing != node.Id || Document != snapshot)
+        // Keep typing responsive. A newer draft cancels this build before the disk commit.
+        return await Operations.RunAsync("Tasks.CompileScripts", async context =>
         {
-            throw new IOException(UiLanguage.Get("ScriptSaveAgain"));
-        }
-        if (build.Success)
-        {
-            next = ScriptAssets.Normalize(next with { Scripts = build.Scripts });
-        }
-        if (source != item.Source)
-        {
-            if (File is { } file)
+            var cancellation = context.CancellationToken;
+            var build = await Task.Run(() => ScriptVersion.Compile(next.Scripts, cancellation), cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            if (editing != node.Id || Document != snapshot)
             {
-                if (item.Missing)
-                {
-                    throw new IOException(UiLanguage.Format("ScriptRestoreMissing", item.Label));
-                }
-                next = ScriptFiles.SaveEdits(file with { Document = next }, item.Id).Document;
+                throw new IOException(UiLanguage.Get("ScriptSaveAgain"));
             }
-            currentVersion = build;
-            Edit(next);
-        }
-        return build.ForEditor(node.Id);
+            if (build.Success)
+            {
+                next = ScriptAssets.Normalize(next with { Scripts = build.Scripts });
+            }
+            if (source != item.Source)
+            {
+                context.EnterCommit();
+                if (File is { } file)
+                {
+                    if (item.Missing)
+                    {
+                        throw new IOException(UiLanguage.Format("ScriptRestoreMissing", item.Label));
+                    }
+                    next = ScriptFiles.SaveEdits(file with { Document = next }, item.Id).Document;
+                }
+                currentVersion = build;
+                Edit(next);
+            }
+            return build.ForEditor(node.Id);
+        }, restrictEditing: false, canCancel: true, keepHistory: false, resource: File?.Path, cancellationToken: token);
     }
 
     internal async Task FlushScriptAsync()

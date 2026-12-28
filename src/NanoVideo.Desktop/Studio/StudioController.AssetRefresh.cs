@@ -86,7 +86,7 @@ internal sealed partial class StudioController
         {
             await assetInspection;
         }
-        if (!importingMedia && File is { } current && Window.IsVisible)
+        if (!Operations.IsEditingRestricted && File is { } current && Window.IsVisible)
         {
             assetInspection = InspectChangesAsync(current, onActivation);
             await assetInspection;
@@ -99,7 +99,8 @@ internal sealed partial class StudioController
         {
             var previous = observedFiles;
             var next = await Task.Run(() => Observe(current));
-            if (!ReferenceEquals(current, File) || previous != observedFiles || !Window.IsVisible)
+            if (!ReferenceEquals(current, File) || previous != observedFiles || !Window.IsVisible ||
+                Operations.IsEditingRestricted)
             {
                 return;
             }
@@ -125,12 +126,23 @@ internal sealed partial class StudioController
             }
             if (pendingRefresh && !(pendingDocuments && model.Modified))
             {
-                await RefreshAssetsAsync();
+                await RefreshAssetsAsync(automatic: true);
             }
             else if (pendingScripts || onActivation)
             {
-                await RefreshScriptsAsync();
+                try
+                {
+                    await RefreshScriptsAsync();
+                }
+                catch (OperationCanceledException) when (ReferenceEquals(current, File))
+                {
+                    // 用户取消后等下一次外部修改或重新激活，避免定时器立即重启编译。
+                    pendingScripts = false;
+                }
             }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
             or System.Text.Json.JsonException or ArgumentException)
@@ -146,25 +158,37 @@ internal sealed partial class StudioController
             return;
         }
         var previous = observedFiles;
-        var (next, build) = await Task.Run(() =>
+        await Operations.RunAsync("Tasks.RefreshScripts", async context =>
         {
-            var document = ScriptFiles.Refresh(file).Document;
-            return (document, document == file.Document ? null : ScriptVersion.Compile(document.Scripts));
-        });
-        if (!ReferenceEquals(file, File) || previous != observedFiles || code.HasUnappliedChanges ||
-            !Window.IsVisible || !host.Settings.AutoRefreshAssets)
-        {
-            return;
-        }
-        pendingScripts = false;
-        if (next != file.Document)
-        {
-            currentVersion = build;
-            Edit(next);
-        }
+            var token = context.CancellationToken;
+            var (next, build) = await Task.Run(() =>
+            {
+                var document = ScriptFiles.Refresh(file).Document;
+                if (document == file.Document)
+                {
+                    return (document, (ScriptVersion?)null);
+                }
+                context.ReportProgress(new("Tasks.CompileScripts"));
+                return (document, ScriptVersion.Compile(document.Scripts, token));
+            }, token);
+            if (!ReferenceEquals(file, File) || previous != observedFiles || code.HasUnappliedChanges ||
+                !Window.IsVisible || !host.Settings.AutoRefreshAssets)
+            {
+                return;
+            }
+            context.EnterCommit();
+            pendingScripts = false;
+            if (next != file.Document)
+            {
+                currentVersion = build;
+                Edit(next);
+            }
+        }, restrictEditing: false, canCancel: true, keepHistory: false, resource: file.Path);
     }
 
-    internal async Task RefreshAssetsAsync()
+    internal Task RefreshAssetsAsync() => RefreshAssetsAsync(automatic: false);
+
+    private async Task RefreshAssetsAsync(bool automatic)
     {
         if (File is null || !await CanDiscardCode() || File is not { } file)
         {
@@ -175,21 +199,24 @@ internal sealed partial class StudioController
             code.Clear();
         }
         var reload = !model.Modified;
-        var previous = observedFiles;
-        var verifyRevisions = !reload && !pendingDocuments;
-        var (snapshot, documentsChanged) = await Task.Run(() =>
+        Dictionary<string, (long Size, long Modified)>? inspected = null;
+        if (!reload && !pendingDocuments)
         {
-            var next = Observe(file);
-            var changed = ChangedPaths(previous, next).Any(IsDocument) ||
-                verifyRevisions && TimelineFiles.HasExternalChanges(file);
-            return (next, changed);
-        });
-        if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
-        {
-            return;
+            var previous = observedFiles;
+            var (snapshot, changed) = await Operations.RunAsync("Tasks.CheckAssets", context => Task.Run(() =>
+            {
+                var next = Observe(file);
+                return (next, ChangedPaths(previous, next).Any(IsDocument) || TimelineFiles.HasExternalChanges(file));
+            }, context.CancellationToken), keepHistory: false);
+            if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
+            {
+                return;
+            }
+            inspected = snapshot;
+            pendingDocuments |= changed;
         }
-        pendingDocuments |= documentsChanged;
-        if (pendingDocuments && !reload)
+        var backup = pendingDocuments && !reload;
+        if (backup)
         {
             pendingRefresh = true;
             if (await Choose(Window, UiLanguage.Get("ExternalFilesChanged"), UiLanguage.Get("BackupBeforeReload"),
@@ -198,30 +225,46 @@ internal sealed partial class StudioController
             {
                 return;
             }
-            ProjectStore.Backup(file, host.Settings.BackupCount);
-            reload = true;
         }
-        var refreshed = await Task.Run(() => AssetDisk.Refresh(file, reload));
-        if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
+        var backupCount = host.Settings.BackupCount;
+        await Operations.RunAsync("Tasks.RefreshAssets", async context =>
         {
-            return;
-        }
-        var result = refreshed.Document;
-        // 扫描期间新到达的文件仍需在下一轮被发现。
-        observedFiles = snapshot;
-        pendingRefresh = pendingDocuments = pendingScripts = false;
-        if (result.TimelineId != Document.TimelineId)
-        {
-            ActivateTimeline(result);
-        }
-        else
-        {
-            Apply(result);
-        }
-        if (model.ScriptProjectError is not null || !System.IO.File.Exists(ScriptWorkspace.ProjectPath(file)))
-        {
-            MaintainScriptProject(force: true);
-        }
+            if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
+            {
+                return;
+            }
+            var (snapshot, result) = await Task.Run(() =>
+            {
+                if (backup)
+                {
+                    context.ReportProgress(new("Tasks.BackupProject"));
+                    ProjectStore.Backup(file, backupCount);
+                    context.ReportProgress(new());
+                }
+                // 扫描期间新到达的文件仍需在下一轮被发现。
+                var next = inspected ?? Observe(file);
+                return (next, AssetDisk.Refresh(file, reload || backup).Document);
+            }, context.CancellationToken);
+            if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
+            {
+                return;
+            }
+            context.EnterCommit();
+            observedFiles = snapshot;
+            pendingRefresh = pendingDocuments = pendingScripts = false;
+            if (result.TimelineId != Document.TimelineId)
+            {
+                ActivateTimeline(result);
+            }
+            else
+            {
+                Apply(result);
+            }
+            if (model.ScriptProjectError is not null || !System.IO.File.Exists(ScriptWorkspace.ProjectPath(file)))
+            {
+                await SyncScriptProjectAsync(File!);
+            }
+        }, canCancel: !backup && !automatic, keepHistory: !automatic);
     }
 
     private void EditAssetTree(ProjectDocument next)

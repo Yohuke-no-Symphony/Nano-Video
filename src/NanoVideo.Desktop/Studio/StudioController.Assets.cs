@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
@@ -14,7 +15,6 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private readonly AssetTreeView assets = new();
-    private bool importingMedia;
     private ProjectAsset? SelectedAsset => assets.Model.Selected?.Asset;
 
     private Control CreateAssets()
@@ -154,81 +154,93 @@ internal sealed partial class StudioController
 
     internal async Task<ProjectAsset[]> ImportMediaAsync(IReadOnlyList<string> paths, bool toLibraryOnly,
         Guid? preferredFolder = null, bool? link = null,
-        Func<ProjectFile, ProjectAsset[], Task<ProjectDocument>>? place = null)
+        Func<ProjectFile, ProjectAsset[], StudioTaskContext, Task<ProjectDocument>>? place = null)
     {
         if (File is null)
         {
             await CreateAsync(true);
         }
-        if (File is not { } file || importingMedia || paths.Count == 0)
+        if (File is not { } file || paths.Count == 0)
         {
             return [];
         }
         var settings = host.Settings;
         var sources = paths.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToArray();
-        var copies = new List<ProjectAsset>();
-        var imported = new List<ProjectAsset>();
-        importingMedia = true;
-        var accepted = false;
-        try
+        return await Operations.RunAsync("Tasks.ImportMedia", ImportFilesAsync, canCancel: true);
+
+        async Task<ProjectAsset[]> ImportFilesAsync(StudioTaskContext context)
         {
-            var updated = await Task.Run(() =>
-            {
-                var result = file;
-                foreach (var path in sources)
-                {
-                    var existing = file.Document.Assets.FirstOrDefault(a => AssetCatalog.Resolve(file, a) == path);
-                    if (existing is not null)
-                    {
-                        imported.Add(existing);
-                        continue;
-                    }
-                    var audio = AssetCatalog.Classify(path) == AssetKind.Audio;
-                    result = AssetCatalog.Import(result, path, link ?? (audio ? settings.LinkAudio : settings.LinkOther),
-                        toLibraryOnly ? preferredFolder : null);
-                    var asset = result.Document.Assets[^1];
-                    imported.Add(asset);
-                    if (!asset.Linked)
-                    {
-                        copies.Add(asset);
-                    }
-                }
-                return result;
-            });
-            if (file != File)
+            if (!ReferenceEquals(file, File))
             {
                 return [];
             }
-            var media = imported.ToArray();
-            if (place is not null)
+            var token = context.CancellationToken;
+            var copies = new List<ProjectAsset>();
+            var imported = new List<ProjectAsset>();
+            var accepted = false;
+            try
             {
-                updated = updated with { Document = await place(updated, media) };
-                if (file != File)
+                var updated = await Task.Run(() =>
+                {
+                    var result = file;
+                    foreach (var path in sources)
+                    {
+                        context.ReportProgress(new(Completed: imported.Count, Total: sources.Length, Detail: Path.GetFileName(path)));
+                        token.ThrowIfCancellationRequested();
+                        var existing = file.Document.Assets.FirstOrDefault(a => AssetCatalog.Resolve(file, a) == path);
+                        if (existing is not null)
+                        {
+                            imported.Add(existing);
+                            continue;
+                        }
+                        var audio = AssetCatalog.Classify(path) == AssetKind.Audio;
+                        result = AssetCatalog.Import(result, path, link ?? (audio ? settings.LinkAudio : settings.LinkOther),
+                            toLibraryOnly ? preferredFolder : null);
+                        var asset = result.Document.Assets[^1];
+                        imported.Add(asset);
+                        if (!asset.Linked)
+                        {
+                            copies.Add(asset);
+                        }
+                    }
+                    return result;
+                }, token);
+                token.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(file, File))
                 {
                     return [];
                 }
-            }
-            if (file != updated)
-            {
-                Edit(updated.Document);
-            }
-            accepted = true;
-            if (file != updated)
-            {
-                RememberAssetState();
-            }
-            return media;
-        }
-        finally
-        {
-            if (!accepted)
-            {
-                foreach (var copy in copies)
+                var media = imported.ToArray();
+                if (place is not null)
                 {
-                    System.IO.File.Delete(AssetCatalog.Resolve(file, copy));
+                    updated = updated with { Document = await place(updated, media, context) };
+                    if (!ReferenceEquals(file, File))
+                    {
+                        return [];
+                    }
+                }
+                context.EnterCommit();
+                if (file != updated)
+                {
+                    Edit(updated.Document);
+                }
+                accepted = true;
+                if (file != updated)
+                {
+                    RememberAssetState();
+                }
+                return media;
+            }
+            finally
+            {
+                if (!accepted)
+                {
+                    foreach (var copy in copies)
+                    {
+                        System.IO.File.Delete(AssetCatalog.Resolve(file, copy));
+                    }
                 }
             }
-            importingMedia = false;
         }
     }
 
@@ -242,11 +254,22 @@ internal sealed partial class StudioController
         }
         if ((await Pick(Window, UiLanguage.Get("RelinkAsset"), false, "*")).FirstOrDefault() is { } path)
         {
-            var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked));
-            if (File == file)
+            await Operations.RunAsync("Tasks.RelinkMedia", async _ =>
             {
-                ReplaceAsset(replacement);
-            }
+                if (!ReferenceEquals(file, File))
+                {
+                    return;
+                }
+                var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked));
+                if (ReferenceEquals(file, File))
+                {
+                    ReplaceAsset(replacement);
+                }
+                else if (!replacement.Linked)
+                {
+                    System.IO.File.Delete(AssetCatalog.Resolve(file, replacement));
+                }
+            });
         }
     }
 
@@ -261,10 +284,22 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var updated = await Task.Run(() => AssetCatalog.Collect(file));
-        if (File == file)
+        var collected = await Operations.RunAsync("Tasks.CollectMedia", async _ =>
         {
+            if (!ReferenceEquals(file, File))
+            {
+                return false;
+            }
+            var updated = await Task.Run(() => AssetCatalog.Collect(file));
+            if (!ReferenceEquals(file, File))
+            {
+                return false;
+            }
             Edit(updated.Document);
+            return true;
+        });
+        if (collected)
+        {
             await SaveAsync();
         }
     }

@@ -1,3 +1,4 @@
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -16,6 +17,7 @@ public sealed record UserSettings
     public int AutoSaveMinutes { get; init; } = 2;
     public int BackupMinutes { get; init; } = 5;
     public int BackupCount { get; init; } = 20;
+    public int MaximumConcurrentTasks { get; init; } = StudioTaskService.DEFAULT_CONCURRENCY;
     public RecentProject[] Recent { get; init; } = [];
 
     public UserSettings Opened(ProjectFile file)

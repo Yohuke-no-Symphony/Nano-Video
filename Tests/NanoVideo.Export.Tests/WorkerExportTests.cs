@@ -1,4 +1,5 @@
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Export.Worker;
@@ -14,6 +15,53 @@ namespace NanoVideo.Export.Tests;
 public sealed class WorkerExportTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-worker-");
+
+    [Fact]
+    public async Task ExportTaskReportsEncoderAndDisablesCancellationBeforeMovingTheFile()
+    {
+        var tasks = new StudioTaskService();
+        var target = Path.Combine(root.FullName, "export.mp4");
+        var updates = new System.Collections.Concurrent.ConcurrentQueue<StudioTaskSnapshot>();
+        var rejected = false;
+        tasks.Changed += (_, _) =>
+        {
+            var snapshot = tasks.GetSnapshots().Single();
+            updates.Enqueue(snapshot);
+            if (snapshot.State == StudioTaskState.Committing && !File.Exists(target))
+            {
+                rejected = !tasks.RequestCancel(snapshot.Id);
+            }
+        };
+        var handle = tasks.Submit(VideoExport.CreateTask(Create(), target, trusted: false, overwrite: false));
+        await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(rejected);
+        Assert.Contains(updates, item => item.Progress.Stage == "ExportingVideo" && item.Progress.Fraction is >= 0 and < 1);
+        Assert.Contains("libx264", handle.Snapshot.Progress.Detail);
+        Assert.Equal(StudioTaskState.Succeeded, handle.Snapshot.State);
+        Assert.Equal(1, handle.Snapshot.Progress.Fraction);
+        using var result = await ExportTools.ProbeAsync(target);
+        Assert.Equal("30", result.RootElement.GetProperty("streams")[0].GetProperty("nb_frames").GetString());
+    }
+
+    [Fact]
+    public async Task CancellingTaskDuringEncodingPreservesOriginalAndCleansUpBeforeCompletion()
+    {
+        var tasks = new StudioTaskService();
+        var target = Path.Combine(root.FullName, "cancel-existing.mp4");
+        await File.WriteAllTextAsync(target, "original");
+        tasks.Changed += (_, _) =>
+        {
+            if (tasks.GetSnapshots().Single() is { CanCancel: true, Progress.Detail: not null } active)
+            {
+                tasks.RequestCancel(active.Id);
+            }
+        };
+        var handle = tasks.Submit(VideoExport.CreateTask(Create(), target, trusted: false, overwrite: true));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handle.Completion);
+        Assert.Equal(StudioTaskState.Cancelled, handle.Snapshot.State);
+        Assert.Equal("original", await File.ReadAllTextAsync(target));
+        Assert.Empty(root.GetDirectories(".nanovideo-*"));
+    }
 
     [Fact]
     public async Task ExportsUnsavedTimelineWithoutSourceVideo()

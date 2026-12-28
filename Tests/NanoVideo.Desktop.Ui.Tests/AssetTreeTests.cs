@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -154,7 +155,7 @@ public sealed class AssetTreeTests
     }
 
     [AvaloniaFact]
-    public void ScriptCreationInEmptyAndPopulatedGraphsSavesAndUndoesTheFolderAsOneEdit()
+    public async Task ScriptCreationInEmptyAndPopulatedGraphsSavesAndUndoesTheFolderAsOneEdit()
     {
         var directory = Directory.CreateTempSubdirectory("vm-scripts-");
         var window = App.CreateMainWindow();
@@ -201,16 +202,16 @@ public sealed class AssetTreeTests
                     Assert.Equal(folder, tree.Model.Selected?.ParentId);
                     Assert.Equal(added.Source, Assert.Single(code.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>()).Text);
                     Assert.True(code.IsEffectivelyVisible);
-                    InvokeMenu("撤销");
+                    await InvokeMenu("撤销");
                     Assert.Equal(original, studio.Document);
                     Assert.False(studio.Document.ScriptFolderIds.ContainsKey(added.Id));
                     Assert.DoesNotContain(tree.Model.Visible, row => row.Id == added.Id);
-                    InvokeMenu("重做");
+                    await InvokeMenu("重做");
                     Assert.Equal(added, studio.Document.Scripts[^1]);
                     tree.Model.Selected = tree.Model.Visible.Single(row => row.Id == added.Id);
                     Assert.Equal(folder, tree.Model.Selected.ParentId);
                 }
-                InvokeMenu("保存");
+                await InvokeMenu("保存");
                 var saved = studio.Document;
                 studio.Attach(ProjectStore.Open(file.Path));
                 studio.OpenGraphFile(file.Document.Graphs.Single().Id);
@@ -233,11 +234,11 @@ public sealed class AssetTreeTests
                     studio.Document.Scripts.Single(script => script.Id == instance.ScriptId).TypeName);
             }
 
-            void InvokeMenu(string title)
+            async Task InvokeMenu(string title)
             {
                 var item = window.MenuBar.Items.OfType<MenuItem>().SelectMany(menu => menu.Items.OfType<MenuItem>())
                     .Single(action => Equals(action.Header, title));
-                item.Command!.Execute(null);
+                await Assert.IsAssignableFrom<IAsyncRelayCommand>(item.Command).ExecuteAsync(null);
                 Render(window);
             }
         }
@@ -304,7 +305,7 @@ public sealed class AssetTreeTests
             Assert.True(await code.ApplyAsync());
             Render(window);
             CheckInstances();
-            SaveAndReopen();
+            await SaveAndReopen();
             CheckInstances();
             window.ShowPanel(WorkbenchPanel.Graph);
             Render(window);
@@ -319,7 +320,7 @@ public sealed class AssetTreeTests
                 Assert.Equal(script.Id, Assert.Single(studio.Document.Scripts).Id);
                 CheckReferences(id == first ? 1 : 0);
             }
-            SaveAndReopen();
+            await SaveAndReopen();
             Assert.Empty(studio.Document.Graphs.Single().Graph.Nodes);
             Assert.Equal(folder, tree.Model.Visible.Single(row => row.Id == script.Id).ParentId);
             Assert.Equal(EDITED, Assert.Single(studio.Document.Scripts).Source);
@@ -379,11 +380,11 @@ public sealed class AssetTreeTests
                 });
             }
 
-            void SaveAndReopen()
+            async Task SaveAndReopen()
             {
                 var save = window.MenuBar.Items.OfType<MenuItem>().SelectMany(menu => menu.Items.OfType<MenuItem>())
                     .Single(action => Equals(action.Header, "保存"));
-                save.Command!.Execute(null);
+                await Assert.IsAssignableFrom<IAsyncRelayCommand>(save.Command).ExecuteAsync(null);
                 studio.Attach(ProjectStore.Open(file.Path));
                 studio.OpenGraphFile(file.Document.Graphs.Single().Id);
                 Render(window);

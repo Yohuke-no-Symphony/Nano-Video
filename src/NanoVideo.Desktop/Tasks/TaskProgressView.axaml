@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:tasks="using:NanoVideo.Desktop.Tasks"
+             x:Class="NanoVideo.Desktop.Tasks.TaskProgressView"
+             x:DataType="tasks:TaskRowViewModel">
+  <UserControl.Styles>
+    <!-- Switch directly to the measured fill when the worker reports a total. -->
+    <Style Selector="ProgressBar[IsIndeterminate=False]">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+            <Border Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}"
+                    CornerRadius="{TemplateBinding CornerRadius}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="7" ColumnSpacing="8">
+    <TextBlock x:Name="StageText" Text="{Binding Stage}" FontSize="12" TextTrimming="CharacterEllipsis"
+               Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
+    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Percentage}" FontSize="12" FontWeight="Medium"
+               Foreground="{DynamicResource WorkbenchAccent}" VerticalAlignment="Center" />
+    <ProgressBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Minimum="0" Maximum="1"
+                 IsIndeterminate="{Binding IsIndeterminate}" Value="{Binding Value}" Height="4" CornerRadius="2"
+                 Background="{DynamicResource WorkbenchBorder}" Foreground="{DynamicResource WorkbenchAccent}"
+                 AutomationProperties.Name="{Binding Stage}" AutomationProperties.HelpText="{Binding Percentage}" />
+  </Grid>
+</UserControl>

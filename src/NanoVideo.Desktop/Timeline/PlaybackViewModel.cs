@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
@@ -15,6 +17,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
 
     public event Action? ToggleRequested;
     public event Action? ImportRequested;
+    public event Action? RetryPreviewRequested;
     public event Action<double>? SeekRequested;
     public event Action? ScrubStarted;
     public event Action? ScrubFinished;
@@ -30,6 +33,46 @@ internal sealed partial class PlaybackViewModel : ObservableObject
 
     [ObservableProperty]
     private string beat = "";
+
+    private TaskRowViewModel? analysis;
+    private TaskRowViewModel? previewTask;
+
+    public TaskRowViewModel? PreviewTask
+    {
+        get => previewTask;
+        private set => SetProperty(ref previewTask, value);
+    }
+
+    public void SetAnalysis(TaskRowViewModel? task, bool showInPreview = false)
+    {
+        if (analysis is not null)
+        {
+            analysis.PropertyChanged -= RefreshAnalysis;
+        }
+        analysis = task;
+        PreviewTask = showInPreview ? task : null;
+        if (task is not null)
+        {
+            task.PropertyChanged += RefreshAnalysis;
+            UpdateAnalysisStatus(task);
+        }
+    }
+
+    private void RefreshAnalysis(object? sender, PropertyChangedEventArgs args)
+    {
+        if (analysis is { } task)
+        {
+            UpdateAnalysisStatus(task);
+        }
+    }
+
+    private void UpdateAnalysisStatus(TaskRowViewModel task) =>
+        Status = task.IsIndeterminate ? task.Stage : $"{task.Stage}  {task.Percentage}";
+
+    [ObservableProperty]
+    private bool canRetryPreview;
+
+    public void RetryPreview() => RetryPreviewRequested?.Invoke();
 
     private UiLabel previewHint = UiLanguage.Resource("SequenceEmpty");
 

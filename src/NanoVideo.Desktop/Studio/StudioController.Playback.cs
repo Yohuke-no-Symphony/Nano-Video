@@ -4,13 +4,14 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Frames;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Media;
-using NanoVideo.Export.Worker;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
@@ -22,8 +23,9 @@ internal sealed partial class StudioController
     private readonly AudioPlayer player = new();
     private readonly DispatcherTimer playbackTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private FramePipeline? pipeline;
-    private CancellationTokenSource? loading;
-    private CancellationTokenSource? exporting;
+    private CancellationTokenSource? frameLifetime;
+    private StudioTaskHandle? loading;
+    private StudioTaskHandle? exporting;
     private double position;
     private long lastFrame = -1;
     private bool resume;
@@ -36,6 +38,7 @@ internal sealed partial class StudioController
         transport.Configure(Document, 0, true);
         transport.ToggleRequested += () => _ = RunAsync(TogglePlayback);
         transport.ImportRequested += () => _ = RunAsync(ImportAsync);
+        transport.RetryPreviewRequested += () => _ = ReloadAsync();
         transport.SeekRequested += Seek;
         Window.SetPanel(WorkbenchPanel.Preview, display);
         Window.SetPanel(WorkbenchPanel.Timeline, tracks);
@@ -91,12 +94,25 @@ internal sealed partial class StudioController
         Changed += () => _ = ReloadAsync();
         Window.Closed += (_, _) =>
         {
-            loading?.Cancel();
-            exporting?.Cancel();
+            CancelPreview();
+            exporting?.RequestCancel();
             playbackTimer.Stop();
             player.Dispose();
             pipeline?.Dispose();
         };
+    }
+
+    private void CancelPreview()
+    {
+        // Frame evaluation and decoder callbacks outlive the load task.
+        frameLifetime?.Cancel();
+        frameLifetime?.Dispose();
+        frameLifetime = null;
+        pendingFrame = null;
+        loading?.RequestCancel();
+        loading = null;
+        transport.SetAnalysis(null);
+        transport.CanRetryPreview = false;
     }
 
     private async Task ReloadAsync()
@@ -107,10 +123,7 @@ internal sealed partial class StudioController
             return;
         }
         var wasPlaying = player.IsPlaying && playbackTimeline == Document.TimelineId;
-        loading?.Cancel();
-        loading?.Dispose();
-        loading = new();
-        var token = loading.Token;
+        CancelPreview();
         player.Stop();
         resume = false;
         playbackTimer.Stop();
@@ -120,110 +133,123 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var analyzing = true;
         waitingForFirstFrame = pipeline is null || waitingForFirstFrame;
-        ShowAnalysis(UiLanguage.Resource("Analyzing"));
+        if (!TryPlaybackFile(file, out var playback, out var status))
+        {
+            transport.Status = status;
+            if (waitingForFirstFrame)
+            {
+                transport.EmptyPreview = status;
+            }
+            return;
+        }
+        frameLifetime = new();
+        var lifetime = frameLifetime.Token;
+        transport.SetPreviewHint(null);
+        var scope = playback.Document.Name == playback.Document.TimelineName ? playback.Document.Name
+            : $"{playback.Document.Name} · {playback.Document.TimelineName}";
+        var handle = host.Tasks.Submit(new StudioTask("Tasks.Preview",
+            context => LoadPreviewAsync(playback, wasPlaying, lifetime, context), scope, keepHistory: pipeline is null)
+        {
+            ScopeId = Operations.Id
+        });
+        loading = handle;
+        transport.SetAnalysis(taskCenter.CurrentTasks.FirstOrDefault(row => row.Id == handle.Id), waitingForFirstFrame);
         try
         {
-            if (!TryPlaybackFile(file, out var playback, out var status))
-            {
-                ShowAnalysis(status);
-                return;
-            }
-            var trusted = trust.Allows(playback.Document);
-            var progress = new Progress<SpectrumProgress>(value =>
-            {
-                if (analyzing && !token.IsCancellationRequested)
-                {
-                    ShowAnalysis(SpectrumStatus(value));
-                }
-            });
-            var previewBackends = new Dictionary<string, string>();
-            var loaded = await Task.Run(() => FramePipeline.LoadAsync(playback, token, trusted, progress, previewDecodeMode,
-                (source, backend, reason) => Dispatcher.UIThread.Post(() =>
-                {
-                    if (!token.IsCancellationRequested)
-                    {
-                        previewBackends[source] = BackendText(UiLanguage.Get("DecoderBackend"), backend, source, reason);
-                        ToolTip.SetTip(preview, string.Join(Environment.NewLine, previewBackends.Values));
-                    }
-                })), token);
-            if (token.IsCancellationRequested)
-            {
-                loaded.Dispose();
-                return;
-            }
-            var previous = pipeline;
-            pipeline = loaded;
-            ToolTip.SetTip(preview, null);
-            playbackTimeline = Document.TimelineId;
-            previous?.Dispose();
-            transport.Configure(Document, loaded.Duration);
-            if (restoreRange is { } view && view.Duration == loaded.Duration &&
-                view.ContentDuration == transport.Range.ContentDuration)
-            {
-                transport.Range = view;
-            }
-            restoreRange = null;
-            ShowTracks(loaded);
-            var empty = loaded.Duration <= 0;
-            transport.CanPlay = !empty;
-            waitingForFirstFrame &= !empty;
-            transport.SetPreviewHint(empty ? "ImportForPreview" : waitingForFirstFrame ? "PreparingFrame" : null);
-            lastFrame = -1;
-            transport.Status = "";
-            UpdatePosition(position);
-            if (wasPlaying)
-            {
-                await TogglePlayback();
-            }
-            if (CompilationStatus is { Length: > 0 } detail)
-            {
-                transport.Status = detail;
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
+            await handle.Completion;
         }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested)
+            if (!lifetime.IsCancellationRequested)
             {
+                CancelPreview();
                 pipeline?.Dispose();
                 pipeline = null;
                 tracks.Clear();
                 transport.Configure(Document, 0, true);
-                transport.EmptyPreview = ex.Message;
                 preview.Present(new(Document.Width, Document.Height), (_, _) => { });
-                transport.Status = ex.Message;
+                if (ex is OperationCanceledException)
+                {
+                    transport.Status = "";
+                    transport.SetPreviewHint("Tasks.Cancelled");
+                    transport.CanRetryPreview = true;
+                }
+                else
+                {
+                    transport.EmptyPreview = ex.Message;
+                    transport.Status = ex.Message;
+                    transport.CanRetryPreview = true;
+                }
             }
         }
         finally
         {
-            analyzing = false;
-        }
-
-        void ShowAnalysis(UiLabel message)
-        {
-            transport.Status = message.ToString();
-            if (waitingForFirstFrame)
+            if (loading == handle)
             {
-                transport.SetPreviewLabel(message);
+                loading = null;
+                transport.SetAnalysis(null);
             }
         }
     }
 
-    private static UiLabel SpectrumStatus(SpectrumProgress progress) => progress.Stage switch
+    private async Task LoadPreviewAsync(ProjectFile playback, bool wasPlaying, CancellationToken lifetime, StudioTaskContext context)
     {
-        SpectrumStage.CheckingCache => UiLanguage.Resource("CheckingSpectrum"),
-        SpectrumStage.Waiting => UiLanguage.Resource("WaitingForSpectrum"),
-        SpectrumStage.Decoding => UiLanguage.Resource("DecodingStereo"),
-        SpectrumStage.Transforming => UiLanguage.Resource("ComputingSpectrum",
-            progress.CompletedFrames * 100L / progress.TotalFrames),
-        SpectrumStage.Normalizing => UiLanguage.Resource("NormalizingSpectrum"),
-        SpectrumStage.Saving => UiLanguage.Resource("SavingSpectrum"),
-        _ => throw new ArgumentOutOfRangeException(nameof(progress))
-    };
+        var token = context.CancellationToken;
+        var trusted = trust.Allows(playback.Document);
+        var mode = previewDecodeMode;
+        var progress = new MediaTaskProgress(context);
+        var previewBackends = new Dictionary<string, string>();
+        context.ReportProgress(new("Analyzing"));
+        var loaded = await Task.Run(() => FramePipeline.LoadAsync(playback, token, trusted, progress, mode,
+            (source, backend, reason) => Dispatcher.UIThread.Post(() =>
+            {
+                if (!lifetime.IsCancellationRequested)
+                {
+                    previewBackends[source] = MediaTaskProgress.BackendText(UiLanguage.Get("DecoderBackend"), backend, source, reason);
+                    ToolTip.SetTip(preview, string.Join(Environment.NewLine, previewBackends.Values));
+                }
+            })), token);
+        try
+        {
+            lifetime.ThrowIfCancellationRequested();
+            context.EnterCommit();
+        }
+        catch
+        {
+            loaded.Dispose();
+            throw;
+        }
+        var previous = pipeline;
+        pipeline = loaded;
+        ToolTip.SetTip(preview, null);
+        playbackTimeline = Document.TimelineId;
+        previous?.Dispose();
+        transport.Configure(Document, loaded.Duration);
+        if (restoreRange is { } view && view.Duration == loaded.Duration &&
+            view.ContentDuration == transport.Range.ContentDuration)
+        {
+            transport.Range = view;
+        }
+        restoreRange = null;
+        ShowTracks(loaded);
+        var empty = loaded.Duration <= 0;
+        transport.CanPlay = !empty;
+        waitingForFirstFrame &= !empty;
+        transport.SetAnalysis(null);
+        transport.SetPreviewHint(empty ? "ImportForPreview" : waitingForFirstFrame ? "PreparingFrame" : null);
+        lastFrame = -1;
+        transport.Status = "";
+        UpdatePosition(position);
+        if (wasPlaying)
+        {
+            await TogglePlayback();
+        }
+        if (CompilationStatus is { Length: > 0 } detail)
+        {
+            transport.Status = detail;
+        }
+    }
 
     private Task TogglePlayback()
     {
@@ -277,7 +303,7 @@ internal sealed partial class StudioController
         lastFrame = index;
         transport.Beat = current.Score?.PositionAt(position + Document.Range.Start) is { } beat
             ? $"{beat.Bar}.{beat.Beat}    {beat.Numerator}/{beat.Denominator}    {beat.Bpm:0.##} BPM" : "";
-        pendingFrame = (current, new(index, fps), loading?.Token ?? default);
+        pendingFrame = (current, new(index, fps), frameLifetime?.Token ?? default);
         if (!presenting)
         {
             _ = PresentAsync();
@@ -336,12 +362,6 @@ internal sealed partial class StudioController
                 transport.EmptyPreview = error.Message;
             }
         }
-    }
-
-    private static string BackendText(string operation, string backend, string? source, string? reason)
-    {
-        var name = source is null ? operation : $"{operation} · {source}";
-        return string.IsNullOrEmpty(reason) ? $"{name}    {backend}" : $"{name}    {backend} ({reason})";
     }
 
     private async Task ExportAsync()
@@ -404,43 +424,25 @@ internal sealed partial class StudioController
             Edit(snapshot.Document);
         }
 
-        using var cancel = new CancellationTokenSource();
-        exporting = cancel;
-        var bar = new ProgressBar { Minimum = 0, Maximum = 1 };
-        var status = Label(UiLanguage.Get("PreparingExport"));
-        var backends = new List<string>();
-        var details = Label("");
-        details.IsVisible = false;
-        var diagnostic = new Progress<ExportEvent>(value =>
-        {
-            var label = UiLanguage.Get(value.Kind == ExportEventKind.Encoder ? "EncoderBackend" : "DecoderBackend");
-            backends.Add(BackendText(label, value.Backend!, value.Source, value.Message));
-            details.Text = string.Join(Environment.NewLine, backends.TakeLast(4));
-            ToolTip.SetTip(details, string.Join(Environment.NewLine, backends));
-            details.IsVisible = true;
-        });
-        var dialog = Dialog(UiLanguage.Get("VideoExport"), Column(status, bar, details, Button(UiLanguage.Get("Cancel"), cancel.Cancel)));
-        dialog.Closing += (_, _) => cancel.Cancel();
-        dialog.Show(Window);
-        var progress = new Progress<double>(fraction =>
-        {
-            bar.Value = fraction;
-            status.Text = UiLanguage.Format("ExportingVideo", Math.Min(fraction, fraction < 1 ? .99 : 1));
-        });
-        var spectrumProgress = new Progress<SpectrumProgress>(value => status.Text = SpectrumStatus(value).ToString());
+        await ExportSnapshotAsync(snapshot, path, replace);
+    }
+
+    internal async Task ExportSnapshotAsync(ProjectFile snapshot, string path, bool replace)
+    {
+        var trusted = trust.Allows(snapshot.Document);
+        exporting = host.Tasks.Submit(VideoExport.CreateTask(snapshot, path, trusted, replace, Operations.Id));
         try
         {
-            await Task.Run(() => VideoExport.RunAsync(snapshot, path, cancel.Token, progress, trusted: true,
-                overwrite: replace, spectrumProgress: spectrumProgress, diagnostic: ((IProgress<ExportEvent>)diagnostic).Report));
-            await Choose(Window, UiLanguage.Get("ExportComplete"), path, UiLanguage.Get("Ok"));
+            Window.TaskCenter.ShowTasks();
+            await exporting.Completion;
+            if (Window.IsVisible && Window.IsEnabled)
+            {
+                await Choose(Window, UiLanguage.Get("ExportComplete"), path, UiLanguage.Get("Ok"));
+            }
         }
         finally
         {
             exporting = null;
-            if (dialog.IsVisible)
-            {
-                dialog.Close();
-            }
         }
     }
 }

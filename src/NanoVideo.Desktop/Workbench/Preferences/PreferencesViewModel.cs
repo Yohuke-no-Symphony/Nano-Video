@@ -2,6 +2,7 @@ using NanoVideo.Core.Projects;
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Desktop.Studio;
 
 namespace NanoVideo.Desktop.Workbench;
@@ -18,6 +19,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         AutoSave = settings.AutoSaveMinutes;
         Backup = settings.BackupMinutes;
         Keep = settings.BackupCount;
+        ConcurrentTasks = settings.MaximumConcurrentTasks;
         Refresh = settings.AutoRefreshAssets ? 0 : 1;
         Language = Math.Max(0, Array.IndexOf(LanguageIds, settings.Language));
         ScriptMode = settings.OpenScriptsExternally ? 1 : 0;
@@ -45,6 +47,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     public decimal? AutoSave { get; set; }
     public decimal? Backup { get; set; }
     public decimal? Keep { get; set; }
+    public decimal? ConcurrentTasks { get; set; }
 
     [ObservableProperty]
     private string workspace = "";
@@ -180,6 +183,8 @@ internal sealed partial class PreferencesViewModel : ObservableObject
             Workspace = Path.GetFullPath(Workspace.Trim()),
             LinkAudio = LinkAudio, LinkOther = LinkOther,
             AutoSaveMinutes = ReadNumber(AutoSave), BackupMinutes = ReadNumber(Backup), BackupCount = ReadNumber(Keep),
+            MaximumConcurrentTasks = ConcurrentTasks <= StudioTaskService.MAX_CONCURRENCY ? ReadNumber(ConcurrentTasks)
+                : throw new InvalidDataException(UiLanguage.Get("Tasks.InvalidLimit")),
             Language = LanguageIds[Language], Shortcuts = map,
             OpenScriptsExternally = ScriptMode == 1, ExternalEditor = path, AutoRefreshAssets = Refresh == 0
         };

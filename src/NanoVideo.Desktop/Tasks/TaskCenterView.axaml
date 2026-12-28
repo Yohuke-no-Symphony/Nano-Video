@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:tasks="using:NanoVideo.Desktop.Tasks"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Tasks.TaskCenterView"
+             x:DataType="tasks:TaskCenterViewModel">
+  <UserControl.Resources>
+    <ControlTheme x:Key="TaskPopup" TargetType="FlyoutPresenter" BasedOn="{StaticResource {x:Type FlyoutPresenter}}">
+      <Setter Property="Width" Value="432" />
+      <Setter Property="MaxHeight" Value="440" />
+      <Setter Property="Padding" Value="12,8,12,12" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Style Selector="^ /template/ ScrollViewer">
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+      </Style>
+    </ControlTheme>
+    <DataTemplate x:Key="TaskCard" x:DataType="tasks:TaskRowViewModel">
+      <Border Background="{DynamicResource WorkbenchSurface}" CornerRadius="6" Padding="10,7,10,9"
+              Margin="0,0,0,5" ToolTip.Tip="{Binding Description}">
+        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                       MaxWidth="175" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Text="{Binding Scope}" FontSize="12" Foreground="{DynamicResource WorkbenchMuted}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Button Grid.Column="2" Classes="tool" Width="22" Height="22" MinHeight="0" Name="TaskCancelButton"
+                    Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}"
+                    ToolTip.Tip="{Binding CancelName}" AutomationProperties.Name="{Binding CancelName}">
+              <wb:WorkbenchIcon Kind="Close" Width="16" Height="16" />
+            </Button>
+            <TextBlock Grid.Column="2" Text="{Binding Stage}" IsVisible="{Binding IsFinished}" FontSize="12"
+                       Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
+          </Grid>
+          <tasks:TaskProgressView Grid.Row="1" IsVisible="{Binding !IsFinished}" />
+          <TextBlock Grid.Row="2" Text="{Binding Detail}" FontSize="12" MaxLines="2" TextTrimming="CharacterEllipsis"
+                     TextWrapping="Wrap" Classes.failed="{Binding Failed}"
+                     IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock.Styles>
+              <Style Selector="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
+              </Style>
+              <Style Selector="TextBlock.failed">
+                <Setter Property="Foreground" Value="#F4BD77" />
+              </Style>
+            </TextBlock.Styles>
+          </TextBlock>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Button x:Name="TasksButton" Classes="flat" Height="28" MinWidth="48" Padding="6,2"
+          ToolTip.Tip="{Binding Title}" AutomationProperties.Name="{Binding ButtonName}">
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <wb:WorkbenchIcon Kind="Tasks" Width="18" Height="18" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding ActiveCount}" VerticalAlignment="Center" Classes.active="{Binding HasCurrentTasks}">
+        <TextBlock.Styles>
+          <Style Selector="TextBlock.active">
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+          </Style>
+        </TextBlock.Styles>
+      </TextBlock>
+    </StackPanel>
+    <Button.Flyout>
+      <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterTheme="{StaticResource TaskPopup}">
+        <Grid RowDefinitions="Auto,*" RowSpacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+            <Button x:Name="ClearHistoryButton" Grid.Column="1" Classes="tool" Command="{Binding ClearHistoryCommand}"
+                    AutomationProperties.Name="{Binding ClearName}" ToolTip.Tip="{Binding ClearName}">
+              <wb:WorkbenchIcon Kind="Trash" />
+            </Button>
+          </Grid>
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="5">
+              <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}"
+                         HorizontalAlignment="Center" Margin="0,14,0,20" Foreground="{DynamicResource WorkbenchMuted}" />
+              <TextBlock Text="{Binding CurrentTitle}" IsVisible="{Binding HasCurrentTasks}"
+                         FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" />
+              <ItemsControl ItemsSource="{Binding CurrentTasks}" ItemTemplate="{StaticResource TaskCard}" IsVisible="{Binding HasCurrentTasks}" />
+              <TextBlock Text="{Binding HistoryTitle}" IsVisible="{Binding HasHistory}"
+                         FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" />
+              <ItemsControl ItemsSource="{Binding RecentTasks}" ItemTemplate="{StaticResource TaskCard}" IsVisible="{Binding HasHistory}" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Flyout>
+    </Button.Flyout>
+  </Button>
+</UserControl>

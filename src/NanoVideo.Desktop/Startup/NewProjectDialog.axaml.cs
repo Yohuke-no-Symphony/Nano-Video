@@ -31,6 +31,7 @@ public sealed partial class NewProjectDialog : Window
         {
             UiLanguage.Changed -= Model.RefreshLabels;
             Model.PropertyChanged -= OnModelChanged;
+            Model.CancelTemplateRead();
             ClearThumbnail();
         };
         Closing += (_, args) =>
@@ -74,14 +75,18 @@ public sealed partial class NewProjectDialog : Window
         RenderingPreview.IsVisible = true;
         try
         {
-            var pixels = await Task.Run(() => TemplatePreview.RenderAsync(source, token), token);
+            var pixels = await Model.RenderThumbnailAsync(source, token);
             token.ThrowIfCancellationRequested();
             using var stream = new MemoryStream(pixels);
             Thumbnail.Source = new Bitmap(stream);
             RenderingPreview.IsVisible = false;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
+            if (!token.IsCancellationRequested)
+            {
+                PreviewBox.IsVisible = false;
+            }
         }
         catch (Exception ex)
         {

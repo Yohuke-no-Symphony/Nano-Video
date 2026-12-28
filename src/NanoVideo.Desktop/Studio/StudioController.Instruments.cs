@@ -39,21 +39,27 @@ internal sealed partial class StudioController
         var asset = Document.Assets.First(item =>
             item.Kind == AssetKind.Midi && (node.AssetId is null || node.AssetId == item.Id));
         var path = AssetCatalog.Resolve(file, asset);
-        var tracks = IsEventScore(path)
-            ? await Task.Run(() => MarchScore.Load(path).TrackNames)
-            : (await MidiSource.LoadAsync(path)).Tracks.Select(track => track.Name).ToArray();
-        if (File != file || !Window.IsVisible || selectedNode != node.Id)
+        var trackNames = await Operations.RunAsync("Tasks.ReadScore", async context =>
+        {
+            var token = context.CancellationToken;
+            var names = IsEventScore(path)
+                ? await Task.Run(() => MarchScore.Load(path).TrackNames, token)
+                : (await MidiSource.LoadAsync(path, token: token)).Tracks.Select(track => track.Name).ToArray();
+            token.ThrowIfCancellationRequested();
+            return names;
+        }, restrictEditing: false, canCancel: true);
+        if (!ReferenceEquals(File, file) || !Window.IsVisible || selectedNode != node.Id)
         {
             return;
         }
         var names = suite ? InstrumentGroups.SuiteNames : InstrumentGroups.MarchNames;
-        var defaults = suite ? InstrumentGroups.Suite(tracks) : InstrumentGroups.March(tracks);
+        var defaults = suite ? InstrumentGroups.Suite(trackNames) : InstrumentGroups.March(trackNames);
         var assignments = suite ? asset.SuiteGroups : asset.MarchGroups;
-        var dialog = new TrackGroupWindow(tracks, names, defaults, assignments)
+        var dialog = new TrackGroupWindow(trackNames, names, defaults, assignments)
         {
             Title = UiLanguage.Format(suite ? "GroupSuiteTitle" : "GroupMarchTitle", asset.Name)
         };
-        if (await dialog.ShowDialog<int[]?>(Window) is not { } result || File != file)
+        if (await dialog.ShowDialog<int[]?>(Window) is not { } result || !ReferenceEquals(File, file))
         {
             return;
         }

@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rendering;
+using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Workbench.WorkbenchIcon;
 
@@ -50,10 +51,22 @@ internal sealed class PreviewPanel : UserControl
         hint.HorizontalAlignment = HorizontalAlignment.Center;
         hint.MaxWidth = 440;
         hint.Margin = new(10, 0);
+        var progress = new TaskProgressView { MaxWidth = 280, Margin = new(16, 0), IsHitTestVisible = false };
+        var retry = new Button
+        {
+            Name = "RetryPreview", Content = Caption("Refresh", "Tasks.RetryPreview"),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        retry.Click += (_, _) => model.RetryPreview();
+        var overlay = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center, Spacing = 10,
+            Children = { hint, progress, retry }
+        };
         viewport = new()
         {
             Name = "PreviewViewport", Background = Brush.Parse("#111315"), ClipToBounds = true,
-            Children = { view, hint, handles, editor }
+            Children = { view, handles, overlay, editor }
         };
         scale.Width = 46;
         scale.TextAlignment = TextAlignment.Center;
@@ -81,6 +94,9 @@ internal sealed class PreviewPanel : UserControl
             hint.IsVisible = hint.Text.Length > 0;
             hint.IsHitTestVisible = model.HasPreviewDetails;
             ToolTip.SetTip(hint, model.HasPreviewDetails ? hint.Text : null);
+            progress.DataContext = model.PreviewTask;
+            progress.IsVisible = model.PreviewTask is not null;
+            retry.IsVisible = model.CanRetryPreview;
         }
         void RefreshLabels()
         {
@@ -95,7 +111,7 @@ internal sealed class PreviewPanel : UserControl
         DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshLabels;
         model.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(model.EmptyPreview))
+            if (e.PropertyName is nameof(model.EmptyPreview) or nameof(model.PreviewTask) or nameof(model.CanRetryPreview))
             {
                 RefreshHint();
             }

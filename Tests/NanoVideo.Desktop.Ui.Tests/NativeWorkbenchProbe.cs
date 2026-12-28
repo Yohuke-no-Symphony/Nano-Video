@@ -7,11 +7,13 @@ using Avalonia.VisualTree;
 using SkiaSharp;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.CodeEditing;
 using NanoVideo.Desktop.Library;
 using NanoVideo.Desktop.NodeEditor;
+using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
@@ -19,6 +21,7 @@ using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
+using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
@@ -53,7 +56,7 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
-                    studio.Attach(project);
+                    await CaptureSpectrum(studio, host, project, output, timeout.Token);
                     studio.OpenGraphFile(project.Document.Graphs.Single().Id);
                     await VerifyChrome(window, host, output, timeout.Token);
                     await Capture(window, host, project, output, timeout.Token);
@@ -137,9 +140,14 @@ internal static class NativeWorkbenchProbe
         {
             Clips = [new(Guid.NewGuid(), "宽带噪声", ClipKind.Audio, 0, 16) { AssetId = project.Document.Assets.Last().Id }]
         };
+        var input = project.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "Audio");
+        var track = sequence.Tracks.Single();
+        var clip = track.Clips.Single();
+        var generator = clip.Generator! with { Bindings = new() { [input.Id.ToString("N")] = audio.Id } };
+        var visual = track with { Clips = [clip with { Generator = generator }] };
         project = project with
         {
-            Document = project.Document with { Sequence = sequence with { Tracks = [.. sequence.Tracks, audio] } }
+            Document = project.Document with { Sequence = sequence with { Tracks = [visual, audio] } }
         };
         ProjectStore.Save(project);
         return ProjectStore.Open(project.Path);
@@ -197,6 +205,7 @@ internal static class NativeWorkbenchProbe
         }
         Console.WriteLine($"UI {window.ClientSize} @ {window.RenderScaling} · {model.Position:F3}/{model.Range.Duration}s");
         Save(window, output, "native-assets.png");
+        await VerifyTaskCenter(window, host, project, output, token);
         window.ShowPanel(WorkbenchPanel.Library);
         await Task.Delay(180, token);
         library.Kinds.SelectedIndex = 1;
@@ -269,14 +278,103 @@ internal static class NativeWorkbenchProbe
         }
     }
 
+    private static async Task CaptureSpectrum(StudioController studio, StudioHost host, ProjectFile project,
+        string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var captured = false;
+        host.Tasks.Changed += CaptureStage;
+        try
+        {
+            studio.Attach(project);
+            await host.Tasks.DrainAsync(token);
+            if (!captured)
+            {
+                throw new InvalidOperationException("频谱分析未在预览面板显示实际进度。");
+            }
+        }
+        finally
+        {
+            host.Tasks.Changed -= CaptureStage;
+        }
+
+        void CaptureStage(object? sender, EventArgs args)
+        {
+            if (captured || host.Tasks.GetSnapshots().FirstOrDefault()?.Progress is not
+                { Stage: "ComputingSpectrum", Fraction: >= .8 and < 1 } progress)
+            {
+                return;
+            }
+            // 在下一次上报覆盖当前进度前，等待界面处理这一次的真实帧数。
+            Dispatcher.UIThread.Invoke(() =>
+            {
+                var preview = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
+                var bar = preview.GetVisualDescendants().OfType<ProgressBar>().Single();
+                window.UpdateLayout();
+                var indicator = bar.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Indicator");
+                if (bar.IsEffectivelyVisible && !bar.IsIndeterminate && bar.Value == progress.Fraction &&
+                    Math.Abs(indicator.Bounds.Width - bar.Bounds.Width * bar.Value) <= 1)
+                {
+                    Save(window, output, "preview-spectrum.png");
+                    captured = true;
+                }
+            }, DispatcherPriority.Background, token);
+        }
+    }
+
+    private static async Task VerifyTaskCenter(MainWindow window, StudioHost host, ProjectFile project,
+        string output, CancellationToken token)
+    {
+        var task = host.Tasks.Submit(new StudioTask("VideoExport", context =>
+        {
+            var progress = new MediaTaskProgress(context);
+            progress.Report(new SpectrumProgress(SpectrumStage.Transforming, 98, 100));
+            return Task.Delay(Timeout.Infinite, context.CancellationToken);
+        }, $"{project.Document.Name}.mp4") { Resources = [project.Path] });
+        var queued = host.Tasks.Submit(new StudioTask("Tasks.BackupProject", _ => Task.CompletedTask,
+            project.Document.Name) { Resources = [project.Path] });
+        var popup = (Flyout)window.TaskCenter.TasksButton.Flyout!;
+        try
+        {
+            window.TaskCenter.ShowTasks();
+            var content = (Control)popup.Content!;
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                await Task.Delay(150, token);
+                var bars = content.GetVisualDescendants().OfType<ProgressBar>().Where(b => b.IsEffectivelyVisible).ToArray();
+                var labels = content.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible)
+                    .Select(t => t.Text).ToArray();
+                if (!popup.IsOpen || bars.Length != 2 || !bars.Any(b => b is { IsIndeterminate: false, Value: .98 }) ||
+                    !bars.Any(b => b.IsIndeterminate) || !labels.Contains(pack.Strings["Tasks.Queued"]) ||
+                    !labels.Contains(pack.Strings["Tasks.Title"]) || !labels.Contains(pack.Strings["Tasks.History"]) ||
+                    !labels.Contains(pack.Strings["Tasks.Current"]) ||
+                    !labels.Contains(pack.Strings["ComputingSpectrum"]) || !labels.Contains("98%") ||
+                    !labels.Contains(pack.Strings["Tasks.Succeeded"]))
+                {
+                    throw new InvalidOperationException($"Unexpected task list for {pack.LanguageID}: {string.Join(", ", labels)}");
+                }
+                Save((Control?)TopLevel.GetTopLevel(content) ?? content, output, $"tasks-{pack.LanguageID}.png");
+            }
+        }
+        finally
+        {
+            popup.Hide();
+            queued.RequestCancel();
+            task.RequestCancel();
+            await host.Tasks.DrainAsync(token);
+            UiLanguage.Use("zh-CN");
+        }
+    }
+
     private static async Task WaitForPreview(TimelinePanel timeline, CancellationToken token)
     {
         var model = (PlaybackViewModel)timeline.DataContext!;
         while (!model.CanPlay || model.Editor.Rows.Count == 0)
         {
-            if (model.Status.Length > 0 && model.Status != UiLanguage.Get("Analyzing"))
+            if (model.HasPreviewDetails || model.CanRetryPreview)
             {
-                throw new InvalidDataException(model.Status);
+                throw new InvalidDataException(model.EmptyPreview);
             }
             await Task.Delay(40, token);
         }

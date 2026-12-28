@@ -3,6 +3,7 @@ using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Media;
 
@@ -13,13 +14,18 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     private readonly LibraryCatalog catalog;
     private readonly ProjectDocument current;
     private readonly ProjectFile? original;
+    private readonly StudioTaskScope operations;
     private ProjectFile? selectedTemplate;
+    private CancellationTokenSource? templateRead;
+    private Task templateLoad = Task.CompletedTask;
+    private string templateError = "";
 
     public NewProjectViewModel(StudioHost host, ProjectDocument document, ProjectFile? original, bool copy,
-        LibraryEntry? preset = null)
+        LibraryEntry? preset = null, StudioTaskScope? operations = null)
     {
         current = document;
         this.original = original;
+        this.operations = operations ?? new(host.Tasks, () => Name);
         Copy = copy;
         catalog = new(host.DirectoryPath);
         name = preset?.Name ?? (copy && original is not null
@@ -35,8 +41,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             .. (copy ? [] : catalog.ListTemplates().Select(template =>
                 new ProjectChoice(template.Name, template.BuiltIn ? "Layers" : "Folder", template)))
         ];
-        selected = Choices.FirstOrDefault(item => item.Template == preset) ?? Choices[0];
-        UpdatePreview();
+        Selected = Choices.FirstOrDefault(item => item.Template == preset) ?? Choices[0];
     }
 
     public bool Copy { get; }
@@ -119,14 +124,61 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     partial void OnParentChanged(string value) => UpdatePreview();
     partial void OnSelectedChanged(ProjectChoice? value)
     {
+        CancelTemplateRead();
         selectedTemplate = null;
+        templateError = "";
         FormatSummary = "";
+        templateLoad = value?.Template is { } entry ? LoadTemplateAsync(entry) : Task.CompletedTask;
         UpdatePreview();
     }
     partial void OnWidthChanged(string value) => UpdatePreview();
     partial void OnHeightChanged(string value) => UpdatePreview();
     partial void OnRateChanged(string value) => UpdatePreview();
     partial void OnAudioChanged(string? value) => UpdatePreview();
+
+    public void CancelTemplateRead() => templateRead?.Cancel();
+
+    private async Task LoadTemplateAsync(LibraryEntry entry)
+    {
+        using var pending = new CancellationTokenSource();
+        templateRead = pending;
+        try
+        {
+            var loaded = await operations.RunAsync("Tasks.LoadTemplate", async context =>
+            {
+                context.ReportProgress(new(Detail: entry.Name));
+                var template = await Task.Run(() => catalog.OpenTemplate(entry), context.CancellationToken);
+                context.CancellationToken.ThrowIfCancellationRequested();
+                return template;
+            }, restrictEditing: false, canCancel: true, keepHistory: false, resource: entry.Path,
+                cancellationToken: pending.Token);
+            pending.Token.ThrowIfCancellationRequested();
+            selectedTemplate = loaded;
+        }
+        catch (Exception) when (pending.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            templateError = ex is OperationCanceledException ? UiLanguage.Get("Tasks.Cancelled") : ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(templateRead, pending))
+            {
+                templateRead = null;
+            }
+        }
+        UpdatePreview();
+        OnPropertyChanged(nameof(InputSummary));
+        OnPropertyChanged(nameof(PreviewSource));
+    }
+
+    public Task<byte[]> RenderThumbnailAsync(ProjectFile source, CancellationToken token) =>
+        operations.RunAsync("Tasks.TemplatePreview", context =>
+            Task.Run(() => TemplatePreview.RenderAsync(source, context.CancellationToken), context.CancellationToken),
+            restrictEditing: false, canCancel: true, keepHistory: false, resource: source.Path, cancellationToken: token);
 
     private static string FormatRate(FrameRate frameRate) => frameRate.Denominator == 1
         ? frameRate.Numerator.ToString()
@@ -151,12 +203,15 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     private void UpdatePreview()
     {
         Target = "";
-        Error = "";
+        Error = templateError;
+        if (HasError)
+        {
+            return;
+        }
         try
         {
-            if (!CanEditFormat)
+            if ((Copy ? current : selectedTemplate?.Document) is { } format)
             {
-                var format = Copy ? current : (selectedTemplate ??= catalog.OpenTemplate(Selected!.Template!)).Document;
                 FormatSummary = $"{format.Width} × {format.Height}      {FormatRate(format.FrameRate)} fps";
             }
             if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Parent))
@@ -198,6 +253,11 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         Busy = true;
         try
         {
+            await templateLoad;
+            if (HasError || Selected?.Template is not null && selectedTemplate is null)
+            {
+                return null;
+            }
             var source = Copy ? original : selectedTemplate;
             ProjectDocument document;
             if (Copy || source is not null)
@@ -212,13 +272,22 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             var directory = Parent;
             var master = !Copy && HasAudio ? Audio : null;
             var link = LinkAudio;
-            var info = master is null ? null : await MediaProbe.ReadAsync(master);
-            if (info is { HasAudio: false })
+            return await operations.RunAsync(Copy ? "Tasks.SaveProjectCopy" : "Tasks.CreateProject", async context =>
             {
-                throw new InvalidDataException(UiLanguage.Get("MasterAudioNoStream"));
-            }
-            return await Task.Run(() => ProjectCreationService.Create(directory, document, source, master, link,
-                info?.DurationSeconds));
+                context.ReportProgress(new(Detail: document.Name));
+                var info = master is null ? null : await MediaProbe.ReadAsync(master, context.CancellationToken);
+                if (info is { HasAudio: false })
+                {
+                    throw new InvalidDataException(UiLanguage.Get("MasterAudioNoStream"));
+                }
+                context.EnterCommit();
+                return await Task.Run(() => ProjectCreationService.Create(directory, document, source, master, link,
+                    info?.DurationSeconds));
+            }, canCancel: master is not null, resource: Target);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
         }
         catch (Exception error)
         {

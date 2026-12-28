@@ -58,7 +58,7 @@ internal sealed class ExportDestination : IDisposable
         return file.FullName;
     }
 
-    internal void Commit(long expectedBytes, CancellationToken token)
+    internal void Commit(long expectedBytes, CancellationToken token, Action? enterCommit = null)
     {
         var file = new FileInfo(TemporaryPath);
         if (expectedBytes <= 0 || !file.Exists || file.LinkTarget is not null || file.Length != expectedBytes)
@@ -77,6 +77,7 @@ internal sealed class ExportDestination : IDisposable
             throw new IOException(LanguageCatalog.Get("ExportTargetChanged"));
         }
         token.ThrowIfCancellationRequested();
+        enterCommit?.Invoke();
         File.Move(TemporaryPath, destination, original.HasValue);
     }
 

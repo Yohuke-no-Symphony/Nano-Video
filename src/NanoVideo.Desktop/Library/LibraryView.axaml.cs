@@ -9,6 +9,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.NodeEditor;
+using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -28,9 +29,13 @@ public sealed partial class LibraryView : UserControl
     {
     }
 
-    public LibraryView(string directory)
+    public LibraryView(string directory) : this(directory, null)
     {
-        model = new(new(directory));
+    }
+
+    internal LibraryView(string directory, StudioTaskScope? operations)
+    {
+        model = new(new(directory), operations);
         DataContext = model;
         InitializeComponent();
         ResourcesList.AddHandler(PointerPressedEvent, OnBeginDrag, RoutingStrategies.Tunnel, true);
@@ -158,7 +163,7 @@ public sealed partial class LibraryView : UserControl
             var message = UiLanguage.Format("LibraryConfirmDelete", current.Name);
             if (await Choose(owner, UiLanguage.Get("LibraryDelete"), message, UiLanguage.Get("DeleteLabel"), UiLanguage.Get("Cancel")) == 1)
             {
-                model.Delete(current);
+                await model.DeleteAsync(current);
             }
         });
     }
@@ -175,6 +180,9 @@ public sealed partial class LibraryView : UserControl
         try
         {
             await action();
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
             or JsonException or InvalidOperationException or ArgumentException or NotSupportedException)

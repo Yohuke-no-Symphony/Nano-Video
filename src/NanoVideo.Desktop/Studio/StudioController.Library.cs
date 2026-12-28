@@ -7,7 +7,7 @@ internal sealed partial class StudioController
 {
     private void InitializeLibrary()
     {
-        var library = new LibraryView(host.DirectoryPath);
+        var library = new LibraryView(host.DirectoryPath, Operations);
         Window.SetPanel(WorkbenchPanel.Library, library);
         library.AttachDropTarget(editor);
         library.GraphChanged += ChangeGraph;

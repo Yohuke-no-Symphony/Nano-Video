@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Startup;
@@ -263,29 +264,32 @@ public sealed class ProjectDialogTests : IDisposable
             Document = file.Document with { Sequence = new() { Tracks = [visual, audio] } }
         });
         var window = App.CreateMainWindow();
-        var studio = new StudioController(window, Host());
+        var host = Host();
+        var studio = new StudioController(window, host);
         var panel = Assert.IsType<TimelinePanel>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Timeline).Body.Content);
         var model = Assert.IsType<PlaybackViewModel>(panel.DataContext);
-        var stages = new List<string>();
-        model.PropertyChanged += (_, change) =>
+        var stages = new System.Collections.Concurrent.ConcurrentQueue<StudioTaskProgress>();
+        host.Tasks.Changed += (_, _) =>
         {
-            if (change.PropertyName == nameof(model.Status) && !model.CanPlay)
+            foreach (var task in host.Tasks.GetSnapshots().Where(t => t.Name == "Tasks.Preview" && !t.IsFinished))
             {
-                stages.Add(model.Status);
+                stages.Enqueue(task.Progress);
             }
         };
         try
         {
             window.Show();
             await OpenAsync();
-            Assert.Contains(UiLanguage.Format("ComputingSpectrum", 100), stages);
-            Assert.Contains(UiLanguage.Get("NormalizingSpectrum"), stages);
-            Assert.Contains(UiLanguage.Get("SavingSpectrum"), stages);
+            Assert.Contains(stages, item => item is { Stage: "ComputingSpectrum", Fraction: 1 });
+            Assert.Contains(stages, item => item is { Stage: "NormalizingSpectrum", Fraction: null });
+            Assert.Contains(stages, item => item is { Stage: "SavingSpectrum", Fraction: null });
             Assert.Single(Directory.GetFiles(Path.Combine(file.DirectoryPath, "caches", "spectrum"), "*.spectrum"));
             stages.Clear();
             await OpenAsync();
-            Assert.Contains(UiLanguage.Get("CheckingSpectrum"), stages);
-            Assert.DoesNotContain(UiLanguage.Get("DecodingStereo"), stages);
+            Assert.Contains(stages, item => item.Stage == "CheckingSpectrum");
+            Assert.DoesNotContain(stages, item => item.Stage == "DecodingStereo");
+            Assert.Equal(2, host.Tasks.GetSnapshots().Count);
+            Assert.All(host.Tasks.GetSnapshots(), task => Assert.Equal(StudioTaskState.Succeeded, task.State));
         }
         finally
         {
@@ -303,6 +307,7 @@ public sealed class ProjectDialogTests : IDisposable
             Render(window);
             Assert.Empty(model.Status);
             Assert.Empty(model.EmptyPreview);
+            Assert.Null(model.PreviewTask);
         }
     }
 

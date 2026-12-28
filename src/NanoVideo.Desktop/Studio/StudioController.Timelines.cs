@@ -52,7 +52,7 @@ internal sealed partial class StudioController
     {
         player.Stop();
         playbackTimer.Stop();
-        loading?.Cancel();
+        CancelPreview();
         transport.Playing = false;
         timelineViews[Document.TimelineId] = (position, transport.Range, history);
         var previous = timelineViews.GetValueOrDefault(next.TimelineId);

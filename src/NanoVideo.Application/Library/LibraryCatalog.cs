@@ -21,6 +21,9 @@ public sealed class LibraryCatalog
 
     public IReadOnlyList<LibraryEntry> ListGroups() => List(false);
 
+    public string TargetPath(string name, bool template) =>
+        ProjectCreationService.Target(Path.Combine(personal, Category(template)), name);
+
     public ProjectFile OpenTemplate(LibraryEntry entry)
     {
         EnsureMember(entry, true);
@@ -273,7 +276,7 @@ public sealed class LibraryCatalog
     {
         ValidateGraph(source.Document);
         var root = Path.Combine(personal, Category(template));
-        var path = ProjectCreationService.Target(root, name);
+        var path = TargetPath(name, template);
         var directory = Path.GetDirectoryName(path)!;
         if (Path.Exists(directory))
         {

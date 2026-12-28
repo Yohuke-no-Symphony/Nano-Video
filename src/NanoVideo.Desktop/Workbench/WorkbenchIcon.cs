@@ -130,6 +130,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "ChevronRight" => MaterialIconKind.ChevronRight,
             "Play" => MaterialIconKind.Play,
             "Reveal" => MaterialIconKind.FolderSearchOutline,
+            "Tasks" => MaterialIconKind.FormatListBulleted,
             "Trash" => MaterialIconKind.DeleteOutline,
             "Move" => MaterialIconKind.FolderMoveOutline,
             "Warning" => MaterialIconKind.AlertOutline,

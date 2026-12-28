@@ -11,7 +11,8 @@ public static class ExportClient
 {
     /// <summary>冻结当前工程和本次脚本授权，运行同目录的导出进程。</summary>
     public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
-        string output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token)
+        string output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
+        Action? enterCommit = null)
     {
         token.ThrowIfCancellationRequested();
         var jobId = Guid.NewGuid();
@@ -53,7 +54,7 @@ public static class ExportClient
             {
                 throw new IOException(LanguageCatalog.Format("ExportWorkerExitFailed", process.ExitCode, diagnostics));
             }
-            target.Commit(result.Bytes, token);
+            target.Commit(result.Bytes, token, enterCommit);
             report(result);
         }
         finally

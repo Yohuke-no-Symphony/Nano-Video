@@ -42,6 +42,16 @@
 
 `Assets/Scripts/` 中的 `.cs` 和 `.sksl` 是脚本源文件。`ScriptAssets.Normalize` 将节点携带的源码整理为工程脚本，节点按 `ScriptId` 共享脚本，保留各实例的参数与位置。`ScriptFiles.SaveEdits` 写入新增脚本和当前编辑的文件。工作台通过资产扫描发现外部更改，只有脚本变动时用 `ScriptFiles.Refresh` 读取源码并在后台编译。切回窗口时也会核对源码。`ScriptWorkspace.UpdateProject` 只维护[本地脚本工程](script-projects.md)的文件清单和程序集引用。节点组导入会映射脚本、子图、节点与目录标识。
 
+## 桌面异步任务
+
+同一 `StudioHost` 的各窗口共享 [IStudioTaskService](../src/NanoVideo.Application/Tasks/IStudioTaskService.cs)。`Submit` 接受 `StudioTask` 或 `StudioTask<T>`。调度器遵守 `MaximumConcurrentTasks` 上限，共用资源的任务按提交顺序执行。无冲突的任务可以先启动。排队结束后仍在提交方的同步上下文开始执行，任务自行将耗时计算放到后台，通过显式传入的 `StudioTaskContext` 报告阶段和实际工作量。
+
+每个工作台有独立的 [StudioTaskScope](../src/NanoVideo.Desktop/Tasks/StudioTaskScope.cs)。写入任务声明窗口、工程及目标路径，排队期间即限制窗口内的编辑命令和所有工具面板，包括浮窗。预览、导出及脚本草稿编译基于快照运行。多个步骤共用一次提交，后续独立任务在前一任务释放执行名额后再等待，保证并发数设为 1 时也能完成。
+
+句柄的 `WaitAsync` 可单独取消等待，`RequestCancel` 才请求中止任务。关闭窗口时先用 `FinishEditsAsync` 取消可中止的编辑并等待写入完成，再确认未保存内容。确认关闭后只取消和等待该窗口的任务。任务清理后服务只保存轻量的状态快照。逐帧播放、文件轮询和同步编辑事件沿用自身生命周期，实际的素材刷新和脚本编译由任务服务调度。
+
+每个窗口的 `TaskCenterViewModel` 在 UI 线程合并后台通知，按任务标识更新列表。预览区复用相同的任务行和进度控件。`MediaTaskProgress` 将频谱分析和导出进程的进度映射为本地化阶段、完成量和总量。预览准备切换管线时、导出校验完目标准备替换文件时调用 `EnterCommit`。已接受的取消会阻止提交，提交开始后取消请求会被拒绝。载入完成后逐帧绘制使用独立的取消令牌，切换时间线或关闭窗口时失效。
+
 ## 从时间线到一帧画面
 
 1. `FramePipeline.LoadAsync` 检查脚本授权和素材绑定。`ProjectReferences` 汇总当前时间线的实例与媒体引用。`EffectProgramCache.Resolve` 按图和子图依赖复用程序，`EffectGraphs.Compile` 处理图输入和唯一的图层输出，展开子图。工程图与只读转场预设走同一条求值路径。桌面端加载所需图像、视频、音频缓存、谱面、脚本工作进程和 SkSL，并为可听片段创建 [AudioMix](tracks.md)。

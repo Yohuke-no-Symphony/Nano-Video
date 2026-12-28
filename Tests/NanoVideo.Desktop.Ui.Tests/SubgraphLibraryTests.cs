@@ -3,6 +3,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Graph;
+using NanoVideo.Localization;
 using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.Ui.Tests;
@@ -126,10 +127,14 @@ public sealed class SubgraphLibraryTests : IDisposable
         NodeGraph graph = new([reference], []);
         var doc = ProjectDocument.CreateDefault("测试") with { Graph = graph, Graphs = [asset with { Graph = graph }] };
         var selected = new HashSet<Guid> { reference.Id };
-        Assert.Contains("循环引用", Assert.Throws<InvalidDataException>(() =>
-            catalog.SaveGroup("未完成", null, graph, selected, doc)).Message);
-        Assert.Contains("找不到子图", Assert.Throws<InvalidDataException>(() =>
-            catalog.SaveGroup("缺少定义", null, graph, selected, doc with { Graphs = [] })).Message);
+        // UI tests can switch the process language while this library operation runs.
+        var cycle = Assert.Throws<InvalidDataException>(() => catalog.SaveGroup("未完成", null, graph, selected, doc));
+        Assert.Contains(cycle.Message, LanguageCatalog.Packs.Select(pack =>
+            string.Format(pack.Strings["SubgraphCircularReference"], $"{asset.Name} → {asset.Name}")));
+        var missing = Assert.Throws<InvalidDataException>(() =>
+            catalog.SaveGroup("缺少定义", null, graph, selected, doc with { Graphs = [] }));
+        Assert.Contains(missing.Message, LanguageCatalog.Packs.Select(pack =>
+            string.Format(pack.Strings["SubgraphReferenceMissing"], reference.Label)));
         Assert.DoesNotContain(catalog.ListGroups(), item => !item.BuiltIn);
     }
 

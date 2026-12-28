@@ -1,6 +1,7 @@
 using NanoVideo.Pipeline;
 using Avalonia.Controls;
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
@@ -84,12 +85,21 @@ internal sealed partial class StudioController
             {
                 return;
             }
-            var next = await Prepare(current, [asset]);
-            if (File != current)
+            var placed = await Operations.RunAsync("Tasks.ReadMedia", async context =>
+            {
+                var next = await Prepare(current, [asset], context);
+                if (!ReferenceEquals(File, current))
+                {
+                    return false;
+                }
+                context.EnterCommit();
+                Edit(next);
+                return true;
+            }, canCancel: true);
+            if (!placed)
             {
                 return;
             }
-            Edit(next);
         }
         else if ((await ImportMediaAsync(data.Paths, false, place: Prepare)).Length == 0)
         {
@@ -97,9 +107,9 @@ internal sealed partial class StudioController
         }
         SequenceEditor.Select(selected);
 
-        async Task<ProjectDocument> Prepare(ProjectFile file, ProjectAsset[] media)
+        async Task<ProjectDocument> Prepare(ProjectFile file, ProjectAsset[] media, StudioTaskContext context)
         {
-            var next = await PlaceMediaAsync(file, media, target, time);
+            var next = await PlaceMediaAsync(file, media, target, time, context);
             var existing = file.Document.Sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
             selected = next.Sequence.Tracks.SelectMany(track => track.Clips
                 .Where(clip => clip.Start == time && !existing.Contains(clip.Id))
@@ -108,14 +118,18 @@ internal sealed partial class StudioController
         }
     }
 
-    private async Task<ProjectDocument> PlaceMediaAsync(ProjectFile file, ProjectAsset[] media, Guid? target, double time)
+    private async Task<ProjectDocument> PlaceMediaAsync(ProjectFile file, ProjectAsset[] media, Guid? target, double time,
+        StudioTaskContext context)
     {
+        var token = context.CancellationToken;
         var items = new List<(ProjectAsset Asset, double Duration)>();
         var silentVideos = new HashSet<Guid>();
         foreach (var item in media)
         {
+            context.ReportProgress(new("Tasks.ReadMedia", items.Count, media.Length, item.Name));
+            token.ThrowIfCancellationRequested();
             var path = AssetCatalog.Resolve(file, item);
-            var info = item.Kind is AssetKind.Video or AssetKind.Audio ? await MediaProbe.ReadAsync(path) : null;
+            var info = item.Kind is AssetKind.Video or AssetKind.Audio ? await MediaProbe.ReadAsync(path, token) : null;
             if (item.Kind == AssetKind.Video && !info!.HasAudio)
             {
                 silentVideos.Add(item.Id);
@@ -124,8 +138,8 @@ internal sealed partial class StudioController
             {
                 AssetKind.Image => 5,
                 AssetKind.Midi when Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase) =>
-                    await Task.Run(() => MarchScore.Load(path).DurationSeconds),
-                AssetKind.Midi => (await MidiSource.LoadAsync(path)).DurationSeconds,
+                    await Task.Run(() => MarchScore.Load(path).DurationSeconds, token),
+                AssetKind.Midi => (await MidiSource.LoadAsync(path, token: token)).DurationSeconds,
                 _ => info!.DurationSeconds
             };
             if (duration <= 0 || !double.IsFinite(duration))
@@ -134,6 +148,7 @@ internal sealed partial class StudioController
             }
             items.Add((item, duration));
         }
+        token.ThrowIfCancellationRequested();
         return SequenceEditor.PlaceMedia(file.Document, target, time, items, silentVideos);
     }
 
@@ -150,7 +165,8 @@ internal sealed partial class StudioController
             return;
         }
         var asset = Document.Assets.Single(a => a.Id == video.AssetId);
-        var info = await MediaProbe.ReadAsync(AssetCatalog.Resolve(file, asset));
+        var info = await Operations.RunAsync("Tasks.ReadMedia",
+            context => MediaProbe.ReadAsync(AssetCatalog.Resolve(file, asset), context.CancellationToken), canCancel: true);
         if (file != File)
         {
             return;

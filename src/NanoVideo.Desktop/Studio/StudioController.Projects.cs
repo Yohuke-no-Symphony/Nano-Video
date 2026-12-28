@@ -43,7 +43,7 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var dialog = new NewProjectDialog(new NewProjectViewModel(host, Document, File, copy, preset));
+        var dialog = new NewProjectDialog(new NewProjectViewModel(host, Document, File, copy, preset, operations: Operations));
         if (await dialog.ShowDialog<ProjectFile?>(Window) is { } file)
         {
             Attach(file);
