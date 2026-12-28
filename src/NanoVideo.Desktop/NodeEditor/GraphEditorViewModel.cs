@@ -10,6 +10,8 @@ internal sealed class GraphEditorViewModel
     private NodeGraph? clipboard;
     internal Func<NodeGraph, bool>? AllowPaste { get; set; }
 
+    internal Func<VisualNode, bool>? CanRemoveInput { get; set; }
+
     public NodeGraph Graph { get; private set; } = new([], []);
     public GraphInspection Inspection { get; private set; } = GraphCompiler.Inspect(new([], []));
     public IReadOnlySet<Guid> Selected => selected;
@@ -134,8 +136,35 @@ internal sealed class GraphEditorViewModel
         }
         else if (selected.Count > 0)
         {
-            Commit(new(Graph.Nodes.Where(node => !selected.Contains(node.Id)).ToArray(),
-                Graph.Connections.Where(edge => !selected.Contains(edge.From) && !selected.Contains(edge.To)).ToArray()));
+            var graph = Graph;
+            foreach (var input in GraphBlackboard.Inputs(Graph).Where(node => selected.Contains(node.Id)))
+            {
+                if (CanRemoveInput?.Invoke(input) == false)
+                {
+                    return;
+                }
+                graph = GraphBlackboard.Remove(graph, input.Id);
+            }
+            Commit(new(graph.Nodes.Where(node => !selected.Contains(node.Id)).ToArray(),
+                graph.Connections.Where(edge => !selected.Contains(edge.From) && !selected.Contains(edge.To)).ToArray()));
+        }
+    }
+
+    public void RemoveInput(Guid id)
+    {
+        var input = GraphBlackboard.Inputs(Graph).FirstOrDefault(item => item.Id == id);
+        if (input is not null && CanRemoveInput?.Invoke(input) != false)
+        {
+            Commit(GraphBlackboard.Remove(Graph, id));
+        }
+    }
+
+    public void MoveInput(Guid id, int index)
+    {
+        var reordered = GraphBlackboard.Move(Graph, id, index);
+        if (reordered != Graph)
+        {
+            Commit(reordered);
         }
     }
 
@@ -161,7 +190,7 @@ internal sealed class GraphEditorViewModel
             .Select(node => node.GroupId!.Value).Distinct().ToDictionary(id => id, _ => Guid.NewGuid());
         var dx = x - clipboard.Nodes.Min(node => node.X);
         var dy = y - clipboard.Nodes.Min(node => node.Y);
-        var added = clipboard.Nodes.Select(node => node with
+        var added = clipboard.Nodes.Select(node => (node with
         {
             X = node.X + dx,
             Y = node.Y + dy,
@@ -169,7 +198,7 @@ internal sealed class GraphEditorViewModel
             GroupId = node.GroupId is { } group ? groups[group] : null,
             Settings = new(node.Settings),
             Ports = [.. node.Ports]
-        });
+        }).RemapBlackboardInput(ids));
         var edges = clipboard.Connections.Select(edge => edge with { From = ids[edge.From], To = ids[edge.To] });
         Commit(new([.. Graph.Nodes, .. added], [.. Graph.Connections, .. edges]));
         Select(ids.Values);
@@ -235,6 +264,7 @@ internal sealed class GraphEditorViewModel
 
     private void Commit(NodeGraph graph)
     {
+        graph = GraphBlackboard.Refresh(graph);
         SetGraph(graph);
         Edited?.Invoke(graph);
     }

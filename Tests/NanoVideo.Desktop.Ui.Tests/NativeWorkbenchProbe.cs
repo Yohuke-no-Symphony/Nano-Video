@@ -59,10 +59,10 @@ internal static class NativeWorkbenchProbe
                 {
                     await CaptureSpectrum(studio, host, project, output, timeout.Token);
                     await OpenGenerator(studio, output, timeout.Token);
+                    await CaptureClipMenu(window, output, timeout.Token);
                     await VerifyChrome(window, host, output, timeout.Token);
                     await Capture(window, host, project, output, timeout.Token);
                     await CreateScript(studio, output, timeout.Token);
-                    await CaptureClipMenu(window, output, timeout.Token);
                     result = 0;
                 }
                 catch (Exception error)
@@ -128,6 +128,18 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("特效面板未显示当前片段的生成图。");
         }
         Save(window, output, "native-effects.png");
+        var graph = window.GetVisualDescendants().OfType<GraphEditorView>().Single();
+        var toggle = graph.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+            .Single(button => button.Name == "BlackboardToggle");
+        toggle.IsChecked = true;
+        await Task.Delay(120, token);
+        if (!graph.Blackboard.IsEffectivelyVisible ||
+            !graph.Blackboard.GetVisualDescendants().OfType<TextBox>().Any(box => box.Text == "漂移速度"))
+        {
+            throw new InvalidOperationException("黑板未显示生成图的输入。");
+        }
+        Save(window, output, "native-blackboard.png");
+        toggle.IsChecked = false;
         window.ShowPanel(WorkbenchPanel.Properties);
     }
 
@@ -180,14 +192,23 @@ internal static class NativeWorkbenchProbe
         {
             Clips = [new(Guid.NewGuid(), "宽带噪声", ClipKind.Audio, 0, 16) { AssetId = project.Document.Assets.Last().Id }]
         };
-        var input = project.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "Audio");
+        var graph = project.Document.Graphs.Single();
+        var input = graph.Graph.Nodes.Single(node => node.Kind == "Audio");
+        var speed = Subgraphs.Port(true, "漂移速度", "Number", 30, 360, .68);
+        var source = Subgraphs.Port(true, "前景", "Layer", 30, 470);
+        var backdrop = graph.Graph.Nodes.Single(node => node.Kind == "Backdrop");
+        graph = graph with
+        {
+            Graph = new([.. graph.Graph.Nodes, speed, source],
+                [.. graph.Graph.Connections, new(speed.Id, "value", backdrop.Id, "motion")])
+        };
         var track = sequence.Tracks.Single();
         var clip = track.Clips.Single();
         var generator = clip.Generator! with { Bindings = new() { [input.Id.ToString("N")] = audio.Id } };
         var visual = track with { Clips = [clip with { Generator = generator }] };
         project = project with
         {
-            Document = project.Document with { Sequence = sequence with { Tracks = [visual, audio] } }
+            Document = project.Document with { Graphs = [graph], Sequence = sequence with { Tracks = [visual, audio] } }
         };
         ProjectStore.Save(project);
         return ProjectStore.Open(project.Path);

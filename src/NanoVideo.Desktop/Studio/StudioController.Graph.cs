@@ -30,6 +30,7 @@ internal sealed partial class StudioController
         assets.CopyGraphRequested += id => _ = RunAsync(() => CopyGraphAsync(id));
         saved = Document;
         InitializeSubgraphs();
+        InitializeBlackboard();
         Window.SetPanel(WorkbenchPanel.Graph, editor);
         Window.SetPanel(WorkbenchPanel.Properties, new ScrollViewer { Content = properties });
         Window.SetPanel(WorkbenchPanel.Effects, new ScrollViewer { Content = effects });
@@ -99,8 +100,13 @@ internal sealed partial class StudioController
 
     private NodeGraph WithNode(VisualNode replacement)
     {
-        var nodes = GraphData.Nodes.Select(node => node.Id == replacement.Id ? replacement : node).ToArray();
-        return GraphData with { Nodes = nodes };
+        var graph = GraphData;
+        if (replacement.Kind == "GraphInput")
+        {
+            ValidateInputChange(graph, replacement);
+        }
+        var nodes = graph.Nodes.Select(node => node.Id == replacement.Id ? replacement : node).ToArray();
+        return GraphBlackboard.Refresh(graph with { Nodes = nodes });
     }
 
     private void InspectSelection()
@@ -123,6 +129,18 @@ internal sealed partial class StudioController
             return;
         }
 
+        if (node.Kind == "BlackboardRead")
+        {
+            Section("Properties", UiLanguage.Resource("BlackboardRead"),
+                WorkbenchIcon.Button("Close", "ClearSelection", editor.ClearSelection));
+            if (GraphBlackboard.Inputs(GraphData).FirstOrDefault(input => input.Id == node.BlackboardInputId) is { } input)
+            {
+                properties.Children.Add(Button(input.Label, () => editor.SelectNode(input.Id)));
+            }
+            Connections(node);
+            return;
+        }
+
         var name = new NodeNameEditor(node.Label, NodeLabels.TitleId(node));
         var gain = new TextBox { Text = node.Gain.ToString(CultureInfo.CurrentCulture) };
         var color = InspectorRow.ColorValue($"#{node.Color:X8}");
@@ -134,7 +152,8 @@ internal sealed partial class StudioController
         var initialValue = new TextBox();
         if (node.Kind is "GraphInput" or "GraphOutput")
         {
-            interfaceType.ItemsSource = Subgraphs.Types;
+            interfaceType.ItemsSource = node.Kind == "GraphInput" ? editor.InputTypes : Subgraphs.Types;
+            interfaceType.IsEnabled = !node.Settings.ContainsKey("Role");
             interfaceType.SelectedItem = node.Ports[0].Type;
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphPortType"), interfaceType));
             if (node.Kind == "GraphInput")

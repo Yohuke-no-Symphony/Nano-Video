@@ -50,6 +50,14 @@ internal sealed partial class StudioController
                 {
                     throw new InvalidDataException(UiLanguage.Get("GraphPasteRequired"));
                 }
+                foreach (var reader in pasted.Nodes.Where(node => node.Kind == "BlackboardRead"))
+                {
+                    if (!GraphBlackboard.Inputs(pasted).Concat(GraphBlackboard.Inputs(GraphData))
+                        .Any(input => input.Id == reader.BlackboardInputId))
+                    {
+                        throw new InvalidDataException(UiLanguage.Format("GraphBlackboardMissingInput", reader.Label));
+                    }
+                }
                 Subgraphs.ValidateReferences(pasted, Document.Graphs, CurrentDefinition);
                 return true;
             }
@@ -102,6 +110,7 @@ internal sealed partial class StudioController
         }
         editor.Navigator.Update(root, Document.Graphs, standalone.HasValue, instancePath);
         editor.IsEnabled = currentGraphId.HasValue && !IsPreset;
+        editor.InputTypes = CurrentDefinition?.Kind == GraphKind.Subgraph ? Subgraphs.Types : effectInputTypes;
         editor.Canvas.EditingChild = true;
         editor.Canvas.Graphs = Document.Graphs.Where(asset => asset.Kind == GraphKind.Subgraph && !seen.Contains(asset.Id) && CanReference(asset)).ToArray();
     }

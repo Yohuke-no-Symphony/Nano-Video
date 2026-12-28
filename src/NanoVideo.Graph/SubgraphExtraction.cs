@@ -30,6 +30,36 @@ public static class SubgraphExtraction
         Dictionary<(Guid From, string Output), VisualNode> published = [];
         List<Connection> inner = [];
         List<Connection> outer = [];
+
+        // 读取的隐式依赖也跨越选区边界。多个读取和同一声明的直接连线共用一个子图输入。
+        var byId = graph.Nodes.ToDictionary(node => node.Id);
+        Dictionary<Guid, Guid> inputsById = [];
+        for (var i = 0; i < members.Count; i++)
+        {
+            var reader = members[i];
+            if (reader.Kind != "BlackboardRead")
+            {
+                continue;
+            }
+            if (reader.BlackboardInputId is not { } id || !byId.TryGetValue(id, out var input) ||
+                !GraphBlackboard.IsSource(input))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("GraphBlackboardMissingInput", reader.Label));
+            }
+            if (!inputsById.ContainsKey(id))
+            {
+                var terminal = new VisualNode(Guid.NewGuid(), "GraphInput", input.Label, left - 260, top + 120 * inputs++)
+                {
+                    Ports = [.. input.Ports]
+                };
+                members.Add(terminal);
+                published.Add((id, "value"), terminal);
+                inputsById.Add(id, terminal.Id);
+                outer.Add(new(id, "value", instanceId, terminal.Id.ToString("N")));
+            }
+            members[i] = reader.RemapBlackboardInput(inputsById);
+        }
+
         foreach (var edge in graph.Connections)
         {
             var fromInside = selection.Contains(edge.From);
@@ -42,7 +72,7 @@ public static class SubgraphExtraction
 
             if (!published.TryGetValue((edge.From, edge.Output), out var terminal))
             {
-                var source = graph.Nodes.FirstOrDefault(node => node.Id == edge.From);
+                var source = byId.GetValueOrDefault(edge.From);
                 var port = source?.Ports.FirstOrDefault(port => port.Id == edge.Output && port.IsOutput)
                     ?? throw new InvalidDataException(LanguageCatalog.Get("GraphExtractionBoundary"));
                 var label = $"{NodeLabels.Title(source!)} · {NodeLabels.Port(source!, port)}";

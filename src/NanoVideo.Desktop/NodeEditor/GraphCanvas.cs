@@ -120,7 +120,7 @@ internal sealed partial class GraphCanvas : Control
 
     public Point ToScreen(Point point) => point * Zoom + pan;
 
-    private Point ToWorld(Point point) => (point - pan) / Zoom;
+    internal Point ToWorld(Point point) => (point - pan) / Zoom;
 
     internal ScriptAsset[] Scripts { get; set; } = [];
     internal GraphAsset[] Graphs { get; set; } = [];
@@ -138,7 +138,7 @@ internal sealed partial class GraphCanvas : Control
     }
 
     public void AddNode(string kind, Point? at = null, string? operation = null, ScriptAsset? script = null,
-        GraphAsset? definition = null)
+        GraphAsset? definition = null, VisualNode? template = null)
     {
         var center = ToWorld(new Rect(Bounds.Size).Center);
         var origin = at ?? center - new Vector(NodeCard.WIDTH / 2, 36);
@@ -149,6 +149,7 @@ internal sealed partial class GraphCanvas : Control
         }
         var node = kind switch
         {
+            _ when template is not null => template with { X = next.Left, Y = next.Top },
             "Subgraph" when definition is not null => Subgraphs.Instance(definition, next.Left, next.Top),
             "GraphInput" or "GraphOutput" when EditingChild => Subgraphs.Port(kind == "GraphInput",
                 UiLanguage.Get(NodeLabels.KindId(kind)), "Number", next.Left, next.Top),

@@ -57,6 +57,21 @@ public static class GraphCompiler
             }
         }
 
+        foreach (var reader in nodes.Values.Where(node => node.Kind == "BlackboardRead"))
+        {
+            if (reader.BlackboardInputId is not { } id || !nodes.TryGetValue(id, out var input) ||
+                !GraphBlackboard.IsSource(input))
+            {
+                errors.Add(LanguageCatalog.Format("GraphBlackboardMissingInput", reader.Label));
+                invalidNodes.Add(reader.Id);
+            }
+            else if (reader.Ports is not [{ Id: "value", IsOutput: true } port] || port.Type != input.Ports[0].Type)
+            {
+                errors.Add(LanguageCatalog.Get("GraphInvalidInterface"));
+                invalidNodes.Add(reader.Id);
+            }
+        }
+
         var outputs = graph.Nodes.Where(node => node.Kind == "Output").ToArray();
         if (outputs.Length > 1 || requireOutput && outputs.Length == 0)
         {

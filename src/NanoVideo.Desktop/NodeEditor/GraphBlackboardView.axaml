@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NanoVideo.Desktop.NodeEditor"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.NodeEditor.GraphBlackboardView">
+  <UserControl.Styles>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="4,5,9,5" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
+    </Style>
+    <Style Selector="ListBoxItem.drop /template/ ContentPresenter">
+      <Setter Property="Background" Value="#28514C" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="TextBox, ComboBox">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="TextBox.invalid">
+      <Setter Property="BorderBrush" Value="#FF827E" />
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.NodeNameRequired}" />
+    </Style>
+    <Style Selector="TextBox#BlackboardNumber">
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.GraphDefaultNumber}" />
+    </Style>
+    <Style Selector="TextBox#BlackboardNumber.invalid">
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.PortInvalidDefault}" />
+    </Style>
+  </UserControl.Styles>
+  <Border Background="{DynamicResource WorkbenchBackground}" BorderBrush="{DynamicResource WorkbenchBorder}"
+          BorderThickness="0,0,1,0">
+    <Grid RowDefinitions="Auto,*">
+      <Grid ColumnDefinitions="*,Auto" Background="{DynamicResource WorkbenchSurface}" Margin="0,0,0,1">
+        <TextBlock Text="{DynamicResource NV.Blackboard}" Margin="10,0" VerticalAlignment="Center"
+                   FontSize="12" FontWeight="SemiBold" />
+        <Button Grid.Column="1" x:Name="BlackboardAdd" Classes="tool" Margin="4,3,8,3"
+                Click="OnAdd" ToolTip.Tip="{DynamicResource NV.BlackboardAdd}"
+                AutomationProperties.Name="{DynamicResource NV.BlackboardAdd}">
+          <wb:WorkbenchIcon Kind="Plus" Foreground="{DynamicResource WorkbenchAccent}" />
+        </Button>
+      </Grid>
+      <ListBox Grid.Row="1" x:Name="BlackboardRows" BorderThickness="0" Background="Transparent"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="local:BlackboardInputViewModel">
+            <Grid ColumnDefinitions="20,*,24,24" RowDefinitions="Auto,Auto" RowSpacing="4" ColumnSpacing="3">
+              <Border x:Name="BlackboardDrag" Grid.RowSpan="2" Cursor="SizeAll" Background="Transparent"
+                      PointerPressed="OnDragPressed" ToolTip.Tip="{DynamicResource NV.BlackboardDrag}"
+                      AutomationProperties.Name="{DynamicResource NV.BlackboardDrag}">
+                <wb:WorkbenchIcon Kind="Expand" Foreground="{DynamicResource WorkbenchMuted}"
+                                  Width="15" Height="15" IsHitTestVisible="False" />
+              </Border>
+              <TextBox x:Name="BlackboardName" Grid.Column="1" Text="{Binding Name, Mode=OneWay}"
+                       PlaceholderText="{DynamicResource NV.GraphVariableName}" AutomationProperties.Name="{DynamicResource NV.GraphVariableName}"
+                       KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
+              <Button Grid.Column="2" x:Name="BlackboardRead" Classes="tool" Click="OnRead"
+                      ToolTip.Tip="{DynamicResource NV.BlackboardRead}" AutomationProperties.Name="{DynamicResource NV.BlackboardRead}">
+                <wb:WorkbenchIcon Kind="Graph" />
+              </Button>
+              <Button Grid.Column="3" x:Name="BlackboardRemove" Classes="tool" Click="OnRemove"
+                      ToolTip.Tip="{DynamicResource NV.BlackboardRemove}" AutomationProperties.Name="{DynamicResource NV.BlackboardRemove}">
+                <wb:WorkbenchIcon Kind="Trash" />
+              </Button>
+              <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" ColumnDefinitions="98,*" ColumnSpacing="5">
+                <ComboBox x:Name="BlackboardType" ItemsSource="{Binding Types}" SelectedItem="{Binding Type, Mode=OneWay}"
+                          AutomationProperties.Name="{DynamicResource NV.GraphPortType}" SelectionChanged="OnTypeChanged" />
+                <TextBox Grid.Column="1" x:Name="BlackboardNumber" Text="{Binding Literal, Mode=OneWay}" IsVisible="{Binding IsNumber}"
+                         Foreground="#FFB565" PlaceholderText="{DynamicResource NV.GraphDefaultNumber}"
+                         AutomationProperties.Name="{DynamicResource NV.GraphDefaultNumber}"
+                         KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
+              </Grid>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+  </Border>
+</UserControl>

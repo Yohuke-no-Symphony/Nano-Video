@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Core.Graph;
+using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.NodeEditor;
 
@@ -28,6 +29,17 @@ public sealed class GraphEditorView : UserControl
     public GraphEditorView()
     {
         Canvas = new(editor);
+        var toggle = new ToggleButton
+        {
+            Name = "BlackboardToggle", Content = WorkbenchIcon.Caption("Properties", "Blackboard"),
+            Classes = { "flat" }, IsChecked = false
+        };
+        UiLanguage.Bind(toggle, ToolTip.TipProperty, "Blackboard");
+        toggle.IsCheckedChanged += (_, _) => Blackboard.IsVisible = toggle.IsChecked == true;
+        Blackboard.AddRequested += AddInput;
+        Blackboard.ReadRequested += AddReader;
+        Blackboard.RemoveRequested += editor.RemoveInput;
+        Blackboard.MoveRequested += editor.MoveInput;
         scale = new() { Classes = { "flat" }, MinWidth = 48, Content = "100%" };
         scale.Click += (_, _) => Canvas.ZoomAt(new Rect(Canvas.Bounds.Size).Center, 1);
         UiLanguage.Bind(scale, ToolTip.TipProperty, "GraphResetZoom");
@@ -50,7 +62,7 @@ public sealed class GraphEditorView : UserControl
             Spacing = 2,
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(5, 3),
-            Children = { add, Divider(), group, ungroup, duplicate, remove, Divider(), create, extract, Divider(), fit, scale }
+            Children = { toggle, add, Divider(), group, ungroup, duplicate, remove, Divider(), create, extract, Divider(), fit, scale }
         };
         ScrollViewer strip = new()
         {
@@ -61,15 +73,18 @@ public sealed class GraphEditorView : UserControl
         };
         Grid.SetRow(Navigator, 1);
         Grid.SetRow(diagnostics, 2);
-        Grid.SetRow(Canvas, 3);
+        var surface = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { Blackboard, Canvas } };
+        Grid.SetColumn(Canvas, 1);
+        Grid.SetRow(surface, 3);
         Content = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"),
-            Children = { strip, Navigator, diagnostics, Canvas }
+            Children = { strip, Navigator, diagnostics, surface }
         };
 
         editor.SelectionUpdated += Refresh;
         editor.GraphUpdated += Refresh;
+        editor.GraphUpdated += RefreshBlackboard;
         Canvas.ZoomChanged += () => scale.Content = $"{Canvas.Zoom:P0}";
         AttachedToVisualTree += (_, _) =>
         {
@@ -78,6 +93,46 @@ public sealed class GraphEditorView : UserControl
         };
         DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshLanguage;
         Refresh();
+    }
+
+    internal GraphBlackboardView Blackboard { get; } = new() { Width = 256, IsVisible = false };
+    internal IReadOnlyList<string> InputTypes { get; set; } = Subgraphs.Types;
+    internal Func<VisualNode, bool>? CanRemoveInput
+    {
+        set => editor.CanRemoveInput = value;
+    }
+
+    private void RefreshBlackboard() => Blackboard.Refresh(GraphBlackboard.Inputs(editor.Graph).ToArray(), InputTypes);
+
+    private void AddInput()
+    {
+        var names = GraphBlackboard.Inputs(editor.Graph).Select(item => item.Label).ToHashSet();
+        var index = 1;
+        string name;
+        do
+        {
+            name = $"{UiLanguage.Get("NodeVariableNameDefault")} {index++}";
+        } while (names.Contains(name));
+        Canvas.AddNode("GraphInput", template: Subgraphs.Port(true, name, "Number", 0, 0));
+    }
+
+    private void AddReader(Guid id, Point? drop)
+    {
+        var input = GraphBlackboard.Inputs(editor.Graph).FirstOrDefault(node => node.Id == id);
+        if (input is null)
+        {
+            return;
+        }
+        Point? position = null;
+        if (drop is { } point)
+        {
+            if (Blackboard.TranslatePoint(point, Canvas) is not { } local || !new Rect(Canvas.Bounds.Size).Contains(local))
+            {
+                return;
+            }
+            position = Canvas.ToWorld(local);
+        }
+        Canvas.AddNode("BlackboardRead", position, template: GraphBlackboard.Read(input, 0, 0));
     }
 
     internal GraphCanvas Canvas { get; }

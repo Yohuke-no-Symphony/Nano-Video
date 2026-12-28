@@ -60,7 +60,9 @@ public sealed class LibraryCatalog
         var source = file?.Document ?? unsaved ?? ProjectDocument.CreateDefault(name);
         source = ScriptAssets.Normalize(source with { Graph = graph });
         graph = source.Graph!;
-        var nodes = graph.Nodes.Where(node => selection.Contains(node.Id)).ToArray();
+        var inputs = graph.Nodes.Where(node => selection.Contains(node.Id))
+            .Select(node => node.BlackboardInputId).OfType<Guid>().ToHashSet();
+        var nodes = graph.Nodes.Where(node => selection.Contains(node.Id) || inputs.Contains(node.Id)).ToArray();
         if (nodes.Length == 0)
         {
             throw new InvalidDataException(LanguageCatalog.Get("LibrarySelectionRequired"));

@@ -61,6 +61,10 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
                 case "Subgraph":
                     pending.Enqueue((definitions.First(d => d.Id == node.GraphId).Graph, node));
                     break;
+                case "BlackboardRead":
+                    // 读取与声明指向同一输出，保留采样源身份，嵌套实例各自使用本地声明。
+                    links.Add((node.Id, "value", true), (Map(original.BlackboardInputId!.Value), "value", true));
+                    break;
                 case "GraphInput" or "GraphOutput" when instance is null:
                     throw new InvalidDataException(LanguageCatalog.Get("GraphRootHasInterface"));
                 case "Output" when instance is not null:

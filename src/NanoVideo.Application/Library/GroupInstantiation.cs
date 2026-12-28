@@ -169,7 +169,7 @@ internal sealed class GroupInstantiation
         string Port(VisualNode node, string key) => node.GraphId is { } child && Guid.TryParseExact(key, "N", out var id)
             && nodeIds[child].TryGetValue(id, out var mapped) ? mapped.ToString("N") : key;
 
-        var nodes = source.Nodes.Select(node => node with
+        var nodes = source.Nodes.Select(node => (node with
         {
             Id = ids[node.Id], X = node.X + dx, Y = node.Y + dy,
             GroupId = node.GroupId is { } group ? groups[group] : null,
@@ -178,7 +178,7 @@ internal sealed class GroupInstantiation
             ScriptId = node.ScriptId is { } script ? scriptIds[script] : null,
             Settings = node.Settings.ToDictionary(pair => Port(node, pair.Key), pair => pair.Value),
             Ports = node.Ports.Select(port => port with { Id = Port(node, port.Id) }).ToArray()
-        }).ToArray();
+        }).RemapBlackboardInput(ids)).ToArray();
         var edges = source.Connections.Select(edge => new Connection(
             ids[edge.From], Port(byId[edge.From], edge.Output), ids[edge.To], Port(byId[edge.To], edge.Input))).ToArray();
         return new(nodes, edges);

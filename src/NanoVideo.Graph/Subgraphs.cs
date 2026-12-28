@@ -63,7 +63,7 @@ public static class Subgraphs
                 nodes[i] = node with { Ports = ports };
             }
         }
-        return nodes is null ? graph : graph with { Nodes = nodes };
+        return GraphBlackboard.Refresh(nodes is null ? graph : graph with { Nodes = nodes });
     }
 
     private static NodePort[] DisplayPorts(GraphAsset asset)
@@ -89,7 +89,7 @@ public static class Subgraphs
 
     public static NodeGraph Expand(NodeGraph root, IReadOnlyList<GraphAsset> definitions)
     {
-        if (!root.Nodes.Any(node => node.Kind is "Subgraph" or "GraphInput" or "GraphOutput"))
+        if (!root.Nodes.Any(node => node.Kind is "Subgraph" or "GraphInput" or "GraphOutput" or "BlackboardRead"))
         {
             return Refresh(root, definitions);
         }

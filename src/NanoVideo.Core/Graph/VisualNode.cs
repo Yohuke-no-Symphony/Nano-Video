@@ -13,4 +13,17 @@ public sealed record VisualNode(Guid Id, string Kind, string Label, double X, do
     public string? GroupName { get; init; }
     public bool Collapsed { get; init; }
     public Dictionary<string, string> Settings { get; init; } = [];
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? BlackboardInputId => Kind == "BlackboardRead" &&
+        Guid.TryParseExact(Settings.GetValueOrDefault("InputId"), "N", out var id) ? id : null;
+
+    public VisualNode RemapBlackboardInput(IReadOnlyDictionary<Guid, Guid> ids)
+    {
+        if (BlackboardInputId is not { } id || !ids.TryGetValue(id, out var mapped))
+        {
+            return this;
+        }
+        return this with { Settings = new(Settings) { ["InputId"] = mapped.ToString("N") } };
+    }
 }
