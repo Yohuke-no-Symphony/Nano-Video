@@ -94,7 +94,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
-  <Style Selector="dock|ToolChromeControl /template/ Border#PART_Border, dock|ToolTabStrip /template/ Border, dock|ToolTabStripItem /template/ Border, dock|ToolControl /template/ Border">
+  <Style Selector="dock|ToolChromeControl /template/ Border#PART_Border, dock|ToolTabStrip /template/ Border, dock|ToolControl /template/ Border">
     <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
@@ -142,10 +142,17 @@
   <Style Selector="dock|ToolTabStripItem">
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="Padding" Value="8,1" />
+  </Style>
+  <!-- 高亮背景内缩后，四角仍需响应点击。 -->
+  <Style Selector="dock|ToolTabStripItem /template/ Panel">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="dock|ToolTabStripItem /template/ Panel > Border">
+    <Setter Property="Margin" Value="2,3" />
+    <Setter Property="CornerRadius" Value="16" />
   </Style>
   <Style Selector="dock|ToolTabStripItem /template/ ContentPresenter#PART_HeaderPresenter">
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -154,6 +161,8 @@
     <Setter Property="Background" Value="{DynamicResource WorkbenchBorder}" />
   </Style>
   <Style Selector="dock|ToolTabStripItem:selected">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,1" />
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
     <Setter Property="Background" Value="#233A37" />
   </Style>

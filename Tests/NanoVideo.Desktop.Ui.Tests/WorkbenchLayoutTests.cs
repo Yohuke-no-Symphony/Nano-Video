@@ -38,6 +38,34 @@ public sealed class WorkbenchLayoutTests
     }
 
     [AvaloniaFact]
+    public void RoundedToolTabKeepsItsBoundsAndClickableCornersWhenSelected()
+    {
+        var window = OpenWorkbench();
+        try
+        {
+            var tab = window.GetVisualDescendants().OfType<ToolTabStripItem>()
+                .Single(item => item.DataContext is WorkbenchTool { Panel: WorkbenchPanel.Code });
+            var bounds = tab.Bounds;
+            var corner = tab.TranslatePoint(new Point(1, 1), window)!.Value;
+            Assert.False(tab.IsSelected);
+            window.MouseDown(corner, MouseButton.Left);
+            window.MouseUp(corner, MouseButton.Left);
+            Render(window);
+
+            Assert.True(tab.IsSelected);
+            Assert.Equal(bounds, tab.Bounds);
+            var highlight = tab.GetVisualDescendants().OfType<Border>().First();
+            Assert.Equal(new Thickness(0), highlight.BorderThickness);
+            Assert.True(highlight.CornerRadius.TopLeft >= highlight.Bounds.Height / 2);
+            Assert.True(highlight.Bounds.Top > 0 && highlight.Bounds.Bottom < bounds.Height);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void LoadsDockedControlsAndChangesPresetsWithoutLosingEditableContent()
     {
         var window = OpenWorkbench();
