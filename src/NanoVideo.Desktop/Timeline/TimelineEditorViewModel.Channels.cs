@@ -1,4 +1,5 @@
 using NanoVideo.Core.Projects;
+using NanoVideo.Graph;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Timeline;
@@ -39,10 +40,8 @@ internal sealed partial class TimelineEditorViewModel
         var property = row.Property!;
         if (row.Effect is { } effect)
         {
-            Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e => e with
-            {
-                Parameters = new(e.Parameters) { [property] = value }
-            }));
+            CommitProject(project => EffectInputs.SetNumber(project, effect.Id, Guid.ParseExact(property, "N"),
+                value, TransitionPresets.All));
             return;
         }
         if (row.Clip is { } clip)
@@ -57,6 +56,18 @@ internal sealed partial class TimelineEditorViewModel
         }
         Commit(s => TimelineProperties.ChangeTrack(s, row.Track.Id, t => property == nameof(Track.Volume)
             ? t with { Volume = value } : t with { Transform = TransformChannels.With(t.Transform, property, value) }));
+    }
+
+    public void BindInput(Guid effectId, Guid inputId, Guid? source) =>
+        CommitProject(project => EffectInputs.Bind(project, effectId, inputId, source, TransitionPresets.All));
+
+    public void ResetInput(Guid effectId, Guid inputId)
+    {
+        if (Selection.EffectId == effectId && Selection.Property == inputId.ToString("N"))
+        {
+            Select(Selection with { Property = null, KeyTime = null });
+        }
+        CommitProject(project => EffectInputs.Reset(project, effectId, inputId, TransitionPresets.All));
     }
 
     public void Transform(Track track, Clip? clip, ClipTransform before, ClipTransform after, double time,

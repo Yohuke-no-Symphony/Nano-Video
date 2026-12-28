@@ -327,6 +327,8 @@
     "GraphBlackboardMissingInput": "「{0}」が参照している変数が見つかりません。",
     "BlackboardInUse": "先に「{0}」の接続とインスタンスの値、キーフレームを解除してください。",
     "BlackboardDuplicateName": "「{0}」は既に存在します。",
+    "SequenceInvalidInputSource": "入力元が見つからないか、型が一致しません。",
+    "BlackboardReset": "グラフの既定値に戻し、この入力のキーフレームを消去",
     "Panel.Properties": "プロパティ",
     "Panel.Timeline": "タイムライン",
     "Hide": "パネルを隠す",

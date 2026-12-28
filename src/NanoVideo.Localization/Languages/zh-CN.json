@@ -327,6 +327,8 @@
     "GraphBlackboardMissingInput": "找不到读取节点“{0}”引用的黑板变量。",
     "BlackboardInUse": "请先断开“{0}”的连线并清除实例赋值或关键帧。",
     "BlackboardDuplicateName": "黑板中已有名为“{0}”的变量。",
+    "SequenceInvalidInputSource": "输入来源不存在或类型不匹配。",
+    "BlackboardReset": "恢复图默认值并清除此输入的关键帧",
     "Panel.Properties": "属性",
     "Panel.Timeline": "时间线",
     "Hide": "隐藏面板",

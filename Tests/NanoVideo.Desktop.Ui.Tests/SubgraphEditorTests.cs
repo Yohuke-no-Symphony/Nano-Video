@@ -1,8 +1,10 @@
 using NanoVideo.Pipeline;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -115,6 +117,65 @@ public sealed class SubgraphEditorTests
         {
             UiLanguage.Use(language);
         }
+    }
+
+    [AvaloniaFact]
+    public void EffectsPanelWritesBlackboardValuesAndResetsOnlyTheSelectedInput()
+    {
+        var raw = NodeCatalog.Default();
+        var audio = Subgraphs.Port(true, "外部声音", "Audio", 0, 0);
+        var speed = Subgraphs.Port(true, "速度", "Number", 0, 120, .25);
+        var document = GeneratorFixture.Attach(new("黑板实例", 320, 180, new(24)),
+            raw with { Nodes = [audio, speed, .. raw.Nodes] });
+        WithStudio(document, (studio, _) =>
+        {
+            var tools = studio.Window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+            var editor = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]).DataContext).Editor;
+            var panel = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            var track = Assert.Single(editor.Sequence.Tracks);
+            var clip = Assert.Single(track.Clips);
+            var instance = clip.Generator!;
+            var speedKey = speed.Id.ToString("N");
+            var audioKey = audio.Id.ToString("N");
+            EffectInstance Current() => studio.Document.Sequence.Tracks[0].Clips[0].Generator!;
+            TextBox Number() => Reset().GetVisualParent()!.GetVisualDescendants().OfType<TextBox>().Single();
+            Button Reset() => panel.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BlackboardReset");
+            editor.Select(new(track.Id, clip.Id, instance.Id));
+            Render(studio.Window);
+            Assert.False(Reset().IsEnabled);
+            Assert.Equal(.25, double.Parse(Number().Text!));
+            var binding = panel.GetVisualDescendants().OfType<ComboBox>().First();
+            Assert.True(binding.TranslatePoint(default, panel)!.Value.Y < Number().TranslatePoint(default, panel)!.Value.Y);
+            binding.SelectedIndex = 1;
+            Render(studio.Window);
+            Assert.Equal(track.Id, Current().Bindings[audioKey]);
+            var field = Number();
+            field.Text = "2";
+            field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            Render(studio.Window);
+            Assert.Equal(2, Current().Parameters[speedKey]);
+            Assert.Equal(.25, GraphBlackboard.Inputs(studio.CurrentGraph).Last().Ports.Single().DefaultValue);
+            Assert.True(Reset().IsEnabled);
+            var insert = panel.GetVisualDescendants().OfType<Button>()
+                .Single(b => AutomationProperties.GetName(b) == UiLanguage.Get("SequenceAddKey"));
+            insert.Command!.Execute(null);
+            Render(studio.Window);
+            Assert.Equal(speedKey, Assert.Single(Current().Curves).Property);
+            Reset().Command!.Execute(null);
+            Render(studio.Window);
+            Assert.Empty(Current().Curves);
+            Assert.Empty(Current().Parameters);
+            Assert.Null(editor.Selection.KeyTime);
+            Assert.Equal(.25, double.Parse(Number().Text!));
+            Assert.Equal(track.Id, Current().Bindings[audioKey]);
+            studio.Window.Commands.Single(c => c.Id == "Undo").Command.Execute(null);
+            Render(studio.Window);
+            Assert.Single(Current().Curves);
+            ProjectStore.Save(studio.File!);
+            var saved = ProjectStore.Open(studio.File!.Path).Document.Sequence.Tracks[0].Clips[0].Generator!;
+            Assert.Equal(2, saved.Parameters[speedKey]);
+            Assert.Equal(track.Id, saved.Bindings[audioKey]);
+        });
     }
 
     [AvaloniaFact]

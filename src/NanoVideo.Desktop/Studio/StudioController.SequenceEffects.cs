@@ -121,21 +121,41 @@ internal sealed partial class StudioController
                 effects.Children.Add(Button(UiLanguage.Resource("SequenceExtend"), () => Update(current => current with { Duration = null })));
             }
         }
-        foreach (var port in TimelineEditorViewModel.Parameters(graph))
+        var parameters = TimelineEditorViewModel.Parameters(graph).ToDictionary(port => port.Id);
+        foreach (var input in GraphBlackboard.Inputs(graph.Graph))
         {
-            InspectChannel(new(track, 0, 0, false, clip, effect, port.Id, port.Name, transition),
-                TimelineEditorViewModel.ParameterLabel(graph, port), effects);
+            var key = input.Id.ToString("N");
+            if (parameters.TryGetValue(key, out var port))
+            {
+                var row = new Grid { ColumnDefinitions = new("*,Auto") };
+                InspectChannel(new(track, 0, 0, false, clip, effect, port.Id, port.Name, transition),
+                    TimelineEditorViewModel.ParameterLabel(graph, port), row);
+                var reset = WorkbenchIcon.Button("Refresh", "BlackboardReset", () => SequenceEditor.ResetInput(effect.Id, input.Id));
+                reset.Name = "BlackboardReset";
+                reset.IsEnabled = EffectInputs.HasOverride(effect, input.Id);
+                Grid.SetColumn(reset, 1);
+                row.Children.Add(reset);
+                effects.Children.Add(row);
+                continue;
+            }
+            var source = input.Ports.Single().Type switch
+            {
+                "Notes" => AssetKind.Midi,
+                "Audio" => AssetKind.Audio,
+                "Layer" => AssetKind.Image,
+                _ => (AssetKind?)null
+            };
+            if (source.HasValue)
+            {
+                InspectBinding(effect, input.Label, key, BindingChoices(source.Value), input.AssetId, input.Id);
+            }
         }
         foreach (var node in graph.Graph.Nodes)
         {
-            var kind = node.Kind == "GraphInput" ? node.Ports.FirstOrDefault()?.Type : node.Kind;
-            IEnumerable<(Guid, string)>? sources = kind switch
+            IEnumerable<(Guid, string)>? sources = node.Kind switch
             {
-                "Notes" when node.Kind == "GraphInput" => BindingChoices(AssetKind.Midi),
                 "Midi" => BindingChoices(AssetKind.Midi),
                 "Audio" => BindingChoices(AssetKind.Audio),
-                "Layer" when node.Kind == "GraphInput" && !node.Settings.ContainsKey("Role") =>
-                    BindingChoices(AssetKind.Image),
                 "Image" => BindingChoices(AssetKind.Image),
                 "LayerProperties" => BindingChoices(AssetKind.Image, false),
                 "Marker" => Document.Sequence.Markers.Select(m => (m.Id, m.Name)),
@@ -189,7 +209,7 @@ internal sealed partial class StudioController
     }
 
     private void InspectBinding(EffectInstance effect, UiLabel title, string key,
-        IEnumerable<(Guid Id, string Name)> choices, Guid? fallback = null)
+        IEnumerable<(Guid Id, string Name)> choices, Guid? fallback = null, Guid? inputId = null)
     {
         var sources = choices.ToList();
         var current = effect.Bindings.GetValueOrDefault(key);
@@ -221,8 +241,15 @@ internal sealed partial class StudioController
                 return;
             }
             var id = sources[field.SelectedIndex].Id;
-            SequenceEditor.Commit(s =>
-                TimelineProperties.ChangeEffect(s, effect.Id, e => e.Bind(key, id == Guid.Empty ? null : id)));
+            Guid? source = id == Guid.Empty ? null : id;
+            if (inputId.HasValue)
+            {
+                SequenceEditor.BindInput(effect.Id, inputId.Value, source);
+            }
+            else
+            {
+                SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e => e.Bind(key, source)));
+            }
         };
         effects.Children.Add(new InspectorRow(title, field));
     }

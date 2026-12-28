@@ -327,6 +327,8 @@
     "GraphBlackboardMissingInput": "The blackboard variable referenced by “{0}” is missing.",
     "BlackboardInUse": "Disconnect “{0}” and clear its instance overrides and keyframes first.",
     "BlackboardDuplicateName": "The blackboard already contains “{0}”.",
+    "SequenceInvalidInputSource": "The input source is missing or has an incompatible type.",
+    "BlackboardReset": "Restore the graph default and clear this input’s keyframes",
     "Panel.Properties": "Properties",
     "Panel.Timeline": "Timeline",
     "Hide": "Hide panel",
