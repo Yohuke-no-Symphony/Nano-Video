@@ -193,7 +193,7 @@ internal sealed partial class StudioController
                             imported.Add(existing);
                             continue;
                         }
-                        var audio = AssetCatalog.Classify(path) == AssetKind.Audio;
+                        var audio = AssetCatalog.CandidateKind(path) == AssetKind.Audio;
                         result = AssetCatalog.Import(result, path, link ?? (audio ? settings.LinkAudio : settings.LinkOther),
                             toLibraryOnly ? preferredFolder : null);
                         var asset = result.Document.Assets[^1];

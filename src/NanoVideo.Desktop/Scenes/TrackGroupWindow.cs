@@ -1,22 +1,20 @@
 using Avalonia.Controls;
-using Avalonia.Media;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Scenes;
 
-public sealed class TrackGroupWindow : Window
+internal sealed class TrackGroupWindow : Window
 {
-    public TrackGroupWindow(string[] tracks, IReadOnlyList<string> groupNames, int[] defaults, int[] assignments)
+    internal TrackGroupWindow(TrackGroupViewModel model)
     {
         Title = UiLanguage.Get("TrackGroupTitle");
-        Width = 590;
-        Height = 620;
-        MinWidth = 420;
-        MinHeight = 310;
+        Width = 880;
+        Height = 598;
+        MinWidth = 724;
+        MinHeight = 488;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brush.Parse("#1B1D20");
-        TrackGroupViewModel model = new(tracks, groupNames, defaults, assignments);
         model.CloseRequested += result => Close(result);
+        Closed += (_, _) => model.StopReading();
         DataContext = model;
         Content = new TrackGroupView();
     }

@@ -21,10 +21,21 @@ public sealed class TimelineTemplateTests : IDisposable
         var audio = new VisualNode(Guid.NewGuid(), "Audio", "原曲", 0, 0) { AssetId = active.MasterId };
         var midi = new VisualNode(Guid.NewGuid(), "Midi", "原谱", 0, 0) { AssetId = active.Assets[3].Id };
         var shader = new VisualNode(Guid.NewGuid(), "Shader", "光效", 0, 0) { Source = "half4 main(float2 p) { return half4(1); }" };
-        var child = new GraphAsset(Guid.NewGuid(), "背景", new([audio, picture, shader], []));
+        var group = new NoteGroupDefinition(Guid.NewGuid(), "共享");
+        var scheme = new NoteGroupScheme(Guid.NewGuid(), "默认")
+        {
+            Groups = [group],
+            Assignments = [new(active.Assets[3].Id, ["source"], [group.Id])]
+        };
+        var grouping = new VisualNode(Guid.NewGuid(), "NoteGroups", "分组", 0, 0) { GroupScheme = scheme };
+        var child = new GraphAsset(Guid.NewGuid(), "背景", new([audio, picture, shader, grouping], []));
         var instance = new VisualNode(Guid.NewGuid(), "Subgraph", "背景", -100, 200) { GraphId = child.Id };
         var effectGraph = new GraphAsset(Guid.NewGuid(), "光晕", new([instance, midi], [])) { Kind = GraphKind.Filter };
-        var effect = new EffectInstance(Guid.NewGuid(), effectGraph.Id);
+        var originalKey = GraphReferences.InstanceId(instance.Id, grouping.Id).ToString("N");
+        var effect = new EffectInstance(Guid.NewGuid(), effectGraph.Id)
+        {
+            GroupOverrides = new() { [originalKey] = scheme with { Name = "覆盖" } }
+        };
         var clip = new Clip(Guid.NewGuid(), "片头", ClipKind.Image, 0, 8) { AssetId = image.Id, Effects = [effect] };
         var visual = new Track(Guid.NewGuid(), "演出", TrackKind.Standard) { Clips = [clip] };
         active = active with
@@ -87,6 +98,13 @@ public sealed class TimelineTemplateTests : IDisposable
         Assert.Equal(copy.Id, pictureClip.AssetId);
         Assert.Equal("封面.png", File.ReadAllText(AssetCatalog.Resolve(file, copy)));
         Assert.Equal(shader.Source, current.Scripts.Single(s => s.Id == graph.Nodes[2].ScriptId).Source);
+        var nested = Assert.Single(GraphReferences.NoteGroups(importedEffect, current.Graphs));
+        Assert.NotEqual(originalKey, nested.Id.ToString("N"));
+        Assert.Empty(nested.Node.GroupScheme!.Assignments);
+        var custom = pictureClip.Effects.Single().GroupOverrides[nested.Id.ToString("N")];
+        Assert.Equal("覆盖", custom.Name);
+        Assert.Equal(group.Id, Assert.Single(custom.Groups).Id);
+        Assert.Empty(custom.Assignments);
         var previous = TimelineFiles.Select(current, document.TimelineId);
         Assert.Equal(800, previous.Width);
         Assert.Equal(document.Sequence.Tracks.Select(t => t.Id), previous.Sequence.Tracks.Select(t => t.Id));

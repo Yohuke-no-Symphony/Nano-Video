@@ -22,23 +22,34 @@ internal sealed partial class FramePipeline
                 .Select(n => program.InputNode(n, "audio")?.Id).OfType<Guid>().ToHashSet();
             foreach (var node in program.Nodes)
             {
-                var kind = node.Kind == "EffectInput" ? node.Ports[0].Type : node.Kind;
-                var audio = kind == "Audio";
-                if (!audio && kind != "Midi" && !(node.Kind == "EffectInput" && kind == "Notes"))
+                var kind = SourceResolver.InputKind(node);
+                if (kind is not (AssetKind.Audio or AssetKind.Midi))
                 {
                     continue;
                 }
                 token.ThrowIfCancellationRequested();
-                var ids = effect.Sources(node.Id.ToString("N"), node.AssetId);
-                var clips = document.Sequence.Tracks.SelectMany(track => track.Clips.Where(clip =>
-                        (ids.Contains(track.Id) || ids.Contains(clip.Id)) &&
-                        SourceCompatibility.Accepts(audio ? AssetKind.Audio : AssetKind.Midi, clip)))
-                    .OrderBy(clip => clip.Start).ToArray();
-                var overlap = clips.Zip(clips.Skip(1)).Any(pair => pair.First.End > pair.Second.Start);
+                var audio = kind == AssetKind.Audio;
+                var ids = SourceResolver.Resolve(effect, node);
+                if (!audio)
+                {
+                    foreach (var id in ids.Where(scores.ContainsKey))
+                    {
+                        if (!directScores.TryGetValue(effect.Id, out var inputs))
+                        {
+                            directScores.Add(effect.Id, inputs = []);
+                        }
+                        inputs.Add(id);
+                    }
+                }
+                var selected = SourceResolver.Clips(document.Sequence, ids, kind.Value);
+                // 多来源同时含直接素材和时间线片段时，素材按自身时间从零开始参与合并。
+                var direct = ids.Length > 1 ? DirectClips(ids, audio).ToArray() : [];
+                var clips = selected.Concat(direct).OrderBy(clip => clip.Start).ToArray();
+                var combine = direct.Length > 0 || clips.Zip(clips.Skip(1)).Any(pair => pair.First.End > pair.Second.Start);
                 var key = (effect.Id, node.Id);
                 if (!audio)
                 {
-                    if (overlap)
+                    if (combine)
                     {
                         var inputs = clips.Where(c => c.AssetId is { } id && scores.ContainsKey(id))
                             .Select(c => (c, scores[c.AssetId!.Value]));
@@ -46,7 +57,7 @@ internal sealed partial class FramePipeline
                     }
                     continue;
                 }
-                if (overlap || clips.Any(c => c.Kind == ClipKind.Composition))
+                if (combine || clips.Any(c => c.Kind == ClipKind.Composition))
                 {
                     var sequence = new TimelineSequence
                     {
@@ -82,6 +93,22 @@ internal sealed partial class FramePipeline
         }
     }
 
+    private IEnumerable<Clip> DirectClips(Guid[] ids, bool audio)
+    {
+        foreach (var id in ids.Distinct())
+        {
+            if (audio && tracks.TryGetValue(id, out var track))
+            {
+                var kind = videos.ContainsKey(id) ? ClipKind.Video : ClipKind.Audio;
+                yield return new(Guid.NewGuid(), "", kind, 0, track.DurationSeconds + AudioOffset(id)) { AssetId = id };
+            }
+            else if (!audio && scores.TryGetValue(id, out var score))
+            {
+                yield return new(Guid.NewGuid(), "", ClipKind.Midi, 0, score.Score.DurationSeconds) { AssetId = id };
+            }
+        }
+    }
+
     private SampledSource Source(TimelineSample sample, EffectInstance effect, VisualNode node, bool audio)
     {
         SampledSource Read(Guid id, double seconds)
@@ -93,14 +120,19 @@ internal sealed partial class FramePipeline
             return !audio && scores.TryGetValue(id, out var score) ? new(seconds, Notes: score) : default;
         }
 
-        var ids = effect.Sources(node.Id.ToString("N"), node.AssetId);
+        var ids = SourceResolver.Resolve(effect, node);
         if (ids.Length == 0)
         {
             return default;
         }
-        if (tracks.ContainsKey(ids[0]) || scores.ContainsKey(ids[0]))
+        if (ids.Length == 1 && (tracks.ContainsKey(ids[0]) || scores.ContainsKey(ids[0])))
         {
             return Read(ids[0], sample.Seconds);
+        }
+        if (ids.Length > 1 && combined.TryGetValue((effect.Id, node.Id), out var direct) &&
+            ids.Any(id => tracks.ContainsKey(id) || scores.ContainsKey(id)))
+        {
+            return direct with { Seconds = sample.Seconds };
         }
         foreach (var track in sample.Tracks)
         {

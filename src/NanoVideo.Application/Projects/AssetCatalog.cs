@@ -1,3 +1,4 @@
+using System.Text.Json;
 using NanoVideo.Core.Graph;
 using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
@@ -7,55 +8,98 @@ namespace NanoVideo.Application.Projects;
 public static class AssetCatalog
 {
     public static IEnumerable<string> BindingIssues(ProjectDocument document, bool includeUnassigned = false,
-        Func<VisualNode, string>? nodeTitle = null)
+        Func<VisualNode, string>? nodeTitle = null, Func<Guid, VisualNode[]>? compiledNodes = null)
     {
-        var ids = document.Assets.Select(a => a.Id).ToHashSet();
-        ids.UnionWith(ProjectReferences.LocalSources(document.Sequence));
-        var instances = ProjectReferences.Effects(document.Sequence).Where(e => includeUnassigned || e.Enabled).ToArray();
-        var bound = instances.SelectMany(e => e.Bindings).Where(pair => ids.Contains(pair.Value))
-            .Select(pair => pair.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var nodes = includeUnassigned ? ProjectReferences.Nodes(document) : ProjectReferences.ActiveNodes(document);
-        foreach (var node in nodes)
+        var assets = document.Assets.ToDictionary(a => a.Id);
+        var tracks = document.Sequence.Tracks.Where(t => t.Kind == TrackKind.Standard).Select(t => t.Id).ToHashSet();
+        var clips = document.Sequence.Tracks.SelectMany(t => t.Clips).ToDictionary(c => c.Id);
+        var ids = ProjectReferences.LocalSources(document.Sequence).Concat(assets.Keys).ToHashSet();
+        var mediaInputs = new HashSet<(Guid Instance, Guid Node)>();
+        foreach (var (instance, node) in ProjectReferences.Inputs(document, includeUnassigned, compiledNodes))
         {
-            var kind = node.Kind switch
-            {
-                "Midi" => AssetKind.Midi,
-                "Audio" => AssetKind.Audio,
-                "Image" => AssetKind.Image,
-                _ => (AssetKind?)null
-            };
-            if (kind is null)
+            if (SourceResolver.InputKind(node) is not { } kind)
             {
                 continue;
             }
-            if (node.AssetId is { } id && !document.Assets.Any(a => a.Id == id && SourceCompatibility.Accepts(kind.Value, a.Kind)))
+            if (instance is not null)
             {
-                yield return LanguageCatalog.Format("AssetBindingRemoved", nodeTitle?.Invoke(node) ?? node.Label);
+                mediaInputs.Add((instance.Id, node.Id));
             }
-            else if (includeUnassigned && node.AssetId is null && !bound.Contains(node.Id.ToString("N")) &&
-                !bound.Contains(node.Id.ToString()) && !document.Assets.Any(a =>
-                a.Kind == kind && (kind != AssetKind.Audio || a.Id == document.MasterId)))
+            var sources = SourceResolver.Resolve(instance, node);
+            var label = nodeTitle?.Invoke(node) ?? node.Label;
+            if (sources.Length == 0)
             {
-                yield return LanguageCatalog.Format("AssetBindingMissing", nodeTitle?.Invoke(node) ?? node.Label);
+                if (includeUnassigned && !(kind == AssetKind.Image && node.Kind is "GraphInput" or "EffectInput"))
+                {
+                    yield return LanguageCatalog.Format("AssetBindingMissing", label);
+                }
+                continue;
+            }
+            foreach (var id in sources)
+            {
+                if (!ids.Contains(id))
+                {
+                    yield return LanguageCatalog.Format("AssetBindingRemoved", label);
+                }
+                else if (!tracks.Contains(id) &&
+                    !(clips.TryGetValue(id, out var clip) && SourceCompatibility.Accepts(kind, clip)) &&
+                    !(assets.TryGetValue(id, out var asset) && SourceCompatibility.Accepts(kind, asset.Kind)))
+                {
+                    yield return label + " · " + LanguageCatalog.Get("SequenceInvalidInputSource");
+                }
             }
         }
-        foreach (var clip in document.Sequence.Tracks.SelectMany(t => t.Clips))
+        foreach (var clip in clips.Values)
         {
-            if (clip.AssetId is { } id && !ids.Contains(id))
+            if (clip.AssetId is { } id && !assets.ContainsKey(id))
             {
                 yield return LanguageCatalog.Format("AssetClipRemoved", clip.Name);
             }
         }
-        foreach (var effect in instances)
+        foreach (var effect in ProjectReferences.Effects(document.Sequence).Where(e => includeUnassigned || e.Enabled))
         {
-            foreach (var binding in effect.Bindings.Where(pair => effect.Sources(pair.Key).Any(source => !ids.Contains(source))))
+            foreach (var key in effect.Bindings.Keys)
             {
-                yield return LanguageCatalog.Format("AssetSourceRemoved", binding.Key);
+                // 非媒体绑定（标记、画面焦点等）只需检查引用是否仍在时间线中。
+                if (Guid.TryParse(key, out var nodeId) &&
+                    (mediaInputs.Contains((effect.Id, nodeId)) ||
+                     compiledNodes is not null && compiledNodes(effect.GraphId).All(n => n.Id != nodeId)))
+                {
+                    continue;
+                }
+                if (effect.Sources(key).Any(source => !ids.Contains(source)))
+                {
+                    yield return LanguageCatalog.Format("AssetSourceRemoved", key);
+                }
             }
         }
     }
 
-    public static AssetKind Classify(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    public static AssetKind Classify(string path)
+    {
+        var kind = CandidateKind(path);
+        if (kind != AssetKind.Midi || !Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            return kind;
+        }
+        using var stream = File.OpenRead(path);
+        try
+        {
+            using var document = JsonDocument.Parse(stream);
+            if (EventScoreFormat.Matches(document.RootElement))
+            {
+                return kind;
+            }
+        }
+        catch (JsonException)
+        {
+            // 资产刷新可能恰逢其他程序正在写入 JSON 文件，等待下次刷新再识别。
+        }
+        throw new NotSupportedException(LanguageCatalog.Format("AssetImportUnsupported", Path.GetFileName(path)));
+    }
+
+    /// <summary>拖动预览只判断可能的类型，导入和重新链接时再实际识别内容。</summary>
+    public static AssetKind CandidateKind(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".mid" or ".midi" or ".json" => AssetKind.Midi,
         ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" => AssetKind.Image,
@@ -83,7 +127,7 @@ public static class AssetCatalog
 
     public static ProjectFile Import(ProjectFile file, string source, bool? link = null, Guid? preferredFolder = null)
     {
-        var kind = Classify(source);
+        var kind = CandidateKind(source);
         var asset = new ProjectAsset(Guid.NewGuid(), kind, Path.GetFullPath(source), true);
         var document = file.Document;
         var root = AssetFolders.DefaultRoot(kind);

@@ -1,7 +1,7 @@
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Media;
-using NanoVideo.Rendering.Effects;
+using System.Runtime.CompilerServices;
 
 namespace NanoVideo.Pipeline;
 
@@ -9,17 +9,18 @@ internal sealed class ScorePerformance
 {
     private readonly double[] endTimes;
 
-    private ScorePerformance(ProjectAsset asset, MarchScore score) : this(score, asset.MarchGroups, asset.SuiteGroups)
+    private static readonly NoteGroupScheme ungrouped = new(Guid.Empty, "");
+    private readonly ConditionalWeakTable<NoteGroupScheme, GroupedScore> grouped = new();
+    private readonly (Guid AssetId, EventScore Score)[] sources;
+
+    internal ScorePerformance(ProjectAsset asset, EventScore score) : this(score, [(asset.Id, score)])
     {
     }
 
-    private ScorePerformance(MarchScore score, int[] marchGroups, int[] suiteGroups)
+    private ScorePerformance(EventScore score, (Guid AssetId, EventScore Score)[] sources)
     {
         Score = score;
-        Groups = InstrumentGroups.March(score.TrackNames, marchGroups);
-        Layout = NoteLayout.Create(score.Notes, Groups, false);
-        SuiteGroups = InstrumentGroups.Suite(score.TrackNames, suiteGroups);
-        SuiteLayout = NoteLayout.Create(score.Notes, SuiteGroups, true);
+        this.sources = sources;
         endTimes = new double[score.Notes.Length];
         for (var i = 0; i < endTimes.Length; i++)
         {
@@ -27,36 +28,22 @@ internal sealed class ScorePerformance
         }
     }
 
-    public MarchScore Score { get; }
-    public int[] Groups { get; }
-    public int[] SuiteGroups { get; }
-    public NoteLayout SuiteLayout { get; }
-    public NoteLayout Layout { get; }
+    public EventScore Score { get; }
 
-    public static ScorePerformance FromMidi(ProjectAsset asset, MidiSource source)
+    internal GroupedScore Grouped(NoteGroupScheme? scheme)
     {
-        return new(asset, new(source.Notes.ToArray(), source.Bars.Select(b => b.Time).ToArray(),
-            source.Tracks.Select(t => t.Name).ToArray(), source.DurationSeconds + source.OffsetSeconds));
+        var key = scheme ?? ungrouped;
+        return grouped.TryGetValue(key, out var result) ? result : grouped.GetValue(key, CreateGroups);
     }
 
-    public static ScorePerformance FromEvents(ProjectAsset asset, string path)
-    {
-        var score = MarchScore.Load(path);
-        var offset = asset.OffsetSeconds;
-        return new(asset, offset == 0 ? score : new(score.Notes.Select(n => n with
-        {
-            Start = n.Start + offset,
-            End = n.End + offset
-        }).ToArray(), score.Bars.Select(time => time + offset).ToArray(), score.TrackNames, score.DurationSeconds + offset));
-    }
+    private GroupedScore CreateGroups(NoteGroupScheme scheme) => new(Score, sources, scheme);
 
     internal static ScorePerformance Merge(IEnumerable<(Clip Clip, ScorePerformance Source)> inputs)
     {
         var notes = new List<NoteEvent>();
         var names = new List<string>();
         var bars = new SortedSet<double>();
-        var march = new List<int>();
-        var suite = new List<int>();
+        var sources = new List<(Guid, EventScore)>();
         var duration = 0d;
         foreach (var (clip, source) in inputs)
         {
@@ -73,11 +60,10 @@ internal sealed class ScorePerformance
             }
             bars.UnionWith(source.Score.Bars.Where(t => t >= clip.SourceIn && t < end).Select(Time));
             names.AddRange(source.Score.TrackNames);
-            march.AddRange(source.Groups);
-            suite.AddRange(source.SuiteGroups);
+            sources.AddRange(source.sources);
             duration = Math.Max(duration, clip.End);
         }
-        return new(new(notes.OrderBy(n => n.Start).ToArray(), [.. bars], [.. names], duration), [.. march], [.. suite]);
+        return new(new(notes.OrderBy(n => n.Start).ToArray(), [.. bars], [.. names], duration), [.. sources]);
     }
 
     public NoteEvent[] Query(double start, double end)

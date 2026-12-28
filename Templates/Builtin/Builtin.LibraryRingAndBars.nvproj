@@ -180,14 +180,14 @@
               }
             ],
             "GroupId": "91104334-4fbf-4764-8def-828662d9071f",
-            "GroupName": "NodeKindMarchBars",
+            "GroupName": "NodeKindGroupedBars",
             "Collapsed": false,
             "Settings": {}
           },
           {
             "Id": "58c66e9e-5a54-4a00-9c22-4a8a5cf87cda",
-            "Kind": "MarchBars",
-            "Label": "NodeKindMarchBars",
+            "Kind": "GroupedBars",
+            "Label": "NodeKindGroupedBars",
             "X": 444,
             "Y": 324,
             "AssetId": null,
@@ -209,10 +209,9 @@
               }
             ],
             "GroupId": "91104334-4fbf-4764-8def-828662d9071f",
-            "GroupName": "NodeKindMarchBars",
+            "GroupName": "NodeKindGroupedBars",
             "Collapsed": false,
             "Settings": {
-              "SwitchTime": "40",
               "Speed": "300"
             }
           },

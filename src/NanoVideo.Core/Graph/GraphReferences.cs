@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Core.Graph;
@@ -59,5 +60,38 @@ public static class GraphReferences
             }
         }
         return definitions.Where(asset => complete.Contains(asset.Id)).ToArray();
+    }
+
+    // 与展开子图时的节点标识一致，两个实例即使共享同一个定义也可以分别覆盖。
+    public static IEnumerable<(GraphAsset Owner, VisualNode Node, Guid[] Path, Guid Id)> NoteGroups(
+        GraphAsset root, IReadOnlyList<GraphAsset> definitions)
+    {
+        var pending = new Queue<(GraphAsset Graph, Guid[] Path, Guid? Parent)>();
+        pending.Enqueue((root, [], null));
+        while (pending.TryDequeue(out var entry))
+        {
+            foreach (var node in entry.Graph.Graph.Nodes)
+            {
+                if (node.Kind == "NoteGroups")
+                {
+                    var id = entry.Parent is { } owner ? InstanceId(owner, node.Id) : node.Id;
+                    yield return (entry.Graph, node, entry.Path, id);
+                }
+                if (node.Kind == "Subgraph" && !entry.Path.Contains(node.Id) &&
+                    definitions.FirstOrDefault(g => g.Id == node.GraphId) is { } child)
+                {
+                    var id = entry.Parent is { } parent ? InstanceId(parent, node.Id) : node.Id;
+                    pending.Enqueue((child, [.. entry.Path, node.Id], id));
+                }
+            }
+        }
+    }
+
+    public static Guid InstanceId(Guid owner, Guid node)
+    {
+        Span<byte> bytes = stackalloc byte[32];
+        owner.TryWriteBytes(bytes);
+        node.TryWriteBytes(bytes[16..]);
+        return new Guid(SHA256.HashData(bytes).AsSpan(0, 16));
     }
 }

@@ -8,7 +8,6 @@ using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Media;
-using NanoVideo.Rendering.Effects;
 using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -104,7 +103,7 @@ internal sealed partial class StudioController
             return;
         }
 
-        if (data.Paths.Any(path => !SequenceEditor.AcceptsMedia(target, AssetCatalog.Classify(path))))
+        if (data.Paths.Any(path => !SequenceEditor.AcceptsMedia(target, AssetCatalog.CandidateKind(path))))
         {
             return;
         }
@@ -169,7 +168,7 @@ internal sealed partial class StudioController
             {
                 AssetKind.Image => 5,
                 AssetKind.Midi when Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase) =>
-                    await Task.Run(() => MarchScore.Load(path).DurationSeconds, token),
+                    await Task.Run(() => EventScore.Load(path).DurationSeconds, token),
                 AssetKind.Midi => (await MidiSource.LoadAsync(path, token: token)).DurationSeconds,
                 _ => info!.DurationSeconds
             };

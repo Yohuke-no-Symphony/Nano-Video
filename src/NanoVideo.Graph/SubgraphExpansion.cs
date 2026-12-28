@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using NanoVideo.Core.Graph;
 using NanoVideo.Localization;
 using Socket = (System.Guid Node, string Port, bool Output);
@@ -46,7 +45,7 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
             throw new InvalidDataException(LanguageCatalog.Format("GraphStructureError",
                 instance?.Label ?? LanguageCatalog.Get("GraphRootLabel"), error));
         }
-        Guid Map(Guid node) => instance is null ? node : InstanceId(instance.Id, node);
+        Guid Map(Guid node) => instance is null ? node : GraphReferences.InstanceId(instance.Id, node);
         foreach (var edge in graph.Connections)
         {
             links.Add((Map(edge.To), edge.Input, false), (Map(edge.From), edge.Output, true));
@@ -150,12 +149,4 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
     {
         Id = node.Id, Label = node.Label, Settings = new() { ["value"] = value }
     };
-
-    private static Guid InstanceId(Guid owner, Guid node)
-    {
-        Span<byte> bytes = stackalloc byte[32];
-        owner.TryWriteBytes(bytes);
-        node.TryWriteBytes(bytes[16..]);
-        return new Guid(SHA256.HashData(bytes).AsSpan(0, 16));
-    }
 }

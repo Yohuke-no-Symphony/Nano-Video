@@ -138,9 +138,9 @@ public sealed class ScriptProjectTests : IDisposable
         ScriptWorkspace.Export(file);
         Assert.Empty(ScriptWorkspace.ReadChanges(file));
         var drawPath = ScriptWorkspace.SourceFile(file, draw.Id);
-        File.WriteAllText(drawPath, File.ReadAllText(drawPath).Replace("1440", "1080"));
+        File.WriteAllText(drawPath, File.ReadAllText(drawPath).Replace(".75 * energy", ".50 * energy"));
         var layer = Assert.Single(ScriptWorkspace.ReadChanges(file));
-        Assert.Equal(draw.Source.Replace("1440", "1080"), layer.Source);
+        Assert.Equal(draw.Source.Replace(".75 * energy", ".50 * energy"), layer.Source);
         Assert.Equal(draw.Ports, layer.Ports);
         var shaderPath = ScriptWorkspace.SourceFile(file, shader.Id);
         File.WriteAllText(shaderPath, "half4 main(float2 p) { return half4(1); }");

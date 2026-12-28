@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace NanoVideo.Architecture.Tests;
@@ -93,6 +94,44 @@ public sealed class ProjectDependencyTests
         var project = XDocument.Load(ProjectPath(FindRoot(), module));
         Assert.DoesNotContain(Includes(project, "PackageReference"),
             package => package.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ProductSourcesDoNotDependOnPrivateResourcesOrLegacyScoreTypes()
+    {
+        var root = FindRoot();
+        var legacy = new Regex(
+            @"\b(?:March(?:Bars|Score|Effects|Rows|Groups|Group|Names|Caption|InvalidTiming|IncompleteNote|InvalidNote)|" +
+            @"Suite(?:Stage|Effects|Groups|Group|Names|Layout)|InstrumentGroups|Group(?:March|Suite)(?:Title)?|" +
+            @"NodeKindMarchBars|NANOVIDEO_(?:MARCH|SUITE)_\w+)\b",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        var privatePath = new Regex(@"(?:/(?:Users|Volumes|home)/|[A-Z]:/+Users/+)[^/\r\n""']+/",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        foreach (var folder in new[] { "src", "native", "Templates/Builtin", "NodeGroups/Builtin", "Presets/Transitions" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(root, folder), "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (relative.Contains("/bin/") || relative.Contains("/obj/") ||
+                    Path.GetExtension(file) is not (".cs" or ".axaml" or ".csproj" or ".h" or ".cpp" or ".json" or
+                        ".sksl" or ".nvproj" or ".nvgraph"))
+                {
+                    continue;
+                }
+
+                var text = File.ReadAllText(file);
+                // Include only repository-relative filenames in failures, never the private data we detected.
+                Assert.False(privatePath.IsMatch(text.Replace('\\', '/')), $"Private path in {relative}");
+                if (relative == "src/NanoVideo.Application/Projects/NoteMigration.cs")
+                {
+                    foreach (var id in new[] { "MarchBars", "NodeKindMarchBars", "MarchGroups", "SuiteGroups" })
+                    {
+                        text = text.Replace($"\"{id}\"", "");
+                    }
+                }
+                Assert.False(legacy.IsMatch(text), $"Legacy score dependency in {relative}");
+            }
+        }
     }
 
     private static IEnumerable<string> Includes(XDocument project, string itemName) =>

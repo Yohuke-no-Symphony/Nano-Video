@@ -18,6 +18,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public event Action? ToggleRequested;
     public event Action? ImportRequested;
     public event Action? RetryPreviewRequested;
+    public event Action? BeatSourceChanged;
     public event Action<double>? SeekRequested;
     public event Action? ScrubStarted;
     public event Action? ScrubFinished;
@@ -33,6 +34,25 @@ internal sealed partial class PlaybackViewModel : ObservableObject
 
     [ObservableProperty]
     private string beat = "";
+
+    private Guid? beatTrackId;
+    private Guid timelineId;
+    private Track[] beatTracks = [];
+
+    public Guid? BeatTrackId => beatTrackId;
+    public IReadOnlyList<Track> BeatTracks => beatTracks;
+
+    public void SelectBeatTrack(Guid? id)
+    {
+        if (id.HasValue && !beatTracks.Any(track => track.Id == id))
+        {
+            return;
+        }
+        if (SetProperty(ref beatTrackId, id, nameof(BeatTrackId)))
+        {
+            BeatSourceChanged?.Invoke();
+        }
+    }
 
     private TaskRowViewModel? analysis;
     private TaskRowViewModel? previewTask;
@@ -104,8 +124,17 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public double AspectRatio { get; private set; } = 16d / 9;
     public int CanvasWidth { get; private set; } = 1920;
 
-    public void Configure(ProjectDocument document, double duration, bool reset = false)
+    public void Configure(ProjectDocument document, double duration, bool reset = false,
+        IEnumerable<Track>? beatSources = null)
     {
+        var choices = beatSources?.ToArray() ?? [];
+        if (reset || timelineId != document.TimelineId || !choices.Any(track => track.Id == beatTrackId))
+        {
+            SetProperty(ref beatTrackId, null, nameof(BeatTrackId));
+            Beat = "";
+        }
+        timelineId = document.TimelineId;
+        SetProperty(ref beatTracks, choices, nameof(BeatTracks));
         HasTimeline = document.TimelineId != Guid.Empty;
         Rate = document.FrameRate;
         CanvasWidth = document.Width;

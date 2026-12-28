@@ -68,7 +68,7 @@ public sealed class DualWindowSpectrumTests(ITestOutputHelper output)
 
     private async Task CompareLocalReference(string cache)
     {
-        var audio = Environment.GetEnvironmentVariable("NANOVIDEO_SUITE_AUDIO")!;
+        var audio = Environment.GetEnvironmentVariable("NANOVIDEO_SPECTRUM_AUDIO")!;
         var timer = Stopwatch.StartNew();
         var cold = await DualWindowSpectrum.LoadCachedAsync(audio, new(60), cache);
         var coldSeconds = timer.Elapsed.TotalSeconds;
@@ -77,7 +77,7 @@ public sealed class DualWindowSpectrumTests(ITestOutputHelper output)
         timer.Stop();
         Assert.Equal(cold.FrameCount, spectrum.FrameCount);
         Assert.Equal(cold.DurationSeconds, spectrum.DurationSeconds);
-        var reference = await File.ReadAllBytesAsync(Environment.GetEnvironmentVariable("NANOVIDEO_SUITE_FEATURES")!);
+        var reference = await File.ReadAllBytesAsync(Environment.GetEnvironmentVariable("NANOVIDEO_SPECTRUM_FEATURES")!);
         Assert.Equal(spectrum.FrameCount * 100 * sizeof(float), reference.Length);
         var squared = 0d;
         var peak = 0d;

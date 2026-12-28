@@ -85,7 +85,8 @@ public static class ScriptLanguage
             "Draw" => INPUT + "\n\n" + LAYER + "\n\n" + """
                 public void Evaluate(FrameContext frame)
                 {
-                    Layer = [new DrawCommand(240, 520, (float)(1440 * Energy), 40, 0xFF73D8C1)];
+                    Layer = [new DrawCommand(frame.CanvasWidth / 8f, frame.CanvasHeight * 13f / 27,
+                        (float)(frame.CanvasWidth * .75 * Energy), frame.CanvasHeight / 27f, 0xFF73D8C1)];
                 }
                 """,
             _ => throw new ArgumentException(LanguageCatalog.Get("ScriptOnlyCodeAndDraw"), nameof(kind))

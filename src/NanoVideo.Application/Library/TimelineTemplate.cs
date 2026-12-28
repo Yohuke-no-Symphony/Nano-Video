@@ -27,7 +27,11 @@ public sealed class TimelineTemplate
         var graphs = ProjectReferences.Definitions(source, timelines.Select(t => t.Sequence).Prepend(sequence));
         NodeGraph Bind(NodeGraph graph) => graph with
         {
-            Nodes = graph.Nodes.Select(node => node.Kind is "Audio" or "Midi" ? node with { AssetId = null } : node).ToArray()
+            Nodes = graph.Nodes.Select(node => node with
+            {
+                AssetId = node.Kind is "Audio" or "Midi" ? null : node.AssetId,
+                GroupScheme = node.GroupScheme is { } scheme ? scheme with { Assignments = [] } : null
+            }).ToArray()
         };
         return new(name, source.Width, source.Height, source.FrameRate)
         {
@@ -58,7 +62,11 @@ public sealed class TimelineTemplate
                     additional.Add(key, remaining[1..]);
                 }
             }
-            return effect with { Bindings = bindings, AdditionalBindings = additional };
+            return effect with
+            {
+                Bindings = bindings, AdditionalBindings = additional,
+                GroupOverrides = effect.GroupOverrides.ToDictionary(p => p.Key, p => p.Value with { Assignments = [] })
+            };
         }
 
         return new()

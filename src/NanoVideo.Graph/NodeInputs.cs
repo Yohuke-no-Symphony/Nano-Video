@@ -173,6 +173,7 @@ public static class NodeInputs
     {
         ("Subgraph", _) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
         ("SpectrumBand", "end") or ("Pulse", "width") => .25,
+        ("Lanes" or "MirrorSpectrum", "arc") => 83,
         ("Beat", "bpm") => 120,
         ("Oscillator", "frequency") => 1,
         _ => Default(id)
@@ -180,7 +181,6 @@ public static class NodeInputs
 
     private static double Default(string portId) => portId switch
     {
-        "arc" => 83,
         "energy" or "opacity" or "motion" or "count" or "scaleX" or "scaleY" or "inMax" or "outMax" or "clamp" => 1,
         _ => 0
     };

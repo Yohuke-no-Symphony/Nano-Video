@@ -105,7 +105,7 @@ internal sealed partial class TimelineBoard
         var paths = AssetTreeView.DroppedPaths(e);
         try
         {
-            var kinds = paths.Select(AssetCatalog.Classify).ToArray();
+            var kinds = paths.Select(AssetCatalog.CandidateKind).ToArray();
             var minimum = kinds.Sum(kind => kind == AssetKind.Image ? 5 : 1e-6);
             return kinds.Length != 0 && kinds.All(kind => editor.AcceptsMedia(track?.Id, kind)) && CanInsert(minimum)
                 ? new(null, null, paths) : null;

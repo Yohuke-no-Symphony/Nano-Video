@@ -50,7 +50,7 @@ All eight bundled projects use format v2. Choose a template in the welcome scree
 | :---: | :---: | :---: |
 | ![Pink spectrum bars reflected below a sunset](docs/assets/neon-sunset.png) | ![Waveforms orbiting an eclipse](docs/assets/orbital-eclipse.png) | ![A spectrum over a lake beneath misty mountains](docs/assets/ink-mountains.png) |
 
-For examples of music-driven layers, see [circular spectra and scrolling notes](docs/march-effects.md) or [curved light trails](docs/suite-effects.md). Drag a [node group](NodeGroups/README.md) into an editable graph and connect its layer to the graph output or a compositor. [Save a personal template](docs/library.md) to reuse a complete arrangement. Applying a template to an open project creates a new timeline with your existing audio, MIDI, markers and range. Assign sampling sources to the imported effects in Properties.
+For examples of music-driven layers, see [note grouping](docs/note-groups.md) and [music effects](docs/music-effects.md). Drag a [node group](NodeGroups/README.md) into an editable graph and connect its layer to the graph output or a compositor. [Save a personal template](docs/library.md) to reuse a complete arrangement. Applying a template to an open project creates a new timeline with your existing audio, MIDI, markers and range. Assign sampling sources to the imported effects in Properties.
 
 ## Make a vertical cut
 
@@ -67,14 +67,14 @@ Both modes sample seconds 20 through 30 of the original timeline. Clips, transit
 
 | File | Contents |
 | --- | --- |
-| `.nvproj` | v3 project manifest, media and file references, active timeline ID |
+| `.nvproj` | v4 project manifest, media and file references, active timeline ID |
 | `Assets/Timelines/*.nvtimeline` | Tracks, groups, clips, effect instances, transitions, keyframes, markers, canvas, range and export settings |
 | `Assets/Media/` | Images, video, audio, MIDI and event scores copied into the project |
 | `Assets/Effects/*.nvgraph` | Generator, filter and transition graphs |
 | `Assets/Graphs/*.nvgraph` | Reusable subgraphs |
 | `Assets/Scripts/` | Shared C# and SkSL source files |
 
-This version reads v2 and v3 projects and writes v3. Opening a v2 project converts it in memory. Before overwriting it, NanoVideo backs up the original project files under `backup/v2-*/`. Media files remain linked. Clients that only support v2 cannot open v3.
+This version opens v2 through v4 projects and saves v4. Upgrade happens in memory. Before overwriting an older project, NanoVideo backs up its files under `backup/v2-*/` or `backup/v3-*/`. Media references stay intact. Older clients cannot open v4.
 
 Audio files are linked by default. Before moving a project, choose **Assets → Collect project assets** and copy the entire project folder. Backups live in `backup/`. You can rebuild `caches/` after closing the project.
 

@@ -17,7 +17,7 @@ public sealed record ProjectDocument
         FrameRate = frameRate;
     }
 
-    public const int CURRENT_VERSION = 3;
+    public const int CURRENT_VERSION = 4;
     [System.Text.Json.Serialization.JsonIgnore]
     public TimelineSequence Sequence { get; init; } = new();
     public int FormatVersion { get; init; } = CURRENT_VERSION;

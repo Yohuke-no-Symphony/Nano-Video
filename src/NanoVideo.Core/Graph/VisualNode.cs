@@ -2,6 +2,8 @@ namespace NanoVideo.Core.Graph;
 
 public sealed record VisualNode(Guid Id, string Kind, string Label, double X, double Y)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Projects.NoteGroupScheme? GroupScheme { get; init; }
     public Guid? AssetId { get; init; }
     public Guid? ScriptId { get; init; }
     public Guid? GraphId { get; init; }

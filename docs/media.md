@@ -71,7 +71,7 @@ dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~
 | `NANOVIDEO_TEST_VIDEOTOOLBOX=1` | 在 Mac 上要求 H.264 和 10 位 HEVC 实际输出 VideoToolbox 硬件帧。 |
 | `NANOVIDEO_TEST_D3D11VA=1` | 在 Windows 上要求 H.264 实际输出 D3D11VA 硬件帧。 |
 | `NANOVIDEO_TEST_VULKAN=1` | 在支持相应配置的 Windows 设备上要求 ProRes 4444 实际使用 Vulkan 并保留 Alpha。 |
-| `NANOVIDEO_SUITE_AUDIO` 与 `NANOVIDEO_SUITE_FEATURES` | 使用本地音频和参考特征文件核对整曲双窗分析结果。 |
+| `NANOVIDEO_SPECTRUM_AUDIO` 与 `NANOVIDEO_SPECTRUM_FEATURES` | 使用本地音频和参考特征文件核对整曲双窗分析结果。 |
 
 ## 代码来源
 

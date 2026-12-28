@@ -5,17 +5,16 @@ namespace NanoVideo.Desktop.Scenes;
 
 internal sealed class TrackGroupRow : ObservableObject
 {
+    private readonly Action<int> assign;
     private int selectedIndex;
 
-    public TrackGroupRow(int number, string name, IReadOnlyList<string> groups, int automatic, int assignment)
+    public TrackGroupRow(int number, string name, string[] choices, int initial, Action<int> assign)
     {
         Number = number.ToString("D2");
         Name = string.IsNullOrWhiteSpace(name) ? UiLanguage.Get("TrackUnnamed") : name;
-        var label = automatic >= 0 && automatic < groups.Count
-            ? UiLanguage.Format("TrackGroupAuto", groups[automatic])
-            : UiLanguage.Get("HardwareAuto");
-        Choices = [label, .. groups];
-        SelectedIndex = assignment + 1;
+        Choices = choices;
+        selectedIndex = initial;
+        this.assign = assign;
     }
 
     public string Number { get; }
@@ -28,9 +27,9 @@ internal sealed class TrackGroupRow : ObservableObject
         set
         {
             // 列表回收行时 ComboBox 会短暂清空选择。
-            if (value >= 0 && value < Choices.Length)
+            if (value >= 0 && value < Choices.Length && SetProperty(ref selectedIndex, value))
             {
-                SetProperty(ref selectedIndex, value);
+                assign(value);
             }
         }
     }

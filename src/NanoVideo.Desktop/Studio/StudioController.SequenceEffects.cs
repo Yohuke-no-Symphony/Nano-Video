@@ -149,6 +149,23 @@ internal sealed partial class StudioController
                 InspectBinding(effect, input.Label, key, BindingChoices(source.Value), input.AssetId, input.Id);
             }
         }
+        foreach (var (owner, group, path, id) in GraphReferences.NoteGroups(graph, Document.Graphs))
+        {
+            AddGroupActions(effects, owner, group, effect, scheme => Update(current =>
+            {
+                var overrides = new Dictionary<string, NoteGroupScheme>(current.GroupOverrides);
+                var key = id.ToString("N");
+                if (scheme is null)
+                {
+                    overrides.Remove(key);
+                }
+                else
+                {
+                    overrides[key] = scheme;
+                }
+                return current with { GroupOverrides = overrides };
+            }), graph, path, id);
+        }
         foreach (var node in graph.Graph.Nodes)
         {
             IEnumerable<(Guid, string)>? sources = node.Kind switch

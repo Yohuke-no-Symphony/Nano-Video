@@ -2,17 +2,17 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-// 迁移副本保留 v2 清单和原始侧文件，独立于自动备份轮换。媒体仍由工程引用。
+// 迁移副本保留旧版清单和原始侧文件，独立于自动备份轮换。媒体仍由工程引用。
 internal sealed class ProjectUpgrade
 {
     private readonly string root;
     private readonly string backup;
     private readonly Stack<Action> undo = [];
 
-    internal ProjectUpgrade(ProjectFile file)
+    internal ProjectUpgrade(ProjectFile file, int version)
     {
         root = file.DirectoryPath;
-        backup = Path.Combine(root, "backup", $"v2-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}");
+        backup = Path.Combine(root, "backup", $"v{version}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}");
         AssetDisk.CheckPath(root, backup);
         var original = ProjectStore.Open(file.Path);
         foreach (var reference in original.Document.TimelineFiles.Concat(original.Document.GraphFiles))

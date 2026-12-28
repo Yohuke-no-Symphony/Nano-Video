@@ -16,7 +16,6 @@ internal sealed partial class FramePipeline : IDisposable
 {
     private readonly Dictionary<Guid, DualWindowSpectrum> spectra = [];
     private readonly Dictionary<Guid, AudioSource> tracks = [];
-    private readonly Dictionary<Guid, MidiSource> midi = [];
     private readonly Dictionary<Guid, float[]> waveforms = [];
     private readonly Dictionary<Guid, SKImage> images = [];
     private readonly Dictionary<Guid, VideoSource> videos = [];
@@ -52,7 +51,6 @@ internal sealed partial class FramePipeline : IDisposable
     public double Duration => file.Document.Range.Duration(SourceDuration);
     private double AnimationDuration => file.Document.Range.RestartAnimation ? Duration : SourceDuration;
     public double SourceDuration => engine.Duration;
-    public MidiSource? Score => midi.Values.FirstOrDefault();
     public ScorePerformance? Performance(Guid id) => scores.GetValueOrDefault(id);
     public float[] Peaks(Guid id) => waveforms.GetValueOrDefault(id) ?? [];
     public double TrackLength(Guid id) => tracks.GetValueOrDefault(id)?.DurationSeconds ?? 0;
@@ -67,18 +65,19 @@ internal sealed partial class FramePipeline : IDisposable
         {
             throw new InvalidOperationException(LanguageCatalog.Get("PipelineScriptTrust"));
         }
-        if (AssetCatalog.BindingIssues(file.Document, nodeTitle: NodeLabels.Title).FirstOrDefault() is { } missing)
-        {
-            throw new InvalidDataException(missing);
-        }
         CompositionGraph.Validate(document);
         var pipeline = new FramePipeline(file) { decoderSelected = decoderSelected };
         var cache = new AudioSourceCache(Path.Combine(file.DirectoryPath, "caches", "audio"));
         try
         {
             var nodes = pipeline.programs.SelectMany(p => p.Value.Nodes.Select(node => (Graph: p.Key, Node: node))).ToArray();
-            var referenced = ProjectReferences.Media(document.Sequence).ToHashSet();
-            referenced.UnionWith(nodes.Select(pair => pair.Node.AssetId).OfType<Guid>());
+            VisualNode[] CompiledNodes(Guid graphId) => pipeline.programs[graphId].Nodes;
+            if (AssetCatalog.BindingIssues(document, nodeTitle: NodeLabels.Title, compiledNodes: CompiledNodes)
+                .FirstOrDefault() is { } missing)
+            {
+                throw new InvalidDataException(missing);
+            }
+            var referenced = ProjectReferences.PlaybackMedia(document, CompiledNodes);
             var compiled = ProjectScripts.Compile(document.Scripts, token);
             if (!compiled.Success)
             {
@@ -130,18 +129,8 @@ internal sealed partial class FramePipeline : IDisposable
                 }
                 else if (asset.Kind == AssetKind.Midi)
                 {
-                    var scoreAsset = asset with { OffsetSeconds = 0 };
-                    if (Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var events = await Task.Run(() => ScorePerformance.FromEvents(scoreAsset, path), token).ConfigureAwait(false);
-                        pipeline.scores.Add(asset.Id, events);
-                    }
-                    else
-                    {
-                        var source = await MidiSource.LoadAsync(path, scoreAsset.OffsetSeconds, token).ConfigureAwait(false);
-                        pipeline.midi.Add(asset.Id, source);
-                        pipeline.scores.Add(asset.Id, ScorePerformance.FromMidi(scoreAsset, source));
-                    }
+                    var score = await EventScore.LoadAsync(path, token).ConfigureAwait(false);
+                    pipeline.scores.Add(asset.Id, new ScorePerformance(asset, score));
                 }
                 else if (asset.Kind == AssetKind.Image)
                 {
@@ -191,7 +180,8 @@ internal sealed partial class FramePipeline : IDisposable
                     var role = node.Settings.GetValueOrDefault("Role");
                     step.Set("value", input.Type switch
                     {
-                        "Layer" when role is null && effect.Bindings.ContainsKey(key) =>
+                        "Layer" when role is null && (node.AssetId.HasValue || effect.Bindings.ContainsKey(key) ||
+                            effect.Bindings.ContainsKey(node.Id.ToString())) =>
                             await BoundPicture(effect, node, sample, frame, token).ConfigureAwait(false),
                         "Layer" => role == "B" ? second ?? empty : first,
                         "Number" when role == "Progress" => progress,
@@ -257,6 +247,11 @@ internal sealed partial class FramePipeline : IDisposable
                 case "Audio":
                     step.Set(node.Kind == "Midi" ? "notes" : "audio", Source(sample, effect, node, node.Kind == "Audio"));
                     break;
+                case "NoteGroups":
+                    var source = step.Input("notes", default(SampledSource));
+                    var scheme = effect.GroupOverrides.GetValueOrDefault(key) ?? node.GroupScheme;
+                    step.Set("result", scheme is null ? source : source with { Scheme = scheme });
+                    break;
                 case "DualSpectrum":
                     var bands = step.Input("audio", default(SampledSource)).Bands();
                     if (gain != 1)
@@ -272,10 +267,10 @@ internal sealed partial class FramePipeline : IDisposable
                 case "Lanes":
                 case "MirrorSpectrum":
                 case "Ring":
-                case "MarchBars":
+                case "GroupedBars":
                     var score = step.Input("notes", default(SampledSource));
                     Layer(Effect(node, score == default ? frame : frame with { AnimationSeconds = score.Seconds },
-                        score.Notes,
+                        score.Notes, score.Scheme,
                         step.Input("series", Array.Empty<float>()), (float)step.Number("arc")));
                     break;
                 case "Notes":

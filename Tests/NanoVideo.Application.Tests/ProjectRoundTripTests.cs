@@ -1,3 +1,4 @@
+using NanoVideo.Core.Graph;
 using System.Text.Json;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
@@ -60,21 +61,26 @@ public sealed class ProjectRoundTripTests : IDisposable
     }
 
     [Fact]
-    public void EventScoreKeepsInstrumentGroupsOnTheSharedAsset()
+    public void GroupSchemeStaysOnTheGraphAcrossSharedMediaAndTimelines()
     {
-        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "events.json", true)
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "events.json", true);
+        var group = new NoteGroupDefinition(Guid.NewGuid(), "A");
+        var scheme = new NoteGroupScheme(Guid.NewGuid(), "分轨")
         {
-            MarchGroups = [2, 3], SuiteGroups = [1, 4]
+            Groups = [group], Assignments = [new(score.Id, ["one", "two"], [null, group.Id])]
         };
+        var node = new VisualNode(Guid.NewGuid(), "NoteGroups", "分组", 0, 0) { GroupScheme = scheme };
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("共用分组") with
         {
-            Assets = [score]
+            Assets = [score], Graphs = [new(Guid.NewGuid(), "图", new([node], []))]
         });
         var second = TimelineFiles.Create(file.Document, "另一个版本");
         var opened = ProjectStore.Open(ProjectStore.Persist(file with { Document = second }).Path);
         var asset = Assert.Single(opened.Document.Assets);
-        Assert.Equal(score.MarchGroups, asset.MarchGroups);
-        Assert.Equal(score.SuiteGroups, asset.SuiteGroups);
+        var saved = Assert.Single(Assert.Single(opened.Document.Graphs).Graph.Nodes).GroupScheme!;
+        Assert.Equal(scheme.Id, saved.Id);
+        Assert.Equal(new Guid?[] { group.Id, null }, saved.Resolve(asset.Id, ["two", "one"]));
+        Assert.DoesNotContain("Groups", JsonSerializer.Serialize(asset));
     }
 
     [Fact]

@@ -5,40 +5,36 @@ using static NanoVideo.Rendering.Effects.EffectInk;
 
 namespace NanoVideo.Rendering.Effects;
 
-public static class SuiteEffects
+public static class ArcEffects
 {
-    private static readonly SKColor[] inks =
-    [
-        new(255, 237, 148), new(97, 245, 217), new(130, 191, 255),
-        new(255, 94, 135), new(218, 161, 255), new(255, 154, 52)
-    ];
-
     public static void DrawLanes(SKCanvas canvas, EffectFrame data)
     {
         using var save = new SKAutoCanvasRestore(canvas);
         canvas.Translate((data.AnchorX - 0.5f) * 1920, (data.AnchorY - 0.5f) * 1080);
         var rail = new ArcRail(data.ArcHeight);
-        var groups = InstrumentGroups.Suite(data.TrackNames, data.Groups);
-        var layout = data.Layout ?? NoteLayout.Create(data.Notes, groups, true);
+        var groups = data.TrackGroups();
+        var layout = data.Layout ?? NoteLayout.Create(data.Notes, groups, true, data.Definitions);
         var active = Levels(data, groups);
         var now = data.Frame.TimeSeconds;
         var lead = data.Speed > 0 ? 474d / data.Speed : 1.58;
-        DrawRoads(canvas, rail, data, active, lead);
+        var laneWidth = RADIUS * 2 / active.Length;
+        var holdSeconds = data.Style?.HoldSeconds ?? 0;
+        DrawRoads(canvas, rail, data, active, lead, laneWidth);
         var visible = data.Notes.Where(n => n.Track >= 0 && n.Track < groups.Length &&
             n.Start <= now + lead && n.End >= now - 0.34).OrderByDescending(n => n.Start).ToArray();
         foreach (var note in visible)
         {
-            if (note.End > now && note.End - note.Start >= 0.195)
+            if (note.End > now && note.End - note.Start >= holdSeconds)
             {
-                var (x, width, tint) = Placement(note, layout, groups, data.Color);
+                var (x, width, tint) = Placement(note, layout, groups, data, laneWidth);
                 DrawHold(canvas, rail, x, width, Scale(note.End - now, lead), Scale(note.Start - now, lead), tint, note.Start <= now);
             }
         }
         foreach (var note in visible)
         {
-            var (x, width, tint) = Placement(note, layout, groups, data.Color);
+            var (x, width, tint) = Placement(note, layout, groups, data, laneWidth);
             var scale = Scale(note.Start - now, lead);
-            DrawHead(canvas, rail, rail.Point(x, scale), width * scale, scale, tint, note, now);
+            DrawHead(canvas, rail, rail.Point(x, scale), width * scale, scale, tint, note, now, holdSeconds);
         }
     }
 
@@ -47,20 +43,22 @@ public static class SuiteEffects
         using var save = new SKAutoCanvasRestore(canvas);
         canvas.Translate((data.AnchorX - 0.5f) * 1920, (data.AnchorY - 0.5f) * 1080);
         var rail = new ArcRail(data.ArcHeight);
-        var groups = InstrumentGroups.Suite(data.TrackNames, data.Groups);
+        var groups = data.TrackGroups();
         var active = Levels(data, groups);
         var accent = data.Color == 0 ? Gold : new SKColor(data.Color);
         using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round };
-        for (var i = 0; i < 192; i++)
+        var bands = data.Style?.Bands ?? Math.Max(1, data.Spectrum.Length);
+        var count = checked(bands * 2);
+        for (var i = 0; i < count; i++)
         {
-            var x = CENTER - RADIUS + (i + 0.5f) * RADIUS / 96;
+            var x = CENTER - RADIUS + (i + 0.5f) * RADIUS / bands;
             var y = rail.Y(x) + 17;
-            var band = i < 96 ? 95 - i : i - 96;
-            var energy = data.Band(band, 96);
+            var band = i < bands ? bands - 1 - i : i - bands;
+            var energy = data.Band(band, bands);
             var length = 3 + 62 * energy;
-            var group = i / 32;
+            var group = (int)((long)i * active.Length / count);
             var power = active[group];
-            var hue = Mix(accent, inks[group], 0.63f + 0.35f * power);
+            var hue = Mix(accent, new SKColor(data.GroupColor(group)), 0.63f + 0.35f * power);
             paint.Color = Opacity(Mix(hue, Ivory, 0.075f + 0.29f * energy), 0.75f + 0.22f * energy);
             paint.StrokeWidth = 4.1f;
             canvas.DrawLine(x, y, x, y + length, paint);
@@ -73,11 +71,11 @@ public static class SuiteEffects
         }
     }
 
-    public static void DrawStage(SKCanvas canvas, EffectFrame data) => SuiteStage.Draw(canvas, data);
+    public static void DrawStage(SKCanvas canvas, EffectFrame data) => ChapterStage.Draw(canvas, data);
 
     private static float[] Levels(EffectFrame data, int[] groups)
     {
-        var levels = new float[6];
+        var levels = new float[Math.Max(1, NoteLayout.GroupCount(groups, data.Definitions))];
         var now = data.Frame.TimeSeconds;
         foreach (var note in data.Notes)
         {
@@ -94,26 +92,31 @@ public static class SuiteEffects
         return levels;
     }
 
-    private static (float X, float Width, SKColor Tint) Placement(NoteEvent note, NoteLayout layout, int[] groups, uint color)
+    private static (float X, float Width, SKColor Tint) Placement(NoteEvent note, NoteLayout layout,
+        int[] groups, EffectFrame data, float laneWidth)
     {
         var group = groups[note.Track];
-        var columnWidth = WIDTH / layout.Columns(group);
-        return ((group - 3) * WIDTH + (layout.Seat(note) + 0.5f) * columnWidth, 0.85f * columnWidth, Hue(group, color));
+        var columnWidth = laneWidth / layout.Columns(group);
+        var x = group * laneWidth - RADIUS + (layout.Seat(note) + 0.5f) * columnWidth;
+        return (x, 0.85f * columnWidth, Hue(group, data));
     }
 
-    private static SKColor Hue(int group, uint color) => color == 0
-        ? inks[group] : Mix(inks[group], new SKColor(color), .65f);
+    private static SKColor Hue(int group, EffectFrame data)
+    {
+        var color = new SKColor(data.GroupColor(group));
+        return data.Color == 0 ? color : Mix(color, new SKColor(data.Color), .65f);
+    }
 
-    private static void DrawRoads(SKCanvas canvas, ArcRail rail, EffectFrame data, float[] active, double lead)
+    private static void DrawRoads(SKCanvas canvas, ArcRail rail, EffectFrame data, float[] active, double lead, float laneWidth)
     {
         using var paint = new SKPaint { IsAntialias = true };
         var beat = data.Pulse;
         for (var group = 0; group < active.Length; group++)
         {
-            var x = (group - 2.5f) * WIDTH;
-            var hue = Hue(group, data.Color);
+            var x = (group + .5f) * laneWidth - RADIUS;
+            var hue = Hue(group, data);
             var power = active[group];
-            using var strip = rail.Strip(x, WIDTH - 2, HORIZON, 1);
+            using var strip = rail.Strip(x, laneWidth - Math.Min(2, laneWidth * .25f), HORIZON, 1);
             using var gradient = SKShader.CreateLinearGradient(rail.Point(x, HORIZON), rail.Point(x, 1),
                 [new SKColor(6, 10, 23, 0), new SKColor(6, 10, 23, 165),
                     Opacity(Mix(new(6, 10, 23), hue, 0.15f + power * 0.19f), 0.85f)],
@@ -124,16 +127,17 @@ public static class SuiteEffects
             canvas.DrawPath(strip, paint);
             paint.Shader = null;
             var center = rail.Point(x, 1);
-            Glow(canvas, center.X, center.Y, WIDTH * 1.8f, 106, Opacity(hue, 0.11f + power * 0.28f));
+            Glow(canvas, center.X, center.Y, laneWidth * 1.8f, 106, Opacity(hue, 0.11f + power * 0.28f));
             paint.Style = SKPaintStyle.Stroke;
             paint.Color = Opacity(hue, 0.64f + 0.33f * power);
             paint.StrokeWidth = 3.8f;
-            rail.Across(canvas, x - WIDTH / 2 + 4, x + WIDTH / 2 - 4, 1, 6, paint);
+            var margin = Math.Min(4, laneWidth * .25f);
+            rail.Across(canvas, x - laneWidth / 2 + margin, x + laneWidth / 2 - margin, 1, 6, paint);
         }
-        for (var i = -3; i <= 3; i++)
+        for (var i = 0; i <= active.Length; i++)
         {
-            var x = i * WIDTH;
-            var edge = Math.Abs(i) == 3;
+            var x = i * laneWidth - RADIUS;
+            var edge = i == 0 || i == active.Length;
             var top = rail.Point(x, HORIZON);
             var bottom = rail.Point(x, 1);
             var color = edge ? Gold : new SKColor(166, 189, 235);
@@ -199,10 +203,10 @@ public static class SuiteEffects
         rail.Across(canvas, x - width * 0.35f, x + width * 0.35f, far, 0, paint);
     }
 
-    private static void DrawHead(SKCanvas canvas, ArcRail rail, SKPoint p, float width, float scale, SKColor hue, NoteEvent note, double now)
+    private static void DrawHead(SKCanvas canvas, ArcRail rail, SKPoint p, float width, float scale, SKColor hue, NoteEvent note, double now, double holdSeconds)
     {
         var age = now - note.Start;
-        var end = note.End - note.Start >= 0.195 ? note.End : note.Start + 0.028;
+        var end = note.End - note.Start >= holdSeconds ? note.End : note.Start + 0.028;
         var opacity = Ramp(679, 727, p.Y) * Ramp(0.094f, 0, (float)(now - end));
         var velocity = 0.42f + note.Velocity * 0.58f;
         var height = (11.2f + note.Velocity * 3.4f) * scale;

@@ -113,6 +113,7 @@ public static class NodeCatalog
             ],
             ["Midi"] = [Output("notes", "NodeNotes", "Notes")],
             ["Notes"] = [notes, output],
+            ["NoteGroups"] = [notes, Output("result", "NodeNotes", "Notes")],
             ["Image"] = [output],
             ["Blend"] = [Input("bottom", "PortBackground", "Layer"), Input("top", "PortForeground", "Layer"), output],
             ["LayerProperties"] =
@@ -126,7 +127,7 @@ public static class NodeCatalog
             ["MirrorSpectrum"] = [series, notes, arc, output],
             ["DualSpectrum"] = analysis,
             ["Ring"] = [series, notes, output],
-            ["MarchBars"] = [notes, output],
+            ["GroupedBars"] = [notes, output],
             ["Particles"] = [energy, output],
             ["Mask"] = [picture, Input("mask", "PortMask", "Layer"), output],
             ["Backdrop"] = [energy, motion, series, output],
@@ -150,7 +151,7 @@ public static class NodeCatalog
         var source = kind switch
         {
             "Code" => "return energy * energy;",
-            "Draw" => "return new DrawCommand(240, 520, (float)(1440 * energy), 40, 0xFF73D8C1);",
+            "Draw" => "return new DrawCommand(frame.CanvasWidth / 8f, frame.CanvasHeight * 13f / 27, (float)(frame.CanvasWidth * .75 * energy), frame.CanvasHeight / 27f, 0xFF73D8C1);",
             "Shader" => """
                 uniform shader inputLayer;
                 uniform float2 resolution;
@@ -167,7 +168,7 @@ public static class NodeCatalog
         {
             Ports = ports.Select(entry => entry.Port).ToArray(),
             Source = source,
-            Color = kind is "Ring" or "MarchBars" or "Stage" or "Lanes" or "MirrorSpectrum" ? 0 : 0xFF73D8C1
+            Color = kind is "Ring" or "GroupedBars" or "Stage" or "Lanes" or "MirrorSpectrum" ? 0 : 0xFF73D8C1
         };
     }
 

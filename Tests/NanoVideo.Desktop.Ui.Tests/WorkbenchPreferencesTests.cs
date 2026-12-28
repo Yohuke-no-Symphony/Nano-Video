@@ -373,7 +373,7 @@ public sealed class WorkbenchPreferencesTests
             Render(window);
             var labels = tabs.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
             Assert.Contains("保存", labels);
-            Assert.Contains("Full track", labels);
+            Assert.Contains("Full timeline", labels);
             tabs.ShowProject(file.Document with { Range = new(4, null, true) });
             UiLanguage.Use("ja-JP");
             Render(window);

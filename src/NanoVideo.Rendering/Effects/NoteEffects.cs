@@ -3,7 +3,7 @@ using static NanoVideo.Rendering.Effects.EffectInk;
 
 namespace NanoVideo.Rendering.Effects;
 
-public static class MarchEffects
+public static class NoteEffects
 {
     public static void DrawRing(SKCanvas canvas, EffectFrame data)
     {
@@ -29,11 +29,12 @@ public static class MarchEffects
         paint.StrokeCap = SKStrokeCap.Round;
         using var spectrum = SKShader.CreateRadialGradient(new(0, 0), 106,
             [Mix(Ivory, accent, 0.38f), accent, new SKColor(255, 68, 46)], [0.6f, 0.78f, 1], SKShaderTileMode.Clamp);
-        for (var i = 0; i < 80; i++)
+        var bands = data.Style?.Bands ?? Math.Max(1, data.Spectrum.Length);
+        for (var i = 0; i < bands; i++)
         {
-            var energy = data.Band(i, 80);
+            var energy = data.Band(i, bands);
             var end = 67 + energy * 39;
-            var a = i * MathF.Tau / 80;
+            var a = i * MathF.Tau / bands;
             var dx = MathF.Sin(a);
             var dy = -MathF.Cos(a);
             paint.Shader = spectrum;
@@ -73,7 +74,7 @@ public static class MarchEffects
         using var paint = new SKPaint { Shader = wash, IsAntialias = true };
         canvas.DrawRect(0, -56, 1920, 248, paint);
         paint.Shader = null;
-        var rows = new MarchRows(data);
+        var rows = new NoteRows(data);
         rows.DrawLabels(canvas);
         using var clip = new SKAutoCanvasRestore(canvas);
         canvas.ClipRect(new(109, -22, 1920, 184));
@@ -83,7 +84,7 @@ public static class MarchEffects
         {
             rows.DrawNote(canvas, note, speed);
         }
-        var top = data.SwitchTime > 0 ? 47 * (1 - Ramp(3.55f, 4.85f, (float)data.Frame.TimeSeconds)) : 0;
+        var top = rows.Lift;
         Glow(canvas, 960, 92, 55, 222 - 2 * top, Opacity(accent, 0.27f));
         using var line = SKShader.CreateLinearGradient(new(0, top), new(0, 184 - top),
             [Ivory.WithAlpha(0), Ivory, Ivory, Ivory.WithAlpha(0)], [0, .07f, .93f, 1], SKShaderTileMode.Clamp);

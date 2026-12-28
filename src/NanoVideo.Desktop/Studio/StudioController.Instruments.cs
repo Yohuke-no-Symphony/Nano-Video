@@ -4,74 +4,108 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Scenes;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
 using NanoVideo.Media;
-using NanoVideo.Rendering.Effects;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private void AddGroupActions(bool available, Func<VisualNode> readProperties)
+    private void AddGroupActions(StackPanel panel, GraphAsset graph, VisualNode node, EffectInstance? instance,
+        Action<NoteGroupScheme?> update, GraphAsset? root = null, Guid[]? path = null, Guid? scopedId = null)
     {
-        if (!available)
+        var custom = instance?.GroupOverrides.GetValueOrDefault((scopedId ?? node.Id).ToString("N"));
+        var scheme = custom ?? node.GroupScheme;
+        var summary = InspectorRow.Description(scheme?.Name ?? UiLanguage.Get("GroupNoScheme"));
+        var actions = Row();
+        var label = NodeLabels.TitleId(node) is { } id ? UiLanguage.Resource(id) : node.Label;
+        if (path is { Length: > 0 })
         {
-            properties.Children.Add(Label(UiLanguage.Resource("GroupImportHint"), 12));
-            return;
+            label = $"{graph.Name} · {label}";
+        }
+        panel.Children.Add(new InspectorRow(label, summary));
+        panel.Children.Add(actions);
+        RefreshActions(instance is null ? scheme is not null : custom is not null);
+
+        void RefreshActions(bool canReset)
+        {
+            var reset = WorkbenchIcon.Button("Refresh", instance is null ? "GroupClear" : "GroupResetOverride",
+                () => Apply(null));
+            reset.Name = "ResetNoteGroups";
+            reset.IsEnabled = canReset;
+            var edit = Button(UiLanguage.Resource(instance is null ? "GroupEditDefault" : "GroupEditInstance"),
+                () => _ = RunAsync(async () =>
+                {
+                    var edited = await EditGroups(graph, node, instance, scheme, root ?? GraphRoot, path ?? instancePath);
+                    if (edited is not null)
+                    {
+                        Apply(edited);
+                    }
+                }));
+            edit.Name = "EditNoteGroups";
+            actions.Children.Clear();
+            actions.Children.Add(edit);
+            actions.Children.Add(reset);
         }
 
-        var march = Button(UiLanguage.Resource("GroupMarch"), () => _ = RunAsync(() => EditGroups(readProperties(), false)));
-        var suite = Button(UiLanguage.Resource("GroupSuite"), () => _ = RunAsync(() => EditGroups(readProperties(), true)));
-        var actions = new WrapPanel { Children = { march, suite } };
-        UiLanguage.Bind(actions, ToolTip.TipProperty, "GroupHint");
-        properties.Children.Add(actions);
+        void Apply(NoteGroupScheme? next)
+        {
+            update(next);
+            scheme = next ?? (instance is null ? null : node.GroupScheme);
+            summary.Text = scheme?.Name ?? UiLanguage.Get("GroupNoScheme");
+            ToolTip.SetTip(summary, summary.Text);
+            RefreshActions(next is not null);
+        }
     }
 
-    private static bool IsEventScore(string path) =>
-        string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase);
-
-    private async Task EditGroups(VisualNode node, bool suite)
+    private async Task<NoteGroupScheme?> EditGroups(GraphAsset graph, VisualNode node, EffectInstance? instance,
+        NoteGroupScheme? scheme, GraphAsset root, Guid[] path)
     {
-        if (File is not { } file)
+        var file = File;
+        var document = Document;
+        var sources = NoteGroupSources.Resolve(document, graph, node, instance, root, path);
+        var draft = scheme ?? new NoteGroupScheme(Guid.NewGuid(), UiLanguage.Get("NodeKindNoteGroups"));
+        var model = new TrackGroupViewModel(draft, sources, ReadTracks);
+        var dialog = new TrackGroupWindow(model)
         {
-            throw new InvalidOperationException(UiLanguage.Get("SaveProjectFirst"));
-        }
-        var asset = Document.Assets.First(item =>
-            item.Kind == AssetKind.Midi && (node.AssetId is null || node.AssetId == item.Id));
-        var path = AssetCatalog.Resolve(file, asset);
-        var trackNames = await Operations.RunAsync("Tasks.ReadScore", async context =>
-        {
-            var token = context.CancellationToken;
-            var names = IsEventScore(path)
-                ? await Task.Run(() => MarchScore.Load(path).TrackNames, token)
-                : (await MidiSource.LoadAsync(path, token: token)).Tracks.Select(track => track.Name).ToArray();
-            token.ThrowIfCancellationRequested();
-            return names;
-        }, restrictEditing: false, canCancel: true);
-        if (!ReferenceEquals(File, file) || !Window.IsVisible || selectedNode != node.Id)
-        {
-            return;
-        }
-        var names = suite ? InstrumentGroups.SuiteNames : InstrumentGroups.MarchNames;
-        var defaults = suite ? InstrumentGroups.Suite(trackNames) : InstrumentGroups.March(trackNames);
-        var assignments = suite ? asset.SuiteGroups : asset.MarchGroups;
-        var dialog = new TrackGroupWindow(trackNames, names, defaults, assignments)
-        {
-            Title = UiLanguage.Format(suite ? "GroupSuiteTitle" : "GroupMarchTitle", asset.Name)
+            Title = instance is null
+                ? UiLanguage.Format("GroupDefaultTitle", graph.Name, AffectedInstances())
+                : UiLanguage.Format("GroupInstanceTitle", graph.Name)
         };
-        if (await dialog.ShowDialog<int[]?>(Window) is not { } result || !ReferenceEquals(File, file))
+        var result = await dialog.ShowDialog<NoteGroupScheme?>(Window);
+        if (result is null || !Window.IsVisible)
         {
-            return;
+            return null;
+        }
+        if (!ReferenceEquals(Document, document))
+        {
+            throw new InvalidOperationException(UiLanguage.Get("GroupDocumentChanged"));
+        }
+        return result;
+
+        int AffectedInstances()
+        {
+            var keys = document.Graphs.Where(g => g.Kind != GraphKind.Subgraph).ToDictionary(g => g.Id,
+                g => GraphReferences.NoteGroups(g, document.Graphs)
+                    .Where(match => match.Owner.Id == graph.Id && match.Node.Id == node.Id)
+                    .Select(match => match.Id.ToString("N")).ToArray());
+            return ProjectReferences.Sequences(document).SelectMany(ProjectReferences.Effects)
+                .Count(e => keys.TryGetValue(e.GraphId, out var ids) && ids.Any(id => !e.GroupOverrides.ContainsKey(id)));
         }
 
-        if (result.All(group => group == -1))
+        Task<(string[] Names, string[] Keys)> ReadTracks(ProjectAsset asset, CancellationToken cancellationToken)
         {
-            result = [];
+            if (file is null)
+            {
+                throw new InvalidOperationException(UiLanguage.Get("SaveProjectFirst"));
+            }
+            var path = AssetCatalog.Resolve(file, asset);
+            return Operations.RunAsync("Tasks.ReadScore", async context =>
+            {
+                var score = await EventScore.LoadAsync(path, context.CancellationToken).ConfigureAwait(false);
+                return (score.TrackNames, score.TrackKeys);
+            }, restrictEditing: false, canCancel: true, cancellationToken: cancellationToken);
         }
-        var updated = suite ? asset with { SuiteGroups = result } : asset with { MarchGroups = result };
-        Edit(WithGraph(WithNode(node)) with
-        {
-            Assets = Document.Assets.Select(item => item.Id == updated.Id ? updated : item).ToArray()
-        });
     }
 }

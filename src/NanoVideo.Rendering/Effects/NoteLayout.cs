@@ -1,4 +1,5 @@
 using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Rendering.Effects;
 
@@ -11,20 +12,51 @@ public sealed class NoteLayout
     private readonly int[] low;
     private readonly int[] high;
     private readonly int[] voices;
-    private readonly int[] columns = [4, 5, 7, 4, 8, 5];
+    private readonly int[] columns;
 
-    private NoteLayout(int count)
+    private NoteLayout(int[] groups, NoteGroupDefinition[]? definitions)
     {
-        lastStart = Enumerable.Repeat(double.NegativeInfinity, 6).ToArray();
+        var count = groups.Length;
+        var groupCount = GroupCount(groups, definitions);
+        lastStart = Enumerable.Repeat(double.NegativeInfinity, groupCount).ToArray();
+        columns = Enumerable.Repeat(1, groupCount).ToArray();
+        if (definitions is not null)
+        {
+            for (var i = 0; i < definitions.Length; i++)
+            {
+                columns[i] = Math.Max(1, definitions[i].MinimumColumns);
+            }
+        }
         low = Enumerable.Repeat(127, count).ToArray();
         high = new int[count];
         voices = Enumerable.Repeat(1, count).ToArray();
     }
 
-    public static NoteLayout Create(NoteEvent[] notes, int[] groups, bool suite)
+    internal static int GroupCount(int[] groups, NoteGroupDefinition[]? definitions) =>
+        Math.Max(definitions?.Length ?? 0, groups.Length == 0 ? 0 : checked(groups.Max() + 1));
+
+    internal static int[] TrackGroups(int[] groups, NoteGroupDefinition[]? definitions, int trackCount)
     {
-        var layout = new NoteLayout(groups.Length);
-        var valid = notes.Where(n => n.Track >= 0 && n.Track < groups.Length && groups[n.Track] is >= 0 and < 6)
+        if (groups.Length >= trackCount && !groups.Any(group => group < 0))
+        {
+            return groups;
+        }
+
+        // 未绑定的轨道各占一行，既不假定所属乐器，也不并入已有分组。
+        var result = new int[Math.Max(groups.Length, trackCount)];
+        var next = GroupCount(groups, definitions);
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = i < groups.Length && groups[i] >= 0 ? groups[i] : next++;
+        }
+        return result;
+    }
+
+    public static NoteLayout Create(NoteEvent[] notes, int[] groups, bool lanes, NoteGroupDefinition[]? definitions = null)
+    {
+        groups = TrackGroups(groups, definitions, groups.Length);
+        var layout = new NoteLayout(groups, definitions);
+        var valid = notes.Where(n => n.Track >= 0 && n.Track < groups.Length)
             .OrderBy(n => n.Start).ThenByDescending(n => n.Pitch).ToArray();
         foreach (var track in valid.GroupBy(n => n.Track))
         {
@@ -32,12 +64,12 @@ public sealed class NoteLayout
             layout.lastStart[groups[id]] = Math.Max(layout.lastStart[groups[id]], track.Last().Start);
             layout.low[id] = track.Min(n => n.Pitch);
             layout.high[id] = track.Max(n => n.Pitch);
-            if (!suite)
+            if (!lanes)
             {
                 layout.ArrangeTrack(id, track.ToArray());
             }
         }
-        if (suite)
+        if (lanes)
         {
             foreach (var group in valid.GroupBy(n => groups[n.Track]))
             {

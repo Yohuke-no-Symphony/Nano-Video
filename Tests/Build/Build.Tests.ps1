@@ -107,3 +107,20 @@ try
     Write-Host '通过平台、SDK、版本、依赖合并和发布摘要检查。'
 }
 finally { $temporary.Delete($true) }
+
+# Exercise decoded content independently of filename and hash checks.
+$generic = @{
+    Path = 'Assets/Effects/Generic.nvgraph'
+    Nodes = @(@{
+        Kind = 'GroupedBars'
+        AssetId = $null
+        Settings = @{ Speed = '300'; SwitchTime = '0' }
+        GroupScheme = @{ Groups = @(@{ Name = 'Lead'; MinimumColumns = 6 }); Assignments = @() }
+    })
+}
+Assert-NanoVideoResourceContent $generic 'generic'
+Assert-NanoVideoResourceContent @{ Strings = @{ Assets = 'Assets'; Path = 'Path' } } 'language' -Language
+Assert-Throws { Assert-NanoVideoResourceContent @{ Nodes = @(@{ Kind = 'MarchBars' }) } 'legacy' } '旧版专用标识'
+Assert-Throws { Assert-NanoVideoResourceContent @{ GroupScheme = @{ Assignments = @(@{ TrackNames = @('A') }) } } 'bound' } '工程素材绑定'
+Assert-Throws { Assert-NanoVideoResourceContent @{ Path = '../local/clip.mov' } 'external' } '外部路径'
+Assert-Throws { Assert-NanoVideoResourceContent @{ Source = 'var input = "C:\Users\fixture\local";' } 'script' } '个人路径'

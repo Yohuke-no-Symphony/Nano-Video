@@ -90,6 +90,32 @@ internal sealed class GroupInstantiation
 
     internal TimelineSequence CopySequence(TimelineSequence sequence, bool preserveIds = false)
     {
+        foreach (var graph in ProjectReferences.Effects(sequence).Where(e => e.GroupOverrides.Count > 0)
+            .Select(e => e.GraphId).Distinct())
+        {
+            if (package.Graphs.FirstOrDefault(g => g.Id == graph) is not { } root)
+            {
+                continue;
+            }
+            foreach (var (owner, node, path, id) in GraphReferences.NoteGroups(root, package.Graphs))
+            {
+                if (path.Length == 0)
+                {
+                    continue;
+                }
+                var parent = root;
+                Guid? instance = null;
+                foreach (var step in path)
+                {
+                    var mapped = nodeIds[parent.Id][step];
+                    instance = instance.HasValue ? GraphReferences.InstanceId(instance.Value, mapped) : mapped;
+                    var next = parent.Graph.Nodes.Single(n => n.Id == step).GraphId;
+                    parent = package.Graphs.Single(g => g.Id == next);
+                }
+                nodeIds[graph][id] = GraphReferences.InstanceId(instance!.Value, nodeIds[owner.Id][node.Id]);
+            }
+        }
+
         string Port(Guid graph, string key) => nodeIds.TryGetValue(graph, out var nodes) &&
             Guid.TryParseExact(key, "N", out var id) && nodes.TryGetValue(id, out var mapped)
                 ? mapped.ToString("N") : key;
@@ -174,6 +200,7 @@ internal sealed class GroupInstantiation
             Id = ids[node.Id], X = node.X + dx, Y = node.Y + dy,
             GroupId = node.GroupId is { } group ? groups[group] : null,
             GraphId = node.GraphId is { } child ? graphIds[child] : null,
+            GroupScheme = node.GroupScheme?.RemapAssets(assetIds),
             AssetId = node.AssetId is { } asset ? sourceIds.GetValueOrDefault(asset, assetIds.GetValueOrDefault(asset, asset)) : null,
             ScriptId = node.ScriptId is { } script ? scriptIds[script] : null,
             Settings = node.Settings.ToDictionary(pair => Port(node, pair.Key), pair => pair.Value),

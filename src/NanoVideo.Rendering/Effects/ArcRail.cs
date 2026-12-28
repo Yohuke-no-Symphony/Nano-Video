@@ -4,8 +4,7 @@ namespace NanoVideo.Rendering.Effects;
 
 internal readonly record struct ArcRail(float Height)
 {
-    internal const float WIDTH = 252;
-    internal const float RADIUS = 3 * WIDTH;
+    internal const float RADIUS = 756;
     internal const float CENTER = 960;
     internal const float LINE = 871;
     internal const float HORIZON = 0.4f;

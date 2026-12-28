@@ -19,7 +19,7 @@
 
 | 模板 | 绑定方式 |
 | --- | --- |
-| [环形频谱与横条谱](Builtin/Builtin.LibraryRingAndBars.nvproj) | 导入主音轨、乐谱和一张曲绘。在音频输入节点上可另外选择 WAV 分析轨。横条每秒移动 300 像素，合奏起点默认 40 秒，无引奏时设为 0。 |
+| [环形频谱与横条谱](Builtin/Builtin.LibraryRingAndBars.nvproj) | 导入主音轨、乐谱和一张曲绘。在音频输入节点上可另外选择 WAV 分析轨。横条默认按源轨道排布，可接入[轨道分组](../docs/note-groups.md)自定义显示。 |
 | [弧形光轨舞台](Builtin/Builtin.LibraryLightTrailStage.nvproj) | 导入主音轨和 MIDI，在「画面 → 场景与镜头」给序章分配曲绘，按音乐分段在播放头处添加场景并填写标题和锚点。调整弧高节点可以同时修改光轨与镜像频谱。 |
 
-若只导入音频，频谱可先工作。随后在「素材库」导入曲绘和谱面，选中相应节点完成绑定。分轨、自动分组及其手动覆盖保存在实例工程中。可继续[插入节点组](../NodeGroups/README.md)、[练习分支与循环](../docs/visual-programming.md)或[保存个人模板](../docs/library.md)。
+若只导入音频，频谱可先工作。随后在「素材库」导入曲绘和谱面，选中相应节点完成绑定。分组规则由图或特效实例保存。可继续[插入节点组](../NodeGroups/README.md)、[练习分支与循环](../docs/visual-programming.md)或[保存个人模板](../docs/library.md)。

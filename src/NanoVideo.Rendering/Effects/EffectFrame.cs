@@ -25,11 +25,24 @@ public sealed record EffectFrame(
     int[]? HighPitches = null,
     string[]? GroupNames = null,
     NoteLayout? Layout = null,
-    float ArcHeight = 83)
+    float ArcHeight = 83,
+    NoteGroupDefinition[]? Definitions = null,
+    NoteStyle? Style = null)
 {
     public Vector2 Anchor { get; init; } = new(AnchorX, AnchorY);
     public float AnchorX { get => (float)Anchor.X; init => Anchor = Anchor with { X = value }; }
     public float AnchorY { get => (float)Anchor.Y; init => Anchor = Anchor with { Y = value }; }
+
+    internal int[] TrackGroups() => NoteLayout.TrackGroups(Groups, Definitions, TrackNames.Length);
+
+    internal uint GroupColor(int group)
+    {
+        if (Definitions is { } definitions && group < definitions.Length && definitions[group].Color != 0)
+        {
+            return definitions[group].Color;
+        }
+        return Color == 0 ? (uint)EffectInk.Gold : Color;
+    }
 
     public int BarIndex
     {

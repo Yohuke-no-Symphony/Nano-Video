@@ -38,7 +38,7 @@ public sealed class VectorMigrationTests : IDisposable
         var restored = ProjectStore.Restore(saved, oldPath);
         Assert.Equal("旧版本", restored.Document.Name);
         Check(restored.Document);
-        Assert.Equal(3, JsonDocument.Parse(File.ReadAllText(path)).RootElement.GetProperty("FormatVersion").GetInt32());
+        Assert.Equal(ProjectDocument.CURRENT_VERSION, JsonDocument.Parse(File.ReadAllText(path)).RootElement.GetProperty("FormatVersion").GetInt32());
         var sidecar = File.ReadAllText(Path.Combine(root.FullName, "Assets/Timelines/图像.nvtimeline"));
         Assert.Contains("\"Position\":", sidecar);
         Assert.Contains("\"Vector\":", sidecar);
@@ -100,7 +100,7 @@ public sealed class VectorMigrationTests : IDisposable
         var original = File.ReadAllText(template);
         var catalog = new LibraryCatalog(root.FullName, root.FullName);
         var loaded = catalog.OpenTemplate(Assert.Single(catalog.ListTemplates())).Document;
-        Assert.Equal(3, loaded.FormatVersion);
+        Assert.Equal(ProjectDocument.CURRENT_VERSION, loaded.FormatVersion);
         Assert.Equal(new Vector2(12, 28), loaded.Sequence.Tracks[1].Clips[0].Transform.Position);
         Assert.Equal(new Vector2(12, 28), ProjectStore.Restore(project, template).Document.Sequence.Tracks[1].Clips[0].Transform.Position);
         var separate = JsonFile.Read<NodeGraph>(group);
@@ -112,7 +112,7 @@ public sealed class VectorMigrationTests : IDisposable
 
     private static void Check(ProjectDocument document)
     {
-        Assert.Equal(3, document.FormatVersion);
+        Assert.Equal(ProjectDocument.CURRENT_VERSION, document.FormatVersion);
         var parent = document.Sequence.Tracks[0].Clips[0];
         var child = CompositionGraph.Resolve(document, parent);
         var group = child.Sequence.Tracks[0];

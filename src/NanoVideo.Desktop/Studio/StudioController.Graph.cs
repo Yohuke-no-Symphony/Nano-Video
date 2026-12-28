@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Application.Projects;
@@ -10,6 +11,7 @@ using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Rendering;
+using NanoVideo.Rendering.Effects;
 using NanoVideo.Scripting;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -282,7 +284,7 @@ internal sealed partial class StudioController
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphBoundAsset"), asset));
         }
 
-        var effect = node.Kind is "Ring" or "MarchBars" or "Lanes" or "MirrorSpectrum" or "Stage";
+        var effect = node.Kind is "Ring" or "GroupedBars" or "Lanes" or "MirrorSpectrum" or "Stage";
         if (effect || node.Kind is "Map" or "Spectrum" or "DualSpectrum" or "Energy" or "Waveform" or "Code"
             or "Shader" or "Bars" or "Notes" or "Particles" or "Backdrop")
         {
@@ -351,14 +353,26 @@ internal sealed partial class StudioController
                 Drag(drag, (n, v) => n with { Settings = new(n.Settings) { [id] = v.ToString("R", CultureInfo.InvariantCulture) } });
             }
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("ChannelAnchor"), anchor));
-            if (node.Kind is "MarchBars" or "Lanes")
+            if (node.Kind is "GroupedBars" or "Lanes")
             {
                 AddParameter("Speed", UiLanguage.Resource("GraphSpeed"), 300);
             }
-            if (node.Kind == "MarchBars")
+            if (node.Kind == "GroupedBars")
             {
-                AddParameter("SwitchTime", UiLanguage.Resource("GraphEnsembleStart"), 0);
+                AddParameter("SwitchTime", UiLanguage.Resource("GraphLayoutSwitch"), 0);
             }
+        }
+        TextBox? style = null;
+        if (effect)
+        {
+            style = new TextBox
+            {
+                Name = "NoteStyle", AcceptsReturn = true, MinHeight = 90, MaxHeight = 240,
+                TextWrapping = TextWrapping.Wrap, Text = node.Settings.GetValueOrDefault(nameof(NoteStyle), "")
+            };
+            var advanced = new Expander { Content = style, HorizontalAlignment = HorizontalAlignment.Stretch };
+            UiLanguage.Bind(advanced, HeaderedContentControl.HeaderProperty, "GroupAdvancedStyle");
+            properties.Children.Add(advanced);
         }
         if (node.Kind is "Code" or "Draw" or "Shader")
         {
@@ -460,6 +474,25 @@ internal sealed partial class StudioController
             {
                 settings["SecondaryColor"] = $"#{Color.Parse(secondary.Text!).ToUInt32() & 0xFFFFFF:X6}";
             }
+            if (style is not null)
+            {
+                if (string.IsNullOrWhiteSpace(style.Text))
+                {
+                    settings.Remove(nameof(NoteStyle));
+                }
+                else
+                {
+                    settings[nameof(NoteStyle)] = style.Text;
+                    try
+                    {
+                        _ = NoteStyle.Read(settings);
+                    }
+                    catch (InvalidDataException error)
+                    {
+                        throw new InvalidDataException(UiLanguage.Get("GroupStyleInvalid"), error);
+                    }
+                }
+            }
             var updated = node with { Settings = settings };
             foreach (var (id, input) in editors.Where(pair => pair.Value.IsEnabled))
             {
@@ -500,9 +533,22 @@ internal sealed partial class StudioController
             return Task.CompletedTask;
         }), true));
 
-        if (kind == AssetKind.Midi)
+        if (node.Kind == "NoteGroups")
         {
-            AddGroupActions(asset.Items.Count > 1, ReadProperties);
+            AddGroupActions(properties, CurrentDefinition!, node, null, scheme =>
+            {
+                // 仅提交分组方案，保留未应用的属性草稿。
+                committingNodeField = node.Id;
+                try
+                {
+                    node = node with { GroupScheme = scheme };
+                    ReplaceNode(node);
+                }
+                finally
+                {
+                    committingNodeField = null;
+                }
+            });
         }
 
         Connections(node);
@@ -525,10 +571,10 @@ internal sealed partial class StudioController
         {
             case "AnchorX" or "AnchorY" when value is < 0 or > 1:
                 throw new ArgumentException(UiLanguage.Get("GraphInvalidAnchor"));
+            case "SwitchTime" when value < 0:
+                throw new ArgumentException(UiLanguage.Get("GraphInvalidLayoutSwitch"));
             case "Speed" when (float)value <= 0:
                 throw new ArgumentException(UiLanguage.Get("GraphInvalidSpeed"));
-            case "SwitchTime" when value < 0:
-                throw new ArgumentException(UiLanguage.Get("GraphInvalidEnsembleStart"));
         }
     }
 }

@@ -1,6 +1,7 @@
 using SkiaSharp;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
+using NanoVideo.Rendering.Effects;
 using NanoVideo.Localization;
 using static System.MathF;
 using static NanoVideo.Rendering.Effects.EffectInk;
@@ -41,7 +42,7 @@ public sealed class Backdrop
         float energy, float motion, float[] series)
     {
         using var save = new SKAutoCanvasRestore(canvas);
-        canvas.Scale(size.Width / 1920f, size.Height / 1080f);
+        EffectViewport.Apply(canvas, size, node.Settings, cover: true);
         canvas.ClipRect(new(0, 0, 1920, 1080));
         using var paint = new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round };
         var scene = new Backdrop(canvas, paint, node, frame.TimeSeconds * motion, energy, series);

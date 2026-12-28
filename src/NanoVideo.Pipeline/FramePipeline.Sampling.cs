@@ -16,7 +16,7 @@ internal sealed partial class FramePipeline
     private async ValueTask<Action<SKCanvas>> BoundPicture(EffectInstance effect, VisualNode node,
         TimelineSample sample, FrameContext frame, CancellationToken token)
     {
-        var ids = effect.Sources(node.Id.ToString("N"), node.AssetId);
+        var ids = SourceResolver.Resolve(effect, node);
         if (ids.Length == 0)
         {
             return emptyLayer;

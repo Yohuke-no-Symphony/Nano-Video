@@ -13,6 +13,7 @@ using NanoVideo.Graph;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Scenes;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 
@@ -58,64 +59,114 @@ public sealed class TrackGroupTests
     }
 
     [AvaloniaFact]
-    public async Task InspectorSavesAutomaticScoreAndBoundMidiGroupsIndependently()
+    public async Task EditSchemeUsesBoundInstanceWithoutChangingTheMidiSourceOrNameDraft()
     {
-        var directory = Directory.CreateTempSubdirectory("vm-groups-");
-        var file = ProjectCreationService.Create(directory.FullName, ProjectWithEffect("分组"));
-        var score = Path.Combine(directory.FullName, "谱面.json");
-        File.WriteAllText(score, """
-            {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"圆号","notes":[]}]}
-            """);
-        var midi = Path.Combine(directory.FullName, "测试.mid");
-        File.WriteAllBytes(midi, Convert.FromHexString("4D546864000000060000000101E04D54726B0000000400FF2F00"));
-        file = AssetCatalog.Import(AssetCatalog.Import(file, score), midi);
+        var root = Directory.CreateTempSubdirectory("nv-groups-");
+        var midi = NodeCatalog.Create("Midi", 0, 0);
+        var groups = NodeCatalog.Create("NoteGroups", 200, 0);
+        var bars = NodeCatalog.Create("GroupedBars", 400, 0);
+        var output = NodeCatalog.Create("Output", 600, 0);
+        var project = GeneratorFixture.Attach(new("分组", 320, 180, new(24)), new([midi, groups, bars, output],
+        [
+            new(midi.Id, "notes", groups.Id, "notes"), new(groups.Id, "result", bars.Id, "notes"),
+            new(bars.Id, "layer", output.Id, "layer")
+        ]));
+        var file = ProjectCreationService.Create(root.FullName, project);
+        foreach (var name in new[] { "未绑定", "目标" })
+        {
+            var score = Path.Combine(root.FullName, name + ".json");
+            File.WriteAllText(score, $$"""
+                {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"{{name}}","notes":[]}]}
+                """);
+            file = AssetCatalog.Import(file, score);
+        }
+        var target = file.Document.Assets[1];
+        var track = file.Document.Sequence.Tracks[0];
+        var clip = track.Clips.Single();
+        var first = clip.Generator!.Bind(midi.Id.ToString("N"), target.Id);
+        track = track with
+        {
+            Clips = [clip with { Generator = first }, clip with
+            {
+                Id = Guid.NewGuid(), Start = 12, Generator = first with { Id = Guid.NewGuid() }
+            }]
+        };
+        file = file with { Document = file.Document with { Sequence = new() { Tracks = [track] } } };
         var window = App.CreateMainWindow();
-        StudioController studio = new(window, new(directory.FullName));
+        var studio = new StudioController(window, new(root.FullName));
         studio.Attach(file);
         try
         {
             window.Show();
-            studio.OpenGraphFile(file.Document.Graphs.Single().Id);
-            Render(window);
+            studio.OpenGraphFile(first.GraphId);
             var (graph, panel) = Inspect(window);
-            graph.AddNode("Midi");
-            await Assign("进行曲分组…", "自动 · 圆号", 3);
-            Assert.Equal(new[] { 3 }, studio.Document.Assets[0].MarchGroups);
-            Assert.Null(studio.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "Midi").AssetId);
-            panel.GetLogicalDescendants().OfType<ComboBox>().Single().SelectedIndex = 2;
-            await Assign("组曲分组…", "自动 · 弦乐", 1);
-            Assert.Equal(new[] { 3 }, studio.Document.Assets[0].MarchGroups);
-            Assert.Empty(studio.Document.Assets[0].SuiteGroups);
-            Assert.Empty(studio.Document.Assets[1].MarchGroups);
-            Assert.Equal(new[] { 1 }, studio.Document.Assets[1].SuiteGroups);
-            Assert.Equal(studio.Document.Assets[1].Id, studio.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "Midi").AssetId);
-            Assert.All(file.Document.Assets, asset => Assert.Empty(asset.MarchGroups));
+            graph.SelectNode(midi.Id);
+            Assert.DoesNotContain(panel.GetLogicalDescendants().OfType<Button>(), b => b.Name == "EditNoteGroups");
+            Assert.Empty(panel.Children.OfType<WrapPanel>());
+            graph.SelectNode(groups.Id);
+            var nameBox = panel.GetLogicalDescendants().OfType<TextBox>().Single();
+            nameBox.Text = "草稿";
+            await Edit(panel, "默认方案");
+            var node = studio.CurrentGraph.Nodes.Single(n => n.Id == groups.Id);
+            Assert.Equal(groups.Label, node.Label);
+            Assert.Equal("草稿", nameBox.Text);
+            Assert.Null(studio.CurrentGraph.Nodes.Single(n => n.Id == midi.Id).AssetId);
+            Assert.Equal(target.Id, Assert.Single(node.GroupScheme!.Assignments).AssetId);
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var playback = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]).DataContext);
+            playback.Editor.Select(new(track.Id, clip.Id, first.Id));
+            window.ShowPanel(WorkbenchPanel.Effects);
+            Render(window);
+            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            await Edit(effects, "当前实例");
+            var key = groups.Id.ToString("N");
+            EffectInstance Instance(int index) => studio.Document.Sequence.Tracks[0].Clips[index].Generator!;
+            Assert.Equal("当前实例", Instance(0).GroupOverrides[key].Name);
+            Assert.Empty(Instance(1).GroupOverrides);
+            Assert.Equal("默认方案", studio.CurrentGraph.Nodes.Single(n => n.Id == groups.Id).GroupScheme!.Name);
+            effects.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "ResetNoteGroups").Command!.Execute(null);
+            Assert.Empty(Instance(0).GroupOverrides);
+            window.Commands.Single(c => c.Id == "Undo").Command.Execute(null);
+            Render(window);
+            Assert.Equal("当前实例", Instance(0).GroupOverrides[key].Name);
 
-            async Task Assign(string text, string expected, int group)
+            async Task Edit(Control container, string name)
             {
-                var actions = panel.Children.OfType<WrapPanel>().Single();
-                actions.Children.OfType<Button>().Single(button => Equals(button.Content, text)).Command!.Execute(null);
+                container.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "EditNoteGroups").Command!.Execute(null);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                while (!window.OwnedWindows.Any())
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                var dialog = Assert.IsType<TrackGroupWindow>(Assert.Single(window.OwnedWindows));
+                var model = Assert.IsType<TrackGroupViewModel>(dialog.DataContext);
+                while (model.Reading)
                 {
                     await Task.Delay(10, timeout.Token);
                 }
-                var dialog = Assert.IsType<TrackGroupWindow>(Assert.Single(window.OwnedWindows));
+                Assert.Equal("目标", Assert.Single(model.Visible).Name);
                 var view = Assert.IsType<TrackGroupView>(dialog.Content);
                 Render(dialog);
-                var box = Selector(view, "01");
-                Assert.Equal(expected, box.SelectedItem);
-                box.SelectedIndex = group + 1;
+                view.SchemeNameBox.Text = name;
+                if (model.Groups.Count == 0)
+                {
+                    Click(dialog, view.AddButton);
+                    Render(dialog);
+                    view.NameBox.Text = "自定义";
+                    Render(dialog);
+                    Selector(view, "01").SelectedIndex = 1;
+                }
                 Click(dialog, view.SaveButton);
-                Dispatcher.UIThread.RunJobs();
+                while (dialog.IsVisible)
+                {
+                    await Task.Delay(10, timeout.Token);
+                }
+                await Task.Yield();
+                Render(window);
             }
         }
         finally
         {
             studio.Attach(file);
             window.Close();
-            directory.Delete(true);
+            root.Delete(true);
         }
     }
 
@@ -132,11 +183,11 @@ public sealed class TrackGroupTests
             window.Show();
             studio.OpenGraphFile(file.Document.Graphs.Single().Id);
             var (graph, panel) = Inspect(window);
-            graph.AddNode("MarchBars");
+            graph.AddNode("GroupedBars");
             var original = studio.Document;
             var fields = panel.GetLogicalDescendants().OfType<TextBox>().ToArray();
             var apply = panel.Children.OfType<Button>().Single(button => Equals(button.Content, "应用属性")).Command!;
-            Assert.Equal(["0.5", "0.5", "300", "0"], fields[3..].Select(box => box.Text));
+            Assert.Equal(["0.5", "0.5", "300", "0"], fields[3..7].Select(box => box.Text));
             fields[1].Text = "1.25";
             fields[2].Text = "#FF011233";
             foreach (var invalid in new[] { "NaN", "Infinity", "1e90", "-20" })
@@ -147,13 +198,24 @@ public sealed class TrackGroupTests
                 Assert.Single(window.OwnedWindows).Close(1);
             }
             fields[5].Text = "342.5";
-            fields[6].Text = "40";
+            fields[6].Text = "-1";
             apply.Execute(null);
-            var node = studio.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "MarchBars");
+            Assert.Same(original, studio.Document);
+            Assert.Single(window.OwnedWindows).Close(1);
+            fields[6].Text = "2.75";
+            var style = fields.Single(box => box.Name == "NoteStyle");
+            style.Text = """{"Bands":0}""";
+            apply.Execute(null);
+            Assert.Same(original, studio.Document);
+            Assert.Single(window.OwnedWindows).Close(1);
+            style.Text = """{"Lift":12}""";
+            apply.Execute(null);
+            var node = studio.Document.Graphs.Single().Graph.Nodes.Single(node => node.Kind == "GroupedBars");
             Assert.Equal(1.25, node.Gain);
             Assert.Equal(0xFF011233, node.Color);
             Assert.Equal("342.5", node.Settings["Speed"]);
-            Assert.Equal("40", node.Settings["SwitchTime"]);
+            Assert.Equal("2.75", node.Settings["SwitchTime"]);
+            Assert.Equal(style.Text, node.Settings["NoteStyle"]);
         }
         finally
         {
@@ -180,41 +242,49 @@ public sealed class TrackGroupTests
     {
         var tracks = Enumerable.Range(1, 21).Select(number => $"Part {number:D2}").ToArray();
         tracks[20] = "末轨 · Timpani";
-        int[] initial = [1, -1, 0];
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "parts.mid", false);
+        NoteGroupDefinition one = new(Guid.NewGuid(), "A") { MatchNames = ["Part", "Timpani"] };
+        NoteGroupDefinition two = new(Guid.NewGuid(), "B");
+        var original = new NoteGroupScheme(Guid.NewGuid(), "方案")
+        {
+            Groups = [one, two], Assignments = [new(asset.Id, tracks, [two.Id, null, one.Id])]
+        };
+        var model = new TrackGroupViewModel(original, [asset], (_, _) => Task.FromResult((tracks, Array.Empty<string>())));
         Window owner = new();
         owner.Show();
-        TrackGroupWindow dialog = new(tracks, ["弦乐", "铜管", "打击乐"], new int[21], initial)
-        {
-            Width = 420,
-            Height = 310
-        };
+        var dialog = new TrackGroupWindow(model) { Width = 724, Height = 488 };
         try
         {
-            var task = dialog.ShowDialog<int[]?>(owner);
+            var task = dialog.ShowDialog<NoteGroupScheme?>(owner);
             var view = Assert.IsType<TrackGroupView>(dialog.Content);
             Render(dialog);
-            Assert.Equal("铜管", Selector(view, "01").SelectedItem);
-            Assert.Equal("自动 · 弦乐", Selector(view, "02").SelectedItem);
+            Assert.Equal("B", Selector(view, "01").SelectedItem);
+            Assert.Equal("自动 · A", Selector(view, "02").SelectedItem);
             view.Tracks.ScrollIntoView(20);
             Render(dialog);
-            Assert.Equal("自动 · 弦乐", Selector(view, "21").SelectedItem);
+            Assert.Equal("自动 · A", Selector(view, "21").SelectedItem);
             view.SearchBox.Text = " timpani ";
             Render(dialog);
             Assert.Equal(1, view.Tracks.ItemCount);
-            Selector(view, "21").SelectedIndex = 3;
+            Selector(view, "21").SelectedIndex = 2;
             view.SearchBox.Text = "未匹配";
             Render(dialog);
             Assert.Equal(0, view.Tracks.ItemCount);
             view.SearchBox.Text = "21";
             Render(dialog);
-            Assert.Equal("打击乐", Selector(view, "21").SelectedItem);
+            Assert.Equal("B", Selector(view, "21").SelectedItem);
+            model.DownCommand.Execute(null);
+            Render(dialog);
+            Assert.Equal("B", Selector(view, "21").SelectedItem);
             Click(dialog, view.SaveButton);
             var result = await task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.NotNull(result);
-            Assert.Equal(21, result.Length);
-            Assert.Equal(initial, result[..3]);
-            Assert.All(result[3..20], value => Assert.Equal(-1, value));
-            Assert.Equal(2, result[20]);
+            Assert.Equal(two.Id, result.Groups[0].Id);
+            var ids = result.Assignments.Single().GroupIds;
+            Assert.Equal(21, ids.Length);
+            Assert.Equal(original.Assignments[0].GroupIds, ids[..3]);
+            Assert.All(ids[3..20], value => Assert.Null(value));
+            Assert.Equal(two.Id, ids[20]);
         }
         finally
         {
@@ -226,33 +296,41 @@ public sealed class TrackGroupTests
     [AvaloniaFact]
     public async Task ResetIncludesFilteredTracksAndCancelPreservesInput()
     {
-        int[] initial = [1, 0];
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "a.mid", false);
+        var group = new NoteGroupDefinition(Guid.NewGuid(), "合并") { MatchNames = ["琴"] };
+        string[] tracks = ["", "琴"];
+        var original = new NoteGroupScheme(Guid.NewGuid(), "方案")
+        {
+            Groups = [group], Assignments = [new(asset.Id, tracks, [group.Id, group.Id])]
+        };
         Window owner = new();
         owner.Show();
         try
         {
             foreach (var save in new[] { false, true })
             {
-                TrackGroupWindow dialog = new(["笛", "琴"], ["木管", "弦乐"], [0, 1], initial);
-                var task = dialog.ShowDialog<int[]?>(owner);
+                var model = new TrackGroupViewModel(original, [asset], (_, _) => Task.FromResult((tracks, Array.Empty<string>())));
+                var dialog = new TrackGroupWindow(model);
+                var task = dialog.ShowDialog<NoteGroupScheme?>(owner);
                 var view = Assert.IsType<TrackGroupView>(dialog.Content);
                 Render(dialog);
+                Assert.Equal("未命名轨道", model.Visible[0].Name);
                 view.SearchBox.Text = "琴";
                 Render(dialog);
                 Click(dialog, view.ResetButton);
                 Render(dialog);
-                Assert.Equal("自动 · 弦乐", Selector(view, "02").SelectedItem);
+                Assert.Equal("自动 · 合并", Selector(view, "02").SelectedItem);
                 Click(dialog, save ? view.SaveButton : view.CancelButton);
                 var result = await task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
                 if (save)
                 {
-                    Assert.Equal(new[] { -1, -1 }, result);
+                    Assert.Empty(result!.Assignments);
                 }
                 else
                 {
                     Assert.Null(result);
                 }
-                Assert.Equal(new[] { 1, 0 }, initial);
+                Assert.All(original.Assignments[0].GroupIds, id => Assert.Equal(group.Id, id));
             }
         }
         finally
@@ -261,17 +339,106 @@ public sealed class TrackGroupTests
         }
     }
 
-    [Fact]
-    public void InvalidAssignmentsAndMissingDefaultsFallBackToAutomatic()
+    [AvaloniaFact]
+    public void MultipleSourcesAreExplicitAndRetainIndependentAssignments()
     {
-        TrackGroupViewModel model = new(["", "笛", "琴"], ["木管"], [0, 2], [-9, 1, 0, 0]);
-        Assert.Equal("未命名轨道", model.Visible[0].Name);
-        Assert.Equal("自动", model.Visible[1].Choices[0]);
-        Assert.Equal("自动", model.Visible[2].Choices[0]);
-        int[]? saved = null;
-        model.CloseRequested += values => saved = values;
+        var first = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "first.mid", false);
+        var second = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "second.mid", false);
+        var model = new TrackGroupViewModel(new(Guid.NewGuid(), "方案"), [first, second], (a, _) => Task.FromResult((new[] { a.Name }, new[] { a.Id.ToString() })));
+        Assert.Equal(-1, model.SourceIndex);
+        Assert.Empty(model.Visible);
+        for (var i = 0; i < 8; i++)
+        {
+            model.AddCommand.Execute(null);
+        }
+        model.SelectedGroup!.Name = "自定义";
+        model.SelectedGroup.Keywords = "first";
+        model.SelectedGroup.Columns = "5";
+        model.SelectedGroup.ColorText = "#FFABCD12";
+        model.SourceIndex = 1;
+        model.Visible[0].SelectedIndex = 8;
+        model.SourceIndex = 0;
+        Assert.Equal("自动 · 自定义", model.Visible[0].Choices[0]);
+        model.Visible[0].SelectedIndex = 3;
+        model.SourceIndex = 1;
+        Assert.Equal(8, model.Visible[0].SelectedIndex);
+        var group = model.SelectedGroup.Id;
+        model.UpCommand.Execute(null);
+        Assert.Equal(7, model.Visible[0].SelectedIndex);
+        model.SelectedGroup = model.Groups[2];
+        model.RemoveCommand.Execute(null);
+        NoteGroupScheme? saved = null;
+        model.CloseRequested += value => saved = value;
         model.SaveCommand.Execute(null);
-        Assert.Equal(new[] { -1, -1, 0 }, saved);
+        Assert.NotNull(saved);
+        var assignment = Assert.Single(saved.Assignments);
+        Assert.Equal(second.Id, assignment.AssetId);
+        Assert.Equal(group, assignment.GroupIds[0]);
+        Assert.Equal(0xFFABCD12u, saved.Groups[5].Color);
+        Assert.Equal(5, saved.Groups[5].MinimumColumns);
+    }
+
+    [AvaloniaFact]
+    public void RelinkConflictKeepsOriginalAssignmentUntilTheUserReassigns()
+    {
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "score.mid", false);
+        NoteGroupDefinition group = new(Guid.NewGuid(), "A");
+        var old = new NoteGroupAssignment(asset.Id, ["A"], [group.Id]) { TrackKeys = ["old"] };
+        var original = new NoteGroupScheme(Guid.NewGuid(), "方案") { Groups = [group], Assignments = [old] };
+        var model = new TrackGroupViewModel(original, [asset], (_, _) => Task.FromResult((new[] { "A" }, new[] { "new" })));
+        Assert.True(model.NeedsReview);
+        Assert.Equal(0, model.Visible[0].SelectedIndex);
+        model.SchemeName = "新名称";
+        NoteGroupScheme? saved = null;
+        model.CloseRequested += value => saved = value;
+        model.SaveCommand.Execute(null);
+        Assert.Equal("old", saved!.Assignments.Single().TrackKeys.Single());
+        Assert.Equal(group.Id, saved.Assignments.Single().GroupIds.Single());
+        model.Visible[0].SelectedIndex = 1;
+        model.SaveCommand.Execute(null);
+        Assert.Equal("new", saved.Assignments.Single().TrackKeys.Single());
+        Assert.Equal("old", old.TrackKeys.Single());
+    }
+
+    [Fact]
+    public void OnlyUpstreamBindingsAreEligibleAcrossSubgraphsAndBlackboardReads()
+    {
+        var unrelated = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "first.mid", false);
+        var target = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "second.mid", false);
+        var input = Subgraphs.Port(true, "Input", "Notes", 0, 0);
+        var read = GraphBlackboard.Read(input, 0, 0);
+        var group = NodeCatalog.Create("NoteGroups", 0, 0);
+        var child = new GraphAsset(Guid.NewGuid(), "Child",
+            new([input, read, group], [new(read.Id, "value", group.Id, "notes")]));
+        var reference = Subgraphs.Instance(child, 0, 0);
+        var midi = NodeCatalog.Create("Midi", 0, 0);
+        var root = new GraphAsset(Guid.NewGuid(), "Root",
+            new([midi, reference], [new(midi.Id, "notes", reference.Id, input.Id.ToString("N"))]));
+        var document = new ProjectDocument("Test", 320, 180, new(24))
+        {
+            Assets = [unrelated, target], Graphs = [root, child]
+        };
+        ProjectAsset[] Resolve() => NoteGroupSources.Resolve(document, child, group, null, root, [reference.Id]);
+        Assert.Empty(Resolve());
+        var music = new Track(Guid.NewGuid(), "M", TrackKind.Standard)
+        {
+            Clips = [new(Guid.NewGuid(), "B", ClipKind.Midi, 0, 1) { AssetId = target.Id }]
+        };
+        var effect = new EffectInstance(Guid.NewGuid(), root.Id).Bind(midi.Id.ToString("N"), music.Id);
+        document = document with { Sequence = new() { Tracks = [music with { Effects = [effect] }] } };
+        Assert.Equal(target, Assert.Single(Resolve()));
+        Assert.Equal(target, Assert.Single(NoteGroupSources.Resolve(document, child, group, effect, root, [reference.Id])));
+        var duplicate = reference with { Id = Guid.NewGuid() };
+        var both = root with { Graph = root.Graph with { Nodes = [midi, reference, duplicate] } };
+        var scopes = GraphReferences.NoteGroups(both, document.Graphs).ToArray();
+        Assert.Equal(2, scopes.Length);
+        Assert.NotEqual(scopes[0].Id, scopes[1].Id);
+        Assert.Empty(NoteGroupSources.Resolve(document, child, group, effect, both, [duplicate.Id]));
+        document = document with { Sequence = new()
+        {
+            Tracks = [music with { Effects = [effect.Bind(midi.Id.ToString("N"), Guid.Empty)] }]
+        } };
+        Assert.Empty(Resolve());
     }
 
     private static ComboBox Selector(TrackGroupView view, string number)

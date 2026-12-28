@@ -7,5 +7,6 @@ public sealed partial class TrackGroupView : UserControl
     public TrackGroupView()
     {
         InitializeComponent();
+        ColorEditing.ColorField.Attach(ColorInput, true);
     }
 }

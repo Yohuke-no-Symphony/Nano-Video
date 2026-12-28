@@ -145,7 +145,6 @@ public sealed class StudioRecipeTests : IDisposable
             "Audio" when n.Id == input.Id => n with { AssetId = analysis.Id },
             "Midi" => n with { AssetId = project.Assets.Single(a => a.Kind == AssetKind.Midi).Id },
             "Image" => n with { AssetId = project.Assets.Single(a => a.Kind == AssetKind.Image).Id },
-            "MarchBars" => n with { Settings = new(n.Settings) { ["SwitchTime"] = "0" } },
             "Ring" => n with { Gain = 240, Settings = new(n.Settings) { ["AnchorY"] = "0.33" } },
             "MirrorSpectrum" => n with { Settings = new(n.Settings) { ["AnchorY"] = "0.433" } },
             "Output" => n with { X = 1700, Y = 440 },
@@ -176,7 +175,8 @@ public sealed class StudioRecipeTests : IDisposable
         Assert.All(file.Document.Assets, a => Assert.False(a.Linked));
         Assert.False(new ScriptTrust().Allows(file.Document));
         using var pipeline = await FramePipeline.LoadAsync(file, default, trusted: true);
-        Assert.Single(pipeline.Score!.Notes);
+        var midi = Assert.Single(file.Document.Assets, asset => asset.Kind == AssetKind.Midi);
+        Assert.Single(pipeline.Performance(midi.Id)!.Score.Notes);
         var rate = file.Document.FrameRate;
         using var preview = await PreviewAsync(pipeline, rate);
         var movie = Path.Combine(file.DirectoryPath, "星潮.mp4");

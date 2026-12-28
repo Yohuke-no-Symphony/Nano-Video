@@ -10,6 +10,13 @@ internal static class ColorField
 {
     public static TextBox Create(string text, bool allowAlpha)
     {
+        var input = new TextBox { Text = text, MinWidth = 0, Padding = new(4, 3) };
+        Attach(input, allowAlpha);
+        return input;
+    }
+
+    internal static void Attach(TextBox input, bool allowAlpha)
+    {
         var sample = new Border();
         var pattern = new Grid
         {
@@ -31,10 +38,7 @@ internal static class ColorField
         };
         UiLanguage.Bind(picker, ToolTip.TipProperty, "ColorChoose");
         UiLanguage.Bind(picker, AutomationProperties.NameProperty, allowAlpha ? "ColorChoosePrimary" : "ColorChooseSecondary");
-        var input = new TextBox
-        {
-            Text = text, InnerLeftContent = picker, MinWidth = 0, Padding = new(4, 3)
-        };
+        input.InnerLeftContent = picker;
         var lastValid = Color.FromRgb(255, 255, 255);
         void Refresh()
         {
@@ -60,6 +64,5 @@ internal static class ColorField
             input.Text = await dialog.ShowDialog<string?>((Window)TopLevel.GetTopLevel(input)!) ?? original;
         };
         Refresh();
-        return input;
     }
 }

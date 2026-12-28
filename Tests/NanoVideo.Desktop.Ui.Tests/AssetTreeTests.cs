@@ -40,7 +40,9 @@ public sealed class AssetTreeTests
                 .Select(name => Path.Combine(directory.FullName, name)).ToArray();
             foreach (var path in paths)
             {
-                File.WriteAllText(path, Path.GetFileName(path));
+                File.WriteAllText(path, Path.GetExtension(path) == ".json"
+                    ? """{"duration":1,"bpm":100,"beatsPerBar":4,"bars":1,"tracks":[]}"""
+                    : Path.GetFileName(path));
             }
             var folder = document.Folders.Single().Id;
             var imported = await studio.ImportMediaAsync(paths, true, folder);

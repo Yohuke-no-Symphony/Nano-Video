@@ -36,14 +36,20 @@ internal sealed class TransportBar : UserControl
         var length = Text("", muted);
         length.FontFamily = clock.FontFamily;
         var beat = Text("", muted);
-        beat.Margin = new(12, 0, 0, 0);
+        beat.Name = "TimelineBeat";
+        var source = preview ? null : BeatSourceMenu(model);
         var info = Text("", muted);
         info.Margin = new(8, 0, 6, 0);
         var time = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center,
-            Children = { clock, length, beat }
+            Children = { clock, length }
         };
+        if (source is not null)
+        {
+            time.Children.Add(source);
+            time.Children.Add(beat);
+        }
         var panel = new Grid
         {
             ColumnDefinitions = new("Auto,Auto,*,Auto"), Margin = new(5, 0), ClipToBounds = true,
@@ -63,7 +69,11 @@ internal sealed class TransportBar : UserControl
             previous.IsVisible = next.IsVisible = width >= (preview ? 215 : 285);
             clock.IsVisible = width >= (preview ? 309 : 365) || !preview && width is >= 162 and < 216;
             length.IsVisible = !preview && width >= 506;
-            beat.IsVisible = !preview && width >= 750 && model.Status.Length == 0;
+            if (source is not null)
+            {
+                source.IsVisible = width >= 575 && model.BeatTracks.Count > 0 && model.Status.Length == 0;
+                beat.IsVisible = source.IsVisible && width >= 750;
+            }
         }
 
         void Refresh()
@@ -74,6 +84,10 @@ internal sealed class TransportBar : UserControl
             clock.Text = TimelineRange.Format(model.Position);
             length.Text = "/  " + TimelineRange.Format(model.Range.Duration);
             beat.Text = model.Beat;
+            if (source?.Content is WorkbenchIcon note)
+            {
+                note.Foreground = model.BeatTrackId.HasValue ? accent : muted;
+            }
             var kind = model.Playing ? "Pause" : "Play";
             if (icon.Kind != kind)
             {
@@ -106,6 +120,33 @@ internal sealed class TransportBar : UserControl
             }
         };
         Refresh();
+    }
+
+    private static Button BeatSourceMenu(PlaybackViewModel model)
+    {
+        var button = Button("Note", "BeatSource", () => { });
+        button.Name = "BeatSource";
+        var menu = new MenuFlyout();
+        button.Flyout = menu;
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            Add(null, UiLanguage.Get("BeatSourceAuto"));
+            for (var i = 0; i < model.BeatTracks.Count; i++)
+            {
+                var track = model.BeatTracks[i];
+                Add(track.Id, $"{i + 1} · {track.Name}");
+            }
+        };
+        return button;
+
+        void Add(Guid? id, string label)
+        {
+            var icon = id == model.BeatTrackId ? "Check" : id.HasValue ? "Midi" : "Clock";
+            var item = WorkbenchMenu.Item(icon, label, () => model.SelectBeatTrack(id));
+            item.Tag = id;
+            menu.Items.Add(item);
+        }
     }
 
     internal static TextBlock Text(string label, IBrush? color = null) => new()

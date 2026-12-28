@@ -16,6 +16,7 @@ using NanoVideo.Desktop.Library;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
+using NanoVideo.Desktop.Scenes;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
@@ -40,8 +41,8 @@ internal static class NativeWorkbenchProbe
         var output = Path.GetFullPath(args[0]);
         Directory.CreateDirectory(output);
         var folder = Directory.CreateTempSubdirectory("NanoVideo-native-");
-        using var quit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        using var quit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try
         {
             var project = Prepare(folder.FullName);
@@ -57,6 +58,7 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    await CheckNoteGroups(window, output, timeout.Token);
                     await CaptureSpectrum(studio, host, project, output, timeout.Token);
                     await OpenGenerator(studio, output, timeout.Token);
                     await CaptureClipMenu(window, output, timeout.Token);
@@ -90,6 +92,64 @@ internal static class NativeWorkbenchProbe
         finally
         {
             folder.Delete(true);
+        }
+    }
+
+    private static async Task CheckNoteGroups(MainWindow owner, string output, CancellationToken token)
+    {
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Layers.mid", false);
+        string[] tracks = ["Lead A", "Lead B", "Harmony 1", "Harmony 2", "Pulse", "Effects", "Texture"];
+        NoteGroupDefinition lead = new(Guid.NewGuid(), "Lead") { Color = 0xFF63D5B8, MatchNames = ["Lead"] };
+        NoteGroupDefinition harmony = new(Guid.NewGuid(), "Harmony") { MatchNames = ["Harmony"] };
+        NoteGroupDefinition rhythm = new(Guid.NewGuid(), "Rhythm") { MatchNames = ["Pulse"] };
+        var scheme = new NoteGroupScheme(Guid.NewGuid(), "Layers") { Groups = [lead, harmony, rhythm] };
+        var language = UiLanguage.Current;
+        try
+        {
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                var model = new TrackGroupViewModel(scheme, [asset], (_, _) => Task.FromResult((tracks, Array.Empty<string>())));
+                var dialog = new TrackGroupWindow(model);
+                try
+                {
+                    var pending = dialog.ShowDialog<NoteGroupScheme?>(owner);
+                    await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+                    var view = (TrackGroupView)dialog.Content!;
+                    var selector = view.Tracks.GetVisualDescendants().OfType<ComboBox>()
+                        .Single(box => box.DataContext is TrackGroupRow row && row.Number == "06");
+                    selector.SelectedIndex = 3;
+                    await Task.Delay(120, token);
+                    if (view.NameBox.Text != lead.Name || !selector.IsEffectivelyVisible ||
+                        selector.Bounds.Width < 100 || !view.SaveButton.IsEffectivelyVisible)
+                    {
+                        throw new InvalidOperationException("分组面板未显示轨道或分组属性。");
+                    }
+                    if (!dialog.IsVisible || pending.IsCompleted)
+                    {
+                        throw new InvalidOperationException($"分组窗口意外关闭 · {pack.LanguageID}");
+                    }
+                    Save(dialog, output, $"note-groups-{pack.LanguageID}.png");
+                    view.SaveButton.Command!.Execute(null);
+                    var saved = await pending.WaitAsync(token);
+                    if (saved?.Assignments.Single().GroupIds[5] != rhythm.Id)
+                    {
+                        throw new InvalidOperationException("分组面板没有保留手动分配。");
+                    }
+                }
+                finally
+                {
+                    if (dialog.IsVisible)
+                    {
+                        dialog.Close();
+                    }
+                }
+                await Task.Delay(200, token);
+            }
+        }
+        finally
+        {
+            UiLanguage.Use(language);
         }
     }
 

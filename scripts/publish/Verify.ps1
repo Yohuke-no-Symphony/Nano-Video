@@ -14,29 +14,92 @@ function Merge-NanoVideoPayload
     }
 }
 
+function Assert-NanoVideoResourceContent
+{
+    param([object] $Value, [string] $Name, [switch] $Language)
+    if ($Value -is [string])
+    {
+        if ($Value.Replace('\','/') -match '(?:/(?:Users|Volumes|home)/|[A-Z]:/+Users/+)[^/\r\n"]+/')
+        {
+            throw "内置资源包含个人路径 $Name"
+        }
+        if ($Value -match '^(?:MarchBars|NodeKindMarchBars|Group(?:March|Suite)(?:Title)?|MarchGroups|SuiteGroups|InstrumentGroups)$')
+        {
+            throw "内置资源包含旧版专用标识 $Name"
+        }
+    }
+    elseif ($Value -is [Collections.IDictionary])
+    {
+        foreach ($key in $Value.Keys)
+        {
+            $child = $Value[$key]
+            if (!$Language -and (
+                ($key -eq 'AssetId' -and $null -ne $child) -or
+                ($key -in 'Assets','Assignments' -and $child) -or
+                ($key -eq 'Path' -and $child -match '^(?:[A-Za-z]+:|[/\\])|(?:^|[/\\])\.\.(?:[/\\]|$)')))
+            {
+                throw "内置资源包含外部路径或工程素材绑定 $Name"
+            }
+            Assert-NanoVideoResourceContent $key $Name -Language:$Language
+            Assert-NanoVideoResourceContent $child $Name -Language:$Language
+        }
+    }
+    elseif ($Value -is [array])
+    {
+        foreach ($child in $Value) { Assert-NanoVideoResourceContent $child $Name -Language:$Language }
+    }
+}
+
 function Test-NanoVideoResources
 {
     param([string] $Payload)
     $ids = [Collections.Generic.HashSet[guid]]::new()
-    foreach ($pattern in 'Templates/Builtin/*.nvproj','NodeGroups/Builtin/*.json','Presets/Transitions/*.nvgraph')
+    $catalogs = @(
+        @{ Directory = 'Templates/Builtin'; Filter = 'Builtin.*.nvproj'; Count = 8 },
+        @{ Directory = 'NodeGroups/Builtin'; Filter = 'Builtin.*.json'; Count = 8 },
+        @{ Directory = 'Presets/Transitions'; Filter = '*.nvgraph'; Count = 30 }
+    )
+    foreach ($catalog in $catalogs)
     {
-        $items = @(Get-ChildItem "$script:RepositoryRoot/$pattern" -File)
-        if (!$items.Count) { throw "找不到内置资源 $pattern。" }
+        $dir = $catalog.Directory
+        $items = @(Get-ChildItem -LiteralPath "$script:RepositoryRoot/$dir" -Filter $catalog.Filter -File)
+        $shipped = @(Get-ChildItem -LiteralPath "$Payload/$dir" -File -Recurse -Force)
+        if ($items.Count -ne $catalog.Count -or $shipped.Count -ne $catalog.Count)
+        {
+            throw "内置资源 $dir 应包含 $($catalog.Count) 个文件。"
+        }
         foreach ($item in $items)
         {
+            $path = "$Payload/$dir/$($item.Name)"
+            Assert-MatchingFile $item.FullName $path
+            $resource = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+            Assert-NanoVideoResourceContent $resource $item.Name
             if ($item.Extension -eq '.nvgraph')
             {
-                $graph = Get-Content -LiteralPath $item.FullName -Raw | ConvertFrom-Json
-                $id = [guid]$graph.Id
-                if ($id -eq [guid]::Empty -or !$ids.Add($id) -or $graph.Kind -ne 3) { throw "无效或重复的转场 $item" }
+                $id = [guid]$resource.Id
+                if ($id -eq [guid]::Empty -or !$ids.Add($id) -or $resource.Kind -ne 3) { throw "无效或重复的转场 $($item.Name)" }
             }
-            Assert-MatchingFile $item.FullName (Join-Path $Payload ([IO.Path]::GetRelativePath($script:RepositoryRoot, $item.FullName)))
         }
     }
-    if ($ids.Count -ne 30) { throw '内置转场应包含完整的 30 个图文件。' }
-    foreach ($name in 'zh-CN','en-US','ja-JP')
+    $languages = 'zh-CN','en-US','ja-JP'
+    if (@(Get-ChildItem -LiteralPath "$Payload/i18n" -File -Recurse -Force).Count -ne $languages.Count)
     {
-        Assert-MatchingFile "$script:RepositoryRoot/src/NanoVideo.Localization/Languages/$name.json" "$Payload/i18n/$name.json"
+        throw '发布目录中的语言包数量不符。'
+    }
+    $keys = $null
+    foreach ($name in $languages)
+    {
+        $path = "$Payload/i18n/$name.json"
+        Assert-MatchingFile "$script:RepositoryRoot/src/NanoVideo.Localization/Languages/$name.json" $path
+        $pack = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+        if ($pack.LanguageID -cne $name -or !$pack.Strings.Count -or
+            $pack.Strings.Values.Where({ [string]::IsNullOrWhiteSpace($_) }, 'First').Count)
+        {
+            throw "语言包标识或文案无效 $name"
+        }
+        Assert-NanoVideoResourceContent $pack $name -Language
+        if ($null -eq $keys) { $keys = [Collections.Generic.HashSet[string]]::new([string[]]$pack.Strings.Keys) }
+        elseif (!$keys.SetEquals([string[]]$pack.Strings.Keys)) { throw "语言包键不一致 $name" }
     }
 }
 

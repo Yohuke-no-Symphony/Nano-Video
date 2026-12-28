@@ -50,7 +50,7 @@
 | :---: | :---: | :---: |
 | ![落日下的粉色频谱与水面倒影](docs/assets/neon-sunset.png) | ![环绕日蚀旋转的波形](docs/assets/orbital-eclipse.png) | ![远山与湖面上的频谱](docs/assets/ink-mountains.png) |
 
-效果组合可参考[环形频谱与横条谱](docs/march-effects.md)和[弧形光轨舞台](docs/suite-effects.md)。在可编辑图中拖入[节点组](NodeGroups/README.md)，把图层接到图输出或先合成多层。常用编排可[保存为个人模板](docs/library.md)。在已打开的工程中套用模板会创建一条新时间线，保留当前音频、MIDI、标记和选段。请在属性中为导入的特效重新指定采样来源。
+效果组合可参考[轨道分组](docs/note-groups.md)和[音符与频谱效果](docs/music-effects.md)。在可编辑图中拖入[节点组](NodeGroups/README.md)，把图层接到图输出或先合成多层。常用编排可[保存为个人模板](docs/library.md)。在已打开的工程中套用模板会创建一条新时间线，保留当前音频、MIDI、标记和选段。请在属性中为导入的特效重新指定采样来源。
 
 ## 从横屏完整版制作竖屏短版
 
@@ -67,14 +67,14 @@
 
 | 文件 | 保存内容 |
 | --- | --- |
-| `.nvproj` | v3 工程清单、素材与文件引用、当前时间线标识 |
+| `.nvproj` | v4 工程清单、素材与文件引用、当前时间线标识 |
 | `Assets/Timelines/*.nvtimeline` | 轨道和分组、片段、特效实例、转场、关键帧、标记、画布、选段和导出设置 |
 | `Assets/Media/` | 复制进工程的图片、视频、音频、MIDI 与事件谱 |
 | `Assets/Effects/*.nvgraph` | 生成图、处理图和转场图 |
 | `Assets/Graphs/*.nvgraph` | 可复用的子图 |
 | `Assets/Scripts/` | 共享的 C# 和 SkSL 源文件 |
 
-本版可打开 v2 和 v3 工程，保存时写入 v3。打开 v2 工程时先在内存中转换，首次覆盖保存前将原工程文件备份到 `backup/v2-*/`，媒体仍沿用原引用。只支持 v2 的旧客户端无法打开 v3 工程。
+本版可打开 v2 至 v4 工程，保存时写入 v4。打开旧工程时先在内存中转换，首次覆盖保存前将原文件备份到 `backup/v2-*/` 或 `backup/v3-*/`，媒体仍沿用原引用。旧客户端无法打开 v4 工程。
 
 音频默认链接到原文件。移交工程前，先选择 **素材 → 收集项目素材**，再复制整个工程目录。`backup/` 保存备份，`caches/` 可在关闭工程后重建。
 

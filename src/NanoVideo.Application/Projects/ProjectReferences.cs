@@ -96,13 +96,68 @@ public static class ProjectReferences
     public static IEnumerable<VisualNode> Nodes(ProjectDocument document) =>
         document.Graphs.SelectMany(g => g.Graph.Nodes).Concat(document.Graph?.Nodes ?? []);
 
-    internal static IEnumerable<VisualNode> ActiveNodes(ProjectDocument document)
+    internal static IEnumerable<(EffectInstance? Instance, VisualNode Node)> Inputs(ProjectDocument document,
+        bool includeUnassigned, Func<Guid, VisualNode[]>? compiledNodes)
     {
-        var used = Effects(document.Sequence).Where(effect => effect.Enabled).Select(effect => effect.GraphId).ToHashSet();
-        var roots = document.Graphs.Where(graph => used.Contains(graph.Id))
-            .Select(graph => new VisualNode(Guid.NewGuid(), "Subgraph", graph.Name, 0, 0) { GraphId = graph.Id });
-        var definitions = GraphReferences.Resolve(new([.. roots], []), document.Graphs);
-        return definitions.SelectMany(graph => graph.Graph.Nodes).Concat(document.Graph?.Nodes ?? []);
+        var instances = Effects(document.Sequence).Where(e => includeUnassigned || e.Enabled).ToLookup(e => e.GraphId);
+        if (compiledNodes is not null)
+        {
+            foreach (var group in instances)
+            {
+                var nodes = compiledNodes(group.Key);
+                foreach (var instance in group)
+                {
+                    foreach (var node in nodes)
+                    {
+                        yield return (instance, node);
+                    }
+                }
+            }
+            yield break;
+        }
+
+        var graphs = document.Graphs;
+        if (!includeUnassigned)
+        {
+            var roots = graphs.Where(graph => instances.Contains(graph.Id))
+                .Select(graph => new VisualNode(Guid.NewGuid(), "Subgraph", graph.Name, 0, 0) { GraphId = graph.Id });
+            graphs = GraphReferences.Resolve(new([.. roots], []), graphs);
+        }
+        foreach (var graph in graphs)
+        {
+            foreach (var instance in instances[graph.Id].DefaultIfEmpty())
+            {
+                foreach (var node in graph.Graph.Nodes)
+                {
+                    // 子图的接口由父图接线，内部素材节点仍可指定自己的素材。
+                    if (graph.Kind != GraphKind.Subgraph || node.Kind != "GraphInput")
+                    {
+                        yield return (instance, node);
+                    }
+                }
+            }
+        }
+        foreach (var node in document.Graph?.Nodes ?? [])
+        {
+            yield return (null, node);
+        }
+    }
+
+    /// <summary>只为参与求值的实例加载生效的输入。编辑器的依赖保护仍保留所有图默认值。</summary>
+    public static HashSet<Guid> PlaybackMedia(ProjectDocument document, Func<Guid, VisualNode[]> compiledNodes)
+    {
+        var clips = document.Sequence.Tracks.SelectMany(track => track.Clips).ToArray();
+        var ids = clips.Select(clip => clip.AssetId).OfType<Guid>()
+            .Concat(clips.SelectMany(clip => clip.ImageOverrides.Values)).ToHashSet();
+        foreach (var (instance, node) in Inputs(document, false, compiledNodes))
+        {
+            if (SourceResolver.InputKind(node).HasValue)
+            {
+                ids.UnionWith(SourceResolver.Resolve(instance, node));
+            }
+        }
+        ids.ExceptWith(LocalSources(document.Sequence));
+        return ids;
     }
 
     internal static void ValidateGraphFiles(GraphAsset[] graphs)

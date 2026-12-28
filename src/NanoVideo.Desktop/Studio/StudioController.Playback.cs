@@ -41,6 +41,7 @@ internal sealed partial class StudioController
         transport.ImportRequested += () => _ = RunAsync(ImportAsync);
         transport.RetryPreviewRequested += () => _ = ReloadAsync();
         transport.SeekRequested += Seek;
+        transport.BeatSourceChanged += UpdateBeat;
         Window.SetPanel(WorkbenchPanel.Preview, display);
         Window.SetPanel(WorkbenchPanel.Timeline, tracks);
         Menu("File", "Export", ExportAsync, Key.E);
@@ -253,7 +254,7 @@ internal sealed partial class StudioController
         ToolTip.SetTip(preview, null);
         playbackTimeline = Document.TimelineId;
         previous?.Dispose();
-        transport.Configure(Document, loaded.Duration);
+        transport.Configure(Document, loaded.Duration, beatSources: loaded.BeatTracks);
         if (restoreRange is { } view && view.Duration == loaded.Duration &&
             view.ContentDuration == transport.Range.ContentDuration)
         {
@@ -314,6 +315,12 @@ internal sealed partial class StudioController
         UpdatePosition(time);
     }
 
+    private void UpdateBeat()
+    {
+        transport.Beat = pipeline?.BeatAt(position + Document.Range.Start, transport.BeatTrackId) is { } beat
+            ? $"{beat.Bar}.{beat.Beat}    {beat.Numerator}/{beat.Denominator}    {beat.Bpm:0.##} BPM" : "";
+    }
+
     private void UpdatePosition(double time)
     {
         if (pipeline is not { } current)
@@ -329,8 +336,7 @@ internal sealed partial class StudioController
             return;
         }
         lastFrame = index;
-        transport.Beat = current.Score?.PositionAt(position + Document.Range.Start) is { } beat
-            ? $"{beat.Bar}.{beat.Beat}    {beat.Numerator}/{beat.Denominator}    {beat.Bpm:0.##} BPM" : "";
+        UpdateBeat();
         pendingFrame = (current, new(index, fps), frameLifetime?.Token ?? default, previewGeneration);
         if (!presenting)
         {

@@ -14,8 +14,8 @@ public static class JsonFile
     };
 
     internal static T Read<T>(JsonElement element) =>
-        VectorMigration.Upgrade(element.Deserialize<T>(options) ??
-            throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile")), element);
+        NoteMigration.Upgrade(VectorMigration.Upgrade(element.Deserialize<T>(options) ??
+            throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile")), element));
 
     public static T Read<T>(string path)
     {
@@ -25,8 +25,8 @@ public static class JsonFile
             using var json = JsonDocument.Parse(file);
             return Read<T>(json.RootElement);
         }
-        return VectorMigration.Upgrade(JsonSerializer.Deserialize<T>(file, options)
-            ?? throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile")), default);
+        return NoteMigration.Upgrade(VectorMigration.Upgrade(JsonSerializer.Deserialize<T>(file, options)
+            ?? throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile")), default));
     }
 
     internal static void Write<T>(string path, T value, ProjectUpgrade? upgrade)

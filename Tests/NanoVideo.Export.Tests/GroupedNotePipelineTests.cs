@@ -8,7 +8,7 @@ using NanoVideo.Graph;
 
 namespace NanoVideo.Export.Tests;
 
-public sealed class MarchPipelineTests
+public sealed class GroupedNotePipelineTests
 {
     [Fact]
     public async Task EventScoreKeepsOffsetAndLongNotesWhenSeekingInTheTemplate()
@@ -18,11 +18,19 @@ public sealed class MarchPipelineTests
         {
             var template = ProjectCreationService.Create(directory.FullName, ProjectDocument.CreateDefault("乐谱"));
             var midi = NodeCatalog.Create("Midi", 0, 0);
-            var bars = NodeCatalog.Create("MarchBars", 250, 0);
+            var bars = NodeCatalog.Create("GroupedBars", 250, 0);
+            var definition = new NoteGroupDefinition(Guid.NewGuid(), "第一组");
+            var groups = NodeCatalog.Create("NoteGroups", 120, 0) with
+            {
+                GroupScheme = new(Guid.NewGuid(), "方案")
+                {
+                    Groups = [definition with { MatchNames = ["小号"] }]
+                }
+            };
             var output = Subgraphs.Port(false, "输出", "Layer", 500, 0);
-            var graph = new GraphAsset(Guid.NewGuid(), "横条谱", new([midi, bars, output],
+            var graph = new GraphAsset(Guid.NewGuid(), "横条谱", new([midi, groups, bars, output],
             [
-                new(midi.Id, "notes", bars.Id, "notes"), new(bars.Id, "layer", output.Id, "value")
+                new(midi.Id, "notes", groups.Id, "notes"), new(groups.Id, "result", bars.Id, "notes"), new(bars.Id, "layer", output.Id, "value")
             ])) { Kind = GraphKind.Generator };
             var events = Path.Combine(directory.FullName, "events.json");
             await File.WriteAllTextAsync(events, """
@@ -30,7 +38,7 @@ public sealed class MarchPipelineTests
                  "tracks":[{"name":"小号","notes":[[0,9,60,80],[1,2,72,120],[3,4,64,70]]}]}
                 """);
             var project = AssetCatalog.Import(template, events);
-            var asset = project.Document.Assets.Single() with { MarchGroups = [2] };
+            var asset = project.Document.Assets.Single();
             var timelineMidi = new Track(Guid.NewGuid(), "事件谱", TrackKind.Standard)
             {
                 Clips = [new(Guid.NewGuid(), "小号", ClipKind.Midi, .5, 10) { AssetId = asset.Id }]
@@ -53,7 +61,13 @@ public sealed class MarchPipelineTests
             using var pipeline = await FramePipeline.LoadAsync(reopened, default);
             var performance = Assert.IsType<ScorePerformance>(pipeline.Performance(asset.Id));
             Assert.Equal(10.5, pipeline.Duration);
-            Assert.Equal(2, performance.Groups.Single());
+            var grouped = performance.Grouped(groups.GroupScheme);
+            Assert.Equal(0, grouped.Groups.Single());
+            Assert.Equal(definition.Id, grouped.Definitions.Single().Id);
+            Assert.NotSame(grouped, performance.Grouped(null));
+            Assert.Same(grouped.Rows, performance.Grouped(groups.GroupScheme).Rows);
+            Assert.Same(grouped.Lanes, performance.Grouped(groups.GroupScheme).Lanes);
+            Assert.NotSame(grouped.Lanes, grouped.Rows);
             Assert.Equal(0, performance.Score.Bars[0]);
             Assert.Equal(0, Source(.5));
             Assert.Equal(60, performance.Query(Source(8), Source(9)).Single().Pitch);
@@ -64,6 +78,29 @@ public sealed class MarchPipelineTests
             var frame = await pipeline.EvaluateAsync(new(120, new(60)), default);
             frame(canvas);
             Assert.Contains(bitmap.Pixels, color => color.Green > 100);
+            var originalPixels = bitmap.Pixels;
+            var custom = groups.GroupScheme with
+            {
+                Groups = [definition with { Name = "另一行", Color = 0xFFFF0000, MatchNames = ["小号"] }]
+            };
+            var alternate = generator with
+            {
+                Id = Guid.NewGuid(),
+                GroupOverrides = new() { [groups.Id.ToString("N")] = custom }
+            };
+            var instance = visual.Clips.Single() with { Generator = alternate };
+            var changed = sequence with { Tracks = [visual with { Clips = [instance] }, timelineMidi] };
+            var edited = reopened with { Document = reopened.Document with { Sequence = changed } };
+            ProjectStore.Save(edited);
+            var updated = ProjectStore.Open(edited.Path);
+            using var other = await FramePipeline.LoadAsync(updated, default);
+            canvas.Clear();
+            (await other.EvaluateAsync(new(120, new(60)), default))(canvas);
+            Assert.False(originalPixels.SequenceEqual(bitmap.Pixels));
+            Assert.Contains(bitmap.Pixels, p => p.Red > 200 && p.Green < 50 && p.Blue < 50);
+            canvas.Clear();
+            (await pipeline.EvaluateAsync(new(120, new(60)), default))(canvas);
+            Assert.True(originalPixels.SequenceEqual(bitmap.Pixels));
         }
         finally
         {

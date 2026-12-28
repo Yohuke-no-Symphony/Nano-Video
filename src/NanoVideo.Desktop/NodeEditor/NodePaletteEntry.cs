@@ -73,7 +73,7 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
         Section("NodeVariables", "Edit", "SetVariable", "GetVariable"),
         Category("NodeGraphicsAndEffects", "Image",
             Section("NodeSpectrum", "Waveform", "Bars", "Ring", "MirrorSpectrum"),
-            Section("NodeNotes", "Midi", "Notes", "MarchBars", "Lanes"),
+            Section("NodeNotes", "Midi", "NoteGroups", "Notes", "GroupedBars", "Lanes"),
             Leaf("Stage", "Scenes"), Leaf("Particles", "Shader"), Leaf("Backdrop", "Image")),
         child ? Section("SequenceLayer", "Layers", "Transform", "Mask", "Blend")
             : Section("NodeLayersAndOutput", "Layers", "Transform", "Mask", "Blend", "Output"),

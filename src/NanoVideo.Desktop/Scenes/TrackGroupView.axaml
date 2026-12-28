@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:NanoVideo.Desktop.Scenes"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
              x:Class="NanoVideo.Desktop.Scenes.TrackGroupView"
              x:DataType="local:TrackGroupViewModel">
   <UserControl.Styles>
@@ -12,53 +13,116 @@
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
       <Setter Property="FontSize" Value="12" />
     </Style>
-    <Style Selector="ListBoxItem">
-      <Setter Property="Padding" Value="14,3,20,3" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="MinHeight" Value="36" />
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
     </Style>
-    <Style Selector="Button">
-      <Setter Property="MinWidth" Value="72" />
-      <Setter Property="Padding" Value="12,5" />
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="8,3,12,3" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="32" />
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
-    <Grid ColumnDefinitions="*,Auto" Margin="14,14,18,12" ColumnSpacing="14">
-      <TextBox x:Name="SearchBox" Text="{Binding Search, Mode=TwoWay}"
-               PlaceholderText="{DynamicResource NV.TrackGroupSearch}" FontSize="13" />
-      <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource WorkbenchAccent}" />
-    </Grid>
-    <Border Grid.Row="1" Background="{DynamicResource WorkbenchSurface}" Padding="14,7,20,7">
-      <Grid ColumnDefinitions="36,*,190">
-        <TextBlock Classes="subtle" Text="{DynamicResource NV.TrackGroupNumber}" />
-        <TextBlock Grid.Column="1" Classes="subtle" Text="{DynamicResource NV.SequenceTrack}" />
-        <TextBlock Grid.Column="2" Classes="subtle" Text="{DynamicResource NV.TrackGroupLabel}" />
-      </Grid>
-    </Border>
-    <ListBox Grid.Row="2" x:Name="Tracks" ItemsSource="{Binding Visible}" BorderThickness="0" Background="Transparent"
-             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="local:TrackGroupRow">
-          <Grid ColumnDefinitions="36,*,190">
-            <TextBlock Classes="subtle" Text="{Binding Number}" />
-            <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="0,0,10,0"
-                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-            <ComboBox Grid.Column="2" ItemsSource="{Binding Choices}" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
-                      HorizontalAlignment="Stretch" FontSize="13" MinHeight="29" Padding="8,3" />
+  <Grid RowDefinitions="*,Auto">
+    <Grid ColumnDefinitions="284,1,*" Margin="16" ColumnSpacing="14">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+        <TextBox x:Name="SchemeNameBox" Text="{Binding SchemeName, Mode=TwoWay}"
+                 PlaceholderText="{DynamicResource NV.GroupSchemeName}" AutomationProperties.Name="{DynamicResource NV.GroupSchemeName}" />
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="3">
+          <TextBlock Text="{DynamicResource NV.TrackGroupLabel}" FontWeight="SemiBold" />
+          <Button x:Name="AddButton" Grid.Column="1" Classes="tool" Command="{Binding AddCommand}"
+                  AutomationProperties.Name="{DynamicResource NV.GroupAdd}" ToolTip.Tip="{DynamicResource NV.GroupAdd}">
+            <wb:WorkbenchIcon Kind="Plus" />
+          </Button>
+          <Button Grid.Column="2" Classes="tool" Command="{Binding UpCommand}" IsEnabled="{Binding HasGroup}"
+                  AutomationProperties.Name="{DynamicResource NV.GroupMoveUp}" ToolTip.Tip="{DynamicResource NV.GroupMoveUp}">
+            <wb:WorkbenchIcon Kind="Max" />
+          </Button>
+          <Button Grid.Column="3" Classes="tool" Command="{Binding DownCommand}" IsEnabled="{Binding HasGroup}"
+                  AutomationProperties.Name="{DynamicResource NV.GroupMoveDown}" ToolTip.Tip="{DynamicResource NV.GroupMoveDown}">
+            <wb:WorkbenchIcon Kind="Min" />
+          </Button>
+          <Button Grid.Column="4" Classes="tool" Command="{Binding RemoveCommand}" IsEnabled="{Binding HasGroup}"
+                  AutomationProperties.Name="{DynamicResource NV.GroupRemove}" ToolTip.Tip="{DynamicResource NV.GroupRemove}">
+            <wb:WorkbenchIcon Kind="Trash" />
+          </Button>
+        </Grid>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="1" CornerRadius="5">
+          <ListBox x:Name="GroupList" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:NoteGroupDraft">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <Button Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !Groups.Count}"
+                Content="{DynamicResource NV.GroupAdd}" Command="{Binding AddCommand}" />
+        <Grid Grid.Row="3" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" IsVisible="{Binding HasGroup}">
+          <TextBlock Classes="subtle" Text="{DynamicResource NV.SequenceName}" />
+          <TextBox x:Name="NameBox" Grid.Row="1" Text="{Binding SelectedGroup.Name, Mode=TwoWay}"
+                   AutomationProperties.Name="{DynamicResource NV.SequenceName}" />
+          <Grid Grid.Row="2" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <TextBlock Classes="subtle" Text="{DynamicResource NV.SequenceColor}" />
+            <TextBlock Grid.Column="1" Classes="subtle" Text="{DynamicResource NV.GroupColumns}" />
+            <TextBox Grid.Row="1" x:Name="ColorInput" Text="{Binding SelectedGroup.ColorText, Mode=TwoWay}"
+                     PlaceholderText="{DynamicResource NV.HardwareAuto}" AutomationProperties.Name="{DynamicResource NV.SequenceColor}" />
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SelectedGroup.Columns, Mode=TwoWay}"
+                     PlaceholderText="{DynamicResource NV.HardwareAuto}" AutomationProperties.Name="{DynamicResource NV.GroupColumns}" />
           </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-    <TextBlock Grid.Row="2" HorizontalAlignment="Center" Classes="subtle"
-               Text="{Binding EmptyText}" IsVisible="{Binding Empty}" />
-    <Border Grid.Row="3" Background="{DynamicResource WorkbenchSurface}" Padding="14,12">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-        <Button x:Name="ResetButton" Content="{DynamicResource NV.TrackGroupReset}" Command="{Binding ResetCommand}" />
-        <Button Grid.Column="1" x:Name="CancelButton" Content="{DynamicResource NV.Cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
-        <Button Grid.Column="2" x:Name="SaveButton" Content="{DynamicResource NV.Ok}" Command="{Binding SaveCommand}" IsDefault="True"
-                Background="{DynamicResource WorkbenchAccent}" Foreground="#11201E" />
+          <TextBlock Grid.Row="3" Classes="subtle" Text="{DynamicResource NV.GroupKeywords}" />
+          <TextBox x:Name="KeywordsBox" Grid.Row="4" Height="64" AcceptsReturn="True" TextWrapping="Wrap"
+                   Text="{Binding SelectedGroup.Keywords, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.GroupKeywordsHint}"
+                   AutomationProperties.Name="{DynamicResource NV.GroupKeywords}" />
+        </Grid>
+      </Grid>
+      <Border Grid.Column="1" Background="{DynamicResource WorkbenchBorder}" />
+      <Grid Grid.Column="2" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
+        <ComboBox x:Name="SourcesBox" HorizontalAlignment="Stretch" ItemsSource="{Binding Sources}"
+                  SelectedIndex="{Binding SourceIndex, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.GroupChooseSource}"
+                  IsEnabled="{Binding HasSources}" AutomationProperties.Name="{DynamicResource NV.GroupChooseSource}" />
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBox x:Name="SearchBox" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.TrackGroupSearch}"
+                   AutomationProperties.Name="{DynamicResource NV.TrackGroupSearch}" />
+          <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource WorkbenchAccent}" />
+        </Grid>
+        <Border Grid.Row="2" Background="{DynamicResource WorkbenchSurface}" Padding="8,7,12,7" CornerRadius="4">
+          <Grid ColumnDefinitions="36,*,164">
+            <TextBlock Classes="subtle" Text="{DynamicResource NV.TrackGroupNumber}" />
+            <TextBlock Grid.Column="1" Classes="subtle" Text="{DynamicResource NV.SequenceTrack}" />
+            <TextBlock Grid.Column="2" Classes="subtle" Text="{DynamicResource NV.TrackGroupLabel}" />
+          </Grid>
+        </Border>
+        <ListBox Grid.Row="3" x:Name="Tracks" ItemsSource="{Binding Visible}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:TrackGroupRow">
+              <Grid ColumnDefinitions="36,*,164">
+                <TextBlock Classes="subtle" Text="{Binding Number}" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="0,0,10,0"
+                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                <ComboBox Grid.Column="2" ItemsSource="{Binding Choices}" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                          AutomationProperties.Name="{Binding Name}" HorizontalAlignment="Stretch" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="3" Classes="subtle" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                   Text="{Binding EmptyText}" IsVisible="{Binding Empty}" />
+        <TextBlock Grid.Row="4" Text="{DynamicResource NV.GroupReview}" Foreground="#FFBF84"
+                   TextWrapping="Wrap" IsVisible="{Binding NeedsReview}" />
+      </Grid>
+    </Grid>
+    <Border Grid.Row="1" Background="{DynamicResource WorkbenchSurface}" Padding="14,12">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#FFAD93" />
+        <Button Grid.Column="1" x:Name="ResetButton" Content="{DynamicResource NV.TrackGroupReset}"
+                Command="{Binding ResetCommand}" IsEnabled="{Binding !Empty}" />
+        <Button Grid.Column="2" x:Name="CancelButton" Content="{DynamicResource NV.Cancel}" MinWidth="72"
+                Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button Grid.Column="3" x:Name="SaveButton" Content="{DynamicResource NV.Ok}" MinWidth="72"
+                Command="{Binding SaveCommand}" IsEnabled="{Binding !Reading}" Classes="primary" IsDefault="True" />
       </Grid>
     </Border>
   </Grid>

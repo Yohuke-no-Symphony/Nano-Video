@@ -138,20 +138,20 @@ public static class AssetDisk
                 }
                 continue;
             }
+            var stamp = Stamp(path);
+            var existing = paths.TryGetValue(path, out var id) ? known[id] : null;
             AssetKind kind;
             try
             {
-                kind = AssetCatalog.Classify(path);
+                kind = existing?.Fingerprint == stamp ? existing.Kind : AssetCatalog.Classify(path);
             }
             catch (NotSupportedException)
             {
                 continue;
             }
-            var stamp = Stamp(path);
             var moved = missing[stamp].Where(a => a.Kind == kind).ToArray();
-            var asset = paths.TryGetValue(path, out var id) ? known[id] :
-                moved.Length == 1 && candidates[stamp].Count() == 1 ? moved[0] :
-                new ProjectAsset(Guid.NewGuid(), kind, relative, false);
+            var asset = existing ?? (moved.Length == 1 && candidates[stamp].Count() == 1 ? moved[0] :
+                new ProjectAsset(Guid.NewGuid(), kind, relative, false));
             known[asset.Id] = asset with { Path = relative, Fingerprint = stamp };
             if (directories.TryGetValue(Relative(file, Path.GetDirectoryName(path)!), out var folder))
             {

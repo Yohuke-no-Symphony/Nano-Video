@@ -114,7 +114,7 @@ public sealed class TimelineRangeTests : IDisposable
         var note = Assert.Single(pipeline.Performance(score.Id)!.Query(sample, sample + .01));
         Assert.True(note.IsActive(sample));
         Assert.Equal(.875, sample - note.Start, 6);
-        var beat = pipeline.Score!.PositionAt(sample);
+        var beat = pipeline.BeatAt(frame.SourceSeconds)!;
         Assert.Equal(2, beat.Beat);
     }
 

@@ -31,7 +31,9 @@ public sealed class TimelineFilesTests : IDisposable
         foreach (var name in new[] { "master.wav", "score.mid", "event.json", "image.jpg", "movie.mp4" })
         {
             var path = Path.Combine(root.FullName, name);
-            File.WriteAllText(path, name);
+            File.WriteAllText(path, Path.GetExtension(path) == ".json"
+                ? """{"duration":1,"bpm":100,"beatsPerBar":4,"bars":1,"tracks":[]}"""
+                : Path.GetFileName(path));
             file = AssetCatalog.Import(file, path, false);
         }
         Assert.DoesNotContain(file.Document.Assets, a => TimelineFiles.IsTrack(file.Document, a));
@@ -173,7 +175,7 @@ public sealed class TimelineFilesTests : IDisposable
         file = ProjectStore.Persist(file with { Document = cut });
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(file.Path));
         var metadata = manifest.RootElement;
-        Assert.Equal(3, metadata.GetProperty("FormatVersion").GetInt32());
+        Assert.Equal(ProjectDocument.CURRENT_VERSION, metadata.GetProperty("FormatVersion").GetInt32());
         foreach (var key in new[] { "Sequence", "Timelines", "Graphs", "MasterId", "Export", "Range", "Width", "FrameRate" })
         {
             Assert.False(metadata.TryGetProperty(key, out _));
