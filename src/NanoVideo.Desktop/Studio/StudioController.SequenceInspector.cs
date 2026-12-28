@@ -188,12 +188,26 @@ internal sealed partial class StudioController
         properties.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () => SequenceEditor.Select(new(row.Track.Id, row.Clip?.Id))));
     }
 
-    private void InspectChannel(TimelineRow row, UiLabel title, Panel? panel = null)
+    private Grid InspectChannel(TimelineRow row, UiLabel title, Panel? panel = null)
     {
+        void Write<T>(T value, bool insert, Action<TimelineRow, T, bool> change)
+        {
+            // 在实例面板写关键帧也会选中该帧。保持当前标签，避免打断连续调参。
+            editingEffectInput = row.Effect is not null;
+            try
+            {
+                change(row, value, insert);
+            }
+            finally
+            {
+                editingEffectInput = false;
+            }
+        }
+
         var time = Math.Clamp(SequenceEditor.Now - row.Start, 0, row.Duration(SequenceEditor.End));
         var value = AnimationCurve.Sample(row.Curves, row.Property!, time, SequenceEditor.ChannelValue(row));
-        SequenceNumber(title, value, number => SequenceEditor.SetChannel(row, number, false),
-            number => SequenceEditor.SetChannel(row, number, true), panel);
+        return SequenceNumber(title, value, number => Write(number, false, SequenceEditor.SetChannel),
+            number => Write(number, true, SequenceEditor.SetChannel), panel);
     }
 
     private Button DeleteSelection(string title) => WorkbenchIcon.Button("Trash", title, () =>
@@ -206,14 +220,14 @@ internal sealed partial class StudioController
         SequenceEditor.Delete();
     });
 
-    private void SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null, Panel? panel = null)
+    private Grid SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null, Panel? panel = null)
     {
         static double Read(string text) => double.TryParse(text, out var result) && double.IsFinite(result) ? result :
             throw new InvalidOperationException(UiLanguage.Get("SequenceInvalidNumber"));
-        SequenceText(title, value.ToString("G12"), text => set(Read(text)), key is null ? null : text => key(Read(text)), panel: panel);
+        return SequenceText(title, value.ToString("G12"), text => set(Read(text)), key is null ? null : text => key(Read(text)), panel: panel);
     }
 
-    private void SequenceText(UiLabel title, string value, Action<string> set, Action<string>? key = null, TextBox? input = null, Panel? panel = null)
+    private Grid SequenceText(UiLabel title, string value, Action<string> set, Action<string>? key = null, TextBox? input = null, Panel? panel = null)
     {
         input ??= new TextBox { Text = value, MinWidth = 36, FontSize = 12, Padding = new(5, 3) };
         void Submit(Action<string> change) => _ = RunAsync(() =>
@@ -246,6 +260,7 @@ internal sealed partial class StudioController
             grid.Children.Add(add);
         }
         (panel ?? properties).Children.Add(new InspectorRow(title, grid));
+        return grid;
     }
 
     private void SequenceFlag(UiLabel title, bool value, Action<bool> set, Panel? panel = null)

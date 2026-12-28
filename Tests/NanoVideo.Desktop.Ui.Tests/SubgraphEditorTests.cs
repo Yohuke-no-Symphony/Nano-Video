@@ -146,6 +146,7 @@ public sealed class SubgraphEditorTests
             Assert.Equal(.25, double.Parse(Number().Text!));
             var binding = panel.GetVisualDescendants().OfType<ComboBox>().First();
             Assert.True(binding.TranslatePoint(default, panel)!.Value.Y < Number().TranslatePoint(default, panel)!.Value.Y);
+            Assert.Equal(binding.TranslatePoint(default, panel)!.Value.X, Number().TranslatePoint(default, panel)!.Value.X, 1);
             binding.SelectedIndex = 1;
             Render(studio.Window);
             Assert.Equal(track.Id, Current().Bindings[audioKey]);
@@ -161,6 +162,15 @@ public sealed class SubgraphEditorTests
             insert.Command!.Execute(null);
             Render(studio.Window);
             Assert.Equal(speedKey, Assert.Single(Current().Curves).Property);
+            Assert.True(panel.IsEffectivelyVisible);
+            var keySelection = editor.Selection;
+            Assert.True(keySelection.KeyTime.HasValue);
+            editor.Select(new(track.Id, clip.Id, instance.Id));
+            editor.Select(keySelection);
+            Render(studio.Window);
+            Assert.True(Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]).IsEffectivelyVisible);
+            studio.Window.ShowPanel(WorkbenchPanel.Effects);
+            Render(studio.Window);
             Reset().Command!.Execute(null);
             Render(studio.Window);
             Assert.Empty(Current().Curves);

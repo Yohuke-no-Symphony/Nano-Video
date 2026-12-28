@@ -50,6 +50,11 @@
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="Opacity" Value="0.55" />
   </Style>
+  <Style Selector="ToggleButton#BlackboardToggle:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+  </Style>
   <Style Selector="Button.primary">
     <Setter Property="Background" Value="{DynamicResource WorkbenchAccent}" />
     <Setter Property="BorderBrush" Value="Transparent" />

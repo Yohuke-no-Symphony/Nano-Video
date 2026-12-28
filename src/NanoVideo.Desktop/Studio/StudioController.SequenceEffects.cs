@@ -127,15 +127,14 @@ internal sealed partial class StudioController
             var key = input.Id.ToString("N");
             if (parameters.TryGetValue(key, out var port))
             {
-                var row = new Grid { ColumnDefinitions = new("*,Auto") };
-                InspectChannel(new(track, 0, 0, false, clip, effect, port.Id, port.Name, transition),
-                    TimelineEditorViewModel.ParameterLabel(graph, port), row);
+                var fields = InspectChannel(new(track, 0, 0, false, clip, effect, port.Id, port.Name, transition),
+                    TimelineEditorViewModel.ParameterLabel(graph, port), effects);
                 var reset = WorkbenchIcon.Button("Refresh", "BlackboardReset", () => SequenceEditor.ResetInput(effect.Id, input.Id));
                 reset.Name = "BlackboardReset";
                 reset.IsEnabled = EffectInputs.HasOverride(effect, input.Id);
-                Grid.SetColumn(reset, 1);
-                row.Children.Add(reset);
-                effects.Children.Add(row);
+                Grid.SetColumn(reset, fields.ColumnDefinitions.Count);
+                fields.ColumnDefinitions.Add(new(GridLength.Auto));
+                fields.Children.Add(reset);
                 continue;
             }
             var source = input.Ports.Single().Type switch

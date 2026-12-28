@@ -17,6 +17,8 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private TimelinePanel tracks = null!;
+    private bool editingEffectInput;
+
     private TimelineEditorViewModel SequenceEditor => transport.Editor;
 
     private void InitializeSequenceEditor()
@@ -27,7 +29,7 @@ internal sealed partial class StudioController
         {
             RefreshEffects();
             var selection = SequenceEditor.Selection;
-            if (selection.EffectId.HasValue && !selection.KeyTime.HasValue)
+            if (selection.EffectId.HasValue && (!selection.KeyTime.HasValue || editingEffectInput))
             {
                 if (Window.Workbench.IsVisible(WorkbenchPanel.Effects))
                 {
