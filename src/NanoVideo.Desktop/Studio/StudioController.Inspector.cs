@@ -14,8 +14,9 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private void Section(string icon, UiLabel title, Control? action = null)
+    private void Section(string icon, UiLabel title, Control? action = null, Panel? panel = null)
     {
+        panel ??= properties;
         var heading = WorkbenchIcon.Caption(icon, title);
         heading.Children.OfType<TextBlock>().Single().FontWeight = FontWeight.SemiBold;
         var top = new Grid { ColumnDefinitions = new("*,Auto"), Children = { heading }, MinHeight = 23 };
@@ -24,9 +25,9 @@ internal sealed partial class StudioController
             Grid.SetColumn(action, 1);
             top.Children.Add(action);
         }
-        properties.Children.Add(new Border
+        panel.Children.Add(new Border
         {
-            BorderThickness = new(0, properties.Children.Count == 0 ? 0 : 1, 0, 0),
+            BorderThickness = new(0, panel.Children.Count == 0 ? 0 : 1, 0, 0),
             BorderBrush = Brush.Parse("#363A3E"), Margin = new(0, 3, 0, 0), Padding = new(0, 4, 0, 0), Child = top
         });
     }

@@ -209,6 +209,7 @@ public sealed partial class MainWindow : Window
             {
                 WorkbenchPanel.Assets => "Folder",
                 WorkbenchPanel.Preview => "Screen",
+                WorkbenchPanel.Effects => "Effect",
                 _ => panel.ToString()
             };
             var show = MenuEntry(key, icon, () => ShowPanel(panel));

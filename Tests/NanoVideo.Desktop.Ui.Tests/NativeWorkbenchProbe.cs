@@ -119,6 +119,16 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("双击生成片段后未同时显示节点图、片段选中框和片段属性。");
         }
         Save(window, output, "native-clip-graph.png");
+        window.ShowPanel(WorkbenchPanel.Effects);
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+        var effects = (ScrollViewer)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Effects).Body.Content!;
+        if (!effects.IsEffectivelyVisible || !effects.GetVisualDescendants().OfType<Button>()
+                .Any(button => Equals(button.Content, UiLanguage.Get("SequenceEditEffect"))))
+        {
+            throw new InvalidOperationException("特效面板未显示当前片段的生成图。");
+        }
+        Save(window, output, "native-effects.png");
+        window.ShowPanel(WorkbenchPanel.Properties);
     }
 
     private static async Task VerifyChrome(MainWindow window, StudioHost host, string output, CancellationToken token)

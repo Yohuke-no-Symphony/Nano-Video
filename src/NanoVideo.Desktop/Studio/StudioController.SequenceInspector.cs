@@ -44,10 +44,6 @@ internal sealed partial class StudioController
         {
             InspectKey(row, key);
         }
-        else if (TimelineProperties.Instances(track).FirstOrDefault(e => e.Id == selection.EffectId) is { } effect)
-        {
-            InspectEffect(track, clip, effect, track.Transitions.FirstOrDefault(t => t.Id == selection.TransitionId));
-        }
         else if (clip is not null)
         {
             InspectClip(track, clip);
@@ -154,16 +150,9 @@ internal sealed partial class StudioController
         SequenceChoice(UiLanguage.Resource("SequenceBlend"), transform.BlendMode, "Blend", mode => SequenceEditor.Commit(s =>
             clip is null ? TimelineProperties.ChangeTrack(s, track.Id, t => t with { Transform = transform with { BlendMode = mode } })
                 : TimelineProperties.ChangeClip(s, clip.Id, c => c with { Transform = transform with { BlendMode = mode } })));
-        var instances = clip?.Effects ?? track.Effects;
-        if (instances.Length != 0 || clip?.Generator is not null)
+        if ((clip?.Effects ?? track.Effects).Length > 0 || clip?.Generator is not null)
         {
-            Section("Effect", UiLanguage.Resource("SequenceEffects"));
-            foreach (var effect in clip?.Generator is { } generator ? instances.Reverse().Append(generator) : instances.Reverse())
-            {
-                var select = Button(SequenceEditor.EffectLabel(effect), () => SequenceEditor.Select(new(track.Id, clip?.Id, effect.Id)));
-                select.HorizontalAlignment = HorizontalAlignment.Stretch;
-                properties.Children.Add(select);
-            }
+            properties.Children.Add(Button(UiLanguage.Resource("SequenceEffects"), () => Window.ShowPanel(WorkbenchPanel.Effects)));
         }
     }
 
@@ -199,24 +188,32 @@ internal sealed partial class StudioController
         properties.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () => SequenceEditor.Select(new(row.Track.Id, row.Clip?.Id))));
     }
 
-    private void InspectChannel(TimelineRow row, UiLabel title)
+    private void InspectChannel(TimelineRow row, UiLabel title, Panel? panel = null)
     {
         var time = Math.Clamp(SequenceEditor.Now - row.Start, 0, row.Duration(SequenceEditor.End));
-        var value = row.Curve?.Evaluate(time) ?? SequenceEditor.ChannelValue(row);
+        var value = AnimationCurve.Sample(row.Curves, row.Property!, time, SequenceEditor.ChannelValue(row));
         SequenceNumber(title, value, number => SequenceEditor.SetChannel(row, number, false),
-            number => SequenceEditor.SetChannel(row, number, true));
+            number => SequenceEditor.SetChannel(row, number, true), panel);
     }
 
-    private Button DeleteSelection(string title) => WorkbenchIcon.Button("Trash", title, SequenceEditor.Delete);
+    private Button DeleteSelection(string title) => WorkbenchIcon.Button("Trash", title, () =>
+    {
+        var selection = SequenceEditor.Selection;
+        if (selection.EffectId.HasValue && !selection.KeyTime.HasValue)
+        {
+            SequenceEditor.Select(new(selection.TrackId, selection.ClipId));
+        }
+        SequenceEditor.Delete();
+    });
 
-    private void SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null)
+    private void SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null, Panel? panel = null)
     {
         static double Read(string text) => double.TryParse(text, out var result) && double.IsFinite(result) ? result :
             throw new InvalidOperationException(UiLanguage.Get("SequenceInvalidNumber"));
-        SequenceText(title, value.ToString("G12"), text => set(Read(text)), key is null ? null : text => key(Read(text)));
+        SequenceText(title, value.ToString("G12"), text => set(Read(text)), key is null ? null : text => key(Read(text)), panel: panel);
     }
 
-    private void SequenceText(UiLabel title, string value, Action<string> set, Action<string>? key = null, TextBox? input = null)
+    private void SequenceText(UiLabel title, string value, Action<string> set, Action<string>? key = null, TextBox? input = null, Panel? panel = null)
     {
         input ??= new TextBox { Text = value, MinWidth = 36, FontSize = 12, Padding = new(5, 3) };
         void Submit(Action<string> change) => _ = RunAsync(() =>
@@ -248,14 +245,14 @@ internal sealed partial class StudioController
             Grid.SetColumn(add, 2);
             grid.Children.Add(add);
         }
-        properties.Children.Add(new InspectorRow(title, grid));
+        (panel ?? properties).Children.Add(new InspectorRow(title, grid));
     }
 
-    private void SequenceFlag(UiLabel title, bool value, Action<bool> set)
+    private void SequenceFlag(UiLabel title, bool value, Action<bool> set, Panel? panel = null)
     {
         var field = new CheckBox { IsChecked = value };
         field.Click += (_, _) => set(field.IsChecked == true);
-        properties.Children.Add(new InspectorRow(title, field));
+        (panel ?? properties).Children.Add(new InspectorRow(title, field));
     }
 
     private void SequenceChoice<T>(UiLabel title, T value, string prefix, Action<T> set) where T : struct, Enum

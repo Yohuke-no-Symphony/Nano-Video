@@ -32,6 +32,7 @@ internal sealed partial class StudioController
         InitializeSubgraphs();
         Window.SetPanel(WorkbenchPanel.Graph, editor);
         Window.SetPanel(WorkbenchPanel.Properties, new ScrollViewer { Content = properties });
+        Window.SetPanel(WorkbenchPanel.Effects, new ScrollViewer { Content = effects });
         editor.Edited += updated =>
         {
             var added = new List<ScriptAsset>();
@@ -53,6 +54,10 @@ internal sealed partial class StudioController
         {
             selectedNode = id;
             InspectSelection();
+            if (id.HasValue)
+            {
+                Window.Workbench.SelectInspector(WorkbenchPanel.Properties);
+            }
         };
         Changed += RefreshGraph;
         UiLanguage.Changed += RefreshGraphLanguage;

@@ -97,6 +97,17 @@ internal sealed class WorkbenchController : IDisposable
         CloseEmptyWindows();
     }
 
+    public void SelectInspector(WorkbenchPanel panel)
+    {
+        var tool = tools[panel];
+        if (tool.Owner is IToolDock { ActiveDockable: WorkbenchTool active } tabs &&
+            active.Panel is WorkbenchPanel.Properties or WorkbenchPanel.Effects &&
+            active != tool && tabs.VisibleDockables?.Contains(tool) == true)
+        {
+            factory.SetActiveDockable(tool);
+        }
+    }
+
     public void Float(WorkbenchPanel panel)
     {
         Show(panel);
@@ -210,7 +221,13 @@ internal sealed class WorkbenchController : IDisposable
             return previous;
         }
 
-        var target = tabs.FirstOrDefault(group => group.VisibleDockables?.Contains(tools[WorkbenchPanel.Graph]) == true)
+        var companion = panel switch
+        {
+            WorkbenchPanel.Effects => WorkbenchPanel.Properties,
+            WorkbenchPanel.Properties => WorkbenchPanel.Effects,
+            _ => WorkbenchPanel.Graph
+        };
+        var target = tabs.FirstOrDefault(group => group.VisibleDockables?.Contains(tools[companion]) == true)
             ?? tabs.FirstOrDefault();
         if (target is not null)
         {

@@ -126,7 +126,7 @@ public sealed class SubgraphEditorTests
             var tools = studio.Window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
-            var properties = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
             var track = Assert.Single(editor.Sequence.Tracks);
             var clip = Assert.Single(track.Clips);
             var effect = clip.Generator!;
@@ -134,10 +134,17 @@ public sealed class SubgraphEditorTests
             graph.SelectNode(studio.CurrentGraph.Nodes[0].Id);
             editor.Select(instance);
             Assert.Empty(graph.SelectedIds);
-            Button Action(string key) => properties.GetVisualDescendants().OfType<Button>()
+            Button Action(string key) => effects.GetVisualDescendants().OfType<Button>()
                 .Single(button => Equals(button.Content, UiLanguage.Get(key)));
 
             Render(studio.Window);
+            Assert.True(effects.IsEffectivelyVisible);
+            studio.Window.Workbench.Float(WorkbenchPanel.Effects);
+            Render(studio.Window);
+            graph.SelectNode(studio.CurrentGraph.Nodes[0].Id);
+            Render(studio.Window);
+            Assert.True(effects.IsEffectivelyVisible);
+            Assert.True(Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]).IsEffectivelyVisible);
             Action("SequenceEditEffect").Command!.Execute(null);
             Assert.Equal(instance, editor.Selection);
             Render(studio.Window);

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using NanoVideo.Core.Graph;
@@ -12,17 +13,84 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
+    private readonly StackPanel effects = new() { Margin = new Thickness(12), Spacing = 6 };
+
+    private void RefreshEffects()
+    {
+        effects.Children.Clear();
+        var selection = SequenceEditor.Selection;
+        var track = Document.Sequence.Tracks.FirstOrDefault(item => item.Id == selection.TrackId);
+        if (track is null)
+        {
+            effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceSelectEffectOwner")));
+            return;
+        }
+
+        var clip = track.Clips.FirstOrDefault(item => item.Id == selection.ClipId);
+        var transition = clip is null ? null : SequenceEditor.TransitionInto(clip.Id);
+        var instances = (clip?.Effects ?? track.Effects).Reverse().ToList();
+        if (clip?.Generator is { } generator)
+        {
+            instances.Add(generator);
+        }
+        if (transition is not null)
+        {
+            instances.Add(transition.Effect);
+        }
+        if (instances.Count == 0)
+        {
+            effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceNoEffects")));
+            return;
+        }
+
+        var active = instances.FirstOrDefault(effect => effect.Id == selection.EffectId) ?? clip?.Generator ?? instances[0];
+        if (instances.Count > 1)
+        {
+            var picker = new ComboBox
+            {
+                Name = "EffectPicker", HorizontalAlignment = HorizontalAlignment.Stretch,
+                ItemsSource = instances.Select(effect => SequenceEditor.EffectTitle(effect)).ToArray(),
+                SelectedIndex = instances.IndexOf(active)
+            };
+            picker.SelectionChanged += (_, _) =>
+            {
+                if (picker.SelectedIndex < 0 || instances[picker.SelectedIndex].Id == active.Id)
+                {
+                    return;
+                }
+                var id = instances[picker.SelectedIndex].Id;
+                SequenceEditor.Select(new(track.Id, clip?.Id, id, transition?.Effect.Id == id ? transition.Id : null));
+            };
+            effects.Children.Add(picker);
+        }
+
+        var first = effects.Children.Count;
+        InspectEffect(track, clip, active, transition?.Effect.Id == active.Id ? transition : null);
+        if (TimelineProperties.IsLocked(Document.Sequence, track))
+        {
+            foreach (var child in effects.Children.Skip(first))
+            {
+                child.IsEnabled = false;
+            }
+        }
+    }
+
     private void InspectEffect(Track track, Clip? clip, EffectInstance effect, Transition? transition)
     {
         var graph = SequenceEditor.Graph(effect.GraphId);
         var name = SequenceEditor.EffectLabel(effect);
-        Section("Effect", name, clip?.Generator?.Id == effect.Id ? null : DeleteSelection("SequenceRemoveEffect"));
+        var remove = clip?.Generator?.Id == effect.Id ? null : WorkbenchIcon.Button("Trash", "SequenceRemoveEffect", () =>
+        {
+            SequenceEditor.Select(new(track.Id, clip?.Id, effect.Id, transition?.Id));
+            SequenceEditor.Delete();
+        });
+        Section("Effect", name, remove, effects);
         if (graph is null)
         {
             return;
         }
-        void Update(EffectInstance change) =>
-            SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, _ => change));
+        void Update(Func<EffectInstance, EffectInstance> change) =>
+            SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, change));
         var actions = new WrapPanel();
         if (TransitionPresets.NameId(graph) is null)
         {
@@ -36,27 +104,27 @@ internal sealed partial class StudioController
             SequenceEditor.Open(copy);
             return Task.CompletedTask;
         })));
-        properties.Children.Add(actions);
-        SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, value => Update(effect with { Enabled = value }));
+        effects.Children.Add(actions);
+        SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, value => Update(current => current with { Enabled = value }), effects);
         if (transition is not null)
         {
             SequenceNumber(UiLanguage.Resource("SequenceTransitionDuration"), transition.Duration, value => SequenceEditor.Commit(s =>
-                TimelineEdit.SetTransition(s, transition.LeftId, transition.RightId, value, effect, SequenceEditor.Ripple)));
+                TimelineEdit.SetTransition(s, transition.LeftId, transition.RightId, value, effect, SequenceEditor.Ripple)), panel: effects);
         }
         else if (clip?.Generator?.Id != effect.Id)
         {
-            SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, value => Update(effect with { Start = value }));
+            SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, value => Update(current => current with { Start = value }), panel: effects);
             var duration = effect.Duration ?? Math.Max(0, (clip?.Duration ?? SequenceEditor.End) - effect.Start);
-            SequenceNumber(UiLanguage.Resource("SequenceDuration"), duration, value => Update(effect with { Duration = value }));
+            SequenceNumber(UiLanguage.Resource("SequenceDuration"), duration, value => Update(current => current with { Duration = value }), panel: effects);
             if (effect.Duration.HasValue)
             {
-                properties.Children.Add(Button(UiLanguage.Resource("SequenceExtend"), () => Update(effect with { Duration = null })));
+                effects.Children.Add(Button(UiLanguage.Resource("SequenceExtend"), () => Update(current => current with { Duration = null })));
             }
         }
         foreach (var port in TimelineEditorViewModel.Parameters(graph))
         {
             InspectChannel(new(track, 0, 0, false, clip, effect, port.Id, port.Name, transition),
-                TimelineEditorViewModel.ParameterLabel(graph, port));
+                TimelineEditorViewModel.ParameterLabel(graph, port), effects);
         }
         foreach (var node in graph.Graph.Nodes)
         {
@@ -83,7 +151,14 @@ internal sealed partial class StudioController
         {
             InspectBinding(effect, UiLanguage.Resource("SequenceAnchor"), "Anchor", BindingChoices(AssetKind.Image, false));
         }
-        properties.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () => SequenceEditor.Select(new(track.Id, clip?.Id))));
+        if (SequenceEditor.Selection.EffectId.HasValue)
+        {
+            effects.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () =>
+            {
+                SequenceEditor.Select(new(track.Id, clip?.Id));
+                Window.ShowPanel(WorkbenchPanel.Properties);
+            }));
+        }
     }
 
     private IEnumerable<(Guid Id, string Name)> BindingChoices(AssetKind input, bool includeAssets = true)
@@ -149,6 +224,6 @@ internal sealed partial class StudioController
             SequenceEditor.Commit(s =>
                 TimelineProperties.ChangeEffect(s, effect.Id, e => e.Bind(key, id == Guid.Empty ? null : id)));
         };
-        properties.Children.Add(new InspectorRow(title, field));
+        effects.Children.Add(new InspectorRow(title, field));
     }
 }

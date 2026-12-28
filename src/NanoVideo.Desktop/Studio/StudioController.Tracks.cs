@@ -25,6 +25,23 @@ internal sealed partial class StudioController
         SequenceEditor.SettingsRequested += () => _ = RunAsync(TimelineSettingsAsync);
         SequenceEditor.SelectionChanged += () =>
         {
+            RefreshEffects();
+            var selection = SequenceEditor.Selection;
+            if (selection.EffectId.HasValue && !selection.KeyTime.HasValue)
+            {
+                if (Window.Workbench.IsVisible(WorkbenchPanel.Effects))
+                {
+                    Window.Workbench.SelectInspector(WorkbenchPanel.Effects);
+                }
+                else
+                {
+                    Window.ShowPanel(WorkbenchPanel.Effects);
+                }
+            }
+            else if (selection.KeyTime.HasValue || selection.MarkerId.HasValue || selection == default)
+            {
+                Window.Workbench.SelectInspector(WorkbenchPanel.Properties);
+            }
             if (selectedNode.HasValue && SequenceEditor.Selection != default)
             {
                 editor.ClearSelection();
@@ -45,8 +62,10 @@ internal sealed partial class StudioController
         {
             SequenceEditor.Show(Document);
             InspectSelection();
+            RefreshEffects();
         };
         SequenceEditor.Show(Document);
+        RefreshEffects();
     }
 
     private void ShowTracks(FramePipeline current)
