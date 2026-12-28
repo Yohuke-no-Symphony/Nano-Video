@@ -79,7 +79,7 @@ public sealed partial class MainWindow : Window
         gesture ??= id switch
         {
             "Play" => new(Key.Space),
-            "Refresh" => new(Key.F5),
+            "Refresh" => new(Key.R, ShortcutMap.PrimaryModifier),
             _ => null
         };
         var action = new WorkbenchCommand(groupId, id, command, gesture);

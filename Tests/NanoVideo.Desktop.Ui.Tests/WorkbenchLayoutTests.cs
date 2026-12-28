@@ -133,7 +133,8 @@ public sealed class WorkbenchLayoutTests
             var refresh = window.Commands.Single(command => command.Id == "Refresh");
             Assert.Equal("Assets", refresh.Group);
             var item = menus[2].Items.OfType<MenuItem>().Single(entry => entry.Command == refresh.Command);
-            Assert.Equal(Key.F5, item.InputGesture?.Key);
+            var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+            Assert.Equal(new KeyGesture(Key.R, modifier), item.InputGesture);
             Assert.Equal(2, menus[3].Items.OfType<Separator>().Count());
             foreach (var menu in menus)
             {

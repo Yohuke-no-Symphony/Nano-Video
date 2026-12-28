@@ -316,6 +316,8 @@
     "InvalidCanvasRate": "请输入正偶数宽高和正帧率。帧率可填 30000/1001。",
     "General": "常规",
     "Shortcuts": "快捷键",
+    "ShortcutAction": "操作",
+    "ShortcutGesture": "按键",
     "Tools": "外部工具",
     "Cancel": "取消",
     "Ok": "确定",

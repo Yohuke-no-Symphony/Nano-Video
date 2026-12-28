@@ -201,6 +201,30 @@ public static class TimelineFiles
         };
     }
 
+    /// <summary>按当前资产路径核对已加载的时间线和图文件，忽略未落盘的新资产。</summary>
+    public static bool HasExternalChanges(ProjectFile file)
+    {
+        var document = file.Document;
+        var timelines = document.TimelineFiles.ToDictionary(r => r.Id);
+        var graphs = document.GraphFiles.ToDictionary(r => r.Id);
+        return document.Timelines.Any(t => Changed(timelines.GetValueOrDefault(t.Id), t.Path, "Timelines", ".nvtimeline")) ||
+            document.Graphs.Any(g => Changed(graphs.GetValueOrDefault(g.Id), g.Path, AssetFolders.GraphDirectory(g.Kind), ".nvgraph"));
+
+        bool Changed(FileReference? reference, string relative, string folder, string extension)
+        {
+            if (reference?.Revision is null)
+            {
+                return false;
+            }
+            var path = Resolve(file.DirectoryPath, string.IsNullOrEmpty(relative) ? reference.Path : relative, folder, extension);
+            return HasChanged(file, path, reference);
+        }
+    }
+
+    private static bool HasChanged(ProjectFile file, string path, FileReference? reference) =>
+        reference?.Revision is { } revision && Revision(path) != revision &&
+        (File.Exists(path) || File.Exists(file.Path));
+
     internal static ProjectDocument PrepareSave(ProjectFile file)
     {
         var document = Capture(Prepare(file).Document);
@@ -210,12 +234,10 @@ public static class TimelineFiles
         var graphs = document.Graphs.Select(g => string.IsNullOrEmpty(g.Path)
             ? g with { Path = RelativeName("Assets/" + AssetFolders.GraphDirectory(g.Kind), g.Name, ".nvgraph") } : g).ToArray();
 
-        void Check<T>(string relative, string folder, string extension, Guid id, Func<T, Guid> key)
+        void Check<T>(string relative, string folder, string extension, Guid id, FileReference? reference, Func<T, Guid> key)
         {
             var path = Resolve(file.DirectoryPath, relative, folder, extension);
-            var baseline = document.TimelineFiles.Concat(document.GraphFiles).FirstOrDefault(r => r.Id == id);
-            if (baseline?.Revision is { } revision && Revision(path) != revision &&
-                (File.Exists(path) || File.Exists(file.Path)))
+            if (HasChanged(file, path, reference))
             {
                 throw new IOException($"「{relative}」有外部改动，请先刷新资产。");
             }
@@ -224,13 +246,16 @@ public static class TimelineFiles
                 throw new IOException($"同名文件已存在：{relative}");
             }
         }
+        var timelineFiles = document.TimelineFiles.ToDictionary(r => r.Id);
         foreach (var item in timelines)
         {
-            Check<TimelineDocument>(item.Path, "Timelines", ".nvtimeline", item.Id, t => t.Id);
+            Check<TimelineDocument>(item.Path, "Timelines", ".nvtimeline", item.Id, timelineFiles.GetValueOrDefault(item.Id), t => t.Id);
         }
+        var graphFiles = document.GraphFiles.ToDictionary(r => r.Id);
         foreach (var item in graphs)
         {
-            Check<GraphAsset>(item.Path, AssetFolders.GraphDirectory(item.Kind), ".nvgraph", item.Id, g => g.Id);
+            Check<GraphAsset>(item.Path, AssetFolders.GraphDirectory(item.Kind), ".nvgraph", item.Id,
+                graphFiles.GetValueOrDefault(item.Id), g => g.Id);
         }
         return document with { Timelines = timelines, Graphs = graphs };
     }

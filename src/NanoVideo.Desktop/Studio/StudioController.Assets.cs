@@ -33,6 +33,7 @@ internal sealed partial class StudioController
         assets.DeleteScriptRequested += id => _ = RunAsync(() => DeleteScriptAsync(id));
         Opened += assets.Model.Reset;
         Changed += RefreshAssets;
+        Persisted += RefreshAssets;
         Window.Opened += (_, _) => RefreshAssets();
         RefreshAssets();
         return assets;

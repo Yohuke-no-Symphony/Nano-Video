@@ -126,10 +126,14 @@ public sealed class WorkbenchPreferencesTests
             var host = Assert.IsAssignableFrom<Window>(TopLevel.GetTopLevel(button));
             Assert.NotSame(window, host);
             button.Focus();
+            var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
             Press(host, Key.F5);
+            Press(host, Key.R);
+            Assert.Equal(0, count);
+            Press(host, Key.R, modifier);
             Assert.Equal(1, count);
             window.SetShortcuts(new Dictionary<string, string> { ["Refresh"] = "F8" });
-            Press(host, Key.F5);
+            Press(host, Key.R, modifier);
             Assert.Equal(1, count);
             Press(host, Key.F8);
             Assert.Equal(2, count);
@@ -189,11 +193,12 @@ public sealed class WorkbenchPreferencesTests
             Press(dialog, Key.Space);
             Assert.NotEmpty(model.Error);
             Assert.Equal(0, count);
-            Assert.Equal(Key.F5, model.Selected!.Gesture!.Key);
+            var refresh = new KeyGesture(Key.R, OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
+            Assert.Equal(refresh, model.Selected!.Gesture);
             model.Record(null);
             Assert.Null(model.Selected.Gesture);
             model.Restore();
-            Assert.Equal(Key.F5, model.Selected.Gesture!.Key);
+            Assert.Equal(refresh, model.Selected.Gesture);
             dialog.RecordButton.RaiseEvent(new(Avalonia.Controls.Button.ClickEvent));
             Press(dialog, Key.F9);
             Assert.Equal(Key.F9, model.Selected.Gesture!.Key);
@@ -218,6 +223,82 @@ public sealed class WorkbenchPreferencesTests
             Assert.False(saved.AutoRefreshAssets);
             Assert.Equal(NanoVideo.Core.Projects.HardwareMode.Cpu, saved.PreviewDecodeMode);
             Assert.Equal("F9", saved.Shortcuts["Refresh"]);
+        }
+        finally
+        {
+            dialog.Close();
+            window.Close();
+            UiLanguage.Use(originalLanguage);
+            directory.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ShortcutGroupsKeepTheFilteredCommandAndKeycapsInSync()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-shortcuts-");
+        var originalLanguage = UiLanguage.Current;
+        var host = new StudioHost(directory.FullName);
+        var window = App.CreateMainWindow();
+        _ = new StudioController(window, host);
+        var dialog = new PreferencesWindow(host, window.Commands);
+        try
+        {
+            window.Show();
+            dialog.Show(window);
+            UiLanguage.Use("zh-CN");
+            dialog.Height = 800;
+            dialog.Pages.SelectedIndex = 2;
+            Render(dialog);
+            var model = Assert.IsType<PreferencesViewModel>(dialog.DataContext);
+            var sections = window.Commands.Select(command => command.Group).Distinct().Select(UiLanguage.Get);
+            Assert.Equal(sections, model.Visible.Where(item => !item.IsCommand).Select(item => item.Section));
+            var refresh = model.Visible.Single(item => item.Row?.Command.Id == "Refresh");
+            dialog.ShortcutList.SelectedItem = refresh;
+            dialog.ShortcutList.ScrollIntoView(refresh);
+            Render(dialog, "shortcuts-zh");
+            var row = Assert.IsType<ShortcutRow>(model.Selected);
+            Assert.Equal("Refresh", row.Command.Id);
+            Assert.Same(row, dialog.GesturePreview.DataContext);
+            var caps = new[] { OperatingSystem.IsMacOS() ? "⌘cmd" : "Ctrl", "R" };
+            Assert.Equal(caps, Preview());
+            var displayed = dialog.ShortcutList.GetVisualDescendants().OfType<ShortcutKeycaps>()
+                .Single(control => control.DataContext == row);
+            Assert.Equal(caps, displayed.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
+
+            model.Filter = row.Display;
+            Render(dialog);
+            Assert.Same(row, model.Selected);
+            Assert.Equal(2, model.Visible.Length);
+            Assert.Equal(UiLanguage.Get("Assets"), model.Visible[0].Section);
+            model.Filter = "";
+            UiLanguage.Use("en-US");
+            dialog.Width = dialog.MinWidth;
+            dialog.Height = dialog.MinHeight;
+            Render(dialog);
+            Assert.Same(row, model.Selected);
+            Assert.Equal("Refresh assets", row.Title);
+            dialog.RecordButton.RaiseEvent(new(Button.ClickEvent));
+            Press(dialog, Key.Escape);
+            Assert.False(model.Recording);
+            Assert.Equal(caps, Preview());
+            model.Record(new(Key.OemPlus, KeyModifiers.Shift));
+            Render(dialog);
+            Assert.Equal([OperatingSystem.IsMacOS() ? "⇧shift" : "⇧Shift", "+"], Preview());
+            model.Record(null);
+            Render(dialog);
+            Assert.Empty(Preview());
+            model.Restore();
+            Render(dialog);
+            Assert.Equal(caps, Preview());
+            model.Filter = "no match for this command";
+            Render(dialog);
+            Assert.Empty(model.Visible);
+            Assert.False(dialog.RecordButton.IsEnabled);
+            Assert.Empty(Preview());
+
+            string[] Preview() => dialog.GesturePreview.GetVisualDescendants().OfType<TextBlock>()
+                .Select(text => Assert.IsType<string>(text.Text)).ToArray();
         }
         finally
         {
@@ -273,10 +354,10 @@ public sealed class WorkbenchPreferencesTests
         }
     }
 
-    private static void Press(Window window, Key key)
+    private static void Press(Window window, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
     {
-        window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
-        window.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+        window.KeyPress(key, modifiers, PhysicalKey.None, null);
+        window.KeyRelease(key, modifiers, PhysicalKey.None, null);
     }
 
     private static void Render(Window window, string? file = null)

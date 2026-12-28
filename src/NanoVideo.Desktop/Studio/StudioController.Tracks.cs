@@ -29,6 +29,7 @@ internal sealed partial class StudioController
         SequenceEditor.ExtractAudio += id => _ = RunAsync(() => ExtractAudioAsync(id));
         SequenceEditor.TransformEffectRequested += id => _ = RunAsync(() => AddTransformAsync(id));
         Opened += SequenceEditor.Reset;
+        Persisted += () => SequenceEditor.Show(Document);
         Changed += () =>
         {
             SequenceEditor.Show(Document);

@@ -76,6 +76,7 @@ internal sealed partial class StudioController
         previous.Keys.Union(next.Keys).Where(k => next.GetValueOrDefault(k) != previous.GetValueOrDefault(k));
 
     private static bool IsScript(string path) => Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".sksl";
+    private static bool IsDocument(string path) => Path.GetExtension(path).ToLowerInvariant() is ".nvtimeline" or ".nvgraph";
 
     internal async Task InspectAssetsAsync(bool onActivation = false)
     {
@@ -106,7 +107,7 @@ internal sealed partial class StudioController
             {
                 pendingScripts |= changed.Any(IsScript);
                 pendingRefresh |= changed.Any(path => !IsScript(path));
-                pendingDocuments |= changed.Any(p => Path.GetExtension(p).ToLowerInvariant() is ".nvtimeline" or ".nvgraph");
+                pendingDocuments |= changed.Any(IsDocument);
                 observedFiles = next;
                 if (pendingRefresh || !host.Settings.AutoRefreshAssets)
                 {
@@ -173,12 +174,25 @@ internal sealed partial class StudioController
             code.Clear();
         }
         var reload = !model.Modified;
-        var snapshot = Observe(file);
-        pendingDocuments |= ChangedPaths(observedFiles, snapshot).Any(k =>
-            Path.GetExtension(k).ToLowerInvariant() is ".nvtimeline" or ".nvgraph");
-        if (pendingDocuments && model.Modified)
+        var previous = observedFiles;
+        var verifyRevisions = !reload && !pendingDocuments;
+        var (snapshot, documentsChanged) = await Task.Run(() =>
         {
-            if (await Choose(Window, "时间轴或图文件已更改", "重新加载前会将当前编辑内容写入工程备份。", "备份并重新加载", "取消") != 1)
+            var next = Observe(file);
+            var changed = ChangedPaths(previous, next).Any(IsDocument) ||
+                verifyRevisions && TimelineFiles.HasExternalChanges(file);
+            return (next, changed);
+        });
+        if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
+        {
+            return;
+        }
+        pendingDocuments |= documentsChanged;
+        if (pendingDocuments && !reload)
+        {
+            pendingRefresh = true;
+            if (await Choose(Window, "时间轴或图文件已更改", "重新加载前会将当前编辑内容写入工程备份。", "备份并重新加载", "取消") != 1 ||
+                !ReferenceEquals(file, File) || code.HasUnappliedChanges)
             {
                 return;
             }

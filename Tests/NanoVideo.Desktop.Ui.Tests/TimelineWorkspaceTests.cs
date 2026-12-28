@@ -6,7 +6,9 @@ using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.NodeEditor;
@@ -113,6 +115,112 @@ public sealed class TimelineWorkspaceTests
         finally
         {
             studio.Attach(both);
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SavedGraphAndTimelineRevisionsSurviveFurtherTimelineEditsAndRefresh()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-save-");
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, new(root.FullName));
+        var graph = new GraphAsset(Guid.NewGuid(), "频谱", new([], [])) { Kind = GraphKind.Generator };
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("连续编辑") with
+        {
+            Graphs = [graph]
+        });
+        try
+        {
+            studio.Attach(file);
+            window.Show();
+            var panel = window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Timeline);
+            var editor = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(panel.Body.Content).DataContext).Editor;
+            var save = Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(c => c.Id == "Save").Command);
+            var changed = Assert.Single(studio.Document.Graphs) with { Category = "新分类" };
+            studio.Edit(studio.Document with { Graphs = [changed] });
+            await Save();
+            Assert.Same(studio.Document, editor.Document);
+            var marker = new TimelineMarker(Guid.NewGuid(), "片头", 1, MarkerKind.Chapter);
+            editor.Commit(sequence => sequence with { Markers = [marker] });
+            Assert.Equal(Assert.Single(ProjectStore.Open(file.Path).Document.GraphFiles).Revision,
+                Assert.Single(studio.Document.GraphFiles).Revision);
+            await studio.RefreshAssetsAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Equal(marker, Assert.Single(studio.Document.Sequence.Markers));
+            await Save();
+            editor.Commit(sequence => sequence with { Markers = [marker with { Start = 2 }] });
+            Assert.Equal(Assert.Single(ProjectStore.Open(file.Path).Document.TimelineFiles).Revision,
+                Assert.Single(studio.Document.TimelineFiles).Revision);
+            await Save();
+            var reopened = ProjectStore.Open(file.Path).Document;
+            Assert.Equal("新分类", Assert.Single(reopened.Graphs).Category);
+            Assert.Equal(2, Assert.Single(reopened.Sequence.Markers).Start);
+            Assert.Empty(window.OwnedWindows);
+
+            Task Save() => save.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            studio.Attach(file);
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RefreshDetectsGraphChangesWithUnchangedFileMetadataAndBacksUpLocalEdits()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-conflict-");
+        var window = App.CreateMainWindow();
+        var host = new StudioHost(root.FullName);
+        host.Configure(host.Settings with { AutoRefreshAssets = false });
+        var studio = new StudioController(window, host);
+        var graph = new GraphAsset(Guid.NewGuid(), "频谱", new([], [])) { Kind = GraphKind.Generator, Category = "a" };
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("外部修改") with
+        {
+            Graphs = [graph]
+        });
+        try
+        {
+            studio.Attach(file);
+            window.Show();
+            studio.Edit(studio.Document with { Width = 960 });
+            var original = Assert.Single(file.Document.Graphs);
+            var path = Path.Combine(file.DirectoryPath, original.Path);
+            var stamp = File.GetLastWriteTimeUtc(path);
+            var length = new FileInfo(path).Length;
+            JsonFile.Write(path, original with { Category = "b" });
+            File.SetLastWriteTimeUtc(path, stamp);
+            Assert.Equal(length, new FileInfo(path).Length);
+            Assert.Throws<IOException>(() => ProjectStore.Persist(studio.File!));
+
+            await Refresh(2);
+            Assert.Equal(960, studio.Document.Width);
+            Assert.Equal("a", Assert.Single(studio.Document.Graphs).Category);
+            Assert.Equal("b", JsonFile.Read<GraphAsset>(path).Category);
+            await Refresh(1);
+            var backup = Assert.Single(Directory.GetFiles(Path.Combine(file.DirectoryPath, "backup"), "*.nvproj"));
+            Assert.Equal(960, ProjectStore.Restore(studio.File!, backup).Document.Width);
+            Assert.Equal("b", Assert.Single(studio.Document.Graphs).Category);
+            Assert.Equal("b", Assert.Single(ProjectStore.Persist(studio.File!).Document.Graphs).Category);
+
+            async Task Refresh(int choice)
+            {
+                var task = studio.RefreshAssetsAsync();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                while (!task.IsCompleted && !window.OwnedWindows.Any())
+                {
+                    await Task.Delay(10, timeout.Token);
+                }
+                Assert.Single(window.OwnedWindows).Close(choice);
+                await task.WaitAsync(timeout.Token);
+            }
+        }
+        finally
+        {
+            studio.Attach(file);
             window.Close();
             root.Delete(true);
         }

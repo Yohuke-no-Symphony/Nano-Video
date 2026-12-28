@@ -23,6 +23,7 @@ internal sealed partial class StudioController
             library.SetContext(File, GraphData, editor.SelectedIds, Document, editable);
         }
         Changed += Refresh;
+        Persisted += Refresh;
         GraphNavigated += Refresh;
         editor.SelectionChanged += _ => Refresh();
         Refresh();

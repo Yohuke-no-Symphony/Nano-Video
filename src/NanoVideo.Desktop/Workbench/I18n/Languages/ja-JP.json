@@ -316,6 +316,8 @@
     "InvalidCanvasRate": "幅と高さには正の偶数、フレームレートには 30000/1001 などの正の値を入力してください。",
     "General": "一般",
     "Shortcuts": "ショートカット",
+    "ShortcutAction": "操作",
+    "ShortcutGesture": "ショートカット",
     "Tools": "外部ツール",
     "Cancel": "キャンセル",
     "Ok": "OK",

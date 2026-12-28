@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench">
   <Style Selector="TabControl">
     <Setter Property="ItemsPanel">
       <ItemsPanelTemplate>
@@ -93,5 +94,26 @@
   </Style>
   <Style Selector="Button.action">
     <Setter Property="MinWidth" Value="78"/>
+  </Style>
+  <Style Selector="Border.shortcut-input">
+    <Setter Property="MinHeight" Value="32"/>
+    <Setter Property="Padding" Value="8,3"/>
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="6"/>
+  </Style>
+  <Style Selector="Border.shortcut-input.recording">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+  </Style>
+  <Style Selector="Button.shortcut-action">
+    <Setter Property="ContentTemplate">
+      <DataTemplate x:DataType="x:String">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <wb:WorkbenchIcon Kind="{Binding $parent[Button].Tag}" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding .}" VerticalAlignment="Center"/>
+        </StackPanel>
+      </DataTemplate>
+    </Setter>
   </Style>
 </Styles>

@@ -65,6 +65,7 @@ internal sealed partial class StudioController
     public ProjectDocument Document => model.Project;
     public event Action? Changed;
     public event Action? Opened;
+    private event Action? Persisted;
 
     private HardwareMode previewDecodeMode;
 
@@ -83,7 +84,7 @@ internal sealed partial class StudioController
 
     private void Menu(string menu, string title, Func<Task> action, Key? key = null, bool shift = false)
     {
-        var modifiers = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        var modifiers = ShortcutMap.PrimaryModifier;
         if (shift)
         {
             modifiers |= KeyModifiers.Shift;
@@ -194,23 +195,31 @@ internal sealed partial class StudioController
         {
             throw new IOException("时间轴或子图有外部改动，请先刷新资产。");
         }
-        if (template is null)
+        try
         {
-            File = ProjectStore.Persist(File);
-            model.Project = File.Document;
+            if (template is null)
+            {
+                File = ProjectStore.Persist(File);
+                model.Project = File.Document;
+                Persisted?.Invoke();
+            }
+            else
+            {
+                var folder = assets.Model.InTimelines ? assets.Model.CurrentFolder : AssetFolders.TimelineRoot;
+                var created = template.CreateTimeline(File, AssetFolders.RelativePath(Document, folder));
+                ActivateTimeline(created.Document);
+            }
         }
-        else
+        catch (IOException) when (TimelineFiles.HasExternalChanges(File))
         {
-            var folder = assets.Model.InTimelines ? assets.Model.CurrentFolder : AssetFolders.TimelineRoot;
-            var created = template.CreateTimeline(File, AssetFolders.RelativePath(Document, folder));
-            ActivateTimeline(created.Document);
+            pendingDocuments = pendingRefresh = true;
+            throw;
         }
         saved = Document;
         model.Modified = false;
         saveTime = DateTime.UtcNow;
         MaintainScriptProject(force: true);
         RememberAssetState();
-        RefreshAssets();
     }
 
     private async Task AutoSaveAsync()

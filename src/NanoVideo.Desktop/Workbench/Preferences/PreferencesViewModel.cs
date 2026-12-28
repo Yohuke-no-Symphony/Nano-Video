@@ -25,7 +25,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         Editor = Editors.FirstOrDefault(item => item.Path == EditorPath) ?? Editors[^1];
         var bindings = ShortcutMap.Resolve(registered, settings.Shortcuts);
         commands = registered.Select(action => new ShortcutRow(action, bindings[action.Id])).ToArray();
-        Selected = commands.FirstOrDefault();
+        RefreshShortcuts();
     }
 
     public string[] LanguageIds { get; } = ["system", .. UiLanguage.Packs.Select(pack => pack.LanguageID)];
@@ -34,6 +34,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     public string[] ScriptModes => [UiLanguage.Get("BuiltIn"), UiLanguage.Get("External")];
     public EditorChoice[] Editors { get; private set; } = EditorChoice.Discover();
     public bool IsCustom => Editor?.Path is null;
+    public ShortcutRow? Selected => SelectedItem?.Row;
     public bool CanEdit => Selected is not null;
     public int PreviewDecodeMode { get; set; }
     public int Language { get; set; }
@@ -53,24 +54,41 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsCustom))]
     private EditorChoice? editor;
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Selected))]
     [NotifyPropertyChangedFor(nameof(CanEdit))]
-    private ShortcutRow? selected;
+    private ShortcutListItem? selectedItem;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Visible))]
-    private string filter = "";
+    private ShortcutListItem[] visible = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RecordLabel))]
+    private string? filter;
+    [ObservableProperty]
     private bool recording;
     [ObservableProperty]
     private string error = "";
 
-    public string RecordLabel => UiLanguage.Get(Recording ? "WaitKey" : "Record");
-    public ShortcutRow[] Visible => string.IsNullOrWhiteSpace(Filter) ? commands : commands.Where(row =>
-        row.Title.Contains(Filter, StringComparison.CurrentCultureIgnoreCase) ||
-        row.Group.Contains(Filter, StringComparison.CurrentCultureIgnoreCase) ||
-        row.Display.Contains(Filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+    partial void OnFilterChanged(string? value) => RefreshShortcuts();
 
-    partial void OnSelectedChanged(ShortcutRow? value)
+    private void RefreshShortcuts()
+    {
+        var selection = Selected;
+        var query = Filter?.Trim() ?? "";
+        var matches = commands.Where(row => query.Length == 0 ||
+            row.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+            row.Group.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+            row.Display.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            row.Keycaps.Any(key => key.Contains(query, StringComparison.OrdinalIgnoreCase)));
+        var items = new List<ShortcutListItem>();
+        foreach (var group in matches.GroupBy(row => row.Command.Group))
+        {
+            items.Add(new(UiLanguage.Get(group.Key)));
+            items.AddRange(group.Select(row => new ShortcutListItem("", row)));
+        }
+        Visible = [.. items];
+        SelectedItem = Visible.FirstOrDefault(item => item.IsCommand && item.Row == selection)
+            ?? Visible.FirstOrDefault(item => item.IsCommand);
+    }
+
+    partial void OnSelectedItemChanged(ShortcutListItem? value)
     {
         Recording = false;
         Error = "";
@@ -92,11 +110,11 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         OnPropertyChanged(nameof(Refresh));
         OnPropertyChanged(nameof(ScriptMode));
         OnPropertyChanged(nameof(Editor));
-        OnPropertyChanged(nameof(RecordLabel));
         foreach (var row in commands)
         {
             row.RefreshLabels();
         }
+        RefreshShortcuts();
     }
 
     public void Record(KeyGesture? gesture)
@@ -115,6 +133,10 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         }
         Error = "";
         Selected.Gesture = gesture;
+        if (!string.IsNullOrWhiteSpace(Filter))
+        {
+            RefreshShortcuts();
+        }
     }
 
     public void Restore()
@@ -124,6 +146,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         {
             row.Gesture = row.Command.Default;
         }
+        RefreshShortcuts();
         Error = "";
     }
 

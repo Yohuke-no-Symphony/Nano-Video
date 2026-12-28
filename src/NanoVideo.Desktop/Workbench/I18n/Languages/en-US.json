@@ -316,6 +316,8 @@
     "InvalidCanvasRate": "Enter even, positive dimensions and a positive frame rate such as 30000/1001.",
     "General": "General",
     "Shortcuts": "Keyboard shortcuts",
+    "ShortcutAction": "Action",
+    "ShortcutGesture": "Shortcut",
     "Tools": "External tools",
     "Cancel": "Cancel",
     "Ok": "OK",

@@ -80,42 +80,69 @@
         <TabItem.Icon>
           <wb:WorkbenchIcon Kind="Keyboard"/>
         </TabItem.Icon>
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="22,18">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Margin="22,18">
           <TextBox Text="{Binding Filter,Mode=TwoWay}" PlaceholderText="{DynamicResource NV.Filter}"
                    AutomationProperties.Name="{DynamicResource NV.Filter}">
             <TextBox.InnerLeftContent>
               <wb:WorkbenchIcon Kind="Search" Margin="7,0,0,0" Foreground="{DynamicResource WorkbenchMuted}"/>
             </TextBox.InnerLeftContent>
           </TextBox>
-          <ListBox Grid.Row="1" x:Name="ShortcutList" ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected,Mode=TwoWay}"
-                   Background="{DynamicResource WorkbenchSurface}" BorderThickness="1" BorderBrush="{DynamicResource WorkbenchBorder}"
+          <Grid Grid.Row="1" ColumnDefinitions="*,180" ColumnSpacing="12" Margin="12,0">
+            <TextBlock Classes="field" Text="{DynamicResource NV.ShortcutAction}"/>
+            <TextBlock Grid.Column="1" Classes="field" Text="{DynamicResource NV.ShortcutGesture}"/>
+          </Grid>
+          <ListBox Grid.Row="2" x:Name="ShortcutList" ItemsSource="{Binding Visible}" SelectedItem="{Binding SelectedItem,Mode=TwoWay}"
+                   Background="{DynamicResource WorkbenchBackground}" BorderThickness="1" BorderBrush="{DynamicResource WorkbenchBorder}"
+                   CornerRadius="6" Padding="0" AutomationProperties.Name="{DynamicResource NV.Shortcuts}"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.Styles>
-              <Style Selector="ListBoxItem">
+              <Style Selector="ListBoxItem" x:DataType="wb:ShortcutListItem">
+                <Setter Property="IsEnabled" Value="{Binding IsCommand}"/>
+                <Setter Property="Focusable" Value="{Binding IsCommand}"/>
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                <Setter Property="Padding" Value="10,5"/>
-                <Setter Property="MinHeight" Value="30"/>
+                <Setter Property="Padding" Value="11,4"/>
+                <Setter Property="MinHeight" Value="32"/>
+                <Setter Property="Margin" Value="0"/>
+              </Style>
+              <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}"/>
               </Style>
               <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
                 <Setter Property="Background" Value="#2C4A45"/>
               </Style>
             </ListBox.Styles>
             <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="wb:ShortcutRow">
-                <Grid ColumnDefinitions="85,*,Auto" ColumnSpacing="8">
-                  <TextBlock Text="{Binding Group}" Foreground="{DynamicResource WorkbenchMuted}" FontSize="12" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                             ToolTip.Tip="{Binding Title}"/>
-                  <TextBlock Grid.Column="2" Text="{Binding Display}" Foreground="{DynamicResource WorkbenchAccent}"
-                             VerticalAlignment="Center" FontSize="12"/>
-                </Grid>
+              <DataTemplate x:DataType="wb:ShortcutListItem">
+                <Panel>
+                  <Border IsVisible="{Binding !IsCommand}" Padding="0,6,0,7"
+                          BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,0,0,1">
+                    <TextBlock Text="{Binding Section}" FontWeight="SemiBold" Foreground="{DynamicResource WorkbenchMuted}"/>
+                  </Border>
+                  <Grid IsVisible="{Binding IsCommand}" ColumnDefinitions="*,180" ColumnSpacing="12">
+                    <TextBlock Text="{Binding Row.Title, FallbackValue=''}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Row.Title, FallbackValue=''}"/>
+                    <wb:ShortcutKeycaps Grid.Column="1" DataContext="{Binding Row}" VerticalAlignment="Center"/>
+                  </Grid>
+                </Panel>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
-            <Button x:Name="RecordButton" Content="{Binding RecordLabel}" IsEnabled="{Binding CanEdit}" Click="Record"/>
-            <Button Grid.Column="1" Content="{DynamicResource NV.Clear}" IsEnabled="{Binding CanEdit}" Click="Clear"/>
-            <Button Grid.Column="3" Click="Reset" Content="{DynamicResource NV.Reset}"/>
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+            <Border Classes="shortcut-input" Classes.recording="{Binding Recording}" IsEnabled="{Binding CanEdit}">
+              <Panel>
+                <Panel IsVisible="{Binding !Recording}">
+                  <wb:ShortcutKeycaps x:Name="GesturePreview" DataContext="{Binding Selected}"/>
+                </Panel>
+                <TextBlock IsVisible="{Binding Recording}" Text="{DynamicResource NV.WaitKey}" FontSize="12"
+                           TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchAccent}"/>
+              </Panel>
+            </Border>
+            <Button Grid.Column="1" x:Name="RecordButton" Classes="shortcut-action" Tag="Keyboard"
+                    Classes.primary="{Binding Recording}" IsEnabled="{Binding CanEdit}"
+                    Click="Record" Content="{DynamicResource NV.Record}"/>
+            <Button Grid.Column="2" Classes="shortcut-action" Tag="Close" IsEnabled="{Binding CanEdit}"
+                    Click="Clear" Content="{DynamicResource NV.Clear}"/>
+            <Button Grid.Column="3" Classes="shortcut-action" Tag="Undo" Click="Reset" Content="{DynamicResource NV.Reset}"/>
           </Grid>
         </Grid>
       </TabItem>
