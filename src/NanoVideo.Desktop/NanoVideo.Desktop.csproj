@@ -6,6 +6,7 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/AppIcon.png" />
     <InternalsVisibleTo Include="NanoVideo.Desktop.Ui.Tests" />
     <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
     <Content Include="../../Templates/Builtin/**/*.nvproj" Link="Templates/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

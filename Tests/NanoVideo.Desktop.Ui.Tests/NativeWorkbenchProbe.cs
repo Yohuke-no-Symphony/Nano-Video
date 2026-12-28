@@ -237,6 +237,22 @@ internal static class NativeWorkbenchProbe
                 throw new InvalidOperationException("macOS 标题栏菜单和窗口按钮没有对齐。");
             }
         }
+        window.Commands.Single(command => command.Id == "About").Command.Execute(null);
+        var about = window.OwnedWindows.OfType<AboutWindow>().Single();
+        try
+        {
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                await Task.Delay(120, token);
+                Save(about, output, $"about-{pack.LanguageID}.png");
+            }
+        }
+        finally
+        {
+            about.Close();
+            UiLanguage.Use("zh-CN");
+        }
         var settings = new PreferencesWindow(host, window.Commands);
         try
         {

@@ -69,7 +69,8 @@ public sealed partial class MainWindow : Window
         if (!groups.TryGetValue(groupId, out var group))
         {
             group = new() { Header = UiLanguage.Get(groupId) };
-            MenuBar.Items.Insert(groups.Count, group);
+            var index = groupId == "Help" ? MenuBar.Items.Count : MenuBar.Items.IndexOf(PanelMenu);
+            MenuBar.Items.Insert(index, group);
             groups.Add(groupId, group);
         }
 

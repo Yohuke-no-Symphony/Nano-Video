@@ -57,6 +57,11 @@
               <wb:WorkbenchIcon Kind="Settings" /><TextBlock Text="{DynamicResource NV.Settings}" />
             </StackPanel>
           </Button>
+          <Button x:Name="AboutButton" Classes="action flat" Click="OnAbout">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <wb:WorkbenchIcon Kind="About" /><TextBlock Text="{DynamicResource NV.About}" />
+            </StackPanel>
+          </Button>
           <Button Classes="action flat" IsCancel="True" Click="OnBack">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <wb:WorkbenchIcon Kind="Layout" /><TextBlock Text="{DynamicResource NV.BackToWorkbench}" />

@@ -202,6 +202,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Save" => MaterialIconKind.ContentSaveOutline,
             "SaveAs" => MaterialIconKind.ContentSaveEditOutline,
             "Settings" => MaterialIconKind.CogOutline,
+            "About" => MaterialIconKind.InformationOutline,
             "Pin" => MaterialIconKind.PinOutline,
             "Unpin" => MaterialIconKind.PinOffOutline,
             "Restore" => MaterialIconKind.BackupRestore,

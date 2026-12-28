@@ -145,7 +145,7 @@ public sealed class WorkbenchLayoutTests
             window.Width = window.MinWidth;
             window.Show();
             var menus = window.MenuBar.Items.Cast<MenuItem>().ToArray();
-            string[] groups = ["File", "Edit", "Assets", "Code", "Playback", "Visual", "View", "Layout"];
+            string[] groups = ["File", "Edit", "Assets", "Code", "Playback", "Visual", "View", "Layout", "Help"];
             foreach (var pack in UiLanguage.Packs)
             {
                 UiLanguage.Use(pack.LanguageID);
@@ -153,6 +153,7 @@ public sealed class WorkbenchLayoutTests
                 Assert.Equal(groups.Select(UiLanguage.Get), menus.Select(menu => menu.Header as string));
                 Assert.True(window.MenuBar.Bounds.Right <= window.TitleBar.Bounds.Width);
                 Assert.Equal(UiLanguage.Get("Settings"), Assert.IsType<MenuItem>(menus[1].Items.Last()).Header);
+                Assert.Equal(UiLanguage.Get("About"), Assert.IsType<MenuItem>(menus[^1].Items.Last()).Header);
             }
 
             Assert.False(window.QuickActions.IsVisible);

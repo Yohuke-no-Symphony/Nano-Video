@@ -1,0 +1,29 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NanoVideo.Desktop.ViewModels"
+        x:Class="NanoVideo.Desktop.Views.AboutWindow" x:DataType="vm:AboutViewModel"
+        Title="{DynamicResource NV.AboutTitle}" WindowStartupLocation="CenterOwner"
+        Width="460" SizeToContent="Height" ShowInTaskbar="False"
+        CanResize="False" CanMinimize="False" CanMaximize="False">
+  <StackPanel Margin="24" Spacing="16">
+    <Image x:Name="ApplicationIcon" Source="avares://NanoVideo.Desktop/Assets/AppIcon.png"
+           Width="96" Height="96" HorizontalAlignment="Center"
+           RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="{Binding ProductName}" />
+    <StackPanel Spacing="6">
+      <TextBlock x:Name="ProductName" Text="{Binding ProductName}" TextAlignment="Center"
+                 FontSize="26" FontWeight="SemiBold" />
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" HorizontalAlignment="Center">
+        <TextBlock x:Name="VersionLabel" Text="{DynamicResource NV.AboutVersion}" VerticalAlignment="Center"
+                   Foreground="{DynamicResource WorkbenchMuted}" FontSize="12" />
+        <SelectableTextBlock Grid.Column="1" x:Name="ProductVersion" Text="{Binding Version}" TextWrapping="Wrap"
+                             VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" FontSize="12" />
+      </Grid>
+    </StackPanel>
+    <StackPanel Spacing="4">
+      <TextBlock x:Name="CopyrightNotice" Text="{Binding CopyrightNotice}" TextAlignment="Center" />
+      <TextBlock x:Name="License" Text="{DynamicResource NV.AboutLicense}" TextAlignment="Center" TextWrapping="Wrap" />
+    </StackPanel>
+    <Button x:Name="CloseButton" Content="{DynamicResource NV.Close}" HorizontalAlignment="Center"
+            MinWidth="88" IsDefault="True" IsCancel="True" Click="OnClose" />
+  </StackPanel>
+</Window>

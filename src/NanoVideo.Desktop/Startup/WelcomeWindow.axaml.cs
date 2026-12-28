@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Startup;
@@ -19,6 +20,7 @@ public sealed partial class WelcomeWindow : Window
     private void OnNew(object? sender, RoutedEventArgs e) => Close("new");
     private void OnOpen(object? sender, RoutedEventArgs e) => Close("open");
     private void OnSettings(object? sender, RoutedEventArgs e) => Close("settings");
+    private void OnAbout(object? sender, RoutedEventArgs e) => AboutWindow.Open(this);
     private void OnBack(object? sender, RoutedEventArgs e) => Close();
     private void OnClear(object? sender, RoutedEventArgs e) => Model.Search = null;
     private void OnSelected(object? sender, RoutedEventArgs e) => Open(Model.Selected);

@@ -63,6 +63,7 @@ internal sealed partial class StudioController
         InitializeLibrary();
         InitializePlayback();
         InitializeTimelineAssets();
+        Window.AddMenuCommand("Help", "About", new RelayCommand(() => AboutWindow.Open(Window)));
         ApplySettings();
         host.SettingsChanged += ApplySettings;
         Window.Closed += (_, _) => host.SettingsChanged -= ApplySettings;

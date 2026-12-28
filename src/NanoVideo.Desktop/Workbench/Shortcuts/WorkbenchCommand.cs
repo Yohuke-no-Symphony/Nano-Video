@@ -14,7 +14,7 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
         "Welcome" => "Clock",
         "New" or "Save" or "SaveAs" or "Import" or "Collect" or "Refresh" or "Restore" or "Settings"
             or "Undo" or "Redo" or "Export" or "Play" or "ToStart" or "Scenes" or "NewTimeline"
-            or "OpenWindow" or "OpenIde" or "Trust" or "Revoke" => Id,
+            or "OpenWindow" or "OpenIde" or "Trust" or "Revoke" or "About" => Id,
         "EditNode" => "Code",
         "Open" => "FolderOpen",
         "ImportScript" => "Import",
