@@ -233,7 +233,8 @@ internal sealed partial class StudioController
                 var input = new TextBox
                 {
                     Text = connected ? "连线控制" : NodeInputs.Text(node, port.Id),
-                    PlaceholderText = defaults.GetValueOrDefault(port.Id, port.Id is "pivotX" or "pivotY" ? "画布中心" : "默认"),
+                    PlaceholderText = NodeInputs.UsesClock(node, port.Id) ? "动画时间（秒）" :
+                        defaults.GetValueOrDefault(port.Id, port.Id is "pivotX" or "pivotY" ? "画布中心" : "默认"),
                     IsEnabled = !connected
                 };
                 editors[port.Id] = input;

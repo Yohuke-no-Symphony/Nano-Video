@@ -192,7 +192,7 @@ public static class TimelineFiles
         };
     }
 
-    internal static ProjectFile Save(ProjectFile file)
+    internal static ProjectDocument PrepareSave(ProjectFile file)
     {
         var document = Capture(Prepare(file).Document);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -223,6 +223,12 @@ public static class TimelineFiles
         {
             Check<GraphAsset>(item.Path, "Graphs", ".vmgraph", item.Id, g => g.Id);
         }
+        return document with { Timelines = timelines, Graphs = graphs };
+    }
+
+    internal static ProjectFile Save(ProjectFile file)
+    {
+        var document = PrepareSave(file);
         static NodeGraph ReferencesOnly(NodeGraph graph)
         {
             return graph with
@@ -231,15 +237,15 @@ public static class TimelineFiles
             };
         }
 
-        foreach (var item in timelines)
+        foreach (var item in document.Timelines)
         {
             JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path),
                 item with { Graph = item.Graph is null ? null : ReferencesOnly(item.Graph) });
         }
-        foreach (var item in graphs)
+        foreach (var item in document.Graphs)
         {
             JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item with { Graph = ReferencesOnly(item.Graph) });
         }
-        return Index(file with { Document = document with { Timelines = timelines, Graphs = graphs } });
+        return Index(file with { Document = document });
     }
 }

@@ -56,8 +56,12 @@ public static class NodeInputs
     }
 
     public static string Text(VisualNode node, string portId) => node.Settings.TryGetValue(portId, out var text)
-        ? text : node.Kind is "Code" or "Draw" || portId is "pivotX" or "pivotY"
+        ? text : node.Kind is "Code" or "Draw" || portId is "pivotX" or "pivotY" || UsesClock(node, portId)
             ? "" : Default(node, portId).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>指定未接线且未填写数值时使用当前动画时间的端口。</summary>
+    public static bool UsesClock(VisualNode node, string portId) =>
+        (node.Kind, portId) is ("Beat" or "Oscillator", "seconds") or ("Pulse", "phase");
 
     public static VisualNode WithValue(VisualNode node, string portId, string text)
     {
@@ -80,8 +84,14 @@ public static class NodeInputs
     public static double Value(VisualNode node, string portId) =>
         node.Settings.TryGetValue(portId, out var text) ? Parse(node, portId, text) : Default(node, portId);
 
-    private static double Default(VisualNode node, string id) => node.Kind == "Subgraph"
-        ? Numbers(node).FirstOrDefault(port => port.Id == id)?.DefaultValue ?? 0 : Default(id);
+    private static double Default(VisualNode node, string id) => (node.Kind, id) switch
+    {
+        ("Subgraph", _) => Numbers(node).FirstOrDefault(port => port.Id == id)?.DefaultValue ?? 0,
+        ("SpectrumBand", "end") or ("Pulse", "width") => .25,
+        ("Beat", "bpm") => 120,
+        ("Oscillator", "frequency") => 1,
+        _ => Default(id)
+    };
 
     private static double Default(string portId) => portId switch
     {

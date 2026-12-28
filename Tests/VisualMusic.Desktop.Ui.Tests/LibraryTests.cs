@@ -10,6 +10,9 @@ using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.Library;
 using VisualMusic.Desktop.NodeEditor;
+using VisualMusic.Desktop.Startup;
+using VisualMusic.Desktop.Studio;
+using VisualMusic.Desktop.Workbench;
 using VisualMusic.Graph;
 
 namespace VisualMusic.Desktop.Ui.Tests;
@@ -147,32 +150,116 @@ public sealed class LibraryTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void TemplateRequestsASeparateProjectAndPreservesOriginalBindings()
+    public async Task UsingTemplateInProjectAddsOneTimelineAndKeepsOriginalHistory()
     {
-        LibraryCatalog catalog = new(root.FullName);
-        var source = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("最初工程"));
-        var entry = catalog.SaveTemplate("个人模板", source);
-        LibraryView view = new(root.FullName);
-        view.SetContext(source, NodeCatalog.Default(), new HashSet<Guid>());
-        ProjectDocument? requested = null;
-        view.TemplateRequested += template => requested = template;
-        Window window = new() { Width = 260, Height = 420, Content = view };
+        var host = new StudioHost(root.FullName);
+        var source = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("最初工程") with
+        {
+            Graph = new([], [])
+        });
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, host);
         try
         {
             window.Show();
+            window.ShowPanel(WorkbenchPanel.Library);
             Dispatcher.UIThread.RunJobs();
-            view.ResourcesList.SelectedItem = entry;
-            window.UpdateLayout();
+            var view = Assert.IsType<LibraryView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Library).Body.Content);
+            var model = Assert.IsType<LibraryViewModel>(view.DataContext);
+            var entry = model.Visible.Single(item => item.Name == "极光雪岭" && item.BuiltIn && item.IsTemplate);
+            model.Current = entry;
             Assert.Equal("从模板新建", view.UseButton.Content);
-            ClickUse(window, view);
-            Assert.Equal(entry, view.RequestedTemplate);
-            Assert.Equal(entry.Name, requested?.Name);
-            Assert.Equal("最初工程", source.Document.Name);
+            studio.Attach(source);
+            studio.Edit(studio.Document with { Width = 640 });
+            window.UpdateLayout();
+            Assert.Equal("新建时间轴", view.UseButton.Content);
+            view.UseButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (model.Busy)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+            Assert.Empty(model.Message);
+            Assert.Empty(window.OwnedWindows);
+            Assert.Empty(host.Settings.Recent);
+            Assert.Equal(source.Path, studio.File!.Path);
+            Assert.Equal(entry.Name, studio.Document.TimelineName);
+            Assert.Contains(studio.Document.Graph!.Nodes, n => n.Kind == "Backdrop");
+            var reopened = ProjectStore.Open(source.Path).Document;
+            Assert.Equal(2, reopened.Timelines.Length);
+            Assert.Equal(studio.Document.TimelineId, reopened.TimelineId);
+            await studio.SwitchTimelineAsync(source.Document.TimelineId);
+            Assert.Empty(studio.Document.Graph!.Nodes);
+            Assert.Equal(640, studio.Document.Width);
+            window.Commands.Single(c => c.Id == "Undo").Command.Execute(null);
+            Assert.Equal(1920, studio.Document.Width);
+            Assert.Equal(2, studio.Document.Timelines.Length);
         }
         finally
         {
+            studio.Attach(source);
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task TemplateWithCodeRequiresApprovalBeforeImportAndNoProjectUsesTheCreationDialog()
+    {
+        var catalog = new LibraryCatalog(root.FullName);
+        var source = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("带脚本") with
+        {
+            Graph = new([NodeCatalog.Create("Code", 0, 0)], [])
+        });
+        var entry = catalog.SaveTemplate("动画", source);
+        var model = new LibraryViewModel(catalog);
+        LibraryEntry? requested = null;
+        model.CreateProject = selected =>
+        {
+            requested = selected;
+            return Task.CompletedTask;
+        };
+        await model.UseAsync(entry);
+        Assert.Equal(entry, requested);
+        requested = null;
+        model.SetContext(source, source.Document.Graph!, new HashSet<Guid>());
+        var confirmed = false;
+        model.ConfirmCode = () =>
+        {
+            confirmed = true;
+            return Task.FromResult(false);
+        };
+        model.CreateTimeline = _ => throw new InvalidOperationException("取消后不应创建时间轴。");
+        await model.UseAsync(entry);
+        Assert.True(confirmed);
+        Assert.Null(requested);
+    }
+
+    [AvaloniaFact]
+    public async Task NewProjectFromPersonalTemplateKeepsEveryTimelineAndItsAssets()
+    {
+        var host = new StudioHost(root.FullName);
+        var catalog = new LibraryCatalog(root.FullName);
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原工程"));
+        var path = Path.Combine(root.FullName, "主音轨.wav");
+        File.WriteAllBytes(path, [1, 2, 3]);
+        file = AssetCatalog.Import(file, path);
+        var next = TimelineFiles.Create(file.Document, "短版", file.Document.TimelineId) with { Width = 720 };
+        var entry = catalog.SaveTemplate("双时间轴", file with { Document = next });
+        var model = new NewProjectViewModel(host, file.Document, file, false, entry)
+        {
+            Name = "新工程", Parent = root.FullName
+        };
+        var created = await model.CreateAsync();
+        Assert.NotNull(created);
+        catalog.Delete(entry);
+        var reopened = ProjectStore.Open(created.Path);
+        Assert.Equal("新工程", reopened.Document.Name);
+        Assert.Equal("短版", reopened.Document.TimelineName);
+        Assert.Equal([1920, 720], reopened.Document.Timelines.Select(t => t.Width));
+        var master = Assert.Single(reopened.Document.Assets);
+        Assert.All(reopened.Document.Timelines, timeline => Assert.Equal(master.Id, timeline.MasterId));
+        Assert.False(master.Linked);
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(reopened, master)));
     }
 
     private static void ClickUse(Window window, LibraryView view)

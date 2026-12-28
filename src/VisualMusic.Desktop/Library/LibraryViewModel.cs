@@ -3,6 +3,7 @@ using VisualMusic.Application.Library;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
+using VisualMusic.Desktop.Workbench;
 
 namespace VisualMusic.Desktop.Library;
 
@@ -45,6 +46,7 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     private bool busy;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UseLabel))]
     private bool canSaveTemplate;
 
     [ObservableProperty]
@@ -53,13 +55,15 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     public bool CanDelete => Current is { BuiltIn: false };
     public bool HasMessage => !string.IsNullOrEmpty(Message);
     public bool CanUse => Current is not null;
-    public string UseLabel => Current?.IsTemplate == true ? "从模板新建" : "插入节点组";
+    public string UseLabel => Current?.IsTemplate == true
+        ? CanSaveTemplate ? UiLanguage.Get("NewTimelineLabel") : "从模板新建"
+        : "插入节点组";
     public string? ProjectName => file?.Document.Name;
-    public LibraryEntry? RequestedTemplate { get; private set; }
 
     public event Action<NodeGraph>? GraphChanged;
-    public event Action<ProjectDocument>? TemplateRequested;
     public event Action<ProjectDocument>? ProjectChanged;
+    public Func<LibraryEntry, Task>? CreateProject { get; set; }
+    public Func<TimelineTemplate, Task>? CreateTimeline { get; set; }
 
     public void SetContext(ProjectFile? project, NodeGraph currentGraph, IReadOnlySet<Guid> selection, ProjectDocument? document = null)
     {
@@ -129,9 +133,27 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog) : Observa
     {
         if (entry.IsTemplate)
         {
-            var template = catalog.OpenTemplate(entry);
-            RequestedTemplate = entry;
-            TemplateRequested?.Invoke(template.Document);
+            if (file is not { } project)
+            {
+                if (CreateProject is not null)
+                {
+                    await CreateProject(entry);
+                }
+                return;
+            }
+            var template = await Task.Run(() => catalog.OpenTimelineTemplate(entry));
+            if (template.HasCode && ConfirmCode is not null && !await ConfirmCode())
+            {
+                return;
+            }
+            if (file != project)
+            {
+                throw new InvalidOperationException("工程已经更改，请重新套用模板。");
+            }
+            if (CreateTimeline is not null)
+            {
+                await CreateTimeline(template);
+            }
             return;
         }
 

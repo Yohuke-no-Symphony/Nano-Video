@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
+using VisualMusic.Application.Library;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Projects;
 using VisualMusic.Desktop.ViewModels;
@@ -164,20 +165,34 @@ internal sealed partial class StudioController
         Apply(target);
     }
 
-    private async Task SaveAsync()
+    private Task SaveAsync() => SaveAsync(null);
+
+    private async Task SaveAsync(TimelineTemplate? template)
     {
         await FlushScriptAsync();
         if (File is null)
         {
-            await CreateAsync(true);
+            if (template is null)
+            {
+                await CreateAsync(true);
+            }
             return;
         }
         if (pendingDocuments)
         {
             throw new IOException("时间轴或子图有外部改动，请先刷新资产。");
         }
-        File = ProjectStore.Persist(File);
-        model.Project = File.Document;
+        if (template is null)
+        {
+            File = ProjectStore.Persist(File);
+            model.Project = File.Document;
+        }
+        else
+        {
+            var folder = assets.Model.InTimelines ? assets.Model.CurrentFolder : AssetFolders.TimelineRoot;
+            var created = template.CreateTimeline(File, AssetFolders.RelativePath(Document, folder));
+            ActivateTimeline(created.Document);
+        }
         saved = Document;
         model.Modified = false;
         saveTime = DateTime.UtcNow;

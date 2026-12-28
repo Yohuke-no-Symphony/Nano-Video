@@ -25,6 +25,19 @@ public sealed class LibraryCatalog
         return OpenPackage(entry);
     }
 
+    /// <summary>读取模板当前时间轴的画面和依赖，供授权检查与导入共用。</summary>
+    public TimelineTemplate OpenTimelineTemplate(LibraryEntry entry)
+    {
+        var file = OpenTemplate(entry);
+        var source = ScriptAssets.Normalize(file.Document);
+        var visual = CollectDependencies(source, TimelineTemplate.SelectVisuals(entry.Name, source));
+        if (visual.Assets.Any(asset => asset.Kind != AssetKind.Image))
+        {
+            throw new InvalidDataException("模板画面引用了无效的曲绘。");
+        }
+        return new(file with { Document = visual });
+    }
+
     public ProjectFile CreateProject(LibraryEntry entry, string parent, string name)
     {
         var template = OpenTemplate(entry);
@@ -50,10 +63,20 @@ public sealed class LibraryCatalog
 
         var ids = nodes.Select(node => node.Id).ToHashSet();
         var edges = graph.Connections.Where(edge => ids.Contains(edge.From) && ids.Contains(edge.To)).ToArray();
-        NodeGraph selected = new(nodes, edges);
-        var definitions = GraphReferences.Resolve(selected, source.Graphs);
-        var referenced = nodes.Concat(definitions.SelectMany(asset => asset.Graph.Nodes)).ToArray();
-        var dependencies = referenced.Where(node => node.AssetId.HasValue).Select(node => node.AssetId!.Value).ToHashSet();
+        var selected = new NodeGraph(nodes, edges);
+        var group = CollectDependencies(source, ProjectDocument.CreateDefault(name) with
+        {
+            Graph = selected,
+            Graphs = GraphReferences.Resolve(selected, source.Graphs)
+        });
+        return Save(name, new(file?.Path ?? Path.Combine(personal, "group.vmusic"), group), false);
+    }
+
+    private static ProjectDocument CollectDependencies(ProjectDocument source, ProjectDocument selection)
+    {
+        var referenced = selection.Graph!.Nodes.Concat(selection.Graphs.SelectMany(asset => asset.Graph.Nodes)).ToArray();
+        var dependencies = referenced.Select(node => node.AssetId).Concat(selection.Scenes.Select(s => s.ImageId))
+            .OfType<Guid>().ToHashSet();
         var assets = source.Assets.Where(asset => dependencies.Contains(asset.Id)).ToArray();
         if (assets.Length != dependencies.Count)
         {
@@ -65,15 +88,7 @@ public sealed class LibraryCatalog
         var includeHelpers = source.Scripts.Any(script => scriptIds.Contains(script.Id) && script.Kind != "Shader");
         var scripts = source.Scripts.Where(script => scriptIds.Contains(script.Id) ||
             includeHelpers && script.Kind != "Shader" && !script.IsNode && !ScriptClassSource.IsGenerated(script.Source)).ToArray();
-        var group = ProjectDocument.CreateDefault(name) with
-        {
-            Assets = assets,
-            Scripts = scripts,
-            Graphs = definitions,
-            Graph = selected
-        };
-        group = GroupFolders.Capture(source, group);
-        return Save(name, new(file?.Path ?? Path.Combine(personal, "group.vmusic"), group), false);
+        return GroupFolders.Capture(source, selection with { Assets = assets, Scripts = scripts });
     }
 
     public bool GroupHasCode(LibraryEntry entry)
@@ -121,7 +136,7 @@ public sealed class LibraryCatalog
         Directory.Delete(Path.GetDirectoryName(entry.Path)!, true);
     }
 
-    private static ProjectAsset[] CopyDependencies(ProjectFile source, ProjectFile target, Dictionary<Guid, Guid> assetIds)
+    internal static ProjectAsset[] CopyDependencies(ProjectFile source, ProjectFile target, Dictionary<Guid, Guid> assetIds)
     {
         if (assetIds.Count == 0)
         {

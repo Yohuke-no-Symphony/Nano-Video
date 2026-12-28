@@ -1,6 +1,18 @@
 # 模板和节点组
 
-在工作台的「模板与节点组」中搜索名称，按类型和来源筛选。选中模板后使用「从模板新建」，选中节点组后使用「插入节点组」，也可双击使用。将节点组拖到节点画布时，放置位置按当前缩放和平移换算。
+在工作台的「模板与节点组」中搜索名称，按类型和来源筛选。可点击下方按钮、双击条目或按回车。
+
+| 入口 | 使用结果 |
+| --- | --- |
+| 已打开工程，在「模板与节点组」选模板并点「新建时间轴」 | 当前工程新增一条时间轴，自动保存并切换到新画面。名称取自模板，重名时追加序号。 |
+| 欢迎页或「文件 → 新建工程」选模板 | 创建完整工程，保留模板的全部时间轴、素材、图和脚本。未打开工程时，资源库的「从模板新建」也进入此窗口。 |
+| 选节点组并点「插入节点组」 | 在当前图追加节点。也可拖到画布上指定位置。 |
+
+### 在同一首歌上试不同画面
+
+例如在「横屏完整版」上选好一段副歌，再从资源库套用「极光雪岭」。新时间轴沿用当前主音轨、分轨、MIDI、各轨偏移与分组、选段和动画时间模式。切回原标签可继续原来的编辑。
+
+新画面的画布、帧率、主图、场景和导出设置取自模板。个人模板有多条时间轴时，只取保存时选中的一条，复制它用到的曲绘、子图和脚本。模板里的音频输入改为跟随当前主音轨，MIDI 输入自动选择当前时间轴上的乐谱。要让某个节点使用特定分轨，可再从节点属性中指定。已信任的工程在导入外部脚本前会请求确认。
 
 在新建工程窗口选中内置模板时，工作台使用无素材状态下的第 8 秒画面生成静音缩略图。选好主音轨即可创建。个人模板不会自动运行缩略图预览。
 
@@ -13,6 +25,6 @@
 
 ## 维护与测试
 
-`LibraryCatalog` 负责资源读写、素材收集和实例化。`LibraryView` 提供使用、删除、保存和拖动入口。通过 `SetContext` 更新工程及画布选区，`AttachDropTarget` 注册目标画布。模板调用 `TemplateRequested`，单纯的图变更调用 `GraphChanged`。导入素材或目录归属时调用 `ProjectChanged`，避免丢失脚本子目录。
+`LibraryCatalog` 负责资源读写和依赖收集。`LibraryView` 通过 `SetContext` 更新工程及画布选区，`AttachDropTarget` 注册目标画布。模板按工程状态分流到 `CreateProject` 或 `CreateTimeline`，后者使用同一份 `TimelineTemplate` 检查脚本并导入。节点组按变更范围调用 `GraphChanged` 或 `ProjectChanged`。
 
-运行 `dotnet test Tests/VisualMusic.Application.Tests -c Release --filter FullyQualifiedName~LibraryRoundTripTests` 验证跨工程复用、素材依赖与文件保护。运行 `dotnet test Tests/VisualMusic.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` 验证无头窗口中的工程模板和节点组按钮。
+运行 `dotnet test Tests/VisualMusic.Application.Tests -c Release --filter FullyQualifiedName~Library` 验证跨工程复用、素材依赖与文件保护。运行 `dotnet test Tests/VisualMusic.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` 验证无头窗口中的工程模板和节点组按钮。

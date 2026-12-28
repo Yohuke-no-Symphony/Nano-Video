@@ -71,7 +71,7 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
                 if (!grouped && !port.IsOutput && port.Type == "Number" && !inputs[node.Id].Any(e => e.Input == port.Id))
                 {
                     fields.Add(new(new(left + 68, center - 10, 56, 20), port.Id, port.Name,
-                        NodeInputs.Text(node, port.Id), true));
+                        NodeInputs.Text(node, port.Id), true, NodeInputs.UsesClock(node, port.Id) ? "时间" : null));
                 }
             }
         }

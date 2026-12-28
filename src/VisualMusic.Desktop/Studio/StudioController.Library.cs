@@ -14,7 +14,8 @@ internal sealed partial class StudioController
         library.ConfirmCode = ConfirmExternalCodeAsync;
         library.ProjectChanged += result => Edit(CurrentDefinition is null ? result :
             WithGraph(result.Graph!, result with { Graph = Document.Graph }));
-        library.TemplateRequested += async _ => await RunAsync(() => CreateAsync(false, library.RequestedTemplate));
+        library.CreateProject = entry => RunAsync(() => CreateAsync(false, entry));
+        library.CreateTimeline = template => RunAsync(() => SaveAsync(template));
         void Refresh() => library.SetContext(File, GraphData, editor.SelectedIds, Document);
         Changed += Refresh;
         GraphNavigated += Refresh;

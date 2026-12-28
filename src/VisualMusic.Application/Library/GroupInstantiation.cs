@@ -26,6 +26,20 @@ internal sealed class GroupInstantiation
 
     public ProjectDocument Insert(ProjectDocument target, string? directory, double? x, double? y)
     {
+        var graph = target.Graph!;
+        var source = package.Graph!;
+        var dx = (x ?? graph.Nodes.Select(node => node.X).DefaultIfEmpty(-195).Max() + 225) - source.Nodes.Min(node => node.X);
+        var dy = (y ?? graph.Nodes.Select(node => node.Y).DefaultIfEmpty(40).Min()) - source.Nodes.Min(node => node.Y);
+        var result = Instantiate(target, directory, dx, dy);
+        var added = result.Graph!;
+        return result with
+        {
+            Graph = new([.. graph.Nodes, .. added.Nodes], [.. graph.Connections, .. added.Connections])
+        };
+    }
+
+    internal ProjectDocument Instantiate(ProjectDocument target, string? directory, double dx = 0, double dy = 0)
+    {
         var scripts = new List<ScriptAsset>();
         var copied = new Dictionary<Guid, Guid>();
         foreach (var script in package.Scripts)
@@ -50,17 +64,12 @@ internal sealed class GroupInstantiation
             scripts.Add(script with { Id = id, Path = null, SourceHash = null, Ports = [.. script.Ports] });
         }
 
-        var graph = target.Graph!;
-        var source = package.Graph!;
-        var dx = (x ?? graph.Nodes.Select(node => node.X).DefaultIfEmpty(-195).Max() + 225) - source.Nodes.Min(node => node.X);
-        var dy = (y ?? graph.Nodes.Select(node => node.Y).DefaultIfEmpty(40).Min()) - source.Nodes.Min(node => node.Y);
-        var added = Clone(source, Guid.Empty, dx, dy);
         var definitions = CopyDefinitions(target, directory);
         var combined = target with
         {
             Scripts = [.. target.Scripts, .. scripts],
             Graphs = [.. target.Graphs, .. definitions],
-            Graph = new([.. graph.Nodes, .. added.Nodes], [.. graph.Connections, .. added.Connections])
+            Graph = Clone(package.Graph!, Guid.Empty, dx, dy)
         };
         return GroupFolders.Merge(combined, package, copied, assetIds);
     }

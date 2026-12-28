@@ -160,6 +160,10 @@ public sealed class NodeEditorTests
         var root = NodePaletteEntry.Root;
         Assert.Equal(NodeCatalog.Kinds.Keys.Order(), root.Search("").Select(item => item.Kind!).Distinct().Order());
         Assert.Equal("Sin", Assert.Single(root.Search("正弦")).Operation);
+        Assert.Equal("Beat", Assert.Single(root.Search("节拍")).Kind);
+        Assert.Equal("Pulse", Assert.Single(root.Search("脉冲")).Kind);
+        Assert.Equal("SpectrumBand", Assert.Single(root.Search("频段取值")).Kind);
+        Assert.Equal("Oscillator", Assert.Single(root.Search("振荡")).Kind);
         var (window, editor) = Open(NodeCatalog.Default());
         try
         {

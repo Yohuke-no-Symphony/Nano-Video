@@ -119,6 +119,18 @@ public sealed class FlowProgram<TLayer> where TLayer : class
                     step.Set("frame", (double)frame.FrameIndex);
                     step.Set("progress", duration > 0 ? Math.Clamp(frame.TimeSeconds / duration, 0, 1) : 0d);
                     break;
+                case "SpectrumBand":
+                    MusicAnimation.SpectrumBand(step);
+                    break;
+                case "Beat":
+                    MusicAnimation.Beat(step, frame.TimeSeconds);
+                    break;
+                case "Oscillator":
+                    MusicAnimation.Oscillator(step, frame.TimeSeconds);
+                    break;
+                case "Pulse":
+                    MusicAnimation.Pulse(step, frame.TimeSeconds);
+                    break;
                 case "Number":
                 case "SetVariable":
                 case "GetVariable":

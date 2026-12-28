@@ -43,7 +43,15 @@ public sealed partial class LibraryView : UserControl
         set => model.ConfirmCode = value;
     }
 
-    public LibraryEntry? RequestedTemplate => model.RequestedTemplate;
+    internal Func<LibraryEntry, Task>? CreateProject
+    {
+        set => model.CreateProject = value;
+    }
+
+    internal Func<TimelineTemplate, Task>? CreateTimeline
+    {
+        set => model.CreateTimeline = value;
+    }
 
     public event Action<NodeGraph>? GraphChanged
     {
@@ -55,12 +63,6 @@ public sealed partial class LibraryView : UserControl
     {
         add => model.ProjectChanged += value;
         remove => model.ProjectChanged -= value;
-    }
-
-    public event Action<ProjectDocument>? TemplateRequested
-    {
-        add => model.TemplateRequested += value;
-        remove => model.TemplateRequested -= value;
     }
 
     public void SetContext(ProjectFile? file, NodeGraph graph, IReadOnlySet<Guid> selectedIds, ProjectDocument? unsaved = null)

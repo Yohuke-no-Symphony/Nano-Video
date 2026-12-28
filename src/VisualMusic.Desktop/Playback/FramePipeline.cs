@@ -50,6 +50,11 @@ internal sealed partial class FramePipeline : IDisposable
         var document = file.Document;
         var expanded = Subgraphs.Expand(document.Graph ?? NodeCatalog.Default(), document.Graphs);
         var referenced = expanded.Nodes.Select(n => n.AssetId).Concat(document.Scenes.Select(s => s.ImageId)).ToHashSet();
+        if (document.Timelines.Length > 1 && expanded.Nodes.Any(node => node is { Kind: "Image", AssetId: null }))
+        {
+            var count = Math.Max(1, document.Scenes.Length);
+            referenced.UnionWith(document.Assets.Where(a => a.Kind == AssetKind.Image).Take(count).Select(a => (Guid?)a.Id));
+        }
         var assets = document.Assets.Where(a => TimelineFiles.IsTrack(document, a) || referenced.Contains(a.Id) ||
             a.Kind == AssetKind.Image && (document.Timelines.Length < 2 || expanded.Nodes.Any(n => n.Kind == "Draw"))).ToArray();
         file = file with { Document = document with { Graph = expanded, Assets = assets } };

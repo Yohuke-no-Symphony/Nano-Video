@@ -1,4 +1,5 @@
 using SkiaSharp;
+using VisualMusic.Application.Library;
 using VisualMusic.Application.Projects;
 using VisualMusic.Core.Graph;
 using VisualMusic.Core.Projects;
@@ -10,6 +11,80 @@ namespace VisualMusic.Desktop.Ui.Tests;
 
 public sealed class FlowPipelineTests
 {
+    [Fact]
+    public async Task AutomaticArtworkStillRendersOnTheOriginalTimelineAfterAddingATemplate()
+    {
+        var root = Directory.CreateTempSubdirectory("vm-artwork-");
+        try
+        {
+            var image = Node("Image");
+            var output = Node("Output");
+            var document = new ProjectDocument("自动曲绘", 32, 32, new(60))
+            {
+                Graph = new([image, output], [new(image.Id, "layer", output.Id, "layer")])
+            };
+            var project = ProjectCreationService.Create(root.FullName, document);
+            var path = Path.Combine(root.FullName, "封面.png");
+            using var bitmap = new SKBitmap(4, 4);
+            bitmap.Erase(SKColors.Red);
+            using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(path, png.ToArray());
+            var original = AssetCatalog.Import(project, path);
+            var catalog = new LibraryCatalog(root.FullName);
+            var entry = catalog.ListTemplates().First(item => item.BuiltIn);
+            var created = catalog.OpenTimelineTemplate(entry).CreateTimeline(original);
+            var reopened = ProjectStore.Open(created.Path);
+            var previous = TimelineFiles.Select(reopened.Document, original.Document.TimelineId);
+            using var pipeline = await FramePipeline.LoadAsync(reopened with { Document = previous }, TestContext.Current.CancellationToken);
+            using var frame = await RenderAsync(pipeline);
+            Assert.Equal(SKColors.Red, frame.GetPixel(16, 16));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task MusicNodesDriveTheSavedLayerWithoutScriptsAndSeekBackToTheSameFrame()
+    {
+        var spectrum = Node("Spectrum");
+        var band = Node("SpectrumBand");
+        var beat = Node("Beat");
+        var pulse = Node("Pulse", ("width", "0.5"));
+        var oscillator = Node("Oscillator");
+        var backdrop = Node("Backdrop");
+        var transform = Node("Transform");
+        var output = Node("Output");
+        var graph = new NodeGraph([spectrum, band, beat, pulse, oscillator, backdrop, transform, output],
+        [
+            new(spectrum.Id, "series", band.Id, "series"),
+            new(band.Id, "rms", backdrop.Id, "energy"),
+            new(beat.Id, "phase", pulse.Id, "phase"),
+            new(oscillator.Id, "triangle", backdrop.Id, "motion"),
+            new(backdrop.Id, "layer", transform.Id, "input"),
+            new(pulse.Id, "value", transform.Id, "opacity"),
+            new(transform.Id, "layer", output.Id, "layer")
+        ]);
+        var root = Directory.CreateTempSubdirectory("vm-rhythm-");
+        try
+        {
+            var document = new ProjectDocument("节奏", 32, 32, new(60)) { Graph = graph };
+            var path = ProjectCreationService.Create(root.FullName, document).Path;
+            using var pipeline = await FramePipeline.LoadAsync(ProjectStore.Open(path), TestContext.Current.CancellationToken);
+            using var first = await RenderAsync(pipeline);
+            using var off = await RenderAsync(pipeline, 15);
+            using var repeated = await RenderAsync(pipeline);
+            Assert.Equal(new SKColor(15, 18, 23), off.GetPixel(16, 16));
+            Assert.NotEqual(first.GetPixel(16, 16), off.GetPixel(16, 16));
+            Assert.Equal(first.Bytes, repeated.Bytes);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task LayersAccumulateAtLoopOffsetsAndSkipTheInactiveScript()
     {
