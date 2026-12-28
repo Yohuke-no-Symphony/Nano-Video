@@ -6,18 +6,18 @@ namespace NanoVideo.Media.Interop;
 internal static partial class NativeMethods
 {
     internal const string LIBRARY = "nanovideo_media";
+    private static readonly Lazy<nint> handle = new(LoadLibrary);
 
     static NativeMethods()
     {
         NativeLibrary.SetDllImportResolver(typeof(NativeMethods).Assembly, Resolve);
     }
 
-    private static nint Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath)
+    private static nint Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath) =>
+        name == LIBRARY ? handle.Value : 0;
+
+    private static nint LoadLibrary()
     {
-        if (name != LIBRARY)
-        {
-            return 0;
-        }
         var library = OperatingSystem.IsMacOS() ? "libnanovideo_media.dylib" :
             OperatingSystem.IsWindows() ? "nanovideo_media.dll" : throw new PlatformNotSupportedException();
         var path = Path.Combine(AppContext.BaseDirectory, library);
@@ -25,7 +25,7 @@ internal static partial class NativeMethods
         {
             throw new DllNotFoundException($"找不到 {path}，请先运行 build-native.ps1 并重新构建。");
         }
-        return NativeLibrary.Load(path, assembly, DllImportSearchPath.UseDllDirectoryForDependencies |
+        return NativeLibrary.Load(path, typeof(NativeMethods).Assembly, DllImportSearchPath.UseDllDirectoryForDependencies |
             DllImportSearchPath.System32);
     }
 

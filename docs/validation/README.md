@@ -1,5 +1,22 @@
 # 桌面版验收记录
 
+## NanoVideo 原生编解码与独立导出
+
+在 Apple M5、macOS 27.3 arm64 上使用 .NET SDK 10.0.405 和随附 FFmpeg 9.1。启用 `NANOVIDEO_TEST_VIDEOTOOLBOX`、`NANOVIDEO_TEST_AUDIO_DEVICE`、`NANOVIDEO_TEST_1080P` 和 `NANOVIDEO_TEST_METAL` 后执行 [Release 构建](../publishing.md)。0 个警告，0 个错误。10 个托管测试项目共通过 507 项，失败 0 项，跳过 3 项。跳过项依赖本地谱面或整曲频谱参考数据。原生 CTest 通过 5 项。
+
+| 场景 | 验收结果 |
+| --- | --- |
+| 解码和编码 | 实测 VideoToolbox 解码 H.264、10 位 HEVC，硬件编码 H.264 与 HEVC。混合素材使用自动解码时 H.264 走 VideoToolbox，透明 WebM 由 CPU 通过 libvpx 解码，成片使用 h264_videotoolbox。强制 GPU 解码时报出透明平面不受支持及对应文件，未生成成片。 |
+| 播放 | CoreAudio 默认输出设备播放全零采样，验证时钟、暂停恢复、定位和排空。用可控输出模拟设备断开。 |
+| 界面 | 158 项 Avalonia 无头测试通过。在 macOS 实际窗口切换中文工程设置、英文偏好设置和日文导出对话框中的模式。 |
+| 发布包预览 | 从解压后的 ZIP 启动 Metal 预览，320 × 180、24 fps 的 0.75 秒短片循环播放 5 秒，完成 120 帧。37 次跳转的 P95 为 14.448 ms。采样不包含音频输出和完整工作台。 |
+| 独立进程 | 从无关目录运行开发版、解压的 ZIP 及只读挂载的 DMG。未授权时拒绝执行脚本。授权后，带脚本、转场和两条静音音轨的工程输出 H.264 共 18 帧，双声道 AAC 和画面均为 0.75 秒。强制终止开发版的本次 Worker 后父进程报告异常退出，未留下成片或暂存目录。 |
+| 签名与版本 | 用 `rel/beta/1.2.3.1 -Force` 演练发布。临时签名的应用通过签名检查，清单标记为测试包，复核 418 个文件的 SHA-256。发布包使用受限 PATH 和独立的工作目录，未配置外部媒体工具或 .NET 路径。 |
+
+1080p60 横条写帧用例每次写入 600 帧。一次复测中 h264_videotoolbox 用时 2.462 秒，libx264 用时 3.000 秒。另一次隔离测试分别为 3.141 秒和 2.597 秒。结果随运行环境波动，该用例没有复杂图层和脚本，不能据此预测完整工程的提速。
+
+Windows 部分在 Mac 上检查了 NSIS 3.13 测试安装器的编译和版本资源，以及 Nano Installer 配置语法。尚未实测 Windows 显卡、WASAPI、安装升级及卸载。未验证真实音频设备切换、主观听感、Developer ID 签名和 Apple 公证。
+
 ## 分层时间线与特效图
 
 在 Apple 芯片 Mac 上用 .NET SDK 10.0.405 构建 Release，0 个警告，0 个错误。启用 Metal、VideoToolbox 和 1080p 用例，载入 Example 的事件谱、MIDI 和主混音，使用 `NANOVIDEO_MARCH_VARIANT=Example`。10 个测试项目共通过 408 项，失败 0 项。未提供独立的 `NANOVIDEO_SUITE_FEATURES` 频谱参考文件，跳过逐频段和包络对照 1 项。

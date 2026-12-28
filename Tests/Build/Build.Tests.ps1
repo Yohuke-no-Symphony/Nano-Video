@@ -20,7 +20,7 @@ function Assert-Throws
     throw "预期失败 $Pattern"
 }
 
-$temporary = [IO.Directory]::CreateTempSubdirectory('nanovideo-build-')
+$temporary = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) "nanovideo-build-$([guid]::NewGuid())"))
 try
 {
     $root = $temporary.FullName
@@ -99,8 +99,10 @@ try
     if ($compiler)
     {
         foreach ($name in 'Desktop','Scripting','Export.Worker') { Set-Content "$stage/NanoVideo.$name.exe" 'fixture' }
-        $file = New-NanoVideoWindowsInstaller -RepositoryRoot $script:RepositoryRoot -PayloadDirectory $stage -PublishDirectory $target -ProductVersion '1.2.3' -FileVersion '1.2.3.4' -RuntimeIdentifier win-x64 -NsisCompiler $compiler
+        $file = New-NanoVideoWindowsInstaller -RepositoryRoot $script:RepositoryRoot -PayloadDirectory $stage -PublishDirectory $target -ProductVersion $test.ProductVersion -FileVersion $test.FileVersion -RuntimeIdentifier win-x64 -NsisCompiler $compiler
         Assert-NonemptyFile $file
+        $resources = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($file))
+        Assert-Condition ($resources.Contains($test.ProductVersion) -and $resources.Contains($test.FileVersion)) 'NSIS 未传递产品版本或文件版本。'
     }
     Write-Host '通过平台、SDK、版本、依赖合并和发布摘要检查。'
 }

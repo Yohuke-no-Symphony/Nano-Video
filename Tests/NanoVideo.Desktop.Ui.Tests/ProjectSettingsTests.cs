@@ -24,6 +24,10 @@ public sealed class ProjectSettingsTests
         try
         {
             dialog.Show();
+            Render(dialog);
+            Assert.NotNull(view.Encoder.Template);
+            Assert.NotNull(view.Decoder.Template);
+            Assert.True(view.Encoder.Bounds.Height > 0 && view.Decoder.Bounds.Height > 0);
             Assert.Equal((int)HardwareMode.Gpu, view.Encoder.SelectedIndex);
             Assert.Equal((int)HardwareMode.Auto, view.Decoder.SelectedIndex);
             view.Encoder.SelectedIndex = (int)HardwareMode.Auto;

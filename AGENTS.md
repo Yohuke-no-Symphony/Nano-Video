@@ -1,14 +1,14 @@
-# NanoVideo 开发约定
+# NanoVideo development guidelines
 
-使用中文沟通，保留 API、命令和报错原文。改动前检查当前分支、未提交文件及[模块边界](docs/architecture.md)。只在用户明确要求时提交本次改动。
+Communicate with the user in Chinese. Keep API names, commands and error messages in their original form. Write agent instructions and skill files in English. Check the current branch, working tree and [module boundaries](docs/architecture.md) before editing. Commit changes only when the user explicitly requests it.
 
-## 实现
+## Implementation
 
-- 从仓库根目录使用 `global.json` 指定的 SDK。公共编译设置放在 `Directory.Build.props`，NuGet 版本放在 `Directory.Packages.props`。
-- C# 用 Allman 风格，控制语句带花括号，每个文件只有一个显式声明访问级别的顶层类型。变量用 camelCase，属性用 PascalCase，常量用 ALL_UPPER。
-- Avalonia 采用 MVVM 和编译绑定。视图负责布局和交互，工程状态及计算逻辑留在模型与服务中。
-- 参考作品的媒体、谱面、曲绘和个人路径留在本地。产品节点只使用工程配置和输入数据。
+- Run commands from the repository root using the SDK selected by `global.json`. Keep shared build settings in `Directory.Build.props` and NuGet versions in `Directory.Packages.props`.
+- Use Allman braces in C# and always brace control statements. Declare one top-level type per file with an explicit access modifier. Use camelCase for variables, PascalCase for properties and ALL_UPPER for constants.
+- Use MVVM and compiled bindings in Avalonia. Views handle layout and interaction. Models and services own project state and calculations.
+- Keep reference media, scores, artwork and personal paths local. Product nodes must use only project configuration and input data.
 
-## 验证
+## Verification
 
-测试放在 `Tests/`。先运行涉及模块，再按改动范围执行 [README](README.md) 中的构建和测试。UI 变更同时核对无头测试与实际窗口，分别说明运行环境及未验证平台。结束本次启动的应用，清理临时文件。
+Keep tests in `Tests/`. Run affected tests first, then follow the [README](README.md) build and test steps appropriate to the scope of the change. Verify UI changes in both headless tests and native windows. Report the test environment and any unverified platforms. Close applications started during verification and remove temporary files.

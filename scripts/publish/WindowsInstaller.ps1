@@ -69,6 +69,14 @@ function New-NanoVideoWindowsInstaller
         {
             throw "$tool did not create the expected nonempty Windows installer."
         }
+        if ($IsWindows)
+        {
+            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($compiled)
+            if ($info.ProductVersion -cne $ProductVersion -or $info.FileVersion -cne $fileVersionText)
+            {
+                throw "$tool 安装器版本与发布版本不匹配，实际版本 $($info.ProductVersion) / $($info.FileVersion)。"
+            }
+        }
         $signed = $false
         if ($useNano)
         {

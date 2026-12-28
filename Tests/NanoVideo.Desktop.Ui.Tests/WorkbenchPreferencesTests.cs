@@ -172,7 +172,10 @@ public sealed class WorkbenchPreferencesTests
             Assert.True(tools.Y >= general.Y + categories[0].Bounds.Height);
             var workspace = dialog.GetVisualDescendants().OfType<TextBox>().Single(box => box.Text == model.Workspace);
             Assert.True(workspace.TranslatePoint(default, dialog)!.Value.X > general.X + categories[0].Bounds.Width);
-            model.PreviewDecodeMode = (int)NanoVideo.Core.Projects.HardwareMode.Cpu;
+            var preview = Assert.Single(dialog.GetVisualDescendants().OfType<HardwareSelector>());
+            Assert.NotNull(preview.Template);
+            Assert.True(preview.Bounds.Height > 0);
+            preview.SelectedIndex = (int)NanoVideo.Core.Projects.HardwareMode.Cpu;
             model.Refresh = 1;
             model.ScriptMode = 1;
             model.Language = Array.IndexOf(model.LanguageIds, "ja-JP");
