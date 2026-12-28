@@ -27,7 +27,7 @@ internal sealed class GraphScene
             cards.Add(card);
             foreach (var socket in card.Sockets)
             {
-                ports[(socket.NodeId, socket.Port.Id, socket.Port.IsOutput)] = socket;
+                ports[socket.Key] = socket;
             }
         }
         Cards = cards.ToArray();

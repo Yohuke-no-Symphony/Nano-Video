@@ -17,7 +17,7 @@ internal sealed partial class GraphCanvas : Control
     private Point cursor;
     private GraphGesture gesture;
     private IPointer? activePointer;
-    private NodeSocket? source;
+    private ConnectionDrag? connection;
     private NodeSocket? hovered;
     private Guid[] originalSelection = [];
     private bool fitOnResize = true;
@@ -47,6 +47,10 @@ internal sealed partial class GraphCanvas : Control
 
     private void Refresh()
     {
+        if (connection is not null)
+        {
+            EndGesture();
+        }
         CancelField();
         var previous = Scene.Cards.SelectMany(card => card.Ids).ToHashSet();
         Scene = new(editor.Graph);
@@ -205,7 +209,7 @@ internal sealed partial class GraphCanvas : Control
         }
         else if (socket is not null)
         {
-            source = socket;
+            connection = new(socket, editor.Inspection);
             gesture = GraphGesture.Connect;
         }
         else if (Scene.Cards.LastOrDefault(card => card.Bounds.Contains(point)) is { } card)
@@ -298,7 +302,7 @@ internal sealed partial class GraphCanvas : Control
 
         cursor = e.GetPosition(this);
         var completed = gesture;
-        var from = source;
+        var drag = connection;
         EndGesture();
         switch (completed)
         {
@@ -311,13 +315,11 @@ internal sealed partial class GraphCanvas : Control
                 var delta = (cursor - anchor) / Zoom;
                 editor.Move(delta.X, delta.Y);
                 break;
-            case GraphGesture.Connect when from is not null:
+            case GraphGesture.Connect when drag is not null:
                 var to = Scene.SocketAt(ToWorld(cursor), PortRadius);
-                if (to is not null && to.Port.IsOutput != from.Port.IsOutput)
+                if (drag.ConnectTo(to) is { } connectionToAdd)
                 {
-                    var output = from.Port.IsOutput ? from : to;
-                    var input = from.Port.IsOutput ? to : from;
-                    editor.Connect(new(output.NodeId, output.Port.Id, input.NodeId, input.Port.Id));
+                    editor.Connect(connectionToAdd);
                 }
                 break;
             case GraphGesture.Marquee:
@@ -337,7 +339,7 @@ internal sealed partial class GraphCanvas : Control
     private void EndGesture()
     {
         gesture = GraphGesture.None;
-        source = null;
+        connection = null;
         var pointer = activePointer;
         activePointer = null;
         if (pointer?.Captured == this)

@@ -38,6 +38,39 @@ public sealed class GraphCompilerTests
     }
 
     [Fact]
+    public void ConnectionTargetsExcludeCyclesThroughWiresAndNamedVariablesInBothDirections()
+    {
+        var writer = NodeCatalog.Create("SetVariable", 0, 0);
+        var reader = NodeCatalog.Create("GetVariable", 200, 0);
+        var map = NodeCatalog.Create("Map", 400, 0);
+        var free = NodeCatalog.Create("Number", 600, 0);
+        var inspection = GraphCompiler.Inspect(new([writer, reader, map, free],
+            [new(reader.Id, "value", map.Id, "energy")]));
+
+        var forward = inspection.ConnectionTargets((map.Id, "value", true));
+        Assert.Equal((free.Id, "value", false), Assert.Single(forward));
+        var reverse = inspection.ConnectionTargets((writer.Id, "value", false));
+        Assert.Equal((free.Id, "value", true), Assert.Single(reverse));
+    }
+
+    [Fact]
+    public void ConnectionTargetsIgnoreMissingPortsAndAllowReplacingAnOccupiedInput()
+    {
+        var audio = NodeCatalog.Create("Audio", 0, 0);
+        var alternate = NodeCatalog.Create("Audio", 0, 100);
+        var spectrum = NodeCatalog.Create("Spectrum", 200, 0);
+        var inspection = GraphCompiler.Inspect(new([audio, alternate, spectrum],
+            [new(audio.Id, "audio", spectrum.Id, "audio"), new(spectrum.Id, "gone", alternate.Id, "missing")]));
+
+        Assert.Empty(inspection.ConnectionTargets((spectrum.Id, "gone", true)));
+        Assert.Empty(inspection.ConnectionTargets((audio.Id, "audio", true)));
+        Assert.Equal((spectrum.Id, "audio", false),
+            Assert.Single(inspection.ConnectionTargets((alternate.Id, "audio", true))));
+        Assert.Equal((alternate.Id, "audio", true),
+            Assert.Single(inspection.ConnectionTargets((spectrum.Id, "audio", false))));
+    }
+
+    [Fact]
     public void MarksCycleEdgesAndLeavesDownstreamConnectionIntact()
     {
         var first = NodeCatalog.Create("Map", 0, 0);

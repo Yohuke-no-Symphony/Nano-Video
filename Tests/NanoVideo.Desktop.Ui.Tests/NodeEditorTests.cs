@@ -3,8 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SkiaSharp;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Graph;
@@ -73,6 +75,97 @@ public sealed class NodeEditorTests
             window.MouseUp(end, MouseButton.Right);
             Assert.Equal(2, edits.Count);
             Assert.Empty(edits[^1].Connections);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void ConnectingDimsOnlyUnavailableCardsAndPortsUntilCancelled()
+    {
+        var source = NodeCatalog.Create("Map", 0, 0);
+        var mixed = NodeCatalog.Create("Bars", 240, 0);
+        var other = NodeCatalog.Create("Spectrum", 480, 0);
+        var (window, editor) = Open(new([source, mixed, other], []));
+        try
+        {
+            var canvas = editor.Canvas;
+            var start = canvas.Scene.Socket(source.Id, "value", true)!.Position;
+            var target = canvas.Scene.Socket(mixed.Id, "energy", false)!.Position;
+            var incompatible = canvas.Scene.Socket(mixed.Id, "series", false)!.Position;
+            var sameDirection = canvas.Scene.Socket(mixed.Id, "layer", true)!.Position;
+            var title = new Vector(12, NodeCard.HEADER / 2);
+            var availableCard = canvas.Scene.Cards[1].Bounds.TopLeft + title;
+            var unavailableCard = canvas.Scene.Cards[2].Bounds.TopLeft + title;
+            using var before = Capture(window);
+            window.MouseDown(At(editor, window, start), MouseButton.Left);
+            var cursor = At(editor, window, new(215, 110));
+            window.MouseMove(cursor);
+            using var dragging = Capture(window);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            using var after = Capture(window);
+            window.MouseUp(cursor, MouseButton.Left);
+
+            Verify(start, false);
+            Verify(target, false);
+            Verify(availableCard, false);
+            Verify(incompatible, true);
+            Verify(sameDirection, true);
+            Verify(unavailableCard, true);
+
+            void Verify(Point point, bool dimmed)
+            {
+                var screen = At(editor, window, point);
+                var x = (int)screen.X;
+                var y = (int)screen.Y;
+                var original = before.GetPixel(x, y);
+                var current = dragging.GetPixel(x, y);
+                Assert.Equal(original, after.GetPixel(x, y));
+                if (dimmed)
+                {
+                    Assert.True(Brightness(current) < Brightness(original) * .75, $"未压暗 {point}，{original} → {current}");
+                }
+                else
+                {
+                    Assert.InRange(Math.Abs(Brightness(original) - Brightness(current)), 0, 6);
+                }
+            }
+
+            static int Brightness(SKColor color) => color.Red + color.Green + color.Blue;
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void InvalidDropsPreserveExistingInputAndReverseDragCanReplaceIt()
+    {
+        var first = NodeCatalog.Create("Map", 0, 0);
+        var second = NodeCatalog.Create("Map", 240, 0);
+        var other = NodeCatalog.Create("Energy", 0, 110);
+        var image = NodeCatalog.Create("Image", 240, 110);
+        var (window, editor) = Open(new([first, second, other, image],
+            [new(first.Id, "value", second.Id, "energy")]));
+        try
+        {
+            List<NodeGraph> edits = [];
+            editor.Edited += edits.Add;
+            Point Port(VisualNode node, string id, bool output) =>
+                At(editor, window, editor.Canvas.Scene.Socket(node.Id, id, output)!.Position);
+            var input = Port(second, "energy", false);
+            var output = Port(second, "value", true);
+            Drag(window, input, Port(other, "audio", false));
+            Drag(window, Port(image, "layer", true), input);
+            Drag(window, output, input);
+            Drag(window, output, Port(first, "energy", false));
+            Assert.Empty(edits);
+            Drag(window, input, Port(other, "energy", true));
+            Assert.Equal(new Connection(other.Id, "energy", second.Id, "energy"),
+                Assert.Single(Assert.Single(edits).Connections));
         }
         finally
         {
@@ -244,6 +337,15 @@ public sealed class NodeEditorTests
         using var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         return (window, editor);
+    }
+
+    private static SKBitmap Capture(Window window)
+    {
+        using var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        using var memory = new MemoryStream();
+        frame.Save(memory, PngBitmapEncoderOptions.Default);
+        return SKBitmap.Decode(memory.ToArray());
     }
 
     private static Point At(GraphEditorView editor, Window window, Point world)

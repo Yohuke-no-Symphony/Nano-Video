@@ -108,14 +108,19 @@ public static class GraphCompiler
             invalidNodes.Add(node.Id);
             errors.Add($"找不到变量「{NodeInputs.Name(node)}」的写入节点。");
         }
-        var ordered = Sort(nodes, [.. graph.Connections, .. bindings], invalidConnections, errors);
+        var dependencies = graph.Connections.Concat(bindings).Where(edge => !invalidConnections.Contains(edge)).ToArray();
+        var ordered = Sort(nodes, dependencies, invalidConnections, errors);
         foreach (var edge in invalidConnections)
         {
             invalidNodes.Add(edge.From);
             invalidNodes.Add(edge.To);
         }
         invalidConnections.ExceptWith(bindings);
-        return new(errors, invalidNodes, invalidConnections, errors.Count == 0 ? ordered : []);
+        return new(errors, invalidNodes, invalidConnections, errors.Count == 0 ? ordered : [])
+        {
+            Ports = ports,
+            Dependencies = dependencies
+        };
     }
 
     // 按名读取仍然是数据依赖，需要与可见连线一起参与拓扑排序和环检测。
@@ -131,7 +136,7 @@ public static class GraphCompiler
         HashSet<Connection> invalid, List<string> errors)
     {
         // 显式栈记录当前依赖路径，避免把依赖环下游的合法连接一起标红。
-        var inputs = connections.Where(edge => !invalid.Contains(edge)).ToLookup(edge => edge.To);
+        var inputs = connections.ToLookup(edge => edge.To);
         var dependencies = nodes.Keys.ToDictionary(id => id, id => inputs[id].ToArray());
         List<VisualNode> order = [];
         HashSet<Guid> complete = [];

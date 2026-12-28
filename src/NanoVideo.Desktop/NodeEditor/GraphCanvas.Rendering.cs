@@ -8,6 +8,7 @@ namespace NanoVideo.Desktop.NodeEditor;
 
 internal sealed partial class GraphCanvas
 {
+    private const double DIMMED_OPACITY = .35;
     private static readonly ImmutableSolidColorBrush background = new(0xFF191B1E);
     private static readonly ImmutableSolidColorBrush grid = new(0xFF363A3D);
     private static readonly ImmutableSolidColorBrush surface = new(0xFF24272B);
@@ -79,11 +80,12 @@ internal sealed partial class GraphCanvas
             }
         }
 
-        if (gesture == GraphGesture.Connect && source is not null)
+        if (connection is not null)
         {
+            var source = connection.Source;
             var end = hovered?.Position ?? ToWorld(cursor);
             var path = source.Port.IsOutput ? Curve(source.Position, end) : Curve(end, source.Position);
-            var valid = hovered is null || (source.Port.IsOutput != hovered.Port.IsOutput && source.Port.Type == hovered.Port.Type);
+            var valid = hovered is null || connection.IsActive(hovered.Key);
             context.DrawGeometry(null, new Pen(valid ? Tint(source.Port.Type) : warning, 3), path);
         }
 
@@ -94,6 +96,39 @@ internal sealed partial class GraphCanvas
     }
 
     private void DrawCard(DrawingContext context, NodeCard card)
+    {
+        var bounds = card.Bounds;
+        var dimCard = connection is not null && !card.Sockets.Any(socket => connection.IsActive(socket.Key));
+        if (dimCard)
+        {
+            context.DrawRectangle(background, null, bounds, 7, 7);
+        }
+        using (dimCard ? context.PushOpacity(DIMMED_OPACITY) : default)
+        {
+            DrawCardBody(context, card, dimCard);
+        }
+
+        foreach (var socket in card.Sockets)
+        {
+            var dimPort = dimCard || connection?.IsActive(socket.Key) == false;
+            var hoveredPort = !dimPort && hovered == socket;
+            var radius = hoveredPort ? 7.5 : 5.5;
+            if (dimPort)
+            {
+                context.DrawEllipse(background, null, socket.Position, radius, radius);
+            }
+            using var portOpacity = dimPort ? context.PushOpacity(DIMMED_OPACITY) : default;
+            var color = Tint(socket.Port.Type);
+            context.DrawEllipse(color, new Pen(hoveredPort ? text : background, 1.5), socket.Position, radius, radius);
+            var x = socket.Port.IsOutput ? bounds.Right - 13 : bounds.Left + 13;
+            var width = card.Fields.Any(field => field.IsPort && field.Bounds.Center.Y == socket.Position.Y)
+                ? socket.Port.IsOutput ? 43 : 54 : bounds.Width / 2 - 16;
+            Label(context, socket.Port.Name, x, socket.Position.Y, width,
+                hoveredPort ? color : muted, 13, false, socket.Port.IsOutput);
+        }
+    }
+
+    private void DrawCardBody(DrawingContext context, NodeCard card, bool dimCard)
     {
         var selected = card.Ids.Any(editor.Selected.Contains);
         var invalid = card.Ids.Any(editor.Inspection.InvalidNodes.Contains);
@@ -107,20 +142,10 @@ internal sealed partial class GraphCanvas
             new Rect(bounds.Left + 10, bounds.Top + 8, 4, NodeCard.HEADER - 16), 2, 2);
         context.DrawRectangle(null, new Pen(outline, selected || invalid ? 2 : 1), bounds, 7, 7);
         Label(context, card.Title, bounds.Left + 22, grip.Center.Y, bounds.Width - 32, text, 14, true);
-        foreach (var socket in card.Sockets)
-        {
-            var hoveredPort = hovered == socket;
-            var radius = hoveredPort ? 7.5 : 5.5;
-            var color = Tint(socket.Port.Type);
-            context.DrawEllipse(color, new Pen(hoveredPort ? text : background, 1.5), socket.Position, radius, radius);
-            var x = socket.Port.IsOutput ? bounds.Right - 13 : bounds.Left + 13;
-            var width = card.Fields.Any(field => field.IsPort && field.Bounds.Center.Y == socket.Position.Y)
-                ? socket.Port.IsOutput ? 43 : 54 : bounds.Width / 2 - 16;
-            Label(context, socket.Port.Name, x, socket.Position.Y, width,
-                hoveredPort ? color : muted, 13, false, socket.Port.IsOutput);
-        }
         foreach (var field in card.Fields)
         {
+            var dimField = !dimCard && field.IsPort && connection?.IsActive((card.Members[0].Id, field.Key, false)) == false;
+            using var fieldOpacity = dimField ? context.PushOpacity(DIMMED_OPACITY) : default;
             var area = field.Bounds;
             context.DrawRectangle(background, new Pen(edge, .8), area, 4, 4);
             Label(context, field.Display, area.X + 6, area.Center.Y, area.Width - (field.IsOperation ? 26 : 11),
