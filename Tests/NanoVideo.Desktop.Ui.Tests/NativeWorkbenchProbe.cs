@@ -61,6 +61,7 @@ internal static class NativeWorkbenchProbe
                     await VerifyChrome(window, host, output, timeout.Token);
                     await Capture(window, host, project, output, timeout.Token);
                     await CreateScript(studio, output, timeout.Token);
+                    await CaptureClipMenu(window, output, timeout.Token);
                     result = 0;
                 }
                 catch (Exception error)
@@ -421,7 +422,23 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("脚本、素材目录与编辑器未同步。");
         }
         Save(window, output, "native-script.png");
-        var add = assets.CreateContextMenu().Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("AddToGraph")));
+        var context = assets.CreateContextMenu();
+        var add = context.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("AddToGraph")));
+        context.Open(assets.Tree);
+        try
+        {
+            var create = context.Items.OfType<MenuItem>().Single(item => item.HasSubMenu);
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+            create.IsSubMenuOpen = true;
+            await Task.Delay(120, token);
+            Save(context, output, "menu-asset.png");
+            var child = create.Items.OfType<MenuItem>().First();
+            Save(TopLevel.GetTopLevel(child)!, output, "menu-script.png");
+        }
+        finally
+        {
+            context.Close();
+        }
         add.Command!.Execute(null);
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
         var node = studio.CurrentGraph.Nodes[^1];
@@ -430,6 +447,29 @@ internal static class NativeWorkbenchProbe
             !node.Ports.SequenceEqual(script.Ports))
         {
             throw new InvalidOperationException("显式添加的节点未引用所选脚本。");
+        }
+    }
+
+    private static async Task CaptureClipMenu(MainWindow window, string output, CancellationToken token)
+    {
+        var timeline = window.GetVisualDescendants().OfType<TimelinePanel>().Single();
+        var board = timeline.GetVisualDescendants().OfType<TimelineBoard>().Single();
+        var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
+        var row = editor.Rows.First(r => r.IsTrack && r.Track.Clips.Any(c => c.HasPicture));
+        var clip = row.Track.Clips.First(c => c.HasPicture);
+        var menu = board.CreateContextMenu(row, clip, clip.Start + clip.Duration / 2);
+        menu.ShowAt(board);
+        try
+        {
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+            var split = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, UiLanguage.Get("SequenceSplit")));
+            split.Focus(Avalonia.Input.NavigationMethod.Directional);
+            await Task.Delay(120, token);
+            Save(TopLevel.GetTopLevel(split)!, output, "menu-clip.png");
+        }
+        finally
+        {
+            menu.Hide();
         }
     }
 

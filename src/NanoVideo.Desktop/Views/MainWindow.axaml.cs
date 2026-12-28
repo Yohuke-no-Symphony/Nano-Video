@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
-using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Views;
@@ -86,7 +85,7 @@ public sealed partial class MainWindow : Window
         var item = new MenuItem
         {
             Header = action.Label, Command = command,
-            Icon = icon is null ? null : MenuIcon(icon)
+            Icon = icon is null ? null : WorkbenchMenu.Icon(icon)
         };
         if (action.StartsSection && group.Items.Count > 0)
         {
@@ -221,7 +220,7 @@ public sealed partial class MainWindow : Window
             detach.Items.Add(floatPanel);
             restore.Items.Add(dock);
             var panelIcon = show.Icon;
-            var check = WorkbenchIcon.Create("Check", 15, "#73D8C1");
+            var check = WorkbenchMenu.Icon("Check");
             PanelMenu.SubmenuOpened += (_, e) =>
             {
                 if (!ReferenceEquals(e.Source, PanelMenu))
@@ -275,7 +274,7 @@ public sealed partial class MainWindow : Window
         {
             foreach (var (name, layout) in store.Presets.OrderBy(pair => pair.Key, StringComparer.CurrentCulture))
             {
-                var item = new MenuItem { Header = name, Icon = MenuIcon("Layout") };
+                var item = WorkbenchMenu.Item("Layout", name);
                 item.Items.Add(MenuEntry("Apply", "Check", () => Workbench.Apply(layout)));
                 item.Items.Add(MenuEntry("Change", "Save", () => OpenDialog(UiLanguage.Format("ConfirmUpdate", name), null,
                     _ => store.Update(name, Workbench.Capture()), true)));
@@ -307,17 +306,10 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(LayoutStatus, ex.Message);
     }
 
-    private static WorkbenchIcon MenuIcon(string name) =>
-        new() { Kind = name, Width = 18, Height = 18, IsHitTestVisible = false };
-
     private static MenuItem MenuEntry(string key, string icon, Action? action = null)
     {
-        return new()
-        {
-            Tag = key,
-            Header = UiLanguage.Get(key),
-            Icon = MenuIcon(icon),
-            Command = action is null ? null : new RelayCommand(action)
-        };
+        var item = WorkbenchMenu.Item(icon, UiLanguage.Get(key), action);
+        item.Tag = key;
+        return item;
     }
 }

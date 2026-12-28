@@ -5,7 +5,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
-using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
@@ -69,18 +68,13 @@ public sealed partial class AssetTreeView : UserControl
 
     private IEnumerable<MenuItem> EffectOptions()
     {
-        foreach (var (kind, label) in new[]
+        foreach (var (kind, label, icon) in new[]
         {
-            (GraphKind.Generator, "NewGenerator"), (GraphKind.Filter, "NewFilter"),
-            (GraphKind.Transition, "NewTransition")
+            (GraphKind.Generator, "NewGenerator", "Effect"), (GraphKind.Filter, "NewFilter", "Filter"),
+            (GraphKind.Transition, "NewTransition", "Transition")
         })
         {
-            yield return new MenuItem
-            {
-                Icon = WorkbenchIcon.Create("Effect"),
-                Header = UiLanguage.Get(label),
-                Command = new RelayCommand(() => NewEffectRequested?.Invoke(kind))
-            };
+            yield return WorkbenchMenu.Item(icon, UiLanguage.Get(label), () => NewEffectRequested?.Invoke(kind));
         }
     }
 
@@ -88,12 +82,8 @@ public sealed partial class AssetTreeView : UserControl
     {
         foreach (var kind in new[] { "Code", "Draw", "Shader" })
         {
-            yield return new MenuItem
-            {
-                Icon = WorkbenchIcon.Create(kind == "Shader" ? "Shader" : "Code"),
-                Header = UiLanguage.Get(kind + "Item"),
-                Command = new RelayCommand(() => CreateScriptRequested?.Invoke(kind, Model.ScriptFolder))
-            };
+            yield return WorkbenchMenu.Item(kind, UiLanguage.Get(kind + "Item"),
+                () => CreateScriptRequested?.Invoke(kind, Model.ScriptFolder));
         }
     }
 
@@ -178,17 +168,12 @@ public sealed partial class AssetTreeView : UserControl
     {
         var row = Model.Selected;
         var menu = new ContextMenu();
-        void Add(string icon, string label, Action action, bool enabled = true)
-        {
-            menu.Items.Add(new MenuItem
-            {
-                Icon = WorkbenchIcon.Create(icon), Header = label, Command = new RelayCommand(action), IsEnabled = enabled
-            });
-        }
+        void Add(string icon, string label, Action action, bool enabled = true) =>
+            menu.Items.Add(WorkbenchMenu.Item(icon, label, action, enabled));
 
         if (Model.InTimelines)
         {
-            Add("Timeline", UiLanguage.Get("NewTimeline"), () => NewTimelineRequested?.Invoke(null));
+            Add("NewTimeline", UiLanguage.Get("NewTimeline"), () => NewTimelineRequested?.Invoke(null));
             if (row is { Timeline: true })
             {
                 Add("Open", UiLanguage.Get("OpenTimeline"), () => Model.Activate(row));
@@ -227,14 +212,18 @@ public sealed partial class AssetTreeView : UserControl
         }
         if (Model.InScripts)
         {
-            var create = new MenuItem { Header = UiLanguage.Get("NewScript"), Icon = WorkbenchIcon.Create("New") };
+            if (row?.Script == true)
+            {
+                menu.Items.Add(new Separator());
+            }
+            var create = WorkbenchMenu.Item("New", UiLanguage.Get("NewScript"));
             foreach (var option in ScriptOptions())
             {
                 create.Items.Add(option);
             }
             menu.Items.Add(create);
             Add("Import", UiLanguage.Get("ImportScript"), () => ImportScriptRequested?.Invoke());
-            Add("Code", UiLanguage.Get("OpenIde"), () => OpenProjectRequested?.Invoke());
+            Add("OpenIde", UiLanguage.Get("OpenIde"), () => OpenProjectRequested?.Invoke());
         }
         if (row?.IsFolder == true || row is null)
         {
@@ -257,6 +246,10 @@ public sealed partial class AssetTreeView : UserControl
         }
         if (Model.CanRename)
         {
+            if (menu.Items.Count > 0)
+            {
+                menu.Items.Add(new Separator());
+            }
             Add("Edit", UiLanguage.Get("Rename"), () => _ = NameAsync(row));
             Add("Move", UiLanguage.Get("Move"), () => _ = MoveAsync(), Model.CanMoveSelection);
         }

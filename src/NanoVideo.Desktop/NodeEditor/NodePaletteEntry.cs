@@ -35,7 +35,8 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
     {
         if (path.Length == 1)
         {
-            entries.Add(new(path[0], script.Kind == "Shader" ? "Shader" : "Code", script.Kind, null, [])
+            var icon = script.Kind is "Shader" or "Draw" ? script.Kind : "Code";
+            entries.Add(new(path[0], icon, script.Kind, null, [])
             {
                 Script = script
             });
@@ -56,11 +57,12 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
 
     private static NodePaletteEntry CreateRoot(bool child) => Category("NodePalette", "Library",
         Category("NodeInputsAndAnalysis", "Waveform",
-            Section("Assets", "Folder", "Audio", "Midi", "Image", "LayerProperties"),
+            Category("Assets", "Folder", Leaf("Audio", "Audio"), Leaf("Midi", "Midi"),
+                Leaf("Image", "Image"), Leaf("LayerProperties", "Properties")),
             Section("NodeAnalysis", "Waveform", "Spectrum", "DualSpectrum", "SpectrumBand", "Waveform", "Energy")),
         Category("NodeTimeAndValues", "Clock",
             Leaf("Time", "Clock"), Leaf("Number", "Properties"), Leaf("Map", "Graph"),
-            Leaf("Chapter", "Timeline"), Leaf("Marker", "Timeline"),
+            Leaf("Chapter", "Chapter"), Leaf("Marker", "Marker"),
             Leaf("Beat", "Clock"), Leaf("Oscillator", "Waveform"), Leaf("Pulse", "Timeline"),
             Operators("Math", "Properties"), Operators("Remap", "Timeline")),
         Category("NodeLogicAndFlow", "Graph",
@@ -74,7 +76,7 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
             Leaf("Stage", "Scenes"), Leaf("Particles", "Shader"), Leaf("Backdrop", "Image")),
         child ? Section("SequenceLayer", "Layers", "Transform", "Mask", "Blend")
             : Section("NodeLayersAndOutput", "Layers", "Transform", "Mask", "Blend", "Output"),
-        Section("AssetScripts", "Code", "Code", "Draw", "Shader"));
+        Category("AssetScripts", "Code", Leaf("Code", "Code"), Leaf("Draw", "Draw"), Leaf("Shader", "Shader")));
 
     public IEnumerable<NodePaletteEntry> Search(string query)
     {
@@ -102,7 +104,7 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
 
     private static NodePaletteEntry Operators(string kind, string icon) =>
         Category(NodeLabels.KindId(kind), icon, NodeInputs.Operations(kind).Keys.Select(key =>
-            new NodePaletteEntry(UiLanguage.Get(NodeLabels.OperationId(kind, key)), icon, kind, key, [])).ToArray());
+            new NodePaletteEntry(UiLanguage.Get(NodeLabels.OperationId(kind, key)), key, kind, key, [])).ToArray());
 
     private static NodePaletteEntry Leaf(string kind, string icon) =>
         new(UiLanguage.Get(NodeLabels.KindId(kind)), icon, kind, null, []);

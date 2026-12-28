@@ -138,41 +138,45 @@ internal sealed partial class TimelineBoard
         }
     }
 
-    private void Context(TimelineRow row, Clip? clip, double time)
+    internal MenuFlyout CreateContextMenu(TimelineRow row, Clip? clip, double time)
     {
         var track = row.Track;
         var menu = new MenuFlyout();
-        void Item(string title, Action action, bool allowed = true)
+        void Item(string icon, string label, Action action, bool allowed = true) =>
+            menu.Items.Add(WorkbenchMenu.Item(icon, UiLanguage.Get(label), action, allowed));
+
+        void PasteItems()
         {
-            var item = new MenuItem { Header = title, IsEnabled = allowed };
-            item.Click += (_, _) => action();
-            menu.Items.Add(item);
+            Item("Paste", "StringTextFlyoutPasteText", editor.Paste, !row.Locked);
+            Item("Link", "SequencePasteLinked", () => editor.Paste(true), !row.Locked);
         }
+
         if (!row.IsTrack)
         {
             if (row.Property is not null)
             {
                 var key = row.Curve?.Keys.FirstOrDefault(k => Math.Abs(k.Time + row.Start - time) <= Units * 6);
                 editor.Select(row.Selection with { KeyTime = key?.Time });
-                Item(UiLanguage.Get("SequenceAddKey"), () => editor.AddKey(row, time), !row.Locked);
+                Item("Keyframe", "SequenceAddKey", () => editor.AddKey(row, time), !row.Locked);
                 if (key is not null)
                 {
-                    Item(UiLanguage.Get("SequenceDeleteKey"), () => editor.EditKey(row, key.Time, null), !row.Locked);
+                    Item("Trash", "SequenceDeleteKey", () => editor.EditKey(row, key.Time, null), !row.Locked);
                 }
             }
             else
             {
                 editor.Select(row.Selection);
-                Item(UiLanguage.Get("SequenceExpand"), () => editor.ToggleChannels(row), row.CanExpand);
+                Item("Expand", "SequenceExpand", () => editor.ToggleChannels(row), row.CanExpand);
                 if (row.Effect is { } effect)
                 {
                     if (editor.Document.Graphs.Any(g => g.Id == effect.GraphId))
                     {
-                        Item(UiLanguage.Get("SequenceEditEffect"), () => editor.Open(effect.GraphId));
+                        Item("Graph", "SequenceEditEffect", () => editor.Open(effect.GraphId));
                     }
                     if (row.Clip?.Generator?.Id != effect.Id)
                     {
-                        Item(UiLanguage.Get("SequenceRemoveEffect"), editor.Delete, !row.Locked);
+                        menu.Items.Add(new Separator());
+                        Item("Remove", "SequenceRemoveEffect", editor.Delete, !row.Locked);
                     }
                 }
             }
@@ -180,27 +184,29 @@ internal sealed partial class TimelineBoard
         else if (clip is null)
         {
             editor.Select(new(track.Id), time: time);
-            Item(UiLanguage.Get("SequenceRename"), () => editor.Rename(track.Id), !row.Locked);
-            Item(UiLanguage.Get(track.Locked ? "SequenceUnlock" : "SequenceLock"),
+            Item("Edit", "SequenceRename", () => editor.Rename(track.Id), !row.Locked);
+            Item(track.Locked ? "Unlock" : "Lock", track.Locked ? "SequenceUnlock" : "SequenceLock",
                 () => editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Locked = !t.Locked })));
-            Item(UiLanguage.Get("SequenceFilter"), () => editor.Filter(track.Id));
+            Item("FilterTrack", "SequenceFilter", () => editor.Filter(track.Id));
+            menu.Items.Add(new Separator());
             if (track.Kind == TrackKind.Group)
             {
                 foreach (var kind in Enum.GetValues<TrackKind>())
                 {
-                    Item("＋ " + TimelineEditorViewModel.TrackName(kind), () => editor.AddTrack(kind, track.Id), !row.Locked);
+                    menu.Items.Add(TimelinePanel.NewTrackItem(editor, kind, track.Id, !row.Locked));
                 }
-                Item(UiLanguage.Get("SequenceAddTransform"), () => editor.AddTransform(track.Id), !row.Locked);
+                Item("ClipTransform", "SequenceAddTransform", () => editor.AddTransform(track.Id), !row.Locked);
             }
             else
             {
-                Item(UiLanguage.Get("NewTextLayer"), () => editor.InsertLayer(ClipKind.Text, track.Id, time), !row.Locked);
-                Item(UiLanguage.Get("NewShapeLayer"), () => editor.InsertLayer(ClipKind.Shape, track.Id, time), !row.Locked);
-                Item(UiLanguage.Get("StringTextFlyoutPasteText"), editor.Paste, !row.Locked);
-                Item(UiLanguage.Get("SequencePasteLinked"), () => editor.Paste(true), !row.Locked);
+                Item("TextLayer", "NewTextLayer", () => editor.InsertLayer(ClipKind.Text, track.Id, time), !row.Locked);
+                Item("ShapeLayer", "NewShapeLayer", () => editor.InsertLayer(ClipKind.Shape, track.Id, time), !row.Locked);
+                menu.Items.Add(new Separator());
+                PasteItems();
             }
-            Item(UiLanguage.Get("SequenceDeleteTrack"), editor.Delete, !row.Locked && track.Clips.Length == 0 && track.Effects.Length == 0 &&
-                !editor.Sequence.Tracks.Any(t => t.ParentId == track.Id));
+            menu.Items.Add(new Separator());
+            Item("Trash", "SequenceDeleteTrack", editor.Delete, !row.Locked && track.Clips.Length == 0 &&
+                track.Effects.Length == 0 && !editor.Sequence.Tracks.Any(t => t.ParentId == track.Id));
         }
         else
         {
@@ -208,35 +214,37 @@ internal sealed partial class TimelineBoard
             {
                 editor.Select(new(track.Id, clip.Id), time: time);
             }
-            Item(UiLanguage.Get("StringTextFlyoutCopyText"), editor.Copy);
-            Item(UiLanguage.Get("StringTextFlyoutPasteText"), editor.Paste, !row.Locked);
-            Item(UiLanguage.Get("SequencePasteLinked"), () => editor.Paste(true), !row.Locked);
-            Item(UiLanguage.Get("SequenceSplit"), () => editor.Split(time), !row.Locked && time > clip.Start && time < clip.End);
-            Item(UiLanguage.Get("SequenceDeleteClip"), editor.Delete, !row.Locked);
+            Item("Copy", "StringTextFlyoutCopyText", editor.Copy);
+            PasteItems();
+            menu.Items.Add(new Separator());
+            Item("Split", "SequenceSplit", () => editor.Split(time), !row.Locked && time > clip.Start && time < clip.End);
             if (clip.Kind == ClipKind.Video && clip.HasSound)
             {
-                Item(UiLanguage.Get("SequenceExtract"), () => editor.Extract(clip.Id), !row.Locked);
+                Item("Audio", "SequenceExtract", () => editor.Extract(clip.Id), !row.Locked);
             }
             if (clip.HasPicture)
             {
-                Item(UiLanguage.Get("SequenceAddTransform"), () => editor.AddTransform(clip.Id), !row.Locked);
+                Item("ClipTransform", "SequenceAddTransform", () => editor.AddTransform(clip.Id), !row.Locked);
                 if (CutAt(track, time) is { Left.HasPicture: true, Right.HasPicture: true } pair)
                 {
+                    menu.Items.Add(new Separator());
                     foreach (var group in TransitionPresets.ByCategory)
                     {
-                        var category = new MenuItem { Header = UiLanguage.Get(group.Key), IsEnabled = !row.Locked };
+                        var category = WorkbenchMenu.Item("Presets", UiLanguage.Get(group.Key), enabled: !row.Locked);
                         foreach (var graph in group)
                         {
-                            var option = new MenuItem { Header = UiLanguage.Get(TransitionPresets.NameId(graph)!) };
-                            option.Click += (_, _) => editor.PlaceGraph(graph, track.Id, time,
-                                new(null, graph.Id, [], LeftId: pair.Left.Id, RightId: pair.Right.Id));
-                            category.Items.Add(option);
+                            var title = UiLanguage.Get(TransitionPresets.NameId(graph)!);
+                            category.Items.Add(WorkbenchMenu.Item("Transition", title, () =>
+                                editor.PlaceGraph(graph, track.Id, time,
+                                    new(null, graph.Id, [], LeftId: pair.Left.Id, RightId: pair.Right.Id))));
                         }
                         menu.Items.Add(category);
                     }
                 }
             }
+            menu.Items.Add(new Separator());
+            Item("Trash", "SequenceDeleteClip", editor.Delete, !row.Locked);
         }
-        menu.ShowAt(this, true);
+        return menu;
     }
 }

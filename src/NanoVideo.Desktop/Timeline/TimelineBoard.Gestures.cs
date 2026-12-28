@@ -50,7 +50,7 @@ internal sealed partial class TimelineBoard
         var clip = target.IsTrack ? ClipAt(track, t) : target.Clip;
         if (props.IsRightButtonPressed)
         {
-            Context(target, p.X < HEADER && target.IsTrack ? null : clip, t);
+            CreateContextMenu(target, p.X < HEADER && target.IsTrack ? null : clip, t).ShowAt(this, true);
             return;
         }
         Reset();

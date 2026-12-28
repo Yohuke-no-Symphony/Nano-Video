@@ -173,7 +173,11 @@ internal sealed partial class GraphCanvas : Control
     internal void ShowPalette(Control anchorControl, Point? at = null)
     {
         Palette?.Hide();
-        var flyout = new Flyout { Placement = at.HasValue ? PlacementMode.Pointer : PlacementMode.BottomEdgeAlignedLeft };
+        var flyout = new Flyout
+        {
+            Placement = at.HasValue ? PlacementMode.Pointer : PlacementMode.BottomEdgeAlignedLeft,
+            FlyoutPresenterClasses = { "workbench-menu" }
+        };
         var palette = new NodePalette(NodePaletteEntry.ForProject(Scripts, Graphs, EditingChild), entry =>
         {
             flyout.Hide();

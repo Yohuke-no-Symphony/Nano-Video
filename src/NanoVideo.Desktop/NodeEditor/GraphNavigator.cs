@@ -76,14 +76,24 @@ internal sealed class GraphNavigator : UserControl
         return same.Count > 1 ? $"{item.Label} · {same.IndexOf(item) + 1}" : item.Label;
     }
 
-    private Button Link(UiLabel text, Guid[] target)
+    private Button Link(UiLabel text, Guid[] target, bool inMenu = false)
     {
-        var button = new Button { Tag = target, Classes = { "flat" }, FontSize = 12 };
-        text.Bind(button, ContentControl.ContentProperty);
-        if (path.SequenceEqual(target))
+        var button = new Button { Tag = target, Classes = { inMenu ? "menu-entry" : "flat" }, FontSize = 12 };
+        if (inMenu)
         {
-            button.Foreground = Brush.Parse("#73D8C1");
-            button.Background = Brush.Parse("#2A403C");
+            button.Content = WorkbenchIcon.Caption("Graph", text, 13);
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment = HorizontalAlignment.Left;
+            button.Classes.Set("selected", path.SequenceEqual(target));
+        }
+        else
+        {
+            text.Bind(button, ContentControl.ContentProperty);
+            if (path.SequenceEqual(target))
+            {
+                button.Foreground = Brush.Parse("#73D8C1");
+                button.Background = Brush.Parse("#2A403C");
+            }
         }
         button.Click += (_, _) =>
         {
@@ -100,13 +110,17 @@ internal sealed class GraphNavigator : UserControl
             MaxHeight = 380, MinWidth = 228, MaxWidth = 490, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = Branch(root, RootTitle, [], [])
         };
-        Tree = new() { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        Tree = new()
+        {
+            Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft,
+            FlyoutPresenterClasses = { "workbench-menu" }
+        };
         Tree.ShowAt(menu);
     }
 
     private Control Branch(GraphAsset asset, UiLabel text, Guid[] target, HashSet<Guid> ancestors)
     {
-        var link = Link(text, target);
+        var link = Link(text, target, inMenu: true);
         var children = asset.Graph.Nodes.Where(n => n.Kind == "Subgraph").ToArray();
         if (children.Length == 0)
         {
@@ -115,7 +129,8 @@ internal sealed class GraphNavigator : UserControl
         }
 
         var descendants = new StackPanel { Margin = new(18, 0, 0, 0), IsVisible = false };
-        var expand = new Button { Content = "▸", Classes = { "flat" }, Width = 28 };
+        var arrow = WorkbenchMenu.Icon("ChevronRight");
+        var expand = new Button { Content = arrow, Classes = { "menu-entry" }, Width = 28, Padding = default };
         void Toggle()
         {
             if (descendants.Children.Count == 0)
@@ -138,7 +153,7 @@ internal sealed class GraphNavigator : UserControl
                 }
             }
             descendants.IsVisible = !descendants.IsVisible;
-            expand.Content = descendants.IsVisible ? "▾" : "▸";
+            arrow.Kind = descendants.IsVisible ? "ChevronDown" : "ChevronRight";
         }
         expand.Click += (_, _) => Toggle();
         if (path.AsSpan().StartsWith(target))

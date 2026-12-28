@@ -15,7 +15,13 @@ internal sealed class NodePalette : UserControl
     private readonly TextBlock heading = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button back;
     private readonly StackPanel rows = new() { Spacing = 1 };
-    private readonly TextBox search = new() { InnerLeftContent = WorkbenchIcon.Create("Search", 14) };
+    private readonly TextBox search = new()
+    {
+        InnerLeftContent = new WorkbenchIcon
+        {
+            Kind = "Search", Margin = new(8, 0, 0, 0), Width = 16, Height = 16, IsHitTestVisible = false
+        }
+    };
     private readonly ScrollViewer scroll;
     private readonly Action<NodePaletteEntry> add;
     private readonly NodePaletteEntry root;
@@ -94,10 +100,10 @@ internal sealed class NodePalette : UserControl
     {
         if (cursor >= 0 && cursor < rows.Children.Count)
         {
-            rows.Children[cursor].ClearValue(BackgroundProperty);
+            rows.Children[cursor].Classes.Remove("selected");
         }
         cursor = index;
-        rows.Children[cursor].SetValue(BackgroundProperty, Brush.Parse("#304641"));
+        rows.Children[cursor].Classes.Add("selected");
     }
 
     private void Refresh()
@@ -111,18 +117,18 @@ internal sealed class NodePalette : UserControl
         var items = Filtering ? root.Search(search.Text!.Trim()) : category.Children;
         foreach (var item in items)
         {
-            var caption = WorkbenchIcon.Caption(item.Icon, item.Title, false);
+            var caption = WorkbenchIcon.Caption(item.Icon, item.Title, 13);
             var content = new Grid { ColumnDefinitions = new("*,Auto"), Children = { caption } };
             if (item.Kind is null)
             {
-                var arrow = WorkbenchIcon.Create("ChevronRight", 15);
+                var arrow = WorkbenchMenu.Icon("ChevronRight");
                 Grid.SetColumn(arrow, 1);
                 content.Children.Add(arrow);
             }
             var button = new Button
             {
-                Tag = item, Content = content, Classes = { "flat" }, HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, Height = 30
+                Tag = item, Content = content, Classes = { "menu-entry" }, HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             var index = rows.Children.Count;
             button.Click += (_, _) => Choose(item);

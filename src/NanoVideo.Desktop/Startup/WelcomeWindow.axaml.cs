@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
-using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Startup;
@@ -61,13 +60,10 @@ public sealed partial class WelcomeWindow : Window
         }
         Model.Selected = row;
         var menu = new ContextMenu();
-        void Add(string icon, string name, Action action) => menu.Items.Add(new MenuItem
-        {
-            Icon = WorkbenchIcon.Create(icon), Header = name, Command = new RelayCommand(action)
-        });
-        Add("Pin", row.PinLabel, () => Model.Update(row, false));
-        Add("Reveal", UiLanguage.Get("RevealProject"), () => Model.Reveal(row));
-        Add("Remove", UiLanguage.Get("RemoveRecentEntry"), () => Model.Update(row, true));
+        menu.Items.Add(WorkbenchMenu.Item(row.Pinned ? "Unpin" : "Pin", row.PinLabel, () => Model.Update(row, false)));
+        menu.Items.Add(WorkbenchMenu.Item("Reveal", UiLanguage.Get("RevealProject"), () => Model.Reveal(row)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(WorkbenchMenu.Item("Remove", UiLanguage.Get("RemoveRecentEntry"), () => Model.Update(row, true)));
         menu.Open(Recent);
         e.Handled = true;
     }

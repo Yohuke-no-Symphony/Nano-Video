@@ -192,22 +192,19 @@ internal sealed class TimelinePanel : UserControl
         var menu = new MenuFlyout();
         foreach (var kind in Enum.GetValues<TrackKind>())
         {
-            var item = new MenuItem { Header = TimelineEditorViewModel.TrackName(kind) };
-            item.Click += (_, _) => editor.AddTrack(kind, parent);
-            menu.Items.Add(item);
+            menu.Items.Add(NewTrackItem(editor, kind, parent));
         }
         if (parent is null)
         {
+            menu.Items.Add(new Separator());
             void AddLayer(ClipKind kind, string label)
             {
-                var item = new MenuItem { Header = UiLanguage.Get(label) };
-                item.Click += (_, _) =>
+                menu.Items.Add(WorkbenchMenu.Item(kind + "Layer", UiLanguage.Get(label), () =>
                 {
                     var target = editor.Sequence.Tracks.FirstOrDefault(t =>
                         t.Id == editor.Selection.TrackId && t.Kind == TrackKind.Standard);
                     editor.InsertLayer(kind, target?.Id, editor.Now);
-                };
-                menu.Items.Add(item);
+                }));
             }
             AddLayer(ClipKind.Text, "NewTextLayer");
             AddLayer(ClipKind.Shape, "NewShapeLayer");
@@ -215,14 +212,17 @@ internal sealed class TimelinePanel : UserControl
         return menu;
     }
 
+    internal static MenuItem NewTrackItem(TimelineEditorViewModel editor, TrackKind kind, Guid? parent, bool enabled = true) =>
+        WorkbenchMenu.Item(kind == TrackKind.Group ? "FolderAdd" : "AddTrack", TimelineEditorViewModel.TrackName(kind),
+            () => editor.AddTrack(kind, parent), enabled);
+
     internal static MenuFlyout MarkerMenu(TimelineEditorViewModel editor, Func<double> time)
     {
         var menu = new MenuFlyout();
         foreach (var kind in Enum.GetValues<MarkerKind>())
         {
-            var item = new MenuItem { Header = UiLanguage.Get("Marker" + kind) };
-            item.Click += (_, _) => editor.AddMarker(kind, time());
-            menu.Items.Add(item);
+            var icon = kind == MarkerKind.Point ? "Marker" : kind.ToString();
+            menu.Items.Add(WorkbenchMenu.Item(icon, UiLanguage.Get("Marker" + kind), () => editor.AddMarker(kind, time())));
         }
         return menu;
     }

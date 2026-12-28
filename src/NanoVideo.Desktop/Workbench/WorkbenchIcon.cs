@@ -81,9 +81,9 @@ public sealed class WorkbenchIcon : TemplatedControl
     public static StackPanel Caption(string name, string label, bool localize = true)
         => Caption(name, localize ? UiLanguage.Resource(label) : label);
 
-    internal static StackPanel Caption(string name, UiLabel label)
+    internal static StackPanel Caption(string name, UiLabel label, double fontSize = 12)
     {
-        var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = fontSize };
         label.Bind(text, TextBlock.TextProperty);
         return new()
         {
@@ -118,6 +118,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "ShapeLayer" => MaterialIconKind.ShapeOutline,
             "Image" => MaterialIconKind.ImageOutline,
             "Code" => MaterialIconKind.CodeTags,
+            "Draw" => MaterialIconKind.DrawPen,
             "OpenIde" => MaterialIconKind.ApplicationBracesOutline,
             "OpenWindow" => MaterialIconKind.OpenInNew,
             "Trust" => MaterialIconKind.ShieldCheckOutline,
@@ -142,7 +143,28 @@ public sealed class WorkbenchIcon : TemplatedControl
             "ToEnd" => MaterialIconKind.SkipNext,
             "Previous" => MaterialIconKind.StepBackward,
             "Next" => MaterialIconKind.StepForward,
-            "Minus" => MaterialIconKind.Minus,
+            "Minus" or "Subtract" => MaterialIconKind.Minus,
+            "Multiply" => MaterialIconKind.Multiplication,
+            "Divide" => MaterialIconKind.Division,
+            "Modulo" => MaterialIconKind.Percent,
+            "Power" => MaterialIconKind.FormatSuperscript,
+            "Min" or "Floor" => MaterialIconKind.ArrowDownThin,
+            "Max" or "Ceiling" => MaterialIconKind.ArrowUpThin,
+            "Sin" => MaterialIconKind.MathSin,
+            "Cos" => MaterialIconKind.MathCos,
+            "Tan" => MaterialIconKind.MathTan,
+            "Abs" => MaterialIconKind.MathNorm,
+            "Round" => MaterialIconKind.ApproximatelyEqual,
+            "Sqrt" => MaterialIconKind.SquareRoot,
+            "Greater" => MaterialIconKind.GreaterThan,
+            "GreaterOrEqual" => MaterialIconKind.GreaterThanOrEqual,
+            "Less" => MaterialIconKind.LessThan,
+            "LessOrEqual" => MaterialIconKind.LessThanOrEqual,
+            "Equal" => MaterialIconKind.Equal,
+            "NotEqual" => MaterialIconKind.NotEqual,
+            "Linear" => MaterialIconKind.VectorLine,
+            "SmoothStep" or "SmootherStep" => MaterialIconKind.ChartBellCurveCumulative,
+            "EaseIn" or "EaseOut" or "EaseInOut" => MaterialIconKind.VectorCurve,
             "ZoomIn" => MaterialIconKind.MagnifyPlusOutline,
             "ZoomOut" => MaterialIconKind.MagnifyMinusOutline,
             "Fit" => MaterialIconKind.FitToScreenOutline,
@@ -159,6 +181,11 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Unlock" => MaterialIconKind.LockOpenOutline,
             "Magnet" => MaterialIconKind.Magnet,
             "Marker" => MaterialIconKind.BookmarkOutline,
+            "Region" => MaterialIconKind.Selection,
+            "Chapter" => MaterialIconKind.BookOpenPageVariantOutline,
+            "AddTrack" => MaterialIconKind.LayersPlus,
+            "Expand" => MaterialIconKind.ArrowExpandVertical,
+            "Filter" => MaterialIconKind.FilterOutline,
             "Ripple" => MaterialIconKind.ArrowExpandHorizontal,
             "Split" => MaterialIconKind.ContentCut,
             "Keyframe" => MaterialIconKind.CardsDiamondOutline,
@@ -176,10 +203,12 @@ public sealed class WorkbenchIcon : TemplatedControl
             "SaveAs" => MaterialIconKind.ContentSaveEditOutline,
             "Settings" => MaterialIconKind.CogOutline,
             "Pin" => MaterialIconKind.PinOutline,
+            "Unpin" => MaterialIconKind.PinOffOutline,
             "Restore" => MaterialIconKind.BackupRestore,
             "Undo" => MaterialIconKind.Undo,
             "Redo" => MaterialIconKind.Redo,
             "Copy" => MaterialIconKind.ContentCopy,
+            "Paste" => MaterialIconKind.ContentPaste,
             "Group" => MaterialIconKind.Group,
             "Ungroup" => MaterialIconKind.Ungroup,
             "Graph" => MaterialIconKind.GraphOutline,
@@ -188,6 +217,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Layout" => MaterialIconKind.ViewDashboardOutline,
             "Dock" => MaterialIconKind.DockWindow,
             "Float" => MaterialIconKind.WindowRestore,
+            "FloatAll" => MaterialIconKind.ViewGridPlusOutline,
             "Screen" => MaterialIconKind.Monitor,
             "Layers" => MaterialIconKind.LayersOutline,
             "Timeline" => MaterialIconKind.TimelineClockOutline,

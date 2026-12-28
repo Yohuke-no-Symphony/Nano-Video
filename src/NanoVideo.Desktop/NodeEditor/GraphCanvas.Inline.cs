@@ -5,7 +5,6 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
-using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 
@@ -22,13 +21,12 @@ internal sealed partial class GraphCanvas
         if (field.IsOperation)
         {
             var menu = new MenuFlyout { Placement = PlacementMode.Pointer };
+            var current = NodeInputs.Operation(node);
             foreach (var key in NodeInputs.Operations(node.Kind).Keys)
             {
-                menu.Items.Add(new MenuItem
-                {
-                    Header = UiLanguage.Get(NodeLabels.OperationId(node.Kind, key)),
-                    Command = new RelayCommand(() => editor.SetField(node.Id, field, key))
-                });
+                var title = UiLanguage.Get(NodeLabels.OperationId(node.Kind, key));
+                menu.Items.Add(WorkbenchMenu.Item(key == current ? "Check" : key, title,
+                    () => editor.SetField(node.Id, field, key)));
             }
             menu.ShowAt(this, true);
             return;

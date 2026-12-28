@@ -116,7 +116,7 @@ public sealed class AssetTreeTests
             model.Selected = model.Visible.Single(row => row.Id == id);
             var menu = view.CreateContextMenu();
             var open = Assert.Single(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, UiLanguage.Get(labelId)));
-            Assert.NotNull(Assert.IsType<Avalonia.Controls.Shapes.Path>(open.Icon).Data);
+            Assert.Equal("Open", Assert.IsType<WorkbenchIcon>(open.Icon).Kind);
             open.Command!.Execute(null);
         }
     }
