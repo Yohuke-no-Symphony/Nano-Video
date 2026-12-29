@@ -1,12 +1,41 @@
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
+using NanoVideo.Rendering;
 using NanoVideo.Scripting;
 
 namespace NanoVideo.Pipeline;
 
 internal static class VersionExport
 {
+    internal static Task<VersionSnapshot> FreezeDesignAsync(ProjectFile project, CancellationToken token)
+    {
+        return new ProjectVersions(project).FreezeAsync(ActiveTextures, token);
+
+        IEnumerable<Guid> ActiveTextures(MaterialAsset material, MaterialInstance[] instances)
+        {
+            if (material.Textures.Count == 0 && instances.All(i => i.Textures.Count == 0))
+            {
+                yield break;
+            }
+            token.ThrowIfCancellationRequested();
+            var document = project.Document;
+            using var program = new MaterialProgram(material, id =>
+            {
+                var shader = document.Scripts.FirstOrDefault(s => s.Id == id && s.Kind == "Shader" && !s.Missing)
+                    ?? throw new InvalidDataException($".hlsl: {id}");
+                return ShaderIncludes.Expand(document.Resources, shader.Path ?? "", shader.Source);
+            });
+            foreach (var instance in instances)
+            {
+                foreach (var texture in program.TextureBindings(instance))
+                {
+                    yield return texture.Value;
+                }
+            }
+        }
+    }
+
     /// <summary>在任务入队时冻结来源。版本库只保存设计数据，不能保存或继承脚本信任。</summary>
     public static async Task<VersionSnapshot> FreezeAsync(ProjectFile project, bool trusted, string? versionId = null,
         CancellationToken token = default)
@@ -24,8 +53,8 @@ internal static class VersionExport
             }
             project = project with { Document = output.Document };
         }
-        var store = new ProjectVersions(project);
-        var snapshot = await (versionId is null ? store.FreezeAsync(token) : store.OpenAsync(versionId, token))
+        var snapshot = await (versionId is null ? FreezeDesignAsync(project, token) :
+                new ProjectVersions(project).OpenAsync(versionId, token))
             .ConfigureAwait(false);
         try
         {

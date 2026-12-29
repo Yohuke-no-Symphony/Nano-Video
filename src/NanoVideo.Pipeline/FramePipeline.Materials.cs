@@ -57,14 +57,24 @@ internal sealed partial class FramePipeline
         {
             foreach (var (name, value) in effect.Parameters)
             {
-                values[name] = [(float)value];
+                if (program.AcceptsValue(name, 1))
+                {
+                    values[name] = [(float)value];
+                }
             }
             foreach (var (name, v) in effect.VectorParameters)
             {
-                values[name] = [(float)v.X, (float)v.Y];
+                if (program.AcceptsValue(name, 2))
+                {
+                    values[name] = [(float)v.X, (float)v.Y];
+                }
             }
             foreach (var curve in effect.Curves.Where(c => c.Keys.Length > 0))
             {
+                if (!program.AcceptsValue(curve.Property, curve.IsVector ? 2 : 1))
+                {
+                    continue;
+                }
                 if (curve.IsVector)
                 {
                     var v = curve.EvaluateVector(seconds);
@@ -79,18 +89,16 @@ internal sealed partial class FramePipeline
             {
                 foreach (var key in effect.Drivers.Keys.Union(effect.Bakes.Keys))
                 {
-                    values[key] = properties.Read(effect.Id, key).ToFloats();
+                    if (program.IsNumeric(key))
+                    {
+                        values[key] = properties.Read(effect.Id, key).ToFloats();
+                    }
                 }
             }
         }
-        var textures = new Dictionary<string, Guid>(material.Textures);
-        foreach (var pair in instance.Textures)
-        {
-            textures[pair.Key] = pair.Value;
-        }
         Dictionary<string, Action<SKCanvas>> decoded = [];
         Dictionary<string, SKImage> pictures = [];
-        foreach (var (name, id) in textures)
+        foreach (var (name, id) in program.TextureBindings(instance))
         {
             if (!images.ContainsKey(id) && !videos.ContainsKey(id) &&
                 file.Document.Assets.FirstOrDefault(a => a.Id == id) is { } dynamicSource)

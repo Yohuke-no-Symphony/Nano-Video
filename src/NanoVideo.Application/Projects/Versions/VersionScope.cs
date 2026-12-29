@@ -7,7 +7,8 @@ namespace NanoVideo.Application.Projects;
 
 internal static class VersionScope
 {
-    internal static ProjectFile Capture(ProjectFile file)
+    internal static ProjectFile Capture(ProjectFile file,
+        Func<MaterialAsset, MaterialInstance[], IEnumerable<Guid>>? activeTextures = null)
     {
         var document = TimelineFiles.Capture(TimelineFiles.Prepare(file).Document);
         var children = ProjectReferences.Children(document, document.Sequence);
@@ -20,6 +21,10 @@ internal static class VersionScope
         }
         var graphs = document.Graphs.Where(graph => definitions.Contains(graph.Id)).ToArray();
         var nodes = graphs.SelectMany(graph => graph.Graph.Nodes).Concat(document.Graph?.Nodes ?? []).ToArray();
+        var instances = activeTextures is null ? null : sequences.SelectMany(ProjectReferences.Effects)
+            .Select(effect => effect.Material).OfType<MaterialInstance>()
+            .Concat(nodes.Select(node => node.MaterialId).OfType<Guid>().Select(id => new MaterialInstance(id)))
+            .ToLookup(instance => instance.MaterialId);
         var local = sequences.SelectMany(ProjectReferences.LocalSources).ToHashSet();
         local.UnionWith(sequences.SelectMany(ProjectReferences.Effects).Select(effect => effect.Id));
         var required = new HashSet<Guid>();
@@ -35,7 +40,8 @@ internal static class VersionScope
         foreach (var timeline in timelines)
         {
             Include(timeline.MasterId);
-            foreach (var id in ProjectReferences.Media(timeline.Sequence).Concat(ResourceReferences.Dependencies(document, timeline.Id)))
+            var resourcesUsed = ResourceReferences.TimelineResources(timeline.Sequence, activeTextures is null);
+            foreach (var id in ProjectReferences.Media(timeline.Sequence).Concat(resourcesUsed))
             {
                 Include(id);
             }
@@ -79,7 +85,10 @@ internal static class VersionScope
             {
                 // 普通引用检查需要保留禁用的 Pass。导出只依赖当前关键词实际启用的着色器。
                 var material = JsonSerializer.Deserialize<MaterialAsset>(resource.Source) ?? throw Missing(resource.Path);
-                foreach (var dependency in material.ActiveShaders().Concat(material.Textures.Values))
+                // 仅渲染快照使用反射后的槽位。保存可编辑设计时仍保护所有原始引用。
+                var textures = activeTextures is null ? material.Textures.Values :
+                    activeTextures(material with { Id = id }, instances![id].ToArray());
+                foreach (var dependency in material.ActiveShaders().Concat(textures))
                 {
                     Include(dependency);
                 }

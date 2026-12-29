@@ -7,6 +7,12 @@ public sealed record ShaderProperty(string Name, string Type, string Title, stri
     float[] Defaults, float? Minimum, float? Maximum)
 {
     public string[] Options { get; init; } = [];
+    public bool IsTextureSlot => Type == "Texture2D" && Widget is not ("gradient" or "curve");
+    public bool IsNumeric => Type is not ("Texture2D" or "SamplerState" or "RWTexture2D") && Defaults.Length > 0;
+
+    public bool AcceptsValue(int components) => Type.StartsWith("StructuredBuffer<", StringComparison.Ordinal) ||
+        IsNumeric && Defaults.Length == components;
+
     private static readonly Regex metadata = new("""//\s*@(\w+)\s*(?:"([^"]*)")?([^\r\n]*)""");
     private static readonly Regex declaration = new(@"^\s*(?:uniform\s+)?(?:\w+)(?:<[^>]+>)?\s+(\w+)\s*[;:=]");
     private static readonly HashSet<string> reserved =

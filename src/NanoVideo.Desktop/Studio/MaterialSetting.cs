@@ -1,0 +1,130 @@
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Rendering;
+
+namespace NanoVideo.Desktop.Studio;
+
+// 旧格式没有记录着色器类型名。按实际保存的分量数及资源种类匹配，不改动 .nvmat 和合成的格式。
+internal readonly record struct MaterialSetting(string Name, MaterialSettingKind Kind, int? Components = null)
+{
+    public static MaterialSetting[] Saved(MaterialAsset shared, EffectInstance? effect)
+    {
+        if (effect is null)
+        {
+            return
+            [
+                .. shared.Values.Select(pair => new MaterialSetting(pair.Key, MaterialSettingKind.Value, pair.Value.Length)),
+                .. shared.Textures.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Texture)),
+                .. shared.Samplers.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Sampler)),
+                .. shared.Curves.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Curve)),
+                .. shared.Gradients.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Gradient))
+            ];
+        }
+        var instance = effect.Material!;
+        var values = instance.Values.Select(pair => new MaterialSetting(pair.Key, MaterialSettingKind.Value, pair.Value.Length))
+            .Concat(effect.Parameters.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Value, 1)))
+            .Concat(effect.VectorParameters.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Value, 2)))
+            .Concat(effect.Curves.Select(c => new MaterialSetting(c.Property, MaterialSettingKind.Value, c.IsVector ? 2 : 1)))
+            .Concat(effect.Bakes.Select(pair => new MaterialSetting(pair.Key, MaterialSettingKind.Value,
+                pair.Value.FirstOrDefault()?.Channels.Length))).Distinct().ToArray();
+        return
+        [
+            .. values,
+            .. effect.Drivers.Keys.Except(values.Select(v => v.Name)).Select(key => new MaterialSetting(key, MaterialSettingKind.Value)),
+            .. instance.Textures.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Texture))
+        ];
+    }
+
+    public bool Matches(ShaderProperty field) => Kind switch
+    {
+        MaterialSettingKind.Texture => field.IsTextureSlot,
+        MaterialSettingKind.Sampler => field.Type == "SamplerState",
+        MaterialSettingKind.Curve => field.Type == "Texture2D" && field.Widget == "curve",
+        MaterialSettingKind.Gradient => field.Type == "Texture2D" && field.Widget == "gradient",
+        _ => Components is { } count ? field.AcceptsValue(count) : field.IsNumeric
+    };
+
+    public bool Referenced(ProjectDocument document, Guid owner)
+    {
+        var address = new PropertyReference(owner, Name);
+        foreach (var sequence in ProjectReferences.Sequences(document))
+        {
+            if (sequence.Parameters.Any(p => p.Address.Target == address) ||
+                ProjectReferences.Drivers(sequence).Any(d => d.Source == address) ||
+                ProjectReferences.Components(sequence).SelectMany(c => c.Music.Values).Any(d => d.Source == address))
+            {
+                return true;
+            }
+            foreach (var edit in sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.PropertyOverrides))
+            {
+                if (edit.Address.Target == address || (edit.Drivers ?? []).Concat(edit.EditedDrivers)
+                    .Concat(edit.LocalDrivers).Any(d => d.Source == address))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public MaterialAsset Change(MaterialAsset shared, string? target)
+    {
+        return Kind switch
+        {
+            MaterialSettingKind.Texture => shared with { Textures = Move(shared.Textures, target) },
+            MaterialSettingKind.Sampler => shared with { Samplers = Move(shared.Samplers, target) },
+            MaterialSettingKind.Curve => shared with { Curves = Move(shared.Curves, target) },
+            MaterialSettingKind.Gradient => shared with { Gradients = Move(shared.Gradients, target) },
+            _ => shared with { Values = Move(shared.Values, target) }
+        };
+    }
+
+    public EffectInstance Change(EffectInstance effect, string? target)
+    {
+        var instance = effect.Material!;
+        if (Kind == MaterialSettingKind.Texture)
+        {
+            return effect with { Material = instance with { Textures = Move(instance.Textures, target) } };
+        }
+        var name = Name;
+        var count = Components;
+        var keys = effect.Curves.FirstOrDefault(c => c.Property == name);
+        var moveCurve = keys is not null && count == (keys.IsVector ? 2 : 1);
+        var moveValue = instance.Values.TryGetValue(name, out var value) && value.Length == count;
+        var moveBake = effect.Bakes.TryGetValue(name, out var layers) && layers.FirstOrDefault()?.Channels.Length == count;
+        // 若同名新旧值位于不同字典，驱动只随实际生效的基础值移动。
+        var moveDrivers = layers is not null ? moveBake : keys is not null ? moveCurve :
+            effect.VectorParameters.ContainsKey(name) ? count == 2 : effect.Parameters.ContainsKey(name) ? count == 1 :
+            moveValue || count is null;
+        var bakes = moveBake ? Move(effect.Bakes, target) : effect.Bakes;
+        if (moveBake && target is not null)
+        {
+            bakes[target] = PropertyBake.Copy([new(name, layers!)], _ => target)[target];
+        }
+        return effect with
+        {
+            Material = moveValue ? instance with { Values = Move(instance.Values, target) } : instance,
+            Parameters = count == 1 ? Move(effect.Parameters, target) : effect.Parameters,
+            VectorParameters = count == 2 ? Move(effect.VectorParameters, target) : effect.VectorParameters,
+            Curves = !moveCurve ? effect.Curves : target is null ? effect.Curves.Where(c => c.Property != name).ToArray() :
+                effect.Curves.Select(c => c.Property == name ? c with { Property = target } : c).ToArray(),
+            Drivers = moveDrivers ? Move(effect.Drivers, target) : effect.Drivers,
+            Bakes = bakes
+        };
+    }
+
+    private Dictionary<string, T> Move<T>(Dictionary<string, T> source, string? target)
+    {
+        if (!source.TryGetValue(Name, out var value))
+        {
+            return source;
+        }
+        var copy = new Dictionary<string, T>(source);
+        copy.Remove(Name);
+        if (target is not null)
+        {
+            copy.Add(target, value);
+        }
+        return copy;
+    }
+}

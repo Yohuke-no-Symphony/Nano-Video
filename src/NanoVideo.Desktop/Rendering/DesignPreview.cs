@@ -27,7 +27,7 @@ internal sealed class DesignPreview : IDisposable
         Action<ScriptLog>? log = null)
     {
         var document = timelineId == file.Document.TimelineId ? file.Document : TimelineFiles.Select(file.Document, timelineId);
-        var snapshot = await new ProjectVersions(file with { Document = document }).FreezeAsync(token).ConfigureAwait(false);
+        var snapshot = await VersionExport.FreezeDesignAsync(file with { Document = document }, token).ConfigureAwait(false);
         try
         {
             var pipeline = await FramePipeline.LoadAsync(snapshot.File, token, trusted).ConfigureAwait(false);

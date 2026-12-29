@@ -63,7 +63,8 @@ internal sealed partial class StudioController
                     properties.Children.Add(new TextBlock { Text = error.Message, TextWrapping = TextWrapping.Wrap });
                 }
             }
-            MaterialFields(asset, program, properties, (_, next) => Save(next), property => Save(MaterialEdits.RestoreDefault(asset, property)));
+            MaterialFields(asset, program, properties, (_, next) => Save(next), property => Save(MaterialEdits.RestoreDefault(asset, property)),
+                (setting, target) => Save(setting.Change(asset, target)));
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or IOException)
         {
@@ -158,7 +159,7 @@ internal sealed partial class StudioController
             Dictionary<string, SKImage> textures = [];
             try
             {
-                foreach (var (key, id) in asset.Textures)
+                foreach (var (key, id) in program.TextureBindings())
                 {
                     if (File is { } file && Document.Assets.FirstOrDefault(a => a.Id == id && a.Kind == AssetKind.Image) is { } item &&
                         SKImage.FromEncodedData(AssetCatalog.Resolve(file, item)) is { } texture)
@@ -200,9 +201,11 @@ internal sealed partial class StudioController
     {
         void Update(Func<EffectInstance, EffectInstance> edit) =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, edit));
-        var follow = WorkbenchIcon.Button("Refresh", "MaterialFollowAll", () => Update(e => MaterialEdits.FollowShared(e)));
+        string[] overrides = [];
+        var follow = WorkbenchIcon.Button("Refresh", "MaterialFollowAll",
+            () => Update(e => overrides.Aggregate(e, (current, name) => MaterialEdits.FollowShared(current, name))));
         follow.Name = "MaterialFollowAll";
-        follow.IsEnabled = MaterialEdits.HasOverride(effect);
+        follow.IsEnabled = false;
         UiLanguage.Bind(follow, ToolTip.TipProperty, () => $"{UiLanguage.Get("MaterialFollowAll")}\n{UiLanguage.Get("MaterialKeepKeys")}");
         var duplicate = WorkbenchIcon.Button("Copy", "MaterialDuplicate", () =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffects(s, clip?.Id ?? track.Id,
@@ -233,10 +236,12 @@ internal sealed partial class StudioController
         {
             var asset = ReadMaterial(item);
             using var program = LoadMaterial(asset);
-            MaterialFields(asset, program, effects,
+            overrides = MaterialFields(asset, program, effects,
                 (property, next) => Update(e => MaterialEdits.Override(e, property, next)),
                 property => Update(e => MaterialEdits.FollowShared(e, property.Name)),
+                (setting, target) => Update(e => setting.Change(e, target)),
                 new(track, 0, 0, false, clip, effect));
+            follow.IsEnabled = overrides.Length > 0;
         }
         catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException or InvalidOperationException)
         {
@@ -309,11 +314,30 @@ internal sealed partial class StudioController
         }
     }
 
-    private void MaterialFields(MaterialAsset shared, MaterialProgram program, Panel target,
-        Action<ShaderProperty, MaterialAsset> commit, Action<ShaderProperty> reset, TimelineRow? row = null)
+    private string[] MaterialFields(MaterialAsset shared, MaterialProgram program, Panel target,
+        Action<ShaderProperty, MaterialAsset> commit, Action<ShaderProperty> reset,
+        Action<MaterialSetting, string?> recover, TimelineRow? row = null)
     {
         var effect = row?.Effect;
-        var asset = effect is null ? shared : MaterialEdits.Resolve(shared, effect);
+        var asset = effect is null ? shared : MaterialEdits.Resolve(shared, effect, program);
+        var saved = MaterialSetting.Saved(shared, effect);
+        var byName = program.Properties.ToDictionary(p => p.Name);
+        var stale = saved.Where(s => !byName.TryGetValue(s.Name, out var field) || !s.Matches(field)).ToArray();
+        if (stale.Length != 0)
+        {
+            Section("Warning", UiLanguage.Resource("MaterialUnmatchedTitle"), panel: target);
+            target.Children.Add(Label(UiLanguage.Resource("MaterialUnmatchedHint"), 12));
+            var occupied = saved.Select(s => s.Name).ToHashSet();
+            foreach (var setting in stale)
+            {
+                var candidates = program.Properties.Where(p => p.Widget != "hide" && setting.Matches(p) &&
+                    !occupied.Contains(p.Name)).ToArray();
+                var inUse = effect is not null && setting.Referenced(Document, effect.Id);
+                target.Children.Add(new MaterialRecoveryRow(setting, candidates, inUse, name => recover(setting, name)));
+            }
+        }
+        var reserved = stale.Select(s => s.Name).ToHashSet();
+        List<string> overrides = [];
         foreach (var group in program.Properties.Where(p => p.Widget != "hide").GroupBy(p => p.Group))
         {
             if (group.Key.Length != 0)
@@ -324,8 +348,17 @@ internal sealed partial class StudioController
             {
                 var name = property.Name;
                 var title = property.Title;
-                var modified = effect is null ? MaterialEdits.HasValue(asset, property) : MaterialEdits.HasOverride(effect, name);
-                var fieldRow = new MaterialParameterRow(property, effect is not null, modified, () => reset(property));
+                // 同一名称在旧格式里只能保存一组数值。先处理旧值，再开放新字段，避免覆盖。
+                var conflict = reserved.Contains(name);
+                var modified = !conflict && (effect is null ? MaterialEdits.HasValue(asset, property) : MaterialEdits.HasOverride(effect, name));
+                if (modified && effect is not null)
+                {
+                    overrides.Add(name);
+                }
+                var fieldRow = new MaterialParameterRow(property, effect is not null, modified, () => reset(property))
+                {
+                    IsEnabled = !conflict
+                };
                 target.Children.Add(fieldRow);
                 var panel = fieldRow.Editor;
                 void Save(MaterialAsset next) => commit(property, next);
@@ -381,7 +414,8 @@ internal sealed partial class StudioController
                     }
                     continue;
                 }
-                var data = asset.Values.GetValueOrDefault(name, property.Defaults);
+                var data = asset.Values.TryGetValue(name, out var savedValue) && property.AcceptsValue(savedValue.Length)
+                    ? savedValue : property.Defaults;
                 // Preserve the float's shortest round-trip form when the numeric editor widens it to double.
                 double Number(int index) => double.Parse(data[index].ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
                 void Write(params float[] values) => Save(asset with { Values = new(asset.Values) { [name] = values } });
@@ -401,7 +435,7 @@ internal sealed partial class StudioController
                 if (data.Length == 2)
                 {
                     var value = new Vector2(Number(0), Number(1));
-                    if (row is not null)
+                    if (row is not null && !conflict)
                     {
                         AddChannel(row with { Property = name, DefaultVector = value });
                     }
@@ -420,7 +454,7 @@ internal sealed partial class StudioController
                     {
                         SequenceFlag(title, data[0] != 0, v => Write(v ? 1 : 0), panel);
                     }
-                    else if (row is not null)
+                    else if (row is not null && !conflict)
                     {
                         AddChannel(row with { Property = name, DefaultValue = Number(0) });
                     }
@@ -465,5 +499,6 @@ internal sealed partial class StudioController
                 }
             }
         }
+        return [.. overrides];
     }
 }

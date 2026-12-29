@@ -90,9 +90,8 @@ internal sealed partial class FramePipeline : IDisposable
             foreach (var instance in instances)
             {
                 var material = pipeline.Material(instance.MaterialId);
-                pipeline.CompileMaterial(material);
-                referenced.UnionWith(material.Textures.Values);
-                referenced.UnionWith(instance.Textures.Values);
+                var program = pipeline.CompileMaterial(material);
+                referenced.UnionWith(program.TextureBindings(instance).Select(pair => pair.Value));
             }
             if (pipeline.engine.HasDrivers || ProjectReferences.Components(document.Sequence).Any())
             {

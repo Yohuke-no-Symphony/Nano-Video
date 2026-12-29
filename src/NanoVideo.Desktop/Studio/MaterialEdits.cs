@@ -23,22 +23,31 @@ internal static class MaterialEdits
         };
     }
 
-    public static MaterialAsset Resolve(MaterialAsset shared, EffectInstance effect)
+    public static MaterialAsset Resolve(MaterialAsset shared, EffectInstance effect, MaterialProgram? program = null)
     {
         var instance = effect.Material!;
         var values = new Dictionary<string, float[]>(shared.Values);
         var textures = new Dictionary<string, Guid>(shared.Textures);
         foreach (var (key, value) in instance.Values)
         {
-            values[key] = value;
+            if (program?.AcceptsValue(key, value.Length) != false)
+            {
+                values[key] = value;
+            }
         }
         foreach (var (key, value) in effect.Parameters)
         {
-            values[key] = [(float)value];
+            if (program?.AcceptsValue(key, 1) != false)
+            {
+                values[key] = [(float)value];
+            }
         }
         foreach (var (key, value) in effect.VectorParameters)
         {
-            values[key] = [(float)value.X, (float)value.Y];
+            if (program?.AcceptsValue(key, 2) != false)
+            {
+                values[key] = [(float)value.X, (float)value.Y];
+            }
         }
         foreach (var (key, value) in instance.Textures)
         {
@@ -49,11 +58,11 @@ internal static class MaterialEdits
 
     public static bool HasValue(MaterialAsset asset, ShaderProperty property) => property.Type switch
     {
-        "Texture2D" => asset.Textures.ContainsKey(property.Name) ||
+        "Texture2D" => property.IsTextureSlot && asset.Textures.ContainsKey(property.Name) ||
             property.Widget == "gradient" && asset.Gradients.ContainsKey(property.Name) ||
             property.Widget == "curve" && asset.Curves.ContainsKey(property.Name),
         "SamplerState" => asset.Samplers.ContainsKey(property.Name),
-        _ => asset.Values.ContainsKey(property.Name)
+        _ => asset.Values.TryGetValue(property.Name, out var value) && property.AcceptsValue(value.Length)
     };
 
     public static MaterialAsset RestoreDefault(MaterialAsset asset, ShaderProperty property)
@@ -63,7 +72,7 @@ internal static class MaterialEdits
         {
             "Texture2D" => asset with
             {
-                Textures = Without(asset.Textures, name),
+                Textures = property.IsTextureSlot ? Without(asset.Textures, name) : asset.Textures,
                 Gradients = property.Widget == "gradient" ? Without(asset.Gradients, name) : asset.Gradients,
                 Curves = property.Widget == "curve" ? Without(asset.Curves, name) : asset.Curves
             },

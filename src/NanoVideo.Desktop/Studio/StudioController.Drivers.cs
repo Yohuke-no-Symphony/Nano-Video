@@ -138,18 +138,9 @@ internal sealed partial class StudioController
             var name = $"{owner} · {SequenceEditor.EffectTitle(effect)}";
             if (effect.Material is not null)
             {
-                var keys = defaults[effect.Id].ToDictionary(p => p.Key.Property, p => p.Value.Count);
-                foreach (var key in effect.Parameters.Keys)
+                foreach (var (address, value) in defaults[effect.Id])
                 {
-                    keys[key] = 1;
-                }
-                foreach (var key in effect.VectorParameters.Keys)
-                {
-                    keys[key] = 2;
-                }
-                foreach (var (key, count) in keys)
-                {
-                    yield return new($"{name} · {key}", count, new(effect.Id, key));
+                    yield return new($"{name} · {address.Property}", value.Count, address);
                 }
             }
             else if (SequenceEditor.Graph(effect.GraphId) is { } graph)

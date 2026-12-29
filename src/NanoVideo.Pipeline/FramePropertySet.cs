@@ -35,9 +35,10 @@ internal sealed class FramePropertySet
         {
             if (effect.Material is { } instance)
             {
-                if (compiled?.GetValueOrDefault(instance.MaterialId) is { } program)
+                var program = compiled?.GetValueOrDefault(instance.MaterialId);
+                if (program is not null)
                 {
-                    foreach (var parameter in program.Properties)
+                    foreach (var parameter in program.Properties.Where(p => p.IsNumeric))
                     {
                         Set(parameter.Name, parameter.Defaults);
                     }
@@ -46,7 +47,22 @@ internal sealed class FramePropertySet
                 {
                     foreach (var (key, data) in material.Values)
                     {
-                        Set(key, data);
+                        if (program is null || program.AcceptsValue(key, data.Length))
+                        {
+                            Set(key, data);
+                        }
+                    }
+                }
+                if (program is null)
+                {
+                    // 离线或尚未编译时仍允许访问已有参数。编译后仅反射出的类型可以作为新驱动的来源。
+                    foreach (var (key, scalar) in effect.Parameters)
+                    {
+                        values[new(effect.Id, key)] = scalar;
+                    }
+                    foreach (var (key, vector) in effect.VectorParameters)
+                    {
+                        values[new(effect.Id, key)] = vector;
                     }
                 }
                 continue;

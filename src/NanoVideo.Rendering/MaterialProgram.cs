@@ -12,6 +12,7 @@ public sealed class MaterialProgram : IDisposable
     private readonly Dictionary<string, SKImage> tables = [];
     private readonly Lock gate = new();
     private readonly Dictionary<string, ShaderProperty> properties = [];
+    private readonly List<string> textureSlots = [];
     public IEnumerable<ShaderProperty> Properties => properties.Values;
     public bool CanScalePreview => passes.Count == 1 && passes[0].Pass.Scale == 1 && !passes[0].Shader.HighPrecision;
     public ShaderBackend? Backend => passes.Count > 0 ? passes[^1].Shader.Backend : null;
@@ -45,15 +46,40 @@ public sealed class MaterialProgram : IDisposable
                     properties.TryAdd(property.Name, property);
                 }
             }
-            foreach (var item in properties.Values.Where(p => p.Type == "Texture2D" && p.Widget is "gradient" or "curve"))
+            foreach (var item in properties.Values.Where(p => p.Type == "Texture2D"))
             {
-                tables[item.Name] = MakeTable(item);
+                if (item.IsTextureSlot)
+                {
+                    textureSlots.Add(item.Name);
+                }
+                else
+                {
+                    tables[item.Name] = MakeTable(item);
+                }
             }
         }
         catch
         {
             Dispose();
             throw;
+        }
+    }
+
+    public bool AcceptsValue(string name, int components) =>
+        properties.TryGetValue(name, out var property) && property.AcceptsValue(components);
+
+    public bool IsNumeric(string name) => properties.TryGetValue(name, out var property) && property.IsNumeric;
+
+    /// <summary>只解析当前变体反射出的纹理槽。工程保留失配的数据以备着色器恢复或用户重绑。</summary>
+    public IEnumerable<KeyValuePair<string, Guid>> TextureBindings(MaterialInstance? instance = null)
+    {
+        foreach (var name in textureSlots)
+        {
+            if (instance is not null && instance.Textures.TryGetValue(name, out var id) ||
+                asset.Textures.TryGetValue(name, out id))
+            {
+                yield return new(name, id);
+            }
         }
     }
 
@@ -126,7 +152,10 @@ public sealed class MaterialProgram : IDisposable
         var values = properties.ToDictionary(p => p.Key, p => p.Value.Defaults);
         foreach (var pair in asset.Values.Concat(parameters))
         {
-            values[pair.Key] = pair.Value;
+            if (AcceptsValue(pair.Key, pair.Value.Length))
+            {
+                values[pair.Key] = pair.Value;
+            }
         }
         try
         {

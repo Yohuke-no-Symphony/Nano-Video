@@ -32,7 +32,7 @@ public static partial class CompositionProperties
 
     /// <summary>枚举已有属性。可按公开项筛选，避免为无关的子树和着色器创建预览。</summary>
     public static IEnumerable<CompositionField> Fields(ProjectDocument document,
-        Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>>? shader = null,
+        Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>?>? shader = null,
         IReadOnlyCollection<CompositionAddress>? filter = null)
     {
         var requested = filter?.ToHashSet();
@@ -179,7 +179,7 @@ public static partial class CompositionProperties
     }
 
     private static IEnumerable<CompositionField> EffectFields(ProjectDocument document, EffectInstance effect,
-        Guid[] path, string owner, Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>>? shader)
+        Guid[] path, string owner, Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>?>? shader)
     {
         var graph = document.Graphs.FirstOrDefault(g => g.Id == effect.GraphId);
         var resource = document.Resources.FirstOrDefault(r => r.Id == effect.Material?.MaterialId && !r.Missing);
@@ -206,31 +206,44 @@ public static partial class CompositionProperties
                 }
             }
             var fields = new Dictionary<string, (string Label, PropertyValue? Value, Guid? AssetId)>();
-            if (asset is not null && shader is not null)
+            var reflected = asset is null ? null : shader?.Invoke(asset);
+            if (reflected is not null)
             {
-                foreach (var property in shader(asset))
+                foreach (var property in reflected)
                 {
                     fields[property.Name] = (property.Label, property.Default, null);
                 }
             }
+            // null 表示未能反射，保留离线编辑。反射成功后，空结果同样是有效的参数列表。
+            bool Accepts(string key, int? channels) => reflected is null ||
+                fields.TryGetValue(key, out var field) && field.Value?.Count == channels;
             foreach (var (key, values) in (asset?.Values ?? []).Concat(material.Values))
             {
-                if (values.Length is >= 1 and <= 4)
+                if (values.Length is >= 1 and <= 4 && Accepts(key, values.Length))
                 {
                     fields[key] = (fields.GetValueOrDefault(key).Label ?? key, PropertyValue.From(values), null);
                 }
             }
             foreach (var (key, id) in (asset?.Textures ?? []).Concat(material.Textures))
             {
-                fields[key] = (fields.GetValueOrDefault(key).Label ?? key, null, id);
+                if (Accepts(key, null))
+                {
+                    fields[key] = (fields.GetValueOrDefault(key).Label ?? key, null, id);
+                }
             }
             foreach (var (key, value) in effect.Parameters)
             {
-                fields[key] = (fields.GetValueOrDefault(key).Label ?? key, value, null);
+                if (Accepts(key, 1))
+                {
+                    fields[key] = (fields.GetValueOrDefault(key).Label ?? key, value, null);
+                }
             }
             foreach (var (key, value) in effect.VectorParameters)
             {
-                fields[key] = (fields.GetValueOrDefault(key).Label ?? key, value, null);
+                if (Accepts(key, 2))
+                {
+                    fields[key] = (fields.GetValueOrDefault(key).Label ?? key, value, null);
+                }
             }
             foreach (var (key, property) in fields)
             {

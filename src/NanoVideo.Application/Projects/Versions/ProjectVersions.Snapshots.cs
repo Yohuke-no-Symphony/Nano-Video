@@ -21,6 +21,14 @@ public sealed partial class ProjectVersions
         return MaterializeAsync(VersionScope.Capture(project).Document, null, null, token);
     }
 
+    /// <summary>按渲染器从活动材质变体解析的实际贴图依赖冻结队列快照。</summary>
+    public Task<VersionSnapshot> FreezeAsync(Func<MaterialAsset, MaterialInstance[], IEnumerable<Guid>> activeTextures,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return MaterializeAsync(VersionScope.Capture(project, activeTextures).Document, null, null, token);
+    }
+
     private async Task<VersionSnapshot> MaterializeAsync(ProjectDocument document, string? versionId,
         VersionDependency[]? dependencies, CancellationToken token)
     {

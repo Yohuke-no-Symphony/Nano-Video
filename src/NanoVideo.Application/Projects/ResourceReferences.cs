@@ -35,7 +35,7 @@ public static class ResourceReferences
         return sequence is null ? [] : TimelineResources(sequence);
     }
 
-    private static IEnumerable<Guid> TimelineResources(TimelineSequence sequence)
+    internal static IEnumerable<Guid> TimelineResources(TimelineSequence sequence, bool includeMaterialTextures = true)
     {
         foreach (var component in ProjectReferences.Components(sequence))
         {
@@ -67,9 +67,12 @@ public static class ResourceReferences
                 if (effect.Material is { } material)
                 {
                     yield return material.MaterialId;
-                    foreach (var texture in material.Textures.Values)
+                    if (includeMaterialTextures)
                     {
-                        yield return texture;
+                        foreach (var texture in material.Textures.Values)
+                        {
+                            yield return texture;
+                        }
                     }
                 }
             }
