@@ -45,6 +45,13 @@ public static class ResourceReferences
         {
             foreach (var clip in track.Clips)
             {
+                foreach (var edit in clip.PropertyOverrides)
+                {
+                    if (edit.FontResourceId is { } resource)
+                    {
+                        yield return resource;
+                    }
+                }
                 if (clip.Text is { } text)
                 {
                     if (text.StyleId is { } id)

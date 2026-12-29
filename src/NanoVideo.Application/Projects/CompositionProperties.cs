@@ -55,6 +55,12 @@ public static partial class CompositionProperties
         };
     }
 
+    public static IEnumerable<CompositionAddress> LocalAddresses(Clip clip) =>
+        clip.PropertyOverrides.Select(p => p.Address)
+            .Concat(clip.TextOverrides.Keys.Select(id => new CompositionAddress(new(id, nameof(TextLayer.Content)))))
+            .Concat(clip.ImageOverrides.Keys.Select(id => new CompositionAddress(new(id, nameof(Clip.AssetId)))))
+            .Distinct();
+
     public static CompositionOverride? Local(Clip clip, CompositionAddress address)
     {
         var local = clip.PropertyOverrides.FirstOrDefault(p => p.Address == address);
@@ -113,6 +119,17 @@ public static partial class CompositionProperties
             return local is null ? clip : clip with
             {
                 PropertyOverrides = clip.PropertyOverrides.Where(p => p != local).ToArray()
+            };
+        }
+        var family = address.Target.Property == nameof(TextStyle.Family) && next.Text is not null;
+        if (family || next.FontAssetId.HasValue)
+        {
+            // 换字体时旧字面索引不再适用。切换到系统字体也要移除本实例的工程字体选择。
+            var face = address with { Target = address.Target with { Property = nameof(TextStyle.FaceIndex) } };
+            var font = address with { Target = address.Target with { Property = nameof(TextStyle.FontAssetId) } };
+            clip = clip with
+            {
+                PropertyOverrides = clip.PropertyOverrides.Where(p => p.Address != face && (!family || p.Address != font)).ToArray()
             };
         }
         return clip with

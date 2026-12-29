@@ -17,25 +17,26 @@ internal sealed partial class StudioController
 
     private CompositionField[] CompositionFields(ProjectDocument document, CompositionAddress[]? filter = null)
     {
-        var reflected = new Dictionary<Guid, (string, string, PropertyValue?)[]>();
-        IEnumerable<(string, string, PropertyValue?)> Defaults(MaterialAsset asset)
+        var reflected = new Dictionary<Guid, (string, string, PropertyValue?)[]?>();
+        IEnumerable<(string, string, PropertyValue?)>? Defaults(MaterialAsset asset)
         {
             if (!trust.IsTrusted)
             {
-                return [];
+                return null;
             }
             if (!reflected.TryGetValue(asset.Id, out var fields))
             {
                 try
                 {
                     using var program = LoadMaterial(asset);
-                    fields = program.Properties.Where(p => p.Widget is not ("hide" or "curve" or "gradient"))
-                        .Select(p => (p.Name, p.Title, p.Type == "Texture2D" ? (PropertyValue?)null : PropertyValue.From(p.Defaults)))
+                    fields = program.Properties.Where(p => p.Widget is not ("hide" or "curve" or "gradient") &&
+                            (p.IsTextureSlot || p.IsNumeric && p.Defaults.Length is >= 1 and <= 4))
+                        .Select(p => (p.Name, p.Title, p.IsTextureSlot ? (PropertyValue?)null : PropertyValue.From(p.Defaults)))
                         .ToArray();
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ArgumentException)
                 {
-                    fields = [];
+                    fields = null;
                 }
                 reflected[asset.Id] = fields;
             }
@@ -90,7 +91,8 @@ internal sealed partial class StudioController
         var source = CompositionGraph.Resolve(Document, clip with { TextOverrides = [], ImageOverrides = [], PropertyOverrides = [] });
         var parameters = CompositionProperties.Published(child.Sequence).ToArray();
         var advanced = instanceFields.TryGetValue(host, out var selection) && selection.InstancePath.FirstOrDefault() == clip.Id;
-        var requested = parameters.Select(p => p.Address).Concat(clip.PropertyOverrides.Select(o => o.Address)).Distinct().ToArray();
+        var local = CompositionProperties.LocalAddresses(clip).ToArray();
+        var requested = parameters.Select(p => p.Address).Concat(local).Distinct().ToArray();
         var fields = CompositionFields(source, advanced ? null : requested);
         var indexed = fields.ToDictionary(f => f.Address);
         void Remember(CompositionAddress address) =>
@@ -103,7 +105,7 @@ internal sealed partial class StudioController
             }
             else
             {
-                Remember(clip.PropertyOverrides.FirstOrDefault()?.Address ?? parameters.FirstOrDefault()?.Address ??
+                Remember(local.FirstOrDefault() ?? parameters.FirstOrDefault()?.Address ??
                     new(new(Guid.Empty, "")));
             }
             if (pin is null)
@@ -133,6 +135,7 @@ internal sealed partial class StudioController
             var title = parameters.FirstOrDefault(p => p.Address == address)?.Name ?? address.Target.Property;
             var row = InspectorRow.Description(UiLanguage.Resource("CompositionMissingProperty"));
             var reset = WorkbenchIcon.Button("Undo", "CompositionResetValue", () => ChangeInstance(clip, address, _ => new(address)));
+            reset.Name = "CompositionResetValue";
             reset.IsVisible = CompositionProperties.Local(clip, address) is not null;
             host.Children.Add(new InspectorRow(title, Row(row, reset)));
         }
@@ -184,20 +187,38 @@ internal sealed partial class StudioController
         var local = CompositionProperties.Local(clip, address);
         void Edit(Func<CompositionOverride, CompositionOverride> edit) => ChangeInstance(clip, address, edit, legacy);
         Grid grid;
-        if (field.AssetKind is { } kind)
+        if (field.ProjectFont || field.AssetKind.HasValue)
         {
-            var options = Document.Assets.Where(a => a.Kind == kind).ToArray();
+            (Guid Id, string Name)[] options;
+            Guid? current;
+            if (field.ProjectFont)
+            {
+                var fonts = Document.Resources.Where(r => !r.Missing && r.Extension is ".ttf" or ".otf" or ".ttc");
+                options = [(Guid.Empty, UiLanguage.Get("StyleSystemFont")), .. fonts.Select(f => (f.Id, f.Name))];
+                var family = address with { Target = address.Target with { Property = nameof(TextStyle.Family) } };
+                var inherited = CompositionProperties.Local(clip, family)?.Text is null ? field.AssetId : null;
+                current = local?.FontAssetId ?? inherited ?? Guid.Empty;
+            }
+            else
+            {
+                options = Document.Assets.Where(a => field.Accepts(a.Kind)).Select(a => (a.Id, a.Name)).ToArray();
+                current = local?.AssetId ?? field.AssetId;
+            }
+            var index = Array.FindIndex(options, a => a.Id == current);
             var picker = new ComboBox
             {
+                Name = field.ProjectFont ? "CompositionProjectFont" : "CompositionAsset",
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 ItemsSource = options.Select(a => a.Name).ToArray(),
-                SelectedIndex = Array.FindIndex(options, a => a.Id == (local?.AssetId ?? field.AssetId))
+                SelectedIndex = index,
+                PlaceholderText = index < 0 && current.HasValue ? UiLanguage.Get("SequenceMissing") : null
             };
             picker.SelectionChanged += (_, _) =>
             {
                 if (picker.SelectedIndex >= 0)
                 {
-                    Edit(p => p with { AssetId = options[picker.SelectedIndex].Id });
+                    var id = options[picker.SelectedIndex].Id;
+                    Edit(p => field.ProjectFont ? p with { FontAssetId = id } : p with { AssetId = id });
                 }
             };
             grid = new() { ColumnDefinitions = new("*"), Children = { picker } };

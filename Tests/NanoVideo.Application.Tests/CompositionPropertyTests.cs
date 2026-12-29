@@ -9,6 +9,155 @@ namespace NanoVideo.Application.Tests;
 public sealed class CompositionPropertyTests
 {
     [Fact]
+    public void UnpublishingLegacyFieldsKeepsEditsBoundToTheirLayerUntilIndividuallyReset()
+    {
+        var original = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "original.png", true);
+        var alternate = original with { Id = Guid.NewGuid(), Path = "alternate.png" };
+        var revised = original with { Id = Guid.NewGuid(), Path = "revised.png" };
+        var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 1) { Text = new("Source") };
+        var image = new Clip(Guid.NewGuid(), "Artwork", ClipKind.Image, 1, 1) { AssetId = original.Id };
+        var text = new CompositionAddress(new(title.Id, nameof(TextLayer.Content)));
+        var art = new CompositionAddress(new(image.Id, nameof(Clip.AssetId)));
+        var card = Timeline("Card", title, image);
+        var visible = CompositionProperties.Expose(CompositionProperties.Expose(card.Sequence, text, "Title"), art, "Image");
+        var first = CompositionProperties.Change(Instance(card), text, p => p with { Text = "Instance" }, true);
+        first = CompositionProperties.Change(first, art, p => p with { AssetId = alternate.Id }, true);
+        Assert.Equal("Instance", first.TextOverrides[title.Id]);
+        Assert.Equal(alternate.Id, first.ImageOverrides[image.Id]);
+        card = card with { Sequence = CompositionProperties.Expose(CompositionProperties.Expose(visible, text, null), art, null) };
+        Assert.Empty(CompositionProperties.Published(card.Sequence));
+        var document = Project(Timeline("Show", first), card) with { Assets = [original, alternate, revised] };
+        Clip[] Read(Clip instance) => CompositionGraph.Resolve(document, instance).Sequence.Tracks[0].Clips;
+        Assert.Equal("Instance", Read(first)[0].Text!.Content);
+        Assert.Equal(alternate.Id, Read(first)[1].AssetId);
+        var changed = CompositionProperties.Change(first, text, p => p with { Text = "Revised" });
+        changed = CompositionProperties.Change(changed, art, p => p with { AssetId = revised.Id });
+        Assert.Equal("Revised", Read(changed)[0].Text!.Content);
+        Assert.Equal(revised.Id, Read(changed)[1].AssetId);
+        var reset = CompositionProperties.Change(changed, text, p => p.InheritValue());
+        Assert.Equal("Source", Read(reset)[0].Text!.Content);
+        Assert.Equal(revised.Id, Read(reset)[1].AssetId);
+        reset = CompositionProperties.Change(reset, art, p => p.InheritValue());
+        Assert.Equal(original.Id, Read(reset)[1].AssetId);
+        Assert.Empty(reset.TextOverrides);
+        Assert.Empty(reset.ImageOverrides);
+        Assert.Empty(reset.PropertyOverrides);
+    }
+
+    [Fact]
+    public void EditingTheSystemFamilyDropsTheLinkedProjectFontForThisInstanceOnly()
+    {
+        var styleId = Guid.NewGuid();
+        var font = new ProjectResource(Guid.NewGuid(), "Assets/Heading.ttc");
+        var style = new TextStyle { Family = "Serif", FontAssetId = font.Id, FaceIndex = 3 };
+        var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 2) { Text = new("One") { StyleId = styleId } };
+        var card = Timeline("Card", title);
+        var instance = Instance(card);
+        var document = Project(Timeline("Show", instance), card) with
+        {
+            Resources = [font, new(styleId, "Assets/Heading.nvstyle", JsonSerializer.Serialize(new TextStyleAsset(styleId, style)))]
+        };
+        TextLayer Read(Clip clip) => TextStyles.Resolve(CompositionGraph.Resolve(document, clip).Sequence.Tracks[0].Clips[0].Text!,
+            document.Resources);
+        var address = new CompositionAddress(new(title.Id, nameof(TextStyle.Family)));
+        var updated = CompositionProperties.Change(instance, address, p => p with { Text = "Sans" });
+        Assert.Equal("Sans", Read(updated).Family);
+        Assert.Null(Read(updated).FontAssetId);
+        Assert.Equal(0, Read(updated).FaceIndex);
+        Assert.Equal(font.Id, Read(instance).FontAssetId);
+        Assert.Equal(3, Read(CompositionProperties.Change(updated, address, p => p.InheritValue())).FaceIndex);
+    }
+
+    [Fact]
+    public void TemplateCopiesAnInstanceOnlyFontAndSystemFontChoiceDoesNotBecomeAnAsset()
+    {
+        var folder = Directory.CreateTempSubdirectory("nv-instance-font-");
+        try
+        {
+            var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 2) { Text = new("Card") };
+            var card = Timeline("Card", title);
+            var address = new CompositionAddress(new(title.Id, nameof(TextStyle.FontAssetId)));
+            card = card with { Sequence = CompositionProperties.Expose(card.Sequence, address, "Heading") };
+            var font = new ProjectResource(Guid.NewGuid(), "Assets/Heading.ttf");
+            var instance = CompositionProperties.Change(Instance(card), address, p => p with { FontAssetId = font.Id });
+            var root = Timeline("Show", instance);
+            var package = ProjectCreationService.Create(folder.FullName, Project(root, card));
+            File.WriteAllText(Path.Combine(package.DirectoryPath, font.Path), "test font");
+            package = ProjectStore.Persist(package with { Document = package.Document with { Resources = [font] } });
+            Assert.True(ResourceReferences.IsReferenced(package.Document, font.Id));
+            Assert.DoesNotContain(font.Id, ProjectReferences.Media(package.Document.Sequence));
+            Assert.Contains(font.Path, CompositionResources.Detach(package.Document, instance.Id, "Copy").SharedEffects);
+            var local = CompositionProperties.Change(instance, address, p => p with { FontAssetId = Guid.Empty });
+            Assert.Null(Assert.Single(local.PropertyOverrides).FontResourceId);
+            Assert.True(Assert.Single(local.PropertyOverrides).HasValue);
+            Assert.Empty(CompositionProperties.Change(local, address, p => p.InheritValue()).PropertyOverrides);
+            var catalog = new LibraryCatalog(folder.FullName);
+            var template = catalog.OpenTimelineTemplate(catalog.SaveTemplate("Heading", package));
+            var target = ProjectCreationService.Create(folder.FullName, ProjectDocument.CreateDefault("Target"));
+            var created = template.CreateTimeline(target);
+            var imported = ProjectStore.Open(created.Path).Document;
+            var copied = imported.Sequence.Tracks[0].Clips[0];
+            var updated = CompositionGraph.Resolve(imported, copied);
+            var field = Assert.Single(CompositionProperties.Fields(updated), f => f.ProjectFont);
+            var resource = Assert.Single(imported.Resources);
+            Assert.NotEqual(font.Id, field.AssetId);
+            Assert.Equal(resource.Id, field.AssetId);
+            Assert.Equal(field.Address, Assert.Single(updated.Sequence.Parameters).Address);
+            Assert.Equal(field.Address, Assert.Single(copied.PropertyOverrides).Address);
+            Assert.Equal("test font", File.ReadAllText(Path.Combine(created.DirectoryPath, resource.Path)));
+            var family = field.Address with { Target = field.Address.Target with { Property = nameof(TextStyle.Family) } };
+            var system = CompositionProperties.Change(copied, family, p => p with { Text = "Sans" });
+            Assert.Null(CompositionProperties.Local(system, field.Address));
+            Assert.Null(CompositionGraph.Resolve(imported, system).Sequence.Tracks[0].Clips[0].Text!.FontAssetId);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void MaterialTextureAcceptsVideoAndReflectedFieldsSupersedeObsoleteStoredTypes()
+    {
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "cover.png", true);
+        var movie = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "loop.mp4", true);
+        var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid())
+        {
+            Textures = new() { ["slope"] = image.Id }, Values = new() { ["still"] = [.5f], ["old"] = [.3f] }
+        };
+        var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty)
+        {
+            Material = new(material.Id) { Textures = new() { ["slope"] = image.Id } },
+            Parameters = new() { ["still"] = .8, ["scale"] = .2 }
+        };
+        var layer = new Clip(Guid.NewGuid(), "Image", ClipKind.Image, 0, 2) { AssetId = image.Id, Effects = [effect] };
+        var card = Timeline("Card", layer);
+        var instance = Instance(card);
+        var doc = Project(Timeline("Show", instance), card) with
+        {
+            Assets = [image, movie], Resources = [new(material.Id, "Assets/Card.nvmat", JsonSerializer.Serialize(material))]
+        };
+        var source = CompositionGraph.Resolve(doc, instance);
+        var before = CompositionProperties.Fields(source, _ => null).Where(f => f.Address.Target.ObjectId == effect.Id);
+        Assert.Contains(before, f => f.Address.Target.Property == "old");
+        Assert.DoesNotContain(CompositionProperties.Fields(source, _ => []), f => f.Address.Target.ObjectId == effect.Id);
+        var fields = CompositionProperties.Fields(source, _ =>
+            [("slope", "Gain", .75), ("still", "Texture", null), ("scale", "Scale", new PropertyValue(1, 2))]).ToArray();
+        var editable = fields.Where(f => f.Address.Target.ObjectId == effect.Id).ToDictionary(f => f.Address.Target.Property);
+        Assert.Equal(3, editable.Count);
+        Assert.Equal(.75, editable["slope"].Value!.Value.X);
+        Assert.Equal(new PropertyValue(1, 2), editable["scale"].Value);
+        var slot = editable["still"];
+        Assert.True(slot.Accepts(AssetKind.Image));
+        Assert.True(slot.Accepts(AssetKind.Video));
+        Assert.False(slot.Accepts(AssetKind.Audio));
+        Assert.False(fields.Single(f => f.Address.Target.Property == nameof(Clip.AssetId)).Accepts(AssetKind.Video));
+        var changed = CompositionProperties.Change(instance, slot.Address, p => p with { AssetId = movie.Id });
+        var result = CompositionGraph.Resolve(doc, changed);
+        Assert.Equal(movie.Id, result.Sequence.Tracks[0].Clips[0].Effects[0].Material!.Textures["still"]);
+    }
+
+    [Fact]
     public void RenamingAndReopeningPreserveTwoNestedPathsToTheSameText()
     {
         var text = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 2) { Text = new("Default") };

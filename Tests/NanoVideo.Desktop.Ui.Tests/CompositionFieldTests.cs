@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -7,6 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
@@ -15,6 +17,102 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class CompositionFieldTests
 {
+    [AvaloniaFact]
+    public void InstanceInspectorResetsOrphanedLegacyFieldsAndPicksProjectFontsAndMovieTextures()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-instance-options-");
+        var font = new ProjectResource(Guid.NewGuid(), "Assets/Heading.otf");
+        var art = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "cover.png", true);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "motion.mp4", true);
+        var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid());
+        var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) };
+        var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 2) { Text = new("One"), Effects = [effect] };
+        var sequence = new TimelineSequence { Tracks = [new(Guid.NewGuid(), "Card", TrackKind.Standard) { Clips = [title] }] };
+        sequence = CompositionProperties.Expose(sequence, new(new(title.Id, "FontAssetId")), "Font");
+        sequence = CompositionProperties.Expose(sequence, new(new(effect.Id, "backdrop")), "Backdrop");
+        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("Card", 320, 180, new(30))
+        {
+            Sequence = sequence, Assets = [art, video, new(Guid.NewGuid(), AssetKind.Audio, "sound.wav", true)],
+            Scripts = [new(material.ShaderId, "Shader", "Grade", """
+                Texture2D<float4> backdrop;
+                SamplerState blade;
+                float strength;
+                float4 PSMain(float4 pos : SV_Position) : SV_Target
+                {
+                    return backdrop.Sample(blade, pos.xy) * strength;
+                }
+                """, []) { Path = "Assets/Grade.hlsl" }],
+            Resources = [new(material.Id, "Assets/Grade.nvmat", JsonSerializer.Serialize(material))]
+        });
+        File.WriteAllText(Path.Combine(file.DirectoryPath, font.Path), "font fixture");
+        var instance = new Clip(Guid.NewGuid(), "Program", ClipKind.Composition, 0, 2)
+        {
+            CompositionId = file.Document.TimelineId, TextOverrides = new() { [Guid.NewGuid()] = "Old" },
+            ImageOverrides = new() { [Guid.NewGuid()] = art.Id }
+        };
+        var track = new Track(Guid.NewGuid(), "Program", TrackKind.Standard) { Clips = [instance] };
+        var parent = TimelineFiles.Create(file.Document, "Show") with
+        {
+            Sequence = new() { Tracks = [track] }, Resources = [.. file.Document.Resources, font]
+        };
+        var project = ProjectStore.Persist(file with { Document = parent });
+        var trust = new ScriptTrust();
+        trust.Open(root.FullName, project.Path);
+        trust.Grant(true);
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, new(root.FullName));
+        try
+        {
+            studio.Attach(project);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var primary = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            editor.Select(new(track.Id, instance.Id));
+            Render(window);
+            Clip Current() => studio.Document.Sequence.Tracks[0].Clips[0];
+            Clip Layer() => CompositionGraph.Resolve(studio.Document, Current()).Sequence.Tracks[0].Clips[0];
+            for (var remaining = 2; remaining > 0; remaining--)
+            {
+                var buttons = primary.GetVisualDescendants().OfType<Button>()
+                    .Where(b => b.Name == "CompositionResetValue" && b.IsVisible).ToArray();
+                Assert.Equal(remaining, buttons.Length);
+                buttons[0].Command!.Execute(null);
+                Render(window);
+                Assert.Equal(remaining - 1, Current().TextOverrides.Count + Current().ImageOverrides.Count);
+            }
+            var fonts = Find<ComboBox>(primary, "CompositionProjectFont");
+            Assert.Equal([UiLanguage.Get("StyleSystemFont"), font.Name], fonts.Items.Cast<string>());
+            fonts.SelectedIndex = 1;
+            Render(window);
+            Assert.Equal(font.Id, Layer().Text!.FontAssetId);
+            Find<ComboBox>(primary, "CompositionProjectFont").SelectedIndex = 0;
+            Render(window);
+            Assert.Null(Layer().Text!.FontAssetId);
+            Click(primary, "CompositionResetValue");
+            Render(window);
+            Assert.Empty(Current().PropertyOverrides);
+            var textures = Find<ComboBox>(primary, "CompositionAsset");
+            Assert.Equal([art.Name, video.Name], textures.Items.Cast<string>());
+            textures.SelectedItem = video.Name;
+            Render(window);
+            Assert.Equal(video.Id, Layer().Effects[0].Material!.Textures["backdrop"]);
+            Click(primary, "CompositionFields");
+            Render(window);
+            var properties = Find<ComboBox>(primary, "CompositionProperty");
+            Assert.Contains("backdrop", properties.Items.Cast<string>());
+            Assert.Contains("strength", properties.Items.Cast<string>());
+            Assert.DoesNotContain("blade", properties.Items.Cast<string>());
+        }
+        finally
+        {
+            studio.Attach(project);
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
     [AvaloniaFact]
     public void PinnedInstanceKeepsItsOwnValueOffsetsKeysAndDriversWhileAnotherClipIsSelected()
     {

@@ -144,6 +144,7 @@ public static partial class CompositionProperties
             var resolved = TextStyles.Resolve(text, document.Resources);
             clip = clip with { Text = resolved };
             yield return Field(nameof(TextLayer.Content)) with { Text = text.Content };
+            yield return Field(nameof(TextStyle.FontAssetId)) with { ProjectFont = true, AssetId = resolved.FontAssetId };
             foreach (var (name, property) in typography)
             {
                 var value = property.GetValue(resolved);
@@ -248,7 +249,10 @@ public static partial class CompositionProperties
             foreach (var (key, property) in fields)
             {
                 yield return property.Value is { } value ? Number(key, property.Label, value) :
-                    Field(key, property.Label) with { AssetKind = AssetKind.Image, AssetId = property.AssetId };
+                    Field(key, property.Label) with
+                    {
+                        AssetKind = AssetKind.Image, AlternativeAssetKind = AssetKind.Video, AssetId = property.AssetId
+                    };
             }
             yield break;
         }

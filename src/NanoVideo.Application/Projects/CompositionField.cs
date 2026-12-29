@@ -9,11 +9,15 @@ public sealed record CompositionField(CompositionAddress Address, string Owner)
     public PropertyValue? Value { get; init; }
     public string? Text { get; init; }
     public AssetKind? AssetKind { get; init; }
+    public AssetKind? AlternativeAssetKind { get; init; }
     public Guid? AssetId { get; init; }
+    public bool ProjectFont { get; init; }
     public bool Color { get; init; }
     public bool Toggle { get; init; }
     public bool Animatable { get; init; }
     public bool Drivable { get; init; }
     public Keyframe[] Keys { get; init; } = [];
     public PropertyDriver[] Drivers { get; init; } = [];
+
+    public bool Accepts(AssetKind kind) => AssetKind == kind || AlternativeAssetKind == kind;
 }

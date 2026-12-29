@@ -90,6 +90,7 @@ public static partial class CompositionResources
         var shared = sequences.SelectMany(ProjectReferences.Media).Concat(timelines.Select(t => t.MasterId).OfType<Guid>())
             .Concat(instance.ImageOverrides.Values)
             .Concat(instance.PropertyOverrides.Select(p => p.AssetId).OfType<Guid>())
+            .Concat(instance.PropertyOverrides.Select(p => p.FontResourceId).OfType<Guid>())
             .Concat(graphs.Select(g => g.Id)).Concat(timelines.Select(t => t.Id))
             .Concat(nodes.Select(n => n.AssetId).OfType<Guid>())
             .Concat(ProjectReferences.Scripts(document, nodes, sequences).Select(s => s.Id)).ToHashSet();

@@ -166,14 +166,23 @@ public static partial class CompositionProperties
             }
             return clip with { AssetId = id };
         }
+        if (name == nameof(TextStyle.FontAssetId) && clip.Text is { } title && edit.FontAssetId.HasValue)
+        {
+            var font = title with { FontAssetId = edit.FontResourceId, FaceIndex = 0 };
+            return clip with { Text = TextStyles.Change(title, font, [name, nameof(TextStyle.FaceIndex)]) };
+        }
         if (clip.Text is { } layer && typography.TryGetValue(name, out var field))
         {
-            var style = TextStyles.Snapshot(layer);
-            if (field.PropertyType == typeof(string) && edit.Text is { } family)
+            if (name == nameof(TextStyle.Family) && edit.Text is { } family)
             {
-                field.SetValue(style, family);
+                var system = layer with { Family = family, FontAssetId = null, FaceIndex = 0 };
+                return clip with
+                {
+                    Text = TextStyles.Change(layer, system, [name, nameof(TextStyle.FontAssetId), nameof(TextStyle.FaceIndex)])
+                };
             }
-            else if (edit.Value is { Count: 1 } number)
+            var style = TextStyles.Snapshot(layer);
+            if (edit.Value is { Count: 1 } number)
             {
                 var typed = field.PropertyType.IsEnum ? Enum.ToObject(field.PropertyType, (int)number.X)
                     : Convert.ChangeType(number.X, field.PropertyType);

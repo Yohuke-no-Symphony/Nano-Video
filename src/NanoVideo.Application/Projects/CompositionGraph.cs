@@ -87,11 +87,8 @@ public static class CompositionGraph
         }
         Clip Apply(Clip field)
         {
-            if (string.IsNullOrWhiteSpace(field.FieldName))
-            {
-                return field;
-            }
-            if (field.Text is { } text && instance.TextOverrides.TryGetValue(field.Id, out var content))
+            // FieldName 只控制公开列表。取消公开后，已有覆盖仍绑定到原片段 ID。
+            if (field.Kind == ClipKind.Text && field.Text is { } text && instance.TextOverrides.TryGetValue(field.Id, out var content))
             {
                 return field with { Text = TextStyles.Replace(text, content) };
             }
@@ -100,7 +97,7 @@ public static class CompositionGraph
                 if (!document.Assets.Any(a => a.Id == image && a.Kind == AssetKind.Image))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("CompositionMissingImage",
-                        instance.Name, field.FieldName));
+                        instance.Name, field.FieldName ?? field.Name));
                 }
                 return field with { AssetId = image };
             }
