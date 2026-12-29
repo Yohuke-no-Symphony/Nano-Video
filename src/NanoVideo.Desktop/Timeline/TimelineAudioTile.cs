@@ -105,6 +105,8 @@ internal sealed class TimelineAudioTile : IDisposable
         }
     }
 
+    internal static uint SpectrumColor(byte value) => palette[value];
+
     private static uint[] MakePalette()
     {
         ReadOnlySpan<uint> stops = [0x101526, 0x202249, 0x3B3382, 0x355EAF, 0x138FB5, 0x46CDBD, 0xF5E18B, 0xFF965B, 0xFFF3D5];

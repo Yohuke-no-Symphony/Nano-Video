@@ -12,6 +12,7 @@ public sealed class AudioPlayer : IDisposable
     private CancellationTokenSource? cancellation;
     private Task? playback;
     private string? source;
+    private double sourceOffset;
     private AudioMix? mix;
     private double end = double.PositiveInfinity;
     private string? error;
@@ -66,9 +67,20 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
-    public void Play(string path, double seconds = 0)
+    public void Play(string path, double seconds = 0) => Play(path, seconds, double.PositiveInfinity, 0);
+
+    /// <summary>按素材时钟流式播放音轨。音轨前后缺少的采样补静音，至指定结束位置停止。</summary>
+    public void Play(string path, double seconds, double endSeconds, double audioOffsetSeconds)
     {
         ValidatePosition(seconds);
+        if (endSeconds != double.PositiveInfinity)
+        {
+            ValidatePosition(endSeconds);
+        }
+        if (!double.IsFinite(audioOffsetSeconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(audioOffsetSeconds));
+        }
         var absolute = Path.GetFullPath(path);
         if (!File.Exists(absolute))
         {
@@ -79,9 +91,10 @@ public sealed class AudioPlayer : IDisposable
             ObjectDisposedException.ThrowIf(disposed, this);
             Pause();
             source = absolute;
+            sourceOffset = audioOffsetSeconds;
             mix = null;
-            end = double.PositiveInfinity;
-            position = seconds;
+            end = endSeconds;
+            position = Math.Min(seconds, end);
             Resume();
         }
     }
@@ -97,6 +110,7 @@ public sealed class AudioPlayer : IDisposable
             ObjectDisposedException.ThrowIf(disposed, this);
             Pause();
             source = null;
+            sourceOffset = 0;
             mix = audio;
             end = endSeconds;
             position = Math.Min(seconds, end);
@@ -191,16 +205,18 @@ public sealed class AudioPlayer : IDisposable
             const int RATE = AudioMix.SAMPLE_RATE;
             const int QUEUE_TARGET = 9600;
             const int BLOCK = 4096;
-            var first = checked((long)Math.Round(start * RATE));
-            var limit = mix == null ? long.MaxValue : checked((long)Math.Round((end - start) * RATE));
+            var first = checked((long)Math.Round((start - sourceOffset) * RATE));
+            var bounded = double.IsFinite(end);
+            var limit = bounded ? checked((long)Math.Round((end - start) * RATE)) : long.MaxValue;
             using var decoder = source == null ? null : new NativeAudioDecoder(source, stereo: true);
             using var interrupt = decoder == null ? default : token.Register(decoder.Cancel);
-            decoder?.Open(RATE, first);
+            decoder?.Open(RATE, Math.Max(first, 0));
             token.ThrowIfCancellationRequested();
             using var output = createDevice();
             var samples = new float[BLOCK * 2];
             var submitted = 0L;
             var started = false;
+            var exhausted = false;
             while (true)
             {
                 if (token.IsCancellationRequested && started)
@@ -215,7 +231,7 @@ public sealed class AudioPlayer : IDisposable
                 }
                 if (submitted >= limit && queued == 0)
                 {
-                    if (mix != null)
+                    if (bounded)
                     {
                         Volatile.Write(ref position, end);
                     }
@@ -229,14 +245,27 @@ public sealed class AudioPlayer : IDisposable
                     {
                         mix!.Read(first + submitted, block);
                     }
+                    else if (exhausted || first + submitted < 0)
+                    {
+                        if (!exhausted)
+                        {
+                            frames = (int)Math.Min(frames, -(first + submitted));
+                        }
+                        block.Clear();
+                    }
                     else
                     {
-                        frames = decoder.Read(block) / 2;
-                        if (frames == 0)
+                        var read = decoder.Read(block) / 2;
+                        if (read == 0)
                         {
-                            limit = submitted;
+                            exhausted = true;
+                            if (!bounded)
+                            {
+                                limit = submitted;
+                            }
                             continue;
                         }
+                        frames = read;
                     }
                     output.Write(block[..(frames * 2)]);
                     submitted += frames;

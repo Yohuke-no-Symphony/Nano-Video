@@ -21,6 +21,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public event Action<Guid>? GraphRequested;
 
     public event Action<AssetTreeRow>? FileRequested;
+    public IEnumerable<NamedSubclip> Subclips(Guid asset) =>
+        document.Subclips.Where(item => item.Selection.AssetId == asset);
     public event Action? Rebuilding;
     public event Action? Rebuilt;
     public bool OpenScriptsExternally { get; set; } = true;

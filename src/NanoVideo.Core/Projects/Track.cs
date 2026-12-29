@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace NanoVideo.Core.Projects;
 
 public sealed record Track(Guid Id, string Name, TrackKind Kind)
@@ -12,6 +14,8 @@ public sealed record Track(Guid Id, string Name, TrackKind Kind)
     public bool Muted { get; init; }
     public bool Solo { get; init; }
     public bool Locked { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SyncLock { get; init; }
     public bool Visible { get; init; } = true;
     public double Volume { get; init; } = 1;
 }

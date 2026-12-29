@@ -11,5 +11,6 @@ public enum WorkbenchPanel
     Library,
     Effects,
     Styles,
-    Console
+    Console,
+    Source
 }

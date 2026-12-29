@@ -1,0 +1,149 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NanoVideo.Desktop.Source"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Source.SourcePreviewView"
+             x:DataType="local:SourcePreviewViewModel"
+             Background="{DynamicResource WorkbenchSurface}" Focusable="True" ClipToBounds="True">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Width" Value="25"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="Button.active">
+      <Setter Property="Background" Value="#294640"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="Button.action">
+      <Setter Property="Padding" Value="6,2"/>
+    </Style>
+    <Style Selector="Border.divider">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchBorder}"/>
+      <Setter Property="Width" Value="1"/>
+      <Setter Property="Margin" Value="4,5"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid>
+    <TextBlock IsVisible="{Binding Empty}" Text="{DynamicResource NV.SourceEmpty}" TextWrapping="Wrap"
+               Margin="16" TextAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}"/>
+    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" IsVisible="{Binding HasSource}">
+      <Grid Margin="6,4" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <Button x:Name="Names" Classes="flat" Click="ShowNames" ToolTip.Tip="{DynamicResource NV.SourceSubclips}"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="3,0">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+            <wb:WorkbenchIcon Kind="{Binding StreamIcon}" Foreground="{DynamicResource WorkbenchMuted}"/>
+            <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" IsVisible="{Binding !HasNamed}"/>
+            <TextBlock Grid.Column="1" Text="{Binding Active.Name}" ToolTip.Tip="{Binding Name}" IsVisible="{Binding HasNamed}"
+                       Foreground="{DynamicResource WorkbenchAccent}"/>
+            <wb:WorkbenchIcon Grid.Column="2" Kind="ChevronDown" Width="13"/>
+          </Grid>
+        </Button>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1">
+          <Button x:Name="SaveRange" Classes="tool" Click="CreateSubclip" ToolTip.Tip="{DynamicResource NV.SourceSaveRange}">
+            <wb:WorkbenchIcon Kind="Plus"/>
+          </Button>
+          <Button x:Name="Manage" Classes="tool" IsVisible="{Binding HasNamed}" Click="ShowManage"
+                  ToolTip.Tip="{DynamicResource NV.SourceManage}"><wb:WorkbenchIcon Kind="Edit"/></Button>
+          <Border Classes="divider"/>
+          <Button x:Name="ScaleButton" Classes="flat" IsVisible="{Binding HasPicture}" Click="ShowZoom"
+                  Content="{Binding ZoomLabel}" ToolTip.Tip="{DynamicResource NV.ZoomPreview}"/>
+          <Button Classes="tool" IsVisible="{Binding IsImage}" Classes.active="{Binding Checker}"
+                  Click="ToggleGrid" ToolTip.Tip="{DynamicResource NV.SourceAlpha}"><wb:WorkbenchIcon Kind="SourceGrid"/></Button>
+          <Button Classes="tool" IsVisible="{Binding HasAudio}" Classes.active="{Binding Spectrum}"
+                  Click="ToggleSpectrum" ToolTip.Tip="{DynamicResource NV.SourceSpectrum}"><wb:WorkbenchIcon Kind="SourceSpectrum"/></Button>
+          <Button Classes="tool" IsVisible="{Binding HasScope}" Click="ZoomRange" ToolTip.Tip="{DynamicResource NV.SourceZoomRange}">
+            <wb:WorkbenchIcon Kind="Fit"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+      <Grid Grid.Row="1" RowDefinitions="*,Auto" x:Name="Viewer" ClipToBounds="True" Background="#101114">
+        <ScrollViewer x:Name="PictureScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
+                      IsVisible="{Binding HasPicture}" PointerWheelChanged="Zoom">
+          <Panel x:Name="PictureHost">
+            <Border IsVisible="{Binding Checker}" x:Name="GridBackground">
+              <Border.Background>
+                <DrawingBrush TileMode="Tile" DestinationRect="0,0,16,16">
+                  <DrawingBrush.Drawing>
+                    <DrawingGroup>
+                      <GeometryDrawing Brush="#2C3035" Geometry="M0,0 H16 V16 H0 Z"/>
+                      <GeometryDrawing Brush="#3C4046" Geometry="M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z"/>
+                    </DrawingGroup>
+                  </DrawingBrush.Drawing>
+                </DrawingBrush>
+              </Border.Background>
+            </Border>
+            <Image x:Name="Picture" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+          </Panel>
+        </ScrollViewer>
+        <local:SourceScope x:Name="Scope" IsVisible="{Binding HasScope}"/>
+        <TextBlock Text="{Binding StateText}" VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False"
+                   Foreground="#D6E0E6" Background="#9B0C0E10" Padding="5,2" Margin="6" IsVisible="{Binding HasPicture}"/>
+      </Grid>
+      <local:SourceStrip x:Name="Scrubber" Grid.Row="2" Height="22" ClipToBounds="True"
+                         ToolTip.Tip="{Binding MarkText}" AutomationProperties.Name="{DynamicResource NV.SourcePlayhead}"/>
+      <Grid Grid.Row="3" Margin="7,0" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <TextBlock Text="{Binding CurrentTime}" ToolTip.Tip="{Binding MarkText}" Foreground="{DynamicResource WorkbenchAccent}"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1">
+          <Button Classes="tool" Click="Back" ToolTip.Tip="{DynamicResource NV.SourceStepBack}"><wb:WorkbenchIcon Kind="Previous"/></Button>
+          <Button x:Name="Toggle" Classes="tool" Click="Play" ToolTip.Tip="{DynamicResource NV.SourcePlay}">
+            <wb:WorkbenchIcon Kind="{Binding PlayIcon}" Foreground="{DynamicResource WorkbenchAccent}" Width="19" Height="19"/>
+          </Button>
+          <Button Classes="tool" Click="Forward" ToolTip.Tip="{DynamicResource NV.SourceStepForward}"><wb:WorkbenchIcon Kind="Next"/></Button>
+          <Button x:Name="Sound" Classes="tool" Click="Mute" IsVisible="{Binding HasAudio}" Classes.active="{Binding Muted}"
+                  ToolTip.Tip="{DynamicResource NV.SourceMute}">
+            <Grid><wb:WorkbenchIcon Kind="Volume" IsVisible="{Binding !Muted}"/><wb:WorkbenchIcon Kind="Mute" IsVisible="{Binding Muted}"/></Grid>
+          </Button>
+          <Border Classes="divider"/>
+          <Button x:Name="InPoint" Classes="tool" Click="MarkIn" Content="I" FontWeight="SemiBold" ToolTip.Tip="{DynamicResource NV.SourceMarkIn}"/>
+          <Button x:Name="OutPoint" Classes="tool" Click="MarkOut" Content="O" FontWeight="SemiBold" ToolTip.Tip="{DynamicResource NV.SourceMarkOut}"/>
+          <Button Classes="tool" Click="Clear" IsEnabled="{Binding Marked}" ToolTip.Tip="{DynamicResource NV.SourceClear}"><wb:WorkbenchIcon Kind="Close"/></Button>
+          <Button Classes="tool" Click="PlayRange" ToolTip.Tip="{DynamicResource NV.SourcePlayRange}"><wb:WorkbenchIcon Kind="SourcePlayRange"/></Button>
+        </StackPanel>
+      </Grid>
+      <Grid Grid.Row="4" Margin="6,4,6,6" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button x:Name="DragRange" Classes="tool" Classes.active="{Binding Both}" Click="UseAll" Cursor="Hand" ToolTip.Tip="{DynamicResource NV.SourceUse}">
+            <Grid>
+              <wb:WorkbenchIcon Kind="MoveRange" IsVisible="{Binding !MultipleStreams}"/>
+              <wb:WorkbenchIcon Kind="Video" IsVisible="{Binding MultipleStreams}"/>
+            </Grid>
+          </Button>
+          <Button x:Name="UseVideo" Classes="tool" IsVisible="{Binding MultipleStreams}" Classes.active="{Binding VideoOnly}"
+                  Click="OnlyVideo" ToolTip.Tip="{DynamicResource NV.SourceVideo}"><wb:WorkbenchIcon Kind="Screen"/></Button>
+          <Button x:Name="UseAudio" Classes="tool" IsVisible="{Binding MultipleStreams}" Classes.active="{Binding AudioOnly}"
+                  Click="OnlyAudio" ToolTip.Tip="{DynamicResource NV.SourceSound}"><wb:WorkbenchIcon Kind="Waveform"/></Button>
+          <TextBlock x:Name="RangeLength" Text="{Binding Length}" Margin="4,0" ToolTip.Tip="{Binding MarkText}"
+                     Foreground="{DynamicResource WorkbenchMuted}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+          <Button x:Name="NewLayer" Classes="action" Click="Place" Content="{DynamicResource NV.SourceLayer}"/>
+          <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{Binding Target}" Background="Transparent">
+            <Button x:Name="InsertButton" Classes="action" IsEnabled="{Binding CanInsert}" Click="Insert"
+                    Content="{DynamicResource NV.SourceInsert}"/>
+            <Button x:Name="OverwriteButton" Classes="action" IsEnabled="{Binding CanInsert}" Click="Overwrite"
+                    Content="{DynamicResource NV.SourceOverwrite}"/>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <ProgressBar IsIndeterminate="True" IsVisible="{Binding Loading}" Height="2" VerticalAlignment="Top"/>
+    <Border IsVisible="{Binding HasError}" VerticalAlignment="Center" Margin="8" Background="#EC232529" CornerRadius="4">
+      <Grid ColumnDefinitions="*,Auto" Margin="8,4">
+        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#F7BC88"/>
+        <Button Grid.Column="1" Classes="tool" Click="Dismiss" ToolTip.Tip="{DynamicResource NV.Close}"><wb:WorkbenchIcon Kind="Close"/></Button>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

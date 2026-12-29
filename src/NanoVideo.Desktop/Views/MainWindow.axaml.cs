@@ -221,6 +221,7 @@ public sealed partial class MainWindow : Window
             {
                 WorkbenchPanel.Assets => "Folder",
                 WorkbenchPanel.Preview => "Screen",
+                WorkbenchPanel.Source => "Video",
                 WorkbenchPanel.Styles => "TextLayer",
                 WorkbenchPanel.Console => "Code",
                 WorkbenchPanel.Effects => "Effect",

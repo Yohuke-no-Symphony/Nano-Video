@@ -300,6 +300,7 @@ internal sealed partial class StudioController
             {
                 UpdatePosition(0);
             }
+            SourceMonitor.Pause();
             transport.Status = "";
             player.Play(pipeline.Mix, position + Document.Range.Start, Document.Range.Start + pipeline.Duration);
             transport.Playing = true;

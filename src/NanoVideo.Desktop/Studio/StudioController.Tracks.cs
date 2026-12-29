@@ -160,17 +160,17 @@ internal sealed partial class StudioController
 
         async Task<ProjectDocument> Prepare(ProjectFile file, ProjectAsset[] media, StudioTaskContext context)
         {
-            var next = await PlaceMediaAsync(file, media, target, time, context);
+            var next = await PlaceMediaAsync(file, media, target, time, context, data.Source, data.Mode);
             var existing = file.Document.Sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
-            selected = next.Sequence.Tracks.SelectMany(track => track.Clips
-                .Where(clip => clip.Start == time && !existing.Contains(clip.Id))
+            selected = next.Sequence.Tracks.Where(track => target is null || target == track.Id).SelectMany(track => track.Clips
+                .Where(clip => Math.Abs(clip.Start - time) < 1e-8 && !existing.Contains(clip.Id) && clip.AssetId == media[0].Id)
                 .Select(clip => new TimelineSelection(track.Id, clip.Id))).First();
             return next;
         }
     }
 
     private async Task<ProjectDocument> PlaceMediaAsync(ProjectFile file, ProjectAsset[] media, Guid? target, double time,
-        StudioTaskContext context)
+        StudioTaskContext context, SourceSelection? selection = null, SourcePlacement mode = SourcePlacement.Place)
     {
         var token = context.CancellationToken;
         var items = new List<(ProjectAsset Asset, double Duration)>();
@@ -200,7 +200,7 @@ internal sealed partial class StudioController
             items.Add((item, duration));
         }
         token.ThrowIfCancellationRequested();
-        return SequenceEditor.PlaceMedia(file.Document, target, time, items, silentVideos);
+        return SequenceEditor.PlaceMedia(file.Document, target, time, items, silentVideos, selection, mode);
     }
 
     private async Task ExtractAudioAsync(Guid id)

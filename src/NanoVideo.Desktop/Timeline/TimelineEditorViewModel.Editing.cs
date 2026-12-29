@@ -17,8 +17,14 @@ internal sealed partial class TimelineEditorViewModel
         Sequence.Tracks.Any(t => t.Id == target && t.Kind == TrackKind.Standard && !TimelineProperties.IsLocked(Sequence, t)));
 
     public ProjectDocument PlaceMedia(ProjectDocument source, Guid? target, double time,
-        IReadOnlyList<(ProjectAsset Asset, double Duration)> items, IReadOnlySet<Guid>? silentVideos = null)
+        IReadOnlyList<(ProjectAsset Asset, double Duration)> items, IReadOnlySet<Guid>? silentVideos = null,
+        SourceSelection? selection = null, SourcePlacement mode = SourcePlacement.Place)
     {
+        var sourceEdit = selection is not null || mode != SourcePlacement.Place;
+        if (sourceEdit && (items.Count != 1 || selection is not null && !selection.Accepts(items[0].Asset, items[0].Duration)))
+        {
+            throw new InvalidOperationException(UiLanguage.Get("SequenceInvalidClipTarget"));
+        }
         if (items.Count == 0)
         {
             return source;
@@ -34,29 +40,42 @@ internal sealed partial class TimelineEditorViewModel
         var clips = new List<Clip>(items.Count);
         foreach (var (asset, duration) in items)
         {
+            var silent = silentVideos?.Contains(asset.Id) == true;
+            if (selection?.Streams == SourceStreams.AudioOnly && silent)
+            {
+                throw new InvalidOperationException(UiLanguage.Get("SequenceNoOriginalAudio"));
+            }
             var kind = asset.Kind switch
             {
                 AssetKind.Audio => ClipKind.Audio,
                 AssetKind.Midi => ClipKind.Midi,
+                AssetKind.Video when selection?.Streams == SourceStreams.AudioOnly => ClipKind.Audio,
                 AssetKind.Video => ClipKind.Video,
                 AssetKind.Image => ClipKind.Image,
                 _ => throw new ArgumentOutOfRangeException(nameof(items))
             };
-            var clip = new Clip(Guid.NewGuid(), asset.Name, kind, time, duration)
+            var clip = new Clip(Guid.NewGuid(), asset.Name, kind, time, selection?.Duration ?? duration)
             {
-                AssetId = asset.Id, SourceDuration = asset.Kind == AssetKind.Image ? null : duration,
-                IncludeAudio = silentVideos?.Contains(asset.Id) != true
+                AssetId = asset.Id, SourceIn = selection?.In ?? 0,
+                SourceDuration = asset.Kind == AssetKind.Image ? null : duration,
+                IncludeAudio = !silent && selection?.Streams != SourceStreams.VideoOnly
             };
             clips.Add(clip);
-            if (kind == ClipKind.Audio)
+            if (asset.Kind == AssetKind.Audio)
             {
                 master ??= asset.Id;
             }
             time = clip.End;
         }
-        next = TimelineEdit.InsertRange(next, target.Value, clips, Ripple, Overwrite);
+        next = sourceEdit
+            ? TimelineEdit.PlaceSource(next, target.Value, clips[0], mode, source.FrameRate)
+            : TimelineEdit.InsertRange(next, target.Value, clips, Ripple, Overwrite);
         return source with { Sequence = next, MasterId = master };
     }
+
+    public void ToggleSyncLock(Guid trackId) =>
+        Commit(sequence => TimelineProperties.ChangeTrack(sequence, trackId, track =>
+            track.Kind == TrackKind.Standard ? track with { SyncLock = !track.SyncLock } : track));
 
     public double CompositionDuration(TimelineDocument composition)
     {

@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 using NanoVideo.Desktop.NodeEditor;
+using NanoVideo.Desktop.Source;
 
 namespace NanoVideo.Desktop.Workbench;
 
@@ -73,6 +74,11 @@ internal sealed class WorkbenchShortcuts
         var source = window.FocusManager.GetFocusedElement() as Visual ?? e.Source as Visual;
         var ancestors = source?.GetSelfAndVisualAncestors().ToArray() ?? [];
         if (ancestors.Any(control => control is PopupRoot or MenuItem or MenuBase) || HasPopup(window))
+        {
+            return;
+        }
+        if (e.KeyModifiers == KeyModifiers.None && e.Key is Key.Space or Key.I or Key.O or Key.Left or Key.Right or Key.Home or Key.End
+            && ancestors.OfType<SourcePreviewView>().Any())
         {
             return;
         }

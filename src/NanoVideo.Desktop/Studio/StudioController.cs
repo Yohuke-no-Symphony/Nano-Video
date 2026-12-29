@@ -62,6 +62,7 @@ internal sealed partial class StudioController
         InitializeScriptProjects();
         InitializeLibrary();
         InitializePlayback();
+        InitializeSource();
         InitializeTimelineAssets();
         InitializeStyles();
         InitializeConsole();

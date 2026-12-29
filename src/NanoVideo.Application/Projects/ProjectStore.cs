@@ -88,12 +88,13 @@ public static class ProjectStore
             throw new InvalidDataException(LanguageCatalog.Get("ProjectUnsupportedFormat"));
         }
         var assets = file.Document.Assets;
-        if (assets is null || assets.Any(a => a.Id == Guid.Empty || !double.IsFinite(a.OffsetSeconds)) ||
+        if (assets is null || assets.Any(a => a is null || a.Id == Guid.Empty || !double.IsFinite(a.OffsetSeconds)) ||
             assets.DistinctBy(a => a.Id).Count() != assets.Length)
         {
             throw new InvalidDataException(LanguageCatalog.Get("ProjectInvalidAsset"));
         }
 
+        ProjectSubclips.Validate(file.Document);
         if (file.Document.MasterId is { } master && !assets.Any(a => a.Id == master && a.Kind == AssetKind.Audio))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ProjectMasterMissing"));

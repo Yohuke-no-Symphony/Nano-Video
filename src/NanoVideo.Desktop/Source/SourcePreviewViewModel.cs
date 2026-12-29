@@ -1,0 +1,341 @@
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Media;
+
+namespace NanoVideo.Desktop.Source;
+
+internal sealed partial class SourcePreviewViewModel : ObservableObject, IDisposable
+{
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1d / 60) };
+    private readonly string localDirectory;
+    private CancellationTokenSource? session;
+    private string? stateFile;
+    private int requested;
+    private Task? rendering;
+    private ProjectAsset? opening;
+    private long stepRequest;
+    private bool disposed;
+
+    public SourcePreviewViewModel(string localDirectory)
+    {
+        this.localDirectory = localDirectory;
+        timer.Tick += Tick;
+        UiLanguage.Changed += RefreshText;
+    }
+
+    public event Action? Starting;
+    public event Action<VideoFrame?>? FrameReady;
+    public event Action? SourceChanged;
+    public event Action? RangeChanged;
+    public event Action? PlayheadChanged;
+
+    public SourcePlayer? Player { get; private set; }
+    public ProjectAsset? Asset => opening ?? Player?.Asset;
+    public double Duration => Player?.DurationSeconds ?? 0;
+    public bool HasSource => Player is not null;
+    public bool Empty => !HasSource && !Loading && Error.Length == 0;
+    public bool HasError => Error.Length != 0;
+    public string Name => Asset?.Name ?? UiLanguage.Get("Panel.Source");
+    public bool HasPicture => Player?.Asset.Kind is AssetKind.Image or AssetKind.Video;
+    public bool HasScope => Player?.HasAudio == true || Player?.Score is not null;
+    public bool HasAudio => Player?.HasAudio == true;
+    public bool IsVideo => Player?.Asset.Kind == AssetKind.Video;
+    public bool IsImage => Player?.Asset.Kind == AssetKind.Image;
+    public bool MultipleStreams => IsVideo && HasAudio;
+    public string PlayIcon => Playing ? "Pause" : "Play";
+    public bool HasSubclips => Subclips.Length > 0;
+    public bool HasNamed => Active is not null;
+    public double Position { get; private set; }
+    public double VisibleStart { get; private set; }
+    public double VisibleEnd { get; private set; }
+    public SourceSelection? Selection { get; private set; }
+    public bool Marked => Selection is { } selection && (selection.In > 0 || selection.Out < Duration);
+    public bool VideoOnly => Selection?.Streams == SourceStreams.VideoOnly;
+    public bool AudioOnly => Selection?.Streams == SourceStreams.AudioOnly;
+    public bool Both => !AudioOnly && !VideoOnly;
+    public string CurrentTime => Format(Position);
+    public string Length => Format(Selection?.Duration ?? 0);
+    public string MarkText => Selection is { } item
+        ? UiLanguage.Format("SourceRange", Format(item.In), Format(item.Out), Length) : "";
+    public string StateText => Player is { } source
+        ? source.Width > 0 ? $"{source.Width} × {source.Height}" : Format(source.DurationSeconds) : "";
+    public string ZoomLabel => Scale == 0 ? UiLanguage.Get("SourceFit") : $"{Scale * 100:0.#}%";
+    public string StreamIcon => Player?.Asset.Kind switch
+    {
+        AssetKind.Image => "Image",
+        AssetKind.Midi => "Note",
+        AssetKind.Audio => "Waveform",
+        _ => VideoOnly ? "Screen" : AudioOnly ? "Waveform" : "Video"
+    };
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Empty))]
+    private bool loading;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Empty), nameof(HasError))]
+    private string error = "";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PlayIcon))]
+    private bool playing;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSubclips))]
+    private NamedSubclip[] subclips = [];
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNamed))]
+    private NamedSubclip? active;
+
+    [ObservableProperty]
+    private bool spectrum;
+
+    [ObservableProperty]
+    private bool muted;
+
+    [ObservableProperty]
+    private bool checker = true;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ZoomLabel))]
+    private double scale;
+
+    [ObservableProperty]
+    private string target = "";
+
+    [ObservableProperty]
+    private bool canInsert;
+
+    public async Task OpenAsync(ProjectFile file, ProjectAsset asset, HardwareMode mode, NamedSubclip? item = null)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (Player is { } existing && existing.Asset == asset &&
+            stateFile == SourceViewState.Location(localDirectory, file, asset.Id))
+        {
+            Pause();
+            UpdateSubclips(file.Document);
+            if (item is not null)
+            {
+                Select(item);
+            }
+            return;
+        }
+        Clear();
+        Loading = true;
+        opening = asset;
+        OnPropertyChanged(nameof(Name));
+        var lifetime = session = new();
+        var token = lifetime.Token;
+        try
+        {
+            var player = await SourcePlayer.OpenAsync(file, asset, mode, token);
+            if (token.IsCancellationRequested)
+            {
+                player.Dispose();
+                return;
+            }
+            if (!double.IsFinite(player.DurationSeconds) || player.DurationSeconds <= 0)
+            {
+                player.Dispose();
+                throw new InvalidDataException(UiLanguage.Get("SequenceInvalidMedia"));
+            }
+            Player = player;
+            opening = null;
+            stateFile = SourceViewState.Location(localDirectory, file, asset.Id);
+            var state = SourceViewState.Read(stateFile, player);
+            Scale = state.Scale;
+            Spectrum = state.Spectrum;
+            VisibleStart = state.Start;
+            VisibleEnd = state.End;
+            Selection = state.Selection;
+            Position = state.Position;
+            UpdateSubclips(file.Document);
+            RefreshSource();
+            if (item is not null)
+            {
+                Select(item);
+            }
+            else
+            {
+                Seek(state.Position);
+            }
+            if (rendering is { } task)
+            {
+                await task;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                Error = ex.Message;
+            }
+        }
+        finally
+        {
+            if (lifetime == session)
+            {
+                Loading = false;
+            }
+        }
+    }
+
+    public void UpdateSubclips(ProjectDocument document)
+    {
+        if (Asset is not { } asset)
+        {
+            return;
+        }
+        var items = document.Subclips.Where(i => i.Selection.AssetId == asset.Id).ToArray();
+        if (!items.SequenceEqual(Subclips))
+        {
+            var id = Active?.Id;
+            Subclips = items;
+            Active = items.FirstOrDefault(i => i.Id == id);
+        }
+    }
+
+    public void Select(NamedSubclip item)
+    {
+        if (Player is not { } player || item.Selection.AssetId != player.Asset.Id)
+        {
+            return;
+        }
+        if (!item.Selection.Accepts(player.Asset, Duration) || item.Selection.Streams == SourceStreams.AudioOnly && !HasAudio)
+        {
+            Error = UiLanguage.Get("SourceRangeInvalid");
+            return;
+        }
+        Pause();
+        Error = "";
+        Active = item;
+        ChangeSelection(item.Selection);
+        SetView(0, Duration);
+        Seek(item.Selection.In);
+    }
+
+    public void MarkIn(double? at = null)
+    {
+        if (Selection is { } range)
+        {
+            var time = Boundary(at ?? Position);
+            if (time < Duration)
+            {
+                ChangeSelection(range with { In = time, Out = time < range.Out ? range.Out : Duration });
+            }
+        }
+    }
+
+    public void MarkOut(double? at = null)
+    {
+        if (Selection is { } range)
+        {
+            var time = Boundary(at ?? Position);
+            if (time > 0)
+            {
+                ChangeSelection(range with { In = time > range.In ? range.In : 0, Out = time });
+            }
+        }
+    }
+
+    public void ClearMarks()
+    {
+        Active = null;
+        if (Asset is { } asset && HasSource)
+        {
+            ChangeSelection(new(asset.Id, 0, Duration));
+            SetView(0, Duration);
+        }
+    }
+
+    public void Streams(SourceStreams streams)
+    {
+        if (Selection is { } range && MultipleStreams)
+        {
+            ChangeSelection(range with { Streams = streams });
+        }
+    }
+
+    private double Boundary(double time)
+    {
+        if (Player?.Asset.Kind == AssetKind.Audio)
+        {
+            time = Math.Round(time * AudioMix.SAMPLE_RATE) / AudioMix.SAMPLE_RATE;
+        }
+        return Math.Clamp(time, 0, Duration);
+    }
+
+    private void ChangeSelection(SourceSelection selection)
+    {
+        if (Selection != selection)
+        {
+            Selection = selection;
+            if (Active?.Selection != selection)
+            {
+                Active = null;
+            }
+            RefreshSelection();
+        }
+    }
+
+    public void SetView(double start, double end)
+    {
+        if (Duration <= 0 || !double.IsFinite(start) || !double.IsFinite(end) || end <= start)
+        {
+            return;
+        }
+        var length = Math.Min(Duration, Math.Max(1d / AudioMix.SAMPLE_RATE, end - start));
+        VisibleStart = Math.Clamp(start, 0, Duration - length);
+        VisibleEnd = VisibleStart + length;
+        RangeChanged?.Invoke();
+        PlayheadChanged?.Invoke();
+    }
+
+    public void ZoomRange()
+    {
+        if (Selection is { } range)
+        {
+            if (VisibleStart == 0 && VisibleEnd == Duration)
+            {
+                SetView(range.In, range.Out);
+            }
+            else
+            {
+                SetView(0, Duration);
+            }
+        }
+    }
+
+    partial void OnSpectrumChanged(bool value) => RangeChanged?.Invoke();
+
+    private void RefreshSource()
+    {
+        foreach (var key in new[] { nameof(HasSource), nameof(Empty), nameof(Name), nameof(HasPicture),
+            nameof(HasScope), nameof(HasAudio), nameof(IsImage), nameof(IsVideo), nameof(MultipleStreams), nameof(StateText) })
+        {
+            OnPropertyChanged(key);
+        }
+        SourceChanged?.Invoke();
+        RangeChanged?.Invoke();
+        RefreshSelection();
+    }
+
+    private void RefreshSelection()
+    {
+        foreach (var key in new[] { nameof(Selection), nameof(Marked), nameof(VideoOnly), nameof(AudioOnly), nameof(Both),
+            nameof(StreamIcon), nameof(Length), nameof(MarkText) })
+        {
+            OnPropertyChanged(key);
+        }
+        PlayheadChanged?.Invoke();
+    }
+
+    private void RefreshText()
+    {
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(MarkText));
+        OnPropertyChanged(nameof(ZoomLabel));
+    }
+
+    private string Format(double seconds) =>
+        TimelineRange.Format(seconds, microseconds: Asset?.Kind == AssetKind.Audio);
+}

@@ -18,6 +18,7 @@ using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Scenes;
+using NanoVideo.Desktop.Source;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
@@ -34,11 +35,12 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
-        var headless = args is [_, "--headless-project"];
-        var projectOnly = headless || args is [_, "--native-project"];
-        if (args.Length != 1 && !projectOnly)
+        var headless = args is [_, "--headless-project" or "--headless-source"];
+        var projectOnly = args is [_, "--headless-project" or "--native-project"];
+        var sourceOnly = args is [_, "--native-source" or "--headless-source"];
+        if (args.Length != 1 && !projectOnly && !sourceOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，后接可选的 --native-project 或 --headless-project。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -71,6 +73,14 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (sourceOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureSource(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (projectOnly)
                     {
                         studio.Attach(project);
@@ -117,6 +127,62 @@ internal static class NativeWorkbenchProbe
         {
             folder.Delete(true);
         }
+    }
+
+    private static async Task CaptureSource(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+        var panel = (SourcePreviewView)tools[WorkbenchPanel.Source]!;
+        var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
+        var program = (PlaybackViewModel)timeline.DataContext!;
+        var source = panel.Model;
+        var asset = studio.Document.Assets.Single(a => a.Kind == AssetKind.Audio);
+        await WaitForPreview(timeline, token);
+        program.Seek(1.25);
+        var original = program.Position;
+        var audioTrack = studio.Document.Sequence.Tracks[^1];
+        program.Editor.Select(new(audioTrack.Id, audioTrack.Clips[0].Id));
+        var layout = window.Workbench.Capture();
+        await studio.OpenSourceAsync(asset);
+        source.Spectrum = true;
+        source.MarkIn(3.5);
+        source.MarkOut(9.5);
+        studio.SaveSubclip("环境声 · 前奏");
+        source.Seek(6.25);
+        await Task.Delay(900, token);
+        if (!source.HasSource || !panel.IsKeyboardFocusWithin || source.Playing || program.Position != original ||
+            TopLevel.GetTopLevel((PreviewPanel)tools[WorkbenchPanel.Preview]!) != window ||
+            !string.IsNullOrWhiteSpace(source.Error))
+        {
+            throw new InvalidOperationException($"素材预览没有正确打开。{source.Error} · {panel.Bounds} · {window.FocusManager.GetFocusedElement()}");
+        }
+        Save(window, output, "source-studio.png");
+        foreach (var pack in UiLanguage.Packs)
+        {
+            UiLanguage.Use(pack.LanguageID);
+            await Task.Delay(200, token);
+            Save(panel, output, $"source-monitor-{pack.LanguageID}.png");
+        }
+        UiLanguage.Use("zh-CN");
+        window.Workbench.Apply(layout);
+        window.Width = 980;
+        await Task.Delay(300, token);
+        await studio.OpenSourceAsync(asset, studio.Document.Subclips.Single());
+        await Task.Delay(450, token);
+        if (TopLevel.GetTopLevel((PreviewPanel)tools[WorkbenchPanel.Preview]!) == window || !panel.IsKeyboardFocusWithin)
+        {
+            throw new InvalidOperationException("窄窗口应使用合成与素材两个标签。");
+        }
+        Save(window, output, "source-tabs.png");
+        window.Workbench.Float(WorkbenchPanel.Source);
+        await Task.Delay(450, token);
+        if (!window.Workbench.IsFloating(WorkbenchPanel.Source) || source.Selection?.In != 3.5)
+        {
+            throw new InvalidOperationException("素材浮窗没有保留选段。");
+        }
+        Save(panel, output, "source-floating.png");
+        window.Workbench.Dock(WorkbenchPanel.Source);
     }
 
     private static async Task CheckNoteGroups(MainWindow owner, string output, CancellationToken token)
@@ -262,7 +328,8 @@ internal static class NativeWorkbenchProbe
         }
         window.ShowPanel(WorkbenchPanel.Preview);
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
-        var view = window.GetVisualDescendants().OfType<SkiaFrameView>().Single();
+        var view = window.GetVisualDescendants().OfType<PreviewPanel>().Single()
+            .GetVisualDescendants().OfType<SkiaFrameView>().Single();
         byte[] Pixels()
         {
             using var capture = new RenderTargetBitmap(PixelSize.FromSize(view.Bounds.Size, 1));
@@ -818,7 +885,8 @@ internal static class NativeWorkbenchProbe
         capture.Save(memory, PngBitmapEncoderOptions.Default);
         if (control is MainWindow window && file is "native-assets.png" or "native.png")
         {
-            var preview = window.GetVisualDescendants().OfType<SkiaFrameView>().Single();
+            var preview = window.GetVisualDescendants().OfType<PreviewPanel>().Single()
+            .GetVisualDescendants().OfType<SkiaFrameView>().Single();
             var offset = preview.TranslatePoint(default, window)!.Value;
             using var pixels = SKBitmap.Decode(memory.ToArray());
             var colors = new HashSet<SKColor>();

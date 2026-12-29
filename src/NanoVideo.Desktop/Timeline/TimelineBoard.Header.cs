@@ -6,8 +6,14 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class TimelineBoard
 {
-    private const int BUTTON_WIDTH = 20;
-    private const int ACTIONS_LEFT = HEADER - BUTTON_WIDTH * 5 - 3;
+    private const int BUTTON_WIDTH = 18;
+    private const int ACTIONS_LEFT = HEADER - BUTTON_WIDTH * 6 - 3;
+    private const int SYNC = 0;
+    private const int VISIBLE = 1;
+    private const int MUTE = 2;
+    private const int SOLO = 3;
+    private const int FILTER = 4;
+    private const int LOCK = 5;
     private const int DETAIL_ACTION = HEADER - 26;
     private static readonly IBrush trackHeader = Brush.Parse("#2C2F34");
     private static readonly IBrush groupHeader = Brush.Parse("#34373C");
@@ -17,7 +23,8 @@ internal sealed partial class TimelineBoard
     private static readonly IBrush buttonActive = Brush.Parse("#28554F");
 
     private static double Left(TimelineRow row) => 6 + 12 * Math.Min(TimelineRow.GUIDE_DEPTH, row.Depth);
-    private static int HeaderAction(Point point) => Math.Clamp((int)((point.X - ACTIONS_LEFT) / BUTTON_WIDTH), 0, 4);
+    private static double ActionsLeft(Track track) => track.Kind == TrackKind.Group ? ACTIONS_LEFT + BUTTON_WIDTH : ACTIONS_LEFT;
+    private static int HeaderAction(Point point) => Math.Clamp((int)((point.X - ACTIONS_LEFT) / BUTTON_WIDTH), SYNC, LOCK);
 
     private bool IsCurrent(TimelineRow row)
     {
@@ -83,7 +90,7 @@ internal sealed partial class TimelineBoard
             context.FillRectangle(buttonActive, new(left + 17, middle - 9, 18, 18), 3);
         }
         TimelinePaint.Icon(context, kind, left + 26, middle, audio ? TimelinePaint.Accent : tint, 16);
-        TimelinePaint.Label(context, track.Name, left + 39, middle, ACTIONS_LEFT - left - 41,
+        TimelinePaint.Label(context, track.Name, left + 39, middle, ActionsLeft(track) - left - 41,
             selected ? TimelinePaint.Accent : TimelinePaint.Text);
         void Action(int index, string icon, bool active)
         {
@@ -94,11 +101,15 @@ internal sealed partial class TimelineBoard
             }
             TimelinePaint.Icon(context, icon, x, middle, active ? TimelinePaint.Accent : TimelinePaint.Muted, 14);
         }
-        Action(0, track.Visible ? "Eye" : "EyeOff", !track.Visible);
-        Action(1, track.Muted ? "Mute" : "Volume", track.Muted);
-        Action(2, "Headphones", track.Solo);
-        Action(3, "FilterTrack", editor.FilterId == track.Id);
-        Action(4, row.Locked ? "Lock" : "Unlock", row.Locked);
+        if (!group)
+        {
+            Action(SYNC, "Link", track.SyncLock);
+        }
+        Action(VISIBLE, track.Visible ? "Eye" : "EyeOff", !track.Visible);
+        Action(MUTE, track.Muted ? "Mute" : "Volume", track.Muted);
+        Action(SOLO, "Headphones", track.Solo);
+        Action(FILTER, "FilterTrack", editor.FilterId == track.Id);
+        Action(LOCK, row.Locked ? "Lock" : "Unlock", row.Locked);
     }
 
     private void DrawDetailHeader(DrawingContext context, TimelineRow row, double left, double middle,

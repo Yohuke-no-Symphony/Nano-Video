@@ -179,6 +179,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             created.Add(full);
         }
         FirstId = ids[roots[0].Id];
+        document = ProjectSubclips.CopyForAssets(document, file.Document, ids);
         using var transaction = new AssetFileEdit(file.DirectoryPath);
         document = AssetOperations.UpdateIncludes(file, document, transaction, ids);
         transaction.Commit();

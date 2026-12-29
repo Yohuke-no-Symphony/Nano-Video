@@ -38,12 +38,17 @@ internal static class LibraryResources
         {
             throw new InvalidDataException(LanguageCatalog.Get("LibraryMissingAsset"));
         }
-        return GroupFolders.Capture(source, selection with { Assets = assets, Scripts = scripts, Resources = resources });
+        var subclips = source.Subclips.Where(item => dependencies.Contains(item.Selection.AssetId)).ToArray();
+        return GroupFolders.Capture(source, selection with
+        {
+            Assets = assets, Scripts = scripts, Resources = resources, Subclips = subclips
+        });
     }
 
     internal static ProjectDocument Copy(ProjectDocument target, ProjectDocument package, string directory,
         Dictionary<Guid, Guid> ids, Dictionary<Guid, Guid> scriptIds)
     {
+        target = ProjectSubclips.CopyForAssets(target, package, ids);
         if (package.Resources.Length == 0)
         {
             return target;

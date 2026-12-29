@@ -55,7 +55,37 @@ public sealed class VideoSource : IDisposable
     }
 
     /// <summary>按显示时间戳取帧。允许时间线减去片段起点产生的亚纳秒舍入误差，区间仍为左闭右开。</summary>
-    public async Task<VideoFrame> GetFrameAsync(double seconds, CancellationToken token = default)
+    public Task<VideoFrame> GetFrameAsync(double seconds, CancellationToken token = default) =>
+        ReadFrameAsync(seconds, false, token);
+
+    /// <summary>按相邻显示时间戳步进，适用于可变帧率。最后一帧的下一个边界为源结束时间。</summary>
+    public async Task<double> StepAsync(double seconds, int direction, CancellationToken token = default)
+    {
+        if (direction is not (-1 or 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(direction));
+        }
+        if (seconds == DurationSeconds)
+        {
+            var last = await GetFrameAsync(Math.BitDecrement(seconds), token).ConfigureAwait(false);
+            return direction < 0 ? last.Seconds : seconds;
+        }
+        if (direction > 0)
+        {
+            var next = await ReadFrameAsync(seconds, true, token).ConfigureAwait(false);
+            return next.Seconds > seconds + PTS_ROUNDING_SECONDS ? next.Seconds : DurationSeconds;
+        }
+        var current = await GetFrameAsync(seconds, token).ConfigureAwait(false);
+        if (current.Seconds <= 0)
+        {
+            return 0;
+        }
+        var previous = await GetFrameAsync(Math.Max(0, current.Seconds - 2 * PTS_ROUNDING_SECONDS), token)
+            .ConfigureAwait(false);
+        return previous.Seconds;
+    }
+
+    private async Task<VideoFrame> ReadFrameAsync(double seconds, bool next, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (!double.IsFinite(seconds) || seconds < 0 || seconds >= DurationSeconds)
@@ -82,7 +112,9 @@ public sealed class VideoSource : IDisposable
                     _ => HardwareMode.Gpu
                 });
             }
-            while (!ended && (cache.Last is null || cache.Last.Value.Seconds < seconds - PTS_ROUNDING_SECONDS))
+            while (!ended && (cache.Last is null || (next
+                ? cache.Last.Value.Seconds <= upperBound
+                : cache.Last.Value.Seconds < seconds - PTS_ROUNDING_SECONDS)))
             {
                 var frame = await decoder!.NextAsync(seek, stop.Token).ConfigureAwait(false);
                 if (seek is > 0 && (frame == null || frame.Seconds > upperBound))
@@ -108,7 +140,7 @@ public sealed class VideoSource : IDisposable
             {
                 if (node.Value.Seconds <= upperBound)
                 {
-                    return node.Value;
+                    return next && node.Next != null ? node.Next.Value : node.Value;
                 }
             }
             return cache.First?.Value ?? throw new InvalidDataException(LanguageCatalog.Get("MediaNoFrames"));

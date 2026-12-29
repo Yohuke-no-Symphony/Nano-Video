@@ -111,10 +111,11 @@ internal sealed partial class TimelineBoard : Control
             var x = Pixel(tick);
             var y = hover is null ? Math.Max(0, bottom) : Top(hover);
             var h = hover?.Height ?? 36;
-            if (dragged is { } moving && gesture == TimelineGesture.Move)
+            var previewDuration = gesture == TimelineGesture.Move ? dragged?.Duration : sourceDrop?.Duration;
+            if (previewDuration is { } duration)
             {
                 var start = Math.Max(HEADER, x);
-                var end = Math.Min(Bounds.Width, Pixel(tick + moving.Duration));
+                var end = Math.Min(Bounds.Width, Pixel(tick + duration));
                 if (end > start)
                 {
                     using var opacity = context.PushOpacity(.4);
@@ -123,6 +124,10 @@ internal sealed partial class TimelineBoard : Control
             }
             context.DrawLine(pen, new(x, y), new(x, y + h));
             var label = TimelineRange.Format(tick - editor.Origin, microseconds: Units < .001);
+            if (sourceDrop is not null)
+            {
+                label += " – " + TimelineRange.Format(tick + sourceDrop.Duration - editor.Origin, microseconds: Units < .001);
+            }
             var labelWidth = Math.Max(90, label.Length * 7 + 8);
             var labelX = Math.Clamp(x + 4, HEADER, Math.Max(HEADER, Bounds.Width - labelWidth - 4));
             context.FillRectangle(background, new(labelX, y + 1, labelWidth, 18), 3);

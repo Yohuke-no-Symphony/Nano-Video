@@ -73,7 +73,21 @@ internal sealed class WorkbenchController : IDisposable
                 window.Layout?.HiddenDockables?.Remove(tool);
             }
             tool.OriginalOwner = null;
-            factory.AddDockable(ReturnTarget(panel), tool);
+            var target = ReturnTarget(panel);
+            if (panel == WorkbenchPanel.Source && !originalTabs.ContainsKey(panel) &&
+                target.VisibleDockables?.Contains(tools[WorkbenchPanel.Preview]) == true &&
+                (target.ActiveDockable as WorkbenchTool)?.Body.Bounds.Width >= 740)
+            {
+                var source = factory.CreateToolDock();
+                source.VisibleDockables = factory.CreateList<IDockable>(tool);
+                source.ActiveDockable = tool;
+                factory.SplitToDock(target, source, DockOperation.Left);
+                factory.SetActiveDockable(tools[WorkbenchPanel.Preview]);
+            }
+            else
+            {
+                factory.AddDockable(target, tool);
+            }
         }
         factory.SetActiveDockable(tool);
         if (tool.Owner is IDock tabs)
@@ -224,6 +238,7 @@ internal sealed class WorkbenchController : IDisposable
         var companion = panel switch
         {
             WorkbenchPanel.Console => WorkbenchPanel.Timeline,
+            WorkbenchPanel.Source => WorkbenchPanel.Preview,
             WorkbenchPanel.Styles or WorkbenchPanel.Effects => WorkbenchPanel.Properties,
             WorkbenchPanel.Properties => WorkbenchPanel.Effects,
             _ => WorkbenchPanel.Graph

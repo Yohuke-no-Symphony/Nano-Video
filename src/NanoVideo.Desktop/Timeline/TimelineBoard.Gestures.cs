@@ -123,23 +123,26 @@ internal sealed partial class TimelineBoard
             menu.ShowAt(this, true);
             return;
         }
-        if (p.X >= ACTIONS_LEFT)
+        if (p.X >= ActionsLeft(track))
         {
             switch (HeaderAction(p))
             {
-                case 0:
+                case SYNC when !row.Locked:
+                    editor.ToggleSyncLock(track.Id);
+                    break;
+                case VISIBLE:
                     editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Visible = !t.Visible }));
                     break;
-                case 1:
+                case MUTE:
                     editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Muted = !t.Muted }));
                     break;
-                case 2:
+                case SOLO:
                     editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Solo = !t.Solo }));
                     break;
-                case 3:
+                case FILTER:
                     editor.Filter(track.Id);
                     break;
-                case 4:
+                case LOCK:
                     editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Locked = !t.Locked }));
                     break;
             }
@@ -366,17 +369,20 @@ internal sealed partial class TimelineBoard
     {
         var tip = "";
         var cursor = StandardCursorType.Arrow;
-        if (row is not null && p.X < HEADER && row.IsTrack && p.X >= ACTIONS_LEFT)
+        if (row is not null && p.X < HEADER && row.IsTrack && p.X >= ActionsLeft(row.Track))
         {
-            tip = HeaderAction(p) switch
+            var action = HeaderAction(p);
+            tip = action switch
             {
-                0 => UiLanguage.Get("SequenceEye"),
-                1 => UiLanguage.Get("SequenceMute"),
-                2 => UiLanguage.Get("SequenceSolo"),
-                3 => UiLanguage.Get("SequenceFilter"),
+                SYNC when row.Locked => UiLanguage.Get("SequenceTrackLocked"),
+                SYNC => UiLanguage.Get(row.Track.SyncLock ? "SequenceSyncOff" : "SequenceSyncOn"),
+                VISIBLE => UiLanguage.Get("SequenceEye"),
+                MUTE => UiLanguage.Get("SequenceMute"),
+                SOLO => UiLanguage.Get("SequenceSolo"),
+                FILTER => UiLanguage.Get("SequenceFilter"),
                 _ => UiLanguage.Get("SequenceToggleLock")
             };
-            cursor = StandardCursorType.Hand;
+            cursor = action == SYNC && row.Locked ? StandardCursorType.Arrow : StandardCursorType.Hand;
         }
         else if (row is not null && p.X < HEADER)
         {
@@ -563,6 +569,7 @@ internal sealed partial class TimelineBoard
         baseline = null;
         origin = hover = null;
         guide = reorderY = null;
+        sourceDrop = null;
         invalid = false;
         keyframe = null;
         transition = null;

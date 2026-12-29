@@ -38,6 +38,7 @@ public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After
             Timelines = timelines,
             Folders = Merge(current.Folders, from.Folders, to.Folders, f => f.Id),
             Assets = Merge(current.Assets, from.Assets, to.Assets, a => a.Id),
+            Subclips = Merge(current.Subclips, from.Subclips, to.Subclips, s => s.Id),
             Resources = Merge(current.Resources, from.Resources, to.Resources, r => r.Id),
             Graphs = Merge(current.Graphs, from.Graphs, to.Graphs, g => g.Id),
             Scripts = Merge(current.Scripts, from.Scripts, to.Scripts, s => s.Id),

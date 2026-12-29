@@ -33,6 +33,7 @@ public sealed partial class AssetTreeView : UserControl
     internal event Action<ProjectDocument>? RemovalRequested;
     internal event Action? ImportFolderRequested;
     internal event Action<AssetTreeRow[]>? PlaceRequested;
+    internal event Action<ProjectAsset, NamedSubclip?>? PreviewRequested;
     internal event Action<Guid>? ExportScriptRequested;
     internal event Action? ImportScriptRequested;
     internal event Action? OpenProjectRequested;
@@ -79,7 +80,11 @@ public sealed partial class AssetTreeView : UserControl
         };
         Model.FileRequested += row =>
         {
-            if (row.Type is "Material" or "Include" or "Font" or "TextStyle")
+            if (row.Asset is { } asset)
+            {
+                PreviewRequested?.Invoke(asset, null);
+            }
+            else if (row.Type is "Material" or "Include" or "Font" or "TextStyle")
             {
                 ResourceCommandRequested?.Invoke("Open", row.Id);
             }

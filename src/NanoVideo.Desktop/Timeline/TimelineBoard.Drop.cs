@@ -13,6 +13,8 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class TimelineBoard
 {
+    private SourceSelection? sourceDrop;
+
     private (Clip Left, Clip Right)? CutAt(Track track, double time)
     {
         var clips = track.Clips;
@@ -39,6 +41,7 @@ internal sealed partial class TimelineBoard
         hover = Row(p);
         var track = hover?.Track;
         var time = At(p);
+        sourceDrop = null;
         guide = editor.SnapTime(time, 7 * Units, e.KeyModifiers.HasFlag(KeyModifiers.Alt));
         bool CanInsert(double duration) => track is null || editor.Overwrite || editor.Ripple ||
             !Overlaps(track, guide.Value, duration);
@@ -47,6 +50,18 @@ internal sealed partial class TimelineBoard
             return null;
         }
         var rows = AssetTreeView.DraggedRows(e);
+        if (e.DataTransfer.TryGetValue(SourceDrag.Format) is { } source)
+        {
+            if (rows is not [{ Missing: false, Asset: { } asset }] ||
+                !editor.Document.Assets.Contains(asset) || !editor.AcceptsMedia(track?.Id, asset.Kind) ||
+                !source.Accepts(asset, editor.SourceDuration(asset.Id)))
+            {
+                return null;
+            }
+            sourceDrop = source;
+            return track is null || !Overlaps(track, guide.Value, source.Duration)
+                ? new([asset], null, [], Source: source) : null;
+        }
         if (rows.Length > 1 || rows is [{ Asset: not null }])
         {
             if (rows.Any(item => item.Missing || item.Asset is null || !editor.AcceptsMedia(track?.Id, item.Asset.Kind) ||
@@ -198,6 +213,11 @@ internal sealed partial class TimelineBoard
             Item("Edit", "SequenceRename", () => editor.Rename(track.Id), !row.Locked);
             Item(track.Locked ? "Unlock" : "Lock", track.Locked ? "SequenceUnlock" : "SequenceLock",
                 () => editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Locked = !t.Locked })));
+            if (track.Kind == TrackKind.Standard)
+            {
+                Item("Link", track.SyncLock ? "SequenceSyncOff" : "SequenceSyncOn",
+                    () => editor.ToggleSyncLock(track.Id), !row.Locked);
+            }
             Item("FilterTrack", "SequenceFilter", () => editor.Filter(track.Id));
             if (editor.CanShowAudio(track))
             {

@@ -97,7 +97,7 @@ public sealed class IdeSyncTests
             Assert.Equal(script.Source, File.ReadAllText(path));
             await SaveAsync(studio);
             Assert.Equal("Demo.Scripts", ProjectStore.Open(studio.File!.Path).Document.ScriptNamespace);
-            await CommandAsync(studio, "撤销");
+            await CommandAsync(studio, "Undo");
             Assert.Equal(ScriptClassSource.DEFAULT_NAMESPACE, XDocument.Load(project).Descendants("RootNamespace").Single().Value);
         });
     }
@@ -336,7 +336,7 @@ public sealed class IdeSyncTests
             await studio.InspectAssetsAsync(onActivation: true);
             await studio.InspectAssetsAsync();
             Assert.False(Assert.Single(studio.Document.Scripts).Missing);
-            await CommandAsync(studio, "刷新资产");
+            await CommandAsync(studio, "Refresh");
             Assert.True(Assert.Single(studio.Document.Scripts).Missing);
             Assert.Empty(XDocument.Load(project).Descendants("Compile"));
             Assert.False(File.Exists(moved));
@@ -434,21 +434,21 @@ public sealed class IdeSyncTests
             editor.Text = newer;
             await studio.FlushScriptAsync();
             Assert.Equal(newer, File.ReadAllText(path));
-            await CommandAsync(studio, "撤销");
+            await CommandAsync(studio, "Undo");
             Assert.Equal(script.Source, editor.Text);
             Assert.Equal(script.Source, File.ReadAllText(path));
-            await CommandAsync(studio, "重做");
+            await CommandAsync(studio, "Redo");
             Assert.Equal(newer, editor.Text);
             Assert.Equal(newer, File.ReadAllText(path));
             var external = newer.Replace("Energy + 7", "Energy - 6");
             File.WriteAllText(path, external);
-            var rejected = CommandAsync(studio, "撤销");
+            var rejected = CommandAsync(studio, "Undo");
             Assert.Single(studio.Window.OwnedWindows).Close(1);
             await rejected;
             Assert.Equal(newer, editor.Text);
             Assert.Equal(external, File.ReadAllText(path));
             File.WriteAllText(path, newer);
-            await CommandAsync(studio, "撤销");
+            await CommandAsync(studio, "Undo");
             Assert.Equal(script.Source, File.ReadAllText(path));
         });
     }
@@ -532,13 +532,12 @@ public sealed class IdeSyncTests
         return Assert.Single(editor.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>());
     }
 
-    private static Task SaveAsync(StudioController studio) => CommandAsync(studio, "保存");
+    private static Task SaveAsync(StudioController studio) => CommandAsync(studio, "Save");
 
-    private static async Task CommandAsync(StudioController studio, string title)
+    private static async Task CommandAsync(StudioController studio, string id)
     {
-        var save = studio.Window.MenuBar.Items.OfType<MenuItem>().SelectMany(group => group.Items.OfType<MenuItem>())
-            .Single(item => Equals(item.Header, title));
-        var command = Assert.IsAssignableFrom<IAsyncRelayCommand>(save.Command);
+        var entry = studio.Window.Commands.Single(item => item.Id == id);
+        var command = Assert.IsAssignableFrom<IAsyncRelayCommand>(entry.Command);
         await command.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 

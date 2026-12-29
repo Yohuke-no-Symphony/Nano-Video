@@ -27,6 +27,7 @@ public sealed record ProjectDocument
     public int Height { get; init; }
     public FrameRate FrameRate { get; init; }
     public ProjectAsset[] Assets { get; init; } = [];
+    public NamedSubclip[] Subclips { get; init; } = [];
     public ProjectResource[] Resources { get; init; } = [];
     public ScriptAsset[] Scripts { get; init; } = [];
     public AssetFolder[] Folders { get; init; } = [];
