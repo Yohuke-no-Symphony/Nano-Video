@@ -174,10 +174,10 @@ internal sealed partial class StudioController
         }
     }
 
-    private IEnumerable<DriverSource> ComponentOutputs()
+    private IEnumerable<DriverSource> ComponentOutputs(ProjectDocument? document = null)
     {
         var schemas = CurrentComponents.ToDictionary(c => c.ScriptId);
-        foreach (var track in Document.Sequence.Tracks)
+        foreach (var track in (document ?? Document).Sequence.Tracks)
         {
             foreach (var item in Outputs(track.Name, track.Components))
             {

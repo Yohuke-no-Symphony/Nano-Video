@@ -39,7 +39,7 @@ internal sealed partial class FramePipeline
     }
 
     private async ValueTask<Action<SKCanvas>> ComposeTimelineAsync(ClipSample clip, LayerBox? box,
-        CancellationToken token)
+        CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances)
     {
         var child = compositions[clip.Clip.Id];
         child.instanceLogId.Value = clip.Clip.Id;
@@ -51,8 +51,8 @@ internal sealed partial class FramePipeline
         var rate = child.file.Document.FrameRate;
         var index = checked((long)Math.Floor(Math.BitIncrement(seconds * rate.Numerator / rate.Denominator)));
         var context = new FrameContext(index, rate) { AnimationSeconds = seconds };
-        var draw = await child.EvaluateAsync(context, token, true, evaluating.Value?.Children?[child], renderRequest.Value)
-            .ConfigureAwait(false);
+        var draw = await child.EvaluateAsync(context, token, true, evaluating.Value?.Children?[child], renderRequest.Value,
+            instances is null ? null : result => instances[clip.Clip.Id] = result).ConfigureAwait(false);
         box ??= new(Size.Width, Size.Height);
         var placement = LayerLayout.Place(Size, box, child.Size);
         return canvas => child.surfaces.WithInput(draw, image =>

@@ -108,6 +108,72 @@ public sealed class ComponentPipelineTests
     }
 
     [Fact]
+    public async Task NestedPreviewSnapshotsKeepSimultaneousInstanceClocksWithoutRunningTheComponentAgain()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-instance-results-");
+        try
+        {
+            var file = ProjectCreationService.Create(directory.FullName, Document());
+            var layer = file.Document.Sequence.Tracks[0].Clips[0];
+            var inner = new Clip(Guid.NewGuid(), "Card", ClipKind.Composition, 0, 1.5)
+            {
+                CompositionId = file.Document.TimelineId
+            };
+            var middle = TimelineFiles.Create(file.Document, "Middle") with
+            {
+                Sequence = new() { Tracks = [new(Guid.NewGuid(), "Nested", TrackKind.Standard) { Clips = [inner] }] }
+            };
+            var a = new Clip(Guid.NewGuid(), "A", ClipKind.Composition, 0, 1) { CompositionId = middle.TimelineId };
+            var b = a with { Id = Guid.NewGuid(), Name = "B", SourceIn = .25 };
+            var parent = TimelineFiles.Create(middle, "Parent") with
+            {
+                Sequence = new()
+                {
+                    Tracks =
+                    [
+                        new(Guid.NewGuid(), "First", TrackKind.Standard) { Clips = [a] },
+                        new(Guid.NewGuid(), "Second", TrackKind.Standard) { Clips = [b] }
+                    ]
+                }
+            };
+            using var renderer = await FramePipeline.LoadAsync(file with { Document = parent }, default, true);
+            var logs = new List<ScriptLog>();
+            renderer.ScriptLogged += logs.Add;
+            var rotation = new CompositionAddress(new(layer.Id, "Rotation"), inner.Id);
+            var opacity = new CompositionAddress(new(layer.Id, "Opacity"), inner.Id);
+            PropertyResult? Read(Clip instance, CompositionAddress address, double at = .5) =>
+                renderer.InstanceResult(parent.Sequence, at, instance.Id, address);
+            Assert.Null(Read(a, rotation));
+            await renderer.EvaluatePreviewAsync(new(30, parent.FrameRate), default, null);
+            Assert.True(renderer.HasPropertyResults);
+            var saved = Read(a, rotation);
+            Assert.Equal(.25, saved!.Value.Scalar, 8);
+            Assert.Equal(.5, Read(b, rotation)!.Value.Scalar, 8);
+            Assert.Equal(.8, Read(a, opacity)!.Value.Scalar, 8);
+            Assert.Equal(0, Read(b, opacity)!.Value.Scalar, 8);
+            Assert.Null(Read(a, new(rotation.Target, Guid.NewGuid())));
+            Assert.Null(Read(a, rotation, .25));
+            Assert.Null(renderer.InstanceResult(parent.Sequence with { }, .5, a.Id, rotation));
+            Assert.Same(saved, Read(a, rotation));
+            Assert.Equal(2, logs.Count);
+            await renderer.EvaluatePreviewAsync(new(15, parent.FrameRate), default, null);
+            Assert.Null(Read(a, rotation));
+            Assert.Equal(0, Read(a, rotation, .25)!.Value.Scalar, 8);
+            Assert.Equal(.25, Read(b, rotation, .25)!.Value.Scalar, 8);
+            Assert.Equal(.25, saved.Value.Scalar, 8);
+            Assert.True(renderer.TryUpdateVisuals(parent));
+            Assert.Null(Read(b, rotation, .25));
+            await renderer.EvaluatePreviewAsync(new(30, parent.FrameRate), default, null);
+            Assert.Equal(.5, Read(b, rotation)!.Value.Scalar, 8);
+            Assert.Equal(6, logs.Count);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task TrustedComponentRunsOncePerFrameAndPublishesValuesWithoutInspectorExecution()
     {
         var root = Directory.CreateTempSubdirectory("nv-component-pipeline-");

@@ -10,8 +10,33 @@ internal sealed partial class FramePipeline
     private FramePreview? preview;
     private FramePropertySet? propertySet;
     private readonly AsyncLocal<FramePreview?> evaluating = new();
+    private volatile CompositionFrameResults? completed;
 
-    internal bool HasPropertyResults => (preview?.Engine ?? engine).HasDrivers;
+    internal bool HasPropertyResults => (preview?.Engine ?? engine).HasDrivers || completed?.Children?.Count > 0;
+
+    private void PublishInstances(CompositionFrameResults frame)
+    {
+        if (!disposed && ReferenceEquals(preview, frame.Preview))
+        {
+            completed = frame;
+        }
+    }
+
+    internal PropertyResult? InstanceResult(TimelineSequence sequence, double seconds, Guid clipId, CompositionAddress address)
+    {
+        var frame = completed;
+        if (disposed || frame is null || !ReferenceEquals(frame.Preview, preview) ||
+            !ReferenceEquals((preview?.Engine ?? engine).Sequence, sequence) || Math.Abs(frame.Seconds - seconds) > 1e-8)
+        {
+            return null;
+        }
+        var current = frame.Children?.GetValueOrDefault(clipId);
+        foreach (var nested in address.InstancePath)
+        {
+            current = current?.Children?.GetValueOrDefault(nested);
+        }
+        return current?.Drivers?.GetValueOrDefault(address.Target);
+    }
 
     public bool TryUpdateVisuals(ProjectDocument next, bool draft = false)
     {
@@ -22,6 +47,7 @@ internal sealed partial class FramePipeline
                 return false;
             }
             preview = snapshot;
+            completed = null;
             return true;
         }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException)

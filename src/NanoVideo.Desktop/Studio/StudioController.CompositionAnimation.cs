@@ -51,6 +51,7 @@ internal sealed partial class StudioController
         var sources = related.Where(f => f.Address != address).Select(f => new DriverSource(
             $"{f.Owner} · {CompositionFieldPicker.Label(f)}", f.Value!.Value.Count, f.Address.Target))
             .Concat(MusicSources(clock.Context))
+            .Concat(ComponentOutputs(clock.Context))
             .ToArray();
         void Commit(PropertyDriver[] updated, bool localOrder)
         {
@@ -97,13 +98,32 @@ internal sealed partial class StudioController
             ? driver.Value.ToString() : sources.FirstOrDefault(s => s.Matches(driver))?.Label ?? UiLanguage.Get("MusicMissing");
         var model = new DriverStackViewModel(drivers, true, _ => { }, Describe, Change, Open);
         var view = new DriverStackView { DataContext = model };
-        FollowPlayhead(view, () =>
+        void Refresh()
         {
+            var ready = SequenceEditor.Pipeline?.InstanceResult(sequence, SequenceEditor.Properties(true)!.Time, clip.Id, address);
+            if (ready is not null)
+            {
+                model.Update(ready, null);
+                return;
+            }
+            // 未显示的帧仍允许编辑手工曲线。信号只读取预览已经发布的结果。
+            var pending = false;
             var frame = new PropertyFrame(clock.Context.Sequence, clock.Timeline(SequenceEditor.Now),
-                id => defaults.TryGetValue(id, out var value) ? value : null);
+                id => defaults.TryGetValue(id, out var value) ? value : null, signal =>
+                {
+                    pending = sources.Any(source => source.Matches(signal.Driver));
+                    return null;
+                });
             frame.TryEvaluate(address.Target, out var result, out var error, manual);
-            model.Update(result, error);
-        });
+            model.Update(result, pending ? null : error);
+            if (pending)
+            {
+                model.Result = "—";
+            }
+        }
+        FollowPlayhead(view, Refresh);
+        view.AttachedToVisualTree += (_, _) => SequenceEditor.ResultsChanged += Refresh;
+        view.DetachedFromVisualTree += (_, _) => SequenceEditor.ResultsChanged -= Refresh;
         panel.Children.Add(view);
     }
 

@@ -182,6 +182,85 @@ public sealed class CompositionFieldTests
     }
 
     [AvaloniaFact]
+    public async Task InstanceMusicStackUsesTheRenderedFrameAndNeverReportsAMissingSignalBeforeItArrives()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-instance-music-");
+        var clock = new MusicController(Guid.NewGuid(), "Pulse") { Beats = BeatMap.Manual(120, 0, 2), PulseSeconds = .2 };
+        var layer = new Clip(Guid.NewGuid(), "Card", ClipKind.Shape, 0, 2)
+        {
+            Shape = new(), Transform = new() { Opacity = .25 }
+        };
+        var address = new CompositionAddress(new(layer.Id, "Opacity"));
+        var sequence = new TimelineSequence
+        {
+            Tracks = [new(Guid.NewGuid(), "Card", TrackKind.Standard) { Clips = [layer] }], Controllers = [clock]
+        };
+        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("Card", 160, 90, new(30))
+        {
+            Sequence = CompositionProperties.Expose(sequence, address, "Strength")
+        });
+        var instance = new Clip(Guid.NewGuid(), "One", ClipKind.Composition, 0, 2)
+        {
+            CompositionId = file.Document.TimelineId,
+            PropertyOverrides = [new(address)
+            {
+                LocalDrivers = [new(Guid.NewGuid(), DriverOperation.Replace)
+                {
+                    ControllerId = clock.Id, Output = nameof(MusicOutput.Pulse)
+                }]
+            }]
+        };
+        var row = new Track(Guid.NewGuid(), "Show", TrackKind.Standard) { Clips = [instance] };
+        var parent = TimelineFiles.Create(file.Document, "Show") with { Sequence = new() { Tracks = [row] } };
+        var project = ProjectStore.Persist(file with { Document = parent });
+        var window = App.CreateMainWindow();
+        var host = new StudioHost(root.FullName);
+        var studio = new StudioController(window, host);
+        try
+        {
+            studio.Attach(project);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var player = Assert.IsType<PlaybackViewModel>(timeline.DataContext);
+            var primary = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            player.Editor.Select(new(row.Id, instance.Id));
+            Render(window);
+            Click(primary, "CompositionShowAnimation");
+            Render(window);
+            DriverStackViewModel Stack() => Assert.IsType<DriverStackViewModel>(
+                Assert.Single(primary.GetVisualDescendants().OfType<DriverStackView>()).DataContext);
+            Assert.Null(Stack().Error);
+            await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+            await Expect(1);
+            player.Seek(.1);
+            await Expect(.5);
+            player.Seek(.25);
+            await Expect(0);
+            player.Seek(0);
+            await Expect(1);
+
+            async Task Expect(double value)
+            {
+                var expected = new PropertyValue(value).ToString();
+                for (var i = 0; i < 150 && Stack().Result != expected; i++)
+                {
+                    Assert.Null(Stack().Error);
+                    await Task.Delay(10, TestContext.Current.CancellationToken);
+                }
+                Assert.Null(Stack().Error);
+                Assert.Equal(expected, Stack().Result);
+                Assert.Equal(new PropertyValue(.25).ToString(), Stack().Manual);
+            }
+        }
+        finally
+        {
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public void PinnedInstanceKeepsItsOwnValueOffsetsKeysAndDriversWhileAnotherClipIsSelected()
     {
         var root = Directory.CreateTempSubdirectory("nv-instance-ui-");

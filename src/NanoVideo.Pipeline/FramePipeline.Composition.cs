@@ -22,11 +22,11 @@ internal sealed partial class FramePipeline
         {
             request?.UseOriginal();
         }
-        return EvaluateAsync(frame, token, false, preview, request);
+        return EvaluateAsync(frame, token, false, preview, request, compositions.Count == 0 ? null : PublishInstances);
     }
 
     private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent,
-        FramePreview? snapshot, PreviewRender? request = null)
+        FramePreview? snapshot, PreviewRender? request = null, Action<CompositionFrameResults>? capture = null)
     {
         token.ThrowIfCancellationRequested();
         frame = file.Document.Range.Map(frame, SourceDuration);
@@ -37,7 +37,14 @@ internal sealed partial class FramePipeline
         frame = Describe(frame, current);
         var properties = inputs is null ? null : await EvaluatePropertiesAsync(inputs, frame, token).ConfigureAwait(false);
         var sample = current.At(frame.SourceSeconds, properties);
-        var result = await ComposeTracks(frame, sample, token).ConfigureAwait(false);
+        Dictionary<Guid, CompositionFrameResults>? children = capture is not null && compositions.Count > 0 ? [] : null;
+        var result = await ComposeTracks(frame, sample, token, children).ConfigureAwait(false);
+        if (capture is not null)
+        {
+            token.ThrowIfCancellationRequested();
+            var drivers = transparent ? properties?.CaptureDriverResults() : null;
+            capture(new(snapshot, frame.SourceSeconds, drivers, children?.AsReadOnly()));
+        }
         return canvas =>
         {
             gate.EnterReadLock();
@@ -75,7 +82,8 @@ internal sealed partial class FramePipeline
         return frame;
     }
 
-    private ValueTask<Action<SKCanvas>> ComposeTracks(FrameContext frame, TimelineSample sample, CancellationToken token)
+    private ValueTask<Action<SKCanvas>> ComposeTracks(FrameContext frame, TimelineSample sample, CancellationToken token,
+        Dictionary<Guid, CompositionFrameResults>? instances = null)
     {
         var layers = sample.Tracks.Where(t => t.PictureVisible &&
                 (t.Track.Kind == TrackKind.Group || t.Clips.Length > 0 && t.Clips[0].Clip.HasPicture))
@@ -104,10 +112,10 @@ internal sealed partial class FramePipeline
                 }
                 else
                 {
-                    picture = await Picture(track.Clips[0], frame, sample, token).ConfigureAwait(false);
+                    picture = await Picture(track.Clips[0], frame, sample, token, instances).ConfigureAwait(false);
                     if (track.Transition is { } cut && track.Clips.Length == 2)
                     {
-                        var next = await Picture(track.Clips[1], frame, sample, token).ConfigureAwait(false);
+                        var next = await Picture(track.Clips[1], frame, sample, token, instances).ConfigureAwait(false);
                         picture = cut.Effect.Enabled
                             ? await RunGraph(cut.Effect, frame, sample, track.Progress * cut.Duration, picture,
                                 token, next, track.Progress).ConfigureAwait(false)
@@ -165,7 +173,7 @@ internal sealed partial class FramePipeline
     }
 
     private async ValueTask<Action<SKCanvas>> Picture(ClipSample clip, FrameContext frame, TimelineSample sample,
-        CancellationToken token)
+        CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances)
     {
         frame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
         Action<SKCanvas> draw = emptyLayer;
@@ -175,7 +183,7 @@ internal sealed partial class FramePipeline
         var bounds = ContentBounds(layer);
         if (layer.Kind == ClipKind.Composition)
         {
-            draw = await ComposeTimelineAsync(clip, layer.Box, token).ConfigureAwait(false);
+            draw = await ComposeTimelineAsync(clip, layer.Box, token, instances).ConfigureAwait(false);
         }
         else if (layer.Text is { } text)
         {

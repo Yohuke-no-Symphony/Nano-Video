@@ -60,6 +60,10 @@ public sealed class PropertyFrame
 
     public double Time { get; }
 
+    /// <summary>复制本帧已经求值的驱动结果，供预览检查器读取。不会为未渲染的属性触发采样。</summary>
+    public IReadOnlyDictionary<PropertyReference, PropertyResult> CaptureDriverResults() =>
+        results.Where(pair => pair.Value.Steps.Length != 0).ToDictionary().AsReadOnly();
+
     /// <summary>只校验驱动结构和依赖路径，不采样控制器，也不加载材质或执行脚本。</summary>
     public static void Validate(TimelineSequence sequence)
     {
