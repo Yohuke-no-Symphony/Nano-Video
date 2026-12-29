@@ -1,8 +1,11 @@
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
-using Avalonia.Layout;
+using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
@@ -80,6 +83,8 @@ internal sealed partial class StudioController
 
     private void RefreshStyles()
     {
+        var focused = styles.IsKeyboardFocusWithin
+            ? TopLevel.GetTopLevel(styles)?.FocusManager.GetFocusedElement() as ToggleButton : null;
         styles.Children.Clear();
         var presets = Document.Resources.Where(r => !r.Missing && r.Extension == ".nvstyle").ToArray();
         var selected = textSelection.Clips;
@@ -137,6 +142,8 @@ internal sealed partial class StudioController
             styles.Children.Add(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap });
             return;
         }
+        var formats = new TextFormatBar();
+        var characters = current;
         if (asset is not null)
         {
             Section("Edit", asset.Name, Button(UiLanguage.Resource("SequenceReturn"), () =>
@@ -164,12 +171,19 @@ internal sealed partial class StudioController
                 TextWrapping = TextWrapping.Wrap, SelectionStart = Math.Clamp(textSelection.Start, 0, layer.Content.Length),
                 SelectionEnd = Math.Clamp(textSelection.End, 0, layer.Content.Length)
             };
+            var resolved = layer.Runs.Length == 0 ? null : TextStyles.Resolve(layer, Document.Resources);
             field.PropertyChanged += (_, e) =>
             {
                 if (field.IsFocused && (e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty))
                 {
                     textSelection.Start = field.SelectionStart;
                     textSelection.End = field.SelectionEnd;
+                    if (resolved is not null)
+                    {
+                        characters = textSelection.Start == textSelection.End ? resolved
+                            : TextStyles.At(resolved, Math.Min(textSelection.Start, textSelection.End));
+                        formats.Refresh();
+                    }
                 }
             };
             field.LostFocus += (_, _) =>
@@ -235,23 +249,15 @@ internal sealed partial class StudioController
         Number(nameof(current.Match), current.Match, v => current with { Match = Math.Clamp(v, 0, 1) });
         Section("TextLayer", UiLanguage.Resource("StyleTypography"), panel: styles);
         FontPicker(current, Change, mixed);
-        var formats = new WrapPanel();
-        foreach (var (title, field, enabled, changed) in new[]
+        void Format(string field, Func<TextStyle, bool> read, Func<bool, TextStyle> update)
         {
-            ("B", "Bold", current.Bold, current with { Bold = !current.Bold }),
-            ("I", "Italic", current.Italic, current with { Italic = !current.Italic }),
-            ("U", "Underline", current.Underline, current with { Underline = !current.Underline }),
-            ("S", "Strike", current.Strike, current with { Strike = !current.Strike })
-        })
-        {
-            var multiple = mixed.Contains(field);
-            var button = Button(multiple ? title + " –" : title, () =>
-                Change(multiple && enabled ? current : changed, field), enabled && !multiple);
-            button.MinWidth = 36;
-            ToolTip.SetTip(button, UiLanguage.Get("Style" + field));
-            formats.Children.Add(button);
+            formats.Add("Style" + field, () => mixed.Contains(field) ? null : read(characters), v => Change(update(v), field));
         }
-        styles.Children.Add(formats);
+        Format(nameof(current.Bold), s => s.Bold, v => current with { Bold = v });
+        Format(nameof(current.Italic), s => s.Italic, v => current with { Italic = v });
+        Format(nameof(current.Underline), s => s.Underline, v => current with { Underline = v });
+        Format(nameof(current.Strike), s => s.Strike, v => current with { Strike = v });
+        styles.Children.Add(new InspectorRow(UiLanguage.Resource("StyleFormat"), formats));
         Number("FontSize", current.FontSize, v => current with { FontSize = Math.Clamp(v, 1, 8192) });
         Number("Tracking", current.Tracking, v => current with { Tracking = Math.Clamp(v, -1024, 4096) });
         Number("LineHeight", current.LineHeight, v => current with { LineHeight = Math.Clamp(v, .5, 5) });
@@ -282,22 +288,29 @@ internal sealed partial class StudioController
             shadow is null ? null : v => SequenceEditor.SetVectorChannel(shadow, v, true), styles);
         Number("ShadowBlur", current.ShadowBlur, v => current with { ShadowBlur = Math.Clamp(v, 0, 256) });
         Section("Layers", UiLanguage.Resource("StyleLayout"), panel: styles);
-        var align = new Grid { ColumnDefinitions = new("*,*,*"), RowDefinitions = new("Auto,Auto,Auto"), ColumnSpacing = 3, RowSpacing = 3 };
-        for (var i = 0; i < 9; i++)
+        int? anchor = mixed.Overlaps([nameof(current.Alignment), nameof(current.VerticalAlignment)])
+            ? null : current.VerticalAlignment * 3 + (int)current.Alignment;
+        var align = new TextAnchorPicker(anchor, index => Change(current with
         {
-            var x = i % 3;
-            var y = i / 3;
-            var button = Button("↖↑↗←•→↙↓↘"[i].ToString(), () => Change(current with { Alignment = (ParagraphAlign)x, VerticalAlignment = y },
-                "Alignment", "VerticalAlignment"), (int)current.Alignment == x && current.VerticalAlignment == y);
-            button.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Grid.SetRow(button, y);
-            Grid.SetColumn(button, x);
-            align.Children.Add(button);
-        }
-        styles.Children.Add(align);
+            Alignment = (ParagraphAlign)(index % 3), VerticalAlignment = index / 3
+        }, nameof(current.Alignment), nameof(current.VerticalAlignment)));
+        styles.Children.Add(new InspectorRow(UiLanguage.Resource("ChannelAnchor"), align));
         Number("MarginLeft", current.MarginLeft, v => current with { MarginLeft = v });
         Number("MarginRight", current.MarginRight, v => current with { MarginRight = v });
         Number("MarginVertical", current.MarginVertical, v => current with { MarginVertical = v });
+        if (focused?.Name is { } key)
+        {
+            // Editing rebuilds the inspector. Keep keyboard navigation in the same control.
+            Control group = focused is RadioButton ? align : formats;
+            var method = focused.Classes.Contains(":focus-visible") ? NavigationMethod.Directional : NavigationMethod.Pointer;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (TopLevel.GetTopLevel(group) is { } root && root.FocusManager.GetFocusedElement() is null)
+                {
+                    group.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(b => b.Name == key)?.Focus(method);
+                }
+            }, DispatcherPriority.Loaded);
+        }
     }
 
     private void FontPicker(TextStyle style, Action<TextStyle, string[]> change, HashSet<string> mixed)

@@ -81,6 +81,11 @@ internal sealed class WorkbenchShortcuts
         {
             return;
         }
+        if (e.KeyModifiers == KeyModifiers.None && e.Key is Key.Space or Key.Enter or Key.Left or Key.Right or Key.Up or Key.Down
+            && ancestors.Any(control => control is TextFormatBar or TextAnchorPicker))
+        {
+            return;
+        }
         if (source is GraphCanvas graph && e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None)
         {
             // The canvas owns key-down for panning. Only release without a pointer gesture starts playback.

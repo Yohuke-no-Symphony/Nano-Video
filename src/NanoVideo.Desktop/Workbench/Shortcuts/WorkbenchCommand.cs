@@ -12,6 +12,8 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
     public string? Icon => Id switch
     {
         "Welcome" => "Clock",
+        "UndoProject" => "Undo",
+        "RedoProject" => "Redo",
         "New" or "Save" or "SaveAs" or "Import" or "Collect" or "Refresh" or "Restore" or "Settings"
             or "Undo" or "Redo" or "Export" or "Play" or "ToStart" or "Scenes" or "NewTimeline"
             or "OpenWindow" or "OpenIde" or "Trust" or "Revoke" or "About" => Id,
