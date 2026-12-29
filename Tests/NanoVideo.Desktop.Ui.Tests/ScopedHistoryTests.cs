@@ -154,6 +154,66 @@ public sealed class ScopedHistoryTests
             }
         });
 
+    [AvaloniaFact]
+    public Task StructuralHistorySurvivesSaveSwitchAndRedoWithoutRewritingUnrelatedEdits() =>
+        WithStudio(async (studio, _) =>
+        {
+            var initial = studio.Document.TimelineId;
+            studio.Edit(studio.Document with { Width = 1280 });
+            var next = TimelineFiles.Create(studio.Document, "Intro");
+            var intro = next.TimelineId;
+            next = TimelineFiles.Select(next, initial) with { Width = 1080 };
+            await studio.CommitStructureAsync(next, "DuplicateTimeline");
+            var file = studio.File!;
+            var path = Path.Combine(file.DirectoryPath, "Assets", "Intro.nvtimeline");
+            var bytes = File.ReadAllBytes(path);
+            Assert.Equal(1080, ProjectStore.Open(file.Path).Document.Width);
+            await studio.SwitchTimelineAsync(intro);
+            await studio.SwitchTimelineAsync(initial);
+            await Execute(studio, "Save");
+            await Execute(studio, "UndoProject");
+            Assert.Equal(initial, studio.Document.TimelineId);
+            Assert.False(File.Exists(path));
+            Assert.Single(ProjectStore.Open(file.Path).Document.Timelines);
+            Assert.Equal(1280, studio.Document.Width);
+            await Execute(studio, "Undo");
+            Assert.Equal(1920, studio.Document.Width);
+            await Execute(studio, "Redo");
+            Assert.Equal(1280, studio.Document.Width);
+            await Execute(studio, "RedoProject");
+            Assert.Equal(1080, studio.Document.Width);
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+            Assert.Equal(2, ProjectStore.Open(file.Path).Document.Timelines.Length);
+            await Execute(studio, "Undo");
+            Assert.Equal(1080, studio.Document.Width);
+        });
+
+    [AvaloniaFact]
+    public Task ExternalEditsToGeneratedFilesBlockRemovalEvenWithMatchingTimestamp() =>
+        WithStudio(async (studio, _) =>
+        {
+            await studio.CommitStructureAsync(TimelineFiles.Create(studio.Document, "Intro"), "NewTimeline");
+            var path = Path.Combine(studio.File!.DirectoryPath, "Assets", "Intro.nvtimeline");
+            var bytes = File.ReadAllBytes(path);
+            var modified = File.GetLastWriteTimeUtc(path);
+            var edited = File.ReadAllText(path).Replace("Intro", "Other");
+            File.WriteAllText(path, edited);
+            File.SetLastWriteTimeUtc(path, modified);
+            var command = Execute(studio, "UndoProject");
+            while (studio.Window.OwnedWindows.Count == 0 && !command.IsCompleted)
+            {
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+            Assert.Single(studio.Window.OwnedWindows).Close(1);
+            await command;
+            Assert.Equal(edited, File.ReadAllText(path));
+            File.WriteAllBytes(path, bytes);
+            studio.Edit(studio.Document with { Width = 1728 });
+            await Execute(studio, "UndoProject");
+            Assert.False(File.Exists(path));
+            Assert.Equal(1728, ProjectStore.Open(studio.File.Path).Document.Width);
+        });
+
     private static Task Execute(StudioController studio, string id) =>
         Assert.IsAssignableFrom<IAsyncRelayCommand>(studio.Window.Commands.Single(item => item.Id == id).Command)
             .ExecuteAsync(null);

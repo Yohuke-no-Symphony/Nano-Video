@@ -2,6 +2,7 @@
   "LanguageID": "zh-CN",
   "LanguageName": "简体中文",
   "Strings": {
+    "CompositionChanged": "工程已变化，请重新选择。",
     "VariantRemoveLocal": "移除本地层",
     "VariantRetained": "本地修改将保留，可稍后恢复。",
     "VariantReview": "检查变体更新",

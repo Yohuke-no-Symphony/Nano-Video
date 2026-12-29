@@ -115,7 +115,11 @@ internal sealed partial class StudioController
             }
             var target = entry.Change.Restore(current, undo);
             AssetRelations.CheckRemoval(current, target);
-            if (entry.Files is { } imported && File is { } file)
+            if (entry.Change.Structural)
+            {
+                target = await RestoreStructureAsync(entry, target, undo);
+            }
+            else if (entry.Files is { } imported && File is { } file)
             {
                 imported.Restore(file with { Document = target }, undo);
             }
@@ -125,8 +129,13 @@ internal sealed partial class StudioController
             }
             (undo ? projectRedo : projectUndo).Push(source.Pop());
             historyNeedsRebase = true;
-            Apply(target, reusePreview: true);
+            Apply(target, reusePreview: !entry.Change.Structural);
             RememberAssetState();
+            if (entry.Change.Structural && entry.Files is not null && File is { } updated)
+            {
+                Persisted?.Invoke();
+                await SyncScriptProjectAsync(updated);
+            }
             return;
         }
         RebaseHistory(current);

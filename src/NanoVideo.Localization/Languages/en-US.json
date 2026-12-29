@@ -2,6 +2,7 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "CompositionChanged": "The project changed. Select the objects again.",
     "VariantRemoveLocal": "Remove local layer",
     "VariantRetained": "Local changes are saved for recovery.",
     "VariantReview": "Review variant update",

@@ -7,6 +7,8 @@ public sealed class ProjectHistory
     private readonly Stack<(ProjectDocument Document, string? Action)> undo = new();
     private readonly Stack<(ProjectDocument Document, string? Action)> redo = new();
 
+    public IEnumerable<ProjectDocument> Snapshots => undo.Concat(redo).Select(item => item.Document);
+
     public string? ActionName(bool isUndo) => (isUndo ? undo : redo).TryPeek(out var item) ? item.Action : null;
 
     public void Record(ProjectDocument previous, string? action = null)

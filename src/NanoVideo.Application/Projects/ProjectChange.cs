@@ -8,11 +8,25 @@ namespace NanoVideo.Application.Projects;
 /// <summary>按资源标识重放项目级更改。未参与操作的合成、素材和其他窗口的后续编辑保持原状。</summary>
 public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After)
 {
+    public bool Structural { get; init; }
+
+    public IEnumerable<Guid> ChangedTimelines()
+    {
+        var previous = Before.Timelines.ToDictionary(t => t.Id);
+        return After.Timelines.Where(t => !Same(t, previous.GetValueOrDefault(t.Id))).Select(t => t.Id);
+    }
+
     public ProjectDocument Restore(ProjectDocument current, bool undo)
     {
         var from = undo ? After : Before;
         var to = undo ? Before : After;
-        if (current == from || current with { Scripts = from.Scripts } == from &&
+        if (Structural)
+        {
+            current = TimelineFiles.Capture(current);
+            from = TimelineFiles.Capture(from);
+            to = TimelineFiles.Capture(to);
+        }
+        else if (current == from || current with { Scripts = from.Scripts } == from &&
             current.Scripts.Length == from.Scripts.Length &&
             current.Scripts.Zip(from.Scripts).All(pair => Same(pair.First, pair.Second)))
         {
@@ -21,6 +35,14 @@ public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After
         var timelines = Merge(current.Timelines, from.Timelines, to.Timelines, item => item.Id,
             (prior, target, active) =>
             {
+                if (Structural)
+                {
+                    if (!Same(prior with { Name = active.Name, Path = active.Path }, active))
+                    {
+                        throw Conflict();
+                    }
+                    return target with { Name = active.Name, Path = active.Path };
+                }
                 if (prior.Name != active.Name || prior.Path != active.Path)
                 {
                     throw Conflict();
@@ -48,7 +70,7 @@ public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After
             ScriptNamespace = from.ScriptNamespace == to.ScriptNamespace ? current.ScriptNamespace : to.ScriptNamespace,
             Graph = from.Graph == to.Graph ? current.Graph : to.Graph
         };
-        return result;
+        return Structural ? TimelineFiles.Activate(result, current.TimelineId) : result;
     }
 
     private static T[] Merge<T>(T[] current, T[] from, T[] to, Func<T, Guid> id,

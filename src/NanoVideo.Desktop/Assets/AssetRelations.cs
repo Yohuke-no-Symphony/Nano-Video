@@ -28,6 +28,10 @@ internal static class AssetRelations
         }
         if (document.Timelines.FirstOrDefault(item => item.Id == id) is { } timeline)
         {
+            if (timeline.Variant is { } variant)
+            {
+                yield return variant.SourceId;
+            }
             var sequence = id == document.TimelineId ? document.Sequence : timeline.Sequence;
             foreach (var media in ProjectReferences.Media(sequence))
             {
@@ -66,7 +70,8 @@ internal static class AssetRelations
         {
             return;
         }
-        if (ids.Contains(old.TimelineId) || ids.Any(id => ProjectReferences.UsesAsset(next, id) ||
+        if (ids.Contains(old.TimelineId) || next.Timelines.Any(t => t.Variant is { } v && ids.Contains(v.SourceId)) ||
+            ids.Any(id => ProjectReferences.UsesAsset(next, id) ||
             ProjectReferences.UsesGraph(next, id) || ResourceReferences.IsReferenced(next, id)) ||
             old.Resources.Where(item => item.Extension == ".hlsli").Select(item => item.Id)
                 .Concat(old.Scripts.Where(item => item.Kind == "Shader").Select(item => item.Id))

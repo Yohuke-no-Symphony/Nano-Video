@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -11,8 +12,10 @@ internal sealed class ImportedFiles
     private readonly Dictionary<string, (long Size, long Modified)> files = [];
     private readonly Dictionary<string, (long Size, long Modified)> replaced = [];
     private readonly string[] folders;
+    private readonly Dictionary<string, byte[]> generated = [];
 
-    public ImportedFiles(ProjectFile file, IEnumerable<string> createdFiles, IEnumerable<string> createdDirectories)
+    public ImportedFiles(ProjectFile file, IEnumerable<string> createdFiles, IEnumerable<string> createdDirectories,
+        bool generatedDocuments = false)
     {
         backup = Path.Combine(file.DirectoryPath, "backup", $"undo-{Guid.NewGuid():N}");
         folders = createdDirectories.Select(Path.GetFullPath).OrderBy(path => path.Length).ToArray();
@@ -27,6 +30,14 @@ internal sealed class ImportedFiles
             if (File.Exists(path + ".meta"))
             {
                 files[path + ".meta"] = ReadStamp(path + ".meta");
+            }
+        }
+        // 工程保存会重写同一份合成。生成的文档按内容校验，媒体导入仍只读文件属性。
+        if (generatedDocuments)
+        {
+            foreach (var path in files.Keys)
+            {
+                generated[path] = Digest(path);
             }
         }
     }
@@ -55,7 +66,10 @@ internal sealed class ImportedFiles
             var (source, destination) = store ? (path, stored) : (stored, path);
             AssetDisk.CheckPath(directory, source);
             AssetDisk.CheckPath(directory, destination);
-            if (Path.Exists(destination) || !File.Exists(source) || ReadStamp(source) != expected)
+            if (Path.Exists(destination) || !File.Exists(source) ||
+                (generated.TryGetValue(path, out var digest)
+                    ? !Digest(source).AsSpan().SequenceEqual(digest)
+                    : ReadStamp(source) != expected))
             {
                 throw new IOException(UiLanguage.Format("ProjectFileExternalChanges", Path.GetFileName(path)));
             }
@@ -67,7 +81,7 @@ internal sealed class ImportedFiles
         }
     }
 
-    public void Restore(ProjectFile project, bool undo)
+    public ProjectFile Restore(ProjectFile project, bool undo)
     {
         var directory = project.DirectoryPath;
         foreach (var folder in folders)
@@ -95,8 +109,22 @@ internal sealed class ImportedFiles
                 transaction.RemoveEmptyDirectory(folder);
             }
         }
-        AssetDatabase.WriteMetadata(project);
+        if (generated.Count > 0)
+        {
+            project = ProjectStore.Persist(project);
+        }
+        else
+        {
+            AssetDatabase.WriteMetadata(project);
+        }
         transaction.Commit();
+        return project;
+    }
+
+    private static byte[] Digest(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return SHA256.HashData(stream);
     }
 
     private static (long Size, long Modified) ReadStamp(string path)

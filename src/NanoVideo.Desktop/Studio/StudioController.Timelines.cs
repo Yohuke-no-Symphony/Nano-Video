@@ -116,8 +116,8 @@ internal sealed partial class StudioController
             var folder = assets.Model.CurrentFolder;
             var next = TimelineFiles.Create(Document, name.Text?.Trim() ?? "", copy,
                 AssetFolders.RelativePath(Document, folder), linked.IsChecked == true);
-            ActivateTimeline(next);
-            await SaveAsync();
+            await CommitStructureAsync(next, original is null ? "NewTimeline" : "DuplicateTimeline");
+            ActivateTimeline(TimelineFiles.Select(Document, next.TimelineId));
         }
     }
 
