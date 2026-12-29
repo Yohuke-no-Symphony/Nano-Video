@@ -345,6 +345,39 @@ public sealed class TaskCenterTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task ChangedDestinationDuringFreezeIsRejectedBeforeStartingTheWorker()
+    {
+        var host = new StudioHost(folder.FullName);
+        host.Tasks.MaximumConcurrentTasks = 1;
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, host);
+        var file = Create("Export", .5);
+        var destination = Path.Combine(folder.FullName, "movie.mp4");
+        File.WriteAllText(destination, "approved");
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocker = host.Tasks.Submit(new StudioTask("Busy", _ => release.Task));
+        try
+        {
+            window.Show();
+            var export = studio.ExportSnapshotAsync(file, destination, true);
+            Assert.Contains(host.Tasks.GetSnapshots(), task => task.Name == "Tasks.FreezeOutput" && task.State == StudioTaskState.Queued);
+            File.WriteAllText(destination, "a newer cut");
+            release.SetResult();
+            await Assert.ThrowsAsync<IOException>(() => export);
+            Assert.DoesNotContain(host.Tasks.GetSnapshots(), task => task.Name == "VideoExport");
+            Assert.Equal("a newer cut", File.ReadAllText(destination));
+            Assert.Empty(Directory.GetDirectories(Path.Combine(file.DirectoryPath, "versions", "queue")));
+        }
+        finally
+        {
+            release.TrySetResult();
+            await blocker.Completion;
+            window.Close();
+            await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task ClosingExportOwnerWaitsForWorkerAndDoesNotCancelOtherWindows()
     {
         var host = new StudioHost(folder.FullName);

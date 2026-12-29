@@ -12,6 +12,7 @@ using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Export.Worker;
 using NanoVideo.Media;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -518,7 +519,8 @@ internal sealed partial class StudioController
             return;
         }
 
-        var replace = System.IO.File.Exists(path);
+        var target = new ExportTarget(path);
+        var replace = target.Exists;
         if (replace && await Choose(Window, UiLanguage.Get("ConfirmReplace"), UiLanguage.Format("ReplaceVideoPrompt", path),
             UiLanguage.Get("Replace"), UiLanguage.Get("Cancel")) != 1)
         {
@@ -527,7 +529,7 @@ internal sealed partial class StudioController
         if (version is not null)
         {
             CheckVariantFile(file);
-            await ExportSnapshotAsync(file, path, replace, version);
+            await ExportSnapshotAsync(file, target, replace, version);
             return;
         }
         var settings = file.Document.Export;
@@ -547,11 +549,15 @@ internal sealed partial class StudioController
             Edit(snapshot.Document);
         }
 
-        await ExportSnapshotAsync(snapshot, path, replace);
+        await ExportSnapshotAsync(snapshot, target, replace);
     }
 
-    internal async Task ExportSnapshotAsync(ProjectFile snapshot, string path, bool replace, string? versionId = null)
+    internal Task ExportSnapshotAsync(ProjectFile snapshot, string path, bool replace, string? versionId = null) =>
+        ExportSnapshotAsync(snapshot, new ExportTarget(path), replace, versionId);
+
+    private async Task ExportSnapshotAsync(ProjectFile snapshot, ExportTarget target, bool replace, string? versionId = null)
     {
+        target.Verify();
         var trusted = trust.IsTrusted;
         var session = consoleSession;
         using var frozen = await Operations.RunAsync("Tasks.FreezeOutput", context => Task.Run(async () =>
@@ -573,7 +579,8 @@ internal sealed partial class StudioController
             throw new OperationCanceledException();
         }
         var sink = LogSink("Export", Guid.NewGuid(), versionId);
-        exporting = host.Tasks.Submit(VideoExport.CreateTask(frozen, path, trusted, replace, Operations.Id, sink));
+        target.Verify();
+        exporting = host.Tasks.Submit(VideoExport.CreateTask(frozen, target, trusted, replace, Operations.Id, sink));
         try
         {
             Window.TaskCenter.ShowTasks();
@@ -598,7 +605,7 @@ internal sealed partial class StudioController
             }
             if (Window.IsVisible && Window.IsEnabled)
             {
-                await Choose(Window, UiLanguage.Get("ExportComplete"), path, UiLanguage.Get("Ok"));
+                await Choose(Window, UiLanguage.Get("ExportComplete"), target.FullPath, UiLanguage.Get("Ok"));
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)

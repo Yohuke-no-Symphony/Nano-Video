@@ -10,8 +10,14 @@ namespace NanoVideo.Export.Worker;
 public static class ExportClient
 {
     /// <summary>冻结当前工程和本次脚本授权，运行同目录的导出进程。</summary>
-    public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
+    public static Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
         string output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
+        Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null, IEnumerable<string>? protectedInputs = null) =>
+        RunAsync(snapshot, projectPath, assets, new ExportTarget(output), trusted, overwrite, report, token, enterCommit,
+            fonts, protectedInputs);
+
+    public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
+        ExportTarget output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
         Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null, IEnumerable<string>? protectedInputs = null)
     {
         token.ThrowIfCancellationRequested();

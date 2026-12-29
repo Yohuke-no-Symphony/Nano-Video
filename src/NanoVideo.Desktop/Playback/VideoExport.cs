@@ -3,6 +3,7 @@ using NanoVideo.Application.Tasks;
 using NanoVideo.Desktop.Tasks;
 using NanoVideo.Core.Projects;
 using NanoVideo.Export.Worker;
+using NanoVideo.Localization;
 using NanoVideo.Media;
 using NanoVideo.Pipeline;
 
@@ -11,6 +12,10 @@ namespace NanoVideo.Desktop.Playback;
 internal static class VideoExport
 {
     internal static StudioTask CreateTask(VersionSnapshot snapshot, string output, bool trusted, bool overwrite, Guid? scopeId = null,
+        Action<ScriptLog>? scriptLogged = null) =>
+        CreateTask(snapshot, new ExportTarget(output), trusted, overwrite, scopeId, scriptLogged);
+
+    internal static StudioTask CreateTask(VersionSnapshot snapshot, ExportTarget output, bool trusted, bool overwrite, Guid? scopeId = null,
         Action<ScriptLog>? scriptLogged = null)
     {
         return new("VideoExport", context =>
@@ -20,9 +25,9 @@ internal static class VideoExport
             var token = context.CancellationToken;
             return Task.Run(() => RunFrozenAsync(snapshot, output, token, progress, trusted, overwrite,
                 progress, progress.ReportBackend, context.EnterCommit, scriptLogged), token);
-        }, $"{snapshot.File.Document.Name} · {Path.GetFileName(output)}")
+        }, $"{snapshot.File.Document.Name} · {Path.GetFileName(output.FullPath)}")
         {
-            ScopeId = scopeId, Resources = [StudioTaskScope.FileResource(output)]
+            ScopeId = scopeId, Resources = [StudioTaskScope.FileResource(output.ResourcePath)]
         };
     }
 
@@ -31,18 +36,25 @@ internal static class VideoExport
         IProgress<SpectrumProgress>? spectrumProgress = null, Action<ExportEvent>? diagnostic = null,
         Action? enterCommit = null, Action<ScriptLog>? scriptLogged = null, string? versionId = null)
     {
+        token.ThrowIfCancellationRequested();
+        var target = new ExportTarget(output);
         using var frozen = await VersionExport.FreezeAsync(snapshot, trusted, versionId, token).ConfigureAwait(false);
-        await RunFrozenAsync(frozen, output, token, progress, trusted, overwrite, spectrumProgress, diagnostic,
+        await RunFrozenAsync(frozen, target, token, progress, trusted, overwrite, spectrumProgress, diagnostic,
             enterCommit, scriptLogged).ConfigureAwait(false);
     }
 
-    private static Task RunFrozenAsync(VersionSnapshot snapshot, string output, CancellationToken token,
+    private static Task RunFrozenAsync(VersionSnapshot snapshot, ExportTarget output, CancellationToken token,
         IProgress<double>? progress, bool trusted, bool overwrite, IProgress<SpectrumProgress>? spectrumProgress,
         Action<ExportEvent>? diagnostic, Action? enterCommit, Action<ScriptLog>? scriptLogged)
     {
         token.ThrowIfCancellationRequested();
         snapshot.Verify();
         var file = snapshot.File;
+        // 每个任务完成都会删除自己的目录，输出也不能放进相邻任务的临时目录。
+        if (output.IsWithin(Path.GetDirectoryName(file.DirectoryPath)!))
+        {
+            throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidPath"));
+        }
         var document = file.Document;
         var fonts = document.Resources.Where(r => !r.Missing && r.Extension is ".ttf" or ".otf" or ".ttc" &&
                 ResourceReferences.IsReferenced(document, r.Id))

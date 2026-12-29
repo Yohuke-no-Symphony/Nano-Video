@@ -1,0 +1,74 @@
+using NanoVideo.Localization;
+
+namespace NanoVideo.Export.Worker;
+
+/// <summary>选择输出时记录目标和当时的文件状态。冻结、排队和提交必须使用同一份记录。</summary>
+public sealed class ExportTarget
+{
+    private readonly FileVersion? original;
+
+    public ExportTarget(string path)
+    {
+        FullPath = Path.GetFullPath(path);
+        if (!string.Equals(Path.GetExtension(FullPath), ".mp4", StringComparison.OrdinalIgnoreCase) ||
+            Directory.Exists(FullPath) || new FileInfo(FullPath).LinkTarget is not null)
+        {
+            throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidPath"));
+        }
+        ResolvedPath = ResolvePath(FullPath);
+        ResourcePath = Key(ResolvedPath);
+        original = FileVersion.Capture(FullPath);
+    }
+
+    public string FullPath { get; }
+    public bool Exists => original.HasValue;
+    public string ResourcePath { get; }
+    internal string ResolvedPath { get; }
+    internal static StringComparer Comparer => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    public void Verify()
+    {
+        if (Directory.Exists(FullPath) || new FileInfo(FullPath).LinkTarget is not null ||
+            !Comparer.Equals(ResourcePath, Key(ResolvePath(FullPath))) || original != FileVersion.Capture(FullPath))
+        {
+            throw new IOException(LanguageCatalog.Get("ExportTargetChanged"));
+        }
+    }
+
+    public bool IsWithin(string directory)
+    {
+        var folder = Path.TrimEndingDirectorySeparator(Key(ResolvePath(Path.GetFullPath(directory))));
+        return ResourcePath.Length > folder.Length && ResourcePath[folder.Length] == Path.DirectorySeparatorChar &&
+            Comparer.Equals(ResourcePath[..folder.Length], folder);
+    }
+
+    internal bool Matches(string input) => Comparer.Equals(Key(FullPath), Key(input)) ||
+        Comparer.Equals(ResourcePath, Key(ResolvePath(input)));
+
+    // APFS 接收同名的预组和分解形式。只规范化比较键，文件操作仍保留实际路径。
+    private static string Key(string path) => OperatingSystem.IsMacOS() ? path.Normalize() : path;
+
+    private static string ResolvePath(string path)
+    {
+        var file = new FileInfo(path);
+        if (file.LinkTarget is not null && file.ResolveLinkTarget(true) is { } target)
+        {
+            file = new(target.FullName);
+        }
+        var suffix = file.Name;
+        for (var parent = file.Directory; parent is not null; parent = parent.Parent)
+        {
+            if (parent.LinkTarget is not null && parent.ResolveLinkTarget(true) is DirectoryInfo resolved)
+            {
+                parent = resolved;
+            }
+            if (parent.Parent is null)
+            {
+                return Path.Combine(parent.FullName, suffix);
+            }
+            suffix = Path.Combine(parent.Name, suffix);
+        }
+        return file.FullName;
+    }
+}
