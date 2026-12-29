@@ -234,6 +234,7 @@ public sealed partial class AssetTreeView
             if (row.Timeline)
             {
                 Resource("NewTimeline", "VariantCreate", "NewVariant");
+                Resource("Export", "VersionManage", "OutputVersions");
                 if (row.Variant is { } variant)
                 {
                     Resource("Link", "VariantOpenSource", "OpenVariantSource", Model.Find(variant.SourceId) is not null);

@@ -71,6 +71,9 @@ internal sealed partial class StudioController
         {
             switch (command)
             {
+                case "OutputVersions":
+                    await ManageOutputAsync(timelineId);
+                    return;
                 case "NewVariant":
                     await CreateVariantAsync(timelineId);
                     return;

@@ -50,6 +50,7 @@ internal sealed partial class StudioController
         Menu("File", "Save", SaveAsync, Key.S);
         Menu("File", "SaveAs", () => CreateAsync(true), Key.S, true);
         Menu("File", "Restore", RecoverAsync);
+        Menu("File", "VersionManage", () => ManageOutputAsync(Document.TimelineId));
         InitializeHistory();
         Menu("Edit", "ProjectSettings", ProjectSettingsAsync);
         Menu("Edit", "Settings", SettingsAsync);

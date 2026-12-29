@@ -482,26 +482,31 @@ internal sealed partial class StudioController
         {
             return;
         }
-        if (pipeline is null || pipeline.Duration <= 0)
+        await FlushScriptAsync();
+        if (File is not { } file)
+        {
+            throw new InvalidOperationException(UiLanguage.Get("SaveProjectFirst"));
+        }
+        var (proceed, version) = await ChooseExportVersionAsync(file);
+        if (!proceed)
+        {
+            return;
+        }
+        if (version is null && (pipeline is null || pipeline.Duration <= 0))
         {
             throw new InvalidOperationException(UiLanguage.Get("ExportEmptyTimeline"));
         }
-        await FlushScriptAsync();
-        if (pendingRefresh)
+        if (version is null && pendingRefresh)
         {
             throw new InvalidOperationException(UiLanguage.Get("ExportRefreshAssets"));
         }
-        if (code.HasUnappliedChanges || CompilationStatus is not null)
+        if (version is null && (code.HasUnappliedChanges || CompilationStatus is not null))
         {
             throw new InvalidOperationException(UiLanguage.Get("ExportFixScripts"));
         }
         if (!trust.Allows(Document))
         {
             throw new InvalidOperationException(UiLanguage.Get("ExportTrustScripts"));
-        }
-        if (File is not { } file)
-        {
-            throw new InvalidOperationException(UiLanguage.Get("SaveProjectFirst"));
         }
         var picked = await Window.StorageProvider.SaveFilePickerAsync(new()
         {
@@ -517,6 +522,12 @@ internal sealed partial class StudioController
         if (replace && await Choose(Window, UiLanguage.Get("ConfirmReplace"), UiLanguage.Format("ReplaceVideoPrompt", path),
             UiLanguage.Get("Replace"), UiLanguage.Get("Cancel")) != 1)
         {
+            return;
+        }
+        if (version is not null)
+        {
+            CheckVariantFile(file);
+            await ExportSnapshotAsync(file, path, replace, version);
             return;
         }
         var settings = file.Document.Export;

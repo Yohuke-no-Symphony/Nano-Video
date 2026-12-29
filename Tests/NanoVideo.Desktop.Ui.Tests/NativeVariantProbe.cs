@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using NanoVideo.Application.Projects;
@@ -39,6 +40,7 @@ internal static class NativeVariantProbe
                     }
                     UiLanguage.Use("zh-CN");
                     await Capture(placement.File, placement.Update, output, "position", stop.Token);
+                    await CaptureOutput(file, output, stop.Token);
                     exit = 0;
                 }
                 catch (Exception error)
@@ -89,6 +91,37 @@ internal static class NativeVariantProbe
         {
             window.Close();
             await window.Cleanup;
+        }
+    }
+
+    private static async Task CaptureOutput(ProjectFile file, string output, CancellationToken token)
+    {
+        var versions = new ProjectVersions(file);
+        var result = await CompositionVariants.RefreshOutputAsync(file, token);
+        var version = await versions.SaveAsync(ProjectVersions.OutputReference(file.Document.TimelineId), token: token);
+        foreach (var language in new[] { "en-US", "ja-JP", "zh-CN" })
+        {
+            UiLanguage.Use(language);
+            var model = await OutputVersionViewModel.InspectAsync(file, result, true, false, token);
+            if (!model.CanExport || !model.CanResolve || model.VersionId != version.Id)
+            {
+                throw new InvalidOperationException(model.Description);
+            }
+            var window = new OutputVersionWindow(model);
+            try
+            {
+                window.Show();
+                await Task.Delay(220, token);
+                Save(window, output, $"output-{language}");
+                window.Width = window.MinWidth;
+                window.GetVisualDescendants().OfType<Expander>().Single().IsExpanded = true;
+                await Task.Delay(180, token);
+                Save(window, output, $"output-narrow-{language}");
+            }
+            finally
+            {
+                window.Close();
+            }
         }
     }
 
