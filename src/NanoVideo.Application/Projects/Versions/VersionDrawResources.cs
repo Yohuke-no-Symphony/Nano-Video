@@ -1,0 +1,264 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+using NanoVideo.Core.Frames;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Application.Projects;
+
+// 仅在保存或冻结活动绘制节点时读取语法和符号。不会发射程序集、加载用户类型或调用脚本。
+internal sealed class VersionDrawResources(CSharpCompilation compilation, CancellationToken token)
+{
+    private static readonly MetadataReference[] references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+        .Split(Path.PathSeparator)
+        .Where(path => Path.GetFileName(path) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or
+            "System.Collections.dll" or "System.Linq.dll" or "netstandard.dll")
+        .Append(typeof(FrameContext).Assembly.Location).Distinct()
+        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+
+    private readonly Dictionary<SyntaxTree, SemanticModel> models = [];
+    private readonly HashSet<Guid> resources = [];
+    private readonly Dictionary<ISymbol, List<ExpressionSyntax>> values = new(SymbolEqualityComparer.Default);
+    private readonly Stack<SyntaxNode> members = [];
+    private readonly Stack<ExpressionSyntax> inputs = [];
+
+    internal static HashSet<Guid> Collect(ProjectDocument document, VisualNode[] draw, CancellationToken token)
+    {
+        var active = draw.DistinctBy(node => node.ScriptId ?? node.Id).ToArray();
+        var ids = active.Select(node => node.ScriptId ?? node.Id).ToHashSet();
+        var scripts = ProjectReferences.Scripts(document, active, []).Where(s => !s.Missing && s.Kind != "Shader")
+            .Concat(active.Where(n => n.ScriptId is null).Select(n => new ScriptAsset(n.Id, n.Kind, n.Label, n.Source, n.Ports)))
+            .DistinctBy(s => s.Id).ToArray();
+        var sources = ScriptClassSource.UpgradeForProject(scripts);
+        var trees = scripts.Select((s, i) => CSharpSyntaxTree.ParseText(sources[i], new(LanguageVersion.CSharp14),
+            s.Path ?? s.Label, cancellationToken: token)).ToArray();
+        var compilation = CSharpCompilation.Create("NanoVideo.DrawReferences", trees, references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var analysis = new VersionDrawResources(compilation, token);
+        for (var i = 0; i < trees.Length; i++)
+        {
+            if (!ids.Contains(scripts[i].Id))
+            {
+                continue;
+            }
+            var root = trees[i].GetRoot(token);
+            analysis.Declarations(root);
+            foreach (var entry in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "Evaluate"))
+            {
+                analysis.members.Push(entry);
+            }
+        }
+        analysis.FindInputs();
+        analysis.FollowValues();
+        return analysis.resources;
+    }
+
+    private void Declarations(SyntaxNode root)
+    {
+        var source = root.SyntaxTree.GetText(token);
+        foreach (var trivia in root.DescendantTrivia().Where(t => t.IsKind(SyntaxKind.SingleLineCommentTrivia)))
+        {
+            var text = trivia.ToString().AsSpan(2).Trim();
+            const string PREFIX = "@resource";
+            if (!text.StartsWith(PREFIX, StringComparison.Ordinal) ||
+                text.Length > PREFIX.Length && !char.IsWhiteSpace(text[PREFIX.Length]))
+            {
+                continue;
+            }
+            var line = source.Lines.GetLineFromPosition(trivia.SpanStart);
+            if (!string.IsNullOrWhiteSpace(source.ToString(line.Span)[..(trivia.SpanStart - line.Start)]))
+            {
+                continue;
+            }
+            if (!Guid.TryParse(text[PREFIX.Length..].Trim(), out var id) || id == Guid.Empty)
+            {
+                throw VersionScope.Missing($"{root.SyntaxTree.FilePath} ({line.LineNumber + 1}) {text}");
+            }
+            resources.Add(id);
+        }
+    }
+
+    private SemanticModel Model(SyntaxNode node)
+    {
+        if (!models.TryGetValue(node.SyntaxTree, out var model))
+        {
+            models.Add(node.SyntaxTree, model = compilation.GetSemanticModel(node.SyntaxTree));
+        }
+        return model;
+    }
+
+    private void Link(ISymbol symbol, ExpressionSyntax expression)
+    {
+        if (!values.TryGetValue(symbol, out var list))
+        {
+            values.Add(symbol, list = []);
+        }
+        list.Add(expression);
+    }
+
+    private void FindInputs()
+    {
+        var visited = new HashSet<SyntaxNode>();
+        while (members.TryPop(out var member))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!visited.Add(member))
+            {
+                continue;
+            }
+            var model = Model(member);
+            foreach (var node in member.DescendantNodesAndSelf(n => n == member || n is not LocalFunctionStatementSyntax))
+            {
+                if (node is AssignmentExpressionSyntax assignment &&
+                    model.GetSymbolInfo(assignment.Left, token).Symbol is { } target)
+                {
+                    if (target.Name == nameof(DrawCommand.TextStyleId) && target.ContainingType?.ToDisplayString() == typeof(DrawCommand).FullName)
+                    {
+                        inputs.Push(assignment.Right);
+                    }
+                    else
+                    {
+                        Link(target, assignment.Right);
+                    }
+                }
+                if (node is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier, token).Symbol is { } symbol &&
+                    symbol is IFieldSymbol or IPropertySymbol)
+                {
+                    foreach (var declaration in symbol.DeclaringSyntaxReferences)
+                    {
+                        members.Push(declaration.GetSyntax(token));
+                    }
+                }
+                if (node is not (InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax) ||
+                    model.GetSymbolInfo(node, token).Symbol is not IMethodSymbol method)
+                {
+                    continue;
+                }
+                var owner = method.ContainingType?.ToDisplayString();
+                var input = owner == typeof(FrameMaterials).FullName && method.Name == nameof(FrameMaterials.CreateInstance) ? 0 :
+                    owner == typeof(MaterialInstance).FullName && method.MethodKind == MethodKind.Constructor ? 0 :
+                    owner == typeof(MaterialInstance).FullName && method.Name == nameof(MaterialInstance.SetTexture) ? 1 : -1;
+                foreach (var declaration in method.DeclaringSyntaxReferences)
+                {
+                    members.Push(declaration.GetSyntax(token));
+                }
+                if (input < 0 && method.DeclaringSyntaxReferences.IsEmpty)
+                {
+                    continue;
+                }
+                var arguments = node is InvocationExpressionSyntax call ? call.ArgumentList : ((BaseObjectCreationExpressionSyntax)node).ArgumentList;
+                foreach (var argument in arguments?.Arguments ?? [])
+                {
+                    if (model.GetOperation(argument, token) is not IArgumentOperation { Parameter: { } parameter })
+                    {
+                        continue;
+                    }
+                    if (parameter.Ordinal == input)
+                    {
+                        inputs.Push(argument.Expression);
+                    }
+                    else
+                    {
+                        Link(parameter.OriginalDefinition, argument.Expression);
+                    }
+                }
+            }
+        }
+    }
+
+    // 从明确的资源 API 反向跟随赋值、局部常量和辅助方法，普通 GUID 文本与注释不会成为强依赖。
+    private void FollowValues()
+    {
+        var visited = new HashSet<ExpressionSyntax>();
+        while (inputs.TryPop(out var expression))
+        {
+            token.ThrowIfCancellationRequested();
+            if (!visited.Add(expression))
+            {
+                continue;
+            }
+            var model = Model(expression);
+            if (model.GetConstantValue(expression, token) is { HasValue: true, Value: string value })
+            {
+                if (Guid.TryParse(value, out var id) && id != Guid.Empty)
+                {
+                    resources.Add(id);
+                }
+                continue;
+            }
+            if (expression is ConditionalExpressionSyntax choice)
+            {
+                inputs.Push(choice.WhenTrue);
+                inputs.Push(choice.WhenFalse);
+                continue;
+            }
+            if (expression is ParenthesizedExpressionSyntax group)
+            {
+                inputs.Push(group.Expression);
+                continue;
+            }
+            if (expression is CastExpressionSyntax cast)
+            {
+                inputs.Push(cast.Expression);
+                continue;
+            }
+            if (expression is SwitchExpressionSyntax selection)
+            {
+                foreach (var arm in selection.Arms)
+                {
+                    inputs.Push(arm.Expression);
+                }
+                continue;
+            }
+            if (model.GetSymbolInfo(expression, token).Symbol is not { } symbol)
+            {
+                continue;
+            }
+            if (symbol is IMethodSymbol method && method.ContainingType?.ToDisplayString() == typeof(Guid).FullName &&
+                (method.Name is nameof(Guid.Parse) or nameof(Guid.ParseExact) || method.MethodKind == MethodKind.Constructor))
+            {
+                if (expression.ChildNodes().OfType<ArgumentListSyntax>().FirstOrDefault()?.Arguments.FirstOrDefault() is { } arg)
+                {
+                    inputs.Push(arg.Expression);
+                }
+                continue;
+            }
+            if (values.TryGetValue(symbol.OriginalDefinition, out var assigned))
+            {
+                foreach (var source in assigned)
+                {
+                    inputs.Push(source);
+                }
+            }
+            foreach (var reference in symbol.DeclaringSyntaxReferences)
+            {
+                var declaration = reference.GetSyntax(token);
+                if (declaration is VariableDeclaratorSyntax { Initializer.Value: { } initial })
+                {
+                    inputs.Push(initial);
+                }
+                else if (declaration is PropertyDeclarationSyntax { Initializer.Value: { } property })
+                {
+                    inputs.Push(property);
+                }
+                else if (declaration is BaseMethodDeclarationSyntax or PropertyDeclarationSyntax or LocalFunctionStatementSyntax)
+                {
+                    foreach (var part in declaration.DescendantNodes(n => n == declaration ||
+                        n is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)))
+                    {
+                        if (part is ReturnStatementSyntax { Expression: { } result })
+                        {
+                            inputs.Push(result);
+                        }
+                        else if (part is ArrowExpressionClauseSyntax arrow)
+                        {
+                            inputs.Push(arrow.Expression);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

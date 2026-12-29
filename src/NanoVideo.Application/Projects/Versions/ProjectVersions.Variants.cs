@@ -7,7 +7,7 @@ public sealed partial class ProjectVersions
     // 审阅只比较源版本。使用和正式保留相同的清单及内容编码，避免取消后占用版本库。
     internal async Task<string> InspectSourceAsync(CancellationToken token)
     {
-        var document = VersionScope.Capture(project).Document;
+        var document = VersionScope.Capture(project, token: token).Document;
         var dependencies = new List<VersionDependency>();
         foreach (var item in VersionSource.Enumerate(document))
         {
@@ -38,7 +38,7 @@ public sealed partial class ProjectVersions
 
     internal Task<ProjectVersion> AcceptUpdateAsync(CompositionUpdate update, CancellationToken token)
     {
-        var document = VersionScope.Capture(project).Document;
+        var document = VersionScope.Capture(project, token: token).Document;
         return SaveDesignAsync(CompositionVariants.BaseReference(update.VariantId), document, false, null, token, update);
     }
 

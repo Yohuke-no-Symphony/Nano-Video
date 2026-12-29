@@ -18,7 +18,7 @@ public sealed partial class ProjectVersions
     public Task<VersionSnapshot> FreezeAsync(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        return MaterializeAsync(VersionScope.Capture(project).Document, null, null, token);
+        return MaterializeAsync(VersionScope.Capture(project, token: token).Document, null, null, token);
     }
 
     /// <summary>按渲染器从活动材质变体解析的实际贴图依赖冻结队列快照。</summary>
@@ -26,7 +26,7 @@ public sealed partial class ProjectVersions
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return MaterializeAsync(VersionScope.Capture(project, activeTextures).Document, null, null, token);
+        return MaterializeAsync(VersionScope.Capture(project, activeTextures, token).Document, null, null, token);
     }
 
     private async Task<VersionSnapshot> MaterializeAsync(ProjectDocument document, string? versionId,

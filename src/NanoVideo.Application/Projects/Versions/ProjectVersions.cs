@@ -21,7 +21,7 @@ public sealed partial class ProjectVersions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);
         token.ThrowIfCancellationRequested();
-        var source = VersionScope.Capture(project);
+        var source = VersionScope.Capture(project, token: token);
         return await SaveDesignAsync(reference, source.Document, copyLinked, null, token).ConfigureAwait(false);
     }
 

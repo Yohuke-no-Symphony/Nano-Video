@@ -8,7 +8,7 @@ namespace NanoVideo.Application.Projects;
 internal static class VersionScope
 {
     internal static ProjectFile Capture(ProjectFile file,
-        Func<MaterialAsset, MaterialInstance[], IEnumerable<Guid>>? activeTextures = null)
+        Func<MaterialAsset, MaterialInstance[], IEnumerable<Guid>>? activeTextures = null, CancellationToken token = default)
     {
         var document = TimelineFiles.Capture(TimelineFiles.Prepare(file).Document);
         var children = ProjectReferences.Children(document, document.Sequence);
@@ -21,9 +21,14 @@ internal static class VersionScope
         }
         var graphs = document.Graphs.Where(graph => definitions.Contains(graph.Id)).ToArray();
         var nodes = graphs.SelectMany(graph => graph.Graph.Nodes).Concat(document.Graph?.Nodes ?? []).ToArray();
+        var draw = nodes.Any(n => n.Kind == "Draw" || n.Kind == "Code" && n.Ports.Any(p => p.IsOutput && p.Type == "Layer"))
+            ? VersionDrawNodes.Reachable(graphs, sequences).ToArray() : [];
+        var fromScripts = draw.Length > 0 ? VersionDrawResources.Collect(document, draw, token) : [];
         var instances = activeTextures is null ? null : sequences.SelectMany(ProjectReferences.Effects)
             .Select(effect => effect.Material).OfType<MaterialInstance>()
             .Concat(nodes.Select(node => node.MaterialId).OfType<Guid>().Select(id => new MaterialInstance(id)))
+            .Concat(document.Resources.Where(r => r.Extension == ".nvmat" && fromScripts.Contains(r.Id))
+                .Select(r => new MaterialInstance(r.Id)))
             .ToLookup(instance => instance.MaterialId);
         var local = sequences.SelectMany(ProjectReferences.LocalSources).ToHashSet();
         local.UnionWith(sequences.SelectMany(ProjectReferences.Effects).Select(effect => effect.Id));
@@ -51,6 +56,10 @@ internal static class VersionScope
             Include(node.AssetId);
             Include(node.MaterialId);
             Include(node.ScriptId);
+        }
+        foreach (var id in fromScripts)
+        {
+            Include(id);
         }
         // C# 工程共享一个编译单元，普通辅助类不一定出现在节点或组件引用表里。
         foreach (var script in document.Scripts.Where(script => script.Kind != "Shader"))
