@@ -12,6 +12,7 @@ internal sealed partial class SourcePlayer : IDisposable
     private readonly string path;
     private readonly FrameRate rate;
     private readonly VideoSource? video;
+    private readonly PreviewVideoFrames proxies = new();
     private readonly VideoFrame? image;
     private readonly AudioPlayer playback = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -75,7 +76,7 @@ internal sealed partial class SourcePlayer : IDisposable
         }
     }
 
-    public async Task<VideoFrame?> GetFrameAsync(double seconds, CancellationToken token)
+    public async Task<VideoFrame?> GetFrameAsync(double seconds, CancellationToken token, PreviewRender? preview = null)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         token.ThrowIfCancellationRequested();
@@ -84,7 +85,9 @@ internal sealed partial class SourcePlayer : IDisposable
             return image;
         }
         var time = Math.Clamp(seconds, 0, Math.BitDecrement(DurationSeconds));
-        return await video.GetFrameAsync(time, token).ConfigureAwait(false);
+        return preview is { Divisor: > 1 }
+            ? await proxies.ReadAsync(video, time, preview, token).ConfigureAwait(false)
+            : await video.GetFrameAsync(time, token).ConfigureAwait(false);
     }
 
     public Task<double> StepAsync(double seconds, int direction, CancellationToken token)
@@ -146,6 +149,7 @@ internal sealed partial class SourcePlayer : IDisposable
         lifetime.Cancel();
         playback.Dispose();
         video?.Dispose();
+        proxies.Clear();
         analysisGate.Wait();
         try
         {

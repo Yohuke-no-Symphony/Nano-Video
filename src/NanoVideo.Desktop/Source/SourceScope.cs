@@ -35,6 +35,7 @@ internal sealed partial class SourceScope : Control, IDisposable
     }
 
     public event Action<double>? SeekRequested;
+    public event Action? ScrubCompleted;
     public event Action<double, double>? RangeRequested;
     public event Action<string>? Failed;
 
@@ -271,6 +272,10 @@ internal sealed partial class SourceScope : Control, IDisposable
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        if (panOrigin is null)
+        {
+            ScrubCompleted?.Invoke();
+        }
         panOrigin = null;
         base.OnPointerCaptureLost(e);
     }

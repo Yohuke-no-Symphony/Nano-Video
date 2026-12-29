@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Media;
+using NanoVideo.Pipeline;
 
 namespace NanoVideo.Desktop.Source;
 
@@ -8,8 +11,51 @@ internal sealed partial class SourcePreviewViewModel
 {
     private bool haveStill;
     private bool playSelection;
+    private bool scrubbing;
+    private readonly AdaptivePreview adaptive = new();
+    private PreviewQuality quality;
 
-    public void Seek(double time)
+    internal PreviewQuality Quality
+    {
+        get => quality;
+        set
+        {
+            if (quality != value)
+            {
+                quality = value;
+                adaptive.Reset();
+                RefreshResolution();
+            }
+        }
+    }
+
+    partial void OnScaleChanged(double value) => RefreshResolution();
+
+    private void RefreshResolution()
+    {
+        if (IsVideo && (Playing || scrubbing))
+        {
+            Present(Position);
+        }
+    }
+
+    public void Seek(double time) => Seek(time, false);
+
+    internal void Scrub(double time) => Seek(time, true);
+
+    internal void EndScrub()
+    {
+        if (scrubbing)
+        {
+            scrubbing = false;
+            if (IsVideo)
+            {
+                Present(Position);
+            }
+        }
+    }
+
+    private void Seek(double time, bool dragging)
     {
         if (Player is not { } current || !double.IsFinite(time))
         {
@@ -17,6 +63,7 @@ internal sealed partial class SourcePreviewViewModel
         }
         ++stepRequest;
         Pause();
+        scrubbing = dragging;
         var next = Boundary(time);
         current.Seek(next);
         Present(next);
@@ -66,6 +113,7 @@ internal sealed partial class SourcePreviewViewModel
                 return;
             }
         }
+        scrubbing = false;
         Starting?.Invoke();
         var start = selectionOnly ? range.In : Position >= Duration ? 0 : Position;
         var end = selectionOnly ? range.Out : Duration;
@@ -170,14 +218,22 @@ internal sealed partial class SourcePreviewViewModel
             do
             {
                 number = requested;
-                var frame = await source.GetFrameAsync(Position, token);
+                var start = Stopwatch.GetTimestamp();
+                // 放大查看或逐帧定位时保留源像素。适应窗口时允许使用同一 PTS 区间的缩小帧。
+                var divisor = adaptive.Select(quality, Playing, scrubbing, Scale == 0 && IsVideo);
+                var frame = await source.GetFrameAsync(Position, token, divisor > 1 ? new PreviewRender(divisor) : null);
                 if (token.IsCancellationRequested)
                 {
                     return;
                 }
-                if (frame is not null && (number == requested || Playing))
+                if (frame is not null && (number == requested || Playing &&
+                    divisor == adaptive.Select(quality, true, false, Scale == 0 && IsVideo)))
                 {
                     FrameReady?.Invoke(frame);
+                    if (Playing && IsVideo && Scale == 0 && quality == PreviewQuality.Auto)
+                    {
+                        adaptive.Observe(divisor, Stopwatch.GetElapsedTime(start).TotalSeconds, timer.Interval.TotalSeconds);
+                    }
                     haveStill = source.Asset.Kind == AssetKind.Image;
                 }
             }
@@ -220,7 +276,8 @@ internal sealed partial class SourcePreviewViewModel
         Active = null;
         Subclips = [];
         Error = "";
-        Loading = haveStill = false;
+        Loading = haveStill = scrubbing = false;
+        adaptive.Reset();
         FrameReady?.Invoke(null);
         RefreshSource();
         old?.Dispose();

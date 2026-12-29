@@ -24,7 +24,9 @@ public sealed class SourceScopeTests : IDisposable
         using var scope = new SourceScope();
         var visible = (Start: 0d, End: source.DurationSeconds);
         var seek = -1d;
+        var completed = 0;
         scope.SeekRequested += value => seek = value;
+        scope.ScrubCompleted += () => ++completed;
         scope.RangeRequested += (start, end) =>
         {
             visible = (start, end);
@@ -47,6 +49,7 @@ public sealed class SourceScopeTests : IDisposable
             window.MouseMove(right);
             window.MouseUp(right, MouseButton.Left);
             Assert.Equal(3, seek, 5);
+            Assert.Equal(1, completed);
             window.MouseWheel(anchor, new Vector(0, 2));
             Assert.Equal(1, visible.Start + (visible.End - visible.Start) / 4, 6);
             var zoomed = visible;

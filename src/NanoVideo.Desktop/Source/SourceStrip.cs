@@ -73,20 +73,24 @@ internal sealed class SourceStrip : Control
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        handle = null;
-        e.Pointer.Capture(null);
+        if (e.Pointer.Captured == this)
+        {
+            e.Pointer.Capture(null);
+            e.Handled = true;
+        }
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         handle = null;
+        (DataContext as SourcePreviewViewModel)?.EndScrub();
         base.OnPointerCaptureLost(e);
     }
 
     private void Move(Point point)
     {
         var time = Math.Clamp(point.X / WidthOfRange, 0, 1) * Model.Duration;
-        Model.Seek(time);
+        Model.Scrub(time);
         if (handle == -1)
         {
             Model.MarkIn();

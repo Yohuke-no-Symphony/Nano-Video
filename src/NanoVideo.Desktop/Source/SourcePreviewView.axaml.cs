@@ -35,7 +35,8 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
         Model.RangeChanged += ShowRange;
         Model.PlayheadChanged += ShowPosition;
         Model.PropertyChanged += ModelChanged;
-        Scope.SeekRequested += Model.Seek;
+        Scope.SeekRequested += Model.Scrub;
+        Scope.ScrubCompleted += Model.EndScrub;
         Scope.RangeRequested += Model.SetView;
         Scope.Failed += message => Model.Error = message;
         SizeChanged += (_, _) => LayoutTools();
@@ -161,8 +162,8 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
         var scale = Model.Scale / (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
         PictureScroll.HorizontalScrollBarVisibility = PictureScroll.VerticalScrollBarVisibility =
             fit ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        PictureHost.Width = fit ? double.NaN : bitmap!.PixelSize.Width * scale;
-        PictureHost.Height = fit ? double.NaN : bitmap!.PixelSize.Height * scale;
+        PictureHost.Width = fit ? double.NaN : Model.Player!.Width * scale;
+        PictureHost.Height = fit ? double.NaN : Model.Player!.Height * scale;
         SizeGrid();
     }
 
@@ -291,10 +292,11 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
 
     private void Zoom(object? sender, PointerWheelEventArgs e)
     {
-        if (bitmap is not null && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+        if (bitmap is not null && Model.Player is { } source &&
+            (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
         {
             var scale = Model.Scale == 0 ? GridBackground.Width * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) /
-                bitmap.PixelSize.Width : Model.Scale;
+                source.Width : Model.Scale;
             Model.Scale = Math.Clamp(scale * Math.Pow(1.2, e.Delta.Y), .025, 32);
             e.Handled = true;
         }

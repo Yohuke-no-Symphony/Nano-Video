@@ -1,6 +1,13 @@
 using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Source;
 using NanoVideo.Media;
 using SkiaSharp;
@@ -98,8 +105,7 @@ public sealed class SourcePlayerTests : IDisposable
         await Assert.ThrowsAsync<ObjectDisposedException>(() => source.AnalyzeAsync(0, 1, 64, false, Token));
     }
 
-    [Fact]
-    public async Task VariableFrameRateStepsUseAdjacentPtsAndAudioStartsOnItsOwnTimestamp()
+    private async Task<string> CreateVfrAsync()
     {
         var path = Path.Combine(root.FullName, "变帧率.mkv");
         using var process = Process.Start(new ProcessStartInfo(MediaTools.Resolve("ffmpeg"))
@@ -115,6 +121,62 @@ public sealed class SourcePlayerTests : IDisposable
         })!;
         await process.WaitForExitAsync(Token);
         Assert.Equal(0, process.ExitCode);
+        return path;
+    }
+
+    [AvaloniaFact]
+    public async Task ScrubbingReusesOnlyTheExactPtsIntervalAndSettlesOnTheOriginalFrame()
+    {
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, await CreateVfrAsync(), true);
+        var document = ProjectDocument.CreateDefault("预览") with { Assets = [asset] };
+        var file = new ProjectFile(Path.Combine(root.FullName, "test.nvproj"), document);
+        using var model = new SourcePreviewViewModel(root.FullName);
+        VideoFrame? latest = null;
+        var pending = new TaskCompletionSource<VideoFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.FrameReady += frame =>
+        {
+            latest = frame;
+            if (frame is not null)
+            {
+                pending.TrySetResult(frame);
+            }
+        };
+        async Task<VideoFrame> Read(Action action)
+        {
+            pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            action();
+            return await pending.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);
+        }
+        await model.OpenAsync(file, asset, HardwareMode.Cpu);
+        Assert.Equal((32, 16), (latest!.Width, latest.Height));
+        var first = await Read(() => model.Scrub(.3));
+        Assert.Equal((16, 8), (first.Width, first.Height));
+        Assert.Equal(.3, first.Seconds, 6);
+        Assert.Same(first, await Read(() => model.Scrub(.89)));
+        var next = await Read(() => model.Scrub(.9));
+        Assert.Equal(.9, next.Seconds, 6);
+        Assert.Same(first, await Read(() => model.Scrub(.85)));
+        var original = await Read(model.EndScrub);
+        Assert.Equal(.3, original.Seconds, 6);
+        Assert.Equal((32, 16), (original.Width, original.Height));
+        Assert.Equal((await model.Player!.GetFrameAsync(.85, Token))!.Bgra, original.Bgra);
+
+        model.Quality = PreviewQuality.Quarter;
+        Assert.Equal(8, (await Read(() => model.Scrub(.49))).Width);
+        Assert.Equal(32, (await Read(() => model.Scale = 1)).Width);
+        Assert.Equal(32, (await Read(() => model.Scrub(.1))).Width);
+        Assert.Equal(8, (await Read(() => model.Scale = 0)).Width);
+        Assert.Equal(32, (await Read(() => model.Quality = PreviewQuality.Full)).Width);
+        model.EndScrub();
+        await model.StepAsync(1);
+        Assert.Equal(.2, model.Position, 6);
+        Assert.Equal("", model.Error);
+    }
+
+    [Fact]
+    public async Task VariableFrameRateStepsUseAdjacentPtsAndAudioStartsOnItsOwnTimestamp()
+    {
+        var path = await CreateVfrAsync();
         using var source = await OpenAsync(path);
         Assert.Equal(1.5, source.DurationSeconds, 6);
         Assert.True(source.HasAudio);
@@ -146,6 +208,65 @@ public sealed class SourcePlayerTests : IDisposable
         await source.PlayAsync(0, source.DurationSeconds, true, Token);
         source.Pause();
         Assert.False(source.IsPlaying);
+    }
+
+    [AvaloniaFact]
+    public async Task BothScrubSurfacesRestoreFullPixelsOnReleaseAndPause()
+    {
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, await CreateVfrAsync(), true);
+        var file = new ProjectFile(Path.Combine(root.FullName, "test.nvproj"),
+            ProjectDocument.CreateDefault("预览") with { Assets = [asset] });
+        using var view = new SourcePreviewView(new(root.FullName) { Muted = true, Quality = PreviewQuality.Quarter });
+        var model = view.Model;
+        var window = new Window { Width = 640, Height = 500, Content = view };
+        async Task<VideoFrame> Next(int width, Action action)
+        {
+            var result = new TaskCompletionSource<VideoFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Ready(VideoFrame? frame)
+            {
+                if (frame?.Width == width)
+                {
+                    result.TrySetResult(frame);
+                }
+            }
+            model.FrameReady += Ready;
+            try
+            {
+                action();
+                return await result.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);
+            }
+            finally
+            {
+                model.FrameReady -= Ready;
+            }
+        }
+        try
+        {
+            window.Show();
+            await model.OpenAsync(file, asset, HardwareMode.Cpu);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            foreach (var control in new Control[] { view.Scrubber, view.Scope })
+            {
+                var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(point);
+                var reduced = await Next(8, () => window.MouseDown(point, MouseButton.Left));
+                var full = await Next(32, () => window.MouseUp(point, MouseButton.Left));
+                Assert.Equal(.3, reduced.Seconds, 6);
+                Assert.Equal(reduced.Seconds, full.Seconds);
+                Assert.Equal(.75, model.Position, 2);
+            }
+            await Next(8, () => _ = model.PlayAsync());
+            Assert.True(model.Playing);
+            var paused = await Next(32, model.Pause);
+            Assert.False(model.Playing);
+            Assert.Equal((await model.Player!.GetFrameAsync(model.Position, Token))!.Bgra, paused.Bgra);
+            Assert.Equal("", model.Error);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private Task<SourcePlayer> OpenAsync(string path, double offset = 0)

@@ -21,6 +21,8 @@ internal sealed partial class StudioController
     private void InitializeSource()
     {
         sourceView = new(new(host.DirectoryPath));
+        SourceMonitor.Quality = transport.Quality;
+        transport.QualityChanged += () => SourceMonitor.Quality = transport.Quality;
         Window.SetPanel(WorkbenchPanel.Source, sourceView);
         SourceMonitor.Starting += () =>
         {
