@@ -10,7 +10,8 @@ public sealed class MaterialProgram : IDisposable
     private readonly MaterialAsset asset;
     private bool disposed;
     private readonly List<(int Index, MaterialPass Pass, RuntimeEffectPass Shader)> passes = [];
-    private readonly Dictionary<string, SKImage> tables = [];
+    private readonly Dictionary<string, MaterialLookup> tables = [];
+    private readonly Dictionary<(Guid Owner, string Name), MaterialLookup> overrides = [];
     private readonly Lock gate = new();
     private readonly Dictionary<string, ShaderProperty> properties = [];
     private readonly HashSet<string> textureSlots = [];
@@ -88,7 +89,9 @@ public sealed class MaterialProgram : IDisposable
             }
             foreach (var item in properties.Values.Where(p => p.Type == "Texture2D" && !p.IsTextureSlot))
             {
-                tables[item.Name] = MakeTable(item);
+                var colors = item.Widget == "gradient"
+                    ? asset.Gradients.GetValueOrDefault(item.Name) ?? [0xFF000000, 0xFFFFFFFF] : null;
+                tables[item.Name] = new(item.Name, colors, colors is null ? asset.Curves.GetValueOrDefault(item.Name) : null);
             }
         }
         catch
@@ -138,60 +141,67 @@ public sealed class MaterialProgram : IDisposable
         return defines + "#line 1\n";
     }
 
-    private SKImage MakeTable(ShaderProperty property)
+    private SKImage Lookup(string name, MaterialInstance? instance, Guid owner)
     {
-        const int WIDTH = 256;
-        using var bitmap = new SKBitmap(WIDTH, 1, SKColorType.Rgba8888, SKAlphaType.Premul);
-        if (property.Widget == "gradient")
+        var gradient = properties[name].Widget == "gradient";
+        var colors = gradient ? instance?.Gradients?.GetValueOrDefault(name) : null;
+        var keys = gradient ? null : instance?.Curves?.GetValueOrDefault(name);
+        if (colors is null && keys is null)
         {
-            var colors = asset.Gradients.GetValueOrDefault(property.Name) ?? [0xFF000000, 0xFFFFFFFF];
-            if (colors.Length < 2)
-            {
-                throw new InvalidDataException(property.Name);
-            }
-            using var canvas = new SKCanvas(bitmap);
-            using var shader = SKShader.CreateLinearGradient(new(.5f, 0), new(WIDTH - .5f, 0),
-                colors.Select(c => new SKColor(c)).ToArray(), SKShaderTileMode.Clamp);
-            using var paint = new SKPaint { Shader = shader };
-            canvas.DrawPaint(paint);
+            return tables[name].Image;
         }
-        else
+
+        // 保留每个效果和槽的最近一张表。脚本逐帧创建的临时实例共用单个槽，避免缓存持续增长。
+        var key = (owner, name);
+        if (overrides.TryGetValue(key, out var saved) && saved.Matches(colors, keys))
         {
-            var curve = new AnimationCurve(property.Name, asset.Curves.GetValueOrDefault(property.Name) ?? [new(0, 0), new(1, 1)]);
-            if (curve.Keys.Length == 0 || curve.Keys.Any(k => !k.IsValid || k.IsVector) ||
-                curve.Keys.Zip(curve.Keys.Skip(1)).Any(pair => pair.First.Time >= pair.Second.Time))
-            {
-                throw new InvalidDataException(property.Name);
-            }
-            for (var i = 0; i < WIDTH; i++)
-            {
-                var value = (byte)Math.Round(Math.Clamp(curve.Evaluate(i / (WIDTH - 1d)), 0, 1) * 255);
-                bitmap.SetPixel(i, 0, new(value, value, value));
-            }
+            return saved.Image;
         }
-        bitmap.SetImmutable();
-        return SKImage.FromBitmap(bitmap);
+        var next = new MaterialLookup(name, colors, keys);
+        saved?.Dispose();
+        overrides[key] = next;
+        return next.Image;
+    }
+
+    private Dictionary<string, string> Samplers(MaterialInstance? instance)
+    {
+        if (instance?.Samplers is not { Count: > 0 } local)
+        {
+            return asset.Samplers;
+        }
+        var result = new Dictionary<string, string>(asset.Samplers);
+        foreach (var (name, mode) in local)
+        {
+            result[name] = mode;
+        }
+        return result;
     }
 
     public void Draw(SKCanvas canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
         float progress = 0, float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
-        SKSizeI? destination = null)
+        SKSizeI? destination = null, MaterialInstance? instance = null, Guid owner = default)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             DrawStages(canvas, size, frame, input, second, parameters, images, progress, energy, motion, tint, bands,
-                destination ?? size);
+                destination ?? size, instance, owner);
         }
     }
 
     private void DrawStages(SKCanvas canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
-        float progress, float energy, float motion, uint tint, float[]? bands, SKSizeI destination)
+        float progress, float energy, float motion, uint tint, float[]? bands, SKSizeI destination, MaterialInstance? instance, Guid owner)
     {
         Dictionary<int, SKImage> outputs = [];
         var source = input;
+        var samplers = Samplers(instance);
+        var textures = new Dictionary<string, SKImage>(images);
+        foreach (var name in tables.Keys)
+        {
+            textures[name] = Lookup(name, instance, owner);
+        }
         var values = properties.ToDictionary(p => p.Key, p => p.Value.Defaults);
         foreach (var pair in asset.Values.Concat(parameters))
         {
@@ -206,11 +216,7 @@ public sealed class MaterialProgram : IDisposable
             {
                 var target = new SKSizeI(Math.Max(1, checked((int)Math.Round(size.Width * pass.Scale))),
                     Math.Max(1, checked((int)Math.Round(size.Height * pass.Scale))));
-                var bindings = new Dictionary<string, SKImage>(tables);
-                foreach (var pair in images)
-                {
-                    bindings[pair.Key] = pair.Value;
-                }
+                var bindings = pass.Inputs.Count == 0 ? textures : new Dictionary<string, SKImage>(textures);
                 foreach (var (name, previous) in pass.Inputs)
                 {
                     if ((previous < 0 ? input : outputs[previous]) is { } picture)
@@ -226,7 +232,7 @@ public sealed class MaterialProgram : IDisposable
                 var secondary = pass.Inputs.ContainsKey("inputLayerB") ? bindings.GetValueOrDefault("inputLayerB") : second;
                 source = outputs[index] = shader.RenderImage(target, frame, energy, primary,
                     motion: motion, tint: tint, bands: bands, inputB: secondary,
-                    progress: progress, values: values, textures: bindings, samplers: asset.Samplers);
+                    progress: progress, values: values, textures: bindings, samplers: samplers);
             }
             if (source is not null)
             {
@@ -257,6 +263,11 @@ public sealed class MaterialProgram : IDisposable
             {
                 image.Dispose();
             }
+            foreach (var item in overrides.Values)
+            {
+                item.Dispose();
+            }
+            overrides.Clear();
             tables.Clear();
             passes.Clear();
         }

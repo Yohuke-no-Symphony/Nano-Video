@@ -144,7 +144,7 @@ internal sealed partial class FramePipeline
                 {
                     request?.BeginShader();
                     program.Draw(canvas, raster, frame, layer, other, values, bindings, progress, energy, motion, tint,
-                        bands, Size);
+                        bands, Size, instance, effect?.Id ?? Guid.Empty);
                     request?.EndShader(program.Backend);
                     return;
                 }

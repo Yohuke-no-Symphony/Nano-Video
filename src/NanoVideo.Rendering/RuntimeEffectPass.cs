@@ -12,6 +12,24 @@ public sealed class RuntimeEffectPass : IDisposable
     private readonly bool automatic;
     private readonly Lock gate = new();
 
+    public static string SamplerMode(string nameOrMode) => SamplerCode(nameOrMode) switch
+    {
+        1 => "Point Clamp",
+        2 => "Linear Repeat",
+        3 => "Point Repeat",
+        4 => "Linear Mirror",
+        5 => "Point Mirror",
+        _ => "Linear Clamp"
+    };
+
+    private static int SamplerCode(string nameOrMode)
+    {
+        bool Has(string value) => nameOrMode.Contains(value, StringComparison.OrdinalIgnoreCase);
+        var filter = Has("point") || Has("nearest") ? 1 : 0;
+        var wrap = Has("mirror") ? 4 : Has("repeat") || Has("wrap") ? 2 : 0;
+        return filter | wrap;
+    }
+
     public RuntimeEffectPass(string source, string pixelEntry = "PSMain", string? vertexEntry = null,
         string? computeEntry = null, ShaderBackend backend = ShaderBackend.Auto, bool highPrecision = false)
     {
@@ -138,10 +156,7 @@ public sealed class RuntimeEffectPass : IDisposable
                     }
                     else if (type == "SamplerState")
                     {
-                        var mode = (samplers?.GetValueOrDefault(name) ?? name).ToLowerInvariant();
-                        var filter = mode.Contains("point") || mode.Contains("nearest") ? 1 : 0;
-                        var wrap = mode.Contains("mirror") ? 4 : mode.Contains("repeat") || mode.Contains("wrap") ? 2 : 0;
-                        ShaderNative.SetSampler(effect, name, filter | wrap);
+                        ShaderNative.SetSampler(effect, name, SamplerCode(samplers?.GetValueOrDefault(name) ?? name));
                     }
                     else if (type != "RWTexture2D")
                     {

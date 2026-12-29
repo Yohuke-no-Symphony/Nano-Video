@@ -63,12 +63,7 @@ internal static class SequenceCopy
             {
                 Id = local[effect.Id],
                 GraphId = graphs?.GetValueOrDefault(effect.GraphId, effect.GraphId) ?? effect.GraphId,
-                Material = effect.Material is { } material ? material with
-                {
-                    MaterialId = Resolve(material.MaterialId),
-                    Values = material.Values.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray()),
-                    Textures = material.Textures.ToDictionary(pair => pair.Key, pair => Resolve(pair.Value))
-                } : null,
+                Material = effect.Material?.Copy(Resolve),
                 Parameters = effect.Parameters.ToDictionary(p => Port(p.Key), p => p.Value),
                 VectorParameters = effect.VectorParameters.ToDictionary(p => Port(p.Key), p => p.Value),
                 Drivers = PropertyDriver.Remap(effect.Drivers, local, preserveIds, Port, Source),

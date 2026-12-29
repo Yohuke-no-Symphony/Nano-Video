@@ -266,7 +266,7 @@ public sealed class FlowProgram<TLayer> where TLayer : class
         }
 
         // 同一个材质输出可接到多个分支。写入参数时不能改变另一分支或上一帧的状态。
-        var next = source with { Values = new(source.Values), Textures = new(source.Textures) };
+        var next = source.Copy();
         if (step.Node.Kind == "SetMaterialFloat")
         {
             next.SetFloat(key, (float)step.Number("value"));
