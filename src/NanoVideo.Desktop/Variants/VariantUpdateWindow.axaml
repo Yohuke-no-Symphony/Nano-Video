@@ -1,0 +1,205 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NanoVideo.Desktop.Variants"
+        xmlns:projects="clr-namespace:NanoVideo.Application.Projects;assembly=NanoVideo.Application"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Variants.VariantUpdateWindow"
+        x:DataType="local:VariantUpdateViewModel"
+        Title="{DynamicResource NV.VariantReview}" Background="{DynamicResource WorkbenchBackground}"
+        Width="1060" Height="634" MinWidth="700" MinHeight="528"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Resources>
+    <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#283B57"/>
+    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#304978"/>
+    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="#344F75"/>
+    <x:Double x:Key="TreeViewItemIndent">12</x:Double>
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.value">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="MaxLines" Value="2"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="MinHeight" Value="62"/>
+    </Style>
+    <Style Selector="Border.picture">
+      <Setter Property="Background" Value="#101215"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="TreeViewItem">
+      <Setter Property="IsExpanded" Value="True"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="Padding" Value="1,3,5,3"/>
+    </Style>
+    <Style Selector="wb|WorkbenchIcon">
+      <Setter Property="Width" Value="16"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="wb|WorkbenchIcon.resolved">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="TextBlock.resolved">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="wb|WorkbenchIcon.warning">
+      <Setter Property="Foreground" Value="#FFC579"/>
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="Foreground" Value="#FFC579"/>
+    </Style>
+    <Style Selector="Button, ComboBox">
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Padding" Value="9,3"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="MinWidth" Value="88"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16,13,16,14" RowSpacing="13">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="3">
+        <TextBlock Classes="heading" Text="{Binding Name}" ToolTip.Tip="{Binding Name}"/>
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <wb:WorkbenchIcon Kind="Link" Width="14" Height="14"/>
+          <TextBlock Classes="muted" Text="{Binding SourceName}" MaxWidth="262" ToolTip.Tip="{Binding SourceName}"/>
+        </StackPanel>
+      </StackPanel>
+      <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Affected}"/>
+      <ComboBox x:Name="Artworks" Grid.Column="2" Width="174" VerticalAlignment="Center"
+                IsVisible="{Binding Multiple}" ItemsSource="{Binding Artworks}"
+                AutomationProperties.Name="{DynamicResource NV.VariantAfter}"
+                SelectedItem="{Binding Artwork, Mode=TwoWay}"/>
+    </Grid>
+    <Grid Grid.Row="1" ColumnSpacing="15">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="184" MaxWidth="266"/>
+        <ColumnDefinition Width="2.7*"/>
+      </Grid.ColumnDefinitions>
+      <Border Background="{DynamicResource WorkbenchSurface}" CornerRadius="6" Padding="4,6">
+        <TreeView x:Name="Changes" Background="Transparent"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Roots}"
+                  SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.VariantReview}">
+          <TreeView.ItemTemplate>
+            <TreeDataTemplate x:DataType="local:VariantTreeNode" ItemsSource="{Binding Children}">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" ToolTip.Tip="{Binding Hint}">
+                <wb:WorkbenchIcon Kind="{Binding Icon}" Classes.warning="{Binding Warning}" Classes.resolved="{Binding Resolved}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Classes.warning="{Binding Warning}"/>
+              </Grid>
+            </TreeDataTemplate>
+          </TreeView.ItemTemplate>
+        </TreeView>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="9">
+          <TextBlock Classes="muted" Text="{DynamicResource NV.VariantBefore}"/>
+          <TextBlock Grid.Column="1" Classes="resolved" Text="{DynamicResource NV.VariantAfter}"/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="9">
+          <Border Classes="picture">
+            <Image x:Name="Before" Source="{Binding Before}" Stretch="Uniform"
+                   AutomationProperties.Name="{DynamicResource NV.VariantBefore}"/>
+          </Border>
+          <Border Grid.Column="1" Classes="picture">
+            <Image x:Name="After" Source="{Binding After}" Stretch="Uniform"
+                   AutomationProperties.Name="{DynamicResource NV.VariantAfter}"/>
+          </Border>
+          <Border Grid.ColumnSpan="2" Background="#B21B1D20" IsVisible="{Binding HasMessage}" CornerRadius="5" Padding="18,4">
+            <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxLines="4"
+                       Text="{Binding Message}" ToolTip.Tip="{Binding Message}"/>
+          </Border>
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="4">
+          <Button x:Name="Previous" Classes="tool" Command="{Binding PreviousCommand}"
+                  ToolTip.Tip="{DynamicResource NV.Previous}" AutomationProperties.Name="{DynamicResource NV.Previous}">
+            <wb:WorkbenchIcon Kind="Previous"/>
+          </Button>
+          <Button x:Name="Next" Grid.Column="1" Classes="tool" Command="{Binding NextCommand}"
+                  ToolTip.Tip="{DynamicResource NV.Next}" AutomationProperties.Name="{DynamicResource NV.Next}">
+            <wb:WorkbenchIcon Kind="Next"/>
+          </Button>
+          <Slider x:Name="Frame" Grid.Column="2" Minimum="0" Maximum="{Binding LastFrame}" Value="{Binding Frame, Mode=TwoWay}"
+                  TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" Margin="4,0,8,0"
+                  AutomationProperties.Name="{Binding Stamp}"/>
+          <TextBlock Grid.Column="3" Text="{Binding Stamp}" Classes="muted"/>
+        </Grid>
+        <StackPanel Grid.Row="3" Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Classes="heading" Text="{Binding Detail.Path}" ToolTip.Tip="{Binding Detail.Path}"/>
+            <TextBlock Grid.Column="1" Classes="muted" MaxWidth="234" Text="{Binding Detail.Status}"
+                       Classes.warning="{Binding Detail.Warning}" Classes.resolved="{Binding Detail.Resolved}"
+                       ToolTip.Tip="{Binding Detail.Status}"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+            <Border Classes="card" ToolTip.Tip="{Binding Detail.Base}">
+              <StackPanel Spacing="5">
+                <TextBlock Classes="muted" Text="{DynamicResource NV.VariantBase}"/>
+                <TextBlock Classes="value" Text="{Binding Detail.Base}"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="card" ToolTip.Tip="{Binding Detail.Local}">
+              <StackPanel Spacing="5">
+                <TextBlock Classes="muted" Text="{DynamicResource NV.VariantLocal}"/>
+                <TextBlock Classes="value" Text="{Binding Detail.Local}"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="card" ToolTip.Tip="{Binding Detail.Source}">
+              <StackPanel Spacing="5">
+                <TextBlock Classes="muted" Text="{DynamicResource NV.VariantSource}"/>
+                <TextBlock Classes="value" Text="{Binding Detail.Source}"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" IsVisible="{Binding HasTargets}">
+            <ComboBox x:Name="Targets" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target, Mode=TwoWay}"
+                      PlaceholderText="{DynamicResource NV.VariantTarget}" AutomationProperties.Name="{DynamicResource NV.VariantTarget}"/>
+            <Button x:Name="Rebind" Grid.Column="1" IsVisible="{Binding Detail.CanRebind}" Content="{DynamicResource NV.VariantRebind}"
+                    Command="{Binding ChooseCommand}" CommandParameter="{x:Static projects:VariantChoice.Rebind}"/>
+            <Button x:Name="PlaceBefore" Grid.Column="2" IsVisible="{Binding Detail.CanPlace}" Content="{DynamicResource NV.VariantBeforeTarget}"
+                    Command="{Binding ChooseCommand}" CommandParameter="{x:Static projects:VariantChoice.PlaceBefore}"/>
+            <Button x:Name="PlaceAfter" Grid.Column="3" IsVisible="{Binding Detail.CanPlace}" Content="{DynamicResource NV.VariantAfterTarget}"
+                    Command="{Binding ChooseCommand}" CommandParameter="{x:Static projects:VariantChoice.PlaceAfter}"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7" MinHeight="28">
+            <TextBlock Classes="muted" IsVisible="{Binding Detail.Retain}" Text="{DynamicResource NV.VariantRetained}"
+                       ToolTip.Tip="{DynamicResource NV.VariantRetained}" TextWrapping="Wrap" MaxLines="2"/>
+            <Button x:Name="Keep" Grid.Column="1" IsVisible="{Binding Detail.NeedsChoice}" Content="{DynamicResource NV.VariantKeep}"
+                    Command="{Binding ChooseCommand}" CommandParameter="{x:Static projects:VariantChoice.Local}"/>
+            <Button x:Name="Accept" Grid.Column="2" IsVisible="{Binding Detail.NeedsChoice}" Content="{Binding Detail.Accept}"
+                    Command="{Binding ChooseCommand}" CommandParameter="{x:Static projects:VariantChoice.Source}"/>
+            <Button x:Name="Revisit" Grid.Column="2" IsVisible="{Binding Detail.Resolved}" Content="{DynamicResource NV.VariantRevisit}"
+                    Command="{Binding RevisitCommand}"/>
+          </Grid>
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource WorkbenchBorder}" Padding="0,12,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Text="{Binding Remaining}" Classes.warning="{Binding !CanApply}" Classes.resolved="{Binding CanApply}"/>
+        <Button Grid.Column="1" x:Name="Cancel" MinWidth="78" Content="{DynamicResource NV.Cancel}" Click="OnCancel"/>
+        <Button Grid.Column="2" x:Name="Apply" MinWidth="88" Content="{DynamicResource NV.Apply}" Click="OnApply"
+                Classes="primary" IsEnabled="{Binding CanApply}"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
