@@ -1,5 +1,6 @@
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
 using SkiaSharp;
 
 namespace NanoVideo.Rendering;
@@ -12,7 +13,8 @@ public sealed class MaterialProgram : IDisposable
     private readonly Dictionary<string, SKImage> tables = [];
     private readonly Lock gate = new();
     private readonly Dictionary<string, ShaderProperty> properties = [];
-    private readonly List<string> textureSlots = [];
+    private readonly HashSet<string> textureSlots = [];
+    private readonly Dictionary<int, string[]> inputSlots = [];
     public IEnumerable<ShaderProperty> Properties => properties.Values;
     public bool CanScalePreview => passes.Count == 1 && passes[0].Pass.Scale == 1 && !passes[0].Shader.HighPrecision;
     public ShaderBackend? Backend => passes.Count > 0 ? passes[^1].Shader.Backend : null;
@@ -23,6 +25,7 @@ public sealed class MaterialProgram : IDisposable
         var stages = asset.Stages();
         var defines = DefineKeywords(asset.Keywords);
         var last = Array.FindLastIndex(stages, asset.IsEnabled);
+        var declared = new Dictionary<string, int>();
         try
         {
             for (var i = 0; i <= last; i++)
@@ -32,8 +35,7 @@ public sealed class MaterialProgram : IDisposable
                 {
                     continue;
                 }
-                if (!(pass.Scale > 0) || !double.IsFinite(pass.Scale) ||
-                    pass.Inputs.Values.Any(index => index != -1 && passes.All(stage => stage.Index != index)))
+                if (!(pass.Scale > 0) || !double.IsFinite(pass.Scale))
                 {
                     throw new InvalidDataException($"{asset.Id}: Pass {i + 1}");
                 }
@@ -41,21 +43,52 @@ public sealed class MaterialProgram : IDisposable
                 var shader = new RuntimeEffectPass(text, pass.PixelEntry, pass.VertexEntry, pass.ComputeEntry,
                     backend, highPrecision: i != last);
                 passes.Add((i, pass, shader));
+                var slots = new List<string>();
+                if (shader.UsesInput)
+                {
+                    slots.Add("inputLayer");
+                }
+                if (shader.UsesInputB)
+                {
+                    slots.Add("inputLayerB");
+                }
                 foreach (var property in ShaderProperty.Reflect(text, shader))
                 {
-                    properties.TryAdd(property.Name, property);
+                    var name = property.Name;
+                    if (properties.TryGetValue(name, out var previous))
+                    {
+                        if (Kind(previous) != Kind(property))
+                        {
+                            throw new InvalidDataException(LanguageCatalog.Format("MaterialPassPropertyConflict",
+                                name, declared[name] + 1, Kind(previous), i + 1, Kind(property)));
+                        }
+                    }
+                    else
+                    {
+                        properties.Add(name, property);
+                        declared.Add(name, i);
+                    }
+                    if (property.IsTextureSlot)
+                    {
+                        slots.Add(name);
+                        if (!pass.Inputs.ContainsKey(name))
+                        {
+                            textureSlots.Add(name);
+                        }
+                    }
                 }
+                inputSlots[i] = slots.ToArray();
+                // 保留工程中的旧连线。只读取当前 Pass 实际声明的槽，避免旧纹理覆盖新的查找表。
+                var inputs = pass.Inputs.Where(pair => slots.Contains(pair.Key)).ToDictionary();
+                if (inputs.Values.Any(index => index != -1 && (index >= i || !inputSlots.ContainsKey(index))))
+                {
+                    throw new InvalidDataException($"{asset.Id}: Pass {i + 1}");
+                }
+                passes[^1] = (i, pass with { Inputs = inputs }, shader);
             }
-            foreach (var item in properties.Values.Where(p => p.Type == "Texture2D"))
+            foreach (var item in properties.Values.Where(p => p.Type == "Texture2D" && !p.IsTextureSlot))
             {
-                if (item.IsTextureSlot)
-                {
-                    textureSlots.Add(item.Name);
-                }
-                else
-                {
-                    tables[item.Name] = MakeTable(item);
-                }
+                tables[item.Name] = MakeTable(item);
             }
         }
         catch
@@ -65,12 +98,22 @@ public sealed class MaterialProgram : IDisposable
         }
     }
 
+    private static string Kind(ShaderProperty field) =>
+        field.Type == "Texture2D" && !field.IsTextureSlot ? $"Texture2D @{field.Widget}" : field.Type;
+
+    public IReadOnlyList<string> InputSlots(int passIndex) => inputSlots.GetValueOrDefault(passIndex, []);
+
+    public bool UsesTexture(string name) => textureSlots.Contains(name);
+
     public bool AcceptsValue(string name, int components) =>
         properties.TryGetValue(name, out var property) && property.AcceptsValue(components);
 
     public bool IsNumeric(string name) => properties.TryGetValue(name, out var property) && property.IsNumeric;
 
-    /// <summary>只解析当前变体反射出的纹理槽。工程保留失配的数据以备着色器恢复或用户重绑。</summary>
+    public bool AcceptsNumeric(string name, int channels) =>
+        properties.TryGetValue(name, out var property) && property.IsNumeric && property.AcceptsValue(channels);
+
+    /// <summary>只解析仍从实例或共享材质取图的活动纹理槽。工程保留旧数据以备用户恢复。</summary>
     public IEnumerable<KeyValuePair<string, Guid>> TextureBindings(MaterialInstance? instance = null)
     {
         foreach (var name in textureSlots)
@@ -174,9 +217,15 @@ public sealed class MaterialProgram : IDisposable
                     {
                         bindings[name] = picture;
                     }
+                    else
+                    {
+                        bindings.Remove(name);
+                    }
                 }
-                source = outputs[index] = shader.RenderImage(target, frame, energy, bindings.GetValueOrDefault("inputLayer") ?? source,
-                    motion: motion, tint: tint, bands: bands, inputB: bindings.GetValueOrDefault("inputLayerB") ?? second,
+                var primary = pass.Inputs.ContainsKey("inputLayer") ? bindings.GetValueOrDefault("inputLayer") : source;
+                var secondary = pass.Inputs.ContainsKey("inputLayerB") ? bindings.GetValueOrDefault("inputLayerB") : second;
+                source = outputs[index] = shader.RenderImage(target, frame, energy, primary,
+                    motion: motion, tint: tint, bands: bands, inputB: secondary,
                     progress: progress, values: values, textures: bindings, samplers: asset.Samplers);
             }
             if (source is not null)

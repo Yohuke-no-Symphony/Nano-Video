@@ -15,14 +15,15 @@ internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? eff
     internal Dictionary<string, PropertyBake[]> Bakes =>
         effect is not null ? effect.Bakes : clip is not null ? clip.Bakes : track.Bakes;
 
-    internal PropertyBake? BakeAt(string property)
+    internal PropertyBake? BakeAt(string property, int? channels = null)
     {
         if (Bakes.TryGetValue(property, out var layers))
         {
             foreach (var layer in layers)
             {
                 // 用合成时间比较边界，避免 2.3 − 2 仍落在 [0.1, 0.3) 内。
-                if (time >= start + layer.Range.In && time < start + layer.Range.Out)
+                if ((!channels.HasValue || layer.Channels.Length == channels) &&
+                    time >= start + layer.Range.In && time < start + layer.Range.Out)
                 {
                     return layer;
                 }
@@ -36,7 +37,7 @@ internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? eff
     internal ClipTransform Transform =>
         sampled ??= TimelineEngine.TransformAt(clip?.Transform ?? track.Transform, Curves, LocalTime);
 
-    internal PropertyValue? Manual(string property)
+    internal PropertyValue? Manual(string property, int? channels = null)
     {
         if (effect is null)
         {
@@ -60,7 +61,7 @@ internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? eff
         }
         foreach (var curve in Curves)
         {
-            if (curve.Property == property && curve.Keys.Length > 0)
+            if (curve.Property == property && curve.Keys.Length > 0 && (!channels.HasValue || (curve.IsVector ? 2 : 1) == channels))
             {
                 return curve.IsVector ? new(curve.EvaluateVector(LocalTime)) : new(curve.Evaluate(LocalTime));
             }
@@ -69,15 +70,16 @@ internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? eff
         {
             return null;
         }
-        if (effect.VectorParameters.TryGetValue(property, out var vector))
+        if (channels is null or 2 && effect.VectorParameters.TryGetValue(property, out var vector))
         {
             return vector;
         }
-        if (effect.Parameters.TryGetValue(property, out var scalar))
+        if (channels is null or 1 && effect.Parameters.TryGetValue(property, out var scalar))
         {
             return scalar;
         }
-        if (effect.Material is { } material && material.Values.TryGetValue(property, out var values))
+        if (effect.Material is { } material && material.Values.TryGetValue(property, out var values) &&
+            (!channels.HasValue || values.Length == channels))
         {
             return PropertyValue.From(values);
         }

@@ -389,11 +389,10 @@ internal sealed partial class FramePipeline : IDisposable
                     break;
                 case "ApplyMaterial":
                     var applied = step.Material();
-                    var uniforms = CompileMaterial(Material(applied.MaterialId)).Properties;
+                    var appliedProgram = CompileMaterial(Material(applied.MaterialId));
                     foreach (var (name, overrides) in applied.Values)
                     {
-                        if (!uniforms.Any(p => p.Name == name && p.Type is not ("Texture2D" or "SamplerState") &&
-                            p.Defaults.Length == overrides.Length))
+                        if (!appliedProgram.AcceptsNumeric(name, overrides.Length))
                         {
                             throw new InvalidDataException(LanguageCatalog.Format("GraphMaterialPropertyInvalid", name));
                         }

@@ -41,12 +41,13 @@ internal sealed partial class StudioController
             properties.Children.Add(Button(UiLanguage.Resource("ProjectShader"),
                 () => _ = RunAsync(() => CreateScriptAsync("Shader", assets.Model.CurrentFolder))));
         }
-        string[] textureNames = [];
+        IReadOnlyList<string>[]? passSlots = null;
+        HashSet<string> hidden = [];
         try
         {
             using var program = LoadMaterial(asset);
-            textureNames = program.Properties.Where(p => p.Type == "Texture2D" && p.Widget is not ("curve" or "gradient" or "hide"))
-                .Select(p => p.Name).ToArray();
+            passSlots = Enumerable.Range(0, asset.Passes.Length).Select(program.InputSlots).ToArray();
+            hidden = program.Properties.Where(p => p.Widget == "hide").Select(p => p.Name).ToHashSet();
             if (ProjectReferences.Effects(Document.Sequence).Any(e => e.Material?.MaterialId == asset.Id))
             {
                 properties.Children.Add(new MaterialCompositionView(preview, transport));
@@ -99,7 +100,8 @@ internal sealed partial class StudioController
             var available = Enumerable.Range(0, index).Where(n => asset.IsEnabled(asset.Passes[n])).ToArray();
             string[] sources = [UiLanguage.Get("MaterialAutomatic"), UiLanguage.Get("MaterialOriginal"),
                 .. available.Select(n => UiLanguage.Format("MaterialStage", n + 1))];
-            foreach (var name in new[] { "inputLayer", "inputLayerB" }.Concat(textureNames).Concat(stage.Inputs.Keys).Distinct())
+            var slots = passSlots?[index] ?? stage.Inputs.Keys.ToArray();
+            foreach (var name in slots.Where(name => !hidden.Contains(name)))
             {
                 var title = name switch
                 {
@@ -122,6 +124,22 @@ internal sealed partial class StudioController
                     }
                     Stage(stage with { Inputs = inputs });
                 });
+            }
+            if (asset.IsEnabled(stage))
+            {
+                foreach (var name in stage.Inputs.Keys.Except(slots))
+                {
+                    var clear = WorkbenchIcon.Button("Trash", "Delete", () =>
+                    {
+                        var inputs = new Dictionary<string, int>(stage.Inputs);
+                        inputs.Remove(name);
+                        Stage(stage with { Inputs = inputs });
+                    });
+                    clear.Name = "MaterialPassRemoveInput";
+                    clear.Tag = name;
+                    properties.Children.Add(new InspectorRow(name, Row(
+                        InspectorRow.Description(UiLanguage.Resource("MaterialUnmatchedTitle")), clear)));
+                }
             }
             var advanced = new StackPanel { Spacing = 5 };
             properties.Children.Add(new Expander
@@ -322,6 +340,8 @@ internal sealed partial class StudioController
         var asset = effect is null ? shared : MaterialEdits.Resolve(shared, effect, program);
         var saved = MaterialSetting.Saved(shared, effect);
         var byName = program.Properties.ToDictionary(p => p.Name);
+        var editable = program.Properties.Where(p => p.Widget != "hide" && (!p.IsTextureSlot || program.UsesTexture(p.Name)))
+            .ToArray();
         var stale = saved.Where(s => !byName.TryGetValue(s.Name, out var field) || !s.Matches(field)).ToArray();
         if (stale.Length != 0)
         {
@@ -330,15 +350,14 @@ internal sealed partial class StudioController
             var occupied = saved.Select(s => s.Name).ToHashSet();
             foreach (var setting in stale)
             {
-                var candidates = program.Properties.Where(p => p.Widget != "hide" && setting.Matches(p) &&
-                    !occupied.Contains(p.Name)).ToArray();
+                var candidates = editable.Where(p => setting.Matches(p) && !occupied.Contains(p.Name)).ToArray();
                 var inUse = effect is not null && setting.Referenced(Document, effect.Id);
                 target.Children.Add(new MaterialRecoveryRow(setting, candidates, inUse, name => recover(setting, name)));
             }
         }
         var reserved = stale.Select(s => s.Name).ToHashSet();
         List<string> overrides = [];
-        foreach (var group in program.Properties.Where(p => p.Widget != "hide").GroupBy(p => p.Group))
+        foreach (var group in editable.GroupBy(p => p.Group))
         {
             if (group.Key.Length != 0)
             {

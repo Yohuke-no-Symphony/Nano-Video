@@ -57,21 +57,21 @@ internal sealed partial class FramePipeline
         {
             foreach (var (name, value) in effect.Parameters)
             {
-                if (program.AcceptsValue(name, 1))
+                if (program.AcceptsNumeric(name, 1))
                 {
                     values[name] = [(float)value];
                 }
             }
             foreach (var (name, v) in effect.VectorParameters)
             {
-                if (program.AcceptsValue(name, 2))
+                if (program.AcceptsNumeric(name, 2))
                 {
                     values[name] = [(float)v.X, (float)v.Y];
                 }
             }
             foreach (var curve in effect.Curves.Where(c => c.Keys.Length > 0))
             {
-                if (!program.AcceptsValue(curve.Property, curve.IsVector ? 2 : 1))
+                if (!program.AcceptsNumeric(curve.Property, curve.IsVector ? 2 : 1))
                 {
                     continue;
                 }

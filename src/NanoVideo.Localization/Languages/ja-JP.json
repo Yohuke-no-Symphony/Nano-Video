@@ -2,6 +2,7 @@
   "LanguageID": "ja-JP",
   "LanguageName": "日本語",
   "Strings": {
+    "MaterialPassPropertyConflict": "マテリアルパラメーター「{0}」の型がパス {1}（{2}）とパス {3}（{4}）で一致しません。型を揃えるか、片方の名前を変更してください。",
     "CompositionRemoveOverride": "この上書きとそのアニメーション、ドライバーを削除",
     "CompositionShowAnimation": "この手動値に影響するアニメーション、オフセット、ドライバーを確認",
     "CompositionMissingParameters": "無効な公開パラメーター",

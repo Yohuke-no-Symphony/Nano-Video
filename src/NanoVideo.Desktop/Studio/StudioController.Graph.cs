@@ -146,8 +146,8 @@ internal sealed partial class StudioController
             {
                 using var program = LoadMaterial(ReadMaterial(item));
                 var width = node.Kind == "SetMaterialFloat" ? 1 : 2;
-                return program.Properties.Where(p => p.Type is not ("Texture2D" or "SamplerState") &&
-                    p.Widget != "hide" && p.Defaults.Length == width).Select(p => p.Name).ToArray();
+                return program.Properties.Where(p => p.IsNumeric && p.Widget != "hide" && p.AcceptsValue(width))
+                    .Select(p => p.Name).ToArray();
             }
             catch (Exception error) when (error is InvalidOperationException or ArgumentException or InvalidDataException or System.Text.Json.JsonException)
             {

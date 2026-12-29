@@ -10,6 +10,7 @@ namespace NanoVideo.Pipeline;
 internal sealed class FramePropertySet
 {
     private readonly Dictionary<PropertyReference, PropertyValue> values = [];
+    private readonly HashSet<Guid> reflectedMaterials = [];
     private readonly Func<DriverSignal, PropertyValue?>? music;
     private volatile ComponentFrame? latest;
 
@@ -38,6 +39,7 @@ internal sealed class FramePropertySet
                 var program = compiled?.GetValueOrDefault(instance.MaterialId);
                 if (program is not null)
                 {
+                    reflectedMaterials.Add(effect.Id);
                     foreach (var parameter in program.Properties.Where(p => p.IsNumeric))
                     {
                         Set(parameter.Name, parameter.Defaults);
@@ -47,7 +49,7 @@ internal sealed class FramePropertySet
                 {
                     foreach (var (key, data) in material.Values)
                     {
-                        if (program is null || program.AcceptsValue(key, data.Length))
+                        if (program is null || program.AcceptsNumeric(key, data.Length))
                         {
                             Set(key, data);
                         }
@@ -101,6 +103,7 @@ internal sealed class FramePropertySet
     {
         Sequence = sequence;
         values = source.values;
+        reflectedMaterials = source.reflectedMaterials;
         music = source.music;
     }
 
@@ -123,7 +126,7 @@ internal sealed class FramePropertySet
         {
             return Read(ready);
         }
-        return new(Sequence, seconds, Default, signals ?? music);
+        return new(Sequence, seconds, Default, signals ?? music, reflectedMaterials: reflectedMaterials);
     }
 
     internal PropertyFrame Publish(ComponentFrame frame)
@@ -133,5 +136,5 @@ internal sealed class FramePropertySet
     }
 
     private PropertyFrame Read(ComponentFrame frame) =>
-        new(Sequence, frame.Time, Default, signal => frame.Read(signal) ?? music?.Invoke(signal), frame.Inactive);
+        new(Sequence, frame.Time, Default, signal => frame.Read(signal) ?? music?.Invoke(signal), frame.Inactive, reflectedMaterials);
 }

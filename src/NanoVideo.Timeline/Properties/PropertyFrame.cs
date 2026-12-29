@@ -13,9 +13,11 @@ public sealed class PropertyFrame
     private readonly Func<PropertyReference, PropertyValue?>? defaults;
     private readonly Func<DriverSignal, PropertyValue?>? signal;
     private readonly IReadOnlySet<Guid>? inactive;
+    private readonly IReadOnlySet<Guid>? reflectedMaterials;
 
     public PropertyFrame(TimelineSequence sequence, double time, Func<PropertyReference, PropertyValue?>? defaults = null,
-        Func<DriverSignal, PropertyValue?>? signal = null, IReadOnlySet<Guid>? inactive = null)
+        Func<DriverSignal, PropertyValue?>? signal = null, IReadOnlySet<Guid>? inactive = null,
+        IReadOnlySet<Guid>? reflectedMaterials = null)
     {
         if (!double.IsFinite(time))
         {
@@ -25,6 +27,7 @@ public sealed class PropertyFrame
         this.defaults = defaults;
         this.signal = signal;
         this.inactive = inactive;
+        this.reflectedMaterials = reflectedMaterials;
         foreach (var track in sequence.Tracks)
         {
             Register(track.Id, new(track, null, null, time));
@@ -140,7 +143,7 @@ public sealed class PropertyFrame
             {
                 try
                 {
-                    value = Manual(owner, property, fallback);
+                    value = Manual(owner, property, fallback, MaterialDefault(property));
                 }
                 catch (InvalidDataException)
                 {
@@ -269,7 +272,7 @@ public sealed class PropertyFrame
                     throw Invalid(address);
                 }
                 // 转换时段内读取冻结的结果，外部引用仍能读取本属性。结构校验始终覆盖区间外的依赖。
-                if (checkedProperties is null && owner.BakeAt(address.Property) != null)
+                if (checkedProperties is null && owner.BakeAt(address.Property, MaterialDefault(address)?.Count) != null)
                 {
                     continue;
                 }
@@ -301,8 +304,9 @@ public sealed class PropertyFrame
     private PropertyResult Compute(PropertyReference address, PropertyOwner owner, PropertyDriver[] drivers,
         PropertyValue? fallback)
     {
-        var baked = owner.BakeAt(address.Property)?.Evaluate(owner.LocalTime);
-        var manual = Manual(owner, address, fallback ?? baked);
+        var material = MaterialDefault(address);
+        var baked = owner.BakeAt(address.Property, material?.Count)?.Evaluate(owner.LocalTime);
+        var manual = Manual(owner, address, fallback ?? baked, material);
         var value = baked ?? manual;
         if (!value.IsValid || value.Count != manual.Count)
         {
@@ -349,11 +353,17 @@ public sealed class PropertyFrame
         return new(manual, value, steps);
     }
 
-    private PropertyValue Manual(PropertyOwner owner, PropertyReference property, PropertyValue? fallback)
+    // 反射成功的材质由本次声明决定通道数。未编译的工程仍使用存档中的手工值。
+    private PropertyValue? MaterialDefault(PropertyReference property) =>
+        reflectedMaterials?.Contains(property.ObjectId) == true ? defaults?.Invoke(property) ?? throw Missing(property) : null;
+
+    private PropertyValue Manual(PropertyOwner owner, PropertyReference property, PropertyValue? fallback, PropertyValue? material)
     {
         try
         {
-            var value = owner.Manual(property.Property) ?? fallback ?? defaults?.Invoke(property) ?? throw Missing(property);
+            var compatible = material is null || fallback?.Count == material.Value.Count ? fallback : null;
+            var value = owner.Manual(property.Property, material?.Count) ?? compatible ?? material ??
+                defaults?.Invoke(property) ?? throw Missing(property);
             return value.IsValid ? value : throw Invalid(property);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or ArithmeticException)

@@ -30,7 +30,7 @@ internal sealed partial class StudioController
                 {
                     using var program = LoadMaterial(asset);
                     fields = program.Properties.Where(p => p.Widget is not ("hide" or "curve" or "gradient") &&
-                            (p.IsTextureSlot || p.IsNumeric && p.Defaults.Length is >= 1 and <= 4))
+                            (p.IsTextureSlot && program.UsesTexture(p.Name) || p.IsNumeric && p.Defaults.Length is >= 1 and <= 4))
                         .Select(p => (p.Name, p.Title, p.IsTextureSlot ? (PropertyValue?)null : PropertyValue.From(p.Defaults)))
                         .ToArray();
                 }
