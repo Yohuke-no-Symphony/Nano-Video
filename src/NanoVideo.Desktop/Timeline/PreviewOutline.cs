@@ -31,15 +31,25 @@ internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip
             return null;
         }
         var fit = Math.Min(size.Width / document.Width, size.Height / document.Height);
+        var properties = editor.Properties();
+        ClipTransform Transform(Guid id, ClipTransform manual, AnimationCurve[] curves, double local)
+        {
+            if (properties is not null)
+            {
+                properties.TryTransform(id, out var result, out _);
+                return result;
+            }
+            return TimelineEngine.TransformAt(manual, curves, local);
+        }
         var parent = Matrix.Identity;
         foreach (var owner in sequence.Hierarchy(track).Skip(clip is null ? 1 : 0))
         {
-            parent *= Local(document, TimelineEngine.TransformAt(owner.Transform, owner.Curves, editor.Now));
+            parent *= Local(document, Transform(owner.Id, owner.Transform, owner.Curves, editor.Now));
         }
         parent *= Matrix.CreateTranslation(-document.Width * .5, -document.Height * .5) * Matrix.CreateScale(fit, fit) *
             view * Matrix.CreateTranslation(size.Width * .5, size.Height * .5);
         var time = editor.Now - (clip?.Start ?? 0);
-        var target = TimelineEngine.TransformAt(clip?.Transform ?? track.Transform, clip?.Curves ?? track.Curves, time);
+        var target = Transform(clip?.Id ?? track.Id, clip?.Transform ?? track.Transform, clip?.Curves ?? track.Curves, time);
         var area = new Rect(0, 0, document.Width, document.Height);
         if (clip is not null && editor.Pipeline?.ContentBounds(clip) is { } bounds)
         {

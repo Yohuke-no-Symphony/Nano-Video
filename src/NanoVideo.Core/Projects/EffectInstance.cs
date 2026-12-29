@@ -13,6 +13,7 @@ public sealed record EffectInstance(Guid Id, Guid GraphId)
     public Dictionary<string, Guid[]> AdditionalBindings { get; init; } = [];
     public Dictionary<string, NoteGroupScheme> GroupOverrides { get; init; } = [];
     public AnimationCurve[] Curves { get; init; } = [];
+    public Dictionary<string, PropertyDriver[]> Drivers { get; init; } = [];
 
     /// <summary>读取实例覆盖和继承的各段。空标识明确表示源片段已删除，不再回退到图的默认素材。</summary>
     public Guid[] Sources(string key, Guid? fallback = null)

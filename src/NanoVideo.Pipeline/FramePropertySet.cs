@@ -1,0 +1,88 @@
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Graph;
+using NanoVideo.Rendering;
+using NanoVideo.Timeline;
+
+namespace NanoVideo.Pipeline;
+
+// 从同一版本的图、共享样式和材质生成缺省值。帧求值不再解析文件或编译着色器。
+internal sealed class FramePropertySet
+{
+    private readonly Dictionary<PropertyReference, PropertyValue> values = [];
+
+    public FramePropertySet(ProjectDocument document, IReadOnlyDictionary<Guid, MaterialAsset>? materials = null,
+        IReadOnlyDictionary<Guid, MaterialProgram>? compiled = null)
+    {
+        Sequence = document.Sequence;
+        foreach (var clip in Sequence.Tracks.SelectMany(t => t.Clips))
+        {
+            if (clip.Text is null && clip.Shape is null && clip.Mask is null)
+            {
+                continue;
+            }
+            var resolved = clip.Text is { } text ? clip with { Text = TextStyles.Resolve(text, document.Resources) } : clip;
+            foreach (var key in LayerChannels.Properties(resolved))
+            {
+                values[new(clip.Id, key)] = key is "ShadowOffset" or "MaskOffset"
+                    ? new(LayerChannels.VectorValue(resolved, key)) : new(LayerChannels.Value(resolved, key));
+            }
+        }
+        foreach (var effect in ProjectReferences.Effects(Sequence))
+        {
+            if (effect.Material is { } instance)
+            {
+                if (compiled?.GetValueOrDefault(instance.MaterialId) is { } program)
+                {
+                    foreach (var parameter in program.Properties)
+                    {
+                        Set(parameter.Name, parameter.Defaults);
+                    }
+                }
+                if (materials?.GetValueOrDefault(instance.MaterialId) is { } material)
+                {
+                    foreach (var (key, data) in material.Values)
+                    {
+                        Set(key, data);
+                    }
+                }
+                continue;
+            }
+            var graph = document.Graphs.FirstOrDefault(g => g.Id == effect.GraphId)
+                ?? TransitionPresets.All.FirstOrDefault(g => g.Id == effect.GraphId);
+            if (graph is null)
+            {
+                continue;
+            }
+            foreach (var node in graph.Graph.Nodes.Where(n => n.Kind == "EffectInput" && n.Ports.Length > 0))
+            {
+                var port = node.Ports[0];
+                var reference = new PropertyReference(effect.Id, node.Id.ToString("N"));
+                if (port.Type == "Number")
+                {
+                    values[reference] = port.DefaultValue ?? 0;
+                }
+                else if (port.Type == "Vector2")
+                {
+                    values[reference] = port.VectorDefaultValue ?? default;
+                }
+            }
+
+            void Set(string key, float[] data)
+            {
+                if (data.Length is >= 1 and <= 4)
+                {
+                    values[new(effect.Id, key)] = PropertyValue.From(data);
+                }
+            }
+        }
+    }
+
+    public TimelineSequence Sequence { get; }
+
+    public PropertyValue? Default(PropertyReference reference) =>
+        values.TryGetValue(reference, out var value) ? value : null;
+
+    public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null) =>
+        new(Sequence, seconds, Default, signals);
+}

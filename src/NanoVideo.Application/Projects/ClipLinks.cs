@@ -16,7 +16,8 @@ public static class ClipLinks
     };
 
     /// <summary>用来源的当前属性建立双向关联，保持目标片段在时间线上的身份。</summary>
-    public static ProjectDocument Connect(ProjectDocument document, Guid targetId, Guid sourceId, ClipLinkKind kind)
+    public static ProjectDocument Connect(ProjectDocument document, Guid targetId, Guid sourceId, ClipLinkKind kind,
+        bool keepCopiedDrivers = false)
     {
         var clips = ProjectReferences.Sequences(document).SelectMany(sequence => sequence.Tracks)
             .SelectMany(track => track.Clips).ToArray();
@@ -29,7 +30,7 @@ public static class ClipLinks
         var group = Id(source, kind) ?? Guid.NewGuid();
         var connected = Assign(source, kind, group);
         return Update(document, clip => clip.Id == sourceId ? connected : clip.Id == targetId
-            ? Adopt(Assign(target, kind, group), connected, kind) : clip);
+            ? Adopt(Assign(target, kind, group), connected, kind, keepCopiedDrivers: keepCopiedDrivers) : clip);
     }
 
     /// <summary>保留解除关联时的外观，特效定义与脚本一并独立化。</summary>
@@ -45,7 +46,7 @@ public static class ClipLinks
         {
             var definitions = new Clip(active.Id, active.Name, ClipKind.Effect, 0, active.Duration)
             {
-                Generator = active.Generator, Effects = active.Effects
+                Generator = active.Generator, Effects = active.Effects, Drivers = active.Drivers
             };
             var source = new TimelineSequence
             {
@@ -53,7 +54,7 @@ public static class ClipLinks
             };
             document = CompositionCopy.Duplicate(document, source, true, out var sequence);
             var copy = sequence.Tracks[0].Clips[0];
-            independent = independent with { Generator = copy.Generator, Effects = copy.Effects };
+            independent = independent with { Generator = copy.Generator, Effects = copy.Effects, Drivers = copy.Drivers };
         }
         return Update(document, clip => clip.Id == target ? independent : clip);
     }
@@ -87,7 +88,7 @@ public static class ClipLinks
                 changes[(ClipLinkKind.Style, style)] = clip;
             }
             if (clip.AnimationLink is { } animation && before.AnimationLink == animation &&
-                (clip.Curves != before.Curves || clip.Text?.Reveal != before.Text?.Reveal ||
+                (clip.Curves != before.Curves || clip.Drivers != before.Drivers || clip.Text?.Reveal != before.Text?.Reveal ||
                     clip.Text?.Rise != before.Text?.Rise || clip.Shape?.StrokeEnd != before.Shape?.StrokeEnd))
             {
                 changes[(ClipLinkKind.Animation, animation)] = clip;
@@ -108,7 +109,7 @@ public static class ClipLinks
             {
                 if (source.Id != clip.Id && Id(clip, key.Kind) == key.Id)
                 {
-                    clip = Adopt(clip, source, key.Kind);
+                    clip = Adopt(clip, source, key.Kind, old[source.Id]);
                 }
             }
             return clip;
@@ -159,7 +160,8 @@ public static class ClipLinks
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
-    private static Clip Adopt(Clip clip, Clip source, ClipLinkKind kind) => kind switch
+    private static Clip Adopt(Clip clip, Clip source, ClipLinkKind kind, Clip? before = null,
+        bool keepCopiedDrivers = false) => kind switch
     {
         ClipLinkKind.Style => clip with
         {
@@ -173,30 +175,99 @@ public static class ClipLinks
             } : clip.Shape,
             Box = source.Box is { } sourceBox && clip.Box is { } box ? box with { Fit = sourceBox.Fit } : clip.Box
         },
-        ClipLinkKind.Animation => clip with
-        {
-            Curves = Curves(source.Curves),
-            Text = source.Text is { } motion && clip.Text is { } label
-                ? label with { Reveal = motion.Reveal, Rise = motion.Rise } : clip.Text,
-            Shape = source.Shape is { } path && clip.Shape is { } outline
-                ? outline with { StrokeEnd = path.StrokeEnd } : clip.Shape
-        },
-        ClipLinkKind.Effects => clip with
-        {
-            Generator = source.Generator is { } generator ? AdoptEffect(generator, clip.Generator) : null,
-            Effects = source.Effects.Select((effect, index) => AdoptEffect(effect, clip.Effects.ElementAtOrDefault(index))).ToArray()
-        },
+        ClipLinkKind.Animation or ClipLinkKind.Effects => AdoptMotion(clip, source, kind, before, keepCopiedDrivers),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
-    private static EffectInstance AdoptEffect(EffectInstance effect, EffectInstance? existing) => effect with
+    private static Clip AdoptMotion(Clip clip, Clip source, ClipLinkKind kind, Clip? before, bool keepCopiedDrivers)
     {
-        Id = existing?.Id ?? Guid.NewGuid(), Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
-        Curves = Curves(effect.Curves),
-        Bindings = existing?.GraphId == effect.GraphId ? new(existing.Bindings) : [],
-        AdditionalBindings = existing?.GraphId == effect.GraphId
-            ? existing.AdditionalBindings.ToDictionary(p => p.Key, p => p.Value.ToArray()) : []
-    };
+        var ids = new Dictionary<Guid, Guid> { [source.Id] = clip.Id };
+        var matches = new Dictionary<Guid, (EffectInstance? Target, EffectInstance? Previous)>();
+        void Register(EffectInstance effect, EffectInstance? existing, EffectInstance? previous)
+        {
+            if (kind == ClipLinkKind.Effects || existing?.GraphId == effect.GraphId)
+            {
+                ids[effect.Id] = existing?.Id ?? Guid.NewGuid();
+            }
+            matches[effect.Id] = (existing, previous);
+        }
+        if (source.Generator is { } generator)
+        {
+            Register(generator, clip.Generator, before?.Generator);
+        }
+        for (var index = 0; index < source.Effects.Length; index++)
+        {
+            var effect = source.Effects[index];
+            var old = before is null ? index : Array.FindIndex(before.Effects, item => item.Id == effect.Id);
+            Register(effect, clip.Effects.ElementAtOrDefault(old), before?.Effects.ElementAtOrDefault(old));
+        }
+
+        Dictionary<string, PropertyDriver[]> Drivers(Dictionary<string, PropertyDriver[]> incoming,
+            Dictionary<string, PropertyDriver[]>? existing, Dictionary<string, PropertyDriver[]>? previous)
+        {
+            if (keepCopiedDrivers && existing is not null)
+            {
+                return existing;
+            }
+            var copies = PropertyDriver.Remap(incoming, ids);
+            if (existing is null || previous is null)
+            {
+                return copies;
+            }
+            foreach (var (name, drivers) in incoming)
+            {
+                if (!previous.TryGetValue(name, out var originals) || !existing.TryGetValue(name, out var targets))
+                {
+                    continue;
+                }
+                // 旧快照的顺序给出双向配对。重排后仍沿用目标驱动标识及其本地引用。
+                var pairs = originals.Zip(targets).ToDictionary(pair => pair.First.Id);
+                for (var i = 0; i < drivers.Length; i++)
+                {
+                    if (pairs.TryGetValue(drivers[i].Id, out var pair))
+                    {
+                        var copy = copies[name][i];
+                        copies[name][i] = copy with
+                        {
+                            Id = pair.Second.Id,
+                            Source = pair.First.Source == drivers[i].Source ? pair.Second.Source : copy.Source
+                        };
+                    }
+                }
+            }
+            return copies;
+        }
+
+        if (kind == ClipLinkKind.Animation)
+        {
+            return clip with
+            {
+                Curves = Curves(source.Curves),
+                Drivers = Drivers(source.Drivers, clip.Drivers, before?.Drivers),
+                Text = source.Text is { } motion && clip.Text is { } label
+                    ? label with { Reveal = motion.Reveal, Rise = motion.Rise } : clip.Text,
+                Shape = source.Shape is { } path && clip.Shape is { } outline
+                    ? outline with { StrokeEnd = path.StrokeEnd } : clip.Shape
+            };
+        }
+        EffectInstance AdoptEffect(EffectInstance effect)
+        {
+            var (existing, previous) = matches[effect.Id];
+            return effect with
+            {
+                Id = ids[effect.Id], Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
+                Curves = Curves(effect.Curves), Drivers = Drivers(effect.Drivers, existing?.Drivers, previous?.Drivers),
+                Bindings = existing?.GraphId == effect.GraphId ? new(existing.Bindings) : [],
+                AdditionalBindings = existing?.GraphId == effect.GraphId
+                    ? existing.AdditionalBindings.ToDictionary(p => p.Key, p => p.Value.ToArray()) : []
+            };
+        }
+        return clip with
+        {
+            Generator = source.Generator is null ? null : AdoptEffect(source.Generator),
+            Effects = source.Effects.Select(AdoptEffect).ToArray()
+        };
+    }
 
     private static AnimationCurve[] Curves(AnimationCurve[] curves) =>
         curves.Select(c => c with { Keys = [.. c.Keys] }).ToArray();

@@ -90,6 +90,11 @@ internal sealed partial class FramePipeline : IDisposable
                 referenced.UnionWith(material.Textures.Values);
                 referenced.UnionWith(instance.Textures.Values);
             }
+            if (pipeline.engine.HasDrivers)
+            {
+                PropertyFrame.Validate(document.Sequence);
+                pipeline.propertySet = new(document, pipeline.materials, pipeline.materialPasses);
+            }
             var compiled = ProjectScripts.Compile(document.Scripts, token);
             if (!compiled.Success)
             {
@@ -184,7 +189,7 @@ internal sealed partial class FramePipeline : IDisposable
         if (effect.Material is { } instance)
         {
             return await MaterialLayer(instance, frame, first, second, token, (float)progress,
-                effect: effect, seconds: local - effect.Start).ConfigureAwait(false);
+                effect: effect, seconds: local - effect.Start, properties: sample.Properties).ConfigureAwait(false);
         }
         var program = (evaluating.Value?.Programs ?? programs)[effect.GraphId];
         sample = pictureRequest.Value?.Sample ?? sample;
@@ -209,6 +214,10 @@ internal sealed partial class FramePipeline : IDisposable
                             await BoundPicture(effect, node, sample, frame, token).ConfigureAwait(false),
                         "Layer" => role == "B" ? second ?? empty : first,
                         "Number" when role == "Progress" => progress,
+                        "Number" when effect.Drivers.ContainsKey(key) && sample.Properties is { } numbers =>
+                            numbers.Read(effect.Id, key, new(input.DefaultValue ?? 0)).Scalar,
+                        "Vector2" when effect.Drivers.ContainsKey(key) && sample.Properties is { } vectorInputs =>
+                            vectorInputs.Read(effect.Id, key, new(input.VectorDefaultValue ?? default)).Vector,
                         "Number" => AnimationCurve.Sample(effect.Curves, key, local - effect.Start,
                             effect.Parameters.GetValueOrDefault(key, input.DefaultValue ?? 0)),
                         "Vector2" => AnimationCurve.SampleVector(effect.Curves, key, local - effect.Start,

@@ -20,7 +20,9 @@ internal sealed partial class FramePipeline
         token.ThrowIfCancellationRequested();
         frame = file.Document.Range.Map(frame, SourceDuration);
         evaluating.Value = snapshot;
-        var sample = (snapshot?.Engine ?? engine).At(frame.SourceSeconds);
+        var current = snapshot?.Engine ?? engine;
+        var inputs = snapshot is null ? propertySet : snapshot.Properties;
+        var sample = current.At(frame.SourceSeconds, inputs?.At(frame.SourceSeconds));
         frame = frame with
         {
             CanvasWidth = Size.Width,
@@ -87,7 +89,7 @@ internal sealed partial class FramePipeline
                     var localFrame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
                     var adjusted = await Process(original, clip.Transform with { Opacity = 1 },
                         clip.Clip.Effects, localFrame, sample, clip.LocalSeconds, token).ConfigureAwait(false);
-                    var layer = LayerChannels.At(clip.Clip, clip.LocalSeconds);
+                    var layer = sample.Layer(clip.Clip, clip.LocalSeconds);
                     picture = Adjustment(original, adjusted, layer, clip.Transform.Opacity);
                 }
                 else
@@ -159,7 +161,7 @@ internal sealed partial class FramePipeline
         Action<SKCanvas> draw = emptyLayer;
         var source = clip.Clip.Text is { } caption
             ? clip.Clip with { Text = TextStyles.Resolve(caption, file.Document.Resources) } : clip.Clip;
-        var layer = LayerChannels.At(source, clip.LocalSeconds);
+        var layer = sample.Layer(source, clip.LocalSeconds);
         var bounds = ContentBounds(layer);
         if (layer.Kind == ClipKind.Composition)
         {

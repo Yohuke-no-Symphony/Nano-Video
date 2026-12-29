@@ -1,0 +1,343 @@
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Timeline;
+
+/// <summary>单个合成实例、单帧内的属性求值。依赖按需展开，基础曲线与源工程保持不变。</summary>
+public sealed class PropertyFrame
+{
+    private readonly Dictionary<Guid, PropertyOwner> owners = [];
+    private readonly Dictionary<PropertyReference, PropertyResult> results = [];
+    private readonly List<PropertyReference> path = [];
+    private readonly HashSet<PropertyReference> active = [];
+    private readonly Func<PropertyReference, PropertyValue?>? defaults;
+    private readonly Func<DriverSignal, PropertyValue?>? signal;
+
+    public PropertyFrame(TimelineSequence sequence, double time, Func<PropertyReference, PropertyValue?>? defaults = null,
+        Func<DriverSignal, PropertyValue?>? signal = null)
+    {
+        if (!double.IsFinite(time))
+        {
+            throw new ArgumentOutOfRangeException(nameof(time));
+        }
+        Time = time;
+        this.defaults = defaults;
+        this.signal = signal;
+        foreach (var track in sequence.Tracks)
+        {
+            Register(track.Id, new(track, null, null, time));
+            foreach (var effect in track.Effects)
+            {
+                Register(effect.Id, new(track, null, effect, time - effect.Start));
+            }
+            foreach (var clip in track.Clips)
+            {
+                var local = time - clip.Start;
+                Register(clip.Id, new(track, clip, null, local));
+                if (clip.Generator is { } generator)
+                {
+                    Register(generator.Id, new(track, clip, generator, local - generator.Start));
+                }
+                foreach (var effect in clip.Effects)
+                {
+                    Register(effect.Id, new(track, clip, effect, local - effect.Start));
+                }
+            }
+            foreach (var cut in track.Transitions)
+            {
+                if (!owners.TryGetValue(cut.RightId, out var right))
+                {
+                    throw new InvalidDataException(LanguageCatalog.Get("SequenceTransitionAdjacency"));
+                }
+                Register(cut.Effect.Id, new(track, null, cut.Effect, right.LocalTime - cut.Effect.Start));
+            }
+        }
+    }
+
+    public double Time { get; }
+
+    /// <summary>只校验驱动结构和依赖路径，不采样控制器，也不加载材质或执行脚本。</summary>
+    public static void Validate(TimelineSequence sequence)
+    {
+        var frame = new PropertyFrame(sequence, 0);
+        var checkedProperties = new HashSet<PropertyReference>();
+        foreach (var (id, owner) in frame.owners)
+        {
+            if (owner.Drivers is null)
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("DriverInvalid", id));
+            }
+            var ids = new HashSet<Guid>();
+            foreach (var (property, drivers) in owner.Drivers)
+            {
+                var address = new PropertyReference(id, property);
+                if (drivers is null || drivers.Any(d => d is null || !ids.Add(d.Id)))
+                {
+                    throw frame.Invalid(address);
+                }
+                frame.Visit(address, null, checkedProperties);
+            }
+        }
+    }
+
+    public PropertyValue Read(Guid objectId, string property, PropertyValue? fallback = null) =>
+        Evaluate(new(objectId, property), fallback).Value;
+
+    public PropertyResult Evaluate(PropertyReference property, PropertyValue? fallback = null)
+    {
+        if (!results.TryGetValue(property, out var result))
+        {
+            Visit(property, fallback, null);
+            result = results[property];
+        }
+        return result;
+    }
+
+    public bool TryRead(Guid objectId, string property, out PropertyValue value, out string? error,
+        PropertyValue? fallback = null)
+    {
+        var success = TryEvaluate(new(objectId, property), out var result, out error, fallback);
+        value = result.Value;
+        return success;
+    }
+
+    /// <summary>编辑器在依赖暂缺时仍可编辑手工值，错误不会使其他属性失效。</summary>
+    public bool TryEvaluate(PropertyReference property, out PropertyResult result, out string? error,
+        PropertyValue? fallback = null)
+    {
+        try
+        {
+            result = Evaluate(property, fallback);
+            error = null;
+            return true;
+        }
+        catch (InvalidDataException ex)
+        {
+            error = ex.Message;
+            var value = fallback is { IsValid: true } valid ? valid : new PropertyValue(0);
+            if (owners.TryGetValue(property.ObjectId, out var owner))
+            {
+                try
+                {
+                    value = Manual(owner, property, fallback);
+                }
+                catch (InvalidDataException)
+                {
+                    // 没有源对象或默认值时，由调用方提供可编辑的初始值。
+                }
+            }
+            result = new(value, value, []);
+            return false;
+        }
+    }
+
+    public ClipTransform Transform(Guid objectId) => Transform(objectId, false, out _);
+
+    public bool TryTransform(Guid objectId, out ClipTransform value, out string? error)
+    {
+        try
+        {
+            value = Transform(objectId, true, out error);
+            return error is null;
+        }
+        catch (InvalidDataException ex)
+        {
+            error = ex.Message;
+            value = new();
+            return false;
+        }
+    }
+
+    private ClipTransform Transform(Guid objectId, bool recover, out string? error)
+    {
+        if (!owners.TryGetValue(objectId, out var owner) || !owner.HasTransform)
+        {
+            throw new InvalidDataException(LanguageCatalog.Format("DriverMissing", objectId));
+        }
+        var transform = owner.Transform;
+        error = null;
+        if (owner.Drivers.Count == 0)
+        {
+            return transform;
+        }
+        string? issue = null;
+        PropertyValue Get(string name, PropertyValue manual)
+        {
+            if (!owner.Drivers.ContainsKey(name))
+            {
+                return manual;
+            }
+            if (!recover)
+            {
+                return Read(objectId, name);
+            }
+            if (!TryRead(objectId, name, out var value, out var reason, manual))
+            {
+                issue ??= reason;
+            }
+            return value;
+        }
+
+        var result = transform with
+        {
+            Position = Get(nameof(ClipTransform.Position), transform.Position).Vector,
+            Anchor = Get(nameof(ClipTransform.Anchor), transform.Anchor).Vector,
+            Scale = Get(nameof(ClipTransform.Scale), transform.Scale).Vector,
+            Rotation = Get(nameof(ClipTransform.Rotation), transform.Rotation).Scalar,
+            Opacity = Get(nameof(ClipTransform.Opacity), transform.Opacity).Scalar
+        };
+        error = issue;
+        return result;
+    }
+
+    private void Register(Guid id, PropertyOwner owner)
+    {
+        if (id == Guid.Empty || !owners.TryAdd(id, owner))
+        {
+            throw new InvalidDataException(LanguageCatalog.Format("DriverInvalid", id));
+        }
+    }
+
+    // 用显式栈处理长引用链。当前路径也覆盖回调发起的同帧读取，防止间接递归。
+    private void Visit(PropertyReference root, PropertyValue? fallback, HashSet<PropertyReference>? checkedProperties)
+    {
+        var initialDepth = path.Count;
+        var pending = new Stack<(PropertyReference Address, bool Finish)>();
+        pending.Push((root, false));
+        try
+        {
+            while (pending.TryPop(out var item))
+            {
+                var address = item.Address;
+                if (checkedProperties?.Contains(address) ?? results.ContainsKey(address))
+                {
+                    continue;
+                }
+                if (!owners.TryGetValue(address.ObjectId, out var owner))
+                {
+                    throw Missing(address);
+                }
+                if (string.IsNullOrWhiteSpace(address.Property) || owner.Drivers is null)
+                {
+                    throw Invalid(address);
+                }
+                var drivers = owner.Drivers.GetValueOrDefault(address.Property, []);
+                if (item.Finish)
+                {
+                    if (checkedProperties is null)
+                    {
+                        results[address] = Compute(address, owner, drivers, address == root ? fallback : null);
+                    }
+                    else
+                    {
+                        checkedProperties.Add(address);
+                    }
+                    active.Remove(address);
+                    path.RemoveAt(path.Count - 1);
+                    continue;
+                }
+                if (!active.Add(address))
+                {
+                    var chain = string.Join(" → ", path.Append(address).Select(Label));
+                    throw new InvalidDataException(LanguageCatalog.Format("DriverCycle", chain));
+                }
+                path.Add(address);
+                pending.Push((address, true));
+                if (drivers is null)
+                {
+                    throw Invalid(address);
+                }
+                for (var i = drivers.Length - 1; i >= 0; i--)
+                {
+                    var driver = drivers[i];
+                    if (driver is null || !DriverMath.IsValid(driver))
+                    {
+                        throw Invalid(address);
+                    }
+                    if (driver.Enabled && driver.Operation != DriverOperation.Clamp && driver.Source is { } source &&
+                        (checkedProperties is not null || !Bypassed(driver, owner.LocalTime)))
+                    {
+                        pending.Push((source, false));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            while (path.Count > initialDepth)
+            {
+                active.Remove(path[^1]);
+                path.RemoveAt(path.Count - 1);
+            }
+        }
+    }
+
+    private PropertyResult Compute(PropertyReference address, PropertyOwner owner, PropertyDriver[] drivers,
+        PropertyValue? fallback)
+    {
+        var manual = Manual(owner, address, fallback);
+        var value = manual;
+        var steps = new DriverStep[drivers.Length];
+        for (var i = 0; i < drivers.Length; i++)
+        {
+            var driver = drivers[i];
+            if (!driver.Enabled || Bypassed(driver, owner.LocalTime))
+            {
+                steps[i] = new(driver, null, value, false);
+                continue;
+            }
+            try
+            {
+                PropertyValue? input = null;
+                if (driver.Operation != DriverOperation.Clamp)
+                {
+                    var raw = driver.Source is { } source ? results[source].Value :
+                        driver.ControllerId is { } controller
+                            ? signal?.Invoke(new(address, driver, Time, owner.LocalTime)) ??
+                                throw new InvalidDataException(LanguageCatalog.Format("DriverMissing", $"{controller}.{driver.Output}"))
+                            : driver.Value;
+                    input = DriverMath.Map(driver, raw);
+                }
+                value = DriverMath.Apply(driver, value, input);
+                if (!value.IsValid)
+                {
+                    throw Invalid(address);
+                }
+                steps[i] = new(driver, input, value, true);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or ArithmeticException)
+            {
+                throw Invalid(address, ex);
+            }
+        }
+        if (owner.HasTransform && address.Property == nameof(ClipTransform.Opacity))
+        {
+            value = Math.Clamp(value.Scalar, 0, 1);
+        }
+        return new(manual, value, steps);
+    }
+
+    private PropertyValue Manual(PropertyOwner owner, PropertyReference property, PropertyValue? fallback)
+    {
+        try
+        {
+            var value = owner.Manual(property.Property) ?? fallback ?? defaults?.Invoke(property) ?? throw Missing(property);
+            return value.IsValid ? value : throw Invalid(property);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or ArithmeticException)
+        {
+            throw Invalid(property, ex);
+        }
+    }
+
+    private static bool Bypassed(PropertyDriver driver, double time) => driver.Bypass.Any(range => range.Contains(time));
+
+    private string Label(PropertyReference property) => owners.TryGetValue(property.ObjectId, out var owner)
+        ? $"{owner.Name} ({property.ObjectId}).{property.Property}" : $"{property.ObjectId}.{property.Property}";
+
+    private InvalidDataException Invalid(PropertyReference property, Exception? inner = null) =>
+        new(LanguageCatalog.Format("DriverInvalid", Label(property)), inner);
+
+    private InvalidDataException Missing(PropertyReference property) =>
+        new(LanguageCatalog.Format("DriverMissing", Label(property)));
+}

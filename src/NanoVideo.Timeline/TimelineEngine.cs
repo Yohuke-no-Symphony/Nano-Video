@@ -10,6 +10,8 @@ public sealed class TimelineEngine
 
     public TimelineEngine(TimelineSequence sequence)
     {
+        Sequence = sequence;
+        HasDrivers = PropertyBindings.HasDrivers(sequence);
         var audible = sequence.AudibleTracks().Select(t => t.Id).ToHashSet();
         layers = sequence.Tracks.Select(t => new TrackIndex(t, sequence.Hierarchy(t).All(parent => parent.Visible)))
             .Where(index => index.PictureVisible || index.Track.Clips.Any(c => c.HasSound || c.Kind == ClipKind.Midi))
@@ -22,10 +24,14 @@ public sealed class TimelineEngine
     }
 
     public double Duration { get; }
+    public TimelineSequence Sequence { get; }
+    public bool HasDrivers { get; }
 
     public TimelineSample AtFrame(long frame, FrameRate rate) => At(frame * (double)rate.Denominator / rate.Numerator);
 
-    public TimelineSample At(double time)
+    public TimelineSample At(double time) => At(time, HasDrivers ? new PropertyFrame(Sequence, time) : null);
+
+    public TimelineSample At(double time, PropertyFrame? properties)
     {
         if (!double.IsFinite(time))
         {
@@ -34,7 +40,7 @@ public sealed class TimelineEngine
         var tracks = new List<TrackSample>();
         foreach (var index in layers)
         {
-            if (index.At(time) is { } sample)
+            if (index.At(time, properties) is { } sample)
             {
                 tracks.Add(sample);
             }
@@ -49,7 +55,7 @@ public sealed class TimelineEngine
                 chapter = new(chapters[i], i, time - chapters[i].Start, end - chapters[i].Start);
             }
         }
-        return new(time, tracks.ToArray(), chapter);
+        return new(time, tracks.ToArray(), chapter) { Properties = properties };
     }
 
     public TimelineMarker? Marker(Guid id) => Array.Find(markers, m => m.Id == id);

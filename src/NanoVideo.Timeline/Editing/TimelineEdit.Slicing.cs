@@ -14,7 +14,7 @@ public static partial class TimelineEdit
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceSplitPosition"));
         }
-        var splits = new List<(Guid Original, Guid Additional)>();
+        var splits = new List<ClipFragment>();
         var removed = new HashSet<Guid>();
         var edited = Slice(track, [(time, time)], splits, removed);
         return UpdateBindings(Commit(sequence, edited), splits, removed);
@@ -31,25 +31,30 @@ public static partial class TimelineEdit
         }
         static AnimationCurve[] VolumeCurves(AnimationCurve[] curves) =>
             curves.Where(c => c.Property == nameof(Clip.Volume)).Select(c => c with { Keys = [.. c.Keys] }).ToArray();
+        static Dictionary<string, PropertyDriver[]> VolumeDrivers(Dictionary<string, PropertyDriver[]> drivers) =>
+            drivers.TryGetValue(nameof(Clip.Volume), out var volume)
+                ? PropertyDriver.Remap(new Dictionary<string, PropertyDriver[]> { [nameof(Clip.Volume)] = volume }) : [];
 
         var audio = new Clip(Guid.NewGuid(), clip.Name, ClipKind.Audio, clip.Start, clip.Duration)
         {
             AssetId = clip.AssetId, SourceIn = clip.SourceIn, SourceDuration = clip.SourceDuration, Speed = clip.Speed,
             LocalOffset = clip.LocalOffset, LocalDuration = clip.LocalDuration, Volume = clip.Volume, Muted = clip.Muted,
-            FadeIn = clip.FadeIn, FadeOut = clip.FadeOut, Curves = VolumeCurves(clip.Curves)
+            FadeIn = clip.FadeIn, FadeOut = clip.FadeOut, Curves = VolumeCurves(clip.Curves),
+            Drivers = VolumeDrivers(clip.Drivers)
         };
         var detached = new Track(Guid.NewGuid(), clip.Name, TrackKind.Standard)
         {
             ParentId = source.ParentId, Clips = [audio], Volume = source.Volume, Muted = source.Muted,
-            Solo = source.Solo, Curves = VolumeCurves(source.Curves)
+            Solo = source.Solo, Curves = VolumeCurves(source.Curves), Drivers = VolumeDrivers(source.Drivers)
         };
         var index = sequence.Tracks.Where(t => t.ParentId == source.ParentId).TakeWhile(t => t.Id != source.Id).Count();
         var muted = TimelineProperties.ChangeClip(sequence, clipId, c => c with
         {
-            IncludeAudio = false, Curves = c.Curves.Where(curve => curve.Property != nameof(Clip.Volume)).ToArray()
+            IncludeAudio = false, Curves = c.Curves.Where(curve => curve.Property != nameof(Clip.Volume)).ToArray(),
+            Drivers = c.Drivers.Where(pair => pair.Key != nameof(Clip.Volume)).ToDictionary()
         });
         var result = MoveTrack(TimelineProperties.AddTrack(muted, detached), detached.Id, detached.ParentId, index + 1);
-        return ClipBindings.Split(result, clip.Id, audio.Id);
+        return MoveVolumeReferences(ClipBindings.Split(result, clip.Id, audio.Id), clip.Id, audio.Id);
     }
 
     private static void CheckMode(bool ripple, bool overwrite)
@@ -79,7 +84,7 @@ public static partial class TimelineEdit
     }
 
     private static Track Slice(Track track, List<(double Start, double End)> ranges,
-        List<(Guid Original, Guid Additional)> splits, HashSet<Guid> removed)
+        List<ClipFragment> splits, HashSet<Guid> removed)
     {
         var clips = new List<Clip>();
         var tails = new Dictionary<Guid, Guid>();
@@ -97,6 +102,7 @@ public static partial class TimelineEdit
             }
             var first = clips.Count;
             var start = clip.Start;
+            var retainedEffects = new HashSet<Guid>();
             for (var i = cursor; i < ranges.Count && ranges[i].Start < clip.End - EPSILON; i++)
             {
                 AddFragment(ranges[i].Start);
@@ -115,15 +121,31 @@ public static partial class TimelineEdit
                     return;
                 }
                 var part = Retime(clip, start, end - start, false);
-                if (clips.Count != first)
+                if (clips.Count == first)
                 {
+                    if (part.Generator is { } generator)
+                    {
+                        retainedEffects.Add(generator.Id);
+                    }
+                    retainedEffects.UnionWith(part.Effects.Select(e => e.Id));
+                }
+                else
+                {
+                    var copy = Guid.NewGuid();
+                    var objects = new Dictionary<Guid, Guid> { [clip.Id] = copy };
+                    EffectInstance CopyEffect(EffectInstance effect)
+                    {
+                        // 只出现在后段的效果仍是原实例，保留已有的外部引用。
+                        var id = retainedEffects.Add(effect.Id) ? effect.Id : Guid.NewGuid();
+                        objects.Add(effect.Id, id);
+                        return effect with { Id = id };
+                    }
                     part = part with
                     {
-                        Id = Guid.NewGuid(),
-                        Generator = part.Generator is null ? null : part.Generator with { Id = Guid.NewGuid() },
-                        Effects = part.Effects.Select(effect => effect with { Id = Guid.NewGuid() }).ToArray()
+                        Id = copy, Generator = part.Generator is null ? null : CopyEffect(part.Generator),
+                        Effects = part.Effects.Select(CopyEffect).ToArray()
                     };
-                    splits.Add((clip.Id, part.Id));
+                    splits.Add(new(clip.Id, part.Id, start, objects));
                     tails[clip.Id] = part.Id;
                 }
                 clips.Add(part);
@@ -151,12 +173,15 @@ public static partial class TimelineEdit
         return track with { Clips = [.. clips], Transitions = [.. cuts] };
     }
 
-    private static TimelineSequence UpdateBindings(TimelineSequence sequence,
-        List<(Guid Original, Guid Additional)> splits, HashSet<Guid> removed)
+    private static TimelineSequence UpdateBindings(TimelineSequence sequence, List<ClipFragment> splits, HashSet<Guid> removed)
     {
-        foreach (var (original, additional) in splits)
+        if (splits.Count > 0)
         {
-            sequence = ClipBindings.Split(sequence, original, additional);
+            sequence = RemapFragments(sequence, splits);
+            foreach (var split in splits)
+            {
+                sequence = ClipBindings.Split(sequence, split.Original, split.Additional);
+            }
         }
         return removed.Count > 0 ? ClipBindings.Remove(sequence, removed) : sequence;
     }

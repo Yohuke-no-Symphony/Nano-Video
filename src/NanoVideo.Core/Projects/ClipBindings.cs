@@ -67,23 +67,32 @@ public static class ClipBindings
             return effect with { Bindings = bindings, AdditionalBindings = additional };
         }
 
+        return MapOwners(sequence, Edit);
+    }
+
+    /// <summary>依次更新效果、片段和轨道的绑定，保留未改动的对象及其数组。</summary>
+    public static TimelineSequence MapOwners(TimelineSequence sequence, Func<EffectInstance, EffectInstance> editEffect,
+        Func<Clip, Clip>? editClip = null, Func<Track, Track>? editTrack = null)
+    {
         var tracks = Map(sequence.Tracks, track =>
         {
-            var effects = Map(track.Effects, Edit);
+            var effects = Map(track.Effects, editEffect);
             var clips = Map(track.Clips, clip =>
             {
-                var generator = clip.Generator is { } source ? Edit(source) : null;
-                var filters = Map(clip.Effects, Edit);
-                return generator == clip.Generator && filters == clip.Effects
+                var generator = clip.Generator is { } source ? editEffect(source) : null;
+                var filters = Map(clip.Effects, editEffect);
+                var edited = generator == clip.Generator && filters == clip.Effects
                     ? clip : clip with { Generator = generator, Effects = filters };
+                return editClip?.Invoke(edited) ?? edited;
             });
             var transitions = Map(track.Transitions, cut =>
             {
-                var effect = Edit(cut.Effect);
+                var effect = editEffect(cut.Effect);
                 return effect == cut.Effect ? cut : cut with { Effect = effect };
             });
-            return effects == track.Effects && clips == track.Clips && transitions == track.Transitions
+            var edited = effects == track.Effects && clips == track.Clips && transitions == track.Transitions
                 ? track : track with { Effects = effects, Clips = clips, Transitions = transitions };
+            return editTrack?.Invoke(edited) ?? edited;
         });
         return tracks == sequence.Tracks ? sequence : sequence with { Tracks = tracks };
     }

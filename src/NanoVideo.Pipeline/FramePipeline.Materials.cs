@@ -3,6 +3,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Rendering;
+using NanoVideo.Timeline;
 using SkiaSharp;
 
 namespace NanoVideo.Pipeline;
@@ -45,7 +46,7 @@ internal sealed partial class FramePipeline
     private async ValueTask<Action<SKCanvas>> MaterialLayer(MaterialInstance instance, FrameContext frame,
         Action<SKCanvas> input, Action<SKCanvas>? second, CancellationToken token, float progress = 0,
         float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
-        EffectInstance? effect = null, double seconds = 0)
+        EffectInstance? effect = null, double seconds = 0, PropertyFrame? properties = null)
     {
         var material = Material(instance.MaterialId);
         var program = CompileMaterial(material);
@@ -70,6 +71,13 @@ internal sealed partial class FramePipeline
                 else
                 {
                     values[curve.Property] = [(float)curve.Evaluate(seconds)];
+                }
+            }
+            if (properties is not null)
+            {
+                foreach (var key in effect.Drivers.Keys)
+                {
+                    values[key] = properties.Read(effect.Id, key).ToFloats();
                 }
             }
         }

@@ -123,11 +123,17 @@ internal sealed partial class TimelineBoard
             var value = row.DefaultVector is { } fallback
                 ? FormatVector(row.Curve?.EvaluateVector(local) ?? fallback)
                 : (row.Curve?.Evaluate(local) ?? row.DefaultValue).ToString("0.###");
+            var driven = (row.Effect?.Drivers ?? row.Clip?.Drivers ?? row.Track.Drivers).ContainsKey(row.Property);
+            if (driven)
+            {
+                var result = editor.Result(row, out var error).Value;
+                value = error is not null ? "!" : result.Count == 2 ? FormatVector(result.Vector) : result.X.ToString("0.###");
+            }
             static string FormatVector(Vector2 v) => $"{v.X:0.##}, {v.Y:0.##}";
             TimelinePaint.Label(context, row.Label!, left + 8, middle, HEADER - left - (row.DefaultVector.HasValue ? 121 : 98), color, 11);
             var width = row.DefaultVector.HasValue ? 72 : 49;
             TimelinePaint.Label(context, value, HEADER - width - 29, middle, width,
-                row.Curve is null ? TimelinePaint.Neutral : TimelinePaint.Accent, 11);
+                driven ? TimelinePaint.Effect : row.Curve is null ? TimelinePaint.Neutral : TimelinePaint.Accent, 11);
             if (active && CurrentKey(row) is not null)
             {
                 TimelinePaint.Diamond(context, new(HEADER - 14, middle), true);

@@ -117,7 +117,7 @@ public static partial class TimelineEdit
             {
                 ranges.Add((old.End, clips[i].End));
             }
-            var splits = new List<(Guid Original, Guid Additional)>();
+            var splits = new List<ClipFragment>();
             var removed = new HashSet<Guid>();
             var edited = Slice(track, ranges, splits, removed);
             var updated = edited.Clips.Select(c => c.Id == clipId ? clips[i] : c).OrderBy(c => c.Start).ToArray();
@@ -165,6 +165,23 @@ public static partial class TimelineEdit
         {
             return sequence;
         }
+        var selectedCuts = transitions.Where(t => ids.ContainsKey(t.LeftId) && ids.ContainsKey(t.RightId)).ToArray();
+        var objects = new Dictionary<Guid, Guid>(ids);
+        foreach (var (_, clip) in items)
+        {
+            if (clip.Generator is { } generator)
+            {
+                objects.Add(generator.Id, Guid.NewGuid());
+            }
+            foreach (var effect in clip.Effects)
+            {
+                objects.Add(effect.Id, Guid.NewGuid());
+            }
+        }
+        foreach (var cut in selectedCuts)
+        {
+            objects.Add(cut.Effect.Id, Guid.NewGuid());
+        }
         var delta = start - items.Min(item => item.Clip.Start);
         var links = items.SelectMany(item => new[] { item.Clip.StyleLink, item.Clip.AnimationLink, item.Clip.EffectsLink })
             .OfType<Guid>().GroupBy(id => id).Where(group => group.Count() > 1)
@@ -175,7 +192,8 @@ public static partial class TimelineEdit
 
         EffectInstance Clone(EffectInstance effect) => ClipBindings.Remap(effect, ids) with
         {
-            Id = Guid.NewGuid(), Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
+            Id = objects[effect.Id], Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
+            Drivers = PropertyDriver.Remap(effect.Drivers, objects),
             Curves = Curves(effect.Curves)
         };
         var copies = items.Select(item => (item.TrackId, Clip: item.Clip with
@@ -187,13 +205,13 @@ public static partial class TimelineEdit
             Shape = item.Clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
             Mask = item.Clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
             Generator = item.Clip.Generator is null ? null : Clone(item.Clip.Generator),
+            Drivers = PropertyDriver.Remap(item.Clip.Drivers, objects),
             Effects = item.Clip.Effects.Select(Clone).ToArray(), Curves = Curves(item.Clip.Curves)
         }));
-        var cuts = transitions.Where(cut => ids.ContainsKey(cut.LeftId) && ids.ContainsKey(cut.RightId))
-            .Select(cut => cut with
-            {
-                Id = Guid.NewGuid(), LeftId = ids[cut.LeftId], RightId = ids[cut.RightId], Effect = Clone(cut.Effect)
-            });
+        var cuts = selectedCuts.Select(cut => cut with
+        {
+            Id = Guid.NewGuid(), LeftId = ids[cut.LeftId], RightId = ids[cut.RightId], Effect = Clone(cut.Effect)
+        });
         return Place(sequence, copies, cuts, ripple, overwrite);
     }
 
@@ -227,7 +245,7 @@ public static partial class TimelineEdit
         CheckMode(ripple, overwrite);
         var cuts = transitions.ToDictionary(t => t.RightId);
         var removed = new HashSet<Guid>();
-        var splits = new List<(Guid Original, Guid Additional)>();
+        var splits = new List<ClipFragment>();
         foreach (var row in incoming.GroupBy(item => item.TrackId))
         {
             var track = Get(sequence, row.Key);
@@ -305,17 +323,19 @@ public static partial class TimelineEdit
         {
             var from = (e.Start - trim) * factor;
             var end = from + (e.Duration ?? clip.Duration - e.Start) * factor;
+            var shift = Math.Max(0, -from / factor);
             return e with
             {
                 Start = Math.Max(0, from),
                 Duration = e.Duration.HasValue ? Math.Min(end, duration) - Math.Max(0, from) : null,
-                Curves = Curves(e.Curves, Math.Max(0, -from / factor))
+                Curves = Curves(e.Curves, shift), Drivers = RetimeDrivers(e.Drivers, shift, factor)
             };
         }
         return clip with
         {
             Start = start, Duration = duration, SourceIn = bound ? clip.SourceIn + trim * clip.Speed : clip.SourceIn,
             Speed = clip.Speed / factor, Curves = Curves(clip.Curves, trim),
+            Drivers = RetimeDrivers(clip.Drivers, trim, factor),
             Effects = clip.Effects.Select(Adjust).Where(e => e.Start < duration && e.Duration is null or > 0).ToArray(),
             Generator = clip.Generator is null ? null : Adjust(clip.Generator),
             LocalOffset = Math.Max(0, offset), LocalDuration = Math.Max(duration, length),

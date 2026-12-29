@@ -23,7 +23,7 @@ public static partial class TimelineEdit
         }
 
         var target = Get(sequence, trackId);
-        var splits = new List<(Guid Original, Guid Additional)>();
+        var splits = new List<ClipFragment>();
         var removed = new HashSet<Guid>();
         var edited = sequence;
         Clip Shift(Clip existing)

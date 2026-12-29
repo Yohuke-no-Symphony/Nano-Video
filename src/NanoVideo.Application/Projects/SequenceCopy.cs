@@ -9,7 +9,18 @@ internal static class SequenceCopy
         Func<Guid, string, string>? portId = null, IReadOnlyDictionary<Guid, Guid>? sources = null,
         IDictionary<Guid, Guid>? links = null, bool preserveIds = false)
     {
-        var local = sources ?? ProjectReferences.LocalSources(source).ToDictionary(id => id, _ => Guid.NewGuid());
+        var local = sources is null
+            ? ProjectReferences.LocalSources(source).ToDictionary(id => id, id => preserveIds ? id : Guid.NewGuid())
+            : new Dictionary<Guid, Guid>(sources);
+        var effects = ProjectReferences.Effects(source).ToDictionary(e => e.Id);
+        foreach (var id in effects.Keys)
+        {
+            local.Add(id, preserveIds ? id : Guid.NewGuid());
+        }
+        PropertyReference Source(PropertyReference address) =>
+            portId is not null && effects.TryGetValue(address.ObjectId, out var effect)
+                ? address with { Property = portId(effect.GraphId, address.Property) } : address;
+
         links ??= new Dictionary<Guid, Guid>();
         Guid Resolve(Guid id) => local.TryGetValue(id, out var copy) ? copy : assets?.GetValueOrDefault(id, id) ?? id;
         Guid? Link(Guid? link)
@@ -46,7 +57,7 @@ internal static class SequenceCopy
             string Port(string key) => portId?.Invoke(effect.GraphId, key) ?? key;
             return effect with
             {
-                Id = preserveIds ? effect.Id : Guid.NewGuid(),
+                Id = local[effect.Id],
                 GraphId = graphs?.GetValueOrDefault(effect.GraphId, effect.GraphId) ?? effect.GraphId,
                 Material = effect.Material is { } material ? material with
                 {
@@ -56,6 +67,7 @@ internal static class SequenceCopy
                 } : null,
                 Parameters = effect.Parameters.ToDictionary(p => Port(p.Key), p => p.Value),
                 VectorParameters = effect.VectorParameters.ToDictionary(p => Port(p.Key), p => p.Value),
+                Drivers = PropertyDriver.Remap(effect.Drivers, local, preserveIds, Port, Source),
                 GroupOverrides = effect.GroupOverrides.ToDictionary(p => Port(p.Key),
                     p => assets is null ? p.Value : p.Value.RemapAssets(assets)),
                 Bindings = effect.Bindings.ToDictionary(p => Port(p.Key), p => Resolve(p.Value)),
@@ -72,6 +84,7 @@ internal static class SequenceCopy
                 Id = local[track.Id],
                 ParentId = track.ParentId is { } parent ? local[parent] : null,
                 Curves = Curves(track.Curves),
+                Drivers = PropertyDriver.Remap(track.Drivers, local, preserveIds, mapSource: Source),
                 Effects = track.Effects.Select(Effect).ToArray(),
                 Clips = track.Clips.Select(clip => clip with
                 {
@@ -85,6 +98,7 @@ internal static class SequenceCopy
                     Shape = clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
                     Mask = clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
                     Curves = Curves(clip.Curves),
+                    Drivers = PropertyDriver.Remap(clip.Drivers, local, preserveIds, mapSource: Source),
                     Generator = clip.Generator is { } generator ? Effect(generator) : null,
                     Effects = clip.Effects.Select(Effect).ToArray()
                 }).ToArray(),

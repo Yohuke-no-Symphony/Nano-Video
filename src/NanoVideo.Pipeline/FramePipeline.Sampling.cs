@@ -88,7 +88,7 @@ internal sealed partial class FramePipeline
         var duration = marker?.Duration ?? 0;
         if (marker is { Kind: MarkerKind.Chapter })
         {
-            duration = timeline.At(marker.Start).Chapter?.Duration ?? 0;
+            duration = timeline.At(marker.Start, null).Chapter?.Duration ?? 0;
         }
         var active = marker is not null && elapsed >= 0 &&
             elapsed < (duration > 0 ? duration : (double)rate.Denominator / rate.Numerator);
@@ -136,7 +136,7 @@ internal sealed partial class FramePipeline
             return new(.5f, .5f);
         }
         var selected = source.Clip;
-        var layer = LayerChannels.At(selected.Clip, selected.LocalSeconds);
+        var layer = sample.Layer(selected.Clip, selected.LocalSeconds);
         var rect = ContentBounds(layer);
         var point = LayerPass.Matrix(LocalTransform(layer, selected.Transform), Size).MapPoint(
             rect.Left + rect.Width * (float)layer.Focus.X, rect.Top + rect.Height * (float)layer.Focus.Y);

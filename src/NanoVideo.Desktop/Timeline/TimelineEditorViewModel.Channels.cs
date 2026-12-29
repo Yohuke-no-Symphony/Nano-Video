@@ -91,6 +91,7 @@ internal sealed partial class TimelineEditorViewModel
                 var vector = TransformChannels.VectorValue(after, property);
                 if (TransformChannels.VectorValue(before, property) != vector)
                 {
+                    vector = HandValue(track, clip, property, vector).Vector;
                     if (curves.Any(c => c.Property == property))
                     {
                         curves = WithVectorKey(curves, property, time, vector);
@@ -107,6 +108,7 @@ internal sealed partial class TimelineEditorViewModel
             {
                 continue;
             }
+            number = HandValue(track, clip, property, number).Scalar;
             if (curves.FirstOrDefault(c => c.Property == property) is { } curve)
             {
                 var key = curve.KeyAt(time) ?? new(time, number);

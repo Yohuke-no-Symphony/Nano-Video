@@ -9,12 +9,37 @@ internal sealed class SkiaFrameView : Control
 {
     private Action<SKCanvas, GRContext?>? renderFrame;
     private SKSizeI size;
+    private event Action? presented;
 
     public void Present(SKSizeI dimensions, Action<SKCanvas, GRContext?> draw)
     {
         size = dimensions;
         renderFrame = draw;
         InvalidateVisual();
+        presented?.Invoke();
+    }
+
+    public SkiaFrameView CreateMirror()
+    {
+        var mirror = new SkiaFrameView();
+        void Refresh()
+        {
+            // Replay the evaluated composition. Never feed its result back into a material.
+            mirror.size = size;
+            mirror.renderFrame = renderFrame;
+            mirror.InvalidateVisual();
+        }
+        mirror.AttachedToVisualTree += (_, _) =>
+        {
+            presented += Refresh;
+            Refresh();
+        };
+        mirror.DetachedFromVisualTree += (_, _) =>
+        {
+            presented -= Refresh;
+            mirror.renderFrame = null;
+        };
+        return mirror;
     }
 
     public override void Render(DrawingContext context)

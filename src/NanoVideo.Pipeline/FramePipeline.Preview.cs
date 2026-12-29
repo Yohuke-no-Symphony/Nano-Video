@@ -8,6 +8,7 @@ namespace NanoVideo.Pipeline;
 internal sealed partial class FramePipeline
 {
     private FramePreview? preview;
+    private FramePropertySet? propertySet;
     private readonly AsyncLocal<FramePreview?> evaluating = new();
 
     public bool TryUpdateVisuals(ProjectDocument next, bool draft = false)
@@ -70,8 +71,15 @@ internal sealed partial class FramePipeline
                 children.Add(child, nested);
             }
         }
-        snapshot = new(updated, next.Sequence.Markers, resolved, children);
+        snapshot = new(updated, next.Sequence.Markers,
+            updated.HasDrivers ? new FramePropertySet(next, materials, materialPasses) : null, resolved, children);
         return true;
+    }
+
+    internal FramePropertySet PropertyInputs(ProjectDocument document)
+    {
+        var current = preview?.Properties ?? propertySet;
+        return current?.Sequence == document.Sequence ? current : new(document, materials, materialPasses);
     }
 
     private static bool SameResources(ProjectDocument loaded, ProjectDocument next)
@@ -135,7 +143,7 @@ internal sealed partial class FramePipeline
         a == b || a is not null && b is not null && a with
         {
             Parameters = b.Parameters, VectorParameters = b.VectorParameters, Curves = b.Curves,
-            Start = b.Start, Duration = b.Duration
+            Start = b.Start, Duration = b.Duration, Drivers = b.Drivers
         } == b;
 
     private static bool SameEffects(EffectInstance[] a, EffectInstance[] b) =>
@@ -149,7 +157,8 @@ internal sealed partial class FramePipeline
         }
         var track = original with
         {
-            Transform = next.Transform, Curves = next.Curves, Clips = next.Clips, Transitions = next.Transitions, Effects = next.Effects
+            Transform = next.Transform, Curves = next.Curves, Clips = next.Clips, Transitions = next.Transitions,
+            Effects = next.Effects, Drivers = next.Drivers
         };
         if (track != next || !SameEffects(original.Effects, next.Effects) ||
             original.Transitions.Length != next.Transitions.Length ||
@@ -171,7 +180,7 @@ internal sealed partial class FramePipeline
             var visual = clip with
             {
                 Transform = edited.Transform, Curves = edited.Curves, Box = edited.Box, Mask = edited.Mask,
-                Text = edited.Text, Shape = edited.Shape, Focus = edited.Focus,
+                Text = edited.Text, Shape = edited.Shape, Focus = edited.Focus, Drivers = edited.Drivers,
                 Effects = edited.Effects, Generator = edited.Generator,
                 Duration = draft ? edited.Duration : clip.Duration, Speed = draft ? edited.Speed : clip.Speed,
                 Start = draft || clip.Kind is ClipKind.Text or ClipKind.Shape or ClipKind.Image ? edited.Start : clip.Start

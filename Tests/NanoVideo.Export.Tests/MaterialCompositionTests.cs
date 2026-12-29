@@ -104,6 +104,14 @@ public sealed class MaterialCompositionTests
         var animated = effect with { Curves = [new("amount", [new(0, 0), new(1, 1)])] };
         var next = doc with { Sequence = TimelineProperties.ChangeEffect(doc.Sequence, effect.Id, _ => animated) };
         Assert.InRange((int)(await Render(next, 15)).Red, 63, 65);
+        var lifted = PropertyBindings.Set(next.Sequence, new(effect.Id, "amount"),
+            [new(Guid.NewGuid(), DriverOperation.Add) { Value = .25 }]);
+        Assert.InRange((int)(await Render(next with { Sequence = lifted }, 15)).Red, 142, 145);
+        var inherited = PropertyBindings.Set(TimelineProperties.ChangeEffect(doc.Sequence, effect.Id,
+            item => item with { Parameters = [] }), new(effect.Id, "amount"),
+            [new(Guid.NewGuid(), DriverOperation.Multiply) { Value = .5 }]);
+        Assert.InRange((int)(await Render(doc with { Sequence = inherited })).Red, 50, 53);
+        Assert.InRange((int)(await Render(next, 15)).Red, 63, 65);
         Assert.Equal(SKColors.Red, await Render(doc with { Sequence = new() { Tracks = [red, adjustment] } }));
         Assert.Equal(SKColors.Red, await Render(doc with { Sequence = new() { Tracks = [adjustment with { RenderQueue = 5 }, red] } }));
     }

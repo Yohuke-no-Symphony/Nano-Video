@@ -418,7 +418,7 @@ internal sealed partial class TimelineEditorViewModel
                 }
                 foreach (var kind in Enum.GetValues<ClipLinkKind>())
                 {
-                    updated = ClipLinks.Connect(updated, ids[i], original.Id, kind);
+                    updated = ClipLinks.Connect(updated, ids[i], original.Id, kind, keepCopiedDrivers: true);
                 }
             }
             return updated;

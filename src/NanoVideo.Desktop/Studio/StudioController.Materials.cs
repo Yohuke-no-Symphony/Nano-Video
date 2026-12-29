@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
 using NanoVideo.Application.Projects;
@@ -32,6 +34,7 @@ internal sealed partial class StudioController
         properties.Children.Clear();
         Window.ShowPanel(WorkbenchPanel.Properties);
         Section("Effect", resource.Name, ResourceButton("ProjectApply", "Apply", asset.Id));
+        properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("MaterialShared", assets.Model.Find(asset.Id)?.References ?? 0)));
         var shaders = Document.Scripts.Where(s => s.Kind == "Shader" && !s.Missing).ToArray();
         var names = shaders.Select(s => s.Path ?? s.Label).ToArray();
         SelectOption(properties, "Shader", names, Array.FindIndex(shaders, s => s.Id == asset.ShaderId),
@@ -47,37 +50,23 @@ internal sealed partial class StudioController
             using var program = LoadMaterial(asset);
             textureNames = program.Properties.Where(p => p.Type == "Texture2D" && p.Widget is not ("curve" or "gradient" or "hide"))
                 .Select(p => p.Name).ToArray();
-            properties.Children.Add(PreviewImage((canvas, size) =>
+            if (ProjectReferences.Effects(Document.Sequence).Any(e => e.Material?.MaterialId == asset.Id))
             {
-                using var source = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
-                source.Canvas.Clear(new SKColor(27, 29, 35));
-                using var paint = new SKPaint { Color = new(75, 191, 182), IsAntialias = true };
-                source.Canvas.DrawCircle(192, 90, 66, paint);
-                paint.Color = new(221, 151, 85);
-                source.Canvas.DrawRoundRect(245, 47, 86, 86, 12, 12, paint);
-                using var input = source.Snapshot();
-                Dictionary<string, SKImage> textures = [];
+                properties.Children.Add(new MaterialCompositionView(preview, transport));
+            }
+            else
+            {
                 try
                 {
-                    foreach (var (key, id) in asset.Textures)
-                    {
-                        if (File is { } file && Document.Assets.FirstOrDefault(a => a.Id == id && a.Kind == AssetKind.Image) is { } item &&
-                            SKImage.FromEncodedData(AssetCatalog.Resolve(file, item)) is { } texture)
-                        {
-                            textures[key] = texture;
-                        }
-                    }
-                    program.Draw(canvas, size, new(0, Document.FrameRate), input, input, new Dictionary<string, float[]>(), textures, .5f);
+                    ShowMaterialSample(asset, program);
                 }
-                finally
+                catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or InvalidOperationException)
                 {
-                    foreach (var image in textures.Values)
-                    {
-                        image.Dispose();
-                    }
+                    // A missing texture must not hide the picker needed to replace it.
+                    properties.Children.Add(new TextBlock { Text = error.Message, TextWrapping = TextWrapping.Wrap });
                 }
-            }));
-            MaterialFields(asset, program, properties, Save);
+            }
+            MaterialFields(asset, program, properties, (_, next) => Save(next), property => Save(MaterialEdits.RestoreDefault(asset, property)));
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or IOException)
         {
@@ -104,13 +93,13 @@ internal sealed partial class StudioController
                             .ToDictionary(pair => pair.Key, pair => pair.Value > index ? pair.Value - 1 : pair.Value)
                     }).ToArray()
                 })));
-            SequenceFlag(UiLanguage.Resource("SequenceEnable"), stage.Enabled, enabled => Stage(stage with { Enabled = enabled }));
-            SelectOption(properties, "Shader", [UiLanguage.Get("Automatic"), .. names],
+            PassSwitch(asset, index, enabled => Stage(stage with { Enabled = enabled }));
+            SelectOption(properties, "Shader", [UiLanguage.Get("MaterialAutomatic"), .. names],
                 Array.FindIndex(shaders, s => s.Id == stage.ShaderId) + 1,
                 n => Stage(stage with { ShaderId = n == 0 ? Guid.Empty : shaders[n - 1].Id }));
             SequenceNumber(UiLanguage.Resource("ChannelScale"), stage.Scale, v => Stage(stage with { Scale = v > 0 ? v : 1 }));
             var available = Enumerable.Range(0, index).Where(n => asset.IsEnabled(asset.Passes[n])).ToArray();
-            string[] sources = [UiLanguage.Get("Automatic"), UiLanguage.Get("MaterialOriginal"),
+            string[] sources = [UiLanguage.Get("MaterialAutomatic"), UiLanguage.Get("MaterialOriginal"),
                 .. available.Select(n => UiLanguage.Format("MaterialStage", n + 1))];
             foreach (var name in new[] { "inputLayer", "inputLayerB" }.Concat(textureNames).Concat(stage.Inputs.Keys).Distinct())
             {
@@ -151,13 +140,85 @@ internal sealed partial class StudioController
         SequenceNumber(UiLanguage.Resource("ChannelOpacity"), asset.Opacity, v => Save(asset with { Opacity = Math.Clamp(v, 0, 1) }));
         SelectOption(properties, UiLanguage.Resource("MaterialBlend"), Enum.GetNames<BlendMode>(), (int)asset.Blend,
             i => Save(asset with { Blend = (BlendMode)i }));
-        SequenceText("Render Queue", asset.RenderQueue?.ToString() ?? "", v => Save(asset with { RenderQueue = v == "" ? null : int.Parse(v) }));
+        var queue = new TextBox { Name = "MaterialQueue", Text = asset.RenderQueue?.ToString() ?? "" };
+        UiLanguage.Bind(queue, TextBox.PlaceholderTextProperty, "QueueTrack");
+        SequenceText(UiLanguage.Resource("MaterialQueue"), queue.Text, v =>
+            Save(asset with { RenderQueue = v == "" ? null : int.Parse(v) }), input: queue);
+    }
+
+    private void ShowMaterialSample(MaterialAsset asset, MaterialProgram program)
+    {
+        properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("MaterialSample")));
+        properties.Children.Add(PreviewImage((canvas, size) =>
+        {
+            using var source = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
+            source.Canvas.Clear(new SKColor(27, 29, 35));
+            using var paint = new SKPaint { Color = new(75, 191, 182), IsAntialias = true };
+            source.Canvas.DrawCircle(192, 90, 66, paint);
+            paint.Color = new(221, 151, 85);
+            source.Canvas.DrawRoundRect(245, 47, 86, 86, 12, 12, paint);
+            using var input = source.Snapshot();
+            Dictionary<string, SKImage> textures = [];
+            try
+            {
+                foreach (var (key, id) in asset.Textures)
+                {
+                    if (File is { } file && Document.Assets.FirstOrDefault(a => a.Id == id && a.Kind == AssetKind.Image) is { } item &&
+                        SKImage.FromEncodedData(AssetCatalog.Resolve(file, item)) is { } texture)
+                    {
+                        textures[key] = texture;
+                    }
+                }
+                program.Draw(canvas, size, new(0, Document.FrameRate), input, input, new Dictionary<string, float[]>(), textures, .5f);
+            }
+            finally
+            {
+                foreach (var image in textures.Values)
+                {
+                    image.Dispose();
+                }
+            }
+        }));
+    }
+
+    private void PassSwitch(MaterialAsset asset, int index, Action<bool> toggle)
+    {
+        var stage = asset.Passes[index];
+        var field = new CheckBox { Name = "MaterialPassEnabled", Tag = index, IsChecked = stage.Enabled };
+        var consumer = Array.FindIndex(asset.Passes, p => asset.IsEnabled(p) && p.Inputs.ContainsValue(index));
+        var source = stage.Inputs.Values.FirstOrDefault(n => n >= 0 &&
+            (n >= index || !asset.IsEnabled(asset.Passes[n])), -1);
+        var reason = stage.Enabled && consumer >= 0 ? UiLanguage.Resource("MaterialPassDependency", consumer + 1, index + 1) :
+            !stage.Enabled && source >= 0 ? UiLanguage.Resource("MaterialPassDependency", index + 1, source + 1) : (UiLabel?)null;
+        field.IsEnabled = reason is null;
+        field.Click += (_, _) => toggle(field.IsChecked == true);
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceEnable"), field, reason));
+        if (reason is { } message)
+        {
+            properties.Children.Add(InspectorRow.Description(message));
+        }
     }
 
     private void InspectMaterialInstance(Track track, Clip? clip, EffectInstance effect, MaterialInstance material)
     {
         void Update(Func<EffectInstance, EffectInstance> edit) =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, edit));
+        var follow = WorkbenchIcon.Button("Refresh", "MaterialFollowAll", () => Update(e => MaterialEdits.FollowShared(e)));
+        follow.Name = "MaterialFollowAll";
+        follow.IsEnabled = MaterialEdits.HasOverride(effect);
+        UiLanguage.Bind(follow, ToolTip.TipProperty, () => $"{UiLanguage.Get("MaterialFollowAll")}\n{UiLanguage.Get("MaterialKeepKeys")}");
+        var duplicate = WorkbenchIcon.Button("Copy", "MaterialDuplicate", () =>
+            SequenceEditor.Commit(s => TimelineProperties.ChangeEffects(s, clip?.Id ?? track.Id,
+                list => [.. list, MaterialEdits.Duplicate(effect)])));
+        var actions = Row(ResourceButton("MaterialEditShared", "Open", material.MaterialId), follow, duplicate);
+        actions.Spacing = 1;
+        Grid.SetColumn(actions, 1);
+        effects.Children.Add(new Grid
+        {
+            ColumnDefinitions = new("*,Auto"), ColumnSpacing = 4,
+            Children = { InspectorRow.Description(UiLanguage.Resource("MaterialInstance")), actions }
+        });
+        effects.Children.Add(new MaterialCompositionView(preview, transport));
         SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, v => Update(e => e with { Enabled = v }), effects);
         SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, v => Update(e => e with { Start = v }), panel: effects);
         SequenceNumber(UiLanguage.Resource("SequenceDuration"), effect.Duration ?? (clip?.Duration ?? SequenceEditor.End) - effect.Start,
@@ -166,16 +227,6 @@ internal sealed partial class StudioController
         {
             effects.Children.Add(Button(UiLanguage.Resource("SequenceExtend"), () => Update(e => e with { Duration = null })));
         }
-        var row = new WrapPanel();
-        row.Children.Add(ResourceButton("ProjectMaterial", "Open", material.MaterialId));
-        row.Children.Add(Button(UiLanguage.Resource("BlackboardReset"), () => Update(e => e with
-        {
-            Material = new(material.MaterialId), Parameters = [], VectorParameters = [], Curves = []
-        })));
-        row.Children.Add(Button(UiLanguage.Resource("SequenceDuplicate"), () =>
-            SequenceEditor.Commit(s => TimelineProperties.ChangeEffects(s, clip?.Id ?? track.Id,
-                list => [.. list, effect with { Id = Guid.NewGuid() }]))));
-        effects.Children.Add(row);
         if (Document.Resources.FirstOrDefault(r => !r.Missing && r.Id == material.MaterialId) is not { } item)
         {
             effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceMissing")));
@@ -185,33 +236,10 @@ internal sealed partial class StudioController
         {
             var asset = ReadMaterial(item);
             using var program = LoadMaterial(asset);
-            var values = new Dictionary<string, float[]>(asset.Values);
-            var textures = new Dictionary<string, Guid>(asset.Textures);
-            foreach (var pair in material.Values)
-            {
-                values[pair.Key] = pair.Value;
-            }
-            foreach (var pair in material.Textures)
-            {
-                textures[pair.Key] = pair.Value;
-            }
-            MaterialFields(asset with { Values = values, Textures = textures }, program, effects, next =>
-            {
-                var instance = material with { Values = new(material.Values), Textures = new(material.Textures) };
-                foreach (var pair in next.Values.Where(p => !values.ContainsKey(p.Key) || p.Value != values[p.Key]))
-                {
-                    instance.Values[pair.Key] = pair.Value;
-                }
-                foreach (var pair in next.Textures.Where(p => textures.GetValueOrDefault(p.Key) != p.Value))
-                {
-                    instance.Textures[pair.Key] = pair.Value;
-                }
-                foreach (var key in textures.Keys.Except(next.Textures.Keys))
-                {
-                    instance.Textures.Remove(key);
-                }
-                Update(e => e with { Material = instance });
-            }, new(track, 0, 0, false, clip, effect));
+            MaterialFields(asset, program, effects,
+                (property, next) => Update(e => MaterialEdits.Override(e, property, next)),
+                property => Update(e => MaterialEdits.FollowShared(e, property.Name)),
+                new(track, 0, 0, false, clip, effect));
         }
         catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException or InvalidOperationException)
         {
@@ -284,28 +312,49 @@ internal sealed partial class StudioController
         }
     }
 
-    private void MaterialFields(MaterialAsset asset, MaterialProgram program, Panel panel, Action<MaterialAsset> save, TimelineRow? row = null)
+    private void MaterialFields(MaterialAsset shared, MaterialProgram program, Panel target,
+        Action<ShaderProperty, MaterialAsset> commit, Action<ShaderProperty> reset, TimelineRow? row = null)
     {
+        var effect = row?.Effect;
+        var asset = effect is null ? shared : MaterialEdits.Resolve(shared, effect);
         foreach (var group in program.Properties.Where(p => p.Widget != "hide").GroupBy(p => p.Group))
         {
             if (group.Key.Length != 0)
             {
-                Section("Effect", group.Key, panel: panel);
+                Section("Effect", group.Key, panel: target);
             }
             foreach (var property in group)
             {
                 var name = property.Name;
                 var title = property.Title;
-                if (property.Type == "Texture2D" && property.Widget is "gradient" or "curve" && row is null)
+                var modified = effect is null ? MaterialEdits.HasValue(asset, property) : MaterialEdits.HasOverride(effect, name);
+                var fieldRow = new MaterialParameterRow(property, effect is not null, modified, () => reset(property));
+                target.Children.Add(fieldRow);
+                var panel = fieldRow.Editor;
+                void Save(MaterialAsset next) => commit(property, next);
+                if (property.Type == "Texture2D" && property.Widget is "gradient" or "curve")
                 {
-                    EditTable(asset, panel, save, property);
+                    if (effect is null)
+                    {
+                        EditTable(asset, panel, Save, property);
+                    }
+                    else
+                    {
+                        var texture = effect.Material!.Textures.GetValueOrDefault(name);
+                        panel.Children.Add(new InspectorRow(title, Document.Assets.FirstOrDefault(a => a.Id == texture)?.Name
+                            ?? UiLanguage.Resource("MaterialLookupShared")));
+                    }
                     continue;
                 }
                 if (property.Type == "Texture2D")
                 {
                     var items = Document.Assets.Where(a => a.Kind is AssetKind.Image or AssetKind.Video).ToArray();
-                    SelectOption(panel, title, [UiLanguage.Get("SequenceUnbound"), .. items.Select(a => a.Name)],
-                        Array.FindIndex(items, a => a.Id == asset.Textures.GetValueOrDefault(name)) + 1, n =>
+                    var own = effect?.Material?.Textures ?? shared.Textures;
+                    var unbound = UiLanguage.Get("SequenceUnbound");
+                    var source = items.FirstOrDefault(a => a.Id == shared.Textures.GetValueOrDefault(name))?.Name ?? unbound;
+                    var first = effect is null ? unbound : $"{UiLanguage.Get("MaterialFollow")} · {source}";
+                    SelectOption(panel, title, [first, .. items.Select(a => a.Name)],
+                        Array.FindIndex(items, a => a.Id == own.GetValueOrDefault(name)) + 1, n =>
                         {
                             var textures = new Dictionary<string, Guid>(asset.Textures);
                             if (n == 0)
@@ -316,28 +365,48 @@ internal sealed partial class StudioController
                             {
                                 textures[name] = items[n - 1].Id;
                             }
-                            save(asset with { Textures = textures });
+                            Save(asset with { Textures = textures });
                         });
                     continue;
                 }
                 if (property.Type == "SamplerState")
                 {
+                    string[] modes = ["Linear Clamp", "Linear Repeat", "Linear Mirror", "Point Clamp", "Point Repeat", "Point Mirror"];
+                    var mode = asset.Samplers.GetValueOrDefault(name, modes[0]);
                     if (row is null)
                     {
-                        string[] modes = ["Linear Clamp", "Linear Repeat", "Linear Mirror", "Point Clamp", "Point Repeat", "Point Mirror"];
-                        SelectOption(panel, title, modes, Array.IndexOf(modes, asset.Samplers.GetValueOrDefault(name, modes[0])),
-                            i => save(asset with { Samplers = new(asset.Samplers) { [name] = modes[i] } }));
+                        SelectOption(panel, title, modes, Array.IndexOf(modes, mode),
+                            i => Save(asset with { Samplers = new(asset.Samplers) { [name] = modes[i] } }));
+                    }
+                    else
+                    {
+                        panel.Children.Add(new InspectorRow(title, InspectorRow.Description(mode), UiLanguage.Resource("MaterialLookupShared")));
                     }
                     continue;
                 }
                 var data = asset.Values.GetValueOrDefault(name, property.Defaults);
-                void Write(params float[] values) => save(asset with { Values = new(asset.Values) { [name] = values } });
+                // Preserve the float's shortest round-trip form when the numeric editor widens it to double.
+                double Number(int index) => double.Parse(data[index].ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                void Write(params float[] values) => Save(asset with { Values = new(asset.Values) { [name] = values } });
+                void AddChannel(TimelineRow channel)
+                {
+                    var editors = InspectChannel(channel, title, panel);
+                    if (channel.Curve?.Keys.Length > 0)
+                    {
+                        var button = editors.Children.OfType<Button>().Single(b => b.Content is WorkbenchIcon { Kind: "Keyframe" });
+                        button.Classes.Add("primary");
+                        UiLanguage.Bind(button, ToolTip.TipProperty,
+                            () => $"{UiLanguage.Get("MaterialAnimated")} · {UiLanguage.Get("SequenceAddKey")}");
+                        UiLanguage.Bind(button, AutomationProperties.NameProperty,
+                            () => $"{title} · {UiLanguage.Get("MaterialAnimated")} · {UiLanguage.Get("SequenceAddKey")}");
+                    }
+                }
                 if (data.Length == 2)
                 {
-                    var value = new Vector2(data[0], data[1]);
+                    var value = new Vector2(Number(0), Number(1));
                     if (row is not null)
                     {
-                        InspectChannel(row with { Property = name, DefaultVector = value }, title, panel);
+                        AddChannel(row with { Property = name, DefaultVector = value });
                     }
                     else
                     {
@@ -356,11 +425,11 @@ internal sealed partial class StudioController
                     }
                     else if (row is not null)
                     {
-                        InspectChannel(row with { Property = name, DefaultValue = data[0] }, title, panel);
+                        AddChannel(row with { Property = name, DefaultValue = Number(0) });
                     }
                     else
                     {
-                        SequenceNumber(title, data[0], v =>
+                        SequenceNumber(title, Number(0), v =>
                         {
                             var value = Math.Clamp((float)v, property.Minimum ?? float.MinValue, property.Maximum ?? float.MaxValue);
                             Write(property.Type is "uint" or "int" ? MathF.Round(value) : value);
@@ -369,9 +438,9 @@ internal sealed partial class StudioController
                 }
                 else if (name.EndsWith("_ST", StringComparison.Ordinal) && data.Length == 4)
                 {
-                    SequenceVector(title + " · " + UiLanguage.Get("MaterialTiling"), new(data[0], data[1]),
+                    SequenceVector(title + " · " + UiLanguage.Get("MaterialTiling"), new(Number(0), Number(1)),
                         v => Write((float)v.X, (float)v.Y, data[2], data[3]), name, panel: panel);
-                    SequenceVector(title + " · " + UiLanguage.Get("MaterialOffset"), new(data[2], data[3]),
+                    SequenceVector(title + " · " + UiLanguage.Get("MaterialOffset"), new(Number(2), Number(3)),
                         v => Write(data[0], data[1], (float)v.X, (float)v.Y), name, panel: panel);
                 }
                 else if (property.Widget == "color" && data.Length == 4)
@@ -389,7 +458,7 @@ internal sealed partial class StudioController
                     for (var i = 0; i < data.Length; i++)
                     {
                         var index = i;
-                        SequenceNumber($"{title} [{index}]", data[i], v =>
+                        SequenceNumber($"{title} [{index}]", Number(i), v =>
                         {
                             var copy = data.ToArray();
                             copy[index] = (float)v;
