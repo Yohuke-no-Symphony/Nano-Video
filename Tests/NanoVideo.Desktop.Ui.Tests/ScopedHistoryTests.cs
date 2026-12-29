@@ -167,6 +167,39 @@ public sealed class ScopedHistoryTests
         });
 
     [AvaloniaFact]
+    public Task DrawReferenceAddedAfterImportBlocksUndoWithoutMovingTheOriginalOrTheCopy() =>
+        WithStudio(async (studio, image) =>
+        {
+            var decal = new ScriptAsset(Guid.NewGuid(), "Draw", "Decal",
+                "return new DrawCommand(0, 0, 2, 2, 1);", []);
+            studio.Edit(studio.Document with { Scripts = [decal] });
+            var script = AssetDisk.Resolve(studio.File!.DirectoryPath, Assert.Single(studio.Document.Scripts).Path!);
+            var source = File.ReadAllText(script);
+            var media = Assert.Single(await studio.ImportMediaAsync([image], true));
+            var path = AssetCatalog.Resolve(studio.File!, media);
+            File.WriteAllText(script, $"// @resource {media.Id}\n" + source);
+            await studio.RefreshAssetsAsync();
+            Assert.Contains(media.Id, ResourceReferences.DrawDependencies(studio.Document, decal.Id));
+            var undo = Execute(studio, "UndoProject");
+            while (studio.Window.OwnedWindows.Count == 0 && !undo.IsCompleted)
+            {
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+            Assert.Single(studio.Window.OwnedWindows).Close(1);
+            await undo;
+            Assert.Equal(media.Id, Assert.Single(studio.Document.Assets).Id);
+            Assert.Equal(File.ReadAllBytes(image), File.ReadAllBytes(path));
+            Assert.True(File.Exists(path + ".meta"));
+            File.WriteAllText(script, source);
+            await studio.RefreshAssetsAsync();
+            Assert.Empty(ResourceReferences.DrawDependencies(studio.Document, decal.Id));
+            await Execute(studio, "UndoProject");
+            Assert.Empty(studio.Document.Assets);
+            Assert.False(File.Exists(path));
+            Assert.True(File.Exists(image));
+        });
+
+    [AvaloniaFact]
     public Task ProjectImportUndoPreservesOtherEditsAndNeverRemovesTheExternalOriginal() =>
         WithStudio(async (studio, image) =>
         {

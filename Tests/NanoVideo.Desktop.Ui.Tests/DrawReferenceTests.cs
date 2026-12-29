@@ -1,0 +1,116 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Workbench;
+
+namespace NanoVideo.Desktop.Ui.Tests;
+
+public sealed class DrawReferenceTests
+{
+    [AvaloniaFact]
+    public void DrawDependenciesProtectOnlyTheirInputsAndLeadBackToTheOwningScripts()
+    {
+        var texture = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/surface.png", false);
+        var other = texture with { Id = Guid.NewGuid(), Path = "Assets/other.png" };
+        var grade = new ProjectResource(Guid.NewGuid(), "Assets/Grade.nvmat", "{}");
+        var style = new ProjectResource(Guid.NewGuid(), "Assets/Caption.nvstyle", "{}");
+        var first = new ScriptAsset(Guid.NewGuid(), "Draw", "Surface", $$"""
+            // frame.Materials.CreateInstance(Guid.Parse("{{other.Id}}"));
+            _ = "// @resource {{other.Id}}";
+            var surface = frame.Materials.CreateInstance(Guid.Parse("{{grade.Id}}"));
+            surface.SetTexture("source", new Guid("{{texture.Id}}"));
+            return new DrawCommand(0, 0, 64, 64, 1) { Material = surface };
+            """, []);
+        var second = new ScriptAsset(Guid.NewGuid(), "Draw", "Label", $$"""
+            // @resource {{style.Id}}
+            // @resource not-a-guid
+            return new DrawCommand(0, 0, 64, 64, 1);
+            """, []);
+        var graph = new GraphAsset(Guid.NewGuid(), "FX", new([first.AsNode(), second.AsNode()], []));
+        var project = ProjectDocument.CreateDefault("Draw") with
+        {
+            Graphs = [graph], Assets = [texture, other], Scripts = [first, second], Resources = [grade, style]
+        };
+        var panel = new AssetTreeViewModel();
+        panel.SetContext(project, null);
+        panel.SelectResource(texture.Id);
+        Assert.True(panel.CanBrowseReferences);
+        Assert.False(panel.CanRemove);
+        var surface = Assert.Single(panel.Selected!.ReferencedBy);
+        Assert.Equal(first.Id, surface.Id);
+        Assert.Equal(2, surface.Dependencies.Count);
+        Assert.Contains(panel.Find(grade.Id)!, surface.Dependencies);
+        Assert.Contains(panel.Find(texture.Id)!, surface.Dependencies);
+        Assert.Equal(second.Id, Assert.Single(panel.Find(style.Id)!.ReferencedBy).Id);
+        Assert.Throws<InvalidDataException>(() => panel.RemoveSelection([panel.Find(texture.Id)!]));
+        Assert.Throws<InvalidDataException>(() => panel.RemoveSelection([panel.Find(grade.Id)!]));
+        panel.SelectResource(surface.Id);
+        Assert.Equal(first.Id, panel.Selected!.Id);
+        Assert.Equal(graph.Id, Assert.Single(panel.Selected.ReferencedBy).Id);
+        panel.SelectResource(other.Id);
+        Assert.True(panel.CanRemove);
+        Assert.DoesNotContain(panel.RemoveSelection([panel.Find(other.Id)!]).Assets, a => a.Id == other.Id);
+        Assert.Null(AssetTreeViewModel.RemovalBlock([panel.Find(graph.Id)!, surface, panel.Find(texture.Id)!]));
+        panel.RemoveSelection([panel.Find(graph.Id)!, surface, panel.Find(texture.Id)!]);
+    }
+
+    [AvaloniaFact]
+    public void TheFileMenuLocatesTheDrawScriptAndReturnsToItsDeclaredAsset()
+    {
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Backdrop.png", false);
+        var script = new ScriptAsset(Guid.NewGuid(), "Draw", "Title",
+            $"// @resource {image.Id}\nreturn new DrawCommand(0, 0, 10, 10, 1);", []);
+        var project = ProjectDocument.CreateDefault("Poster") with { Scripts = [script], Assets = [image] };
+        var view = new AssetTreeView();
+        view.Model.SetContext(project, null);
+        var window = new Window { Content = view, Width = 320, Height = 500 };
+        try
+        {
+            window.Show();
+            view.Filter.Text = "Backdrop";
+            view.Model.Selected = Assert.Single(view.Model.Visible, row => row.Id == image.Id);
+            Dispatcher.UIThread.RunJobs();
+            var remove = Assert.Single(view.CreateContextMenu().Items.OfType<MenuItem>(),
+                item => Equals(item.Header, UiLanguage.Get("ProjectDelete")));
+            Assert.False(remove.IsEnabled);
+            Follow("ProjectReferences", script.Id);
+            Follow("ProjectDependencies", image.Id);
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        void Follow(string key, Guid id)
+        {
+            var group = Assert.Single(view.CreateContextMenu().Items.OfType<MenuItem>(),
+                item => Equals(item.Header, UiLanguage.Format(key, 1)));
+            Assert.Single(group.Items.OfType<MenuItem>()).Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(view.Model.Search);
+            Assert.Equal(id, view.Model.Selected!.Id);
+            Assert.True(view.Tree.IsKeyboardFocusWithin);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ATemporarySyntaxErrorKeepsDeclaredDependenciesAndNeverBlocksUnrelatedAssets()
+    {
+        var missing = Guid.NewGuid();
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/unused.png", false);
+        var broken = new ScriptAsset(Guid.NewGuid(), "Draw", "WIP",
+            $"// @resource invalid\n// @resource {missing}\nreturn new DrawCommand(", []);
+        var document = ProjectDocument.CreateDefault("Editing") with { Scripts = [broken], Assets = [image] };
+        var model = new AssetTreeViewModel();
+        model.SetContext(document, null);
+        Assert.True(model.Find(broken.Id)!.MissingReference);
+        model.SelectResource(image.Id);
+        Assert.True(model.CanRemove);
+        model.SetContext(document with { Scripts = [broken with { Source = $"// @resource {image.Id}\nreturn (" }] }, null);
+        Assert.Equal(UiLanguage.Get("AssetInUse"), AssetTreeViewModel.RemovalBlock([model.Find(image.Id)!]));
+    }
+}

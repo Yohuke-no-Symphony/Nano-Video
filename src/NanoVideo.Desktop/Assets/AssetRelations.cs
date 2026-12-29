@@ -57,6 +57,10 @@ internal static class AssetRelations
         {
             yield return dependency;
         }
+        foreach (var dependency in ResourceReferences.DrawDependencies(document, id))
+        {
+            yield return dependency;
+        }
     }
 
     public static void CheckRemoval(ProjectDocument old, ProjectDocument next)

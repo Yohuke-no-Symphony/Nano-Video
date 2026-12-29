@@ -10,6 +10,47 @@ public sealed class DrawResourceVersionTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-version-draw-");
 
     [Fact]
+    public void AuthoringReferencesShareAnIndexUntilTheHelperChangesAndKeepCallersSeparate()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var updated = Guid.NewGuid();
+        var helper = new ScriptAsset(Guid.NewGuid(), "Code", "Catalog", """
+            namespace NanoVideo.ProjectScripts;
+            internal static class Catalog
+            {
+                public static System.Guid Pick(string id) => System.Guid.Parse(id);
+            }
+            """, []) { Path = "Assets/Catalog.cs" };
+        ScriptAsset Label(string name, Guid style) => new(Guid.NewGuid(), "Draw", name, $$"""
+            return new DrawCommand(0, 0, 2, 2, 1) { TextStyleId = Catalog.Pick("{{style:D}}") };
+            """, []);
+        var left = Label("Left", first);
+        var right = Label("Right", second);
+        var document = ProjectDocument.CreateDefault("Cards") with { Scripts = [helper, left, right] };
+        var dependencies = ResourceReferences.DrawDependencies(document, left.Id);
+        Assert.Equal(first, Assert.Single(dependencies));
+        Assert.Equal(second, Assert.Single(ResourceReferences.DrawDependencies(document, right.Id)));
+        Assert.Same(dependencies, ResourceReferences.DrawDependencies(document with { Width = 1280 }, left.Id));
+        Assert.True(ProjectReferences.UsesAsset(document, first));
+        var edit = helper with { Source = helper.Source.Replace("Parse(id)", $"Parse(\"{updated}\")") };
+        var changed = ScriptAssets.Update(document, edit);
+        Assert.Equal(updated, Assert.Single(ResourceReferences.DrawDependencies(changed, left.Id)));
+        Assert.False(ProjectReferences.UsesAsset(changed, first));
+        Assert.Equal(first, Assert.Single(ResourceReferences.DrawDependencies(document, left.Id)));
+    }
+
+    [Fact]
+    public async Task InvalidDeclarationKeepsEditingAvailableButDoesNotSilentlyFreezeIncompleteInputs()
+    {
+        var id = Guid.NewGuid();
+        var project = Project($"// @resource typo\n// @resource {id}\nreturn new DrawCommand(0, 0, 1, 1, 1);", []);
+        Assert.True(ProjectReferences.UsesAsset(project.Document, id));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => new ProjectVersions(project).FreezeAsync());
+        Assert.Contains("@resource typo", error.Message);
+    }
+
+    [Fact]
     public async Task NestedDrawKeepsOnlyTheLiveStyleAndItsFontEvenWhenOtherIdsAreMentioned()
     {
         var font = new ProjectResource(Guid.NewGuid(), "Assets/Typeface.ttf", "");

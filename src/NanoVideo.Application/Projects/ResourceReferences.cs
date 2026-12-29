@@ -7,9 +7,14 @@ namespace NanoVideo.Application.Projects;
 public static class ResourceReferences
 {
     public static bool IsReferenced(ProjectDocument document, Guid id) =>
+        DrawResourceReferences.Uses(document.Scripts, id) ||
         document.Resources.Select(r => r.Id).Concat(document.Scripts.Select(s => s.Id))
             .Concat(document.Graphs.Select(g => g.Id)).Concat(document.Timelines.Select(t => t.Id))
             .Append(document.TimelineId).Distinct().Any(owner => owner != id && Dependencies(document, owner).Contains(id));
+
+    /// <summary>获取绘制脚本的直接素材引用供编辑、删除和撤销保护使用。冻结时仅追踪实际接线的活动节点。</summary>
+    public static IReadOnlyCollection<Guid> DrawDependencies(ProjectDocument document, Guid scriptId) =>
+        DrawResourceReferences.Dependencies(document.Scripts, scriptId);
 
     public static IEnumerable<Guid> Dependencies(ProjectDocument document, Guid resourceId)
     {

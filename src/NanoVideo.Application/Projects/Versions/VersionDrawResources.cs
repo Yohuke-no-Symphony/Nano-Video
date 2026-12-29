@@ -8,7 +8,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-// 仅在保存或冻结活动绘制节点时读取语法和符号。不会发射程序集、加载用户类型或调用脚本。
+// 编辑引用和冻结使用同一套语法和符号规则。不会发射程序集、加载用户类型或调用脚本。
 internal sealed class VersionDrawResources(CSharpCompilation compilation, CancellationToken token)
 {
     private static readonly MetadataReference[] references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
@@ -31,23 +31,13 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         var scripts = ProjectReferences.Scripts(document, active, []).Where(s => !s.Missing && s.Kind != "Shader")
             .Concat(active.Where(n => n.ScriptId is null).Select(n => new ScriptAsset(n.Id, n.Kind, n.Label, n.Source, n.Ports)))
             .DistinctBy(s => s.Id).ToArray();
-        var sources = ScriptClassSource.UpgradeForProject(scripts);
-        var trees = scripts.Select((s, i) => CSharpSyntaxTree.ParseText(sources[i], new(LanguageVersion.CSharp14),
-            s.Path ?? s.Label, cancellationToken: token)).ToArray();
-        var compilation = CSharpCompilation.Create("NanoVideo.DrawReferences", trees, references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var (compilation, trees) = Parse(scripts, token);
         var analysis = new VersionDrawResources(compilation, token);
         for (var i = 0; i < trees.Length; i++)
         {
-            if (!ids.Contains(scripts[i].Id))
+            if (ids.Contains(scripts[i].Id))
             {
-                continue;
-            }
-            var root = trees[i].GetRoot(token);
-            analysis.Declarations(root);
-            foreach (var entry in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "Evaluate"))
-            {
-                analysis.members.Push(entry);
+                analysis.ReadRoot(trees[i].GetRoot(token), strict: true);
             }
         }
         analysis.FindInputs();
@@ -55,8 +45,45 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         return analysis.resources;
     }
 
-    private void Declarations(SyntaxNode root)
+    internal static Dictionary<Guid, IReadOnlyCollection<Guid>> Inspect(ScriptAsset[] scripts, HashSet<Guid> owners)
     {
+        var (compilation, trees) = Parse(scripts, default);
+        var result = new Dictionary<Guid, IReadOnlyCollection<Guid>>();
+        for (var i = 0; i < trees.Length; i++)
+        {
+            if (!owners.Contains(scripts[i].Id))
+            {
+                continue;
+            }
+            // 共享编译单元，逐脚本追踪调用，避免把经由同一辅助方法传入的不同素材混在一起。
+            var analysis = new VersionDrawResources(compilation, default);
+            analysis.ReadRoot(trees[i].GetRoot(), strict: false);
+            analysis.FindInputs();
+            analysis.FollowValues();
+            if (analysis.resources.Count > 0)
+            {
+                result[scripts[i].Id] = Array.AsReadOnly(analysis.resources.ToArray());
+            }
+        }
+        return result;
+    }
+
+    private static (CSharpCompilation Compilation, SyntaxTree[] Trees) Parse(ScriptAsset[] scripts, CancellationToken token)
+    {
+        var sources = ScriptClassSource.UpgradeForProject(scripts);
+        var trees = scripts.Select((s, i) => CSharpSyntaxTree.ParseText(sources[i], new(LanguageVersion.CSharp14),
+            s.Path ?? s.Label, cancellationToken: token)).ToArray();
+        var compilation = CSharpCompilation.Create("NanoVideo.DrawReferences", trees, references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        return (compilation, trees);
+    }
+
+    private void ReadRoot(SyntaxNode root, bool strict)
+    {
+        foreach (var entry in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "Evaluate"))
+        {
+            members.Push(entry);
+        }
         var source = root.SyntaxTree.GetText(token);
         foreach (var trivia in root.DescendantTrivia().Where(t => t.IsKind(SyntaxKind.SingleLineCommentTrivia)))
         {
@@ -74,7 +101,11 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
             }
             if (!Guid.TryParse(text[PREFIX.Length..].Trim(), out var id) || id == Guid.Empty)
             {
-                throw VersionScope.Missing($"{root.SyntaxTree.FilePath} ({line.LineNumber + 1}) {text}");
+                if (strict)
+                {
+                    throw VersionScope.Missing($"{root.SyntaxTree.FilePath} ({line.LineNumber + 1}) {text}");
+                }
+                continue;
             }
             resources.Add(id);
         }

@@ -631,7 +631,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         var next = document with
         {
             Folders = document.Folders.Where(item => !ids.Contains(item.Id)).ToArray(),
-            Scripts = document.Scripts.Where(item => !ids.Contains(item.Id)).ToArray(),
+            Scripts = document.Scripts.Any(item => ids.Contains(item.Id))
+                ? document.Scripts.Where(item => !ids.Contains(item.Id)).ToArray() : document.Scripts,
             Assets = document.Assets.Where(item => !ids.Contains(item.Id)).ToArray(),
             Graphs = document.Graphs.Where(item => !ids.Contains(item.Id)).ToArray(),
             Timelines = document.Timelines.Where(item => !ids.Contains(item.Id)).ToArray(),
