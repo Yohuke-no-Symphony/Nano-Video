@@ -10,7 +10,8 @@ internal sealed partial class StudioController
 {
     private readonly HashSet<PropertyReference> expandedDrivers = [];
 
-    private (Button Button, DriverStackView? Stack) AttachDrivers(TimelineRow row, UiLabel title, Grid field, Panel panel)
+    private (Button Button, DriverStackView? Stack) AttachDrivers(TimelineRow row, UiLabel title, Grid field, Panel panel,
+        PropertyValue? materialValue = null)
     {
         var address = new PropertyReference(row.Effect?.Id ?? row.HostId, row.Property!);
         var drivers = (row.Effect?.Drivers ?? row.Clip?.Drivers ?? row.Track.Drivers).GetValueOrDefault(address.Property, []);
@@ -18,6 +19,7 @@ internal sealed partial class StudioController
         var baked = (row.Effect?.Bakes ?? row.Clip?.Bakes ?? row.Track.Bakes).ContainsKey(address.Property);
         var button = WorkbenchIcon.Button("Link", drivers.Length == 0 ? "DriverAddStep" : "DriverManage", () => Edit(null));
         button.Name = "PropertyDrivers";
+        button.Tag = address.Property;
         button.Opacity = drivers.Length == 0 ? .65 : 1;
         Grid.SetColumn(button, field.ColumnDefinitions.Count);
         field.ColumnDefinitions.Add(new(GridLength.Auto));
@@ -25,7 +27,7 @@ internal sealed partial class StudioController
 
         void Edit(PropertyDriver? driver) => _ = RunAsync(async () =>
         {
-            var count = SequenceEditor.VectorChannel(row) is not null ? 2 : 1;
+            var count = materialValue?.Count ?? (SequenceEditor.VectorChannel(row) is not null ? 2 : 1);
             DriverSource[] Choices() => DriverSources().Where(s => s.Address != address).ToArray();
             async Task<DriverSource[]> Manage(Window owner, Guid? id)
             {
@@ -95,7 +97,7 @@ internal sealed partial class StudioController
         var view = new DriverStackView { DataContext = model };
         button.Command = model.Expand;
         button.Classes.Add("primary");
-        void Refresh() => model.Update(SequenceEditor.Result(row, out var error), error);
+        void Refresh() => model.Update(SequenceEditor.Result(row, out var error, materialValue), error);
         Refresh();
         FollowPlayhead(view, Refresh);
         view.AttachedToVisualTree += (_, _) =>

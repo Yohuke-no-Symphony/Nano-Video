@@ -516,6 +516,11 @@ internal sealed partial class StudioController
                         }, panel: panel);
                     }
                 }
+                if (row is not null && !conflict && data.Length is 3 or 4 && property.IsNumeric)
+                {
+                    // 一个颜色或纹理变换共用一条驱动栈，保留各分量和原有的专用编辑器。
+                    AttachDrivers(row with { Property = name }, title, fieldRow.Actions, target, PropertyValue.From(data));
+                }
             }
         }
         return [.. overrides];

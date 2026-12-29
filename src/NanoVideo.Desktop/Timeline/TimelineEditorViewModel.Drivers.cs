@@ -68,11 +68,12 @@ internal sealed partial class TimelineEditorViewModel
         return null;
     }
 
-    public PropertyResult Result(TimelineRow row, out string? error)
+    public PropertyResult Result(TimelineRow row, out string? error, PropertyValue? materialValue = null)
     {
         var key = row.Property!;
         var frame = Properties(true)!;
-        PropertyValue fallback = VectorChannel(row) is { } vector ? new(vector) : new(ChannelValue(row));
+        var fallback = materialValue ?? (VectorChannel(row) is { } vector
+            ? new PropertyValue(vector) : new PropertyValue(ChannelValue(row)));
         frame.TryEvaluate(new(row.Effect?.Id ?? row.HostId, key), out var value, out error, fallback);
         return value;
     }

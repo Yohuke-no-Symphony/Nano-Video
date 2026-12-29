@@ -25,9 +25,11 @@ internal sealed class MaterialParameterRow : UserControl
         UiLanguage.Bind(button, AutomationProperties.NameProperty, () => $"{property.Title} · {UiLanguage.Get(detail)}");
         UiLanguage.Bind(button, ToolTip.TipProperty, () => instance
             ? $"{UiLanguage.Get(detail)}\n{UiLanguage.Get("MaterialKeepKeys")}" : UiLanguage.Get(detail));
-        Grid.SetColumn(button, 1);
-        Content = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 2, Children = { Editor, button } };
+        Actions.Children.Add(button);
+        Grid.SetColumn(Actions, 1);
+        Content = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 2, Children = { Editor, Actions } };
     }
 
     public StackPanel Editor { get; } = new() { Spacing = 5 };
+    public Grid Actions { get; } = new() { ColumnDefinitions = new("Auto"), VerticalAlignment = VerticalAlignment.Top };
 }
