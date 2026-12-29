@@ -26,7 +26,7 @@ public sealed partial class ProjectVersions
     }
 
     private async Task<ProjectVersion> SaveDesignAsync(string reference, ProjectDocument document, bool copyLinked,
-        string? frozenDirectory, CancellationToken token)
+        string? frozenDirectory, CancellationToken token, CompositionUpdate? update = null)
     {
         using var access = Access(write: true);
         var references = ReadReferences();
@@ -43,6 +43,10 @@ public sealed partial class ProjectVersions
             var manifest = new VersionManifest(document, document.Graph, [.. dependencies]);
             var data = JsonSerializer.SerializeToUtf8Bytes(manifest);
             var id = Digest(data);
+            if (update is not null)
+            {
+                ValidateUpdate(update, references, id);
+            }
             var path = ManifestPath(id);
             if (File.Exists(path))
             {

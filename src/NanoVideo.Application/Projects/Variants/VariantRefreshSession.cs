@@ -13,8 +13,8 @@ internal sealed class VariantRefreshSession(ProjectFile project, bool persist, C
     private readonly Dictionary<Guid, VariantRefreshFailure> failures = [];
     private readonly Dictionary<string, Task<ProjectDocument>> bases = [];
     private readonly Dictionary<Guid, Task<ProjectVersion>> captures = [];
-    private readonly List<string> pending = [];
-    private readonly Dictionary<Guid, string> accepted = [];
+    private readonly Dictionary<string, string> pending = [];
+    private readonly Dictionary<Guid, (string? Expected, string Updated)> accepted = [];
     private readonly List<Guid> updated = [];
     private ProjectDocument document = project.Document;
     private Dictionary<Guid, TimelineDocument> timelines = [];
@@ -138,7 +138,7 @@ internal sealed class VariantRefreshSession(ProjectFile project, bool persist, C
         document = CompositionVariants.Replace(document, candidate);
         if (persist)
         {
-            accepted.Add(current.Id, candidate.Variant!.BaseVersion);
+            accepted.Add(current.Id, (update.Input.RegisteredBase, candidate.Variant!.BaseVersion));
         }
         timelines[current.Id] = candidate;
         updated.Add(current.Id);
@@ -150,7 +150,7 @@ internal sealed class VariantRefreshSession(ProjectFile project, bool persist, C
         var file = project with { Document = TimelineFiles.Activate(document, sourceId) };
         var reference = $"refresh-{Guid.NewGuid():N}";
         var captured = await new ProjectVersions(file).SaveAsync(reference, token: token).ConfigureAwait(false);
-        pending.Add(reference);
+        pending.Add(reference, captured.Id);
         return captured;
     }
 }

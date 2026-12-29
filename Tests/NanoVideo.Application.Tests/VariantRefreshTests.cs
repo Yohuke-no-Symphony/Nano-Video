@@ -167,7 +167,7 @@ public sealed class VariantRefreshTests : IDisposable
         var next = variant with { Document = advanced.Document };
         var current = await CompositionVariants.RememberValidAsync(next, id);
         _ = await CompositionVariants.CheckAsync(next, id);
-        Assert.Contains($"variant-{id:N}-pending", initial.References().Keys);
+        Assert.DoesNotContain($"variant-{id:N}-pending", initial.References().Keys);
         initial.Retain(ProjectVersions.OutputReference(id), current.Id);
         var versions = new ProjectVersions(file);
         var manual = await versions.SaveAsync("user-approval");
@@ -181,6 +181,93 @@ public sealed class VariantRefreshTests : IDisposable
         Assert.Equal(manual.Id, only.Value);
         await Assert.ThrowsAsync<InvalidDataException>(() => versions.ReadAsync(current.Id));
         await Assert.ThrowsAsync<InvalidDataException>(() => versions.ReadAsync(valid));
+    }
+
+    [Fact]
+    public async Task UnchangedAndDismissedReviewsDoNotPinArtifactsAndOldPendingReferencesCanBeCollected()
+    {
+        var source = Timeline("Source", Text("First"));
+        var file = await AddVariantAsync(Project(source), source.Id, "Variant");
+        var id = file.Document.TimelineId;
+        var store = new ProjectVersions(file);
+        var before = store.References();
+        var versions = Path.Combine(root.FullName, "versions");
+        string[] Files() => Directory.GetFiles(versions, "*", SearchOption.AllDirectories).Order().ToArray();
+        var files = Files();
+        var unchanged = await CompositionVariants.CheckAsync(file, id);
+        Assert.False(unchanged.HasChanges);
+        Assert.Equal(before, store.References());
+        var edit = ReplaceText(file, "Source", "Review this");
+        var update = await CompositionVariants.CheckAsync(edit, id);
+        Assert.True(update.CanApply);
+        Assert.Equal(before, store.References());
+        Assert.Equal(files, Files());
+
+        var activeSource = edit with { Document = TimelineFiles.Select(edit.Document, source.Id) };
+        var legacy = await new ProjectVersions(activeSource).SaveAsync($"variant-{id:N}-pending");
+        Assert.Equal(update.SourceVersion, legacy.Id);
+        var cleaned = store.CollectHistory([]);
+        Assert.Equal(1, cleaned.Versions);
+        Assert.Equal(before, store.References());
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.ReadAsync(legacy.Id));
+        var applied = await CompositionVariants.ApplyAsync(edit, update);
+        Assert.Equal("Review this", Content(applied, "Variant"));
+        Assert.Equal(update.SourceVersion, store.References()[$"variant-{id:N}-base"]);
+        Assert.Equal(update.SourceVersion, (await store.VerifyAsync(update.SourceVersion)).Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedMediaInvalidatesReviewWithoutReplacingTheBasisOrRetainingTemporaryObjects(bool linked)
+    {
+        var path = linked ? Path.Combine(root.FullName, "clip.mp4") : "Assets/clip.mp4";
+        var disk = Path.GetFullPath(path, root.FullName);
+        Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+        File.WriteAllText(disk, "original");
+        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path, linked);
+        var source = Timeline("Source", new Clip(Guid.NewGuid(), "Video", ClipKind.Video, 0, 2) { AssetId = media.Id });
+        var file = Project(source);
+        file = await AddVariantAsync(file with { Document = file.Document with { Assets = [media] } }, source.Id, "Variant");
+        var id = file.Document.TimelineId;
+        var store = new ProjectVersions(file);
+        var before = store.References();
+        var edit = Edit(file, "Source", t => t with { Width = 640 });
+        var check = await CompositionVariants.CheckAsync(edit, id);
+        var stamp = File.GetLastWriteTimeUtc(disk);
+        File.WriteAllText(disk, "modified");
+        File.SetLastWriteTimeUtc(disk, stamp);
+        await Assert.ThrowsAsync<VariantStaleException>(() => CompositionVariants.ApplyAsync(edit, check));
+        Assert.Equal(before, store.References());
+        Assert.Equal(new VersionCleanup(0, 0, 0), store.CollectHistory([]));
+        var next = await CompositionVariants.CheckAsync(edit, id);
+        var result = await CompositionVariants.ApplyAsync(edit, next);
+        Assert.Equal(next.SourceVersion, result.Timelines.Single(t => t.Id == id).Variant!.BaseVersion);
+        var saved = await store.VerifyAsync(next.SourceVersion);
+        Assert.Equal(!linked, saved.Dependencies.Single(d => d.Id == media.Id).Stored);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EarlierReviewCannotOverwriteANewerAcceptedBase(bool automatic)
+    {
+        var source = Timeline("Source", Text("First"));
+        var file = await AddVariantAsync(Project(source), source.Id, "Variant");
+        var id = file.Document.TimelineId;
+        var earlier = ReplaceText(file, "Source", "Earlier");
+        var oldReview = await CompositionVariants.CheckAsync(earlier, id);
+        var newer = ReplaceText(file, "Source", "Newer");
+        var accepted = automatic ? (await CompositionVariants.RefreshAsync(newer)).Document :
+            await CompositionVariants.ApplyAsync(newer, await CompositionVariants.CheckAsync(newer, id));
+        var store = new ProjectVersions(newer with { Document = accepted });
+        var saved = store.References();
+        var basis = accepted.Timelines.Single(t => t.Id == id).Variant!.BaseVersion;
+        Assert.Equal(basis, saved[$"variant-{id:N}-base"]);
+        await Assert.ThrowsAsync<VariantStaleException>(() => CompositionVariants.ApplyAsync(earlier, oldReview));
+        Assert.Equal(saved, store.References());
+        Assert.Equal("Newer", Content(await store.ReadAsync(basis), "Source"));
+        Assert.DoesNotContain(store.References().Keys, key => key.EndsWith("-pending", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -77,7 +77,7 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
     }
 
     // 内存设计可能含有尚未保存的键帧和源码。若磁盘版本与它一致，则连同原编码、BOM 和缩进一起保留。
-    private async Task<byte[]> BytesAsync(string? path, CancellationToken token)
+    internal async Task<byte[]> BytesAsync(string? path, CancellationToken token)
     {
         var disk = path is not null && File.Exists(path)
             ? await File.ReadAllBytesAsync(path, token).ConfigureAwait(false) : null;

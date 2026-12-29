@@ -21,7 +21,6 @@ public sealed partial class ProjectVersions
             {
                 managed.Add(CompositionVariants.BaseReference(timeline.Id));
                 managed.Add(CompositionVariants.ValidReference(timeline.Id));
-                managed.Add(CompositionVariants.PendingReference(timeline.Id));
                 foreach (var edit in lineage.Unmatched)
                 {
                     managed.Add(CompositionVariants.UnmatchedReference(timeline.Id, edit.BaseVersion));
@@ -40,17 +39,26 @@ public sealed partial class ProjectVersions
         return CollectCore(references, protectedIds, expired.Length > 0);
     }
 
-    internal void FinishRefresh(IEnumerable<string> pending, Dictionary<Guid, string> accepted)
+    internal void FinishRefresh(Dictionary<string, string> pending, Dictionary<Guid, (string? Expected, string Updated)> accepted)
     {
         using var access = Access(write: true);
         var references = ReadReferences();
-        foreach (var key in pending)
+        foreach (var (key, version) in pending)
         {
-            references.Remove(key);
+            if (references.GetValueOrDefault(key) == version)
+            {
+                references.Remove(key);
+            }
+        }
+        // 人工审阅和其他窗口可能在后台刷新期间推进基线。整组检查通过后才切换引用。
+        if (accepted.Any(pair => references.GetValueOrDefault(CompositionVariants.BaseReference(pair.Key)) != pair.Value.Expected))
+        {
+            JsonFile.Write(IndexPath, references);
+            throw new VariantStaleException();
         }
         foreach (var (variant, version) in accepted)
         {
-            references[CompositionVariants.BaseReference(variant)] = version;
+            references[CompositionVariants.BaseReference(variant)] = version.Updated;
         }
         JsonFile.Write(IndexPath, references);
     }

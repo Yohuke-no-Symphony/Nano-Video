@@ -23,21 +23,21 @@ public static partial class CompositionVariants
         var previous = basis ?? await versions.ReadAsync(lineage.BaseVersion, token).ConfigureAwait(false);
         var baseline = Find(previous, lineage.SourceId);
         var source = document.Timelines.FirstOrDefault(t => t.Id == lineage.SourceId);
-        var valid = versions.References().GetValueOrDefault(ValidReference(variantId));
+        var references = versions.References();
+        var valid = references.GetValueOrDefault(ValidReference(variantId));
+        var registeredBase = references.GetValueOrDefault(BaseReference(variantId));
         var ids = VariantProjection.Register(baseline, lineage.ObjectIds);
         var version = lineage.BaseVersion;
         if (source is not null)
         {
             if (capture)
             {
-                var captured = await For(file, document, source.Id)
-                    .SaveAsync(PendingReference(variantId), token: token).ConfigureAwait(false);
-                version = captured.Id;
+                version = await For(file, document, source.Id).InspectSourceAsync(token).ConfigureAwait(false);
             }
             ids = VariantProjection.Register(source, ids);
         }
         token.ThrowIfCancellationRequested();
-        var input = new VariantInput(document, current, baseline, source, version, valid, ids, capture);
+        var input = new VariantInput(document, current, baseline, source, version, valid, ids, capture, registeredBase);
         return new VariantMerge(input, new Dictionary<string, VariantResolution>()).Build();
     }
 
@@ -81,13 +81,12 @@ public static partial class CompositionVariants
             throw Stale();
         }
         var versions = For(file, document, update.SourceId);
-        var latest = await versions.SaveAsync(PendingReference(update.VariantId), token: token).ConfigureAwait(false);
-        if (latest.Id != update.SourceVersion)
-        {
-            throw Stale();
-        }
         if (!update.HasChanges)
         {
+            if (await versions.InspectSourceAsync(token).ConfigureAwait(false) != update.SourceVersion)
+            {
+                throw Stale();
+            }
             return file.Document;
         }
         if (!VariantIntegrity.Valid(update.Candidate, document))
@@ -96,17 +95,10 @@ public static partial class CompositionVariants
         }
         var result = Replace(document, update.Candidate);
         token.ThrowIfCancellationRequested();
-        // Retain an accepted basis independently while an unmatched edit still points at it.
-        foreach (var version in update.Candidate.Variant!.Unmatched.Select(edit => edit.BaseVersion).Distinct())
-        {
-            versions.Retain(UnmatchedReference(update.VariantId, version), version);
-        }
-        versions.Retain(BaseReference(update.VariantId), latest.Id);
-        versions.Release(PendingReference(update.VariantId));
+        await versions.AcceptUpdateAsync(update, token).ConfigureAwait(false);
         return result;
     }
 
     private static VariantStaleException Stale() => new();
-    internal static string PendingReference(Guid id) => $"variant-{id:N}-pending";
     internal static string UnmatchedReference(Guid id, string version) => $"variant-{id:N}-unmatched-{version}";
 }
