@@ -1,0 +1,102 @@
+using System.Text.Json;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Application.Projects;
+
+internal static class VersionScope
+{
+    internal static ProjectFile Capture(ProjectFile file)
+    {
+        var document = TimelineFiles.Capture(TimelineFiles.Prepare(file).Document);
+        var children = ProjectReferences.Children(document, document.Sequence);
+        var timelines = document.Timelines.Where(t => t.Id == document.TimelineId || children.Any(child => child.Id == t.Id)).ToArray();
+        var sequences = timelines.Select(timeline => timeline.Sequence).ToArray();
+        var definitions = ProjectReferences.Definitions(document, sequences).Select(graph => graph.Id).ToHashSet();
+        if (document.Graph is { } active)
+        {
+            definitions.UnionWith(GraphReferences.Resolve(active, document.Graphs).Select(graph => graph.Id));
+        }
+        var graphs = document.Graphs.Where(graph => definitions.Contains(graph.Id)).ToArray();
+        var nodes = graphs.SelectMany(graph => graph.Graph.Nodes).Concat(document.Graph?.Nodes ?? []).ToArray();
+        var local = sequences.SelectMany(ProjectReferences.LocalSources).ToHashSet();
+        local.UnionWith(sequences.SelectMany(ProjectReferences.Effects).Select(effect => effect.Id));
+        var required = new HashSet<Guid>();
+        var pending = new Queue<Guid>();
+        void Include(Guid? id)
+        {
+            if (id is { } value && value != Guid.Empty && !local.Contains(value) && required.Add(value))
+            {
+                pending.Enqueue(value);
+            }
+        }
+
+        foreach (var timeline in timelines)
+        {
+            Include(timeline.MasterId);
+            foreach (var id in ProjectReferences.Media(timeline.Sequence).Concat(ResourceReferences.Dependencies(document, timeline.Id)))
+            {
+                Include(id);
+            }
+        }
+        foreach (var node in nodes)
+        {
+            Include(node.AssetId);
+            Include(node.MaterialId);
+            Include(node.ScriptId);
+        }
+        // C# 工程共享一个编译单元，普通辅助类不一定出现在节点或组件引用表里。
+        foreach (var script in document.Scripts.Where(script => script.Kind != "Shader"))
+        {
+            Include(script.Id);
+        }
+        var assets = document.Assets.Select(asset => asset.Id).ToHashSet();
+        var resources = document.Resources.ToDictionary(resource => resource.Id);
+        var scripts = document.Scripts.ToDictionary(script => script.Id);
+        while (pending.TryDequeue(out var id))
+        {
+            if (assets.Contains(id))
+            {
+                continue;
+            }
+            if (scripts.TryGetValue(id, out var script))
+            {
+                if (script.Missing)
+                {
+                    throw Missing(script.Path ?? script.Label);
+                }
+                if (script.Kind == "Shader")
+                {
+                    _ = ShaderIncludes.Expand(document.Resources, script.Path ?? "", script.Source);
+                }
+            }
+            else if (!resources.TryGetValue(id, out var resource) || resource.Missing)
+            {
+                throw Missing(resource?.Path ?? id.ToString());
+            }
+            foreach (var dependency in ResourceReferences.Dependencies(document, id))
+            {
+                Include(dependency);
+            }
+        }
+        var selected = AssetFolders.Prune(document with
+        {
+            Timelines = timelines,
+            TimelineFiles = document.TimelineFiles.Where(item => timelines.Any(t => t.Id == item.Id)).ToArray(),
+            Graphs = graphs,
+            GraphFiles = document.GraphFiles.Where(item => definitions.Contains(item.Id)).ToArray(),
+            Assets = document.Assets.Where(asset => required.Contains(asset.Id)).ToArray(),
+            Subclips = document.Subclips.Where(clip => required.Contains(clip.Selection.AssetId)).ToArray(),
+            Resources = document.Resources.Where(item => required.Contains(item.Id)).ToArray(),
+            Scripts = document.Scripts.Where(script => required.Contains(script.Id)).ToArray()
+        });
+        CompositionGraph.Validate(selected);
+        var snapshot = JsonSerializer.SerializeToElement(new VersionManifest(selected, selected.Graph, []))
+            .Deserialize<VersionManifest>()!.Restore();
+        return file with { Document = snapshot };
+    }
+
+    internal static InvalidDataException Missing(string path) =>
+        new(LanguageCatalog.Format("VersionDependencyMissing", path));
+}

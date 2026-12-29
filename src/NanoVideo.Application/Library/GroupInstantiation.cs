@@ -168,7 +168,7 @@ internal sealed class GroupInstantiation
             var path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets" : folder, name, ".nvtimeline");
             added.Add(child with
             {
-                Id = sourceIds[child.Id], Name = name, Path = path, Sequence = CopySequence(child.Sequence),
+                Id = sourceIds[child.Id], Name = name, Path = path, Sequence = CopySequence(child.Sequence), Variant = null,
                 MasterId = child.MasterId is { } id ? assetIds.GetValueOrDefault(id, id) : null
             });
         }

@@ -1,0 +1,107 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Application.Projects;
+
+public static partial class CompositionVariants
+{
+    /// <summary>将保存的本地差异还原到原位置，或只把修改过的字段移植到指定的兼容目标。</summary>
+    public static ProjectDocument Recover(ProjectDocument document, Guid variantId, Guid editId, Guid? targetId = null)
+    {
+        document = TimelineFiles.Capture(document);
+        var current = Find(document, variantId);
+        var lineage = current.Variant ?? throw Missing();
+        var edit = lineage.Unmatched.SingleOrDefault(item => item.Id == editId) ?? throw Missing();
+        var tree = JsonSerializer.SerializeToNode(current.Sequence)!;
+        var parts = edit.Path.Split('/').Select(key => key.Replace("~1", "/").Replace("~0", "~")).ToArray();
+        if (parts[0] != nameof(TimelineDocument.Sequence))
+        {
+            throw Missing();
+        }
+        var local = JsonNode.Parse(edit.Local) ?? throw Missing();
+        var original = JsonNode.Parse(edit.Original);
+        var parent = tree;
+        for (var i = 1; i < parts.Length - 1; i++)
+        {
+            parent = (parent is JsonArray list ? Item(list, parts[i]) : parent[parts[i]]) ?? throw Missing();
+        }
+        var key = parts[^1];
+        if (parts.Length == 1 && targetId is null)
+        {
+            tree = local;
+        }
+        else if (parent is JsonArray items && local is JsonObject record)
+        {
+            var target = Item(items, targetId?.ToString("N") ?? key);
+            if (target is null && targetId is null)
+            {
+                var index = items.Count;
+                if (parts[^2] == nameof(Track.Clips))
+                {
+                    var start = record[nameof(Clip.Start)]!.GetValue<double>();
+                    index = items.TakeWhile(c => c![nameof(Clip.Start)]!.GetValue<double>() <= start).Count();
+                }
+                items.Insert(index, record);
+            }
+            else if (target is null || !VariantMerge.Compatible(record, target))
+            {
+                throw Missing();
+            }
+            else
+            {
+                var restored = ApplyDelta(original, record, target)!.AsObject();
+                restored["Id"] = target["Id"]?.DeepClone();
+                items[items.IndexOf(target)] = restored;
+            }
+        }
+        else if (parent is JsonObject holder && targetId is null)
+        {
+            holder[key] = ApplyDelta(original, local, holder[key]);
+        }
+        else
+        {
+            throw Missing();
+        }
+
+        var recovered = current with
+        {
+            Sequence = tree.Deserialize<TimelineSequence>() ?? throw Missing(),
+            Variant = lineage with { Unmatched = lineage.Unmatched.Where(item => item.Id != editId).ToArray() }
+        };
+        if (!VariantIntegrity.Valid(recovered, document))
+        {
+            throw new InvalidDataException(LanguageCatalog.Get("VariantUnresolved"));
+        }
+        return Replace(document, recovered);
+    }
+
+    private static JsonObject? Item(JsonArray items, string key) =>
+        items.OfType<JsonObject>().SingleOrDefault(item => VariantMerge.ItemKey(item) == key);
+
+    private static JsonNode? ApplyDelta(JsonNode? original, JsonNode? local, JsonNode? target)
+    {
+        if (JsonNode.DeepEquals(original, local))
+        {
+            return target?.DeepClone();
+        }
+        if (original is not JsonObject before || local is not JsonObject edited || target is not JsonObject current)
+        {
+            return local?.DeepClone();
+        }
+        var result = current.DeepClone().AsObject();
+        foreach (var name in before.Select(item => item.Key).Union(edited.Select(item => item.Key)))
+        {
+            if (!edited.ContainsKey(name))
+            {
+                result.Remove(name);
+            }
+            else if (!JsonNode.DeepEquals(before[name], edited[name]))
+            {
+                result[name] = ApplyDelta(before[name], edited[name], current[name]);
+            }
+        }
+        return result;
+    }
+}

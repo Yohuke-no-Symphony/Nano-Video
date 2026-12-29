@@ -70,7 +70,7 @@ public static class TimelineFiles
             {
                 document = CompositionCopy.Duplicate(document, original.Sequence, false, out sequence, name);
             }
-            item = original with { Id = id, Name = name, Path = path, Sequence = sequence };
+            item = original with { Id = id, Name = name, Path = path, Sequence = sequence, Variant = null };
         }
         return Activate(document with { Timelines = [.. document.Timelines, item] }, id);
     }
