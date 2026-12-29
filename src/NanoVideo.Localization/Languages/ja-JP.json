@@ -2,6 +2,7 @@
   "LanguageID": "ja-JP",
   "LanguageName": "日本語",
   "Strings": {
+    "MaterialTableAddPoint": "制御点を追加",
     "SourceOutOfBounds": "範囲外",
     "SourceSearchRanges": "名前付き範囲を検索",
     "SourceResumeRange": "一時範囲に戻る",

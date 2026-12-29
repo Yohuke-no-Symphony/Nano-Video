@@ -228,6 +228,7 @@ internal sealed partial class StudioController
         var duplicate = WorkbenchIcon.Button("Copy", "MaterialDuplicate", () =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffects(s, clip?.Id ?? track.Id,
                 list => [.. list, MaterialEdits.Duplicate(effect)])));
+        duplicate.Name = "MaterialDuplicate";
         var actions = Row(ResourceButton("MaterialEditShared", "Open", material.MaterialId), follow, duplicate);
         actions.Spacing = 1;
         Grid.SetColumn(actions, 1);
@@ -267,14 +268,31 @@ internal sealed partial class StudioController
         }
     }
 
-    private void EditTable(MaterialAsset asset, Panel panel, Action<MaterialAsset> save, ShaderProperty property)
+    private void EditTable(MaterialAsset asset, Panel panel, Action<MaterialAsset> save, ShaderProperty property,
+        Grid? actions = null)
     {
         var name = property.Name;
+        void AddPoint(Action append)
+        {
+            var button = WorkbenchIcon.Button("Plus", "MaterialTableAddPoint", append);
+            button.Name = "MaterialTableAddPoint";
+            button.Tag = name;
+            UiLanguage.Bind(button, AutomationProperties.NameProperty,
+                () => $"{property.Title} · {UiLanguage.Get("MaterialTableAddPoint")}");
+            if (actions is null)
+            {
+                Section("Effect", property.Title, button, panel);
+                return;
+            }
+            Grid.SetColumn(button, actions.ColumnDefinitions.Count);
+            actions.ColumnDefinitions.Add(new(GridLength.Auto));
+            actions.Children.Add(button);
+        }
         if (property.Widget == "gradient")
         {
             var colors = asset.Gradients.GetValueOrDefault(name) ?? [0xFF000000, 0xFFFFFFFF];
             void Save(uint[] changed) => save(asset with { Gradients = new(asset.Gradients) { [name] = changed } });
-            Section("Effect", property.Title, Button("+", () => Save([.. colors, 0xFFFFFFFF])), panel);
+            AddPoint(() => Save([.. colors, 0xFFFFFFFF]));
             for (var i = 0; i < colors.Length; i++)
             {
                 var index = i;
@@ -302,7 +320,7 @@ internal sealed partial class StudioController
                 save(asset with { Curves = new(asset.Curves) { [name] = next.OrderBy(k => k.Time).ToArray() } });
             }
         }
-        Section("Effect", property.Title, Button("+", () =>
+        AddPoint(() =>
         {
             if (keys.Length < 2)
             {
@@ -313,7 +331,7 @@ internal sealed partial class StudioController
             var pair = keys.Zip(keys.Skip(1)).MaxBy(k => k.Second.Time - k.First.Time);
             var time = (pair.First.Time + pair.Second.Time) / 2;
             SetCurve([.. keys, new(time, curve.Evaluate(time))]);
-        }), panel);
+        });
         for (var i = 0; i < keys.Length; i++)
         {
             var index = i;
@@ -383,16 +401,7 @@ internal sealed partial class StudioController
                 void Save(MaterialAsset next) => commit(property, next);
                 if (property.Type == "Texture2D" && property.Widget is "gradient" or "curve")
                 {
-                    if (effect is null)
-                    {
-                        EditTable(asset, panel, Save, property);
-                    }
-                    else
-                    {
-                        var texture = effect.Material!.Textures.GetValueOrDefault(name);
-                        panel.Children.Add(new InspectorRow(title, Document.Assets.FirstOrDefault(a => a.Id == texture)?.Name
-                            ?? UiLanguage.Resource("MaterialLookupShared")));
-                    }
+                    EditTable(asset, panel, Save, property, effect is null ? null : fieldRow.Actions);
                     continue;
                 }
                 if (property.Type == "Texture2D")
@@ -421,15 +430,30 @@ internal sealed partial class StudioController
                 if (property.Type == "SamplerState")
                 {
                     string[] modes = ["Linear Clamp", "Linear Repeat", "Linear Mirror", "Point Clamp", "Point Repeat", "Point Mirror"];
-                    var mode = asset.Samplers.GetValueOrDefault(name, modes[0]);
-                    if (row is null)
+                    var inherited = RuntimeEffectPass.SamplerMode(shared.Samplers.GetValueOrDefault(name, name));
+                    if (effect is null)
                     {
-                        SelectOption(panel, title, modes, Array.IndexOf(modes, mode),
+                        SelectOption(panel, title, modes, Array.IndexOf(modes, inherited),
                             i => Save(asset with { Samplers = new(asset.Samplers) { [name] = modes[i] } }));
                     }
                     else
                     {
-                        panel.Children.Add(new InspectorRow(title, InspectorRow.Description(mode), UiLanguage.Resource("MaterialLookupShared")));
+                        var mode = effect.Material!.Samplers?.GetValueOrDefault(name) is { } selected
+                            ? RuntimeEffectPass.SamplerMode(selected) : null;
+                        SelectOption(panel, title, [$"{UiLanguage.Get("MaterialFollow")} · {inherited}", .. modes],
+                            Array.IndexOf(modes, mode) + 1, i =>
+                            {
+                                var samplers = new Dictionary<string, string>(asset.Samplers);
+                                if (i == 0)
+                                {
+                                    samplers.Remove(name);
+                                }
+                                else
+                                {
+                                    samplers[name] = modes[i - 1];
+                                }
+                                Save(asset with { Samplers = samplers });
+                            });
                     }
                     continue;
                 }

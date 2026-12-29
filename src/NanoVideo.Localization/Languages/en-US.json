@@ -2,6 +2,7 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "MaterialTableAddPoint": "Add control point",
     "SourceOutOfBounds": "Out of range",
     "SourceSearchRanges": "Search named ranges",
     "SourceResumeRange": "Return to temporary range",

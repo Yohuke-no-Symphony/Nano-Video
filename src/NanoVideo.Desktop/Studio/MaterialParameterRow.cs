@@ -10,11 +10,6 @@ internal sealed class MaterialParameterRow : UserControl
 {
     public MaterialParameterRow(ShaderProperty property, bool instance, bool modified, Action reset)
     {
-        if (instance && !modified && (property.Type == "SamplerState" || property.Widget is "gradient" or "curve"))
-        {
-            Content = Editor;
-            return;
-        }
         var detail = instance ? "MaterialFollow" : "MaterialDefault";
         var button = WorkbenchIcon.Button("Refresh", detail, reset);
         button.Name = "MaterialReset";
@@ -23,11 +18,20 @@ internal sealed class MaterialParameterRow : UserControl
         button.VerticalAlignment = VerticalAlignment.Top;
         button.IsEnabled = modified;
         UiLanguage.Bind(button, AutomationProperties.NameProperty, () => $"{property.Title} · {UiLanguage.Get(detail)}");
-        UiLanguage.Bind(button, ToolTip.TipProperty, () => instance
+        UiLanguage.Bind(button, ToolTip.TipProperty, () => instance && property.IsNumeric
             ? $"{UiLanguage.Get(detail)}\n{UiLanguage.Get("MaterialKeepKeys")}" : UiLanguage.Get(detail));
         Actions.Children.Add(button);
         Grid.SetColumn(Actions, 1);
-        Content = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 2, Children = { Editor, Actions } };
+        Control body = Editor;
+        if (instance && property.Type == "Texture2D" && property.Widget is "gradient" or "curve")
+        {
+            body = new Expander
+            {
+                Name = "MaterialTable", Tag = property.Name, Header = property.Title,
+                Content = Editor, IsExpanded = modified, HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+        }
+        Content = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 2, Children = { body, Actions } };
     }
 
     public StackPanel Editor { get; } = new() { Spacing = 5 };

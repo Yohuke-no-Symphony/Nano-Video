@@ -2,6 +2,7 @@
   "LanguageID": "zh-CN",
   "LanguageName": "简体中文",
   "Strings": {
+    "MaterialTableAddPoint": "添加控制点",
     "SourceOutOfBounds": "超出时长",
     "SourceSearchRanges": "搜索命名选段",
     "SourceResumeRange": "返回临时选段",

@@ -31,7 +31,10 @@ internal readonly record struct MaterialSetting(string Name, MaterialSettingKind
         [
             .. values,
             .. effect.Drivers.Keys.Except(values.Select(v => v.Name)).Select(key => new MaterialSetting(key, MaterialSettingKind.Value)),
-            .. instance.Textures.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Texture))
+            .. instance.Textures.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Texture)),
+            .. instance.Samplers?.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Sampler)) ?? [],
+            .. instance.Curves?.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Curve)) ?? [],
+            .. instance.Gradients?.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Gradient)) ?? []
         ];
     }
 
@@ -82,9 +85,17 @@ internal readonly record struct MaterialSetting(string Name, MaterialSettingKind
     public EffectInstance Change(EffectInstance effect, string? target)
     {
         var instance = effect.Material!;
-        if (Kind == MaterialSettingKind.Texture)
+        if (Kind != MaterialSettingKind.Value)
         {
-            return effect with { Material = instance with { Textures = Move(instance.Textures, target) } };
+            var updated = Kind switch
+            {
+                MaterialSettingKind.Texture => instance with { Textures = Move(instance.Textures, target) },
+                MaterialSettingKind.Sampler => instance with { Samplers = MoveOptional(instance.Samplers, target) },
+                MaterialSettingKind.Curve => instance with { Curves = MoveOptional(instance.Curves, target) },
+                MaterialSettingKind.Gradient => instance with { Gradients = MoveOptional(instance.Gradients, target) },
+                _ => throw new ArgumentOutOfRangeException(nameof(Kind))
+            };
+            return effect with { Material = updated };
         }
         var name = Name;
         var count = Components;
@@ -112,6 +123,9 @@ internal readonly record struct MaterialSetting(string Name, MaterialSettingKind
             Bakes = bakes
         };
     }
+
+    private Dictionary<string, T>? MoveOptional<T>(Dictionary<string, T>? source, string? target) =>
+        source is not null && Move(source, target) is { Count: > 0 } kept ? kept : null;
 
     private Dictionary<string, T> Move<T>(Dictionary<string, T> source, string? target)
     {
