@@ -35,7 +35,9 @@ public static partial class TimelineEdit
         {
             clips[j] = clips[j] with { Start = clips[j].Start + previous - duration };
         }
-        return Commit(sequence, track with { Clips = clips, Transitions = transitions.ToArray() });
+        var edited = Commit(sequence, track with { Clips = clips, Transitions = transitions.ToArray() });
+        return existing is null || duration > 0 && existing.Effect.Id == effect.Id
+            ? edited : ProtectSources(sequence, edited);
     }
 
     public static TimelineSequence Insert(TimelineSequence sequence, Guid trackId, Clip clip,
@@ -56,7 +58,7 @@ public static partial class TimelineEdit
     public static TimelineSequence Delete(TimelineSequence sequence, IEnumerable<Guid> ids, bool ripple = false)
     {
         var removed = ids.ToHashSet();
-        return ClipBindings.Remove(RemoveClips(sequence, removed, ripple), removed);
+        return ProtectSources(sequence, ClipBindings.Remove(RemoveClips(sequence, removed, ripple), removed));
     }
 
     private static TimelineSequence RemoveClips(TimelineSequence sequence, HashSet<Guid> removed, bool ripple)
@@ -94,7 +96,7 @@ public static partial class TimelineEdit
             return sequence;
         }
         var deleted = RemoveClips(sequence, [clipId], ripple);
-        return Place(deleted, [(targetTrackId, clip with { Start = start })], [], ripple, overwrite);
+        return Place(deleted, [(targetTrackId, clip with { Start = start })], [], ripple, overwrite, sequence);
     }
 
     public static TimelineSequence Resize(TimelineSequence sequence, Guid clipId, double start, double duration,
@@ -121,14 +123,15 @@ public static partial class TimelineEdit
             var removed = new HashSet<Guid>();
             var edited = Slice(track, ranges, splits, removed);
             var updated = edited.Clips.Select(c => c.Id == clipId ? clips[i] : c).OrderBy(c => c.Start).ToArray();
-            return UpdateBindings(Commit(sequence, edited with { Clips = updated }), splits, removed);
+            return ProtectSources(sequence, UpdateBindings(Commit(sequence, edited with { Clips = updated }), splits, removed));
         }
         var delta = clips[i].End - old.End;
         for (var j = i + 1; j < clips.Length && ripple; j++)
         {
             clips[j] = clips[j] with { Start = clips[j].Start + delta };
         }
-        return Commit(sequence, track with { Clips = clips });
+        var resized = Commit(sequence, track with { Clips = clips });
+        return clips[i].Effects.Length == old.Effects.Length ? resized : ProtectSources(sequence, resized);
     }
 
     public static TimelineSequence Roll(TimelineSequence sequence, Guid leftId, Guid rightId, double delta)
@@ -140,10 +143,13 @@ public static partial class TimelineEdit
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceDragSharedBoundary"));
         }
+        var left = clips[i];
         var right = clips[i + 1];
-        clips[i] = Retime(clips[i], clips[i].Start, clips[i].Duration + delta, false);
+        clips[i] = Retime(left, left.Start, left.Duration + delta, false);
         clips[i + 1] = Retime(right, right.Start + delta, right.Duration - delta, false);
-        return Commit(sequence, track with { Clips = clips });
+        var rolled = Commit(sequence, track with { Clips = clips });
+        return clips[i + 1].Effects.Length == right.Effects.Length && clips[i].Effects.Length == left.Effects.Length
+            ? rolled : ProtectSources(sequence, rolled);
     }
 
     public static TimelineSequence Paste(TimelineSequence sequence, Guid targetTrackId, IEnumerable<Clip> clips,
@@ -244,13 +250,14 @@ public static partial class TimelineEdit
         var cuts = sequence.Tracks.SelectMany(t => t.Transitions)
             .Where(t => destinations.ContainsKey(t.LeftId) && destinations.ContainsKey(t.RightId));
         var moved = items.Select(item => (destinations[item.Clip.Id], item.Clip with { Start = item.Clip.Start + delta }));
-        return Place(RemoveClips(sequence, destinations.Keys.ToHashSet(), ripple), moved, cuts, ripple, overwrite);
+        return Place(RemoveClips(sequence, destinations.Keys.ToHashSet(), ripple), moved, cuts, ripple, overwrite, sequence);
     }
 
     private static TimelineSequence Place(TimelineSequence sequence, IEnumerable<(Guid TrackId, Clip Clip)> incoming,
-        IEnumerable<Transition> transitions, bool ripple, bool overwrite)
+        IEnumerable<Transition> transitions, bool ripple, bool overwrite, TimelineSequence? beforeMove = null)
     {
         CheckMode(ripple, overwrite);
+        var original = beforeMove ?? sequence;
         var cuts = transitions.ToDictionary(t => t.RightId);
         var removed = new HashSet<Guid>();
         var splits = new List<ClipFragment>();
@@ -284,7 +291,11 @@ public static partial class TimelineEdit
                 Transitions = [.. track.Transitions, .. internalCuts]
             });
         }
-        return UpdateBindings(sequence, splits, removed);
+        var result = UpdateBindings(sequence, splits, removed);
+        // 不覆盖的移动只可能丢失与未选片段之间的转场。整组转场仍会在目标轨上。
+        var lostCut = beforeMove is not null && original.Tracks.Sum(t => t.Transitions.Length) >
+            result.Tracks.Sum(t => t.Transitions.Length);
+        return overwrite || lostCut ? ProtectSources(original, result) : result;
     }
 
     public static TimelineSequence MoveTrack(TimelineSequence sequence, Guid trackId, Guid? parentId, int index)

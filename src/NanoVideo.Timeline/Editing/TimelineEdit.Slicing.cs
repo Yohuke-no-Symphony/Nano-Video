@@ -181,11 +181,12 @@ public static partial class TimelineEdit
         return track with { Clips = [.. clips], Transitions = [.. cuts] };
     }
 
-    private static TimelineSequence UpdateBindings(TimelineSequence sequence, List<ClipFragment> splits, HashSet<Guid> removed)
+    private static TimelineSequence UpdateBindings(TimelineSequence sequence, List<ClipFragment> splits, HashSet<Guid> removed,
+        List<Clip>? shiftedClips = null)
     {
         if (splits.Count > 0)
         {
-            sequence = RemapFragments(sequence, splits);
+            sequence = RemapFragments(sequence, splits, shiftedClips);
             foreach (var split in splits)
             {
                 sequence = ClipBindings.Split(sequence, split.Original, split.Additional);

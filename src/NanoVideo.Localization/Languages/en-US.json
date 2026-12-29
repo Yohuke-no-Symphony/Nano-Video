@@ -2,6 +2,7 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "TimelineSourceInUse": "Another property or component depends on an object this edit would remove. Remove the reference first.",
     "MaterialTableAddPoint": "Add control point",
     "SourceOutOfBounds": "Out of range",
     "SourceSearchRanges": "Search named ranges",

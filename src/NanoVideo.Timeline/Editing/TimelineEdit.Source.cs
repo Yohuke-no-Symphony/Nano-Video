@@ -24,12 +24,14 @@ public static partial class TimelineEdit
 
         var target = Get(sequence, trackId);
         var splits = new List<ClipFragment>();
+        var shiftedClips = new List<Clip>();
         var removed = new HashSet<Guid>();
         var edited = sequence;
         Clip Shift(Clip existing)
         {
             if (existing.Start >= clip.Start - EPSILON)
             {
+                shiftedClips.Add(existing);
                 return AlignSourceEdges(existing with { Start = existing.Start + clip.Duration }, frameRate);
             }
             // 同步轨在空隙中没有新片段遮挡前半段，需要同时校正切口左侧的终点。
@@ -56,7 +58,7 @@ public static partial class TimelineEdit
             var shifted = divided.Clips.Select(Shift).ToArray();
             edited = Commit(edited, divided with { Clips = shifted });
         }
-        return UpdateBindings(Insert(edited, trackId, clip), splits, removed);
+        return UpdateBindings(Insert(edited, trackId, clip), splits, removed, shiftedClips);
     }
 
     // 只消除帧边界的浮点误差，保留精确到采样的非整帧选择。

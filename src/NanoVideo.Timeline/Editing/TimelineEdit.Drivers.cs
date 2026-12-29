@@ -1,9 +1,43 @@
 using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
 public static partial class TimelineEdit
 {
+    // 剪辑期间对象可能暂时离开原轨或只存活在切口右侧。只在最终快照检查这次消失的来源。
+    private static TimelineSequence ProtectSources(TimelineSequence before, TimelineSequence after)
+    {
+        static IEnumerable<Guid> Sources(Track track) => track.Clips.Select(c => c.Id)
+            .Concat(track.Clips.SelectMany(c => c.Components).Select(c => c.Id))
+            .Concat(TimelineProperties.Instances(track).Select(e => e.Id));
+
+        var changed = before.Tracks.Zip(after.Tracks).Where(pair => !ReferenceEquals(pair.First, pair.Second)).ToArray();
+        var removed = changed.SelectMany(pair => Sources(pair.First)).ToHashSet();
+        removed.ExceptWith(changed.SelectMany(pair => Sources(pair.Second)));
+        if (removed.Count == 0)
+        {
+            return after;
+        }
+
+        bool Missing(PropertyDriver driver) => driver.Source is { } source && removed.Contains(source.ObjectId) ||
+            driver.ControllerId is { } controller && removed.Contains(controller);
+        bool UsesSource(Dictionary<string, PropertyDriver[]> drivers) => drivers.Values.Any(group => group.Any(Missing));
+        bool UsesObject(ScriptComponent component) =>
+            component.Objects.Values.Any(removed.Contains) || component.Music.Values.Any(Missing);
+
+        foreach (var track in after.Tracks)
+        {
+            if (UsesSource(track.Drivers) || track.Components.Any(UsesObject) ||
+                track.Clips.Any(c => UsesSource(c.Drivers) || c.Components.Any(UsesObject)) ||
+                TimelineProperties.Instances(track).Any(e => UsesSource(e.Drivers)))
+            {
+                throw new InvalidOperationException(LanguageCatalog.Get("TimelineSourceInUse"));
+            }
+        }
+        return after;
+    }
+
     private static Dictionary<string, PropertyDriver[]> RetimeDrivers(Dictionary<string, PropertyDriver[]> drivers,
         double shift, double factor)
     {
@@ -20,7 +54,8 @@ public static partial class TimelineEdit
             }).ToArray());
     }
 
-    private static TimelineSequence RemapFragments(TimelineSequence sequence, List<ClipFragment> splits)
+    private static TimelineSequence RemapFragments(TimelineSequence sequence, List<ClipFragment> splits,
+        List<Clip>? shiftedClips)
     {
         // 同一切口的所有同步轨共用一张映射表，避免后半段继续读取另一轨的前半段。
         var byObject = new Dictionary<Guid, (Dictionary<Guid, Guid> Ids, bool Preserve)>();
@@ -30,6 +65,25 @@ public static partial class TimelineEdit
             foreach (var (original, copy) in ids)
             {
                 byObject.Add(copy, (ids, original == copy));
+            }
+            // 显式插入只有一个切口。完整顺延的片段仍是原实例，但也要读取切口后的来源。
+            if (shiftedClips is not null)
+            {
+                foreach (var clip in shiftedClips)
+                {
+                    if (!byObject.TryAdd(clip.Id, (ids, true)))
+                    {
+                        continue;
+                    }
+                    if (clip.Generator is { } generator)
+                    {
+                        byObject.Add(generator.Id, (ids, true));
+                    }
+                    foreach (var effect in clip.Effects)
+                    {
+                        byObject.Add(effect.Id, (ids, true));
+                    }
+                }
             }
         }
         foreach (var cut in sequence.Tracks.SelectMany(t => t.Transitions))
@@ -42,9 +96,10 @@ public static partial class TimelineEdit
         sequence = ClipBindings.MapOwners(sequence, effect => effect, clip =>
             clip.Components.Length > 0 && byObject.TryGetValue(clip.Id, out var fragment) ? clip with
             {
-                Components = clip.Components.Select(c => c.Copy(id => fragment.Ids.GetValueOrDefault(id, id))).ToArray()
+                Components = clip.Components.Select(c => c.Copy(id => fragment.Ids.GetValueOrDefault(id, id),
+                    fragment.Preserve)).ToArray()
             } : clip);
-        return RewriteDrivers(sequence, (id, drivers) => byObject.TryGetValue(id, out var copy)
+        return RewriteDrivers(sequence, (id, drivers) => drivers.Count > 0 && byObject.TryGetValue(id, out var copy)
             ? PropertyDriver.Remap(drivers, copy.Ids, copy.Preserve) : drivers);
     }
 
