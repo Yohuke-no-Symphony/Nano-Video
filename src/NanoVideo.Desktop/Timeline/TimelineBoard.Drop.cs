@@ -42,6 +42,13 @@ internal sealed partial class TimelineBoard
         var track = hover?.Track;
         var time = At(p);
         sourceDrop = null;
+        componentTarget = null;
+        var rows = AssetTreeView.DraggedRows(e);
+        if (rows is [{ Script: true, Missing: false } script])
+        {
+            guide = null;
+            return ResolveComponentDrop(script, p, time);
+        }
         guide = editor.SnapTime(time, 7 * Units, e.KeyModifiers.HasFlag(KeyModifiers.Alt));
         bool CanInsert(double duration) => track is null || editor.Overwrite || editor.Ripple ||
             !Overlaps(track, guide.Value, duration);
@@ -49,7 +56,6 @@ internal sealed partial class TimelineBoard
         {
             return null;
         }
-        var rows = AssetTreeView.DraggedRows(e);
         if (e.DataTransfer.TryGetValue(SourceDrag.Format) is { } source)
         {
             if (rows is not [{ Missing: false, Asset: { } asset }] ||

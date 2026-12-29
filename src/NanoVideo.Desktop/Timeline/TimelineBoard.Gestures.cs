@@ -570,6 +570,7 @@ internal sealed partial class TimelineBoard
         origin = hover = null;
         guide = reorderY = null;
         sourceDrop = null;
+        componentTarget = null;
         invalid = false;
         keyframe = null;
         transition = null;

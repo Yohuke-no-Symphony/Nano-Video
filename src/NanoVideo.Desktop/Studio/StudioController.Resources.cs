@@ -154,18 +154,7 @@ internal sealed partial class StudioController
         {
             if (command == "Insert" && CurrentDefinition is not null && !IsPreset)
             {
-                var graph = GraphData;
-                var x = graph.Nodes.Select(n => n.X).DefaultIfEmpty(-180).Max() + 260;
-                var load = NodeCatalog.Create("LoadMaterial", x, 120) with { MaterialId = item.Id, Label = item.Name };
-                var apply = NodeCatalog.Create("ApplyMaterial", x + 260, 120);
-                ChangeGraph(graph with
-                {
-                    Nodes = [.. graph.Nodes, load, apply],
-                    Connections = [.. graph.Connections, new(load.Id, "material", apply.Id, "material")]
-                });
-                Window.ShowPanel(WorkbenchPanel.Graph);
-                editor.SelectNode(load.Id);
-                editor.Canvas.Fit();
+                InsertMaterial(item);
             }
             else if (command == "Apply")
             {

@@ -10,6 +10,7 @@ internal sealed partial class StudioController
         var library = new LibraryView(host.DirectoryPath, Operations);
         Window.SetPanel(WorkbenchPanel.Library, library);
         library.AttachDropTarget(editor);
+        InitializeAssetDrops();
         library.GraphChanged += ChangeGraph;
         library.ConfirmCode = ConfirmExternalCodeAsync;
         library.ProjectChanged += result => Edit(

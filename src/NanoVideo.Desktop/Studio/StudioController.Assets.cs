@@ -146,7 +146,9 @@ internal sealed partial class StudioController
         await OpenCodeAsync(script.Id);
     }
 
-    private void InsertScript(Guid id)
+    private void InsertScript(Guid id) => InsertScript(id, null);
+
+    private void InsertScript(Guid id, Avalonia.Point? drop)
     {
         if (CurrentDefinition is null || IsPreset ||
             Document.Scripts.FirstOrDefault(item => item.Id == id) is not { IsNode: true } script)
@@ -156,7 +158,7 @@ internal sealed partial class StudioController
         var scene = editor.Canvas.Scene;
         var node = script.AsNode() with { Id = Guid.NewGuid() };
         var size = new GraphScene(new([node], [])).Bounds.Size;
-        var position = scene.Cards.Select(card => card.Bounds.BottomLeft + new Avalonia.Vector(0, 36))
+        var position = drop ?? scene.Cards.Select(card => card.Bounds.BottomLeft + new Avalonia.Vector(0, 36))
             .OrderBy(point => point.Y).ThenBy(point => point.X)
             .FirstOrDefault(point => scene.Cards.All(card => !card.Bounds.Inflate(12).Intersects(new(point, size))),
                 scene.Bounds.BottomLeft + new Avalonia.Vector(0, 36));
@@ -164,7 +166,10 @@ internal sealed partial class StudioController
         ChangeGraph(GraphData with { Nodes = [.. GraphData.Nodes, node] });
         editor.SelectNode(node.Id);
         Window.ShowPanel(WorkbenchPanel.Graph);
-        editor.Canvas.Fit();
+        if (!drop.HasValue)
+        {
+            editor.Canvas.Fit();
+        }
     }
 
     private async Task DeleteAssetsAsync(ProjectDocument next)

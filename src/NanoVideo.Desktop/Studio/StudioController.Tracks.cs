@@ -97,6 +97,11 @@ internal sealed partial class StudioController
 
     internal async Task PlaceAsync(Guid? target, double time, AssetTreeDrop data)
     {
+        if (data.ComponentScriptId is { } scriptId)
+        {
+            DropComponent(scriptId, new(target, data.ClipId));
+            return;
+        }
         if (data.ResourceId is { } id && data.ClipId is { } clipId && target is { } trackId)
         {
             var selection = new TimelineSelection(trackId, clipId);

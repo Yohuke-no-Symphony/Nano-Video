@@ -105,6 +105,10 @@ internal sealed partial class TimelineBoard : Control
                 TimelinePaint.Muted);
             context.DrawLine(TimelinePaint.Edge, new(HEADER, bottom), new(HEADER, Bounds.Height));
         }
+        if (componentTarget is { } target)
+        {
+            context.DrawRectangle(null, TimelinePaint.Active, target, 3);
+        }
         if (guide is { } tick)
         {
             var pen = invalid ? new Pen(Brushes.IndianRed, 2) : TimelinePaint.Active;

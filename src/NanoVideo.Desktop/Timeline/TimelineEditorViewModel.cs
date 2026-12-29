@@ -1,6 +1,7 @@
 using NanoVideo.Pipeline;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Timeline;
@@ -41,6 +42,7 @@ internal sealed partial class TimelineEditorViewModel
     public event Action<Guid>? OpenGraph;
     public event Action<Guid>? ExtractAudio;
     public event Action<Guid?, double, AssetTreeDrop>? PlaceRequested;
+    internal Func<AssetTreeRow, TimelineSelection, bool>? CanDropComponent { get; set; }
     public event Action<Guid>? RenameRequested;
     public event Action<Guid>? TransformEffectRequested;
     public ProjectDocument Document => document;
