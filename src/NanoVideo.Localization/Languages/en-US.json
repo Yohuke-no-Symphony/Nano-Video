@@ -2,6 +2,12 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "SourceOutOfBounds": "Out of range",
+    "SourceSearchRanges": "Search named ranges",
+    "SourceResumeRange": "Return to temporary range",
+    "SourceRangeUnavailable": "“{0}” · {1}",
+    "SourceRemoveHint": "Remove only the named range. The source file and placed clips are kept.",
+    "SourceNoMatches": "No matching ranges",
     "MaterialPassPropertyConflict": "Material parameter “{0}” has incompatible types in pass {1} ({2}) and pass {3} ({4}). Use matching types or rename one of the parameters.",
     "CompositionRemoveOverride": "Remove this override, including its animation and drivers",
     "CompositionShowAnimation": "Inspect animation, offsets or drivers affecting this manual value",

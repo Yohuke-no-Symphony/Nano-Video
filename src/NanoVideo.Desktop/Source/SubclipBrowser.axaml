@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NanoVideo.Desktop.Source"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Source.SubclipBrowser"
+             x:DataType="local:SubclipBrowserViewModel"
+             Width="354" Background="{DynamicResource WorkbenchSurface}">
+  <UserControl.Styles>
+    <Style Selector="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="7,4"/>
+      <Setter Property="MinHeight" Value="42"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#263E3B"/>
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="27"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto" Margin="8" RowSpacing="6">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" Margin="2,0">
+      <TextBlock Text="{DynamicResource NV.SourceSubclips}" FontWeight="SemiBold"/>
+      <TextBlock Grid.Column="1" Text="{Binding Asset.Name}" ToolTip.Tip="{Binding Asset.Name}"
+                 Foreground="{DynamicResource WorkbenchMuted}" HorizontalAlignment="Right"/>
+    </Grid>
+    <TextBox Grid.Row="1" x:Name="Filter" Text="{Binding Search, Mode=TwoWay}"
+             PlaceholderText="{DynamicResource NV.SourceSearchRanges}" AutomationProperties.Name="{DynamicResource NV.SourceSearchRanges}"/>
+    <ListBox Grid.Row="2" x:Name="Ranges" MaxHeight="264" ItemsSource="{Binding Entries}"
+             SelectedItem="{Binding Selected, Mode=TwoWay}" IsVisible="{Binding HasItems}"
+             AutomationProperties.Name="{DynamicResource NV.SourceSubclips}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:SubclipEntry">
+          <Grid ColumnDefinitions="20,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="2"
+                AutomationProperties.Name="{Binding Description}" ToolTip.Tip="{Binding Hint}">
+            <wb:WorkbenchIcon Grid.RowSpan="2" Kind="{Binding Icon}" Width="17" Height="17"/>
+            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold"/>
+            <TextBlock Grid.Column="2" Text="{Binding Length}" Foreground="{DynamicResource WorkbenchMuted}"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Range}" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
+            <TextBlock Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" Text="{Binding Status}"
+                       FontSize="11" MaxWidth="142" Foreground="{DynamicResource WorkbenchMuted}" IsVisible="{Binding Available}"/>
+            <TextBlock Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" Text="{Binding Status}"
+                       FontSize="11" MaxWidth="142" Foreground="#F7BC88" IsVisible="{Binding !Available}"/>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Grid.Row="2" IsVisible="{Binding !HasItems}" Margin="6,15" HorizontalAlignment="Center"
+               Text="{DynamicResource NV.SourceNoMatches}" Foreground="{DynamicResource WorkbenchMuted}"/>
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto">
+      <Button x:Name="Original" Classes="flat" Click="OpenOriginal" IsEnabled="{Binding !Missing}"
+              ToolTip.Tip="{Binding Asset.Name}" AutomationProperties.Name="{Binding Asset.Name}">
+        <wb:WorkbenchIcon Kind="File" Width="17" Height="17"/>
+      </Button>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" IsEnabled="{Binding HasSelection}">
+        <Button x:Name="Rename" Classes="tool" Click="RenameRange" ToolTip.Tip="{DynamicResource NV.SourceRename}"
+                AutomationProperties.Name="{DynamicResource NV.SourceRename}"><wb:WorkbenchIcon Kind="Edit"/></Button>
+        <Button x:Name="Duplicate" Classes="tool" Click="DuplicateRange" ToolTip.Tip="{DynamicResource NV.SourceDuplicate}"
+                AutomationProperties.Name="{DynamicResource NV.SourceDuplicate}"><wb:WorkbenchIcon Kind="Copy"/></Button>
+        <Button x:Name="Remove" Classes="tool" Click="RemoveRange" ToolTip.Tip="{DynamicResource NV.SourceRemoveHint}"
+                AutomationProperties.Name="{DynamicResource NV.SourceRemove}" AutomationProperties.HelpText="{DynamicResource NV.SourceRemoveHint}">
+          <wb:WorkbenchIcon Kind="Trash"/>
+        </Button>
+      </StackPanel>
+      <Button Grid.Column="2" x:Name="Preview" Classes="primary" Click="OpenRange" Content="{DynamicResource NV.ProjectPreview}"
+              IsEnabled="{Binding CanPreview}"/>
+    </Grid>
+  </Grid>
+</UserControl>

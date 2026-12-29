@@ -465,6 +465,39 @@ internal static class NativeWorkbenchProbe
         }
         Save(panel, output, "source-floating.png");
         window.Workbench.Dock(WorkbenchPanel.Source);
+        await studio.OpenSourceAsync(asset);
+        source.MarkIn(.25);
+        source.MarkOut(1.625);
+        studio.SaveSubclip("入场");
+        var unavailable = new NamedSubclip(Guid.NewGuid(), "替换前 · 尾声", new(asset.Id, source.Duration + 1, source.Duration + 3));
+        studio.Edit(ProjectSubclips.Add(studio.Document, unavailable));
+        source.Select(unavailable);
+        foreach (var pack in UiLanguage.Packs)
+        {
+            UiLanguage.Use(pack.LanguageID);
+            await Task.Delay(180, token);
+            if (source.Selection is not null || panel.NewLayer.IsEffectivelyEnabled || !panel.Resume.IsEffectivelyVisible)
+            {
+                throw new InvalidOperationException("失效选段不应继续使用上一个选段。");
+            }
+            Save(panel, output, $"source-unavailable-{pack.LanguageID}.png");
+            panel.Names.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(240, token);
+            if (studio.SubclipFlyout?.Content is not SubclipBrowser browser || !browser.Filter.IsKeyboardFocusWithin ||
+                browser.Model.Selected?.Item != unavailable || browser.Preview.IsEffectivelyEnabled || !browser.Remove.IsEffectivelyEnabled)
+            {
+                throw new InvalidOperationException("失效选段必须仍可在素材列表内管理。");
+            }
+            Save(browser, output, $"source-subclips-{pack.LanguageID}.png");
+            studio.SubclipFlyout.Hide();
+            await Task.Delay(160, token);
+        }
+        UiLanguage.Use("zh-CN");
+        panel.Resume.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        if (source.Selection is not { In: .25, Out: 1.625 })
+        {
+            throw new InvalidOperationException("返回临时选段后未保留入出点。");
+        }
     }
 
     private static async Task CheckNoteGroups(MainWindow owner, string output, CancellationToken token)

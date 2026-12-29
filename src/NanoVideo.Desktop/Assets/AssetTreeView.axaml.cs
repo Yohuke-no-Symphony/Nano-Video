@@ -38,6 +38,7 @@ public sealed partial class AssetTreeView : UserControl
     internal event Action? ImportFolderRequested;
     internal event Action<AssetTreeRow[]>? PlaceRequested;
     internal event Action<ProjectAsset, NamedSubclip?>? PreviewRequested;
+    internal event Action<ProjectAsset>? SubclipsRequested;
     internal event Action<Guid>? ExportScriptRequested;
     internal event Action? ImportScriptRequested;
     internal event Action? OpenProjectRequested;

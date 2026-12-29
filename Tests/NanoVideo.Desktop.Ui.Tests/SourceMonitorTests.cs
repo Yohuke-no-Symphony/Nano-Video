@@ -4,8 +4,10 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
@@ -128,6 +130,250 @@ public sealed class SourceMonitorTests
         });
 
     [AvaloniaFact]
+    public Task InvalidNamedSelectionDoesNotUseThePreviousRangeOrDestroyTemporaryMarks() =>
+        WithStudio(1590, async (studio, _, image, _) =>
+        {
+            await studio.OpenSourceAsync(image);
+            var model = studio.SourceMonitor;
+            model.MarkIn(1);
+            model.MarkOut(3);
+            var a = studio.SaveSubclip("A");
+            var b = new NamedSubclip(Guid.NewGuid(), "B", new(image.Id, 6, 12));
+            studio.Edit(ProjectSubclips.Add(studio.Document, b));
+            var before = studio.Document;
+            model.Select(b);
+            Assert.Null(model.Active);
+            Assert.Null(model.Selection);
+            Assert.Contains("B", model.Error);
+            var panel = Tool<SourcePreviewView>(studio, WorkbenchPanel.Source);
+            Render(studio.Window);
+            Assert.False(panel.NewLayer.IsEffectivelyEnabled);
+            Assert.False(panel.SaveRange.IsEffectivelyEnabled);
+            Assert.False(panel.DragRange.IsEffectivelyEnabled);
+            Assert.True(panel.Resume.IsEffectivelyVisible);
+            await studio.PlaceSourceAsync(SourcePlacement.Place);
+            Assert.Equal(before, studio.Document);
+            Assert.Throws<InvalidOperationException>(() => studio.SaveSubclip("stale"));
+            model.Select(a);
+            Assert.Equal(a, model.Active);
+            Assert.Equal(a.Selection, model.Selection);
+            model.MarkIn(.75);
+            model.MarkOut(4);
+            var temporary = model.Selection;
+            model.Select(b);
+            panel.Resume.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Null(model.Active);
+            Assert.Equal(temporary, model.Selection);
+            model.Select(b);
+            await studio.OpenSourceAsync(image);
+            Assert.Equal(temporary, model.Selection);
+        });
+
+    [AvaloniaFact]
+    public Task RangePickerSupportsVirtualizedSearchAndKeyboardPreviewAcrossDuplicateNames() =>
+        WithStudio(1590, async (studio, _, image, _) =>
+        {
+            await studio.OpenSourceAsync(image);
+            var items = Enumerable.Range(0, 2000).Select(i => new NamedSubclip(Guid.NewGuid(),
+                i >= 1998 ? "Winter" : $"Scene {i}", new(image.Id, i / 1000d, 4))).ToArray();
+            studio.Edit(studio.Document with { Subclips = items });
+            var panel = Tool<SourcePreviewView>(studio, WorkbenchPanel.Source);
+            Render(studio.Window);
+            panel.Names.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(studio.Window);
+            var browser = Assert.IsType<SubclipBrowser>(studio.SubclipFlyout!.Content);
+            Assert.Equal(items.Length, browser.Model.Entries.Length);
+            browser.UpdateLayout();
+            Assert.True(browser.Ranges.Bounds.Height > 0, $"{browser.Bounds} / {browser.Ranges.Bounds}");
+            Assert.InRange(browser.Ranges.GetVisualDescendants().OfType<ListBoxItem>().Count(), 1, 20);
+            Assert.True(browser.Filter.IsKeyboardFocusWithin);
+            browser.Filter.Text = "No result";
+            Assert.False(browser.Model.HasItems);
+            Assert.False(browser.Preview.IsEffectivelyEnabled);
+            Assert.False(browser.Remove.IsEffectivelyEnabled);
+            browser.Filter.Text = "winter";
+            Assert.Equal(2, browser.Model.Entries.Length);
+            Assert.Equal(items[^2], browser.Model.Selected?.Item);
+            browser.Filter.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Down });
+            Assert.Equal(items[^1], browser.Model.Selected?.Item);
+            browser.Filter.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            Render(studio.Window);
+            Assert.Equal(items[^1], panel.Model.Active);
+            Assert.Equal(items[^1].Selection, panel.Model.Selection);
+            Assert.True(panel.IsKeyboardFocusWithin);
+        });
+
+    [AvaloniaFact]
+    public Task MissingLinkRangesCanBeManagedWithoutTouchingOtherMarksMediaOrPlacedClips() =>
+        WithStudio(1590, async (studio, _, image, _) =>
+        {
+            var path = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "linked.wav");
+            SourceTestAudio.Write(path, AudioMix.SAMPLE_RATE * 2, _ => (0, 0));
+            var audio = Assert.Single(await studio.ImportMediaAsync([path], true, link: true));
+            var a = new NamedSubclip(Guid.NewGuid(), "Same", new(audio.Id, 0, .5));
+            var b = new NamedSubclip(Guid.NewGuid(), "Same", new(audio.Id, .75, 1.5));
+            studio.Edit(studio.Document with { Subclips = [a, b] });
+            await studio.OpenSourceAsync(image);
+            var source = studio.SourceMonitor;
+            source.MarkIn(.75);
+            source.MarkOut(1.25);
+            var temporary = source.Selection;
+            var moved = path + ".moved";
+            File.Move(path, moved);
+            await studio.RefreshAssetsAsync();
+            var tree = Tool<AssetTreeView>(studio, WorkbenchPanel.Assets);
+            tree.SelectResource(audio.Id);
+            Render(studio.Window);
+            Assert.True(tree.Model.Find(audio.Id)!.Missing);
+            var sequence = studio.Document.Sequence;
+            var menu = Assert.Single(tree.CreateContextMenu().Items.OfType<MenuItem>(),
+                item => Equals(item.Header, UiLanguage.Get("SourceSubclips")));
+            menu.Command!.Execute(null);
+            Render(studio.Window);
+            var browser = Assert.IsType<SubclipBrowser>(studio.SubclipFlyout!.Content);
+            Assert.True(browser.Model.Missing);
+            browser.Ranges.SelectedIndex = 1;
+            Assert.Equal(b, browser.Model.Selected?.Item);
+            Assert.False(browser.Preview.IsEffectivelyEnabled);
+            Assert.False(browser.Original.IsEffectivelyEnabled);
+            Assert.True(browser.Rename.IsEffectivelyEnabled);
+            Assert.True(browser.Duplicate.IsEffectivelyEnabled);
+            Assert.True(browser.Remove.IsEffectivelyEnabled);
+            browser.Remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(a, Assert.Single(studio.Document.Subclips));
+            Assert.Equal(sequence, studio.Document.Sequence);
+            Assert.Equal(temporary, source.Selection);
+            Assert.Contains(audio, studio.Document.Assets);
+            Assert.True(File.Exists(moved));
+            await Execute(studio, "UndoProject");
+            Assert.Equal([a, b], studio.Document.Subclips);
+            await Execute(studio, "RedoProject");
+            Assert.Equal(a, Assert.Single(studio.Document.Subclips));
+            Assert.Equal(temporary, source.Selection);
+            Assert.True(File.Exists(moved));
+        });
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AssetRefreshRevalidatesACachedPlayerWhenTheSameFileIsReplacedAndRemoved(bool linked) =>
+        WithStudio(1590, async (studio, _, _, audio) =>
+        {
+            if (linked)
+            {
+                var original = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "external.wav");
+                SourceTestAudio.Write(original, AudioMix.SAMPLE_RATE * 3, _ => (0, 0));
+                audio = Assert.Single(await studio.ImportMediaAsync([original], true, link: true));
+            }
+            var path = AssetCatalog.Resolve(studio.File!, audio);
+            await studio.OpenSourceAsync(audio);
+            var model = studio.SourceMonitor;
+            model.MarkIn(1.5);
+            var late = studio.SaveSubclip("Late");
+            var shorter = path + ".partial.wav";
+            SourceTestAudio.Write(shorter, AudioMix.SAMPLE_RATE, _ => (0, 0));
+            File.Move(shorter, path, true);
+            await studio.RefreshAssetsAsync();
+            for (var i = 0; model.Loading && i < 300; i++)
+            {
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+            Assert.Equal(1, model.Duration);
+            Assert.Equal(late, model.Unavailable);
+            Assert.Null(model.Selection);
+            model.ResumeRange();
+            Assert.Equal(new SourceSelection(audio.Id, 0, 1), model.Selection);
+            var moved = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "away.wav");
+            File.Move(path, moved);
+            await studio.RefreshAssetsAsync();
+            Assert.Null(model.Selection);
+            Assert.Null(model.Player);
+            Assert.Equal(late, Assert.Single(studio.Document.Subclips));
+            Assert.True(File.Exists(moved));
+        });
+
+    [AvaloniaFact]
+    public Task RelinkingAShorterSilentFileBlocksOutOfRangeAndAudioOnlySelectionsUntilUndo() =>
+        WithStudio(1590, async (studio, _, _, _) =>
+        {
+            var root = Path.GetDirectoryName(studio.File!.DirectoryPath)!;
+            var original = Path.Combine(root, "original.mkv");
+            var shorter = Path.Combine(root, "shorter.mkv");
+            await MakeVideo(original, true);
+            await MakeVideo(shorter, false);
+            var video = Assert.Single(await studio.ImportMediaAsync([original], true, link: true));
+            await studio.OpenSourceAsync(video);
+            var source = studio.SourceMonitor;
+            source.Streams(SourceStreams.AudioOnly);
+            source.MarkOut(.75);
+            var audioOnly = studio.SaveSubclip("声道");
+            source.Streams(SourceStreams.VideoOnly);
+            source.MarkIn(1.5);
+            var longRange = studio.SaveSubclip("后半段");
+            await studio.RelinkMediaAsync(studio.File!, video, shorter);
+            await WaitForSource();
+            Assert.False(source.HasAudio);
+            Assert.Equal(longRange, source.Unavailable);
+            Assert.Null(source.Selection);
+            Assert.Contains(UiLanguage.Get("SourceRangeInvalid"), source.Error);
+            var view = Tool<SourcePreviewView>(studio, WorkbenchPanel.Source);
+            Render(studio.Window);
+            view.Names.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(studio.Window);
+            var browser = Assert.IsType<SubclipBrowser>(studio.SubclipFlyout!.Content);
+            Assert.Equal(["SourceNoAudio", "SourceRangeInvalid"], browser.Model.Entries.Select(item => item.Issue));
+            Assert.Equal(longRange, browser.Model.Selected?.Item);
+            Assert.False(browser.Preview.IsEffectivelyEnabled);
+            studio.SubclipFlyout.Hide();
+            source.Select(audioOnly);
+            Assert.Equal(audioOnly, source.Unavailable);
+            Assert.Null(source.Selection);
+            Assert.Contains(UiLanguage.Get("SourceNoAudio"), source.Error);
+            await Execute(studio, "UndoProject");
+            await WaitForSource();
+            Assert.True(source.HasAudio);
+            Assert.Equal(audioOnly, source.Active);
+            Assert.Equal(audioOnly.Selection, source.Selection);
+            Assert.True(File.Exists(original));
+            Assert.True(File.Exists(shorter));
+
+            async Task WaitForSource()
+            {
+                for (var i = 0; source.Loading && i < 300; i++)
+                {
+                    await Task.Delay(10, TestContext.Current.CancellationToken);
+                }
+                Assert.True(source.HasSource, source.Error);
+            }
+        });
+
+    private static async Task MakeVideo(string path, bool audio)
+    {
+        var start = new ProcessStartInfo(MediaTools.Resolve("ffmpeg"))
+        {
+            UseShellExecute = false,
+            ArgumentList =
+            {
+                "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                $"testsrc=size=128x72:rate=10:duration={(audio ? 3 : 1)}"
+            }
+        };
+        if (audio)
+        {
+            foreach (var arg in new[] { "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=3", "-c:a", "pcm_s16le" })
+            {
+                start.ArgumentList.Add(arg);
+            }
+        }
+        start.ArgumentList.Add("-c:v");
+        start.ArgumentList.Add("ffv1");
+        start.ArgumentList.Add(path);
+        using var process = Process.Start(start)!;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    [AvaloniaFact]
     public Task RapidSwitchDoesNotPublishAStaleFrameAndAudioStepsStayOnSampleBoundaries() =>
         WithStudio(1550, async (studio, _, image, audio) =>
         {
@@ -157,17 +403,7 @@ public sealed class SourceMonitorTests
         WithStudio(1640, async (studio, program, _, _) =>
         {
             var path = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "水面.mkv");
-            using var process = Process.Start(new ProcessStartInfo(MediaTools.Resolve("ffmpeg"))
-            {
-                UseShellExecute = false,
-                ArgumentList =
-                {
-                    "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=128x72:rate=10:duration=3",
-                    "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=3", "-c:v", "ffv1", "-c:a", "pcm_s16le", path
-                }
-            })!;
-            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(0, process.ExitCode);
+            await MakeVideo(path, true);
             var video = Assert.Single(await studio.ImportMediaAsync([path], true));
             await studio.OpenSourceAsync(video);
             var source = studio.SourceMonitor;

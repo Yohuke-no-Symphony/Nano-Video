@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
-using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Assets;
@@ -249,14 +248,12 @@ public sealed partial class AssetTreeView
             {
                 ActionItem("Star", "SetMaster", Model.SetMaster, Model.CanSetMaster);
             }
+            if (row.Asset is not null && Model.Subclips(row.Id).Any())
+            {
+                ActionItem("Cut", "SourceSubclips", () => SubclipsRequested?.Invoke(row.Asset));
+            }
             if (row.Asset is not null && !row.Missing)
             {
-                var selections = Model.Subclips(row.Id).Select(item => SourceDrag.Menu(row.Asset, item,
-                    () => PreviewRequested?.Invoke(row.Asset, item))).ToArray();
-                if (selections.Length > 0)
-                {
-                    menu.Items.Add(Submenu("Cut", "SourceSubclips", selections));
-                }
                 ActionItem("OpenWindow", "ProjectOpenSystem", () => _ = ApplyAsync(() => ShowFile(row.FilePath, false)));
                 ActionItem("Relink", "Relink", () => RelinkRequested?.Invoke());
                 if (row.Linked)

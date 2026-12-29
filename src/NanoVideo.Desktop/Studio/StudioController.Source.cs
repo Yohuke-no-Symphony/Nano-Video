@@ -1,7 +1,10 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Source;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
@@ -13,6 +16,7 @@ internal sealed partial class StudioController
     private SourcePreviewView sourceView = null!;
 
     internal SourcePreviewViewModel SourceMonitor => sourceView.Model;
+    internal Flyout? SubclipFlyout { get; private set; }
 
     private void InitializeSource()
     {
@@ -30,7 +34,17 @@ internal sealed partial class StudioController
         };
         sourceView.PlacementRequested += mode => _ = RunAsync(() => PlaceSourceAsync(mode));
         sourceView.SubclipRequested += action => _ = RunAsync(() => ManageSubclipAsync(action));
+        sourceView.BrowseRequested += anchor =>
+        {
+            if (SourceMonitor.Asset is { } asset)
+            {
+                ShowSubclips(asset, anchor, false);
+            }
+        };
         assets.PreviewRequested += (asset, item) => _ = RunAsync(() => OpenSourceAsync(asset, item));
+        assets.SubclipsRequested += asset =>
+            Dispatcher.UIThread.Post(() => ShowSubclips(asset, assets.Tree, true), DispatcherPriority.Input);
+        Opened += () => SubclipFlyout?.Hide();
         Opened += SourceMonitor.Clear;
         Changed += RefreshSource;
         Persisted += SourceMonitor.Save;
@@ -39,6 +53,7 @@ internal sealed partial class StudioController
         Window.Closed += (_, _) =>
         {
             UiLanguage.Changed -= RefreshSource;
+            SubclipFlyout?.Hide();
             sourceView.Dispose();
         };
     }
@@ -67,9 +82,11 @@ internal sealed partial class StudioController
         {
             SourceMonitor.Clear();
         }
-        else if (current != previous && File is { } file)
+        else if (File is { } file && (current != previous || SourceMonitor.MediaChanged(file, current)))
         {
-            _ = SourceMonitor.OpenAsync(file, current, host.Settings.PreviewDecodeMode);
+            var id = (SourceMonitor.Unavailable ?? SourceMonitor.Active)?.Id;
+            var selected = Document.Subclips.FirstOrDefault(item => item.Id == id && item.Selection.AssetId == current.Id);
+            _ = SourceMonitor.OpenAsync(file, current, host.Settings.PreviewDecodeMode, selected);
         }
         else
         {
@@ -115,28 +132,87 @@ internal sealed partial class StudioController
         return savedItem;
     }
 
-    private async Task ManageSubclipAsync(string action)
+    private void ShowSubclips(ProjectAsset asset, Control anchor, bool pointer)
     {
-        if (SourceMonitor.Selection is not { } selection || File is not { } file)
+        if (File is not { } file || !Document.Assets.Contains(asset) ||
+            !Document.Subclips.Any(item => item.Selection.AssetId == asset.Id))
         {
             return;
         }
-        var active = SourceMonitor.Active;
+        SubclipFlyout?.Hide();
+        var source = SourceMonitor.Player?.Asset == asset ? SourceMonitor.Player : null;
+        var preferred = (SourceMonitor.Unavailable ?? SourceMonitor.Active)?.Id;
+        var missing = !System.IO.File.Exists(AssetCatalog.Resolve(file, asset));
+        var browser = new SubclipBrowser(new(asset, Document.Subclips, preferred, source?.DurationSeconds,
+            source?.HasAudio, missing));
+        var flyout = new Flyout
+        {
+            Content = browser,
+            Placement = pointer ? PlacementMode.Pointer : PlacementMode.BottomEdgeAlignedLeft,
+            FlyoutPresenterClasses = { "workbench-menu" }
+        };
+        browser.Requested += (action, item) =>
+        {
+            flyout.Hide();
+            if (action == "Close" || file.Path != File?.Path || !Document.Assets.Contains(asset) ||
+                item is not null && !Document.Subclips.Contains(item))
+            {
+                return;
+            }
+            if (action == "Original")
+            {
+                _ = RunAsync(async () =>
+                {
+                    await OpenSourceAsync(asset);
+                    if (SourceMonitor.Asset == asset)
+                    {
+                        SourceMonitor.ClearMarks();
+                    }
+                });
+            }
+            else if (action == "ProjectPreview")
+            {
+                _ = RunAsync(() => OpenSourceAsync(asset, item));
+            }
+            else if (item is not null)
+            {
+                _ = RunAsync(() => ManageSubclipAsync(action, item));
+            }
+        };
+        flyout.Opened += (_, _) => browser.BeginSearch();
+        flyout.Closed += (_, _) =>
+        {
+            if (SubclipFlyout == flyout)
+            {
+                SubclipFlyout = null;
+            }
+        };
+        SubclipFlyout = flyout;
+        flyout.ShowAt(anchor, pointer);
+    }
+
+    private async Task ManageSubclipAsync(string action, NamedSubclip? requested = null)
+    {
+        var creating = action == "SourceSaveRange";
+        var active = requested ?? SourceMonitor.Active;
+        var selection = creating ? SourceMonitor.Selection : active?.Selection;
+        if (File is not { } file || selection is null || !creating && (active is null || !Document.Subclips.Contains(active)))
+        {
+            return;
+        }
         if (action == "SourceRemove" && active is not null)
         {
             Edit(ProjectSubclips.Remove(Document, active.Id), action);
-            return;
-        }
-        var creating = action == "SourceSaveRange";
-        if (!creating && active is null)
-        {
             return;
         }
         var suggested = creating ? UiLanguage.Format("SourceNewName", SourceMonitor.Subclips.Length + 1) :
             action == "SourceRename" ? active!.Name : $"{active!.Name} 2";
         var name = new TextBox { Text = suggested };
         var actions = Row();
-        var dialog = Dialog(UiLanguage.Get(action), Column(name, Label(SourceMonitor.MarkText), actions), 380);
+        var audio = Document.Assets.First(a => a.Id == selection.AssetId).Kind == AssetKind.Audio;
+        string Time(double seconds) => TimelineRange.Format(seconds, microseconds: audio);
+        var range = UiLanguage.Format("SourceRange", Time(selection.In), Time(selection.Out), Time(selection.Duration));
+        var dialog = Dialog(UiLanguage.Get(action), Column(name, Label(range), actions), 380);
         var accept = Button(UiLanguage.Resource("Ok"), () => dialog.Close(true), true);
         accept.IsDefault = true;
         name.TextChanged += (_, _) => accept.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
@@ -147,7 +223,7 @@ internal sealed partial class StudioController
             name.SelectAll();
         };
         if (!await dialog.ShowDialog<bool>(Window) || name.Text?.Trim() is not { Length: > 0 } value ||
-            file.Path != File?.Path || SourceMonitor.Selection != selection)
+            file.Path != File?.Path || (creating ? SourceMonitor.Selection != selection : !Document.Subclips.Contains(active!)))
         {
             return;
         }
@@ -163,7 +239,10 @@ internal sealed partial class StudioController
         {
             var id = Guid.NewGuid();
             Edit(ProjectSubclips.Duplicate(Document, active!.Id, id, value), action);
-            SourceMonitor.Active = Document.Subclips.Single(item => item.Id == id);
+            if (SourceMonitor.Active?.Id == active.Id && SourceMonitor.Selection == active.Selection)
+            {
+                SourceMonitor.Active = Document.Subclips.Single(item => item.Id == id);
+            }
         }
     }
 }

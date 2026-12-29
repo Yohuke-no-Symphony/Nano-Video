@@ -2,6 +2,12 @@
   "LanguageID": "ja-JP",
   "LanguageName": "日本語",
   "Strings": {
+    "SourceOutOfBounds": "範囲外",
+    "SourceSearchRanges": "名前付き範囲を検索",
+    "SourceResumeRange": "一時範囲に戻る",
+    "SourceRangeUnavailable": "「{0}」 · {1}",
+    "SourceRemoveHint": "名前付き範囲のみを削除します。元ファイルと配置済みクリップは残ります。",
+    "SourceNoMatches": "一致する範囲はありません",
     "MaterialPassPropertyConflict": "マテリアルパラメーター「{0}」の型がパス {1}（{2}）とパス {3}（{4}）で一致しません。型を揃えるか、片方の名前を変更してください。",
     "CompositionRemoveOverride": "この上書きとそのアニメーション、ドライバーを削除",
     "CompositionShowAnimation": "この手動値に影響するアニメーション、オフセット、ドライバーを確認",

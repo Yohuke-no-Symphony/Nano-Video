@@ -2,6 +2,12 @@
   "LanguageID": "zh-CN",
   "LanguageName": "简体中文",
   "Strings": {
+    "SourceOutOfBounds": "超出时长",
+    "SourceSearchRanges": "搜索命名选段",
+    "SourceResumeRange": "返回临时选段",
+    "SourceRangeUnavailable": "「{0}」 · {1}",
+    "SourceRemoveHint": "只移除选段，保留源文件和已放置的片段。",
+    "SourceNoMatches": "没有匹配的选段",
     "MaterialPassPropertyConflict": "材质参数「{0}」在 Pass {1}（{2}）和 Pass {3}（{4}）中类型不兼容。请统一类型或给其中一个参数改名。",
     "CompositionRemoveOverride": "删除这项覆盖及其动画和驱动",
     "CompositionShowAnimation": "手动值还受动画、偏移或驱动影响，点击查看",

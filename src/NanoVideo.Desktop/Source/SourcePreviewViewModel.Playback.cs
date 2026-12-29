@@ -195,7 +195,7 @@ internal sealed partial class SourcePreviewViewModel
 
     public void Save()
     {
-        if (Selection is { } selection && stateFile is { } path)
+        if (currentRange is { } selection && stateFile is { } path)
         {
             new SourceViewState(selection, Position, VisibleStart, VisibleEnd, Spectrum, Scale).Save(path);
         }
@@ -215,7 +215,8 @@ internal sealed partial class SourcePreviewViewModel
         stateFile = null;
         Player = null;
         Position = VisibleStart = VisibleEnd = 0;
-        Selection = null;
+        currentRange = null;
+        Unavailable = null;
         Active = null;
         Subclips = [];
         Error = "";

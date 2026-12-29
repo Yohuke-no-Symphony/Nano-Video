@@ -14,9 +14,11 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     private readonly string localDirectory;
     private CancellationTokenSource? session;
     private string? stateFile;
+    private (long Size, long Modified) mediaRevision;
     private int requested;
     private Task? rendering;
     private ProjectAsset? opening;
+    private SourceSelection? currentRange;
     private long stepRequest;
     private bool disposed;
 
@@ -52,7 +54,10 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     public double Position { get; private set; }
     public double VisibleStart { get; private set; }
     public double VisibleEnd { get; private set; }
-    public SourceSelection? Selection { get; private set; }
+    public NamedSubclip? Unavailable { get; private set; }
+    public bool HasUnavailable => Unavailable is not null;
+    public SourceSelection? Selection => HasUnavailable ? null : currentRange;
+    public bool CanUseRange => Selection is not null;
     public bool Marked => Selection is { } selection && (selection.In > 0 || selection.Out < Duration);
     public bool VideoOnly => Selection?.Streams == SourceStreams.VideoOnly;
     public bool AudioOnly => Selection?.Streams == SourceStreams.AudioOnly;
@@ -105,10 +110,21 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     [ObservableProperty]
     private bool canInsert;
 
+    // 外链可以在磁盘上被替换而不改变工程内的素材记录。
+    private static (long Size, long Modified) Revision(ProjectFile file, ProjectAsset asset)
+    {
+        var info = new FileInfo(AssetCatalog.Resolve(file, asset));
+        return info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : (-1, 0);
+    }
+
+    internal bool MediaChanged(ProjectFile file, ProjectAsset asset) =>
+        Player is not null && mediaRevision != Revision(file, asset);
+
     public async Task OpenAsync(ProjectFile file, ProjectAsset asset, HardwareMode mode, NamedSubclip? item = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        if (Player is { } existing && existing.Asset == asset &&
+        var revision = Revision(file, asset);
+        if (Player is { } existing && existing.Asset == asset && mediaRevision == revision &&
             stateFile == SourceViewState.Location(localDirectory, file, asset.Id))
         {
             Pause();
@@ -117,9 +133,18 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
             {
                 Select(item);
             }
+            else
+            {
+                ResumeRange();
+            }
             return;
         }
         Clear();
+        if (revision.Size < 0)
+        {
+            Error = $"{asset.Name} · {UiLanguage.Get("Missing")}";
+            return;
+        }
         Loading = true;
         opening = asset;
         OnPropertyChanged(nameof(Name));
@@ -139,6 +164,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
                 throw new InvalidDataException(UiLanguage.Get("SequenceInvalidMedia"));
             }
             Player = player;
+            mediaRevision = revision;
             opening = null;
             stateFile = SourceViewState.Location(localDirectory, file, asset.Id);
             var state = SourceViewState.Read(stateFile, player);
@@ -146,13 +172,17 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
             Spectrum = state.Spectrum;
             VisibleStart = state.Start;
             VisibleEnd = state.End;
-            Selection = state.Selection;
+            currentRange = state.Selection;
             Position = state.Position;
             UpdateSubclips(file.Document);
             RefreshSource();
             if (item is not null)
             {
                 Select(item);
+                if (HasUnavailable)
+                {
+                    Seek(state.Position);
+                }
             }
             else
             {
@@ -191,6 +221,10 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
             var id = Active?.Id;
             Subclips = items;
             Active = items.FirstOrDefault(i => i.Id == id);
+            if (Unavailable is { } stale && items.FirstOrDefault(i => i.Id == stale.Id) is { } replacement && stale != replacement)
+            {
+                Select(replacement);
+            }
         }
     }
 
@@ -200,17 +234,28 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         {
             return;
         }
-        if (!item.Selection.Accepts(player.Asset, Duration) || item.Selection.Streams == SourceStreams.AudioOnly && !HasAudio)
+        Pause();
+        if (SubclipEntry.UnavailableReason(item, player.Asset, Duration, HasAudio, false) is { } reason)
         {
-            Error = UiLanguage.Get("SourceRangeInvalid");
+            Active = null;
+            Unavailable = item;
+            Error = UiLanguage.Format("SourceRangeUnavailable", item.Name, UiLanguage.Get(reason));
+            RefreshSelection();
             return;
         }
-        Pause();
         Error = "";
         Active = item;
         ChangeSelection(item.Selection);
         SetView(0, Duration);
         Seek(item.Selection.In);
+    }
+
+    public void ResumeRange()
+    {
+        if (Unavailable is not null && currentRange is { } range)
+        {
+            ChangeSelection(range);
+        }
     }
 
     public void MarkIn(double? at = null)
@@ -268,7 +313,12 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     {
         if (Selection != selection)
         {
-            Selection = selection;
+            if (Unavailable is not null)
+            {
+                Unavailable = null;
+                Error = "";
+            }
+            currentRange = selection;
             if (Active?.Selection != selection)
             {
                 Active = null;
@@ -321,7 +371,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
 
     private void RefreshSelection()
     {
-        foreach (var key in new[] { nameof(Selection), nameof(Marked), nameof(VideoOnly), nameof(AudioOnly), nameof(Both),
+        foreach (var key in new[] { nameof(Selection), nameof(CanUseRange), nameof(HasUnavailable), nameof(Marked), nameof(VideoOnly), nameof(AudioOnly), nameof(Both),
             nameof(StreamIcon), nameof(Length), nameof(MarkText) })
         {
             OnPropertyChanged(key);
@@ -331,6 +381,10 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
 
     private void RefreshText()
     {
+        if (Unavailable is { } item)
+        {
+            Select(item);
+        }
         OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(MarkText));
         OnPropertyChanged(nameof(ZoomLabel));

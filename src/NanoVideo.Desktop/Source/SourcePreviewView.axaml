@@ -51,7 +51,7 @@
           </Grid>
         </Button>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1">
-          <Button x:Name="SaveRange" Classes="tool" Click="CreateSubclip" ToolTip.Tip="{DynamicResource NV.SourceSaveRange}">
+          <Button x:Name="SaveRange" Classes="tool" Click="CreateSubclip" IsEnabled="{Binding CanUseRange}" ToolTip.Tip="{DynamicResource NV.SourceSaveRange}">
             <wb:WorkbenchIcon Kind="Plus"/>
           </Button>
           <Button x:Name="Manage" Classes="tool" IsVisible="{Binding HasNamed}" Click="ShowManage"
@@ -95,7 +95,7 @@
                          ToolTip.Tip="{Binding MarkText}" AutomationProperties.Name="{DynamicResource NV.SourcePlayhead}"/>
       <Grid Grid.Row="3" Margin="7,0" ColumnDefinitions="*,Auto" ColumnSpacing="4">
         <TextBlock Text="{Binding CurrentTime}" ToolTip.Tip="{Binding MarkText}" Foreground="{DynamicResource WorkbenchAccent}"/>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1" IsEnabled="{Binding CanUseRange}">
           <Button Classes="tool" Click="Back" ToolTip.Tip="{DynamicResource NV.SourceStepBack}"><wb:WorkbenchIcon Kind="Previous"/></Button>
           <Button x:Name="Toggle" Classes="tool" Click="Play" ToolTip.Tip="{DynamicResource NV.SourcePlay}">
             <wb:WorkbenchIcon Kind="{Binding PlayIcon}" Foreground="{DynamicResource WorkbenchAccent}" Width="19" Height="19"/>
@@ -112,7 +112,7 @@
           <Button Classes="tool" Click="PlayRange" ToolTip.Tip="{DynamicResource NV.SourcePlayRange}"><wb:WorkbenchIcon Kind="SourcePlayRange"/></Button>
         </StackPanel>
       </Grid>
-      <Grid Grid.Row="4" Margin="6,4,6,6" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+      <Grid Grid.Row="4" Margin="6,4,6,6" ColumnDefinitions="*,Auto" ColumnSpacing="4" IsEnabled="{Binding CanUseRange}">
         <StackPanel Orientation="Horizontal" Spacing="2">
           <Button x:Name="DragRange" Classes="tool" Classes.active="{Binding Both}" Click="UseAll" Cursor="Hand" ToolTip.Tip="{DynamicResource NV.SourceUse}">
             <Grid>
@@ -142,7 +142,10 @@
     <Border IsVisible="{Binding HasError}" VerticalAlignment="Center" Margin="8" Background="#EC232529" CornerRadius="4">
       <Grid ColumnDefinitions="*,Auto" Margin="8,4">
         <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#F7BC88"/>
-        <Button Grid.Column="1" Classes="tool" Click="Dismiss" ToolTip.Tip="{DynamicResource NV.Close}"><wb:WorkbenchIcon Kind="Close"/></Button>
+        <Button Grid.Column="1" Classes="tool" Click="Dismiss" IsVisible="{Binding !HasUnavailable}"
+                ToolTip.Tip="{DynamicResource NV.Close}"><wb:WorkbenchIcon Kind="Close"/></Button>
+        <Button Grid.Column="1" Classes="action" x:Name="Resume" IsVisible="{Binding HasUnavailable}" Click="ResumeRange"
+                Content="{DynamicResource NV.SourceResumeRange}"/>
       </Grid>
     </Border>
   </Grid>

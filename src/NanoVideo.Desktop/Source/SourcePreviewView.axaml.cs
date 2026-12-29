@@ -58,6 +58,7 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
 
     public event Action<SourcePlacement>? PlacementRequested;
     public event Action<string>? SubclipRequested;
+    public event Action<Control>? BrowseRequested;
     public SourcePreviewViewModel Model { get; }
 
     public void RequestFocus()
@@ -106,10 +107,7 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
 
     private void ShowPosition()
     {
-        if (Model.Selection is { } selection)
-        {
-            Scope.SetPlayhead(Model.Position, selection.In, selection.Out);
-        }
+        Scope.SetPlayhead(Model.Position, Model.Selection?.In ?? 0, Model.Selection?.Out ?? Model.Duration);
         Scrubber.InvalidateVisual();
     }
 
@@ -256,18 +254,16 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
 
     private void ShowNames(object? sender, RoutedEventArgs e)
     {
-        var menu = new MenuFlyout();
-        menu.Items.Add(WorkbenchMenu.Item(Model.StreamIcon, Model.Name, Model.ClearMarks));
         if (Model.HasSubclips)
         {
-            menu.Items.Add(new Separator());
-            foreach (var item in Model.Subclips)
-            {
-                menu.Items.Add(SourceDrag.Menu(Model.Asset!, item, () => Model.Select(item), Model.Active?.Id == item.Id));
-            }
+            BrowseRequested?.Invoke(Names);
+            return;
         }
+        var menu = new MenuFlyout();
+        menu.Items.Add(WorkbenchMenu.Item(Model.StreamIcon, Model.Name, Model.ClearMarks));
         menu.Items.Add(new Separator());
-        menu.Items.Add(WorkbenchMenu.Item("Plus", UiLanguage.Get("SourceSaveRange"), () => SubclipRequested?.Invoke("SourceSaveRange")));
+        menu.Items.Add(WorkbenchMenu.Item("Plus", UiLanguage.Get("SourceSaveRange"),
+            () => SubclipRequested?.Invoke("SourceSaveRange"), Model.CanUseRange));
         menu.ShowAt(Names);
     }
 
@@ -323,6 +319,7 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
     private void Insert(object? sender, RoutedEventArgs e) => PlacementRequested?.Invoke(SourcePlacement.Insert);
     private void Overwrite(object? sender, RoutedEventArgs e) => PlacementRequested?.Invoke(SourcePlacement.Overwrite);
     private void Dismiss(object? sender, RoutedEventArgs e) => Model.Error = "";
+    private void ResumeRange(object? sender, RoutedEventArgs e) => Model.ResumeRange();
 
     public void Dispose()
     {
