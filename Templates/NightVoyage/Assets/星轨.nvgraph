@@ -1,0 +1,178 @@
+{
+  "Id": "1f37f9f4-bf27-43f9-8bc1-000000000005",
+  "Name": "星轨",
+  "Graph": {
+    "Nodes": [
+      {
+        "Id": "1f37f9f4-bf27-43f9-8bc1-000000000001",
+        "Kind": "GraphInput",
+        "Label": "星屑",
+        "X": 20,
+        "Y": 20,
+        "AssetId": null,
+        "MaterialId": null,
+        "ScriptId": null,
+        "GraphId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "value",
+            "Name": "星屑",
+            "Type": "Layer",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": null,
+        "GroupName": null,
+        "Collapsed": false,
+        "Settings": {
+          "Role": "A"
+        }
+      },
+      {
+        "Id": "1f37f9f4-bf27-43f9-8bc1-000000000002",
+        "Kind": "GraphInput",
+        "Label": "星光强度",
+        "X": 20,
+        "Y": 182,
+        "AssetId": null,
+        "MaterialId": null,
+        "ScriptId": null,
+        "GraphId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "value",
+            "Name": "星光强度",
+            "Type": "Number",
+            "IsOutput": true,
+            "DefaultValue": 0.86
+          }
+        ],
+        "GroupId": null,
+        "GroupName": null,
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "1f37f9f4-bf27-43f9-8bc1-000000000003",
+        "Kind": "Transform",
+        "Label": "图层变换",
+        "X": 370,
+        "Y": 20,
+        "AssetId": null,
+        "MaterialId": null,
+        "ScriptId": null,
+        "GraphId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "input",
+            "Name": "图层",
+            "Type": "Layer",
+            "IsOutput": false
+          },
+          {
+            "Id": "position",
+            "Name": "位置",
+            "Type": "Vector2",
+            "IsOutput": false
+          },
+          {
+            "Id": "opacity",
+            "Name": "不透明度",
+            "Type": "Number",
+            "IsOutput": false
+          },
+          {
+            "Id": "scale",
+            "Name": "缩放",
+            "Type": "Vector2",
+            "IsOutput": false,
+            "VectorDefaultValue": {
+              "X": 1,
+              "Y": 1
+            }
+          },
+          {
+            "Id": "angle",
+            "Name": "旋转（度）",
+            "Type": "Number",
+            "IsOutput": false
+          },
+          {
+            "Id": "pivot",
+            "Name": "中心",
+            "Type": "Vector2",
+            "IsOutput": false
+          },
+          {
+            "Id": "layer",
+            "Name": "图层",
+            "Type": "Layer",
+            "IsOutput": true
+          }
+        ],
+        "GroupId": null,
+        "GroupName": null,
+        "Collapsed": false,
+        "Settings": {}
+      },
+      {
+        "Id": "1f37f9f4-bf27-43f9-8bc1-000000000004",
+        "Kind": "GraphOutput",
+        "Label": "画面",
+        "X": 702,
+        "Y": 20,
+        "AssetId": null,
+        "MaterialId": null,
+        "ScriptId": null,
+        "GraphId": null,
+        "Gain": 1,
+        "Color": 4285782209,
+        "Source": "",
+        "Ports": [
+          {
+            "Id": "value",
+            "Name": "画面",
+            "Type": "Layer",
+            "IsOutput": false
+          }
+        ],
+        "GroupId": null,
+        "GroupName": null,
+        "Collapsed": false,
+        "Settings": {}
+      }
+    ],
+    "Connections": [
+      {
+        "From": "1f37f9f4-bf27-43f9-8bc1-000000000001",
+        "Output": "value",
+        "To": "1f37f9f4-bf27-43f9-8bc1-000000000003",
+        "Input": "input"
+      },
+      {
+        "From": "1f37f9f4-bf27-43f9-8bc1-000000000002",
+        "Output": "value",
+        "To": "1f37f9f4-bf27-43f9-8bc1-000000000003",
+        "Input": "opacity"
+      },
+      {
+        "From": "1f37f9f4-bf27-43f9-8bc1-000000000003",
+        "Output": "layer",
+        "To": "1f37f9f4-bf27-43f9-8bc1-000000000004",
+        "Input": "value"
+      }
+    ]
+  },
+  "Path": "Assets/潮汐来信/星轨.nvgraph",
+  "Kind": "Filter",
+  "Category": ""
+}

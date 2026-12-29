@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
+    <EmbeddedResource Include="../../Templates/NightVoyage/Assets/*" LogicalName="NightVoyage/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

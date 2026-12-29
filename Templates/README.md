@@ -1,5 +1,13 @@
 # 完整工程模板
 
+## Night Voyage sample project
+
+Create [夜航 · Night Voyage](NightVoyage/README.md) to explore a landscape composition, a portrait variant and a second piece that shares the same title design. The default edition uses built-in effects. The optional programming edition adds a C# component, an editor tool and an HLSL material. Both editions create an independent project with local artwork, test signals and editable timelines.
+
+The sample has its own creation command. The eight templates in `Builtin` remain available for starting a project or applying a layout to an existing piece.
+
+## 内置模板
+
 从「新建工程」窗口选择模板可创建完整工程。已有工程时，在「模板与节点组」双击模板可[沿用当前曲目新建时间轴](../docs/library.md)，方便切换标签比较画面。8 套内置模板均为 1920 × 1080、60 fps，含节点、连线、画面输出及导出参数。套用后可以自由改动节点，原模板保持不变。
 
 ## 只需主音轨
