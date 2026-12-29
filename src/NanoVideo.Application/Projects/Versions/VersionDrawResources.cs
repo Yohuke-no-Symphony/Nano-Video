@@ -9,7 +9,8 @@ using NanoVideo.Core.Projects;
 namespace NanoVideo.Application.Projects;
 
 // 编辑引用和冻结使用同一套语法和符号规则。不会发射程序集、加载用户类型或调用脚本。
-internal sealed class VersionDrawResources(CSharpCompilation compilation, CancellationToken token)
+internal sealed class VersionDrawResources(CSharpCompilation compilation, CancellationToken token,
+    ScriptResourceChanges? changes = null)
 {
     private static readonly MetadataReference[] references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)
@@ -46,8 +47,21 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
     }
 
     internal static Dictionary<Guid, IReadOnlyCollection<Guid>> Inspect(ScriptAsset[] scripts, HashSet<Guid> owners)
+        => Inspect(scripts, owners, null, default);
+
+    internal static IReadOnlyDictionary<Guid, string> Remap(ScriptAsset[] scripts, HashSet<Guid> owners,
+        IReadOnlyDictionary<Guid, Guid> copies, CancellationToken token)
     {
-        var (compilation, trees) = Parse(scripts, default);
+        var changes = new ScriptResourceChanges(copies);
+        Inspect(scripts, owners, changes, token);
+        return changes.Apply();
+    }
+
+    private static Dictionary<Guid, IReadOnlyCollection<Guid>> Inspect(ScriptAsset[] scripts, HashSet<Guid> owners,
+        ScriptResourceChanges? changes, CancellationToken token)
+    {
+        var (compilation, trees) = Parse(scripts, token);
+        changes?.Bind(scripts, trees);
         var result = new Dictionary<Guid, IReadOnlyCollection<Guid>>();
         for (var i = 0; i < trees.Length; i++)
         {
@@ -56,11 +70,11 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 continue;
             }
             // 共享编译单元，逐脚本追踪调用，避免把经由同一辅助方法传入的不同素材混在一起。
-            var analysis = new VersionDrawResources(compilation, default);
-            analysis.ReadRoot(trees[i].GetRoot(), strict: false);
+            var analysis = new VersionDrawResources(compilation, token, changes);
+            analysis.ReadRoot(trees[i].GetRoot(token), strict: false);
             analysis.FindInputs();
             analysis.FollowValues();
-            if (analysis.resources.Count > 0)
+            if (changes is null && analysis.resources.Count > 0)
             {
                 result[scripts[i].Id] = Array.AsReadOnly(analysis.resources.ToArray());
             }
@@ -108,6 +122,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 continue;
             }
             resources.Add(id);
+            changes?.Record(root.SyntaxTree, trivia.SpanStart, trivia.ToString(), text[PREFIX.Length..].Trim(), id);
         }
     }
 
@@ -203,6 +218,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
     private void FollowValues()
     {
         var visited = new HashSet<ExpressionSyntax>();
+        var returnedParameters = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         while (inputs.TryPop(out var expression))
         {
             token.ThrowIfCancellationRequested();
@@ -211,13 +227,26 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 continue;
             }
             var model = Model(expression);
+            if (changes is not null && expression is ElementAccessExpressionSyntax)
+            {
+                continue;
+            }
             if (model.GetConstantValue(expression, token) is { HasValue: true, Value: string value })
             {
                 if (Guid.TryParse(value, out var id) && id != Guid.Empty)
                 {
                     resources.Add(id);
+                    if (expression is LiteralExpressionSyntax literal)
+                    {
+                        changes?.Record(literal.SyntaxTree, literal.SpanStart, literal.Token.Text, value.AsSpan().Trim(), id);
+                    }
                 }
-                continue;
+                // const 引用的值来自声明，保留引用处的标识符，仅改写确实被复制的声明。
+                if (changes is null || expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax
+                    or ParenthesizedExpressionSyntax or CastExpressionSyntax))
+                {
+                    continue;
+                }
             }
             if (expression is ConditionalExpressionSyntax choice)
             {
@@ -256,11 +285,31 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 }
                 continue;
             }
+            // 同一辅助函数可能还被用于读取普通标识符。这里只追踪流入资源属性的调用点。
+            if (symbol is IMethodSymbol call && returnedParameters.Count > 0)
+            {
+                foreach (var parameter in call.OriginalDefinition.Parameters.Where(returnedParameters.Contains))
+                {
+                    foreach (var argument in values[parameter].Where(value => Caller(value) == expression))
+                    {
+                        inputs.Push(argument);
+                    }
+                }
+            }
             if (values.TryGetValue(symbol.OriginalDefinition, out var assigned))
             {
+                var byCall = symbol is IParameterSymbol &&
+                    assigned.Any(value => Caller(value) is { } caller && visited.Contains(caller));
+                if (byCall)
+                {
+                    returnedParameters.Add(symbol.OriginalDefinition);
+                }
                 foreach (var source in assigned)
                 {
-                    inputs.Push(source);
+                    if (!byCall || Caller(source) is not { } owner || visited.Contains(owner))
+                    {
+                        inputs.Push(source);
+                    }
                 }
             }
             foreach (var reference in symbol.DeclaringSyntaxReferences)
@@ -292,4 +341,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
             }
         }
     }
+
+    private static ExpressionSyntax? Caller(ExpressionSyntax expression) =>
+        expression.Parent is ArgumentSyntax { Parent.Parent: ExpressionSyntax call } ? call : null;
 }

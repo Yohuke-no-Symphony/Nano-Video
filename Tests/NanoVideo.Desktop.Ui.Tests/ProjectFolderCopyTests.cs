@@ -4,6 +4,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
@@ -59,6 +60,13 @@ public sealed class ProjectFolderCopyTests : IDisposable
         var next = CopyAndReopen(file, folder.Id);
         var copies = next.Timelines.ExceptBy(project.Timelines.Select(t => t.Id), t => t.Id).ToArray();
         Assert.Equal(4, copies.Length);
+        if (code)
+        {
+            var build = ProjectScripts.Compile(next.Scripts, TestContext.Current.CancellationToken);
+            Assert.True(build.Success, build.Message);
+            Assert.Equal(2, build.Components.Count);
+            Assert.Equal(2, build.EditorTools.Count);
+        }
         var shared = copies.Single(t => t.Name == "共享片头");
         Assert.Equal(4, next.Subclips.Length);
         foreach (var name in new[] { "夜航", "雨停以前", "夜航 · 竖屏" })
@@ -105,6 +113,42 @@ public sealed class ProjectFolderCopyTests : IDisposable
         Assert.Equal(copy.MasterId, Assert.Single(after.AssetBeats).Key);
         Assert.Equal(.57, after.BeatsFor(copy.MasterId!.Value)!.Points[1]);
         Assert.Equal(asset, Assert.Single(Assert.Single(next.Sequence.Controllers).AssetBeats).Key);
+    }
+
+    [Fact]
+    public void CopiedDrawScriptOnlyFollowsDuplicatedResourcesAndRetainsTheOriginalOnDisk()
+    {
+        var project = ProjectDocument.CreateDefault("Titles");
+        var style = Guid.NewGuid();
+        var shared = Guid.NewGuid();
+        var script = new ScriptAsset(Guid.NewGuid(), "Draw", "Cards", $$"""
+            // @resource {{shared}}
+            // Example: {{style}}
+            return new DrawCommand(0, 0, 1, 1, 1) { TextStyleId = Guid.Parse("{{style}}") };
+            """, []);
+        ProjectResource Font(Guid id, string name) => new(id, $"Assets/{name}.nvstyle",
+            JsonSerializer.Serialize(new TextStyleAsset(id, new())));
+        var file = ProjectCreationService.Create(root.FullName, ScriptAssets.Add(project with
+        {
+            Resources = [Font(style, "Main"), Font(shared, "Small")]
+        }, script, AssetFolders.Root));
+        var original = file.Document.Scripts.Single();
+        var path = AssetDisk.Resolve(file.DirectoryPath, original.Path!);
+        var source = File.ReadAllBytes(path);
+        var next = CopyAndReopen(file, script.Id, style);
+        var copy = next.Scripts.Single(s => s.Id != original.Id);
+        var heading = next.Resources.Single(r => r.Id != shared && r.Id != style);
+        var copiedSource = File.ReadAllText(AssetDisk.Resolve(file.DirectoryPath, copy.Path!));
+        Assert.Contains($"Guid.Parse(\"{heading.Id}\")", copiedSource);
+        Assert.Contains($"// Example: {style}", copiedSource);
+        Assert.Contains($"// @resource {shared}", copiedSource);
+        var build = ProjectScripts.Compile(next.Scripts, TestContext.Current.CancellationToken);
+        Assert.True(build.Success, build.Message);
+        var inputs = ResourceReferences.DrawDependencies(next, copy.Id);
+        Assert.Contains(heading.Id, inputs);
+        Assert.Contains(shared, inputs);
+        Assert.DoesNotContain(style, inputs);
+        Assert.Equal(source, File.ReadAllBytes(path));
     }
 
     private static ProjectDocument CopyAndReopen(ProjectFile file, params Guid[] selection)

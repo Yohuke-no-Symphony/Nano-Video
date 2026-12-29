@@ -112,6 +112,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
         }
         var scope = $"Copy{Guid.NewGuid():N}";
         var copies = new ProjectSelectionCopy(file.Document, ids);
+        var sources = ScriptCopy.RemapResources(file.Document, ids, token);
         foreach (var row in selection)
         {
             token.ThrowIfCancellationRequested();
@@ -155,6 +156,10 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             else if (row.Script)
             {
                 var script = file.Document.Scripts.Single(item => item.Id == row.Id);
+                if (sources.TryGetValue(script.Id, out var source))
+                {
+                    script = script with { Source = source };
+                }
                 var copy = ScriptCopy.Isolate(script, scope) with { Id = id, Path = relative, Label = name, SourceHash = null };
                 document = ScriptAssets.Add(document, copy, parent);
                 Write(full, copy.Source);

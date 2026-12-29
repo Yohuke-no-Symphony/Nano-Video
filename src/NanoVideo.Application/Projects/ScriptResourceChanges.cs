@@ -1,0 +1,92 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Application.Projects;
+
+internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copies)
+{
+    private readonly Dictionary<SyntaxTree, ScriptAsset> scripts = [];
+    private readonly Dictionary<SyntaxTree, Dictionary<TextSpan, string>> changes = [];
+
+    internal void Bind(ScriptAsset[] sources, SyntaxTree[] trees)
+    {
+        for (var i = 0; i < sources.Length; i++)
+        {
+            if (copies.ContainsKey(sources[i].Id))
+            {
+                scripts.Add(trees[i], sources[i]);
+            }
+        }
+    }
+
+    internal void Record(SyntaxTree tree, int start, string token, ReadOnlySpan<char> literal, Guid id)
+    {
+        if (!scripts.ContainsKey(tree) || !copies.TryGetValue(id, out var replacement) ||
+            replacement == id || replacement == Guid.Empty)
+        {
+            return;
+        }
+        var offset = token.AsSpan().IndexOf(literal, StringComparison.Ordinal);
+        if (offset < 0)
+        {
+            return;
+        }
+        var format = literal[0] switch
+        {
+            '(' => "P",
+            '{' => literal.Contains(',') ? "X" : "B",
+            _ => literal.Length == 32 ? "N" : "D"
+        };
+        var next = replacement.ToString(format);
+        if (literal.ContainsAnyInRange('A', 'F') && !literal.ContainsAnyInRange('a', 'f'))
+        {
+            next = next.ToUpperInvariant();
+        }
+        if (!changes.TryGetValue(tree, out var edits))
+        {
+            changes[tree] = edits = [];
+        }
+        edits[new(start + offset, literal.Length)] = next;
+    }
+
+    internal IReadOnlyDictionary<Guid, string> Apply()
+    {
+        var result = new Dictionary<Guid, string>();
+        foreach (var (tree, edits) in changes)
+        {
+            var script = scripts[tree];
+            var source = SourceText.From(script.Source);
+            var parsed = tree.GetText();
+            var origin = 0;
+            var firstLine = 0;
+            if (!source.ContentEquals(parsed))
+            {
+                // 旧版片段会被 ScriptClassSource 临时包装为类并缩进一层，仅将命中位置投回原始片段。
+                var body = script.Source.Replace("\n", "\n    ");
+                origin = parsed.ToString().LastIndexOf(body, StringComparison.Ordinal);
+                if (origin < 0)
+                {
+                    continue;
+                }
+                firstLine = parsed.Lines.GetLinePosition(origin).Line;
+            }
+            var replacements = new List<TextChange>();
+            foreach (var (span, replacement) in edits.OrderBy(edit => edit.Key.Start))
+            {
+                var indent = origin == 0 ? 0 : (parsed.Lines.GetLinePosition(span.Start).Line - firstLine) * 4;
+                var start = span.Start - origin - indent;
+                if (start >= 0 && start + span.Length <= source.Length &&
+                    script.Source.AsSpan(start, span.Length).SequenceEqual(parsed.ToString(span)))
+                {
+                    replacements.Add(new(new(start, span.Length), replacement));
+                }
+            }
+            if (replacements.Count > 0)
+            {
+                result.Add(script.Id, source.WithChanges(replacements).ToString());
+            }
+        }
+        return result;
+    }
+}
