@@ -42,6 +42,9 @@ internal sealed partial class StudioController
         SequenceEditor.PlaceRequested += (track, time, drop) => _ = RunAsync(() => PlaceAsync(track, time, drop));
         SequenceEditor.RenameRequested += id => _ = RunAsync(() => RenameTrackAsync(id));
         SequenceEditor.ExtractAudio += id => _ = RunAsync(() => ExtractAudioAsync(id));
+        SequenceEditor.ExtractCompositionRequested += (track, clips) =>
+            _ = RunAsync(() => EditCompositionResourceAsync(null, track, clips));
+        SequenceEditor.DetachCompositionRequested += id => _ = RunAsync(() => DetachCompositionAsync(id));
         SequenceEditor.TransformEffectRequested += id => _ = RunAsync(() => AddTransformAsync(id));
         var audio = new TimelineAudioView(host.AudioLibrary, SequenceEditor, Operations.Id, tracks.RefreshMedia);
         Opened += () =>

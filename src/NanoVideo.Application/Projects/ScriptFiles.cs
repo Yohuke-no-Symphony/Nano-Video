@@ -36,31 +36,14 @@ public static class ScriptFiles
         var document = ScriptAssets.Normalize(file.Document);
         var scripts = document.Scripts.ToArray();
         var sources = ScriptClassSource.UpgradeForProject(scripts);
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = PlannedPaths(document, file.Path);
         var writes = new List<(string Relative, string Source, string? Previous)>();
         for (var i = 0; i < scripts.Length; i++)
         {
             var script = scripts[i];
             var source = sources[i];
-            var extension = Extension(script);
-            var name = string.Concat(script.Label.Select(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c) ? '_' : c)).Trim(' ', '.');
-            var directory = AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, script));
-            var relative = script.Path ?? $"{directory}/{name}{extension}";
+            var relative = paths[i];
             var path = Resolve(file, relative);
-            if (!relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException(LanguageCatalog.Format("ScriptFileExtensionMismatch", relative));
-            }
-            for (var n = 2; script.Path is null && (used.Contains(relative) ||
-                File.Exists(path) || Path.Exists(path + ".meta")); n++)
-            {
-                relative = $"{directory}/{name} {n}{extension}";
-                path = Resolve(file, relative);
-            }
-            if (!used.Add(relative))
-            {
-                throw new InvalidDataException(LanguageCatalog.Format("ScriptFileDuplicatePath", relative));
-            }
             if (script.Missing || !shouldWrite(script))
             {
                 continue;
@@ -92,6 +75,44 @@ public static class ScriptFiles
                 script.Kind == "Shader" ? "Shader" : "Script");
         }
         return Replace(file, document, scripts);
+    }
+
+    internal static string[] PlannedPaths(ProjectDocument document, string? projectPath)
+    {
+        var file = projectPath is null ? null : new ProjectFile(projectPath, document);
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool Exists(string relative)
+        {
+            if (file is null)
+            {
+                return false;
+            }
+            var path = Resolve(file, relative);
+            return File.Exists(path) || Path.Exists(path + ".meta");
+        }
+        var paths = new string[document.Scripts.Length];
+        for (var i = 0; i < document.Scripts.Length; i++)
+        {
+            var script = document.Scripts[i];
+            var extension = Extension(script);
+            var name = string.Concat(script.Label.Select(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c) ? '_' : c)).Trim(' ', '.');
+            var directory = AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, script));
+            var relative = script.Path ?? $"{directory}/{name}{extension}";
+            if (!relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("ScriptFileExtensionMismatch", relative));
+            }
+            for (var n = 2; script.Path is null && (used.Contains(relative) || Exists(relative)); n++)
+            {
+                relative = $"{directory}/{name} {n}{extension}";
+            }
+            if (!used.Add(relative))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("ScriptFileDuplicatePath", relative));
+            }
+            paths[i] = relative;
+        }
+        return paths;
     }
 
     public static ProjectFile Refresh(ProjectFile file) => AssetDatabase.Refresh(file, reloadDocuments: false);

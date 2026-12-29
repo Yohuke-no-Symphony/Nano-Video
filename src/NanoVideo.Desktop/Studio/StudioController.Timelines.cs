@@ -23,6 +23,7 @@ internal sealed partial class StudioController
         InitializeInheritance();
         Menu("Visual", "TimelineSettings", TimelineSettingsAsync);
         Menu("Visual", "InsertComposition", InsertCompositionAsync);
+        Menu("Visual", "CompositionExtract", ExtractCompositionAsync);
         Menu("Visual", "ParentComposition", ParentCompositionAsync);
         InitializeSequenceEditor();
         assets.Model.TimelineRequested += id => _ = RunAsync(() => SwitchTimelineAsync(id));

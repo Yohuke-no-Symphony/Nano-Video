@@ -1,0 +1,192 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
+
+namespace NanoVideo.Desktop.Compositions;
+
+internal sealed class CompositionResourceViewModel : ObservableObject, IDisposable
+{
+    private readonly Func<string, bool, CompositionResourcePlan> prepare;
+    private string name;
+    private bool deep;
+    private CancellationTokenSource? pending;
+    private bool closed;
+
+    internal CompositionResourceViewModel(ProjectDocument document, Guid[] clipIds, Guid? trackId, Guid? detachId, string folder,
+        string? projectPath = null)
+    {
+        var track = document.Sequence.Tracks.FirstOrDefault(t => t.Id == trackId);
+        var clips = document.Sequence.Tracks.SelectMany(t => t.Clips);
+        var target = clips.FirstOrDefault(c => c.Id == detachId);
+        var child = document.Timelines.FirstOrDefault(t => t.Id == target?.CompositionId);
+        var current = clipIds.Length == 1 ? clips.FirstOrDefault(c => c.Id == clipIds[0])?.Name : track?.Name;
+        var suggested = child is not null ? UiLanguage.Format("CopyTimelineName", child.Name) : current;
+        if (string.IsNullOrWhiteSpace(suggested) || suggested is "." or ".." ||
+            suggested.Any(char.IsControl) || suggested.IndexOfAny(['/', '\\']) >= 0)
+        {
+            suggested = UiLanguage.Format("NewTimelineName", document.Timelines.Length + 1);
+        }
+        name = suggested.Trim();
+        var names = document.Timelines.Select(t => t.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (var suffix = 2; names.Contains($"{folder}/{name}.nvtimeline"); suffix++)
+        {
+            name = $"{suggested.Trim()} {suffix}";
+        }
+        IsCopy = detachId.HasValue;
+        CanCopyDependencies = child is not null && (child.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.CompositionId.HasValue) ||
+            ProjectReferences.Effects(child.Sequence).Any(e => e.GraphId != Guid.Empty) ||
+            ProjectReferences.Components(child.Sequence).Any());
+        Owner = document.TimelineName;
+        prepare = (title, copy) =>
+        {
+            var plan = detachId is { } clip
+                ? CompositionResources.Detach(document, clip, title, folder, copy, projectPath)
+                : CompositionResources.Extract(document, clipIds, trackId, title, folder);
+            if (projectPath is not null)
+            {
+                plan.CheckNewFiles(projectPath);
+            }
+            return plan;
+        };
+        Refresh(false);
+    }
+
+    public string Title => UiLanguage.Get(IsCopy ? "CompositionDetach" : "CompositionExtract");
+    public string Hint => UiLanguage.Get(IsCopy ? "CompositionDetachHint" : "CompositionExtractHint");
+    public string Owner { get; }
+    public bool IsCopy { get; }
+    public bool CanCopyDependencies { get; }
+    public bool Deep
+    {
+        get => deep;
+        set
+        {
+            if (SetProperty(ref deep, value))
+            {
+                Refresh(false);
+            }
+        }
+    }
+    public string Name
+    {
+        get => name;
+        set
+        {
+            if (SetProperty(ref name, value ?? ""))
+            {
+                Refresh(true);
+            }
+        }
+    }
+    public string Range => Plan is { } plan
+        ? $"{TimelineRange.Format(plan.Start)}  –  {TimelineRange.Format(plan.Start + plan.Duration)}" : "";
+    public bool CanCreate => Plan is not null;
+    public bool Busy => pending is not null;
+    public string Message { get; private set; } = "";
+    public bool HasMessage => Message.Length != 0;
+    public CompositionResourceRow[] Rows { get; private set; } = [];
+    internal CompositionResourcePlan? Plan { get; private set; }
+    internal Task Ready { get; private set; } = Task.CompletedTask;
+
+    private void Refresh(bool typing)
+    {
+        if (closed)
+        {
+            return;
+        }
+        pending?.Cancel();
+        pending = new();
+        Plan = null;
+        Message = "";
+        Notify();
+        Ready = PrepareAsync(Name.Trim(), Deep, typing, pending);
+    }
+
+    private async Task PrepareAsync(string title, bool copy, bool typing, CancellationTokenSource request)
+    {
+        var token = request.Token;
+        try
+        {
+            if (title.Length == 0 || title is "." or ".." || title.Any(char.IsControl) || title.IndexOfAny(['/', '\\']) >= 0)
+            {
+                throw new InvalidDataException(UiLanguage.Get("AssetInvalidName"));
+            }
+            if (typing)
+            {
+                await Task.Delay(150, token);
+            }
+            var plan = await Task.Run(() => prepare(title, copy), token);
+            token.ThrowIfCancellationRequested();
+            Rows = Describe(plan);
+            Plan = plan;
+        }
+        catch (Exception error)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                Rows = [];
+                Message = error.Message;
+            }
+        }
+        finally
+        {
+            if (!closed && pending == request)
+            {
+                pending = null;
+                Notify();
+            }
+            request.Dispose();
+        }
+    }
+
+    private void Notify()
+    {
+        OnPropertyChanged(nameof(CanCreate));
+        OnPropertyChanged(nameof(Busy));
+        OnPropertyChanged(nameof(Range));
+        OnPropertyChanged(nameof(Message));
+        OnPropertyChanged(nameof(HasMessage));
+        OnPropertyChanged(nameof(Rows));
+    }
+
+    private static CompositionResourceRow[] Describe(CompositionResourcePlan plan)
+    {
+        var rows = new List<CompositionResourceRow>();
+        void Group(string label, string icon, string[] files, bool created = false)
+        {
+            var heading = UiLanguage.Get(label);
+            foreach (var path in files.DefaultIfEmpty(UiLanguage.Get("VariantNoValue")))
+            {
+                var kind = Path.GetExtension(path).ToLowerInvariant() switch
+                {
+                    ".nvgraph" or ".nvmat" => "Effect",
+                    ".nvtimeline" => "Timeline",
+                    ".cs" or ".hlsl" or ".hlsli" => "Code",
+                    _ => icon
+                };
+                rows.Add(new(heading, kind, path, created));
+                heading = "";
+            }
+        }
+        Group("CompositionCreates", "Timeline", plan.CreatedFiles, true);
+        Group("CompositionSharedMedia", "Image", plan.SharedMedia);
+        Group("CompositionSharedEffects", "Effect", plan.SharedEffects);
+        if (plan.SharedCompositions.Length > 0)
+        {
+            Group("CompositionSharedChildren", "Link", plan.SharedCompositions);
+        }
+        return [.. rows];
+    }
+
+    public void Dispose()
+    {
+        if (closed)
+        {
+            return;
+        }
+        closed = true;
+        pending?.Cancel();
+    }
+}

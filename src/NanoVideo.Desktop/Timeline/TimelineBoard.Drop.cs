@@ -219,6 +219,10 @@ internal sealed partial class TimelineBoard
                     () => editor.ToggleSyncLock(track.Id), !row.Locked);
             }
             Item("FilterTrack", "SequenceFilter", () => editor.Filter(track.Id));
+            if (editor.CanExtractTrack(track))
+            {
+                Item("Timeline", "CompositionExtract", () => editor.ExtractComposition(track.Id, []), !row.Locked);
+            }
             if (editor.CanShowAudio(track))
             {
                 var audio = WorkbenchMenu.Item("Waveform", UiLanguage.Get("TimelineAudioDisplay"));
@@ -254,6 +258,15 @@ internal sealed partial class TimelineBoard
             }
             Item("Copy", "StringTextFlyoutCopyText", editor.Copy);
             PasteItems();
+            var selected = editor.SelectedClips.ToArray();
+            if (clip.Kind == ClipKind.Composition && selected.Length == 1)
+            {
+                Item("Copy", "CompositionDetach", () => editor.DetachComposition(clip.Id), !row.Locked);
+            }
+            if (clip.Kind != ClipKind.Midi || selected.Length > 1)
+            {
+                Item("Timeline", "CompositionExtract", () => editor.ExtractComposition(track.Id, selected), !row.Locked);
+            }
             menu.Items.Add(new Separator());
             Item("Split", "SequenceSplit", () => editor.Split(time), !row.Locked && time > clip.Start && time < clip.End);
             if (clip.Kind == ClipKind.Video && clip.HasSound)

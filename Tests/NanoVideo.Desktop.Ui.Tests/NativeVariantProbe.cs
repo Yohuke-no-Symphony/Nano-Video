@@ -4,6 +4,9 @@ using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Compositions;
 using NanoVideo.Desktop.Variants;
 using NanoVideo.Desktop.Workbench;
 
@@ -37,6 +40,7 @@ internal static class NativeVariantProbe
                     {
                         UiLanguage.Use(language);
                         await Capture(file, update, output, language, stop.Token);
+                        await CaptureResources(file.Document, output, language, stop.Token);
                     }
                     UiLanguage.Use("zh-CN");
                     await Capture(placement.File, placement.Update, output, "position", stop.Token);
@@ -58,6 +62,58 @@ internal static class NativeVariantProbe
         finally
         {
             root.Delete(true);
+        }
+    }
+
+    private static async Task CaptureResources(ProjectDocument document, string output, string name, CancellationToken token)
+    {
+        var track = document.Sequence.Tracks[0];
+        var instance = track.Clips[0];
+        var graph = new GraphAsset(Guid.NewGuid(), "色彩校正", new([], [])) { Kind = GraphKind.Filter, Path = "Assets/色彩校正.nvgraph" };
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/巡演标志.png", false);
+        var layer = new Clip(Guid.NewGuid(), "标志", ClipKind.Image, 0, 8)
+        {
+            AssetId = asset.Id, Effects = [new(Guid.NewGuid(), graph.Id)]
+        };
+        var logo = new Track(Guid.NewGuid(), "图形", TrackKind.Standard) { Clips = [layer] };
+        var current = document with
+        {
+            Graphs = [graph], Assets = [asset],
+            Timelines = document.Timelines.Select(t => t.Id != instance.CompositionId ? t :
+                t with { Sequence = t.Sequence with { Tracks = [logo, .. t.Sequence.Tracks] } }).ToArray()
+        };
+        foreach (var copy in new[] { false, true })
+        {
+            var model = new CompositionResourceViewModel(current, [instance.Id], track.Id, copy ? instance.Id : null, "Assets");
+            var window = new CompositionResourceWindow(model);
+            try
+            {
+                window.Show();
+                await model.Ready.WaitAsync(token);
+                if (!model.CanCreate)
+                {
+                    throw new InvalidOperationException(model.Message);
+                }
+                await Task.Delay(150, token);
+                var mode = copy ? "detach" : "extract";
+                Save(window, output, $"{mode}-{name}");
+                if (copy)
+                {
+                    model.Deep = true;
+                    await model.Ready.WaitAsync(token);
+                    if (!model.CanCreate || model.Plan?.CreatedFiles.Length != 2)
+                    {
+                        throw new InvalidOperationException(model.Message);
+                    }
+                    window.Width = 388;
+                    await Task.Delay(150, token);
+                    Save(window, output, $"{mode}-{name}-deep");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
         }
     }
 

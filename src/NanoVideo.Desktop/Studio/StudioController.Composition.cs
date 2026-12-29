@@ -75,9 +75,14 @@ internal sealed partial class StudioController
         var host = properties;
         var expose = Button(UiLanguage.Resource("CompositionExpose"), () => _ = RunAsync(() => ExposeCompositionAsync(clip, host)));
         expose.Name = "CompositionExpose";
+        var actions = new WrapPanel { Children = { expose } };
+        if (clip.Kind != ClipKind.Midi)
+        {
+            actions.Children.Add(CompositionExtractButton(track.Id, clip.Id));
+        }
         if (!clip.HasPicture)
         {
-            properties.Children.Add(expose);
+            properties.Children.Add(actions);
             return;
         }
         void Update(Func<Clip, Clip> apply) =>
@@ -91,11 +96,7 @@ internal sealed partial class StudioController
                 Children =
                 {
                     Button(UiLanguage.Resource("CompositionOpen"), () => _ = RunAsync(() => EnterCompositionAsync(id))),
-                    Button(UiLanguage.Resource("CompositionDetach"), () => _ = RunAsync(() =>
-                    {
-                        Edit(CompositionGraph.CloneAssets(Document, [clip.Id]));
-                        return Task.CompletedTask;
-                    }))
+                    Button(UiLanguage.Resource("CompositionDetach"), () => _ = RunAsync(() => DetachCompositionAsync(clip.Id)))
                 }
             });
             InspectInstanceFields(clip, child);
@@ -107,12 +108,20 @@ internal sealed partial class StudioController
                 })));
             }
         }
-        properties.Children.Add(expose);
+        properties.Children.Add(actions);
         var hasLinks = clip.AnimationLink.HasValue || clip.EffectsLink.HasValue || clip.StyleLink.HasValue;
         if (hasLinks || Document.Timelines.Length > 1 || track.Clips.Length > 1 || Document.Sequence.Tracks.Length > 1)
         {
             properties.Children.Add(Button(UiLanguage.Resource(hasLinks ? "CompositionLinks" : "CompositionLinkProperties"), () => _ = RunAsync(() => LinkClipAsync(clip))));
         }
+    }
+
+    private Button CompositionExtractButton(Guid trackId, Guid? clipId = null)
+    {
+        var button = Button(UiLanguage.Resource("CompositionExtract"), () =>
+            SequenceEditor.ExtractComposition(trackId, clipId is { } id ? [id] : []));
+        button.Name = "CompositionExtract";
+        return button;
     }
 
     private async Task LinkClipAsync(Clip target)

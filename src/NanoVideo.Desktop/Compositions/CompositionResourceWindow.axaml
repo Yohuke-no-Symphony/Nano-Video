@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NanoVideo.Desktop.Compositions"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Compositions.CompositionResourceWindow"
+        x:DataType="local:CompositionResourceViewModel"
+        Title="{Binding Title}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Width="492" Height="422" MinWidth="388" MinHeight="356">
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="TextBlock.created">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="MinHeight" Value="22"/>
+      <Setter Property="Padding" Value="7,1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Focusable" Value="False"/>
+    </Style>
+    <Style Selector="wb|WorkbenchIcon">
+      <Setter Property="Width" Value="15"/>
+      <Setter Property="Height" Value="15"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+  </Window.Styles>
+  <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="10">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+      <wb:WorkbenchIcon Kind="Timeline"/>
+      <TextBlock Grid.Column="1" Text="{Binding Owner}" ToolTip.Tip="{Binding Owner}" FontSize="14" FontWeight="SemiBold"/>
+      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Range}"/>
+    </Grid>
+    <TextBlock Grid.Row="1" Text="{Binding Hint}" TextWrapping="Wrap" Classes="muted"/>
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="9">
+      <TextBlock Text="{DynamicResource NV.TimelineName}"/>
+      <TextBox x:Name="TitleField" Grid.Column="1" Text="{Binding Name, Mode=TwoWay}" FontSize="13" MinHeight="28"
+               Padding="8,4" SelectionBrush="{DynamicResource WorkbenchSelection}" AutomationProperties.Name="{DynamicResource NV.TimelineName}"/>
+    </Grid>
+    <CheckBox Grid.Row="3" x:Name="DeepCopy" IsVisible="{Binding CanCopyDependencies}" IsChecked="{Binding Deep, Mode=TwoWay}"
+              MinHeight="24" FontSize="12" Padding="6,0" VerticalContentAlignment="Center">
+      <TextBlock Text="{DynamicResource NV.CompositionDeepCopy}" TextWrapping="Wrap"/>
+    </CheckBox>
+    <Border Grid.Row="4" Background="{DynamicResource WorkbenchSurface}" CornerRadius="5" Padding="5,2,5,6">
+      <Grid>
+        <ListBox ItemsSource="{Binding Rows}" Background="Transparent" BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding CanCreate}"
+                 AutomationProperties.Name="{DynamicResource NV.InspectorShared}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:CompositionResourceRow">
+              <StackPanel>
+                <TextBlock Text="{Binding Heading}" IsVisible="{Binding GroupStart}" Classes="muted" Margin="0,8,0,4"/>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" MinHeight="21" ToolTip.Tip="{Binding Text}">
+                  <wb:WorkbenchIcon Kind="{Binding Icon}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Text}" Classes.created="{Binding Created}"/>
+                </Grid>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="#FFC579" Margin="10" IsVisible="{Binding HasMessage}"/>
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" VerticalAlignment="Top" Height="2"/>
+      </Grid>
+    </Border>
+    <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="Cancel" Content="{DynamicResource NV.Cancel}" Click="OnCancel" MinWidth="75"/>
+      <Button x:Name="Create" Content="{DynamicResource NV.Create}" IsDefault="True" IsEnabled="{Binding CanCreate}"
+              Classes="primary" Click="OnCreate" MinWidth="85"/>
+    </StackPanel>
+  </Grid>
+</Window>
