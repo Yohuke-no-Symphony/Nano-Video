@@ -78,8 +78,8 @@ internal sealed partial class EditorToolPlan
             {
                 ParentId = add.ParentId
             }).ToArray();
-            // 工具可先给出子轨。等所有候选都在场时再逐一核对父组、循环和继承锁定。
-            sequence = sequence with { Tracks = [.. sequence.Tracks, .. tracks] };
+            // 与手动新增图层一致。整批新轨放在原轨道上方，保留工具给出的相对顺序和自动队列。
+            sequence = sequence with { Tracks = [.. tracks, .. sequence.Tracks] };
             foreach (var track in tracks)
             {
                 RequireEditable(sequence, track);

@@ -97,7 +97,7 @@ public sealed class EditorReviewTests
             var apply = await Review(second);
             apply.ApplyReview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await second;
-            var titles = studio.Document.Sequence.Tracks.Last().Clips;
+            var titles = studio.Document.Sequence.Tracks[0].Clips;
             Assert.Equal(chapters.Select(m => m.Name), titles.Select(clip => clip.Text!.Content));
             Assert.All(titles, clip => Assert.Equal(2, Assert.Single(clip.Curves).Keys.Length));
             async Task Invoke(string key) => await Assert.IsAssignableFrom<IAsyncRelayCommand>(
@@ -105,7 +105,7 @@ public sealed class EditorReviewTests
             await Invoke("Undo");
             Assert.Single(studio.Document.Sequence.Tracks);
             await Invoke("Redo");
-            Assert.Equal(titles.Select(c => c.Id), studio.Document.Sequence.Tracks.Last().Clips.Select(c => c.Id));
+            Assert.Equal(titles.Select(c => c.Id), studio.Document.Sequence.Tracks[0].Clips.Select(c => c.Id));
             await Invoke("Undo");
             var stale = studio.ResourceCommandAsync("RunTool", key);
             var proposed = await Review(stale);

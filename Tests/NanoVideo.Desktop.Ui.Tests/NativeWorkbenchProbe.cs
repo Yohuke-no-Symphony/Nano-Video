@@ -259,7 +259,7 @@ internal static class NativeWorkbenchProbe
         await WaitForPreview(timeline, token);
         editor.Seek(review.Seconds);
         await Task.Delay(550, token);
-        if (studio.Document.Sequence.Tracks.Last().Clips.Length != 12)
+        if (studio.Document.Sequence.Tracks[0].Clips.Length != 12)
         {
             throw new InvalidDataException("Chapter titles were not applied.");
         }

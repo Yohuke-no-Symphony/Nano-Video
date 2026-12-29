@@ -26,27 +26,29 @@ public sealed class EditorToolPlanTests
         var plan = EditorToolPlan.Preview(document, REVISION, changes);
         Assert.Single(document.Sequence.Tracks);
         Assert.Single(plan.Before.Sequence.Tracks);
-        Assert.Equal(12, plan.After.Sequence.Tracks[1].Clips.Length);
+        Assert.Equal(12, plan.After.Sequence.Tracks[0].Clips.Length);
 
         // 外部持有的建议、确认窗口和之前的预览副本都不能改动原工程或即将应用的结果。
         changes.AddClips[0].Clip.Curves[0].Keys[0] = new(0, .9);
-        plan.After.Sequence.Tracks[1].Clips[0] = Title("Modified", 0);
+        plan.After.Sequence.Tracks[0].Clips[0] = Title("Modified", 0);
         plan.Before.Sequence.Tracks[0].Clips[0] = Title("Other", 0);
         plan.Changes.AddTracks[0] = new(Guid.NewGuid(), "Replacement");
         Assert.Equal("Original", document.Sequence.Tracks[0].Clips[0].Text?.Content);
         var applied = plan.Apply(document, REVISION);
-        var first = applied.Sequence.Tracks[1].Clips[0];
+        var first = applied.Sequence.Tracks[0].Clips[0];
+        Assert.Null(first.RenderQueue);
+        Assert.Null(applied.Sequence.Tracks[0].RenderQueue);
         Assert.Equal("Chapter 1", first.Text?.Content);
-        Assert.Equal("Chapter titles", applied.Sequence.Tracks[1].Name);
+        Assert.Equal("Chapter titles", applied.Sequence.Tracks[0].Name);
         Assert.Equal(0, TimelineEngine.TransformAt(first.Transform, first.Curves, 0).Opacity);
         Assert.Equal(1, TimelineEngine.TransformAt(first.Transform, first.Curves, 1).Opacity);
-        Assert.Same(document.Sequence.Tracks[0], applied.Sequence.Tracks[0]);
+        Assert.Same(document.Sequence.Tracks[0], applied.Sequence.Tracks[1]);
         Assert.Same(document.Scripts, applied.Scripts);
         var history = new ProjectHistory();
         history.Record(document);
         var prior = history.Undo(applied);
         Assert.Single(prior.Sequence.Tracks);
-        Assert.Equal(12, history.Redo(prior).Sequence.Tracks[1].Clips.Length);
+        Assert.Equal(12, history.Redo(prior).Sequence.Tracks[0].Clips.Length);
     }
 
     [Fact]
@@ -146,9 +148,9 @@ public sealed class EditorToolPlanTests
             Bindings = [Opacity(added.Id, first), Opacity(added.Id, second), Opacity(group)]
         };
         var applied = EditorToolPlan.Preview(document, REVISION, changes).Apply(document, REVISION);
-        Assert.Equal("Changed", applied.Sequence.Tracks[0].Clips[0].Text?.Content);
+        Assert.Equal("Changed", applied.Sequence.Tracks[2].Clips[0].Text?.Content);
         Assert.Equal("Original", original.Text?.Content);
-        var output = applied.Sequence.Tracks[1].Clips[0];
+        var output = applied.Sequence.Tracks[0].Clips[0];
         Assert.Equal([first.Id, second.Id], output.Drivers["Opacity"].Select(driver => driver.Id));
         var frame = new PropertyFrame(applied.Sequence, 0);
         Assert.Equal(.125, frame.Read(added.Id, "Opacity").Scalar);
