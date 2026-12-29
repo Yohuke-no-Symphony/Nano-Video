@@ -1,0 +1,78 @@
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Timeline;
+
+public static class ComponentEdits
+{
+    public static TimelineSequence Change(TimelineSequence sequence, Guid owner, Guid id,
+        Func<ScriptComponent, ScriptComponent> edit)
+    {
+        return Edit(sequence, owner, list =>
+        {
+            var current = list.FirstOrDefault(c => c.Id == id) ?? throw Missing();
+            var next = edit(current);
+            if (next.ScriptId != current.ScriptId || next.Id != current.Id)
+            {
+                throw Missing();
+            }
+            return list.Select(item => item.Id == id ? next : item).ToArray();
+        });
+    }
+
+    public static TimelineSequence Attach(TimelineSequence sequence, Guid owner, ScriptComponent component)
+    {
+        if (component.Id == Guid.Empty || component.ScriptId == Guid.Empty ||
+            sequence.Tracks.Any(t => t.Components.Any(c => c.Id == component.Id) ||
+                t.Clips.Any(clip => clip.Components.Any(c => c.Id == component.Id))) ||
+            sequence.Controllers.Any(c => c.Id == component.Id))
+        {
+            throw Missing();
+        }
+        return Edit(sequence, owner, list => [.. list, component]);
+    }
+
+    public static TimelineSequence Remove(TimelineSequence sequence, Guid owner, Guid id)
+    {
+        var references = sequence.Tracks.SelectMany(track => track.Drivers.Values
+                .Concat(track.Clips.SelectMany(clip => clip.Drivers.Values))
+                .Concat(TimelineProperties.Instances(track).SelectMany(effect => effect.Drivers.Values)))
+            .SelectMany(group => group).Count(driver => driver.ControllerId == id);
+        if (references > 0)
+        {
+            throw new InvalidOperationException(LanguageCatalog.Format("ComponentUsed", references));
+        }
+        return Edit(sequence, owner, list => list.Any(c => c.Id == id)
+            ? list.Where(c => c.Id != id).ToArray() : throw Missing());
+    }
+
+    public static ScriptComponent SetParameter(ScriptComponent component, string port, PropertyValue value, double? time)
+    {
+        if (!value.IsValid)
+        {
+            throw new InvalidDataException(LanguageCatalog.Format("ComponentInvalid", port));
+        }
+        var curve = component.Curves.FirstOrDefault(c => c.Property == port);
+        if (!time.HasValue)
+        {
+            var parameters = new Dictionary<string, PropertyValue>(component.Parameters) { [port] = value };
+            return component with { Parameters = parameters };
+        }
+        var at = time.Value;
+        var key = curve?.KeyAt(at) ?? new Keyframe(at, 0);
+        var updated = value.Count switch
+        {
+            1 => key with { Value = value.Scalar, VectorValue = null },
+            2 => key with { Value = 0, Vector = value.Vector },
+            _ => throw new InvalidDataException(LanguageCatalog.Format("ComponentInvalid", port))
+        };
+        return component with { Curves = TimelineProperties.SetKey(component.Curves, port, at, updated) };
+    }
+
+    private static TimelineSequence Edit(TimelineSequence sequence, Guid owner, Func<ScriptComponent[], ScriptComponent[]> edit) =>
+        sequence.Tracks.Any(track => track.Id == owner)
+            ? TimelineProperties.ChangeTrack(sequence, owner, track => track with { Components = edit(track.Components) })
+            : TimelineProperties.ChangeClip(sequence, owner, clip => clip with { Components = edit(clip.Components) });
+
+    private static InvalidOperationException Missing() => new(LanguageCatalog.Get("ScriptComponentMissing"));
+}

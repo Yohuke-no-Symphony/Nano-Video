@@ -21,6 +21,7 @@ internal sealed partial class StudioController
     private readonly DispatcherTimer consoleTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private CancellationTokenSource? inspection;
     private int consoleSession;
+    private readonly Stack<ConsoleBookmark> consoleBookmarks = [];
 
     internal ConsoleViewModel ConsoleModel => console.Model;
 
@@ -29,12 +30,14 @@ internal sealed partial class StudioController
         Window.SetPanel(WorkbenchPanel.Console, console);
         console.Locate += (item, target) => _ = RunAsync(() => LocateConsoleAsync(item, target));
         console.RefreshRequested += QueueInspection;
+        console.ReturnRequested += () => _ = RunAsync(ReturnFromConsoleAsync);
         Changed += QueueInspection;
         Persisted += QueueInspection;
         UiLanguage.Changed += QueueInspection;
         Opened += () =>
         {
             consoleSession++;
+            consoleBookmarks.Clear();
             console.Model.Reset();
         };
         consoleTimer.Tick += (_, _) =>
@@ -108,9 +111,12 @@ internal sealed partial class StudioController
         }
     }
 
-    private Action<ScriptLog> LogSink(string origin)
+    private Action<ScriptLog> LogSink(string origin, Guid? taskId = null, string? compilation = null)
     {
         var session = consoleSession;
+        var project = Document.Name;
+        var fallback = origin == "Preview" && KeepRunningVersion;
+        compilation ??= (fallback ? workingVersion : currentVersion)?.Build.CacheKey;
         return log =>
         {
             if (session != Volatile.Read(ref consoleSession))
@@ -119,7 +125,9 @@ internal sealed partial class StudioController
             }
             consolePending.Writer.TryWrite((session, new(log.Level, origin, log.Message, log.Path, log.ScriptId,
                 log.TimelineId, log.GraphId, log.NodeId, EffectId: log.EffectId, Line: log.Line, Column: log.Column,
-                Stack: log.StackTrace, Frame: log.FrameIndex, Time: DateTime.Now)));
+                Stack: log.StackTrace, Frame: log.FrameIndex, Time: DateTime.Now,
+                ComponentId: log.ComponentId, ObjectId: log.ObjectId, InstancePath: log.InstancePath,
+                Compilation: compilation, Fallback: fallback, ProjectName: project, TaskId: taskId)));
         };
     }
 
@@ -131,6 +139,13 @@ internal sealed partial class StudioController
 
     internal async Task LocateConsoleAsync(ConsoleEntry entry, string target = "Default")
     {
+        var bookmark = new ConsoleBookmark(Document.TimelineId, SequenceEditor.Selection, [.. SequenceEditor.SelectedClips],
+            transport.Position, SequenceEditor.FilterId);
+        void Remember()
+        {
+            consoleBookmarks.Push(bookmark);
+            console.Model.CanReturn = true;
+        }
         void Unavailable() => transport.Status = UiLanguage.Get("Console.Unavailable");
         if (target == "Default")
         {
@@ -142,6 +157,7 @@ internal sealed partial class StudioController
             if (EditableScript(id) is { Missing: false })
             {
                 await OpenCodeAsync(id, entry.Line, entry.Column);
+                Remember();
                 return;
             }
             if (!Document.Assets.Any(a => a.Id == id) && !Document.Resources.Any(r => r.Id == id) &&
@@ -151,6 +167,7 @@ internal sealed partial class StudioController
                 return;
             }
             Window.ShowPanel(WorkbenchPanel.Assets);
+            Remember();
             assets.SelectResource(id);
             if (Document.Resources.FirstOrDefault(r => r.Id == id) is { Missing: false, Extension: ".nvmat" or ".nvstyle" })
             {
@@ -160,10 +177,23 @@ internal sealed partial class StudioController
         }
         if (entry.TimelineId is { } timeline)
         {
-            if (!Document.Timelines.Any(t => t.Id == timeline))
+            if (Document.Timelines.FirstOrDefault(t => t.Id == timeline) is not { } destination)
             {
                 Unavailable();
                 return;
+            }
+            if (target == "Timeline" && entry.ComponentId is { } component)
+            {
+                var sequence = timeline == Document.TimelineId ? Document.Sequence : destination.Sequence;
+                var owner = sequence.Tracks.FirstOrDefault(t =>
+                    t.Id == entry.ObjectId && t.Components.Any(c => c.Id == component) ||
+                    t.Clips.Any(clip => clip.Id == entry.ObjectId && clip.Components.Any(c => c.Id == component)));
+                if (owner is null)
+                {
+                    Unavailable();
+                    return;
+                }
+                entry = entry with { TrackId = owner.Id, ClipId = entry.ObjectId == owner.Id ? null : entry.ObjectId };
             }
             await SwitchTimelineAsync(timeline);
             if (Document.TimelineId != timeline)
@@ -202,6 +232,10 @@ internal sealed partial class StudioController
                     SequenceEditor.ToggleExpanded(parent.Id);
                 }
                 SequenceEditor.Select(selection);
+                if (entry.ComponentId is { } componentId)
+                {
+                    ShowComponent(componentId);
+                }
                 if (entry.Frame is null && clip is not null)
                 {
                     SequenceEditor.Seek(clip.Start);
@@ -211,6 +245,7 @@ internal sealed partial class StudioController
             {
                 Seek(frame * (double)Document.FrameRate.Denominator / Document.FrameRate.Numerator);
             }
+            Remember();
             return;
         }
         if (target == "Graph" && entry.GraphId is { } graphId && Definition(graphId) is { } graph)
@@ -218,6 +253,7 @@ internal sealed partial class StudioController
             if (entry.NodeId is not { } expanded)
             {
                 OpenGraphFile(graphId);
+                Remember();
                 return;
             }
             if (ProjectDiagnostics.FindNode(graph, Document.Graphs, expanded) is not { } found)
@@ -226,6 +262,7 @@ internal sealed partial class StudioController
                 return;
             }
             NavigateGraph(graphId, found.Path, restoreSelection: false);
+            Remember();
             editor.SelectNode(found.Node);
             var canvas = editor.Canvas;
             if (canvas.Scene.Cards.FirstOrDefault(card => card.Ids.Contains(found.Node)) is { } card)
@@ -244,5 +281,55 @@ internal sealed partial class StudioController
             return;
         }
         Unavailable();
+    }
+
+    internal async Task ReturnFromConsoleAsync()
+    {
+        if (!consoleBookmarks.TryPeek(out var target))
+        {
+            return;
+        }
+        if (Document.Timelines.Any(t => t.Id == target.Timeline))
+        {
+            await SwitchTimelineAsync(target.Timeline);
+            if (Document.TimelineId != target.Timeline)
+            {
+                return;
+            }
+            var selection = target.Selection;
+            if (selection == default || SequenceEditor.HasSelection(selection))
+            {
+                if (SequenceEditor.FilterId is { } current && current != target.Filter)
+                {
+                    SequenceEditor.Filter(current);
+                }
+                if (target.Filter is { } filter && filter != SequenceEditor.FilterId &&
+                    Document.Sequence.Tracks.Any(t => t.Id == filter))
+                {
+                    SequenceEditor.Filter(filter);
+                }
+                SequenceEditor.Select(default);
+                foreach (var track in Document.Sequence.Tracks)
+                {
+                    foreach (var clip in track.Clips.Where(c => c.Id != selection.ClipId && target.Clips.Contains(c.Id)))
+                    {
+                        SequenceEditor.Select(new(track.Id, clip.Id), extend: true);
+                    }
+                }
+                SequenceEditor.Select(selection, extend: true);
+                Seek(target.Position);
+                Window.ShowPanel(WorkbenchPanel.Timeline);
+            }
+            else
+            {
+                transport.Status = UiLanguage.Get("Console.Unavailable");
+            }
+        }
+        else
+        {
+            transport.Status = UiLanguage.Get("Console.Unavailable");
+        }
+        consoleBookmarks.Pop();
+        console.Model.CanReturn = consoleBookmarks.Count > 0;
     }
 }

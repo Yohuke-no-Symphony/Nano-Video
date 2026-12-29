@@ -58,6 +58,16 @@ internal sealed partial class TimelineEditorViewModel
         return evaluatedFrame;
     }
 
+    public PropertyValue? ComponentValue(Guid id, string port, bool input = false)
+    {
+        var frame = Properties(true);
+        if (propertyDefaults?.Latest is { } ready && frame is not null && Math.Abs(ready.Time - frame.Time) < 1e-8)
+        {
+            return input ? ready.Input(id, port) : ready.Read(id, port);
+        }
+        return null;
+    }
+
     public PropertyResult Result(TimelineRow row, out string? error)
     {
         var key = row.Property!;

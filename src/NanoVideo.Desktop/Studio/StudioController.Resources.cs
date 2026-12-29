@@ -67,6 +67,11 @@ internal sealed partial class StudioController
 
     internal async Task ResourceCommandAsync(string command, Guid? id)
     {
+        if (command == "AttachComponent" && id is { } scriptId)
+        {
+            AttachComponent(scriptId, SequenceEditor.Selection);
+            return;
+        }
         if (command == "NewInclude")
         {
             var include = CreateResource("Include", ".hlsli", _ => HlslTemplates.INCLUDE);

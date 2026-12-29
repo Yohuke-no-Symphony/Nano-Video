@@ -42,6 +42,7 @@ internal sealed partial class FramePipeline
         CancellationToken token)
     {
         var child = compositions[clip.Clip.Id];
+        child.instanceLogId.Value = clip.Clip.Id;
         var seconds = clip.SourceSeconds;
         if (seconds < 0 || seconds >= child.Duration)
         {

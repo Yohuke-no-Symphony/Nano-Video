@@ -77,7 +77,8 @@ public sealed partial class AssetTreeView
         ]);
         yield return Submenu("Code", "ProjectScript",
         [
-            Script("Code", "CodeItem", "Code"), Script("Draw", "DrawItem", "Draw"), Script("Plain", "ProjectPlain", "File")
+            Script("Code", "CodeItem", "Code"), Script("Draw", "DrawItem", "Draw"),
+            Script("Component", "ComponentNew", "Code"), Script("Plain", "ProjectPlain", "File")
         ]);
     }
 
@@ -192,6 +193,10 @@ public sealed partial class AssetTreeView
                 if (row.Extension == ".hlsl")
                 {
                     Resource("Effect", "ProjectCreateMaterial", "NewMaterial", !row.Missing);
+                }
+                if (IsComponent(row.Id))
+                {
+                    Resource("Plus", "ComponentAttach", "AttachComponent", !row.Missing && CanAttachComponent());
                 }
                 if (row.CanInsert)
                 {

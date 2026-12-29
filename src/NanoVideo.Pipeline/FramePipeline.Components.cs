@@ -110,7 +110,7 @@ internal sealed partial class FramePipeline
                 throw new InvalidDataException(string.Join(" · ", result.Diagnostics.Select(error =>
                     $"{schema.MenuPath} ({error.Line},{error.Column}) {error.Message}")));
             }
-            values.Publish(component.Id, result.ComponentOutputs);
+            values.Publish(component.Id, result.ComponentOutputs, data.Parameters);
         }
     }
 

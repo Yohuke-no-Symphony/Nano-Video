@@ -29,6 +29,8 @@ public sealed partial class AssetTreeView : UserControl
     internal event Action<string, Guid>? CreateScriptRequested;
     internal event Action<Guid>? InsertScriptRequested;
     internal event Action<string, Guid?>? ResourceCommandRequested;
+    internal Func<Guid, bool> IsComponent { get; set; } = _ => false;
+    internal Func<bool> CanAttachComponent { get; set; } = () => false;
     internal event Action<AssetTreeRow[], Guid>? CopyRequested;
     internal event Action<ProjectDocument>? RemovalRequested;
     internal event Action? ImportFolderRequested;

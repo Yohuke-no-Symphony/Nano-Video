@@ -118,6 +118,10 @@ internal sealed partial class StudioController
         {
             yield return source;
         }
+        foreach (var source in ComponentOutputs())
+        {
+            yield return source;
+        }
         var defaults = SequenceEditor.PropertyDefaults().ToLookup(p => p.Key.ObjectId);
         IEnumerable<DriverSource> Channels(string owner, Guid id, Clip? clip)
         {

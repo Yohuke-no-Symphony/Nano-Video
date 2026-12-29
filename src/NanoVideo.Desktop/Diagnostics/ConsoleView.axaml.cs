@@ -16,6 +16,7 @@ internal sealed partial class ConsoleView : UserControl
     internal ConsoleViewModel Model { get; } = new();
     internal event Action<ConsoleEntry, string>? Locate;
     internal event Action? RefreshRequested;
+    internal event Action? ReturnRequested;
 
     private void OnIssues(object? sender, RoutedEventArgs e)
     {
@@ -41,6 +42,7 @@ internal sealed partial class ConsoleView : UserControl
     private void OnGraph(object? sender, RoutedEventArgs e) => Navigate("Graph");
     private void OnAsset(object? sender, RoutedEventArgs e) => Navigate("Asset");
     private void OnRefresh(object? sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
+    private void OnReturn(object? sender, RoutedEventArgs e) => ReturnRequested?.Invoke();
     private void OnDoubleTapped(object? sender, TappedEventArgs e) => Navigate("Default");
 
     private async void OnCopy(object? sender, RoutedEventArgs e)

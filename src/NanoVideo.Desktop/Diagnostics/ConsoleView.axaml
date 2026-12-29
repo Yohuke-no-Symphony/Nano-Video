@@ -41,6 +41,9 @@
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource WorkbenchBackground}">
     <WrapPanel Margin="5,2">
+      <Button Classes="tool" IsVisible="{Binding CanReturn}" Click="OnReturn" ToolTip.Tip="{DynamicResource NV.Console.Return}" AutomationProperties.Name="{DynamicResource NV.Console.Return}">
+        <wb:WorkbenchIcon Kind="Undo" />
+      </Button>
       <ToggleButton x:Name="Issues" IsChecked="{Binding ShowIssues, Mode=OneWay}" Click="OnIssues" Content="{Binding IssuesTitle}" />
       <ToggleButton x:Name="History" IsChecked="{Binding ShowHistory, Mode=OneWay}" Click="OnHistory" Content="{Binding HistoryTitle}" />
       <ToggleButton IsChecked="{Binding Errors, Mode=TwoWay}" Content="{DynamicResource NV.Console.Errors}" Margin="9,2,1,2" />

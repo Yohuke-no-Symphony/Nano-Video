@@ -47,9 +47,13 @@ internal sealed partial class StudioController
         var clip = track.Clips.FirstOrDefault(item => item.Id == selection.ClipId);
         var transition = clip is null ? null : SequenceEditor.TransitionInto(clip.Id);
         var instances = InspectorEffects(track, clip).ToList();
+        InspectComponents(track, clip);
         if (instances.Count == 0)
         {
-            effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceNoEffects")));
+            if (effects.Children.Count == 0)
+            {
+                effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceNoEffects")));
+            }
             return;
         }
 

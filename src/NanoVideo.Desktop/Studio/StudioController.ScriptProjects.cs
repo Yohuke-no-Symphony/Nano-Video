@@ -18,6 +18,9 @@ internal sealed partial class StudioController
 
     private void InitializeScriptProjects()
     {
+        assets.IsComponent = id => CurrentComponents.Any(schema => schema.ScriptId == id);
+        assets.CanAttachComponent = CanAttachComponent;
+        Opened += () => collapsedComponents.Clear();
         assets.ImportScriptRequested += () => _ = RunAsync(ImportScriptAsync);
         assets.ExportScriptRequested += id => _ = RunAsync(() => ExportScriptAsync(id));
         assets.OpenProjectRequested += () => _ = RunAsync(() => LaunchEditorAsync());

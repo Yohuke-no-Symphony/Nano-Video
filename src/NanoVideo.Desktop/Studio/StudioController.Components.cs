@@ -1,0 +1,214 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Scripting;
+using NanoVideo.Timeline;
+using static NanoVideo.Desktop.Studio.StudioUi;
+
+namespace NanoVideo.Desktop.Studio;
+
+internal sealed partial class StudioController
+{
+    private readonly HashSet<Guid> collapsedComponents = [];
+
+    private IEnumerable<ComponentSchema> CurrentComponents =>
+        (KeepRunningVersion ? workingVersion : currentVersion)?.Build.Components.Values ?? [];
+
+    private bool CanAttachComponent() =>
+        SequenceEditor.SelectedClips.Count <= 1 && CanEditOwner(SequenceEditor.Selection);
+
+    private bool CanEditOwner(TimelineSelection selection) =>
+        selection.MarkerId is null && Document.Sequence.Tracks.FirstOrDefault(t => t.Id == selection.TrackId) is { } track &&
+        !TimelineProperties.IsLocked(Document.Sequence, track) &&
+        (selection.ClipId is null || track.Clips.Any(c => c.Id == selection.ClipId));
+
+    private void AttachComponent(Guid scriptId, TimelineSelection selection, bool pinned = false)
+    {
+        if (!CanEditOwner(selection) || !pinned && SequenceEditor.SelectedClips.Count > 1)
+        {
+            throw new InvalidOperationException(UiLanguage.Get("ComponentTarget"));
+        }
+        if (!CurrentComponents.Any(schema => schema.ScriptId == scriptId) || EditableScript(scriptId) is not { Missing: false })
+        {
+            throw new InvalidOperationException(UiLanguage.Get("ScriptComponentMissing"));
+        }
+        var component = new ScriptComponent(Guid.NewGuid(), scriptId);
+        var owner = selection.ClipId ?? selection.TrackId!.Value;
+        SequenceEditor.Commit(s => ComponentEdits.Attach(s, owner, component));
+        if (!pinned)
+        {
+            ShowComponent(component.Id);
+        }
+    }
+
+    private void ShowComponent(Guid id)
+    {
+        inspectedResource = null;
+        if (selectedNode.HasValue)
+        {
+            editor.ClearSelection();
+        }
+        collapsedComponents.Remove(id);
+        inspectorSection = WorkbenchPanel.Effects;
+        RefreshEffects();
+        var panel = Window.Workbench.IsVisible(inspectorSection) ? inspectorSection : WorkbenchPanel.Properties;
+        Window.ShowPanel(panel);
+        InspectSelection();
+        Dispatcher.UIThread.Post(() =>
+        {
+            var header = mainEffects.Children.FirstOrDefault(child => child.Tag is Guid key && key == id);
+            header?.BringIntoView();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void InspectComponents(Track track, Clip? clip)
+    {
+        var choices = CurrentComponents.OrderBy(schema => schema.MenuPath).ToArray();
+        var list = clip?.Components ?? track.Components;
+        if (list.Length == 0 && choices.Length == 0)
+        {
+            return;
+        }
+        var selection = new TimelineSelection(track.Id, clip?.Id);
+        var pinned = buildingInspector is not null;
+        var canEdit = CanEditOwner(selection) && (pinned || SequenceEditor.SelectedClips.Count <= 1);
+        var owner = clip?.Id ?? track.Id;
+        if (choices.Length != 0)
+        {
+            var menu = new MenuFlyout();
+            foreach (var schema in choices)
+            {
+                menu.Items.Add(WorkbenchMenu.Item("Code", schema.MenuPath, () => _ = RunAsync(() =>
+                {
+                    AttachComponent(schema.ScriptId, selection, pinned);
+                    return Task.CompletedTask;
+                }), EditableScript(schema.ScriptId) is { Missing: false }));
+            }
+            effects.Children.Add(new Button
+            {
+                Name = "ComponentAdd", Content = WorkbenchIcon.Caption("Plus", UiLanguage.Resource("ComponentAdd")),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+                IsEnabled = canEdit, Flyout = menu
+            });
+        }
+
+        var seen = new Dictionary<Guid, int>();
+        foreach (var component in list)
+        {
+            var script = EditableScript(component.ScriptId);
+            var schema = choices.FirstOrDefault(item => item.ScriptId == component.ScriptId);
+            var title = schema?.MenuPath ?? script?.Label ?? UiLanguage.Get("SequenceMissing");
+            var number = seen[component.ScriptId] = seen.GetValueOrDefault(component.ScriptId) + 1;
+            if (number > 1)
+            {
+                title += $" · {number}";
+            }
+            void Change(Func<ScriptComponent, ScriptComponent> edit) =>
+                SequenceEditor.Commit(s => ComponentEdits.Change(s, owner, component.Id, edit));
+            var fields = Column();
+            fields.Spacing = 5;
+            fields.Margin = new(4, 0, 0, 6);
+            fields.IsVisible = !collapsedComponents.Contains(component.Id);
+            fields.IsEnabled = canEdit;
+            var heading = Label(title, 12);
+            heading.TextTrimming = TextTrimming.CharacterEllipsis;
+            heading.TextWrapping = TextWrapping.NoWrap;
+            var toggle = new CheckBox
+            {
+                Content = heading, Name = "ComponentEnabled", IsChecked = component.Enabled, IsEnabled = canEdit,
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            ToolTip.SetTip(toggle, script?.Path ?? title);
+            toggle.Click += (_, _) => Change(current => current with { Enabled = toggle.IsChecked == true });
+            var expand = WorkbenchIcon.Button(fields.IsVisible ? "ChevronDown" : "ChevronRight", "ComponentExpand", () =>
+            {
+                fields.IsVisible = !fields.IsVisible;
+                if (fields.IsVisible)
+                {
+                    collapsedComponents.Remove(component.Id);
+                }
+                else
+                {
+                    collapsedComponents.Add(component.Id);
+                }
+            });
+            fields.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == Visual.IsVisibleProperty && expand.Content is WorkbenchIcon icon)
+                {
+                    icon.Kind = fields.IsVisible ? "ChevronDown" : "ChevronRight";
+                }
+            };
+            var open = WorkbenchIcon.Button("Code", "ComponentOpen", () => _ = RunAsync(() => OpenCodeAsync(component.ScriptId)));
+            open.IsEnabled = script is { Missing: false };
+            var remove = WorkbenchIcon.Button("Close", "ComponentRemove", () => _ = RunAsync(() =>
+            {
+                SequenceEditor.Commit(s => ComponentEdits.Remove(s, owner, component.Id));
+                return Task.CompletedTask;
+            }));
+            remove.Name = "ComponentRemove";
+            remove.IsEnabled = canEdit;
+            var header = new Grid
+            {
+                Tag = component.Id, ColumnDefinitions = new("Auto,*,Auto,Auto"),
+                Children = { expand, toggle, open, remove }
+            };
+            Grid.SetColumn(toggle, 1);
+            Grid.SetColumn(open, 2);
+            Grid.SetColumn(remove, 3);
+            AutomationProperties.SetAutomationId(header, $"Component-{component.Id:N}");
+            effects.Children.Add(header);
+            effects.Children.Add(fields);
+            if (schema is null)
+            {
+                fields.Children.Add(InspectorRow.Description(UiLanguage.Resource("ScriptComponentMissing")));
+                continue;
+            }
+            InspectComponentFields(fields, clip, component, schema, Change);
+        }
+    }
+
+    private IEnumerable<DriverSource> ComponentOutputs()
+    {
+        var schemas = CurrentComponents.ToDictionary(c => c.ScriptId);
+        foreach (var track in Document.Sequence.Tracks)
+        {
+            foreach (var item in Outputs(track.Name, track.Components))
+            {
+                yield return item;
+            }
+            foreach (var clip in track.Clips)
+            {
+                foreach (var item in Outputs($"{track.Name} / {clip.Name}", clip.Components))
+                {
+                    yield return item;
+                }
+            }
+        }
+
+        IEnumerable<DriverSource> Outputs(string owner, ScriptComponent[] components)
+        {
+            var seen = new Dictionary<Guid, int>();
+            foreach (var component in components)
+            {
+                if (!schemas.TryGetValue(component.ScriptId, out var schema))
+                {
+                    continue;
+                }
+                var instance = seen[component.ScriptId] = seen.GetValueOrDefault(component.ScriptId) + 1;
+                var name = schema.MenuPath + (instance > 1 ? $" · {instance}" : "");
+                foreach (var port in schema.Outputs)
+                {
+                    var dimensions = port.Type switch { "Vector2" => 2, "Color" => 4, _ => 1 };
+                    yield return new($"{owner} · {name} / {port.Name}", dimensions, null, component.Id, port.Id);
+                }
+            }
+        }
+    }
+}

@@ -77,6 +77,37 @@ public sealed class ComponentPipelineTests
     }
 
     [Fact]
+    public async Task TwoClipsSharingOneCompiledTimelineKeepIndependentLogLocations()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-nested-component-");
+        try
+        {
+            var file = ProjectCreationService.Create(directory.FullName, Document());
+            var id = file.Document.TimelineId;
+            var first = new Clip(Guid.NewGuid(), "A", ClipKind.Composition, 0, 1) { CompositionId = id };
+            var second = first with { Id = Guid.NewGuid(), Name = "B", Start = 1 };
+            var parent = TimelineFiles.Create(file.Document, "Parent") with
+            {
+                Sequence = new() { Tracks = [new(Guid.NewGuid(), "Scenes", TrackKind.Standard) { Clips = [first, second] }] }
+            };
+            using var renderer = await FramePipeline.LoadAsync(file with { Document = parent }, default, true);
+            var logs = new List<ScriptLog>();
+            renderer.ScriptLogged += logs.Add;
+            foreach (var index in new[] { 30, 90, 30 })
+            {
+                await renderer.EvaluateAsync(new(index, parent.FrameRate), default);
+            }
+            Assert.Equal(new[] { first.Id, second.Id, first.Id }.Select(clip => clip.ToString("N")),
+                logs.Select(log => log.InstancePath));
+            Assert.All(logs, log => Assert.Equal(id, log.TimelineId));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task TrustedComponentRunsOncePerFrameAndPublishesValuesWithoutInspectorExecution()
     {
         var root = Directory.CreateTempSubdirectory("nv-component-pipeline-");

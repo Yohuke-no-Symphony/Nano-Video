@@ -17,6 +17,7 @@ internal sealed class ConsoleViewModel : ObservableObject
     private bool messages = true;
     private bool collapse = true;
     private bool activeOnly;
+    private bool canReturn;
     private Guid active;
     private ConsoleEntry? selected;
 
@@ -35,6 +36,11 @@ internal sealed class ConsoleViewModel : ObservableObject
     public bool HasTimeline => Selected?.TimelineId is not null;
     public bool HasGraph => Selected?.GraphId is not null;
     public bool HasAsset => Selected?.AssetId is not null;
+    public bool CanReturn
+    {
+        get => canReturn;
+        internal set => SetProperty(ref canReturn, value);
+    }
     public bool ShowIssues
     {
         get => !showHistory;
@@ -126,6 +132,7 @@ internal sealed class ConsoleViewModel : ObservableObject
 
     internal void Reset()
     {
+        CanReturn = false;
         issues = [];
         history.Clear();
         Selected = null;

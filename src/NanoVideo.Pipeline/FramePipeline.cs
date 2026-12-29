@@ -172,7 +172,7 @@ internal sealed partial class FramePipeline : IDisposable
             await pipeline.LoadCompositionsAsync(token, trusted, spectrumProgress, decodeMode).ConfigureAwait(false);
             foreach (var child in pipeline.compositions.Values.Distinct())
             {
-                child.ScriptLogged += log => pipeline.ScriptLogged?.Invoke(log);
+                child.ScriptLogged += log => pipeline.ScriptLogged?.Invoke(child.AtInstance(log));
             }
             _ = pipeline.Duration;
             return pipeline;

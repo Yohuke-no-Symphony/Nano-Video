@@ -245,6 +245,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
         {
             token.ThrowIfCancellationRequested();
             var row = root with { TrackId = track.Id, Path = $"{timeline.Name} / {track.Name}" };
+            InspectComponents(row, track.Id, track.Components);
             foreach (var effect in track.Effects)
             {
                 InspectInstance(row, effect);
@@ -256,6 +257,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
             foreach (var clip in track.Clips)
             {
                 var position = row with { ClipId = clip.Id, Path = $"{row.Path} / {clip.Name}" };
+                InspectComponents(position, clip.Id, clip.Components);
                 if (clip.AssetId is { } asset && !assets.ContainsKey(asset))
                 {
                     entries.Add(position with
@@ -291,6 +293,37 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
                 foreach (var effect in clip.Effects)
                 {
                     InspectInstance(position, effect);
+                }
+            }
+        }
+
+        void InspectComponents(ConsoleEntry position, Guid owner, ScriptComponent[] components)
+        {
+            foreach (var component in components)
+            {
+                var target = position with
+                {
+                    Origin = "Script", AssetId = component.ScriptId, ComponentId = component.Id, ObjectId = owner,
+                    Level = component.Enabled ? "Error" : "Warning"
+                };
+                if (!document.Scripts.Any(s => s.Id == component.ScriptId && !s.Missing))
+                {
+                    entries.Add(target with { Message = UiLanguage.Get("ScriptComponentMissing") });
+                }
+                foreach (var id in component.Objects.Values.Where(id => id != Guid.Empty))
+                {
+                    if (!local.Contains(id) && !sequence.Tracks.Any(t => t.Id == id) &&
+                        !document.Resources.Any(r => r.Id == id && !r.Missing))
+                    {
+                        entries.Add(target with { Message = UiLanguage.Format("Console.Reference", id) });
+                    }
+                }
+                foreach (var driver in component.Music.Values)
+                {
+                    if (driver.ControllerId is { } id && sequence.Controllers.All(c => c.Id != id))
+                    {
+                        entries.Add(target with { Message = UiLanguage.Format("Console.Reference", id) });
+                    }
                 }
             }
         }

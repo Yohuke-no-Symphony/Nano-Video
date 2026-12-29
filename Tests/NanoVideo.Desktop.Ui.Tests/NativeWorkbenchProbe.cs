@@ -26,6 +26,7 @@ using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Media;
+using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
@@ -35,13 +36,14 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
-        var headless = args is [_, "--headless-project" or "--headless-source" or "--headless-inspector"];
+        var headless = args is [_, "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components"];
+        var componentOnly = args is [_, "--native-components" or "--headless-components"];
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !projectOnly && !sourceOnly && !inspectorOnly)
+        if (args.Length != 1 && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source、--native-inspector 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source、--native-inspector、--native-components 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -51,7 +53,7 @@ internal static class NativeWorkbenchProbe
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try
         {
-            var project = Prepare(folder.FullName);
+            var project = componentOnly ? PrepareComponents(folder.FullName) : Prepare(folder.FullName);
             var app = AppBuilder.Configure<App>();
             if (headless)
             {
@@ -74,6 +76,14 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (componentOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureComponents(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (inspectorOnly)
                     {
                         studio.Attach(project);
@@ -136,6 +146,83 @@ internal static class NativeWorkbenchProbe
         {
             folder.Delete(true);
         }
+    }
+
+    private static ProjectFile PrepareComponents(string folder)
+    {
+        var id = Guid.NewGuid();
+        var source = ScriptLanguage.CreateClass("Component", "Pulse", id)
+            .Replace("\"Gain\"", "\"强度\"").Replace("\"Energy\"", "\"节拍\"").Replace("\"Scale\"", "\"标题缩放\"");
+        var script = new ScriptAsset(id, "Code", "Pulse", source, []) { Path = "Assets/夜航/Pulse.cs" };
+        var clock = new MusicController(Guid.NewGuid(), "主歌") { Beats = BeatMap.Manual(120, 0, 36) };
+        var clip = new Clip(Guid.NewGuid(), "主标题", ClipKind.Text, 0, 36)
+        {
+            Text = new("夜 航    /    NIGHT FLIGHT") { FontSize = 64 }
+        };
+        var project = ProjectCreationService.Create(folder, new ProjectDocument("夜航", 1280, 720, new(60))
+        {
+            Sequence = new()
+            {
+                Controllers = [clock], Tracks = [new(Guid.NewGuid(), "标题", TrackKind.Standard) { Clips = [clip] }],
+                Markers = Enumerable.Range(1, 12).Select(i => new TimelineMarker(Guid.NewGuid(),
+                    $"第 {i:D2} 章", (i - 1) * 3, MarkerKind.Chapter)).ToArray()
+            },
+            Scripts = [script]
+        });
+        var trust = new ScriptTrust();
+        trust.Open(folder, project.Path);
+        trust.Grant(true);
+        return project;
+    }
+
+    private static async Task CaptureComponents(StudioController studio, string output, CancellationToken token)
+    {
+        UiLanguage.Use("zh-CN");
+        var window = studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+        var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
+        var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
+        var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
+        var track = studio.Document.Sequence.Tracks.Single();
+        var clip = track.Clips.Single();
+        var script = studio.Document.Scripts.Single(s => s.Label == "Pulse");
+        await WaitForPreview(timeline, token);
+        editor.Select(new(track.Id, clip.Id));
+        window.ShowPanel(WorkbenchPanel.Assets);
+        assets.SelectScript(script.Id);
+        await Task.Delay(150, token);
+        var context = assets.CreateContextMenu();
+        var attach = context.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("ComponentAttach")));
+        attach.Command!.Execute(null);
+        await Task.Delay(160, token);
+        var component = studio.Document.Sequence.Tracks[0].Clips[0].Components.Single();
+        var music = studio.Document.Sequence.Controllers.Single();
+        editor.Commit(s =>
+        {
+            var bound = NanoVideo.Timeline.ComponentEdits.Change(s, clip.Id, component.Id, c => c with
+            {
+                Parameters = new() { ["gain"] = .12 },
+                Music = new()
+                {
+                    ["energy"] = new(Guid.NewGuid(), DriverOperation.Replace) { ControllerId = music.Id, Output = "Pulse" }
+                }
+            });
+            return NanoVideo.Timeline.PropertyBindings.Set(bound, new(clip.Id, "Scale"),
+                [new(Guid.NewGuid(), DriverOperation.Replace) { ControllerId = component.Id, Output = "scale" }]);
+        });
+        window.ShowPanel(WorkbenchPanel.Timeline);
+        window.ShowPanel(WorkbenchPanel.Preview);
+        await WaitForPreview(timeline, token);
+        await Task.Delay(650, token);
+        var button = window.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Name == "ComponentEnabled" && b.IsEffectivelyVisible);
+        var inspector = button.GetVisualAncestors().OfType<ScrollViewer>().First();
+        inspector.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        if (editor.ComponentValue(component.Id, "scale") is not { Count: 2 })
+        {
+            throw new InvalidDataException("No live component output.");
+        }
+        Save(window, output, "component-studio.png");
+        Save(inspector, output, "component-inputs.png");
     }
 
     private static async Task CaptureInspector(StudioController studio, string output, CancellationToken token)
