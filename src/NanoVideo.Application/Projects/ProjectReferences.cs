@@ -5,7 +5,7 @@ using NanoVideo.Core.Projects;
 namespace NanoVideo.Application.Projects;
 
 /// <summary>查询全部时间线与共享图的依赖，活动时间线优先读取尚未保存的编辑状态。</summary>
-public static class ProjectReferences
+public static partial class ProjectReferences
 {
     public static IEnumerable<TimelineSequence> Sequences(ProjectDocument document) =>
         document.Timelines.Where(t => t.Id != document.TimelineId).Select(t => t.Sequence).Prepend(document.Sequence);

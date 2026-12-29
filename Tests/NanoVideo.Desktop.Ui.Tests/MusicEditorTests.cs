@@ -20,6 +20,131 @@ public sealed class MusicEditorTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-music-");
 
     [AvaloniaFact]
+    public void InstanceDriversProtectOnlyTheControllerInTheAddressedComposition()
+    {
+        var controller = new MusicController(Guid.NewGuid(), "Shared") { Beats = BeatMap.Manual(120, 0, 4) };
+        var unrelated = controller with { Id = Guid.NewGuid() };
+        var target = new PropertyReference(Guid.NewGuid(), "Opacity");
+        var source = new TimelineDocument(Guid.NewGuid(), "Source", "Source.nvtimeline", 80, 60, new(30))
+        {
+            Sequence = new() { Controllers = [controller, unrelated] }
+        };
+        var other = source with { Id = Guid.NewGuid(), Path = "Other.nvtimeline" };
+        var inner = new Clip(Guid.NewGuid(), "In", ClipKind.Composition, 0, 1) { CompositionId = source.Id };
+        var alternate = inner with { Id = Guid.NewGuid(), Start = 1, CompositionId = other.Id };
+        var middle = source with
+        {
+            Id = Guid.NewGuid(), Path = "Middle.nvtimeline",
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Elements", TrackKind.Standard) { Clips = [inner, alternate] }] }
+        };
+        var pulse = new PropertyDriver(Guid.NewGuid(), DriverOperation.Replace)
+        {
+            ControllerId = controller.Id, Output = nameof(MusicOutput.Pulse)
+        };
+        var direct = inner with
+        {
+            Id = Guid.NewGuid(), PropertyOverrides = [new(new(target)) { Drivers = [pulse] }]
+        };
+        var deep = inner with
+        {
+            Id = Guid.NewGuid(), Start = 1, CompositionId = middle.Id,
+            PropertyOverrides =
+            [
+                new(new(target, inner.Id))
+                {
+                    EditedDrivers = [pulse with { Id = Guid.NewGuid(), Enabled = false }],
+                    LocalDrivers = [pulse with { Id = Guid.NewGuid() }]
+                },
+                new(new(target, alternate.Id)) { LocalDrivers = [pulse with { ControllerId = unrelated.Id }] },
+                new(new(target, Guid.NewGuid())) { Drivers = [pulse with { ControllerId = unrelated.Id }] }
+            ]
+        };
+        var parent = source with
+        {
+            Id = Guid.NewGuid(), Path = "Parent.nvtimeline",
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Instances", TrackKind.Standard) { Clips = [direct, deep] }] }
+        };
+        var file = FileFor(source.Sequence);
+        file = file with { Document = file.Document with { TimelineId = source.Id, Timelines = [source, other, middle, parent] } };
+        using var editor = new MusicEditorViewModel(file, controller.Id);
+        Assert.Equal(3, editor.Selected!.References);
+        Assert.False(editor.CanRemove);
+        editor.Remove();
+        Assert.Equal(2, editor.Controllers.Length);
+        editor.Selected = editor.Rows.Single(r => r.Value.Id == unrelated.Id);
+        Assert.True(editor.CanRemove);
+        editor.Remove();
+        Assert.Equal(controller, Assert.Single(editor.Controllers));
+        editor.Undo();
+        Assert.Equal(2, editor.Controllers.Length);
+    }
+
+    [AvaloniaFact]
+    public async Task EventScoreInitiallyShowsAllTracksEvenWithALegacyChannel()
+    {
+        var notes = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "事件谱.json"), true);
+        await File.WriteAllTextAsync(notes.Path, """
+            {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,
+             "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60]]}]}
+            """, TestContext.Current.CancellationToken);
+        var controller = new MusicController(Guid.NewGuid(), "事件脉冲") { AssetId = notes.Id, MidiChannel = 4 };
+        using var editor = new MusicEditorViewModel(FileFor(new() { Controllers = [controller] }, notes));
+        var window = new MusicEditorWindow(editor);
+        try
+        {
+            window.Show();
+            await editor.Pending;
+            await WaitAsync(window);
+            var tracks = window.FindControl<ComboBox>("MidiTracks")!;
+            Assert.Equal(2, tracks.ItemCount);
+            Assert.Equal(0, tracks.SelectedIndex);
+            Assert.Equal(UiLanguage.Get("MusicAll"), tracks.SelectedItem);
+            Assert.False(window.FindControl<ComboBox>("MidiChannels")!.IsEffectivelyEnabled);
+            Assert.Null(editor.Current!.MidiTrack);
+            Assert.False(editor.CanUndo);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SwitchingToAnEventScoreClearsAnIncompatibleChannelAndUndoRestoresTheMidiSource()
+    {
+        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.mid"), true);
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.json"), true);
+        using (var output = File.Create(midi.Path))
+        {
+            output.Write("MThd"u8);
+            output.Write([0, 0, 0, 6, 0, 0, 0, 1, 0, 96]);
+            output.Write("MTrk"u8);
+            output.Write([0, 0, 0, 12, 0, 0x91, 60, 127, 96, 0x81, 60, 0, 0, 0xff, 0x2f, 0]);
+        }
+        await File.WriteAllTextAsync(score.Path, """
+            {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,
+             "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60]]}]}
+            """, TestContext.Current.CancellationToken);
+        var controller = new MusicController(Guid.NewGuid(), "Pulse") { AssetId = midi.Id };
+        using var editor = new MusicEditorViewModel(FileFor(new() { Controllers = [controller] }, midi, score));
+        await editor.Pending;
+        Assert.True(editor.HasChannels);
+        Assert.NotNull(editor.Preview?.Score);
+        editor.ChannelIndex = 2;
+        Assert.Equal(2, editor.Current!.MidiChannel);
+        editor.Origin = editor.Origins.Single(choice => choice.AssetId == score.Id);
+        await editor.Pending;
+        Assert.False(editor.HasChannels);
+        Assert.Null(editor.Current!.MidiChannel);
+        Assert.Equal(0, editor.ChannelIndex);
+        editor.Undo();
+        await editor.Pending;
+        Assert.True(editor.HasChannels);
+        Assert.Equal(midi.Id, editor.Asset!.Id);
+        Assert.Equal(2, editor.ChannelIndex);
+    }
+
+    [AvaloniaFact]
     public void ReferencedSourcesCannotBeRemovedAndLocalUndoDoesNotTouchTheDocument()
     {
         var first = new MusicController(Guid.NewGuid(), "共享参数") { Beats = BeatMap.Manual(120, .5, 5) };
@@ -203,10 +328,11 @@ public sealed class MusicEditorTests : IDisposable
             Assert.Equal(120, model.Beats.Bpm);
             Assert.True(model.CanPlay);
             Assert.False(model.CanDetect);
+            Assert.False(window.FindControl<ComboBox>("MidiChannels")!.IsEffectivelyEnabled);
             model.ChannelIndex = 2;
             model.PitchIndex = 68;
             model.TrackIndex = 1;
-            Assert.Equal(2, model.Current!.MidiChannel);
+            Assert.Null(model.Current!.MidiChannel);
             Assert.Equal(67, model.Current.Pitch);
             Assert.Equal(0, model.Current.MidiTrack);
             Assert.Equal(1, window.FindControl<ComboBox>("MidiTracks")!.SelectedIndex);

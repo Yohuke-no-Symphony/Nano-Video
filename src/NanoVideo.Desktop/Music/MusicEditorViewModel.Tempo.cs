@@ -62,6 +62,7 @@ internal sealed partial class MusicEditorViewModel
         if (previous?.Asset.Id != asset?.Id)
         {
             Preview = null;
+            Tracks = [];
             ScopeChanged?.Invoke();
             previous?.Dispose();
         }

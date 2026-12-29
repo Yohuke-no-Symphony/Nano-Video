@@ -26,9 +26,7 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
     {
         this.file = file;
         var sequence = file.Document.Sequence;
-        var componentInputs = ProjectReferences.Components(sequence).SelectMany(component => component.Music.Values);
-        references = ProjectReferences.Drivers(sequence).Concat(componentInputs)
-            .Where(driver => driver.ControllerId.HasValue).ToLookup(driver => driver.ControllerId!.Value);
+        references = ProjectReferences.ControllerBindings(file.Document).ToLookup(driver => driver.ControllerId!.Value);
         Origins = MusicOrigin.Choices(file.Document);
         byOrigin = Origins.ToDictionary(item => (item.TrackId, item.AssetId));
         compositionDuration = Math.Max(file.Document.Range.End ?? 0,
@@ -54,6 +52,7 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
     public bool TrackSource => origin?.TrackId != null;
     public bool Manual => origin is { AssetId: null, TrackId: null };
     public bool Midi => asset?.Kind == AssetKind.Midi;
+    public bool HasChannels => asset is not null && ProvidesChannels(asset);
     public bool Audio => asset?.Kind is AssetKind.Audio or AssetKind.Video;
     public string RemoveTip => UiLanguage.Get(CanRemove ? "Remove" : "MusicInUse");
 
@@ -81,7 +80,8 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
             Record();
             selected.Replace(selected.Value with
             {
-                AssetId = value.AssetId, TrackId = value.TrackId, Beats = DefaultBeats(value), AssetBeats = []
+                AssetId = value.AssetId, TrackId = value.TrackId, Beats = DefaultBeats(value), AssetBeats = [],
+                MidiChannel = value.Assets.Any(ProvidesChannels) ? selected.Value.MidiChannel : null
             }, value);
             Select(selected, null, 0);
         }
@@ -129,8 +129,14 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
 
     public int ChannelIndex
     {
-        get => Current?.MidiChannel ?? 0;
-        set => Update(nameof(ChannelIndex), item => item with { MidiChannel = value > 0 ? value : null });
+        get => HasChannels ? Current?.MidiChannel ?? 0 : 0;
+        set
+        {
+            if (HasChannels && value >= 0)
+            {
+                Update(nameof(ChannelIndex), item => item with { MidiChannel = value > 0 ? value : null });
+            }
+        }
     }
 
     public int PitchIndex
@@ -141,7 +147,8 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
 
     public int TrackIndex
     {
-        get => Current?.MidiTrack + 1 ?? 0;
+        // 曲目载入前 ComboBox 没有任何选项。此时提供 0 会被控件重置为 -1，载入后也不再选中“全部”。
+        get => Tracks.Length == 0 ? -1 : Current?.MidiTrack + 1 ?? 0;
         set
         {
             if (value >= 0)
@@ -150,6 +157,9 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
             }
         }
     }
+
+    private static bool ProvidesChannels(ProjectAsset item) => item.Kind == AssetKind.Midi &&
+        !Path.GetExtension(item.Path).Equals(".json", StringComparison.OrdinalIgnoreCase);
 
     private static string[] NumberChoices(int start, int count) =>
         [UiLanguage.Get("MusicAll"), .. Enumerable.Range(start, count).Select(i => i.ToString())];

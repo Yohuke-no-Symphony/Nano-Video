@@ -15,7 +15,7 @@ internal sealed class MusicNotes
         {
             token.ThrowIfCancellationRequested();
             var note = score.Notes[i];
-            if (note.End <= note.Start || controller.MidiChannel is { } channel && channels?[i] != channel ||
+            if (note.End <= note.Start || channels != null && controller.MidiChannel is { } channel && channels[i] != channel ||
                 controller.MidiTrack is { } track && note.Track != track ||
                 controller.Pitch is { } pitch && note.Pitch != pitch)
             {

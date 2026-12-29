@@ -131,7 +131,8 @@
             <TextBlock Classes="label" Text="{DynamicResource NV.MusicInputChannel}"/>
             <TextBlock Grid.Column="1" Classes="label" Text="{DynamicResource NV.MusicInputTrack}"/>
             <TextBlock Grid.Column="2" Classes="label" Text="{DynamicResource NV.MusicInputPitch}"/>
-            <ComboBox Grid.Row="1" ItemsSource="{Binding Channels}" SelectedIndex="{Binding ChannelIndex, Mode=TwoWay}"/>
+            <ComboBox Grid.Row="1" x:Name="MidiChannels" ItemsSource="{Binding Channels}" IsEnabled="{Binding HasChannels}"
+                      SelectedIndex="{Binding ChannelIndex, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.MusicInputChannel}"/>
             <ComboBox x:Name="MidiTracks" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Tracks}"
                       SelectedIndex="{Binding TrackIndex, Mode=TwoWay}"/>
             <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding Pitches}" SelectedIndex="{Binding PitchIndex, Mode=TwoWay}"/>

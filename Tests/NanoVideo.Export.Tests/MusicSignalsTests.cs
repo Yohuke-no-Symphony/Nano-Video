@@ -124,6 +124,27 @@ public sealed class MusicSignalsTests
     }
 
     [Fact]
+    public async Task EventScoreDoesNotLoseAllNotesToALegacyMidiChannelFilter()
+    {
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "notes.json");
+        await File.WriteAllTextAsync(path, """
+            {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,
+             "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60]]}]}
+            """);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path, true);
+        var legacy = new MusicController(Guid.NewGuid(), "Event score") { AssetId = asset.Id, MidiChannel = 2 };
+        var filtered = legacy with { Id = Guid.NewGuid(), Pitch = 65 };
+        var file = Project(input, new() { Controllers = [legacy, filtered] }, asset);
+        var gate = Driver(legacy, MusicOutput.MidiGate);
+        var other = Driver(filtered, MusicOutput.MidiGate);
+        using var signals = await MusicSignals.LoadAsync(file, [gate, other], default);
+        Assert.Equal(1, At(signals, gate, .5));
+        Assert.Equal(0, At(signals, gate, 1.5));
+        Assert.Equal(0, At(signals, other, .5));
+    }
+
+    [Fact]
     public async Task MidiChannelsAndVelocityFollowTheSelectedNoteAndTempoMap()
     {
         using var input = new AudioFixture();
