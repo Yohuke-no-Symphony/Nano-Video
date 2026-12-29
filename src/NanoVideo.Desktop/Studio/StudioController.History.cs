@@ -129,7 +129,15 @@ internal sealed partial class StudioController
             }
             (undo ? projectRedo : projectUndo).Push(source.Pop());
             historyNeedsRebase = true;
-            Apply(target, reusePreview: !entry.Change.Structural);
+            restoringStructure = entry.Change.Structural;
+            try
+            {
+                Apply(target, reusePreview: !entry.Change.Structural);
+            }
+            finally
+            {
+                restoringStructure = false;
+            }
             RememberAssetState();
             if (entry.Change.Structural && entry.Files is not null && File is { } updated)
             {

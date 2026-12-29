@@ -151,7 +151,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             var parent = AssetDisk.Folder(current, timeline.Path);
             folders[parent].Children.Add(new(timeline.Id, timeline.Name, parent)
             {
-                Timeline = true, ActiveTimeline = timeline.Id == current.TimelineId, FilePath = Full(timeline.Path), Details = timeline.Path
+                Timeline = true, Variant = timeline.Variant, ActiveTimeline = timeline.Id == current.TimelineId,
+                FilePath = Full(timeline.Path), Details = timeline.Path
             });
         }
         foreach (var graph in current.Graphs)

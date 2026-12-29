@@ -231,6 +231,19 @@ public sealed partial class AssetTreeView
             {
                 ActionItem("Timeline", "ProjectPlace", () => PlaceRequested?.Invoke([row]), !row.Missing && !row.ActiveTimeline);
             }
+            if (row.Timeline)
+            {
+                Resource("NewTimeline", "VariantCreate", "NewVariant");
+                if (row.Variant is { } variant)
+                {
+                    Resource("Link", "VariantOpenSource", "OpenVariantSource", Model.Find(variant.SourceId) is not null);
+                    Resource("Refresh", "VariantReview", "ReviewVariant");
+                    if (variant.Unmatched.Length > 0)
+                    {
+                        Resource("Restore", "VariantRecover", "RecoverVariant");
+                    }
+                }
+            }
             if (row.Asset?.Kind == AssetKind.Audio)
             {
                 ActionItem("Star", "SetMaster", Model.SetMaster, Model.CanSetMaster);

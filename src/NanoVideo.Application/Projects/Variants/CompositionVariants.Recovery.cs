@@ -7,6 +7,32 @@ namespace NanoVideo.Application.Projects;
 
 public static partial class CompositionVariants
 {
+    public static IReadOnlyDictionary<Guid, string> RecoveryTargets(TimelineDocument timeline, VariantEdit edit)
+    {
+        var parts = edit.Path.Split('/').Select(key => key.Replace("~1", "/").Replace("~0", "~")).ToArray();
+        var targets = new Dictionary<Guid, string>();
+        if (parts[0] != nameof(TimelineDocument.Sequence) || JsonNode.Parse(edit.Local) is not JsonObject record)
+        {
+            return targets;
+        }
+        var parent = JsonSerializer.SerializeToNode(timeline.Sequence);
+        for (var i = 1; i < parts.Length - 1; i++)
+        {
+            parent = parent is JsonArray items ? Item(items, parts[i]) : (parent as JsonObject)?[parts[i]];
+        }
+        if (parent is JsonArray candidates)
+        {
+            foreach (var item in candidates.OfType<JsonObject>().Where(item => VariantMerge.Compatible(record, item)))
+            {
+                if (Guid.TryParse(item["Id"]?.ToString(), out var id))
+                {
+                    targets[id] = item["Name"]?.ToString() ?? item["Label"]?.ToString() ?? id.ToString("N")[..8];
+                }
+            }
+        }
+        return targets;
+    }
+
     /// <summary>将保存的本地差异还原到原位置，或只把修改过的字段移植到指定的兼容目标。</summary>
     public static ProjectDocument Recover(ProjectDocument document, Guid variantId, Guid editId, Guid? targetId = null)
     {

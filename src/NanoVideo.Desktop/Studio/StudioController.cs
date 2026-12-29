@@ -231,6 +231,7 @@ internal sealed partial class StudioController
         {
             throw new IOException(UiLanguage.Get("ExternalChangesPending"));
         }
+        await RefreshVariantsAsync();
         var name = template is null ? "Tasks.SaveProject" : "Tasks.CreateTimeline";
         await Operations.RunAsync(name, async context =>
         {

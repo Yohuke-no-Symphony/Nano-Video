@@ -67,6 +67,24 @@ internal sealed partial class StudioController
 
     internal async Task ResourceCommandAsync(string command, Guid? id)
     {
+        if (id is { } timelineId)
+        {
+            switch (command)
+            {
+                case "NewVariant":
+                    await CreateVariantAsync(timelineId);
+                    return;
+                case "OpenVariantSource":
+                    await SwitchTimelineAsync(Document.Timelines.Single(t => t.Id == timelineId).Variant!.SourceId);
+                    return;
+                case "ReviewVariant":
+                    await ReviewVariantAsync(timelineId);
+                    return;
+                case "RecoverVariant":
+                    await RecoverVariantAsync(timelineId);
+                    return;
+            }
+        }
         if (command == "RunTool" && id is { } toolId)
         {
             await RunEditorToolAsync(toolId);

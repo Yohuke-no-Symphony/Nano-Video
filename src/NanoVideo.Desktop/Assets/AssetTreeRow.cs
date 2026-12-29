@@ -19,6 +19,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         Script ? ScriptKind == "Shader" ? ".hlsl" : ".cs" : Path.GetExtension(FilePath ?? Name).ToLowerInvariant();
     public string? ScriptKind { get; init; }
     public bool Timeline { get; init; }
+    public CompositionVariant? Variant { get; init; }
     public bool Graph { get; init; }
     public GraphKind? Kind { get; init; }
     public bool IsEffectGraph => Graph && Kind != GraphKind.Subgraph;

@@ -18,6 +18,9 @@ internal sealed partial class StudioController
     {
         Menu("Visual", "NewTimeline", () => NewTimelineAsync(null));
         Menu("Visual", "DuplicateTimeline", () => NewTimelineAsync(Document.TimelineId));
+        Menu("Visual", "VariantCreate", () => CreateVariantAsync(Document.TimelineId));
+        Menu("Visual", "VariantReview", ChooseVariantAsync);
+        InitializeInheritance();
         Menu("Visual", "TimelineSettings", TimelineSettingsAsync);
         Menu("Visual", "InsertComposition", InsertCompositionAsync);
         Menu("Visual", "ParentComposition", ParentCompositionAsync);
@@ -45,6 +48,7 @@ internal sealed partial class StudioController
         {
             return;
         }
+        await RefreshVariantsAsync();
         ActivateTimeline(TimelineFiles.Select(Document, id));
     }
 

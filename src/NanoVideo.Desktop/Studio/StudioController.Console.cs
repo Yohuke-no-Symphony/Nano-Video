@@ -89,7 +89,7 @@ internal sealed partial class StudioController
             var entries = await Task.Run(() => new ProjectDiagnostics(file).Inspect(diagnostics, token), token);
             if (!token.IsCancellationRequested)
             {
-                console.Model.SetIssues(file.Document.TimelineId, entries);
+                console.Model.SetIssues(file.Document.TimelineId, [.. entries, .. VariantIssues(file.Document)]);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -139,6 +139,18 @@ internal sealed partial class StudioController
 
     internal async Task LocateConsoleAsync(ConsoleEntry entry, string target = "Default")
     {
+        if (target == "Default" && entry.Origin == "Composition" && entry.TimelineId is { } variant)
+        {
+            if (entry.Level == "Info")
+            {
+                await RecoverVariantAsync(variant);
+            }
+            else
+            {
+                await ReviewVariantAsync(variant);
+            }
+            return;
+        }
         var bookmark = new ConsoleBookmark(Document.TimelineId, SequenceEditor.Selection, [.. SequenceEditor.SelectedClips],
             transport.Position, SequenceEditor.FilterId);
         void Remember()

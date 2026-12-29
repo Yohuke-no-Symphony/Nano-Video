@@ -106,7 +106,7 @@ public static partial class CompositionVariants
         return result;
     }
 
-    private static InvalidOperationException Stale() => new(LanguageCatalog.Get("VariantStale"));
+    private static VariantStaleException Stale() => new();
     internal static string PendingReference(Guid id) => $"variant-{id:N}-pending";
     internal static string UnmatchedReference(Guid id, string version) => $"variant-{id:N}-unmatched-{version}";
 }

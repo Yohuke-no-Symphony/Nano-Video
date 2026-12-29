@@ -84,7 +84,7 @@ public sealed class CompositionVariantTests : IDisposable
             Assert.True(resolved.Sequence.Tracks[0].Clips[0].Text!.Italic);
         });
         var changedAgain = ReplaceLayer(changed, c => c with { Name = "Newer" });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => CompositionVariants.ApplyAsync(Changed(file, changedAgain), accepted));
+        await Assert.ThrowsAsync<VariantStaleException>(() => CompositionVariants.ApplyAsync(Changed(file, changedAgain), accepted));
         var next = Choose(update, conflict, VariantChoice.Source);
         Assert.Equal("Source", next.Candidate.Sequence.Tracks[0].Clips[0].Text!.Content);
     }
@@ -203,7 +203,7 @@ public sealed class CompositionVariantTests : IDisposable
         var conflict = Assert.Single(update.Conflicts);
         Assert.Equal(VariantConflictKind.MissingSource, conflict.Kind);
         Assert.NotNull(update.ValidVersion);
-        Assert.Throws<InvalidOperationException>(() => Choose(update, conflict, VariantChoice.Source));
+        Assert.Throws<VariantStaleException>(() => Choose(update, conflict, VariantChoice.Source));
         await Assert.ThrowsAsync<InvalidOperationException>(() => CompositionVariants.ApplyAsync(file, update));
     }
 
