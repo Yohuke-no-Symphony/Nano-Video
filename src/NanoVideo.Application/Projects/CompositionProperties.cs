@@ -88,26 +88,36 @@ public static partial class CompositionProperties
             throw new ArgumentException(nameof(CompositionOverride));
         }
         var id = address.Target.ObjectId;
-        if (address.InstancePath.Length == 0 && (legacy || clip.TextOverrides.ContainsKey(id) || clip.ImageOverrides.ContainsKey(id)) &&
-            address.Target.Property is nameof(TextLayer.Content) or nameof(Clip.AssetId))
+        var content = address.Target.Property == nameof(TextLayer.Content);
+        if (address.InstancePath.Length == 0 && (content || address.Target.Property == nameof(Clip.AssetId)) &&
+            (legacy || (content ? clip.TextOverrides.ContainsKey(id) : clip.ImageOverrides.ContainsKey(id))))
         {
-            var text = new Dictionary<Guid, string>(clip.TextOverrides);
-            var images = new Dictionary<Guid, Guid>(clip.ImageOverrides);
-            text.Remove(id);
-            images.Remove(id);
-            if (next.Text is not null)
+            if (content)
             {
-                text[id] = next.Text;
+                var text = new Dictionary<Guid, string>(clip.TextOverrides);
+                text.Remove(id);
+                if (legacy && next.Text is not null)
+                {
+                    text[id] = next.Text;
+                }
+                clip = clip with { TextOverrides = text };
             }
-            if (next.AssetId.HasValue)
+            else
             {
-                images[id] = next.AssetId.Value;
+                var images = new Dictionary<Guid, Guid>(clip.ImageOverrides);
+                images.Remove(id);
+                if (legacy && next.AssetId.HasValue)
+                {
+                    images[id] = next.AssetId.Value;
+                }
+                clip = clip with { ImageOverrides = images };
             }
-            return clip with
+            if (legacy)
             {
-                TextOverrides = text, ImageOverrides = images,
-                PropertyOverrides = clip.PropertyOverrides.Where(p => p.Address != address).ToArray()
-            };
+                return clip with { PropertyOverrides = clip.PropertyOverrides.Where(p => p.Address != address).ToArray() };
+            }
+            // 旧字典中的 Local 只是临时视图。内部属性首次编辑时转为当前地址格式，保留同一 ID 的其他失效字段。
+            local = clip.PropertyOverrides.FirstOrDefault(p => p.Address == address);
         }
         if (next.Keys is { } keys && (keys.Any(k => !k.IsValid || k.Time < 0 || k.IsVector != keys[0].IsVector) ||
             keys.Zip(keys.Skip(1)).Any(pair => pair.First.Time >= pair.Second.Time)))

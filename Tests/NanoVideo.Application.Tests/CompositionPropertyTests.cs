@@ -45,6 +45,34 @@ public sealed class CompositionPropertyTests
     }
 
     [Fact]
+    public void EditingAFormerImageAsVideoMigratesOnlyTheMatchingLegacyAddress()
+    {
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "old.png", true);
+        var original = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "clip.mp4", true);
+        var replacement = original with { Id = Guid.NewGuid(), Path = "new.mp4" };
+        var video = new Clip(Guid.NewGuid(), "Poster", ClipKind.Video, 0, 2) { AssetId = original.Id };
+        var card = Timeline("Card", video);
+        var asset = new CompositionAddress(new(video.Id, nameof(Clip.AssetId)));
+        var text = new CompositionAddress(new(video.Id, nameof(TextLayer.Content)));
+        var instance = Instance(card) with
+        {
+            ImageOverrides = new() { [video.Id] = image.Id }, TextOverrides = new() { [video.Id] = "Earlier title" }
+        };
+        var document = Project(Timeline("Show", instance), card) with { Assets = [image, original, replacement] };
+        var changed = CompositionProperties.Change(instance, asset, p => p with { AssetId = replacement.Id });
+        Assert.Equal(replacement.Id, CompositionGraph.Resolve(document, changed).Sequence.Tracks[0].Clips[0].AssetId);
+        Assert.Empty(changed.ImageOverrides);
+        Assert.Equal(asset, Assert.Single(changed.PropertyOverrides).Address);
+        Assert.Equal("Earlier title", changed.TextOverrides[video.Id]);
+        var cleaned = CompositionProperties.Change(changed, text, p => p.InheritValue());
+        Assert.Equal(asset, Assert.Single(CompositionProperties.LocalAddresses(cleaned)));
+        var reset = CompositionProperties.Change(cleaned, asset, p => p.InheritValue());
+        Assert.Empty(CompositionProperties.LocalAddresses(reset));
+        Assert.Equal(original.Id, CompositionGraph.Resolve(document, reset).Sequence.Tracks[0].Clips[0].AssetId);
+        Assert.Equal(image.Id, instance.ImageOverrides[video.Id]);
+    }
+
+    [Fact]
     public void EditingTheSystemFamilyDropsTheLinkedProjectFontForThisInstanceOnly()
     {
         var styleId = Guid.NewGuid();
