@@ -6,15 +6,15 @@
 | --- | --- | --- |
 | Localization | 无 | 共享语言包、按 ID 查找文案和格式化消息 |
 | Core | Localization | 工程、素材目录、轨道、片段、标记、动画曲线、节点与端口模型，有理数帧率、帧上下文和绘图命令 |
-| Timeline | Core | 剪辑、分组和转场命令，按时间计算活动片段、采样位置、变换、章节及完整时长 |
-| Application | Core | 工程保存、备份、另存和收集，素材归类与重定位，模板和节点组复用 |
+| Timeline | Core | 剪辑、同步插入和转场，活动片段、采样位置、变换、动画与属性驱动求值 |
+| Application | Core | 资源数据库、工程读写、合成实例、变体合并、依赖版本、模板和节点组复用 |
 | Media.Interop | Localization | 原生音视频接口、句柄和错误转换 |
 | Media | Core、Media.Interop | 音视频解码、立体声混音、播放时钟、分析缓存，MIDI 速度图、拍号和事件查询 |
 | Graph | Core | 节点目录、特效图编译、转场预设、端口和连线校验、变量依赖、分支与循环求值。通过回调处理具体图层类型 |
 | Scripting | Core | Roslyn 分析、补全和编译，独立 C# 工作进程及通信 |
 | Rendering | Core | SkiaSharp 绘图命令、HarfBuzz 文字排版、图层合成与 HLSL 材质 |
 | Export | Core、Media.Interop | 导出客户端、进程协议、帧排序、音轨与章节、原生编码封装及目标文件保护 |
-| Pipeline | Core、Application、Timeline、Graph、Rendering、Media、Scripting | 按帧求值，调度脚本、媒体采样、图层与预合成 |
+| Pipeline | Core、Application、Timeline、Graph、Rendering、Media、Scripting | 按帧调度音乐信号、组件、图层和预合成，验证编辑工具结果并冻结导出依赖 |
 | Export.Worker | Core、Application、Media、Pipeline、Export、Rendering | 在独立进程中渲染和编码 |
 | Desktop | Core、Application、Timeline、Graph、Rendering、Media、Pipeline、Export、Scripting | Avalonia 工作台、脚本授权、播放及命令行入口。构建时另生成 Export.Worker，不引用它的程序集 |
 
@@ -44,6 +44,13 @@
 
 `ScriptAssets.Normalize` 按 `ScriptId` 关联节点和工程脚本。工作台扫描外部更改，切回窗口时也会核对源码。`ScriptWorkspace` 同步[解决方案与脚本项目](script-projects.md)。`ProjectScripts` 按源码与引用缓存 C# 程序集、Portable PDB 和分析结果。工作进程执行工程代码并回传日志。可信工程的源码编译失败时，预览可以使用上次成功版本，磁盘保留待修正的源码。HLSL 及其 include 由 `ScriptVersion` 诊断，按材质使用的入口和关键字编译，播放只检查启用的依赖。
 
+## 从创作界面到帧求值
+
+- `SourcePreviewViewModel` 和 `SourcePlayer` 拥有独立的素材选择、播放时钟、解码器和播放头。`SourceViewState` 在本机按工程路径与素材 ID 保存浏览状态。命名选段写入工程。放入时间线时将范围和所选音画通道转换为片段，剪辑不依赖选段日后的改名或删除。
+- `PropertyFrame` 计算一个时刻的手动值、动画、驱动列表与结果键。管线提供 `MusicSignals` 和可信脚本的输出。嵌套合成每次按片段路径收集已求出的值。`CompositionFrameResults` 供检查器只读查询，不在 UI 刷新时重跑脚本。实时组件和编辑工具分别通过帧求值和显式命令进入工作进程。`EditorToolPlan` 检查版本、选区和引用，再将预览过的修改提交为一次历史操作。
+- `CompositionVariants` 按上次来源、当前变体和新来源合并，`ProjectVersions` 管理基线与输出所需的内容。`VersionScope` 限定当前作品的依赖。Application 使用 `Microsoft.CodeAnalysis.CSharp` 对活动 Draw 脚本做静态资源分析，不加载或调用工程程序集。Pipeline 在准备当前输出时解析有效 Pass 与实例纹理，检查脚本授权和编译结果。
+- `AdaptivePreview` 决定交互帧的缩放比例。`PreviewVideoFrames` 按解码源、后端、分辨率和显示时间区间在内存中缓存缩小的原视频帧。新来源拥有独立缓存。停止交互和导出使用原帧。波形、频谱等磁盘分析缓存可以重建，变体和输出依赖所在的 `versions/` 需要随工程保存。
+
 ## 桌面异步任务
 
 同一 `StudioHost` 的各窗口共享 [IStudioTaskService](../src/NanoVideo.Application/Tasks/IStudioTaskService.cs)。`Submit` 接受 `StudioTask` 或 `StudioTask<T>`。调度器遵守 `MaximumConcurrentTasks` 上限，共用资源的任务按提交顺序执行。无冲突的任务可以先启动。排队结束后仍在提交方的同步上下文开始执行，任务自行将耗时计算放到后台，通过显式传入的 `StudioTaskContext` 报告阶段和实际工作量。
@@ -59,7 +66,7 @@
 1. `FramePipeline.LoadAsync` 检查脚本授权和素材绑定。`ProjectReferences` 汇总当前时间线的实例与媒体引用。`EffectProgramCache.Resolve` 按图和子图依赖复用程序，`EffectGraphs.Compile` 处理图输入和唯一的图层输出，展开子图。工程图与只读转场预设走同一条求值路径。桌面端加载所需图像、视频、音频缓存、谱面、脚本工作进程和 [HLSL 管线](hlsl.md)，并为可听片段创建 [AudioMix](tracks.md)。
 2. 播放器使用完整时间线上的绝对位置。桌面端减去选段入点后计算预览帧号。`FramePipeline.EvaluateAsync` 通过 `VideoRange.Map` 把选段帧号映射为动画时间和源时间。`TimelineEngine.At` 以源时间查找活动片段、转场和章节。构造给脚本的 [FrameContext](scripting.md) 时再补充片段时间、采样位置、画布和绑定的画面焦点。
 3. 画面来源包括文字、矢量形状、图片、视频、预合成和生成图。依次应用局部效果、蒙版、片段基础变换、画布效果、同轨双画面转场、轨道变换与效果，再按各组独立的 RenderQueue 递归合成。调整层以上一步的下方合成结果为输入，见[材质与样式](materials-and-styles.md)。组变换与处理图作用于整组结果。`FlowProgram<Action<SKCanvas>>` 决定图中分支、循环和变量的求值顺序，由帧管线回调读取媒体、执行脚本或产生图层。详见[图与转场](visual-programming.md)和[合成顺序](rendering.md)。
-4. 预览将绘制逻辑交给窗口画布。桌面和命令行通过 `VideoExport.RunAsync` 捕获当前时间线、未保存的编辑和本次脚本授权。`ExportClient` 用带版本和任务标识的逐行 JSON 将快照传给 Worker。工程字体复制到任务目录并按摘要验证。Worker 复用帧管线，在 CPU 离屏画布生成 BGRA 帧，按选段截取混音和具名章节，交给 `FfmpegVideoWriter` 有序写入。父进程收到完成消息并确认正常退出后才提交文件。
+4. 预览将绘制逻辑交给窗口画布。桌面在任务入队前、命令行在导出前调用 `VersionExport.FreezeAsync` 固定当前设计及其依赖，或打开明确选择的保留版。本次脚本授权独立传递。`ExportClient` 用带版本和任务标识的逐行 JSON 将快照传给 Worker。工程字体复制到任务目录并按摘要验证。Worker 复用帧管线，在 CPU 离屏画布生成 BGRA 帧，按选段截取混音和具名章节，交给 `FfmpegVideoWriter` 有序写入。父进程收到完成消息并确认正常退出后才提交文件。
 
 ## 验证范围
 

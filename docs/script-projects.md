@@ -2,6 +2,18 @@
 
 工作台和 IDE 共用 `Assets/` 及其任意子目录里的源文件。可按镜头、场景或功能组织文件。一个脚本能供多张特效图与子图使用。图文件保存节点与连线，时间线上的每个特效实例分别保存起止时间、参数和采样来源。工作台内置 C# 编译器，使用外部 IDE 构建工程时需要 .NET 10 SDK。
 
+## 先选脚本的用途
+
+| 需求 | 入口 | 示例 |
+| --- | --- | --- |
+| 给片段、轨道或组增加可调节的功能 | 创建「实时组件」，用 `[ComponentMenu]` 标出入口。通过「添加组件」或拖入脚本使用 | [Pulse.cs](../Templates/NightVoyage/Assets/Pulse.cs) 的 `energy` 接音乐来源，`gain` 为手动幅度，`light` 供属性驱动读取 |
+| 在节点图里计算或绘制 | 创建计算或绘制脚本，声明 `[NodeMenu]` 入口和端口，再添加到节点图 | 下文的频谱光晕。运行时使用的材质、贴图和样式还需满足[依赖收集约定](materials-and-styles.md#节点图与脚本) |
+| 根据当前工程批量生成可编辑内容 | 创建「编辑工具」，用 `[EditorTool]` 声明入口。通过「代码 → 工程编辑工具」执行 | [Chapters.cs](../Templates/NightVoyage/Assets/Chapters.cs) 按 12 个章节生成标题与入场动画 |
+
+组件的 `Evaluate(FrameContext frame, ComponentInputs inputs)` 根据当前帧和声明的输入设置输出。建议始终由输入和时间计算，避免依赖上一次调用，这样反向拖动和离线导出也能得到相同结果。重命名界面标签时保留输入和输出 ID，便于已有实例继续匹配。
+
+编辑工具的 `Plan(EditorSnapshot snapshot, EditorSelection selection)` 返回 [EditorChangeSet](../src/NanoVideo.Core/Scripting/EditorChangeSet.cs)，可新增轨道和片段、替换文字或追加绑定。工作台先显示修改列表和应用后的画面。只有确认且工程与预览仍然匹配时才整体写入时间线，支持一次撤销。播放或此窗口导出期间不能执行工具。取消预览会放弃这批时间线修改。C# 工作进程使用当前用户权限，请先审查脚本，取消无法撤回脚本自行执行的文件或网络操作。
+
 ## 在内置编辑器中写 C#
 
 在「编辑 → 工程设置 → 常规」中设置新建 C# 脚本的默认命名空间，例如 `MyShow.Scripts`。默认值为 `NanoVideo.ProjectScripts`。工作台同步更新 IDE 工程的 `RootNamespace`，保留已有源文件中的命名空间。新建计算和绘制脚本时，工作台分别从 `ComputeNode` 和 `DrawNode` 开始命名。遇到重名时会追加数字，例如 `ComputeNode2`。

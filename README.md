@@ -19,18 +19,20 @@
 
 Animate titles, images and paths directly on the canvas. Each track can hold text, graphics, video with sound, audio, MIDI and nested compositions. Start with an empty timeline and open the graph editor for custom effects or data-driven animation.
 
-![An earlier version of the NanoVideo workspace](docs/assets/screenshot.png)
+**Try an editable opening sequence.** Choose [夜航 · Night Voyage](Templates/NightVoyage/README.md) in the new project window. Change one title and compare the landscape, portrait and second film. The [creator guide](docs/creator-workflow.md) follows the same design from source selection to export.
+
+[![Night Voyage opening frame with a sailboat in moonlight](Templates/NightVoyage/Assets/封面.png)](Templates/NightVoyage/README.md)
 
 ## Features
 
-- **Motion design.** Edit text and Bézier paths, animate masks and strokes, then expose selected text and images for each instance of a [nested composition](docs/motion.md). Standard paste makes an independent copy. Linked paste shares the design.
+- **Motion design.** Edit text and Bézier paths, animate masks and strokes, then expose editable properties on each instance of a [nested composition](docs/motion.md). Standard paste makes an independent copy. Linked paste shares the design.
 
-- **Editing and transitions.** Trim, move and retime clips. Pick from 30 transitions. Expand clips and track groups to animate position, scale, opacity or effect parameters with keyframes.
+- **Editing and transitions.** Mark a range in the source monitor, save it and place it on a new layer, insert it or overwrite a shot. Trim, move and retime clips. Pick from 30 transitions. Expand clips and track groups to animate position, scale, opacity or effect parameters with keyframes.
 - **Audio and MIDI.** [Mix multiple audio tracks](docs/tracks.md) and choose a separate source for each analyzer. Mark sections and chapters, or follow tempo and time signature changes in a MIDI file.
 - **Visual programming.** Generate layers, apply filters to clips and groups, or build [custom transitions](docs/visual-programming.md) with two picture inputs. Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [HLSL](docs/hlsl.md) for image filters, transitions and compute passes.
 - **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share media and graphs while keeping separate tracks, canvas sizes, frame rates, ranges and export settings.
 - **[Materials and text styles](docs/materials-and-styles.md).** Share a look across timelines, override individual clips, and control stacking with track order or an explicit render queue.
-- **Workspace.** In Studio, Project and Properties flank a tabbed area for preview, graphs and code. The timeline takes the lower 38% of the default layout. Arrange the [dockable panels](docs/workbench.md) and save your layout separately from the project.
+- **Workspace.** In Studio, the Project panel and Inspector flank the composition, source, graph and code views. Pin an extra inspector to compare two objects. The timeline takes the lower 38% of the default layout. Arrange the [dockable panels](docs/workbench.md) and save your layout separately from the project.
 - **Video export.** Render a timeline or a selection to [MP4](docs/export.md) with H.264 or HEVC and chapter markers.
 
 ## Quickstart
@@ -45,7 +47,7 @@ Importing audio into the Project panel alone leaves it out of playback. Preview 
 
 ## Templates
 
-All eight bundled projects use format v1. Choose a template in the welcome screen or add it to an existing project from the library.
+The Night Voyage sample includes original artwork and test audio. Enable the programming option to add a C# component, an editor tool and an HLSL material. All eight bundled templates use format v1. Choose a template in the welcome screen or add it to an existing project from the library.
 
 | Neon Sunset · 霓虹落日 | Orbital Eclipse · 星轨日蚀 | Ink Mountains · 水墨远山 |
 | :---: | :---: | :---: |
@@ -55,7 +57,7 @@ For examples of music-driven layers, see [note grouping](docs/note-groups.md) an
 
 ## Make a vertical cut
 
-In the **Project** panel, right-click the landscape version and choose **Duplicate timeline**. Open **Visuals → Timeline settings and range** and set the canvas to 1080 × 1920 and the in and out points to 20 and 30 seconds. Double-click a timeline file in Project to switch versions.
+In the **Project** panel, right-click the landscape version and choose **Duplicate timeline**. Choose **Create variant** to keep receiving changes from the landscape source. Open **Visuals → Timeline settings and range** and set the canvas to 1080 × 1920 and the in and out points to 20 and 30 seconds. Double-click a timeline file in Project to switch versions.
 
 | Animation mode | First frame | Use it for |
 | --- | --- | --- |
@@ -73,7 +75,7 @@ A project has one resource root, `Assets/`. Organize folders by scene, sequence 
 | `.nvproj` | Format v1 manifest, asset references and active timeline ID |
 | `.nvtimeline` | Tracks, groups, clips, effects, transitions, keyframes, markers, canvas, range and export settings |
 | `.nvgraph` | A generator, filter, transition or reusable subgraph |
-| `.cs` | C# calculation and drawing nodes, plus shared classes |
+| `.cs` | C# nodes, real-time components, editor tools and shared classes |
 | `.hlsl` and `.hlsli` | Shader entry points and shared includes |
 | `.nvmat` | A material with shader references, passes, values and textures |
 | `.nvstyle` | A text style that clips can copy or link to |
@@ -82,7 +84,7 @@ A project has one resource root, `Assets/`. Organize folders by scene, sequence 
 
 Use the Project panel to move files or create independent copies. If you move files outside NanoVideo, move their adjacent `.meta` files too. Keep those files under version control. This release reads and writes v1 only. Keep a separate copy of projects from incompatible releases.
 
-Imports copy media into the project by default, including audio. You can also link to external media. Before moving a project with linked files, choose **Assets → Collect project assets** and copy the entire project folder, including `Assets/`. Snapshots in `backup/` preserve project state. Keep the source media and fonts with the project. You can rebuild `caches/` after closing the project.
+Imports copy media into the project by default, including audio. You can also link to external media. Before moving a project with linked files, choose **Assets → Collect project assets** and copy the entire project folder, including `Assets/`. Snapshots in `backup/` preserve project state. Keep the source media and fonts with the project. You can rebuild `caches/` after closing the project. Keep `versions/` with the project. It contains variant baselines and retained output dependencies. Manage these under **File → Output versions**.
 
 Choose **Create → C# script** in any folder. Open an editable effect graph or subgraph, then right-click the script and choose **Add to graph**. Double-click a script to open the configured IDE. To edit a single file inside NanoVideo, use **Open with → Built-in editor**. The [IDE guide](docs/script-projects.md) covers preferences, regeneration and recovery.
 
