@@ -45,19 +45,21 @@ internal sealed partial class StudioController
         return CompositionProperties.Fields(document, Defaults, filter).ToArray();
     }
 
-    private async Task ExposeCompositionAsync(Clip clip, StackPanel host)
+    private async Task ExposeCompositionAsync(Guid target, StackPanel host)
     {
         var sequence = Document.Sequence;
         var fields = CompositionFields(Document);
-        if (fields.Length == 0)
+        var exposed = CompositionProperties.Published(sequence).ToDictionary(p => p.Address);
+        if (fields.Length == 0 && exposed.Count == 0)
         {
             return;
         }
-        var exposed = CompositionProperties.Published(sequence).ToDictionary(p => p.Address);
-        var selected = instanceFields.TryGetValue(host, out var entry) && entry.InstancePath.FirstOrDefault() == clip.Id
-            ? entry : fields.FirstOrDefault(f => f.Address.Target.ObjectId == clip.Id &&
-                f.Address.Target.Property is "Content" or "AssetId")?.Address ??
-                fields.FirstOrDefault(f => f.Address.Target.ObjectId == clip.Id)?.Address ?? fields[0].Address;
+        var known = fields.Select(f => f.Address).ToHashSet();
+        var missing = exposed.Values.Where(p => !known.Contains(p.Address)).ToArray();
+        var current = fields.Where(f => f.Address.InstancePath.Length == 0 && f.Address.Target.ObjectId == target);
+        var selected = instanceFields.TryGetValue(host, out var entry) && entry.InstancePath.FirstOrDefault() == target &&
+            known.Contains(entry) ? entry : current.FirstOrDefault(f => f.Address.Target.Property is "Content" or "AssetId")?.Address ??
+                current.FirstOrDefault()?.Address ?? fields.FirstOrDefault()?.Address;
         var name = new TextBox { Name = "CompositionFieldName" };
         var actions = Row();
         var content = Column();
@@ -74,11 +76,42 @@ internal sealed partial class StudioController
             remove.IsVisible = parameter is not null;
         }
         name.TextChanged += (_, _) => apply.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
-        content.Children.Add(new CompositionFieldPicker(fields, selected, Select));
-        content.Children.Add(new InspectorRow(UiLanguage.Resource("CompositionFieldName"), name));
+        if (fields.Length > 0)
+        {
+            content.Children.Add(new CompositionFieldPicker(fields, selected, Select));
+            content.Children.Add(new InspectorRow(UiLanguage.Resource("CompositionFieldName"), name));
+        }
+        else
+        {
+            apply.IsVisible = false;
+            apply.IsDefault = false;
+            remove.IsVisible = false;
+        }
+        if (missing.Length > 0)
+        {
+            var lost = new ComboBox
+            {
+                Name = "CompositionMissingParameters",
+                ItemsSource = missing.Select(p => p.Name).ToArray(),
+                SelectedIndex = 0,
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            var unpublish = Button(UiLanguage.Resource("CompositionUnpublish"), () =>
+            {
+                if (lost.SelectedIndex >= 0)
+                {
+                    selected = missing[lost.SelectedIndex].Address;
+                    dialog.Close(2);
+                }
+            });
+            unpublish.Name = "CompositionUnpublishMissing";
+            Grid.SetColumn(unpublish, 1);
+            var group = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 6, Children = { lost, unpublish } };
+            content.Children.Add(new InspectorRow(UiLanguage.Resource("CompositionMissingParameters"), group));
+        }
         content.Children.Add(actions);
         var action = await dialog.ShowDialog<int>(Window);
-        if (action is 1 or 2 && sequence == Document.Sequence)
+        if (action is 1 or 2 && selected is not null && sequence == Document.Sequence)
         {
             SequenceEditor.Commit(s => CompositionProperties.Expose(s, selected, action == 1 ? name.Text : null));
         }
@@ -97,16 +130,15 @@ internal sealed partial class StudioController
         var indexed = fields.ToDictionary(f => f.Address);
         void Remember(CompositionAddress address) =>
             instanceFields.AddOrUpdate(host, address with { InstancePath = [clip.Id, .. address.InstancePath] });
-        void Toggle()
+        void ShowFields(CompositionAddress? field)
         {
-            if (advanced)
+            if (field is null)
             {
                 instanceFields.Remove(host);
             }
             else
             {
-                Remember(local.FirstOrDefault() ?? parameters.FirstOrDefault()?.Address ??
-                    new(new(Guid.Empty, "")));
+                Remember(field);
             }
             if (pin is null)
             {
@@ -117,7 +149,9 @@ internal sealed partial class StudioController
                 RefreshPinned(pin);
             }
         }
-        var toggle = Button(UiLanguage.Resource(advanced ? "CompositionParameters" : "CompositionFields"), Toggle);
+        var toggle = Button(UiLanguage.Resource(advanced ? "CompositionParameters" : "CompositionFields"),
+            () => ShowFields(advanced ? null : local.FirstOrDefault(indexed.ContainsKey) ??
+                parameters.FirstOrDefault(p => indexed.ContainsKey(p.Address))?.Address ?? new(new(Guid.Empty, ""))));
         toggle.Name = "CompositionFields";
         if (!advanced && parameters.Length > 0)
         {
@@ -126,7 +160,8 @@ internal sealed partial class StudioController
             {
                 if (indexed.TryGetValue(parameter.Address, out var field))
                 {
-                    InstanceValue(host, clip, field, parameter.Name, parameter.Id == parameter.Address.Target.ObjectId);
+                    InstanceValue(host, clip, field, parameter.Name, parameter.Id == parameter.Address.Target.ObjectId,
+                        () => ShowFields(field.Address));
                 }
             }
         }
@@ -134,8 +169,8 @@ internal sealed partial class StudioController
         {
             var title = parameters.FirstOrDefault(p => p.Address == address)?.Name ?? address.Target.Property;
             var row = InspectorRow.Description(UiLanguage.Resource("CompositionMissingProperty"));
-            var reset = WorkbenchIcon.Button("Undo", "CompositionResetValue", () => ChangeInstance(clip, address, _ => new(address)));
-            reset.Name = "CompositionResetValue";
+            var reset = WorkbenchIcon.Button("Trash", "CompositionRemoveOverride", () => ChangeInstance(clip, address, _ => new(address)));
+            reset.Name = "CompositionRemoveOverride";
             reset.IsVisible = CompositionProperties.Local(clip, address) is not null;
             host.Children.Add(new InspectorRow(title, Row(row, reset)));
         }
@@ -181,7 +216,8 @@ internal sealed partial class StudioController
         }));
     }
 
-    private void InstanceValue(Panel panel, Clip clip, CompositionField field, UiLabel title, bool legacy)
+    private void InstanceValue(Panel panel, Clip clip, CompositionField field, UiLabel title, bool legacy,
+        Action? showAnimation = null)
     {
         var address = field.Address;
         var local = CompositionProperties.Local(clip, address);
@@ -211,7 +247,7 @@ internal sealed partial class StudioController
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 ItemsSource = options.Select(a => a.Name).ToArray(),
                 SelectedIndex = index,
-                PlaceholderText = index < 0 && current.HasValue ? UiLanguage.Get("SequenceMissing") : null
+                PlaceholderText = index < 0 && current.HasValue ? UiLanguage.Get("Missing") : null
             };
             picker.SelectionChanged += (_, _) =>
             {
@@ -255,6 +291,12 @@ internal sealed partial class StudioController
             return;
         }
         AutomationProperties.SetAutomationId(grid, "CompositionValue");
+        if (showAnimation is not null && (field.Animatable || field.Drivable) &&
+            ((local?.Keys ?? field.Keys).Length > 0 || local?.Offset is not null ||
+             (local is null ? field.Drivers : CompositionProperties.Drivers(field.Drivers, local)).Any(d => d.Enabled)))
+        {
+            AddInstanceButton(grid, "Curve", "CompositionShowAnimation", showAnimation);
+        }
         if (local?.HasValue == true)
         {
             AddRestore(grid, "CompositionResetValue", () => Edit(p => p.InheritValue()));
@@ -283,9 +325,11 @@ internal sealed partial class StudioController
         return grid;
     }
 
-    private static void AddRestore(Grid grid, string key, Action action)
+    private static void AddRestore(Grid grid, string key, Action action) => AddInstanceButton(grid, "Undo", key, action);
+
+    private static void AddInstanceButton(Grid grid, string icon, string key, Action action)
     {
-        var button = WorkbenchIcon.Button("Undo", key, action);
+        var button = WorkbenchIcon.Button(icon, key, action);
         button.Name = key;
         Grid.SetColumn(button, grid.ColumnDefinitions.Count);
         grid.ColumnDefinitions.Add(new(GridLength.Auto));

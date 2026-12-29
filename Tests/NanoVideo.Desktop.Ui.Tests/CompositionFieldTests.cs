@@ -6,6 +6,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Playback;
@@ -17,6 +18,72 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class CompositionFieldTests
 {
+    [AvaloniaFact]
+    public async Task TrackAndGroupPublishTheirOwnPropertiesAndCanRemoveUnresolvedDeclarations()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-track-publish-");
+        var track = new Track(Guid.NewGuid(), "Voice", TrackKind.Standard);
+        var group = new Track(Guid.NewGuid(), "Lower third", TrackKind.Group);
+        var missing = new CompositionParameter(Guid.NewGuid(), "Lost layer", new(new(Guid.NewGuid(), "Opacity")));
+        var stale = new CompositionParameter(Guid.NewGuid(), "Old shader", new(new(Guid.NewGuid(), "Glow")));
+        var project = ProjectCreationService.Create(root.FullName, new ProjectDocument("Publish", 320, 180, new(30))
+        {
+            Sequence = new() { Tracks = [track, group], Parameters = [missing, stale] }
+        });
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, new(root.FullName));
+        try
+        {
+            studio.Attach(project);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var primary = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            Window Open(Track selected)
+            {
+                editor.Select(new(selected.Id));
+                Render(window);
+                Click(primary, "CompositionExpose");
+                Render(window);
+                var dialog = window.OwnedWindows.Single(w => w.Title == UiLanguage.Get("CompositionExpose"));
+                Assert.Equal(selected.Name, Find<ComboBox>(dialog, "CompositionOwner").SelectedItem);
+                return dialog;
+            }
+            foreach (var (selected, key) in new[] { (track, "Volume"), (group, "Rotation") })
+            {
+                var dialog = Open(selected);
+                var picker = Find<ComboBox>(dialog, "CompositionProperty");
+                picker.SelectedItem = UiLanguage.Get("Channel" + key);
+                Assert.True(picker.SelectedIndex >= 0);
+                Find<TextBox>(dialog, "CompositionFieldName").Text = selected.Name;
+                dialog.GetVisualDescendants().OfType<Button>().Single(b => b.IsDefault).Command!.Execute(null);
+                Render(window);
+                Assert.Contains(studio.Document.Sequence.Parameters, p => p.Address == new CompositionAddress(new(selected.Id, key)));
+            }
+
+            var manage = Open(track);
+            var lost = Find<ComboBox>(manage, "CompositionMissingParameters");
+            Assert.Equal(["Lost layer", "Old shader"], lost.Items.Cast<string>());
+            lost.SelectedIndex = 1;
+            Click(manage, "CompositionUnpublishMissing");
+            Render(window);
+            Assert.Contains(missing, studio.Document.Sequence.Parameters);
+            Assert.DoesNotContain(stale, studio.Document.Sequence.Parameters);
+            Assert.Equal(3, studio.Document.Sequence.Parameters.Length);
+            await Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(c => c.Id == "Undo").Command)
+                .ExecuteAsync(null);
+            Assert.Contains(stale, studio.Document.Sequence.Parameters);
+            Assert.Equal(4, studio.Document.Sequence.Parameters.Length);
+        }
+        finally
+        {
+            studio.Attach(project);
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
     [AvaloniaFact]
     public void InstanceInspectorResetsOrphanedLegacyFieldsAndPicksProjectFontsAndMovieTextures()
     {
@@ -76,8 +143,9 @@ public sealed class CompositionFieldTests
             for (var remaining = 2; remaining > 0; remaining--)
             {
                 var buttons = primary.GetVisualDescendants().OfType<Button>()
-                    .Where(b => b.Name == "CompositionResetValue" && b.IsVisible).ToArray();
+                    .Where(b => b.Name == "CompositionRemoveOverride" && b.IsVisible).ToArray();
                 Assert.Equal(remaining, buttons.Length);
+                Assert.Equal(UiLanguage.Get("CompositionRemoveOverride"), AutomationProperties.GetName(buttons[0]));
                 buttons[0].Command!.Execute(null);
                 Render(window);
                 Assert.Equal(remaining - 1, Current().TextOverrides.Count + Current().ImageOverrides.Count);
@@ -165,7 +233,9 @@ public sealed class CompositionFieldTests
             var pin = Assert.Single(window.Workbench.Inspectors);
             editor.Select(new(track.Id, first.Id));
             Render(window);
-            Click(pin.Body, "CompositionFields");
+            var detail = Find<Button>(pin.Body, "CompositionShowAnimation");
+            Assert.Equal(UiLanguage.Get("CompositionShowAnimation"), AutomationProperties.GetName(detail));
+            detail.Command!.Execute(null);
             Render(window);
             var field = Find<ComboBox>(pin.Body, "CompositionProperty");
             Assert.Equal(UiLanguage.Get("ChannelOpacity"), field.SelectedItem);

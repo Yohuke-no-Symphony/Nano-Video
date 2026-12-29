@@ -2,6 +2,9 @@
   "LanguageID": "zh-CN",
   "LanguageName": "简体中文",
   "Strings": {
+    "CompositionRemoveOverride": "删除这项覆盖及其动画和驱动",
+    "CompositionShowAnimation": "手动值还受动画、偏移或驱动影响，点击查看",
+    "CompositionMissingParameters": "已失效的公开参数",
     "MaterialUnmatchedTitle": "未匹配的材质参数",
     "MaterialUnmatchedHint": "着色器已发生变化。旧设置不会参与当前绘制，可重新绑定或移除。",
     "MaterialUnmatchedType": "{0} · {1}",

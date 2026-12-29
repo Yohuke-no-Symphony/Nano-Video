@@ -2,6 +2,9 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "CompositionRemoveOverride": "Remove this override, including its animation and drivers",
+    "CompositionShowAnimation": "Inspect animation, offsets or drivers affecting this manual value",
+    "CompositionMissingParameters": "Unavailable published properties",
     "MaterialUnmatchedTitle": "Unmatched material parameters",
     "MaterialUnmatchedHint": "The shader changed. These settings are inactive. Rebind or remove them.",
     "MaterialUnmatchedType": "{0} · {1}",

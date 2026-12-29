@@ -70,16 +70,23 @@ internal sealed partial class StudioController
         }
     }
 
-    private void InspectComposition(Track track, Clip clip)
+    private WrapPanel CompositionActions(Track track, Clip? clip = null)
     {
         var host = properties;
-        var expose = Button(UiLanguage.Resource("CompositionExpose"), () => _ = RunAsync(() => ExposeCompositionAsync(clip, host)));
+        var target = clip?.Id ?? track.Id;
+        var expose = Button(UiLanguage.Resource("CompositionExpose"), () => _ = RunAsync(() => ExposeCompositionAsync(target, host)));
         expose.Name = "CompositionExpose";
         var actions = new WrapPanel { Children = { expose } };
-        if (clip.Kind != ClipKind.Midi)
+        if (clip is null ? SequenceEditor.CanExtractTrack(track) : clip.Kind != ClipKind.Midi)
         {
-            actions.Children.Add(CompositionExtractButton(track.Id, clip.Id));
+            actions.Children.Add(CompositionExtractButton(track.Id, clip?.Id));
         }
+        return actions;
+    }
+
+    private void InspectComposition(Track track, Clip clip)
+    {
+        var actions = CompositionActions(track, clip);
         if (!clip.HasPicture)
         {
             properties.Children.Add(actions);
