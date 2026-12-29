@@ -1,0 +1,37 @@
+namespace NanoVideo.Media.Tests;
+
+public sealed class AudioSampleReaderTests
+{
+    [Fact]
+    public async Task CustomReadersStartAtTheRequestedFrameAndStopAtTheExactDeviceBoundary()
+    {
+        const int FIRST = 1357;
+        const int COUNT = 19223;
+        using var output = new RecordingAudioOutput();
+        using var player = new AudioPlayer(() => output);
+        player.Play((first, samples) =>
+        {
+            for (var i = 0; i < samples.Length; i += 2)
+            {
+                samples[i] = (first + i / 2) / 32768f;
+                samples[i + 1] = -samples[i];
+            }
+        }, FIRST / (double)AudioMix.SAMPLE_RATE, (FIRST + COUNT) / (double)AudioMix.SAMPLE_RATE);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (player.IsPlaying)
+        {
+            await Task.Delay(1, timeout.Token);
+        }
+        Assert.Null(player.Error);
+        Assert.Equal(2 * COUNT, output.Samples.Count);
+        for (var i = 0; i < COUNT; i++)
+        {
+            Assert.Equal((FIRST + i) / 32768f, output.Samples[2 * i]);
+            Assert.Equal(-(FIRST + i) / 32768f, output.Samples[2 * i + 1]);
+        }
+        Assert.Equal((FIRST + COUNT) / (double)AudioMix.SAMPLE_RATE, player.PositionSeconds);
+        player.Stop();
+        player.Resume();
+        Assert.False(player.IsPlaying);
+    }
+}

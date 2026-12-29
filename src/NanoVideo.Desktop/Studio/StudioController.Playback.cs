@@ -46,6 +46,7 @@ internal sealed partial class StudioController
         Window.SetPanel(WorkbenchPanel.Timeline, tracks);
         Menu("File", "Export", ExportAsync, Key.E);
         Menu("Playback", "Play", TogglePlayback);
+        Menu("Playback", "MusicSources", () => ManageMusicAsync());
         Menu("Playback", "ToStart", () =>
         {
             Seek(0);

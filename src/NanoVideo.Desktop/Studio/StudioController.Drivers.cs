@@ -15,6 +15,7 @@ internal sealed partial class StudioController
         var address = new PropertyReference(row.Effect?.Id ?? row.HostId, row.Property!);
         var drivers = (row.Effect?.Drivers ?? row.Clip?.Drivers ?? row.Track.Drivers).GetValueOrDefault(address.Property, []);
         var sequence = Document.Sequence;
+        var baked = (row.Effect?.Bakes ?? row.Clip?.Bakes ?? row.Track.Bakes).ContainsKey(address.Property);
         var button = WorkbenchIcon.Button("Link", drivers.Length == 0 ? "DriverAddStep" : "DriverManage", () => Edit(null));
         button.Name = "PropertyDrivers";
         button.Opacity = drivers.Length == 0 ? .65 : 1;
@@ -25,8 +26,17 @@ internal sealed partial class StudioController
         void Edit(PropertyDriver? driver) => _ = RunAsync(async () =>
         {
             var count = SequenceEditor.VectorChannel(row) is not null ? 2 : 1;
-            var sources = DriverSources().Where(s => s.Address != address).ToArray();
-            var dialog = DriverDialog(title, driver, sources, count, next =>
+            DriverSource[] Choices() => DriverSources().Where(s => s.Address != address).ToArray();
+            async Task<DriverSource[]> Manage(Window owner, Guid? id)
+            {
+                await ManageMusicAsync(id, owner);
+                if (sequence with { Controllers = Document.Sequence.Controllers } == Document.Sequence)
+                {
+                    sequence = Document.Sequence;
+                }
+                return Choices();
+            }
+            var dialog = DriverDialog(title, driver, Choices(), count, next =>
             {
                 var list = driver is null ? [.. drivers, next] : drivers.Select(d => d.Id == next.Id ? next : d).ToArray();
                 if (sequence != Document.Sequence)
@@ -35,11 +45,11 @@ internal sealed partial class StudioController
                 }
                 expandedDrivers.Add(address);
                 SequenceEditor.SetDrivers(row, list);
-            });
+            }, Manage);
             await dialog.ShowDialog(Window);
         });
 
-        if (drivers.Length == 0)
+        if (drivers.Length == 0 && !baked)
         {
             return (button, null);
         }
@@ -75,7 +85,13 @@ internal sealed partial class StudioController
             { Source: null, ControllerId: null } => driver.Value.ToString(),
             _ => DriverSources().FirstOrDefault(s => s.Matches(driver))?.Label ?? UiLanguage.Get("SequenceMissing")
         };
-        var model = new DriverStackViewModel(drivers, expandedDrivers.Contains(address), Remember, Describe, Change, Edit);
+        var model = new DriverStackViewModel(drivers, expandedDrivers.Contains(address), Remember, Describe, Change, Edit)
+        {
+            IsBaked = baked, CanBake = drivers.Any(d => d.Enabled),
+            Bake = new(() => _ = RunAsync(() => BakeAsync(row, title, address, drivers.Length))),
+            EditBake = new(() => _ = RunAsync(() => EditBakeAsync(title, address, SequenceEditor.Now - row.Start))),
+            Restore = new(() => _ = RunAsync(() => RestoreDriversAsync(address)))
+        };
         var view = new DriverStackView { DataContext = model };
         button.Command = model.Expand;
         button.Classes.Add("primary");
@@ -98,6 +114,10 @@ internal sealed partial class StudioController
 
     private IEnumerable<DriverSource> DriverSources()
     {
+        foreach (var source in MusicSources())
+        {
+            yield return source;
+        }
         var defaults = SequenceEditor.PropertyDefaults().ToLookup(p => p.Key.ObjectId);
         IEnumerable<DriverSource> Channels(string owner, Guid id, Clip? clip)
         {

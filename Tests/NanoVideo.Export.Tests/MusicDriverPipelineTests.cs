@@ -70,6 +70,10 @@ public sealed class MusicDriverPipelineTests
             Assert.Equal(dark, await Pixel(15));
             Assert.Equal(12, pipeline.PropertyInputs(withKey).At(.5).Read(clip.Id, "Glow").X, 8);
             Assert.Equal(bright, await Pixel(45));
+            var rebaked = await pipeline.BakeAsync(target, clip.Start, .2, .45, 60, token);
+            Assert.Equal(3, DriverBake.Get(rebaked, target).Count);
+            Assert.True(pipeline.TryUpdateVisuals(document with { Sequence = rebaked }));
+            Assert.Equal(bright, await Pixel(15));
             var restored = DriverBake.Restore(sequence, target);
             Assert.True(pipeline.TryUpdateVisuals(document with { Sequence = restored }));
             Assert.Equal(bright, await Pixel(15));

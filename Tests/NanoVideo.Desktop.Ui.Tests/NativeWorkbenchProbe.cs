@@ -205,6 +205,24 @@ internal static class NativeWorkbenchProbe
         var dialog = window.OwnedWindows.Single(w => w.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "DriverApply"));
         Save(dialog, output, "inspector-input.png");
         dialog.Close();
+        State().Bake!.Execute(null);
+        await Task.Delay(230, token);
+        var bake = window.OwnedWindows.Single(w => w.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "BakeApply"));
+        Save(bake, output, "inspector-bake.png");
+        bake.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BakeApply").Command!.Execute(null);
+        while (!State().IsBaked)
+        {
+            if (window.OwnedWindows.Any(w => w.Title == UiLanguage.Get("ActionFailed")))
+            {
+                throw new InvalidDataException("Bake failed in the live inspector.");
+            }
+            await Task.Delay(70, token);
+        }
+        State().EditBake!.Execute(null);
+        await Task.Delay(220, token);
+        var keys = window.OwnedWindows.Single(w => w.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "BakeKeyApply"));
+        Save(keys, output, "inspector-keys.png");
+        keys.Close();
         window.Workbench.CloseInspector(pin);
     }
 

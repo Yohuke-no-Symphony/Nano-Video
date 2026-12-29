@@ -1,0 +1,202 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:music="using:NanoVideo.Desktop.Music"
+        xmlns:source="using:NanoVideo.Desktop.Source"
+        xmlns:core="clr-namespace:NanoVideo.Core.Projects;assembly=NanoVideo.Core"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Music.MusicEditorWindow"
+        x:DataType="music:MusicEditorViewModel" Title="{DynamicResource NV.MusicSources}"
+        Background="{DynamicResource WorkbenchBackground}" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" Width="960" Height="565" MinWidth="860" MinHeight="510">
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="Button, ComboBox, TextBox, NumericUpDown">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Padding" Value="8,2"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="ShowButtonSpinner" Value="False"/>
+      <Setter Property="FormatString" Value="0.####"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Background" Value="#17191B"/>
+      <Setter Property="BorderBrush" Value="#3A3E42"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="NumericUpDown /template/ ButtonSpinner, NumericUpDown /template/ TextBox">
+      <Setter Property="MinHeight" Value="24"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinHeight" Value="26"/>
+    </Style>
+    <Style Selector="Button.icon">
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.action">
+      <Setter Property="MinWidth" Value="72"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="TextBlock.weak">
+      <Setter Property="Foreground" Value="#F0B861"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="*,Auto">
+    <Grid ColumnDefinitions="196,*">
+      <Border Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}"
+              BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="*,Auto" Margin="8" RowSpacing="8">
+          <ListBox x:Name="ControllerList" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                   Background="Transparent" Padding="0" BorderThickness="0">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="music:MusicRow">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,3">
+                  <wb:WorkbenchIcon Kind="{Binding Origin.Icon}" Foreground="{DynamicResource WorkbenchAccent}"/>
+                  <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                    <TextBlock Classes="label" Text="{Binding Usage}" FontSize="11"/>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <Button x:Name="CreateSource" Command="{Binding CreateCommand}" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <wb:WorkbenchIcon Kind="Plus"/>
+                <TextBlock Text="{DynamicResource NV.MusicNew}"/>
+              </StackPanel>
+            </Button>
+            <Border Grid.Column="1" ToolTip.Tip="{Binding RemoveTip}" Background="Transparent">
+              <Button x:Name="RemoveSource" Classes="icon" Command="{Binding RemoveCommand}"
+                      IsEnabled="{Binding CanRemove}" AutomationProperties.Name="{DynamicResource NV.Remove}">
+                <wb:WorkbenchIcon Kind="Remove"/>
+              </Button>
+            </Border>
+          </Grid>
+        </Grid>
+      </Border>
+      <TextBlock Grid.Column="1" Classes="label" Text="{DynamicResource NV.MusicEmpty}"
+                 HorizontalAlignment="Center" IsVisible="{Binding !HasSelection}"/>
+      <Grid Grid.Column="1" IsVisible="{Binding HasSelection}" Margin="16,14" RowSpacing="10"
+            RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto">
+        <Grid ColumnDefinitions="5*,7*" ColumnSpacing="12">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="label" Text="{DynamicResource NV.SequenceName}"/>
+            <TextBox x:Name="SourceName" Text="{Binding Name, Mode=TwoWay}"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Classes="label" Text="{DynamicResource NV.DriverSource}"/>
+            <ComboBox x:Name="OriginList" ItemsSource="{Binding Origins}" SelectedItem="{Binding Origin, Mode=TwoWay}"
+                      ToolTip.Tip="{DynamicResource NV.MusicReplace}"/>
+          </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" IsVisible="{Binding TrackSource}" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+          <TextBlock Classes="label" Text="{DynamicResource NV.MusicTrackAsset}"/>
+          <ComboBox x:Name="TrackAssetList" Grid.Column="1" ItemsSource="{Binding Assets}"
+                    SelectedItem="{Binding Asset, Mode=TwoWay}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="core:ProjectAsset"><TextBlock Text="{Binding Name}"/></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <Grid IsVisible="{Binding Audio}" ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8">
+            <TextBlock Classes="label" Text="{DynamicResource NV.MusicBand}"/>
+            <NumericUpDown Grid.Column="1" Value="{Binding LowHz, Mode=TwoWay}" Minimum="0"/>
+            <TextBlock Grid.Column="2" Classes="label" Text="–"/>
+            <NumericUpDown Grid.Column="3" Value="{Binding HighHz, Mode=TwoWay}" Minimum="0"/>
+          </Grid>
+          <Grid IsVisible="{Binding Midi}" ColumnDefinitions="*,1.5*,*" RowDefinitions="Auto,Auto" RowSpacing="4" ColumnSpacing="8">
+            <TextBlock Classes="label" Text="{DynamicResource NV.MusicInputChannel}"/>
+            <TextBlock Grid.Column="1" Classes="label" Text="{DynamicResource NV.MusicInputTrack}"/>
+            <TextBlock Grid.Column="2" Classes="label" Text="{DynamicResource NV.MusicInputPitch}"/>
+            <ComboBox Grid.Row="1" ItemsSource="{Binding Channels}" SelectedIndex="{Binding ChannelIndex, Mode=TwoWay}"/>
+            <ComboBox x:Name="MidiTracks" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Tracks}"
+                      SelectedIndex="{Binding TrackIndex, Mode=TwoWay}"/>
+            <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding Pitches}" SelectedIndex="{Binding PitchIndex, Mode=TwoWay}"/>
+          </Grid>
+          <Grid IsVisible="{Binding Manual}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <TextBlock Classes="label" Text="{DynamicResource NV.MusicSourceDuration}"/>
+            <NumericUpDown Grid.Column="1" Value="{Binding LengthSeconds, Mode=TwoWay}" Minimum="0"/>
+          </Grid>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Classes="label" Text="{DynamicResource NV.MusicPulseMs}"/>
+            <NumericUpDown Width="82" Value="{Binding PulseMs, Mode=TwoWay}" Minimum="0"/>
+          </StackPanel>
+        </Grid>
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,*,Auto,Auto,Auto" ColumnSpacing="7">
+          <TextBlock Text="{DynamicResource NV.PortBpm}" Classes="label"/>
+          <NumericUpDown x:Name="TempoInput" Grid.Column="1" Value="{Binding Bpm, Mode=TwoWay}" Minimum="0"/>
+          <TextBlock Grid.Column="2" Text="{DynamicResource NV.MusicFirst}" Classes="label"/>
+          <NumericUpDown Grid.Column="3" Value="{Binding FirstSeconds, Mode=TwoWay}" Minimum="0" Increment="0.001" FormatString="0.######"/>
+          <Button Grid.Column="4" Content="{DynamicResource NV.MusicGenerate}" Command="{Binding GenerateCommand}" IsEnabled="{Binding CanEdit}"/>
+          <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="3" IsEnabled="{Binding CanScale}">
+            <Button x:Name="HalfTempo" Content="×½" Command="{Binding HalfCommand}" ToolTip.Tip="{DynamicResource NV.MusicHalf}"/>
+            <Button x:Name="DoubleTempo" Content="×2" Command="{Binding DoubleTempoCommand}" ToolTip.Tip="{DynamicResource NV.MusicDouble}"/>
+          </StackPanel>
+          <Button x:Name="DetectTempo" Grid.Column="6" Command="{Binding DetectCommand}" IsVisible="{Binding Audio}"
+                  IsEnabled="{Binding CanDetect}" Content="{DynamicResource NV.MusicDetect}" Foreground="{DynamicResource WorkbenchAccent}"/>
+        </Grid>
+        <Border Grid.Row="4" BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+          <Grid>
+            <source:SourceScope x:Name="Scope" IsHitTestVisible="False"/>
+            <music:MusicBeatLane x:Name="Lane" IsEnabled="{Binding CanEdit}"/>
+          </Grid>
+        </Border>
+        <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+          <Button x:Name="Audition" Classes="icon" IsEnabled="{Binding CanPlay}" Command="{Binding ToggleCommand}"
+                  ToolTip.Tip="{DynamicResource NV.Play}">
+            <wb:WorkbenchIcon Kind="{Binding PlayIcon}" Foreground="{DynamicResource WorkbenchAccent}"/>
+          </Button>
+          <TextBlock Grid.Column="1" Text="{Binding CursorText}" MinWidth="72"/>
+          <CheckBox Grid.Column="2" IsVisible="{Binding Audio}" IsChecked="{Binding Listen, Mode=TwoWay}" Content="{DynamicResource NV.MusicListen}"/>
+          <CheckBox Grid.Column="3" IsChecked="{Binding Click, Mode=TwoWay}" Content="{DynamicResource NV.MusicClick}"/>
+          <TextBlock Grid.Column="4" HorizontalAlignment="Right" Text="{Binding BeatCount}" Classes="label"/>
+          <Button Grid.Column="5" IsEnabled="{Binding CanEdit}" Content="{DynamicResource NV.MusicBeatAdd}" Command="{Binding AddBeatCommand}"/>
+          <Button Grid.Column="6" IsEnabled="{Binding OnBeat}" Content="{DynamicResource NV.MusicBeatRemove}" Command="{Binding RemoveBeatCommand}"/>
+        </Grid>
+        <TextBlock Grid.Row="6" Text="{DynamicResource NV.MusicEditHint}" Classes="label" TextWrapping="Wrap"/>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource WorkbenchBorder}" Padding="12,10">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+        <Button x:Name="UndoEdit" Classes="icon" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{DynamicResource NV.MusicUndo}">
+          <wb:WorkbenchIcon Kind="Undo"/>
+        </Button>
+        <Button Grid.Column="1" Classes="icon" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{DynamicResource NV.Redo}">
+          <wb:WorkbenchIcon Kind="Redo"/>
+        </Button>
+        <ProgressBar Grid.Column="2" IsVisible="{Binding Busy}" IsIndeterminate="{Binding Busy}" Width="84" Height="4"/>
+        <TextBlock Grid.Column="3" Text="{Binding Status}" ToolTip.Tip="{Binding Status}" Classes.weak="{Binding Weak}"/>
+        <Button Grid.Column="4" IsVisible="{Binding Busy}" Classes="icon" Command="{Binding CancelOperationCommand}" ToolTip.Tip="{DynamicResource NV.Cancel}">
+          <wb:WorkbenchIcon Kind="Close"/>
+        </Button>
+        <Button Grid.Column="4" IsVisible="{Binding CanRetry}" Command="{Binding RetryCommand}" Content="{DynamicResource NV.TimelineAudioRetry}"/>
+        <Button Grid.Column="5" Classes="action" IsCancel="True" Click="Cancel" Content="{DynamicResource NV.Cancel}"/>
+        <Button x:Name="SaveSources" Grid.Column="6" Classes="action primary" Click="Confirm" IsEnabled="{Binding CanSave}"
+                Content="{DynamicResource NV.Ok}"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

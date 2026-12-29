@@ -75,6 +75,14 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <WrapPanel IsVisible="{Binding Expanded}" Margin="2,0,0,3">
+        <Button IsVisible="{Binding CanBake}" Classes="flat" FontSize="11" Padding="6,3"
+                Command="{Binding Bake}" Content="{DynamicResource NV.DriverBake}" />
+        <Button IsVisible="{Binding IsBaked}" Classes="flat" FontSize="11" Padding="6,3"
+                Command="{Binding EditBake}" Content="{DynamicResource NV.DriverBaked}" />
+        <Button IsVisible="{Binding IsBaked}" Classes="flat" FontSize="11" Padding="6,3"
+                Command="{Binding Restore}" Content="{DynamicResource NV.DriverRestore}" />
+      </WrapPanel>
     </StackPanel>
   </Border>
 </UserControl>

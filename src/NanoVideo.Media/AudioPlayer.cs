@@ -13,7 +13,8 @@ public sealed class AudioPlayer : IDisposable
     private Task? playback;
     private string? source;
     private double sourceOffset;
-    private AudioMix? mix;
+    private AudioSampleReader? reader;
+    private bool silent;
     private double end = double.PositiveInfinity;
     private string? error;
     private double position;
@@ -92,7 +93,8 @@ public sealed class AudioPlayer : IDisposable
             Pause();
             source = absolute;
             sourceOffset = audioOffsetSeconds;
-            mix = null;
+            reader = null;
+            silent = false;
             end = endSeconds;
             position = Math.Min(seconds, end);
             Resume();
@@ -103,6 +105,16 @@ public sealed class AudioPlayer : IDisposable
     public void Play(AudioMix audio, double seconds, double endSeconds)
     {
         ArgumentNullException.ThrowIfNull(audio);
+        Play(audio.Read, seconds, endSeconds, !audio.HasAudio);
+    }
+
+    /// <summary>按同一个设备时钟流式试听，读取器在后台填充每个采样块。</summary>
+    public void Play(AudioSampleReader reader, double seconds, double endSeconds) =>
+        Play(reader, seconds, endSeconds, false);
+
+    private void Play(AudioSampleReader read, double seconds, double endSeconds, bool silent)
+    {
+        ArgumentNullException.ThrowIfNull(read);
         ValidatePosition(seconds);
         ValidatePosition(endSeconds);
         lock (gate)
@@ -111,7 +123,8 @@ public sealed class AudioPlayer : IDisposable
             Pause();
             source = null;
             sourceOffset = 0;
-            mix = audio;
+            reader = read;
+            this.silent = silent;
             end = endSeconds;
             position = Math.Min(seconds, end);
             Resume();
@@ -123,12 +136,12 @@ public sealed class AudioPlayer : IDisposable
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (IsPlaying || source is null && mix is null || position >= end)
+            if (IsPlaying || source is null && reader is null || position >= end)
             {
                 return;
             }
             error = null;
-            if (mix is { HasAudio: false })
+            if (silent)
             {
                 tick = Stopwatch.GetTimestamp();
                 return;
@@ -184,7 +197,8 @@ public sealed class AudioPlayer : IDisposable
             Pause();
             position = 0;
             source = null;
-            mix = null;
+            reader = null;
+            silent = false;
             end = double.PositiveInfinity;
         }
     }
@@ -243,7 +257,7 @@ public sealed class AudioPlayer : IDisposable
                     var block = samples.AsSpan(0, frames * 2);
                     if (decoder == null)
                     {
-                        mix!.Read(first + submitted, block);
+                        reader!(first + submitted, block);
                     }
                     else if (exhausted || first + submitted < 0)
                     {

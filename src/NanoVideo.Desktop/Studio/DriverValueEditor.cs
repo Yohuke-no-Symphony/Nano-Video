@@ -31,6 +31,14 @@ internal sealed class DriverValueEditor : UserControl
         Content = row;
     }
 
+    public void SetValue(PropertyValue value)
+    {
+        for (var i = 0; i < fields.Length; i++)
+        {
+            fields[i].Text = value[i].ToString("R");
+        }
+    }
+
     public PropertyValue Read()
     {
         double Number(int index)

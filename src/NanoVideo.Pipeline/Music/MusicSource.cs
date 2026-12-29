@@ -47,7 +47,7 @@ internal sealed class MusicSource(double duration)
         };
     }
 
-    private static BeatMap MidiGrid(EventScore score, MidiSource? midi)
+    internal static BeatMap MidiGrid(EventScore score, MidiSource? midi)
     {
         if (score.Bars.Length == 0 || score.PositionAt(0) is not { } first)
         {

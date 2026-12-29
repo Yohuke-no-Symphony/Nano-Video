@@ -11,6 +11,8 @@ internal sealed partial class FramePipeline
     {
         var snapshot = preview;
         var inputs = snapshot?.Properties ?? propertySet ?? PropertyInputs(file.Document);
+        // Sample the original driver stack, retaining baked data on every other input and outside the new range.
+        var live = inputs.LiveInput(address);
         return DriverBake.ApplyAsync(inputs.Sequence, address, localStart, localEnd, samplesPerSecond,
             Sample, token);
 
@@ -23,7 +25,7 @@ internal sealed partial class FramePipeline
             var index = (long)Math.Floor(Math.BitIncrement(seconds * rate.Numerator / rate.Denominator));
             var context = file.Document.Range.Map(new FrameContext(index, rate) { AnimationSeconds = seconds }, SourceDuration);
             var frame = Describe(context, snapshot?.Engine ?? engine);
-            var properties = await EvaluatePropertiesAsync(inputs, frame, cancellation).ConfigureAwait(false);
+            var properties = await EvaluatePropertiesAsync(live, frame, cancellation).ConfigureAwait(false);
             var result = properties.Evaluate(address).Value;
             progress?.Report((localTime - localStart) / (localEnd - localStart));
             return result;

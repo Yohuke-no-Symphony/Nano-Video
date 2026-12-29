@@ -23,6 +23,11 @@ internal sealed partial class DriverStackViewModel : ObservableObject
     public DriverStepViewModel[] Steps { get; }
     public RelayCommand Add { get; }
     public RelayCommand Expand { get; }
+    public bool IsBaked { get; init; }
+    public bool CanBake { get; init; }
+    public RelayCommand? Bake { get; init; }
+    public RelayCommand? EditBake { get; init; }
+    public RelayCommand? Restore { get; init; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Icon))]

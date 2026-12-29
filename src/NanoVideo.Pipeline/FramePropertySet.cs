@@ -81,6 +81,16 @@ internal sealed class FramePropertySet
         }
     }
 
+    private FramePropertySet(FramePropertySet source, TimelineSequence sequence)
+    {
+        Sequence = sequence;
+        values = source.values;
+        music = source.music;
+    }
+
+    public FramePropertySet LiveInput(PropertyReference address) => DriverBake.CanRestore(Sequence, address)
+        ? new(this, DriverBake.Restore(Sequence, address)) : this;
+
     public TimelineSequence Sequence { get; }
 
     public IReadOnlyDictionary<PropertyReference, PropertyValue> Defaults => values;
