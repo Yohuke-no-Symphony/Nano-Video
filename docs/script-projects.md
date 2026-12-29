@@ -14,6 +14,15 @@
 
 编辑工具的 `Plan(EditorSnapshot snapshot, EditorSelection selection)` 返回 [EditorChangeSet](../src/NanoVideo.Core/Scripting/EditorChangeSet.cs)，可新增轨道和片段、替换文字或追加绑定。工作台先显示修改列表和应用后的画面。只有确认且工程与预览仍然匹配时才整体写入时间线，支持一次撤销。播放或此窗口导出期间不能执行工具。取消预览会放弃这批时间线修改。C# 工作进程使用当前用户权限，请先审查脚本，取消无法撤回脚本自行执行的文件或网络操作。
 
+## 复制脚本和共用辅助类
+
+在项目面板复制完整的 C# 类型时，工作台会给同一批副本加上独立的命名空间，原始文件不变。以绘制脚本使用同一命名空间下的 `Catalog.Title` 为例。
+
+- 只复制绘制脚本时，副本仍读取原来的 `Catalog`。必要时会看到形如 `global::NanoVideo.ProjectScripts.Catalog` 的完整类型名。后续修改辅助类会同时影响原件和副本。
+- 要让副本独立使用另一套标题样式，请一起选中绘制脚本、声明 `Catalog` 的辅助文件和样式资源。副本会使用新的辅助类和可识别的样式 ID。可从样式右键「查看引用」核对。
+
+复制时只分析源码，不执行脚本。若源码尚有无法解析的名称，请先清除编译错误。运行时动态选择的素材需要[单独声明](materials-and-styles.md#节点图与脚本)。
+
 ## 在内置编辑器中写 C#
 
 在「编辑 → 工程设置 → 常规」中设置新建 C# 脚本的默认命名空间，例如 `MyShow.Scripts`。默认值为 `NanoVideo.ProjectScripts`。工作台同步更新 IDE 工程的 `RootNamespace`，保留已有源文件中的命名空间。新建计算和绘制脚本时，工作台分别从 `ComputeNode` 和 `DrawNode` 开始命名。遇到重名时会追加数字，例如 `ComputeNode2`。

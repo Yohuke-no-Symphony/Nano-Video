@@ -1,5 +1,9 @@
 # 桌面版验收记录
 
+## 2026-12-29 · 从素材到成片
+
+[创作工作流验收](creator-workflow.md)记录《夜航》普通版与可编程版的复制和交付、三语原生窗口、APFS 独占空间、IDE 光标位置、1080p60 实时预览和 4K 多遍材质计时。
+
 ## 2026-12-29 · 统一资源工程 v1
 
 Apple M5 Max、macOS 27.3 arm64、.NET SDK 10.0.404，Release 构建无警告和错误。启用 `NANOVIDEO_TEST_METAL=1` 和 `NANOVIDEO_TEST_AUDIO_DEVICE=1`，10 个托管测试项目通过 809 项，失败 0 项。因缺少 `NANOVIDEO_SPECTRUM_AUDIO` 与 `NANOVIDEO_SPECTRUM_FEATURES`，跳过整曲双窗频谱参考值比较 1 项。原生 CTest 通过 5 项。
@@ -63,7 +67,7 @@ NANOVIDEO_TEST_METAL=1 NANOVIDEO_TEST_VIDEOTOOLBOX=1 NANOVIDEO_TEST_1080P=1 \
   dotnet test NanoVideo.sln -c Release --no-build
 ```
 
-本轮另行指定了 `NANOVIDEO_MARCH_SCORE`、`NANOVIDEO_SUITE_MIDI`、`NANOVIDEO_SUITE_AUDIO` 和 `NANOVIDEO_SUITE_FEATURES`。缺少本机素材或硬件时，条件测试会跳过。参考文件见[横条谱](../march-effects.md)和[弧形光轨](../suite-effects.md)。
+本轮另行指定了 `NANOVIDEO_MARCH_SCORE`、`NANOVIDEO_SUITE_MIDI`、`NANOVIDEO_SUITE_AUDIO` 和 `NANOVIDEO_SUITE_FEATURES`。缺少本机素材或硬件时，条件测试会跳过。分组横条谱和弧形光轨的当前用法见[音符与频谱效果](../music-effects.md)。
 
 Release 构建 0 警告、0 错误。9 个测试项目共通过 238 项，0 失败，0 跳过。各项数量为 Architecture 4、Core 9、Application 27、Media 18、Graph 20、Scripting 24、Rendering 25、Export 31、Desktop.Ui 80。Rider 对产品解决方案报告 0 个错误。
 

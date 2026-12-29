@@ -4,6 +4,8 @@
 
 [![《夜航》开场画面](../Templates/NightVoyage/Assets/封面.png)](../Templates/NightVoyage/README.md)
 
+想确认实际播放表现、复制后的空间占用或发布包中的导出结果，可以看[创作工作流验收](validation/creator-workflow.md)。
+
 ## 先在画面里改一处
 
 双击 `Assets/潮汐来信/夜航.nvtimeline`，拖动时间线，观察「远帆」的位置和旋转。选中图层后在检查器改数值。拖动数值标签可连续预览，松手后一次撤销。打开另一个合成前，可用「固定到新检查器」保留当前对象，切回时再改。文字、特效面板也可以单独拖出。
