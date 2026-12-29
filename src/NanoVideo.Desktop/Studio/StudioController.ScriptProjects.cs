@@ -20,12 +20,16 @@ internal sealed partial class StudioController
     {
         assets.IsComponent = id => CurrentComponents.Any(schema => schema.ScriptId == id);
         assets.CanAttachComponent = CanAttachComponent;
+        assets.IsEditorTool = id => currentVersion?.Build.EditorTools.ContainsKey(id) == true;
+        assets.CanRunTool = () => !ToolBusy;
+        Changed += () => projectRevision++;
         Opened += () => collapsedComponents.Clear();
         assets.ImportScriptRequested += () => _ = RunAsync(ImportScriptAsync);
         assets.ExportScriptRequested += id => _ = RunAsync(() => ExportScriptAsync(id));
         assets.OpenProjectRequested += () => _ = RunAsync(() => LaunchEditorAsync());
         Menu("Code", "EditNode", () => OpenCodeAsync(selectedNode));
         Menu("Code", "OpenIde", () => LaunchEditorAsync());
+        Menu("Code", "EditorToolChoose", ChooseEditorToolAsync);
         assets.ResourceCommandRequested += (command, id) => _ = RunAsync(() => ResourceCommandAsync(command, id));
         Menu("Code", "RegenerateIde", async () =>
         {

@@ -75,7 +75,7 @@ internal sealed partial class StudioController
 
     private async Task CreateScriptAsync(string kind, Guid folder)
     {
-        if (kind == "Component")
+        if (kind is "Component" or "EditorTool")
         {
             var name = ScriptLanguage.NextClassName(kind, Document.Scripts);
             var id = Guid.NewGuid();

@@ -67,6 +67,11 @@ internal sealed partial class StudioController
 
     internal async Task ResourceCommandAsync(string command, Guid? id)
     {
+        if (command == "RunTool" && id is { } toolId)
+        {
+            await RunEditorToolAsync(toolId);
+            return;
+        }
         if (command == "AttachComponent" && id is { } scriptId)
         {
             AttachComponent(scriptId, SequenceEditor.Selection);

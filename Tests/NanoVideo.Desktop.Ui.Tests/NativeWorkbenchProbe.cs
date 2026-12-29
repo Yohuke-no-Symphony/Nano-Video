@@ -18,6 +18,7 @@ using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Scenes;
+using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Source;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
@@ -154,6 +155,12 @@ internal static class NativeWorkbenchProbe
         var source = ScriptLanguage.CreateClass("Component", "Pulse", id)
             .Replace("\"Gain\"", "\"强度\"").Replace("\"Energy\"", "\"节拍\"").Replace("\"Scale\"", "\"标题缩放\"");
         var script = new ScriptAsset(id, "Code", "Pulse", source, []) { Path = "Assets/夜航/Pulse.cs" };
+        var toolId = Guid.NewGuid();
+        var tool = new ScriptAsset(toolId, "Code", "Chapters",
+            ScriptLanguage.CreateClass("EditorTool", "Chapters", toolId).Replace("Project Scripts/Chapters", "夜航/生成章节标题"), [])
+        {
+            Path = "Assets/夜航/Chapters.cs"
+        };
         var clock = new MusicController(Guid.NewGuid(), "主歌") { Beats = BeatMap.Manual(120, 0, 36) };
         var clip = new Clip(Guid.NewGuid(), "主标题", ClipKind.Text, 0, 36)
         {
@@ -167,7 +174,7 @@ internal static class NativeWorkbenchProbe
                 Markers = Enumerable.Range(1, 12).Select(i => new TimelineMarker(Guid.NewGuid(),
                     $"第 {i:D2} 章", (i - 1) * 3, MarkerKind.Chapter)).ToArray()
             },
-            Scripts = [script]
+            Scripts = [script, tool]
         });
         var trust = new ScriptTrust();
         trust.Open(folder, project.Path);
@@ -223,6 +230,40 @@ internal static class NativeWorkbenchProbe
         }
         Save(window, output, "component-studio.png");
         Save(inspector, output, "component-inputs.png");
+        var tool = studio.Document.Scripts.Single(s => s.Label == "Chapters");
+        var running = studio.ResourceCommandAsync("RunTool", tool.Id);
+        while (!window.OwnedWindows.OfType<EditorReviewWindow>().Any())
+        {
+            if (running.IsCompleted)
+            {
+                await running;
+                throw new InvalidDataException("Tool returned without opening its review.");
+            }
+            await Task.Delay(40, token);
+        }
+        var dialog = window.OwnedWindows.OfType<EditorReviewWindow>().Single();
+        var review = (EditorReviewViewModel)dialog.DataContext!;
+        review.Selected = review.Items[4];
+        while (review.Loading)
+        {
+            await Task.Delay(40, token);
+        }
+        if (review.Error is not null || review.Image is null || studio.Document.Sequence.Tracks.Length != 1)
+        {
+            throw new InvalidDataException(review.Error ?? "Pending changes were applied before confirmation.");
+        }
+        await Task.Delay(180, token);
+        Save(dialog, output, "chapter-review.png");
+        dialog.Close(true);
+        await running;
+        await WaitForPreview(timeline, token);
+        editor.Seek(review.Seconds);
+        await Task.Delay(550, token);
+        if (studio.Document.Sequence.Tracks.Last().Clips.Length != 12)
+        {
+            throw new InvalidDataException("Chapter titles were not applied.");
+        }
+        Save(window, output, "chapter-results.png");
     }
 
     private static async Task CaptureInspector(StudioController studio, string output, CancellationToken token)

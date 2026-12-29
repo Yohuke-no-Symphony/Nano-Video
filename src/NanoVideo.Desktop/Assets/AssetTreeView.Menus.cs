@@ -78,7 +78,8 @@ public sealed partial class AssetTreeView
         yield return Submenu("Code", "ProjectScript",
         [
             Script("Code", "CodeItem", "Code"), Script("Draw", "DrawItem", "Draw"),
-            Script("Component", "ComponentNew", "Code"), Script("Plain", "ProjectPlain", "File")
+            Script("Component", "ComponentNew", "Code"), Script("EditorTool", "EditorToolNew", "Code"),
+            Script("Plain", "ProjectPlain", "File")
         ]);
     }
 
@@ -197,6 +198,11 @@ public sealed partial class AssetTreeView
                 if (IsComponent(row.Id))
                 {
                     Resource("Plus", "ComponentAttach", "AttachComponent", !row.Missing && CanAttachComponent());
+                }
+                if (IsEditorTool(row.Id))
+                {
+                    ActionItem("Play", "EditorToolRun", () => ResourceCommandRequested?.Invoke("RunTool", row.Id),
+                        !row.Missing && CanRunTool(), UiLanguage.Get("EditorToolBusy"));
                 }
                 if (row.CanInsert)
                 {
