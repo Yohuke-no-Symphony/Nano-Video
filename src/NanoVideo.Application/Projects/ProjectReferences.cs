@@ -99,7 +99,7 @@ public static class ProjectReferences
     internal static IEnumerable<(EffectInstance? Instance, VisualNode Node)> Inputs(ProjectDocument document,
         bool includeUnassigned, Func<Guid, VisualNode[]>? compiledNodes)
     {
-        var instances = Effects(document.Sequence).Where(e => includeUnassigned || e.Enabled).ToLookup(e => e.GraphId);
+        var instances = Effects(document.Sequence).Where(e => e.Material is null && (includeUnassigned || e.Enabled)).ToLookup(e => e.GraphId);
         if (compiledNodes is not null)
         {
             foreach (var group in instances)
@@ -179,7 +179,7 @@ public static class ProjectReferences
     }
 
     public static bool UsesAsset(ProjectDocument document, Guid id) =>
-        document.MasterId == id || document.Timelines.Any(t => t.Id != document.TimelineId && t.MasterId == id) ||
+        ResourceReferences.IsReferenced(document, id) || document.MasterId == id || document.Timelines.Any(t => t.Id != document.TimelineId && t.MasterId == id) ||
         Sequences(document).Any(s => Media(s).Contains(id)) || Nodes(document).Any(n => n.AssetId == id);
 
     public static bool UsesGraph(ProjectDocument document, Guid id) =>

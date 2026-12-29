@@ -148,6 +148,17 @@ public sealed class FlowProgram<TLayer> where TLayer : class
                 case "Pulse":
                     MusicAnimation.Pulse(step, frame.TimeSeconds);
                     break;
+                case "LoadMaterial":
+                    if (node.MaterialId is not { } materialId || materialId == Guid.Empty)
+                    {
+                        throw new InvalidDataException(LanguageCatalog.Get("GraphMaterialRequired"));
+                    }
+                    step.Set("material", new MaterialInstance(materialId));
+                    break;
+                case "SetMaterialFloat":
+                case "SetMaterialVector":
+                    step.Set("material", SetMaterialValue(step));
+                    break;
                 case "CombineVector2":
                     step.Set("value", new Vector2(step.Number("x"), step.Number("y")));
                     break;
@@ -243,6 +254,32 @@ public sealed class FlowProgram<TLayer> where TLayer : class
 
         var result = await Visit(sink, new()).ConfigureAwait(false);
         return result.Outputs.GetValueOrDefault(output);
+    }
+
+    private static MaterialInstance SetMaterialValue(FlowStep step)
+    {
+        var source = step.Material();
+        var key = step.Node.Settings.GetValueOrDefault("Property")?.Trim();
+        if (string.IsNullOrEmpty(key))
+        {
+            throw new InvalidDataException(LanguageCatalog.Get("GraphMaterialPropertyRequired"));
+        }
+
+        // 同一个材质输出可接到多个分支。写入参数时不能改变另一分支或上一帧的状态。
+        var next = source with { Values = new(source.Values), Textures = new(source.Textures) };
+        if (step.Node.Kind == "SetMaterialFloat")
+        {
+            next.SetFloat(key, (float)step.Number("value"));
+        }
+        else
+        {
+            next.SetVector(key, step.Vector("value"));
+        }
+        if (next.Values[key].Any(v => !float.IsFinite(v)))
+        {
+            throw new InvalidDataException(LanguageCatalog.Format("GraphNonFiniteResult", NodeLabels.Title(step.Node)));
+        }
+        return next;
     }
 
     private static double Remap(FlowStep step)

@@ -100,6 +100,9 @@ public sealed class WorkbenchIcon : TemplatedControl
     {
         var kind = name switch
         {
+            "ProjectTree" => MaterialIconKind.FileTreeOutline,
+            "ProjectSplit" => MaterialIconKind.ViewSplitVertical,
+            "ProjectParent" => MaterialIconKind.ArrowUp,
             "Folder" => MaterialIconKind.FolderOutline,
             "FolderOpen" or "Open" => MaterialIconKind.FolderOpenOutline,
             "FolderAdd" => MaterialIconKind.FolderPlusOutline,
@@ -186,7 +189,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Expand" => MaterialIconKind.ArrowExpandVertical,
             "Filter" => MaterialIconKind.FilterOutline,
             "Ripple" => MaterialIconKind.ArrowExpandHorizontal,
-            "Split" => MaterialIconKind.ContentCut,
+            "Split" or "Cut" => MaterialIconKind.ContentCut,
             "Keyframe" => MaterialIconKind.CardsDiamondOutline,
             "FilterTrack" => MaterialIconKind.FilterVariant,
             "ClipTransform" => MaterialIconKind.CropRotate,
@@ -220,7 +223,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Float" => MaterialIconKind.WindowRestore,
             "FloatAll" => MaterialIconKind.ViewGridPlusOutline,
             "Screen" => MaterialIconKind.Monitor,
-            "Layers" => MaterialIconKind.LayersOutline,
+            "Layers" or "AdjustmentLayer" => MaterialIconKind.LayersOutline,
             "Timeline" => MaterialIconKind.TimelineClockOutline,
             "NewTimeline" => MaterialIconKind.TimelinePlusOutline,
             "Note" => MaterialIconKind.MusicNoteOutline,

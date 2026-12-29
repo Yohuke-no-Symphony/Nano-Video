@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.ViewModels;
@@ -63,6 +64,8 @@ internal sealed partial class StudioController
         InitializeLibrary();
         InitializePlayback();
         InitializeTimelineAssets();
+        InitializeStyles();
+        InitializeConsole();
         Window.AddMenuCommand("Help", "About", new RelayCommand(() => AboutWindow.Open(Window)));
         ApplySettings();
         host.SettingsChanged += ApplySettings;
@@ -165,6 +168,13 @@ internal sealed partial class StudioController
         {
             return;
         }
+        if (File is not null && document.Scripts != Document.Scripts)
+        {
+            foreach (var script in document.Scripts.Where(s => s.Path is null && Document.Scripts.All(old => old.Id != s.Id)))
+            {
+                generatedAssets.Add(script.Id);
+            }
+        }
         document = SaveNewScripts(document);
         history.Record(Document);
         Apply(document, reusePreview: true);
@@ -197,12 +207,26 @@ internal sealed partial class StudioController
         var original = target;
         try
         {
-            if (File is { } file && current.TimelineId == target.TimelineId &&
+            var restoredPaths = File is { } project && AssetOperations.Restore(project, target, generatedAssets, undo);
+            if (restoredPaths)
+            {
+                RememberAssetState();
+            }
+            else if (File is { } file && current.TimelineId == target.TimelineId &&
                 target.Scripts.Any(s => current.Scripts.Any(now =>
                     now.Id == s.Id && now.Path == s.Path && now.Source != s.Source)))
             {
                 target = ScriptFiles.ForRestore(current, target);
                 target = ScriptFiles.Save(file with { Document = target }).Document;
+            }
+            if (!restoredPaths && File is { } opened && target.Resources.Any(resource => resource.IsText &&
+                current.Resources.Any(now => now.Id == resource.Id && now.Path == resource.Path && now.Source != resource.Source)))
+            {
+                var restored = target.Resources.Select(resource =>
+                    current.Resources.FirstOrDefault(now => now.Id == resource.Id && now.Path == resource.Path) is { } existing
+                        ? resource with { Revision = existing.Revision } : resource).ToArray();
+                target = AssetDatabase.SaveResources(opened with { Document = target with { Resources = restored } }).Document;
+                RememberAssetState();
             }
         }
         catch
@@ -235,7 +259,7 @@ internal sealed partial class StudioController
         await Operations.RunAsync(name, async context =>
         {
             var file = File;
-            var folder = assets.Model.InTimelines ? assets.Model.CurrentFolder : AssetFolders.TimelineRoot;
+            var folder = assets.Model.CurrentFolder;
             ProjectFile result;
             try
             {

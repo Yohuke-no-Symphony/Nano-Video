@@ -1,6 +1,32 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ShaderRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</ShaderRid>
+    <ShaderRid Condition="'$(ShaderRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</ShaderRid>
+    <ShaderRoot>$(MSBuildThisFileDirectory)../../artifacts/native/$(ShaderRid)/$(Configuration)/</ShaderRoot>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" />
+    <PackageReference Include="MonoGame.Tool.Dxc" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+    <PackageReference Include="Silk.NET.Vulkan.SwiftShader.Native" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+    <PackageReference Include="Silk.NET.MoltenVK.Native" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all"
+                      Condition="'$(ShaderRid)' == 'osx-arm64'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ShaderRid)' == 'osx-arm64'">
+    <ShaderRuntime Include="$(PkgMonoGame_Tool_Dxc)/binaries/osx/lib/libdxcompiler.dylib" />
+    <ShaderRuntime Include="$(PkgSilk_NET_MoltenVK_Native)/runtimes/osx/native/libMoltenVK.dylib" />
+    <ShaderRuntime Include="$(PkgSilk_NET_Vulkan_SwiftShader_Native)/runtimes/osx-arm64/native/libvk_swiftshader.dylib" />
+    <ShaderRuntime Include="$(ShaderRoot)libnanovideo_rendering.dylib" Condition="Exists('$(ShaderRoot)libnanovideo_rendering.dylib')" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ShaderRid)' == 'win-x64'">
+    <ShaderRuntime Include="$(PkgMonoGame_Tool_Dxc)/binaries/windows-x64/dxcompiler.dll" />
+    <ShaderRuntime Include="$(PkgSilk_NET_Vulkan_SwiftShader_Native)/runtimes/win-x64/native/vk_swiftshader.dll" />
+    <ShaderRuntime Include="$(ShaderRoot)nanovideo_rendering.dll" Condition="Exists('$(ShaderRoot)nanovideo_rendering.dll')" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="@(ShaderRuntime)" Link="%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

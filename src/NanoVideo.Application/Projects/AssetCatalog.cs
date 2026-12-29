@@ -63,7 +63,7 @@ public static class AssetCatalog
                 // 非媒体绑定（标记、画面焦点等）只需检查引用是否仍在时间线中。
                 if (Guid.TryParse(key, out var nodeId) &&
                     (mediaInputs.Contains((effect.Id, nodeId)) ||
-                     compiledNodes is not null && compiledNodes(effect.GraphId).All(n => n.Id != nodeId)))
+                     compiledNodes is not null && effect.Material is null && compiledNodes(effect.GraphId).All(n => n.Id != nodeId)))
                 {
                     continue;
                 }
@@ -115,14 +115,7 @@ public static class AssetCatalog
             return asset.Path;
         }
 
-        var fullPath = Path.GetFullPath(asset.Path.Replace('\\', '/'), file.DirectoryPath);
-        var relative = Path.GetRelativePath(file.DirectoryPath, fullPath);
-        if (Path.IsPathRooted(asset.Path) || Path.IsPathRooted(relative) || relative == ".." ||
-            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("AssetPathOutsideProject"));
-        }
-        return fullPath;
+        return AssetDisk.Resolve(file.DirectoryPath, asset.Path);
     }
 
     public static ProjectFile Import(ProjectFile file, string source, bool? link = null, Guid? preferredFolder = null)
@@ -130,7 +123,7 @@ public static class AssetCatalog
         var kind = CandidateKind(source);
         var asset = new ProjectAsset(Guid.NewGuid(), kind, Path.GetFullPath(source), true);
         var document = file.Document;
-        var root = AssetFolders.DefaultRoot(kind);
+        var root = AssetFolders.Root;
         var folderId = preferredFolder is { } id && AssetFolders.RootOf(document, id) == root ? id : root;
         asset = Bind(file.DirectoryPath, asset, source, link ?? kind == AssetKind.Audio,
             AssetFolders.RelativePath(document, folderId));
@@ -153,10 +146,10 @@ public static class AssetCatalog
             return asset with { Path = Path.GetFullPath(source), Linked = true };
         }
 
-        var parent = folder ?? AssetFolders.MediaDirectory(asset.Kind);
+        var parent = folder ?? "Assets";
         var relative = Path.Combine(parent, Path.GetFileName(source));
-        var destination = Path.Combine(directory, relative);
-        for (var index = 2; File.Exists(destination); index++)
+        var destination = AssetDisk.Resolve(directory, relative.Replace('\\', '/'));
+        for (var index = 2; Path.Exists(destination) || Path.Exists(destination + ".meta"); index++)
         {
             relative = Path.Combine(parent, $"{Path.GetFileNameWithoutExtension(source)} {index}{Path.GetExtension(source)}");
             destination = Path.Combine(directory, relative);
@@ -164,7 +157,8 @@ public static class AssetCatalog
         AssetDisk.CheckPath(directory, destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         File.Copy(source, destination);
-        return asset with { Path = relative.Replace('\\', '/'), Linked = false };
+        AssetMetadata.Ensure(directory, destination, asset.Id, "Media");
+        return asset with { Path = relative.Replace('\\', '/'), Linked = false, Fingerprint = AssetDisk.Stamp(destination) };
     }
 
     public static ProjectFile Collect(ProjectFile file)

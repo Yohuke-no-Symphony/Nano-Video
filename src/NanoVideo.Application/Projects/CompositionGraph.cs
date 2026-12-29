@@ -93,7 +93,7 @@ public static class CompositionGraph
             }
             if (field.Text is { } text && instance.TextOverrides.TryGetValue(field.Id, out var content))
             {
-                return field with { Text = text with { Content = content } };
+                return field with { Text = TextStyles.Replace(text, content) };
             }
             if (field.Kind == ClipKind.Image && instance.ImageOverrides.TryGetValue(field.Id, out var image))
             {

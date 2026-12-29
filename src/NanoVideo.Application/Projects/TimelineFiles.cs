@@ -48,13 +48,12 @@ public static class TimelineFiles
     public static ProjectDocument Select(ProjectDocument document, Guid id) => Activate(Capture(document), id);
 
     public static ProjectDocument Create(ProjectDocument document, string name, Guid? copy = null,
-        string folder = "Assets/Timelines", bool linked = false)
+        string folder = "Assets", bool linked = false)
     {
         document = Capture(document);
         var id = Guid.NewGuid();
         var path = RelativeName(folder, name, ".nvtimeline");
-        if (document.Timelines.Any(t => t.Path.Equals(path, StringComparison.OrdinalIgnoreCase) ||
-            t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        if (document.Timelines.Any(t => t.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidDataException(LanguageCatalog.Get("DuplicateTimelineName"));
         }
@@ -100,82 +99,13 @@ public static class TimelineFiles
         return $"{folder}/{name}{extension}";
     }
 
-    public static string Resolve(string directory, string path, string category, string extension)
+    public static string Resolve(string directory, string path, string extension)
     {
-        var root = Path.GetFullPath(Path.Combine(directory, "Assets", category));
-        var full = Path.GetFullPath(path.Replace('\\', '/'), directory);
-        var relative = Path.GetRelativePath(root, full);
-        if (Path.IsPathRooted(path) || Path.IsPathRooted(relative) || relative == ".." ||
-            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-            !full.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+        if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException(LanguageCatalog.Format("ProjectInvalidFileLocation", path));
         }
-        AssetDisk.CheckPath(directory, full);
-        return full;
-    }
-
-    private static string Locate<T>(ProjectFile file, FileReference reference, string folder, string extension, Func<T, Guid> id)
-    {
-        var path = Resolve(file.DirectoryPath, reference.Path, folder, extension);
-        if (File.Exists(path))
-        {
-            return path;
-        }
-        var root = Path.Combine(file.DirectoryPath, "Assets", folder);
-        if (Directory.Exists(root))
-        {
-            var options = new EnumerationOptions
-            {
-                RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden
-            };
-            var matches = Directory.EnumerateFiles(root, "*" + extension, options)
-                .Where(candidate => id(JsonFile.Read<T>(candidate)) == reference.Id).ToArray();
-            if (matches.Length == 1)
-            {
-                return matches[0];
-            }
-        }
-        throw new FileNotFoundException(LanguageCatalog.Format("ProjectReferenceFileMissing", reference.Path), path);
-    }
-
-    internal static ProjectFile Load(ProjectFile file)
-    {
-        var document = file.Document;
-        var timelines = document.TimelineFiles.Select(reference =>
-        {
-            var path = Locate<TimelineDocument>(file, reference, "Timelines", ".nvtimeline", t => t.Id);
-            var timeline = JsonFile.Read<TimelineDocument>(path);
-            if (timeline.Id != reference.Id)
-            {
-                throw new InvalidDataException(LanguageCatalog.Format("TimelineIdMismatch", path));
-            }
-            return timeline with { Path = Path.GetRelativePath(file.DirectoryPath, path).Replace('\\', '/'), Name = Path.GetFileNameWithoutExtension(path) };
-        }).ToArray();
-        var graphs = document.GraphFiles.Select(reference =>
-        {
-            string path;
-            try
-            {
-                var directory = reference.Path.Replace('\\', '/').StartsWith("Assets/Effects/", StringComparison.Ordinal)
-                    ? "Effects" : "Graphs";
-                path = Locate<GraphAsset>(file, reference, directory, ".nvgraph", g => g.Id);
-            }
-            catch (FileNotFoundException)
-            {
-                // 保留节点及其图标识，允许其余时间轴继续编辑。恢复文件并刷新即可重连。
-                return null;
-            }
-            var graph = JsonFile.Read<GraphAsset>(path);
-            _ = Resolve(file.DirectoryPath, Path.GetRelativePath(file.DirectoryPath, path),
-                AssetFolders.GraphDirectory(graph.Kind), ".nvgraph");
-            if (graph.Id != reference.Id)
-            {
-                throw new InvalidDataException(LanguageCatalog.Format("ProjectGraphIdMismatch", path));
-            }
-            return graph with { Path = Path.GetRelativePath(file.DirectoryPath, path).Replace('\\', '/'), Name = Path.GetFileNameWithoutExtension(path) };
-        }).OfType<GraphAsset>().ToArray();
-        return Index(file with { Document = Activate(document with { Timelines = timelines, Graphs = graphs }, document.TimelineId) });
+        return AssetDisk.Resolve(directory, path);
     }
 
     internal static string? Revision(string path)
@@ -208,16 +138,17 @@ public static class TimelineFiles
         var document = file.Document;
         var timelines = document.TimelineFiles.ToDictionary(r => r.Id);
         var graphs = document.GraphFiles.ToDictionary(r => r.Id);
-        return document.Timelines.Any(t => Changed(timelines.GetValueOrDefault(t.Id), t.Path, "Timelines", ".nvtimeline")) ||
-            document.Graphs.Any(g => Changed(graphs.GetValueOrDefault(g.Id), g.Path, AssetFolders.GraphDirectory(g.Kind), ".nvgraph"));
+        return AssetDatabase.HasExternalChanges(file) ||
+            document.Timelines.Any(t => Changed(timelines.GetValueOrDefault(t.Id), t.Path, ".nvtimeline")) ||
+            document.Graphs.Any(g => Changed(graphs.GetValueOrDefault(g.Id), g.Path, ".nvgraph"));
 
-        bool Changed(FileReference? reference, string relative, string folder, string extension)
+        bool Changed(FileReference? reference, string relative, string extension)
         {
             if (reference?.Revision is null)
             {
                 return false;
             }
-            var path = Resolve(file.DirectoryPath, string.IsNullOrEmpty(relative) ? reference.Path : relative, folder, extension);
+            var path = Resolve(file.DirectoryPath, string.IsNullOrEmpty(relative) ? reference.Path : relative, extension);
             return HasChanged(file, path, reference);
         }
     }
@@ -231,13 +162,13 @@ public static class TimelineFiles
         var document = Capture(Prepare(file).Document);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var timelines = document.Timelines.Select(t => string.IsNullOrEmpty(t.Path)
-            ? t with { Path = RelativeName("Assets/Timelines", t.Name, ".nvtimeline") } : t).ToArray();
+            ? t with { Path = RelativeName("Assets", t.Name, ".nvtimeline") } : t).ToArray();
         var graphs = document.Graphs.Select(g => string.IsNullOrEmpty(g.Path)
-            ? g with { Path = RelativeName("Assets/" + AssetFolders.GraphDirectory(g.Kind), g.Name, ".nvgraph") } : g).ToArray();
+            ? g with { Path = RelativeName("Assets", g.Name, ".nvgraph") } : g).ToArray();
 
-        void Check<T>(string relative, string folder, string extension, Guid id, FileReference? reference, Func<T, Guid> key)
+        void Check<T>(string relative, string extension, Guid id, FileReference? reference, Func<T, Guid> key)
         {
-            var path = Resolve(file.DirectoryPath, relative, folder, extension);
+            var path = Resolve(file.DirectoryPath, relative, extension);
             if (HasChanged(file, path, reference))
             {
                 throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", relative));
@@ -250,20 +181,20 @@ public static class TimelineFiles
         var timelineFiles = document.TimelineFiles.ToDictionary(r => r.Id);
         foreach (var item in timelines)
         {
-            Check<TimelineDocument>(item.Path, "Timelines", ".nvtimeline", item.Id, timelineFiles.GetValueOrDefault(item.Id), t => t.Id);
+            Check<TimelineDocument>(item.Path, ".nvtimeline", item.Id, timelineFiles.GetValueOrDefault(item.Id), t => t.Id);
         }
         var graphFiles = document.GraphFiles.ToDictionary(r => r.Id);
         foreach (var item in graphs)
         {
-            Check<GraphAsset>(item.Path, AssetFolders.GraphDirectory(item.Kind), ".nvgraph", item.Id,
+            Check<GraphAsset>(item.Path, ".nvgraph", item.Id,
                 graphFiles.GetValueOrDefault(item.Id), g => g.Id);
         }
         return document with { Timelines = timelines, Graphs = graphs };
     }
 
-    internal static ProjectFile Save(ProjectFile file, ProjectUpgrade? upgrade)
+    internal static ProjectFile Save(ProjectFile file)
     {
-        var document = PrepareSave(file);
+        var document = file.Document;
         static NodeGraph ReferencesOnly(NodeGraph graph)
         {
             return graph with
@@ -274,11 +205,11 @@ public static class TimelineFiles
 
         foreach (var item in document.Timelines)
         {
-            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item, upgrade);
+            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item);
         }
         foreach (var item in document.Graphs)
         {
-            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item with { Graph = ReferencesOnly(item.Graph) }, upgrade);
+            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item with { Graph = ReferencesOnly(item.Graph) });
         }
         return Index(file with { Document = document });
     }

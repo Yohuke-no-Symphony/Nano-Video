@@ -18,7 +18,7 @@ public sealed class BlackboardPipelineTests
         var read = GraphBlackboard.Read(input, 0, 0);
         var shader = NodeCatalog.Create("Shader", 0, 0) with
         {
-            Source = "uniform float motion; half4 main(float2 p) { return half4(motion,motion,motion,1); }"
+            Source = "float motion; float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return float4(motion,motion,motion,1); }"
         };
         var output = Subgraphs.Port(false, "画面", "Layer", 0, 0);
         var nodes = new NodeGraph([input, read, shader, output],

@@ -17,7 +17,7 @@ public sealed record ProjectDocument
         FrameRate = frameRate;
     }
 
-    public const int CURRENT_VERSION = 4;
+    public const int CURRENT_VERSION = 1;
     [System.Text.Json.Serialization.JsonIgnore]
     public TimelineSequence Sequence { get; init; } = new();
     public int FormatVersion { get; init; } = CURRENT_VERSION;
@@ -27,6 +27,7 @@ public sealed record ProjectDocument
     public int Height { get; init; }
     public FrameRate FrameRate { get; init; }
     public ProjectAsset[] Assets { get; init; } = [];
+    public ProjectResource[] Resources { get; init; } = [];
     public ScriptAsset[] Scripts { get; init; } = [];
     public AssetFolder[] Folders { get; init; } = [];
     public ImmutableDictionary<Guid, Guid> AssetFolderIds { get; init; } = ImmutableDictionary<Guid, Guid>.Empty;

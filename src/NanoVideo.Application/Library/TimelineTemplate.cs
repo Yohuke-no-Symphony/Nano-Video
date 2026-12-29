@@ -102,13 +102,13 @@ public sealed class TimelineTemplate
     }
 
     /// <summary>为当前工程新增并保存一条时间轴，返回以新时间轴为活动项的工程。</summary>
-    public ProjectFile CreateTimeline(ProjectFile target, string folder = "Assets/Timelines")
+    public ProjectFile CreateTimeline(ProjectFile target, string folder = "Assets")
     {
         var source = package.Document;
         var current = TimelineFiles.Prepare(target).Document;
         var name = AvailableName(target, current, folder);
         var timeline = TimelineFiles.Create(current, name, current.TimelineId, folder, linked: true);
-        var assetIds = source.Assets.ToDictionary(asset => asset.Id, _ => Guid.NewGuid());
+        var assetIds = LibraryResources.NewIds(source);
         var definitions = new GroupInstantiation(source, assetIds);
         definitions.Register(source.Sequence);
         timeline = definitions.CopyChildren(timeline, source.Timelines);
@@ -143,7 +143,15 @@ public sealed class TimelineTemplate
         {
             foreach (var copy in copies)
             {
-                File.Delete(AssetCatalog.Resolve(file, copy));
+                var path = AssetCatalog.Resolve(file, copy);
+                File.Delete(path);
+                File.Delete(path + ".meta");
+            }
+            foreach (var item in next.Resources.Where(r => !r.IsText && assetIds.ContainsValue(r.Id)))
+            {
+                var path = AssetDisk.Resolve(file.DirectoryPath, item.Path);
+                File.Delete(path);
+                File.Delete(path + ".meta");
             }
             throw;
         }
@@ -156,7 +164,7 @@ public sealed class TimelineTemplate
         for (var suffix = 2; ; suffix++)
         {
             var path = TimelineFiles.RelativeName(folder, name, ".nvtimeline");
-            if (!names.Contains(name) && !Path.Exists(TimelineFiles.Resolve(file.DirectoryPath, path, "Timelines", ".nvtimeline")))
+            if (!names.Contains(name) && !Path.Exists(TimelineFiles.Resolve(file.DirectoryPath, path, ".nvtimeline")))
             {
                 return name;
             }

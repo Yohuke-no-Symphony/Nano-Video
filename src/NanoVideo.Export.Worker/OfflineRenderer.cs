@@ -15,6 +15,7 @@ internal static class OfflineRenderer
     {
         using var pipeline = await FramePipeline.LoadAsync(snapshot, token, trusted, progress,
             snapshot.Document.Export.DecodeMode, progress.Decoder).ConfigureAwait(false);
+        pipeline.ScriptLogged += progress.ScriptLogged;
         var size = pipeline.Size;
         var settings = snapshot.Document.Export;
         var range = snapshot.Document.Range;

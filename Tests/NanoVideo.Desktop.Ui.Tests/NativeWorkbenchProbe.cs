@@ -1,6 +1,7 @@
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -33,9 +34,11 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Length != 1)
+        var headless = args is [_, "--headless-project"];
+        var projectOnly = headless || args is [_, "--native-project"];
+        if (args.Length != 1 && !projectOnly)
         {
-            Console.Error.WriteLine("请指定截图目录。");
+            Console.Error.WriteLine("请指定空的截图目录，后接可选的 --native-project 或 --headless-project。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -46,18 +49,38 @@ internal static class NativeWorkbenchProbe
         try
         {
             var project = Prepare(folder.FullName);
-            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            var app = AppBuilder.Configure<App>();
+            if (headless)
+            {
+                app.UseSkia().UseHeadless(new() { UseHeadlessDrawing = false });
+            }
+            else
+            {
+                app.UsePlatformDetect();
+            }
+            app.SetupWithoutStarting();
             // 不启用桌面生命周期。MainWindow 使用内存布局，Attach 不触发工作台最近文件记录。
             var window = App.CreateMainWindow();
             window.Width = 1600;
             window.Height = 1020;
             var host = new StudioHost(folder.FullName);
+            host.Configure(host.Settings with { OpenScriptsExternally = false });
             var studio = new StudioController(window, host);
             var result = 1;
             window.Opened += async (_, _) =>
             {
                 try
                 {
+                    if (projectOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        studio.OpenGraphFile(project.Document.Graphs.Single().Id);
+                        await CreateScript(studio, output, timeout.Token);
+                        await CaptureProject(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     await CheckNoteGroups(window, output, timeout.Token);
                     await CaptureSpectrum(studio, host, project, output, timeout.Token);
                     await OpenGenerator(studio, output, timeout.Token);
@@ -65,6 +88,7 @@ internal static class NativeWorkbenchProbe
                     await VerifyChrome(window, host, output, timeout.Token);
                     await Capture(window, host, project, output, timeout.Token);
                     await CreateScript(studio, output, timeout.Token);
+                    await CaptureProject(studio, output, timeout.Token);
                     result = 0;
                 }
                 catch (Exception error)
@@ -612,18 +636,22 @@ internal static class NativeWorkbenchProbe
         var editor = (CodeEditorView)tools[WorkbenchPanel.Code]!;
         var count = studio.CurrentGraph.Nodes.Length;
         var scriptCount = studio.Document.Scripts.Length;
-        assets.Model.Selected = assets.Model.Visible.Single(row => row.Id == AssetFolders.ScriptRoot);
+        assets.Model.Selected = assets.Model.Visible.Single(row => row.Id == AssetFolders.Root);
         await Task.Delay(160, token);
-        var menu = (MenuFlyout)assets.NewScriptButton.Flyout!;
-        menu.ShowAt(assets.NewScriptButton);
+        var menu = (MenuFlyout)assets.CreateButton.Flyout!;
+        menu.ShowAt(assets.CreateButton);
         try
         {
             await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
-            if (!menu.IsOpen || !assets.NewScriptButton.IsEffectivelyVisible)
+            if (!menu.IsOpen || !assets.CreateButton.IsEffectivelyVisible)
             {
                 throw new InvalidOperationException("脚本创建菜单未显示。");
             }
-            var option = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("ShaderItem")));
+            var shaders = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("ProjectShader")));
+            shaders.IsSubMenuOpen = true;
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+            Save(window, output, "native-project-menu.png");
+            var option = shaders.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("ProjectShaderFilter")));
             option.Command!.Execute(null);
         }
         finally
@@ -649,7 +677,7 @@ internal static class NativeWorkbenchProbe
         context.Open(assets.Tree);
         try
         {
-            var create = context.Items.OfType<MenuItem>().Single(item => item.HasSubMenu);
+            var create = context.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("ProjectOpenWith")));
             await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
             create.IsSubMenuOpen = true;
             await Task.Delay(120, token);
@@ -669,6 +697,90 @@ internal static class NativeWorkbenchProbe
             !node.Ports.SequenceEqual(script.Ports))
         {
             throw new InvalidOperationException("显式添加的节点未引用所选脚本。");
+        }
+    }
+
+    private static async Task CaptureProject(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+        var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
+        var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
+        var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
+        var styles = (ScrollViewer)tools[WorkbenchPanel.Styles]!;
+        assets.Model.TwoColumns = true;
+        assets.Model.Navigate(AssetFolders.Root);
+        assets.Model.ThumbnailSize = 32;
+        editor.InsertLayer(ClipKind.Text);
+        var clip = editor.Selection;
+        editor.ChangeText(clip.ClipId!.Value, "Aurora  ·  极光雪岭");
+        await studio.ResourceCommandAsync("NewStyle", null);
+        var preset = studio.Document.Resources.Single(item => item.Extension == ".nvstyle");
+        var shader = studio.Document.Scripts.Last(script => script.Kind == "Shader");
+        await studio.ResourceCommandAsync("NewMaterial", shader.Id);
+        editor.Select(default);
+        editor.Select(clip);
+        await studio.ResourceCommandAsync("Link", preset.Id);
+        await WaitForPreview(timeline, token);
+        window.ShowPanel(WorkbenchPanel.Assets);
+        window.ShowPanel(WorkbenchPanel.Preview);
+        try
+        {
+            foreach (var pack in UiLanguage.Packs)
+            {
+                UiLanguage.Use(pack.LanguageID);
+                editor.Select(default);
+                editor.Select(clip);
+                window.ShowPanel(WorkbenchPanel.Styles);
+                window.ShowPanel(WorkbenchPanel.Timeline);
+                assets.SelectResource(preset.Id);
+                await Task.Delay(220, token);
+                var content = styles.GetVisualDescendants().OfType<TextBox>().Single(item => item.Name == "StyleContent");
+                content.Focus();
+                content.SelectionStart = 0;
+                content.SelectionEnd = 6;
+                await Task.Delay(120, token);
+                if (!assets.Folders.IsEffectivelyVisible || !assets.Tree.IsEffectivelyVisible ||
+                    !content.IsEffectivelyVisible || assets.Model.Selected?.Id != preset.Id || content.SelectedText != "Aurora")
+                {
+                    throw new InvalidOperationException($"Project / text selection missing · {pack.LanguageID}");
+                }
+                Save(window, output, $"project-styles-{pack.LanguageID}.png");
+                Save(assets, output, $"project-panel-{pack.LanguageID}.png");
+                // 单独渲染滚动区的完整内容时补上它在工作台继承的背景。
+                var fields = (Panel)styles.Content!;
+                var background = fields.Background;
+                try
+                {
+                    fields.Background ??= window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+                    Save(fields, output, $"project-typography-{pack.LanguageID}.png");
+                }
+                finally
+                {
+                    fields.Background = background;
+                }
+                var before = studio.Document;
+                var missing = new ProjectResource(Guid.NewGuid(), "Assets/Aurora.ttf") { Missing = true };
+                studio.Edit(before with { Resources = [.. before.Resources, missing] });
+                window.ShowPanel(WorkbenchPanel.Console);
+                await studio.RefreshDiagnosticsAsync();
+                var issue = studio.ConsoleModel.Rows.Single(row => row.AssetId == missing.Id);
+                studio.ConsoleModel.Selected = issue;
+                assets.Model.Search = "t:Shader";
+                await studio.LocateConsoleAsync(issue, "Asset");
+                await Task.Delay(220, token);
+                if (!window.Workbench.IsVisible(WorkbenchPanel.Console) || assets.Model.Selected?.Id != missing.Id ||
+                    assets.Model.Search is not null)
+                {
+                    throw new InvalidOperationException($"Console asset navigation failed · {pack.LanguageID}");
+                }
+                Save(window, output, $"project-console-{pack.LanguageID}.png");
+                studio.Edit(before);
+            }
+        }
+        finally
+        {
+            UiLanguage.Use("zh-CN");
         }
     }
 

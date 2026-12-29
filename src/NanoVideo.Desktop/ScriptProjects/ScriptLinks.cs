@@ -13,7 +13,7 @@ internal sealed class ScriptLinks(ProjectDocument document)
     {
         var names = new Stack<string>();
         var current = AssetFolders.FolderOf(document, script);
-        while (current != AssetFolders.ScriptRoot)
+        while (current != AssetFolders.Root)
         {
             if (names.Count >= folders.Count || !folders.TryGetValue(current, out var folder) ||
                 folder.ParentId is not { } parent)

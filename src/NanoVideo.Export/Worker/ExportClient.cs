@@ -12,13 +12,22 @@ public static class ExportClient
     /// <summary>冻结当前工程和本次脚本授权，运行同目录的导出进程。</summary>
     public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
         string output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
-        Action? enterCommit = null)
+        Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null)
     {
         token.ThrowIfCancellationRequested();
         var jobId = Guid.NewGuid();
         using var target = new ExportDestination(output, assets, overwrite, jobId);
+        var hashes = new Dictionary<Guid, string>();
+        foreach (var (id, source) in fonts ?? new Dictionary<Guid, string>())
+        {
+            token.ThrowIfCancellationRequested();
+            var destination = Path.Combine(Path.GetDirectoryName(target.TemporaryPath)!, $"{id:N}.font");
+            File.Copy(source, destination);
+            using var stream = File.OpenRead(destination);
+            hashes[id] = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream, token));
+        }
         var request = new ExportRequest(ExportRequest.PROTOCOL_VERSION, jobId, Path.GetFullPath(projectPath),
-            snapshot, snapshot.Graph, target.TemporaryPath, trusted, LanguageCatalog.Current);
+            snapshot, snapshot.Graph, target.TemporaryPath, trusted, LanguageCatalog.Current) { FontHashes = hashes };
         var payload = JsonSerializer.Serialize(request);
         token.ThrowIfCancellationRequested();
         var name = OperatingSystem.IsWindows() ? "NanoVideo.Export.Worker.exe" : "NanoVideo.Export.Worker";
@@ -83,6 +92,7 @@ public static class ExportClient
             var current = JsonSerializer.Deserialize<ExportEvent>(line);
             if (current is null || current.JobId != jobId || current.Version != ExportRequest.PROTOCOL_VERSION ||
                 !Enum.IsDefined(current.Kind) || result is not null ||
+                (current.Kind == ExportEventKind.ScriptLog) != (current.Log is not null) ||
                 current is { Kind: ExportEventKind.Progress, Fraction: < 0 or >= 1 } ||
                 current.Kind == ExportEventKind.Completed && (current.Bytes <= 0 || current.Fraction != 1))
             {

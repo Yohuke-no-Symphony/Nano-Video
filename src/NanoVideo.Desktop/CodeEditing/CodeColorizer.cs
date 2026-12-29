@@ -9,7 +9,7 @@ namespace NanoVideo.Desktop.CodeEditing;
 internal sealed class CodeColorizer : DocumentColorizingTransformer
 {
     private static readonly Regex shaderTokens = new(
-        """//.*|"(?:\\.|[^"\\])*"|\b(?:if|else|for|while|do|break|continue|return|const|struct|void|bool|int|float[234]?|half[234]?|uniform|shader|true|false)\b|\b(?:0[xX][0-9a-fA-F]+|[0-9]+(?:\.[0-9]+)?[fFdDuU]?)\b""",
+        """//.*|"(?:\\.|[^"\\])*"|\b(?:if|else|for|while|do|break|continue|return|const|struct|void|bool|u?int[234]?|float[234]?(?:x[234])?|half[234]?|cbuffer|register|static|inout|out|Texture2D|RWTexture2D|SamplerState|StructuredBuffer|RWStructuredBuffer|numthreads|SV_\\w+|TEXCOORD\\d*|Sample|Load|lerp|saturate|include|define|true|false)\b|\b(?:0[xX][0-9a-fA-F]+|[0-9]+(?:\.[0-9]+)?[fFdDuU]?)\b""",
         RegexOptions.NonBacktracking);
     private static readonly IBrush keyword = Brush.Parse("#B1A3F2");
     private static readonly IBrush value = Brush.Parse("#F3BC85");

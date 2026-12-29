@@ -22,6 +22,7 @@ internal sealed partial class FramePipeline : IDisposable
     private readonly Dictionary<(Guid Graph, Guid Node), ScriptWorkerClient> workers = [];
     private readonly ProjectFile file;
     private readonly TimelineEngine engine;
+    private readonly RenderOrder order;
     private readonly LayerSurfacePool surfaces;
     private readonly Dictionary<Guid, FlowProgram<Action<SKCanvas>>> programs = [];
     private readonly ReaderWriterLockSlim gate = new();
@@ -33,8 +34,9 @@ internal sealed partial class FramePipeline : IDisposable
         this.file = file;
         var document = file.Document;
         engine = new(document.Sequence);
+        order = new(document.Sequence, id => Material(id).RenderQueue);
         surfaces = new(Size);
-        foreach (var id in ProjectReferences.Effects(document.Sequence).Where(e => e.Enabled).Select(e => e.GraphId).Distinct())
+        foreach (var id in ProjectReferences.Effects(document.Sequence).Where(e => e.Enabled && e.Material is null).Select(e => e.GraphId).Distinct())
         {
             var asset = document.Graphs.FirstOrDefault(g => g.Id == id)
                 ?? TransitionPresets.All.FirstOrDefault(g => g.Id == id)
@@ -43,8 +45,10 @@ internal sealed partial class FramePipeline : IDisposable
         }
     }
 
+    public event Action<ScriptLog>? ScriptLogged;
+
     public AudioMix Mix { get; private set; } = AudioMix.Silent;
-    public bool SupportsConcurrentFrames => passes.Count == 0 && workers.Count == 0 && videos.Count == 0 &&
+    public bool SupportsConcurrentFrames => passes.Count == 0 && materialPasses.Count == 0 && workers.Count == 0 && videos.Count == 0 &&
         compositions.Values.All(child => child.SupportsConcurrentFrames);
     public SKSizeI Size => new(file.Document.Width, file.Document.Height);
     public double Duration => file.Document.Range.Duration(SourceDuration);
@@ -77,6 +81,15 @@ internal sealed partial class FramePipeline : IDisposable
                 throw new InvalidDataException(missing);
             }
             var referenced = ProjectReferences.PlaybackMedia(document, CompiledNodes);
+            var instances = ProjectReferences.Effects(document.Sequence).Where(e => e.Enabled)
+                .Select(e => e.Material).OfType<MaterialInstance>().Concat(nodes.Select(n => n.Node.MaterialId).OfType<Guid>().Select(id => new MaterialInstance(id)));
+            foreach (var instance in instances)
+            {
+                var material = pipeline.Material(instance.MaterialId);
+                pipeline.CompileMaterial(material);
+                referenced.UnionWith(material.Textures.Values);
+                referenced.UnionWith(instance.Textures.Values);
+            }
             var compiled = ProjectScripts.Compile(document.Scripts, token);
             if (!compiled.Success)
             {
@@ -100,13 +113,17 @@ internal sealed partial class FramePipeline : IDisposable
                 if (projectWorker is null)
                 {
                     projectWorker = new();
-                    projectWorker.SetProject(compiled.Scripts);
+                    projectWorker.SetProject(compiled);
                 }
                 pipeline.workers.Add((graph, node.Id), projectWorker);
             }
             foreach (var (graph, node) in nodes.Where(n => n.Node.Kind == "Shader"))
             {
-                pipeline.passes.Add((graph, node.Id), new(node.Source));
+                if (!node.MaterialId.HasValue)
+                {
+                    var script = document.Scripts.FirstOrDefault(s => s.Id == node.ScriptId);
+                    pipeline.passes.Add((graph, node.Id), new(ShaderIncludes.Expand(document.Resources, script?.Path ?? "", script?.Source ?? node.Source)));
+                }
             }
             foreach (var asset in document.Assets.Where(a => referenced.Contains(a.Id)))
             {
@@ -143,6 +160,10 @@ internal sealed partial class FramePipeline : IDisposable
                 .ConfigureAwait(false);
             await pipeline.LoadInputsAsync(cache, metadata, spectrumProgress, token).ConfigureAwait(false);
             await pipeline.LoadCompositionsAsync(token, trusted, spectrumProgress, decodeMode).ConfigureAwait(false);
+            foreach (var child in pipeline.compositions.Values.Distinct())
+            {
+                child.ScriptLogged += log => pipeline.ScriptLogged?.Invoke(log);
+            }
             _ = pipeline.Duration;
             return pipeline;
         }
@@ -159,6 +180,11 @@ internal sealed partial class FramePipeline : IDisposable
         if (!effect.Enabled || local < effect.Start || effect.Duration is { } length && local >= effect.Start + length)
         {
             return first;
+        }
+        if (effect.Material is { } instance)
+        {
+            return await MaterialLayer(instance, frame, first, second, token, (float)progress,
+                effect: effect, seconds: local - effect.Start).ConfigureAwait(false);
         }
         var program = (evaluating.Value?.Programs ?? programs)[effect.GraphId];
         sample = pictureRequest.Value?.Sample ?? sample;
@@ -221,7 +247,11 @@ internal sealed partial class FramePipeline : IDisposable
                         }
                     }
                     var result = await workers[(effect.GraphId, node.Id)].ExecuteAsync(node.Source, frame, inputs,
-                        TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId, vectors: inputVectors)
+                        TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId, vectors: inputVectors,
+                        onLog: log => ScriptLogged?.Invoke(log with
+                        {
+                            GraphId = effect.GraphId, NodeId = node.Id, EffectId = effect.Id, TimelineId = file.Document.TimelineId
+                        }))
                         .ConfigureAwait(false);
                     if (!result.Success)
                     {
@@ -238,7 +268,7 @@ internal sealed partial class FramePipeline : IDisposable
                     }
                     foreach (var pair in result.Layers)
                     {
-                        step.Set(pair.Key, (Action<SKCanvas>)(canvas => GeometryPass.Draw(canvas, pair.Value, images)));
+                        step.Set(pair.Key, await DrawCommands(pair.Value, frame, token).ConfigureAwait(false));
                     }
                     break;
                 case "Midi":
@@ -332,12 +362,44 @@ internal sealed partial class FramePipeline : IDisposable
                         top(canvas);
                     });
                     break;
+                case "ApplyMaterial":
+                    var applied = step.Material();
+                    var uniforms = CompileMaterial(Material(applied.MaterialId)).Properties;
+                    foreach (var (name, overrides) in applied.Values)
+                    {
+                        if (!uniforms.Any(p => p.Name == name && p.Type is not ("Texture2D" or "SamplerState") &&
+                            p.Defaults.Length == overrides.Length))
+                        {
+                            throw new InvalidDataException(LanguageCatalog.Format("GraphMaterialPropertyInvalid", name));
+                        }
+                    }
+                    Layer(await MaterialLayer(applied, frame, step.Input("input", empty), null, token, (float)progress)
+                        .ConfigureAwait(false));
+                    break;
                 case "Shader":
                     var child = step.Input("input", empty);
                     var childB = step.Input("inputB", empty);
                     var motion = (float)step.Number("motion");
                     var phase = (float)step.Number("progress");
                     var frequencies = step.Input("series", Array.Empty<float>());
+                    var parameters = new MaterialInstance(node.MaterialId ?? Guid.Empty);
+                    foreach (var port in node.Ports.Where(p => !p.IsOutput && p.Id is not ("progress" or "energy" or "motion")))
+                    {
+                        if (port.Type == "Vector2" && step.HasVector(port.Id))
+                        {
+                            parameters.SetVector(port.Id, step.Vector(port.Id));
+                        }
+                        else if (port.Type == "Number" && (step.Connected(port.Id) || node.Settings.ContainsKey(port.Id) || node.MaterialId is null && port.DefaultValue.HasValue))
+                        {
+                            parameters.SetFloat(port.Id, (float)step.Number(port.Id));
+                        }
+                    }
+                    if (node.MaterialId.HasValue)
+                    {
+                        Layer(await MaterialLayer(parameters, frame, child, childB, token, phase, energy * gain,
+                            motion, node.Color, frequencies).ConfigureAwait(false));
+                        break;
+                    }
                     var pass = passes[(effect.GraphId, node.Id)];
                     // 绘制回调可能晚于当前节点求值，先捕获本帧的参数。
                     var vectors = pass.VectorUniforms.Count == 0 ? null :
@@ -345,7 +407,7 @@ internal sealed partial class FramePipeline : IDisposable
                     Layer(canvas => surfaces.WithInput(pass.UsesInput ? child : null, layer =>
                         surfaces.WithInput(pass.UsesInputB ? childB : null, layerB =>
                             pass.Draw(canvas, Size, frame, energy * gain, layer, motion: motion, tint: node.Color,
-                                bands: frequencies, inputB: layerB, progress: phase, vectors: vectors))));
+                                bands: frequencies, inputB: layerB, progress: phase, vectors: vectors, values: parameters.Values))));
                     break;
                 default:
                     throw new InvalidDataException(LanguageCatalog.Format("GraphUnknownNode", NodeLabels.Title(node)));
@@ -424,6 +486,10 @@ internal sealed partial class FramePipeline : IDisposable
             foreach (var child in compositions.Values.Distinct())
             {
                 child.Dispose();
+            }
+            foreach (var pass in materialPasses.Values)
+            {
+                pass.Dispose();
             }
             surfaces.Dispose();
             Mix.Dispose();

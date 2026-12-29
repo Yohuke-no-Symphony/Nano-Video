@@ -1,0 +1,188 @@
+using System.Text.Json;
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Application.Projects;
+
+/// <summary>统一管理 Assets 下的目录、项目文档、源文件及二进制文件。</summary>
+public static class AssetDatabase
+{
+    internal static ProjectFile Load(ProjectFile file) => new AssetScan(file).Run(opening: true, reloadDocuments: true);
+
+    public static ProjectFile Refresh(ProjectFile file, bool reloadDocuments = true)
+    {
+        var updated = new AssetScan(file).Run(opening: false, reloadDocuments);
+        WriteMetadata(updated);
+        return updated;
+    }
+
+    public static void WriteMetadata(ProjectFile file)
+    {
+        var entries = ValidateIndex(file);
+        foreach (var (path, metadata) in entries)
+        {
+            AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, path), metadata.Id, metadata.Kind);
+        }
+    }
+
+    internal static Dictionary<string, AssetMetadata> ValidateIndex(ProjectFile file, bool checkDisk = true)
+    {
+        var document = file.Document;
+        var entries = new Dictionary<string, AssetMetadata>(StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<Guid> { Guid.Empty, AssetFolders.Root };
+        void Register(string? relative, Guid id, string kind, string? extension = null)
+        {
+            if (!ids.Add(id))
+            {
+                throw AssetMetadata.Invalid(relative ?? "");
+            }
+            if (string.IsNullOrEmpty(relative))
+            {
+                return;
+            }
+            var path = AssetDisk.Resolve(file.DirectoryPath, relative);
+            if (!entries.TryAdd(relative, new(id, kind)) || extension is not null &&
+                !Path.GetExtension(relative).Equals(extension, StringComparison.OrdinalIgnoreCase))
+            {
+                throw AssetMetadata.Invalid(relative);
+            }
+            if (checkDisk && Path.Exists(path))
+            {
+                AssetMetadata.Check(file.DirectoryPath, path, id, kind);
+            }
+        }
+
+        foreach (var folder in document.Folders)
+        {
+            Register(AssetFolders.RelativePath(document, folder.Id), folder.Id, "Folder");
+        }
+        foreach (var item in document.Assets)
+        {
+            Register(item.Linked ? null : item.Path, item.Id, "Media");
+        }
+        foreach (var script in document.Scripts)
+        {
+            Register(script.Path, script.Id, script.Kind == "Shader" ? "Shader" : "Script", ScriptFiles.Extension(script));
+        }
+        foreach (var resource in document.Resources)
+        {
+            if (string.IsNullOrEmpty(resource.Path) || resource.Extension is ".hlsl" or ".cs" or ".nvgraph" or ".nvtimeline")
+            {
+                throw AssetMetadata.Invalid(resource.Path);
+            }
+            Register(resource.Path, resource.Id, "Resource");
+        }
+        if (document.Timelines.Length == 0)
+        {
+            foreach (var item in document.TimelineFiles)
+            {
+                Register(item.Path, item.Id, "Timeline", ".nvtimeline");
+            }
+            foreach (var item in document.GraphFiles)
+            {
+                Register(item.Path, item.Id, "Graph", ".nvgraph");
+            }
+        }
+        else
+        {
+            foreach (var item in document.Timelines)
+            {
+                Register(item.Path, item.Id, "Timeline", ".nvtimeline");
+            }
+            foreach (var item in document.Graphs)
+            {
+                Register(item.Path, item.Id, "Graph", ".nvgraph");
+            }
+        }
+        return entries;
+    }
+
+    public static ProjectFile SaveResources(ProjectFile file)
+    {
+        var resources = file.Document.Resources.ToArray();
+        var writes = new List<(string Path, string Source, string? Previous)>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<Guid> { Guid.Empty, AssetFolders.Root };
+        for (var i = 0; i < resources.Length; i++)
+        {
+            var item = resources[i];
+            var path = AssetDisk.Resolve(file.DirectoryPath, item.Path);
+            if (!names.Add(item.Path) || !ids.Add(item.Id))
+            {
+                throw AssetMetadata.Invalid(item.Path);
+            }
+            if (item.Missing)
+            {
+                continue;
+            }
+            AssetMetadata.Check(file.DirectoryPath, path, item.Id, "Resource");
+            if (!item.IsText)
+            {
+                resources[i] = item with { Missing = !File.Exists(path), Revision = File.Exists(path) ? AssetDisk.Stamp(path) : null };
+                continue;
+            }
+            if (EmbeddedId(item.Extension, item.Source) is { } id && id != item.Id)
+            {
+                throw AssetMetadata.Invalid(item.Path);
+            }
+            var actual = ReadHash(path);
+            var expected = ScriptFiles.Hash(item.Source);
+            if (actual != expected)
+            {
+                if (actual != item.Revision && (actual is not null || File.Exists(file.Path)))
+                {
+                    throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", item.Path));
+                }
+                writes.Add((item.Path, item.Source, actual));
+            }
+            resources[i] = item with { Revision = expected };
+        }
+        foreach (var (path, source, previous) in writes)
+        {
+            ScriptFiles.Write(file, path, source, previous);
+        }
+        foreach (var item in resources.Where(r => !r.Missing))
+        {
+            AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, item.Path), item.Id, "Resource");
+        }
+        return file with { Document = file.Document with { Resources = resources } };
+    }
+
+    internal static Guid? EmbeddedId(string extension, string source)
+    {
+        if (extension is ".nvmat" or ".nvstyle")
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(source);
+                if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("Id", out var id) &&
+                    id.ValueKind == JsonValueKind.String && id.TryGetGuid(out var value))
+                {
+                    return value;
+                }
+            }
+            catch (JsonException)
+            {
+                // 编辑器可继续打开工程并显示资源自身的语法错误。
+            }
+        }
+        return null;
+    }
+
+    private static string? ReadHash(string path) => File.Exists(path)
+        ? ScriptFiles.Hash(File.ReadAllText(path, ScriptFiles.utf8)) : null;
+
+    internal static bool HasExternalChanges(ProjectFile file) =>
+        file.Document.Resources.Any(r => r.IsText && !r.Missing && r.Revision is not null &&
+            ReadHash(AssetDisk.Resolve(file.DirectoryPath, r.Path)) != r.Revision);
+
+    internal static void CopyBinaryResources(ProjectFile source, string destination, IEnumerable<ProjectResource> resources)
+    {
+        foreach (var item in resources.Where(r => !r.Missing && !r.IsText))
+        {
+            var target = AssetDisk.Resolve(destination, item.Path);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(AssetDisk.Resolve(source.DirectoryPath, item.Path), target);
+        }
+    }
+}

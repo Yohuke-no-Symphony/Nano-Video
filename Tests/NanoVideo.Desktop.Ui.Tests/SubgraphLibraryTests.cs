@@ -20,7 +20,7 @@ public sealed class SubgraphLibraryTests : IDisposable
         var image = Path.Combine(file.DirectoryPath, "测试.png");
         File.WriteAllBytes(image, [1, 2, 3]);
         file = AssetCatalog.Import(file, image, true);
-        var document = AssetFolders.Create(file.Document, AssetFolders.GraphRoot, "效果");
+        var document = AssetFolders.Create(file.Document, AssetFolders.Root, "效果");
         var script = NodeCatalog.Create("Code", 0, 0);
         var code = ScriptLanguage.CreateClass("Code", script.Label, script.Id)
             .Replace("Energy * Energy", "global::Gain.Twice(Energy)", StringComparison.Ordinal);
@@ -33,7 +33,7 @@ public sealed class SubgraphLibraryTests : IDisposable
         GraphAsset leaf = new(Guid.NewGuid(), "计算", new([input, script, output, backdrop],
         [
             new(input.Id, "value", script.Id, "energy"), new(script.Id, "value", output.Id, "value")
-        ])) { Path = "Assets/Graphs/效果/计算.nvgraph" };
+        ])) { Path = "Assets/效果/计算.nvgraph" };
         var nested = Subgraphs.Instance(leaf, 0, 0);
         GraphAsset parent = new(Guid.NewGuid(), "总控", new([input, nested, output],
         [
@@ -69,7 +69,7 @@ public sealed class SubgraphLibraryTests : IDisposable
         Assert.Equal(2, once.Scripts.Length);
         Assert.Single(once.Assets);
         var twice = library.InsertGroup(entry, target with { Document = once }, once.Graph!);
-        Assert.All(twice.Assets, asset => Assert.StartsWith("Assets/Media/Images/", asset.Path, StringComparison.Ordinal));
+        Assert.All(twice.Assets, asset => Assert.StartsWith("Assets/", asset.Path, StringComparison.Ordinal));
         Assert.Equal(2, twice.Assets.DistinctBy(asset => asset.Path).Count());
         Assert.Equal(3, twice.Scripts.Length);
         CheckCompilation(twice);
@@ -81,7 +81,7 @@ public sealed class SubgraphLibraryTests : IDisposable
         CheckCompilation(actual);
         Assert.Equal(5, actual.Graphs.DistinctBy(g => g.Id).Count());
         Assert.Equal(5, actual.Graphs.DistinctBy(g => g.Path).Count());
-        Assert.Equal(2, actual.Graphs.Count(g => g.Path.StartsWith("Assets/Graphs/效果/", StringComparison.Ordinal)));
+        Assert.Equal(2, actual.Graphs.Count(g => g.Path.StartsWith("Assets/效果/", StringComparison.Ordinal)));
         Assert.DoesNotContain(actual.Graphs, g => file.Document.Graphs.Any(original => original.Id == g.Id));
         Assert.All(actual.Assets, item =>
         {

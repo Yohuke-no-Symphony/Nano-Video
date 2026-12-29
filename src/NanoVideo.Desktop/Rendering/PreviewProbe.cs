@@ -12,7 +12,7 @@ internal static class PreviewProbe
     public static Window Create()
     {
         var view = new SkiaFrameView();
-        var window = new Window { Title = "NanoVideo · SkSL", Width = 960, Height = 540, Content = view };
+        var window = new Window { Title = "NanoVideo · HLSL", Width = 960, Height = 540, Content = view };
         var frames = new Queue<long>([2388, 2400, 2412]);
         void NextFrame()
         {

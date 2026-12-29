@@ -103,7 +103,7 @@ public static class TimelineProperties
 
     public static TimelineSequence ChangeEffects(TimelineSequence sequence, Guid host, Func<EffectInstance[], EffectInstance[]> change)
     {
-        if (sequence.Tracks.Any(t => t.Id == host && t.Kind == TrackKind.Group))
+        if (sequence.Tracks.Any(t => t.Id == host))
         {
             return ChangeTrack(sequence, host, t => t with { Effects = change(t.Effects) });
         }

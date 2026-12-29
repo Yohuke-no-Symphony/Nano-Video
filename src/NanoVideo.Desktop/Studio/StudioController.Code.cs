@@ -18,8 +18,9 @@ internal sealed partial class StudioController
     private ScriptVersion? currentVersion;
     private ScriptVersion? workingVersion;
 
-    internal bool KeepRunningVersion => currentVersion is { Success: false } && workingVersion is not null && trust.IsTrusted;
-    internal string? CompilationStatus => currentVersion is { Success: false }
+    private bool HasBlockingError => currentVersion?.Blocks(Document) == true;
+    internal bool KeepRunningVersion => HasBlockingError && workingVersion is not null && trust.IsTrusted;
+    internal string? CompilationStatus => HasBlockingError
         ? UiLanguage.Get(KeepRunningVersion ? "CompileFailedFallback" : "CompileFailedPaused")
         : null;
 
@@ -40,21 +41,35 @@ internal sealed partial class StudioController
         Changed += RefreshCode;
     }
 
+    private ScriptAsset? EditableScript(Guid? id)
+    {
+        if (Document.Resources.FirstOrDefault(r => r.Id == id && r.Extension == ".hlsli") is { } include)
+        {
+            return new(include.Id, "Shader", include.Name, include.Source, []) { Path = include.Path, Missing = include.Missing };
+        }
+        return Document.Scripts.FirstOrDefault(s => s.Id == id);
+    }
+
     private void RefreshCode()
     {
         if (Document.Scripts.Length == 0)
         {
             currentVersion = null;
         }
-        else if (currentVersion?.Matches(Document.Scripts) != true)
+        else if (currentVersion?.Matches(Document.Scripts, Document.Resources) != true)
         {
-            currentVersion = ScriptVersion.Compile(Document.Scripts);
+            currentVersion = ScriptVersion.Compile(Document.Scripts, resources: Document.Resources);
         }
-        if (currentVersion is { Success: true } version)
+        if (HasBlockingError && workingVersion is null && trust.IsTrusted && File is { } opened)
         {
-            if (trust.IsTrusted)
+            workingVersion = LastScriptBuild.Load(host.DirectoryPath, opened);
+        }
+        if (currentVersion is { } version && !HasBlockingError)
+        {
+            if (trust.IsTrusted && version.Success && workingVersion != version && File is { } project)
             {
                 workingVersion = version;
+                LastScriptBuild.Save(host.DirectoryPath, project, version);
             }
             var scripts = Document.Scripts.Select(script =>
             {
@@ -79,7 +94,7 @@ internal sealed partial class StudioController
         code.Project = currentVersion?.Build;
         if (editing is { } id && !code.HasUnappliedChanges)
         {
-            if (Document.Scripts.FirstOrDefault(script => script.Id == id) is { } updated)
+            if (EditableScript(id) is { } updated)
             {
                 code.Edit(updated.AsNode());
                 if (currentVersion is { } build)
@@ -99,7 +114,7 @@ internal sealed partial class StudioController
     {
         playback = file;
         status = CompilationStatus ?? "";
-        if (currentVersion is not { Success: false })
+        if (!HasBlockingError)
         {
             return true;
         }
@@ -107,9 +122,15 @@ internal sealed partial class StudioController
         {
             return false;
         }
-        playback = file with { Document = ScriptAssets.Normalize(file.Document with { Scripts = workingVersion!.Scripts }) };
+        playback = file with { Document = FallbackDocument(file.Document) };
         return true;
     }
+
+    private ProjectDocument FallbackDocument(ProjectDocument document) => ScriptAssets.Normalize(document with
+    {
+        Scripts = workingVersion!.Scripts,
+        Resources = [.. document.Resources.Where(r => r.Extension != ".hlsli"), .. workingVersion.Includes]
+    });
 
     internal async Task RequestProjectTrustAsync()
     {
@@ -143,8 +164,17 @@ internal sealed partial class StudioController
     private async Task<ScriptAnalysis> SaveAndCheckAsync(VisualNode node, string source, CancellationToken token)
     {
         var snapshot = Document;
+        if (snapshot.Resources.FirstOrDefault(r => r.Id == node.Id && r.Extension == ".hlsli") is { } include)
+        {
+            token.ThrowIfCancellationRequested();
+            if (include.Source != source)
+            {
+                SaveResource(include with { Source = source });
+            }
+            return currentVersion?.ForEditor(node.Id) ?? new([], [], false);
+        }
         var item = snapshot.Scripts.Single(script => script.Id == node.Id);
-        if (item.Source == source && currentVersion is { } existing && existing.Matches(snapshot.Scripts))
+        if (item.Source == source && currentVersion is { } existing && existing.Matches(snapshot.Scripts, snapshot.Resources))
         {
             return existing.ForEditor(node.Id);
         }
@@ -154,7 +184,7 @@ internal sealed partial class StudioController
         return await Operations.RunAsync("Tasks.CompileScripts", async context =>
         {
             var cancellation = context.CancellationToken;
-            var build = await Task.Run(() => ScriptVersion.Compile(next.Scripts, cancellation), cancellation);
+            var build = await Task.Run(() => ScriptVersion.Compile(next.Scripts, cancellation, next.Resources), cancellation);
             cancellation.ThrowIfCancellationRequested();
             if (editing != node.Id || Document != snapshot)
             {
@@ -206,14 +236,14 @@ internal sealed partial class StudioController
 
     private Task LocateDiagnosticAsync(ScriptDiagnostic issue)
     {
-        var script = Document.Scripts.FirstOrDefault(item => item.Id == issue.ScriptId);
+        var script = EditableScript(issue.ScriptId);
         return script is null ? Task.CompletedTask : OpenCodeAsync(script.Id, issue.Line, issue.Column);
     }
 
-    private async Task OpenCodeAsync(Guid? id, int line = 0, int column = 0)
+    private async Task OpenCodeAsync(Guid? id, int line = 0, int column = 0, bool? external = null)
     {
         var scriptId = GraphData.Nodes.FirstOrDefault(n => n.Id == id)?.ScriptId ?? id;
-        if (Document.Scripts.FirstOrDefault(s => s.Id == scriptId) is not { } script)
+        if (EditableScript(scriptId) is not { } script)
         {
             throw new InvalidOperationException(UiLanguage.Get("ScriptSelectNode"));
         }
@@ -221,7 +251,7 @@ internal sealed partial class StudioController
         {
             return;
         }
-        if (host.Settings.OpenScriptsExternally && File is not null)
+        if ((external ?? host.Settings.OpenScriptsExternally) && File is not null && !code.HasUnappliedChanges)
         {
             try
             {

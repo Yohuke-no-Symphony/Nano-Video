@@ -8,13 +8,14 @@ public sealed class RuntimeEffectPassTests
     public void BindsOnlyCustomFloat2UniformsAndResetsMissingValues()
     {
         const string SOURCE = """
-            uniform float2 resolution;
-            uniform float2 anchor;
-            // uniform float2 fake;
-            uniform /* float2 fake; */ float2 offset;
-            uniform float2 size;
-            half4 main(float2 p) {
-                return half4(offset.x + size.y, offset.y, anchor.x / resolution.y, 1);
+            float2 resolution;
+            float2 anchor;
+            // float2 fake;
+            /* float2 fake; */ float2 offset;
+            float2 size;
+            float4 PSMain(float4 position : SV_Position) : SV_Target {
+                float2 p = position.xy;
+                return float4(offset.x + size.y, offset.y, anchor.x / resolution.y, 1);
             }
             """;
         using var pass = new RuntimeEffectPass(SOURCE);
@@ -33,28 +34,28 @@ public sealed class RuntimeEffectPassTests
     }
 
     [Theory]
-    [InlineData("/* uniform float2 speed; */ uniform float speed;")]
-    [InlineData("uniform float2 energy;")]
-    [InlineData("uniform float2 series;")]
-    [InlineData("uniform float2 inputLayer;")]
-    [InlineData("uniform float2 offsets[2];")]
-    public void RejectsFakeReservedAndUnsupportedVectorNames(string declaration)
+    [InlineData("float2 energy;", "energy")]
+    [InlineData("float2 series;", "series")]
+    [InlineData("float2 inputLayer;", "inputLayer")]
+    [InlineData("float2 offsets[2];", "offsets[1]")]
+    public void RejectsReservedAndUnsupportedVectorNames(string declaration, string expression)
     {
         Assert.Throws<ArgumentException>("source", () => new RuntimeEffectPass(declaration +
-            " half4 main(float2 p) { return half4(1); }"));
+            $" float4 PSMain() : SV_Target {{ return float4({expression}, 0, 1); }}"));
     }
 
     [Fact]
     public void BindsSpectrumMotionAndTintIndependentlyOfEnergy()
     {
         const string SOURCE = """
-            uniform shader spectrum;
-            uniform float bandCount;
-            uniform float motion;
-            uniform float4 tint;
-            uniform float energy;
-            half4 main(float2 p) {
-                return half4(tint.r, spectrum.eval(float2(bandCount - .5, .5)).r, motion * energy, 1);
+            Texture2D<float4> spectrum;
+            float bandCount;
+            float motion;
+            float4 tint;
+            float energy;
+            float4 PSMain(float4 position : SV_Position) : SV_Target {
+                float2 p = position.xy;
+                return float4(tint.r, spectrum.Load(int3(max(0, (int)bandCount - 1), 0, 0)).r, motion * energy, 1);
             }
             """;
         using var pass = new RuntimeEffectPass(SOURCE);
@@ -70,13 +71,14 @@ public sealed class RuntimeEffectPassTests
     public void BindsFrameAndInputLayerWithoutRetainingThePreviousFrame()
     {
         const string SOURCE = """
-            uniform shader inputLayer;
-            uniform float2 resolution;
-            uniform float energy;
-            uniform float time;
-            half4 main(float2 p) {
-                half4 src = inputLayer.eval(p);
-                return half4(src.r, energy, time * resolution.y, 1);
+            Texture2D<float4> inputLayer;
+            float2 resolution;
+            float energy;
+            float time;
+            float4 PSMain(float4 position : SV_Position) : SV_Target {
+                float2 p = position.xy;
+                float4 src = inputLayer.Load(int3(p, 0));
+                return float4(src.r, energy, time * resolution.y, 1);
             }
             """;
         using var input = new SKBitmap(2, 2);
@@ -96,15 +98,15 @@ public sealed class RuntimeEffectPassTests
     public void IncludesCompilerDiagnosticForInvalidSource()
     {
         var error = Assert.Throws<ArgumentException>("source",
-            () => new RuntimeEffectPass("half4 main(float2 p) { return undeclared; }"));
+            () => new RuntimeEffectPass("float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return undeclared; }"));
         Assert.Contains("undeclared", error.Message);
     }
 
     [Fact]
-    public void RejectsUnboundParameter()
+    public void ReflectsCustomScalarsAndIgnoresCommentedDeclarations()
     {
-        var error = Assert.Throws<ArgumentException>("source",
-            () => new RuntimeEffectPass("uniform float unknown; half4 main(float2 p) { return half4(unknown); }"));
-        Assert.Contains("unknown", error.Message);
+        using var pass = new RuntimeEffectPass("/* float2 speed; */ float speed; float4 PSMain() : SV_Target { return speed; }");
+        Assert.Empty(pass.VectorUniforms);
+        Assert.Equal("float", pass.Uniforms["speed"]);
     }
 }

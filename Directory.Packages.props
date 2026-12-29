@@ -17,6 +17,10 @@
     <PackageVersion Include="Material.Icons" Version="3.0.2" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="SkiaSharp.HarfBuzz" Version="3.119.4" />
+    <PackageVersion Include="MonoGame.Tool.Dxc" Version="1.9.2607.1" />
+    <PackageVersion Include="Silk.NET.MoltenVK.Native" Version="2.23.0" />
+    <PackageVersion Include="Silk.NET.Vulkan.SwiftShader.Native" Version="2025.9.8" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />

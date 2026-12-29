@@ -23,6 +23,70 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class IdeSyncTests
 {
     [AvaloniaFact]
+    public async Task ProjectActivationStartsTheConfiguredEditorForAllSourceKindsAndFallsBackIfMissing()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var folder = Directory.CreateTempSubdirectory("nv-ide 路径 ");
+        var window = App.CreateMainWindow();
+        var host = new StudioHost(folder.FullName);
+        Assert.True(host.Settings.OpenScriptsExternally);
+        var launcher = Path.Combine(folder.FullName, "Rider Probe");
+        await File.WriteAllTextAsync(launcher, """
+            #!/bin/sh
+            printf '%s\n' "$@" > "$0.tmp"
+            mv "$0.tmp" "$0.args"
+            """, TestContext.Current.CancellationToken);
+        File.SetUnixFileMode(launcher, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        host.Configure(host.Settings with { ExternalEditor = launcher });
+        StudioController studio = new(window, host);
+        var code = new ScriptAsset(Guid.NewGuid(), "Code", "声音", ScriptLanguage.DefaultSource("Code"),
+            NodeCatalog.Create("Code", 0, 0).Ports) { Path = "Assets/声音.cs" };
+        var shader = new ScriptAsset(Guid.NewGuid(), "Shader", "Tint", "float4 PSMain() : SV_Target { return 1; }", [])
+        {
+            Path = "Assets/Tint.hlsl"
+        };
+        var include = new ProjectResource(Guid.NewGuid(), "Assets/共享 参数.hlsli", "// Include");
+        var project = ProjectCreationService.Create(folder.FullName, ProjectDocument.CreateDefault("工作 区") with
+        {
+            Scripts = [code, shader], Resources = [include]
+        });
+        try
+        {
+            studio.Attach(project);
+            window.Show();
+            var tree = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+            foreach (var id in new[] { code.Id, shader.Id, include.Id })
+            {
+                tree.SelectResource(id);
+                tree.Model.Activate(tree.Model.Visible.Single(row => row.Id == id));
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                while (!File.Exists(launcher + ".args"))
+                {
+                    await Task.Delay(15, timeout.Token);
+                }
+                Assert.Equal([ScriptWorkspace.SolutionPath(studio.File!), "--line", "1", "--column", "1",
+                    ScriptWorkspace.SourceFile(studio.File!, id)], File.ReadAllLines(launcher + ".args"));
+                File.Delete(launcher + ".args");
+            }
+            host.Configure(host.Settings with { ExternalEditor = launcher + ".missing" });
+            await studio.ResourceCommandAsync("Open", include.Id);
+            using var frame = window.CaptureRenderedFrame();
+            var panel = Assert.IsType<CodeEditorView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Code).Body.Content);
+            Assert.Equal(include.Source, Assert.Single(panel.GetVisualDescendants().OfType<AvaloniaEdit.TextEditor>()).Text);
+        }
+        finally
+        {
+            studio.Attach(project);
+            window.Close();
+            folder.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task ProjectNamespaceIsSyncedWithoutRewritingExistingSources()
     {
         await WithWorkspace(async (studio, script, path) =>
@@ -228,9 +292,9 @@ public sealed class IdeSyncTests
             var project = ScriptWorkspace.ProjectPath(studio.File!);
             var original = File.ReadAllBytes(path);
             var folder = Assert.Single(studio.Document.Folders);
-            Assert.Equal("Assets/Scripts/振幅.cs", Link());
+            Assert.Equal("Assets/振幅.cs", Link());
             studio.Edit(AssetOperations.Apply(studio.File!, AssetFolders.MoveScript(studio.Document, script.Id, folder.Id)));
-            Assert.Equal("Assets/Scripts/控制/振幅.cs", Link());
+            Assert.Equal("Assets/控制/振幅.cs", Link());
             await SaveAsync(studio);
             Assert.False(File.Exists(path));
             Assert.Equal(original, File.ReadAllBytes(ScriptWorkspace.SourceFile(studio.File!, script.Id)));
@@ -255,18 +319,18 @@ public sealed class IdeSyncTests
             window.Show();
             var project = ScriptWorkspace.ProjectPath(file);
             Assert.Empty(XDocument.Load(project).Descendants("Compile"));
-            var folder = Path.Combine(file.DirectoryPath, "Assets", "Scripts");
+            var folder = Path.Combine(file.DirectoryPath, "Assets");
             var helper = Path.Combine(folder, "Shared.cs");
             File.WriteAllText(helper, "public static class Shared { }");
             await studio.InspectAssetsAsync();
             await studio.InspectAssetsAsync();
             var id = Assert.Single(studio.Document.Scripts).Id;
-            Assert.Equal("Assets/Scripts/Shared.cs", Include());
+            Assert.Equal("Assets/Shared.cs", Include());
             var moved = Path.Combine(folder, "Formula.cs");
             File.Move(helper, moved);
             await studio.InspectAssetsAsync(onActivation: true);
             Assert.Equal(id, Assert.Single(studio.Document.Scripts).Id);
-            Assert.Equal("Assets/Scripts/Formula.cs", Include());
+            Assert.Equal("Assets/Formula.cs", Include());
             host.Configure(host.Settings with { AutoRefreshAssets = false });
             File.Delete(moved);
             await studio.InspectAssetsAsync(onActivation: true);
@@ -482,13 +546,15 @@ public sealed class IdeSyncTests
     {
         var folder = Directory.CreateTempSubdirectory("vm-ide-sync-");
         var window = App.CreateMainWindow();
-        StudioController studio = new(window, new(folder.FullName));
+        var host = new StudioHost(folder.FullName);
+        host.Configure(host.Settings with { OpenScriptsExternally = false });
+        StudioController studio = new(window, host);
         ScriptAsset script = new(Guid.NewGuid(), "Code", "振幅", ScriptLanguage.DefaultSource("Code"),
             NodeCatalog.Create("Code", 0, 0).Ports);
         var first = script.AsNode() with { Id = Guid.NewGuid() };
         var second = script.AsNode() with { Id = Guid.NewGuid(), X = 420 };
         var document = ProjectDocument.CreateDefault("脚本联动") with { Graphs = [new(Guid.NewGuid(), "共享", new([first, second], []))], Scripts = [script] };
-        var project = ProjectCreationService.Create(folder.FullName, AssetFolders.Create(document, AssetFolders.ScriptRoot, "控制"));
+        var project = ProjectCreationService.Create(folder.FullName, AssetFolders.Create(document, AssetFolders.Root, "控制"));
         try
         {
             studio.Attach(project);

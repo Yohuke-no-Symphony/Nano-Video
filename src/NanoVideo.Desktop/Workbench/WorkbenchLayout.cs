@@ -10,16 +10,16 @@ internal sealed record WorkbenchLayout(LayoutNode Main, DetachedLayout[] Floatin
             Split(.62, false,
                 Group(.19, WorkbenchPanel.Assets, WorkbenchPanel.Library),
                 Group(.60, Preview, WorkbenchPanel.Graph, Code),
-                Group(.21, Properties, Effects)),
-            Group(.38, WorkbenchPanel.Timeline)), []);
+                Group(.21, Properties, Effects, Styles)),
+            Group(.38, WorkbenchPanel.Timeline, WorkbenchPanel.Console)), []);
 
     public static WorkbenchLayout Programming => new(
         Split(1, false,
-            Split(.58, true, Group(.63, Code, WorkbenchPanel.Graph), Group(.37, WorkbenchPanel.Timeline)),
-            Split(.42, true, Group(.53, Preview), Group(.47, Properties, Effects, WorkbenchPanel.Assets, WorkbenchPanel.Library))), []);
+            Split(.58, true, Group(.63, Code, WorkbenchPanel.Graph), Group(.37, WorkbenchPanel.Timeline, WorkbenchPanel.Console)),
+            Split(.42, true, Group(.53, Preview), Group(.47, Properties, Effects, Styles, WorkbenchPanel.Assets, WorkbenchPanel.Library))), []);
 
     public static WorkbenchLayout Screening => new(
-        Split(1, true, Group(.78, Preview), Group(.22, WorkbenchPanel.Timeline, WorkbenchPanel.Assets, Properties, Effects, WorkbenchPanel.Graph, Code, WorkbenchPanel.Library)), []);
+        Split(1, true, Group(.78, Preview), Group(.22, WorkbenchPanel.Timeline, WorkbenchPanel.Console, WorkbenchPanel.Assets, Properties, Effects, Styles, WorkbenchPanel.Graph, Code, WorkbenchPanel.Library)), []);
 
     public bool IsValid()
     {

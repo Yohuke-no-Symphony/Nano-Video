@@ -29,6 +29,18 @@ internal static class SequenceCopy
         static AnimationCurve[] Curves(AnimationCurve[] curves) =>
             curves.Select(curve => curve with { Keys = [.. curve.Keys] }).ToArray();
 
+        TextStyle Style(TextStyle style) => style with
+        {
+            FontAssetId = style.FontAssetId is { } font ? Resolve(font) : null
+        };
+
+        TextLayer Text(TextLayer text) => ((TextLayer)Style(text)) with
+        {
+            StyleId = text.StyleId is { } id ? Resolve(id) : null,
+            Overrides = [.. text.Overrides],
+            Runs = text.Runs.Select(run => run with { Style = Style(run.Style), Fields = [.. run.Fields] }).ToArray()
+        };
+
         EffectInstance Effect(EffectInstance effect)
         {
             string Port(string key) => portId?.Invoke(effect.GraphId, key) ?? key;
@@ -36,6 +48,12 @@ internal static class SequenceCopy
             {
                 Id = preserveIds ? effect.Id : Guid.NewGuid(),
                 GraphId = graphs?.GetValueOrDefault(effect.GraphId, effect.GraphId) ?? effect.GraphId,
+                Material = effect.Material is { } material ? material with
+                {
+                    MaterialId = Resolve(material.MaterialId),
+                    Values = material.Values.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray()),
+                    Textures = material.Textures.ToDictionary(pair => pair.Key, pair => Resolve(pair.Value))
+                } : null,
                 Parameters = effect.Parameters.ToDictionary(p => Port(p.Key), p => p.Value),
                 VectorParameters = effect.VectorParameters.ToDictionary(p => Port(p.Key), p => p.Value),
                 GroupOverrides = effect.GroupOverrides.ToDictionary(p => Port(p.Key),
@@ -58,6 +76,8 @@ internal static class SequenceCopy
                 Clips = track.Clips.Select(clip => clip with
                 {
                     Id = local[clip.Id], AssetId = clip.AssetId is { } id ? Resolve(id) : null,
+                    QueueSourceId = clip.QueueSourceId is { } queue ? Resolve(queue) : null,
+                    Text = clip.Text is { } text ? Text(text) : null,
                     CompositionId = clip.CompositionId is { } child ? Resolve(child) : null,
                     TextOverrides = clip.TextOverrides.ToDictionary(p => Resolve(p.Key), p => p.Value),
                     ImageOverrides = clip.ImageOverrides.ToDictionary(p => Resolve(p.Key), p => Resolve(p.Value)),

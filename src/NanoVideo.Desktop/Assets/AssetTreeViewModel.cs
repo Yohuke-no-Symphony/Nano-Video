@@ -20,23 +20,32 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public event Action<Guid>? TimelineRequested;
     public event Action<Guid>? GraphRequested;
 
+    public event Action<AssetTreeRow>? FileRequested;
+    public event Action? Rebuilding;
+    public event Action? Rebuilt;
+    private Dictionary<Guid, AssetTreeRow> index = [];
+    private Guid location = AssetFolders.Root;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Empty))]
     private AssetTreeRow[] visible = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRename))]
-    [NotifyPropertyChangedFor(nameof(CanMoveSelection))]
-    [NotifyPropertyChangedFor(nameof(CanRemove))]
-    [NotifyPropertyChangedFor(nameof(CanRelink))]
-    [NotifyPropertyChangedFor(nameof(CanSetMaster))]
-    [NotifyPropertyChangedFor(nameof(InScripts))]
-    [NotifyPropertyChangedFor(nameof(InGraphs))]
-    [NotifyPropertyChangedFor(nameof(InEffects))]
+    private AssetTreeRow[] directories = [];
+
+    [ObservableProperty]
+    private bool twoColumns;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Thumbnails))]
+    private double thumbnailSize;
+
+    [ObservableProperty]
+    private string breadcrumb = "Assets";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateFolder))]
-    [NotifyPropertyChangedFor(nameof(InTimelines))]
     [NotifyPropertyChangedFor(nameof(SelectedScript))]
-    [NotifyPropertyChangedFor(nameof(SelectedScriptFolder))]
     private AssetTreeRow? selected;
 
     [ObservableProperty]
@@ -49,34 +58,37 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     [ObservableProperty]
     private bool hasEditableGraph;
 
+    public bool Thumbnails => ThumbnailSize >= 32;
     public bool Searching => !string.IsNullOrWhiteSpace(Search);
     public bool Empty => Visible.Length == 0;
     public bool CanRename => Selected is { Editable: true };
-    public bool CanCreateFolder => Selected?.ReadOnly != true && CurrentFolder != AssetFolders.MediaRoot;
+    public bool CanCreateFolder => Selected?.ReadOnly != true && (Selected is not null || CurrentDirectory?.ReadOnly != true);
     public bool CanMoveSelection => Selected is { Editable: true } row && folders.Keys.Any(id => CanMove(row, id));
     public bool CanRemove => Selected is { Editable: true, References: 0, ActiveTimeline: false };
-    public bool InEffects => Selected?.RootId == AssetFolders.EffectRoot;
-    public bool InTimelines => Selected?.RootId == AssetFolders.TimelineRoot;
-    public bool InGraphs => Selected?.RootId == AssetFolders.GraphRoot;
     public bool SelectedScript => Selected is { Script: true, CanInsert: true };
-    public bool SelectedScriptFolder => InScripts && Selected!.IsFolder;
     public bool CanRelink => Selected?.Asset is not null;
     public bool CanSetMaster => Selected is { Asset.Kind: AssetKind.Audio, Master: false, Missing: false };
-    public Guid CurrentFolder => Selected is { IsFolder: true } row ? row.Id : Selected?.ParentId ?? AssetFolders.VisualRoot;
-    public bool InScripts => Selected?.RootId == AssetFolders.ScriptRoot;
-    public Guid ScriptFolder => InScripts ? CurrentFolder : AssetFolders.ScriptRoot;
+    public AssetTreeRow? CurrentDirectory => folders.GetValueOrDefault(location);
+    public Guid CurrentFolder => Selected is { ReadOnly: false } row ? row.IsFolder ? row.Id : row.ParentId!.Value :
+        CurrentDirectory is { ReadOnly: false } folder ? folder.Id : AssetFolders.Root;
+    public Guid ScriptFolder => CurrentFolder;
+    public AssetTreeRow? Find(Guid id) => index.GetValueOrDefault(id);
 
-    public void SelectScript(Guid id)
+    public void SelectResource(Guid id)
     {
-        var node = AssetFolders.Scripts(document).Single(script => script.Id == id);
-        Reveal(AssetFolders.FolderOf(document, node));
+        if (Find(id) is not { } row)
+        {
+            return;
+        }
+        Reveal(row.ParentId ?? row.Id);
         Rebuild();
-        Selected = Visible.Single(row => row.Script && row.Id == id);
+        Selected = row;
     }
 
     public void Reset()
     {
         collapsed.Clear();
+        location = AssetFolders.Root;
         Search = null;
         Selected = null;
     }
@@ -89,21 +101,14 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         folders = AssetFolders.All(document).ToDictionary(folder => folder.Id,
             folder => new AssetTreeRow(folder.Id, folder.Name, folder.ParentId)
             {
-                Folder = folder
+                Folder = folder, FilePath = file is null ? null : Path.Combine(file.DirectoryPath, AssetFolders.RelativePath(document, folder.Id))
             });
+        string? Full(string? path) => file is null || string.IsNullOrEmpty(path) ? path : Path.Combine(file.DirectoryPath, path);
         AddPresets();
         foreach (var folder in folders.Values.Where(row => row.ParentId.HasValue))
         {
             folders[folder.ParentId!.Value].Children.Add(folder);
         }
-        var allNodes = ProjectReferences.Nodes(current).ToArray();
-        var sequences = ProjectReferences.Sequences(current).ToArray();
-        var mediaRefs = sequences.SelectMany(ProjectReferences.Media)
-            .Concat(allNodes.Select(n => n.AssetId).OfType<Guid>())
-            .Concat(current.Timelines.Where(t => t.Id != current.TimelineId).Select(t => t.MasterId).OfType<Guid>())
-            .ToLookup(id => id);
-        var graphRefs = sequences.SelectMany(ProjectReferences.Effects).Select(effect => effect.GraphId)
-            .Concat(allNodes.Select(n => n.GraphId).OfType<Guid>()).ToLookup(id => id);
         foreach (var asset in current.Assets)
         {
             var parent = AssetFolders.FolderOf(current, asset);
@@ -121,40 +126,75 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             var state = UiLanguage.Get(missing ? "Missing" : asset.Linked ? "AssetLinked" : "AssetCopy");
             folders[parent].Children.Add(new(asset.Id, asset.Name, parent)
             {
-                Asset = asset, Master = master, Missing = missing, References = mediaRefs[asset.Id].Count(),
+                Asset = asset, Master = master, Missing = missing, FilePath = path,
                 Details = $"{kind}  ·  {state}\n{path}"
             });
         }
         foreach (var timeline in current.Timelines)
         {
-            var parent = AssetDisk.Folder(current, timeline.Path, AssetFolders.TimelineRoot);
+            var parent = AssetDisk.Folder(current, timeline.Path);
             folders[parent].Children.Add(new(timeline.Id, timeline.Name, parent)
             {
-                Timeline = true, ActiveTimeline = timeline.Id == current.TimelineId, Details = timeline.Path
+                Timeline = true, ActiveTimeline = timeline.Id == current.TimelineId, FilePath = Full(timeline.Path), Details = timeline.Path
             });
         }
         foreach (var graph in current.Graphs)
         {
-            var parent = AssetDisk.Folder(current, graph.Path, AssetFolders.DefaultRoot(graph.Kind));
+            var parent = AssetDisk.Folder(current, graph.Path);
             folders[parent].Children.Add(new(graph.Id, graph.Name, parent)
             {
-                Graph = true, References = graphRefs[graph.Id].Count(), Details = graph.Path,
-                IsEffectGraph = graph.Kind != GraphKind.Subgraph
+                Graph = true, FilePath = Full(graph.Path), Details = graph.Path,
+                Kind = graph.Kind
             });
         }
-        var instances = allNodes.ToLookup(node => node.ScriptId ?? node.Id);
+        var instances = ProjectReferences.Nodes(current).ToLookup(node => node.ScriptId ?? node.Id);
         foreach (var node in current.Scripts)
         {
             var parent = AssetFolders.FolderOf(current, node);
             folders[parent].Children.Add(new(node.Id, node.Path is null ? node.Label : Path.GetFileName(node.Path), parent)
             {
-                ScriptKind = node.Kind, CanInsert = node.IsNode, Missing = node.Missing, References = instances[node.Id].Count(),
+                ScriptKind = node.Kind, CanInsert = node.IsNode, Missing = node.Missing, FilePath = Full(node.Path),
                 Details = $"{UiLanguage.Get(node.Kind + "Item")}  ·  {UiLanguage.Format("AssetScriptCount", instances[node.Id].Count())}"
             });
         }
-        foreach (var root in folders.Values.Where(row => row.ParentId is null))
+        foreach (var resource in current.Resources)
+        {
+            var parent = AssetFolders.FolderOf(current, resource);
+            folders[parent].Children.Add(new(resource.Id, resource.Name, parent)
+            {
+                Resource = resource, Missing = resource.Missing, FilePath = Full(resource.Path), Details = resource.Path
+            });
+        }
+        var roots = folders.Values.Where(row => row.ParentId is null).ToArray();
+        foreach (var root in roots)
         {
             Prepare(root, root.Id, 0);
+        }
+        index = roots.SelectMany(row => row.DescendantsAndSelf()).ToDictionary(row => row.Id);
+        foreach (var item in index.Values.Where(row => !row.IsFolder && !row.ReadOnly && row.Asset is null))
+        {
+            foreach (var id in AssetRelations.Dependencies(current, item.Id))
+            {
+                if (index.TryGetValue(id, out var dependency))
+                {
+                    dependency.References++;
+                    if (!item.Dependencies.Contains(dependency))
+                    {
+                        item.Dependencies.Add(dependency);
+                        dependency.ReferencedBy.Add(item);
+                    }
+                }
+            }
+        }
+        foreach (var node in current.Graph?.Nodes ?? [])
+        {
+            foreach (var id in new[] { node.ScriptId ?? node.Id, node.GraphId, node.AssetId }.OfType<Guid>())
+            {
+                if (Find(id) is { } dependency)
+                {
+                    dependency.References++;
+                }
+            }
         }
         Rebuild();
     }
@@ -175,7 +215,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             {
                 parent.Children.Add(new(preset.Id, UiLanguage.Get(TransitionPresets.NameId(preset)!), id)
                 {
-                    Graph = true, IsEffectGraph = true, ReadOnly = true, PresetId = preset.Id, Details = title
+                    Graph = true, Kind = GraphKind.Transition, ReadOnly = true, PresetId = preset.Id, Details = title
                 });
             }
         }
@@ -189,7 +229,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             return;
         }
-        if (row.Id != AssetFolders.MediaRoot && !row.ReadOnly)
+        if (!row.ReadOnly)
         {
             row.Children.Sort((first, second) => first.IsFolder != second.IsFolder
                 ? second.IsFolder.CompareTo(first.IsFolder)
@@ -208,39 +248,106 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         Rebuild();
     }
 
+    partial void OnThumbnailSizeChanged(double value)
+    {
+        foreach (var row in Visible)
+        {
+            row.Layout(TwoColumns, value);
+        }
+    }
+
+    partial void OnTwoColumnsChanged(bool value)
+    {
+        if (Selected is { } row)
+        {
+            location = row.IsFolder ? row.Id : row.ParentId ?? AssetFolders.Root;
+        }
+        Rebuild();
+    }
+
+    public void Navigate(Guid id)
+    {
+        if (folders.ContainsKey(id))
+        {
+            Selected = null;
+            Reveal(id);
+            Rebuild();
+        }
+    }
+
+    public void Toggle(AssetTreeRow row)
+    {
+        if (!Collapsed.Add(row.Id))
+        {
+            Collapsed.Remove(row.Id);
+        }
+        Rebuild();
+    }
+
     private void Rebuild()
     {
-        var previous = Selected;
+        if (CurrentDirectory is null)
+        {
+            location = AssetFolders.Root;
+        }
+        var previous = Selected?.Id;
+        Rebuilding?.Invoke();
         var rows = new List<AssetTreeRow>();
-        var query = Search?.Trim() ?? "";
+        var directories = new List<AssetTreeRow>();
+        var query = Search?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+        var terms = query.Where(token => !token.StartsWith("t:", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var types = query.Except(terms).Select(token => token[2..]).ToArray();
         foreach (var root in folders.Values.Where(row => row.ParentId is null))
         {
-            Append(root, query.Length == 0);
+            Append(root, terms.Length == 0, true);
+        }
+        if (TwoColumns && !Searching && CurrentDirectory is { } folder)
+        {
+            rows.AddRange(folder.Children);
+        }
+        Directories = directories.ToArray();
+        Breadcrumb = CurrentDirectory is { } current ? FolderPath(current) : "Assets";
+        foreach (var row in rows)
+        {
+            row.Layout(TwoColumns, ThumbnailSize);
         }
         Visible = rows.ToArray();
-        Selected = rows.FirstOrDefault(row => row.Id == previous?.Id && row.IsFolder == previous.IsFolder &&
-            row.Script == previous.Script);
+        Selected = rows.FirstOrDefault(row => row.Id == previous);
+        OnPropertyChanged(nameof(CurrentDirectory));
+        OnPropertyChanged(nameof(CanCreateFolder));
+        Rebuilt?.Invoke();
 
-        void Append(AssetTreeRow row, bool include)
+        void Append(AssetTreeRow row, bool include, bool showDirectory)
         {
-            var matches = include || row.Name.Contains(query, StringComparison.OrdinalIgnoreCase);
+            var matches = include || terms.All(term => row.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
+            var accepted = matches && (types.Length == 0 || types.Any(row.Matches));
             if (!row.IsFolder)
             {
-                if (matches)
+                if (accepted && (!TwoColumns || Searching))
                 {
                     rows.Add(row);
                 }
                 return;
             }
-
-            var start = rows.Count;
-            rows.Add(row);
             row.Expanded = !Collapsed.Contains(row.Id);
+            if (showDirectory)
+            {
+                directories.Add(row);
+            }
+            var start = rows.Count;
+            if (!TwoColumns || Searching && accepted)
+            {
+                rows.Add(row);
+            }
             foreach (var child in row.Children)
             {
-                Append(child, matches);
+                Append(child, matches, showDirectory && row.Expanded);
             }
-            if (!matches && rows.Count == start + 1)
+            if (TwoColumns)
+            {
+                return;
+            }
+            if (!accepted && rows.Count == start + 1)
             {
                 rows.RemoveAt(start);
             }
@@ -256,11 +363,14 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         Selected = row;
         if (row.IsFolder)
         {
-            if (!Collapsed.Add(row.Id))
+            if (TwoColumns)
             {
-                Collapsed.Remove(row.Id);
+                Navigate(row.Id);
             }
-            Rebuild();
+            else
+            {
+                Toggle(row);
+            }
         }
         else if (row.Script)
         {
@@ -274,11 +384,19 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             GraphRequested?.Invoke(row.Id);
         }
+        else
+        {
+            FileRequested?.Invoke(row);
+        }
     }
 
     public void SelectParent()
     {
-        if (Selected?.ParentId is { } id)
+        if (TwoColumns && CurrentDirectory?.ParentId is { } parent)
+        {
+            Navigate(parent);
+        }
+        else if (Selected?.ParentId is { } id)
         {
             Selected = folders[id];
         }
@@ -303,7 +421,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             name = Path.GetFileNameWithoutExtension(name);
         }
-        var updated = row.Graph || row.Timeline ? ChangeFile(row, row.ParentId!.Value, name)
+        var updated = row.Graph || row.Timeline || row.Resource is not null
+            ? ChangeFile(document, row, row.ParentId!.Value, name)
             : row.IsFolder ? AssetFolders.Rename(document, row.Id, name)
             : row.Script ? AssetFolders.RenameScript(document, row.Id, name)
             : AssetFolders.RenameAsset(document, row.Id, name);
@@ -335,56 +454,104 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
     }
 
-    public IEnumerable<(Guid Id, string Path)> Destinations(AssetTreeRow row)
+    private string FolderPath(AssetTreeRow row)
     {
-        foreach (var folder in folders.Values.Where(item => CanMove(row, item.Id)))
+        var path = row.Name;
+        while (row.ParentId is { } parent)
         {
-            var path = folder.Name;
-            var current = folder;
-            while (current.ParentId is { } parent)
+            row = folders[parent];
+            path = $"{row.Name} / {path}";
+        }
+        return path;
+    }
+
+    public IEnumerable<(Guid Id, string Path)> Destinations(AssetTreeRow[] rows) =>
+        folders.Values.Where(item => rows.All(row => CanMove(row, item.Id)))
+            .Select(folder => (folder.Id, FolderPath(folder)));
+
+    public AssetTreeRow[] TopLevel(IEnumerable<AssetTreeRow> rows)
+    {
+        var selection = rows.DistinctBy(row => row.Id).ToDictionary(row => row.Id);
+        return selection.Values.Where(row => !HasSelectedAncestor(row)).ToArray();
+
+        bool HasSelectedAncestor(AssetTreeRow row)
+        {
+            while (row.ParentId is { } id)
             {
-                current = folders[parent];
-                path = $"{current.Name} / {path}";
+                if (selection.ContainsKey(id))
+                {
+                    return true;
+                }
+                row = folders[id];
             }
-            yield return (folder.Id, path);
+            return false;
         }
     }
 
-    public void Move(AssetTreeRow row, Guid destination)
+    public void Move(AssetTreeRow row, Guid destination) => Move([row], destination);
+
+    public void Move(AssetTreeRow[] rows, Guid destination)
     {
-        if (!CanMove(row, destination))
+        if (rows.Length == 0 || rows.Any(row => !CanMove(row, destination)))
         {
             return;
         }
-        var updated = row.Graph || row.Timeline ? ChangeFile(row, destination, row.Name)
-            : row.IsFolder ? AssetFolders.Move(document, row.Id, destination)
-            : row.Script ? AssetFolders.MoveScript(document, row.Id, destination)
-            : AssetFolders.MoveAsset(document, row.Id, destination);
+        var updated = document;
+        foreach (var row in rows)
+        {
+            updated = row.Graph || row.Timeline || row.Resource is not null ? ChangeFile(updated, row, destination, row.Name)
+                : row.IsFolder ? AssetFolders.Move(updated, row.Id, destination)
+                : row.Script ? AssetFolders.MoveScript(updated, row.Id, destination)
+                : AssetFolders.MoveAsset(updated, row.Id, destination);
+        }
         Reveal(destination);
-        Selected = row;
+        Selected = rows[0];
         EditRequested?.Invoke(updated);
     }
 
-    private ProjectDocument ChangeFile(AssetTreeRow row, Guid destination, string name)
+    private ProjectDocument ChangeFile(ProjectDocument current, AssetTreeRow row, Guid destination, string name)
     {
-        var folder = AssetFolders.RelativePath(document, destination);
+        var folder = AssetFolders.RelativePath(current, destination);
+        if (row.Resource is not null)
+        {
+            if (name.Length == 0 || name is "." or ".." || name.IndexOfAny(['/', '\\']) >= 0 ||
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new InvalidDataException(UiLanguage.Get("AssetNewName"));
+            }
+            if (!Path.GetExtension(name).Equals(row.Extension, StringComparison.OrdinalIgnoreCase))
+            {
+                name += row.Extension;
+            }
+            var target = $"{folder}/{name}";
+            if (current.Resources.Any(item => item.Id != row.Id && item.Path.Equals(target, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidDataException(UiLanguage.Get("AssetFileExists"));
+            }
+            return current with
+            {
+                Resources = current.Resources.Select(item => item.Id == row.Id ? item with { Path = target } : item).ToArray()
+            };
+        }
         var path = TimelineFiles.RelativeName(folder, name, row.Graph ? ".nvgraph" : ".nvtimeline");
-        if (folders[destination].Children.Any(r => r.Id != row.Id && r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        if (current.Timelines.Any(item => item.Id != row.Id && item.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) ||
+            current.Graphs.Any(item => item.Id != row.Id && item.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidDataException(UiLanguage.Get("AssetFileExists"));
         }
-        return row.Graph ? document with
+        return row.Graph ? current with
         {
-            Graphs = document.Graphs.Select(g => g.Id == row.Id ? g with { Path = path, Name = name } : g).ToArray()
-        } : document with
+            Graphs = current.Graphs.Select(g => g.Id == row.Id ? g with { Path = path, Name = name } : g).ToArray()
+        } : current with
         {
-            TimelineName = document.TimelineId == row.Id ? name : document.TimelineName,
-            Timelines = document.Timelines.Select(t => t.Id == row.Id ? t with { Path = path, Name = name } : t).ToArray()
+            TimelineName = current.TimelineId == row.Id ? name : current.TimelineName,
+            Timelines = current.Timelines.Select(t => t.Id == row.Id ? t with { Path = path, Name = name } : t).ToArray()
         };
     }
 
     private void Reveal(Guid folder)
     {
+        location = folder;
         Search = null;
         var current = folders[folder];
         while (true)
@@ -400,30 +567,35 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public void Remove(AssetTreeRow row)
     {
-        if (!row.Editable || row.References != 0 || row.ActiveTimeline)
-        {
-            return;
-        }
-        if (row.IsFolder)
+        if (row is { IsFolder: true, Editable: true })
         {
             EditRequested?.Invoke(AssetFolders.Delete(document, row.Id));
         }
-        else if (row.Timeline)
+        else if (row is { Editable: true, References: 0, ActiveTimeline: false })
         {
-            EditRequested?.Invoke(document with { Timelines = document.Timelines.Where(t => t.Id != row.Id).ToArray() });
+            EditRequested?.Invoke(RemoveSelection([row]));
         }
-        else if (row.Graph)
+    }
+
+    public ProjectDocument RemoveSelection(AssetTreeRow[] rows)
+    {
+        if (rows.Any(row => !row.Editable || Find(row.Id) is null))
         {
-            EditRequested?.Invoke(document with { Graphs = document.Graphs.Where(g => g.Id != row.Id).ToArray() });
+            throw new InvalidDataException(UiLanguage.Get("AssetInUse"));
         }
-        else if (row.Asset is { } asset)
+        var ids = rows.SelectMany(row => row.DescendantsAndSelf()).Select(row => row.Id).ToHashSet();
+        var next = document with
         {
-            EditRequested?.Invoke(AssetFolders.Prune(document with
-            {
-                Assets = document.Assets.Where(item => item.Id != asset.Id).ToArray(),
-                MasterId = document.MasterId == asset.Id ? null : document.MasterId
-            }));
-        }
+            Folders = document.Folders.Where(item => !ids.Contains(item.Id)).ToArray(),
+            Scripts = document.Scripts.Where(item => !ids.Contains(item.Id)).ToArray(),
+            Assets = document.Assets.Where(item => !ids.Contains(item.Id)).ToArray(),
+            Graphs = document.Graphs.Where(item => !ids.Contains(item.Id)).ToArray(),
+            Timelines = document.Timelines.Where(item => !ids.Contains(item.Id)).ToArray(),
+            Resources = document.Resources.Where(item => !ids.Contains(item.Id)).ToArray(),
+            MasterId = document.MasterId is { } master && ids.Contains(master) ? null : document.MasterId
+        };
+        AssetRelations.CheckRemoval(document, next);
+        return AssetFolders.Prune(next);
     }
 
     public void SetMaster()

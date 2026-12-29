@@ -99,11 +99,11 @@ internal sealed partial class FramePipeline
         step.Set("active", active ? 1d : 0d);
     }
 
-    private static (TrackSample Track, ClipSample Clip)? TopPicture(TimelineSample sample, Guid[] ids)
+    private (TrackSample Track, ClipSample Clip)? TopPicture(TimelineSample sample, Guid[] ids)
     {
         if (ids.Length != 0)
         {
-            foreach (var track in sample.Tracks.Where(t => t.PictureVisible))
+            foreach (var track in order.FrontToBack(sample))
             {
                 var selected = ids.Contains(track.Track.Id) && track.Clips.Length > 0
                     ? track.Clips[track.Progress >= .5 ? track.Clips.Length - 1 : 0]
@@ -118,7 +118,7 @@ internal sealed partial class FramePipeline
         return null;
     }
 
-    private static void QueryLayer(FlowStep step, TimelineSample sample, Guid[] ids)
+    private void QueryLayer(FlowStep step, TimelineSample sample, Guid[] ids)
     {
         var transform = TopPicture(sample, ids)?.Clip.Transform;
         step.Set("active", transform is null ? 0d : 1d);

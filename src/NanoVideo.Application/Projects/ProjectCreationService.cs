@@ -34,6 +34,10 @@ public static class ProjectCreationService
         try
         {
             Directory.CreateDirectory(Path.Combine(stage, "backup"));
+            if (original is not null)
+            {
+                AssetDatabase.CopyBinaryResources(original, stage, document.Resources);
+            }
             if (original is not null || masterAudio is not null)
             {
                 // 模板节点可能直接引用主轨 ID。替换音频时沿用该 ID，保留其他分析轨的绑定。
@@ -46,7 +50,8 @@ public static class ProjectCreationService
                 }
                 var copied = document.Assets.Select(asset => asset.Id == master?.Id ? master :
                     asset.Linked || original is null ? asset :
-                    AssetCatalog.Bind(stage, asset, AssetCatalog.Resolve(original, asset), false)).ToList();
+                    AssetCatalog.Bind(stage, asset, AssetCatalog.Resolve(original, asset), false,
+                        AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, asset)))).ToList();
                 if (master is not null && document.MasterId is null)
                 {
                     copied.Add(master);

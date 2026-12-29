@@ -222,7 +222,7 @@ public sealed class CodeEditorTests
     }
 
     [AvaloniaFact]
-    public async Task ShaderCompilationUsesSkiaAndKeepsFixedPorts()
+    public async Task ShaderCompilationUsesHlslAndKeepsFixedPorts()
     {
         var editor = new CodeEditorView();
         var window = new Window { Width = 520, Height = 230, Content = editor };
@@ -231,14 +231,14 @@ public sealed class CodeEditorTests
             window.Show();
             var node = new VisualNode(Guid.NewGuid(), "Shader", "光效", 2, 3)
             {
-                Source = "half4 main(float2 p) { return missing; }",
+                Source = "float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return missing; }",
                 Ports = [new("layer", "图层", "Layer", true)]
             };
             VisualNode? applied = null;
             editor.Applied += value => applied = value;
             editor.Edit(node);
             Assert.False(await editor.ApplyAsync());
-            Find<TextEditor>(editor, "ScriptSource").Text = "half4 main(float2 p) { return half4(1); }";
+            Find<TextEditor>(editor, "ScriptSource").Text = "float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return (float4)1; }";
             Assert.True(await editor.ApplyAsync());
             Assert.NotNull(applied);
             Assert.Equal(node.Ports, applied.Ports);

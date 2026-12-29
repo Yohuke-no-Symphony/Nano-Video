@@ -62,17 +62,6 @@ internal sealed partial class StudioController
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorTimeline"), Document.TimelineName));
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorTrackStats"),
             $"{Document.Sequence.Tracks.Length} / {Document.Sequence.Markers.Length}"));
-        var issues = GraphCompiler.Validate(GraphData, false).Concat(AssetCatalog.BindingIssues(Document, true, NodeLabels.Title)).ToList();
-        if (issues.Count > 0)
-        {
-            Section("Warning", UiLanguage.Resource("InspectorIssues"));
-            foreach (var error in issues)
-            {
-                var message = Label(error, 12);
-                message.Foreground = Brush.Parse("#EAB77D");
-                properties.Children.Add(message);
-            }
-        }
     }
 
     private static UiLabel PortLabel(VisualNode node, NodePort port) =>
@@ -98,6 +87,7 @@ internal sealed partial class StudioController
                 "Series" => UiLanguage.Resource("PortSeries"),
                 "Notes" => UiLanguage.Resource("NodeNotes"),
                 "Layer" => UiLanguage.Resource("SequenceLayer"),
+                "Material" => UiLanguage.Resource("ProjectMaterial"),
                 _ => port.Type
             };
             var value = InspectorRow.Description(neighbors.Length == 0 ? type : new UiLabel(() =>

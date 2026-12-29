@@ -28,7 +28,7 @@ internal sealed class LayerSurfacePool : IDisposable
         {
             available.TryPop(out surface);
         }
-        surface ??= SKSurface.Create(info) ?? throw new InvalidOperationException(LanguageCatalog.Get("PipelineSkSLInput"));
+        surface ??= SKSurface.Create(info) ?? throw new InvalidOperationException(LanguageCatalog.Get("PipelineShaderInput"));
         try
         {
             using (var restore = new SKAutoCanvasRestore(surface.Canvas))

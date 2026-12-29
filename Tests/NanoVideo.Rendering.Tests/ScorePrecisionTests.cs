@@ -8,17 +8,17 @@ namespace NanoVideo.Rendering.Tests;
 public sealed class ScorePrecisionTests(ITestOutputHelper output)
 {
     private const string RAW = """
-        uniform shader score;
+        Texture2D<float4> score;
         float4 entryAt(float2 p) {
-            return score.eval(p + float2(0.25));
+            return score.Load(int3(p + 0.25, 0));
         }
         """;
 
     // 一枚 RGBA8 纹素承载一个小端有符号定点数。此编码只用于探针的对照组。
     private const string PACKED = """
-        uniform shader score;
+        Texture2D<float4> score;
         float valueAt(float2 p) {
-            float4 b = floor(float4(score.eval(p)) * 255 + 0.5);
+            float4 b = floor(float4(score.Load(int3(p, 0))) * 255 + 0.5);
             float high = b.w >= 128 ? b.w - 256 : b.w;
             return ((high * 256 + b.z) * 256 + b.y) + b.x / 256;
         }
@@ -30,12 +30,13 @@ public sealed class ScorePrecisionTests(ITestOutputHelper output)
         """;
 
     private const string VERIFY = """
-        half4 main(float2 p) {
+        float4 PSMain(float4 position : SV_Position) : SV_Target {
+            float2 p = position.xy;
             float4 entry = entryAt(p);
             float index = floor(p.x) + floor(p.y) * 2;
             float4 expected = float4(174000.25 + index, 174005.75 + index, -0.5 + index, 0.125 + index / 8);
             float4 diff = abs(entry - expected);
-            return half4(diff.r == 0 ? 1 : 0, diff.g == 0 ? 1 : 0,
+            return float4(diff.r == 0 ? 1 : 0, diff.g == 0 ? 1 : 0,
                          diff.b == 0 && diff.a == 0 ? 1 : 0, 1);
         }
         """;
@@ -54,13 +55,12 @@ public sealed class ScorePrecisionTests(ITestOutputHelper output)
     }
 
     [MetalFact]
-    public void MetalChecksRawSupportAndPreservesPackedValues()
+    public void MetalPreservesRawAndPackedValues()
     {
         MetalTestContext.Run((context, name) =>
         {
             output.WriteLine(name);
-            var raw = CheckTexture(context, false);
-            output.WriteLine($"RgbaF32 raw reads preserve all values: {raw}");
+            Assert.True(CheckTexture(context, false));
             Assert.True(CheckTexture(context, true));
         });
     }
@@ -103,7 +103,8 @@ public sealed class ScorePrecisionTests(ITestOutputHelper output)
         using var texture = SKImage.FromPixelCopy(info, packed
             ? MemoryMarshal.AsBytes(encoded.AsSpan())
             : MemoryMarshal.AsBytes(values));
-        using var pass = new RuntimeEffectPass((packed ? PACKED : RAW) + VERIFY);
+        using var pass = new RuntimeEffectPass((packed ? PACKED : RAW) + VERIFY,
+            backend: context is null ? ShaderBackend.Cpu : ShaderBackend.Gpu);
         pass.Draw(surface.Canvas, new(2, 2), new(0, new(60)), 0, score: texture);
         using var pixels = new SKBitmap(2, 2);
         Assert.True(surface.ReadPixels(pixels.Info, pixels.GetPixels(), pixels.RowBytes, 0, 0));
@@ -122,7 +123,7 @@ public sealed class ScorePrecisionTests(ITestOutputHelper output)
             ScoreProbe.DrawGeometry(surface.Canvas, frame);
             Assert.True(surface.ReadPixels(pixels.Info, pixels.GetPixels(), pixels.RowBytes, 0, 808));
             var geometry = pixels.Pixels;
-            ScoreProbe.Draw(surface.Canvas, frame);
+            ScoreProbe.Draw(surface.Canvas, frame, context is null ? ShaderBackend.Cpu : ShaderBackend.Gpu);
             Assert.True(surface.ReadPixels(pixels.Info, pixels.GetPixels(), pixels.RowBytes, 0, 808));
             var shader = pixels.Pixels;
             var color = new SKColor(index < 2400 ? 0xff00dcff : 0xffffe040);

@@ -112,7 +112,7 @@ internal sealed partial class StudioController
         };
         if (await dialog.ShowDialog<bool>(Window))
         {
-            var folder = assets.Model.InTimelines ? assets.Model.CurrentFolder : AssetFolders.TimelineRoot;
+            var folder = assets.Model.CurrentFolder;
             var next = TimelineFiles.Create(Document, name.Text?.Trim() ?? "", copy,
                 AssetFolders.RelativePath(Document, folder), linked.IsChecked == true);
             ActivateTimeline(next);

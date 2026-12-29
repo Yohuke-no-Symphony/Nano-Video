@@ -39,7 +39,7 @@ public sealed class WorkbenchMenuTests
     {
         var view = new AssetTreeView();
         view.Model.SetContext(ProjectDocument.CreateDefault("Menus"), null);
-        view.Model.Selected = view.Model.Visible.Single(row => row.Id == AssetFolders.ScriptRoot);
+        view.Model.Selected = view.Model.Visible.Single(row => row.Id == AssetFolders.Root);
         var window = new Window { Content = view };
         var menu = view.CreateContextMenu();
         try
@@ -54,7 +54,8 @@ public sealed class WorkbenchMenuTests
             var popup = Assert.Single(create.GetTemplateDescendants().OfType<Popup>());
             AssertSurface(Assert.IsType<Border>(popup.Child));
             AssertIcons(menu.Items);
-            Assert.Equal(["Code", "Draw", "Shader"], create.Items.OfType<MenuItem>()
+            var scripts = create.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("ProjectScript")));
+            Assert.Equal(["Code", "Draw", "File"], scripts.Items.OfType<MenuItem>()
                 .Select(item => Assert.IsType<WorkbenchIcon>(item.Icon).Kind));
         }
         finally

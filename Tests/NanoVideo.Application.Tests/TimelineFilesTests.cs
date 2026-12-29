@@ -10,7 +10,9 @@ public sealed class TimelineFilesTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("vm-timeline-");
 
     [Theory]
-    [InlineData("{\"FormatVersion\":1}")]
+    [InlineData("{\"FormatVersion\":2}")]
+    [InlineData("{\"FormatVersion\":3}")]
+    [InlineData("{\"FormatVersion\":4}")]
     [InlineData("{}")]
     public void UnsupportedManifestAndBackupAreRejectedWithoutChanges(string json)
     {
@@ -181,9 +183,9 @@ public sealed class TimelineFilesTests : IDisposable
             Assert.False(metadata.TryGetProperty(key, out _));
         }
         Assert.Equal(2, metadata.GetProperty("TimelineFiles").GetArrayLength());
-        Assert.Equal(["Assets/Graphs/星芒.nvgraph", "Assets/Effects/叠加.nvgraph"],
+        Assert.Equal(["Assets/星芒.nvgraph", "Assets/叠加.nvgraph"],
             metadata.GetProperty("GraphFiles").EnumerateArray().Select(g => g.GetProperty("Path").GetString()));
-        var sidecar = Path.Combine(file.DirectoryPath, "Assets/Timelines/竖屏版.nvtimeline");
+        var sidecar = Path.Combine(file.DirectoryPath, "Assets/竖屏版.nvtimeline");
         Assert.DoesNotContain("still.png", File.ReadAllText(sidecar));
         Assert.DoesNotContain("\"Scenes\"", File.ReadAllText(sidecar));
         var reopened = ProjectStore.Open(file.Path).Document;
@@ -228,7 +230,7 @@ public sealed class TimelineFilesTests : IDisposable
         Assert.Equal("Assets/Media/Audio/鼓/近场", AssetFolders.RelativePath(before.Document, AssetFolders.FolderOf(before.Document, item)));
         var active = before.Document.TimelineId;
         var oldName = Path.Combine(file.DirectoryPath, before.Document.Timelines[0].Path);
-        File.Move(oldName, Path.Combine(file.DirectoryPath, "Assets/Timelines/新名称.nvtimeline"));
+        File.Move(oldName, Path.Combine(file.DirectoryPath, "Assets/新名称.nvtimeline"));
         File.Move(path, Path.Combine(dir, "底鼓2.wav"));
         var after = AssetDisk.Refresh(before);
         Assert.Equal(active, after.Document.TimelineId);
@@ -300,7 +302,7 @@ public sealed class TimelineFilesTests : IDisposable
     public void InvalidExternalTargetsCannotBeWritten()
     {
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("路径保护"));
-        var timeline = file.Document.Timelines.Single() with { Path = "Assets/Timelines/../../outside.nvtimeline" };
+        var timeline = file.Document.Timelines.Single() with { Path = "Assets/../../outside.nvtimeline" };
         Assert.Throws<InvalidDataException>(() => ProjectStore.Save(file with
         {
             Document = file.Document with { Timelines = [timeline] }

@@ -147,13 +147,14 @@ public sealed class VectorScriptPipelineTests(ITestOutputHelper output)
             Source = SOURCE, Ports = ScriptLanguage.Analyze(SOURCE).Ports.Select(p => p.ToNodePort()).ToArray()
         };
         script = NodeInputs.WithValue(script, "offset.X", "0.125");
-        var shader = ScriptSource.Decode("paint.sksl", """
-            uniform float2 resolution;
-            uniform float2 offset;
-            half4 main(float2 p) {
+        var shader = ScriptSource.Decode("paint.hlsl", """
+            float2 resolution;
+            float2 offset;
+            float4 PSMain(float4 position : SV_Position) : SV_Target {
+                float2 p = position.xy;
                 float2 d = abs(p - resolution * offset);
                 float ink = max(d.x, d.y) < 8 ? 1 : 0;
-                return half4(ink, ink, ink, 1);
+                return float4(ink, ink, ink, 1);
             }
             """).AsNode();
         var output = Subgraphs.Port(false, "图层", "Layer", 600, 0);

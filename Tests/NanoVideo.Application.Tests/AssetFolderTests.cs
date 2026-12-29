@@ -11,49 +11,45 @@ public sealed class AssetFolderTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("vm-folders-");
 
     [Fact]
-    public void FixedCategoriesAreImmutableAndEachMediaKindUsesItsOwnRoot()
+    public void OnlyAssetsIsFixedAndAllKindsCanShareOneDirectory()
     {
         var document = ProjectDocument.CreateDefault("分类");
-        Assert.Equal(["时间线", "媒体", "特效图", "子图", "脚本"], All(document).Where(f => f.IsRoot).Select(f => f.Name));
-        Assert.Equal(["图片", "视频", "音频", "MIDI 与事件谱"],
-            All(document).Where(f => f.ParentId == MediaRoot).Select(f => f.Name));
-        Assert.Throws<InvalidDataException>(() => Create(document, MediaRoot, "未分类"));
+        Assert.Equal("Assets", Assert.Single(All(document)).Name);
         Assert.All(All(document), folder =>
         {
             Assert.True(IsFixed(folder.Id));
             Assert.Throws<InvalidDataException>(() => Rename(document, folder.Id, "其他"));
-            Assert.Throws<InvalidDataException>(() => Move(document, folder.Id, AudioRoot));
+            Assert.Throws<InvalidDataException>(() => Move(document, folder.Id, Root));
             Assert.Throws<InvalidDataException>(() => Delete(document, folder.Id));
         });
         foreach (var kind in Enum.GetValues<AssetKind>())
         {
             var asset = new ProjectAsset(Guid.NewGuid(), kind, "未定位", true);
-            Assert.Equal(DefaultRoot(kind), FolderOf(document, asset));
+            Assert.Equal(Root, FolderOf(document, asset));
         }
         document = document with
         {
             Graph = new([Node("Code"), Node("Draw"), Node("Shader"), Node("Image"), Node("Code") with { Source = " " }], [])
         };
         Assert.Equal(["Code", "Draw", "Shader"], Scripts(document).Select(n => n.Kind));
-        Assert.All(Scripts(document), node => Assert.Equal(ScriptRoot, FolderOf(document, node)));
+        Assert.All(Scripts(document), node => Assert.Equal(Root, FolderOf(document, node)));
     }
 
     [Fact]
-    public void RejectsCyclesCrossCategoryMovesAndSiblingConflictsWithoutChangingTheOriginal()
+    public void RejectsCyclesAndSiblingConflictsWithoutChangingTheOriginal()
     {
         var document = ProjectDocument.CreateDefault("目录");
-        var parent = Add(ref document, VisualRoot, "背景");
+        var parent = Add(ref document, Root, "背景");
         var child = Add(ref document, parent, "远景");
-        var other = Add(ref document, VisualRoot, "Sky");
-        var clash = Add(ref document, VisualRoot, "远景");
+        var other = Add(ref document, Root, "Sky");
+        var clash = Add(ref document, Root, "远景");
         var snapshot = document;
         Assert.Throws<InvalidDataException>(() => Create(document, parent, " ../ "));
-        Assert.Throws<InvalidDataException>(() => Create(document, VisualRoot, " sky "));
+        Assert.Throws<InvalidDataException>(() => Create(document, Root, " sky "));
         Assert.Throws<InvalidDataException>(() => Rename(document, parent, "SKY"));
         Assert.Throws<InvalidDataException>(() => Move(document, parent, child));
         Assert.Throws<InvalidDataException>(() => Move(document, parent, parent));
-        Assert.Throws<InvalidDataException>(() => Move(document, child, AudioRoot));
-        Assert.Throws<InvalidDataException>(() => Move(document, child, VisualRoot));
+        Assert.Throws<InvalidDataException>(() => Move(document, child, Root));
         Assert.Throws<InvalidDataException>(() => Delete(document, parent));
         document = Move(Rename(document, clash, "近景"), child, other);
         Assert.Equal(other, document.Folders.Single(f => f.Id == child).ParentId);
@@ -67,12 +63,12 @@ public sealed class AssetFolderTests : IDisposable
         var script = Node("Code");
         var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "未定位.wav", true);
         var document = ProjectDocument.CreateDefault("清理") with { Graph = new([script], []), Assets = [asset] };
-        var parent = Add(ref document, ScriptRoot, "开场");
+        var parent = Add(ref document, Root, "开场");
         var branch = Add(ref document, parent, "闪光");
         var leaf = Add(ref document, branch, "高亮");
-        var audio = Add(ref document, AudioRoot, "分轨");
-        Assert.Throws<InvalidDataException>(() => MoveAsset(document, asset.Id, branch));
-        Assert.Throws<InvalidDataException>(() => MoveScript(document, script.Id, audio));
+        var audio = Add(ref document, Root, "分轨");
+        Assert.Equal(branch, FolderOf(MoveAsset(document, asset.Id, branch), asset));
+        Assert.Equal(audio, FolderOf(MoveScript(document, script.Id, audio), script));
         document = MoveScript(MoveAsset(document, asset.Id, audio), script.Id, branch);
         Assert.Same(document, Prune(document));
         var promoted = Delete(document, branch);
@@ -98,7 +94,7 @@ public sealed class AssetFolderTests : IDisposable
     [Fact]
     public void DeepDirectoriesRoundTripAsAFlatTableAndCorruptParentsAreRejected()
     {
-        var parent = AudioRoot;
+        var parent = Root;
         var folders = new List<AssetFolder>();
         for (var index = 0; index < 128; index++)
         {
@@ -108,7 +104,7 @@ public sealed class AssetFolderTests : IDisposable
         }
         var file = ProjectCreationService.Create(root.FullName,
             ProjectDocument.CreateDefault("层级") with { Folders = folders.AsEnumerable().Reverse().ToArray() });
-        Assert.Equal(AudioRoot, RootOf(ProjectStore.Open(file.Path).Document, parent));
+        Assert.Equal(Root, RootOf(ProjectStore.Open(file.Path).Document, parent));
         var invalid = folders[0] with { ParentId = parent };
         JsonFile.Write(file.Path, file.Document with { Folders = [invalid, .. folders.Skip(1)] });
         Assert.Throws<InvalidDataException>(() => ProjectStore.Open(file.Path));
@@ -144,7 +140,7 @@ public sealed class AssetFolderTests : IDisposable
         var graph = file.Document.Graph!;
         var entry = library.SaveGroup("夜空", file, graph, graph.Nodes.Select(node => node.Id).ToHashSet());
         var target = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("组合"));
-        var existing = Create(target.Document, VisualRoot, "场景");
+        var existing = Create(target.Document, Root, "场景");
         var first = library.InsertGroup(entry, target with { Document = existing }, new([], []));
         Assert.Equal(3, first.Folders.Length);
         Assert.Equal(existing.Folders[0].Id, FolderOf(first, first.Assets[0]));
@@ -172,10 +168,10 @@ public sealed class AssetFolderTests : IDisposable
         var image = Node("Image") with { AssetId = asset.Id, Source = "" };
         var script = Node("Shader");
         var document = file.Document with { Graph = new([image, script], []) };
-        var visual = Add(ref document, VisualRoot, "场景");
-        var parent = Add(ref document, ScriptRoot, "夜景");
+        var visual = Add(ref document, Root, "场景");
+        var parent = Add(ref document, Root, "夜景");
         var effect = Add(ref document, parent, "效果");
-        Add(ref document, AudioRoot, "未使用");
+        Add(ref document, Root, "未使用");
         document = MoveAsset(RenameAsset(document, asset.Id, "背景"), asset.Id, visual);
         document = MoveScript(RenameScript(document, script.Id, "高光"), script.Id, effect);
         Assert.Equal("Shader", script.Label);

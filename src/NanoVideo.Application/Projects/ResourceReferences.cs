@@ -1,0 +1,94 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Application.Projects;
+
+public static class ResourceReferences
+{
+    public static bool IsReferenced(ProjectDocument document, Guid id) =>
+        document.Resources.Select(r => r.Id).Concat(document.Scripts.Select(s => s.Id))
+            .Concat(document.Graphs.Select(g => g.Id)).Concat(document.Timelines.Select(t => t.Id))
+            .Append(document.TimelineId).Distinct().Any(owner => owner != id && Dependencies(document, owner).Contains(id));
+
+    public static IEnumerable<Guid> Dependencies(ProjectDocument document, Guid resourceId)
+    {
+        var resource = document.Resources.FirstOrDefault(item => item.Id == resourceId);
+        if (resource is { Missing: false, Extension: ".nvmat" or ".nvstyle" })
+        {
+            return Parse(resource);
+        }
+        var script = document.Scripts.FirstOrDefault(s => s.Id == resourceId);
+        if (script?.Kind == "Shader" || resource?.Extension == ".hlsli")
+        {
+            var path = script?.Path ?? resource?.Path;
+            return ShaderIncludes.Paths(path ?? "", script?.Source ?? resource!.Source)
+                .SelectMany(name => document.Resources.Where(r => r.Path == name).Select(r => r.Id));
+        }
+        var graph = document.Graphs.FirstOrDefault(g => g.Id == resourceId);
+        if (graph is not null)
+        {
+            return graph.Graph.Nodes.Select(n => n.MaterialId).OfType<Guid>();
+        }
+        var sequence = resourceId == document.TimelineId ? document.Sequence :
+            document.Timelines.FirstOrDefault(t => t.Id == resourceId)?.Sequence;
+        return sequence is null ? [] : TimelineResources(sequence);
+    }
+
+    private static IEnumerable<Guid> TimelineResources(TimelineSequence sequence)
+    {
+        foreach (var track in sequence.Tracks)
+        {
+            foreach (var clip in track.Clips)
+            {
+                if (clip.Text is { } text)
+                {
+                    if (text.StyleId is { } id)
+                    {
+                        yield return id;
+                    }
+                    if (text.FontAssetId is { } font)
+                    {
+                        yield return font;
+                    }
+                    foreach (var item in text.Runs.Select(r => r.Style.FontAssetId).OfType<Guid>())
+                    {
+                        yield return item;
+                    }
+                }
+            }
+            foreach (var effect in track.Effects.Concat(track.Clips.SelectMany(c => c.Effects))
+                .Concat(track.Clips.Select(c => c.Generator).OfType<EffectInstance>()).Concat(track.Transitions.Select(t => t.Effect)))
+            {
+                if (effect.Material is { } material)
+                {
+                    yield return material.MaterialId;
+                    foreach (var texture in material.Textures.Values)
+                    {
+                        yield return texture;
+                    }
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Guid> Parse(ProjectResource resource)
+    {
+        try
+        {
+            if (resource.Extension == ".nvmat" && JsonSerializer.Deserialize<MaterialAsset>(resource.Source) is { } m)
+            {
+                return m.Passes.Select(p => p.ShaderId).Append(m.ShaderId).Concat(m.Textures.Values).Where(id => id != Guid.Empty);
+            }
+            if (resource.Extension == ".nvstyle" && JsonSerializer.Deserialize<TextStyleAsset>(resource.Source)?.Style?.FontAssetId is { } id)
+            {
+                return [id];
+            }
+        }
+        catch (JsonException)
+        {
+            // The asset inspector reports invalid JSON. Keep scanning independent assets.
+        }
+        return [];
+    }
+}

@@ -3,14 +3,15 @@ using NanoVideo.Core.Frames;
 
 namespace NanoVideo.Rendering;
 
-/// <summary>使用同一组绝对帧坐标对照几何绘制和 SkSL 光效合成。</summary>
+/// <summary>使用同一组绝对帧坐标对照几何绘制和 HLSL 光效合成。</summary>
 public static class ScoreProbe
 {
     private const string LIGHT = """
-        uniform float time;
-        uniform float energy;
-        uniform float2 resolution;
-        half4 main(float2 p) {
+        float time;
+        float energy;
+        float2 resolution;
+        float4 PSMain(float4 position : SV_Position) : SV_Target {
+            float2 p = position.xy;
             float dx = p.x - resolution.x * 0.5;
             float dy = p.y - 808;
             float edge = dx - (40 - time) * 300;
@@ -18,15 +19,15 @@ public static class ScoreProbe
             float glow = exp(-distance * 0.055);
             float flash = energy * exp(-abs(dx) * 0.035 - abs(dy) * 0.007);
             float alpha = min(1, 0.6 * glow + flash);
-            half3 tint = time < 40 ? half3(0, 0.75, 1) : half3(1, 0.65, 0.05);
-            return half4(tint * alpha, alpha);
+            float3 tint = time < 40 ? float3(0, 0.75, 1) : float3(1, 0.65, 0.05);
+            return float4(tint * alpha, alpha);
         }
         """;
 
-    public static void Draw(SKCanvas canvas, FrameContext frame)
+    public static void Draw(SKCanvas canvas, FrameContext frame, ShaderBackend backend = ShaderBackend.Auto)
     {
         DrawBackground(canvas);
-        using var light = new RuntimeEffectPass(LIGHT);
+        using var light = new RuntimeEffectPass(LIGHT, backend: backend);
         var age = frame.TimeSeconds - 40;
         light.Draw(canvas, new(1920, 1080), frame, age < 0 ? 0 : (float)Math.Exp(-age * 8));
         DrawBar(canvas, frame);

@@ -9,7 +9,7 @@
       <Setter Property="Width" Value="26" />
     </Style>
     <Style Selector="WrapPanel#Tools Button.tool.expanded">
-      <Setter Property="Width" Value="92" />
+      <Setter Property="Width" Value="72" />
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
     </Style>
     <Style Selector="ListBoxItem">
@@ -60,77 +60,41 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource WorkbenchBackground}">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Background="{DynamicResource WorkbenchBackground}">
     <WrapPanel x:Name="Tools" Orientation="Horizontal" Margin="5,4,3,3">
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.AddAsset}" AutomationProperties.Name="{DynamicResource NV.AddAsset}" Click="OnImport" IsVisible="{Binding !InScripts}">
+      <Button x:Name="CreateButton" Classes="tool expanded" IsEnabled="{Binding CanCreateFolder}"
+              AutomationProperties.Name="{DynamicResource NV.ProjectCreate}">
+        <StackPanel Orientation="Horizontal" Spacing="3">
+          <wb:WorkbenchIcon Kind="Plus" />
+          <TextBlock Text="{DynamicResource NV.ProjectCreate}" />
+          <wb:WorkbenchIcon Kind="ChevronDown" Width="12" Height="12" />
+        </StackPanel>
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.ProjectImport}" AutomationProperties.Name="{DynamicResource NV.ProjectImport}" Click="OnImport" IsEnabled="{Binding CanCreateFolder}">
         <wb:WorkbenchIcon Kind="Import" />
       </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.AddScript}" AutomationProperties.Name="{DynamicResource NV.AddScript}" Click="OnImportScript"
-              IsVisible="{Binding SelectedScriptFolder}">
-        <wb:WorkbenchIcon Kind="Import" />
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.Refresh}" AutomationProperties.Name="{DynamicResource NV.Refresh}" Click="OnRefresh">
+        <wb:WorkbenchIcon Kind="Refresh" />
+      </Button>
+      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.ProjectLayout}" AutomationProperties.Name="{DynamicResource NV.ProjectLayout}" Click="OnLayout">
+        <Panel>
+          <wb:WorkbenchIcon Kind="ProjectTree" IsVisible="{Binding TwoColumns}" />
+          <wb:WorkbenchIcon Kind="ProjectSplit" IsVisible="{Binding !TwoColumns}" />
+        </Panel>
       </Button>
       <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.AddToGraph}" AutomationProperties.Name="{DynamicResource NV.AddToGraph}"
               Click="OnInsertScript" IsVisible="{Binding SelectedScript}" IsEnabled="{Binding HasEditableGraph}">
         <wb:WorkbenchIcon Kind="Graph" />
       </Button>
-      <Button Classes="tool expanded" Click="OnNewTimeline" IsVisible="{Binding InTimelines}">
-        <StackPanel Orientation="Horizontal" Spacing="5">
-          <wb:WorkbenchIcon Kind="Timeline" /><TextBlock Text="{DynamicResource NV.NewTimelineLabel}" />
-        </StackPanel>
-      </Button>
-      <Button Classes="tool expanded" Click="OnNewGraph" IsVisible="{Binding InGraphs}">
-        <StackPanel Orientation="Horizontal" Spacing="5">
-          <wb:WorkbenchIcon Kind="Graph" /><TextBlock Text="{DynamicResource NV.NewGraphLabel}" />
-        </StackPanel>
-      </Button>
-      <Button x:Name="NewEffectButton" Classes="tool expanded" IsVisible="{Binding InEffects}"
-              AutomationProperties.Name="{DynamicResource NV.NewEffect}">
-        <StackPanel Orientation="Horizontal" Spacing="4">
-          <wb:WorkbenchIcon Kind="Effect" /><TextBlock Text="{DynamicResource NV.NewEffect}" />
-          <wb:WorkbenchIcon Kind="ChevronDown" Width="12" Height="12" />
-        </StackPanel>
-      </Button>
-      <Button x:Name="CreateButton" Classes="tool" IsEnabled="{Binding CanCreateFolder}" ToolTip.Tip="{DynamicResource NV.NewFolder}" AutomationProperties.Name="{DynamicResource NV.NewFolder}" Click="OnCreate">
-        <wb:WorkbenchIcon Kind="FolderAdd" />
-      </Button>
-      <Button x:Name="NewScriptButton" Classes="tool" Classes.expanded="{Binding InScripts}"
-              ToolTip.Tip="{DynamicResource NV.NewScript}" AutomationProperties.Name="{DynamicResource NV.NewScript}">
-        <StackPanel Orientation="Horizontal" Spacing="5">
-          <wb:WorkbenchIcon Kind="Code" />
-          <TextBlock Text="{DynamicResource NV.NewScript}" IsVisible="{Binding InScripts}" />
-          <wb:WorkbenchIcon Kind="ChevronDown" Width="12" Height="12" IsVisible="{Binding InScripts}" />
-        </StackPanel>
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.CollectLink}" AutomationProperties.Name="{DynamicResource NV.CollectLink}" Click="OnCollect"
-              IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanCollect}">
-        <wb:WorkbenchIcon Kind="Collect" />
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.RelinkAsset}" AutomationProperties.Name="{DynamicResource NV.RelinkAsset}" Click="OnRelink"
-              IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanRelink}">
-        <wb:WorkbenchIcon Kind="Relink" />
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.SetMaster}" AutomationProperties.Name="{DynamicResource NV.SetMaster}" Click="OnMaster"
-              IsVisible="{Binding !InScripts}" IsEnabled="{Binding CanSetMaster}">
-        <wb:WorkbenchIcon Kind="Star" />
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.MoveAsset}" AutomationProperties.Name="{DynamicResource NV.MoveAsset}" Click="OnMove" IsEnabled="{Binding CanMoveSelection}">
-        <wb:WorkbenchIcon Kind="Move" />
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.RenameTip}" AutomationProperties.Name="{DynamicResource NV.RenameAsset}" Click="OnRename" IsEnabled="{Binding CanRename}">
-        <wb:WorkbenchIcon Kind="Edit" />
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.RemoveAsset}" AutomationProperties.Name="{DynamicResource NV.RemoveAsset}" Click="OnRemove" IsEnabled="{Binding CanRemove}">
-        <wb:WorkbenchIcon Kind="Remove" />
-      </Button>
     </WrapPanel>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="8,0,5,6" ColumnSpacing="3">
-      <Button Grid.Column="1" Classes="tool" ToolTip.Tip="{DynamicResource NV.Refresh}"
-              AutomationProperties.Name="{DynamicResource NV.Refresh}" Click="OnRefresh">
-        <wb:WorkbenchIcon Kind="Refresh" />
+      <Button x:Name="FilterButton" Grid.Column="1" Classes="tool" ToolTip.Tip="{DynamicResource NV.ProjectFilter}"
+              AutomationProperties.Name="{DynamicResource NV.ProjectFilter}">
+        <wb:WorkbenchIcon Kind="Filter" />
       </Button>
       <TextBox x:Name="Filter" FontSize="12" Padding="4,3" MinHeight="28"
              Background="{DynamicResource WorkbenchSurface}" Text="{Binding Search, Mode=TwoWay}"
-             PlaceholderText="{DynamicResource NV.FindAsset}" AutomationProperties.Name="{DynamicResource NV.FindAsset}" VerticalContentAlignment="Center">
+             PlaceholderText="{DynamicResource NV.ProjectSearch}" AutomationProperties.Name="{DynamicResource NV.ProjectSearch}" VerticalContentAlignment="Center">
       <TextBox.InnerLeftContent>
         <wb:WorkbenchIcon Kind="Search" Width="15" Height="15" Margin="6,0,0,0" Foreground="{DynamicResource WorkbenchMuted}" />
       </TextBox.InnerLeftContent>
@@ -141,21 +105,51 @@
       </TextBox.InnerRightContent>
       </TextBox>
     </Grid>
-    <ListBox Grid.Row="2" x:Name="Tree" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-             ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected, Mode=TwoWay}" DoubleTapped="OnDoubleTap"
-             ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown">
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*" IsVisible="{Binding TwoColumns}" Margin="5,0,5,4">
+      <Button Classes="tool" Click="OnParent" ToolTip.Tip="{DynamicResource NV.ProjectParent}" AutomationProperties.Name="{DynamicResource NV.ProjectParent}">
+        <wb:WorkbenchIcon Kind="ProjectParent" />
+      </Button>
+      <TextBlock Grid.Column="1" Text="{Binding Breadcrumb}" ToolTip.Tip="{Binding Breadcrumb}" Margin="4,0" />
+    </Grid>
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*">
+    <ListBox x:Name="Folders" IsVisible="{Binding TwoColumns}" Width="120" MinWidth="75" BorderThickness="0"
+             Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Directories}"
+             ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown" SelectionChanged="OnFolderChanged">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="local:AssetTreeRow">
-          <Grid ColumnDefinitions="Auto,18,20,*,Auto" Height="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
-            <Border Width="{Binding Indent}" MaxWidth="90" />
-            <Button Grid.Column="1" Classes="flat" IsVisible="{Binding IsFolder}" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
+          <Grid ColumnDefinitions="Auto,16,17,*" Height="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+            <Border Width="{Binding Indent}" MaxWidth="54" />
+            <Button Grid.Column="1" Classes="flat" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
               <Panel>
                 <wb:WorkbenchIcon Kind="ChevronRight" IsVisible="{Binding !Expanded}" />
                 <wb:WorkbenchIcon Kind="ChevronDown" IsVisible="{Binding Expanded}" />
               </Panel>
             </Button>
-            <wb:WorkbenchIcon Grid.Column="2" Kind="{Binding Icon}" Width="16" Height="16"
+            <wb:WorkbenchIcon Grid.Column="2" Kind="{Binding Icon}" Width="16" Height="16" Classes="folder" />
+            <TextBlock Grid.Column="3" Text="{Binding Name}" Margin="4,0,0,0" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <Border Grid.Column="1" IsVisible="{Binding TwoColumns}" Width="1" Background="{DynamicResource WorkbenchMuted}" Opacity=".3" />
+    <ListBox Grid.Column="2" x:Name="Tree" SelectionMode="Multiple" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             ItemsSource="{Binding Visible}" SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTap"
+             ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:AssetTreeRow">
+          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+            <Border Width="{Binding TreeIndent}" MaxWidth="90" />
+            <Button Grid.Column="1" Classes="flat" Width="18" IsVisible="{Binding ShowExpander}" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
+              <Panel>
+                <wb:WorkbenchIcon Kind="ChevronRight" IsVisible="{Binding !Expanded}" />
+                <wb:WorkbenchIcon Kind="ChevronDown" IsVisible="{Binding Expanded}" />
+              </Panel>
+            </Button>
+            <Panel Grid.Column="2" Width="{Binding IconSize}" Height="{Binding IconSize}" Margin="2,3">
+            <wb:WorkbenchIcon Kind="{Binding Icon}" Width="{Binding IconSize}" Height="{Binding IconSize}"
                               Classes.folder="{Binding IsFolder}" Classes.master="{Binding Master}" Classes.script="{Binding Script}" />
+            <local:AssetThumbnail IsVisible="{Binding ShowImage}" Stretch="Uniform" />
+            </Panel>
             <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.folder="{Binding IsFolder}" Classes.master="{Binding Master}"
                        Classes.missing="{Binding Missing}" Margin="4,0,3,0" />
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3">
@@ -172,7 +166,17 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Grid.Row="2" Text="{DynamicResource NV.NoMatches}" IsVisible="{Binding Empty}" VerticalAlignment="Top"
+    <Canvas Grid.Column="2" IsHitTestVisible="False" ClipToBounds="True">
+      <Border x:Name="SelectionBox" BorderThickness="1" BorderBrush="{DynamicResource WorkbenchAccent}" Background="#334FC6A8" IsVisible="False" />
+    </Canvas>
+    <TextBlock Grid.Column="2" IsHitTestVisible="False" Text="{DynamicResource NV.NoMatches}" IsVisible="{Binding Empty}" VerticalAlignment="Top"
                HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" Margin="0,12" />
+    </Grid>
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="9,1,7,1" IsVisible="{Binding TwoColumns}">
+      <TextBlock Text="{Binding Selected.Name}" Foreground="{DynamicResource WorkbenchMuted}" />
+      <Slider Grid.Column="1" Width="92" Minimum="0" Maximum="96" TickFrequency="16" IsSnapToTickEnabled="True"
+              ToolTip.Tip="{DynamicResource NV.ProjectScale}" AutomationProperties.Name="{DynamicResource NV.ProjectScale}"
+              Value="{Binding ThumbnailSize, Mode=TwoWay}" />
+    </Grid>
   </Grid>
 </UserControl>

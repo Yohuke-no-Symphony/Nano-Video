@@ -1,5 +1,5 @@
 {
-  "FormatVersion": 2,
+  "FormatVersion": 1,
   "Name": "LibraryRingAndBars",
   "Width": 1920,
   "Height": 1080,
@@ -12,7 +12,7 @@
     {
       "Id": "8de0de44-c7a3-4e22-82b5-dd505e50bfa8",
       "Name": "LibraryRingAndBars",
-      "Path": "Assets/Timelines/LibraryRingAndBars.nvtimeline",
+      "Path": "Assets/LibraryRingAndBars.nvtimeline",
       "Width": 1920,
       "Height": 1080,
       "FrameRate": {
@@ -48,7 +48,7 @@
       "Id": "cf10800e-14a8-4196-9852-b10a9af7817c",
       "Name": "LibraryRingAndBars",
       "Kind": "Generator",
-      "Path": "Assets/Effects/LibraryRingAndBars.nvgraph",
+      "Path": "Assets/LibraryRingAndBars.nvgraph",
       "Graph": {
         "Nodes": [
           {

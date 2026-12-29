@@ -85,12 +85,21 @@ internal sealed partial class StudioController
             SequenceEditor.Delete();
         });
         Section("Effect", name, remove, effects);
+        void Update(Func<EffectInstance, EffectInstance> change) =>
+            SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, change));
+        if (clip is not null && clip.Generator?.Id != effect.Id && transition is null)
+        {
+            SequenceFlag(UiLanguage.Resource("LocalEffect"), effect.Local, value => Update(e => e with { Local = value }), effects);
+        }
+        if (effect.Material is { } material)
+        {
+            InspectMaterialInstance(track, clip, effect, material);
+            return;
+        }
         if (graph is null)
         {
             return;
         }
-        void Update(Func<EffectInstance, EffectInstance> change) =>
-            SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, change));
         var actions = new WrapPanel();
         if (TransitionPresets.NameId(graph) is null)
         {

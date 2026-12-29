@@ -8,5 +8,6 @@ public enum ExportEventKind
     Decoder,
     Encoder,
     Completed,
-    Failed
+    Failed,
+    ScriptLog
 }

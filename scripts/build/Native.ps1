@@ -20,16 +20,18 @@ function Invoke-NanoVideoNativeBuild
     {
         Invoke-CheckedTool cmake @('--install', $build, '--prefix', $stage) -Stream
         $library = if ($IsMacOS) { 'libnanovideo_media.dylib' } else { 'nanovideo_media.dll' }
+        $renderer = if ($IsMacOS) { 'libnanovideo_rendering.dylib' } else { 'nanovideo_rendering.dll' }
         Assert-NonemptyFile "$stage/$library"
+        Assert-NonemptyFile "$stage/$renderer"
         if ($IsMacOS)
         {
-            Copy-MacMediaRuntime @("$stage/$library") $sdk $stage
+            Copy-MacMediaRuntime @("$stage/$library", "$stage/$renderer") $sdk $stage
         }
         else
         {
             $compilerBin = Split-Path (Find-NanoVideoCommand 'g++')
             $runtime = @(Get-ChildItem -LiteralPath "$($Environment.Crt)/bin" -Filter '*.dll' -File | ForEach-Object FullName)
-            Copy-WindowsMediaRuntime (@("$stage/$library") + $runtime) @("$sdk/bin", "$($Environment.Crt)/bin", $compilerBin) $stage
+            Copy-WindowsMediaRuntime (@("$stage/$library", "$stage/$renderer") + $runtime) @("$sdk/bin", "$($Environment.Crt)/bin", $compilerBin) $stage
         }
         Copy-NanoVideoTools $Environment "$sdk/bin" "$stage/tools"
         Test-NanoVideoAbi "$stage/$library"

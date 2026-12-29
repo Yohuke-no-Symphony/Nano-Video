@@ -143,7 +143,7 @@ public static class ScriptAssets
     {
         doc = Normalize(doc);
         var asset = Find(doc, id);
-        if (ProjectReferences.Nodes(doc).Any(node => node.ScriptId == id))
+        if (ProjectReferences.Nodes(doc).Any(node => node.ScriptId == id) || ResourceReferences.IsReferenced(doc, id))
         {
             throw new InvalidDataException(LanguageCatalog.Format("ScriptAssetInUse", asset.Label));
         }

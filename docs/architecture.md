@@ -12,7 +12,7 @@
 | Media | Core、Media.Interop | 音视频解码、立体声混音、播放时钟、分析缓存，MIDI 速度图、拍号和事件查询 |
 | Graph | Core | 节点目录、特效图编译、转场预设、端口和连线校验、变量依赖、分支与循环求值。通过回调处理具体图层类型 |
 | Scripting | Core | Roslyn 分析、补全和编译，独立 C# 工作进程及通信 |
-| Rendering | Core | SkiaSharp 绘图命令、内置效果、图层合成与 SkSL |
+| Rendering | Core | SkiaSharp 绘图命令、HarfBuzz 文字排版、图层合成与 HLSL 材质 |
 | Export | Core、Media.Interop | 导出客户端、进程协议、帧排序、音轨与章节、原生编码封装及目标文件保护 |
 | Pipeline | Core、Application、Timeline、Graph、Rendering、Media、Scripting | 按帧求值，调度脚本、媒体采样、图层与预合成 |
 | Export.Worker | Core、Application、Media、Pipeline、Export、Rendering | 在独立进程中渲染和编码 |
@@ -32,17 +32,17 @@
 
 ## 工程与工作台
 
-`Program.Main` 默认启动 Avalonia。`App.CreateStudioWindow` 创建 `StudioHost`，根据参数打开指定工程或显示欢迎页。`StudioController` 连接[工作台面板](workbench.md)、菜单和撤销历史。Studio 默认布局上方左侧为素材库与模板库，中间为预览、节点图和代码标签，右侧为属性面板。底部时间线占 38%。用户布局与工程文件分开存放。
+`Program.Main` 默认启动 Avalonia。`App.CreateStudioWindow` 创建 `StudioHost`，根据参数打开指定工程或显示欢迎页。`StudioController` 连接[工作台面板](workbench.md)、菜单和撤销历史。Studio 默认布局上方左侧为项目与模板库，中间为预览、节点图和代码标签，右侧为属性、特效与样式。底部可切换时间线和控制台。用户布局与工程文件分开存放。
 
 `ProjectDocument.Sequence` 是当前时间线的工作副本。`TimelineFiles.Capture` 把轨道、片段、特效实例、转场和标记组成的 `TimelineSequence` 连同画布、帧率、主音频素材标识、选段和导出设置写回 `TimelineDocument`。`Select` 先保存当前状态，再由 `Activate` 载入目标时间线。普通复制为嵌套合成、图与脚本分配新标识，重映射绑定和公开字段，共用原始媒体。主动关联的实例保留共享设计引用。
 
-`ProjectStore.Persist` 分别写入 `.nvtimeline`、`.nvgraph` 和脚本，再由 `ProjectManifest.Capture` 生成 v4 的 `.nvproj` 清单。清单记录素材、目录、文件引用和当前时间线标识。备份保留可恢复的工程快照。打开和恢复会检查格式版本。[模板列表](library.md)和读取器接受 v2 至 v4。旧工程在读取时将分轴属性和曲线合并，首次覆盖保存前保留原件，详见[工程文件](timelines.md)。节点组使用独立的 `NodeGraph` 格式。媒体层的 `EventScore` 只描述谱面。图节点和实例持有[轨道分组](note-groups.md)，`ScorePerformance` 按来源与方案缓存分配，按需构建横条和光轨的布局。
+`ProjectStore.Persist` 分别写入时间线、图、脚本和文本资源，再由 `ProjectManifest.Capture` 生成 v1 的 `.nvproj` 清单。清单记录资源标识、路径和当前时间线。打开和恢复均检查版本。工程及[模板](library.md)使用 v1 格式，旧实验工程须先在副本上转换。详见[工程文件](timelines.md)。节点组使用独立的 `NodeGraph` 格式。媒体层的 `EventScore` 只描述谱面。图节点和实例持有[轨道分组](note-groups.md)，`ScorePerformance` 按来源与方案缓存分配，按需构建横条和光轨的布局。
 
-`NanoVideo.Core.Projects.Vector2` 保存两个双精度分量。端口的 `VectorDefaultValue`、实例的 `VectorParameters` 和关键帧的向量值都使用同一类型。旧图的内置分量标识由 `VectorPorts` 映射，用户定义的端口按声明类型处理。导出工作进程协议为 2，工程快照为 v4。桌面端与工作进程应来自同一构建。
+`NanoVideo.Core.Projects.Vector2` 保存两个双精度分量。端口的 `VectorDefaultValue`、实例的 `VectorParameters` 和关键帧的向量值都使用同一类型。两个分量共用关键帧时间，分别保存插值与切线。导出工作进程协议为 2，工程快照为 v1。桌面端与工作进程应来自同一构建。
 
-`ProjectFile` 提供工程位置。`AssetFolders` 组织时间线、媒体、特效图、子图、脚本五个根目录与子目录，`AssetDisk` 负责工程内文件落盘和刷新。`TimelineFiles` 和 `ScriptFiles` 根据上次读取的文件摘要检测外部冲突。文件引用和两种动画时间模式见[时间线与特效图](timelines.md)。
+`ProjectFile` 提供工程位置。`AssetFolders.Root` 对应单一 `Assets/` 根目录。`AssetDatabase` 使用同名 `.meta` 的 GUID 识别文件和子目录。`AssetOperations` 同步更新物理文件和引用，移动源码时重写相对 include。时间线、脚本和文本资源在覆盖前检查文件摘要。文件引用和两种动画时间模式见[时间线与特效图](timelines.md)。
 
-`Assets/Scripts/` 中的 `.cs` 和 `.sksl` 是脚本源文件。`ScriptAssets.Normalize` 将节点携带的源码整理为工程脚本，节点按 `ScriptId` 共享脚本，保留各实例的参数与位置。`ScriptFiles.SaveEdits` 写入新增脚本和当前编辑的文件。工作台通过资产扫描发现外部更改，只有脚本变动时用 `ScriptFiles.Refresh` 读取源码并在后台编译。切回窗口时也会核对源码。`ScriptWorkspace.UpdateProject` 只维护[本地脚本工程](script-projects.md)的文件清单和程序集引用。节点组导入会映射脚本、子图、节点与目录标识。
+`ScriptAssets.Normalize` 按 `ScriptId` 关联节点和工程脚本。工作台扫描外部更改，切回窗口时也会核对源码。`ScriptWorkspace` 同步[解决方案与脚本项目](script-projects.md)。`ProjectScripts` 按源码与引用缓存 C# 程序集、Portable PDB 和分析结果。工作进程执行工程代码并回传日志。可信工程的源码编译失败时，预览可以使用上次成功版本，磁盘保留待修正的源码。HLSL 及其 include 由 `ScriptVersion` 诊断，按材质使用的入口和关键字编译，播放只检查启用的依赖。
 
 ## 桌面异步任务
 
@@ -56,10 +56,10 @@
 
 ## 从时间线到一帧画面
 
-1. `FramePipeline.LoadAsync` 检查脚本授权和素材绑定。`ProjectReferences` 汇总当前时间线的实例与媒体引用。`EffectProgramCache.Resolve` 按图和子图依赖复用程序，`EffectGraphs.Compile` 处理图输入和唯一的图层输出，展开子图。工程图与只读转场预设走同一条求值路径。桌面端加载所需图像、视频、音频缓存、谱面、脚本工作进程和 SkSL，并为可听片段创建 [AudioMix](tracks.md)。
+1. `FramePipeline.LoadAsync` 检查脚本授权和素材绑定。`ProjectReferences` 汇总当前时间线的实例与媒体引用。`EffectProgramCache.Resolve` 按图和子图依赖复用程序，`EffectGraphs.Compile` 处理图输入和唯一的图层输出，展开子图。工程图与只读转场预设走同一条求值路径。桌面端加载所需图像、视频、音频缓存、谱面、脚本工作进程和 [HLSL 管线](hlsl.md)，并为可听片段创建 [AudioMix](tracks.md)。
 2. 播放器使用完整时间线上的绝对位置。桌面端减去选段入点后计算预览帧号。`FramePipeline.EvaluateAsync` 通过 `VideoRange.Map` 把选段帧号映射为动画时间和源时间。`TimelineEngine.At` 以源时间查找活动片段、转场和章节。构造给脚本的 [FrameContext](scripting.md) 时再补充片段时间、采样位置、画布和绑定的画面焦点。
-3. 画面来源包括文字、矢量形状、图片、视频、预合成和生成图。依次应用片段基础变换、片段处理图、同轨双画面转场、轨道变换与效果，再递归合成各组。组变换与处理图作用于整组结果。`FlowProgram<Action<SKCanvas>>` 决定图中分支、循环和变量的求值顺序，由帧管线回调读取媒体、执行脚本或产生图层。详见[图与转场](visual-programming.md)和[合成顺序](rendering.md)。
-4. 预览将绘制逻辑交给窗口画布。桌面和命令行通过 `VideoExport.RunAsync` 捕获当前时间线、未保存的编辑和本次脚本授权。`ExportClient` 用带版本和任务标识的逐行 JSON 将快照传给 Worker。Worker 复用帧管线，在 CPU 离屏画布生成 BGRA 帧，按选段截取混音和具名章节，交给 `FfmpegVideoWriter` 有序写入。父进程收到完成消息并确认正常退出后才提交文件。
+3. 画面来源包括文字、矢量形状、图片、视频、预合成和生成图。依次应用局部效果、蒙版、片段基础变换、画布效果、同轨双画面转场、轨道变换与效果，再按各组独立的 RenderQueue 递归合成。调整层以上一步的下方合成结果为输入，见[材质与样式](materials-and-styles.md)。组变换与处理图作用于整组结果。`FlowProgram<Action<SKCanvas>>` 决定图中分支、循环和变量的求值顺序，由帧管线回调读取媒体、执行脚本或产生图层。详见[图与转场](visual-programming.md)和[合成顺序](rendering.md)。
+4. 预览将绘制逻辑交给窗口画布。桌面和命令行通过 `VideoExport.RunAsync` 捕获当前时间线、未保存的编辑和本次脚本授权。`ExportClient` 用带版本和任务标识的逐行 JSON 将快照传给 Worker。工程字体复制到任务目录并按摘要验证。Worker 复用帧管线，在 CPU 离屏画布生成 BGRA 帧，按选段截取混音和具名章节，交给 `FfmpegVideoWriter` 有序写入。父进程收到完成消息并确认正常退出后才提交文件。
 
 ## 验证范围
 

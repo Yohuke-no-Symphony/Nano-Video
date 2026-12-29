@@ -210,6 +210,8 @@ public sealed partial class MainWindow : Window
             {
                 WorkbenchPanel.Assets => "Folder",
                 WorkbenchPanel.Preview => "Screen",
+                WorkbenchPanel.Styles => "TextLayer",
+                WorkbenchPanel.Console => "Code",
                 WorkbenchPanel.Effects => "Effect",
                 _ => panel.ToString()
             };

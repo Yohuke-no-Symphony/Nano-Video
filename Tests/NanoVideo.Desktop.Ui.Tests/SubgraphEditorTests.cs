@@ -342,7 +342,7 @@ public sealed class SubgraphEditorTests
             inspector.GetVisualDescendants().OfType<Button>().Single(item => Equals(item.Content, "应用属性")).Command!.Execute(null);
             ProjectStore.Save(studio.File!);
             var reopened = ProjectStore.Open(studio.File!.Path);
-            Assert.True(File.Exists(Path.Combine(reopened.DirectoryPath, "Assets", "Graphs", "可复用.nvgraph")));
+            Assert.True(File.Exists(Path.Combine(reopened.DirectoryPath, "Assets", "可复用.nvgraph")));
             Assert.Contains(Assert.Single(reopened.Document.Graphs, g => g.Kind == GraphKind.Subgraph).Graph.Nodes, n => n.Id == id && n.Label == "偏移量");
             var actual = reopened.Document.Graphs.Single(g => g.Kind == GraphKind.Generator).Graph.Nodes.Where(node => node.Kind == "Subgraph").ToArray();
             Assert.Equal(instances.Select(item => item.Id), actual.Select(item => item.Id));
@@ -418,7 +418,7 @@ public sealed class SubgraphEditorTests
     {
         var tile = NodeCatalog.Create("Shader", 0, 0) with
         {
-            Source = "half4 main(float2 p) { return p.x < 4 && p.y < 4 ? half4(1, 0, 0, 1) : half4(0); }"
+            Source = "float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return p.x < 4 && p.y < 4 ? float4(1, 0, 0, 1) : (float4)0; }"
         };
         var input = Subgraphs.Port(true, "偏移", "Number", 0, 0, 2);
         var move = NodeCatalog.Create("Transform", 0, 0);

@@ -43,6 +43,12 @@ internal sealed partial class TimelineEditorViewModel
         var property = row.Property!;
         if (row.Effect is { } effect)
         {
+            if (effect.Material is not null)
+            {
+                Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e =>
+                    e with { Parameters = new(e.Parameters) { [property] = value } }));
+                return;
+            }
             CommitProject(project => EffectInputs.SetNumber(project, effect.Id, Guid.ParseExact(property, "N"),
                 value, TransitionPresets.All));
             return;

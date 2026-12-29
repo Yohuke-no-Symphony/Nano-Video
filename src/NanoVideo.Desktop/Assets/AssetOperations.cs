@@ -4,191 +4,220 @@ using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Assets;
 
-internal static class AssetOperations
+internal static partial class AssetOperations
 {
-    public static ProjectDocument Apply(ProjectFile file, ProjectDocument next)
+    public static ProjectDocument Apply(ProjectFile file, ProjectDocument next) => Apply(file, next, restoring: false);
+
+    private static ProjectDocument Apply(ProjectFile file, ProjectDocument next, bool restoring)
     {
         var old = file.Document;
+        AssetRelations.CheckRemoval(old, next);
         var directory = file.DirectoryPath;
-        foreach (var item in old.Assets.Where(a => next.Assets.All(n => n.Id != a.Id)))
+        var previousFolders = old.Folders.ToDictionary(folder => folder.Id, folder => AssetFolders.RelativePath(old, folder.Id));
+        var destinations = next.Folders.ToDictionary(folder => folder.Id, folder => AssetFolders.RelativePath(next, folder.Id));
+        var changes = new List<(string From, string? To)>();
+        var deleted = new List<string>();
+        var surviving = Paths(next).Where(path => !string.IsNullOrEmpty(path)).ToArray();
+
+        foreach (var folder in old.Folders.OrderBy(folder => previousFolders[folder.Id].Length))
         {
-            if (ProjectReferences.UsesAsset(next, item.Id))
+            var source = previousFolders[folder.Id];
+            if (destinations.TryGetValue(folder.Id, out var destination))
             {
-                throw new InvalidDataException(UiLanguage.Get("AssetInUse"));
+                if (source != destination)
+                {
+                    changes.Add((source, destination));
+                }
+            }
+            else if (!deleted.Any(parent => source.StartsWith(parent + "/", StringComparison.Ordinal)))
+            {
+                var promote = old.Folders.Any(child => child.ParentId == folder.Id && destinations.ContainsKey(child.Id)) ||
+                    surviving.Any(path => path.StartsWith(source + "/", StringComparison.Ordinal));
+                changes.Add((source, promote ? Path.GetDirectoryName(source)!.Replace('\\', '/') : null));
+                if (!promote)
+                {
+                    deleted.Add(source);
+                }
             }
         }
-        foreach (var graph in old.Graphs.Where(g => next.Graphs.All(n => n.Id != g.Id)))
+
+        string Updated(string path)
         {
-            if (ProjectReferences.UsesGraph(next, graph.Id))
+            foreach (var (from, to) in changes.OrderByDescending(pair => pair.From.Length))
             {
-                throw new InvalidDataException(UiLanguage.Get("AssetGraphInUse"));
+                if (to is not null && path.StartsWith(from + "/", StringComparison.Ordinal))
+                {
+                    return to + path[from.Length..];
+                }
+            }
+            return path;
+        }
+
+        string Adjust(string? previous, string target) => previous == target ? Updated(target) : target;
+        next = restoring ? next : next with
+        {
+            Timelines = next.Timelines.Select(item => item with
+            {
+                Path = Adjust(old.Timelines.FirstOrDefault(t => t.Id == item.Id)?.Path, item.Path)
+            }).ToArray(),
+            Graphs = next.Graphs.Select(item => item with
+            {
+                Path = Adjust(old.Graphs.FirstOrDefault(g => g.Id == item.Id)?.Path, item.Path)
+            }).ToArray(),
+            Resources = next.Resources.Select(item => item with
+            {
+                Path = Adjust(old.Resources.FirstOrDefault(r => r.Id == item.Id)?.Path, item.Path)
+            }).ToArray(),
+            Scripts = next.Scripts.Select(script =>
+            {
+                if (script.Path is null)
+                {
+                    return script;
+                }
+                var folder = AssetFolders.RelativePath(next, AssetFolders.FolderOf(next, script));
+                var name = old.Scripts.FirstOrDefault(item => item.Id == script.Id)?.Label == script.Label
+                    ? Path.GetFileName(script.Path) : script.Label + Path.GetExtension(script.Path);
+                return script with { Path = $"{folder}/{name}" };
+            }).ToArray(),
+            Assets = next.Assets.Select(asset =>
+            {
+                if (asset.Linked)
+                {
+                    return asset;
+                }
+                var folder = AssetFolders.RelativePath(next, AssetFolders.FolderOf(next, asset));
+                var rename = old.Assets.FirstOrDefault(item => item.Id == asset.Id)?.Alias != asset.Alias;
+                var name = rename ? asset.Name : Path.GetFileName(asset.Path);
+                if (!Path.GetExtension(name).Equals(Path.GetExtension(asset.Path), StringComparison.OrdinalIgnoreCase))
+                {
+                    name += Path.GetExtension(asset.Path);
+                }
+                return asset with { Path = $"{folder}/{name}", Alias = rename ? null : asset.Alias };
+            }).ToArray()
+        };
+        var targets = Files(next).ToDictionary();
+        var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var relative in targets.Values.Concat(destinations.Values).Where(path => path.Length > 0))
+        {
+            if (!unique.Add(relative))
+            {
+                throw new IOException(UiLanguage.Get("AssetFileExists"));
+            }
+            AssetDisk.Resolve(directory, relative);
+        }
+        foreach (var (id, relative) in destinations)
+        {
+            var path = AssetDisk.Resolve(directory, relative);
+            if (!previousFolders.ContainsKey(id) && (Path.Exists(path) || Path.Exists(path + ".meta")))
+            {
+                throw new IOException(UiLanguage.Get("AssetFileExists"));
             }
         }
-        foreach (var item in old.Folders)
+        AssetDatabase.WriteMetadata(file);
+        using var transaction = new AssetFileEdit(directory);
+        foreach (var (from, to) in changes)
         {
-            if (next.Folders.Any(f => f.Id == item.Id))
+            if (changes.Any(parent => parent.From != from && from.StartsWith(parent.From + "/", StringComparison.Ordinal)))
             {
                 continue;
             }
-            var source = Path.Combine(directory, AssetFolders.RelativePath(old, item.Id));
-            AssetDisk.CheckPath(directory, source);
-            if (Directory.Exists(source))
-            {
-                var entries = Directory.GetFileSystemEntries(source);
-                var parent = Path.GetDirectoryName(source)!;
-                if (entries.Any(path => Path.Exists(Path.Combine(parent, Path.GetFileName(path)))))
-                {
-                    throw new IOException(UiLanguage.Get("AssetParentConflict"));
-                }
-                foreach (var path in entries)
-                {
-                    Move(path, Path.Combine(parent, Path.GetFileName(path)));
-                }
-                Directory.Delete(source);
-            }
-        }
-        var replacements = new List<(string From, string To)>();
-        string Updated(string relative)
-        {
-            foreach (var (from, to) in replacements)
-            {
-                if (relative.StartsWith(from + "/", StringComparison.Ordinal))
-                {
-                    return to + relative[from.Length..];
-                }
-            }
-            return relative;
-        }
-        foreach (var folder in next.Folders)
-        {
-            var target = AssetFolders.RelativePath(next, folder.Id);
-            var full = Path.Combine(directory, target);
-            AssetDisk.CheckPath(directory, full);
-            if (old.Folders.Any(f => f.Id == folder.Id))
-            {
-                var previous = AssetFolders.RelativePath(old, folder.Id);
-                if (Updated(previous) != target)
-                {
-                    var path = Path.Combine(directory, previous);
-                    if (Directory.Exists(path))
-                    {
-                        Move(path, full);
-                    }
-                    replacements.Add((previous, target));
-                }
-            }
-            Directory.CreateDirectory(full);
-        }
-
-        string? Relocate(string? source, string? target)
-        {
-            if (string.IsNullOrEmpty(source))
-            {
-                return target;
-            }
-            if (!source.StartsWith("Assets/", StringComparison.Ordinal) || source.Contains('\\') ||
-                source.Split('/').Any(part => part is "." or ".." or ""))
-            {
-                throw new InvalidDataException(UiLanguage.Get("AssetOutsideProject"));
-            }
-            var path = Path.Combine(directory, Updated(source));
-            AssetDisk.CheckPath(directory, path);
-            if (target is null)
-            {
-                if (File.Exists(path))
-                {
-                    SystemTrash.Send(path);
-                }
-                return null;
-            }
-            if (target == source)
-            {
-                return Updated(source);
-            }
-            var full = Path.Combine(directory, target);
-            AssetDisk.CheckPath(directory, full);
-            if (!Path.GetFullPath(full).StartsWith(Path.Combine(directory, "Assets") + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            if (to is not null && !destinations.ContainsValue(to) && to != "Assets")
             {
                 throw new InvalidDataException(UiLanguage.Get("AssetOutsideFolder"));
             }
-            if (File.Exists(path) && path != full)
+            if (to == Path.GetDirectoryName(from)?.Replace('\\', '/'))
             {
-                Move(path, full);
+                transaction.Promote(from);
             }
-            return target;
-        }
-
-        foreach (var item in old.Timelines.Where(t => next.Timelines.All(n => n.Id != t.Id)))
-        {
-            Relocate(item.Path, null);
-        }
-        foreach (var item in old.Graphs.Where(g => next.Graphs.All(n => n.Id != g.Id)))
-        {
-            Relocate(item.Path, null);
-        }
-        foreach (var item in old.Scripts.Where(s => next.Scripts.All(n => n.Id != s.Id)))
-        {
-            Relocate(item.Path, null);
-        }
-        foreach (var item in old.Assets.Where(a => next.Assets.All(n => n.Id != a.Id)))
-        {
-            if (!item.Linked && item.Path.StartsWith("Assets/", StringComparison.Ordinal))
+            else
             {
-                Relocate(item.Path, null);
+                transaction.Transfer(from, to);
             }
         }
-        return next with
+        foreach (var path in destinations.Values.OrderBy(path => path.Length))
         {
-            Timelines = next.Timelines.Select(t => t with
-            {
-                Path = Relocate(old.Timelines.FirstOrDefault(n => n.Id == t.Id)?.Path, t.Path)!
-            }).ToArray(),
-            Graphs = next.Graphs.Select(g => g with
-            {
-                Path = Relocate(old.Graphs.FirstOrDefault(n => n.Id == g.Id)?.Path, g.Path)!
-            }).ToArray(),
-            Scripts = next.Scripts.Select(s =>
-            {
-                if (s.Path is null)
-                {
-                    return s;
-                }
-                var folder = AssetFolders.RelativePath(next, AssetFolders.FolderOf(next, s));
-                var name = old.Scripts.FirstOrDefault(n => n.Id == s.Id)?.Label == s.Label
-                    ? Path.GetFileName(s.Path) : s.Label + Path.GetExtension(s.Path);
-                return s with { Path = Relocate(s.Path, $"{folder}/{name}") };
-            }).ToArray(),
-            Assets = next.Assets.Select(a =>
-            {
-                if (a.Linked || !a.Path.StartsWith("Assets/", StringComparison.Ordinal))
-                {
-                    return a;
-                }
-                var folder = AssetFolders.RelativePath(next, AssetFolders.FolderOf(next, a));
-                var name = old.Assets.FirstOrDefault(item => item.Id == a.Id)?.Alias == a.Alias
-                    ? Path.GetFileName(a.Path) : a.Name;
-                if (!Path.GetExtension(name).Equals(Path.GetExtension(a.Path), StringComparison.OrdinalIgnoreCase))
-                {
-                    name += Path.GetExtension(a.Path);
-                }
-                return a with
-                {
-                    Path = Relocate(a.Path, $"{folder}/{name}")!,
-                    Alias = name == Path.GetFileName(a.Path) ? a.Alias : null
-                };
-            }).ToArray()
-        };
-    }
-
-    private static void Move(string path, string target)
-    {
-        if (Directory.Exists(path))
+            transaction.CreateDirectory(path);
+        }
+        foreach (var (id, source) in Files(old))
         {
-            Directory.Move(path, target);
+            if (string.IsNullOrEmpty(source) || deleted.Any(parent => source.StartsWith(parent + "/", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+            var path = Updated(source);
+            var target = targets.GetValueOrDefault(id);
+            if (path != target)
+            {
+                transaction.Transfer(path, target);
+            }
+        }
+        if (restoring)
+        {
+            RestoreIncludes(old, next, transaction);
         }
         else
         {
-            File.Move(path, target);
+            next = UpdateIncludes(file, next, transaction);
+        }
+        AssetDatabase.WriteMetadata(file with { Document = next });
+        transaction.Commit();
+        return next;
+    }
+
+    internal static ProjectDocument UpdateIncludes(ProjectFile file, ProjectDocument next, AssetFileEdit transaction,
+        IReadOnlyDictionary<Guid, Guid>? copies = null)
+    {
+        var updated = ShaderIncludes.Relocate(file.Document, next, copies);
+        if (ReferenceEquals(updated, next))
+        {
+            return next;
+        }
+        foreach (var (original, changed) in next.Scripts.Zip(updated.Scripts))
+        {
+            if (original.Source != changed.Source && changed.Path is not null)
+            {
+                transaction.Rewrite(changed.Path, original.Source, changed.Source);
+                updated = ScriptFiles.SaveEdits(file with { Document = updated }, changed.Id).Document;
+            }
+        }
+        var resources = updated.Resources.ToArray();
+        for (var i = 0; i < resources.Length; i++)
+        {
+            var resource = resources[i];
+            var original = next.Resources[i];
+            if (original.Source != resource.Source)
+            {
+                transaction.Rewrite(resource.Path, original.Source, resource.Source);
+                var refreshed = AssetDatabase.SaveResources(file with { Document = updated with { Resources = [resource] } });
+                resources[i] = refreshed.Document.Resources.Single();
+            }
+        }
+        return updated with { Resources = resources };
+    }
+
+    private static IEnumerable<string> Paths(ProjectDocument document) => Files(document).Select(pair => pair.Value);
+
+    private static IEnumerable<KeyValuePair<Guid, string>> Files(ProjectDocument document)
+    {
+        foreach (var item in document.Timelines)
+        {
+            yield return new(item.Id, item.Path);
+        }
+        foreach (var item in document.Graphs)
+        {
+            yield return new(item.Id, item.Path);
+        }
+        foreach (var item in document.Resources)
+        {
+            yield return new(item.Id, item.Path);
+        }
+        foreach (var item in document.Scripts.Where(script => script.Path is not null))
+        {
+            yield return new(item.Id, item.Path!);
+        }
+        foreach (var item in document.Assets.Where(asset => !asset.Linked))
+        {
+            yield return new(item.Id, item.Path);
         }
     }
 }

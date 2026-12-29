@@ -1,5 +1,5 @@
 {
-  "FormatVersion": 2,
+  "FormatVersion": 1,
   "Name": "NodeBackdropContour",
   "Width": 1920,
   "Height": 1080,
@@ -12,7 +12,7 @@
     {
       "Id": "a576d325-3a2c-4471-80ba-c2be591394c7",
       "Name": "NodeBackdropContour",
-      "Path": "Assets/Timelines/NodeBackdropContour.nvtimeline",
+      "Path": "Assets/NodeBackdropContour.nvtimeline",
       "Width": 1920,
       "Height": 1080,
       "FrameRate": {
@@ -48,7 +48,7 @@
       "Id": "43f25a66-c1a4-4ad2-8d0d-827c047b2c42",
       "Name": "NodeBackdropContour",
       "Kind": "Generator",
-      "Path": "Assets/Effects/NodeBackdropContour.nvgraph",
+      "Path": "Assets/NodeBackdropContour.nvgraph",
       "Graph": {
         "Nodes": [
           {

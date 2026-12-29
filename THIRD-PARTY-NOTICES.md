@@ -13,3 +13,13 @@ NanoVideo 的原生媒体、依赖准备和安装器参考或改编自 [AegiNext
 发布目录的 licenses 子目录汇总 FFmpeg 与随附库的许可、NuGet 包的声明及附带许可。SDK 来源、构建参数和校验摘要见 sdk-dependencies.json。macOS 的许可目录位于 NanoVideo.app/Contents/Resources。Windows 的许可目录位于应用目录。随包的 .NET 运行时保留其原始许可与第三方声明。
 
 软件包的许可与来源记录用于核对发布内容。对外分发时应同时检查相应构建版本的源代码、修改记录和平台运行时的再分发要求。
+
+## HLSL 编译与渲染
+
+- [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler) 使用 MonoGame.Tool.Dxc 随附的 DXC 动态库。接口头文件来自 DirectXShaderCompiler v1.8.2505.1。发布目录中的 `licenses/nuget/MonoGame.Tool.Dxc` 包含对应版本的开源许可和第三方声明。
+- [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) v1.4.363，Copyright 2015–2026 The Khronos Group Inc.，Apache-2.0。
+- [SPIRV-Reflect](https://github.com/KhronosGroup/SPIRV-Reflect) vulkan-sdk-1.4.328.1，Copyright 2017–2022 Google Inc.，Apache-2.0。
+- [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) vulkan-sdk-1.4.328.1，Copyright 2014–2024 The Khronos Group Inc.，MIT。
+- [MoltenVK](https://github.com/KhronosGroup/MoltenVK) 和 [SwiftShader](https://swiftshader.googlesource.com/SwiftShader/) 分别使用 Silk.NET.MoltenVK.Native 和 Silk.NET.Vulkan.SwiftShader.Native 提供的动态库，Apache-2.0。
+
+上述 Apache-2.0 和 MIT 许可全文随包置于 `licenses/nuget`，包版本见该目录的 `packages.json`。开发时可选用外部 glslc，应用未随附此工具。

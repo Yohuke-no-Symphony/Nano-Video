@@ -36,31 +36,35 @@ internal static class Program
                     {
                         LanguageCatalog.Use(language);
                     }
-                    if (request.Scripts is not null)
+                    if (request.Artifact is not null)
                     {
                         project?.Dispose();
-                        project = new CompiledProject(request.Scripts);
+                        project = new CompiledProject(request.Artifact);
                     }
-                    if (request.ScriptId is { } id && project is not null)
+                    if (request.ScriptId is null && current?.Source != request.Source)
                     {
-                        result = project.Execute(id, request);
+                        var next = new CompiledScript(request.Source);
+                        current?.Dispose();
+                        current = next;
                     }
-                    else
+                    using var logs = new ScriptLogSession(request, request.ScriptId.HasValue ? project?.Build : null,
+                        request.ScriptId.HasValue ? 0 : current!.PrefixLines, output);
+                    try
                     {
-                        if (current?.Source != request.Source)
-                        {
-                            var next = new CompiledScript(request.Source);
-                            current?.Dispose();
-                            current = next;
-                        }
-                        result = current.Execute(request);
+                        result = request.ScriptId is { } id ? project!.Execute(id, request) : current!.Execute(request);
+                    }
+                    catch (Exception exception)
+                    {
+                        var failure = exception.GetBaseException();
+                        logs.Write("Error", failure.Message, new System.Diagnostics.StackTrace(failure, true));
+                        result = ScriptResult.Failure("VM1000", failure.Message);
                     }
                 }
                 catch (Exception exception)
                 {
                     result = ScriptResult.Failure("VM1000", exception.GetBaseException().Message);
                 }
-                await output.WriteLineAsync(JsonSerializer.Serialize(result));
+                await output.WriteLineAsync(JsonSerializer.Serialize(new ScriptResponse(Result: result)));
             }
             return 0;
         }

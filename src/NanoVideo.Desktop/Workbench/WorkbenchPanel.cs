@@ -9,5 +9,7 @@ public enum WorkbenchPanel
     Timeline,
     Code,
     Library,
-    Effects
+    Effects,
+    Styles,
+    Console
 }

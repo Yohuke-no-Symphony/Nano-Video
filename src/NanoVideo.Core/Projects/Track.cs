@@ -2,6 +2,7 @@ namespace NanoVideo.Core.Projects;
 
 public sealed record Track(Guid Id, string Name, TrackKind Kind)
 {
+    public int? RenderQueue { get; init; }
     public Guid? ParentId { get; init; }
     public Clip[] Clips { get; init; } = [];
     public Transition[] Transitions { get; init; } = [];

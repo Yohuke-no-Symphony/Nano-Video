@@ -20,7 +20,7 @@ public sealed class TimelineTemplateTests : IDisposable
         var picture = new VisualNode(Guid.NewGuid(), "Image", "曲绘", -50, 80) { AssetId = image.Id };
         var audio = new VisualNode(Guid.NewGuid(), "Audio", "原曲", 0, 0) { AssetId = active.MasterId };
         var midi = new VisualNode(Guid.NewGuid(), "Midi", "原谱", 0, 0) { AssetId = active.Assets[3].Id };
-        var shader = new VisualNode(Guid.NewGuid(), "Shader", "光效", 0, 0) { Source = "half4 main(float2 p) { return half4(1); }" };
+        var shader = new VisualNode(Guid.NewGuid(), "Shader", "光效", 0, 0) { Source = "float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return (float4)1; }" };
         var group = new NoteGroupDefinition(Guid.NewGuid(), "共享");
         var scheme = new NoteGroupScheme(Guid.NewGuid(), "默认")
         {
@@ -126,7 +126,7 @@ public sealed class TimelineTemplateTests : IDisposable
         var path = Path.Combine(target.DirectoryPath, target.Document.Timelines[0].Path);
         File.AppendAllText(path, " ");
         Assert.Throws<IOException>(() => template.CreateTimeline(target));
-        Assert.Empty(Directory.EnumerateFiles(Path.Combine(target.DirectoryPath, "Assets/Media/Images")));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(target.DirectoryPath, "Assets"), "*.png", SearchOption.AllDirectories));
         var result = template.CreateTimeline(ProjectStore.Open(target.Path));
         var background = Assert.Single(result.Document.Assets);
         Assert.Equal("背景.png", background.Name);
@@ -140,7 +140,7 @@ public sealed class TimelineTemplateTests : IDisposable
         var source = Create("空白");
         var entry = catalog.SaveTemplate("模板", source with { Document = source.Document with { Graph = new([], []) } });
         var target = Create("原作");
-        var path = Path.Combine(target.DirectoryPath, "Assets/Timelines/模板.nvtimeline");
+        var path = Path.Combine(target.DirectoryPath, "Assets/模板.nvtimeline");
         File.WriteAllText(path, "预留");
         var template = catalog.OpenTimelineTemplate(entry);
         Assert.False(template.HasCode);

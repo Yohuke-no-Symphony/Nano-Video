@@ -124,6 +124,10 @@ internal sealed partial class TimelineEditorViewModel
 
     public UiLabel EffectLabel(EffectInstance effect)
     {
+        if (effect.Material is { } instance && Document.Resources.FirstOrDefault(r => r.Id == instance.MaterialId) is { } item)
+        {
+            return item.Name;
+        }
         var graph = Graph(effect.GraphId);
         if (graph is null)
         {
@@ -343,7 +347,7 @@ internal sealed partial class TimelineEditorViewModel
             {
                 row = row with
                 {
-                    CanExpand = effect is null || Graph(effect.GraphId) is { } graph && Parameters(graph).Any(),
+                    CanExpand = effect is null || effect.Material is not null || Graph(effect.GraphId) is { } graph && Parameters(graph).Any(),
                     SummaryKeys = ChannelsOpen(row) ? [] : row.Curves.SelectMany(c => c.Keys)
                         .Select(k => k.Time).Where(time => time >= 0 && time <= row.Duration(End)).Distinct().Order().ToArray()
                 };
@@ -365,6 +369,14 @@ internal sealed partial class TimelineEditorViewModel
             {
                 var graph = Graph(effect.GraphId);
                 Add(t, depth, locked, clip, effect, label: EffectTitle(effect), transition: transition);
+                if (expanded.Contains(effect.Id) && effect.Material is not null)
+                {
+                    foreach (var key in effect.Parameters.Keys.Union(effect.VectorParameters.Keys).Union(effect.Curves.Select(c => c.Property)))
+                    {
+                        Add(t, depth + 1, locked, clip, effect, key, key, transition);
+                    }
+                    return;
+                }
                 if (!expanded.Contains(effect.Id) || graph is null)
                 {
                     return;

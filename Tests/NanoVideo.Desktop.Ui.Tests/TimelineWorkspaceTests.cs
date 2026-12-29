@@ -261,7 +261,7 @@ public sealed class TimelineWorkspaceTests
             Assert.Equal(900, studio.Document.Height);
             var current = tree.Visible.Single(r => r.Id == second.TimelineId);
             tree.Rename(current, "短片");
-            Assert.True(File.Exists(Path.Combine(file.DirectoryPath, "Assets/Timelines/短片.nvtimeline")));
+            Assert.True(File.Exists(Path.Combine(file.DirectoryPath, "Assets/短片.nvtimeline")));
             Assert.Equal("短片", studio.Document.TimelineName);
         }
         finally
@@ -391,7 +391,7 @@ public sealed class TimelineWorkspaceTests
         {
             studio.Attach(file);
             window.Show();
-            var directory = Path.Combine(file.DirectoryPath, "Assets/Media/Images");
+            var directory = Path.Combine(file.DirectoryPath, "Assets");
             var path = Path.Combine(directory, "外部图片.png");
             File.WriteAllBytes(path, [0]);
             await studio.InspectAssetsAsync();
@@ -409,7 +409,7 @@ public sealed class TimelineWorkspaceTests
             Assert.Equal("重命名.png", item.Name);
             var view = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
             var tree = view.Model;
-            tree.CreateFolder(AssetFolders.VisualRoot, "场景");
+            tree.CreateFolder(AssetFolders.Root, "场景");
             tree.Move(tree.Visible.Single(r => r.Id == id), studio.Document.Folders.Single().Id);
             tree.Rename(tree.Visible.Single(r => r.Id == id), "天空");
             Assert.True(File.Exists(Path.Combine(directory, "场景/天空.png")));

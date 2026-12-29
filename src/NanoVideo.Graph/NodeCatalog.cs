@@ -34,6 +34,8 @@ public static class NodeCatalog
         var value = Input("value", "SequenceValue");
         var motion = Input("motion", "PortMotion");
         var picture = Input("input", "SequenceLayer", "Layer");
+        var material = Input("material", "ProjectMaterial", "Material");
+        var instance = Output("material", "ProjectMaterial", "Material");
         var active = Output("active", "PortActive");
         var progress = Output("progress", "PortProgress");
         var seconds = Input("seconds", "PortSeconds");
@@ -133,6 +135,10 @@ public static class NodeCatalog
             ["Backdrop"] = [energy, motion, series, output],
             ["Code"] = [(energy.Port with { Name = "Energy" }, null), (result.Port with { Name = "Result" }, null)],
             ["Draw"] = [(energy.Port with { Name = "Energy" }, null), (output.Port with { Name = "Layer" }, null)],
+            ["LoadMaterial"] = [instance],
+            ["SetMaterialFloat"] = [material, value, instance],
+            ["SetMaterialVector"] = [material, Input("value", "SequenceValue", "Vector2"), instance],
+            ["ApplyMaterial"] = [picture, material, output],
             ["Shader"] =
             [
                 picture, Input("inputB", "PortLayerB", "Layer"), Input("progress", "PortTransitionProgress"),
@@ -152,16 +158,7 @@ public static class NodeCatalog
         {
             "Code" => "return energy * energy;",
             "Draw" => "return new DrawCommand(frame.CanvasWidth / 8f, frame.CanvasHeight * 13f / 27, (float)(frame.CanvasWidth * .75 * energy), frame.CanvasHeight / 27f, 0xFF73D8C1);",
-            "Shader" => """
-                uniform shader inputLayer;
-                uniform float2 resolution;
-                uniform float energy;
-                half4 main(float2 p) {
-                    half4 base = inputLayer.eval(p);
-                    float glow = exp(-8.0 * abs(p.y / resolution.y - 0.66));
-                    return base + half4(0.12, 0.34, 0.31, 0.0) * glow * energy;
-                }
-                """,
+            "Shader" => HlslTemplates.FILTER,
             _ => ""
         };
         return new(Guid.NewGuid(), kind, Kinds[kind], x, y)

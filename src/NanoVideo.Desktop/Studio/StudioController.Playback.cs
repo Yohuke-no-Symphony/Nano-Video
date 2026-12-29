@@ -114,13 +114,13 @@ internal sealed partial class StudioController
     private bool TryRefreshFrame(ProjectDocument snapshot)
     {
         if (pipeline is null || frameLifetime is null || loading is { Completion.IsCompleted: false } ||
-            currentVersion is { Success: false } && !KeepRunningVersion)
+            HasBlockingError && !KeepRunningVersion)
         {
             return false;
         }
         if (KeepRunningVersion)
         {
-            snapshot = ScriptAssets.Normalize(snapshot with { Scripts = workingVersion!.Scripts });
+            snapshot = FallbackDocument(snapshot);
         }
         if (!pipeline.TryUpdateVisuals(snapshot, dragDocument is not null))
         {
@@ -206,6 +206,7 @@ internal sealed partial class StudioController
                 }
                 else
                 {
+                    ReportFailure("Preview", ex, Document.TimelineId);
                     transport.EmptyPreview = ex.Message;
                     transport.Status = ex.Message;
                     transport.CanRetryPreview = true;
@@ -250,6 +251,7 @@ internal sealed partial class StudioController
             throw;
         }
         var previous = pipeline;
+        loaded.ScriptLogged += LogSink("Preview");
         pipeline = loaded;
         ToolTip.SetTip(preview, null);
         playbackTimeline = Document.TimelineId;
@@ -392,6 +394,7 @@ internal sealed partial class StudioController
             {
                 return;
             }
+            ReportFailure("Preview", error, Document.TimelineId);
             transport.Status = error.Message;
             if (waitingForFirstFrame)
             {
@@ -466,7 +469,8 @@ internal sealed partial class StudioController
     internal async Task ExportSnapshotAsync(ProjectFile snapshot, string path, bool replace)
     {
         var trusted = trust.Allows(snapshot.Document);
-        exporting = host.Tasks.Submit(VideoExport.CreateTask(snapshot, path, trusted, replace, Operations.Id));
+        var session = consoleSession;
+        exporting = host.Tasks.Submit(VideoExport.CreateTask(snapshot, path, trusted, replace, Operations.Id, LogSink("Export")));
         try
         {
             Window.TaskCenter.ShowTasks();
@@ -475,6 +479,14 @@ internal sealed partial class StudioController
             {
                 await Choose(Window, UiLanguage.Get("ExportComplete"), path, UiLanguage.Get("Ok"));
             }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (session == consoleSession)
+            {
+                ReportFailure("Export", error, snapshot.Document.TimelineId);
+            }
+            throw;
         }
         finally
         {

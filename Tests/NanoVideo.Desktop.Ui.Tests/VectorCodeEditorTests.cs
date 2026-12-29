@@ -22,8 +22,8 @@ public sealed class VectorCodeEditorTests
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            const string SOURCE = "uniform float2 offset; half4 main(float2 p) { return half4(offset, 0, 1); }";
-            var script = ScriptSource.Decode("movement.sksl", SOURCE);
+            const string SOURCE = "float2 offset; float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return float4(offset, 0, 1); }";
+            var script = ScriptSource.Decode("movement.hlsl", SOURCE);
             var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("External") with
             {
                 Scripts = [script]
@@ -32,8 +32,8 @@ public sealed class VectorCodeEditorTests
             File.WriteAllText(path, SOURCE.Replace("offset", "pivot"));
             var changed = Assert.Single(ScriptWorkspace.ReadChanges(file));
             Assert.Equal("pivot", Assert.Single(changed.Ports, port => port.Type == "Vector2").Id);
-            File.WriteAllText(path, "uniform float2 ;");
-            Assert.Contains("SkSL", Assert.Throws<InvalidDataException>(() => ScriptWorkspace.ReadChanges(file)).Message);
+            File.WriteAllText(path, "float2 ;");
+            Assert.Contains("HLSL", Assert.Throws<InvalidDataException>(() => ScriptWorkspace.ReadChanges(file)).Message);
         }
         finally
         {
@@ -45,11 +45,11 @@ public sealed class VectorCodeEditorTests
     public void ImportAndCompileDiscoverShaderUniformsAndPreserveTheirLabels()
     {
         const string SOURCE = """
-            uniform float2 anchor;
-            uniform float2 offset;
-            half4 main(float2 p) { return half4(anchor + offset, 0, 1); }
+            float2 anchor;
+            float2 offset;
+            float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return float4(anchor + offset, 0, 1); }
             """;
-        var script = ScriptSource.Decode("movement.sksl", SOURCE);
+        var script = ScriptSource.Decode("movement.hlsl", SOURCE);
         Assert.Equal("offset", Assert.Single(script.Ports, port => port.Type == "Vector2").Id);
         var renamed = script with
         {
@@ -58,10 +58,10 @@ public sealed class VectorCodeEditorTests
         var version = ScriptVersion.Compile([renamed], TestContext.Current.CancellationToken);
         Assert.True(version.Success);
         Assert.Equal("偏移", Assert.Single(version.ForEditor(script.Id).Ports).Name);
-        var broken = ScriptVersion.Compile([renamed with { Source = "uniform float2 ;" }], TestContext.Current.CancellationToken);
+        var broken = ScriptVersion.Compile([renamed with { Source = "float2 ;" }], TestContext.Current.CancellationToken);
         Assert.False(broken.Success);
         Assert.Equal(renamed.Ports, broken.Scripts[0].Ports);
-        var updated = ScriptSource.Decode("movement.sksl", SOURCE.Replace("offset", "sourcePosition"), existing: renamed);
+        var updated = ScriptSource.Decode("movement.hlsl", SOURCE.Replace("offset", "sourcePosition"), existing: renamed);
         Assert.Equal(script.Id, updated.Id);
         Assert.Equal("sourcePosition", Assert.Single(updated.Ports, port => port.Type == "Vector2").Id);
     }
@@ -85,7 +85,7 @@ public sealed class VectorCodeEditorTests
             Assert.True(await editor.ApplyAsync());
             Assert.NotNull(applied);
             var port = Assert.Single(applied.Ports, p => p.Type == "Vector2");
-            Assert.Contains($"uniform float2 {port.Id};", applied.Source);
+            Assert.Contains($"float2 {port.Id};", applied.Source);
             Field<TextEditor>(editor, "ScriptSource").Text = shader.Source;
             Assert.True(await editor.ApplyAsync());
             Assert.Equal(shader.Ports, applied.Ports);

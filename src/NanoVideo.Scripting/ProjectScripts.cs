@@ -1,3 +1,5 @@
+using System.Text;
+using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,7 +14,11 @@ public sealed class ProjectScripts
     private readonly Dictionary<Guid, ScriptAnalysis> analyses = [];
     private readonly List<ScriptDiagnostic> diagnostics = [];
     private readonly Dictionary<Guid, SyntaxTree> files = [];
-    internal CSharpCompilation Compilation { get; }
+    private readonly CSharpCompilation compilation;
+
+    internal ScriptArtifact Artifact { get; }
+    public string CacheKey => Artifact.Build.Key;
+    public bool FromCache { get; }
 
     public ScriptAsset[] Scripts { get; }
     public ScriptDiagnostic[] Diagnostics => diagnostics.ToArray();
@@ -37,7 +43,7 @@ public sealed class ProjectScripts
         {
             return ScriptEditorModel.Create(source, token);
         }
-        var compilation = Compilation;
+        var compilation = this.compilation;
         if (tree.GetText(token).ToString() != source)
         {
             var draft = tree.WithChangedText(SourceText.From(source));
@@ -49,6 +55,7 @@ public sealed class ProjectScripts
 
     private ProjectScripts(ScriptAsset[] scripts, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         Scripts = scripts;
         var sources = ScriptClassSource.UpgradeForProject(scripts);
         for (var index = 0; index < scripts.Length; index++)
@@ -68,18 +75,47 @@ public sealed class ProjectScripts
                 continue;
             }
             var tree = CSharpSyntaxTree.ParseText(sources[index], new(LanguageVersion.CSharp14),
-                path, cancellationToken: token);
+                path, Encoding.UTF8, cancellationToken: token);
             files.Add(asset.Id, tree);
         }
-        Compilation = CSharpCompilation.Create("NanoVideo.Project", files.Values, ScriptCompilation.References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
+        compilation = CSharpCompilation.Create("NanoVideo.Project", files.Values, ScriptCompilation.References,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug, deterministic: true));
+        var key = ScriptCache.Key(scripts, sources);
         if (files.Count == 0)
         {
+            Artifact = new(new(key, [], Diagnostics), [], []);
+            return;
+        }
+        if (Success && ScriptCache.Read(key) is { } cached)
+        {
+            Artifact = cached;
+            FromCache = true;
+            diagnostics.AddRange(cached.Build.Diagnostics);
+            for (var i = 0; i < Scripts.Length; i++)
+            {
+                var asset = Scripts[i];
+                if (cached.Build.Files.TryGetValue(asset.Id, out var entry))
+                {
+                    if (entry.Analysis is { } analysis)
+                    {
+                        analyses.Add(asset.Id, analysis);
+                    }
+                    Scripts[i] = asset with
+                    {
+                        TypeName = entry.TypeName, MenuPath = entry.MenuPath,
+                        Ports = entry.Analysis?.Ports.Select(p => p.ToNodePort()).ToArray() ?? []
+                    };
+                }
+            }
             return;
         }
 
         var scriptIds = files.ToDictionary(pair => pair.Value, pair => pair.Key);
-        foreach (var error in Compilation.GetDiagnostics(token).Where(item =>
+        using var image = new MemoryStream();
+        using var symbols = new MemoryStream();
+        var emitted = compilation.Emit(image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb),
+            cancellationToken: token);
+        foreach (var error in emitted.Diagnostics.Where(item =>
                      item.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error))
         {
             var location = error.Location.GetLineSpan();
@@ -97,7 +133,7 @@ public sealed class ProjectScripts
             {
                 continue;
             }
-            var model = Compilation.GetSemanticModel(tree);
+            var model = compilation.GetSemanticModel(tree);
             string? menu = null;
             string? typeName = null;
             foreach (var declaration in tree.GetRoot(token).DescendantNodes().OfType<ClassDeclarationSyntax>())
@@ -124,13 +160,31 @@ public sealed class ProjectScripts
                 }
                 menu = string.Join('/', path.Split('/').Select(value => value.Trim()));
                 typeName = symbol.ToDisplayString();
-                var node = new ScriptCompilation(Compilation, declaration);
+                var node = new ScriptCompilation(compilation, declaration);
                 var result = node.Analyze([], token);
                 analyses[asset.Id] = result;
                 diagnostics.AddRange(result.Diagnostics.Select(issue => issue with { ScriptId = asset.Id, FilePath = tree.FilePath }));
             }
             var ports = analyses.TryGetValue(asset.Id, out var item) ? item.Ports.Select(p => p.ToNodePort()).ToArray() : [];
             Scripts[index] = asset with { MenuPath = menu, TypeName = typeName, Ports = ports };
+        }
+        var entries = new Dictionary<Guid, ScriptEntry>();
+        for (var index = 0; index < scripts.Length; index++)
+        {
+            var asset = Scripts[index];
+            if (asset.Kind != "Shader")
+            {
+                var wrapped = sources[index];
+                var start = wrapped.IndexOf(asset.Source.Replace("\n", "\n    "), StringComparison.Ordinal);
+                var prefix = start > 0 ? wrapped.AsSpan(0, start).Count('\n') : 0;
+                entries.Add(asset.Id, new(asset.Path ?? $"{asset.Label}.cs", asset.TypeName, asset.MenuPath,
+                    analyses.GetValueOrDefault(asset.Id), prefix));
+            }
+        }
+        Artifact = new(new(key, entries, Diagnostics), image.ToArray(), symbols.ToArray());
+        if (Success)
+        {
+            ScriptCache.Store(Artifact);
         }
     }
 }

@@ -23,7 +23,7 @@ public sealed class BindingPipelineTests : IDisposable
         var energy = NodeCatalog.Create("Energy", 0, 0);
         var shader = NodeCatalog.Create("Shader", 0, 0) with
         {
-            Source = "uniform float motion; half4 main(float2 p) { return half4(motion,0,0,1); }"
+            Source = "float motion; float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return float4(motion,0,0,1); }"
         };
         var output = Subgraphs.Port(false, "结果", "Layer", 0, 0);
         var graph = new NodeGraph([source, energy, shader, output],
@@ -90,7 +90,7 @@ public sealed class BindingPipelineTests : IDisposable
         var source = NodeCatalog.Create("LayerProperties", 0, 0);
         var shader = NodeCatalog.Create("Shader", 0, 0) with
         {
-            Source = "uniform float motion; half4 main(float2 p) { return half4(motion,0,0,1); }"
+            Source = "float motion; float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return float4(motion,0,0,1); }"
         };
         var output = Subgraphs.Port(false, "结果", "Layer", 0, 0);
         var graph = new NodeGraph([source, shader, output],

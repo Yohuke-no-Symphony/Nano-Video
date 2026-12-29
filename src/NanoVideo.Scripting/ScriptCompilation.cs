@@ -37,7 +37,7 @@ internal sealed class ScriptCompilation
     {
         text = SourceText.From(source);
         var options = new CSharpParseOptions(LanguageVersion.CSharp14);
-        var tree = CSharpSyntaxTree.ParseText(source, options, cancellationToken: token);
+        var tree = CSharpSyntaxTree.ParseText(source, options, "Node.cs", System.Text.Encoding.UTF8, cancellationToken: token);
         var full = tree.GetCompilationUnitRoot(token).DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault();
         if (full is not null && ScriptAsset.IsFullSource(source))
         {
@@ -46,18 +46,18 @@ internal sealed class ScriptCompilation
         }
         else
         {
-            tree = CSharpSyntaxTree.ParseText(HEADER + source + "\n}", options, cancellationToken: token);
+            tree = CSharpSyntaxTree.ParseText(HEADER + source + "\n}", options, "Node.cs", System.Text.Encoding.UTF8, cancellationToken: token);
             node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
             IsMethodBody = !node.Members.Any(member => member is PropertyDeclarationSyntax or MethodDeclarationSyntax
                 { Identifier.ValueText: "Evaluate" });
             if (IsMethodBody)
             {
-                tree = CSharpSyntaxTree.ParseText(HEADER + METHOD + source + "\n}\n}", options, cancellationToken: token);
+                tree = CSharpSyntaxTree.ParseText(HEADER + METHOD + source + "\n}\n}", options, "Node.cs", System.Text.Encoding.UTF8, cancellationToken: token);
                 node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
             }
         }
         Compilation = CSharpCompilation.Create("NanoVideo.Node", [tree], References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug));
         Model = Compilation.GetSemanticModel(tree);
     }
 

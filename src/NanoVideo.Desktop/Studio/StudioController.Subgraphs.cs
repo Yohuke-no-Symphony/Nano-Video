@@ -262,8 +262,7 @@ internal sealed partial class StudioController
 
     private GraphAsset Locate(GraphAsset asset)
     {
-        var selected = asset.Kind == GraphKind.Subgraph ? assets.Model.InGraphs : assets.Model.InEffects;
-        var folder = selected ? assets.Model.CurrentFolder : AssetFolders.DefaultRoot(asset.Kind);
+        var folder = assets.Model.CurrentFolder;
         var relative = TimelineFiles.RelativeName(AssetFolders.RelativePath(Document, folder), asset.Name, ".nvgraph");
         return asset with { Path = relative };
     }

@@ -64,3 +64,5 @@ if(BUILD_TESTING)
     endif()
 endif()
 install(TARGETS nanovideo_media LIBRARY DESTINATION . RUNTIME DESTINATION .)
+
+add_subdirectory(../rendering rendering)

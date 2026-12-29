@@ -169,10 +169,10 @@ public sealed class TimelineRangeTests : IDisposable
         Assert.Equal(3, project.Document.Graphs.Count(asset => asset.Kind == GraphKind.Subgraph));
         Assert.Single(project.Document.Graphs, asset => asset.Kind == GraphKind.Generator);
         Assert.Single(project.Document.Assets);
-        var reel = ProjectStore.Open(Path.Combine(saved.DirectoryPath, "Assets/Timelines/竖屏短版.nvtimeline"));
+        var reel = ProjectStore.Open(Path.Combine(saved.DirectoryPath, "Assets/竖屏短版.nvtimeline"));
         Assert.Equal(540, reel.Document.Width);
         Assert.True(reel.Document.Range.RestartAnimation);
-        var snippet = ProjectStore.Open(Path.Combine(saved.DirectoryPath, "Assets/Timelines/原片选段.nvtimeline"));
+        var snippet = ProjectStore.Open(Path.Combine(saved.DirectoryPath, "Assets/原片选段.nvtimeline"));
         Assert.Equal(2, snippet.Document.Range.Start);
         Assert.False(snippet.Document.Range.RestartAnimation);
         using var pipeline = await FramePipeline.LoadAsync(snippet, default);

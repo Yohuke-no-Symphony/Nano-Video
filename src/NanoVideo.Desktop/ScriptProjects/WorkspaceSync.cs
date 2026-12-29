@@ -15,8 +15,11 @@ internal sealed class WorkspaceSync
     private readonly Dictionary<string, ScriptBaseline> baseline;
     private readonly List<WorkspaceFile> pending = [];
 
-    internal WorkspaceSync(string project, bool direct = false)
+    private readonly bool regenerate;
+
+    internal WorkspaceSync(string project, bool direct = false, bool regenerate = false)
     {
+        this.regenerate = regenerate;
         this.project = project;
         folder = Path.GetDirectoryName(project)!;
         manifest = Path.Combine(folder, direct
@@ -38,7 +41,7 @@ internal sealed class WorkspaceSync
                 !baseline.ContainsKey("lib/NanoVideo.Core.dll") ||
                 !baseline.ContainsKey("lib/NanoVideo.Scripting.dll") ||
                 baseline.Any(item => item.Value is null || !IsHash(item.Value.FileHash) ||
-                    Path.GetExtension(item.Key) is ".cs" or ".sksl" && !IsHash(item.Value.SourceHash)))
+                    Path.GetExtension(item.Key) is ".cs" or ".hlsl" && !IsHash(item.Value.SourceHash)))
             {
                 throw new InvalidDataException(UiLanguage.Format("ScriptSyncIncomplete", manifest));
             }
@@ -116,6 +119,13 @@ internal sealed class WorkspaceSync
         Add(name, File.ReadAllBytes(assembly.Location), WorkspaceFile.Read(Path.Combine(folder, name)));
     }
 
+    internal void AddSolution(string text)
+    {
+        var path = Path.ChangeExtension(project, ".sln");
+        WorkspaceFile.RejectLink(path);
+        Add(Path.GetFileName(path), Encoding.UTF8.GetBytes(text), WorkspaceFile.Read(path));
+    }
+
     internal void AddProject(string text) =>
         Add(Path.GetFileName(project), Encoding.UTF8.GetBytes(text), WorkspaceFile.Read(project));
 
@@ -126,7 +136,8 @@ internal sealed class WorkspaceSync
         if (hash != actual)
         {
             var path = Path.Combine(folder, name);
-            if (actual is not null && actual != baseline.GetValueOrDefault(name)?.FileHash)
+            if (actual is not null && actual != baseline.GetValueOrDefault(name)?.FileHash &&
+                !(regenerate && Path.GetExtension(name) is ".csproj" or ".sln"))
             {
                 throw new IOException(UiLanguage.Format("ScriptExternalChange", path));
             }

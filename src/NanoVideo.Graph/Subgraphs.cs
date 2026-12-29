@@ -6,7 +6,7 @@ namespace NanoVideo.Graph;
 
 public static class Subgraphs
 {
-    public static IReadOnlyList<string> Types { get; } = ["Number", "Layer", "Series", "Audio", "Notes", "Vector2"];
+    public static IReadOnlyList<string> Types { get; } = ["Number", "Layer", "Series", "Audio", "Notes", "Vector2", "Material"];
 
     public static GraphAsset Create(string name)
     {

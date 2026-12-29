@@ -39,11 +39,19 @@ internal sealed partial class TimelineEditorViewModel
     {
         if (row.Effect is { } effect)
         {
+            if (effect.Material is not null)
+            {
+                if (effect.VectorParameters.TryGetValue(row.Property!, out var actual))
+                {
+                    return actual;
+                }
+                return row.DefaultVector ?? (row.Curve?.IsVector == true ? default(Vector2) : null);
+            }
             var port = Graph(effect.GraphId) is { } asset ? Parameters(asset).FirstOrDefault(p => p.Id == row.Property) : null;
             return port?.Type == "Vector2"
                 ? effect.VectorParameters.GetValueOrDefault(row.Property!, port.VectorDefaultValue ?? default) : null;
         }
-        if (row.Property == "MaskOffset" && row.Clip is { } clip)
+        if (row.Property is "MaskOffset" or "ShadowOffset" && row.Clip is { } clip)
         {
             return LayerChannels.VectorValue(clip, row.Property);
         }
@@ -65,12 +73,18 @@ internal sealed partial class TimelineEditorViewModel
         }
         else if (row.Effect is { } effect)
         {
+            if (effect.Material is not null)
+            {
+                Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e =>
+                    e with { VectorParameters = new(e.VectorParameters) { [property] = value } }));
+                return;
+            }
             CommitProject(project => EffectInputs.SetVector(project, effect.Id, Guid.ParseExact(property, "N"),
                 value, TransitionPresets.All));
         }
         else if (row.Clip is { } clip)
         {
-            Commit(s => TimelineProperties.ChangeClip(s, clip.Id, c => property == "MaskOffset"
+            Commit(s => TimelineProperties.ChangeClip(s, clip.Id, c => property is "MaskOffset" or "ShadowOffset"
                 ? LayerChannels.With(c, property, value)
                 : c with { Transform = TransformChannels.With(c.Transform, property, value) }));
         }

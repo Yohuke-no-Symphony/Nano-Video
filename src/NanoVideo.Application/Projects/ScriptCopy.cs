@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-internal static class ScriptCopy
+public static class ScriptCopy
 {
     private static readonly Regex fileScope = new(
         @"(?m)(?:^|;)[ \t\uFEFF]*namespace\s+@?[\w.]+\s*;", RegexOptions.NonBacktracking);
@@ -12,7 +12,7 @@ internal static class ScriptCopy
 
     internal static string Scope(ScriptAsset script) => copyScope.Match(script.Source).Groups[1].Value;
 
-    internal static ScriptAsset Isolate(ScriptAsset script, string scope)
+    public static ScriptAsset Isolate(ScriptAsset script, string scope)
     {
         if (script.Kind == "Shader" || !ScriptAsset.IsFullSource(script.Source))
         {

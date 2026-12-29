@@ -27,24 +27,25 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 
 - **Editing and transitions.** Trim, move and retime clips. Pick from 30 transitions. Expand clips and track groups to animate position, scale, opacity or effect parameters with keyframes.
 - **Audio and MIDI.** [Mix multiple audio tracks](docs/tracks.md) and choose a separate source for each analyzer. Mark sections and chapters, or follow tempo and time signature changes in a MIDI file.
-- **Visual programming.** Generate layers, apply filters to clips and groups, or build [custom transitions](docs/visual-programming.md) with two picture inputs. Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [SkSL](docs/rendering.md) for shader effects.
+- **Visual programming.** Generate layers, apply filters to clips and groups, or build [custom transitions](docs/visual-programming.md) with two picture inputs. Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [HLSL](docs/hlsl.md) for image filters, transitions and compute passes.
 - **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share media and graphs while keeping separate tracks, canvas sizes, frame rates, ranges and export settings.
-- **Workspace.** In Studio, Assets and Properties flank a tabbed area for preview, graphs and code. The timeline takes the lower 38% of the default layout. Arrange the [dockable panels](docs/workbench.md) and save your layout separately from the project.
+- **[Materials and text styles](docs/materials-and-styles.md).** Share a look across timelines, override individual clips, and control stacking with track order or an explicit render queue.
+- **Workspace.** In Studio, Project and Properties flank a tabbed area for preview, graphs and code. The timeline takes the lower 38% of the default layout. Arrange the [dockable panels](docs/workbench.md) and save your layout separately from the project.
 - **Video export.** Render a timeline or a selection to [MP4](docs/export.md) with H.264 or HEVC and chapter markers.
 
 ## Quickstart
 
 1. Choose **New project** and start with a blank project. Pick a song now or drag audio onto the timeline later.
-2. Drag two images from your file manager into **Assets**. Place them end to end on the same track. You can also drag files straight onto the timeline to import and place them in one step.
+2. Drag two images from your file manager into the **Project** panel. Place them end to end on the same track. You can also drag files straight onto the timeline to import and place them in one step.
 3. Drag **Cross dissolve** from **Built-in presets** onto the cut. Select the transition and set its duration to 2 seconds in Properties. Two 5-second images now overlap for 2 seconds, giving you 8 seconds of visuals. Press **Space** to preview.
-4. To add an overlay that continues across the cut, create a generator under **Effect graphs**, drag it to the start of a separate track above the images and extend the effect clip to the end of the song.
+4. To add an overlay that continues across the cut, choose **Create → Node graph → New generator** in the Project panel, drag it to the start of a separate track above the images and extend the effect clip to the end of the song.
 5. Save with **Cmd/Ctrl + S**, then choose **File → Export video** to render an MP4.
 
-Importing audio into Assets alone leaves it out of playback. Preview and export mix the audible tracks on the timeline. The transition changes only the visual track, so a longer song will keep playing. Extend the last image or set an export range to match the visuals.
+Importing audio into the Project panel alone leaves it out of playback. Preview and export mix the audible tracks on the timeline. The transition changes only the visual track, so a longer song will keep playing. Extend the last image or set an export range to match the visuals.
 
 ## Templates
 
-All eight bundled projects use format v2. Choose a template in the welcome screen or add it to an existing project from the library.
+All eight bundled projects use format v1. Choose a template in the welcome screen or add it to an existing project from the library.
 
 | Neon Sunset · 霓虹落日 | Orbital Eclipse · 星轨日蚀 | Ink Mountains · 水墨远山 |
 | :---: | :---: | :---: |
@@ -54,7 +55,7 @@ For examples of music-driven layers, see [note grouping](docs/note-groups.md) an
 
 ## Make a vertical cut
 
-In **Assets → Timeline**, right-click the landscape version and choose **Duplicate timeline**. Open **Visuals → Timeline settings and range** and set the canvas to 1080 × 1920 and the in and out points to 20 and 30 seconds. Double-click a timeline file in Assets to switch versions.
+In the **Project** panel, right-click the landscape version and choose **Duplicate timeline**. Open **Visuals → Timeline settings and range** and set the canvas to 1080 × 1920 and the in and out points to 20 and 30 seconds. Double-click a timeline file in Project to switch versions.
 
 | Animation mode | First frame | Use it for |
 | --- | --- | --- |
@@ -65,20 +66,25 @@ Both modes sample seconds 20 through 30 of the original timeline. Clips, transit
 
 ## Project files
 
+A project has one resource root, `Assets/`. Organize folders by scene, sequence or team. A title, its shader and its video can share a folder. The Project panel can show a single tree or a folder tree next to a list with resizable thumbnails. Search by name or enter `t:Material`, `t:Shader`, `t:TextStyle` or `t:Timeline`.
+
 | File | Contents |
 | --- | --- |
-| `.nvproj` | v4 project manifest, media and file references, active timeline ID |
-| `Assets/Timelines/*.nvtimeline` | Tracks, groups, clips, effect instances, transitions, keyframes, markers, canvas, range and export settings |
-| `Assets/Media/` | Images, video, audio, MIDI and event scores copied into the project |
-| `Assets/Effects/*.nvgraph` | Generator, filter and transition graphs |
-| `Assets/Graphs/*.nvgraph` | Reusable subgraphs |
-| `Assets/Scripts/` | Shared C# and SkSL source files |
+| `.nvproj` | Format v1 manifest, asset references and active timeline ID |
+| `.nvtimeline` | Tracks, groups, clips, effects, transitions, keyframes, markers, canvas, range and export settings |
+| `.nvgraph` | A generator, filter, transition or reusable subgraph |
+| `.cs` | C# calculation and drawing nodes, plus shared classes |
+| `.hlsl` and `.hlsli` | Shader entry points and shared includes |
+| `.nvmat` | A material with shader references, passes, values and textures |
+| `.nvstyle` | A text style that clips can copy or link to |
+| `.meta` | A file or folder's stable ID and type |
+| `.sln` and `.csproj` | IDE files generated beside the manifest |
 
-This version opens v2 through v4 projects and saves v4. Upgrade happens in memory. Before overwriting an older project, NanoVideo backs up its files under `backup/v2-*/` or `backup/v3-*/`. Media references stay intact. Older clients cannot open v4.
+Use the Project panel to move files or create independent copies. If you move files outside NanoVideo, move their adjacent `.meta` files too. Keep those files under version control. This release reads and writes v1 only. Keep a separate copy of projects from incompatible releases.
 
-Audio files are linked by default. Before moving a project, choose **Assets → Collect project assets** and copy the entire project folder. Backups live in `backup/`. You can rebuild `caches/` after closing the project.
+Audio files are linked by default. Before moving a project, choose **Assets → Collect project assets** and copy the entire project folder, including `Assets/`. Snapshots in `backup/` preserve project state. Keep the source media and fonts with the project. You can rebuild `caches/` after closing the project.
 
-To create a script, open an editable effect graph or subgraph, select the scripts folder in **Assets**, choose **New script**, then right-click the script and choose **Add to graph**. To [edit in Rider](docs/script-projects.md), select it as your external editor and choose **Code → Open script project in IDE**.
+Choose **Create → C# script** in any folder. Open an editable effect graph or subgraph, then right-click the script and choose **Add to graph**. Double-click a script to open the configured IDE. To edit a single file inside NanoVideo, use **Open with → Built-in editor**. The [IDE guide](docs/script-projects.md) covers preferences, regeneration and recovery.
 
 **Script permissions.** Open unfamiliar projects in safe mode and review the source first. The script worker can access your files and network. Trust saved on this device also covers later edits made outside the app. Revoke it under **Code → Stop and revoke trust**.
 
@@ -89,7 +95,8 @@ With `NanoVideo.Desktop` on your `PATH`, open a project, export its active timel
 ```sh
 NanoVideo.Desktop "Aurora/Aurora.nvproj"
 NanoVideo.Desktop --export "Aurora/Aurora.nvproj" "full.mp4"
-NanoVideo.Desktop --export "Aurora/Assets/Timelines/Portrait.nvtimeline" "portrait.mp4"
+NanoVideo.Desktop --export "Aurora/Assets/Portrait.nvtimeline" "portrait.mp4"
+NanoVideo.Desktop --script-project "Aurora/Aurora.nvproj"
 NanoVideo.Desktop --measure-preview "Aurora/Aurora.nvproj"
 ```
 

@@ -10,18 +10,18 @@ public sealed class ProjectLocalizationTests : IDisposable
     private readonly string originalLanguage = LanguageCatalog.Current;
 
     [Fact]
-    public void SwitchingLanguagesChangesRootLabelsAndErrorsButKeepsPathsAndUserNames()
+    public void SwitchingLanguagesLocalizesErrorsButKeepsAssetsAndUserNames()
     {
-        var document = AssetFolders.Create(ProjectDocument.CreateDefault("保存"), AssetFolders.AudioRoot, "音频");
+        var document = AssetFolders.Create(ProjectDocument.CreateDefault("保存"), AssetFolders.Root, "音频");
         var userFolder = Assert.Single(document.Folders);
         foreach (var pack in LanguageCatalog.Packs)
         {
             LanguageCatalog.Use(pack.LanguageID);
             var folders = AssetFolders.All(document);
-            var audio = Assert.Single(folders, folder => folder.Id == AssetFolders.AudioRoot);
-            Assert.Equal(pack.Strings["AssetAudio"], audio.Name);
+            var audio = Assert.Single(folders, folder => folder.Id == AssetFolders.Root);
+            Assert.Equal("Assets", audio.Name);
             Assert.Same(userFolder, Assert.Single(folders, folder => folder.Id == userFolder.Id));
-            Assert.Equal("Assets/Media/Audio/音频", AssetFolders.RelativePath(document, userFolder.Id));
+            Assert.Equal("Assets/音频", AssetFolders.RelativePath(document, userFolder.Id));
             Assert.Equal("保存", document.Name);
             var error = Assert.Throws<InvalidDataException>(() => AssetFolders.Create(document, audio.Id, "音频"));
             Assert.Equal(pack.Strings["AssetFolderNameConflict"], error.Message);

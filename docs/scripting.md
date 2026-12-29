@@ -18,7 +18,11 @@ var result = await worker.ExecuteAsync(
 
 上述方法体调用返回 `Value = 1.75`。代码是 C# 方法体，`frame` 提供工程帧号与时间，`energy` 是调用方提供的有限数值，省略时为零。返回值可以是有限数值、单个 `DrawCommand` 或其序列。绘图使用工程画布坐标和非预乘 ARGB 颜色。
 
-使用完整工程时，先通过 `ProjectScripts.Compile(document.Scripts, cancellationToken)` 检查整个工程，确认 `Success` 后使用 `worker.SetProject(build.Scripts)` 注册这版源码。调用 `ExecuteAsync` 时用命名参数 `scriptId: asset.Id` 选择节点。任一文件改变后，重新编译并更新工作进程的工程版本。工作台中的静态编译只解析和检查源码，程序集由已授权的工作进程加载。
+使用完整工程时，先通过 `ProjectScripts.Compile(document.Scripts, cancellationToken)` 检查整个工程，确认 `Success` 后使用 `worker.SetProject(build)` 注册编译结果。调用 `ExecuteAsync` 时用命名参数 `scriptId: asset.Id` 选择节点。任一文件改变后，重新编译并更新工作进程的工程版本。工作台生成程序集与调试符号，只有获授权的工作进程加载并执行用户代码。
+
+## 运行日志
+
+在 `Evaluate` 中调用 `NanoVideo.Scripting.Debug.Log(message)`、`LogWarning(message)` 或 `LogError(message)`。工作台的「控制台 → 运行记录」显示日志，可按级别筛选并检查来源。自建调用方可通过 `ExecuteAsync` 的 `onLog` 参数接收 `ScriptLog`。
 
 ## 错误与恢复
 
@@ -40,7 +44,7 @@ var result = await worker.ExecuteAsync(
 
 ## 在工作台编辑
 
-双击「素材库 → 脚本」中的条目，或选中 C# 计算、C# 绘制或 SkSL 光效节点，在「代码」菜单选择「编辑所选节点」。点击底部诊断可定位到出错位置，多个问题可以逐条切换。输入点号或按 Ctrl / ⌘ + 空格查看代码提示，按 Enter 接受。SkSL 使用预置关键字和绑定参数提示，编译诊断来自 Skia。
+双击「项目」面板内的脚本默认打开外部 IDE。右击文件选择「打开方式 → 内置编辑器」也可留在工作台编辑。选中 C# 计算、C# 绘制或 HLSL 节点后，可在「代码」菜单选择「编辑所选节点」。点击底部诊断可定位到出错位置。输入点号或按 Ctrl / ⌘ + 空格查看代码提示，按 Enter 接受。HLSL 的入口、参数、采样和执行后端见[着色器说明](hlsl.md)。
 
 工作台的 C# 编辑器直接编辑完整源文件。下面的类同时输出数值和图层。
 
@@ -104,14 +108,17 @@ public sealed class MovePoint
 }
 ```
 
-把黑板位置接入 `position`。将 `result` 接到图层变换的位置，或接到下面这段 SkSL 的 `offset`。这里使用画布像素，采样坐标减去偏移会让内容向右、向下移动。
+把黑板位置接入 `position`。将 `result` 接到图层变换的位置，或接到下面这段 HLSL 的 `offset`。这里使用画布像素，采样坐标减去偏移会让内容向右、向下移动。
 
-```glsl
-uniform shader inputLayer;
-uniform float2 offset;
+```hlsl
+Texture2D<float4> inputLayer;
+SamplerState linearSampler;
+float2 resolution;
+float2 offset;
 
-half4 main(float2 p) {
-    return inputLayer.eval(p - offset);
+float4 PSMain(float4 position : SV_Position) : SV_Target
+{
+    return inputLayer.Sample(linearSampler, (position.xy - offset) / resolution);
 }
 ```
 
@@ -140,21 +147,24 @@ half4 main(float2 p) {
 
 `frame.RandomValue(seed, stream)` 对相同帧号和两个整数参数返回同一份随机样本，适合独立粒子或随帧闪烁。使用系统时钟、未指定种子的 `Random` 或可变静态字段时，Roslyn 会就常见用法提示 `VM2004`。它是警告，无法证明任意代码在所有执行顺序下都能重复。
 
-SkSL 光效节点的输入图层对应 `uniform shader inputLayer`。转场图还可以把画面 B 与转场进度分别接到 `inputLayerB` 和 `progress`，详见[双输入转场与参数表](rendering.md)。两个独立数值输入对应 `uniform float energy` 和 `uniform float motion`，后者未接线时为 1。时间 `time` 使用动画秒，`resolution` 是画布的浮点宽高，`uniform float4 tint` 来自节点颜色。接入序列后可从 `uniform shader spectrum` 的第 0 行读取频带。频带按 0 到 1 限幅，每个值精度为 8 位，`uniform float bandCount` 为频带数。以下代码用首个频带和能量控制光带强度，独立调整运动速度。
+HLSL 节点的输入图层对应 `Texture2D<float4> inputLayer`。转场图还可将画面 B 与转场进度分别接到 `inputLayerB` 和 `progress`，详见[双输入转场与参数表](rendering.md)。下面的滤镜用第一个频带与能量调整色带强度，运动速度由 `motion` 控制。
 
-```glsl
-uniform shader inputLayer;
-uniform shader spectrum;
-uniform float4 tint;
-uniform float time;
-uniform float energy;
-uniform float motion;
-uniform float2 resolution;
+```hlsl
+Texture2D<float4> inputLayer;
+Texture2D<float4> spectrum;
+SamplerState linearSampler;
+float4 tint;
+float time;
+float energy;
+float motion;
+float2 resolution;
 
-half4 main(float2 p) {
+float4 PSMain(float4 position : SV_Position) : SV_Target
+{
+    float2 uv = position.xy / resolution;
     float y = 0.5 + 0.3 * sin(time * motion);
-    float bass = spectrum.eval(float2(0.5, 0.5)).r;
-    float a = clamp((bass + energy) * exp(-30.0 * abs(p.y / resolution.y - y)), 0.0, 1.0);
-    return mix(inputLayer.eval(p), half4(tint.rgb, 1.0), a);
+    float bass = spectrum.Load(int3(0, 0, 0)).r;
+    float amount = saturate((bass + energy) * exp(-30.0 * abs(uv.y - y)));
+    return lerp(inputLayer.Sample(linearSampler, uv), float4(tint.rgb, 1.0), amount);
 }
 ```

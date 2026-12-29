@@ -2,7 +2,7 @@ function Copy-NanoVideoNugetLicenses
 {
     param([string] $Destination, [string] $ManagedDirectory)
     $packages = @{}
-    foreach ($module in 'Desktop','Export.Worker','Scripting')
+    foreach ($module in 'Desktop','Export.Worker','Scripting','Rendering')
     {
         $assets = Get-Content -LiteralPath "$ManagedDirectory/obj/NanoVideo.$module/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable -Depth 100
         foreach ($key in $assets.libraries.Keys)
@@ -16,6 +16,10 @@ function Copy-NanoVideoNugetLicenses
             $metadata = $xml.package.metadata
             $license = $metadata.SelectSingleNode("*[local-name()='license']")
             $notices = @(Get-ChildItem -LiteralPath $directory -File | Where-Object Name -Match '^(LICEN[CS]E|COPYING|NOTICE|THIRD[-_ ]?PARTY[-_ ]?NOTICES)([._-].*)?$')
+            if ($key.StartsWith('MonoGame.Tool.Dxc/') -and $IsWindows)
+            {
+                $notices += Get-ChildItem -LiteralPath "$directory/binaries/windows-x64" -File -Filter 'LICENSE-*.txt'
+            }
             if (!$notices.Count -and !$license) { throw "$key 缺少许可证说明。" }
             $target = [IO.Directory]::CreateDirectory("$Destination/$key").FullName
             if ($license -and $license.GetAttribute('type') -eq 'file')
@@ -43,6 +47,12 @@ function Copy-NanoVideoNugetLicenses
     }
     $packages | ConvertTo-Json -Depth 6 | Set-Content "$Destination/packages.json" -Encoding utf8NoBOM
     Copy-Item "$script:RepositoryRoot/scripts/publish/licenses/MIT.txt" $Destination
+    Copy-Item "$script:RepositoryRoot/scripts/publish/licenses/Apache-2.0.txt" $Destination
+    foreach ($package in 'MonoGame.Tool.Dxc','Silk.NET.Vulkan.SwiftShader.Native','Silk.NET.MoltenVK.Native')
+    {
+        if ($IsWindows -and $package -eq 'Silk.NET.MoltenVK.Native') { continue }
+        if (!($packages.Keys -like "$package/*")) { throw "缺少 HLSL 运行库许可 $package" }
+    }
 }
 
 function Copy-NanoVideoLicenses

@@ -6,6 +6,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Graph;
 using NanoVideo.Scripting;
 using static NanoVideo.Desktop.Studio.StudioUi;
@@ -15,13 +16,43 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private readonly AssetTreeView assets = new();
+    private readonly HashSet<Guid> generatedAssets = [];
     private ProjectAsset? SelectedAsset => assets.Model.Selected?.Asset;
+
+    // 外部导入、整组复制和系统废纸篓没有可靠的逆操作。不能只恢复索引而遗留或伪造文件。
+    private void ResetAssetHistory()
+    {
+        history = new();
+        generatedAssets.Clear();
+    }
 
     private Control CreateAssets()
     {
         assets.ImportRequested += () => _ = RunAsync(ImportAsync);
+        assets.Model.TwoColumns = host.Settings.ProjectTwoColumns;
+        assets.Model.ThumbnailSize = Math.Clamp(host.Settings.ProjectThumbnailSize, 0, 96);
+        assets.Model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(assets.Model.TwoColumns) or nameof(assets.Model.ThumbnailSize))
+            {
+                host.Configure(host.Settings with
+                {
+                    ProjectTwoColumns = assets.Model.TwoColumns,
+                    ProjectThumbnailSize = assets.Model.ThumbnailSize
+                });
+            }
+        };
+        assets.ImportFolderRequested += () => _ = RunAsync(async () =>
+        {
+            if (await PickFolder(Window) is { } folder)
+            {
+                await ImportProjectFilesAsync([folder], assets.Model.CurrentFolder);
+            }
+        });
         assets.FilesDropped += (paths, folder) =>
-            _ = RunAsync(() => ImportMediaAsync(paths, true, folder));
+            _ = RunAsync(() => ImportProjectFilesAsync(paths, folder ?? assets.Model.CurrentFolder));
+        assets.CopyRequested += (rows, folder) => _ = RunAsync(() => CopyAssetsAsync(rows, folder));
+        assets.PlaceRequested += PlaceAsset;
         UiLanguage.Changed += RefreshAssets;
         Window.Closed += (_, _) => UiLanguage.Changed -= RefreshAssets;
         assets.CollectRequested += () => _ = RunAsync(CollectAsync);
@@ -30,8 +61,9 @@ internal sealed partial class StudioController
         assets.Model.ScriptRequested += id => _ = RunAsync(() => OpenCodeAsync(id));
         assets.CreateScriptRequested += (kind, folder) => _ = RunAsync(() => CreateScriptAsync(kind, folder));
         assets.InsertScriptRequested += InsertScript;
-        assets.DeleteScriptRequested += id => _ = RunAsync(() => DeleteScriptAsync(id));
-        Opened += assets.Model.Reset;
+        assets.RemovalRequested += next => _ = RunAsync(() => DeleteAssetsAsync(next));
+        Opened += assets.Reset;
+        Opened += generatedAssets.Clear;
         Changed += RefreshAssets;
         Persisted += RefreshAssets;
         Window.Opened += (_, _) => RefreshAssets();
@@ -43,9 +75,32 @@ internal sealed partial class StudioController
 
     private async Task CreateScriptAsync(string kind, Guid folder)
     {
+        if (kind == "Plain")
+        {
+            var name = "Utility";
+            for (var number = 2; Document.Scripts.Any(script => script.Label.Equals(name, StringComparison.OrdinalIgnoreCase)); number++)
+            {
+                name = $"Utility{number}";
+            }
+            var source = $"namespace {Document.ScriptNamespace};\n\npublic static class {name}\n{{\n}}\n";
+            await AddScriptAsync(new(Guid.NewGuid(), "Code", name, source, []), folder);
+            return;
+        }
+        if (kind.StartsWith("Shader", StringComparison.Ordinal))
+        {
+            var source = kind switch
+            {
+                "ShaderTransition" => HlslTemplates.TRANSITION,
+                "ShaderVertex" => HlslTemplates.VERTEX_PIXEL,
+                "ShaderCompute" => HlslTemplates.COMPUTE,
+                _ => HlslTemplates.FILTER
+            };
+            var template = NodeCatalog.Create("Shader", 0, 0);
+            await AddScriptAsync(new(template.Id, "Shader", kind, source, template.Ports), folder);
+            return;
+        }
         var node = NodeCatalog.Create(kind, 0, 0);
-        var script = NewScript(node, Document.Scripts);
-        await AddScriptAsync(script, folder);
+        await AddScriptAsync(NewScript(node, Document.Scripts), folder);
     }
 
     private ScriptAsset NewScript(VisualNode node, IEnumerable<ScriptAsset> scripts)
@@ -104,20 +159,54 @@ internal sealed partial class StudioController
         editor.Canvas.Fit();
     }
 
-    private async Task DeleteScriptAsync(Guid id)
+    private async Task DeleteAssetsAsync(ProjectDocument next)
     {
         var original = Document;
-        var next = ScriptAssets.Delete(original, id);
-        if (editing == id && !await CanDiscardCode() || Document != original)
+        var closesEditor = editing is { } id && next.Scripts.All(item => item.Id != id) &&
+            next.Resources.All(item => item.Id != id);
+        if (closesEditor && !await CanDiscardCode() || Document != original)
         {
             return;
         }
-        if (editing == id)
+        EditAssetTree(next);
+        if (closesEditor)
         {
             code.Clear();
             editing = null;
         }
-        EditAssetTree(next);
+    }
+
+    private void PlaceAsset(AssetTreeRow[] rows)
+    {
+        if (rows.All(item => item.Asset is not null))
+        {
+            SequenceEditor.Drop(null, SequenceEditor.Now, new(rows.Select(item => item.Asset!).ToArray(), null, []));
+            return;
+        }
+        var row = rows.Single();
+        var selected = SequenceEditor.Selection;
+        var track = Document.Sequence.Tracks.FirstOrDefault(item => item.Id == selected.TrackId);
+        if (row.Kind == GraphKind.Transition)
+        {
+            var clips = track?.Clips ?? [];
+            var index = Array.FindIndex(clips, clip => clip.Id == selected.ClipId);
+            if (index < 0 || index + 1 >= clips.Length)
+            {
+                transport.Status = UiLanguage.Get("ProjectTransitionTarget");
+                return;
+            }
+            SequenceEditor.Drop(track!.Id, clips[index + 1].Start,
+                new(null, row.Id, [], LeftId: clips[index].Id, RightId: clips[index + 1].Id));
+            return;
+        }
+        if (row.Kind == GraphKind.Filter && track?.Kind != TrackKind.Group &&
+            track?.Clips.Any(clip => clip.Id == selected.ClipId && clip.HasPicture) != true)
+        {
+            transport.Status = UiLanguage.Get("ProjectFilterTarget");
+            return;
+        }
+        SequenceEditor.Drop(row.Kind == GraphKind.Filter ? track?.Id : null, SequenceEditor.Now,
+            new(null, row.Graph ? row.Id : null, [], ClipId: selected.ClipId, CompositionId: row.Timeline ? row.Id : null));
     }
 
     private async Task ImportAsync()
@@ -131,11 +220,15 @@ internal sealed partial class StudioController
             return;
         }
 
-        var paths = await Pick(Window, UiLanguage.Get("AddAsset"), true, "*.wav", "*.flac", "*.mp3", "*.m4a", "*.aac", "*.ogg", "*.aiff",
-            "*.opus", "*.mid", "*.midi", "*.json", "*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp",
-            "*.mp4", "*.mov", "*.m4v", "*.mkv", "*.webm", "*.avi", "*.ts", "*.m2ts", "*.mpg", "*.mpeg");
+        var paths = await Pick(Window, UiLanguage.Get("ProjectImport"), true, "*");
         if (paths.Length == 0)
         {
+            return;
+        }
+        var destination = assets.Model.CurrentFolder;
+        if (!paths.All(AssetTransfer.IsMedia))
+        {
+            await ImportProjectFilesAsync(paths, destination);
             return;
         }
         var decision = await Choose(Window, UiLanguage.Get("AssetMode"),
@@ -147,9 +240,79 @@ internal sealed partial class StudioController
         }
         if (file == File)
         {
-            await ImportMediaAsync(paths, true, assets.Model.Selected?.ReadOnly == true ? null : assets.Model.CurrentFolder,
+            await ImportMediaAsync(paths, true, destination,
                 decision == 1 ? null : decision == 2);
         }
+    }
+
+    internal async Task ImportProjectFilesAsync(string[] paths, Guid folder)
+    {
+        if (paths.All(AssetTransfer.IsMedia))
+        {
+            await ImportMediaAsync(paths, true, folder);
+            return;
+        }
+        if (File is null)
+        {
+            await CreateAsync(true);
+        }
+        if (File is not { } file || !await CanDiscardCode() ||
+            paths.Any(path => Directory.Exists(path) || Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".nvgraph")
+                && !await ConfirmExternalCodeAsync() || !ReferenceEquals(File, file))
+        {
+            return;
+        }
+        await Operations.RunAsync("Tasks.ImportMedia", async context =>
+        {
+            if (!ReferenceEquals(File, file))
+            {
+                return;
+            }
+            var settings = host.Settings;
+            using var transfer = new AssetTransfer(file);
+            var next = await Task.Run(() => transfer.Import(paths, folder, settings, context.CancellationToken));
+            if (ReferenceEquals(file, File))
+            {
+                context.EnterCommit();
+                Edit(next);
+                transfer.Accept();
+                ResetAssetHistory();
+                RememberAssetState();
+                if (transfer.FirstId is { } id)
+                {
+                    assets.SelectResource(id);
+                }
+            }
+        }, canCancel: true);
+    }
+
+    private async Task CopyAssetsAsync(AssetTreeRow[] rows, Guid folder)
+    {
+        if (File is not { } file || !await CanDiscardCode() || !ReferenceEquals(File, file))
+        {
+            return;
+        }
+        await Operations.RunAsync("Tasks.ImportMedia", async context =>
+        {
+            if (!ReferenceEquals(file, File))
+            {
+                return;
+            }
+            using var transfer = new AssetTransfer(file);
+            var next = await Task.Run(() => transfer.Copy(rows, folder, context.CancellationToken));
+            if (ReferenceEquals(file, File))
+            {
+                context.EnterCommit();
+                Edit(next);
+                transfer.Accept();
+                ResetAssetHistory();
+                RememberAssetState();
+                if (transfer.FirstId is { } id)
+                {
+                    assets.SelectResource(id);
+                }
+            }
+        }, canCancel: true);
     }
 
     internal async Task<ProjectAsset[]> ImportMediaAsync(IReadOnlyList<string> paths, bool toLibraryOnly,
@@ -211,6 +374,7 @@ internal sealed partial class StudioController
                     return [];
                 }
                 var media = imported.ToArray();
+                var beforePlacement = updated.Document;
                 if (place is not null)
                 {
                     updated = updated with { Document = await place(updated, media, context) };
@@ -222,7 +386,16 @@ internal sealed partial class StudioController
                 context.EnterCommit();
                 if (file != updated)
                 {
+                    AssetDatabase.WriteMetadata(updated);
                     Edit(updated.Document);
+                    if (copies.Count != 0)
+                    {
+                        ResetAssetHistory();
+                        if (beforePlacement != updated.Document)
+                        {
+                            history.Record(beforePlacement);
+                        }
+                    }
                 }
                 accepted = true;
                 if (file != updated)
@@ -238,6 +411,7 @@ internal sealed partial class StudioController
                     foreach (var copy in copies)
                     {
                         System.IO.File.Delete(AssetCatalog.Resolve(file, copy));
+                        System.IO.File.Delete(AssetCatalog.Resolve(file, copy) + ".meta");
                     }
                 }
             }
@@ -260,7 +434,8 @@ internal sealed partial class StudioController
                 {
                     return;
                 }
-                var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked));
+                var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked,
+                    AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, asset))));
                 if (ReferenceEquals(file, File))
                 {
                     ReplaceAsset(replacement);

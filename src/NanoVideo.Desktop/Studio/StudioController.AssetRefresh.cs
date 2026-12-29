@@ -76,8 +76,8 @@ internal sealed partial class StudioController
         Dictionary<string, (long Size, long Modified)> next) =>
         previous.Keys.Union(next.Keys).Where(k => next.GetValueOrDefault(k) != previous.GetValueOrDefault(k));
 
-    private static bool IsScript(string path) => Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".sksl";
-    private static bool IsDocument(string path) => Path.GetExtension(path).ToLowerInvariant() is ".nvtimeline" or ".nvgraph";
+    private static bool IsScript(string path) => Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".hlsl";
+    private static bool IsDocument(string path) => Path.GetExtension(path).ToLowerInvariant() is ".nvtimeline" or ".nvgraph" or ".nvmat" or ".nvstyle";
 
     internal async Task InspectAssetsAsync(bool onActivation = false)
     {
@@ -164,12 +164,13 @@ internal sealed partial class StudioController
             var (next, build) = await Task.Run(() =>
             {
                 var document = ScriptFiles.Refresh(file).Document;
-                if (document == file.Document)
+                if (document.Scripts.SequenceEqual(file.Document.Scripts) &&
+                    document.Resources.Where(r => r.Extension == ".hlsli").SequenceEqual(file.Document.Resources.Where(r => r.Extension == ".hlsli")))
                 {
-                    return (document, (ScriptVersion?)null);
+                    return (file.Document, (ScriptVersion?)null);
                 }
                 context.ReportProgress(new("Tasks.CompileScripts"));
-                return (document, ScriptVersion.Compile(document.Scripts, token));
+                return (document, ScriptVersion.Compile(document.Scripts, token, document.Resources));
             }, token);
             if (!ReferenceEquals(file, File) || previous != observedFiles || code.HasUnappliedChanges ||
                 !Window.IsVisible || !host.Settings.AutoRefreshAssets)
@@ -260,7 +261,8 @@ internal sealed partial class StudioController
             {
                 Apply(result);
             }
-            if (model.ScriptProjectError is not null || !System.IO.File.Exists(ScriptWorkspace.ProjectPath(file)))
+            if (model.ScriptProjectError is not null || !System.IO.File.Exists(ScriptWorkspace.ProjectPath(file)) ||
+                !System.IO.File.Exists(ScriptWorkspace.SolutionPath(file)))
             {
                 await SyncScriptProjectAsync(File!);
             }
@@ -269,6 +271,7 @@ internal sealed partial class StudioController
 
     private void EditAssetTree(ProjectDocument next)
     {
+        var removed = false;
         if (File is { } current)
         {
             if (pendingDocuments)
@@ -276,8 +279,20 @@ internal sealed partial class StudioController
                 throw new InvalidDataException(UiLanguage.Get("RefreshFilesFirst"));
             }
             next = AssetOperations.Apply(current, next);
+            var previous = current.Document;
+            removed = previous.Folders.Length > next.Folders.Length || previous.Scripts.Length > next.Scripts.Length ||
+                previous.Assets.Length > next.Assets.Length || previous.Timelines.Length > next.Timelines.Length ||
+                previous.Graphs.Length > next.Graphs.Length || previous.Resources.Length > next.Resources.Length;
+            foreach (var folder in next.Folders.Where(item => previous.Folders.All(old => old.Id != item.Id)))
+            {
+                generatedAssets.Add(folder.Id);
+            }
         }
         Edit(next);
+        if (removed)
+        {
+            ResetAssetHistory();
+        }
         RememberAssetState();
     }
 }

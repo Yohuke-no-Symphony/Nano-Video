@@ -108,6 +108,16 @@ internal sealed partial class StudioController
 
     internal async Task PlaceAsync(Guid? target, double time, AssetTreeDrop data)
     {
+        if (data.ResourceId is { } id && data.ClipId is { } clipId && target is { } trackId)
+        {
+            var selection = new TimelineSelection(trackId, clipId);
+            if (SequenceEditor.HasSelection(selection) && Document.Resources.Any(resource => resource.Id == id))
+            {
+                SequenceEditor.Select(selection);
+                assets.ApplyResource(id);
+            }
+            return;
+        }
         if (data.GraphId is { } graphId && SequenceEditor.Graph(graphId) is { } graph)
         {
             SequenceEditor.PlaceGraph(graph, target, time, data);
@@ -119,16 +129,16 @@ internal sealed partial class StudioController
             return;
         }
         var selected = default(TimelineSelection);
-        if (data.Asset is { } asset)
+        if (data.Media is { Length: > 0 } media)
         {
-            if (File is not { } current || !current.Document.Assets.Contains(asset) ||
-                !SequenceEditor.AcceptsMedia(target, asset.Kind))
+            if (File is not { } current || media.Any(asset => !current.Document.Assets.Contains(asset) ||
+                !SequenceEditor.AcceptsMedia(target, asset.Kind)))
             {
                 return;
             }
             var placed = await Operations.RunAsync("Tasks.ReadMedia", async context =>
             {
-                var next = await Prepare(current, [asset], context);
+                var next = await Prepare(current, media, context);
                 if (!ReferenceEquals(File, current))
                 {
                     return false;

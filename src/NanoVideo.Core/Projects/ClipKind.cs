@@ -9,5 +9,6 @@ public enum ClipKind
     Effect,
     Text,
     Shape,
-    Composition
+    Composition,
+    Adjustment
 }

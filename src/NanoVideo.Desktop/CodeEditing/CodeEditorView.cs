@@ -242,7 +242,7 @@ public sealed class CodeEditorView : UserControl
         }
         ports.Refresh("", node.Kind, new([], [], false));
         SetPortVisibility(false);
-        language.Text = document.IsShader ? "SkSL" : "C#";
+        language.Text = document.IsShader ? "HLSL" : "C#";
         empty.IsVisible = false;
         workspace.IsVisible = true;
         editing = false;

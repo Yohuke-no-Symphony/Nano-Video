@@ -165,7 +165,7 @@ public static class ClipLinks
         {
             Transform = clip.Transform with { BlendMode = source.Transform.BlendMode },
             Text = source.Text is { } style && clip.Text is { } text
-                ? style with { Content = text.Content, Reveal = text.Reveal, Rise = text.Rise } : clip.Text,
+                ? style with { Content = text.Content, Runs = text.Runs, Reveal = text.Reveal, Rise = text.Rise } : clip.Text,
             Shape = source.Shape is { } paint && clip.Shape is { } shape ? shape with
             {
                 Fill = paint.Fill, GradientEnd = paint.GradientEnd, Stroke = paint.Stroke, StrokeWidth = paint.StrokeWidth,

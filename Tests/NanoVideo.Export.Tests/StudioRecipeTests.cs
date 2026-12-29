@@ -51,7 +51,7 @@ public sealed class StudioRecipeTests : IDisposable
         var imageId = file.Document.Assets.Single(a => a.Kind == AssetKind.Image).Id;
         graph = Customize(graph, file.Document, reflection.GroupId);
         file = AssetCatalog.Collect(Arrange(file, graph, masterId));
-        var organized = AssetFolders.Create(file.Document, AssetFolders.ScriptRoot, "舞台");
+        var organized = AssetFolders.Create(file.Document, AssetFolders.Root, "舞台");
         var stageFolder = organized.Folders[^1].Id;
         organized = AssetFolders.Create(organized, stageFolder, "光效");
         var lightFolder = organized.Folders[^1].Id;
@@ -59,7 +59,7 @@ public sealed class StudioRecipeTests : IDisposable
         {
             organized = AssetFolders.MoveScript(organized, node.Id, node.Kind == "Shader" ? lightFolder : stageFolder);
         }
-        organized = AssetFolders.Create(organized, AssetFolders.AudioRoot, "分析素材");
+        organized = AssetFolders.Create(organized, AssetFolders.Root, "分析素材");
         foreach (var source in organized.Assets.Where(item => item.Id != organized.MasterId && item.Kind == AssetKind.Audio))
         {
             organized = AssetFolders.MoveAsset(organized, source.Id, organized.Folders[^1].Id);
@@ -129,14 +129,15 @@ public sealed class StudioRecipeTests : IDisposable
         {
             Label = "扫光",
             Source = """
-                uniform shader inputLayer;
-                uniform float2 resolution;
-                uniform float time, energy;
-                half4 main(float2 p) {
+                Texture2D<float4> inputLayer;
+                float2 resolution;
+                float time, energy;
+                float4 PSMain(float4 position : SV_Position) : SV_Target {
+                    float2 p = position.xy;
                     float2 uv = p / resolution;
-                    float line = uv.x + 0.16 * uv.y - 1.3 * fract(time / 3.0);
-                    float k = exp(-90.0 * line * line) * energy;
-                    return inputLayer.eval(p) + k * half4(0.18, 0.33, 0.36, 0.0);
+                    float sweep = uv.x + 0.16 * uv.y - 1.3 * frac(time / 3.0);
+                    float k = exp(-90.0 * sweep * sweep) * energy;
+                    return inputLayer.Load(int3(p, 0)) + k * float4(0.18, 0.33, 0.36, 0.0);
                 }
                 """
         };

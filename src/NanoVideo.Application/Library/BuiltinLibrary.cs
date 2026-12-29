@@ -23,7 +23,7 @@ internal static class BuiltinLibrary
         var timelines = document.Timelines.Select(timeline => timeline with
         {
             Name = LanguageCatalog.Get(timeline.Name),
-            Path = TimelineFiles.RelativeName("Assets/Timelines", LanguageCatalog.Get(timeline.Name), ".nvtimeline"),
+            Path = TimelineFiles.RelativeName("Assets", LanguageCatalog.Get(timeline.Name), ".nvtimeline"),
             Sequence = timeline.Sequence with
             {
                 Tracks = timeline.Sequence.Tracks.Select(track => track with
@@ -36,7 +36,7 @@ internal static class BuiltinLibrary
         var graphs = document.Graphs.Select(asset => asset with
         {
             Name = LanguageCatalog.Get(asset.Name),
-            Path = TimelineFiles.RelativeName("Assets/Effects", LanguageCatalog.Get(asset.Name), ".nvgraph"),
+            Path = TimelineFiles.RelativeName("Assets", LanguageCatalog.Get(asset.Name), ".nvgraph"),
             Graph = Graph(asset.Graph)
         }).ToArray();
         return TimelineFiles.Activate(document with

@@ -8,18 +8,32 @@ internal static class SystemTrash
     {
         if (OperatingSystem.IsWindows())
         {
-            FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+            if (Directory.Exists(path))
+            {
+                FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+            }
+            else
+            {
+                FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+            }
             return;
         }
         var trash = OperatingSystem.IsMacOS()
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".Trash")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Trash/files");
         Directory.CreateDirectory(trash);
-        var dest = Path.Combine(trash, Path.GetFileName(path));
+        var dest = Path.Combine(trash, Path.GetFileName(path).TrimStart('.'));
         if (Path.Exists(dest))
         {
             dest = Path.Combine(trash, $"{Path.GetFileNameWithoutExtension(path)}-{Guid.NewGuid():N}{Path.GetExtension(path)}");
         }
-        File.Move(path, dest);
+        if (Directory.Exists(path))
+        {
+            Directory.Move(path, dest);
+        }
+        else
+        {
+            File.Move(path, dest);
+        }
     }
 }

@@ -5,5 +5,4 @@ namespace NanoVideo.Application.Projects;
 public sealed record ProjectFile(string Path, ProjectDocument Document)
 {
     public string DirectoryPath => System.IO.Path.GetDirectoryName(Path)!;
-    internal string? LegacyRevision { get; init; }
 }

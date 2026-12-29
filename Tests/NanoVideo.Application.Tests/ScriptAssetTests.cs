@@ -25,7 +25,7 @@ public sealed class ScriptAssetTests : IDisposable
         var original = ProjectDocument.CreateDefault("共享图") with
         {
             Graphs = [new(Guid.NewGuid(), "光影", new([source], []))],
-            Folders = [new(folder, AssetFolders.ScriptRoot, "光影")]
+            Folders = [new(folder, AssetFolders.Root, "光影")]
         };
         var file = new ProjectFile(path, AssetFolders.MoveScript(original, id, folder));
         var document = file.Document;
@@ -45,7 +45,7 @@ public sealed class ScriptAssetTests : IDisposable
         var reopened = ProjectStore.Open(path).Document;
         Assert.Equal(id, Assert.Single(reopened.Scripts).Id);
         var migrated = Assert.Single(reopened.Scripts);
-        Assert.Equal(kind == "Shader" ? "Assets/Scripts/光影/光柱.sksl" : "Assets/Scripts/光影/光柱.cs", migrated.Path);
+        Assert.Equal(kind == "Shader" ? "Assets/光影/光柱.hlsl" : "Assets/光影/光柱.cs", migrated.Path);
         Assert.Equal(migrated.Source, Assert.Single(reopened.Graphs.Single().Graph.Nodes).Source);
         Assert.Equal(migrated.Source, File.ReadAllText(Path.Combine(root.FullName, migrated.Path!)));
         Assert.Contains("legacy", migrated.Source);
@@ -60,10 +60,10 @@ public sealed class ScriptAssetTests : IDisposable
     [Fact]
     public void UnusedScriptSurvivesCreationSaveBackupRestoreSaveAsAndTemplateReuse()
     {
-        var doc = AssetFolders.Create(ProjectDocument.CreateDefault("独立资产"), AssetFolders.ScriptRoot, "自定义");
+        var doc = AssetFolders.Create(ProjectDocument.CreateDefault("独立资产"), AssetFolders.Root, "自定义");
         var folder = Assert.Single(doc.Folders).Id;
         var script = Script();
-        doc = ScriptAssets.Add(doc, script, AssetFolders.ScriptRoot);
+        doc = ScriptAssets.Add(doc, script, AssetFolders.Root);
         doc = AssetFolders.MoveScript(doc, script.Id, folder);
         doc = AssetFolders.RenameScript(doc, script.Id, "辉光");
         var file = ProjectCreationService.Create(root.FullName, doc);
@@ -142,11 +142,11 @@ public sealed class ScriptAssetTests : IDisposable
     public void GroupKeepsReferencedScriptsOncePerInsertionAndPreservesUnsavedTarget()
     {
         var catalog = new LibraryCatalog(root.FullName);
-        var doc = AssetFolders.Create(ProjectDocument.CreateDefault("临时"), AssetFolders.ScriptRoot, "自定义");
+        var doc = AssetFolders.Create(ProjectDocument.CreateDefault("临时"), AssetFolders.Root, "自定义");
         var shared = Script();
         var other = Script() with { Label = "不用" };
         doc = ScriptAssets.Add(doc, shared, doc.Folders[0].Id);
-        doc = ScriptAssets.Add(doc, other, AssetFolders.ScriptRoot);
+        doc = ScriptAssets.Add(doc, other, AssetFolders.Root);
         var first = Instance(shared) with { Label = "实例甲" };
         var second = Instance(shared) with { Label = "实例乙" };
         var graph = new NodeGraph([first, second, Instance(other)], [new(first.Id, "out", second.Id, "in")]);
@@ -157,7 +157,7 @@ public sealed class ScriptAssetTests : IDisposable
         Assert.All(package.Graphs.Single().Graph.Nodes, node => Assert.Equal(package.Scripts[0].Source, node.Source));
         Assert.Contains(shared.Source, package.Scripts[0].Source);
 
-        var target = AssetFolders.Create(ProjectDocument.CreateDefault("未保存"), AssetFolders.ScriptRoot, "已有目录");
+        var target = AssetFolders.Create(ProjectDocument.CreateDefault("未保存"), AssetFolders.Root, "已有目录");
         target = ScriptAssets.Add(target, shared, target.Folders[0].Id);
         var once = catalog.InsertGroup(entry, null, new([], []), unsaved: target);
         var twice = catalog.InsertGroup(entry, null, once.Graph!, unsaved: once);
@@ -222,9 +222,9 @@ public sealed class ScriptAssetTests : IDisposable
     public void InvalidReferencesAndDuplicateIdentifiersFailBeforeMutation()
     {
         var script = Script();
-        var doc = ScriptAssets.Add(ProjectDocument.CreateDefault("校验"), script, AssetFolders.ScriptRoot);
-        Assert.Throws<InvalidDataException>(() => ScriptAssets.Add(doc, script, AssetFolders.ScriptRoot));
-        Assert.Throws<InvalidDataException>(() => ScriptAssets.Add(doc, Script(), AssetFolders.AudioRoot));
+        var doc = ScriptAssets.Add(ProjectDocument.CreateDefault("校验"), script, AssetFolders.Root);
+        Assert.Throws<InvalidDataException>(() => ScriptAssets.Add(doc, script, AssetFolders.Root));
+        Assert.Throws<InvalidDataException>(() => ScriptAssets.Add(doc, Script(), Guid.NewGuid()));
         Assert.Throws<InvalidDataException>(() => ScriptAssets.Update(doc, script with { Kind = "Shader" }));
         Assert.Throws<InvalidDataException>(() => ScriptAssets.Normalize(doc with { Scripts = [script, script] }));
         Assert.Throws<InvalidDataException>(() => ScriptAssets.Normalize(doc with

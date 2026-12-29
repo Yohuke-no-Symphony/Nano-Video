@@ -14,34 +14,38 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private Process? worker;
-    private ScriptAsset[]? project;
+    private ScriptArtifact? project;
     private long revision;
     private long sentRevision = -1;
 
-    public void SetProject(IEnumerable<ScriptAsset> scripts)
+    public event Action<ScriptLog>? ScriptLogged;
+
+    public void SetProject(IEnumerable<ScriptAsset> scripts) => SetProject(ProjectScripts.Compile(scripts));
+
+    public void SetProject(ProjectScripts compiled)
     {
-        project = scripts.Where(s => s.Kind != "Shader").ToArray();
+        project = compiled.Artifact;
         revision++;
     }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, TimeSpan timeout,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
-        IReadOnlyDictionary<string, Vector2>? vectors = null)
+        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null)
     {
-        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series, scriptId, vectors);
+        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series, scriptId, vectors, onLog);
     }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, double energy, TimeSpan timeout,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
-        IReadOnlyDictionary<string, Vector2>? vectors = null)
+        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null)
     {
         return ExecuteAsync(source, frame, new Dictionary<string, double> { ["energy"] = energy }, timeout,
-            cancellationToken, series, scriptId, vectors);
+            cancellationToken, series, scriptId, vectors, onLog);
     }
 
     public async Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, IReadOnlyDictionary<string, double> inputs, TimeSpan timeout,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
-        IReadOnlyDictionary<string, Vector2>? vectors = null)
+        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(frame);
@@ -81,10 +85,10 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             request.CancelAfter(timeout);
             // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
-            var useProject = scriptId.HasValue && project?.Any(item => item.Id == scriptId) == true;
+            var useProject = scriptId.HasValue && project?.Build.Files.ContainsKey(scriptId.Value) == true;
             var message = new ScriptRequest(useProject ? "" : source, frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
                 useProject ? project : null, useProject ? scriptId : null, revision, LanguageCatalog.Current, vectorSnapshot);
-            return await Task.Run(() => ExchangeAsync(message, request.Token), request.Token)
+            return await Task.Run(() => ExchangeAsync(message, onLog, request.Token), request.Token)
                 .ConfigureAwait(false);
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or JsonException or Win32Exception)
@@ -118,7 +122,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         }
     }
 
-    private async Task<ScriptResult> ExchangeAsync(ScriptRequest request, CancellationToken cancellationToken)
+    private async Task<ScriptResult> ExchangeAsync(ScriptRequest request, Action<ScriptLog>? onLog, CancellationToken cancellationToken)
     {
         if (worker is null || worker.HasExited)
         {
@@ -130,21 +134,35 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
 
         // Windows 上匿名管道的阻塞读取可能要等写端关闭才能结束。
         using var registration = cancellationToken.Register(static value => Terminate((Process)value!), worker);
-        if (request.Scripts is not null && sentRevision == request.Revision)
+        if (request.Artifact is not null && sentRevision == request.Revision)
         {
-            request = request with { Scripts = null };
+            request = request with { Artifact = null };
         }
         var json = JsonSerializer.Serialize(request);
         await worker.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
-        var response = await worker.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (response is null)
+        // 每批日志共用同一个请求截止时间，只有 Result 能结束这一帧。
+        while (true)
         {
-            throw new EndOfStreamException(LanguageCatalog.Get("ScriptWorkerExited"));
+            var response = await worker.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (response is null)
+            {
+                throw new EndOfStreamException(LanguageCatalog.Get("ScriptWorkerExited"));
+            }
+            var message = JsonSerializer.Deserialize<ScriptResponse>(response);
+            if (message is { Result: null, Log: { } log })
+            {
+                onLog?.Invoke(log);
+                ScriptLogged?.Invoke(log);
+                continue;
+            }
+            if (message is not { Result: { } result, Log: null })
+            {
+                throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+            }
+            sentRevision = request.ScriptId is null ? -1 : request.Revision;
+            return result;
         }
-        sentRevision = request.ScriptId is null ? -1 : request.Revision;
-        return JsonSerializer.Deserialize<ScriptResult>(response)
-            ?? throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
     }
 
     private static Process StartWorker()

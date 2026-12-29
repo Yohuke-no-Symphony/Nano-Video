@@ -2,6 +2,8 @@ namespace NanoVideo.Core.Projects;
 
 public sealed record EffectInstance(Guid Id, Guid GraphId)
 {
+    public MaterialInstance? Material { get; init; }
+    public bool Local { get; init; }
     public double Start { get; init; }
     public double? Duration { get; init; }
     public bool Enabled { get; init; } = true;

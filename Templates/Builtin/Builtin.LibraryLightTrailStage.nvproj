@@ -1,5 +1,5 @@
 {
-  "FormatVersion": 2,
+  "FormatVersion": 1,
   "Name": "LibraryLightTrailStage",
   "Width": 1920,
   "Height": 1080,
@@ -12,7 +12,7 @@
     {
       "Id": "6a7ab10f-b205-4fe2-951e-ec1786c18c4d",
       "Name": "LibraryLightTrailStage",
-      "Path": "Assets/Timelines/LibraryLightTrailStage.nvtimeline",
+      "Path": "Assets/LibraryLightTrailStage.nvtimeline",
       "Width": 1920,
       "Height": 1080,
       "FrameRate": {
@@ -48,7 +48,7 @@
       "Id": "333b523f-50e9-4e8c-b09a-7fa103442e79",
       "Name": "LibraryLightTrailStage",
       "Kind": "Generator",
-      "Path": "Assets/Effects/LibraryLightTrailStage.nvgraph",
+      "Path": "Assets/LibraryLightTrailStage.nvgraph",
       "Graph": {
         "Nodes": [
           {

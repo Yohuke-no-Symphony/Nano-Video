@@ -9,6 +9,12 @@ public static class LayerChannels
         {
             yield return "FontSize";
             yield return "Tracking";
+            yield return "LineHeight";
+            yield return "FillBlur";
+            yield return "OutlineWidth";
+            yield return "OutlineBlur";
+            yield return "ShadowBlur";
+            yield return "ShadowOffset";
             yield return "Reveal";
             yield return "Rise";
         }
@@ -29,17 +35,20 @@ public static class LayerChannels
     }
 
     public static bool Supports(string property) =>
-        property is "FontSize" or "Tracking" or "Reveal" or "Rise" or "StrokeWidth" or "StrokeEnd" or "Radius"
+        property is "LineHeight" or "FillBlur" or "OutlineWidth" or "OutlineBlur" or "ShadowBlur" or "ShadowOffset"
+            or "FontSize" or "Tracking" or "Reveal" or "Rise" or "StrokeWidth" or "StrokeEnd" or "Radius"
             or "Glow" or "MaskOffset" or "MaskOffsetX" or "MaskOffsetY" or "MaskWidth" or "MaskHeight" or "MaskFeather";
 
     public static Vector2 VectorValue(Clip clip, string property) => property switch
     {
+        "ShadowOffset" => clip.Text?.ShadowOffset ?? default,
         "MaskOffset" => clip.Mask?.Offset ?? default,
         _ => throw new ArgumentOutOfRangeException(nameof(property))
     };
 
     public static Clip With(Clip clip, string property, Vector2 value) => property switch
     {
+        "ShadowOffset" when clip.Text is { } text => clip with { Text = TextStyles.Change(text, text with { ShadowOffset = value }, [property]) },
         "MaskOffset" when clip.Mask is { } mask => clip with
         {
             Mask = mask with { Offset = new(Math.Clamp(value.X, -32768, 32768), Math.Clamp(value.Y, -32768, 32768)) }
@@ -50,6 +59,11 @@ public static class LayerChannels
     public static double Value(Clip clip, string property) => property switch
     {
         "FontSize" => clip.Text?.FontSize ?? 0,
+        "LineHeight" => clip.Text?.LineHeight ?? 0,
+        "FillBlur" => clip.Text?.FillBlur ?? 0,
+        "OutlineWidth" => clip.Text?.OutlineWidth ?? 0,
+        "OutlineBlur" => clip.Text?.OutlineBlur ?? 0,
+        "ShadowBlur" => clip.Text?.ShadowBlur ?? 0,
         "Tracking" => clip.Text?.Tracking ?? 0,
         "Reveal" => clip.Text?.Reveal ?? 0,
         "Rise" => clip.Text?.Rise ?? 0,
@@ -67,10 +81,20 @@ public static class LayerChannels
 
     public static Clip With(Clip clip, string property, double value) => property switch
     {
+        "LineHeight" when clip.Text is { } item =>
+            clip with { Text = TextStyles.Change(item, item with { LineHeight = Math.Clamp(value, .5, 5) }, [property]) },
+        "FillBlur" when clip.Text is { } item =>
+            clip with { Text = TextStyles.Change(item, item with { FillBlur = Math.Clamp(value, 0, 2048) }, [property]) },
+        "OutlineWidth" when clip.Text is { } item =>
+            clip with { Text = TextStyles.Change(item, item with { OutlineWidth = Math.Clamp(value, 0, 2048) }, [property]) },
+        "OutlineBlur" when clip.Text is { } item =>
+            clip with { Text = TextStyles.Change(item, item with { OutlineBlur = Math.Clamp(value, 0, 2048) }, [property]) },
+        "ShadowBlur" when clip.Text is { } item =>
+            clip with { Text = TextStyles.Change(item, item with { ShadowBlur = Math.Clamp(value, 0, 2048) }, [property]) },
         "FontSize" when clip.Text is { } item =>
-            clip with { Text = item with { FontSize = Math.Clamp(value, 1, 8192) } },
+            clip with { Text = TextStyles.Change(item, item with { FontSize = Math.Clamp(value, 1, 8192) }, [property]) },
         "Tracking" when clip.Text is { } item =>
-            clip with { Text = item with { Tracking = Math.Clamp(value, -1024, 4096) } },
+            clip with { Text = TextStyles.Change(item, item with { Tracking = Math.Clamp(value, -1024, 4096) }, [property]) },
         "Reveal" when clip.Text is { } item =>
             clip with { Text = item with { Reveal = Math.Clamp(value, 0, 1) } },
         "Rise" when clip.Text is { } item =>

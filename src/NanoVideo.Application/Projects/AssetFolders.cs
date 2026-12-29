@@ -8,57 +8,11 @@ namespace NanoVideo.Application.Projects;
 /// <summary>工程资产的目录结构及稳定标识。</summary>
 public static class AssetFolders
 {
-    public static Guid VisualRoot { get; } = new("00000000-0000-0000-0000-000000000001");
-    public static Guid ScriptRoot { get; } = new("00000000-0000-0000-0000-000000000002");
-    public static Guid AudioRoot { get; } = new("00000000-0000-0000-0000-000000000003");
+    public static Guid Root { get; } = new("00000000-0000-0000-0000-000000000001");
 
-    public static Guid GraphRoot { get; } = new("00000000-0000-0000-0000-000000000004");
-    public static Guid TimelineRoot { get; } = new("00000000-0000-0000-0000-000000000005");
+    internal static IReadOnlyList<AssetFolder> Roots { get; } = [new(Root, null, "Assets")];
 
-    public static Guid MediaRoot { get; } = new("00000000-0000-0000-0000-000000000006");
-    public static Guid VideoRoot { get; } = new("00000000-0000-0000-0000-000000000007");
-    public static Guid MidiRoot { get; } = new("00000000-0000-0000-0000-000000000008");
-    public static Guid EffectRoot { get; } = new("00000000-0000-0000-0000-000000000009");
-
-    private static readonly Dictionary<string, AssetFolder[]> localizedRoots = LanguageCatalog.Packs.ToDictionary(
-        pack => pack.LanguageID, pack => new AssetFolder[]
-        {
-            new(TimelineRoot, null, pack.Strings["Panel.Timeline"]),
-            new(MediaRoot, null, pack.Strings["AssetMedia"]),
-            new(EffectRoot, null, pack.Strings["AssetEffects"]),
-            new(GraphRoot, null, pack.Strings["AssetSubgraphs"]),
-            new(ScriptRoot, null, pack.Strings["AssetScripts"]),
-            new(VisualRoot, MediaRoot, pack.Strings["AssetImages"]),
-            new(VideoRoot, MediaRoot, pack.Strings["AssetVideos"]),
-            new(AudioRoot, MediaRoot, pack.Strings["AssetAudio"]),
-            new(MidiRoot, MediaRoot, pack.Strings["AssetMidi"])
-        });
-
-    internal static IReadOnlyList<AssetFolder> Roots => localizedRoots[LanguageCatalog.Current];
-
-    private static readonly Dictionary<Guid, string> paths = new()
-    {
-        [TimelineRoot] = "Timelines", [ScriptRoot] = "Scripts", [GraphRoot] = "Graphs", [EffectRoot] = "Effects",
-        [MediaRoot] = "Media", [VisualRoot] = "Media/Images", [VideoRoot] = "Media/Videos",
-        [AudioRoot] = "Media/Audio", [MidiRoot] = "Media/Midi"
-    };
-
-    public static bool IsFixed(Guid id) => paths.ContainsKey(id);
-
-    public static Guid DefaultRoot(AssetKind kind) => kind switch
-    {
-        AssetKind.Image => VisualRoot,
-        AssetKind.Video => VideoRoot,
-        AssetKind.Audio => AudioRoot,
-        AssetKind.Midi => MidiRoot,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind))
-    };
-
-    public static Guid DefaultRoot(GraphKind kind) => kind == GraphKind.Subgraph ? GraphRoot : EffectRoot;
-
-    public static string GraphDirectory(GraphKind kind) => paths[DefaultRoot(kind)];
-
-    internal static string MediaDirectory(AssetKind kind) => "Assets/" + paths[DefaultRoot(kind)];
+    public static bool IsFixed(Guid id) => id == Root;
 
     public static string RelativePath(ProjectDocument document, Guid folderId)
     {
@@ -69,12 +23,46 @@ public static class AssetFolders
             components.Push(folder.Name);
             folderId = folder.ParentId!.Value;
         }
-        if (!paths.TryGetValue(folderId, out var root))
+        if (folderId != Root)
         {
             throw new InvalidDataException(LanguageCatalog.Get("AssetFolderInvalid"));
         }
-        components.Push(root);
-        return "Assets/" + string.Join('/', components);
+        components.Push("Assets");
+        return string.Join('/', components);
+    }
+
+    internal static ProjectDocument IncludePaths(ProjectDocument document)
+    {
+        var folders = document.Folders.ToList();
+        var children = folders.ToDictionary(f => (f.ParentId!.Value, f.Name.Normalize().ToUpperInvariant()), f => f.Id);
+        var assignments = document.ScriptFolderIds;
+        Guid Parent(string path)
+        {
+            var current = Root;
+            foreach (var name in path.Split('/').Skip(1).SkipLast(1))
+            {
+                var key = (current, name.Normalize().ToUpperInvariant());
+                if (!children.TryGetValue(key, out var child))
+                {
+                    child = Guid.NewGuid();
+                    children.Add(key, child);
+                    folders.Add(new(child, current, CleanName(name)));
+                }
+                current = child;
+            }
+            return current;
+        }
+        foreach (var relative in document.Resources.Where(r => !r.Missing).Select(r => r.Path)
+            .Concat(document.Timelines.Select(t => t.Path)).Concat(document.Graphs.Select(g => g.Path)))
+        {
+            _ = Parent(relative);
+        }
+        foreach (var script in document.Scripts.Where(script => !script.Missing && script.Path is not null))
+        {
+            var folder = Parent(script.Path!);
+            assignments = folder == Root ? assignments.Remove(script.Id) : assignments.SetItem(script.Id, folder);
+        }
+        return document with { Folders = [.. folders], ScriptFolderIds = assignments };
     }
 
     public static AssetFolder[] All(ProjectDocument document) => [.. Roots, .. document.Folders];
@@ -83,13 +71,15 @@ public static class AssetFolders
         ScriptAssets.Normalize(document).Scripts.Select(script => script.AsNode());
 
     public static Guid FolderOf(ProjectDocument document, ProjectAsset asset) =>
-        document.AssetFolderIds.GetValueOrDefault(asset.Id, DefaultRoot(asset));
+        document.AssetFolderIds.GetValueOrDefault(asset.Id, Root);
 
     public static Guid FolderOf(ProjectDocument document, VisualNode script) =>
-        document.ScriptFolderIds.GetValueOrDefault(script.ScriptId ?? script.Id, ScriptRoot);
+        document.ScriptFolderIds.GetValueOrDefault(script.ScriptId ?? script.Id, Root);
 
     public static Guid FolderOf(ProjectDocument document, ScriptAsset script) =>
-        document.ScriptFolderIds.GetValueOrDefault(script.Id, ScriptRoot);
+        document.ScriptFolderIds.GetValueOrDefault(script.Id, Root);
+
+    public static Guid FolderOf(ProjectDocument document, ProjectResource resource) => AssetDisk.Folder(document, resource.Path);
 
     public static string DisplayName(ProjectDocument document, ProjectAsset asset) => asset.Name;
 
@@ -112,7 +102,7 @@ public static class AssetFolders
     public static ProjectDocument Move(ProjectDocument document, Guid folderId, Guid parentId)
     {
         var folder = Editable(document, folderId);
-        RequireRoot(document, parentId, RootOf(document, folderId));
+        _ = RootOf(document, parentId);
         return Replace(document, folder with { ParentId = parentId });
     }
 
@@ -137,20 +127,19 @@ public static class AssetFolders
 
     public static ProjectDocument MoveAsset(ProjectDocument document, Guid assetId, Guid folderId)
     {
-        var asset = Asset(document, assetId);
-        var root = DefaultRoot(asset);
-        RequireRoot(document, folderId, root);
+        _ = Asset(document, assetId);
+        _ = RootOf(document, folderId);
         var ids = document.AssetFolderIds;
-        return document with { AssetFolderIds = folderId == root ? ids.Remove(assetId) : ids.SetItem(assetId, folderId) };
+        return document with { AssetFolderIds = folderId == Root ? ids.Remove(assetId) : ids.SetItem(assetId, folderId) };
     }
 
     public static ProjectDocument MoveScript(ProjectDocument document, Guid scriptId, Guid folderId)
     {
         document = ScriptAssets.Normalize(document);
         _ = ScriptAssets.Find(document, scriptId);
-        RequireRoot(document, folderId, ScriptRoot);
+        _ = RootOf(document, folderId);
         var ids = document.ScriptFolderIds;
-        return document with { ScriptFolderIds = folderId == ScriptRoot ? ids.Remove(scriptId) : ids.SetItem(scriptId, folderId) };
+        return document with { ScriptFolderIds = folderId == Root ? ids.Remove(scriptId) : ids.SetItem(scriptId, folderId) };
     }
 
     public static ProjectDocument RenameAsset(ProjectDocument document, Guid assetId, string name)
@@ -193,9 +182,9 @@ public static class AssetFolders
         }
         var roots = RootIndex(document.Folders);
         var assets = document.Assets.Where(a => document.AssetFolderIds.TryGetValue(a.Id, out var folder) &&
-            folder != DefaultRoot(a) && roots.GetValueOrDefault(folder) == DefaultRoot(a)).Select(a => a.Id).ToHashSet();
+            folder != Root && roots.ContainsKey(folder)).Select(a => a.Id).ToHashSet();
         var scripts = document.Scripts.Where(n => document.ScriptFolderIds.TryGetValue(n.Id, out var folder) &&
-            folder != ScriptRoot && roots.GetValueOrDefault(folder) == ScriptRoot).Select(n => n.Id).ToHashSet();
+            folder != Root && roots.ContainsKey(folder)).Select(n => n.Id).ToHashSet();
         if (assets.Count == document.AssetFolderIds.Count && scripts.Count == document.ScriptFolderIds.Count)
         {
             return document;
@@ -211,19 +200,9 @@ public static class AssetFolders
         document.Assets.FirstOrDefault(asset => asset.Id == id)
             ?? throw new InvalidDataException(LanguageCatalog.Get("AssetNotFound"));
 
-    private static Guid DefaultRoot(ProjectAsset asset) => DefaultRoot(asset.Kind);
-
     private static AssetFolder Editable(ProjectDocument document, Guid id) =>
         document.Folders.FirstOrDefault(folder => folder.Id == id && !folder.IsRoot)
             ?? throw new InvalidDataException(LanguageCatalog.Get("AssetFolderNotEditable"));
-
-    private static void RequireRoot(ProjectDocument document, Guid folderId, Guid root)
-    {
-        if (RootOf(document, folderId) != root)
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("AssetFolderWrongCategory"));
-        }
-    }
 
     private static string CleanName(string name)
     {
@@ -244,13 +223,13 @@ public static class AssetFolders
         return document with { Folders = folders };
     }
 
-    // 按父节点遍历扁平目录表，未从分类根抵达的目录只能是孤立目录或循环。
+    // 按父节点遍历扁平目录表，未从根抵达的目录只能是孤立目录或循环。
     private static Dictionary<Guid, Guid> RootIndex(AssetFolder[] folders)
     {
         var names = new HashSet<(Guid, string)>();
         foreach (var folder in folders)
         {
-            if (folder?.ParentId is not { } parent || parent == MediaRoot || folder.Id == Guid.Empty || CleanName(folder.Name) != folder.Name)
+            if (folder?.ParentId is not { } parent || folder.Id == Guid.Empty || CleanName(folder.Name) != folder.Name)
             {
                 throw new InvalidDataException(LanguageCatalog.Get("AssetFolderInvalidIdentity"));
             }

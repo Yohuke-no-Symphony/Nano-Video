@@ -101,7 +101,7 @@ internal sealed class WorkbenchController : IDisposable
     {
         var tool = tools[panel];
         if (tool.Owner is IToolDock { ActiveDockable: WorkbenchTool active } tabs &&
-            active.Panel is WorkbenchPanel.Properties or WorkbenchPanel.Effects &&
+            active.Panel is WorkbenchPanel.Properties or WorkbenchPanel.Effects or WorkbenchPanel.Styles &&
             active != tool && tabs.VisibleDockables?.Contains(tool) == true)
         {
             factory.SetActiveDockable(tool);
@@ -223,7 +223,8 @@ internal sealed class WorkbenchController : IDisposable
 
         var companion = panel switch
         {
-            WorkbenchPanel.Effects => WorkbenchPanel.Properties,
+            WorkbenchPanel.Console => WorkbenchPanel.Timeline,
+            WorkbenchPanel.Styles or WorkbenchPanel.Effects => WorkbenchPanel.Properties,
             WorkbenchPanel.Properties => WorkbenchPanel.Effects,
             _ => WorkbenchPanel.Graph
         };

@@ -46,7 +46,25 @@ internal sealed partial class TimelineBoard
         {
             return null;
         }
-        var row = e.DataTransfer.TryGetValue(AssetTreeView.RowFormat);
+        var rows = AssetTreeView.DraggedRows(e);
+        if (rows.Length > 1 || rows is [{ Asset: not null }])
+        {
+            if (rows.Any(item => item.Missing || item.Asset is null || !editor.AcceptsMedia(track?.Id, item.Asset.Kind) ||
+                !editor.Document.Assets.Contains(item.Asset)))
+            {
+                return null;
+            }
+            var media = rows.Select(item => item.Asset!).ToArray();
+            var duration = media.Sum(asset => asset.Kind == AssetKind.Image ? 5 : editor.SourceDuration(asset.Id) ?? 1e-6);
+            return CanInsert(duration) ? new(media, null, []) : null;
+        }
+        var row = rows.SingleOrDefault();
+        if (row is { Missing: false, Type: "Material" or "TextStyle" or "Font" } && track?.Kind == TrackKind.Standard)
+        {
+            var hit = hover?.Clip ?? ClipAt(track, time);
+            return hit is not null && (row.Type == "Material" ? hit.HasPicture : hit.Kind == ClipKind.Text)
+                ? new(null, null, [], hit.Id, ResourceId: row.Id) : null;
+        }
         if (row is { Timeline: true })
         {
             if (row.ActiveTimeline || track?.Kind == TrackKind.Group ||
@@ -63,13 +81,6 @@ internal sealed partial class TimelineBoard
             {
                 return null;
             }
-        }
-        if (row?.Asset is { } asset)
-        {
-            var duration = asset.Kind == AssetKind.Image ? 5 : editor.SourceDuration(asset.Id) ?? 1e-6;
-            return !row.Missing && editor.Document.Assets.Any(a => a.Id == asset.Id) &&
-                editor.AcceptsMedia(track?.Id, asset.Kind) && CanInsert(duration)
-                ? new(asset, null, []) : null;
         }
         if (row is { IsEffectGraph: true } or { PresetId: not null })
         {
@@ -205,6 +216,7 @@ internal sealed partial class TimelineBoard
             }
             else
             {
+                Item("Layers", "LayerAdjustment", () => editor.InsertLayer(ClipKind.Adjustment, track.Id, time), !row.Locked);
                 Item("TextLayer", "NewTextLayer", () => editor.InsertLayer(ClipKind.Text, track.Id, time), !row.Locked);
                 Item("ShapeLayer", "NewShapeLayer", () => editor.InsertLayer(ClipKind.Shape, track.Id, time), !row.Locked);
                 menu.Items.Add(new Separator());

@@ -60,7 +60,7 @@ public sealed class LibraryRoundTripTests : IDisposable
         {
             GroupId = group,
             Gain = 0.75,
-            Source = "half4 main(float2 p) { return half4(1); }",
+            Source = "float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return (float4)1; }",
             Ports = [new("input", "画面", "Layer", false)],
             Settings = new() { ["mode"] = "linear" }
         };
@@ -104,9 +104,9 @@ public sealed class LibraryRoundTripTests : IDisposable
         var folder = Path.Combine(root.FullName, "app", "Templates", "Builtin");
         JsonFile.Write(Path.Combine(folder, "舞台.nvproj"), ProjectDocument.CreateDefault("舞台"));
         var legacy = Path.Combine(folder, "旧舞台.nvproj");
-        File.WriteAllText(legacy, """{"FormatVersion":1}""");
+        File.WriteAllText(legacy, """{"FormatVersion":2}""");
         var entry = Assert.Single(catalog.ListTemplates());
-        Assert.Equal("""{"FormatVersion":1}""", File.ReadAllText(legacy));
+        Assert.Equal("""{"FormatVersion":2}""", File.ReadAllText(legacy));
         Assert.True(entry.BuiltIn);
         Assert.Throws<InvalidOperationException>(() => catalog.Delete(entry));
         Assert.Throws<InvalidDataException>(() => catalog.Delete(entry with { BuiltIn = false }));

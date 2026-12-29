@@ -7,7 +7,7 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private static readonly string[] effectInputTypes = Subgraphs.Types.Where(type => type != "Series").ToArray();
+    private static readonly string[] effectInputTypes = Subgraphs.Types.Where(type => type is not ("Series" or "Material")).ToArray();
 
     private void InitializeBlackboard()
     {

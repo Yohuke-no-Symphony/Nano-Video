@@ -177,15 +177,9 @@
           "IsOutput": false
         },
         {
-          "Id": "x",
-          "Name": "SequenceX",
-          "Type": "Number",
-          "IsOutput": false
-        },
-        {
-          "Id": "y",
-          "Name": "SequenceY",
-          "Type": "Number",
+          "Id": "position",
+          "Name": "ChannelPosition",
+          "Type": "Vector2",
           "IsOutput": false
         },
         {
@@ -195,16 +189,14 @@
           "IsOutput": false
         },
         {
-          "Id": "scaleX",
-          "Name": "ChannelScaleX",
-          "Type": "Number",
-          "IsOutput": false
-        },
-        {
-          "Id": "scaleY",
-          "Name": "ChannelScaleY",
-          "Type": "Number",
-          "IsOutput": false
+          "Id": "scale",
+          "Name": "ChannelScale",
+          "Type": "Vector2",
+          "IsOutput": false,
+          "VectorDefaultValue": {
+            "X": 1,
+            "Y": 1
+          }
         },
         {
           "Id": "angle",
@@ -213,15 +205,9 @@
           "IsOutput": false
         },
         {
-          "Id": "pivotX",
-          "Name": "SequencePivotX",
-          "Type": "Number",
-          "IsOutput": false
-        },
-        {
-          "Id": "pivotY",
-          "Name": "SequencePivotY",
-          "Type": "Number",
+          "Id": "pivot",
+          "Name": "SequencePivot",
+          "Type": "Vector2",
           "IsOutput": false
         },
         {

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Workbench;
@@ -11,10 +10,10 @@ internal sealed class CodeDocument
 {
     private static readonly string[] shaderKeywords =
     [
-        "uniform", "shader", "inputLayer", "resolution", "energy", "time", "score", "motion", "tint", "spectrum", "bandCount", "main", "eval",
+        "Texture2D", "SamplerState", "RWTexture2D", "StructuredBuffer", "cbuffer", "numthreads", "SV_Position", "SV_Target", "SV_DispatchThreadID", "SV_VertexID", "float4x4", "uint", "inputLayerB", "linearSampler", "inputLayer", "resolution", "energy", "time", "score", "motion", "tint", "spectrum", "bandCount", "PSMain", "VSMain", "CSMain", "Sample", "Load", "saturate",
         "half", "half2", "half3", "half4", "float", "float2", "float3", "float4", "int", "bool",
-        "return", "if", "else", "for", "mix", "clamp", "abs", "sin", "cos", "pow", "sqrt",
-        "length", "normalize", "dot", "smoothstep", "step", "fract", "exp", "min", "max"
+        "return", "if", "else", "for", "lerp", "clamp", "abs", "sin", "cos", "pow", "sqrt",
+        "length", "normalize", "dot", "smoothstep", "step", "frac", "exp", "min", "max"
     ];
 
     internal VisualNode? Node { get; private set; }
@@ -45,7 +44,7 @@ internal sealed class CodeDocument
             throw new InvalidOperationException(UiLanguage.Get("CodeFixErrors"));
         }
         var ports = IsShader
-            ? ShaderPorts.Resolve(analysis.Ports, Node.Ports, Node.Ports.Where(port => port.Type != "Vector2"))
+            ? ShaderPorts.Resolve(analysis.Ports, Node.Ports, Node.Ports.Where(p => p.IsOutput || p.Id is "input" or "inputB" or "progress" or "energy" or "motion" or "series"))
             : analysis.IsMethodBody ? Node.Ports : analysis.Ports.Select(port => port.ToNodePort()).ToArray();
         Node = Node with { Source = Source, Ports = ports };
         return Node;
@@ -64,16 +63,11 @@ internal sealed class CodeDocument
             try
             {
                 using var pass = new RuntimeEffectPass(source);
-                return new ScriptAnalysis(ShaderPorts.Describe(pass), [], false);
+                return new ScriptAnalysis(ShaderPorts.Describe(pass, source), [], false);
             }
             catch (ArgumentException error)
             {
-                var message = error.Message.Trim();
-                var match = Regex.Match(message, @"error:\s*(\d+):\s*([^\r\n]+)");
-                var line = int.TryParse(match.Groups[1].Value, out var value) ? value : 1;
-                var pointer = message.Split('\n').FirstOrDefault(text => text.TrimStart().StartsWith('^'));
-                var column = (pointer?.IndexOf('^') ?? 0) + 1;
-                return new ScriptAnalysis([], [new("SkSL", match.Success ? match.Groups[2].Value : message, line, column, true)], false);
+                return new ScriptAnalysis([], [ShaderDiagnostic.Parse(error.Message)], false);
             }
         }, token);
     }
@@ -88,7 +82,7 @@ internal sealed class CodeDocument
         var prefix = source[WordStart(source, caret)..caret];
         return Task.FromResult(shaderKeywords.Concat(Node!.Ports.Where(port => port.Type == "Vector2").Select(port => port.Id))
             .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
-            .Select(name => new ScriptCompletion(name, "SkSL")).ToArray());
+            .Select(name => new ScriptCompletion(name, "HLSL")).ToArray());
     }
 
     internal Task<ScriptHighlight[]> HighlightAsync(CancellationToken token) =>

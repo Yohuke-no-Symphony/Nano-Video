@@ -4,6 +4,8 @@ namespace NanoVideo.Core.Frames;
 
 public sealed record FrameContext(long FrameIndex, FrameRate FrameRate)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public FrameMaterials Materials => new();
     public FrameChapter Chapter { get; init; } = new(-1, "", 0, 0);
     public FrameAnchor Anchor { get; init; } = new(.5f, .5f);
     public double ClipSeconds { get; init; }

@@ -29,7 +29,7 @@ public sealed class ScriptProjectTests : IDisposable
     {
         var scripts = new[] { Script("Code"), Script("Draw"), Script("Code", true), Script("Draw", true), Script("Shader") };
         var file = Project("工程 甲", scripts);
-        var doc = AssetFolders.Create(file.Document, AssetFolders.ScriptRoot, "振幅");
+        var doc = AssetFolders.Create(file.Document, AssetFolders.Root, "振幅");
         doc = AssetFolders.Create(doc, doc.Folders[0].Id, "混合");
         doc = AssetFolders.MoveScript(doc, scripts[3].Id, doc.Folders[1].Id);
         file = file with { Document = doc };
@@ -42,13 +42,13 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Equal(4, links.Length);
         Assert.Equal(4, links.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Contains("振幅/混合/C# 绘制.cs", links);
-        Assert.EndsWith(".sksl", (string)Assert.Single(project.Descendants("None")).Attribute("Include")!);
+        Assert.EndsWith(".hlsl", (string)Assert.Single(project.Descendants("None")).Attribute("Include")!);
         Assert.True(File.Exists(Path.Combine(root, "lib", "NanoVideo.Core.dll")));
         Assert.True(File.Exists(Path.Combine(root, "lib", "NanoVideo.Scripting.dll")));
         Assert.Empty(ScriptWorkspace.ReadChanges(file));
         File.WriteAllText(Path.Combine(root, "other.cs"), "this file is deliberately not in the project");
         await BuildAsync(path);
-        Assert.True(File.Exists(Path.Combine(root, "bin", "Release", "net10.0", "NanoVideo.Scripts.dll")));
+        Assert.True(File.Exists(Path.Combine(root, "bin", "Release", "net10.0", "NanoVideo.Project.dll")));
     }
 
     [Fact]
@@ -82,6 +82,142 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.False(ProjectScripts.Compile(file.Document.Scripts, TestContext.Current.CancellationToken).Success);
         _ = ProjectStore.Persist(file);
         Assert.False(File.Exists(moved));
+    }
+
+    [Fact]
+    public async Task EmptyProjectAndIncludeHaveAStableBuildableSolutionAndRespectManualChanges()
+    {
+        var file = Project("中文 空工程");
+        var solution = ScriptWorkspace.SolutionPath(file);
+        var project = ScriptWorkspace.Export(file);
+        var generated = File.ReadAllText(solution);
+        Assert.Contains(Path.GetFileName(project), generated);
+        await BuildAsync(solution);
+        var time = File.GetLastWriteTimeUtc(solution);
+        var header = new ProjectResource(Guid.NewGuid(), "Assets/任意 目录/Common.hlsli");
+        file = file with { Document = file.Document with { Resources = [header] } };
+        ScriptWorkspace.UpdateProject(file);
+        Assert.Equal(header.Path, (string?)XDocument.Load(project).Descendants("None").Single().Attribute("Include"));
+        Assert.Equal(time, File.GetLastWriteTimeUtc(solution));
+        File.AppendAllText(solution, "\n# user edit");
+        Assert.Throws<IOException>(() => ScriptWorkspace.UpdateProject(file));
+        Assert.EndsWith("# user edit", File.ReadAllText(solution));
+        ScriptWorkspace.Regenerate(file);
+        Assert.Equal(generated, File.ReadAllText(solution));
+        Assert.EndsWith("# user edit", File.ReadAllText(Directory.GetFiles(folder.FullName, "*.sln.*.bak").Single()));
+    }
+
+    [Fact]
+    public void HlslErrorKeepsReferencedHeaderLocationAndOnlyBlocksItsTimeline()
+    {
+        var header = new ProjectResource(Guid.NewGuid(), "Assets/Common.hlsli");
+        var shader = Script("Shader") with { Path = "Assets/Sample.hlsl" };
+        var error = ShaderDiagnostic.Parse("Assets/Common.hlsli:2:38: error: unknown symbol", shader, [header]);
+        Assert.Equal((header.Id, 2, 38), (error.ScriptId, error.Line, error.Column));
+        var build = ScriptVersion.Compile([shader], TestContext.Current.CancellationToken);
+        var failed = build with { Errors = [error] };
+        var timeline = ProjectDocument.CreateDefault("A") with
+        {
+            Scripts = [shader with { Source = "#include \"Common.hlsli\"" }], Resources = [header]
+        };
+        Assert.False(failed.Blocks(timeline));
+        var graphId = Guid.NewGuid();
+        timeline = timeline with
+        {
+            Graphs = [new(graphId, "Used", new([shader.AsNode()], []))],
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Group", TrackKind.Group) { Effects = [new(Guid.NewGuid(), graphId)] }] }
+        };
+        Assert.True(failed.Blocks(timeline));
+    }
+
+    [Fact]
+    public void DisabledShaderDependenciesRemainReferencedButDoNotBlockPlayback()
+    {
+        var shader = Script("Shader") with { Source = "broken" };
+        var failed = ScriptVersion.Compile([shader], TestContext.Current.CancellationToken);
+        Assert.False(failed.Success);
+        var material = new MaterialAsset(Guid.NewGuid(), shader.Id);
+        var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) };
+        ProjectDocument Using(MaterialAsset asset, bool enabled = true) => ProjectDocument.CreateDefault("A") with
+        {
+            Scripts = [shader],
+            Resources = [new(asset.Id, "Assets/Test.nvmat", System.Text.Json.JsonSerializer.Serialize(asset))],
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "Group", TrackKind.Group) { Effects = [effect with { Enabled = enabled }] }]
+            }
+        };
+        Assert.True(failed.Blocks(Using(material)));
+        Assert.False(failed.Blocks(Using(material, false)));
+        var conditional = material with { Passes = [new(shader.Id) { EnabledBy = "TINT" }] };
+        Assert.True(ResourceReferences.IsReferenced(Using(conditional), shader.Id));
+        Assert.False(failed.Blocks(Using(conditional)));
+        Assert.True(failed.Blocks(Using(conditional with { Keywords = ["TINT"] })));
+    }
+
+    [Theory]
+    [InlineData(".nvmat", "{\"Passes\":null}")]
+    [InlineData(".nvmat", "{\"Textures\":null}")]
+    [InlineData(".nvmat", "{\"Passes\":[null]}")]
+    [InlineData(".nvstyle", "{\"Style\":{\"Family\":null}}")]
+    public void MalformedResourceDoesNotBreakProjectIndex(string extension, string source)
+    {
+        var resource = new ProjectResource(Guid.NewGuid(), "Assets/Bad" + extension, source);
+        var document = ProjectDocument.CreateDefault("A") with { Resources = [resource] };
+        Assert.Empty(ResourceReferences.Dependencies(document, resource.Id));
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize(source, extension == ".nvmat" ? typeof(MaterialAsset) : typeof(TextStyleAsset)));
+    }
+
+    [Fact]
+    public void ShaderDiagnosticsUseTheConfiguredEntryAndKeywordsForEachMaterial()
+    {
+        var shader = Script("Shader") with { Source = """
+            #ifdef COLOR
+            float4 Tint() : SV_Target { return float4(1, 0, 0, 1); }
+            #endif
+            """ };
+        var material = new MaterialAsset(Guid.NewGuid(), shader.Id)
+        {
+            Keywords = ["COLOR"], Passes = [new(Guid.Empty) { PixelEntry = "Tint" }]
+        };
+        ProjectResource Resource(MaterialAsset m) => new(m.Id, "Assets/" + m.Id + ".nvmat", System.Text.Json.JsonSerializer.Serialize(m));
+        var good = ScriptVersion.Compile([shader], TestContext.Current.CancellationToken, [Resource(material)]);
+        Assert.True(good.Success);
+        Assert.True(good.Matches([shader], [Resource(material with { Opacity = .6 })]));
+        var invalid = material with { Id = Guid.NewGuid(), Keywords = [] };
+        Assert.False(good.Matches([shader], [Resource(invalid)]));
+        var mixed = ScriptVersion.Compile([shader], TestContext.Current.CancellationToken, [Resource(material), Resource(invalid)]);
+        Assert.False(mixed.Success);
+        ProjectDocument Using(Guid id) => ProjectDocument.CreateDefault("A") with
+        {
+            Scripts = [shader], Resources = [Resource(material), Resource(invalid)],
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "Group", TrackKind.Group)
+                {
+                    Effects = [new(Guid.NewGuid(), Guid.Empty) { Material = new(id) }]
+                }]
+            }
+        };
+        Assert.False(mixed.Blocks(Using(material.Id)));
+        Assert.True(mixed.Blocks(Using(invalid.Id)));
+    }
+
+    [Fact]
+    public void ReloadsTheLastGoodProjectVersionWithoutOverwritingTheDraft()
+    {
+        var item = Script("Code");
+        var good = ScriptVersion.Compile([item], TestContext.Current.CancellationToken);
+        Assert.True(good.Success);
+        var project = new ProjectFile(Path.Combine(folder.FullName, "A.nvproj"),
+            ProjectDocument.CreateDefault("A") with { Scripts = [item with { Source = "bad" }] });
+        LastScriptBuild.Save(folder.FullName, project, good);
+        var restored = LastScriptBuild.Load(folder.FullName, project);
+        Assert.Equal(item.Source, Assert.Single(restored!.Scripts).Source);
+        Assert.Equal("bad", project.Document.Scripts.Single().Source);
+        Assert.Null(LastScriptBuild.Load(folder.FullName, project with { Path = Path.Combine(folder.FullName, "B.nvproj") }));
+        Assert.Null(LastScriptBuild.Load(folder.FullName, project with { Document = project.Document with { Scripts = [] } }));
     }
 
     private static async Task BuildAsync(string path)
@@ -143,7 +279,7 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Equal(draw.Source.Replace(".75 * energy", ".50 * energy"), layer.Source);
         Assert.Equal(draw.Ports, layer.Ports);
         var shaderPath = ScriptWorkspace.SourceFile(file, shader.Id);
-        File.WriteAllText(shaderPath, "half4 main(float2 p) { return half4(1); }");
+        File.WriteAllText(shaderPath, "float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return (float4)1; }");
         Assert.Equal(2, ScriptWorkspace.ReadChanges(file).Length);
         File.WriteAllText(shaderPath, "invalid shader");
         Assert.Throws<InvalidDataException>(() => ScriptWorkspace.ReadChanges(file));
@@ -228,7 +364,7 @@ public sealed class ScriptProjectTests : IDisposable
     public void PortableScriptRoundTripsWithoutOverwritingAnExistingFile(string kind, bool legacy)
     {
         var script = Script(kind, legacy);
-        var path = Path.Combine(folder.FullName, kind == "Shader" ? "独立.sksl" : "独立.cs");
+        var path = Path.Combine(folder.FullName, kind == "Shader" ? "独立.hlsl" : "独立.cs");
         Assert.Equal(path, ScriptWorkspace.ExportScript(script, path));
         var copy = ScriptWorkspace.ImportScript(path);
         Assert.NotEqual(script.Id, copy.Id);

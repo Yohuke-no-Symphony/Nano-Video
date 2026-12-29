@@ -1,11 +1,13 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -25,10 +27,18 @@ public sealed partial class AssetTreeView : UserControl
     internal event Action? RelinkRequested;
     internal event Action<string, Guid>? CreateScriptRequested;
     internal event Action<Guid>? InsertScriptRequested;
-    internal event Action<Guid>? DeleteScriptRequested;
+    internal event Action<string, Guid?>? ResourceCommandRequested;
+    internal event Action<AssetTreeRow[], Guid>? CopyRequested;
+    internal event Action<ProjectDocument>? RemovalRequested;
+    internal event Action? ImportFolderRequested;
+    internal event Action<AssetTreeRow[]>? PlaceRequested;
     internal event Action<Guid>? ExportScriptRequested;
     internal event Action? ImportScriptRequested;
     internal event Action? OpenProjectRequested;
+    private bool rebuilding;
+    private Guid[] savedSelection = [];
+    private Guid[] clipboard = [];
+    private bool cut;
     private Window Owner => (Window)TopLevel.GetTopLevel(this)!;
 
     public AssetTreeView()
@@ -36,6 +46,50 @@ public sealed partial class AssetTreeView : UserControl
         DataContext = Model;
         InitializeComponent();
         InitializeDrag();
+        Model.Rebuilding += () =>
+        {
+            rebuilding = true;
+            savedSelection = Tree.SelectedItems!.OfType<AssetTreeRow>().Select(row => row.Id).ToArray();
+        };
+        Model.Rebuilt += () =>
+        {
+            Folders.SelectedItem = Model.CurrentDirectory;
+            Tree.SelectedItem = Model.Selected;
+            if (savedSelection.Length > 1)
+            {
+                foreach (var row in Model.Visible.Where(item => savedSelection.Contains(item.Id)))
+                {
+                    if (!Tree.SelectedItems!.Contains(row))
+                    {
+                        Tree.SelectedItems.Add(row);
+                    }
+                }
+            }
+            rebuilding = false;
+        };
+        Model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Model.Selected) && !rebuilding &&
+                (Model.Selected is null || !Tree.SelectedItems!.Contains(Model.Selected)))
+            {
+                Tree.SelectedItem = Model.Selected;
+            }
+        };
+        Model.FileRequested += row =>
+        {
+            if (row.Type is "Material" or "Include" or "Font" or "TextStyle")
+            {
+                ResourceCommandRequested?.Invoke("Open", row.Id);
+            }
+            else if (row.Type != "File")
+            {
+                _ = ApplyAsync(() => ShowFile(row.FilePath, false));
+            }
+            else
+            {
+                _ = ApplyAsync(() => ShowFile(row.FilePath, true));
+            }
+        };
         AttachedToVisualTree += (_, _) =>
         {
             RefreshMenus();
@@ -44,60 +98,58 @@ public sealed partial class AssetTreeView : UserControl
         DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshMenus;
     }
 
-    private void RefreshMenus()
+    internal void Reset()
     {
-        var menu = new MenuFlyout();
-        foreach (var option in ScriptOptions())
-        {
-            menu.Items.Add(option);
-        }
-        NewScriptButton.Flyout = menu;
-        var effects = new MenuFlyout();
-        foreach (var option in EffectOptions())
-        {
-            effects.Items.Add(option);
-        }
-        NewEffectButton.Flyout = effects;
+        clipboard = [];
+        Tree.SelectedItems!.Clear();
+        Model.Reset();
     }
 
-    internal void SelectScript(Guid id)
+    internal void SelectScript(Guid id) => SelectResource(id);
+
+    internal void SelectResource(Guid id)
     {
-        Model.SelectScript(id);
+        Tree.SelectedItems!.Clear();
+        Model.SelectResource(id);
         RevealSelection();
     }
 
-    private IEnumerable<MenuItem> EffectOptions()
+    internal void ApplyResource(Guid id) => ResourceCommandRequested?.Invoke("Apply", id);
+
+    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        foreach (var (kind, label, icon) in new[]
+        if (!rebuilding)
         {
-            (GraphKind.Generator, "NewGenerator", "Effect"), (GraphKind.Filter, "NewFilter", "Filter"),
-            (GraphKind.Transition, "NewTransition", "Transition")
-        })
-        {
-            yield return WorkbenchMenu.Item(icon, UiLanguage.Get(label), () => NewEffectRequested?.Invoke(kind));
+            Model.Selected = Tree.SelectedItem as AssetTreeRow;
         }
     }
 
-    private IEnumerable<MenuItem> ScriptOptions()
+    private void OnFolderChanged(object? sender, SelectionChangedEventArgs e)
     {
-        foreach (var kind in new[] { "Code", "Draw", "Shader" })
+        if (!rebuilding && Folders.SelectedItem is AssetTreeRow folder)
         {
-            yield return WorkbenchMenu.Item(kind, UiLanguage.Get(kind + "Item"),
-                () => CreateScriptRequested?.Invoke(kind, Model.ScriptFolder));
+            Model.Navigate(folder.Id);
         }
+    }
+
+    private AssetTreeRow[] Rows()
+    {
+        if (Model.Selected is not { } row)
+        {
+            return [];
+        }
+        return Tree.SelectedItems!.Contains(row) ? Model.TopLevel(Tree.SelectedItems.OfType<AssetTreeRow>()) : [row];
     }
 
     private static AssetTreeRow? RowAt(object? source) =>
         (source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as AssetTreeRow;
 
-    private void OnNewTimeline(object? sender, RoutedEventArgs e) => NewTimelineRequested?.Invoke(null);
-    private void OnNewGraph(object? sender, RoutedEventArgs e) => NewEffectRequested?.Invoke(GraphKind.Subgraph);
     private void OnRefresh(object? sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
     private void OnImport(object? sender, RoutedEventArgs e) => ImportRequested?.Invoke();
-    private void OnImportScript(object? sender, RoutedEventArgs e) => ImportScriptRequested?.Invoke();
-    private void OnCollect(object? sender, RoutedEventArgs e) => CollectRequested?.Invoke();
-    private void OnRelink(object? sender, RoutedEventArgs e) => RelinkRequested?.Invoke();
     private void OnClear(object? sender, RoutedEventArgs e) => Model.Search = null;
+    private void OnLayout(object? sender, RoutedEventArgs e) => Model.TwoColumns = !Model.TwoColumns;
+    private void OnParent(object? sender, RoutedEventArgs e) => Model.SelectParent();
+
     private void OnInsertScript(object? sender, RoutedEventArgs e)
     {
         if (Model.Selected is { Script: true } row)
@@ -105,17 +157,12 @@ public sealed partial class AssetTreeView : UserControl
             InsertScriptRequested?.Invoke(row.Id);
         }
     }
-    private void OnCreate(object? sender, RoutedEventArgs e) => _ = NameAsync(null);
-    private void OnRename(object? sender, RoutedEventArgs e) => _ = NameAsync(Model.Selected);
-    private void OnMove(object? sender, RoutedEventArgs e) => _ = MoveAsync();
-    private void OnRemove(object? sender, RoutedEventArgs e) => _ = RemoveAsync();
-    private void OnMaster(object? sender, RoutedEventArgs e) => Model.SetMaster();
 
     private void OnExpand(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: AssetTreeRow item })
         {
-            Model.Activate(item);
+            Model.Toggle(item);
         }
     }
 
@@ -130,138 +177,151 @@ public sealed partial class AssetTreeView : UserControl
 
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
-        if (Model.Selected is not { } row || e.KeyModifiers != KeyModifiers.None)
+        var rows = sender == Folders && Folders.SelectedItem is AssetTreeRow folder ? [folder] : Rows();
+        var row = rows.Length == 1 ? rows[0] : null;
+        if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            switch (e.Key)
+            {
+                case Key.C or Key.X when Editable(rows):
+                    Copy(rows, e.Key == Key.X);
+                    break;
+                case Key.V when Model.CanCreateFolder:
+                    Paste(Model.CurrentFolder);
+                    break;
+                case Key.D when Editable(rows):
+                    Duplicate(rows);
+                    break;
+                case Key.F:
+                    Filter.Focus();
+                    Filter.SelectAll();
+                    break;
+                default:
+                    return;
+            }
+        }
+        else if (e.KeyModifiers == KeyModifiers.None)
+        {
+            switch (e.Key)
+            {
+                case Key.Enter when row is not null:
+                    Model.Activate(row);
+                    break;
+                case Key.Right when row is { IsFolder: true, Expanded: false }:
+                case Key.Left when row is { IsFolder: true, Expanded: true }:
+                    Model.Toggle(row);
+                    break;
+                case Key.Left:
+                    Model.SelectParent();
+                    break;
+                case Key.F2 when row?.Editable == true:
+                    _ = NameAsync(row);
+                    break;
+                case Key.Delete or Key.Back when Editable(rows):
+                    _ = RemoveAsync(rows);
+                    break;
+                case Key.F5:
+                    RefreshRequested?.Invoke();
+                    break;
+                default:
+                    return;
+            }
+        }
+        else
         {
             return;
-        }
-        switch (e.Key)
-        {
-            case Key.Enter:
-            case Key.Right when row.IsFolder && !row.Expanded:
-            case Key.Left when row.IsFolder && row.Expanded:
-                Model.Activate(row);
-                break;
-            case Key.Left:
-                Model.SelectParent();
-                break;
-            case Key.F2 when Model.CanRename:
-                _ = NameAsync(row);
-                break;
-            case Key.Delete or Key.Back when Model.CanRemove:
-                _ = RemoveAsync();
-                break;
-            default:
-                return;
         }
         e.Handled = true;
     }
 
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        var row = RowAt(e.Source) ?? Model.Selected;
-        Model.Selected = row;
-        CreateContextMenu().Open(Tree);
+        var row = RowAt(e.Source);
+        if (row is null || !Tree.SelectedItems!.Contains(row))
+        {
+            Tree.SelectedItems!.Clear();
+            Model.Selected = row;
+        }
+        CreateContextMenu().Open(sender as Control ?? Tree);
         e.Handled = true;
     }
 
-    internal ContextMenu CreateContextMenu()
-    {
-        var row = Model.Selected;
-        var menu = new ContextMenu();
-        void Add(string icon, string label, Action action, bool enabled = true) =>
-            menu.Items.Add(WorkbenchMenu.Item(icon, label, action, enabled));
+    private static bool Editable(AssetTreeRow[] rows) => rows.Length > 0 && rows.All(row => row.Editable);
 
-        if (Model.InTimelines)
+    private void Copy(AssetTreeRow[] rows, bool move)
+    {
+        clipboard = rows.Select(row => row.Id).ToArray();
+        cut = move;
+    }
+
+    private void Duplicate(AssetTreeRow[] rows)
+    {
+        if (rows is [{ Timeline: true } timeline])
         {
-            Add("NewTimeline", UiLanguage.Get("NewTimeline"), () => NewTimelineRequested?.Invoke(null));
-            if (row is { Timeline: true })
+            NewTimelineRequested?.Invoke(timeline.Id);
+        }
+        else if (rows is [{ Graph: true } graph])
+        {
+            CopyGraphRequested?.Invoke(graph.Id);
+        }
+        else
+        {
+            CopyRequested?.Invoke(rows, rows[0].ParentId!.Value);
+        }
+    }
+
+    private void Paste(Guid destination)
+    {
+        var rows = clipboard.Select(Model.Find).OfType<AssetTreeRow>().ToArray();
+        if (rows.Length == 0 || rows.Length != clipboard.Length)
+        {
+            return;
+        }
+        if (cut)
+        {
+            _ = ApplyAsync(() =>
             {
-                Add("Open", UiLanguage.Get("OpenTimeline"), () => Model.Activate(row));
-                Add("Copy", UiLanguage.Get("DuplicateTimelineLabel"), () => NewTimelineRequested?.Invoke(row.Id));
+                Model.Move(rows, destination);
+                clipboard = [];
+            });
+        }
+        else
+        {
+            CopyRequested?.Invoke(rows, destination);
+        }
+    }
+
+    private static void ShowFile(string? path, bool reveal)
+    {
+        if (path is null || !Path.Exists(path))
+        {
+            throw new FileNotFoundException(UiLanguage.Get("Missing"), path);
+        }
+        var launch = new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true };
+        if (reveal && !Directory.Exists(path))
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                launch = new("open") { ArgumentList = { "-R", path } };
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                launch = new("explorer.exe") { ArgumentList = { "/select,", path } };
+            }
+            else
+            {
+                launch.FileName = Path.GetDirectoryName(path);
             }
         }
-        if (Model.InEffects)
+        using var process = System.Diagnostics.Process.Start(launch);
+    }
+
+    private async Task CopyPathAsync(IEnumerable<AssetTreeRow> rows)
+    {
+        if (Owner.Clipboard is { } system)
         {
-            foreach (var option in EffectOptions())
-            {
-                menu.Items.Add(option);
-            }
+            await system.SetTextAsync(string.Join(Environment.NewLine, rows.Select(row => row.FilePath)));
         }
-        if (row is { IsEffectGraph: true })
-        {
-            Add("Open", UiLanguage.Get("OpenEffect"), () => Model.Activate(row));
-        }
-        if (row is { Graph: true })
-        {
-            Add("Copy", UiLanguage.Get(row.ReadOnly ? "CopyPreset" : "DuplicateEffect"), () => CopyGraphRequested?.Invoke(row.Id));
-        }
-        if (Model.InGraphs)
-        {
-            Add("Graph", UiLanguage.Get("CreateGraph"), () => NewEffectRequested?.Invoke(GraphKind.Subgraph));
-            if (row is { Graph: true })
-            {
-                Add("Open", UiLanguage.Get("OpenGraph"), () => Model.Activate(row));
-                Add("Add", UiLanguage.Get("AddToGraph"), () => InsertGraphRequested?.Invoke(row.Id), Model.HasEditableGraph);
-            }
-        }
-        if (row?.Script == true)
-        {
-            Add("Code", UiLanguage.Get("EditScript"), () => Model.Activate(row));
-            Add("Graph", UiLanguage.Get("AddToGraph"), () => InsertScriptRequested?.Invoke(row.Id), row.CanInsert && Model.HasEditableGraph);
-            Add("Export", UiLanguage.Get("ExportScriptItem"), () => ExportScriptRequested?.Invoke(row.Id));
-        }
-        if (Model.InScripts)
-        {
-            if (row?.Script == true)
-            {
-                menu.Items.Add(new Separator());
-            }
-            var create = WorkbenchMenu.Item("New", UiLanguage.Get("NewScript"));
-            foreach (var option in ScriptOptions())
-            {
-                create.Items.Add(option);
-            }
-            menu.Items.Add(create);
-            Add("Import", UiLanguage.Get("ImportScript"), () => ImportScriptRequested?.Invoke());
-            Add("OpenIde", UiLanguage.Get("OpenIde"), () => OpenProjectRequested?.Invoke());
-        }
-        if (row?.IsFolder == true || row is null)
-        {
-            if (Model.CanCreateFolder)
-            {
-                Add("FolderAdd", UiLanguage.Get("CreateFolder"), () => _ = NameAsync(null));
-            }
-            if (row?.ReadOnly != true && !Model.InScripts && !Model.InTimelines && !Model.InGraphs && !Model.InEffects)
-            {
-                Add("Import", UiLanguage.Get("Import"), () => ImportRequested?.Invoke());
-            }
-        }
-        if (row?.Asset is not null)
-        {
-            if (row.Asset.Kind == Core.Projects.AssetKind.Audio)
-            {
-                Add("Star", UiLanguage.Get("SetMaster"), Model.SetMaster, Model.CanSetMaster);
-            }
-            Add("Relink", UiLanguage.Get("Relink"), () => RelinkRequested?.Invoke());
-        }
-        if (Model.CanRename)
-        {
-            if (menu.Items.Count > 0)
-            {
-                menu.Items.Add(new Separator());
-            }
-            Add("Edit", UiLanguage.Get("Rename"), () => _ = NameAsync(row));
-            Add("Move", UiLanguage.Get("Move"), () => _ = MoveAsync(), Model.CanMoveSelection);
-        }
-        if (Model.CanRemove)
-        {
-            Add("Remove", UiLanguage.Get(row!.IsFolder ? "RemoveFolder" : "RemoveProject"), () => _ = RemoveAsync());
-        }
-        else if (row?.Script == true)
-        {
-            Add("Link", UiLanguage.Format("ScriptRefs", row.References), () => { }, false);
-        }
-        return menu;
     }
 
     private async Task NameAsync(AssetTreeRow? row)
@@ -294,7 +354,7 @@ public sealed partial class AssetTreeView : UserControl
                 }
                 dialog.Close();
             }
-            catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
                 message.Text = error.Message;
                 message.IsVisible = true;
@@ -312,45 +372,60 @@ public sealed partial class AssetTreeView : UserControl
         RevealSelection();
     }
 
-    private async Task MoveAsync()
+    private async Task MoveAsync(AssetTreeRow[] rows)
     {
-        if (Model.Selected is not { } row || !Model.CanMoveSelection)
+        if (!Editable(rows))
         {
             return;
         }
         var choices = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        foreach (var (id, path) in Model.Destinations(row))
+        foreach (var (id, path) in Model.Destinations(rows))
         {
             choices.Items.Add(new ComboBoxItem { Content = path, Tag = id });
         }
         choices.SelectedIndex = 0;
         var actions = Row();
         actions.HorizontalAlignment = HorizontalAlignment.Right;
-        var dialog = Dialog(UiLanguage.Get("MoveAsset"), Column(Label(row.Name), choices, actions), 380);
+        var dialog = Dialog(UiLanguage.Get("MoveAsset"), Column(Label(SelectionName(rows)), choices, actions), 380);
         actions.Children.Add(Button(UiLanguage.Get("Cancel"), () => dialog.Close(false)));
         actions.Children.Add(Button(UiLanguage.Get("AssetMoveConfirm"), () => dialog.Close(true), true));
         if (await dialog.ShowDialog<bool>(Owner) && choices.SelectedItem is ComboBoxItem { Tag: Guid target })
         {
-            await ApplyAsync(() => Model.Move(row, target));
+            await ApplyAsync(() => Model.Move(rows, target));
         }
     }
 
-    private async Task RemoveAsync()
+    private static string SelectionName(AssetTreeRow[] rows) =>
+        rows.Length == 1 ? rows[0].Name : UiLanguage.Format("AssetItems", rows.Length);
+
+    private async Task RemoveAsync(AssetTreeRow[] rows, bool promote = false)
     {
-        if (!Model.CanRemove || Model.Selected is not { } row)
+        if (!Editable(rows))
         {
             return;
         }
-        var hint = UiLanguage.Get(row.IsFolder ? "AssetRemoveFolderHint" : row.Linked ? "AssetUnlinkHint" : "AssetRemoveFileHint");
-        var message = UiLanguage.Format("AssetConfirmRemove", row.Name, hint);
+        var all = rows.SelectMany(row => row.DescendantsAndSelf()).ToArray();
+        var hint = promote ? UiLanguage.Get("AssetRemoveFolderHint") : all.All(row => row.Linked)
+            ? UiLanguage.Get("AssetUnlinkHint") : UiLanguage.Format("ProjectDeleteImpact",
+                all.Count(row => !row.Linked && !row.IsFolder), all.Count(row => row.IsFolder), all.Count(row => row.Linked));
+        var message = UiLanguage.Format("AssetConfirmRemove", SelectionName(rows), hint);
         if (await Choose(Owner, UiLanguage.Get("RemoveAsset"), message, UiLanguage.Get("Remove"), UiLanguage.Get("Cancel")) == 1)
         {
-            if (row.Script)
+            await ApplyAsync(() =>
             {
-                DeleteScriptRequested?.Invoke(row.Id);
-                return;
-            }
-            await ApplyAsync(() => Model.Remove(row));
+                if (rows.Any(row => Model.Find(row.Id) != row))
+                {
+                    throw new InvalidDataException(UiLanguage.Get("RefreshFilesFirst"));
+                }
+                if (promote)
+                {
+                    Model.Remove(rows.Single());
+                }
+                else
+                {
+                    RemovalRequested?.Invoke(Model.RemoveSelection(rows));
+                }
+            });
         }
     }
 
@@ -361,7 +436,7 @@ public sealed partial class AssetTreeView : UserControl
             action();
             RevealSelection();
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             await Choose(Owner, UiLanguage.Get("ActionFailed"), error.Message, UiLanguage.Get("Ok"));
         }

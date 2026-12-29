@@ -114,7 +114,7 @@ public sealed class ProjectDependencyTests
                 var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
                 if (relative.Contains("/bin/") || relative.Contains("/obj/") ||
                     Path.GetExtension(file) is not (".cs" or ".axaml" or ".csproj" or ".h" or ".cpp" or ".json" or
-                        ".sksl" or ".nvproj" or ".nvgraph"))
+                        ".hlsl" or ".hlsli" or ".nvproj" or ".nvgraph"))
                 {
                     continue;
                 }

@@ -211,6 +211,7 @@ internal sealed class TimelinePanel : UserControl
                 }));
             }
             AddLayer(ClipKind.Text, "NewTextLayer");
+            AddLayer(ClipKind.Adjustment, "LayerAdjustment");
             AddLayer(ClipKind.Shape, "NewShapeLayer");
         }
         return menu;

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Export.Worker;
 
@@ -6,6 +7,40 @@ namespace NanoVideo.Export.Tests;
 
 public sealed class WorkerProtocolTests
 {
+    [Fact]
+    public void WorkerRestoresOnlyVerifiedJobFontsAndFailsIfTheSnapshotChanges()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-font-snapshot-");
+        try
+        {
+            var projectPath = Path.Combine(directory.FullName, "Fonts.nvproj");
+            var font = new ProjectResource(Guid.NewGuid(), "Assets/Nested/Font.ttc");
+            var file = TimelineFiles.Prepare(new(projectPath, ProjectDocument.CreateDefault("Fonts") with
+            {
+                Resources = [font]
+            }));
+            var staged = Path.Combine(directory.FullName, $"{font.Id:N}.font");
+            byte[] bytes = [0, 1, 2, 3];
+            File.WriteAllBytes(staged, bytes);
+            var request = new ExportRequest(ExportRequest.PROTOCOL_VERSION, Guid.NewGuid(), projectPath,
+                file.Document, null, Path.Combine(directory.FullName, "out.mp4"), false)
+            {
+                FontHashes = new() { [font.Id] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) }
+            };
+            var worker = JsonSerializer.Deserialize<ExportRequest>(JsonSerializer.Serialize(request))!;
+            var frozen = Assert.Single(worker.Restore().Resources);
+            Assert.Equal(staged, frozen.FrozenPath);
+            Assert.Null(font.FrozenPath);
+            Assert.DoesNotContain(staged, JsonSerializer.Serialize(frozen));
+            File.WriteAllBytes(staged, [1, 2, 3, 4]);
+            Assert.Throws<InvalidDataException>(() => worker.Restore());
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
     [Fact]
     public void RejectsLegacyScalarWorkerAndProjectSnapshots()
     {
@@ -15,6 +50,25 @@ public sealed class WorkerProtocolTests
         Assert.Throws<InvalidDataException>(() => request.Restore());
         var old = request with { Version = ExportRequest.PROTOCOL_VERSION, Snapshot = project with { FormatVersion = 2 } };
         Assert.Throws<InvalidDataException>(() => old.Restore());
+    }
+
+    [Fact]
+    public async Task ScriptLogsRemainOrderedUntilSingleTerminalEvent()
+    {
+        var job = Guid.NewGuid();
+        var log = new ScriptLog("Warning", "检查参数", "Assets/Light.cs", 22, 9, "Light.Evaluate", Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), 14, Guid.NewGuid(), Guid.NewGuid());
+        var events = new ExportEvent[]
+        {
+            new(job, ExportEventKind.ScriptLog, Log: log), new(job, ExportEventKind.Progress, .5),
+            new(job, ExportEventKind.ScriptLog, Log: log with { FrameIndex = 15 }),
+            new(job, ExportEventKind.Completed, 1, Bytes: 20)
+        };
+        var updates = new List<ExportEvent>();
+        using var input = new StringReader(string.Join("\n", events.Select(item => JsonSerializer.Serialize(item))));
+        var result = await ExportClient.ReceiveAsync(input, job, updates.Add, default);
+        Assert.Equal(events[..^1], updates);
+        Assert.Equal(events[^1], result);
     }
 
     [Fact]
@@ -57,6 +111,7 @@ public sealed class WorkerProtocolTests
             JsonSerializer.Serialize(success with { Version = -1 }),
             JsonSerializer.Serialize(success with { Kind = ExportEventKind.Progress }),
             JsonSerializer.Serialize(success with { Bytes = 0 }),
+            JsonSerializer.Serialize(success with { Kind = ExportEventKind.ScriptLog }),
             serialized + "\n" + serialized
         })
         {

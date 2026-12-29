@@ -5,7 +5,8 @@ namespace NanoVideo.Scripting;
 public sealed record ScriptDiagnostic(string Id, string Message, int Line, int Column, bool IsError)
 {
     // Cached analyses survive language changes. Keep literal compiler and user messages untouched.
-    private string? MessageId { get; init; }
+    [System.Text.Json.Serialization.JsonInclude]
+    internal string? MessageId { get; init; }
     public string Message
     {
         get => MessageId is { } key ? LanguageCatalog.Get(key) : field;

@@ -11,22 +11,29 @@ public sealed partial class AssetTreeView
 {
     internal static DataFormat<AssetTreeRow> RowFormat { get; } =
         DataFormat.CreateInProcessFormat<AssetTreeRow>("NanoVideo.AssetRow");
+    private static readonly DataFormat<AssetTreeRow[]> selectionFormat =
+        DataFormat.CreateInProcessFormat<AssetTreeRow[]>("NanoVideo.AssetRows");
     private static readonly DataFormat<string> nativeFormat =
         DataFormat.CreateStringApplicationFormat("NanoVideo.AssetRow.Label");
     private PointerPressedEventArgs? pointer;
     private Point start;
-    private AssetTreeRow? dragging;
+    private AssetTreeRow[] dragging = [];
+    private bool marquee;
     private ListBoxItem? highlighted;
 
     private void InitializeDrag()
     {
-        Tree.AddHandler(PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, true);
-        Tree.AddHandler(PointerMovedEvent, OnDrag, RoutingStrategies.Tunnel, true);
-        Tree.AddHandler(PointerReleasedEvent, (_, _) => pointer = null, RoutingStrategies.Tunnel, true);
-        DragDrop.SetAllowDrop(Tree, true);
-        Tree.AddHandler(DragDrop.DragOverEvent, OnDragOver);
-        Tree.AddHandler(DragDrop.DragLeaveEvent, (_, _) => Highlight(null));
-        Tree.AddHandler(DragDrop.DropEvent, OnDrop);
+        foreach (var list in new[] { Tree, Folders })
+        {
+            list.AddHandler(PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, true);
+            list.AddHandler(PointerMovedEvent, OnDrag, RoutingStrategies.Tunnel, true);
+            list.AddHandler(PointerReleasedEvent, OnRelease, RoutingStrategies.Tunnel, true);
+            list.PointerCaptureLost += (_, _) => EndMarquee();
+            DragDrop.SetAllowDrop(list, true);
+            list.AddHandler(DragDrop.DragOverEvent, OnDragOver);
+            list.AddHandler(DragDrop.DragLeaveEvent, (_, _) => Highlight(null));
+            list.AddHandler(DragDrop.DropEvent, OnDrop);
+        }
     }
 
     private void OnPress(object? sender, PointerPressedEventArgs e)
@@ -36,28 +43,106 @@ public sealed partial class AssetTreeView
         var properties = e.GetCurrentPoint(this).Properties;
         if (properties.IsRightButtonPressed)
         {
-            Model.Selected = row;
+            if (row is null || !Tree.SelectedItems!.Contains(row))
+            {
+                Tree.SelectedItems!.Clear();
+                Model.Selected = row;
+            }
+            e.Handled = true;
+            return;
         }
-        else if (properties.IsLeftButtonPressed && row is { Editable: true } or { PresetId: not null } &&
-                 (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is null)
+        if (!properties.IsLeftButtonPressed ||
+            (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not null ||
+            (e.Source as Visual)?.FindAncestorOfType<Avalonia.Controls.Primitives.ScrollBar>(includeSelf: true) is not null)
         {
-            pointer = e;
-            start = e.GetPosition(this);
-            dragging = row;
+            return;
         }
+        start = e.GetPosition(Tree);
+        if (row is null && sender == Tree)
+        {
+            Tree.SelectedItems!.Clear();
+            Model.Selected = null;
+            marquee = true;
+            e.Pointer.Capture(Tree);
+            e.Handled = true;
+            return;
+        }
+        if (row is not ({ Editable: true } or { PresetId: not null }) || e.KeyModifiers != KeyModifiers.None)
+        {
+            return;
+        }
+        pointer = e;
+        if (sender == Tree && Tree.SelectedItems!.Contains(row) && Tree.SelectedItems.Count > 1)
+        {
+            dragging = Rows();
+            e.Handled = true;
+        }
+        else
+        {
+            dragging = [row];
+        }
+    }
+
+    private void OnRelease(object? sender, PointerReleasedEventArgs e)
+    {
+        if (marquee)
+        {
+            EndMarquee();
+            e.Pointer.Capture(null);
+            e.Handled = true;
+        }
+        else if (pointer is not null && dragging.Length > 1 && RowAt(e.Source) is { } row)
+        {
+            Tree.SelectedItem = row;
+        }
+        pointer = null;
+    }
+
+    private void EndMarquee()
+    {
+        marquee = false;
+        SelectionBox.IsVisible = false;
     }
 
     private async void OnDrag(object? sender, PointerEventArgs e)
     {
-        if (pointer is not { } pressed || dragging is not { } row || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
-            || ((Vector)(e.GetPosition(this) - start)).Length < 5)
+        var point = e.GetPosition(Tree);
+        if (marquee)
+        {
+            var rect = new Rect(start, point).Normalize();
+            Canvas.SetLeft(SelectionBox, rect.X);
+            Canvas.SetTop(SelectionBox, rect.Y);
+            SelectionBox.Width = rect.Width;
+            SelectionBox.Height = rect.Height;
+            SelectionBox.IsVisible = true;
+            foreach (var container in Tree.GetRealizedContainers().OfType<ListBoxItem>())
+            {
+                if (container.TranslatePoint(default, Tree) is { } origin && container.DataContext is AssetTreeRow entry)
+                {
+                    var hit = rect.Intersects(new Rect(origin, container.Bounds.Size));
+                    if (hit && !Tree.SelectedItems!.Contains(entry))
+                    {
+                        Tree.SelectedItems.Add(entry);
+                    }
+                    else if (!hit)
+                    {
+                        Tree.SelectedItems!.Remove(entry);
+                    }
+                }
+            }
+            e.Handled = true;
+            return;
+        }
+        if (pointer is not { } pressed || dragging.Length == 0 || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            || ((Vector)(point - start)).Length < 5)
         {
             return;
         }
         pointer = null;
-        dragging = null;
+        var row = dragging[0];
         using DataTransfer data = new();
         var item = DataTransferItem.Create(RowFormat, row);
+        item.Set(selectionFormat, dragging);
         item.Set(nativeFormat, row.Name);
         data.Add(item);
         try
@@ -67,6 +152,7 @@ public sealed partial class AssetTreeView
         }
         finally
         {
+            dragging = [];
             Highlight(null);
         }
     }
@@ -82,56 +168,51 @@ public sealed partial class AssetTreeView
         highlighted = target;
     }
 
-    private AssetTreeRow? Destination(DragEventArgs e, AssetTreeRow row)
-    {
-        var hit = Tree.InputHitTest(e.GetPosition(Tree)) as Visual;
-        var folder = RowAt(hit);
-        return folder is { IsFolder: true } && Model.Visible.Contains(row) && Model.CanMove(row, folder.Id)
-            ? folder : null;
-    }
-
     internal static string[] DroppedPaths(DragEventArgs e) =>
-        e.DataTransfer.TryGetFiles()?.OfType<IStorageFile>().Select(file => file.TryGetLocalPath())
+        e.DataTransfer.TryGetFiles()?.Select(file => file.TryGetLocalPath())
             .OfType<string>().Distinct(StringComparer.Ordinal).ToArray() ?? [];
 
-    private AssetTreeRow? DropFolder(DragEventArgs e)
+    internal static AssetTreeRow[] DraggedRows(DragEventArgs e) =>
+        e.DataTransfer.TryGetValue(selectionFormat) ?? (e.DataTransfer.TryGetValue(RowFormat) is { } row ? [row] : []);
+
+    private AssetTreeRow? Destination(ListBox list, DragEventArgs e)
     {
-        var hit = Tree.InputHitTest(e.GetPosition(Tree)) as Visual;
-        return RowAt(hit) is { IsFolder: true, ReadOnly: false } folder ? folder : null;
+        var hit = list.InputHitTest(e.GetPosition(list)) as Visual;
+        var row = RowAt(hit);
+        var target = row is { IsFolder: true } ? row : row?.ParentId is { } parent ? Model.Find(parent) : Model.CurrentDirectory;
+        return target is { ReadOnly: false } && DraggedRows(e).All(item => Model.Find(item.Id) == item && Model.CanMove(item, target.Id))
+            ? target : null;
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.TryGetValue(RowFormat) is not { } row)
-        {
-            if (e.DataTransfer.Contains(DataFormat.File))
-            {
-                Highlight(DropFolder(e) is { } target ? Tree.ContainerFromItem(target) as ListBoxItem : null);
-                e.DragEffects = DragDropEffects.Copy;
-                e.Handled = true;
-            }
-            return;
-        }
-        var folder = Destination(e, row);
-        Highlight(folder is null ? null : Tree.ContainerFromItem(folder) as ListBoxItem);
-        e.DragEffects = folder is null ? DragDropEffects.None : DragDropEffects.Move;
+        var list = (ListBox)sender!;
+        var folder = Destination(list, e);
+        Highlight(folder is null ? null : list.ContainerFromItem(folder) as ListBoxItem);
+        e.DragEffects = folder is null ? DragDropEffects.None : DraggedRows(e).Length > 0 ? DragDropEffects.Move :
+            e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
         Highlight(null);
-        if (e.DataTransfer.TryGetValue(RowFormat) is { } row && Destination(e, row) is { } target)
+        if (Destination((ListBox)sender!, e) is not { } target)
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+        if (DraggedRows(e) is { Length: > 0 } rows)
         {
             e.DragEffects = DragDropEffects.Move;
             e.Handled = true;
-            _ = ApplyAsync(() => Model.Move(row, target.Id));
+            _ = ApplyAsync(() => Model.Move(rows, target.Id));
         }
         else if (DroppedPaths(e) is { Length: > 0 } files)
         {
             e.DragEffects = DragDropEffects.Copy;
             e.Handled = true;
-            FilesDropped?.Invoke(files, DropFolder(e)?.Id);
+            FilesDropped?.Invoke(files, target.Id);
         }
     }
 }

@@ -160,7 +160,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
             throw new InvalidDataException(UiLanguage.Get("MissingWorkspace"));
         }
         var path = (Editor?.Path ?? EditorPath)?.Trim() ?? "";
-        if ((IsCustom || path.Length > 0) && (!Path.IsPathFullyQualified(path)
+        if ((IsCustom || path.Length > 0 && path != "auto") && (!Path.IsPathFullyQualified(path)
             || !(File.Exists(path) || OperatingSystem.IsMacOS() && ExternalEditorLauncher.IsBundle(path))))
         {
             throw new InvalidDataException(UiLanguage.Get("MissingIde"));

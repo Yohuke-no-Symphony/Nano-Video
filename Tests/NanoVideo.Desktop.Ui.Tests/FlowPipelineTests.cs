@@ -293,7 +293,7 @@ public sealed class FlowPipelineTests
     {
         var shader = Node("Shader") with
         {
-            Source = "uniform float motion; half4 main(float2 p) { return half4(motion, 0, 0, 1); }"
+            Source = "float motion; float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return float4(motion, 0, 0, 1); }"
         };
         var strength = Subgraphs.Port(true, "强度", "Number", 0, 0, 1);
         var output = Subgraphs.Port(false, "画面", "Layer", 0, 0);
@@ -330,7 +330,7 @@ public sealed class FlowPipelineTests
 
     private static VisualNode Tile() => Node("Shader") with
     {
-        Source = "half4 main(float2 p) { return p.x < 4 && p.y < 4 ? half4(1, 0, 0, 1) : half4(0); }"
+        Source = "float4 PSMain(float4 position : SV_Position) : SV_Target { float2 p = position.xy; return p.x < 4 && p.y < 4 ? float4(1, 0, 0, 1) : (float4)0; }"
     };
 
     private static VisualNode Node(string kind, params (string Key, string Value)[] settings) =>

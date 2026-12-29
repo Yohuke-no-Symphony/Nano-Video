@@ -136,10 +136,49 @@ function Test-NanoVideoManagedPayload
     $request = '{"Source":"return frame.TimeSeconds + energy;","Frame":{"FrameIndex":30,"FrameRate":{"Numerator":60,"Denominator":1}},"Energy":1.25}'
     $response = $request | & "$Payload/NanoVideo.Scripting$suffix" --script-worker
     if ($LASTEXITCODE -ne 0 -or !$response) { throw '脚本进程启动或编译失败。' }
-    $result = $response | ConvertFrom-Json
+    $result = ($response | ConvertFrom-Json).Result
     if (!$result.Success -or $result.Value -ne 1.75) { throw "脚本进程自检失败 $response" }
     $test = Invoke-NanoVideoCommand "$Payload/NanoVideo.Export.Worker$suffix" @() $Payload
     if ($test.ExitCode -ne 2) { throw "导出进程入口自检失败 $($test.Output)" }
+}
+
+function Test-NanoVideoShaderRuntime
+{
+    param([string] $Payload, [Collections.IDictionary] $Manifest)
+    $libraries = if ($IsMacOS)
+    {
+        @{
+            'libnanovideo_rendering.dylib' = @('nv_hlsl_create','nv_hlsl_compile','nv_hlsl_set_buffer','nv_hlsl_enable_high_precision','nv_hlsl_draw','nv_hlsl_destroy')
+            'libMoltenVK.dylib' = @('vkGetInstanceProcAddr')
+            'libvk_swiftshader.dylib' = @('vkGetInstanceProcAddr')
+            'libdxcompiler.dylib' = @('DxcCreateInstance')
+        }
+    }
+    else
+    {
+        @{
+            'nanovideo_rendering.dll' = @('nv_hlsl_create','nv_hlsl_compile','nv_hlsl_set_buffer','nv_hlsl_enable_high_precision','nv_hlsl_draw','nv_hlsl_destroy')
+            'vk_swiftshader.dll' = @('vkGetInstanceProcAddr')
+            'dxcompiler.dll' = @('DxcCreateInstance')
+        }
+    }
+    foreach ($file in $libraries.Keys)
+    {
+        $path = "$Payload/$file"
+        Assert-NonemptyFile $path
+        $handle = [Runtime.InteropServices.NativeLibrary]::Load($path, [object].Assembly,
+            [Runtime.InteropServices.DllImportSearchPath]::UseDllDirectoryForDependencies -bor
+            [Runtime.InteropServices.DllImportSearchPath]::System32)
+        try
+        {
+            foreach ($entry in $libraries[$file])
+            {
+                $null = [Runtime.InteropServices.NativeLibrary]::GetExport($handle, $entry)
+            }
+        }
+        finally { [Runtime.InteropServices.NativeLibrary]::Free($handle) }
+        $Manifest.Files[$file] = (Get-FileHash -LiteralPath $path).Hash
+    }
 }
 
 function Test-NanoVideoNativeManifest
@@ -157,6 +196,7 @@ function Test-NanoVideoNativeManifest
     {
         if ((Get-FileHash -LiteralPath "$Payload/$name").Hash -ne $manifest.Files[$name]) { throw "$name 与原生库清单的摘要不一致。" }
     }
+    Test-NanoVideoShaderRuntime $Payload $manifest
     return $manifest
 }
 
@@ -265,7 +305,7 @@ function Test-NanoVideoOfflineExport
             Sequence = @{ Tracks = @($track) }
         }
         $document = @{
-            FormatVersion = 2; Name = 'Smoke'; TimelineId = $timeline; Width = 64; Height = 64; FrameRate = $frameRate
+            FormatVersion = 1; Name = 'Smoke'; TimelineId = $timeline; Width = 64; Height = 64; FrameRate = $frameRate
             Assets = @(@{ Id = $asset; Kind = 'Video'; Path = $source; Linked = $true })
             Timelines = @($sequence)
         }

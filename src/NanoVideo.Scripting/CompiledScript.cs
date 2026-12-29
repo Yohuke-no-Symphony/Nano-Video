@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Emit;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
@@ -17,16 +18,16 @@ internal sealed class CompiledScript : IDisposable
     private readonly MethodInfo? evaluate;
     private readonly Dictionary<string, PropertyInfo> properties = [];
 
-    internal CompiledScript(ProjectScripts project, Guid id, Assembly assembly)
+    internal CompiledScript(ScriptBuild project, Guid id, Assembly assembly)
     {
         Source = "";
-        analysis = project.Analysis(id);
-        if (!project.Success || !analysis.Success)
+        var entry = project.Files[id];
+        analysis = entry.Analysis ?? new([], [ScriptDiagnostic.Localized("VM2005", "ScriptMenuRequired", 1, 1, true)], false);
+        if (!analysis.Success)
         {
-            analysis = analysis with { Diagnostics = [.. project.Diagnostics, .. analysis.Diagnostics] };
             return;
         }
-        var typeName = project.Scripts.Single(script => script.Id == id).TypeName!;
+        var typeName = entry.TypeName!;
         node = assembly.GetType(typeName, throwOnError: true)!;
         evaluate = node.GetMethod("Evaluate", [typeof(FrameContext)])!;
         foreach (var port in analysis.Ports)
@@ -41,7 +42,9 @@ internal sealed class CompiledScript : IDisposable
         Source = source;
         var script = new ScriptCompilation(source);
         using var image = new MemoryStream();
-        var result = script.Compilation.Emit(image);
+        using var symbols = new MemoryStream();
+        PrefixLines = script.Target.SyntaxTree.GetText().ToString()[..script.PrefixLength].Count(c => c == '\n');
+        var result = script.Compilation.Emit(image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
         analysis = script.Analyze(result.Diagnostics);
         if (!result.Success || !analysis.Success)
         {
@@ -49,9 +52,10 @@ internal sealed class CompiledScript : IDisposable
         }
 
         image.Position = 0;
+        symbols.Position = 0;
         var typeName = script.ClassStart is null ? "Node" :
             script.Model.GetDeclaredSymbol(script.Target)!.ToDisplayString();
-        node = context.LoadFromStream(image).GetType(typeName, throwOnError: true)!;
+        node = context.LoadFromStream(image, symbols).GetType(typeName, throwOnError: true)!;
         evaluate = node.GetMethod("Evaluate")!;
         if (analysis.IsMethodBody)
         {
@@ -65,6 +69,7 @@ internal sealed class CompiledScript : IDisposable
     }
 
     internal string Source { get; }
+    internal int PrefixLines { get; }
 
     internal ScriptResult Execute(ScriptRequest request)
     {

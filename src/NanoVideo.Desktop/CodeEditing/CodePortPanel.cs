@@ -144,7 +144,7 @@ internal sealed class CodePortPanel : UserControl
                 index++;
             }
             current = null;
-            ReplaceRequested?.Invoke($"uniform float2 offset{index};\n{original}");
+            ReplaceRequested?.Invoke($"float2 offset{index};\n{original}");
         };
         foreach (var field in new[] { label, initial, initialX, initialY, min, max })
         {

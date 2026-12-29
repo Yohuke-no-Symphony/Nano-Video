@@ -28,6 +28,10 @@ internal sealed class StudioHost
             Settings = new();
             SettingsError = ex.Message;
         }
+        if (Settings.EditorPreferenceVersion == 0 && !Settings.OpenScriptsExternally && string.IsNullOrEmpty(Settings.ExternalEditor))
+        {
+            Settings = Settings with { OpenScriptsExternally = true, ExternalEditor = "auto" };
+        }
         Settings = Normalize(Settings);
         Tasks.MaximumConcurrentTasks = Settings.MaximumConcurrentTasks;
     }
@@ -41,6 +45,7 @@ internal sealed class StudioHost
 
     private static UserSettings Normalize(UserSettings settings) => settings with
     {
+        EditorPreferenceVersion = 1,
         MaximumConcurrentTasks = Math.Clamp(settings.MaximumConcurrentTasks, 1, StudioTaskService.MAX_CONCURRENCY)
     };
 
@@ -116,7 +121,7 @@ internal sealed class StudioHost
             if (loaded.Document.Scripts.Length > 0)
             {
                 context.ReportProgress(new("Tasks.CompileScripts"));
-                compiled = ScriptVersion.Compile(loaded.Document.Scripts, token);
+                compiled = ScriptVersion.Compile(loaded.Document.Scripts, token, loaded.Document.Resources);
             }
             token.ThrowIfCancellationRequested();
             return (loaded, compiled);

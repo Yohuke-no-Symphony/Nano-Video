@@ -1,5 +1,6 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Projects;
@@ -49,6 +50,49 @@ public sealed class AssetTaskTests
                     host.Tasks.RequestCancel(current.Id);
                 }
             }
+        });
+
+    [AvaloniaFact]
+    public Task MultipleProjectImagesDropAsOneContiguousTimelineEdit() =>
+        WithProjectAsync(async (studio, host, root) =>
+        {
+            var paths = new[] { Path.Combine(root, "a.png"), Path.Combine(root, "b.png") };
+            using var image = new RenderTargetBitmap(new(4, 4));
+            foreach (var path in paths)
+            {
+                image.Save(path, PngBitmapEncoderOptions.Default);
+            }
+            var media = await studio.ImportMediaAsync(paths, true);
+            await studio.PlaceAsync(null, 1, new(media, null, []));
+            var track = Assert.Single(studio.Document.Sequence.Tracks);
+            Assert.Equal(media.Select(item => item.Id), track.Clips.Select(clip => clip.AssetId!.Value));
+            Assert.Equal(1, track.Clips[0].Start);
+            Assert.Equal(track.Clips[0].End, track.Clips[1].Start);
+            Assert.Single(host.Tasks.GetSnapshots(), item => item.Name == "Tasks.ReadMedia");
+        });
+
+    [AvaloniaFact]
+    public Task UndoAfterExternalTimelineDropKeepsTheImportedFileAndCanRedoThePlacement() =>
+        WithProjectAsync(async (studio, host, root) =>
+        {
+            host.Configure(host.Settings with { LinkOther = false });
+            var path = Path.Combine(root, "import.png");
+            using var image = new RenderTargetBitmap(new(4, 4));
+            image.Save(path, PngBitmapEncoderOptions.Default);
+            await studio.PlaceAsync(null, 1, new(null, null, [path]));
+            var asset = Assert.Single(studio.Document.Assets);
+            var copy = AssetCatalog.Resolve(studio.File!, asset);
+            Assert.NotEqual(path, copy);
+            await Command("Undo");
+            Assert.Empty(studio.Document.Sequence.Tracks);
+            Assert.Equal(asset, Assert.Single(studio.Document.Assets));
+            Assert.True(File.Exists(copy));
+            Assert.True(File.Exists(copy + ".meta"));
+            await Command("Redo");
+            Assert.Equal(asset.Id, Assert.Single(Assert.Single(studio.Document.Sequence.Tracks).Clips).AssetId);
+
+            Task Command(string id) => Assert.IsAssignableFrom<IAsyncRelayCommand>(studio.Window.Commands.Single(item => item.Id == id).Command)
+                .ExecuteAsync(null);
         });
 
     [AvaloniaFact]

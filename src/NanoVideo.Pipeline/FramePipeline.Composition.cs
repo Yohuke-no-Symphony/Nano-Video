@@ -67,7 +67,7 @@ internal sealed partial class FramePipeline
     {
         var layers = sample.Tracks.Where(t => t.PictureVisible &&
                 (t.Track.Kind == TrackKind.Group || t.Clips.Length > 0 && t.Clips[0].Clip.HasPicture))
-            .Reverse().ToLookup(t => t.Track.ParentId);
+            .Reverse().OrderBy(order.Resolve).ToLookup(t => t.Track.ParentId);
         async ValueTask<Action<SKCanvas>> Group(Guid? parent)
         {
             List<Action<SKCanvas>> children = [];
@@ -78,6 +78,17 @@ internal sealed partial class FramePipeline
                 if (track.Track.Kind == TrackKind.Group)
                 {
                     picture = await Group(track.Track.Id).ConfigureAwait(false);
+                }
+                else if (track.Clips[0].Clip.Kind == ClipKind.Adjustment)
+                {
+                    var clip = track.Clips[0];
+                    var original = Compose(children.ToArray());
+                    children.Clear();
+                    var localFrame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
+                    var adjusted = await Process(original, clip.Transform with { Opacity = 1 },
+                        clip.Clip.Effects, localFrame, sample, clip.LocalSeconds, token).ConfigureAwait(false);
+                    var layer = LayerChannels.At(clip.Clip, clip.LocalSeconds);
+                    picture = Adjustment(original, adjusted, layer, clip.Transform.Opacity);
                 }
                 else
                 {
@@ -101,12 +112,54 @@ internal sealed partial class FramePipeline
         return Group(null);
     }
 
+    private Action<SKCanvas> Adjustment(Action<SKCanvas> original, Action<SKCanvas> adjusted, Clip layer, double opacity)
+    {
+        if (opacity <= 0)
+        {
+            return original;
+        }
+        if (opacity >= 1 && layer.Mask is null)
+        {
+            return adjusted;
+        }
+        // Interpolate premultiplied pixels. Source-over would increase the alpha of a transparent group.
+        return canvas =>
+        {
+            using var restore = new SKAutoCanvasRestore(canvas);
+            using var white = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(opacity * 255)) };
+            using var erase = new SKPaint { BlendMode = SKBlendMode.DstOut };
+            using var add = new SKPaint { Color = white.Color, BlendMode = SKBlendMode.Plus };
+            void Masked(Action<SKCanvas> draw)
+            {
+                if (layer.Mask is { } mask)
+                {
+                    ShapePass.Mask(canvas, ContentBounds(layer), mask, draw);
+                }
+                else
+                {
+                    draw(canvas);
+                }
+            }
+            canvas.SaveLayer();
+            original(canvas);
+            canvas.SaveLayer(erase);
+            Masked(target => target.DrawRect(SKRect.Create(Size.Width, Size.Height), white));
+            canvas.Restore();
+            canvas.SaveLayer(add);
+            Masked(adjusted);
+            canvas.Restore();
+            canvas.Restore();
+        };
+    }
+
     private async ValueTask<Action<SKCanvas>> Picture(ClipSample clip, FrameContext frame, TimelineSample sample,
         CancellationToken token)
     {
         frame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
         Action<SKCanvas> draw = emptyLayer;
-        var layer = LayerChannels.At(clip.Clip, clip.LocalSeconds);
+        var source = clip.Clip.Text is { } caption
+            ? clip.Clip with { Text = TextStyles.Resolve(caption, file.Document.Resources) } : clip.Clip;
+        var layer = LayerChannels.At(source, clip.LocalSeconds);
         var bounds = ContentBounds(layer);
         if (layer.Kind == ClipKind.Composition)
         {
@@ -114,7 +167,7 @@ internal sealed partial class FramePipeline
         }
         else if (layer.Text is { } text)
         {
-            draw = canvas => TextPass.Draw(canvas, bounds, text);
+            draw = canvas => TextPass.Draw(canvas, bounds, text, FontPath, new SKSize(Size.Width, Size.Height));
         }
         else if (layer.Shape is { } shape)
         {
@@ -143,12 +196,16 @@ internal sealed partial class FramePipeline
                 };
             }
         }
+        foreach (var effect in layer.Effects.Where(e => e.Local))
+        {
+            draw = await RunGraph(effect, frame, sample, clip.LocalSeconds, draw, token).ConfigureAwait(false);
+        }
         if (layer.Mask is { } mask)
         {
             var original = draw;
             draw = canvas => ShapePass.Mask(canvas, bounds, mask, original);
         }
-        return await Process(draw, LocalTransform(layer, clip.Transform), layer.Effects, frame, sample, clip.LocalSeconds, token)
+        return await Process(draw, LocalTransform(layer, clip.Transform), layer.Effects.Where(e => !e.Local).ToArray(), frame, sample, clip.LocalSeconds, token)
             .ConfigureAwait(false);
     }
 

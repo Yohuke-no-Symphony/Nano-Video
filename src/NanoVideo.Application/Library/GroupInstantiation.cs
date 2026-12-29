@@ -77,7 +77,12 @@ internal sealed class GroupInstantiation
             Graphs = [.. target.Graphs, .. definitions],
             Graph = package.Graph is { } graph ? Clone(graph, Guid.Empty, dx, dy) : target.Graph
         };
-        return ScriptAssets.Normalize(GroupFolders.Merge(combined, package, copied, assetIds));
+        combined = GroupFolders.Merge(combined, package, copied, assetIds);
+        if (directory is not null)
+        {
+            combined = LibraryResources.Copy(combined, package, directory, assetIds, scriptIds);
+        }
+        return ScriptAssets.Normalize(combined);
     }
 
     internal void Register(TimelineSequence sequence, bool preserveIds = false)
@@ -143,7 +148,7 @@ internal sealed class GroupInstantiation
                 name = $"{child.Name} {suffix}";
             }
             var folder = Path.GetDirectoryName(child.Path)?.Replace('\\', '/');
-            var path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets/Timelines" : folder, name, ".nvtimeline");
+            var path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets" : folder, name, ".nvtimeline");
             added.Add(child with
             {
                 Id = sourceIds[child.Id], Name = name, Path = path, Sequence = CopySequence(child.Sequence),
@@ -160,15 +165,14 @@ internal sealed class GroupInstantiation
         List<GraphAsset> copies = [];
         foreach (var graph in package.Graphs)
         {
-            var category = AssetFolders.GraphDirectory(graph.Kind);
             var folder = Path.GetDirectoryName(graph.Path)?.Replace('\\', '/');
             var name = graph.Name;
             string path;
             for (var index = 2; ; index++)
             {
-                path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets/" + category : folder, name, ".nvgraph");
+                path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets" : folder, name, ".nvgraph");
                 if (!names.Contains(name) && !paths.Contains(path) &&
-                    (directory is null || !File.Exists(TimelineFiles.Resolve(directory, path, category, ".nvgraph"))))
+                    (directory is null || !File.Exists(TimelineFiles.Resolve(directory, path, ".nvgraph"))))
                 {
                     break;
                 }
@@ -202,6 +206,7 @@ internal sealed class GroupInstantiation
             GraphId = node.GraphId is { } child ? graphIds[child] : null,
             GroupScheme = node.GroupScheme?.RemapAssets(assetIds),
             AssetId = node.AssetId is { } asset ? sourceIds.GetValueOrDefault(asset, assetIds.GetValueOrDefault(asset, asset)) : null,
+            MaterialId = node.MaterialId is { } material ? assetIds.GetValueOrDefault(material, material) : null,
             ScriptId = node.ScriptId is { } script ? scriptIds[script] : null,
             Settings = node.Settings.ToDictionary(pair => Port(node, pair.Key), pair => pair.Value),
             Ports = node.Ports.Select(port => port with { Id = Port(node, port.Id) }).ToArray()

@@ -122,6 +122,37 @@ internal sealed partial class StudioController
         return GraphBlackboard.Refresh(graph with { Nodes = nodes });
     }
 
+    private string[] MaterialProperties(VisualNode node)
+    {
+        var graph = GraphData;
+        var start = node.Id;
+        HashSet<Guid> visited = [];
+        while (visited.Add(start) &&
+            graph.Connections.FirstOrDefault(c => c.To == start && c.Input == "material") is { } edge &&
+            graph.Nodes.FirstOrDefault(n => n.Id == edge.From) is { } source)
+        {
+            start = source.Id;
+            if (source.Kind != "LoadMaterial" || Document.Resources.FirstOrDefault(r =>
+                r.Id == source.MaterialId && !r.Missing && r.Extension == ".nvmat") is not { } item)
+            {
+                continue;
+            }
+            try
+            {
+                using var program = LoadMaterial(ReadMaterial(item));
+                var width = node.Kind == "SetMaterialFloat" ? 1 : 2;
+                return program.Properties.Where(p => p.Type is not ("Texture2D" or "SamplerState") &&
+                    p.Widget != "hide" && p.Defaults.Length == width).Select(p => p.Name).ToArray();
+            }
+            catch (Exception error) when (error is InvalidOperationException or ArgumentException or InvalidDataException or System.Text.Json.JsonException)
+            {
+                properties.Children.Add(InspectorRow.Description(error.Message));
+                break;
+            }
+        }
+        return [];
+    }
+
     private void InspectSelection()
     {
         if (committingNodeField.HasValue && selectedNode == committingNodeField)
@@ -244,6 +275,40 @@ internal sealed partial class StudioController
             {
                 properties.Children.Add(Button(UiLanguage.Resource("OpenGraph"), () => EnterSubgraph(node.Id)));
             }
+        }
+        ComboBox? material = null;
+        AutoCompleteBox? parameterName = null;
+        if (node.Kind == "LoadMaterial")
+        {
+            material = new ComboBox { Name = "GraphMaterial", HorizontalAlignment = HorizontalAlignment.Stretch };
+            material.Items.Add(Choice("SequenceUnbound"));
+            material.SelectedIndex = 0;
+            foreach (var item in Document.Resources.Where(r => !r.Missing && r.Extension == ".nvmat"))
+            {
+                var option = new ComboBoxItem { Content = item.Path, Tag = item.Id };
+                material.Items.Add(option);
+                if (item.Id == node.MaterialId)
+                {
+                    material.SelectedItem = option;
+                }
+            }
+            if (node.MaterialId is { } missingId && material.SelectedIndex == 0)
+            {
+                var missing = new ComboBoxItem { Content = UiLanguage.Get("GraphMissingReference") + " · " + missingId, Tag = missingId };
+                material.Items.Add(missing);
+                material.SelectedItem = missing;
+            }
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectMaterial"), material));
+        }
+        if (node.Kind is "SetMaterialFloat" or "SetMaterialVector")
+        {
+            var uniforms = MaterialProperties(node);
+            parameterName = new AutoCompleteBox
+            {
+                Name = "GraphMaterialProperty", MinimumPrefixLength = 0, FilterMode = AutoCompleteFilterMode.Contains,
+                ItemsSource = uniforms, Text = node.Settings.GetValueOrDefault("Property", uniforms.FirstOrDefault() ?? "")
+            };
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphMaterialProperty"), parameterName));
         }
         var kind = node.Kind switch
         {
@@ -493,6 +558,14 @@ internal sealed partial class StudioController
                     }
                 }
             }
+            if (parameterName is not null)
+            {
+                if (string.IsNullOrWhiteSpace(parameterName.Text))
+                {
+                    throw new InvalidDataException(UiLanguage.Get("GraphMaterialPropertyRequired"));
+                }
+                settings["Property"] = parameterName.Text.Trim();
+            }
             var updated = node with { Settings = settings };
             foreach (var (id, input) in editors.Where(pair => pair.Value.IsEnabled))
             {
@@ -523,6 +596,7 @@ internal sealed partial class StudioController
             return updated with
             {
                 Label = nodeName, Gain = scale, Color = Color.Parse(color.Text!).ToUInt32(),
+                MaterialId = material is null ? node.MaterialId : (material.SelectedItem as ComboBoxItem)?.Tag as Guid?,
                 AssetId = kind.HasValue || node.Kind == "Marker" ? (asset.SelectedItem as ComboBoxItem)?.Tag as Guid? : node.AssetId
             };
         }

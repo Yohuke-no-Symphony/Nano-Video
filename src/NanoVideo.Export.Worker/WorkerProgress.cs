@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using System.Text.Json;
 using NanoVideo.Media;
 
@@ -26,6 +27,8 @@ internal sealed class WorkerProgress(Guid jobId) : IProgress<double>, IProgress<
 
     internal void Decoder(string source, string name, string? reason) =>
         Send(new(jobId, ExportEventKind.Decoder, Backend: name, Source: source, Message: reason));
+
+    internal void ScriptLogged(ScriptLog log) => Send(new(jobId, ExportEventKind.ScriptLog, Log: log));
 
     internal void Complete(long bytes) => Send(new(jobId, ExportEventKind.Completed, 1, Bytes: bytes));
 

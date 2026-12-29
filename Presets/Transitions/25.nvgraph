@@ -82,7 +82,7 @@
         "Label": "TransitionRadialBlur",
         "X": 385,
         "Y": 115,
-        "Source": "uniform shader inputLayer;\nuniform shader inputLayerB;\nuniform float2 resolution;\nuniform float progress;\nuniform float motion;\nhalf4 main(float2 p) {\n    half4 a=inputLayer.eval(p), b=inputLayerB.eval(p);\n    if (progress<=0.0) return a;\n    if (progress>=1.0) return b;\n    float t=pow(progress,clamp(motion,.1,8.0));\n    float amp=4.0*t*(1.0-t);\n    float2 r=resolution, c=r*.5, u=p/r, q=u-.5, d=p-c;\n    half4 col=half4(0); float weight=0; for (int i=-4;i<=4;++i){ float f=float(i)/4.0; float w=1.0; float2 offset=float2(-d.y,d.x)*amp*f*.14; col+=w*mix(inputLayer.eval(p+offset),inputLayerB.eval(p+offset),t); weight+=w; } return col/weight;\n}",
+        "Source": "Texture2D<float4> inputLayer;\nTexture2D<float4> inputLayerB;\nSamplerState linearSampler;\nfloat2 resolution;\nfloat progress;\nfloat motion;\nfloat4 PSMain(float4 position : SV_Position) : SV_Target {\n    float2 p=position.xy;\n    float4 a=inputLayer.SampleLevel(linearSampler, (p)/resolution, 0), b=inputLayerB.SampleLevel(linearSampler, (p)/resolution, 0);\n    if (progress<=0.0) return a;\n    if (progress>=1.0) return b;\n    float t=pow(progress,clamp(motion,.1,8.0));\n    float amp=4.0*t*(1.0-t);\n    float2 r=resolution, c=r*.5, u=p/r, q=u-.5, d=p-c;\n    float4 col=(float4)0; float weight=0; for (int i=-4;i<=4;++i){ float f=float(i)/4.0; float w=1.0; float2 offset=float2(-d.y,d.x)*amp*f*.14; col+=w*lerp(inputLayer.SampleLevel(linearSampler, (p+offset)/resolution, 0),inputLayerB.SampleLevel(linearSampler, (p+offset)/resolution, 0),t); weight+=w; } return col/weight;\n}",
         "Ports": [
           {
             "Id": "input",

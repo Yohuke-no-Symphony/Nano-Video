@@ -4,6 +4,8 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public double End => Start + Duration;
+    public int? RenderQueue { get; init; }
+    public Guid? QueueSourceId { get; init; }
     public Guid? AssetId { get; init; }
     public TextLayer? Text { get; init; }
     public ShapeLayer? Shape { get; init; }
@@ -23,7 +25,7 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public bool HasSound => Kind == ClipKind.Audio || (Kind is ClipKind.Video or ClipKind.Composition && IncludeAudio);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasPicture => Kind is ClipKind.Video or ClipKind.Image or ClipKind.Effect or ClipKind.Text
-        or ClipKind.Shape or ClipKind.Composition;
+        or ClipKind.Shape or ClipKind.Composition or ClipKind.Adjustment;
     public EffectInstance? Generator { get; init; }
     public EffectInstance[] Effects { get; init; } = [];
     public ClipTransform Transform { get; init; } = new();

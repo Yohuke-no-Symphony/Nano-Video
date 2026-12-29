@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 
@@ -12,10 +13,14 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public Guid? ParentId { get; } = parentId;
     public AssetFolder? Folder { get; init; }
     public ProjectAsset? Asset { get; init; }
+    public ProjectResource? Resource { get; init; }
+    public string? FilePath { get; init; }
+    public string Extension => Path.GetExtension(FilePath ?? Name).ToLowerInvariant();
     public string? ScriptKind { get; init; }
     public bool Timeline { get; init; }
     public bool Graph { get; init; }
-    public bool IsEffectGraph { get; init; }
+    public GraphKind? Kind { get; init; }
+    public bool IsEffectGraph => Graph && Kind != GraphKind.Subgraph;
     public bool ActiveTimeline { get; init; }
     public Guid? PresetId { get; init; }
     public bool ReadOnly { get; init; }
@@ -23,7 +28,9 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public bool IsFixed => IsFolder && AssetFolders.IsFixed(Id);
     public bool Editable => !IsFixed && !ReadOnly;
     public bool CanInsert { get; init; }
-    public int References { get; init; }
+    public int References { get; set; }
+    public List<AssetTreeRow> ReferencedBy { get; } = [];
+    public List<AssetTreeRow> Dependencies { get; } = [];
     public bool Master { get; init; }
     public bool Missing { get; init; }
     public string Details { get; init; } = "";
@@ -31,28 +38,62 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public int Count { get; set; }
     public Guid RootId { get; set; }
     public double Indent { get; set; }
+    public bool Columns { get; private set; }
+    public double TreeIndent => Columns ? 0 : Indent + (IsFolder ? 0 : 18);
+    public bool ShowExpander => !Columns && IsFolder;
+    public double IconSize { get; private set; } = 16;
+    public bool ShowImage => IconSize > 16 && Asset?.Kind == AssetKind.Image && !Missing;
+
+    public void Layout(bool columns, double size)
+    {
+        Columns = columns;
+        IconSize = columns ? Math.Max(16, size) : 16;
+        OnPropertyChanged(nameof(TreeIndent));
+        OnPropertyChanged(nameof(ShowExpander));
+        OnPropertyChanged(nameof(IconSize));
+        OnPropertyChanged(nameof(ShowImage));
+    }
+
     public bool IsFolder => Folder is not null;
     public bool IsRoot => IsFixed && ParentId is null;
     public bool Linked => Asset?.Linked == true;
     public bool Script => ScriptKind is not null;
-    private static readonly Dictionary<Guid, string> folderIcons = new()
-    {
-        [AssetFolders.TimelineRoot] = "Timeline", [AssetFolders.MediaRoot] = "Library",
-        [AssetFolders.EffectRoot] = "Effect", [AssetFolders.GraphRoot] = "Graph",
-        [AssetFolders.ScriptRoot] = "Code", [AssetFolders.VisualRoot] = "Image",
-        [AssetFolders.VideoRoot] = "Video", [AssetFolders.AudioRoot] = "Audio",
-        [AssetFolders.MidiRoot] = "Midi"
-    };
+    public string Type => IsFolder ? "Folder" : Timeline ? "Timeline" : Graph ? "Graph" :
+        ScriptKind == "Shader" ? "Shader" : Script ? "Script" : Asset?.Kind.ToString() ?? Extension switch
+        {
+            ".nvmat" => "Material",
+            ".nvstyle" => "TextStyle",
+            ".hlsli" => "Include",
+            ".otf" or ".ttf" or ".ttc" or ".otc" => "Font",
+            _ => "File"
+        };
 
-    public string Icon => IsFolder ? PresetSection ? "Presets" :
-        folderIcons.GetValueOrDefault(Id, Expanded ? "FolderOpen" : "Folder") :
-        Timeline ? "Timeline" : IsEffectGraph ? "Effect" : Graph ? "Graph" : Asset?.Kind switch
+    public bool Matches(string type) =>
+        type.Equals(Type, StringComparison.OrdinalIgnoreCase) ||
+        type.Equals(Extension.TrimStart('.'), StringComparison.OrdinalIgnoreCase) ||
+        type.Equals(Kind?.ToString(), StringComparison.OrdinalIgnoreCase) ||
+        type.Equals("media", StringComparison.OrdinalIgnoreCase) && Asset is not null ||
+        type.Equals("missing", StringComparison.OrdinalIgnoreCase) && Missing ||
+        type.Equals("linked", StringComparison.OrdinalIgnoreCase) && Linked;
+
+    public IEnumerable<AssetTreeRow> DescendantsAndSelf()
     {
-        AssetKind.Audio => "Audio",
-        AssetKind.Midi => "Midi",
-        AssetKind.Image => "Image",
-        AssetKind.Video => "Video",
-        _ => ScriptKind == "Shader" ? "Shader" : "Code"
+        yield return this;
+        foreach (var row in Children.SelectMany(child => child.DescendantsAndSelf()))
+        {
+            yield return row;
+        }
+    }
+
+    public string Icon => Type switch
+    {
+        "Folder" => PresetSection ? "Presets" : Expanded ? "FolderOpen" : "Folder",
+        "Graph" => IsEffectGraph ? "Effect" : "Graph",
+        "Script" => "Code",
+        "Material" => "Effect",
+        "TextStyle" or "Font" => "TextLayer",
+        "Include" => "Shader",
+        _ => Type
     };
 
     public string Tooltip => IsFolder ? $"{Name}  ·  {UiLanguage.Format("AssetItems", Count)}" : $"{Name}\n{Details}";

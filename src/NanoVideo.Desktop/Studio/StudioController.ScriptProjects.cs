@@ -11,6 +11,10 @@ internal sealed partial class StudioController
 {
     private ScriptAsset[]? projectScripts;
     private string? projectNamespace;
+    private string[] projectIncludes = [];
+
+    private static string[] Includes(ProjectDocument project) =>
+        project.Resources.Where(r => r.Extension == ".hlsli" && !r.Missing).Select(r => r.Path).Order().ToArray();
 
     private void InitializeScriptProjects()
     {
@@ -19,6 +23,16 @@ internal sealed partial class StudioController
         assets.OpenProjectRequested += () => _ = RunAsync(() => LaunchEditorAsync());
         Menu("Code", "EditNode", () => OpenCodeAsync(selectedNode));
         Menu("Code", "OpenIde", () => LaunchEditorAsync());
+        assets.ResourceCommandRequested += (command, id) => _ = RunAsync(() => ResourceCommandAsync(command, id));
+        Menu("Code", "RegenerateIde", async () =>
+        {
+            if (File is { } current && await Choose(Window, UiLanguage.Get("RegenerateIde"), UiLanguage.Get("IdeBackup"),
+                UiLanguage.Get("Cancel"), UiLanguage.Get("RegenerateIde")) == 2)
+            {
+                await Operations.RunAsync("Tasks.SyncScripts", _ => Task.Run(() => ScriptWorkspace.Regenerate(current)));
+                model.ScriptProjectError = null;
+            }
+        });
         Menu("Code", "ImportScript", ImportScriptAsync);
         Menu("Code", "ExportScript", () => ExportScriptAsync(editing));
         Menu("Code", "Trust", AllowCodeAsync);
@@ -43,7 +57,7 @@ internal sealed partial class StudioController
     {
         var folder = assets.Model.ScriptFolder;
         var original = Document;
-        var path = (await Pick(Window, UiLanguage.Get("AddScript"), false, "*.cs", "*.sksl")).FirstOrDefault();
+        var path = (await Pick(Window, UiLanguage.Get("AddScript"), false, "*.cs", "*.hlsl")).FirstOrDefault();
         if (path is null)
         {
             return;
@@ -74,7 +88,7 @@ internal sealed partial class StudioController
         {
             Title = UiLanguage.Get("ScriptExportTitle"), SuggestedFileName = script.Label + extension,
             DefaultExtension = extension.TrimStart('.'), ShowOverwritePrompt = true,
-            FileTypeChoices = [new FilePickerFileType(script.Kind == "Shader" ? "SkSL" : "C#") { Patterns = ["*" + extension] }]
+            FileTypeChoices = [new FilePickerFileType(script.Kind == "Shader" ? "HLSL" : "C#") { Patterns = ["*" + extension] }]
         });
         if (target?.TryGetLocalPath() is { } path)
         {
@@ -95,10 +109,10 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var project = await Operations.RunAsync("Tasks.SyncScripts", _ => Task.Run(() => ScriptWorkspace.UpdateProject(current)));
+        await Operations.RunAsync("Tasks.SyncScripts", _ => Task.Run(() => ScriptWorkspace.UpdateProject(current)));
         model.ScriptProjectError = null;
         var source = id.HasValue ? ScriptWorkspace.SourceFile(current, id.Value) : null;
-        ExternalEditorLauncher.Open(host.Settings.ExternalEditor, project, source, line, column);
+        ExternalEditorLauncher.Open(host.Settings.ExternalEditor, ScriptWorkspace.SolutionPath(current), source, line, column);
     }
 
     private ProjectDocument SaveNewScripts(ProjectDocument document)
@@ -143,7 +157,9 @@ internal sealed partial class StudioController
         }
         var scripts = file.Document.Scripts;
         var previous = projectScripts;
-        var force = projectNamespace != file.Document.ScriptNamespace;
+        var includes = Includes(file.Document);
+        var force = projectNamespace != file.Document.ScriptNamespace || !projectIncludes.SequenceEqual(includes);
+        projectIncludes = includes;
         if (!force && scripts == previous)
         {
             return;

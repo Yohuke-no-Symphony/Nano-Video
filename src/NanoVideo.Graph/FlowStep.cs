@@ -20,6 +20,9 @@ public sealed class FlowStep
 
     public T Input<T>(string port, T fallback) => Inputs.GetValueOrDefault(port) is T value ? value : fallback;
 
+    public MaterialInstance Material() => Input<MaterialInstance?>("material", null)
+        ?? throw new InvalidDataException(LanguageCatalog.Format("GraphMaterialConnection", NodeLabels.Title(Node)));
+
     public double Number(string port)
     {
         if (!Inputs.TryGetValue(port, out var value))

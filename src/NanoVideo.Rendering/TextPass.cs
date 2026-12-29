@@ -19,122 +19,154 @@ public static class TextPass
     }
 
     /// <summary>先排版整个段落，逐字改变可见度时保持其余文字的位置。</summary>
-    public static void Draw(SKCanvas canvas, SKRect box, TextLayer text)
+    public static void Draw(SKCanvas canvas, SKRect box, TextLayer text, Func<Guid, string?>? fontPath = null,
+        SKSize? frameSize = null)
     {
-        if (text.Reveal <= 0 || box.IsEmpty || text.Content.Length == 0)
+        if (text.Reveal <= 0 || box.IsEmpty || string.IsNullOrEmpty(text.Content))
         {
             return;
         }
-        var letters = Elements(text.Content);
-        using var face = SKTypeface.FromFamilyName(text.Family, text.Bold ? SKFontStyle.Bold : SKFontStyle.Normal);
-        using var normal = new SKFont(face ?? SKTypeface.Default, (float)Math.Clamp(text.FontSize, 1, 8192))
+        var frame = frameSize ?? new SKSize(canvas.DeviceClipBounds.Width, canvas.DeviceClipBounds.Height);
+        var reference = ReferenceScale(text, frame);
+        box.Left += (float)text.MarginLeft * reference;
+        box.Right -= (float)text.MarginRight * reference;
+        box.Top += (float)text.MarginVertical * reference;
+        box.Bottom -= (float)text.MarginVertical * reference;
+        if (box.IsEmpty || !(reference > 0))
         {
-            Edging = SKFontEdging.Antialias
-        };
-        var fallback = new Dictionary<int, SKFont>();
+            return;
+        }
+        using var paragraph = new TextParagraph(fontPath);
+        paragraph.Shape(text);
+        if (paragraph.Clusters.Count == 0)
+        {
+            return;
+        }
+        List<TextLine> Layout(float scale) => TextLine.Wrap(paragraph.Clusters, box.Width / scale,
+            text.WrapMode, Math.Max((float)text.LineHeight, .01f));
+        bool Fits(List<TextLine> lines, float scale) =>
+            TextLine.Height(lines) * scale <= box.Height && lines.All(line => line.Width * scale <= box.Width);
+
+        var scale = reference;
+        var lines = Layout(scale);
+        if (text.ShrinkToFit && !Fits(lines, scale))
+        {
+            var low = 0f;
+            var high = scale;
+            for (var i = 0; i < 16; i++)
+            {
+                var candidate = (low + high) / 2;
+                if (Fits(Layout(candidate), candidate))
+                {
+                    low = candidate;
+                }
+                else
+                {
+                    high = candidate;
+                }
+            }
+            scale = low > 0 ? low : high;
+            lines = Layout(scale);
+        }
+        using var restore = new SKAutoCanvasRestore(canvas);
+        canvas.Translate(box.Left, box.Top);
+        canvas.Scale(scale);
+        var available = box.Height / scale - TextLine.Height(lines);
+        var top = text.VerticalAlignment switch { 0 => 0, 2 => available, _ => available / 2 };
+        var center = top + (lines[0].Ascent + lines[0].Descent) / 2;
+        var positions = new List<(TextCluster Cluster, float X, float Y, float Opacity)>();
+        for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
+        {
+            var line = lines[lineIndex];
+            if (lineIndex > 0)
+            {
+                center += (lines[lineIndex - 1].Advance + line.Advance) / 2;
+            }
+            var baseline = center + (line.Ascent - line.Descent) / 2;
+            var remaining = box.Width / scale - line.Width;
+            var x = text.Alignment switch { ParagraphAlign.Left => 0, ParagraphAlign.Right => remaining, _ => remaining / 2 };
+            foreach (var glyph in line.Glyphs)
+            {
+                var fraction = Math.Clamp((text.Reveal * (paragraph.Clusters.Count + 2) - glyph.Order) / 3, 0, 1);
+                if (fraction > 0)
+                {
+                    var opacity = (float)(fraction * fraction * (3 - 2 * fraction));
+                    positions.Add((glyph, x, baseline + (float)text.Rise * (1 - opacity), opacity));
+                }
+                x += glyph.Width + glyph.Tracking;
+            }
+        }
+
+        using var paint = new SKPaint { IsAntialias = true, StrokeJoin = SKStrokeJoin.Round };
+        var filters = new Dictionary<float, SKMaskFilter>();
         try
         {
-            SKFont Resolve(string glyph)
+            // 先统一绘制阴影和轮廓，以免后一字的描边盖住前一字的填充。
+            foreach (var (glyph, x, y, opacity) in positions)
             {
-                var code = char.ConvertToUtf32(glyph, 0);
-                if (normal.GetGlyph(code) != 0 || glyph == "\n")
-                {
-                    return normal;
-                }
-                if (!fallback.TryGetValue(code, out var font))
-                {
-                    using var matched = SKFontManager.Default.MatchCharacter(code);
-                    font = new(matched ?? SKTypeface.Default, normal.Size) { Embolden = text.Bold };
-                    fallback.Add(code, font);
-                }
-                return font;
+                var style = glyph.Style;
+                Paint(glyph, x + (float)style.ShadowOffset.X, y + (float)style.ShadowOffset.Y,
+                    opacity, style.ShadowColor, style.ShadowBlur, 0);
             }
-            var fonts = letters.Select(Resolve).ToArray();
-            var widths = letters.Select((s, i) => fonts[i].MeasureText(s)).ToArray();
-            var tracking = (float)text.Tracking;
-            var advance = normal.Size * Math.Clamp((float)text.LineHeight, .5f, 5);
-            var lines = new List<(int Start, int End, float Width)>();
-            void Wrap(float limit)
+            foreach (var (glyph, x, y, opacity) in positions)
             {
-                lines.Clear();
-                var start = 0;
-                var width = 0f;
-                for (var i = 0; i < letters.Length; i++)
+                var style = glyph.Style;
+                if (style.OutlineWidth > 0)
                 {
-                    if (letters[i] == "\n")
-                    {
-                        lines.Add((start, i, width));
-                        start = i + 1;
-                        width = 0;
-                        continue;
-                    }
-                    if (i > start && width + tracking + widths[i] > limit)
-                    {
-                        lines.Add((start, i, width));
-                        start = i;
-                        width = 0;
-                    }
-                    width += widths[i] + (i == start ? 0 : tracking);
+                    Paint(glyph, x, y, opacity, style.Outline, style.OutlineBlur, (float)style.OutlineWidth);
                 }
-                lines.Add((start, letters.Length, width));
             }
-            float Height() => (lines.Count - 1) * advance + normal.Size;
-            var high = 1f;
-            var low = 0f;
-            Wrap(box.Width);
-            if (Height() > box.Height || lines.Any(line => line.Width > box.Width))
+            foreach (var (glyph, x, y, opacity) in positions)
             {
-                for (var j = 0; j < 14; j++)
-                {
-                    var scale = (low + high) / 2;
-                    Wrap(box.Width / scale);
-                    if (Height() * scale <= box.Height && lines.All(line => line.Width * scale <= box.Width))
-                    {
-                        low = scale;
-                    }
-                    else
-                    {
-                        high = scale;
-                    }
-                }
-                high = Math.Max(low, .0001f);
-                Wrap(box.Width / high);
-            }
-            using var restore = new SKAutoCanvasRestore(canvas);
-            canvas.Translate(box.MidX, box.MidY);
-            canvas.Scale(high);
-            using var paint = new SKPaint { IsAntialias = true };
-            var baseline = -(lines.Count - 1) * advance / 2 + normal.Size * .36f;
-            var color = new SKColor(text.Color);
-            foreach (var line in lines)
-            {
-                var x = text.Alignment switch
-                {
-                    ParagraphAlign.Left => -box.Width / high / 2,
-                    ParagraphAlign.Right => box.Width / high / 2 - line.Width,
-                    _ => -line.Width / 2
-                };
-                for (var i = line.Start; i < line.End; i++)
-                {
-                    var fraction = Math.Clamp((text.Reveal * (letters.Length + 2) - i) / 3, 0, 1);
-                    if (fraction > 0)
-                    {
-                        var opacity = (float)(fraction * fraction * (3 - 2 * fraction));
-                        paint.Color = color.WithAlpha((byte)Math.Round(color.Alpha * opacity));
-                        canvas.DrawText(letters[i], x, baseline + (float)text.Rise * (1 - opacity),
-                            SKTextAlign.Left, fonts[i], paint);
-                    }
-                    x += widths[i] + tracking;
-                }
-                baseline += advance;
+                Paint(glyph, x, y, opacity, glyph.Style.Color, glyph.Style.FillBlur, 0);
             }
         }
         finally
         {
-            foreach (var font in fallback.Values)
+            paint.MaskFilter = null;
+            foreach (var filter in filters.Values)
             {
-                font.Dispose();
+                filter.Dispose();
             }
         }
+
+        void Paint(TextCluster cluster, float x, float y, float opacity, uint color, double blur, float outline)
+        {
+            var tint = new SKColor(color);
+            if (tint.Alpha == 0 || cluster.Blob is null)
+            {
+                return;
+            }
+            var sigma = (float)blur;
+            if (sigma > 0 && !filters.ContainsKey(sigma))
+            {
+                filters[sigma] = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, sigma);
+            }
+            paint.MaskFilter = filters.GetValueOrDefault(sigma);
+            paint.Color = tint.WithAlpha((byte)Math.Round(tint.Alpha * opacity));
+            paint.Style = outline > 0 ? SKPaintStyle.Stroke : SKPaintStyle.Fill;
+            paint.StrokeWidth = outline * 2;
+            canvas.DrawText(cluster.Blob, x, y, paint);
+            var metrics = cluster.Font.Metrics;
+            var thickness = Math.Max(1, metrics.UnderlineThickness ?? cluster.Font.Size / 18);
+            var length = Math.Max(0, cluster.Width + cluster.Tracking);
+            if (cluster.Style.Underline)
+            {
+                canvas.DrawRect(x, y + (metrics.UnderlinePosition ?? cluster.Font.Size / 12), length, thickness, paint);
+            }
+            if (cluster.Style.Strike)
+            {
+                canvas.DrawRect(x, y + (metrics.StrikeoutPosition ?? -cluster.Font.Size / 3), length, thickness, paint);
+            }
+        }
+    }
+
+    private static float ReferenceScale(TextStyle text, SKSize frame)
+    {
+        var x = text.ReferenceWidth > 0 ? frame.Width / text.ReferenceWidth : 1;
+        var y = text.ReferenceHeight > 0 ? frame.Height / text.ReferenceHeight : 1;
+        var match = Math.Clamp(text.Match, 0, 1);
+        return (float)(text.ReferenceWidth <= 0 ? y : text.ReferenceHeight <= 0 ? x :
+            Math.Pow(x, 1 - match) * Math.Pow(y, match));
     }
 }

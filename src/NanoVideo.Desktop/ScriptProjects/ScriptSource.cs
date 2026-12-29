@@ -10,7 +10,7 @@ internal static class ScriptSource
 {
     internal static string Extension(string kind) => kind switch
     {
-        "Shader" => ".sksl",
+        "Shader" => ".hlsl",
         "Code" or "Draw" => ".cs",
         _ => throw new InvalidDataException(UiLanguage.Format("ScriptUnsupportedKind", kind))
     };
@@ -40,10 +40,10 @@ internal static class ScriptSource
         {
             throw new InvalidDataException(UiLanguage.Format("ScriptWrongExtension", kind, Extension(kind)));
         }
-        if (extension == ".sksl")
+        if (extension == ".hlsl")
         {
             using var effect = new RuntimeEffectPass(text);
-            return new(id, "Shader", label, text, ShaderPorts.Resolve(effect, existing?.Ports ?? []));
+            return new(id, "Shader", label, text, ShaderPorts.Resolve(effect, existing?.Ports ?? [], text));
         }
         if (extension != ".cs")
         {

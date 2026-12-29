@@ -1,3 +1,5 @@
+using System.Text.Json;
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Rendering;
@@ -7,13 +9,94 @@ namespace NanoVideo.Desktop.ScriptProjects;
 
 internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] Errors, ProjectScripts Build)
 {
+    internal ProjectResource[] Includes { get; init; } = [];
+    private ShaderVariant[] Variants { get; init; } = [];
+    private Dictionary<ScriptDiagnostic, Guid> Owners { get; init; } = new(ReferenceEqualityComparer.Instance);
     internal bool Success => !Errors.Any(e => e.IsError);
 
-    internal static ScriptVersion Compile(ScriptAsset[] scripts, CancellationToken token = default)
+    internal bool Blocks(ProjectDocument document)
+    {
+        if (Success)
+        {
+            return false;
+        }
+        if (Errors.Any(error => error.IsError && error.Id != "HLSL"))
+        {
+            return true;
+        }
+        HashSet<Guid> used = [];
+        void Visit(Guid id)
+        {
+            if (!used.Add(id))
+            {
+                return;
+            }
+            if (document.Resources.FirstOrDefault(r => r.Id == id) is { Extension: ".nvmat" } resource)
+            {
+                try
+                {
+                    if (JsonSerializer.Deserialize<MaterialAsset>(resource.Source) is { } material)
+                    {
+                        foreach (var shader in material.ActiveShaders())
+                        {
+                            Visit(shader);
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                    // The project inspector reports malformed resources separately from shader compilation.
+                }
+                return;
+            }
+            if (document.Resources.Any(r => r.Id == id && r.Extension == ".hlsli") ||
+                document.Scripts.Any(s => s.Id == id && s.Kind == "Shader"))
+            {
+                foreach (var dependency in ResourceReferences.Dependencies(document, id))
+                {
+                    Visit(dependency);
+                }
+            }
+            if (document.Graphs.FirstOrDefault(g => g.Id == id) is { } graph)
+            {
+                foreach (var node in graph.Graph.Nodes)
+                {
+                    if ((node.MaterialId ?? node.ScriptId) is { } script)
+                    {
+                        Visit(script);
+                    }
+                    if (node.GraphId is { } child)
+                    {
+                        Visit(child);
+                    }
+                }
+            }
+            var sequence = id == document.TimelineId ? document.Sequence :
+                document.Timelines.FirstOrDefault(t => t.Id == id)?.Sequence;
+            if (sequence is not null)
+            {
+                foreach (var effect in ProjectReferences.Effects(sequence).Where(e => e.Enabled))
+                {
+                    Visit(effect.Material?.MaterialId ?? effect.GraphId);
+                }
+                foreach (var nested in sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.CompositionId).OfType<Guid>())
+                {
+                    Visit(nested);
+                }
+            }
+        }
+        Visit(document.TimelineId);
+        return Errors.Any(e => e.IsError && (Owners.TryGetValue(e, out var owner)
+            ? used.Contains(owner) : e.ScriptId is { } id && used.Contains(id)));
+    }
+
+    internal static ScriptVersion Compile(ScriptAsset[] scripts, CancellationToken token = default, ProjectResource[]? resources = null)
     {
         var build = ProjectScripts.Compile(scripts, token);
         var errors = build.Diagnostics.ToList();
         var result = build.Scripts.ToArray();
+        var variants = ShaderVariant.Collect(resources ?? []);
+        Dictionary<ScriptDiagnostic, Guid> owners = new(ReferenceEqualityComparer.Instance);
         for (var index = 0; index < result.Length; index++)
         {
             token.ThrowIfCancellationRequested();
@@ -22,39 +105,67 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
             {
                 continue;
             }
-            try
+            var entries = variants.Where(v => v.ShaderId == item.Id).DefaultIfEmpty(
+                new(Guid.Empty, item.Id, "PSMain", null, null, "[]")).GroupBy(v => (v.Pixel, v.Vertex, v.Compute, v.Keywords));
+            var resolved = false;
+            foreach (var group in entries)
             {
-                if (item.Missing)
+                token.ThrowIfCancellationRequested();
+                var entry = group.Key;
+                try
                 {
-                    throw new ArgumentException(UiLanguage.Get("MissingSource"));
+                    if (item.Missing)
+                    {
+                        throw new ArgumentException(UiLanguage.Get("MissingSource"));
+                    }
+                    var source = MaterialProgram.DefineKeywords(JsonSerializer.Deserialize<string[]>(entry.Keywords)!) +
+                        ShaderIncludes.Expand(resources ?? [], item.Path ?? "", item.Source);
+                    using var pass = new RuntimeEffectPass(source, entry.Pixel, entry.Vertex, entry.Compute);
+                    if (!resolved)
+                    {
+                        result[index] = item with { Ports = ShaderPorts.Resolve(pass, item.Ports, source) };
+                        resolved = true;
+                    }
                 }
-                using var pass = new RuntimeEffectPass(item.Source);
-                result[index] = item with { Ports = ShaderPorts.Resolve(pass, item.Ports) };
-            }
-            catch (ArgumentException error)
-            {
-                var match = System.Text.RegularExpressions.Regex.Match(error.Message, @"error:\s*(\d+):\s*([^\r\n]+)");
-                errors.Add(new("SkSL", match.Success ? match.Groups[2].Value : error.Message,
-                    int.TryParse(match.Groups[1].Value, out var line) ? line : 1, 1, true)
+                catch (Exception error) when (error is ArgumentException or InvalidDataException or InvalidOperationException)
                 {
-                    ScriptId = item.Id, FilePath = item.Path ?? $"{item.Label}.sksl"
-                });
+                    foreach (var variant in group)
+                    {
+                        var diagnostic = ShaderDiagnostic.Parse(error.Message, item, resources);
+                        errors.Add(diagnostic);
+                        if (variant.MaterialId != Guid.Empty)
+                        {
+                            owners.Add(diagnostic, variant.MaterialId);
+                        }
+                    }
+                }
             }
         }
-        return new(result, errors.ToArray(), build);
+        return new(result, errors.ToArray(), build)
+        {
+            Includes = resources?.Where(r => r.Extension == ".hlsli").ToArray() ?? [],
+            Variants = variants,
+            Owners = owners
+        };
     }
 
     internal ScriptAnalysis ForEditor(Guid id)
     {
-        var asset = Scripts.Single(s => s.Id == id);
+        if (Scripts.FirstOrDefault(s => s.Id == id) is not { } asset)
+        {
+            return new([], Errors, false);
+        }
         var ports = asset.Kind == "Shader"
-            ? asset.Ports.Where(port => port.Type == "Vector2" && !port.IsOutput)
-                .Select(port => new ScriptPort(port.Id, port.Name, port.Type, false, port.Id)).ToArray()
+            ? asset.Ports.Where(port => !port.IsOutput && port.Id is not ("input" or "inputB" or "energy" or "motion" or "progress" or "series"))
+                .Select(port => new ScriptPort(port.Id, port.Name, port.Type, false, port.Id,
+                    port.DefaultValue ?? 0, port.Minimum, port.Maximum) { VectorDefaultValue = port.VectorDefaultValue }).ToArray()
             : asset.MenuPath is null ? [] : Build.Analysis(id).Ports;
         return new(ports, Errors.OrderByDescending(d => d.ScriptId == id).ToArray(), false);
     }
 
-    internal bool Matches(ScriptAsset[] scripts) => scripts.Length == Scripts.Length &&
+    internal bool Matches(ScriptAsset[] scripts, ProjectResource[]? resources = null) => scripts.Length == Scripts.Length &&
+        (resources is null || Includes.SequenceEqual(resources.Where(r => r.Extension == ".hlsli")) &&
+            Variants.SequenceEqual(ShaderVariant.Collect(resources))) &&
         Scripts.Zip(scripts).All(pair => pair.First.Id == pair.Second.Id && pair.First.Source == pair.Second.Source &&
             pair.First.Path == pair.Second.Path && pair.First.Missing == pair.Second.Missing);
 }

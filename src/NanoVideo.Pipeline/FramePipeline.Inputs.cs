@@ -15,7 +15,7 @@ internal sealed partial class FramePipeline
     {
         var document = file.Document;
         var required = new HashSet<Guid>();
-        foreach (var effect in ProjectReferences.Effects(document.Sequence).Where(e => e.Enabled))
+        foreach (var effect in ProjectReferences.Effects(document.Sequence).Where(e => e.Enabled && e.Material is null))
         {
             var program = programs[effect.GraphId];
             var dual = program.Nodes.Where(n => n.Kind == "DualSpectrum")

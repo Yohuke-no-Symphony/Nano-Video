@@ -459,6 +459,10 @@ internal sealed partial class TimelineEditorViewModel
     {
         if (row.Effect is { } effect)
         {
+            if (effect.Material is not null)
+            {
+                return effect.Parameters.GetValueOrDefault(row.Property!, row.DefaultValue);
+            }
             var port = Graph(effect.GraphId) is { } asset ? Parameters(asset).FirstOrDefault(p => p.Id == row.Property) : null;
             return effect.Parameters.GetValueOrDefault(row.Property!, port?.DefaultValue ?? 0);
         }

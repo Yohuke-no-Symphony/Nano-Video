@@ -17,6 +17,7 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
             or "OpenWindow" or "OpenIde" or "Trust" or "Revoke" or "About" => Id,
         "EditNode" => "Code",
         "Open" => "FolderOpen",
+        "RegenerateIde" => "Refresh",
         "ImportScript" => "Import",
         "ExportScript" => "Export",
         "DuplicateTimeline" => "Copy",

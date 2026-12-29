@@ -15,13 +15,15 @@ internal sealed record ProjectManifest(
     ScriptAsset[] Scripts,
     AssetFolder[] Folders,
     ImmutableDictionary<Guid, Guid> AssetFolderIds,
-    ImmutableDictionary<Guid, Guid> ScriptFolderIds)
+    ImmutableDictionary<Guid, Guid> ScriptFolderIds,
+    ProjectResource[]? Resources = null)
 {
     public static ProjectManifest Capture(ProjectDocument project) => new(
         project.FormatVersion, project.Name, project.ScriptNamespace, project.TimelineId, project.TimelineFiles,
         project.GraphFiles, project.Assets.Select(a => a with { OffsetSeconds = 0 }).ToArray(),
         project.Scripts.Select(s => s.Path is null ? s : s with { Source = "" }).ToArray(),
-        project.Folders, project.AssetFolderIds, project.ScriptFolderIds);
+        project.Folders, project.AssetFolderIds, project.ScriptFolderIds,
+        project.Resources.Select(r => r with { Source = "" }).ToArray());
 
     public ProjectDocument ToProject()
     {
@@ -35,7 +37,7 @@ internal sealed record ProjectManifest(
         {
             FormatVersion = FormatVersion, ScriptNamespace = ScriptNamespace,
             TimelineId = TimelineId, TimelineFiles = TimelineFiles, GraphFiles = GraphFiles, Assets = Assets,
-            Scripts = Scripts, Folders = Folders, AssetFolderIds = AssetFolderIds, ScriptFolderIds = ScriptFolderIds
+            Scripts = Scripts, Resources = Resources ?? [], Folders = Folders, AssetFolderIds = AssetFolderIds, ScriptFolderIds = ScriptFolderIds
         };
     }
 }

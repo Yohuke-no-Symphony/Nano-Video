@@ -77,6 +77,7 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
             Leaf("Stage", "Scenes"), Leaf("Particles", "Shader"), Leaf("Backdrop", "Image")),
         child ? Section("SequenceLayer", "Layers", "Transform", "Mask", "Blend")
             : Section("NodeLayersAndOutput", "Layers", "Transform", "Mask", "Blend", "Output"),
+        Section("ProjectMaterial", "Effect", "LoadMaterial", "SetMaterialFloat", "SetMaterialVector", "ApplyMaterial"),
         Category("AssetScripts", "Code", Leaf("Code", "Code"), Leaf("Draw", "Draw"), Leaf("Shader", "Shader")));
 
     public IEnumerable<NodePaletteEntry> Search(string query)

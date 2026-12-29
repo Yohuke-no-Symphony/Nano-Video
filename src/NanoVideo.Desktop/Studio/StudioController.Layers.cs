@@ -28,15 +28,7 @@ internal sealed partial class StudioController
         if (clip.Text is { } text)
         {
             SequenceText(UiLanguage.Resource("LayerContent"), text.Content, value => SequenceEditor.ChangeText(clip.Id, value));
-            SequenceText(UiLanguage.Resource("LayerFamily"), text.Family, value => Change(c => c with { Text = text with { Family = value } }));
-            SequenceFlag(UiLanguage.Resource("LayerBold"), text.Bold, value => Change(c => c with { Text = text with { Bold = value } }));
-            Swatch(UiLanguage.Resource("SequenceColor"), text.Color, value => Change(c => c with { Text = text with { Color = value } }));
-            SequenceNumber(UiLanguage.Resource("LineHeight"), text.LineHeight, value => Change(c => c with
-            {
-                Text = text with { LineHeight = Math.Clamp(value, .5, 5) }
-            }));
-            SequenceChoice(UiLanguage.Resource("LayerAlignment"), text.Alignment, "Paragraph",
-                value => Change(c => c with { Text = text with { Alignment = value } }));
+            properties.Children.Add(Button(UiLanguage.Resource("Panel.Styles"), () => Window.ShowPanel(WorkbenchPanel.Styles)));
         }
         if (clip.Shape is { } shape)
         {
@@ -107,6 +99,10 @@ internal sealed partial class StudioController
         }
         foreach (var key in LayerChannels.Properties(clip))
         {
+            if (clip.Text is not null && key is not ("Reveal" or "Rise") && !key.StartsWith("Mask", StringComparison.Ordinal))
+            {
+                continue;
+            }
             InspectChannel(new(track, 0, 0, false, clip, Property: key), UiLanguage.Resource("Channel" + key));
         }
     }

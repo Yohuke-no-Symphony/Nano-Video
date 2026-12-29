@@ -35,7 +35,7 @@ public sealed class LibraryCatalog
     {
         var file = OpenTemplate(entry);
         var source = ScriptAssets.Normalize(file.Document);
-        var visual = CollectDependencies(source, TimelineTemplate.SelectVisuals(entry.Name, source));
+        var visual = LibraryResources.Collect(source, TimelineTemplate.SelectVisuals(entry.Name, source));
         if (visual.Assets.Any(asset => asset.Kind is not (AssetKind.Image or AssetKind.Video)))
         {
             throw new InvalidDataException(LanguageCatalog.Get("LibraryInvalidArtwork"));
@@ -71,7 +71,7 @@ public sealed class LibraryCatalog
         var ids = nodes.Select(node => node.Id).ToHashSet();
         var edges = graph.Connections.Where(edge => ids.Contains(edge.From) && ids.Contains(edge.To)).ToArray();
         var selected = new NodeGraph(nodes, edges);
-        var group = CollectDependencies(source, ProjectDocument.CreateDefault(name) with
+        var group = LibraryResources.Collect(source, ProjectDocument.CreateDefault(name) with
         {
             Graph = selected,
             Graphs = GraphReferences.Resolve(selected, source.Graphs)
@@ -80,21 +80,6 @@ public sealed class LibraryCatalog
         var definition = new GraphAsset(graphId, $"Group-{graphId:N}", selected) { Category = GROUP_CATEGORY };
         group = group with { Graph = null, Graphs = [definition, .. group.Graphs] };
         return Save(name, new(file?.Path ?? Path.Combine(personal, "group.nvproj"), group), false);
-    }
-
-    private static ProjectDocument CollectDependencies(ProjectDocument source, ProjectDocument selection)
-    {
-        var referenced = ProjectReferences.Nodes(selection).ToArray();
-        var dependencies = referenced.Select(node => node.AssetId).OfType<Guid>()
-            .Concat(ProjectReferences.Sequences(selection).SelectMany(ProjectReferences.Media)).ToHashSet();
-        var assets = source.Assets.Where(asset => dependencies.Contains(asset.Id)).ToArray();
-        if (assets.Length != dependencies.Count)
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("LibraryMissingAsset"));
-        }
-
-        var scripts = ProjectReferences.Scripts(source, referenced);
-        return GroupFolders.Capture(source, selection with { Assets = assets, Scripts = scripts });
     }
 
     public bool GroupHasCode(LibraryEntry entry)
@@ -113,12 +98,12 @@ public sealed class LibraryCatalog
         {
             throw new InvalidDataException(LanguageCatalog.Get("LibraryEmptyGroup"));
         }
-        if (package.Document.Assets.Length > 0 && target is null)
+        if ((package.Document.Assets.Length > 0 || package.Document.Resources.Length > 0) && target is null)
         {
             throw new InvalidOperationException(LanguageCatalog.Get("LibraryProjectRequired"));
         }
 
-        var assetIds = package.Document.Assets.ToDictionary(asset => asset.Id, _ => Guid.NewGuid());
+        var assetIds = LibraryResources.NewIds(package.Document);
         var document = target?.Document ?? unsaved ?? ProjectDocument.CreateDefault(LanguageCatalog.Get("UntitledProject"));
         document = ScriptAssets.Normalize(document with { Graph = graph });
         var combined = new GroupInstantiation(package.Document, assetIds).Insert(document, target?.DirectoryPath, x, y);
@@ -162,7 +147,7 @@ public sealed class LibraryCatalog
                 var relative = copies[i].Path;
                 var destination = AssetCatalog.Resolve(target, copies[i]);
                 var folder = Path.GetDirectoryName(destination)!;
-                for (var suffix = 2; Path.Exists(destination); suffix++)
+                for (var suffix = 2; Path.Exists(destination) || Path.Exists(destination + ".meta"); suffix++)
                 {
                     destination = Path.Combine(folder,
                         $"{Path.GetFileNameWithoutExtension(relative)} {suffix}{Path.GetExtension(relative)}");
@@ -171,7 +156,19 @@ public sealed class LibraryCatalog
                 Directory.CreateDirectory(folder);
                 File.Move(Path.Combine(stage, relative), destination);
                 moved.Add(destination);
+                File.Move(Path.Combine(stage, relative) + ".meta", destination + ".meta");
+                moved.Add(destination + ".meta");
                 copies[i] = copies[i] with { Path = Path.GetRelativePath(target.DirectoryPath, destination).Replace('\\', '/') };
+            }
+            foreach (var item in source.Document.Resources.Where(r => !r.IsText))
+            {
+                var copy = target.Document.Resources.Single(r => r.Id == assetIds[item.Id]);
+                var destination = AssetDisk.Resolve(target.DirectoryPath, copy.Path);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(AssetDisk.Resolve(source.DirectoryPath, item.Path), destination);
+                moved.Add(destination);
+                AssetMetadata.Ensure(target.DirectoryPath, destination, copy.Id, "Resource");
+                moved.Add(destination + ".meta");
             }
             return copies;
         }
@@ -289,8 +286,10 @@ public sealed class LibraryCatalog
         try
         {
             Directory.CreateDirectory(stage);
+            AssetDatabase.CopyBinaryResources(source, stage, source.Document.Resources);
             var assets = source.Document.Assets.Select(asset =>
-                AssetCatalog.Bind(stage, asset, AssetCatalog.Resolve(source, asset), false)).ToArray();
+                AssetCatalog.Bind(stage, asset, AssetCatalog.Resolve(source, asset), false,
+                    AssetFolders.RelativePath(source.Document, AssetFolders.FolderOf(source.Document, asset)))).ToArray();
             var document = source.Document with { Name = name, Assets = assets };
             var stagedPath = Path.Combine(stage, Path.GetFileName(path));
             ProjectStore.Save(new(stagedPath, document));

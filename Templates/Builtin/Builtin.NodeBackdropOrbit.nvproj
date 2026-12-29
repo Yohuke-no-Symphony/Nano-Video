@@ -1,5 +1,5 @@
 {
-  "FormatVersion": 2,
+  "FormatVersion": 1,
   "Name": "NodeBackdropOrbit",
   "Width": 1920,
   "Height": 1080,
@@ -12,7 +12,7 @@
     {
       "Id": "e9a0d087-5cb9-4f5c-8255-09831297a447",
       "Name": "NodeBackdropOrbit",
-      "Path": "Assets/Timelines/NodeBackdropOrbit.nvtimeline",
+      "Path": "Assets/NodeBackdropOrbit.nvtimeline",
       "Width": 1920,
       "Height": 1080,
       "FrameRate": {
@@ -48,7 +48,7 @@
       "Id": "598d550d-b8be-420a-bd29-8dde7fde4c6e",
       "Name": "NodeBackdropOrbit",
       "Kind": "Generator",
-      "Path": "Assets/Effects/NodeBackdropOrbit.nvgraph",
+      "Path": "Assets/NodeBackdropOrbit.nvgraph",
       "Graph": {
         "Nodes": [
           {
@@ -358,15 +358,9 @@
                 "IsOutput": false
               },
               {
-                "Id": "x",
-                "Name": "SequenceX",
-                "Type": "Number",
-                "IsOutput": false
-              },
-              {
-                "Id": "y",
-                "Name": "SequenceY",
-                "Type": "Number",
+                "Id": "position",
+                "Name": "ChannelPosition",
+                "Type": "Vector2",
                 "IsOutput": false
               },
               {
@@ -376,16 +370,14 @@
                 "IsOutput": false
               },
               {
-                "Id": "scaleX",
-                "Name": "ChannelScaleX",
-                "Type": "Number",
-                "IsOutput": false
-              },
-              {
-                "Id": "scaleY",
-                "Name": "ChannelScaleY",
-                "Type": "Number",
-                "IsOutput": false
+                "Id": "scale",
+                "Name": "ChannelScale",
+                "Type": "Vector2",
+                "IsOutput": false,
+                "VectorDefaultValue": {
+                  "X": 1,
+                  "Y": 1
+                }
               },
               {
                 "Id": "angle",
@@ -394,15 +386,9 @@
                 "IsOutput": false
               },
               {
-                "Id": "pivotX",
-                "Name": "SequencePivotX",
-                "Type": "Number",
-                "IsOutput": false
-              },
-              {
-                "Id": "pivotY",
-                "Name": "SequencePivotY",
-                "Type": "Number",
+                "Id": "pivot",
+                "Name": "SequencePivot",
+                "Type": "Vector2",
                 "IsOutput": false
               },
               {
@@ -568,15 +554,9 @@
                 "IsOutput": false
               },
               {
-                "Id": "x",
-                "Name": "SequenceX",
-                "Type": "Number",
-                "IsOutput": false
-              },
-              {
-                "Id": "y",
-                "Name": "SequenceY",
-                "Type": "Number",
+                "Id": "position",
+                "Name": "ChannelPosition",
+                "Type": "Vector2",
                 "IsOutput": false
               },
               {
@@ -586,16 +566,14 @@
                 "IsOutput": false
               },
               {
-                "Id": "scaleX",
-                "Name": "ChannelScaleX",
-                "Type": "Number",
-                "IsOutput": false
-              },
-              {
-                "Id": "scaleY",
-                "Name": "ChannelScaleY",
-                "Type": "Number",
-                "IsOutput": false
+                "Id": "scale",
+                "Name": "ChannelScale",
+                "Type": "Vector2",
+                "IsOutput": false,
+                "VectorDefaultValue": {
+                  "X": 1,
+                  "Y": 1
+                }
               },
               {
                 "Id": "angle",
@@ -604,15 +582,9 @@
                 "IsOutput": false
               },
               {
-                "Id": "pivotX",
-                "Name": "SequencePivotX",
-                "Type": "Number",
-                "IsOutput": false
-              },
-              {
-                "Id": "pivotY",
-                "Name": "SequencePivotY",
-                "Type": "Number",
+                "Id": "pivot",
+                "Name": "SequencePivot",
+                "Type": "Vector2",
                 "IsOutput": false
               },
               {

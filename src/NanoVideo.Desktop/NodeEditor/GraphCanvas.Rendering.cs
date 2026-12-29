@@ -26,6 +26,7 @@ internal sealed partial class GraphCanvas
     private static readonly ImmutableSolidColorBrush series = new(0xFFA79BF6);
     private static readonly ImmutableSolidColorBrush notes = new(0xFFF3A2BB);
     private static readonly ImmutableSolidColorBrush layers = new(0xFF80BEF8);
+    private static readonly ImmutableSolidColorBrush materials = new(0xFFDBA4EC);
 
     public override void Render(DrawingContext context)
     {
@@ -200,6 +201,7 @@ internal sealed partial class GraphCanvas
             "Series" => series,
             "Notes" => notes,
             "Layer" => layers,
+            "Material" => materials,
             "Number" => numbers,
             "Vector2" => vectors,
             "Missing" => warning,

@@ -97,7 +97,7 @@ public sealed class CompositionGraphTests
     {
         var script = new ScriptAsset(Guid.NewGuid(), "Code", "光", "namespace Demo; public class Glow {}", [])
         {
-            TypeName = "Demo.Glow", Path = "Assets/Scripts/Glow.cs"
+            TypeName = "Demo.Glow", Path = "Assets/Glow.cs"
         };
         var node = new VisualNode(Guid.NewGuid(), "Code", "光", 0, 0) { ScriptId = script.Id };
         var graph = new GraphAsset(Guid.NewGuid(), "渲染", new([node], [])) { Kind = GraphKind.Filter };

@@ -1,5 +1,20 @@
 # 桌面版验收记录
 
+## 2026-12-29 · 统一资源工程 v1
+
+Apple M5 Max、macOS 27.3 arm64、.NET SDK 10.0.404，Release 构建无警告和错误。启用 `NANOVIDEO_TEST_METAL=1` 和 `NANOVIDEO_TEST_AUDIO_DEVICE=1`，10 个托管测试项目通过 809 项，失败 0 项。因缺少 `NANOVIDEO_SPECTRUM_AUDIO` 与 `NANOVIDEO_SPECTRUM_FEATURES`，跳过整曲双窗频谱参考值比较 1 项。原生 CTest 通过 5 项。
+
+| 验证对象 | 结果与范围 |
+| --- | --- |
+| 项目和 IDE | 空工程、混合目录的 `.sln` 和 `.csproj` 均可构建。用独立测试进程核对 C#、HLSL 与 Include 的自动打开参数、中文和空格路径及启动失败回退。尚未在真实 Rider 窗口核验跳转。 |
+| 脚本缓存 | 在 3 个独立测试进程中各编译 2 个节点与 1 个辅助文件。首次编译中位数 388.545 ms，每轮 20 次命中的中位数为 0.132 至 0.136 ms。工作进程命中同一份 DLL、PDB 与分析结果。此处只测 `ProjectScripts.Compile`。 |
+| 控制台 | 以 360 批共 36,000 条消息验证合并、实例区分、最近 10,000 条历史上限和当前问题保留。此项为批量输入测试。 |
+| 桌面界面 | Avalonia Headless 测试覆盖多选、字符范围、关联与撤销。原生窗口以 `-p:NanoVideoNativeCheck=true` 构建的探针运行 `--native-project`，核对中文、英语和日语的双栏项目、样式、控制台及右键菜单。 |
+| 画面和编码 | 两条本地时间线共 102 个基准帧，另含四处转场首、中、尾帧，去重后比较 110 帧。两条时间线最低 SSIM 分别为 0.999976 和 0.999581。两段各 1 秒的 1080p60 导出分别使用 H.264 和 HEVC，均含 AAC。未编码两部完整作品。 |
+| HLSL 和发布 | 30 个内置转场、计算与图形阶段、GPU 与 CPU 后备及 [1080p 和 4K 多遍处理计时](../hlsl.md#验证和计时)。macOS 发布包离线自检通过。Windows x64 原生库只验证交叉编译和链接，尚未实机验证。 |
+
+以下小节记录此前各阶段的独立验收结果。
+
 ## NanoVideo 原生编解码与独立导出
 
 在 Apple M5、macOS 27.3 arm64 上使用 .NET SDK 10.0.405 和随附 FFmpeg 9.1。启用 `NANOVIDEO_TEST_VIDEOTOOLBOX`、`NANOVIDEO_TEST_AUDIO_DEVICE`、`NANOVIDEO_TEST_1080P` 和 `NANOVIDEO_TEST_METAL` 后执行 [Release 构建](../publishing.md)。0 个警告，0 个错误。10 个托管测试项目共通过 507 项，失败 0 项，跳过 3 项。跳过项依赖本地谱面或整曲频谱参考数据。原生 CTest 通过 5 项。

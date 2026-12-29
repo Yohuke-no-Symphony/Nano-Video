@@ -20,6 +20,10 @@ internal static class ExternalEditorLauncher
 
     internal static ProcessStartInfo Build(string editor, string project, string? source, int line, int column)
     {
+        if (editor == "auto")
+        {
+            editor = EditorChoice.Discover().Select(choice => choice.Path).FirstOrDefault(p => p is not null && Path.IsPathFullyQualified(p)) ?? "";
+        }
         if (string.IsNullOrWhiteSpace(editor))
         {
             return new(source ?? project) { UseShellExecute = true };
@@ -43,7 +47,7 @@ internal static class ExternalEditorLauncher
             info.ArgumentList.Add("-a");
             info.ArgumentList.Add(editor);
         }
-        info.ArgumentList.Add(project);
+        info.ArgumentList.Add(code ? Path.GetDirectoryName(project)! : project);
         if (source is not null)
         {
             line = Math.Max(1, line);

@@ -92,6 +92,7 @@ internal sealed partial class StudioController
         SequenceFlag(UiLanguage.Resource("SequenceVisible"), track.Visible, value => Update(track with { Visible = value }));
         SequenceFlag(UiLanguage.Resource("SequenceMute"), track.Muted, value => Update(track with { Muted = value }));
         SequenceFlag(UiLanguage.Resource("SequenceSolo"), track.Solo, value => Update(track with { Solo = value }));
+        InspectQueue(track, null);
         InspectChannel(new(track, 0, 0, false, Property: nameof(Track.Volume)), UiLanguage.Resource("ChannelVolume"));
         if (track.Kind == TrackKind.Group)
         {
@@ -104,6 +105,10 @@ internal sealed partial class StudioController
         void Update(Clip changed) => SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, _ => changed));
         Section("Timeline", UiLanguage.Resource("SequenceClip"), DeleteSelection("SequenceDeleteClip"));
         InspectLayer(track, clip);
+        if (clip.HasPicture)
+        {
+            InspectQueue(track, clip);
+        }
         InspectComposition(track, clip);
         SequenceText(UiLanguage.Resource("SequenceName"), clip.Name, value => Update(clip with { Name = value }));
         SequenceNumber(UiLanguage.Resource("SequenceStart"), clip.Start, value => SequenceEditor.Commit(s =>
@@ -235,12 +240,18 @@ internal sealed partial class StudioController
     });
 
     private Grid SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null,
-        Panel? panel = null, Func<double>? sample = null)
+        Panel? panel = null, Func<double>? sample = null, bool mixed = false)
     {
         static double Read(string text) => double.TryParse(text, out var result) && double.IsFinite(result) ? result :
             throw new InvalidOperationException(UiLanguage.Get("SequenceInvalidNumber"));
         var input = new TextBox { Text = value.ToString("R"), MinWidth = 36, FontSize = 12, Padding = new(5, 3) };
         var drag = new NumericDragLabel(input, Increment(title.Value));
+        if (mixed)
+        {
+            input.Text = "";
+            input.PlaceholderText = UiLanguage.Get("VectorMixed");
+            drag.Fallback = () => value;
+        }
         (drag.Minimum, drag.Maximum) = title.Value switch
         {
             "ChannelOpacity" or "ChannelReveal" or "ChannelStrokeEnd" => (0, 1),
