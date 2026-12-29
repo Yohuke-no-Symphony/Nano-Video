@@ -54,7 +54,7 @@ internal sealed class GroupInstantiation
         var scripts = new List<ScriptAsset>();
         var copied = new Dictionary<Guid, Guid>();
         var scope = $"Copy{Guid.NewGuid():N}";
-        var rewritten = ScriptCopy.RemapResources(package, assetIds.Concat(scriptIds).ToDictionary());
+        var rewritten = ScriptCopy.ForIsolation(package, assetIds.Concat(scriptIds).ToDictionary(), scope, default, independent);
         // GUID 可能声明在辅助类里。调用者及辅助类须在同一副本内解析，不能复用指向旧素材的类型。
         var isolated = package.Scripts.Where(s => rewritten.ContainsKey(s.Id)).Select(ScriptCopy.Scope).ToHashSet();
         foreach (var script in package.Scripts)

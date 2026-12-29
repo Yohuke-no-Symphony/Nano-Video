@@ -50,9 +50,9 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         => Inspect(scripts, owners, null, default);
 
     internal static IReadOnlyDictionary<Guid, string> Remap(ScriptAsset[] scripts, HashSet<Guid> owners,
-        IReadOnlyDictionary<Guid, Guid> copies, CancellationToken token)
+        IReadOnlyDictionary<Guid, Guid> copies, string? scope, bool independent, CancellationToken token)
     {
-        var changes = new ScriptResourceChanges(copies);
+        var changes = new ScriptResourceChanges(copies, scope, independent);
         Inspect(scripts, owners, changes, token);
         return changes.Apply();
     }
@@ -79,10 +79,11 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 result[scripts[i].Id] = Array.AsReadOnly(analysis.resources.ToArray());
             }
         }
+        changes?.Qualify(scripts, trees, compilation, token);
         return result;
     }
 
-    private static (CSharpCompilation Compilation, SyntaxTree[] Trees) Parse(ScriptAsset[] scripts, CancellationToken token)
+    internal static (CSharpCompilation Compilation, SyntaxTree[] Trees) Parse(ScriptAsset[] scripts, CancellationToken token)
     {
         var sources = ScriptClassSource.UpgradeForProject(scripts);
         var trees = scripts.Select((s, i) => CSharpSyntaxTree.ParseText(sources[i], new(LanguageVersion.CSharp14),

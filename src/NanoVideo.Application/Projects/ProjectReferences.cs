@@ -105,13 +105,11 @@ public static partial class ProjectReferences
     {
         var ids = nodes.Select(node => node.ScriptId).OfType<Guid>().ToHashSet();
         ids.UnionWith(sequences.SelectMany(Components).Select(component => component.ScriptId));
-        var scopes = document.Scripts.Where(script => ids.Contains(script.Id) && script.Kind != "Shader")
-            .Select(ScriptCopy.Scope).ToHashSet();
+        var roots = document.Scripts.Where(script => ids.Contains(script.Id) && script.Kind != "Shader").ToArray();
         var assigned = Nodes(document).Select(n => n.ScriptId).OfType<Guid>().ToHashSet();
         assigned.UnionWith(Sequences(document).SelectMany(Components).Select(c => c.ScriptId));
-        return document.Scripts.Where(script => ids.Contains(script.Id) ||
-            !assigned.Contains(script.Id) && !script.IsNode && script.Kind != "Shader" &&
-            !ScriptClassSource.IsGenerated(script.Source) && scopes.Contains(ScriptCopy.Scope(script))).ToArray();
+        ids.UnionWith(ScriptBindings.Reachable(document.Scripts, roots, assigned));
+        return document.Scripts.Where(script => ids.Contains(script.Id)).ToArray();
     }
 
     public static IEnumerable<VisualNode> Nodes(ProjectDocument document) =>

@@ -1,13 +1,28 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copies)
+internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copies, string? scope, bool independent)
 {
     private readonly Dictionary<SyntaxTree, ScriptAsset> scripts = [];
     private readonly Dictionary<SyntaxTree, Dictionary<TextSpan, string>> changes = [];
+
+    internal bool Selected(SyntaxTree tree) => scripts.ContainsKey(tree);
+
+    internal HashSet<string> ModifiedScopes() => changes.Keys.Select(tree => ScriptCopy.Scope(scripts[tree])).ToHashSet();
+
+    internal void Qualify(ScriptAsset[] sources, SyntaxTree[] trees, CSharpCompilation compilation, CancellationToken token)
+    {
+        if (scope is not null)
+        {
+            ScriptBindings.Qualify(sources, trees, compilation, this, scope, independent, token);
+        }
+    }
+
+    internal void Prefix(SyntaxTree tree, int start, string text) => Replace(tree, new(start, 0), text);
 
     internal void Bind(ScriptAsset[] sources, SyntaxTree[] trees)
     {
@@ -43,11 +58,16 @@ internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copi
         {
             next = next.ToUpperInvariant();
         }
+        Replace(tree, new(start + offset, literal.Length), next);
+    }
+
+    private void Replace(SyntaxTree tree, TextSpan span, string text)
+    {
         if (!changes.TryGetValue(tree, out var edits))
         {
             changes[tree] = edits = [];
         }
-        edits[new(start + offset, literal.Length)] = next;
+        edits[span] = text;
     }
 
     internal IReadOnlyDictionary<Guid, string> Apply()

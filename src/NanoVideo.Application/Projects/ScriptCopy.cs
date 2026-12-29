@@ -19,26 +19,32 @@ public static class ScriptCopy
 
     public static IReadOnlyDictionary<Guid, string> RemapResources(ProjectDocument document,
         IReadOnlyDictionary<Guid, Guid> copies, CancellationToken token)
+        => ForIsolation(document, copies, null, token);
+
+    /// <summary>在同一次语义分析中同步副本的资源 ID 和辅助类型引用，不执行任何脚本。</summary>
+    public static IReadOnlyDictionary<Guid, string> ForIsolation(ProjectDocument document,
+        IReadOnlyDictionary<Guid, Guid> copies, string? scope, CancellationToken token, bool independent = true)
     {
         token.ThrowIfCancellationRequested();
-        if (document.Scripts.Length == 0 || copies.Count == 0)
+        var selected = document.Scripts.Where(s => !s.Missing && s.Kind != "Shader" &&
+            copies.TryGetValue(s.Id, out var id) && id != Guid.Empty && id != s.Id).ToArray();
+        if (selected.Length == 0)
         {
             return new Dictionary<Guid, string>();
         }
         var remapped = copies.Where(pair => pair.Value != Guid.Empty && pair.Value != pair.Key)
             .ToDictionary(pair => pair.Key, pair => pair.Value);
-        var selected = document.Scripts.Where(s => !s.Missing && s.Kind != "Shader" && remapped.ContainsKey(s.Id)).ToArray();
-        var owners = selected.Where(s => s.Kind == "Draw" || s.Ports.Any(p => p.IsOutput && p.Type == "Layer") ||
+        HashSet<Guid> owners = remapped.Count == selected.Length ? [] : selected.Where(s =>
+            s.Kind == "Draw" || s.Ports.Any(p => p.IsOutput && p.Type == "Layer") ||
             s.Source.Contains("@resource", StringComparison.Ordinal) || s.Source.Contains("DrawCommand", StringComparison.Ordinal))
             .Select(s => s.Id).ToHashSet();
-        if (owners.Count == 0 || remapped.Count == selected.Length)
+        var scripts = ScriptBindings.Inputs(document.Scripts, selected);
+        if (owners.Count == 0 && (scope is null || !independent || !selected.Any(s => ScriptAsset.IsFullSource(s.Source)) ||
+            scripts.Length == selected.Length && !selected.Any(ScriptBindings.HasExternalName)))
         {
             return new Dictionary<Guid, string>();
         }
-        var scopes = selected.Select(Scope).ToHashSet();
-        var scripts = document.Scripts.Where(s => !s.Missing && s.Kind != "Shader" && (remapped.ContainsKey(s.Id) ||
-            !s.IsNode && !ScriptClassSource.IsGenerated(s.Source) && scopes.Contains(Scope(s)))).ToArray();
-        return VersionDrawResources.Remap(scripts, owners, remapped, token);
+        return VersionDrawResources.Remap(scripts, owners, remapped, scope, independent, token);
     }
 
     public static ScriptAsset Isolate(ScriptAsset script, string scope)

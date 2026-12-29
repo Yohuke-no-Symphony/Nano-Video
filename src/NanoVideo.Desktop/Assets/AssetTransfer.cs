@@ -112,7 +112,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
         }
         var scope = $"Copy{Guid.NewGuid():N}";
         var copies = new ProjectSelectionCopy(file.Document, ids);
-        var sources = ScriptCopy.RemapResources(file.Document, ids, token);
+        var sources = ScriptCopy.ForIsolation(file.Document, ids, scope, token);
         foreach (var row in selection)
         {
             token.ThrowIfCancellationRequested();

@@ -29,9 +29,7 @@ internal static class DrawResourceReferences
             return [];
         }
         var owners = candidates.Select(s => s.Id).ToHashSet();
-        var scopes = candidates.Select(ScriptCopy.Scope).ToHashSet();
-        var visible = scripts.Where(s => !s.Missing && s.Kind != "Shader" && (owners.Contains(s.Id) ||
-            !s.IsNode && !ScriptClassSource.IsGenerated(s.Source) && scopes.Contains(ScriptCopy.Scope(s)))).ToArray();
+        var visible = ScriptBindings.Inputs(scripts, candidates);
         return VersionDrawResources.Inspect(visible, owners);
     }
 }
