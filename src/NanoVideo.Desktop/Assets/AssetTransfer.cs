@@ -8,11 +8,16 @@ namespace NanoVideo.Desktop.Assets;
 
 internal sealed class AssetTransfer(ProjectFile file) : IDisposable
 {
-    private readonly Stack<string> created = [];
+    private readonly List<string> created = [];
+    private readonly List<string> directories = [];
+    private readonly List<string> metadata = [];
     private readonly HashSet<string> reserved = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, Guid> ids = [];
     private ProjectDocument document = file.Document;
+    private bool accepted;
     public Guid? FirstId { get; private set; }
+    public IReadOnlyCollection<string> CreatedPaths => created;
+    public IReadOnlyCollection<string> CreatedDirectories => directories;
 
     public static bool IsMedia(string path)
     {
@@ -38,7 +43,8 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             Add(source, destination);
         }
         token.ThrowIfCancellationRequested();
-        return AssetDatabase.Refresh(file with { Document = document }, reloadDocuments: false).Document;
+        return AssetDatabase.Refresh(file with { Document = document }, reloadDocuments: false,
+            metadataCreated: metadata.Add).Document;
 
         void Add(string source, Guid parent)
         {
@@ -50,6 +56,11 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             if (new FileInfo(source).LinkTarget is not null)
             {
                 throw new InvalidDataException(UiLanguage.Get("ProjectPathSymlink"));
+            }
+            if (AssetCatalog.IsProjectPath(file, source))
+            {
+                // 已在 Assets 内的文件随本次刷新原位登记，取消任务不移除原件。
+                return;
             }
             if (Directory.Exists(source))
             {
@@ -73,19 +84,20 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             if (IsMedia(source))
             {
                 var linked = AssetCatalog.CandidateKind(source) == AssetKind.Audio ? settings.LinkAudio : settings.LinkOther;
-                document = AssetCatalog.Import(file with { Document = document }, source, linked, parent).Document;
-                var item = document.Assets[^1];
+                document = AssetCatalog.Import(file with { Document = document }, source, out var item, linked, parent, token).Document;
                 if (!item.Linked)
                 {
-                    created.Push(AssetCatalog.Resolve(file, item));
+                    var copy = AssetCatalog.Resolve(file, item);
+                    created.Add(copy);
+                    metadata.Add(copy + ".meta");
                 }
                 FirstId ??= item.Id;
                 return;
             }
             var targetPath = Next(parent, Path.GetFileName(source));
             var pathOnDisk = AssetDisk.Resolve(file.DirectoryPath, targetPath);
-            File.Copy(source, pathOnDisk);
-            created.Push(pathOnDisk);
+            AssetCopy.Create(source, pathOnDisk, token);
+            created.Add(pathOnDisk);
         }
     }
 
@@ -141,7 +153,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
                 {
                     continue;
                 }
-                File.Copy(AssetCatalog.Resolve(file, asset), full);
+                AssetCopy.Create(AssetCatalog.Resolve(file, asset), full, token);
             }
             else if (row.Script)
             {
@@ -161,25 +173,36 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
                 }
                 else
                 {
-                    File.Copy(AssetDisk.Resolve(file.DirectoryPath, resource.Path), full);
+                    AssetCopy.Create(AssetDisk.Resolve(file.DirectoryPath, resource.Path), full, token);
                 }
             }
-            created.Push(full);
+            created.Add(full);
         }
         FirstId = ids[roots[0].Id];
         using var transaction = new AssetFileEdit(file.DirectoryPath);
         document = AssetOperations.UpdateIncludes(file, document, transaction, ids);
         transaction.Commit();
         var updated = file with { Document = document };
-        AssetDatabase.WriteMetadata(updated);
-        return AssetDatabase.Refresh(updated, reloadDocuments: false).Document;
+        AssetDatabase.WriteMetadata(updated, metadata.Add);
+        return AssetDatabase.Refresh(updated, reloadDocuments: false, metadataCreated: metadata.Add).Document;
     }
 
     private static void Write(string path, string source)
     {
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        using var writer = new StreamWriter(stream);
-        writer.Write(source);
+        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (stream)
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write(source);
+            }
+        }
+        catch
+        {
+            File.Delete(path);
+            throw;
+        }
     }
 
     private T Remap<T>(T value)
@@ -225,46 +248,38 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
         document = AssetFolders.Create(document, parent, Path.GetFileName(relative));
         var full = AssetDisk.Resolve(file.DirectoryPath, relative);
         Directory.CreateDirectory(full);
-        created.Push(full);
+        directories.Add(full);
         return document.Folders[^1].Id;
     }
 
     private string Next(Guid parent, string name, bool folder = false)
     {
         var path = AssetFolders.RelativePath(document, parent);
-        var stem = folder ? name : Path.GetFileNameWithoutExtension(name);
-        var extension = folder ? "" : Path.GetExtension(name);
-        for (var suffix = 1; ; suffix++)
-        {
-            var candidate = suffix == 1 ? name : $"{stem} {suffix}{extension}";
-            var relative = $"{path}/{candidate}";
-            var full = AssetDisk.Resolve(file.DirectoryPath, relative);
-            if (!Path.Exists(full) && !Path.Exists(full + ".meta") &&
-                !document.Assets.Any(item => AssetFolders.FolderOf(document, item) == parent &&
-                    item.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase)) &&
-                !document.Graphs.Any(item => item.Path.Equals(relative, StringComparison.OrdinalIgnoreCase)) &&
-                !document.Timelines.Any(item => item.Path.Equals(relative, StringComparison.OrdinalIgnoreCase)) &&
-                reserved.Add(relative))
-            {
-                return relative;
-            }
-        }
+        return AssetDisk.AvailablePath(file.DirectoryPath, path, name, folder, relative =>
+            !document.Assets.Any(item => AssetFolders.FolderOf(document, item) == parent &&
+                item.Name.Equals(Path.GetFileName(relative), StringComparison.OrdinalIgnoreCase)) &&
+            !document.Graphs.Any(item => item.Path.Equals(relative, StringComparison.OrdinalIgnoreCase)) &&
+            !document.Timelines.Any(item => item.Path.Equals(relative, StringComparison.OrdinalIgnoreCase)) &&
+            reserved.Add(relative));
     }
 
-    public void Accept() => created.Clear();
+    public void Accept() => accepted = true;
 
     public void Dispose()
     {
-        while (created.TryPop(out var path))
+        if (accepted)
         {
-            File.Delete(path + ".meta");
-            if (Directory.Exists(path))
+            return;
+        }
+        foreach (var path in created.Concat(metadata))
+        {
+            File.Delete(path);
+        }
+        foreach (var path in directories.AsEnumerable().Reverse())
+        {
+            if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any())
             {
                 Directory.Delete(path);
-            }
-            else
-            {
-                File.Delete(path);
             }
         }
     }

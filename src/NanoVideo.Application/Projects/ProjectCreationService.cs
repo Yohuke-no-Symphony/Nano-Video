@@ -19,7 +19,7 @@ public static class ProjectCreationService
     }
 
     public static ProjectFile Create(string parent, ProjectDocument document, ProjectFile? original = null,
-        string? masterAudio = null, bool linkAudio = true, double? masterDuration = null)
+        string? masterAudio = null, bool linkAudio = false, double? masterDuration = null)
     {
         document = AssetFolders.Prune(document);
         var path = Target(parent, document.Name);

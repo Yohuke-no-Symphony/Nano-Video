@@ -19,13 +19,6 @@ internal sealed partial class StudioController
     private readonly HashSet<Guid> generatedAssets = [];
     private ProjectAsset? SelectedAsset => assets.Model.Selected?.Asset;
 
-    // 外部导入、整组复制和系统废纸篓没有可靠的逆操作。不能只恢复索引而遗留或伪造文件。
-    private void ResetAssetHistory()
-    {
-        history = new();
-        generatedAssets.Clear();
-    }
-
     private Control CreateAssets()
     {
         assets.ImportRequested += () => _ = RunAsync(ImportAsync);
@@ -71,7 +64,14 @@ internal sealed partial class StudioController
         return assets;
     }
 
-    private void RefreshAssets() => assets.Model.SetContext(Document, File);
+    private void RefreshAssets()
+    {
+        assets.Model.OpenScriptsExternally = host.Settings.OpenScriptsExternally;
+        assets.Model.SetContext(Document, File);
+        var previewTool = Window.Workbench.Tools.First(tool => tool.Panel == WorkbenchPanel.Preview);
+        previewTool.Title = string.IsNullOrWhiteSpace(Document.TimelineName) ? UiLanguage.Get("Panel.Preview") :
+            $"{UiLanguage.Get("Panel.Preview")} · {Document.TimelineName}";
+    }
 
     private async Task CreateScriptAsync(string kind, Guid folder)
     {
@@ -274,9 +274,9 @@ internal sealed partial class StudioController
             if (ReferenceEquals(file, File))
             {
                 context.EnterCommit();
-                Edit(next);
+                var owned = new ImportedFiles(file, transfer.CreatedPaths, transfer.CreatedDirectories);
+                Edit(next, "Import", owned, record: paths.Any(path => !AssetCatalog.IsProjectPath(file, path)));
                 transfer.Accept();
-                ResetAssetHistory();
                 RememberAssetState();
                 if (transfer.FirstId is { } id)
                 {
@@ -303,9 +303,8 @@ internal sealed partial class StudioController
             if (ReferenceEquals(file, File))
             {
                 context.EnterCommit();
-                Edit(next);
+                Edit(next, "HistoryCopy", new(file, transfer.CreatedPaths, transfer.CreatedDirectories));
                 transfer.Accept();
-                ResetAssetHistory();
                 RememberAssetState();
                 if (transfer.FirstId is { } id)
                 {
@@ -350,18 +349,17 @@ internal sealed partial class StudioController
                     {
                         context.ReportProgress(new(Completed: imported.Count, Total: sources.Length, Detail: Path.GetFileName(path)));
                         token.ThrowIfCancellationRequested();
-                        var existing = file.Document.Assets.FirstOrDefault(a => AssetCatalog.Resolve(file, a) == path);
+                        var existing = result.Document.Assets.FirstOrDefault(a => AssetCatalog.Resolve(file, a) == path);
                         if (existing is not null)
                         {
                             imported.Add(existing);
                             continue;
                         }
                         var audio = AssetCatalog.CandidateKind(path) == AssetKind.Audio;
-                        result = AssetCatalog.Import(result, path, link ?? (audio ? settings.LinkAudio : settings.LinkOther),
-                            toLibraryOnly ? preferredFolder : null);
-                        var asset = result.Document.Assets[^1];
+                        result = AssetCatalog.Import(result, path, out var asset,
+                            link ?? (audio ? settings.LinkAudio : settings.LinkOther), toLibraryOnly ? preferredFolder : null, token);
                         imported.Add(asset);
-                        if (!asset.Linked)
+                        if (!asset.Linked && !AssetCatalog.IsProjectPath(file, path))
                         {
                             copies.Add(asset);
                         }
@@ -387,15 +385,20 @@ internal sealed partial class StudioController
                 if (file != updated)
                 {
                     AssetDatabase.WriteMetadata(updated);
-                    Edit(updated.Document);
-                    if (copies.Count != 0)
+                    if (beforePlacement != file.Document)
                     {
-                        ResetAssetHistory();
-                        if (beforePlacement != updated.Document)
+                        var created = copies.Select(item => AssetCatalog.Resolve(file, item));
+                        if (copies.Count > 0 || imported.Any(a => a.Linked && file.Document.Assets.All(old => old.Id != a.Id)))
                         {
-                            history.Record(beforePlacement);
+                            RecordProject(file.Document, beforePlacement, "Import", new(file, created, []));
                         }
+                        historyNeedsRebase = true;
                     }
+                    if (beforePlacement != updated.Document)
+                    {
+                        RecordTimeline(beforePlacement, "HistoryPlace");
+                    }
+                    Apply(AssetFolders.Prune(ClipLinks.Propagate(beforePlacement, updated.Document)), reusePreview: true);
                 }
                 accepted = true;
                 if (file != updated)
@@ -428,29 +431,59 @@ internal sealed partial class StudioController
         }
         if ((await Pick(Window, UiLanguage.Get("RelinkAsset"), false, "*")).FirstOrDefault() is { } path)
         {
-            await Operations.RunAsync("Tasks.RelinkMedia", async _ =>
-            {
-                if (!ReferenceEquals(file, File))
-                {
-                    return;
-                }
-                var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked,
-                    AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, asset))));
-                if (ReferenceEquals(file, File))
-                {
-                    ReplaceAsset(replacement);
-                }
-                else if (!replacement.Linked)
-                {
-                    System.IO.File.Delete(AssetCatalog.Resolve(file, replacement));
-                }
-            });
+            await RelinkMediaAsync(file, asset, path);
         }
     }
 
-    private void ReplaceAsset(ProjectAsset asset)
+    internal Task RelinkMediaAsync(ProjectFile file, ProjectAsset asset, string path) =>
+        Operations.RunAsync("Tasks.RelinkMedia", async context =>
+        {
+            if (!ReferenceEquals(file, File) || AssetCatalog.Resolve(file, asset) == Path.GetFullPath(path))
+            {
+                return;
+            }
+            AssetCatalog.VerifyBinding(file, asset);
+            var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked,
+                AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, asset)), context.CancellationToken));
+            var next = file.Document with { Assets = file.Document.Assets.Select(a => a.Id == asset.Id ? replacement : a).ToArray() };
+            CommitBindings(file, next, replacement.Linked ? [] : [replacement], "RelinkAsset", context, asset);
+        }, canCancel: true);
+
+    private bool CommitBindings(ProjectFile file, ProjectDocument next, ProjectAsset[] created, string action,
+        StudioTaskContext context, ProjectAsset? previous = null)
     {
-        Edit(Document with { Assets = Document.Assets.Select(a => a.Id == asset.Id ? asset : a).ToArray() });
+        var files = created.Select(asset => AssetCatalog.Resolve(file, asset)).ToArray();
+        var accepted = false;
+        try
+        {
+            if (!ReferenceEquals(file, File))
+            {
+                return false;
+            }
+            context.EnterCommit();
+            using var transaction = new AssetFileEdit(file.DirectoryPath);
+            var imported = new ImportedFiles(file, files, []);
+            if (previous is not null)
+            {
+                imported.PreservePrevious(file, previous, transaction);
+            }
+            Edit(next, action, imported);
+            transaction.Commit();
+            accepted = true;
+            RememberAssetState();
+            return true;
+        }
+        finally
+        {
+            if (!accepted)
+            {
+                foreach (var path in files)
+                {
+                    System.IO.File.Delete(path);
+                    System.IO.File.Delete(path + ".meta");
+                }
+            }
+        }
     }
 
     private async Task CollectAsync()
@@ -459,20 +492,21 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var collected = await Operations.RunAsync("Tasks.CollectMedia", async _ =>
+        var collected = await Operations.RunAsync("Tasks.CollectMedia", async context =>
         {
             if (!ReferenceEquals(file, File))
             {
                 return false;
             }
-            var updated = await Task.Run(() => AssetCatalog.Collect(file));
-            if (!ReferenceEquals(file, File))
+            var linked = file.Document.Assets.Where(a => a.Linked).Select(a => a.Id).ToHashSet();
+            if (linked.Count == 0)
             {
                 return false;
             }
-            Edit(updated.Document);
-            return true;
-        });
+            var updated = await Task.Run(() => AssetCatalog.Collect(file, context.CancellationToken));
+            var created = updated.Document.Assets.Where(asset => linked.Contains(asset.Id)).ToArray();
+            return CommitBindings(file, updated.Document, created, "Collect", context);
+        }, canCancel: true);
         if (collected)
         {
             await SaveAsync();

@@ -1,4 +1,6 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -78,6 +80,41 @@ public sealed partial class AssetTreeView
         ]);
     }
 
+    private void OnReferences(object? sender, RoutedEventArgs e)
+    {
+        if (Model.DetailRow is { ReferencedBy.Count: > 0 } row)
+        {
+            var menu = new MenuFlyout();
+            foreach (var item in RelatedItems(row.ReferencedBy))
+            {
+                menu.Items.Add(item);
+            }
+            menu.ShowAt(ReferencesButton);
+        }
+    }
+
+    private IEnumerable<MenuItem> RelatedItems(List<AssetTreeRow> rows)
+    {
+        var names = rows.ToLookup(row => row.Name, StringComparer.CurrentCultureIgnoreCase);
+        foreach (var row in rows)
+        {
+            var label = names[row.Name].Count() > 1 ? Model.PathOf(row) : row.Name;
+            var item = WorkbenchMenu.Item(row.Icon, label, () => FollowReference(row.Id));
+            ToolTip.SetTip(item, row.Tooltip);
+            yield return item;
+        }
+    }
+
+    private string OpenLabel(AssetTreeRow row)
+    {
+        if (row.Script || row.Type == "Include")
+        {
+            return Model.OpenScriptsExternally ? "ProjectOpenExternal" : "ProjectOpenInternal";
+        }
+        return row.Timeline ? "OpenTimeline" : row.IsEffectGraph ? "OpenEffect" : row.Graph ? "OpenGraph"
+            : row.Asset is not null ? "ProjectPreview" : row.Type == "File" ? "RevealProject" : "ProjectOpen";
+    }
+
     internal ContextMenu CreateContextMenu()
     {
         var menu = new ContextMenu();
@@ -87,8 +124,17 @@ public sealed partial class AssetTreeView
         var isFolder = row is { IsFolder: true } || rows.Length == 0;
         var selectedDirectory = row ?? Model.CurrentDirectory;
 
-        void ActionItem(string icon, string key, Action action, bool enabled = true) =>
-            menu.Items.Add(WorkbenchMenu.Item(icon, UiLanguage.Get(key), action, enabled));
+        void ActionItem(string icon, string key, Action action, bool enabled = true, string? reason = null)
+        {
+            var item = WorkbenchMenu.Item(icon, UiLanguage.Get(key), action, enabled);
+            if (!enabled && reason is not null)
+            {
+                ToolTip.SetShowOnDisabled(item, true);
+                ToolTip.SetTip(item, reason);
+                AutomationProperties.SetHelpText(item, reason);
+            }
+            menu.Items.Add(item);
+        }
 
         void Resource(string icon, string key, string action, bool enabled = true) =>
             ActionItem(icon, key, () => ResourceCommandRequested?.Invoke(action, row!.Id), enabled);
@@ -101,19 +147,15 @@ public sealed partial class AssetTreeView
             }
         }
 
-        void PasteItem()
-        {
-            var enabled = clipboard.Length > 0 && clipboard.All(id => Model.Find(id) is { } source &&
-                (!cut || Model.CanMove(source, destination)));
-            ActionItem("Paste", "StringTextFlyoutPasteText", () => Paste(destination), enabled);
-        }
+        void PasteItem() => ActionItem("Paste", "StringTextFlyoutPasteText",
+            () => Paste(destination), CanPaste(destination));
 
         if (isFolder && selectedDirectory?.ReadOnly != true)
         {
             menu.Items.Add(Submenu("Plus", "ProjectCreate", CreationItems()));
             ActionItem("Import", "ProjectImport", () => ImportRequested?.Invoke());
-            ActionItem("Code", "ImportScript", () => ImportScriptRequested?.Invoke());
             ActionItem("Folder", "ProjectImportFolder", () => ImportFolderRequested?.Invoke());
+            ActionItem("Code", "ImportScript", () => ImportScriptRequested?.Invoke());
             PasteItem();
             Break();
             ActionItem("Refresh", "Refresh", () => RefreshRequested?.Invoke());
@@ -125,9 +167,18 @@ public sealed partial class AssetTreeView
         }
         else if (row is { IsFolder: false })
         {
-            var openKey = row.Timeline ? "OpenTimeline" : row.IsEffectGraph ? "OpenEffect" : row.Graph ? "OpenGraph"
-                : row.Asset is not null ? "ProjectPreview" : row.Type == "File" ? "RevealProject" : "ProjectOpen";
-            ActionItem("Open", openKey, () => Model.Activate(row), !row.Missing);
+            if (row.Missing)
+            {
+                if (row.Asset is not null)
+                {
+                    ActionItem("Relink", "Relink", () => RelinkRequested?.Invoke());
+                }
+                else
+                {
+                    ActionItem("Refresh", "ProjectReload", () => RefreshRequested?.Invoke());
+                }
+            }
+            ActionItem("Open", OpenLabel(row), () => Model.Activate(row), !row.Missing, UiLanguage.Get("Missing"));
             if (row.Script || row.Type == "Include")
             {
                 menu.Items.Add(Submenu("OpenWindow", "ProjectOpenWith",
@@ -137,18 +188,14 @@ public sealed partial class AssetTreeView
                     WorkbenchMenu.Item("Code", UiLanguage.Get("ProjectInternal"),
                         () => ResourceCommandRequested?.Invoke("Internal", row.Id), !row.Missing)
                 ]));
-                if (row.CanInsert)
-                {
-                    ActionItem("Graph", "AddToGraph", () => InsertScriptRequested?.Invoke(row.Id), Model.HasEditableGraph);
-                }
                 if (row.Extension == ".hlsl")
                 {
                     Resource("Effect", "ProjectCreateMaterial", "NewMaterial", !row.Missing);
                 }
-                ActionItem("Refresh", "ProjectReload", () => RefreshRequested?.Invoke());
-                if (row.Script)
+                if (row.CanInsert)
                 {
-                    ActionItem("Export", "ExportScriptItem", () => ExportScriptRequested?.Invoke(row.Id), !row.Missing);
+                    ActionItem("Graph", "AddToGraph", () => InsertScriptRequested?.Invoke(row.Id),
+                        Model.HasEditableGraph, UiLanguage.Get("GraphOpenFromAssets"));
                 }
             }
             if (row.Type is "Material" or "TextStyle" or "Font")
@@ -176,8 +223,9 @@ public sealed partial class AssetTreeView
             {
                 ActionItem("Star", "SetMaster", Model.SetMaster, Model.CanSetMaster);
             }
-            if (row.Asset is not null)
+            if (row.Asset is not null && !row.Missing)
             {
+                ActionItem("OpenWindow", "ProjectOpenSystem", () => _ = ApplyAsync(() => ShowFile(row.FilePath, false)));
                 ActionItem("Relink", "Relink", () => RelinkRequested?.Invoke());
                 if (row.Linked)
                 {
@@ -191,8 +239,7 @@ public sealed partial class AssetTreeView
             if (!row.ReadOnly)
             {
                 Break();
-                References("ProjectReferences", row.ReferencedBy);
-                References("ProjectDependencies", row.Dependencies);
+                menu.Items.Add(Submenu("Plus", "ProjectCreate", CreationItems()));
             }
         }
 
@@ -200,53 +247,79 @@ public sealed partial class AssetTreeView
         {
             ActionItem("Timeline", "ProjectPlace", () => PlaceRequested?.Invoke(rows));
         }
+        if (Editable(rows))
+        {
+            if (isFolder || rows.Length > 1)
+            {
+                Break();
+            }
+            var canCopy = CanCopy(rows);
+            ActionItem("Cut", "StringTextFlyoutCutText", () => Copy(rows, true));
+            ActionItem("Copy", "StringTextFlyoutCopyText", () => Copy(rows, false), canCopy, UiLanguage.Get("Missing"));
+            if (!isFolder && row is not null && clipboard.Length > 0)
+            {
+                PasteItem();
+            }
+            ActionItem("Copy", row is { Timeline: true } ? "DuplicateTimelineLabel" : row is { Graph: true }
+                ? "DuplicateEffect" : "ProjectDuplicate", () => Duplicate(rows), canCopy, UiLanguage.Get("Missing"));
+            if (row is not null)
+            {
+                ActionItem("Edit", "Rename", () => _ = NameAsync(row));
+            }
+            ActionItem("Move", "Move", () => _ = MoveAsync(rows), Model.Destinations(rows).Any());
+        }
         if (!rows.Any(item => item.ReadOnly) && (!isFolder || selectedDirectory?.ReadOnly != true))
         {
             var referenced = rows.Length == 0 && selectedDirectory is not null ? [selectedDirectory] : rows;
             if (referenced.Length > 0)
             {
+                Break();
+                if (row is { IsFolder: false })
+                {
+                    References("ProjectReferences", row.ReferencedBy);
+                    if (row.Dependencies.Count > 0)
+                    {
+                        References("ProjectDependencies", row.Dependencies);
+                    }
+                }
                 if (referenced.Length == 1 && row?.Type != "File")
                 {
                     ActionItem("Reveal", "RevealProject", () => _ = ApplyAsync(() => ShowFile(referenced[0].FilePath, true)),
-                        referenced[0].FilePath is not null);
+                        referenced[0].FilePath is not null && !referenced[0].Missing);
                 }
                 ActionItem("Copy", "ProjectCopyPath", () => _ = CopyPathAsync(referenced),
                     referenced.All(item => item.FilePath is not null));
+                if (row is { Missing: false } && (row.Script || row.Type == "Include"))
+                {
+                    ActionItem("Refresh", "ProjectReload", () => RefreshRequested?.Invoke());
+                    if (row.Script)
+                    {
+                        ActionItem("Export", "ExportScriptItem", () => ExportScriptRequested?.Invoke(row.Id));
+                    }
+                }
             }
         }
 
         if (Editable(rows))
         {
             Break();
-            ActionItem("Cut", "StringTextFlyoutCutText", () => Copy(rows, true));
-            ActionItem("Copy", "StringTextFlyoutCopyText", () => Copy(rows, false));
-            if (!isFolder)
-            {
-                PasteItem();
-            }
-            ActionItem("Copy", row is { Timeline: true } ? "DuplicateTimelineLabel" : row is { Graph: true }
-                ? "DuplicateEffect" : "ProjectDuplicate", () => Duplicate(rows), rows.All(item => !item.Missing));
-            if (row is not null)
-            {
-                ActionItem("Edit", "Rename", () => _ = NameAsync(row));
-            }
-            ActionItem("Move", "Move", () => _ = MoveAsync(rows), Model.Destinations(rows).Any());
-            Break();
             if (row is { IsFolder: true, Count: > 0 })
             {
                 ActionItem("Remove", "ProjectPromote", () => _ = RemoveAsync(rows, promote: true));
             }
-            ActionItem("Trash", rows.All(item => item.Linked) ? "ProjectUnlink" : "ProjectDelete", () => _ = RemoveAsync(rows),
-                rows.All(item => !item.ActiveTimeline) && row is not { References: > 0 });
+            var block = AssetTreeViewModel.RemovalBlock(rows);
+            var unlink = rows.All(item => item.Linked);
+            ActionItem(unlink ? "Link" : "Trash", unlink ? "ProjectUnlink" : "ProjectDelete",
+                () => _ = RemoveAsync(rows), block is null, block);
         }
         return menu;
 
         void References(string key, List<AssetTreeRow> items)
         {
             var group = WorkbenchMenu.Item("Link", UiLanguage.Format(key, items.Count), enabled: items.Count != 0);
-            foreach (var item in items)
+            foreach (var item in RelatedItems(items))
             {
-                group.Items.Add(WorkbenchMenu.Item(item.Icon, item.Name, () => SelectResource(item.Id)));
+                group.Items.Add(item);
             }
             menu.Items.Add(group);
         }

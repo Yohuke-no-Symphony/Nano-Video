@@ -1,0 +1,155 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Application.Projects;
+
+/// <summary>按资源标识重放项目级更改。未参与操作的合成、素材和其他窗口的后续编辑保持原状。</summary>
+public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After)
+{
+    public ProjectDocument Restore(ProjectDocument current, bool undo)
+    {
+        var from = undo ? After : Before;
+        var to = undo ? Before : After;
+        if (current == from || current with { Scripts = from.Scripts } == from &&
+            current.Scripts.Length == from.Scripts.Length &&
+            current.Scripts.Zip(from.Scripts).All(pair => Same(pair.First, pair.Second)))
+        {
+            return to with { TimelineFiles = current.TimelineFiles, GraphFiles = current.GraphFiles };
+        }
+        var timelines = Merge(current.Timelines, from.Timelines, to.Timelines, item => item.Id,
+            (prior, target, active) =>
+            {
+                if (prior.Name != active.Name || prior.Path != active.Path)
+                {
+                    throw Conflict();
+                }
+                return active with { Name = target.Name, Path = target.Path };
+            });
+        var active = timelines.FirstOrDefault(t => t.Id == current.TimelineId);
+        if (active is null && current.Timelines.Length != 0)
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("AssetInUse"));
+        }
+        var result = current with
+        {
+            TimelineName = active?.Name ?? current.TimelineName,
+            Timelines = timelines,
+            Folders = Merge(current.Folders, from.Folders, to.Folders, f => f.Id),
+            Assets = Merge(current.Assets, from.Assets, to.Assets, a => a.Id),
+            Resources = Merge(current.Resources, from.Resources, to.Resources, r => r.Id),
+            Graphs = Merge(current.Graphs, from.Graphs, to.Graphs, g => g.Id),
+            Scripts = Merge(current.Scripts, from.Scripts, to.Scripts, s => s.Id),
+            AssetFolderIds = MergeFolders(current.AssetFolderIds, from.AssetFolderIds, to.AssetFolderIds),
+            ScriptFolderIds = MergeFolders(current.ScriptFolderIds, from.ScriptFolderIds, to.ScriptFolderIds),
+            Name = from.Name == to.Name ? current.Name : to.Name,
+            ScriptNamespace = from.ScriptNamespace == to.ScriptNamespace ? current.ScriptNamespace : to.ScriptNamespace,
+            Graph = from.Graph == to.Graph ? current.Graph : to.Graph
+        };
+        return result;
+    }
+
+    private static T[] Merge<T>(T[] current, T[] from, T[] to, Func<T, Guid> id,
+        Func<T, T, T, T>? restore = null) where T : class
+    {
+        if (ReferenceEquals(from, to))
+        {
+            return current;
+        }
+        var old = from.ToDictionary(id);
+        var next = to.ToDictionary(id);
+        var changed = old.Keys.Union(next.Keys).Where(key =>
+            !Same(old.GetValueOrDefault(key), next.GetValueOrDefault(key))).ToHashSet();
+        if (changed.Count == 0)
+        {
+            return current;
+        }
+        var items = new List<T>(current.Length);
+        foreach (var item in current)
+        {
+            var key = id(item);
+            if (!changed.Remove(key))
+            {
+                items.Add(item);
+                continue;
+            }
+            if (!old.TryGetValue(key, out var previous))
+            {
+                throw Conflict();
+            }
+            var target = next.GetValueOrDefault(key);
+            if (restore is not null && target is not null)
+            {
+                items.Add(restore(previous, target, item));
+                continue;
+            }
+            if (!Same(previous, item))
+            {
+                throw Conflict();
+            }
+            if (target is not null)
+            {
+                items.Add(target);
+            }
+        }
+        foreach (var key in changed)
+        {
+            if (old.ContainsKey(key))
+            {
+                throw Conflict();
+            }
+            items.Add(next[key]);
+        }
+        return [.. items];
+    }
+
+    // 刷新或保存可能重新创建等值数组及文件摘要。仅对待撤销的项目资源进行内容比较。
+    private static bool Same<T>(T? left, T? right) where T : class
+    {
+        if (Equals(left, right))
+        {
+            return true;
+        }
+        if (left is ProjectResource a && right is ProjectResource b)
+        {
+            return a with { Revision = null } == b with { Revision = null };
+        }
+        if (left is ProjectAsset media && right is ProjectAsset other)
+        {
+            return media with { Fingerprint = null } == other with { Fingerprint = null };
+        }
+        if (left is ScriptAsset script && right is ScriptAsset updated)
+        {
+            // 编译后补全的类型、菜单和端口不代表用户编辑了源码。
+            return script with { MenuPath = updated.MenuPath, TypeName = updated.TypeName,
+                Ports = updated.Ports, SourceHash = updated.SourceHash } == updated;
+        }
+        return left is not null && right is not null &&
+            JsonSerializer.SerializeToUtf8Bytes(left).AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(right));
+    }
+
+    private static ImmutableDictionary<Guid, Guid> MergeFolders(ImmutableDictionary<Guid, Guid> current,
+        ImmutableDictionary<Guid, Guid> from, ImmutableDictionary<Guid, Guid> to)
+    {
+        if (ReferenceEquals(from, to))
+        {
+            return current;
+        }
+        foreach (var id in from.Keys.Union(to.Keys))
+        {
+            if (from.GetValueOrDefault(id) == to.GetValueOrDefault(id))
+            {
+                continue;
+            }
+            if (current.GetValueOrDefault(id) != from.GetValueOrDefault(id))
+            {
+                throw Conflict();
+            }
+            current = to.TryGetValue(id, out var folder) ? current.SetItem(id, folder) : current.Remove(id);
+        }
+        return current;
+    }
+
+    private static InvalidOperationException Conflict() => new(LanguageCatalog.Get("HistoryConflict"));
+}

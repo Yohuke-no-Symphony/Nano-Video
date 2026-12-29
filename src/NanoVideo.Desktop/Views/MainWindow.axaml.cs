@@ -110,6 +110,17 @@ public sealed partial class MainWindow : Window
         SetShortcuts(overrides);
     }
 
+    internal void SetCommandLabel(string id, string label)
+    {
+        var item = items[id];
+        item.Header = label;
+        if (quickButtons.TryGetValue(id, out var button))
+        {
+            ToolTip.SetTip(button, $"{label}  {ShortcutMap.Display(item.InputGesture)}".Trim());
+            Avalonia.Automation.AutomationProperties.SetName(button, label);
+        }
+    }
+
     internal void SetShortcuts(IReadOnlyDictionary<string, string>? bindings)
     {
         overrides = bindings;

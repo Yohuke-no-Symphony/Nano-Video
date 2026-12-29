@@ -21,7 +21,7 @@ public sealed class LibraryRoundTripTests : IDisposable
         var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原工程"));
         var wave = Path.Combine(project.DirectoryPath, "外部音频.wav");
         File.WriteAllBytes(wave, [1, 2, 3]);
-        project = AssetCatalog.Import(project, wave);
+        project = AssetCatalog.Import(project, wave, link: true);
         var chapter = new TimelineMarker(Guid.NewGuid(), "章节", 4.5, MarkerKind.Chapter);
         project = project with
         {

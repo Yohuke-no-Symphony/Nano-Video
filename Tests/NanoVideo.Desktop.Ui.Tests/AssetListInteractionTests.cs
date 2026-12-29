@@ -1,0 +1,155 @@
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
+
+namespace NanoVideo.Desktop.Ui.Tests;
+
+public sealed class AssetListInteractionTests
+{
+    [AvaloniaFact]
+    public void NormalRowsShowOnlyTheFileNameInBothLayoutsAndDetailsFollowSelection()
+    {
+        var tree = CreatePanel();
+        var model = tree.Model;
+        var window = new Window { Width = 275, Height = 570, Content = tree };
+        try
+        {
+            window.Show();
+            foreach (var twoColumns in new[] { false, true })
+            {
+                model.TwoColumns = twoColumns;
+                model.ThumbnailSize = 32;
+                var folder = model.Find(AssetFolders.Root)!;
+                model.Selected = twoColumns ? null : folder;
+                Render(window);
+                if (!twoColumns)
+                {
+                    VerifyRow(folder);
+                }
+                var summary = tree.FindControl<TextBlock>("SelectionSummary")!;
+                Assert.Equal(UiLanguage.Format("AssetItems", folder.Count), summary.Text);
+                var timeline = model.Visible.Single(row => row.ActiveTimeline);
+                VerifyRow(timeline);
+                model.Selected = timeline;
+                Assert.False(model.CanRemove);
+                var shader = model.Visible.Single(row => row.Script);
+                VerifyRow(shader);
+                model.Selected = shader;
+                Render(window);
+                Assert.Equal(UiLanguage.Format("ProjectReferenceCount", 1), summary.Text);
+                Assert.Contains(summary.Text!, shader.Tooltip);
+                Assert.False(model.CanRemove);
+                var missing = model.Visible.Single(row => row.Missing);
+                var warning = Assert.Single(Icons(missing), icon => icon.Kind == "Warning");
+                Assert.True(warning.IsEffectivelyVisible);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        IEnumerable<WorkbenchIcon> Icons(AssetTreeRow row) =>
+            tree.Tree.ContainerFromItem(row)!.GetVisualDescendants().OfType<WorkbenchIcon>();
+
+        void VerifyRow(AssetTreeRow row)
+        {
+            var container = Assert.IsType<ListBoxItem>(tree.Tree.ContainerFromItem(row));
+            var title = Assert.Single(container.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible);
+            Assert.Equal(row.Name, title.Text);
+            Assert.DoesNotContain(Icons(row), icon => icon.IsEffectivelyVisible && icon.Kind == "Check");
+        }
+    }
+
+    [AvaloniaFact]
+    public void SearchingExtensionsAndFollowingReferencesKeepsTheFileInFocus()
+    {
+        var tree = CreatePanel();
+        var model = tree.Model;
+        model.TwoColumns = true;
+        var window = new Window { Width = 320, Height = 460, Content = tree };
+        try
+        {
+            window.Show();
+            tree.Filter.Text = ".NVTIMELINE";
+            Assert.True(Assert.Single(model.Visible).ActiveTimeline);
+            tree.Filter.Text = ".hlsL";
+            model.Selected = Assert.Single(model.Visible);
+            Render(window);
+            var menu = tree.CreateContextMenu().Items.OfType<MenuItem>().ToArray();
+            var references = Assert.Single(menu, item => Equals(item.Header, UiLanguage.Format("ProjectReferences", 1)));
+            var target = Assert.Single(references.Items.OfType<MenuItem>());
+            target.Command!.Execute(null);
+            Render(window);
+            Assert.Null(model.Search);
+            Assert.Equal("Glow.nvmat", model.Selected!.Name);
+            Assert.True(tree.Tree.IsKeyboardFocusWithin);
+            window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+            Assert.True(tree.Filter.IsFocused);
+            tree.Filter.Text = "Glow";
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.False(model.Searching);
+            Assert.True(tree.Tree.IsKeyboardFocusWithin);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void BatchCommandsDistinguishInternalAndExternalReferencesAndMissingFiles()
+    {
+        var tree = CreatePanel();
+        var shader = tree.Model.Visible.Single(row => row.Script);
+        var material = tree.Model.Visible.Single(row => row.Type == "Material");
+        var missing = tree.Model.Visible.Single(row => row.Missing);
+        tree.Model.Selected = shader;
+        Assert.False(Action("ProjectDelete").IsEnabled);
+        tree.Tree.SelectedItems!.Add(missing);
+        Assert.False(Action("ProjectDelete").IsEnabled);
+        Assert.False(Action("ProjectDuplicate").IsEnabled);
+        tree.Tree.SelectedItems!.Remove(missing);
+        tree.Tree.SelectedItems!.Add(material);
+        Assert.True(Action("ProjectDelete").IsEnabled);
+        Assert.True(Action("ProjectDuplicate").IsEnabled);
+        Assert.DoesNotContain(tree.CreateContextMenu().Items.OfType<MenuItem>(),
+            item => Equals(item.Header, UiLanguage.Get("ProjectCreateMaterial")));
+
+        MenuItem Action(string key) => Assert.Single(tree.CreateContextMenu().Items.OfType<MenuItem>(),
+            item => Equals(item.Header, UiLanguage.Get(key)));
+    }
+
+    private static AssetTreeView CreatePanel()
+    {
+        var shader = Guid.NewGuid();
+        var material = Guid.NewGuid();
+        var document = ProjectDocument.CreateDefault("Night") with
+        {
+            Scripts = [new(shader, "Shader", "Glow", HlslTemplates.FILTER, []) { Path = "Assets/Glow.hlsl" }],
+            Resources = [new(material, "Assets/Glow.nvmat", JsonSerializer.Serialize(new MaterialAsset(material, shader)))],
+            Assets = [new(Guid.NewGuid(), AssetKind.Image, "Assets/Offline.png", false)]
+        };
+        var file = TimelineFiles.Prepare(new(Path.GetFullPath("Night.nvproj"), document));
+        var view = new AssetTreeView();
+        view.Model.SetContext(file.Document, null);
+        return view;
+    }
+
+    private static void Render(Window window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        using var capture = window.CaptureRenderedFrame();
+        Assert.NotNull(capture);
+    }
+}

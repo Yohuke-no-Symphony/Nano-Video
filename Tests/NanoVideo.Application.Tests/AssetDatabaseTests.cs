@@ -9,6 +9,89 @@ public sealed class AssetDatabaseTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-assets-");
 
+    [Fact]
+    public void NewProjectsAndCatalogImportsOwnIndependentAudioByDefault()
+    {
+        Assert.False(new UserSettings().LinkAudio);
+        Assert.True(JsonSerializer.Deserialize<UserSettings>("""{"LinkAudio":true}""")!.LinkAudio);
+        var source = Path.Combine(root.FullName, "原声.wav");
+        File.WriteAllText(source, "first");
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("默认复制"), masterAudio: source);
+        var master = Assert.Single(file.Document.Assets);
+        Assert.False(master.Linked);
+        var original = AssetCatalog.Resolve(file, master);
+        File.WriteAllText(source, "second");
+        Assert.Equal("first", File.ReadAllText(original));
+
+        file = AssetCatalog.Import(file, source);
+        var duplicate = file.Document.Assets[1];
+        Assert.False(duplicate.Linked);
+        Assert.NotEqual(master.Id, duplicate.Id);
+        Assert.Equal("Assets/原声 2.wav", duplicate.Path);
+        File.WriteAllText(AssetCatalog.Resolve(file, duplicate), "project");
+        Assert.Equal("second", File.ReadAllText(source));
+        File.Delete(source);
+        var opened = ProjectStore.Open(ProjectStore.Persist(file).Path);
+        Assert.Equal(["first", "project"], opened.Document.Assets.Select(a => File.ReadAllText(AssetCatalog.Resolve(opened, a))));
+    }
+
+    [Fact]
+    public void FileInsideAssetsIsRegisteredOnceInItsOriginalFolder()
+    {
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原位登记"));
+        var folder = Directory.CreateDirectory(Path.Combine(file.DirectoryPath, "Assets", "第一章")).FullName;
+        var source = Path.Combine(folder, "声音.wav");
+        File.WriteAllText(source, "data");
+        file = AssetCatalog.Import(file, source);
+        var audio = Assert.Single(file.Document.Assets);
+        Assert.False(audio.Linked);
+        Assert.Equal(source, AssetCatalog.Resolve(file, audio));
+        Assert.Equal(Assert.Single(file.Document.Folders).Id, AssetFolders.FolderOf(file.Document, audio));
+        file = AssetCatalog.Import(file, source);
+        Assert.Equal(audio.Id, Assert.Single(file.Document.Assets).Id);
+        Assert.Single(Directory.EnumerateFiles(file.DirectoryPath, "*.wav", SearchOption.AllDirectories));
+        Assert.True(File.Exists(source + ".meta"));
+    }
+
+    [Fact]
+    public void FailedCollectRollsBackOnlyNewCopiesAndTheirMetadata()
+    {
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("收集"));
+        var source = Path.Combine(root.FullName, "声音.wav");
+        var score = Path.Combine(root.FullName, "事件.json");
+        File.WriteAllText(source, "first");
+        File.WriteAllText(score, """{"duration":1,"bpm":100,"beatsPerBar":4,"bars":1,"tracks":[]}""");
+        file = AssetCatalog.Import(AssetCatalog.Import(file, source, link: true), score, link: true);
+        var assets = Path.Combine(file.DirectoryPath, "Assets");
+        var orphan = Path.Combine(assets, "声音.wav.meta");
+        File.WriteAllText(orphan, "keep");
+        var before = Directory.GetFiles(assets).Order().ToArray();
+        File.WriteAllText(score, "{}");
+        Assert.Throws<NotSupportedException>(() => AssetCatalog.Collect(file));
+        Assert.Equal(before, Directory.GetFiles(assets).Order().ToArray());
+        Assert.All(file.Document.Assets, a => Assert.True(a.Linked));
+        Assert.Equal("keep", File.ReadAllText(orphan));
+        Assert.Equal("first", File.ReadAllText(source));
+    }
+
+    [Fact]
+    public void CopyImportReservesBothNamesAcrossCaseDifferencesAndOrphanSidecars()
+    {
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("重名保护"));
+        var external = Path.Combine(root.FullName, "Scene.wav");
+        var first = Path.Combine(file.DirectoryPath, "Assets", "scene.WAV");
+        var orphan = Path.Combine(file.DirectoryPath, "Assets", "SCENE 2.wav.meta");
+        File.WriteAllText(first, "existing");
+        File.WriteAllText(orphan, "orphan");
+        File.WriteAllText(external, "external");
+        file = AssetCatalog.Import(file, external);
+        var imported = Assert.Single(file.Document.Assets);
+        Assert.Equal("Assets/Scene 3.wav", imported.Path);
+        Assert.True(File.Exists(AssetCatalog.Resolve(file, imported) + ".meta"));
+        Assert.Equal("existing", File.ReadAllText(first));
+        Assert.Equal("orphan", File.ReadAllText(orphan));
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]

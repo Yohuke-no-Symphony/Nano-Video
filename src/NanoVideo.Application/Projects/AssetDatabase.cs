@@ -9,19 +9,23 @@ public static class AssetDatabase
 {
     internal static ProjectFile Load(ProjectFile file) => new AssetScan(file).Run(opening: true, reloadDocuments: true);
 
-    public static ProjectFile Refresh(ProjectFile file, bool reloadDocuments = true)
+    public static ProjectFile Refresh(ProjectFile file, bool reloadDocuments = true, Action<string>? metadataCreated = null)
     {
         var updated = new AssetScan(file).Run(opening: false, reloadDocuments);
-        WriteMetadata(updated);
+        WriteMetadata(updated, metadataCreated);
         return updated;
     }
 
-    public static void WriteMetadata(ProjectFile file)
+    public static void WriteMetadata(ProjectFile file, Action<string>? metadataCreated = null)
     {
         var entries = ValidateIndex(file);
         foreach (var (path, metadata) in entries)
         {
-            AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, path), metadata.Id, metadata.Kind);
+            var full = AssetDisk.Resolve(file.DirectoryPath, path);
+            if (AssetMetadata.Ensure(file.DirectoryPath, full, metadata.Id, metadata.Kind))
+            {
+                metadataCreated?.Invoke(full + ".meta");
+            }
         }
     }
 
@@ -182,7 +186,7 @@ public static class AssetDatabase
         {
             var target = AssetDisk.Resolve(destination, item.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(AssetDisk.Resolve(source.DirectoryPath, item.Path), target);
+            AssetCopy.Create(AssetDisk.Resolve(source.DirectoryPath, item.Path), target);
         }
     }
 }

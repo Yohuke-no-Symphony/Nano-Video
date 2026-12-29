@@ -35,6 +35,32 @@ public static class AssetDisk
         return path;
     }
 
+    public static string AvailablePath(string directory, string folder, string name, bool isFolder = false,
+        Func<string, bool>? reserve = null)
+    {
+        var parent = Path.GetDirectoryName(Resolve(directory, $"{folder}/{name}"))!;
+        var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(parent))
+        {
+            foreach (var entry in Directory.EnumerateFileSystemEntries(parent))
+            {
+                occupied.Add(Path.GetFileName(entry).Normalize());
+            }
+        }
+        var stem = isFolder ? name : Path.GetFileNameWithoutExtension(name);
+        var extension = isFolder ? "" : Path.GetExtension(name);
+        for (var i = 1; ; i++)
+        {
+            var candidate = i == 1 ? name : $"{stem} {i}{extension}";
+            var key = candidate.Normalize();
+            var relative = $"{folder}/{candidate}";
+            if (!occupied.Contains(key) && !occupied.Contains(key + ".meta") && (reserve is null || reserve(relative)))
+            {
+                return relative;
+            }
+        }
+    }
+
     public static ProjectFile Materialize(ProjectFile file)
     {
         var document = file.Document;

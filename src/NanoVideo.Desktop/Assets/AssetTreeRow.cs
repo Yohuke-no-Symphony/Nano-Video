@@ -15,7 +15,8 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public ProjectAsset? Asset { get; init; }
     public ProjectResource? Resource { get; init; }
     public string? FilePath { get; init; }
-    public string Extension => Path.GetExtension(FilePath ?? Name).ToLowerInvariant();
+    public string Extension => Timeline ? ".nvtimeline" : Graph ? ".nvgraph" :
+        Script ? ScriptKind == "Shader" ? ".hlsl" : ".cs" : Path.GetExtension(FilePath ?? Name).ToLowerInvariant();
     public string? ScriptKind { get; init; }
     public bool Timeline { get; init; }
     public bool Graph { get; init; }
@@ -33,6 +34,9 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public List<AssetTreeRow> Dependencies { get; } = [];
     public bool Master { get; init; }
     public bool Missing { get; init; }
+    public bool MissingReference { get; set; }
+    public bool HasWarning => Missing || MissingReference;
+    public string Warning => UiLanguage.Get(Missing ? "Missing" : "GraphMissingReference");
     public string Details { get; init; } = "";
     public List<AssetTreeRow> Children { get; } = [];
     public int Count { get; set; }
@@ -73,8 +77,22 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         type.Equals(Extension.TrimStart('.'), StringComparison.OrdinalIgnoreCase) ||
         type.Equals(Kind?.ToString(), StringComparison.OrdinalIgnoreCase) ||
         type.Equals("media", StringComparison.OrdinalIgnoreCase) && Asset is not null ||
-        type.Equals("missing", StringComparison.OrdinalIgnoreCase) && Missing ||
+        type.Equals("missing", StringComparison.OrdinalIgnoreCase) && HasWarning ||
         type.Equals("linked", StringComparison.OrdinalIgnoreCase) && Linked;
+
+    public bool MatchesName(string term)
+    {
+        if (Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (IsFolder || ReadOnly)
+        {
+            return false;
+        }
+        var fileName = string.IsNullOrEmpty(FilePath) ? Name + Extension : Path.GetFileName(FilePath);
+        return fileName.Contains(term, StringComparison.OrdinalIgnoreCase);
+    }
 
     public IEnumerable<AssetTreeRow> DescendantsAndSelf()
     {
@@ -96,7 +114,45 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         _ => Type
     };
 
-    public string Tooltip => IsFolder ? $"{Name}  ·  {UiLanguage.Format("AssetItems", Count)}" : $"{Name}\n{Details}";
+    public string Summary
+    {
+        get
+        {
+            if (IsFolder)
+            {
+                return UiLanguage.Format("AssetItems", Count);
+            }
+            if (ReadOnly)
+            {
+                return Details;
+            }
+            var flags = new List<string>();
+            if (HasWarning)
+            {
+                flags.Add(Warning);
+            }
+            if (ActiveTimeline)
+            {
+                flags.Add(UiLanguage.Get("CurrentTimeline"));
+            }
+            if (Master)
+            {
+                flags.Add(UiLanguage.Get("Master"));
+            }
+            if (Asset is not null)
+            {
+                flags.Add(UiLanguage.Get(Linked ? "Linked" : "AssetCopy"));
+            }
+            if (References > 0 || Script)
+            {
+                flags.Add(UiLanguage.Format("ProjectReferenceCount", References));
+            }
+            return flags.Count == 0 ? Details : string.Join("  ·  ", flags);
+        }
+    }
+
+    public string Tooltip => string.Join('\n', new[] { Name, Summary, Details }
+        .Where(value => !string.IsNullOrEmpty(value)).Distinct());
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Icon))]

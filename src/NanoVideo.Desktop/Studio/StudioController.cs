@@ -50,8 +50,7 @@ internal sealed partial class StudioController
         Menu("File", "Save", SaveAsync, Key.S);
         Menu("File", "SaveAs", () => CreateAsync(true), Key.S, true);
         Menu("File", "Restore", RecoverAsync);
-        Menu("Edit", "Undo", () => RestoreHistory(true), Key.Z);
-        Menu("Edit", "Redo", () => RestoreHistory(false), Key.Z, true);
+        InitializeHistory();
         Menu("Edit", "ProjectSettings", ProjectSettingsAsync);
         Menu("Edit", "Settings", SettingsAsync);
         Menu("Assets", "Import", ImportAsync, Key.I);
@@ -89,6 +88,8 @@ internal sealed partial class StudioController
     private void ApplySettings()
     {
         Window.SetShortcuts(host.Settings.Shortcuts);
+        UpdateHistoryLabels();
+        assets.Model.OpenScriptsExternally = host.Settings.OpenScriptsExternally;
         if (previewDecodeMode != host.Settings.PreviewDecodeMode)
         {
             previewDecodeMode = host.Settings.PreviewDecodeMode;
@@ -160,7 +161,10 @@ internal sealed partial class StudioController
         _ = ReloadAsync();
     }
 
-    public void Edit(ProjectDocument document)
+    public void Edit(ProjectDocument document) => Edit(document, null);
+
+    private void Edit(ProjectDocument document, string? projectAction, ImportedFiles? imported = null,
+        bool record = true, string? timelineAction = null)
     {
         document = ClipLinks.Propagate(Document, document);
         document = AssetFolders.Prune(document);
@@ -176,7 +180,21 @@ internal sealed partial class StudioController
             }
         }
         document = SaveNewScripts(document);
-        history.Record(Document);
+        if (record)
+        {
+            if (projectAction is not null || IsResourceEdit(Document, document))
+            {
+                RecordProject(Document, document, projectAction ?? "HistoryResource", imported);
+            }
+            else
+            {
+                RecordTimeline(Document, timelineAction ?? "HistoryTimeline");
+            }
+        }
+        else
+        {
+            historyNeedsRebase = true;
+        }
         Apply(document, reusePreview: true);
     }
 
@@ -193,49 +211,6 @@ internal sealed partial class StudioController
         {
             _ = ReloadAsync();
         }
-    }
-
-    private async Task RestoreHistory(bool undo)
-    {
-        await FlushScriptAsync();
-        var current = Document;
-        var target = undo ? history.Undo(current) : history.Redo(current);
-        if (current == target)
-        {
-            return;
-        }
-        var original = target;
-        try
-        {
-            var restoredPaths = File is { } project && AssetOperations.Restore(project, target, generatedAssets, undo);
-            if (restoredPaths)
-            {
-                RememberAssetState();
-            }
-            else if (File is { } file && current.TimelineId == target.TimelineId &&
-                target.Scripts.Any(s => current.Scripts.Any(now =>
-                    now.Id == s.Id && now.Path == s.Path && now.Source != s.Source)))
-            {
-                target = ScriptFiles.ForRestore(current, target);
-                target = ScriptFiles.Save(file with { Document = target }).Document;
-            }
-            if (!restoredPaths && File is { } opened && target.Resources.Any(resource => resource.IsText &&
-                current.Resources.Any(now => now.Id == resource.Id && now.Path == resource.Path && now.Source != resource.Source)))
-            {
-                var restored = target.Resources.Select(resource =>
-                    current.Resources.FirstOrDefault(now => now.Id == resource.Id && now.Path == resource.Path) is { } existing
-                        ? resource with { Revision = existing.Revision } : resource).ToArray();
-                target = AssetDatabase.SaveResources(opened with { Document = target with { Resources = restored } }).Document;
-                RememberAssetState();
-            }
-        }
-        catch
-        {
-            // 磁盘同步失败时恢复两个历史栈，以便解决冲突后继续撤销或重做。
-            _ = undo ? history.Redo(original) : history.Undo(original);
-            throw;
-        }
-        Apply(target, reusePreview: true);
     }
 
     private Task SaveAsync() => SaveAsync(null);

@@ -55,6 +55,22 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
         }
     }
 
+    public void RemoveEmptyDirectory(string path)
+    {
+        AssetDisk.CheckPath(directory, path);
+        Directory.Delete(path, recursive: false);
+        undo.Push(() => Directory.CreateDirectory(path));
+    }
+
+    public void MoveFile(string source, string target)
+    {
+        if (!File.Exists(source))
+        {
+            throw new IOException(UiLanguage.Format("ProjectFileExternalChanges", Path.GetFileName(source)));
+        }
+        Move(source, target);
+    }
+
     private void Move(string source, string target)
     {
         AssetDisk.CheckPath(directory, source);

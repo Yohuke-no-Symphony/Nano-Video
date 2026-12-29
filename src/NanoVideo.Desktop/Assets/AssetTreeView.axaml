@@ -16,6 +16,11 @@
       <Setter Property="Padding" Value="4,0,9,0" />
       <Setter Property="MinHeight" Value="26" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="FocusAdorner">
+        <Template>
+          <Border BorderBrush="{DynamicResource WorkbenchAccent}" BorderThickness="1" IsHitTestVisible="False" />
+        </Template>
+      </Setter>
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="#263E3B" />
@@ -93,7 +98,7 @@
         <wb:WorkbenchIcon Kind="Filter" />
       </Button>
       <TextBox x:Name="Filter" FontSize="12" Padding="4,3" MinHeight="28"
-             Background="{DynamicResource WorkbenchSurface}" Text="{Binding Search, Mode=TwoWay}"
+             Background="{DynamicResource WorkbenchSurface}" Text="{Binding Search, Mode=TwoWay}" KeyDown="OnFilterKeyDown"
              PlaceholderText="{DynamicResource NV.ProjectSearch}" AutomationProperties.Name="{DynamicResource NV.ProjectSearch}" VerticalContentAlignment="Center">
       <TextBox.InnerLeftContent>
         <wb:WorkbenchIcon Kind="Search" Width="15" Height="15" Margin="6,0,0,0" Foreground="{DynamicResource WorkbenchMuted}" />
@@ -117,7 +122,8 @@
              ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown" SelectionChanged="OnFolderChanged">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="local:AssetTreeRow">
-          <Grid ColumnDefinitions="Auto,16,17,*" Height="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+          <Grid ColumnDefinitions="Auto,16,17,*" Height="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}"
+                AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Summary}">
             <Border Width="{Binding Indent}" MaxWidth="54" />
             <Button Grid.Column="1" Classes="flat" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
               <Panel>
@@ -137,7 +143,8 @@
              ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="local:AssetTreeRow">
-          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}"
+                AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Summary}">
             <Border Width="{Binding TreeIndent}" MaxWidth="90" />
             <Button Grid.Column="1" Classes="flat" Width="18" IsVisible="{Binding ShowExpander}" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
               <Panel>
@@ -151,17 +158,9 @@
             <local:AssetThumbnail IsVisible="{Binding ShowImage}" Stretch="Uniform" />
             </Panel>
             <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.folder="{Binding IsFolder}" Classes.master="{Binding Master}"
-                       Classes.missing="{Binding Missing}" Margin="4,0,3,0" />
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3">
-              <TextBlock Text="{Binding Count}" Foreground="{DynamicResource WorkbenchMuted}" FontSize="11" IsVisible="{Binding IsFolder}" />
-              <TextBlock Text="{Binding References, StringFormat='×{0}'}" FontSize="11"
-                         Foreground="{DynamicResource WorkbenchMuted}" IsVisible="{Binding Script}" />
-              <wb:WorkbenchIcon Kind="Check" Width="14" Height="14" IsVisible="{Binding ActiveTimeline}" Foreground="{DynamicResource WorkbenchAccent}" ToolTip.Tip="{DynamicResource NV.CurrentTimeline}" />
-              <wb:WorkbenchIcon Kind="Lock" Width="13" Height="13" IsVisible="{Binding PresetSection}" Foreground="{DynamicResource WorkbenchMuted}" />
-              <wb:WorkbenchIcon Kind="Star" Width="13" Height="13" IsVisible="{Binding Master}" Foreground="{DynamicResource WorkbenchAccent}" ToolTip.Tip="{DynamicResource NV.Master}" />
-              <wb:WorkbenchIcon Kind="Link" Width="13" Height="13" IsVisible="{Binding Linked}" Foreground="{DynamicResource WorkbenchMuted}" ToolTip.Tip="{DynamicResource NV.Linked}" />
-              <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" IsVisible="{Binding Missing}" Foreground="#F7AF83" ToolTip.Tip="{DynamicResource NV.Missing}" />
-            </StackPanel>
+                       Classes.missing="{Binding HasWarning}" Margin="4,0,3,0" />
+            <wb:WorkbenchIcon Grid.Column="4" Kind="Warning" Width="14" Height="14" IsVisible="{Binding HasWarning}"
+                              Foreground="#F7AF83" ToolTip.Tip="{Binding Warning}" AutomationProperties.Name="{Binding Warning}" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
@@ -172,9 +171,17 @@
     <TextBlock Grid.Column="2" IsHitTestVisible="False" Text="{DynamicResource NV.NoMatches}" IsVisible="{Binding Empty}" VerticalAlignment="Top"
                HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" Margin="0,12" />
     </Grid>
-    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="9,1,7,1" IsVisible="{Binding TwoColumns}">
-      <TextBlock Text="{Binding Selected.Name}" Foreground="{DynamicResource WorkbenchMuted}" />
-      <Slider Grid.Column="1" Width="92" Minimum="0" Maximum="96" TickFrequency="16" IsSnapToTickEnabled="True"
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" Margin="9,4,7,4" ColumnSpacing="3" MinHeight="34">
+      <StackPanel VerticalAlignment="Center" Spacing="2" ToolTip.Tip="{Binding DetailRow.Tooltip}">
+        <TextBlock Text="{Binding SelectionTitle}" />
+        <TextBlock x:Name="SelectionSummary" Text="{Binding DetailRow.Summary}" Foreground="{DynamicResource WorkbenchMuted}"
+                   Classes.missing="{Binding DetailRow.HasWarning, FallbackValue=False}" FontSize="11" />
+      </StackPanel>
+      <Button x:Name="ReferencesButton" Grid.Column="1" Classes="tool" Click="OnReferences" IsVisible="{Binding CanBrowseReferences}"
+              ToolTip.Tip="{DynamicResource NV.ProjectBrowseReferences}" AutomationProperties.Name="{DynamicResource NV.ProjectBrowseReferences}">
+        <wb:WorkbenchIcon Kind="Link" />
+      </Button>
+      <Slider Grid.Column="2" IsVisible="{Binding TwoColumns}" Width="80" Minimum="0" Maximum="96" TickFrequency="16" IsSnapToTickEnabled="True"
               ToolTip.Tip="{DynamicResource NV.ProjectScale}" AutomationProperties.Name="{DynamicResource NV.ProjectScale}"
               Value="{Binding ThumbnailSize, Mode=TwoWay}" />
     </Grid>

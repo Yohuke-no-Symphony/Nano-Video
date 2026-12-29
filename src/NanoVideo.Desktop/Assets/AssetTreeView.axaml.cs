@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -65,6 +66,7 @@ public sealed partial class AssetTreeView : UserControl
                     }
                 }
             }
+            Model.SelectionCount = Tree.SelectedItems!.Count;
             rebuilding = false;
         };
         Model.PropertyChanged += (_, e) =>
@@ -120,6 +122,7 @@ public sealed partial class AssetTreeView : UserControl
     {
         if (!rebuilding)
         {
+            Model.SelectionCount = Tree.SelectedItems!.Count;
             Model.Selected = Tree.SelectedItem as AssetTreeRow;
         }
     }
@@ -152,10 +155,51 @@ public sealed partial class AssetTreeView : UserControl
 
     private void OnInsertScript(object? sender, RoutedEventArgs e)
     {
-        if (Model.Selected is { Script: true } row)
+        if (Model.SelectedScript && Model.HasEditableGraph && Model.Selected is { } row)
         {
             InsertScriptRequested?.Invoke(row.Id);
         }
+    }
+
+    private void OnFilterKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Model.Search = null;
+            FocusSelection();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down)
+        {
+            Model.Selected ??= Model.Visible.FirstOrDefault(row => !row.IsFolder) ?? Model.Visible.FirstOrDefault();
+            FocusSelection();
+            e.Handled = true;
+        }
+    }
+
+    private void FocusSelection()
+    {
+        RevealSelection();
+        if (Model.Selected is { } row && Tree.ContainerFromItem(row) is ListBoxItem item)
+        {
+            item.Focus(NavigationMethod.Tab);
+        }
+        else
+        {
+            Tree.Focus();
+        }
+    }
+
+    private void FollowReference(Guid id)
+    {
+        SelectResource(id);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Model.Selected?.Id == id && this.IsAttachedToVisualTree())
+            {
+                FocusSelection();
+            }
+        }, DispatcherPriority.Loaded);
     }
 
     private void OnExpand(object? sender, RoutedEventArgs e)
@@ -183,13 +227,14 @@ public sealed partial class AssetTreeView : UserControl
         {
             switch (e.Key)
             {
-                case Key.C or Key.X when Editable(rows):
+                case Key.C when CanCopy(rows):
+                case Key.X when Editable(rows):
                     Copy(rows, e.Key == Key.X);
                     break;
                 case Key.V when Model.CanCreateFolder:
                     Paste(Model.CurrentFolder);
                     break;
-                case Key.D when Editable(rows):
+                case Key.D when CanCopy(rows):
                     Duplicate(rows);
                     break;
                 case Key.F:
@@ -217,7 +262,7 @@ public sealed partial class AssetTreeView : UserControl
                 case Key.F2 when row?.Editable == true:
                     _ = NameAsync(row);
                     break;
-                case Key.Delete or Key.Back when Editable(rows):
+                case Key.Delete or Key.Back when Editable(rows) && AssetTreeViewModel.RemovalBlock(rows) is null:
                     _ = RemoveAsync(rows);
                     break;
                 case Key.F5:
@@ -236,17 +281,28 @@ public sealed partial class AssetTreeView : UserControl
 
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        var row = RowAt(e.Source);
+        var row = e.TryGetPosition(this, out _) ? RowAt(e.Source) : (sender as ListBox)?.SelectedItem as AssetTreeRow;
         if (row is null || !Tree.SelectedItems!.Contains(row))
         {
             Tree.SelectedItems!.Clear();
             Model.Selected = row;
         }
-        CreateContextMenu().Open(sender as Control ?? Tree);
+        var menu = CreateContextMenu();
+        if (menu.Items.Count > 0)
+        {
+            menu.Open(sender as Control ?? Tree);
+        }
         e.Handled = true;
     }
 
     private static bool Editable(AssetTreeRow[] rows) => rows.Length > 0 && rows.All(row => row.Editable);
+
+    private static bool CanCopy(AssetTreeRow[] rows) => Editable(rows) &&
+        rows.SelectMany(row => row.DescendantsAndSelf()).All(item => !item.Missing);
+
+    private bool CanPaste(Guid destination) => Model.Find(destination) is { IsFolder: true, ReadOnly: false } &&
+        clipboard.Length > 0 && clipboard.All(id => Model.Find(id) is { Editable: true } source &&
+            (cut ? Model.CanMove(source, destination) : !source.DescendantsAndSelf().Any(item => item.Missing)));
 
     private void Copy(AssetTreeRow[] rows, bool move)
     {
@@ -272,11 +328,11 @@ public sealed partial class AssetTreeView : UserControl
 
     private void Paste(Guid destination)
     {
-        var rows = clipboard.Select(Model.Find).OfType<AssetTreeRow>().ToArray();
-        if (rows.Length == 0 || rows.Length != clipboard.Length)
+        if (!CanPaste(destination))
         {
             return;
         }
+        var rows = clipboard.Select(Model.Find).OfType<AssetTreeRow>().ToArray();
         if (cut)
         {
             _ = ApplyAsync(() =>

@@ -15,7 +15,7 @@ public sealed record UserSettings
     public bool OpenScriptsExternally { get; init; } = true;
     public string ExternalEditor { get; init; } = "auto";
     public string Workspace { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NanoVideo");
-    public bool LinkAudio { get; init; } = true;
+    public bool LinkAudio { get; init; }
     public bool LinkOther { get; init; }
     public int AutoSaveMinutes { get; init; } = 2;
     public int BackupMinutes { get; init; } = 5;

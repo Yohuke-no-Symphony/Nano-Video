@@ -43,7 +43,7 @@ public sealed class ProjectRoundTripTests : IDisposable
         var midi = Path.Combine(root.FullName, "旋律.mid");
         File.WriteAllText(audio, "audio");
         File.WriteAllText(midi, "midi");
-        file = AssetCatalog.Import(AssetCatalog.Import(file, audio), midi);
+        file = AssetCatalog.Import(AssetCatalog.Import(file, audio, link: true), midi);
         Assert.True(file.Document.Assets[0].Linked);
         Assert.False(file.Document.Assets[1].Linked);
         file = file with { Document = file.Document with { MasterId = file.Document.Assets[0].Id } };
@@ -116,7 +116,7 @@ public sealed class ProjectRoundTripTests : IDisposable
         var old = Path.Combine(root.FullName, "x.wav");
         var replacement = Path.Combine(root.FullName, "y.wav");
         File.WriteAllText(old, "audio");
-        file = AssetCatalog.Import(file, old);
+        file = AssetCatalog.Import(file, old, link: true);
         File.Move(old, replacement);
         Assert.Throws<FileNotFoundException>(() => AssetCatalog.Collect(file));
         var asset = AssetCatalog.Bind(file.DirectoryPath, file.Document.Assets.Single(), replacement, true);

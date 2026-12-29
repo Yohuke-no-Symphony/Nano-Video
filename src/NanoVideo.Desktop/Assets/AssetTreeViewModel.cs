@@ -23,6 +23,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public event Action<AssetTreeRow>? FileRequested;
     public event Action? Rebuilding;
     public event Action? Rebuilt;
+    public bool OpenScriptsExternally { get; set; } = true;
     private Dictionary<Guid, AssetTreeRow> index = [];
     private Guid location = AssetFolders.Root;
 
@@ -46,7 +47,17 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateFolder))]
     [NotifyPropertyChangedFor(nameof(SelectedScript))]
+    [NotifyPropertyChangedFor(nameof(DetailRow))]
+    [NotifyPropertyChangedFor(nameof(SelectionTitle))]
+    [NotifyPropertyChangedFor(nameof(CanBrowseReferences))]
     private AssetTreeRow? selected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailRow))]
+    [NotifyPropertyChangedFor(nameof(SelectionTitle))]
+    [NotifyPropertyChangedFor(nameof(CanBrowseReferences))]
+    [NotifyPropertyChangedFor(nameof(SelectedScript))]
+    private int selectionCount;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Searching))]
@@ -64,11 +75,15 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public bool CanRename => Selected is { Editable: true };
     public bool CanCreateFolder => Selected?.ReadOnly != true && (Selected is not null || CurrentDirectory?.ReadOnly != true);
     public bool CanMoveSelection => Selected is { Editable: true } row && folders.Keys.Any(id => CanMove(row, id));
-    public bool CanRemove => Selected is { Editable: true, References: 0, ActiveTimeline: false };
-    public bool SelectedScript => Selected is { Script: true, CanInsert: true };
+    public bool CanRemove => Selected is { Editable: true } row && RemovalBlock([row]) is null;
+    public bool SelectedScript => SelectionCount <= 1 && Selected is { Script: true, CanInsert: true };
     public bool CanRelink => Selected?.Asset is not null;
     public bool CanSetMaster => Selected is { Asset.Kind: AssetKind.Audio, Master: false, Missing: false };
     public AssetTreeRow? CurrentDirectory => folders.GetValueOrDefault(location);
+    public AssetTreeRow? DetailRow => SelectionCount > 1 ? null : Selected ?? CurrentDirectory;
+    public string? SelectionTitle => SelectionCount > 1
+        ? UiLanguage.Format("ProjectSelectionCount", SelectionCount) : DetailRow?.Name;
+    public bool CanBrowseReferences => DetailRow?.ReferencedBy.Count > 0;
     public Guid CurrentFolder => Selected is { ReadOnly: false } row ? row.IsFolder ? row.Id : row.ParentId!.Value :
         CurrentDirectory is { ReadOnly: false } folder ? folder.Id : AssetFolders.Root;
     public Guid ScriptFolder => CurrentFolder;
@@ -123,11 +138,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                     ? UiLanguage.Get("AssetEvents") : "MIDI",
                 _ => UiLanguage.Get(master ? "Master" : "AssetAudio")
             };
-            var state = UiLanguage.Get(missing ? "Missing" : asset.Linked ? "AssetLinked" : "AssetCopy");
             folders[parent].Children.Add(new(asset.Id, asset.Name, parent)
             {
                 Asset = asset, Master = master, Missing = missing, FilePath = path,
-                Details = $"{kind}  ·  {state}\n{path}"
+                Details = $"{kind}\n{path}"
             });
         }
         foreach (var timeline in current.Timelines)
@@ -147,14 +161,13 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 Kind = graph.Kind
             });
         }
-        var instances = ProjectReferences.Nodes(current).ToLookup(node => node.ScriptId ?? node.Id);
         foreach (var node in current.Scripts)
         {
             var parent = AssetFolders.FolderOf(current, node);
             folders[parent].Children.Add(new(node.Id, node.Path is null ? node.Label : Path.GetFileName(node.Path), parent)
             {
                 ScriptKind = node.Kind, CanInsert = node.IsNode, Missing = node.Missing, FilePath = Full(node.Path),
-                Details = $"{UiLanguage.Get(node.Kind + "Item")}  ·  {UiLanguage.Format("AssetScriptCount", instances[node.Id].Count())}"
+                Details = $"{UiLanguage.Get(node.Kind + "Item")}\n{node.Path}"
             });
         }
         foreach (var resource in current.Resources)
@@ -178,11 +191,16 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 if (index.TryGetValue(id, out var dependency))
                 {
                     dependency.References++;
+                    item.MissingReference |= dependency.Missing;
                     if (!item.Dependencies.Contains(dependency))
                     {
                         item.Dependencies.Add(dependency);
                         dependency.ReferencedBy.Add(item);
                     }
+                }
+                else if (id != Guid.Empty)
+                {
+                    item.MissingReference = true;
                 }
             }
         }
@@ -306,7 +324,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             rows.AddRange(folder.Children);
         }
         Directories = directories.ToArray();
-        Breadcrumb = CurrentDirectory is { } current ? FolderPath(current) : "Assets";
+        Breadcrumb = CurrentDirectory is { } current ? PathOf(current) : "Assets";
         foreach (var row in rows)
         {
             row.Layout(TwoColumns, ThumbnailSize);
@@ -315,11 +333,14 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         Selected = rows.FirstOrDefault(row => row.Id == previous);
         OnPropertyChanged(nameof(CurrentDirectory));
         OnPropertyChanged(nameof(CanCreateFolder));
+        OnPropertyChanged(nameof(DetailRow));
+        OnPropertyChanged(nameof(SelectionTitle));
+        OnPropertyChanged(nameof(CanBrowseReferences));
         Rebuilt?.Invoke();
 
         void Append(AssetTreeRow row, bool include, bool showDirectory)
         {
-            var matches = include || terms.All(term => row.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
+            var matches = include || terms.All(row.MatchesName);
             var accepted = matches && (types.Length == 0 || types.Any(row.Matches));
             if (!row.IsFolder)
             {
@@ -361,6 +382,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public void Activate(AssetTreeRow row)
     {
         Selected = row;
+        if (row.Missing)
+        {
+            return;
+        }
         if (row.IsFolder)
         {
             if (TwoColumns)
@@ -454,7 +479,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
     }
 
-    private string FolderPath(AssetTreeRow row)
+    public string PathOf(AssetTreeRow row)
     {
         var path = row.Name;
         while (row.ParentId is { } parent)
@@ -467,7 +492,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public IEnumerable<(Guid Id, string Path)> Destinations(AssetTreeRow[] rows) =>
         folders.Values.Where(item => rows.All(row => CanMove(row, item.Id)))
-            .Select(folder => (folder.Id, FolderPath(folder)));
+            .Select(folder => (folder.Id, PathOf(folder)));
 
     public AssetTreeRow[] TopLevel(IEnumerable<AssetTreeRow> rows)
     {
@@ -575,6 +600,22 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             EditRequested?.Invoke(RemoveSelection([row]));
         }
+    }
+
+    public static string? RemovalBlock(AssetTreeRow[] rows)
+    {
+        var included = rows.SelectMany(row => row.DescendantsAndSelf()).ToHashSet();
+        if (included.Any(item => item.ActiveTimeline))
+        {
+            return UiLanguage.Get("ProjectCurrentInUse");
+        }
+        // Deleting a material together with its shader is safe if no other resource uses either.
+        if (included.Any(item => item.References > 0 &&
+            (item.ReferencedBy.Count == 0 || item.ReferencedBy.Any(owner => !included.Contains(owner)))))
+        {
+            return UiLanguage.Get("AssetInUse");
+        }
+        return null;
     }
 
     public ProjectDocument RemoveSelection(AssetTreeRow[] rows)

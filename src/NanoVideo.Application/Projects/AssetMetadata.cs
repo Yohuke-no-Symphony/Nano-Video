@@ -28,17 +28,19 @@ internal sealed record AssetMetadata(Guid Id, string Kind)
         }
     }
 
-    internal static void Ensure(string directory, string path, Guid id, string kind)
+    internal static bool Ensure(string directory, string path, Guid id, string kind)
     {
         if (!Path.Exists(path))
         {
-            return;
+            return false;
         }
         Check(directory, path, id, kind);
-        if (!File.Exists(path + ".meta"))
+        if (File.Exists(path + ".meta"))
         {
-            JsonFile.Write(path + ".meta", new AssetMetadata(id, kind), overwrite: false);
+            return false;
         }
+        JsonFile.Write(path + ".meta", new AssetMetadata(id, kind), overwrite: false);
+        return true;
     }
 
     internal static InvalidDataException Invalid(string path) =>

@@ -118,21 +118,46 @@ public static class AssetCatalog
         return AssetDisk.Resolve(file.DirectoryPath, asset.Path);
     }
 
-    public static ProjectFile Import(ProjectFile file, string source, bool? link = null, Guid? preferredFolder = null)
+    public static bool IsProjectPath(ProjectFile file, string path)
     {
+        var relative = Path.GetRelativePath(Path.Combine(file.DirectoryPath, "Assets"), path);
+        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar);
+    }
+
+    public static ProjectFile Import(ProjectFile file, string source, bool? link = null, Guid? preferredFolder = null) =>
+        Import(file, source, out _, link, preferredFolder, default);
+
+    public static ProjectFile Import(ProjectFile file, string source, out ProjectAsset imported, bool? link,
+        Guid? preferredFolder, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        source = Path.GetFullPath(source);
         var kind = CandidateKind(source);
-        var asset = new ProjectAsset(Guid.NewGuid(), kind, Path.GetFullPath(source), true);
+        if (IsProjectPath(file, source))
+        {
+            // Finder 已经复制到项目中的文件保留实际位置，随行的 .meta 仍由同一轮扫描验证。
+            var relative = AssetDisk.Relative(file, source);
+            _ = AssetDisk.Resolve(file.DirectoryPath, relative);
+            _ = Classify(source);
+            var registered = AssetDatabase.Refresh(file, reloadDocuments: false);
+            imported = registered.Document.Assets.FirstOrDefault(asset =>
+                !asset.Linked && asset.Path.Equals(relative, StringComparison.OrdinalIgnoreCase))
+                ?? throw AssetMetadata.Invalid(relative);
+            return registered;
+        }
+        var asset = new ProjectAsset(Guid.NewGuid(), kind, source, true);
         var document = file.Document;
         var root = AssetFolders.Root;
         var folderId = preferredFolder is { } id && AssetFolders.RootOf(document, id) == root ? id : root;
-        asset = Bind(file.DirectoryPath, asset, source, link ?? kind == AssetKind.Audio,
-            AssetFolders.RelativePath(document, folderId));
-        document = document with { Assets = [.. document.Assets, asset] };
-        return file with { Document = folderId == root ? document : AssetFolders.MoveAsset(document, asset.Id, folderId) };
+        imported = Bind(file.DirectoryPath, asset, source, link ?? false, AssetFolders.RelativePath(document, folderId), token);
+        document = document with { Assets = [.. document.Assets, imported] };
+        return file with { Document = folderId == root ? document : AssetFolders.MoveAsset(document, imported.Id, folderId) };
     }
 
-    public static ProjectAsset Bind(string directory, ProjectAsset asset, string source, bool link, string? folder = null)
+    public static ProjectAsset Bind(string directory, ProjectAsset asset, string source, bool link, string? folder = null,
+        CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (!File.Exists(source))
         {
             throw new FileNotFoundException(LanguageCatalog.Format("AssetRelinkMissing", source), source);
@@ -147,21 +172,38 @@ public static class AssetCatalog
         }
 
         var parent = folder ?? "Assets";
-        var relative = Path.Combine(parent, Path.GetFileName(source));
-        var destination = AssetDisk.Resolve(directory, relative.Replace('\\', '/'));
-        for (var index = 2; Path.Exists(destination) || Path.Exists(destination + ".meta"); index++)
-        {
-            relative = Path.Combine(parent, $"{Path.GetFileNameWithoutExtension(source)} {index}{Path.GetExtension(source)}");
-            destination = Path.Combine(directory, relative);
-        }
-        AssetDisk.CheckPath(directory, destination);
+        var relative = AssetDisk.AvailablePath(directory, parent, Path.GetFileName(source));
+        var destination = AssetDisk.Resolve(directory, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        File.Copy(source, destination);
-        AssetMetadata.Ensure(directory, destination, asset.Id, "Media");
-        return asset with { Path = relative.Replace('\\', '/'), Linked = false, Fingerprint = AssetDisk.Stamp(destination) };
+        AssetCopy.Create(source, destination, token);
+        try
+        {
+            var fingerprint = AssetDisk.Stamp(destination);
+            AssetMetadata.Ensure(directory, destination, asset.Id, "Media");
+            return asset with { Path = relative, Linked = false, Fingerprint = fingerprint };
+        }
+        catch
+        {
+            File.Delete(destination);
+            throw;
+        }
     }
 
-    public static ProjectFile Collect(ProjectFile file)
+    public static void VerifyBinding(ProjectFile file, ProjectAsset asset)
+    {
+        if (asset.Linked)
+        {
+            return;
+        }
+        var path = Resolve(file, asset);
+        AssetMetadata.Check(file.DirectoryPath, path, asset.Id, "Media");
+        if (File.Exists(path) && asset.Fingerprint is { } stamp && AssetDisk.Stamp(path) != stamp)
+        {
+            throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", asset.Name));
+        }
+    }
+
+    public static ProjectFile Collect(ProjectFile file, CancellationToken token = default)
     {
         var linked = file.Document.Assets.Where(asset => asset.Linked).ToArray();
         foreach (var asset in linked)
@@ -172,10 +214,33 @@ public static class AssetCatalog
                     asset.Name), asset.Path);
             }
         }
-        var assets = file.Document.Assets.Select(asset => asset.Linked
-            ? Bind(file.DirectoryPath, asset, asset.Path, false,
-                AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, asset)))
-            : asset).ToArray();
-        return file with { Document = file.Document with { Assets = assets } };
+        var assets = file.Document.Assets.ToArray();
+        var created = new List<ProjectAsset>();
+        try
+        {
+            for (var i = 0; i < assets.Length; i++)
+            {
+                var asset = assets[i];
+                if (!asset.Linked)
+                {
+                    continue;
+                }
+                var folder = AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, asset));
+                assets[i] = Bind(file.DirectoryPath, asset, asset.Path, false, folder, token);
+                created.Add(assets[i]);
+            }
+            token.ThrowIfCancellationRequested();
+            return file with { Document = file.Document with { Assets = assets } };
+        }
+        catch
+        {
+            foreach (var asset in created)
+            {
+                var path = Resolve(file, asset);
+                File.Delete(path + ".meta");
+                File.Delete(path);
+            }
+            throw;
+        }
     }
 }

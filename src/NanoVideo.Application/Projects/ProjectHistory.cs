@@ -4,12 +4,14 @@ namespace NanoVideo.Application.Projects;
 
 public sealed class ProjectHistory
 {
-    private readonly Stack<ProjectDocument> undo = new();
-    private readonly Stack<ProjectDocument> redo = new();
+    private readonly Stack<(ProjectDocument Document, string? Action)> undo = new();
+    private readonly Stack<(ProjectDocument Document, string? Action)> redo = new();
 
-    public void Record(ProjectDocument previous)
+    public string? ActionName(bool isUndo) => (isUndo ? undo : redo).TryPeek(out var item) ? item.Action : null;
+
+    public void Record(ProjectDocument previous, string? action = null)
     {
-        undo.Push(previous);
+        undo.Push((previous, action));
         redo.Clear();
     }
 
@@ -25,11 +27,11 @@ public sealed class ProjectHistory
         RebaseStack(undo);
         RebaseStack(redo);
 
-        void RebaseStack(Stack<ProjectDocument> stack)
+        void RebaseStack(Stack<(ProjectDocument Document, string? Action)> stack)
         {
             var previous = current;
-            var rebased = new Stack<ProjectDocument>();
-            foreach (var item in stack)
+            var rebased = new Stack<(ProjectDocument Document, string? Action)>();
+            foreach (var (item, action) in stack)
             {
                 if (item.TimelineId != current.TimelineId || item.Timelines.Length == 0)
                 {
@@ -47,7 +49,7 @@ public sealed class ProjectHistory
                 var updated = previous.Timelines.Select(t => t.Id == old.Id ? old with { Name = t.Name, Path = t.Path } : t).ToArray();
                 var restored = TimelineFiles.Activate(previous with { Timelines = updated }, old.Id);
                 previous = ScriptAssets.Normalize(ClipLinks.Rebase(previous, restored, item));
-                rebased.Push(previous);
+                rebased.Push((previous, action));
             }
             stack.Clear();
             foreach (var item in rebased)
@@ -60,14 +62,15 @@ public sealed class ProjectHistory
     public ProjectDocument Undo(ProjectDocument current) => Move(undo, redo, current);
     public ProjectDocument Redo(ProjectDocument current) => Move(redo, undo, current);
 
-    private static ProjectDocument Move(Stack<ProjectDocument> source, Stack<ProjectDocument> destination,
+    private static ProjectDocument Move(Stack<(ProjectDocument Document, string? Action)> source,
+        Stack<(ProjectDocument Document, string? Action)> destination,
         ProjectDocument current)
     {
         if (!source.TryPop(out var project))
         {
             return current;
         }
-        destination.Push(current);
-        return project with { TimelineFiles = current.TimelineFiles, GraphFiles = current.GraphFiles };
+        destination.Push((current, project.Action));
+        return project.Document with { TimelineFiles = current.TimelineFiles, GraphFiles = current.GraphFiles };
     }
 }

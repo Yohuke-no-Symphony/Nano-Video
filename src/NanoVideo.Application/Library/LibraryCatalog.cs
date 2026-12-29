@@ -165,7 +165,7 @@ public sealed class LibraryCatalog
                 var copy = target.Document.Resources.Single(r => r.Id == assetIds[item.Id]);
                 var destination = AssetDisk.Resolve(target.DirectoryPath, copy.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Copy(AssetDisk.Resolve(source.DirectoryPath, item.Path), destination);
+                AssetCopy.Create(AssetDisk.Resolve(source.DirectoryPath, item.Path), destination);
                 moved.Add(destination);
                 AssetMetadata.Ensure(target.DirectoryPath, destination, copy.Id, "Resource");
                 moved.Add(destination + ".meta");

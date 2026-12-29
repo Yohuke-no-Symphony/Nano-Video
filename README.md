@@ -82,7 +82,7 @@ A project has one resource root, `Assets/`. Organize folders by scene, sequence 
 
 Use the Project panel to move files or create independent copies. If you move files outside NanoVideo, move their adjacent `.meta` files too. Keep those files under version control. This release reads and writes v1 only. Keep a separate copy of projects from incompatible releases.
 
-Audio files are linked by default. Before moving a project, choose **Assets → Collect project assets** and copy the entire project folder, including `Assets/`. Snapshots in `backup/` preserve project state. Keep the source media and fonts with the project. You can rebuild `caches/` after closing the project.
+Imports copy media into the project by default, including audio. You can also link to external media. Before moving a project with linked files, choose **Assets → Collect project assets** and copy the entire project folder, including `Assets/`. Snapshots in `backup/` preserve project state. Keep the source media and fonts with the project. You can rebuild `caches/` after closing the project.
 
 Choose **Create → C# script** in any folder. Open an editable effect graph or subgraph, then right-click the script and choose **Add to graph**. Double-click a script to open the configured IDE. To edit a single file inside NanoVideo, use **Open with → Built-in editor**. The [IDE guide](docs/script-projects.md) covers preferences, regeneration and recovery.
 

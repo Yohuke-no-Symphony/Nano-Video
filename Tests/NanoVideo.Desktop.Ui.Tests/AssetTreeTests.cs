@@ -23,11 +23,18 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class AssetTreeTests
 {
-    [AvaloniaFact]
-    public async Task ExternalLibraryDropsRespectFolderAndLinkPolicyWithoutAddingPlaybackSources()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExternalLibraryDropsRespectFolderAndLinkPolicyWithoutAddingPlaybackSources(bool linkAudio)
     {
         var directory = Directory.CreateTempSubdirectory("vm-library-drop-");
         var host = new StudioHost(directory.FullName);
+        Assert.False(host.Settings.LinkAudio);
+        if (linkAudio)
+        {
+            host.Configure(host.Settings with { LinkAudio = true });
+        }
         var window = App.CreateMainWindow();
         var studio = new StudioController(window, host);
         var document = AssetFolders.Create(ProjectDocument.CreateDefault("混合拖入"), AssetFolders.Root, "配器");
@@ -47,13 +54,14 @@ public sealed class AssetTreeTests
             var folder = document.Folders.Single().Id;
             var imported = await studio.ImportMediaAsync(paths, true, folder);
             Assert.Equal(paths.Length, imported.Length);
-            Assert.Equal([true, false, false, false, false], imported.Select(a => a.Linked));
+            Assert.Equal([linkAudio, false, false, false, false], imported.Select(a => a.Linked));
             Assert.Equal([folder, folder, folder, folder, folder],
                 imported.Select(a => AssetFolders.FolderOf(studio.Document, a)));
             Assert.Null(studio.Document.MasterId);
             Assert.Equal(file.Document.Range, studio.Document.Range);
             Assert.Empty(studio.Document.Sequence.Tracks);
-            Assert.Equal(imported[0].Id, Assert.Single(await studio.ImportMediaAsync([paths[0]], false)).Id);
+            var existing = AssetCatalog.Resolve(studio.File!, imported[0]);
+            Assert.Equal(imported[0].Id, Assert.Single(await studio.ImportMediaAsync([existing], false)).Id);
             Assert.Equal(paths.Length, studio.Document.Assets.Length);
             var extra = Path.Combine(directory.FullName, "额外.png");
             File.WriteAllText(extra, "extra");
@@ -247,7 +255,8 @@ public sealed class AssetTreeTests
             async Task InvokeMenu(string title)
             {
                 var item = window.MenuBar.Items.OfType<MenuItem>().SelectMany(menu => menu.Items.OfType<MenuItem>())
-                    .Single(action => Equals(action.Header, title));
+                    .Single(action => action.Header is string label && (label == title ||
+                        label.StartsWith(title + " · ", StringComparison.Ordinal)));
                 await Assert.IsAssignableFrom<IAsyncRelayCommand>(item.Command).ExecuteAsync(null);
                 Render(window);
             }

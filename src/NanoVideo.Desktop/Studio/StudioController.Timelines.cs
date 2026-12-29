@@ -60,6 +60,7 @@ internal sealed partial class StudioController
         restoreRange = previous.Range;
         history = previous.History ?? new();
         history.Rebase(next);
+        historyNeedsRebase = projectScope = false;
         transport.Configure(next, 0, true);
         tracks.Clear();
         preview.Present(new(next.Width, next.Height), (_, _) => { });

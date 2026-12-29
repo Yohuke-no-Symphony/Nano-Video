@@ -144,7 +144,7 @@ internal sealed partial class StudioController
                     return false;
                 }
                 context.EnterCommit();
-                Edit(next);
+                Edit(next, null, timelineAction: "HistoryPlace");
                 return true;
             }, canCancel: true);
             if (!placed)

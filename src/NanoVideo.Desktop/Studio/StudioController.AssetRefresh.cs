@@ -182,7 +182,7 @@ internal sealed partial class StudioController
             if (next != file.Document)
             {
                 currentVersion = build;
-                Edit(next);
+                Edit(next, null, record: false);
             }
         }, restrictEditing: false, canCancel: true, keepHistory: false, resource: file.Path);
     }
@@ -259,6 +259,7 @@ internal sealed partial class StudioController
             }
             else
             {
+                historyNeedsRebase = true;
                 Apply(result);
             }
             if (model.ScriptProjectError is not null || !System.IO.File.Exists(ScriptWorkspace.ProjectPath(file)) ||
@@ -288,11 +289,8 @@ internal sealed partial class StudioController
                 generatedAssets.Add(folder.Id);
             }
         }
-        Edit(next);
-        if (removed)
-        {
-            ResetAssetHistory();
-        }
+        var action = next.Folders.Length > Document.Folders.Length ? "ProjectFolder" : "HistoryOrganize";
+        Edit(next, action, record: !removed);
         RememberAssetState();
     }
 }
