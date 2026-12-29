@@ -69,6 +69,6 @@ public static partial class CompositionVariants
         document.Timelines.FirstOrDefault(t => t.Id == id) ?? throw Missing();
 
     private static InvalidDataException Missing() => new(LanguageCatalog.Get("VariantMissing"));
-    private static string BaseReference(Guid id) => $"variant-{id:N}-base";
+    internal static string BaseReference(Guid id) => $"variant-{id:N}-base";
     internal static string ValidReference(Guid id) => $"variant-{id:N}-valid";
 }

@@ -125,7 +125,13 @@ public sealed partial class ProjectVersions
     public VersionCleanup Collect(IEnumerable<string>? retainedVersions = null)
     {
         using var access = Access(write: true);
-        var versions = ReadReferences().Values.ToHashSet(StringComparer.Ordinal);
+        return CollectCore(ReadReferences(), retainedVersions, false);
+    }
+
+    private VersionCleanup CollectCore(Dictionary<string, string> references, IEnumerable<string>? retainedVersions,
+        bool updateIndex)
+    {
+        var versions = references.Values.ToHashSet(StringComparer.Ordinal);
         versions.UnionWith(retainedVersions ?? []);
         versions.UnionWith(Bases(project.Document));
         var objects = new HashSet<string>(StringComparer.Ordinal);
@@ -140,13 +146,14 @@ public sealed partial class ProjectVersions
                 pending.Enqueue(basis);
             }
         }
+        if (updateIndex)
+        {
+            JsonFile.Write(IndexPath, references);
+        }
         long bytes = 0;
         var removed = RemoveUnused("manifests", ".json", versions);
         var blobs = RemoveUnused("objects", ".blob", objects);
         return new(removed, blobs, bytes);
-
-        static IEnumerable<string> Bases(ProjectDocument document) =>
-            document.Timelines.Where(t => t.Variant is not null).Select(t => t.Variant!.BaseVersion);
 
         int RemoveUnused(string folder, string extension, HashSet<string> keep)
         {

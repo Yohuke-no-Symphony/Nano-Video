@@ -13,16 +13,18 @@ internal static class VersionExport
     {
         token.ThrowIfCancellationRequested();
         CheckTrust(project.Document);
-        var store = new ProjectVersions(project);
         if (versionId is null)
         {
-            var conflicts = await store.ConflictsAsync(token).ConfigureAwait(false);
-            if (conflicts.Length > 0)
+            var output = await CompositionVariants.RefreshOutputAsync(project, token).ConfigureAwait(false);
+            output.ThrowIfFailed();
+            if (output.Conflicts.Length > 0)
             {
                 throw new InvalidOperationException(LanguageCatalog.Format("VersionConflict",
-                    string.Join(", ", conflicts.Select(update => update.Current.Name))));
+                    string.Join(", ", output.Conflicts.Select(update => update.Current.Name))));
             }
+            project = project with { Document = output.Document };
         }
+        var store = new ProjectVersions(project);
         var snapshot = await (versionId is null ? store.FreezeAsync(token) : store.OpenAsync(versionId, token))
             .ConfigureAwait(false);
         try

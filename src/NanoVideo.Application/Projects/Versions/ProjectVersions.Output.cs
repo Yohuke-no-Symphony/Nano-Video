@@ -43,20 +43,8 @@ public sealed partial class ProjectVersions
     /// <summary>只读检查当前输出及其嵌套变体。返回值仅用于诊断，应用更新前须重新捕获源版本。</summary>
     public async Task<CompositionUpdate[]> ConflictsAsync(CancellationToken token = default)
     {
-        token.ThrowIfCancellationRequested();
-        var file = TimelineFiles.Prepare(project);
-        var document = TimelineFiles.Capture(file.Document);
-        var selected = ProjectReferences.Children(document, document.Sequence).Select(t => t.Id)
-            .Append(document.TimelineId).ToHashSet();
-        var result = new List<CompositionUpdate>();
-        foreach (var timeline in document.Timelines.Where(t => t.Variant is not null && selected.Contains(t.Id)))
-        {
-            var update = await CompositionVariants.CheckForExportAsync(file, timeline.Id, token).ConfigureAwait(false);
-            if (update.Conflicts.Length > 0)
-            {
-                result.Add(update);
-            }
-        }
-        return [.. result];
+        var output = await CompositionVariants.RefreshOutputAsync(project, token).ConfigureAwait(false);
+        output.ThrowIfFailed();
+        return output.Conflicts;
     }
 }

@@ -30,7 +30,7 @@ public sealed class VersionCommandLineTests : IDisposable
             t.Id == source.Id ? WithText(t, "Upstream") : t).ToArray();
         var conflicting = ProjectStore.Persist(top with { Document = top.Document with { Timelines = changed } });
         var current = new ProjectVersions(conflicting);
-        var before = current.References().OrderBy(e => e.Key).ToArray();
+        var before = current.References().OrderBy(e => e.Key, StringComparer.Ordinal).ToArray();
         var issue = Assert.Single(await current.ConflictsAsync());
         Assert.Equal(childId, issue.VariantId);
         Assert.False(issue.CanApply);
@@ -48,8 +48,34 @@ public sealed class VersionCommandLineTests : IDisposable
         var sourceOutput = Path.Combine(root.FullName, "source.mp4");
         await RunAsync(0, sourcePath, sourceOutput);
         Assert.True(new FileInfo(sourceOutput).Length > 0);
-        Assert.Equal(before, current.References().OrderBy(e => e.Key));
+        Assert.Equal(before, current.References().OrderBy(e => e.Key, StringComparer.Ordinal));
         Assert.Empty(Directory.GetDirectories(Path.Combine(file.DirectoryPath, "versions", "queue")));
+    }
+
+    [Fact]
+    public async Task ExportAppliesACompatibleSourceChangeInMemoryWithoutRewritingEitherVariant()
+    {
+        var file = Create();
+        var source = file.Document.Timelines.Single();
+        var child = await CompositionVariants.CreateAsync(file, source.Id, "Child");
+        var nested = await CompositionVariants.CreateAsync(file with { Document = child }, child.TimelineId, "Nested");
+        var track = source.Sequence.Tracks.Single();
+        var longer = track.Clips.Single() with { Duration = 1 };
+        var updated = source with { Sequence = source.Sequence with { Tracks = [track with { Clips = [longer] }] } };
+        var stored = ProjectStore.Persist(file with
+        {
+            Document = nested with { Timelines = nested.Timelines.Select(t => t.Id == source.Id ? updated : t).ToArray() }
+        });
+        var versions = new ProjectVersions(stored);
+        var before = versions.References().OrderBy(item => item.Key, StringComparer.Ordinal).ToArray();
+        var output = Path.Combine(root.FullName, "refreshed.mp4");
+        await RunAsync(0, stored.Path, output);
+        using var result = await ExportTools.ProbeAsync(output);
+        Assert.Equal("24", result.RootElement.GetProperty("streams")[0].GetProperty("nb_frames").GetString());
+        var disk = ProjectStore.Open(stored.Path).Document;
+        Assert.All(disk.Timelines.Where(t => t.Variant is not null),
+            t => Assert.Equal(.5, t.Sequence.Tracks.Single().Clips.Single().Duration));
+        Assert.Equal(before, versions.References().OrderBy(item => item.Key, StringComparer.Ordinal));
     }
 
     [Fact]

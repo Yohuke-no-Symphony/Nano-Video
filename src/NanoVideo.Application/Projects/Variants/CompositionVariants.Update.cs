@@ -10,16 +10,17 @@ public static partial class CompositionVariants
     public static Task<CompositionUpdate> CheckAsync(ProjectFile file, Guid variantId, CancellationToken token = default) =>
         CheckCoreAsync(file, variantId, true, token);
 
-    internal static Task<CompositionUpdate> CheckForExportAsync(ProjectFile file, Guid variantId, CancellationToken token = default) =>
-        CheckCoreAsync(file, variantId, false, token);
+    internal static Task<CompositionUpdate> CheckForExportAsync(ProjectFile file, Guid variantId, ProjectDocument basis,
+        CancellationToken token = default) => CheckCoreAsync(file, variantId, false, token, basis);
 
-    private static async Task<CompositionUpdate> CheckCoreAsync(ProjectFile file, Guid variantId, bool capture, CancellationToken token)
+    private static async Task<CompositionUpdate> CheckCoreAsync(ProjectFile file, Guid variantId, bool capture,
+        CancellationToken token, ProjectDocument? basis = null)
     {
         var document = TimelineFiles.Capture(file.Document);
         var current = Find(document, variantId);
         var lineage = current.Variant ?? throw Missing();
         var versions = new ProjectVersions(file);
-        var previous = await versions.ReadAsync(lineage.BaseVersion, token).ConfigureAwait(false);
+        var previous = basis ?? await versions.ReadAsync(lineage.BaseVersion, token).ConfigureAwait(false);
         var baseline = Find(previous, lineage.SourceId);
         var source = document.Timelines.FirstOrDefault(t => t.Id == lineage.SourceId);
         var valid = versions.References().GetValueOrDefault(ValidReference(variantId));
@@ -98,7 +99,7 @@ public static partial class CompositionVariants
         // Retain an accepted basis independently while an unmatched edit still points at it.
         foreach (var version in update.Candidate.Variant!.Unmatched.Select(edit => edit.BaseVersion).Distinct())
         {
-            versions.Retain($"variant-{update.VariantId:N}-unmatched-{version}", version);
+            versions.Retain(UnmatchedReference(update.VariantId, version), version);
         }
         versions.Retain(BaseReference(update.VariantId), latest.Id);
         versions.Release(PendingReference(update.VariantId));
@@ -106,5 +107,6 @@ public static partial class CompositionVariants
     }
 
     private static InvalidOperationException Stale() => new(LanguageCatalog.Get("VariantStale"));
-    private static string PendingReference(Guid id) => $"variant-{id:N}-pending";
+    internal static string PendingReference(Guid id) => $"variant-{id:N}-pending";
+    internal static string UnmatchedReference(Guid id, string version) => $"variant-{id:N}-unmatched-{version}";
 }
