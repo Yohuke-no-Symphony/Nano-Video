@@ -11,6 +11,7 @@ internal sealed class FramePropertySet
 {
     private readonly Dictionary<PropertyReference, PropertyValue> values = [];
     private readonly Func<DriverSignal, PropertyValue?>? music;
+    private volatile ComponentFrame? latest;
 
     public FramePropertySet(ProjectDocument document, IReadOnlyDictionary<Guid, MaterialAsset>? materials = null,
         IReadOnlyDictionary<Guid, MaterialProgram>? compiled = null, Func<DriverSignal, PropertyValue?>? music = null)
@@ -87,6 +88,24 @@ internal sealed class FramePropertySet
     public PropertyValue? Default(PropertyReference reference) =>
         values.TryGetValue(reference, out var value) ? value : null;
 
-    public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null) =>
-        new(Sequence, seconds, Default, signals ?? music);
+    public ComponentFrame? Latest => latest;
+
+    public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null)
+    {
+        var ready = latest;
+        if (signals is null && ready is not null && Math.Abs(seconds - ready.Time) < 1e-8)
+        {
+            return Read(ready);
+        }
+        return new(Sequence, seconds, Default, signals ?? music);
+    }
+
+    internal PropertyFrame Publish(ComponentFrame frame)
+    {
+        latest = frame;
+        return Read(frame);
+    }
+
+    private PropertyFrame Read(ComponentFrame frame) =>
+        new(Sequence, frame.Time, Default, signal => frame.Read(signal) ?? music?.Invoke(signal), frame.Inactive);
 }

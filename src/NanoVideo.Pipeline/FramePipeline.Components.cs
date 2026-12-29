@@ -1,0 +1,150 @@
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
+using NanoVideo.Localization;
+using NanoVideo.Scripting;
+using NanoVideo.Timeline;
+
+namespace NanoVideo.Pipeline;
+
+internal sealed partial class FramePipeline
+{
+    private ScriptWorkerClient? componentWorker;
+    private IReadOnlyDictionary<Guid, ComponentSchema>? componentSchemas;
+
+    private FrameContext Describe(FrameContext frame, TimelineEngine current) => frame with
+    {
+        CanvasWidth = Size.Width,
+        CanvasHeight = Size.Height,
+        Chapter = current.ChapterAt(frame.SourceSeconds) is { } chapter
+            ? new(chapter.Index, chapter.Marker.Name, chapter.Elapsed, chapter.Duration) : new(-1, "", 0, 0)
+    };
+
+    private void BindComponents(ProjectScripts compiled, bool trusted)
+    {
+        var sequence = file.Document.Sequence;
+        var used = sequence.Controllers.Select(c => c.Id).ToHashSet();
+        foreach (var component in ProjectReferences.Components(sequence))
+        {
+            if (component.Id == Guid.Empty || !used.Add(component.Id))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("DriverInvalid", component.Id));
+            }
+            componentSchemas = compiled.Components;
+            if (!component.Enabled)
+            {
+                continue;
+            }
+            if (!trusted)
+            {
+                throw new InvalidOperationException(LanguageCatalog.Get("PipelineScriptTrust"));
+            }
+            if (!compiled.Components.ContainsKey(component.ScriptId))
+            {
+                throw new InvalidDataException(LanguageCatalog.Get("ScriptComponentMissing"));
+            }
+            if (componentWorker is null)
+            {
+                componentWorker = new();
+                componentWorker.SetProject(compiled);
+            }
+        }
+    }
+
+    private async ValueTask<PropertyFrame> EvaluatePropertiesAsync(FramePropertySet inputs, FrameContext frame,
+        CancellationToken token)
+    {
+        if (componentSchemas is null)
+        {
+            return inputs.At(frame.SourceSeconds);
+        }
+        var values = new ComponentFrame(frame.SourceSeconds);
+        foreach (var track in inputs.Sequence.Tracks)
+        {
+            foreach (var component in track.Components)
+            {
+                await Evaluate(component, track.Id, null).ConfigureAwait(false);
+            }
+            foreach (var clip in track.Clips)
+            {
+                foreach (var component in clip.Components)
+                {
+                    await Evaluate(component, clip.Id, clip).ConfigureAwait(false);
+                }
+            }
+        }
+        return inputs.Publish(values);
+
+        async ValueTask Evaluate(ScriptComponent component, Guid owner, Clip? clip)
+        {
+            var time = frame.SourceSeconds;
+            if (!component.Enabled || clip is not null && (time < clip.Start || time >= clip.End))
+            {
+                values.Skip(component.Id);
+                return;
+            }
+            token.ThrowIfCancellationRequested();
+            var schema = componentSchemas[component.ScriptId];
+            var local = time - (clip?.Start ?? 0);
+            var context = frame with
+            {
+                ClipSeconds = local + (clip?.LocalOffset ?? 0),
+                ClipSourceSeconds = clip?.SourceTime(time) ?? time
+            };
+            var data = ResolveInputs(schema, component, owner, time, local);
+            void Log(ScriptLog log) => ScriptLogged?.Invoke(log with
+            {
+                ScriptId = log.ScriptId ?? component.ScriptId, ComponentId = component.Id, ObjectId = owner,
+                TimelineId = file.Document.TimelineId, FrameIndex = context.FrameIndex
+            });
+
+            var result = await componentWorker!.ExecuteComponentAsync(component.ScriptId, context, data,
+                TimeSpan.FromSeconds(10), true, token, Log).ConfigureAwait(false);
+            if (!result.Success)
+            {
+                foreach (var error in result.Diagnostics.Where(d => d.IsError))
+                {
+                    Log(new("Error", error.Message, error.FilePath ?? schema.Path, error.Line, error.Column, "", error.ScriptId ?? component.ScriptId));
+                }
+                throw new InvalidDataException(string.Join(" · ", result.Diagnostics.Select(error =>
+                    $"{schema.MenuPath} ({error.Line},{error.Column}) {error.Message}")));
+            }
+            values.Publish(component.Id, result.ComponentOutputs);
+        }
+    }
+
+    private ComponentInputs ResolveInputs(ComponentSchema schema, ScriptComponent component, Guid owner, double time, double local)
+    {
+        Dictionary<string, PropertyValue> parameters = [];
+        Dictionary<string, double> musicInputs = [];
+        foreach (var port in schema.Inputs)
+        {
+            if (port.ComponentDefault is not { } initial)
+            {
+                continue;
+            }
+            var value = component.Parameters.GetValueOrDefault(port.Id, initial);
+            if (component.Curves.FirstOrDefault(c => c.Property == port.Id && c.Keys.Length > 0) is { } curve)
+            {
+                value = curve.IsVector ? new(curve.EvaluateVector(local)) : new(curve.Evaluate(local));
+            }
+            if (component.Music.GetValueOrDefault(port.Id) is { Enabled: true } driver)
+            {
+                var signal = MusicAt(new(new(component.Id, port.Id), driver, time, local))
+                    ?? throw new InvalidDataException(LanguageCatalog.Format("DriverMissing", $"{schema.MenuPath} · {port.Name}"));
+                value = PropertyBindings.MapInput(driver, signal);
+                musicInputs[port.Id] = signal.Scalar;
+            }
+            if (!value.IsValid || value.Count != initial.Count)
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("DriverInvalid", $"{schema.MenuPath} · {port.Name}"));
+            }
+            parameters[port.Id] = value;
+        }
+        return new(component.Id, owner)
+        {
+            Parameters = parameters, Objects = component.Objects, Series = component.Series, Music = musicInputs
+        };
+    }
+}

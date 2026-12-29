@@ -4,6 +4,15 @@ namespace NanoVideo.Timeline;
 
 public static class PropertyBindings
 {
+    public static PropertyValue MapInput(PropertyDriver driver, PropertyValue input)
+    {
+        if (!DriverMath.IsValid(driver) || !input.IsValid)
+        {
+            throw new InvalidDataException(NanoVideo.Localization.LanguageCatalog.Format("DriverInvalid", driver.Id));
+        }
+        return DriverMath.Map(driver, input);
+    }
+
     public static bool HasDrivers(TimelineSequence sequence) => sequence.Tracks.Any(track =>
         track.Drivers is not { Count: 0 } || track.Bakes is not { Count: 0 } ||
         track.Effects.Any(Has) || track.Transitions.Any(t => Has(t.Effect)) ||

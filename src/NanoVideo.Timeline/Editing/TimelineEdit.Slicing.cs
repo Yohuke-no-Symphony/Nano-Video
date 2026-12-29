@@ -137,6 +137,10 @@ public static partial class TimelineEdit
                 {
                     var copy = Guid.NewGuid();
                     var objects = new Dictionary<Guid, Guid> { [clip.Id] = copy };
+                    foreach (var component in part.Components)
+                    {
+                        objects.Add(component.Id, Guid.NewGuid());
+                    }
                     EffectInstance CopyEffect(EffectInstance effect)
                     {
                         // 只出现在后段的效果仍是原实例，保留已有的外部引用。

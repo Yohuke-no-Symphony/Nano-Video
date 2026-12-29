@@ -71,18 +71,30 @@ public sealed class TimelineTemplate
 
         return new()
         {
+            Controllers = source.Controllers.Select(controller => controller with
+            {
+                AssetId = null, TrackId = null, AssetBeats = []
+            }).ToArray(),
             Tracks = visual.Select(track => track with
             {
+                Components = UnbindObjects(track.Components),
                 Effects = track.Effects.Select(Unbind).ToArray(),
                 Transitions = track.Transitions.Select(t => t with { Effect = Unbind(t.Effect) }).ToArray(),
                 Clips = track.Clips.Select(clip => clip with
                 {
                     IncludeAudio = false,
+                    Components = UnbindObjects(clip.Components),
                     Effects = clip.Effects.Select(Unbind).ToArray(),
                     Generator = clip.Generator is { } generator ? Unbind(generator) : null
                 }).ToArray()
             }).ToArray()
         };
+
+        ScriptComponent[] UnbindObjects(ScriptComponent[] components) =>
+            components.Select(component => component with
+            {
+                Objects = component.Objects.Where(pair => ids.Contains(pair.Value)).ToDictionary()
+            }).ToArray();
     }
 
     private static Track[] SelectBranches(TimelineSequence source, Func<Clip, bool> include)
@@ -112,7 +124,8 @@ public sealed class TimelineTemplate
         var definitions = new GroupInstantiation(source, assetIds);
         definitions.Register(source.Sequence);
         timeline = definitions.CopyChildren(timeline, source.Timelines);
-        var visuals = definitions.CopySequence(source.Sequence).Tracks;
+        var visualSequence = definitions.CopySequence(source.Sequence);
+        var visuals = visualSequence.Tracks;
         var soundtrack = SelectBranches(timeline.Sequence, clip => clip.Kind is ClipKind.Audio or ClipKind.Midi ||
             clip.Kind == ClipKind.Video && clip.HasSound).Select(track => track with
         {
@@ -130,7 +143,11 @@ public sealed class TimelineTemplate
             Height = source.Height,
             FrameRate = source.FrameRate,
             Export = source.Export,
-            Sequence = timeline.Sequence with { Tracks = [.. visuals, .. soundtrack] }
+            Sequence = timeline.Sequence with
+            {
+                Tracks = [.. visuals, .. soundtrack],
+                Controllers = [.. visualSequence.Controllers, .. timeline.Sequence.Controllers]
+            }
         };
         var file = target with { Document = next };
         _ = TimelineFiles.PrepareSave(file);

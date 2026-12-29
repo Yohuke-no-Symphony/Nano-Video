@@ -37,6 +37,10 @@ public static class ResourceReferences
 
     private static IEnumerable<Guid> TimelineResources(TimelineSequence sequence)
     {
+        foreach (var component in ProjectReferences.Components(sequence))
+        {
+            yield return component.ScriptId;
+        }
         foreach (var track in sequence.Tracks)
         {
             foreach (var clip in track.Clips)

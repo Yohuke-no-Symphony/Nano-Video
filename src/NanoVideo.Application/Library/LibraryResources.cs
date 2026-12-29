@@ -16,7 +16,7 @@ internal static class LibraryResources
         var nodes = ProjectReferences.Nodes(selection).ToArray();
         var queue = new Queue<Guid>(nodes.Select(n => n.AssetId).OfType<Guid>()
             .Concat(nodes.Select(n => n.MaterialId).OfType<Guid>())
-            .Concat(ProjectReferences.Scripts(source, nodes).Select(s => s.Id))
+            .Concat(ProjectReferences.Scripts(source, nodes, ProjectReferences.Sequences(selection)).Select(s => s.Id))
             .Concat(ProjectReferences.Sequences(selection).SelectMany(ProjectReferences.Media))
             .Concat(selection.Timelines.Select(t => t.Id).Append(selection.TimelineId)
                 .SelectMany(id => ResourceReferences.Dependencies(selection, id))));

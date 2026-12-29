@@ -1,3 +1,4 @@
+using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Timeline;
 
@@ -13,13 +14,19 @@ internal sealed partial class FramePipeline
         return DriverBake.ApplyAsync(inputs.Sequence, address, localStart, localEnd, samplesPerSecond,
             Sample, token);
 
-        ValueTask<PropertyValue> Sample(double localTime, CancellationToken cancellation)
+        async ValueTask<PropertyValue> Sample(double localTime, CancellationToken cancellation)
         {
             cancellation.ThrowIfCancellationRequested();
             var time = ownerStart + localTime;
-            var result = inputs.At(time).Evaluate(address).Value;
+            var rate = file.Document.FrameRate;
+            var seconds = time - file.Document.Range.Start;
+            var index = (long)Math.Floor(Math.BitIncrement(seconds * rate.Numerator / rate.Denominator));
+            var context = file.Document.Range.Map(new FrameContext(index, rate) { AnimationSeconds = seconds }, SourceDuration);
+            var frame = Describe(context, snapshot?.Engine ?? engine);
+            var properties = await EvaluatePropertiesAsync(inputs, frame, cancellation).ConfigureAwait(false);
+            var result = properties.Evaluate(address).Value;
             progress?.Report((localTime - localStart) / (localEnd - localStart));
-            return ValueTask.FromResult(result);
+            return result;
         }
     }
 }

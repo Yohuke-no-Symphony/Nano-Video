@@ -22,14 +22,9 @@ internal sealed partial class FramePipeline
         evaluating.Value = snapshot;
         var current = snapshot?.Engine ?? engine;
         var inputs = snapshot is null ? propertySet : snapshot.Properties;
-        var sample = current.At(frame.SourceSeconds, inputs?.At(frame.SourceSeconds));
-        frame = frame with
-        {
-            CanvasWidth = Size.Width,
-            CanvasHeight = Size.Height,
-            Chapter = sample.Chapter is { } chapter
-                ? new(chapter.Index, chapter.Marker.Name, chapter.Elapsed, chapter.Duration) : new(-1, "", 0, 0)
-        };
+        frame = Describe(frame, current);
+        var properties = inputs is null ? null : await EvaluatePropertiesAsync(inputs, frame, token).ConfigureAwait(false);
+        var sample = current.At(frame.SourceSeconds, properties);
         var result = await ComposeTracks(frame, sample, token).ConfigureAwait(false);
         return canvas =>
         {

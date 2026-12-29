@@ -28,6 +28,7 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
         or ClipKind.Shape or ClipKind.Composition or ClipKind.Adjustment;
     public EffectInstance? Generator { get; init; }
     public EffectInstance[] Effects { get; init; } = [];
+    public ScriptComponent[] Components { get; init; } = [];
     public ClipTransform Transform { get; init; } = new();
     public Vector2 Focus { get; init; } = new(.5, .5);
     [System.Text.Json.Serialization.JsonIgnore]

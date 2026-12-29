@@ -82,8 +82,16 @@ internal sealed partial class StudioController
         void Refresh() => model.Update(SequenceEditor.Result(row, out var error), error);
         Refresh();
         FollowPlayhead(view, Refresh);
-        view.AttachedToVisualTree += (_, _) => SequenceEditor.FieldPreviewChanged += Refresh;
-        view.DetachedFromVisualTree += (_, _) => SequenceEditor.FieldPreviewChanged -= Refresh;
+        view.AttachedToVisualTree += (_, _) =>
+        {
+            SequenceEditor.FieldPreviewChanged += Refresh;
+            SequenceEditor.ResultsChanged += Refresh;
+        };
+        view.DetachedFromVisualTree += (_, _) =>
+        {
+            SequenceEditor.FieldPreviewChanged -= Refresh;
+            SequenceEditor.ResultsChanged -= Refresh;
+        };
         panel.Children.Add(view);
         return (button, view);
     }

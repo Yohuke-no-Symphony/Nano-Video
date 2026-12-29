@@ -11,6 +11,8 @@ internal sealed partial class FramePipeline
     private FramePropertySet? propertySet;
     private readonly AsyncLocal<FramePreview?> evaluating = new();
 
+    internal bool HasPropertyResults => (preview?.Engine ?? engine).HasDrivers;
+
     public bool TryUpdateVisuals(ProjectDocument next, bool draft = false)
     {
         try
@@ -76,7 +78,8 @@ internal sealed partial class FramePipeline
             }
         }
         snapshot = new(updated, next.Sequence.Markers,
-            updated.HasDrivers ? new FramePropertySet(next, materials, materialPasses, MusicAt) : null, resolved, children);
+            updated.HasDrivers || ProjectReferences.Components(next.Sequence).Any()
+                ? new FramePropertySet(next, materials, materialPasses, MusicAt) : null, resolved, children);
         return true;
     }
 

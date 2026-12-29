@@ -15,7 +15,8 @@ internal static class CompositionCopy
         var package = normalized with
         {
             Graph = null, Graphs = graphs,
-            Scripts = ProjectReferences.Scripts(normalized, graphs.SelectMany(g => g.Graph.Nodes))
+            Scripts = ProjectReferences.Scripts(normalized, graphs.SelectMany(g => g.Graph.Nodes),
+                children.Select(t => t.Sequence).Prepend(source))
         };
         var definitions = new GroupInstantiation(package, normalized.Assets.ToDictionary(a => a.Id, a => a.Id));
         definitions.Register(source, preserveIds);

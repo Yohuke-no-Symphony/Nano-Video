@@ -19,6 +19,12 @@ internal sealed class GroupInstantiation
     {
         this.package = package;
         assetIds = assets;
+        foreach (var script in package.Scripts)
+        {
+            // Child timelines and their components are copied before the graph definitions.
+            scriptIds.Add(script.Id, Guid.NewGuid());
+            sourceIds.Add(script.Id, scriptIds[script.Id]);
+        }
         nodeIds[Guid.Empty] = (package.Graph?.Nodes ?? []).ToDictionary(node => node.Id, _ => Guid.NewGuid());
         foreach (var asset in package.Graphs)
         {
@@ -55,7 +61,7 @@ internal sealed class GroupInstantiation
                 var same = target.Scripts.FirstOrDefault(s => !s.Missing && s.Kind == script.Kind && s.Source == script.Source);
                 if (same is not null)
                 {
-                    scriptIds.Add(script.Id, same.Id);
+                    sourceIds[script.Id] = scriptIds[script.Id] = same.Id;
                     continue;
                 }
                 if (script.TypeName is { Length: > 0 } type && target.Scripts.Any(s => s.TypeName == type))
@@ -63,8 +69,7 @@ internal sealed class GroupInstantiation
                     throw new InvalidDataException(LanguageCatalog.Format("LibraryClassConflict", type));
                 }
             }
-            var id = Guid.NewGuid();
-            scriptIds.Add(script.Id, id);
+            var id = scriptIds[script.Id];
             copied.Add(script.Id, id);
             var original = independent ? ScriptCopy.Isolate(script, scope) : script;
             scripts.Add(original with { Id = id, Path = null, SourceHash = null, Ports = [.. original.Ports] });

@@ -36,6 +36,9 @@ public static class ProjectReferences
         }
     }
 
+    public static IEnumerable<ScriptComponent> Components(TimelineSequence sequence) =>
+        sequence.Tracks.SelectMany(t => t.Components.Concat(t.Clips.SelectMany(c => c.Components)));
+
     public static IEnumerable<PropertyDriver> Drivers(TimelineSequence sequence) =>
         sequence.Tracks.SelectMany(track => track.Drivers.Values)
             .Concat(sequence.Tracks.SelectMany(track => track.Clips).SelectMany(clip => clip.Drivers.Values))
@@ -46,7 +49,8 @@ public static class ProjectReferences
         sequence.Tracks.Select(t => t.Id)
             .Concat(sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id))
             .Concat(sequence.Markers.Select(m => m.Id))
-            .Concat(sequence.Controllers.Select(c => c.Id));
+            .Concat(sequence.Controllers.Select(c => c.Id))
+            .Concat(Components(sequence).Select(component => component.Id));
 
     public static IEnumerable<Guid> Media(TimelineSequence sequence)
     {
@@ -54,6 +58,7 @@ public static class ProjectReferences
         return sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.AssetId).OfType<Guid>()
             .Concat(sequence.Controllers.Select(c => c.AssetId).OfType<Guid>())
             .Concat(sequence.Controllers.SelectMany(c => c.AssetBeats.Keys))
+            .Concat(Components(sequence).SelectMany(c => c.Objects.Values).Where(id => !local.Contains(id)))
             .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.ImageOverrides.Values))
             .Concat(Effects(sequence).SelectMany(e => e.BindingSources()).Where(id => !local.Contains(id)));
     }
@@ -91,12 +96,15 @@ public static class ProjectReferences
         return GraphReferences.Resolve(new([.. roots], []), document.Graphs);
     }
 
-    internal static ScriptAsset[] Scripts(ProjectDocument document, IEnumerable<VisualNode> nodes)
+    internal static ScriptAsset[] Scripts(ProjectDocument document, IEnumerable<VisualNode> nodes,
+        IEnumerable<TimelineSequence> sequences)
     {
         var ids = nodes.Select(node => node.ScriptId).OfType<Guid>().ToHashSet();
+        ids.UnionWith(sequences.SelectMany(Components).Select(component => component.ScriptId));
         var scopes = document.Scripts.Where(script => ids.Contains(script.Id) && script.Kind != "Shader")
             .Select(ScriptCopy.Scope).ToHashSet();
         var assigned = Nodes(document).Select(n => n.ScriptId).OfType<Guid>().ToHashSet();
+        assigned.UnionWith(Sequences(document).SelectMany(Components).Select(c => c.ScriptId));
         return document.Scripts.Where(script => ids.Contains(script.Id) ||
             !assigned.Contains(script.Id) && !script.IsNode && script.Kind != "Shader" &&
             !ScriptClassSource.IsGenerated(script.Source) && scopes.Contains(ScriptCopy.Scope(script))).ToArray();

@@ -364,6 +364,7 @@ internal sealed partial class StudioController
                 if (!token.IsCancellationRequested && request.Generation == previewGeneration &&
                     (player.IsPlaying || dragDocument is not null || pendingFrame is null))
                 {
+                    SequenceEditor.FrameReady(request.Pipeline);
                     if (waitingForFirstFrame)
                     {
                         waitingForFirstFrame = false;

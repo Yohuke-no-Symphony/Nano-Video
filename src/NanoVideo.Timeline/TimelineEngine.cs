@@ -45,6 +45,11 @@ public sealed class TimelineEngine
                 tracks.Add(sample);
             }
         }
+        return new(time, tracks.ToArray(), ChapterAt(time)) { Properties = properties };
+    }
+
+    public ChapterSample? ChapterAt(double time)
+    {
         var i = UpperBound(chapters, time, m => m.Start) - 1;
         ChapterSample? chapter = null;
         if (i >= 0)
@@ -55,7 +60,7 @@ public sealed class TimelineEngine
                 chapter = new(chapters[i], i, time - chapters[i].Start, end - chapters[i].Start);
             }
         }
-        return new(time, tracks.ToArray(), chapter) { Properties = properties };
+        return chapter;
     }
 
     public TimelineMarker? Marker(Guid id) => Array.Find(markers, m => m.Id == id);

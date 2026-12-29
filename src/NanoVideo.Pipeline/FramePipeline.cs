@@ -49,7 +49,7 @@ internal sealed partial class FramePipeline : IDisposable
     public event Action<ScriptLog>? ScriptLogged;
 
     public AudioMix Mix { get; private set; } = AudioMix.Silent;
-    public bool SupportsConcurrentFrames => passes.Count == 0 && materialPasses.Count == 0 && workers.Count == 0 && videos.Count == 0 &&
+    public bool SupportsConcurrentFrames => componentWorker is null && passes.Count == 0 && materialPasses.Count == 0 && workers.Count == 0 && videos.Count == 0 &&
         compositions.Values.All(child => child.SupportsConcurrentFrames);
     public SKSizeI Size => new(file.Document.Width, file.Document.Height);
     public double Duration => file.Document.Range.Duration(SourceDuration);
@@ -91,10 +91,12 @@ internal sealed partial class FramePipeline : IDisposable
                 referenced.UnionWith(material.Textures.Values);
                 referenced.UnionWith(instance.Textures.Values);
             }
-            if (pipeline.engine.HasDrivers)
+            if (pipeline.engine.HasDrivers || ProjectReferences.Components(document.Sequence).Any())
             {
                 PropertyFrame.Validate(document.Sequence);
-                pipeline.music = await MusicSignals.LoadAsync(file, token).ConfigureAwait(false);
+                var inputs = ProjectReferences.Components(document.Sequence).Where(c => c.Enabled)
+                    .SelectMany(c => c.Music.Values).Where(driver => driver.Enabled);
+                pipeline.music = await MusicSignals.LoadAsync(file, inputs, token).ConfigureAwait(false);
                 pipeline.propertySet = new(document, pipeline.materials, pipeline.materialPasses, pipeline.MusicAt);
             }
             var compiled = ProjectScripts.Compile(document.Scripts, token);
@@ -102,7 +104,8 @@ internal sealed partial class FramePipeline : IDisposable
             {
                 throw new InvalidDataException(compiled.Message);
             }
-            ScriptWorkerClient? projectWorker = null;
+            pipeline.BindComponents(compiled, trusted);
+            var projectWorker = pipeline.componentWorker;
             foreach (var (graph, node) in nodes.Where(n => n.Node.Kind is "Code" or "Draw"))
             {
                 var script = compiled.Scripts.FirstOrDefault(s => s.Id == node.ScriptId);
@@ -487,7 +490,7 @@ internal sealed partial class FramePipeline : IDisposable
             }
             disposed = true;
             music?.Dispose();
-            foreach (var worker in workers.Values.Distinct())
+            foreach (var worker in workers.Values.Append(componentWorker).OfType<ScriptWorkerClient>().Distinct())
             {
                 worker.DisposeAsync().AsTask().GetAwaiter().GetResult();
             }

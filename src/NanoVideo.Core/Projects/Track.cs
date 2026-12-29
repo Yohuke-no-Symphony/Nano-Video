@@ -9,6 +9,7 @@ public sealed record Track(Guid Id, string Name, TrackKind Kind)
     public Clip[] Clips { get; init; } = [];
     public Transition[] Transitions { get; init; } = [];
     public EffectInstance[] Effects { get; init; } = [];
+    public ScriptComponent[] Components { get; init; } = [];
     public ClipTransform Transform { get; init; } = new();
     public AnimationCurve[] Curves { get; init; } = [];
     public Dictionary<string, PropertyDriver[]> Drivers { get; init; } = [];

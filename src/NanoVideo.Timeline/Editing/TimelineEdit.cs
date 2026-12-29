@@ -169,6 +169,10 @@ public static partial class TimelineEdit
         var objects = new Dictionary<Guid, Guid>(ids);
         foreach (var (_, clip) in items)
         {
+            foreach (var component in clip.Components)
+            {
+                objects.Add(component.Id, Guid.NewGuid());
+            }
             if (clip.Generator is { } generator)
             {
                 objects.Add(generator.Id, Guid.NewGuid());
@@ -200,6 +204,7 @@ public static partial class TimelineEdit
         var copies = items.Select(item => (item.TrackId, Clip: item.Clip with
         {
             Id = ids[item.Clip.Id], Start = item.Clip.Start + delta,
+            Components = item.Clip.Components.Select(component => component.Copy(id => objects.GetValueOrDefault(id, id))).ToArray(),
             StyleLink = Link(item.Clip.StyleLink), AnimationLink = Link(item.Clip.AnimationLink),
             EffectsLink = Link(item.Clip.EffectsLink), TextOverrides = new(item.Clip.TextOverrides),
             ImageOverrides = new(item.Clip.ImageOverrides),
@@ -338,6 +343,10 @@ public static partial class TimelineEdit
         {
             Start = start, Duration = duration, SourceIn = bound ? clip.SourceIn + trim * clip.Speed : clip.SourceIn,
             Speed = clip.Speed / factor, Curves = Curves(clip.Curves, trim),
+            Components = clip.Components.Select(component => component with
+            {
+                Curves = Curves(component.Curves, trim)
+            }).ToArray(),
             Drivers = RetimeDrivers(clip.Drivers, trim, factor),
             Bakes = PropertyBake.Copy(clip.Bakes, shift: trim, factor: factor),
             Effects = clip.Effects.Select(Adjust).Where(e => e.Start < duration && e.Duration is null or > 0).ToArray(),

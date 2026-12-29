@@ -12,9 +12,10 @@ public sealed class PropertyFrame
     private readonly HashSet<PropertyReference> active = [];
     private readonly Func<PropertyReference, PropertyValue?>? defaults;
     private readonly Func<DriverSignal, PropertyValue?>? signal;
+    private readonly IReadOnlySet<Guid>? inactive;
 
     public PropertyFrame(TimelineSequence sequence, double time, Func<PropertyReference, PropertyValue?>? defaults = null,
-        Func<DriverSignal, PropertyValue?>? signal = null)
+        Func<DriverSignal, PropertyValue?>? signal = null, IReadOnlySet<Guid>? inactive = null)
     {
         if (!double.IsFinite(time))
         {
@@ -23,6 +24,7 @@ public sealed class PropertyFrame
         Time = time;
         this.defaults = defaults;
         this.signal = signal;
+        this.inactive = inactive;
         foreach (var track in sequence.Tracks)
         {
             Register(track.Id, new(track, null, null, time));
@@ -310,7 +312,8 @@ public sealed class PropertyFrame
         for (var i = 0; i < drivers.Length; i++)
         {
             var driver = drivers[i];
-            if (baked.HasValue || !driver.Enabled || Bypassed(driver, owner.LocalTime))
+            if (baked.HasValue || !driver.Enabled || Bypassed(driver, owner.LocalTime) ||
+                driver.ControllerId is { } instance && inactive?.Contains(instance) == true)
             {
                 steps[i] = new(driver, null, value, false);
                 continue;

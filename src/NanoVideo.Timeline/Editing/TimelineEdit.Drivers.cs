@@ -39,6 +39,11 @@ public static partial class TimelineEdit
                 byObject.Add(cut.Effect.Id, (left.Ids, true));
             }
         }
+        sequence = ClipBindings.MapOwners(sequence, effect => effect, clip =>
+            clip.Components.Length > 0 && byObject.TryGetValue(clip.Id, out var fragment) ? clip with
+            {
+                Components = clip.Components.Select(c => c.Copy(id => fragment.Ids.GetValueOrDefault(id, id))).ToArray()
+            } : clip);
         return RewriteDrivers(sequence, (id, drivers) => byObject.TryGetValue(id, out var copy)
             ? PropertyDriver.Remap(drivers, copy.Ids, copy.Preserve) : drivers);
     }

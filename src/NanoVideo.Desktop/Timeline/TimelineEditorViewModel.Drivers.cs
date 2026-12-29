@@ -14,6 +14,19 @@ internal sealed partial class TimelineEditorViewModel
     private PropertyFrame? evaluatedFrame;
     private bool hasDrivers;
 
+    public event Action? ResultsChanged;
+
+    public void FrameReady(FramePipeline renderer)
+    {
+        if (renderer != Pipeline || !renderer.HasPropertyResults)
+        {
+            return;
+        }
+        evaluatedFrame = null;
+        propertyDefaults = null;
+        ResultsChanged?.Invoke();
+    }
+
     public PropertyFrame? Properties(bool force = false)
     {
         var sequence = FieldPreview ?? Sequence;
