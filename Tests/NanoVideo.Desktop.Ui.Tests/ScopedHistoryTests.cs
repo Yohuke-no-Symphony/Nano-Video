@@ -1,16 +1,141 @@
+using System.Text.Json;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class ScopedHistoryTests
 {
+    [AvaloniaFact]
+    public Task RefocusingPropertiesAndDetachedEffectsAfterAnImportRestoresTheTimelineUndoAndRedo() =>
+        WithStudio(async (studio, image) =>
+        {
+            var window = studio.Window;
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var primary = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 4)
+            {
+                Text = new("First"), Effects = [new(Guid.NewGuid(), Guid.Empty)]
+            };
+            var track = new Track(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] };
+            studio.Edit(studio.Document with { Sequence = new() { Tracks = [track] } });
+            editor.Select(new(track.Id, clip.Id));
+            editor.ChangeText(clip.Id, "Second");
+            var asset = Assert.Single(await studio.ImportMediaAsync([image], true));
+            Render(window);
+            AssertHistoryScope(window, true);
+            Assert.True(InspectorButton(primary, "InspectorPin").Focus());
+            AssertHistoryScope(window, false);
+            await Execute(studio, "Undo");
+            Assert.Equal("First", studio.Document.Sequence.Tracks.Single().Clips.Single().Text!.Content);
+            Assert.Equal(asset.Id, Assert.Single(studio.Document.Assets).Id);
+
+            studio.Edit(studio.Document with { Name = "Renamed" });
+            AssertHistoryScope(window, true);
+            window.ShowPanel(WorkbenchPanel.Effects);
+            Render(window);
+            Assert.True(effects.GetVisualDescendants().OfType<CheckBox>().First().Focus());
+            AssertHistoryScope(window, false);
+            await Execute(studio, "Redo");
+            Assert.Equal("Second", studio.Document.Sequence.Tracks.Single().Clips.Single().Text!.Content);
+            Assert.Equal("Renamed", studio.Document.Name);
+            Assert.Equal(asset.Id, Assert.Single(studio.Document.Assets).Id);
+        });
+
+    [AvaloniaFact]
+    public Task MainAndPinnedInspectorsUseTheHistoryOfTheirOwnTarget()
+        => WithStudio(async (studio, _) =>
+        {
+            var window = studio.Window;
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var primary = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            editor.InsertLayer(ClipKind.Text);
+            var clip = editor.Selection;
+            await studio.ResourceCommandAsync("NewStyle", null);
+            Render(window);
+            var shared = Assert.Single(studio.Document.Resources, r => r.Extension == ".nvstyle");
+            bool Italic() => JsonSerializer.Deserialize<TextStyleAsset>(
+                studio.Document.Resources.Single(r => r.Id == shared.Id).Source)!.Style.Italic;
+            InspectorButton(primary, "StyleItalic").Command!.Execute(null);
+            Assert.True(Italic());
+            Render(window);
+            InspectorButton(primary, "InspectorPin").Command!.Execute(null);
+            var resource = Assert.Single(window.Workbench.Inspectors);
+            var original = studio.Document.Width;
+            studio.Edit(studio.Document with { Width = 720 });
+            Render(window);
+            AssertHistoryScope(window, false);
+            Assert.True(InspectorButton(primary, "InspectorPin").Focus());
+            AssertHistoryScope(window, true);
+            await Execute(studio, "Undo");
+            Assert.False(Italic());
+            Assert.Equal(720, studio.Document.Width);
+
+            editor.Select(default);
+            editor.Select(clip);
+            Render(window);
+            InspectorButton(primary, "InspectorPin").Command!.Execute(null);
+            var instance = window.Workbench.Inspectors.Last();
+            Render(window);
+            Assert.True(InspectorButton(instance.Body, "InspectorUnpin").Focus());
+            AssertHistoryScope(window, false);
+            await Execute(studio, "Undo");
+            Assert.Equal(original, studio.Document.Width);
+            Render(window);
+            Assert.True(InspectorButton(resource.Body, "InspectorUnpin").Focus());
+            AssertHistoryScope(window, true);
+            await Execute(studio, "Redo");
+            Assert.True(Italic());
+            Assert.Equal(original, studio.Document.Width);
+            Render(window);
+            Assert.True(InspectorButton(instance.Body, "InspectorUnpin").Focus());
+            AssertHistoryScope(window, false);
+            await Execute(studio, "Redo");
+            Assert.Equal(720, studio.Document.Width);
+            Assert.True(Italic());
+        });
+
+    private static Button InspectorButton(Control panel, string name) =>
+        panel.GetVisualDescendants().OfType<Button>().Single(button => button.Name == name);
+
+    private static void AssertHistoryScope(MainWindow window, bool project)
+    {
+        foreach (var id in new[] { "Undo", "Redo" })
+        {
+            var command = window.Commands.Single(item => item.Id == id).Command;
+            var button = window.GetVisualDescendants().OfType<Button>().Single(item => item.Command == command);
+            Assert.Contains(UiLanguage.Get(project ? "Panel.Assets" : "Panel.Timeline"), AutomationProperties.GetName(button));
+        }
+    }
+
+    private static void Render(Window window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        foreach (var host in window.OwnedWindows.Prepend(window))
+        {
+            host.UpdateLayout();
+            using var frame = host.CaptureRenderedFrame();
+        }
+    }
+
     [AvaloniaFact]
     public Task CopiedFileDropAndPlacementKeepEarlierTitleEdits() =>
         WithStudio(async (studio, image) =>
