@@ -1109,6 +1109,44 @@ internal static class NativeWorkbenchProbe
                     fields.Background = background;
                 }
                 var before = studio.Document;
+                var selection = new TextSelectionModel(editor, clip.ClipId);
+                selection.Edit(layer => TextStyles.Change(layer, new() { Bold = true, Italic = true, Color = 0xFF78D7C8 },
+                    ["Bold", "Italic", "Color"], 0, 1));
+                await Task.Delay(120, token);
+                var selected = fields.GetVisualDescendants().OfType<TextBox>().Single(item => item.Name == "StyleContent");
+                var bold = fields.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                    .Single(item => item.Name == "StyleBold");
+                try
+                {
+                    fields.Background ??= window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+                    selected.Focus();
+                    selected.SelectionStart = 0;
+                    selected.SelectionEnd = 1;
+                    await Task.Delay(80, token);
+                    if (!selected.IsFocused || bold.IsChecked != true)
+                    {
+                        throw new InvalidOperationException($"Selected character format lost · {pack.LanguageID}");
+                    }
+                    Save(fields, output, $"project-typography-first-{pack.LanguageID}.png");
+                    selected.SelectionEnd = 6;
+                    await Task.Delay(80, token);
+                    if (!selected.IsFocused || bold.IsChecked is not null || selected.SelectedText != "Aurora")
+                    {
+                        throw new InvalidOperationException($"Mixed character format lost · {pack.LanguageID}");
+                    }
+                    Save(fields, output, $"project-typography-mixed-{pack.LanguageID}.png");
+                    fields.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "StyleRestoreColor").Command!.Execute(null);
+                    var restored = TextStyles.At(selection.Clips.Single().Clip.Text!, 0);
+                    if (!restored.Bold || !restored.Italic || restored.Color == 0xFF78D7C8)
+                    {
+                        throw new InvalidOperationException($"Character color did not reset independently · {pack.LanguageID}");
+                    }
+                }
+                finally
+                {
+                    fields.Background = background;
+                    studio.Edit(before);
+                }
                 var missing = new ProjectResource(Guid.NewGuid(), "Assets/Aurora.ttf") { Missing = true };
                 studio.Edit(before with { Resources = [.. before.Resources, missing] });
                 window.ShowPanel(WorkbenchPanel.Console);

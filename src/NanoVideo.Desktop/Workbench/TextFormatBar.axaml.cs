@@ -23,8 +23,7 @@ internal sealed partial class TextFormatBar : UserControl
             Content = new WorkbenchIcon { Kind = key, Width = 19, Height = 19 }
         };
         UiLanguage.Bind(button, AutomationProperties.NameProperty, key);
-        UiLanguage.Bind(button, ToolTip.TipProperty, () => read() is null
-            ? $"{UiLanguage.Get(key)} · {UiLanguage.Get("VectorMixed")}" : UiLanguage.Get(key));
+        UiLanguage.Bind(button, ToolTip.TipProperty, () => Tip(button));
         options.Add((button, read));
         Formats.Children.Add(button);
     }
@@ -34,8 +33,12 @@ internal sealed partial class TextFormatBar : UserControl
         foreach (var (button, read) in options)
         {
             button.IsChecked = read();
+            button.SetCurrentValue(ToolTip.TipProperty, Tip(button));
         }
     }
+
+    private static string Tip(ToggleButton button) => button.IsChecked is null
+        ? $"{UiLanguage.Get(button.Name!)} · {UiLanguage.Get("VectorMixed")}" : UiLanguage.Get(button.Name!);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {

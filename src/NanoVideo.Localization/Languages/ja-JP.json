@@ -2,6 +2,11 @@
   "LanguageID": "ja-JP",
   "LanguageName": "日本語",
   "Strings": {
+    "StyleFontWeight": "ウェイト",
+    "StyleFontWidth": "字幅",
+    "StyleWholeParagraph": "段落全体のレイアウト",
+    "StyleRestoreField": "{0} をリセット",
+    "StyleWholeOnly": "段落全体に適用",
     "NightExample": "作例",
     "NightSummary": "2 作品でイントロを共有します。タイトルを編集し、縦型のレイアウトも確認できます。",
     "NightAdvanced": "C# コンポーネント、チャプターツールと HLSL マテリアルを含める",

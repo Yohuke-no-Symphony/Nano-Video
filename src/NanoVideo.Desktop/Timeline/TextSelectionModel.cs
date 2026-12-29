@@ -25,6 +25,52 @@ internal sealed class TextSelectionModel(TimelineEditorViewModel editor, Guid? f
         return TextStyles.Snapshot(Local ? TextStyles.At(layer, Math.Min(Start, End)) : layer);
     }
 
+    public (TextStyle Style, HashSet<string> Mixed, HashSet<string> Fields) ReadSelection(TextLayer resolved)
+    {
+        if (Start == End || resolved.Runs.Length == 0)
+        {
+            return (TextStyles.Snapshot(resolved), [], []);
+        }
+        var start = Math.Min(Start, End);
+        var end = Math.Max(Start, End);
+        var runs = resolved.Runs.Select((run, index) => (run, index))
+            .Where(item => item.run.Start < end && item.run.End > start).ToArray();
+        var fields = runs.SelectMany(item => item.run.Fields).Where(TextStyles.CharacterField).ToHashSet();
+        var first = TextStyles.Snapshot(TextStyles.At(resolved, start));
+        // A style can only change at a run boundary. Preserve the precedence of overlapping overrides.
+        IEnumerable<TextStyle> Styles()
+        {
+            yield return first;
+            var active = new SortedDictionary<int, TextStyleOverride>();
+            foreach (var (run, index) in runs)
+            {
+                if (run.Start <= start)
+                {
+                    active[index] = run;
+                }
+            }
+            var boundaries = runs.SelectMany(item => new[] { (Offset: item.run.Start, item.index), (Offset: item.run.End, item.index) })
+                .Where(point => point.Offset > start && point.Offset < end).GroupBy(point => point.Offset).OrderBy(group => group.Key);
+            foreach (var boundary in boundaries)
+            {
+                foreach (var (_, index) in boundary)
+                {
+                    var run = resolved.Runs[index];
+                    if (run.Start == boundary.Key)
+                    {
+                        active[index] = run;
+                    }
+                    else
+                    {
+                        active.Remove(index);
+                    }
+                }
+                yield return TextStyles.At(resolved with { Runs = [.. active.Values] }, boundary.Key);
+            }
+        }
+        return (first, TextStyles.MixedFields(Styles()), fields);
+    }
+
     public void Edit(Func<TextLayer, TextLayer> change)
     {
         var selected = Clips;

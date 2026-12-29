@@ -2,6 +2,11 @@
   "LanguageID": "zh-CN",
   "LanguageName": "简体中文",
   "Strings": {
+    "StyleFontWeight": "字重",
+    "StyleFontWidth": "字幅",
+    "StyleWholeParagraph": "整段排版",
+    "StyleRestoreField": "恢复{0}",
+    "StyleWholeOnly": "整段生效",
     "NightExample": "案例",
     "NightSummary": "两首作品共用片头。改改标题，再看竖屏版。",
     "NightAdvanced": "包含 C# 组件、章节工具和 HLSL 材质",

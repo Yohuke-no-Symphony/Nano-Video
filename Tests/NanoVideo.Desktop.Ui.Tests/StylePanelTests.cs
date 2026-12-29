@@ -124,6 +124,138 @@ public sealed class StylePanelTests
     }
 
     [AvaloniaFact]
+    public async Task SelectionShowsMixedFieldsWithoutLosingFocusAndCanRestoreOnlyFill()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-selected-text-");
+        var window = App.CreateMainWindow();
+        StudioController studio = new(window, new(root.FullName));
+        var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Selection"));
+        try
+        {
+            studio.Attach(project);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var panel = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Styles]);
+            window.ShowPanel(WorkbenchPanel.Styles);
+            editor.InsertLayer(ClipKind.Text);
+            var model = new TextSelectionModel(editor);
+            model.Edit(layer => TextStyles.Change(layer with { Content = "ABC", FontSize = 48 },
+                new() { Family = "Serif", Color = 0xFFFF3366, FontSize = 81, Bold = true },
+                ["Family", "Color", "FontSize", "Bold"], 1, 2));
+            TextLayer Read() => model.Clips.Single().Clip.Text!;
+            T Find<T>(string name) where T : Control =>
+                panel.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
+            TextBox Value(string label) => panel.GetVisualDescendants().OfType<Grid>()
+                .Single(g => AutomationProperties.GetName(g) == UiLanguage.Get(label)).Children.OfType<TextBox>().Single();
+            using var frame = window.CaptureRenderedFrame();
+            var content = Find<TextBox>("StyleContent");
+            var bold = Find<ToggleButton>("StyleBold");
+            void Select(int start, int end)
+            {
+                content.SelectionStart = start;
+                content.SelectionEnd = end;
+                Dispatcher.UIThread.RunJobs();
+                using var capture = window.CaptureRenderedFrame();
+                Assert.True(content.IsFocused);
+                Assert.Same(content, Find<TextBox>("StyleContent"));
+                Assert.Same(bold, Find<ToggleButton>("StyleBold"));
+            }
+            Assert.True(content.Focus());
+            Select(3, 0);
+            Assert.Null(bold.IsChecked);
+            Assert.Contains(UiLanguage.Get("VectorMixed"), Assert.IsType<string>(ToolTip.GetTip(bold)));
+            Assert.Empty(Value("StyleColor").Text!);
+            Assert.Empty(Value("ChannelFontSize").Text!);
+            Assert.Equal(UiLanguage.Get("VectorMixed"), Find<AutoCompleteBox>("StyleFamily").PlaceholderText);
+            Select(2, 1);
+            Assert.True(bold.IsChecked);
+            Assert.Equal("Serif", Find<AutoCompleteBox>("StyleFamily").Text);
+            Assert.Equal("#FFFF3366", Value("StyleColor").Text);
+            Assert.Equal("81", Value("ChannelFontSize").Text);
+            Assert.DoesNotContain(panel.GetVisualDescendants().OfType<Button>(), button =>
+                button.IsEffectivelyVisible && button.Content is WorkbenchIcon { Kind: "Keyframe" });
+            Select(2, 3);
+            Assert.False(bold.IsChecked);
+            Assert.Equal("#FFFFFFFF", Value("StyleColor").Text);
+            Assert.Equal("48", Value("ChannelFontSize").Text);
+            Select(1, 2);
+            var restore = Find<Button>("StyleRestoreColor");
+            Assert.Equal(UiLanguage.Format("StyleRestoreField", UiLanguage.Get("StyleColor")), AutomationProperties.GetName(restore));
+            Assert.True(restore.Focus());
+            Press(window, Key.Enter);
+            var restored = TextStyles.At(Read(), 1);
+            Assert.Equal(0xFFFFFFFF, restored.Color);
+            Assert.True(restored.Bold);
+            Assert.Equal(81, restored.FontSize);
+            Assert.Equal("Serif", restored.Family);
+            Assert.DoesNotContain("Color", Assert.Single(Read().Runs).Fields);
+            await Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(c => c.Id == "Undo").Command)
+                .ExecuteAsync(null);
+            Assert.Equal(0xFFFF3366, TextStyles.At(Read(), 1).Color);
+            Dispatcher.UIThread.RunJobs();
+            using var refreshed = window.CaptureRenderedFrame();
+            var menu = Assert.IsType<MenuFlyout>(Find<Button>("StyleRestoreMenu").Flyout);
+            var restoreWeight = menu.Items.OfType<MenuItem>().Single(item => item.Name == "StyleResetBold");
+            Assert.Equal(UiLanguage.Format("StyleRestoreField", UiLanguage.Get("StyleBold")), restoreWeight.Header);
+            restoreWeight.Command!.Execute(null);
+            Assert.False(TextStyles.At(Read(), 1).Bold);
+            Assert.Equal(0xFFFF3366, TextStyles.At(Read(), 1).Color);
+        }
+        finally
+        {
+            studio.Attach(project);
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void MissingProjectFontCanBeReplacedWithTheSystemFontFromTheSelection()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-font-recovery-");
+        var window = App.CreateMainWindow();
+        StudioController studio = new(window, new(root.FullName));
+        var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Missing font"));
+        try
+        {
+            studio.Attach(project);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var panel = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Styles]);
+            window.ShowPanel(WorkbenchPanel.Styles);
+            editor.InsertLayer(ClipKind.Text);
+            var model = new TextSelectionModel(editor);
+            var font = Guid.NewGuid();
+            model.Edit(layer => layer with { Content = "AB", FontAssetId = font, FaceIndex = 3 });
+            using var frame = window.CaptureRenderedFrame();
+            var content = panel.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "StyleContent");
+            Assert.True(content.Focus());
+            content.SelectionStart = 0;
+            content.SelectionEnd = 1;
+            var picker = panel.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "StyleProjectFont");
+            Assert.Equal(-1, picker.SelectedIndex);
+            Assert.Equal(UiLanguage.Get("SequenceMissing"), picker.PlaceholderText);
+            Assert.Equal(UiLanguage.Get("StyleSystemFont"), Assert.Single(picker.Items));
+            picker.SelectedIndex = 0;
+            var text = model.Clips.Single().Clip.Text!;
+            Assert.Null(TextStyles.At(text, 0).FontAssetId);
+            Assert.Equal(0, TextStyles.At(text, 0).FaceIndex);
+            Assert.Equal(font, TextStyles.At(text, 1).FontAssetId);
+            Assert.Equal(3, TextStyles.At(text, 1).FaceIndex);
+        }
+        finally
+        {
+            studio.Attach(project);
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public void FormatAndAnchorControlsStayCompactAndAccessibleWhenChangingLanguage()
     {
         var language = UiLanguage.Current;

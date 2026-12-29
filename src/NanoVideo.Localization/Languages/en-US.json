@@ -2,6 +2,11 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "StyleFontWeight": "Font weight",
+    "StyleFontWidth": "Font width",
+    "StyleWholeParagraph": "Paragraph layout",
+    "StyleRestoreField": "Reset {0}",
+    "StyleWholeOnly": "Entire paragraph",
     "NightExample": "Example",
     "NightSummary": "Two works share an intro. Edit a title, then try the portrait layout.",
     "NightAdvanced": "Include C# components, a chapter tool and HLSL material",
