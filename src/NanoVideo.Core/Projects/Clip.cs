@@ -12,6 +12,7 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public LayerBox? Box { get; init; }
     public LayerMask? Mask { get; init; }
     public Guid? CompositionId { get; init; }
+    public CompositionOverride[] PropertyOverrides { get; init; } = [];
     public Dictionary<Guid, string> TextOverrides { get; init; } = [];
     public Dictionary<Guid, Guid> ImageOverrides { get; init; } = [];
     public string? FieldName { get; init; }

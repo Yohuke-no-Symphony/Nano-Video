@@ -1,0 +1,19 @@
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Application.Projects;
+
+/// <summary>供检查器编辑的源属性快照。Owner 和 Label 只用于显示。</summary>
+public sealed record CompositionField(CompositionAddress Address, string Owner)
+{
+    public string? Label { get; init; }
+    public PropertyValue? Value { get; init; }
+    public string? Text { get; init; }
+    public AssetKind? AssetKind { get; init; }
+    public Guid? AssetId { get; init; }
+    public bool Color { get; init; }
+    public bool Toggle { get; init; }
+    public bool Animatable { get; init; }
+    public bool Drivable { get; init; }
+    public Keyframe[] Keys { get; init; } = [];
+    public PropertyDriver[] Drivers { get; init; } = [];
+}

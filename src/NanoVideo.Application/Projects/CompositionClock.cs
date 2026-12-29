@@ -1,0 +1,55 @@
+using NanoVideo.Core.Projects;
+
+namespace NanoVideo.Application.Projects;
+
+/// <summary>预合成实例的时钟映射，复用剪入点、速度及子合成范围。</summary>
+public sealed class CompositionClock
+{
+    private readonly (Clip Instance, double Start)[] path;
+    private readonly double start;
+    private readonly double? duration;
+
+    public CompositionClock(ProjectDocument document, Clip instance, CompositionAddress address)
+    {
+        var route = new List<(Clip, double)>();
+        var current = CompositionGraph.Resolve(document, instance);
+        route.Add((instance, current.Range.Start));
+        foreach (var id in address.InstancePath)
+        {
+            var nested = current.Sequence.Tracks.SelectMany(t => t.Clips).Single(c => c.Id == id);
+            current = CompositionGraph.Resolve(current, nested);
+            route.Add((nested, current.Range.Start));
+        }
+        path = route.ToArray();
+        Context = current;
+        var owner = address.Target.ObjectId;
+        foreach (var track in current.Sequence.Tracks)
+        {
+            var transition = track.Transitions.FirstOrDefault(t => t.Effect.Id == owner);
+            var clip = track.Clips.FirstOrDefault(c => c.Id == owner || c.Id == transition?.RightId ||
+                c.Generator?.Id == owner || c.Effects.Any(e => e.Id == owner));
+            if (track.Id != owner && clip is null && track.Effects.All(e => e.Id != owner))
+            {
+                continue;
+            }
+            var effect = transition?.Effect ?? (clip?.Generator?.Id == owner
+                ? clip.Generator : (clip?.Effects ?? track.Effects).FirstOrDefault(e => e.Id == owner));
+            start = (clip?.Start ?? 0) + (effect?.Start ?? 0);
+            duration = transition?.Duration ?? effect?.Duration ?? (clip?.Duration - (effect?.Start ?? 0));
+            break;
+        }
+    }
+
+    public ProjectDocument Context { get; }
+
+    public double Timeline(double time)
+    {
+        foreach (var step in path)
+        {
+            time = step.Instance.SourceTime(time) + step.Start;
+        }
+        return time;
+    }
+
+    public double Local(double time) => Math.Clamp(Timeline(time) - start, 0, Math.Max(0, duration ?? double.MaxValue));
+}

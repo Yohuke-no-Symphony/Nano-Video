@@ -1,0 +1,169 @@
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Application.Projects;
+
+/// <summary>编辑合成公开接口及预合成片段的局部差异。只在生成实例快照时合并。</summary>
+public static partial class CompositionProperties
+{
+    public static IEnumerable<CompositionParameter> Published(TimelineSequence sequence)
+    {
+        foreach (var parameter in sequence.Parameters)
+        {
+            yield return parameter;
+        }
+        foreach (var field in sequence.Tracks.SelectMany(t => t.Clips).Where(c =>
+            !string.IsNullOrWhiteSpace(c.FieldName) && c.Kind is ClipKind.Image or ClipKind.Text))
+        {
+            var address = new CompositionAddress(new(field.Id, field.Kind == ClipKind.Text ? nameof(TextLayer.Content) : nameof(Clip.AssetId)));
+            if (!sequence.Parameters.Any(p => p.Address == address))
+            {
+                yield return new(field.Id, field.FieldName!, address);
+            }
+        }
+    }
+
+    public static TimelineSequence Expose(TimelineSequence sequence, CompositionAddress address, string? name)
+    {
+        var existing = sequence.Parameters.FirstOrDefault(p => p.Address == address);
+        if (existing is null && address.InstancePath.Length == 0 &&
+            sequence.Tracks.SelectMany(t => t.Clips).FirstOrDefault(c => c.Id == address.Target.ObjectId) is { } layer &&
+            (layer.Kind == ClipKind.Text && address.Target.Property == nameof(TextLayer.Content) ||
+             layer.Kind == ClipKind.Image && address.Target.Property == nameof(Clip.AssetId)))
+        {
+            var title = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+            return sequence with
+            {
+                Tracks = sequence.Tracks.Select(track => track with
+                {
+                    Clips = track.Clips.Select(clip => clip.Id == layer.Id ? clip with { FieldName = title } : clip).ToArray()
+                }).ToArray()
+            };
+        }
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return existing is null ? sequence : sequence with
+            {
+                Parameters = sequence.Parameters.Where(p => p.Address != address).ToArray()
+            };
+        }
+        var label = name.Trim();
+        return sequence with
+        {
+            Parameters = existing is null ? [.. sequence.Parameters, new(Guid.NewGuid(), label, address)]
+                : sequence.Parameters.Select(p => p == existing ? p with { Name = label } : p).ToArray()
+        };
+    }
+
+    public static CompositionOverride? Local(Clip clip, CompositionAddress address)
+    {
+        var local = clip.PropertyOverrides.FirstOrDefault(p => p.Address == address);
+        if (local is not null || address.InstancePath.Length > 0)
+        {
+            return local;
+        }
+        var target = address.Target;
+        return target.Property switch
+        {
+            nameof(TextLayer.Content) when clip.TextOverrides.TryGetValue(target.ObjectId, out var text) => new(address) { Text = text },
+            nameof(Clip.AssetId) when clip.ImageOverrides.TryGetValue(target.ObjectId, out var image) => new(address) { AssetId = image },
+            _ => null
+        };
+    }
+
+    public static Clip Change(Clip clip, CompositionAddress address, Func<CompositionOverride, CompositionOverride> edit,
+        bool legacy = false)
+    {
+        var local = Local(clip, address);
+        var next = edit(local ?? new(address));
+        if (clip.Kind != ClipKind.Composition || next.Address != address ||
+            next.Value is { IsValid: false } || next.Offset is { IsValid: false })
+        {
+            throw new ArgumentException(nameof(CompositionOverride));
+        }
+        var id = address.Target.ObjectId;
+        if (address.InstancePath.Length == 0 && (legacy || clip.TextOverrides.ContainsKey(id) || clip.ImageOverrides.ContainsKey(id)) &&
+            address.Target.Property is nameof(TextLayer.Content) or nameof(Clip.AssetId))
+        {
+            var text = new Dictionary<Guid, string>(clip.TextOverrides);
+            var images = new Dictionary<Guid, Guid>(clip.ImageOverrides);
+            text.Remove(id);
+            images.Remove(id);
+            if (next.Text is not null)
+            {
+                text[id] = next.Text;
+            }
+            if (next.AssetId.HasValue)
+            {
+                images[id] = next.AssetId.Value;
+            }
+            return clip with
+            {
+                TextOverrides = text, ImageOverrides = images,
+                PropertyOverrides = clip.PropertyOverrides.Where(p => p.Address != address).ToArray()
+            };
+        }
+        if (next.Keys is { } keys && (keys.Any(k => !k.IsValid || k.Time < 0 || k.IsVector != keys[0].IsVector) ||
+            keys.Zip(keys.Skip(1)).Any(pair => pair.First.Time >= pair.Second.Time)))
+        {
+            throw new InvalidDataException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
+        }
+        if (next.Empty)
+        {
+            return local is null ? clip : clip with
+            {
+                PropertyOverrides = clip.PropertyOverrides.Where(p => p != local).ToArray()
+            };
+        }
+        return clip with
+        {
+            PropertyOverrides = local is null ? [.. clip.PropertyOverrides, next]
+                : clip.PropertyOverrides.Select(p => p == local ? next : p).ToArray()
+        };
+    }
+
+    public static PropertyDriver[] Drivers(PropertyDriver[] source, CompositionOverride edit)
+    {
+        if (edit.Drivers is not null)
+        {
+            return edit.Drivers;
+        }
+        if (!edit.HasDrivers)
+        {
+            return source;
+        }
+        var changed = edit.EditedDrivers.ToDictionary(d => d.Id);
+        return source.Where(d => !edit.RemovedDrivers.Contains(d.Id))
+            .Select(d => changed.GetValueOrDefault(d.Id, d)).Concat(edit.LocalDrivers).ToArray();
+    }
+
+    public static bool RequiresLocalOrder(PropertyDriver[] source, PropertyDriver[] updated)
+    {
+        var ids = updated.Select(d => d.Id).ToHashSet();
+        var inherited = source.Where(d => ids.Contains(d.Id)).Select(d => d.Id).ToArray();
+        return !inherited.SequenceEqual(updated.Take(inherited.Length).Select(d => d.Id));
+    }
+
+    /// <summary>修改继承项或追加本地项时保留源顺序。重排继承项必须显式选择本地列表。</summary>
+    public static CompositionOverride ChangeDrivers(CompositionOverride edit, PropertyDriver[] source,
+        PropertyDriver[] updated, bool localOrder = false)
+    {
+        var result = edit.InheritDrivers();
+        if (edit.Drivers is not null || localOrder)
+        {
+            return result with { Drivers = [.. updated] };
+        }
+        if (RequiresLocalOrder(source, updated))
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("CompositionDriverOrder"));
+        }
+        var inherited = source.ToDictionary(d => d.Id);
+        var present = updated.Select(d => d.Id).ToHashSet();
+        return result with
+        {
+            EditedDrivers = updated.Where(d => inherited.TryGetValue(d.Id, out var original) && original != d).ToArray(),
+            RemovedDrivers = source.Where(d => !present.Contains(d.Id)).Select(d => d.Id).ToArray(),
+            LocalDrivers = updated.Where(d => !inherited.ContainsKey(d.Id)).ToArray()
+        };
+    }
+}

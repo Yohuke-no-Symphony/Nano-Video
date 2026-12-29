@@ -7,7 +7,8 @@ internal static class SequenceCopy
     internal static TimelineSequence Duplicate(TimelineSequence source,
         IReadOnlyDictionary<Guid, Guid>? assets = null, IReadOnlyDictionary<Guid, Guid>? graphs = null,
         Func<Guid, string, string>? portId = null, IReadOnlyDictionary<Guid, Guid>? sources = null,
-        IDictionary<Guid, Guid>? links = null, bool preserveIds = false)
+        IDictionary<Guid, Guid>? links = null, bool preserveIds = false,
+        IReadOnlyDictionary<Guid, Guid>? effectGraphs = null)
     {
         var local = sources is null
             ? ProjectReferences.LocalSources(source).ToDictionary(id => id, id => preserveIds ? id : Guid.NewGuid())
@@ -15,11 +16,14 @@ internal static class SequenceCopy
         var effects = ProjectReferences.Effects(source).ToDictionary(e => e.Id);
         foreach (var id in effects.Keys)
         {
-            local.Add(id, preserveIds ? id : Guid.NewGuid());
+            local.TryAdd(id, preserveIds ? id : Guid.NewGuid());
         }
-        PropertyReference Source(PropertyReference address) =>
-            portId is not null && effects.TryGetValue(address.ObjectId, out var effect)
-                ? address with { Property = portId(effect.GraphId, address.Property) } : address;
+        PropertyReference Source(PropertyReference address)
+        {
+            var graph = effects.GetValueOrDefault(address.ObjectId)?.GraphId ?? effectGraphs?.GetValueOrDefault(address.ObjectId);
+            return graph is { } id && id != Guid.Empty && portId is not null
+                ? address with { Property = portId(id, address.Property) } : address;
+        }
 
         links ??= new Dictionary<Guid, Guid>();
         Guid Resolve(Guid id) => local.TryGetValue(id, out var copy) ? copy : assets?.GetValueOrDefault(id, id) ?? id;
@@ -79,6 +83,11 @@ internal static class SequenceCopy
 
         return source with
         {
+            Parameters = source.Parameters.Select(parameter => parameter with
+            {
+                Id = preserveIds ? parameter.Id : Guid.NewGuid(),
+                Address = parameter.Address.Copy(local, Source)
+            }).ToArray(),
             Controllers = source.Controllers.Select(controller => controller with
             {
                 Id = Resolve(controller.Id),
@@ -107,6 +116,7 @@ internal static class SequenceCopy
                     CompositionId = clip.CompositionId is { } child ? Resolve(child) : null,
                     TextOverrides = clip.TextOverrides.ToDictionary(p => Resolve(p.Key), p => p.Value),
                     ImageOverrides = clip.ImageOverrides.ToDictionary(p => Resolve(p.Key), p => Resolve(p.Value)),
+                    PropertyOverrides = clip.PropertyOverrides.Select(p => p.Copy(local, Source, Resolve, preserveIds)).ToArray(),
                     StyleLink = Link(clip.StyleLink), AnimationLink = Link(clip.AnimationLink), EffectsLink = Link(clip.EffectsLink),
                     Shape = clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
                     Mask = clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,

@@ -72,69 +72,42 @@ internal sealed partial class StudioController
 
     private void InspectComposition(Track track, Clip clip)
     {
+        var host = properties;
+        var expose = Button(UiLanguage.Resource("CompositionExpose"), () => _ = RunAsync(() => ExposeCompositionAsync(clip, host)));
+        expose.Name = "CompositionExpose";
         if (!clip.HasPicture)
         {
+            properties.Children.Add(expose);
             return;
         }
         void Update(Func<Clip, Clip> apply) =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, apply));
 
-        if (clip.Kind is ClipKind.Image or ClipKind.Text)
-        {
-            SequenceText(UiLanguage.Resource("CompositionFieldName"), clip.FieldName ?? "", value =>
-                Update(c => c with { FieldName = string.IsNullOrWhiteSpace(value) ? null : value }));
-        }
         if (clip.CompositionId is { } id && Document.Timelines.FirstOrDefault(t => t.Id == id) is { } child)
         {
             Section("Layers", child.Name);
-            properties.Children.Add(Row(
-                Button(UiLanguage.Resource("CompositionOpen"), () => _ = RunAsync(() => EnterCompositionAsync(id))),
-                Button(UiLanguage.Resource("CompositionDetach"), () => _ = RunAsync(() =>
-                {
-                    Edit(CompositionGraph.CloneAssets(Document, [clip.Id]));
-                    return Task.CompletedTask;
-                }))));
-            foreach (var field in child.Sequence.Tracks.SelectMany(t => t.Clips).Where(c => !string.IsNullOrWhiteSpace(c.FieldName)))
+            properties.Children.Add(new WrapPanel
             {
-                if (field.Text is { } text)
+                Children =
                 {
-                    SequenceText(field.FieldName!, clip.TextOverrides.GetValueOrDefault(field.Id, text.Content),
-                        content => Update(c => c with
-                        {
-                            TextOverrides = new Dictionary<Guid, string>(c.TextOverrides) { [field.Id] = content }
-                        }));
-                }
-                else if (field.Kind == ClipKind.Image)
-                {
-                    var images = Document.Assets.Where(a => a.Kind == AssetKind.Image).ToArray();
-                    var active = clip.ImageOverrides.GetValueOrDefault(field.Id, field.AssetId ?? Guid.Empty);
-                    var picker = new ComboBox
+                    Button(UiLanguage.Resource("CompositionOpen"), () => _ = RunAsync(() => EnterCompositionAsync(id))),
+                    Button(UiLanguage.Resource("CompositionDetach"), () => _ = RunAsync(() =>
                     {
-                        ItemsSource = images.Select(a => a.Name).ToArray(),
-                        HorizontalAlignment = HorizontalAlignment.Stretch,
-                        SelectedIndex = Array.FindIndex(images, a => a.Id == active)
-                    };
-                    picker.SelectionChanged += (_, _) =>
-                    {
-                        if (picker.SelectedIndex is var index && index >= 0)
-                        {
-                            Update(c => c with
-                            {
-                                ImageOverrides = new Dictionary<Guid, Guid>(c.ImageOverrides) { [field.Id] = images[index].Id }
-                            });
-                        }
-                    };
-                    properties.Children.Add(new InspectorRow(field.FieldName!, picker));
+                        Edit(CompositionGraph.CloneAssets(Document, [clip.Id]));
+                        return Task.CompletedTask;
+                    }))
                 }
-            }
-            if (clip.TextOverrides.Count + clip.ImageOverrides.Count > 0)
+            });
+            InspectInstanceFields(clip, child);
+            if (clip.TextOverrides.Count + clip.ImageOverrides.Count + clip.PropertyOverrides.Length > 0)
             {
                 properties.Children.Add(Button(UiLanguage.Resource("CompositionReset"), () => Update(c => c with
                 {
-                    TextOverrides = [], ImageOverrides = []
+                    TextOverrides = [], ImageOverrides = [], PropertyOverrides = []
                 })));
             }
         }
+        properties.Children.Add(expose);
         var hasLinks = clip.AnimationLink.HasValue || clip.EffectsLink.HasValue || clip.StyleLink.HasValue;
         if (hasLinks || Document.Timelines.Length > 1 || track.Clips.Length > 1 || Document.Sequence.Tracks.Length > 1)
         {

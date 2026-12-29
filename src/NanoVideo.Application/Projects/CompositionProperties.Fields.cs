@@ -1,0 +1,270 @@
+using System.Reflection;
+using System.Text.Json;
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Application.Projects;
+
+public static partial class CompositionProperties
+{
+    private static readonly Dictionary<string, PropertyInfo> typography = typeof(TextStyle).GetProperties()
+        .Where(p => p.PropertyType != typeof(Guid?) && !LayerChannels.Supports(p.Name)).ToDictionary(p => p.Name);
+
+    private static AssetKind? AssetType(Clip clip) => clip.Kind switch
+    {
+        ClipKind.Image => AssetKind.Image,
+        ClipKind.Video => AssetKind.Video,
+        ClipKind.Audio => AssetKind.Audio,
+        ClipKind.Midi => AssetKind.Midi,
+        _ => null
+    };
+
+    public static ProjectDocument Context(ProjectDocument document, CompositionAddress address)
+    {
+        foreach (var id in address.InstancePath)
+        {
+            var next = document.Sequence.Tracks.SelectMany(t => t.Clips).FirstOrDefault(c => c.Id == id)
+                ?? throw new InvalidDataException(LanguageCatalog.Get("CompositionMissingProperty"));
+            document = CompositionGraph.Resolve(document, next);
+        }
+        return document;
+    }
+
+    /// <summary>枚举已有属性。可按公开项筛选，避免为无关的子树和着色器创建预览。</summary>
+    public static IEnumerable<CompositionField> Fields(ProjectDocument document,
+        Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>>? shader = null,
+        IReadOnlyCollection<CompositionAddress>? filter = null)
+    {
+        var requested = filter?.ToHashSet();
+        var seen = new HashSet<Guid>();
+        var layers = new Stack<(ProjectDocument Document, Guid[] Path, string Prefix)>();
+        layers.Push((document, [], ""));
+        while (layers.TryPop(out var item))
+        {
+            var (current, path, prefix) = item;
+            if (requested is not null && !requested.Any(a => a.InstancePath.AsSpan().StartsWith(path)))
+            {
+                continue;
+            }
+            bool Include(Guid id) => requested is null || requested.Any(a =>
+                a.Target.ObjectId == id && a.InstancePath.AsSpan().SequenceEqual(path));
+            foreach (var track in current.Sequence.Tracks)
+            {
+                var trackName = prefix + track.Name;
+                if (Include(track.Id))
+                {
+                    foreach (var field in LayerFields(current, track, null, path, trackName))
+                    {
+                        if (requested is null || requested.Contains(field.Address))
+                        {
+                            yield return field;
+                        }
+                    }
+                }
+                foreach (var clip in track.Clips)
+                {
+                    var name = trackName + " / " + clip.Name;
+                    if (Include(clip.Id))
+                    {
+                        foreach (var field in LayerFields(current, track, clip, path, name))
+                        {
+                            if (requested is null || requested.Contains(field.Address))
+                            {
+                                yield return field;
+                            }
+                        }
+                    }
+                    if (clip.CompositionId is { } child && !path.Contains(clip.Id) &&
+                        (requested is null || requested.Any(a => a.InstancePath.Length > path.Length &&
+                            a.InstancePath.AsSpan().StartsWith(path) && a.InstancePath[path.Length] == clip.Id)) &&
+                        current.Timelines.Any(t => t.Id == child))
+                    {
+                        layers.Push((CompositionGraph.Resolve(current, clip), [.. path, clip.Id], name + " / "));
+                    }
+                }
+                seen.Clear();
+                foreach (var effect in track.Effects.Concat(track.Transitions.Select(t => t.Effect))
+                    .Concat(track.Clips.SelectMany(c => c.Generator is { } generator ? c.Effects.Append(generator) : c.Effects)))
+                {
+                    if (!Include(effect.Id) || !seen.Add(effect.Id))
+                    {
+                        continue;
+                    }
+                    var layer = track.Clips.FirstOrDefault(c => c.Generator?.Id == effect.Id || c.Effects.Any(e => e.Id == effect.Id));
+                    var name = layer is null ? trackName : trackName + " / " + layer.Name;
+                    foreach (var field in EffectFields(current, effect, path, name, shader))
+                    {
+                        if (requested is null || requested.Contains(field.Address))
+                        {
+                            yield return field;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<CompositionField> LayerFields(ProjectDocument document, Track track, Clip? clip,
+        Guid[] path, string owner)
+    {
+        CompositionField Field(string name) => new(new(new(clip?.Id ?? track.Id, name), path), owner);
+        CompositionField Number(string name, PropertyValue value, bool drivers = true) => Field(name) with
+        {
+            Value = value, Drivable = drivers, Animatable = true,
+            Keys = (clip?.Curves ?? track.Curves).FirstOrDefault(c => c.Property == name)?.Keys ?? [],
+            Drivers = (clip?.Drivers ?? track.Drivers).GetValueOrDefault(name, [])
+        };
+        if (clip?.HasPicture ?? track.Kind == TrackKind.Group)
+        {
+            var transform = clip?.Transform ?? track.Transform;
+            yield return Number(nameof(transform.Position), transform.Position);
+            yield return Number(nameof(transform.Scale), transform.Scale);
+            yield return Number(nameof(transform.Rotation), transform.Rotation);
+            yield return Number(nameof(transform.Anchor), transform.Anchor);
+            yield return Number(nameof(transform.Opacity), transform.Opacity);
+        }
+        if (clip is null || clip.HasSound)
+        {
+            yield return Number(nameof(Clip.Volume), clip?.Volume ?? track.Volume, false);
+        }
+        if (clip is null)
+        {
+            yield break;
+        }
+        if (AssetType(clip) is { } type)
+        {
+            yield return Field(nameof(Clip.AssetId)) with { AssetKind = type, AssetId = clip.AssetId };
+        }
+        if (clip.Kind is ClipKind.Image or ClipKind.Video)
+        {
+            yield return Field(nameof(Clip.Focus)) with { Value = clip.Focus };
+        }
+        if (clip.Text is { } text)
+        {
+            var resolved = TextStyles.Resolve(text, document.Resources);
+            clip = clip with { Text = resolved };
+            yield return Field(nameof(TextLayer.Content)) with { Text = text.Content };
+            foreach (var (name, property) in typography)
+            {
+                var value = property.GetValue(resolved);
+                yield return value is string family ? Field(name) with { Text = family } : Field(name) with
+                {
+                    Value = new PropertyValue(Convert.ToDouble(value)), Toggle = value is bool, Color = value is uint
+                };
+            }
+        }
+        if (clip.Shape is { } shape)
+        {
+            yield return Field(nameof(shape.Fill)) with { Value = shape.Fill, Color = true };
+            yield return Field(nameof(shape.Stroke)) with { Value = shape.Stroke, Color = true };
+            if (shape.GradientEnd is { } end)
+            {
+                yield return Field(nameof(shape.GradientEnd)) with { Value = end, Color = true };
+                yield return Field(nameof(shape.Radial)) with { Value = shape.Radial ? 1 : 0, Toggle = true };
+            }
+            if (shape.Kind == VectorKind.Path)
+            {
+                yield return Field(nameof(shape.Closed)) with { Value = shape.Closed ? 1 : 0, Toggle = true };
+            }
+        }
+        if (clip.Mask is { } mask)
+        {
+            yield return Field(nameof(mask.Inverted)) with { Value = mask.Inverted ? 1 : 0, Toggle = true };
+        }
+        foreach (var key in LayerChannels.Properties(clip))
+        {
+            yield return Number(key, key is "ShadowOffset" or "MaskOffset"
+                ? new PropertyValue(LayerChannels.VectorValue(clip, key)) : new PropertyValue(LayerChannels.Value(clip, key)));
+        }
+    }
+
+    private static IEnumerable<CompositionField> EffectFields(ProjectDocument document, EffectInstance effect,
+        Guid[] path, string owner, Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>>? shader)
+    {
+        var graph = document.Graphs.FirstOrDefault(g => g.Id == effect.GraphId);
+        var resource = document.Resources.FirstOrDefault(r => r.Id == effect.Material?.MaterialId && !r.Missing);
+        var title = owner + " / " + (resource?.Name ?? graph?.Name ?? effect.Id.ToString("N"));
+        CompositionField Field(string key, string label) => new(new(new(effect.Id, key), path), title) { Label = label };
+        CompositionField Number(string key, string label, PropertyValue value) => Field(key, label) with
+        {
+            Value = value, Animatable = value.Count <= 2, Drivable = true,
+            Keys = effect.Curves.FirstOrDefault(c => c.Property == key)?.Keys ?? [],
+            Drivers = effect.Drivers.GetValueOrDefault(key, [])
+        };
+        if (effect.Material is { } material)
+        {
+            MaterialAsset? asset = null;
+            if (resource is not null)
+            {
+                try
+                {
+                    asset = JsonSerializer.Deserialize<MaterialAsset>(resource.Source);
+                }
+                catch (JsonException)
+                {
+                    // Existing instance values remain editable if the shared material cannot be read.
+                }
+            }
+            var fields = new Dictionary<string, (string Label, PropertyValue? Value, Guid? AssetId)>();
+            if (asset is not null && shader is not null)
+            {
+                foreach (var property in shader(asset))
+                {
+                    fields[property.Name] = (property.Label, property.Default, null);
+                }
+            }
+            foreach (var (key, values) in (asset?.Values ?? []).Concat(material.Values))
+            {
+                if (values.Length is >= 1 and <= 4)
+                {
+                    fields[key] = (fields.GetValueOrDefault(key).Label ?? key, PropertyValue.From(values), null);
+                }
+            }
+            foreach (var (key, id) in (asset?.Textures ?? []).Concat(material.Textures))
+            {
+                fields[key] = (fields.GetValueOrDefault(key).Label ?? key, null, id);
+            }
+            foreach (var (key, value) in effect.Parameters)
+            {
+                fields[key] = (fields.GetValueOrDefault(key).Label ?? key, value, null);
+            }
+            foreach (var (key, value) in effect.VectorParameters)
+            {
+                fields[key] = (fields.GetValueOrDefault(key).Label ?? key, value, null);
+            }
+            foreach (var (key, property) in fields)
+            {
+                yield return property.Value is { } value ? Number(key, property.Label, value) :
+                    Field(key, property.Label) with { AssetKind = AssetKind.Image, AssetId = property.AssetId };
+            }
+            yield break;
+        }
+        var known = new HashSet<string>();
+        foreach (var node in graph?.Graph.Nodes ?? [])
+        {
+            var key = node.Id.ToString("N");
+            if (SourceResolver.InputKind(node) is { } kind)
+            {
+                yield return Field(key, node.Label) with
+                {
+                    AssetKind = kind, AssetId = SourceResolver.Resolve(effect, node).Cast<Guid?>().FirstOrDefault()
+                };
+            }
+            else if (node.Kind == "EffectInput" && node.Ports is [var port, ..] && port.Type is "Number" or "Vector2")
+            {
+                known.Add(key);
+                yield return port.Type == "Number"
+                    ? Number(key, node.Label, effect.Parameters.GetValueOrDefault(key, port.DefaultValue ?? 0))
+                    : Number(key, node.Label, effect.VectorParameters.GetValueOrDefault(key, port.VectorDefaultValue ?? default));
+            }
+        }
+        foreach (var (key, value) in effect.Parameters.Where(p => !known.Contains(p.Key)))
+        {
+            yield return Number(key, key, value);
+        }
+        foreach (var (key, value) in effect.VectorParameters.Where(p => !known.Contains(p.Key)))
+        {
+            yield return Number(key, key, value);
+        }
+    }
+}

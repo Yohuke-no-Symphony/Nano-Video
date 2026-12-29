@@ -13,6 +13,7 @@ internal sealed class GroupInstantiation
     private readonly Dictionary<Guid, Guid> assetIds;
     private readonly ProjectDocument package;
     private readonly Dictionary<Guid, Guid> sourceIds = [];
+    private readonly Dictionary<Guid, Guid> effectGraphs = [];
     private readonly Dictionary<Guid, Guid> links = [];
 
     public GroupInstantiation(ProjectDocument package, Dictionary<Guid, Guid> assets)
@@ -92,6 +93,17 @@ internal sealed class GroupInstantiation
 
     internal void Register(TimelineSequence sequence, bool preserveIds = false)
     {
+        foreach (var effect in ProjectReferences.Effects(sequence))
+        {
+            sourceIds.TryAdd(effect.Id, preserveIds ? effect.Id : Guid.NewGuid());
+            effectGraphs[effect.Id] = effect.GraphId;
+        }
+        var local = sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.PropertyOverrides)
+            .SelectMany(p => p.LocalDrivers.Concat(p.Drivers ?? []));
+        foreach (var driver in ProjectReferences.Drivers(sequence).Concat(local))
+        {
+            sourceIds.TryAdd(driver.Id, preserveIds ? driver.Id : Guid.NewGuid());
+        }
         foreach (var id in ProjectReferences.LocalSources(sequence))
         {
             sourceIds.TryAdd(id, preserveIds ? id : Guid.NewGuid());
@@ -129,7 +141,7 @@ internal sealed class GroupInstantiation
         string Port(Guid graph, string key) => nodeIds.TryGetValue(graph, out var nodes) &&
             Guid.TryParseExact(key, "N", out var id) && nodes.TryGetValue(id, out var mapped)
                 ? mapped.ToString("N") : key;
-        return SequenceCopy.Duplicate(sequence, assetIds, graphIds, Port, sourceIds, links, preserveIds);
+        return SequenceCopy.Duplicate(sequence, assetIds, graphIds, Port, sourceIds, links, preserveIds, effectGraphs);
     }
 
     internal ProjectDocument CopyChildren(ProjectDocument target, TimelineDocument[] children, string? reservedName = null)

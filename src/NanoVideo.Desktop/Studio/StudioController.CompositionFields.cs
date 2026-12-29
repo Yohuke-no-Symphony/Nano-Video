@@ -1,0 +1,273 @@
+using System.Runtime.CompilerServices;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Timeline;
+using static NanoVideo.Desktop.Studio.StudioUi;
+
+namespace NanoVideo.Desktop.Studio;
+
+internal sealed partial class StudioController
+{
+    private readonly ConditionalWeakTable<StackPanel, CompositionAddress> instanceFields = new();
+
+    private CompositionField[] CompositionFields(ProjectDocument document, CompositionAddress[]? filter = null)
+    {
+        var reflected = new Dictionary<Guid, (string, string, PropertyValue?)[]>();
+        IEnumerable<(string, string, PropertyValue?)> Defaults(MaterialAsset asset)
+        {
+            if (!trust.IsTrusted)
+            {
+                return [];
+            }
+            if (!reflected.TryGetValue(asset.Id, out var fields))
+            {
+                try
+                {
+                    using var program = LoadMaterial(asset);
+                    fields = program.Properties.Where(p => p.Widget is not ("hide" or "curve" or "gradient"))
+                        .Select(p => (p.Name, p.Title, p.Type == "Texture2D" ? (PropertyValue?)null : PropertyValue.From(p.Defaults)))
+                        .ToArray();
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ArgumentException)
+                {
+                    fields = [];
+                }
+                reflected[asset.Id] = fields;
+            }
+            return fields;
+        }
+        return CompositionProperties.Fields(document, Defaults, filter).ToArray();
+    }
+
+    private async Task ExposeCompositionAsync(Clip clip, StackPanel host)
+    {
+        var sequence = Document.Sequence;
+        var fields = CompositionFields(Document);
+        if (fields.Length == 0)
+        {
+            return;
+        }
+        var exposed = CompositionProperties.Published(sequence).ToDictionary(p => p.Address);
+        var selected = instanceFields.TryGetValue(host, out var entry) && entry.InstancePath.FirstOrDefault() == clip.Id
+            ? entry : fields.FirstOrDefault(f => f.Address.Target.ObjectId == clip.Id &&
+                f.Address.Target.Property is "Content" or "AssetId")?.Address ??
+                fields.FirstOrDefault(f => f.Address.Target.ObjectId == clip.Id)?.Address ?? fields[0].Address;
+        var name = new TextBox { Name = "CompositionFieldName" };
+        var actions = Row();
+        var content = Column();
+        var dialog = Dialog(UiLanguage.Get("CompositionExpose"), content);
+        var apply = Button(UiLanguage.Resource("Apply"), () => dialog.Close(1), true);
+        apply.IsDefault = true;
+        var remove = Button(UiLanguage.Resource("CompositionUnpublish"), () => dialog.Close(2));
+        actions.Children.AddRange([apply, remove, Button(UiLanguage.Resource("Cancel"), () => dialog.Close(0))]);
+        void Select(CompositionField field)
+        {
+            selected = field.Address;
+            var parameter = exposed.GetValueOrDefault(selected);
+            name.Text = parameter?.Name ?? CompositionFieldPicker.Label(field);
+            remove.IsVisible = parameter is not null;
+        }
+        name.TextChanged += (_, _) => apply.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
+        content.Children.Add(new CompositionFieldPicker(fields, selected, Select));
+        content.Children.Add(new InspectorRow(UiLanguage.Resource("CompositionFieldName"), name));
+        content.Children.Add(actions);
+        var action = await dialog.ShowDialog<int>(Window);
+        if (action is 1 or 2 && sequence == Document.Sequence)
+        {
+            SequenceEditor.Commit(s => CompositionProperties.Expose(s, selected, action == 1 ? name.Text : null));
+        }
+    }
+
+    private void InspectInstanceFields(Clip clip, TimelineDocument child)
+    {
+        var host = properties;
+        var pin = buildingInspector;
+        var source = CompositionGraph.Resolve(Document, clip with { TextOverrides = [], ImageOverrides = [], PropertyOverrides = [] });
+        var parameters = CompositionProperties.Published(child.Sequence).ToArray();
+        var advanced = instanceFields.TryGetValue(host, out var selection) && selection.InstancePath.FirstOrDefault() == clip.Id;
+        var requested = parameters.Select(p => p.Address).Concat(clip.PropertyOverrides.Select(o => o.Address)).Distinct().ToArray();
+        var fields = CompositionFields(source, advanced ? null : requested);
+        var indexed = fields.ToDictionary(f => f.Address);
+        void Remember(CompositionAddress address) =>
+            instanceFields.AddOrUpdate(host, address with { InstancePath = [clip.Id, .. address.InstancePath] });
+        void Toggle()
+        {
+            if (advanced)
+            {
+                instanceFields.Remove(host);
+            }
+            else
+            {
+                Remember(clip.PropertyOverrides.FirstOrDefault()?.Address ?? parameters.FirstOrDefault()?.Address ??
+                    new(new(Guid.Empty, "")));
+            }
+            if (pin is null)
+            {
+                InspectSelection();
+            }
+            else
+            {
+                RefreshPinned(pin);
+            }
+        }
+        var toggle = Button(UiLanguage.Resource(advanced ? "CompositionParameters" : "CompositionFields"), Toggle);
+        toggle.Name = "CompositionFields";
+        if (!advanced && parameters.Length > 0)
+        {
+            Section("Properties", UiLanguage.Resource("CompositionParameters"));
+            foreach (var parameter in parameters)
+            {
+                if (indexed.TryGetValue(parameter.Address, out var field))
+                {
+                    InstanceValue(host, clip, field, parameter.Name, parameter.Id == parameter.Address.Target.ObjectId);
+                }
+            }
+        }
+        foreach (var address in requested.Where(a => !indexed.ContainsKey(a)))
+        {
+            var title = parameters.FirstOrDefault(p => p.Address == address)?.Name ?? address.Target.Property;
+            var row = InspectorRow.Description(UiLanguage.Resource("CompositionMissingProperty"));
+            var reset = WorkbenchIcon.Button("Undo", "CompositionResetValue", () => ChangeInstance(clip, address, _ => new(address)));
+            reset.IsVisible = CompositionProperties.Local(clip, address) is not null;
+            host.Children.Add(new InspectorRow(title, Row(row, reset)));
+        }
+        host.Children.Add(toggle);
+        if (!advanced)
+        {
+            return;
+        }
+        if (fields.Length == 0)
+        {
+            host.Children.Add(InspectorRow.Description(UiLanguage.Resource("CompositionMissingProperty")));
+            return;
+        }
+        var body = new StackPanel { Name = "CompositionFieldEditor", Spacing = 5 };
+        var preferred = selection! with { InstancePath = selection!.InstancePath[1..] };
+        var picker = new CompositionFieldPicker(fields, preferred, field =>
+        {
+            Remember(field.Address);
+            body.Children.Clear();
+            var legacy = parameters.Any(p => p.Id == field.Address.Target.ObjectId && p.Address == field.Address);
+            InstanceValue(body, clip, field, UiLanguage.Resource("SequenceValue"), legacy);
+            if (field.Drivable || field.Animatable)
+            {
+                InstanceAnimation(body, clip, field, fields);
+            }
+        });
+        host.Children.Add(picker);
+        host.Children.Add(body);
+    }
+
+    private void ChangeInstance(Clip clip, CompositionAddress address, Func<CompositionOverride, CompositionOverride> change,
+        bool legacy = false)
+    {
+        SequenceEditor.Commit(sequence => TimelineProperties.ChangeClip(sequence, clip.Id, current =>
+        {
+            var edited = CompositionProperties.Change(current, address, change, legacy);
+            if (edited.PropertyOverrides.Any(p => p.Address == address && p.HasDrivers))
+            {
+                var context = CompositionProperties.Context(CompositionGraph.Resolve(Document, edited), address);
+                PropertyFrame.Validate(context.Sequence);
+            }
+            return edited;
+        }));
+    }
+
+    private void InstanceValue(Panel panel, Clip clip, CompositionField field, UiLabel title, bool legacy)
+    {
+        var address = field.Address;
+        var local = CompositionProperties.Local(clip, address);
+        void Edit(Func<CompositionOverride, CompositionOverride> edit) => ChangeInstance(clip, address, edit, legacy);
+        Grid grid;
+        if (field.AssetKind is { } kind)
+        {
+            var options = Document.Assets.Where(a => a.Kind == kind).ToArray();
+            var picker = new ComboBox
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ItemsSource = options.Select(a => a.Name).ToArray(),
+                SelectedIndex = Array.FindIndex(options, a => a.Id == (local?.AssetId ?? field.AssetId))
+            };
+            picker.SelectionChanged += (_, _) =>
+            {
+                if (picker.SelectedIndex >= 0)
+                {
+                    Edit(p => p with { AssetId = options[picker.SelectedIndex].Id });
+                }
+            };
+            grid = new() { ColumnDefinitions = new("*"), Children = { picker } };
+            panel.Children.Add(new InspectorRow(title, grid));
+        }
+        else if (field.Text is { } text)
+        {
+            var content = local?.Text ?? text;
+            var box = new TextBox { Text = content };
+            grid = SequenceText(title, content, _ => Edit(p => p with { Text = box.Text ?? "" }), input: box, panel: panel);
+        }
+        else if ((local?.Value ?? field.Value) is { } value)
+        {
+            void Set(PropertyValue next) => Edit(p => p with { Value = next });
+            if (field.Color)
+            {
+                var color = $"#{(uint)value.Scalar:X8}";
+                grid = SequenceText(title, color, s => Set(Color.Parse(s).ToUInt32()), input: InspectorRow.ColorValue(color), panel: panel);
+            }
+            else if (field.Toggle)
+            {
+                var flag = new CheckBox { IsChecked = value.X != 0 };
+                flag.Click += (_, _) => Set(flag.IsChecked == true ? 1 : 0);
+                grid = new() { ColumnDefinitions = new("*"), Children = { flag } };
+                panel.Children.Add(new InspectorRow(title, grid));
+            }
+            else
+            {
+                grid = InstanceNumber(panel, title, address.Target.Property, value, Set);
+            }
+        }
+        else
+        {
+            return;
+        }
+        AutomationProperties.SetAutomationId(grid, "CompositionValue");
+        if (local?.HasValue == true)
+        {
+            AddRestore(grid, "CompositionResetValue", () => Edit(p => p.InheritValue()));
+        }
+    }
+
+    private Grid InstanceNumber(Panel panel, UiLabel title, string channel, PropertyValue value, Action<PropertyValue> set)
+    {
+        if (value.Count == 1)
+        {
+            return SequenceNumber(title, value.X, v => set(v), panel: panel);
+        }
+        if (value.Count == 2)
+        {
+            return SequenceVector(title, value.Vector, v => set(v), channel, panel: panel);
+        }
+        var fields = new DriverValueEditor(title.ToString(), value.Count, value);
+        var apply = WorkbenchIcon.Button("Check", "Apply", () => _ = RunAsync(() =>
+        {
+            set(fields.Read());
+            return Task.CompletedTask;
+        }));
+        Grid.SetColumn(apply, 1);
+        var grid = new Grid { ColumnDefinitions = new("*,Auto"), Children = { fields, apply } };
+        panel.Children.Add(new InspectorRow(title, grid, vector: true));
+        return grid;
+    }
+
+    private static void AddRestore(Grid grid, string key, Action action)
+    {
+        var button = WorkbenchIcon.Button("Undo", key, action);
+        button.Name = key;
+        Grid.SetColumn(button, grid.ColumnDefinitions.Count);
+        grid.ColumnDefinitions.Add(new(GridLength.Auto));
+        grid.Children.Add(button);
+    }
+}

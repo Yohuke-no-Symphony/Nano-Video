@@ -71,6 +71,7 @@ public sealed class TimelineTemplate
 
         return new()
         {
+            Parameters = ParametersFor(source, visual),
             Controllers = source.Controllers.Select(controller => controller with
             {
                 AssetId = null, TrackId = null, AssetBeats = []
@@ -83,6 +84,7 @@ public sealed class TimelineTemplate
                 Clips = track.Clips.Select(clip => clip with
                 {
                     IncludeAudio = false,
+                    PropertyOverrides = clip.PropertyOverrides.Where(p => p.AssetId is null || ids.Contains(p.AssetId.Value)).ToArray(),
                     Components = UnbindObjects(clip.Components),
                     Effects = clip.Effects.Select(Unbind).ToArray(),
                     Generator = clip.Generator is { } generator ? Unbind(generator) : null
@@ -95,6 +97,14 @@ public sealed class TimelineTemplate
             {
                 Objects = component.Objects.Where(pair => ids.Contains(pair.Value)).ToDictionary()
             }).ToArray();
+    }
+
+    private static CompositionParameter[] ParametersFor(TimelineSequence source, Track[] tracks)
+    {
+        var selected = new TimelineSequence { Tracks = tracks };
+        var ids = ProjectReferences.LocalSources(selected).Concat(ProjectReferences.Effects(selected).Select(e => e.Id)).ToHashSet();
+        return source.Parameters.Where(p => ids.Contains(p.Address.InstancePath.Length > 0
+            ? p.Address.InstancePath[0] : p.Address.Target.ObjectId)).ToArray();
     }
 
     private static Track[] SelectBranches(TimelineSequence source, Func<Clip, bool> include)
@@ -136,7 +146,7 @@ public sealed class TimelineTemplate
                 Kind = ClipKind.Audio, Effects = [], Box = null, Mask = null,
                 Curves = clip.Curves.Where(c => c.Property == nameof(Clip.Volume)).ToArray()
             } : clip).ToArray()
-        });
+        }).ToArray();
         var next = definitions.Instantiate(timeline, target.DirectoryPath, independent: true) with
         {
             Width = source.Width,
@@ -146,6 +156,7 @@ public sealed class TimelineTemplate
             Sequence = timeline.Sequence with
             {
                 Tracks = [.. visuals, .. soundtrack],
+                Parameters = [.. visualSequence.Parameters, .. ParametersFor(timeline.Sequence, soundtrack)],
                 Controllers = [.. visualSequence.Controllers, .. timeline.Sequence.Controllers]
             }
         };

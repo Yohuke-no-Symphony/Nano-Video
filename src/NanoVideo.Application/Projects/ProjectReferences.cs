@@ -60,6 +60,7 @@ public static class ProjectReferences
             .Concat(sequence.Controllers.SelectMany(c => c.AssetBeats.Keys))
             .Concat(Components(sequence).SelectMany(c => c.Objects.Values).Where(id => !local.Contains(id)))
             .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.ImageOverrides.Values))
+            .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.PropertyOverrides).Select(p => p.AssetId).OfType<Guid>())
             .Concat(Effects(sequence).SelectMany(e => e.BindingSources()).Where(id => !local.Contains(id)));
     }
 

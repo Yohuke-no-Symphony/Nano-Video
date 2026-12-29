@@ -4,6 +4,7 @@ namespace NanoVideo.Core.Projects;
 
 public sealed record TimelineSequence
 {
+    public CompositionParameter[] Parameters { get; init; } = [];
     public Track[] Tracks { get; init; } = [];
     public TimelineMarker[] Markers { get; init; } = [];
     public MusicController[] Controllers { get; init; } = [];

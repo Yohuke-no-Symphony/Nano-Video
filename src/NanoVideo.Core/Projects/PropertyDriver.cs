@@ -31,7 +31,8 @@ public sealed record PropertyDriver(Guid Id, DriverOperation Operation)
             }
             return driver with
             {
-                Id = preserveIds ? driver.Id : Guid.NewGuid(),
+                Id = preserveIds ? driver.Id : objectIds is not null && objectIds.TryGetValue(driver.Id, out var mappedId)
+                    ? mappedId : Guid.NewGuid(),
                 Source = source,
                 ControllerId = driver.ControllerId is { } controller && objectIds is not null
                     ? objectIds.GetValueOrDefault(controller, controller) : driver.ControllerId,

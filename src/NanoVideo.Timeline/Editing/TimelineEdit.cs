@@ -208,6 +208,7 @@ public static partial class TimelineEdit
             StyleLink = Link(item.Clip.StyleLink), AnimationLink = Link(item.Clip.AnimationLink),
             EffectsLink = Link(item.Clip.EffectsLink), TextOverrides = new(item.Clip.TextOverrides),
             ImageOverrides = new(item.Clip.ImageOverrides),
+            PropertyOverrides = item.Clip.PropertyOverrides.Select(p => p.Copy()).ToArray(),
             Shape = item.Clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
             Mask = item.Clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
             Generator = item.Clip.Generator is null ? null : Clone(item.Clip.Generator),

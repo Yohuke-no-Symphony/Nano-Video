@@ -73,7 +73,7 @@ public static class CompositionGraph
         }
     }
 
-    /// <summary>获取以子合成为当前时间线的快照，仅替换该实例公开的文字和图片。</summary>
+    /// <summary>获取当前实例的子合成快照，保留源时间线及同源的其他实例。</summary>
     public static ProjectDocument Resolve(ProjectDocument document, Clip instance)
     {
         if (instance.Kind != ClipKind.Composition || instance.CompositionId is not { } id)
@@ -83,7 +83,7 @@ public static class CompositionGraph
         var result = TimelineFiles.Activate(document, id);
         if (instance.TextOverrides.Count == 0 && instance.ImageOverrides.Count == 0)
         {
-            return result;
+            return CompositionProperties.Resolve(result, instance.PropertyOverrides);
         }
         Clip Apply(Clip field)
         {
@@ -106,13 +106,14 @@ public static class CompositionGraph
             }
             return field;
         }
-        return result with
+        var legacy = result with
         {
             Sequence = result.Sequence with
             {
                 Tracks = result.Sequence.Tracks.Select(track => track with { Clips = track.Clips.Select(Apply).ToArray() }).ToArray()
             }
         };
+        return CompositionProperties.Resolve(legacy, instance.PropertyOverrides);
     }
 
     /// <summary>为刚粘贴的片段生成一份相互独立的可编辑资源集合，保留粘贴位置和片段标识。</summary>

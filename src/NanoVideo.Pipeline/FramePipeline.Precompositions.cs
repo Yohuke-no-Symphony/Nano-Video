@@ -22,7 +22,7 @@ internal sealed partial class FramePipeline
         {
             token.ThrowIfCancellationRequested();
             var child = CompositionGraph.Resolve(file.Document, clip);
-            var defaults = clip.TextOverrides.Count == 0 && clip.ImageOverrides.Count == 0;
+            var defaults = clip.TextOverrides.Count == 0 && clip.ImageOverrides.Count == 0 && clip.PropertyOverrides.Length == 0;
             if (defaults && shared.TryGetValue(child.TimelineId, out var existing))
             {
                 compositions.Add(clip.Id, existing);
