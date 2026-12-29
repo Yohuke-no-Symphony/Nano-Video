@@ -52,7 +52,9 @@ public static class ProjectReferences
             .Concat(sequence.Controllers.Select(c => c.Id))
             .Concat(Components(sequence).Select(component => component.Id));
 
-    public static IEnumerable<Guid> Media(TimelineSequence sequence)
+    public static IEnumerable<Guid> Media(TimelineSequence sequence) => Media(sequence, true);
+
+    internal static IEnumerable<Guid> Media(TimelineSequence sequence, bool includePropertyOverrides)
     {
         var local = LocalSources(sequence).ToHashSet();
         return sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.AssetId).OfType<Guid>()
@@ -60,7 +62,8 @@ public static class ProjectReferences
             .Concat(sequence.Controllers.SelectMany(c => c.AssetBeats.Keys))
             .Concat(Components(sequence).SelectMany(c => c.Objects.Values).Where(id => !local.Contains(id)))
             .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.ImageOverrides.Values))
-            .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.PropertyOverrides).Select(p => p.AssetId).OfType<Guid>())
+            .Concat(includePropertyOverrides ? sequence.Tracks.SelectMany(t => t.Clips)
+                .SelectMany(c => c.PropertyOverrides).Select(p => p.AssetId).OfType<Guid>() : [])
             .Concat(Effects(sequence).SelectMany(e => e.BindingSources()).Where(id => !local.Contains(id)));
     }
 

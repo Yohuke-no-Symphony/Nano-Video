@@ -1,0 +1,160 @@
+using System.Text.Json;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Pipeline;
+using SkiaSharp;
+
+namespace NanoVideo.Export.Tests;
+
+public sealed class CompositionTextureVersionTests : IDisposable
+{
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-instance-textures-");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FrozenTexturesFollowEveryNestedInstanceAndSkipReplacedAndRetiredInputs(bool inherited)
+    {
+        var red = Image("red", SKColors.Red);
+        var blue = Image("blue", SKColors.Blue);
+        var original = Image("original", SKColors.Lime);
+        var retired = Image("retired", SKColors.Black);
+        var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid())
+        {
+            Textures = new() { ["pattern"] = original.Id }
+        };
+        var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) };
+        var layer = new Clip(Guid.NewGuid(), "Layer", ClipKind.Shape, 0, 1) { Shape = new(), Effects = [effect] };
+        var child = Timeline("Layer", layer);
+        var nested = new Clip(Guid.NewGuid(), "Layer", ClipKind.Composition, 0, 1) { CompositionId = child.Id };
+        var middle = Timeline("Card", nested);
+        Clip Instance(int start, ProjectAsset? texture)
+        {
+            var instance = new Clip(Guid.NewGuid(), "Card", ClipKind.Composition, start, 1) { CompositionId = middle.Id };
+            if (texture is null)
+            {
+                return instance;
+            }
+            var edit = new CompositionAddress(new(effect.Id, "pattern"), nested.Id);
+            return CompositionProperties.Change(instance, edit, value => value with { AssetId = texture.Id });
+        }
+        var first = Instance(0, red);
+        var second = Instance(1, blue);
+        var removed = new CompositionAddress(new(effect.Id, "retired"), nested.Id);
+        second = CompositionProperties.Change(second, removed, value => value with { AssetId = retired.Id });
+        var main = inherited ? Timeline("Show", first, second, Instance(2, null)) : Timeline("Show", first, second);
+        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
+        {
+            TimelineId = main.Id, TimelineName = main.Name, Timelines = [main, middle, child], Sequence = main.Sequence,
+            Scripts = [new(material.ShaderId, "Shader", "Pattern", """
+                Texture2D<float4> pattern;
+                float4 PSMain() : SV_Target { return pattern.Load(int3(0, 0, 0)); }
+                """, []) { Path = "Assets/Pattern.hlsl" }],
+            Assets = [red, blue, original, retired],
+            Resources = [new(material.Id, "Assets/Pattern.nvmat", JsonSerializer.Serialize(material))]
+        });
+        File.Delete(retired.Path);
+        if (!inherited)
+        {
+            File.Delete(original.Path);
+        }
+        Assert.True(ProjectReferences.UsesAsset(file.Document, retired.Id));
+        await CheckPixels(file, inherited);
+        using var frozen = await VersionExport.FreezeAsync(file, true);
+        Assert.Equal(inherited ? 3 : 2, frozen.File.Document.Assets.Length);
+        Assert.DoesNotContain(frozen.File.Document.Assets, asset => asset.Id == retired.Id);
+        File.Delete(red.Path);
+        File.Delete(blue.Path);
+        File.Delete(original.Path);
+        await CheckPixels(frozen.File, inherited);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => VersionExport.FreezeAsync(file, true));
+        Assert.Contains(red.Path, error.Message);
+    }
+
+    [Fact]
+    public async Task RewiredPassSkipsAStaleOverrideWhileTheImageOverrideStillSuppliesItsPixels()
+    {
+        var red = Image("source", SKColors.Red);
+        var blue = Image("replacement", SKColors.Blue);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var material = new MaterialAsset(Guid.NewGuid(), first)
+        {
+            Passes = [new(first), new(second) { Inputs = new() { ["detail"] = 0 } }]
+        };
+        var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) };
+        var layer = new Clip(Guid.NewGuid(), "Image", ClipKind.Image, 0, 1) { AssetId = red.Id, Effects = [effect] };
+        var child = Timeline("Image", layer);
+        var original = new Clip(Guid.NewGuid(), "Original", ClipKind.Composition, 0, 1) { CompositionId = child.Id };
+        var modified = original with
+        {
+            Id = Guid.NewGuid(), Name = "Modified", Start = 1,
+            PropertyOverrides =
+            [
+                new(new(new(layer.Id, nameof(Clip.AssetId)))) { AssetId = blue.Id },
+                new(new(new(effect.Id, "detail"))) { AssetId = Guid.NewGuid() }
+            ]
+        };
+        var main = Timeline("Show", original, modified);
+        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
+        {
+            TimelineId = main.Id, TimelineName = main.Name, Timelines = [main, child], Sequence = main.Sequence,
+            Scripts =
+            [
+                new(first, "Shader", "Source", """
+                    Texture2D<float4> inputLayer;
+                    float4 PSMain() : SV_Target { return inputLayer.Load(int3(32, 32, 0)); }
+                    """, []) { Path = "Assets/Source.hlsl" },
+                new(second, "Shader", "Second", """
+                    Texture2D<float4> detail;
+                    float4 PSMain() : SV_Target { return detail.Load(int3(32, 32, 0)); }
+                    """, []) { Path = "Assets/Second.hlsl" }
+            ],
+            Assets = [red, blue],
+            Resources = [new(material.Id, "Assets/Pattern.nvmat", JsonSerializer.Serialize(material))]
+        });
+        await CheckPixels(file, false);
+        using var frozen = await VersionExport.FreezeAsync(file, true);
+        File.Delete(red.Path);
+        File.Delete(blue.Path);
+        await CheckPixels(frozen.File, false);
+    }
+
+    private static async Task CheckPixels(ProjectFile file, bool inherited)
+    {
+        using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+        async Task<SKColor> Color(long frame)
+        {
+            var draw = await pipeline.EvaluateAsync(new(frame, file.Document.FrameRate), default);
+            using var bitmap = new SKBitmap(64, 64);
+            using var canvas = new SKCanvas(bitmap);
+            draw(canvas);
+            return bitmap.GetPixel(32, 32);
+        }
+        Assert.Equal(SKColors.Red, await Color(0));
+        Assert.Equal(SKColors.Blue, await Color(30));
+        if (inherited)
+        {
+            Assert.Equal(SKColors.Lime, await Color(60));
+        }
+    }
+
+    private static TimelineDocument Timeline(string name, params Clip[] clips) =>
+        new(Guid.NewGuid(), name, $"Assets/{name}.nvtimeline", 64, 64, new(30))
+        {
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = clips }] }
+        };
+
+    private ProjectAsset Image(string name, SKColor color)
+    {
+        var path = Path.Combine(root.FullName, name + ".png");
+        using var bitmap = new SKBitmap(2, 2);
+        bitmap.Erase(color);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(path, data.ToArray());
+        return new(Guid.NewGuid(), AssetKind.Image, path, true);
+    }
+
+    public void Dispose() => root.Delete(true);
+}

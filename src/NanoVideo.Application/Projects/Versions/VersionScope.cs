@@ -13,6 +13,7 @@ internal static class VersionScope
         var document = TimelineFiles.Capture(TimelineFiles.Prepare(file).Document);
         var children = ProjectReferences.Children(document, document.Sequence);
         var timelines = document.Timelines.Where(t => t.Id == document.TimelineId || children.Any(child => child.Id == t.Id)).ToArray();
+        CompositionGraph.Validate(document with { Timelines = timelines });
         var sequences = timelines.Select(timeline => timeline.Sequence).ToArray();
         var definitions = ProjectReferences.Definitions(document, sequences).Select(graph => graph.Id).ToHashSet();
         if (document.Graph is { } active)
@@ -24,8 +25,8 @@ internal static class VersionScope
         var draw = nodes.Any(n => n.Kind == "Draw" || n.Kind == "Code" && n.Ports.Any(p => p.IsOutput && p.Type == "Layer"))
             ? VersionDrawNodes.Reachable(graphs, sequences).ToArray() : [];
         var fromScripts = draw.Length > 0 ? VersionDrawResources.Collect(document, draw, token) : [];
-        var instances = activeTextures is null ? null : sequences.SelectMany(ProjectReferences.Effects)
-            .Select(effect => effect.Material).OfType<MaterialInstance>()
+        var (materials, mediaOverrides) = activeTextures is null ? ([], []) : RenderInstances(document, timelines, token);
+        var instances = activeTextures is null ? null : materials
             .Concat(nodes.Select(node => node.MaterialId).OfType<Guid>().Select(id => new MaterialInstance(id)))
             .Concat(document.Resources.Where(r => r.Extension == ".nvmat" && fromScripts.Contains(r.Id))
                 .Select(r => new MaterialInstance(r.Id)))
@@ -46,10 +47,14 @@ internal static class VersionScope
         {
             Include(timeline.MasterId);
             var resourcesUsed = ResourceReferences.TimelineResources(timeline.Sequence, activeTextures is null);
-            foreach (var id in ProjectReferences.Media(timeline.Sequence).Concat(resourcesUsed))
+            foreach (var id in ProjectReferences.Media(timeline.Sequence, activeTextures is null).Concat(resourcesUsed))
             {
                 Include(id);
             }
+        }
+        foreach (var id in mediaOverrides)
+        {
+            Include(id);
         }
         foreach (var node in nodes)
         {
@@ -119,10 +124,53 @@ internal static class VersionScope
             Resources = document.Resources.Where(item => required.Contains(item.Id)).ToArray(),
             Scripts = document.Scripts.Where(script => required.Contains(script.Id)).ToArray()
         });
-        CompositionGraph.Validate(selected);
         var snapshot = JsonSerializer.SerializeToElement(new VersionManifest(selected, selected.Graph, []))
             .Deserialize<VersionManifest>()!.Restore();
         return file with { Document = snapshot };
+    }
+
+    // 编辑版本保留定义中的旧绑定。渲染时沿实例路径应用纹理差异，避免收集被覆盖的旧图。
+    private static (List<MaterialInstance> Materials, HashSet<Guid> Media) RenderInstances(
+        ProjectDocument document, TimelineDocument[] timelines, CancellationToken token)
+    {
+        var sources = timelines.ToDictionary(timeline => timeline.Id, timeline => timeline.Sequence);
+        var defaults = new HashSet<Guid>();
+        var materials = new List<MaterialInstance>();
+        var media = new HashSet<Guid>();
+        var pending = new Queue<TimelineSequence>();
+        pending.Enqueue(document.Sequence);
+        while (pending.TryDequeue(out var sequence))
+        {
+            token.ThrowIfCancellationRequested();
+            materials.AddRange(ProjectReferences.Effects(sequence).Select(effect => effect.Material).OfType<MaterialInstance>());
+            foreach (var clip in sequence.Tracks.SelectMany(track => track.Clips).Where(c => c.Kind == ClipKind.Composition))
+            {
+                var id = clip.CompositionId!.Value;
+                var child = sources[id];
+                var edits = clip.PropertyOverrides.Where(edit => edit.AssetId.HasValue).ToArray();
+                if (edits.Length > 0)
+                {
+                    var targets = ProjectReferences.Effects(child).Where(e => e.Material is not null).Select(e => e.Id).ToHashSet();
+                    // 图和媒体属性仍按原始引用保留。只有材质槽需要在实例完成覆盖后再检查各 Pass。
+                    foreach (var edit in edits.Where(edit => edit.Address.InstancePath.Length == 0 &&
+                        !targets.Contains(edit.Address.Target.ObjectId)))
+                    {
+                        media.Add(edit.AssetId!.Value);
+                    }
+                    edits = edits.Where(edit => edit.Address.InstancePath.Length > 0 ||
+                        targets.Contains(edit.Address.Target.ObjectId)).ToArray();
+                }
+                if (edits.Length > 0)
+                {
+                    pending.Enqueue(CompositionProperties.Resolve(document with { Sequence = child }, edits).Sequence);
+                }
+                else if (defaults.Add(id))
+                {
+                    pending.Enqueue(child);
+                }
+            }
+        }
+        return (materials, media);
     }
 
     internal static InvalidDataException Missing(string path) =>
