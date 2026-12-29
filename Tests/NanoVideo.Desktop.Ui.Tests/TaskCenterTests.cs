@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
@@ -23,6 +24,38 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class TaskCenterTests : IDisposable
 {
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("nv-tasks-");
+
+    [AvaloniaFact]
+    public async Task HistoryRowsCenterLabelsWithAndWithoutProjectNames()
+    {
+        var host = new StudioHost(folder.FullName);
+        var window = host.Create();
+        try
+        {
+            window.Show();
+            await host.Tasks.Submit(new StudioTask("Tasks.OpenProject", _ => Task.CompletedTask)).Completion;
+            await host.Tasks.Submit(new StudioTask("Tasks.Preview", _ => Task.CompletedTask,
+                "Midnight Symphony · MidnightDance")).Completion;
+            window.TaskCenter.ShowTasks();
+            Render(window);
+            var popup = Assert.IsType<Flyout>(window.TaskCenter.TasksButton.Flyout);
+            var content = Assert.IsType<Grid>(popup.Content);
+            var labels = content.GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.IsEffectivelyVisible && text.DataContext is TaskRowViewModel &&
+                    !string.IsNullOrEmpty(text.Text)).ToArray();
+            Assert.Equal(5, labels.Length);
+            foreach (var label in labels)
+            {
+                var card = label.GetVisualAncestors().OfType<Border>().First();
+                var center = label.TranslatePoint(new Rect(label.Bounds.Size).Center, card)!.Value;
+                Assert.InRange(Math.Abs(center.Y - card.Bounds.Height / 2), 0, 0.5);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 
     [AvaloniaFact]
     public async Task QueuedSaveGuardsOnlyItsWindowAndPersistsTheLimitAndProject()
@@ -197,6 +230,21 @@ public sealed class TaskCenterTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void PreviewProgressNeverInheritsThePlaybackContext()
+    {
+        var model = new PlaybackViewModel();
+        // 只检查窗口显示后的值会漏掉构造期间的短暂继承。
+        var contexts = new List<object?>();
+        using var subscription = StyledElement.DataContextProperty.Changed.AddClassHandler<TaskProgressView>(
+            (view, _) => contexts.Add(view.DataContext));
+        var preview = new PreviewPanel(model, new());
+        var progress = Assert.Single(preview.GetLogicalDescendants().OfType<TaskProgressView>());
+        Assert.DoesNotContain(model, contexts);
+        Assert.Null(progress.DataContext);
+        Assert.False(progress.IsVisible);
+    }
+
+    [AvaloniaFact]
     public async Task PreviewCancellationOffersRetryAndReplacementDiscardsObsoleteLoad()
     {
         var host = new StudioHost(folder.FullName);
@@ -213,10 +261,15 @@ public sealed class TaskCenterTests : IDisposable
             Render(window);
             studio.Attach(first);
             var row = Assert.IsType<TaskRowViewModel>(model.PreviewTask);
-            Assert.Same(row, Assert.Single(preview.GetVisualDescendants().OfType<TaskProgressView>()).DataContext);
+            var progress = Assert.Single(preview.GetVisualDescendants().OfType<TaskProgressView>());
+            Assert.Same(row, progress.DataContext);
+            Assert.True(progress.IsVisible);
+            Assert.Equal(row.Stage, progress.FindControl<TextBlock>("StageText")!.Text);
             row.CancelCommand.Execute(null);
             await host.Tasks.DrainAsync(timeout.Token);
             Render(window);
+            Assert.Null(progress.DataContext);
+            Assert.False(progress.IsVisible);
             Assert.False(model.CanPlay);
             Assert.True(model.CanRetryPreview);
             Assert.Equal(UiLanguage.Get("Tasks.Cancelled"), model.EmptyPreview);

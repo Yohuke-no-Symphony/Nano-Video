@@ -1,28 +1,23 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
 
 namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class CanvasTextEditor : UserControl
 {
-    public event Action<bool>? Finished;
+    public event Action<TextDraft>? Committed;
 
     public CanvasTextEditor()
     {
         InitializeComponent();
-        ContentInput.LostFocus += (_, _) =>
-        {
-            if (IsVisible)
-            {
-                Finished?.Invoke(true);
-            }
-        };
+        ContentInput.LostFocus += (_, _) => Finish(true);
         ContentInput.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Escape || e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
             {
                 e.Handled = true;
-                Finished?.Invoke(e.Key == Key.Enter);
+                Finish(e.Key == Key.Enter);
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
@@ -31,7 +26,29 @@ internal sealed partial class CanvasTextEditor : UserControl
     {
         DataContext = draft;
         IsVisible = true;
-        ContentInput.Focus();
-        ContentInput.SelectAll();
+        // 首次显示时，等输入框加入可视树后再聚焦。
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (DataContext == draft)
+            {
+                ContentInput.Focus();
+                ContentInput.SelectAll();
+            }
+        }, DispatcherPriority.Input);
+    }
+
+    private void Finish(bool apply)
+    {
+        if (DataContext is not TextDraft draft)
+        {
+            return;
+        }
+        // 隐藏会触发失焦，先解除草稿绑定以免重复提交。
+        DataContext = null;
+        IsVisible = false;
+        if (apply)
+        {
+            Committed?.Invoke(draft);
+        }
     }
 }

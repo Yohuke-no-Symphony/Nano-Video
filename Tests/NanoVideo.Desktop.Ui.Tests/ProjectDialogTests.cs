@@ -23,7 +23,6 @@ public sealed class ProjectDialogTests : IDisposable
 {
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("vm-dialog-");
 
-
     [AvaloniaFact]
     public void WelcomeAndNewProjectUseActiveLanguageWithoutTranslatingNames()
     {
@@ -68,6 +67,7 @@ public sealed class ProjectDialogTests : IDisposable
             UiLanguage.Use(original);
         }
     }
+
     [AvaloniaFact]
     public async Task WelcomeSearchPinRemoveAndOpenPreserveTheProject()
     {

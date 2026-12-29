@@ -20,10 +20,39 @@ function Assert-Throws
     throw "预期失败 $Pattern"
 }
 
+function Test-AbiProbe
+{
+    param([string] $Directory, [string] $Compiler)
+    function Add-Type { throw '原生 ABI 检查不应依赖 PowerShell 的 C# 引用程序集。' }
+
+    function New-AbiFixture
+    {
+        param([int] $Version, [int] $RuntimeStatus)
+        $source = "$Directory/abi-$Version-$RuntimeStatus.c"
+        $library = if ($IsMacOS) { "$source.dylib" } else { "$source.dll" }
+        $link = if ($IsMacOS) { '-dynamiclib' } else { '-shared' }
+        @"
+#include "nv_media.h"
+uint32_t nv_media_abi_version(void) { return $Version; }
+int32_t nv_media_check_runtime(void) { return $RuntimeStatus; }
+"@ | Set-Content -LiteralPath $source
+        $null = Invoke-CheckedTool $Compiler @($link, '-DNV_MEDIA_BUILD', '-Inative/media/include', $source, '-o', $library)
+        return $library
+    }
+
+    Test-NanoVideoAbi (New-AbiFixture 1 0)
+    $wrongVersion = New-AbiFixture 2 0
+    $wrongRuntime = New-AbiFixture 1 -1
+    Assert-Throws { Test-NanoVideoAbi $wrongVersion } 'nv_media_abi_version 返回 2'
+    Assert-Throws { Test-NanoVideoAbi $wrongRuntime } 'nv_media_check_runtime 返回 -1'
+}
+
 $temporary = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) "nanovideo-build-$([guid]::NewGuid())"))
 try
 {
     $root = $temporary.FullName
+    $compiler = if ($IsMacOS) { Find-NanoVideoCommand clang } elseif ($IsWindows) { Find-NanoVideoCommand gcc }
+    if ($compiler) { Test-AbiProbe $root $compiler }
     $windows = [pscustomobject]@{ Platform = 'Windows'; Architecture = 'X64'; ProcessArchitecture = 'X64' }
     $mac = [pscustomobject]@{ Platform = 'MacOS'; Architecture = 'Arm64'; ProcessArchitecture = 'Arm64' }
     Assert-Throws { Get-NanoVideoRuntimeIdentifier $mac 'win-x64' } 'osx-arm64'

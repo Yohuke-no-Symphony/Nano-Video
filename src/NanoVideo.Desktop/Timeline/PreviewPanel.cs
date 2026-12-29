@@ -29,7 +29,7 @@ internal sealed class PreviewPanel : UserControl
         this.view = view;
         DataContext = model;
         handles = new(model) { Name = "PreviewHandles" };
-        var editor = new CanvasTextEditor { IsVisible = false };
+        var editor = new CanvasTextEditor();
         handles.EditText += clip =>
         {
             if (clip.Text is { } text)
@@ -38,16 +38,14 @@ internal sealed class PreviewPanel : UserControl
                 editor.Begin(new(clip.Id, text.Content));
             }
         };
-        editor.Finished += apply =>
+        editor.Committed += draft =>
         {
-            editor.IsVisible = false;
-            if (apply && editor.DataContext is TextDraft draft &&
-                model.Editor.Sequence.Tracks.Any(track => track.Clips.Any(c => c.Id == draft.Id)))
+            if (model.Editor.Sequence.Tracks.Any(track => track.Clips.Any(c => c.Id == draft.Id)))
             {
                 model.Editor.ChangeText(draft.Id, draft.Content);
             }
         };
-        var hint = TransportBar.Text(model.EmptyPreview);
+        var hint = TransportBar.Text("");
         hint.HorizontalAlignment = HorizontalAlignment.Center;
         hint.MaxWidth = 440;
         hint.Margin = new(10, 0);
@@ -87,11 +85,14 @@ internal sealed class PreviewPanel : UserControl
         };
         var bar = new TransportBar(model, true, tools);
         Grid.SetRow(bar, 1);
+        // 加入控件树前先设置任务上下文，空闲时也不能继承播放器的 DataContext。
+        RefreshHint();
         Content = new Grid { RowDefinitions = new("*,Auto"), Children = { viewport, bar }, ClipToBounds = true };
         void RefreshHint()
         {
             hint.Text = model.EmptyPreview;
             hint.IsVisible = hint.Text.Length > 0;
+            // Localized status labels must let clicks reach the preview handles beneath them.
             hint.IsHitTestVisible = model.HasPreviewDetails;
             ToolTip.SetTip(hint, model.HasPreviewDetails ? hint.Text : null);
             progress.DataContext = model.PreviewTask;

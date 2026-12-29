@@ -16,25 +16,28 @@
         <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
       </Style>
     </ControlTheme>
+    <ItemsPanelTemplate x:Key="TaskRows">
+      <StackPanel Spacing="5" />
+    </ItemsPanelTemplate>
     <DataTemplate x:Key="TaskCard" x:DataType="tasks:TaskRowViewModel">
-      <Border Background="{DynamicResource WorkbenchSurface}" CornerRadius="6" Padding="10,7,10,9"
-              Margin="0,0,0,5" ToolTip.Tip="{Binding Description}">
-        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
+      <Border Background="{DynamicResource WorkbenchSurface}" CornerRadius="6" Padding="10"
+              ToolTip.Tip="{Binding Description}">
+        <StackPanel Spacing="5">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+            <TextBlock Text="{Binding Name}" FontSize="13" LineHeight="20" FontWeight="SemiBold" VerticalAlignment="Center"
                        MaxWidth="175" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Text="{Binding Scope}" FontSize="12" Foreground="{DynamicResource WorkbenchMuted}"
+            <TextBlock Grid.Column="1" Text="{Binding Scope}" FontSize="12" LineHeight="20" Foreground="{DynamicResource WorkbenchMuted}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             <Button Grid.Column="2" Classes="tool" Width="22" Height="22" MinHeight="0" Name="TaskCancelButton"
                     Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}"
                     ToolTip.Tip="{Binding CancelName}" AutomationProperties.Name="{Binding CancelName}">
               <wb:WorkbenchIcon Kind="Close" Width="16" Height="16" />
             </Button>
-            <TextBlock Grid.Column="2" Text="{Binding Stage}" IsVisible="{Binding IsFinished}" FontSize="12"
+            <TextBlock Grid.Column="2" Text="{Binding Stage}" IsVisible="{Binding IsFinished}" FontSize="12" LineHeight="20"
                        Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
           </Grid>
-          <tasks:TaskProgressView Grid.Row="1" IsVisible="{Binding !IsFinished}" />
-          <TextBlock Grid.Row="2" Text="{Binding Detail}" FontSize="12" MaxLines="2" TextTrimming="CharacterEllipsis"
+          <tasks:TaskProgressView IsVisible="{Binding !IsFinished}" />
+          <TextBlock Text="{Binding Detail}" FontSize="12" MaxLines="2" TextTrimming="CharacterEllipsis"
                      TextWrapping="Wrap" Classes.failed="{Binding Failed}"
                      IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
             <TextBlock.Styles>
@@ -46,7 +49,7 @@
               </Style>
             </TextBlock.Styles>
           </TextBlock>
-        </Grid>
+        </StackPanel>
       </Border>
     </DataTemplate>
   </UserControl.Resources>
@@ -78,10 +81,12 @@
                          HorizontalAlignment="Center" Margin="0,14,0,20" Foreground="{DynamicResource WorkbenchMuted}" />
               <TextBlock Text="{Binding CurrentTitle}" IsVisible="{Binding HasCurrentTasks}"
                          FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" />
-              <ItemsControl ItemsSource="{Binding CurrentTasks}" ItemTemplate="{StaticResource TaskCard}" IsVisible="{Binding HasCurrentTasks}" />
+              <ItemsControl ItemsSource="{Binding CurrentTasks}" ItemTemplate="{StaticResource TaskCard}"
+                            ItemsPanel="{StaticResource TaskRows}" IsVisible="{Binding HasCurrentTasks}" />
               <TextBlock Text="{Binding HistoryTitle}" IsVisible="{Binding HasHistory}"
                          FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" />
-              <ItemsControl ItemsSource="{Binding RecentTasks}" ItemTemplate="{StaticResource TaskCard}" IsVisible="{Binding HasHistory}" />
+              <ItemsControl ItemsSource="{Binding RecentTasks}" ItemTemplate="{StaticResource TaskCard}"
+                            ItemsPanel="{StaticResource TaskRows}" IsVisible="{Binding HasHistory}" />
             </StackPanel>
           </ScrollViewer>
         </Grid>

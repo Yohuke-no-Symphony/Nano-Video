@@ -94,19 +94,17 @@ internal sealed partial class PlaybackViewModel : ObservableObject
 
     public void RetryPreview() => RetryPreviewRequested?.Invoke();
 
-    private UiLabel previewHint = UiLanguage.Resource("SequenceEmpty");
+    private (string? Key, string Text) previewHint = ("SequenceEmpty", "");
 
-    public bool HasPreviewDetails => previewHint.Arguments is null && previewHint.Value.Length > 0;
+    public bool HasPreviewDetails => previewHint.Text.Length > 0;
 
     public string EmptyPreview
     {
-        get => previewHint.ToString();
-        set => SetPreviewLabel(value);
+        get => previewHint.Key is { } key ? UiLanguage.Get(key) : previewHint.Text;
+        set => SetProperty(ref previewHint, (null, value));
     }
 
-    public void SetPreviewHint(string? key) => SetPreviewLabel(key is null ? "" : UiLanguage.Resource(key));
-
-    public void SetPreviewLabel(UiLabel label) => SetProperty(ref previewHint, label, nameof(EmptyPreview));
+    public void SetPreviewHint(string? key) => SetProperty(ref previewHint, (key, ""), nameof(EmptyPreview));
 
     [ObservableProperty]
     private TimelineRange range;

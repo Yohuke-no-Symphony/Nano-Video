@@ -113,16 +113,23 @@ function Copy-WindowsMediaRuntime
 function Test-NanoVideoAbi
 {
     param([string] $Library)
-    if (!('NanoVideoAbiProbe' -as [type])) { Add-Type -TypeDefinition 'public delegate int NanoVideoAbiProbe();' }
+    # 两个入口都无参数并返回 32 位整数。直接调用可避免 Add-Type 依赖宿主的 C# 引用程序集。
+    $probe = [Reflection.Emit.DynamicMethod]::new('NanoVideoAbiProbe', [int], [type[]]@([IntPtr]))
+    $il = $probe.GetILGenerator()
+    $il.Emit([Reflection.Emit.OpCodes]::Ldarg_0)
+    $il.EmitCalli([Reflection.Emit.OpCodes]::Calli, [Runtime.InteropServices.CallingConvention]::Cdecl, [int], [type]::EmptyTypes)
+    $il.Emit([Reflection.Emit.OpCodes]::Ret)
+    $call = $probe.CreateDelegate([Func[IntPtr,int]])
+
     $handle = [Runtime.InteropServices.NativeLibrary]::Load($Library)
     try
     {
         foreach ($entry in 'nv_media_abi_version','nv_media_check_runtime')
         {
             $address = [Runtime.InteropServices.NativeLibrary]::GetExport($handle, $entry)
-            $call = [Runtime.InteropServices.Marshal]::GetDelegateForFunctionPointer($address, [NanoVideoAbiProbe])
             $expected = if ($entry -eq 'nv_media_abi_version') { 1 } else { 0 }
-            if ($call.Invoke() -ne $expected) { throw "$Library 的 $entry 与预期 $expected 不匹配。" }
+            $actual = $call.Invoke($address)
+            if ($actual -ne $expected) { throw "$Library 的 $entry 返回 $actual，与预期 $expected 不匹配。" }
         }
     }
     finally { [Runtime.InteropServices.NativeLibrary]::Free($handle) }

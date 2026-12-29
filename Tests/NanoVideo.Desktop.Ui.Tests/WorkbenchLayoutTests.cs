@@ -55,14 +55,47 @@ public sealed class WorkbenchLayoutTests
             Assert.True(tab.IsSelected);
             Assert.Equal(bounds, tab.Bounds);
             var highlight = tab.GetVisualDescendants().OfType<Border>().First();
-            Assert.Equal(new Thickness(0), highlight.BorderThickness);
-            Assert.True(highlight.CornerRadius.TopLeft >= highlight.Bounds.Height / 2);
+            Assert.Equal(new Thickness(1), highlight.BorderThickness);
+            var outline = Assert.IsType<ISolidColorBrush>(highlight.BorderBrush, exactMatch: false);
+            Assert.True(outline.Color.A > 0);
+            Assert.True(highlight.CornerRadius.TopLeft > 0 && highlight.CornerRadius.TopLeft < highlight.Bounds.Height / 2);
             Assert.True(highlight.Bounds.Top > 0 && highlight.Bounds.Bottom < bounds.Height);
         }
         finally
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public void ToolDockClipsTheEntirePanelWhenTheWorkspaceResizes()
+    {
+        var window = OpenWorkbench();
+        try
+        {
+            var docks = window.GetVisualDescendants().OfType<ToolDockControl>().ToArray();
+            Assert.NotEmpty(docks);
+            Assert.All(docks, AssertPanelClip);
+            var width = docks[0].Bounds.Width;
+            window.Width = window.MinWidth;
+            Render(window);
+            Assert.NotEqual(width, docks[0].Bounds.Width);
+            Assert.All(docks, AssertPanelClip);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void AssertPanelClip(ToolDockControl dock)
+    {
+        var clip = Assert.IsType<RectangleGeometry>(dock.Clip);
+        Assert.Equal(new Rect(dock.Bounds.Size), clip.Rect);
+        Assert.True(clip.RadiusX > 0);
+        Assert.Equal(clip.RadiusX, clip.RadiusY);
+        var strip = dock.GetVisualDescendants().OfType<ToolTabStrip>().Single();
+        Assert.Equal(strip.ItemCount > 1, strip.Bounds.Height > 0);
     }
 
     [AvaloniaFact]
@@ -116,6 +149,7 @@ public sealed class WorkbenchLayoutTests
             Assert.NotSame(window, host);
             Assert.True(host.IsVisible);
             Assert.True(window.Workbench.IsFloating(WorkbenchPanel.Properties));
+            AssertPanelClip(sample.GetVisualAncestors().OfType<ToolDockControl>().Single());
             var snapshot = window.Workbench.Capture();
             Assert.Single(snapshot.Floating);
             window.Workbench.Apply(snapshot);

@@ -12,6 +12,7 @@
     <SolidColorBrush x:Key="WorkbenchSelection" Color="#233456" />
     <SolidColorBrush x:Key="WorkbenchMenuPressed" Color="#304978" />
     <wb:FrameworkMenuIconConverter x:Key="FrameworkMenuIcon" />
+    <wb:DockPanelClipConverter x:Key="DockPanelClip" Radius="10" />
   </Styles.Resources>
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}" />
@@ -166,6 +167,9 @@
     <Setter Property="Background" Value="#303336" />
     <Setter Property="BorderBrush" Value="#46494C" />
   </Style>
+  <Style Selector="dock|ToolDockControl">
+    <Setter Property="Clip" Value="{CompiledBinding $self.Bounds.Size, Converter={StaticResource DockPanelClip}}" />
+  </Style>
   <Style Selector="dock|ToolChromeControl, dock|ToolTabStrip">
     <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
@@ -212,24 +216,31 @@
   </Style>
   <Style Selector="dock|ToolControl /template/ Border#PART_Border">
     <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="CornerRadius" Value="0" />
     <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="dock|ToolTabStrip:not(:empty):not(:singleitem)">
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="dock|ToolTabStrip /template/ ScrollViewer#PART_ScrollViewer">
+    <Setter Property="Margin" Value="6,0" />
   </Style>
   <Style Selector="dock|ToolTabStripItem">
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="Padding" Value="8,1" />
+    <Setter Property="Padding" Value="7,0" />
   </Style>
   <!-- 高亮背景内缩后，四角仍需响应点击。 -->
   <Style Selector="dock|ToolTabStripItem /template/ Panel">
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="dock|ToolTabStripItem /template/ Panel > Border">
-    <Setter Property="Margin" Value="2,3" />
-    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Margin" Value="2,5" />
+    <Setter Property="CornerRadius" Value="6" />
   </Style>
   <Style Selector="dock|ToolTabStripItem /template/ ContentPresenter#PART_HeaderPresenter">
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -238,9 +249,10 @@
     <Setter Property="Background" Value="{DynamicResource WorkbenchBorder}" />
   </Style>
   <Style Selector="dock|ToolTabStripItem:selected">
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="8,1" />
-    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="BorderBrush" Value="#34558B" />
+    <Setter Property="Foreground" Value="#D2DCF0" />
     <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
   </Style>
 </Styles>

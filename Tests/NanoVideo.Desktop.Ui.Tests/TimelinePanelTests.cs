@@ -311,6 +311,57 @@ public sealed class TimelinePanelTests
         Assert.Equal(2, editor.Rows.Count);
     }
 
+    [AvaloniaTheory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Escape)]
+    [InlineData(Key.Tab)]
+    public void PreviewTextEditorBindsOnlyToTheActiveDraft(Key key)
+    {
+        var model = new PlaybackViewModel();
+        var clip = new Clip(Guid.NewGuid(), "标题", ClipKind.Text, 0, 5) { Text = new("原标题") };
+        var track = new Track(Guid.NewGuid(), "文字", TrackKind.Standard) { Clips = [clip] };
+        var project = ProjectDocument.CreateDefault("预览") with { Sequence = new() { Tracks = [track] } };
+        model.Configure(project, 5);
+        model.Editor.Show(project);
+        model.Editor.Edited += model.Editor.Show;
+        var edits = new List<ProjectDocument>();
+        model.Editor.Edited += edits.Add;
+        var view = new SkiaFrameView();
+        var preview = new PreviewPanel(model, view);
+        var window = new Window { Width = 660, Height = 402, Content = preview };
+        try
+        {
+            window.Show();
+            using var frame = window.CaptureRenderedFrame();
+            var editor = preview.GetVisualDescendants().OfType<CanvasTextEditor>().Single();
+            var input = Assert.IsType<TextBox>(editor.Content);
+            Assert.Same(model, preview.DataContext);
+            Assert.Null(input.DataContext);
+
+            var center = At(window, view, .5);
+            Click(window, center);
+            Click(window, center);
+            using var editing = window.CaptureRenderedFrame();
+            var draft = Assert.IsType<TextDraft>(input.DataContext);
+            Assert.Equal(clip.Id, draft.Id);
+            Assert.Equal("原标题", input.Text);
+            Assert.True(input.IsFocused);
+            window.KeyTextInput("新标题");
+            Assert.Equal("新标题", draft.Content);
+            window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(editor.IsVisible);
+            Assert.Null(input.DataContext);
+            Assert.Equal(key == Key.Escape ? 0 : 1, edits.Count);
+            Assert.Equal(key == Key.Escape ? "原标题" : "新标题", model.Editor.Sequence.Tracks.Single().Clips.Single().Text!.Content);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void PreviewDragInvertsParentTransformAndWritesAnimatedLocalKeys()
     {

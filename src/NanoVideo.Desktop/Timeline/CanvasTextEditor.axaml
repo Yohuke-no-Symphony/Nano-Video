@@ -4,6 +4,7 @@
              x:Class="NanoVideo.Desktop.Timeline.CanvasTextEditor"
              x:DataType="local:TextDraft"
              x:ClassModifier="internal"
+             DataContext="{x:Null}" IsVisible="False"
              HorizontalAlignment="Center" VerticalAlignment="Center">
   <TextBox x:Name="ContentInput" Text="{Binding Content, Mode=TwoWay}"
            FontSize="18" TextAlignment="Center" AcceptsReturn="True"
