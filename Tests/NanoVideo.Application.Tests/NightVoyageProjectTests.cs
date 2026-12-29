@@ -17,7 +17,7 @@ public sealed class NightVoyageProjectTests : IDisposable
         var project = await NightVoyage.CreateAsync(root.FullName, "练习册", includeCode);
         var document = project.Document;
         Assert.Equal("练习册", document.Name);
-        Assert.Equal(NightVoyage.NAME, document.TimelineName);
+        Assert.Equal(NightVoyage.Name, document.TimelineName);
         Assert.Equal((NightVoyage.WIDTH, NightVoyage.HEIGHT), (document.Width, document.Height));
         Assert.Equal(NightVoyage.FrameRate, document.FrameRate);
         Assert.Equal(4, document.Timelines.Length);

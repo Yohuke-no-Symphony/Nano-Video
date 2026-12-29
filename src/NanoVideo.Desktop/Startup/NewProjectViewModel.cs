@@ -39,7 +39,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         rate = FormatRate(document.FrameRate);
         Choices = [
             new("", "New", blank: true),
-            .. (copy ? Array.Empty<ProjectChoice>() : [new ProjectChoice(NightVoyage.NAME, "Star", example: true)]),
+            .. (copy ? Array.Empty<ProjectChoice>() : [new ProjectChoice(NightVoyage.Name, "Star", example: true)]),
             .. (copy ? [] : catalog.ListTemplates().Select(template =>
                 new ProjectChoice(template.Name, template.BuiltIn ? "Layers" : "Folder", template)))
         ];
@@ -152,12 +152,12 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         FormatSummary = "";
         if (value?.Example == true && Name == UiLanguage.Get("UntitledProject"))
         {
-            var suggested = NightVoyage.NAME;
+            var suggested = NightVoyage.Name;
             if (!string.IsNullOrWhiteSpace(Parent))
             {
                 for (var i = 2; Path.Exists(Path.Combine(Parent, suggested)); i++)
                 {
-                    suggested = $"{NightVoyage.NAME} {i}";
+                    suggested = $"{NightVoyage.Name} {i}";
                 }
             }
             suggestedName = Name = suggested;

@@ -6,6 +6,8 @@ Open the sample from the new project window. Choose the ordinary edition to star
 
 Each edition creates a local project with four independent timeline files in `Assets/潮汐来信`. The three finished compositions run for 24 seconds at 30 fps. The artwork, graph, text style, test audio and optional scripts live together in that folder.
 
+[story.json](Assets/story.json) holds the two titles, chapter names, layer labels and media filenames. These belong to the artwork and stay the same when the application language changes. If you rename an image, graph or shader, update its entry before rebuilding the sample.
+
 | Timeline | Try this |
 | --- | --- |
 | `夜航.nvtimeline` | Scrub the 1920 × 1080 landscape. Select 远帆 and adjust its position or rotation keys to change the boat's passage. |

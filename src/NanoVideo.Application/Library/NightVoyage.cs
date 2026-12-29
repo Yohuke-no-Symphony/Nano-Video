@@ -12,13 +12,12 @@ namespace NanoVideo.Application.Library;
 /// <summary>创建两首作品、共享片头和可独立编辑的竖屏变体。默认工程只使用内置图和可编辑图层。</summary>
 public static partial class NightVoyage
 {
-    public const string NAME = "夜航";
     public const int WIDTH = 1920;
     public const int HEIGHT = 1080;
     public const int DURATION = 24;
 
-    private const string FOLDER = "潮汐来信";
-    private const string ROOT = "Assets/" + FOLDER;
+    private static readonly NightVoyageStory story = LoadStory();
+    private static string Root => "Assets/" + story.Collection;
     private const int SIGNAL_RATE = 24000;
     private const int SIGNAL_SAMPLES = SIGNAL_RATE * DURATION;
     private static readonly FrameRate rate = new(30);
@@ -27,15 +26,23 @@ public static partial class NightVoyage
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true
     };
 
+    public static string Name => story.Title;
     public static FrameRate FrameRate => rate;
 
-    public static Stream OpenCover() => Open("封面.png");
+    private static NightVoyageStory LoadStory()
+    {
+        using var input = Open("story.json");
+        return JsonSerializer.Deserialize<NightVoyageStory>(input) ?? throw new InvalidDataException("story.json");
+    }
+
+    public static Stream OpenCover() => Open(story.Cover);
 
     /// <summary>在新的工程目录内生成可编辑的本地副本。选择编程案例不会授予脚本执行权限。</summary>
-    public static async Task<ProjectFile> CreateAsync(string parent, string name = NAME, bool includeCode = false,
+    public static async Task<ProjectFile> CreateAsync(string parent, string? name = null, bool includeCode = false,
         CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
+        name ??= Name;
         var target = ProjectCreationService.Target(parent, name);
         var destination = Path.GetDirectoryName(target)!;
         if (Path.Exists(destination))
@@ -48,7 +55,7 @@ public static partial class NightVoyage
             var path = Path.Combine(stage, Path.GetFileName(target));
             var file = await Task.Run(() => Build(path, name, includeCode, token), token).ConfigureAwait(false);
             var original = file.Document.TimelineId;
-            var branch = await CompositionVariants.CreateAsync(file, original, NAME + " · 竖屏", ROOT, token)
+            var branch = await CompositionVariants.CreateAsync(file, original, story.Portrait, Root, token)
                 .ConfigureAwait(false);
             var portrait = Portrait(branch);
             var document = TimelineFiles.Select(portrait, original);
@@ -74,14 +81,14 @@ public static partial class NightVoyage
     private static ProjectFile Build(string path, string name, bool includeCode, CancellationToken token)
     {
         var directory = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(Path.Combine(directory, ROOT));
+        Directory.CreateDirectory(Path.Combine(directory, Root));
         Directory.CreateDirectory(Path.Combine(directory, "backup"));
-        var folder = new AssetFolder(Guid.NewGuid(), AssetFolders.Root, FOLDER);
+        var folder = new AssetFolder(Guid.NewGuid(), AssetFolders.Root, story.Collection);
         var assets = new List<ProjectAsset>();
         ProjectAsset Media(string filename, AssetKind kind, bool rain = false)
         {
             token.ThrowIfCancellationRequested();
-            var relative = ROOT + "/" + filename;
+            var relative = Root + "/" + filename;
             var full = AssetDisk.Resolve(directory, relative);
             using (var output = new FileStream(full, FileMode.CreateNew, FileAccess.Write))
             {
@@ -99,13 +106,13 @@ public static partial class NightVoyage
             assets.Add(asset);
             return asset;
         }
-        var sea = Media("月海.png", AssetKind.Image);
-        _ = Media("月海竖幅.png", AssetKind.Image);
-        var city = Media("暮雨.png", AssetKind.Image);
-        var sail = Media("远帆.png", AssetKind.Image);
-        var stars = Media("星屑.png", AssetKind.Image);
-        var tide = Media("潮声 · 测试信号.wav", AssetKind.Audio);
-        var rain = Media("雨声 · 测试信号.wav", AssetKind.Audio, rain: true);
+        var sea = Media(story.Sea, AssetKind.Image);
+        _ = Media(story.VerticalSea, AssetKind.Image);
+        var city = Media(story.City, AssetKind.Image);
+        var sail = Media(story.Sail + ".png", AssetKind.Image);
+        var stars = Media(story.Stars + ".png", AssetKind.Image);
+        var tide = Media(story.TideFile, AssetKind.Audio);
+        var rain = Media(story.RainFile, AssetKind.Audio, rain: true);
         var style = new TextStyleAsset(Guid.NewGuid(), new()
         {
             Family = "Songti SC", FontSize = 182, Tracking = 24, Color = 0xFFFFF3D6,
@@ -113,14 +120,14 @@ public static partial class NightVoyage
         });
         var resources = new List<ProjectResource>
         {
-            new(style.Id, ROOT + "/主标题.nvstyle", JsonSerializer.Serialize(style, json))
+            new(style.Id, Root + "/" + story.Heading + ".nvstyle", JsonSerializer.Serialize(style, json))
         };
         var scripts = new List<ScriptAsset>();
         ScriptAsset Script(string label, string extension, string kind)
         {
             var filename = label + extension;
             using var reader = new StreamReader(Open(filename));
-            var script = new ScriptAsset(Guid.NewGuid(), kind, label, reader.ReadToEnd(), []) { Path = ROOT + "/" + filename };
+            var script = new ScriptAsset(Guid.NewGuid(), kind, label, reader.ReadToEnd(), []) { Path = Root + "/" + filename };
             scripts.Add(script);
             return script;
         }
@@ -130,12 +137,12 @@ public static partial class NightVoyage
         {
             pulse = Script("Pulse", ".cs", "Code").Id;
             _ = Script("Chapters", ".cs", "Code");
-            var shader = Script("星光", ".hlsl", "Shader");
+            var shader = Script(story.Glow, ".hlsl", "Shader");
             var glow = new MaterialAsset(Guid.NewGuid(), shader.Id) { Values = new() { ["warmth"] = [.76f] } };
-            resources.Add(new(glow.Id, ROOT + "/星光.nvmat", JsonSerializer.Serialize(glow, json)));
+            resources.Add(new(glow.Id, Root + "/" + story.Glow + ".nvmat", JsonSerializer.Serialize(glow, json)));
             material = glow.Id;
         }
-        using var graphStream = Open("星轨.nvgraph");
+        using var graphStream = Open(story.Graph);
         var graph = JsonSerializer.Deserialize<GraphAsset>(graphStream,
             new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } })!;
         var intro = Intro(style.Id);
@@ -153,8 +160,8 @@ public static partial class NightVoyage
             Resources = [.. resources],
             Subclips =
             [
-                new(Guid.NewGuid(), "灯塔亮起", new(tide.Id, 4, 10, SourceStreams.AudioOnly)),
-                new(Guid.NewGuid(), "雨声渐远", new(rain.Id, 16, 22, SourceStreams.AudioOnly))
+                new(Guid.NewGuid(), story.TideRange, new(tide.Id, 4, 10, SourceStreams.AudioOnly)),
+                new(Guid.NewGuid(), story.RainRange, new(rain.Id, 16, 22, SourceStreams.AudioOnly))
             ]
         };
         return ProjectStore.Persist(new(path, TimelineFiles.Activate(document, wide.Id)));

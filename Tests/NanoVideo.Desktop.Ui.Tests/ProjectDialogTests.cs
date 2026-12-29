@@ -224,7 +224,7 @@ public sealed class ProjectDialogTests : IDisposable
             Assert.False(dialog.FormatEditor.IsVisible);
             Assert.True(dialog.IncludeCode.IsVisible);
             Assert.False(model.IncludeCode);
-            Assert.Equal(NightVoyage.NAME, model.Name);
+            Assert.Equal(NightVoyage.Name, model.Name);
             Assert.True(model.CanCreate);
             model.Selected = model.Choices.Single(item => item.Blank);
             Assert.Equal(UiLanguage.Get("UntitledProject"), model.Name);

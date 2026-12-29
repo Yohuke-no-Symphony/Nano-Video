@@ -6,24 +6,24 @@ public static partial class NightVoyage
 {
     private static TimelineDocument Intro(Guid styleId)
     {
-        var title = new Clip(Guid.NewGuid(), "主标题", ClipKind.Text, 0, DURATION)
+        var title = new Clip(Guid.NewGuid(), story.Heading, ClipKind.Text, 0, DURATION)
         {
-            Text = new(NAME) { StyleId = styleId, ShrinkToFit = true },
+            Text = new(Name) { StyleId = styleId, ShrinkToFit = true },
             Box = new(900, 250)
         };
-        var english = new Clip(Guid.NewGuid(), "英文副题", ClipKind.Text, 0, DURATION)
+        var english = new Clip(Guid.NewGuid(), story.Subheading, ClipKind.Text, 0, DURATION)
         {
-            Text = new("NIGHT VOYAGE") { FontSize = 28, Tracking = 9, Color = 0xFFF2E9D1 },
+            Text = new(story.Subtitle) { FontSize = 28, Tracking = 9, Color = 0xFFF2E9D1 },
             Box = new(910, 74), Transform = new() { Position = new(0, 145) }
         };
-        var album = new Clip(Guid.NewGuid(), "系列名", ClipKind.Text, 0, DURATION)
+        var album = new Clip(Guid.NewGuid(), story.Series, ClipKind.Text, 0, DURATION)
         {
-            Text = new(FOLDER) { FontSize = 26, Tracking = 12, Color = 0xFFFFDA97, Family = "Songti SC" },
+            Text = new(story.Collection) { FontSize = 26, Tracking = 12, Color = 0xFFFFDA97, Family = "Songti SC" },
             Box = new(360, 70), Transform = new() { Position = new(0, -147) }
         };
         Track Line(int side)
         {
-            var stroke = new Clip(Guid.NewGuid(), "金线", ClipKind.Shape, 0, DURATION)
+            var stroke = new Clip(Guid.NewGuid(), story.Line, ClipKind.Shape, 0, DURATION)
             {
                 Shape = new() { Fill = 0xCCFFE4AD }, Box = new(105, 1.5),
                 Transform = new() { Position = new(side * 164, -147) },
@@ -31,7 +31,7 @@ public static partial class NightVoyage
             };
             return Layer(stroke);
         }
-        return new(Guid.NewGuid(), "共享片头", ROOT + "/共享片头.nvtimeline", 920, 480, rate)
+        return new(Guid.NewGuid(), story.Intro, Root + "/" + story.Intro + ".nvtimeline", 920, 480, rate)
         {
             Sequence = new()
             {
@@ -44,12 +44,12 @@ public static partial class NightVoyage
     private static TimelineDocument Scene(bool rain, TimelineDocument intro, ProjectAsset background, ProjectAsset sound,
         ProjectAsset boat, ProjectAsset stars, Guid graph, Guid? pulse, Guid? material)
     {
-        var name = rain ? "雨停以前" : NAME;
-        var controller = new MusicController(Guid.NewGuid(), rain ? "雨声" : "潮声")
+        var name = rain ? story.SecondTitle : Name;
+        var controller = new MusicController(Guid.NewGuid(), rain ? story.Rain : story.Tide)
         {
             AssetId = sound.Id, Beats = BeatMap.Manual(120, 0, DURATION)
         };
-        var title = new Clip(Guid.NewGuid(), "共享片头", ClipKind.Composition, 0, DURATION)
+        var title = new Clip(Guid.NewGuid(), story.Intro, ClipKind.Composition, 0, DURATION)
         {
             CompositionId = intro.Id,
             IncludeAudio = false,
@@ -58,17 +58,17 @@ public static partial class NightVoyage
             PropertyOverrides = rain ?
             [
                 new(intro.Sequence.Parameters[0].Address) { Text = name },
-                new(intro.Sequence.Parameters[1].Address) { Text = "BEFORE THE RAIN ENDS" }
+                new(intro.Sequence.Parameters[1].Address) { Text = story.SecondSubtitle }
             ] : []
         };
-        var art = new Clip(Guid.NewGuid(), "背景画面", ClipKind.Image, 0, DURATION)
+        var art = new Clip(Guid.NewGuid(), story.Background, ClipKind.Image, 0, DURATION)
         {
             AssetId = background.Id,
             Box = new(WIDTH, HEIGHT, ImageFit.Cover),
             Curves = [Motion(nameof(ClipTransform.Scale), new(1, 1), new(1.05, 1.05), DURATION)]
         };
         var light = Lights(stars.Id, controller.Id, graph, pulse, material);
-        var boatLayer = Sail(new(Guid.NewGuid(), "远帆", ClipKind.Image, 0, DURATION)
+        var boatLayer = Sail(new(Guid.NewGuid(), story.Sail, ClipKind.Image, 0, DURATION)
         {
             AssetId = boat.Id
         }, false);
@@ -76,10 +76,8 @@ public static partial class NightVoyage
         {
             AssetId = sound.Id, SourceDuration = DURATION
         };
-        string[] chapters = rain
-            ? ["微雨", "街角", "初灯", "屋檐", "水洼", "车窗", "远人", "倒影", "小巷", "末班车", "天光", "雨歇"]
-            : ["离岸", "初星", "潮来", "浮灯", "月升", "夜风", "孤帆", "星河", "远岛", "回响", "微明", "到港"];
-        return new(Guid.NewGuid(), name, $"{ROOT}/{name}.nvtimeline", WIDTH, HEIGHT, rate)
+        var chapters = rain ? story.SecondChapters : story.Chapters;
+        return new(Guid.NewGuid(), name, $"{Root}/{name}.nvtimeline", WIDTH, HEIGHT, rate)
         {
             MasterId = sound.Id,
             Sequence = new()
@@ -123,7 +121,7 @@ public static partial class NightVoyage
             effects.Add(new(Guid.NewGuid(), Guid.Empty) { Material = new(glow) });
             driver = new(Guid.NewGuid(), DriverOperation.Multiply) { ControllerId = component.Id, Output = "light" };
         }
-        return new(Guid.NewGuid(), "星屑", ClipKind.Image, 0, DURATION)
+        return new(Guid.NewGuid(), story.Stars, ClipKind.Image, 0, DURATION)
         {
             AssetId = artwork,
             Box = new(2050, 1200, ImageFit.Cover),
@@ -153,9 +151,9 @@ public static partial class NightVoyage
 
     private static ProjectDocument Portrait(ProjectDocument branch)
     {
-        var wide = branch.Assets.Single(a => a.Name == "月海.png").Id;
-        var tall = branch.Assets.Single(a => a.Name == "月海竖幅.png").Id;
-        var sail = branch.Assets.Single(a => a.Name == "远帆.png").Id;
+        var wide = branch.Assets.Single(a => a.Name == story.Sea).Id;
+        var tall = branch.Assets.Single(a => a.Name == story.VerticalSea).Id;
+        var sail = branch.Assets.Single(a => a.Name == story.Sail + ".png").Id;
         Clip Adapt(Clip clip) => clip.Kind switch
         {
             ClipKind.Composition => clip with { Transform = new() { Position = new(0, -588) } },
@@ -165,9 +163,9 @@ public static partial class NightVoyage
             _ => clip
         };
         var tracks = branch.Sequence.Tracks.Select(t => t with { Clips = t.Clips.Select(Adapt).ToArray() });
-        var meteors = new Track(Guid.NewGuid(), "竖幅流星", TrackKind.Standard)
+        var meteors = new Track(Guid.NewGuid(), story.ShootingStars, TrackKind.Standard)
         {
-            Clips = Enumerable.Range(0, 4).Select(i => new Clip(Guid.NewGuid(), "流星", ClipKind.Shape, i * 6 + .5, .95)
+            Clips = Enumerable.Range(0, 4).Select(i => new Clip(Guid.NewGuid(), story.Meteor, ClipKind.Shape, i * 6 + .5, .95)
             {
                 Shape = new() { Fill = 0xD6FFF1D4 },
                 Box = new(130, 1.4),
