@@ -238,7 +238,7 @@ public sealed class StylePanelTests
             content.SelectionEnd = 1;
             var picker = panel.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "StyleProjectFont");
             Assert.Equal(-1, picker.SelectedIndex);
-            Assert.Equal(UiLanguage.Get("SequenceMissing"), picker.PlaceholderText);
+            Assert.Equal(UiLanguage.Get("Missing"), picker.PlaceholderText);
             Assert.Equal(UiLanguage.Get("StyleSystemFont"), Assert.Single(picker.Items));
             picker.SelectedIndex = 0;
             var text = model.Clips.Single().Clip.Text!;

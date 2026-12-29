@@ -201,7 +201,7 @@ internal sealed partial class StudioController
         if (selected is not null)
         {
             link.Classes.Add("primary");
-            var label = sources.FirstOrDefault(source => source.Matches(selected))?.Label ?? UiLanguage.Get("SequenceMissing");
+            var label = sources.FirstOrDefault(source => source.Matches(selected))?.Label ?? UiLanguage.Get("MusicMissing");
             panel.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentBound", label)));
         }
     }
@@ -220,7 +220,7 @@ internal sealed partial class StudioController
         var id = component.Objects.GetValueOrDefault(port.Id);
         if (!choices.Any(choice => choice.Id == id))
         {
-            choices.Add((id, UiLanguage.Get("SequenceMissing")));
+            choices.Add((id, UiLanguage.Get("MusicMissing")));
         }
         var picker = new ComboBox
         {

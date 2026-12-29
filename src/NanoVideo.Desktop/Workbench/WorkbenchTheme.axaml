@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:studio="using:NanoVideo.Desktop.Studio"
         xmlns:wb="using:NanoVideo.Desktop.Workbench">
   <Styles.Resources>
     <SolidColorBrush x:Key="WorkbenchBackground" Color="#1B1D20" />
@@ -81,6 +82,13 @@
   </Style>
   <Style Selector="TextBox[AcceptsReturn=False]">
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="studio|MaterialParameterRow TextBox:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
+  </Style>
+  <Style Selector="studio|MaterialParameterRow TextBox:disabled /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
   </Style>
   <Style Selector="ComboBox">
     <Setter Property="VerticalContentAlignment" Value="Center" />

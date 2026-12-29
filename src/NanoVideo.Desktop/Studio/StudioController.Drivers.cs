@@ -83,7 +83,7 @@ internal sealed partial class StudioController
         {
             { Operation: DriverOperation.Clamp } => $"{driver.Minimum} … {driver.Maximum}",
             { Source: null, ControllerId: null } => driver.Value.ToString(),
-            _ => DriverSources().FirstOrDefault(s => s.Matches(driver))?.Label ?? UiLanguage.Get("SequenceMissing")
+            _ => DriverSources().FirstOrDefault(s => s.Matches(driver))?.Label ?? UiLanguage.Get("MusicMissing")
         };
         var model = new DriverStackViewModel(drivers, expandedDrivers.Contains(address), Remember, Describe, Change, Edit)
         {

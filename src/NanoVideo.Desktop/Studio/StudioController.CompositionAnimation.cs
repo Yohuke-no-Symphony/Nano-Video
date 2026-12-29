@@ -94,7 +94,7 @@ internal sealed partial class StudioController
             return;
         }
         string Describe(PropertyDriver driver) => driver.Source is null && driver.ControllerId is null
-            ? driver.Value.ToString() : sources.FirstOrDefault(s => s.Matches(driver))?.Label ?? UiLanguage.Get("SequenceMissing");
+            ? driver.Value.ToString() : sources.FirstOrDefault(s => s.Matches(driver))?.Label ?? UiLanguage.Get("MusicMissing");
         var model = new DriverStackViewModel(drivers, true, _ => { }, Describe, Change, Open);
         var view = new DriverStackView { DataContext = model };
         FollowPlayhead(view, () =>

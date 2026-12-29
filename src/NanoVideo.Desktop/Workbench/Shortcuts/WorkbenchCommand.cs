@@ -18,14 +18,18 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
             or "Undo" or "Redo" or "Export" or "Play" or "ToStart" or "Scenes" or "NewTimeline"
             or "OpenWindow" or "OpenIde" or "Trust" or "Revoke" or "About" => Id,
         "EditNode" => "Code",
+        "EditorToolChoose" => "EffectStack",
+        "MusicSources" => "Note",
+        "VersionManage" => "Clock",
+        "VariantCreate" => "NewTimeline",
+        "VariantReview" => "Refresh",
         "Open" => "FolderOpen",
         "RegenerateIde" => "Refresh",
         "ImportScript" => "Import",
         "ExportScript" => "Export",
         "DuplicateTimeline" => "Copy",
         "InsertComposition" => "Layers",
-        "ParentComposition" => "Timeline",
-        "TimelineSettings" => "Timeline",
+        "ParentComposition" or "TimelineSettings" or "CompositionExtract" => "Timeline",
         "ProjectSettings" => "Properties",
         _ => null
     };

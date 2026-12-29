@@ -220,7 +220,7 @@ internal sealed partial class StudioController
             if (layer.StyleId is { } linked)
             {
                 var preset = presets.FirstOrDefault(r => r.Id == linked);
-                Section("Link", preset?.Name ?? UiLanguage.Get("SequenceMissing"), Button(UiLanguage.Resource("StyleDetach"),
+                Section("Link", preset?.Name ?? UiLanguage.Get("Missing"), Button(UiLanguage.Resource("StyleDetach"),
                     () => EditText(t => TextStyles.Resolve(t, Document.Resources) with { StyleId = null, Overrides = [] })), styles);
             }
             var field = new TextBox
@@ -542,7 +542,7 @@ internal sealed partial class StudioController
             var missing = style.FontAssetId.HasValue && index < 0;
             Choice("StyleProjectFont", [UiLanguage.Get("StyleSystemFont"), .. fonts.Select(f => f.Name)],
                 mixed.Contains("FontAssetId") || missing ? -1 : index + 1,
-                mixed.Contains("FontAssetId") ? "VectorMixed" : missing ? "SequenceMissing" : null,
+                mixed.Contains("FontAssetId") ? "VectorMixed" : missing ? "Missing" : null,
                 i => change(style with { FontAssetId = i == 0 ? null : fonts[i - 1].Id, FaceIndex = 0 }, ["FontAssetId", "FaceIndex"]));
         }
         if (style.FontAssetId is { } fontId && !mixed.Contains("FontAssetId"))
@@ -551,7 +551,7 @@ internal sealed partial class StudioController
                 change(style with { FaceIndex = Math.Max(0, (int)value) }, ["FaceIndex"]), panel: styles, mixed: mixed.Contains("FaceIndex"));
             if (StyleFont(fontId) is null)
             {
-                styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceMissing")));
+                styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("Missing")));
             }
             return;
         }

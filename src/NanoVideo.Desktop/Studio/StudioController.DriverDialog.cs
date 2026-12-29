@@ -37,7 +37,7 @@ internal sealed partial class StudioController
         if (first < 0)
         {
             first = choices.Count;
-            choices.Add(new(UiLanguage.Get("SequenceMissing"), count, original.Source, original.ControllerId, original.Output));
+            choices.Add(new(UiLanguage.Get("MusicMissing"), count, original.Source, original.ControllerId, original.Output));
         }
         var source = new ComboBox { ItemsSource = choices.ToArray(), SelectedIndex = first };
         var from = Field("DriverSource", source);

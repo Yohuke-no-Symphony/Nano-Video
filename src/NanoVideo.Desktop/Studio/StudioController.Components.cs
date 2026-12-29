@@ -103,7 +103,7 @@ internal sealed partial class StudioController
         {
             var script = EditableScript(component.ScriptId);
             var schema = choices.FirstOrDefault(item => item.ScriptId == component.ScriptId);
-            var title = schema?.MenuPath ?? script?.Label ?? UiLanguage.Get("SequenceMissing");
+            var title = schema?.MenuPath ?? script?.Label ?? UiLanguage.Get("Missing");
             var number = seen[component.ScriptId] = seen.GetValueOrDefault(component.ScriptId) + 1;
             if (number > 1)
             {
