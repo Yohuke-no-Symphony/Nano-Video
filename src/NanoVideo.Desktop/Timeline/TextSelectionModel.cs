@@ -3,10 +3,11 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Timeline;
 
-internal sealed class TextSelectionModel(TimelineEditorViewModel editor)
+internal sealed class TextSelectionModel(TimelineEditorViewModel editor, Guid? fixedClipId = null)
 {
     public (Track Track, Clip Clip)[] Clips => editor.Sequence.Tracks.SelectMany(t => t.Clips
-        .Where(c => c.Text is not null && (editor.SelectedClips.Contains(c.Id) || editor.Selection.ClipId == c.Id))
+        .Where(c => c.Text is not null && (fixedClipId is { } id
+            ? c.Id == id : editor.SelectedClips.Contains(c.Id) || editor.Selection.ClipId == c.Id))
         .Select(c => (t, c))).ToArray();
 
     public int Start { get; set; }

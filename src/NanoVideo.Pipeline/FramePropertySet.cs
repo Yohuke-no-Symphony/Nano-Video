@@ -80,6 +80,8 @@ internal sealed class FramePropertySet
 
     public TimelineSequence Sequence { get; }
 
+    public IReadOnlyDictionary<PropertyReference, PropertyValue> Defaults => values;
+
     public PropertyValue? Default(PropertyReference reference) =>
         values.TryGetValue(reference, out var value) ? value : null;
 

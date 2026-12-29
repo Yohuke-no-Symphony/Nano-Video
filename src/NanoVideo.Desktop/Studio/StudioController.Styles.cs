@@ -38,6 +38,7 @@ internal sealed partial class StudioController
         Changed += RefreshStyles;
         Opened += () => editingStyle = selectedStyle = null;
         RefreshStyles();
+        InitializeInspectors();
     }
 
     private void RequireTextSelection()
@@ -74,15 +75,40 @@ internal sealed partial class StudioController
         TextPass.Draw(canvas, SKRect.Create(8, 8, size.Width - 16, size.Height - 16), preview, StyleFont);
     }
 
-    private void EditStyleResource(ProjectResource item)
-    {
-        editingStyle = item.Id;
-        RefreshStyles();
-        Window.ShowPanel(WorkbenchPanel.Styles);
-    }
+    private void EditStyleResource(ProjectResource item) => InspectSharedResource(item);
 
-    private void RefreshStyles()
+    private void RefreshStyles() => BuildStyles(null, styles, editingStyle);
+
+    private void BuildStyles(PinnedInspector? pin, StackPanel styles, Guid? resource)
     {
+        var textSelection = pin?.Text ?? this.textSelection;
+        void Refresh()
+        {
+            if (pin is not null)
+            {
+                RefreshPinned(pin);
+            }
+            else
+            {
+                RefreshStyles();
+                if (styles == mainProperties)
+                {
+                    InspectSelection();
+                }
+            }
+        }
+        void EditText(Func<TextLayer, TextLayer> change)
+        {
+            if (pin is null)
+            {
+                ChangeTextSelection(change);
+            }
+            else
+            {
+                textSelection.Edit(change);
+            }
+        }
+
         var focused = styles.IsKeyboardFocusWithin
             ? TopLevel.GetTopLevel(styles)?.FocusManager.GetFocusedElement() as ToggleButton : null;
         styles.Children.Clear();
@@ -90,27 +116,47 @@ internal sealed partial class StudioController
         var selected = textSelection.Clips;
         var single = selected.Length == 1;
         var clip = single ? selected[0].Clip : null;
-        var asset = presets.FirstOrDefault(r => r.Id == editingStyle);
-        var active = asset ?? presets.FirstOrDefault(r => r.Id == selectedStyle) ??
+        var asset = presets.FirstOrDefault(r => r.Id == resource);
+        var active = asset ?? presets.FirstOrDefault(r => r.Id == (pin is null ? selectedStyle : pin.SelectedStyle)) ??
             presets.FirstOrDefault(r => r.Id == clip?.Text?.StyleId) ?? presets.FirstOrDefault();
-        if (presets.Length != 0)
+        if (presets.Length != 0 && asset is null)
         {
             SelectOption(styles, UiLanguage.Resource("ProjectTextStyle"), presets.Select(p => p.Name).ToArray(),
                 Array.IndexOf(presets, active), i =>
                 {
-                    selectedStyle = presets[i].Id;
-                    editingStyle = null;
-                    RefreshStyles();
+                    if (pin is null)
+                    {
+                        selectedStyle = presets[i].Id;
+                    }
+                    else
+                    {
+                        pin.SelectedStyle = presets[i].Id;
+                    }
+                    Refresh();
                 });
         }
         var actions = new WrapPanel();
         if (active is not null && selected.Length != 0)
         {
-            actions.Children.Add(ResourceButton("Apply", "Apply", active.Id));
-            actions.Children.Add(ResourceButton("StyleLink", "Link", active.Id));
+            Control Apply(string key, bool link) => Button(UiLanguage.Resource(key), () => _ = RunAsync(() =>
+            {
+                var preset = ReadStyle(active);
+                EditText(t => TextStyles.Apply(t, preset, link ? active.Id : null));
+                return Task.CompletedTask;
+            }));
+            actions.Children.Add(Apply("Apply", false));
+            actions.Children.Add(Apply("StyleLink", true));
         }
-        actions.Children.Add(ResourceButton("SaveAs", "NewStyle", null));
-        if (active is not null)
+        actions.Children.Add(Button(UiLanguage.Resource("SaveAs"), () => _ = RunAsync(() =>
+        {
+            var style = asset is null ? textSelection.Current() : ReadStyle(asset);
+            var created = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle",
+                key => JsonSerializer.Serialize(new TextStyleAsset(key, style), resourceJson));
+            selectedStyle = created.Id;
+            EditStyleResource(created);
+            return Task.CompletedTask;
+        })));
+        if (active is not null && asset is null)
         {
             actions.Children.Add(ResourceButton("StyleManage", "Open", active.Id));
         }
@@ -123,7 +169,7 @@ internal sealed partial class StudioController
         TextStyle current;
         try
         {
-            current = asset is null ? CurrentStyle() : ReadStyle(asset);
+            current = asset is null ? textSelection.Current() : ReadStyle(asset);
             if (active is not null)
             {
                 var preview = ReadStyle(active);
@@ -133,7 +179,7 @@ internal sealed partial class StudioController
                 SequenceText(UiLanguage.Resource("StyleSample"), sampleText, value =>
                 {
                     sampleText = value;
-                    RefreshStyles();
+                    Refresh();
                 }, panel: styles);
             }
         }
@@ -144,13 +190,25 @@ internal sealed partial class StudioController
         }
         var formats = new TextFormatBar();
         var characters = current;
+        var wholeTextControls = new List<Control>();
+        void RefreshTextScope()
+        {
+            var whole = textSelection.Start == textSelection.End;
+            foreach (var control in wholeTextControls)
+            {
+                control.IsVisible = whole;
+            }
+        }
         if (asset is not null)
         {
-            Section("Edit", asset.Name, Button(UiLanguage.Resource("SequenceReturn"), () =>
+            var back = pin is null ? Button(UiLanguage.Resource("InspectorTextReturn"), () =>
             {
                 editingStyle = null;
+                inspectedResource = null;
                 RefreshStyles();
-            }), styles);
+                InspectSelection();
+            }) : null;
+            Section("Edit", asset.Name, back, styles);
         }
         else if (clip?.Text is { } layer)
         {
@@ -158,10 +216,10 @@ internal sealed partial class StudioController
             {
                 var preset = presets.FirstOrDefault(r => r.Id == linked);
                 Section("Link", preset?.Name ?? UiLanguage.Get("SequenceMissing"), Button(UiLanguage.Resource("StyleDetach"),
-                    () => ChangeTextSelection(t => TextStyles.Resolve(t, Document.Resources) with { StyleId = null, Overrides = [] })), styles);
+                    () => EditText(t => TextStyles.Resolve(t, Document.Resources) with { StyleId = null, Overrides = [] })), styles);
                 foreach (var name in layer.Overrides)
                 {
-                    styles.Children.Add(Button($"{name} ↶", () => ChangeTextSelection(t =>
+                    styles.Children.Add(Button($"{name} ↶", () => EditText(t =>
                         t with { Overrides = t.Overrides.Where(f => f != name).ToArray() })));
                 }
             }
@@ -172,12 +230,15 @@ internal sealed partial class StudioController
                 SelectionEnd = Math.Clamp(textSelection.End, 0, layer.Content.Length)
             };
             var resolved = layer.Runs.Length == 0 ? null : TextStyles.Resolve(layer, Document.Resources);
+            var range = InspectorRow.Description(UiLanguage.Resource(textSelection.Local ? "InspectorTextSelection" : "InspectorWholeText"));
             field.PropertyChanged += (_, e) =>
             {
                 if (field.IsFocused && (e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty))
                 {
                     textSelection.Start = field.SelectionStart;
                     textSelection.End = field.SelectionEnd;
+                    RefreshTextScope();
+                    range.Text = UiLanguage.Get(textSelection.Start == textSelection.End ? "InspectorWholeText" : "InspectorTextSelection");
                     if (resolved is not null)
                     {
                         characters = textSelection.Start == textSelection.End ? resolved
@@ -194,8 +255,10 @@ internal sealed partial class StudioController
                 }
             };
             styles.Children.Add(field);
-            styles.Children.Add(Button(UiLanguage.Resource("StyleClearRange"), () => ChangeTextSelection(t =>
-                textSelection.Local ? TextStyles.Clear(t, textSelection.Start, textSelection.End) : t with { Runs = [] })));
+            var clear = Button(UiLanguage.Resource("StyleClearRange"), () => EditText(t =>
+                textSelection.Local ? TextStyles.Clear(t, textSelection.Start, textSelection.End) : t with { Runs = [] }));
+            Grid.SetColumn(clear, 1);
+            styles.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 6, Children = { range, clear } });
         }
         else
         {
@@ -215,12 +278,35 @@ internal sealed partial class StudioController
                 SaveInspectorResource(asset, JsonSerializer.Serialize(new TextStyleAsset(asset.Id, next), resourceJson));
             }
         }
+        TimelineRow? TextChannel(string name)
+        {
+            if (clip is null || asset is not null || !LayerChannels.Properties(clip).Contains(name))
+            {
+                return null;
+            }
+            var track = selected[0].Track;
+            return new(track, 0, 0, TimelineProperties.IsLocked(Document.Sequence, track), clip, Property: name);
+        }
+        void AttachTextDrivers(TimelineRow? row, Grid grid)
+        {
+            if (row is null)
+            {
+                return;
+            }
+            var (button, stack) = AttachDrivers(row, UiLanguage.Resource("Channel" + row.Property), grid, styles);
+            wholeTextControls.Add(button);
+            if (stack is not null)
+            {
+                wholeTextControls.Add(stack);
+            }
+            wholeTextControls.AddRange(grid.Children.OfType<Button>().Where(b => b.Content is WorkbenchIcon { Kind: "Keyframe" }));
+        }
         void Number(string name, double value, Func<double, TextStyle> update)
         {
-            var row = clip is not null && asset is null && LayerChannels.Supports(name)
-                ? new TimelineRow(selected[0].Track, 0, 0, false, clip, Property: name) : null;
-            double Sample() => row is null ? value : AnimationCurve.Sample(row.Curves, name, SequenceEditor.Now - row.Start, value);
-            SequenceNumber(UiLanguage.Resource("Channel" + name), Sample(), v =>
+            var row = TextChannel(name);
+            double Sample() => row is null || textSelection.Local ? value :
+                AnimationCurve.Sample(row.Curves, name, SequenceEditor.Now - row.Start, value);
+            var grid = SequenceNumber(UiLanguage.Resource("Channel" + name), Sample(), v =>
             {
                 if (row?.Curve is not null && !textSelection.Local)
                 {
@@ -231,6 +317,7 @@ internal sealed partial class StudioController
                     Change(update(v), name);
                 }
             }, row is null ? null : v => SequenceEditor.SetChannel(row, v, true), styles, row?.Curve is null ? null : Sample, mixed.Contains(name));
+            AttachTextDrivers(row, grid);
         }
         void ColorField(string name, uint value, Func<uint, TextStyle> update)
         {
@@ -248,7 +335,7 @@ internal sealed partial class StudioController
         Number(nameof(current.ReferenceHeight), current.ReferenceHeight, v => current with { ReferenceHeight = Math.Max(0, v) });
         Number(nameof(current.Match), current.Match, v => current with { Match = Math.Clamp(v, 0, 1) });
         Section("TextLayer", UiLanguage.Resource("StyleTypography"), panel: styles);
-        FontPicker(current, Change, mixed);
+        FontPicker(styles, current, Change, mixed);
         void Format(string field, Func<TextStyle, bool> read, Func<bool, TextStyle> update)
         {
             formats.Add("Style" + field, () => mixed.Contains(field) ? null : read(characters), v => Change(update(v), field));
@@ -272,8 +359,10 @@ internal sealed partial class StudioController
         Number("OutlineBlur", current.OutlineBlur, v => current with { OutlineBlur = Math.Clamp(v, 0, 256) });
         Section("Layers", UiLanguage.Resource("StyleShadow"), panel: styles);
         ColorField("ShadowColor", current.ShadowColor, value => current with { ShadowColor = value });
-        var shadow = clip is not null && asset is null ? new TimelineRow(selected[0].Track, 0, 0, false, clip, Property: "ShadowOffset") : null;
-        SequenceVector(UiLanguage.Resource("ChannelShadowOffset"), current.ShadowOffset,
+        var shadow = TextChannel("ShadowOffset");
+        Vector2 SampleShadow() => shadow is null || textSelection.Local ? current.ShadowOffset :
+            AnimationCurve.SampleVector(shadow.Curves, "ShadowOffset", SequenceEditor.Now - shadow.Start, current.ShadowOffset);
+        var shadowGrid = SequenceVector(UiLanguage.Resource("ChannelShadowOffset"), SampleShadow(),
             v =>
             {
                 if (shadow?.Curve is not null && !textSelection.Local)
@@ -285,7 +374,9 @@ internal sealed partial class StudioController
                     Change(current with { ShadowOffset = v }, "ShadowOffset");
                 }
             }, "ShadowOffset",
-            shadow is null ? null : v => SequenceEditor.SetVectorChannel(shadow, v, true), styles);
+            shadow is null ? null : v => SequenceEditor.SetVectorChannel(shadow, v, true), styles, shadow?.Curve is null ? null : SampleShadow);
+        AttachTextDrivers(shadow, shadowGrid);
+        RefreshTextScope();
         Number("ShadowBlur", current.ShadowBlur, v => current with { ShadowBlur = Math.Clamp(v, 0, 256) });
         Section("Layers", UiLanguage.Resource("StyleLayout"), panel: styles);
         int? anchor = mixed.Overlaps([nameof(current.Alignment), nameof(current.VerticalAlignment)])
@@ -313,7 +404,7 @@ internal sealed partial class StudioController
         }
     }
 
-    private void FontPicker(TextStyle style, Action<TextStyle, string[]> change, HashSet<string> mixed)
+    private void FontPicker(Panel styles, TextStyle style, Action<TextStyle, string[]> change, HashSet<string> mixed)
     {
         var fonts = Document.Resources.Where(r => r.Extension is ".ttf" or ".otf" or ".ttc").ToArray();
         if (fonts.Length > 0)

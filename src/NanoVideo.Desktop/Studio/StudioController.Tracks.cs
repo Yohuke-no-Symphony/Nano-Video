@@ -28,21 +28,7 @@ internal sealed partial class StudioController
         {
             RefreshEffects();
             var selection = SequenceEditor.Selection;
-            if (selection.EffectId.HasValue && (!selection.KeyTime.HasValue || editingEffectInput))
-            {
-                if (Window.Workbench.IsVisible(WorkbenchPanel.Effects))
-                {
-                    Window.Workbench.SelectInspector(WorkbenchPanel.Effects);
-                }
-                else
-                {
-                    Window.ShowPanel(WorkbenchPanel.Effects);
-                }
-            }
-            else if (selection.KeyTime.HasValue || selection.MarkerId.HasValue || selection == default)
-            {
-                Window.Workbench.SelectInspector(WorkbenchPanel.Properties);
-            }
+            FollowTimelineSelection(selection);
             if (selectedNode.HasValue && SequenceEditor.Selection != default)
             {
                 editor.ClearSelection();

@@ -35,12 +35,13 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
-        var headless = args is [_, "--headless-project" or "--headless-source"];
+        var headless = args is [_, "--headless-project" or "--headless-source" or "--headless-inspector"];
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
-        if (args.Length != 1 && !projectOnly && !sourceOnly)
+        var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
+        if (args.Length != 1 && !projectOnly && !sourceOnly && !inspectorOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source、--native-inspector 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -73,6 +74,14 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (inspectorOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureInspector(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (sourceOnly)
                     {
                         studio.Attach(project);
@@ -127,6 +136,76 @@ internal static class NativeWorkbenchProbe
         {
             folder.Delete(true);
         }
+    }
+
+    private static async Task CaptureInspector(StudioController studio, string output, CancellationToken token)
+    {
+        UiLanguage.Use("zh-CN");
+        var window = studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+        var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
+        var inspector = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+        var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
+        await WaitForPreview(timeline, token);
+        editor.InsertLayer(ClipKind.Text);
+        var id = editor.Selection.ClipId!.Value;
+        editor.ChangeText(id, "夜 航   /   NIGHT FLIGHT");
+        editor.Commit(s => NanoVideo.Timeline.TimelineProperties.ChangeClip(s, id, c => c with
+        {
+            Name = "主标题",
+            Transform = c.Transform with { Scale = new(.8, .8) },
+            Drivers = new()
+            {
+                ["Scale"] =
+                [
+                    new(Guid.NewGuid(), DriverOperation.Multiply) { Value = 1.2 },
+                    new(Guid.NewGuid(), DriverOperation.Add) { Value = .1 }
+                ]
+            }
+        }));
+        window.ShowPanel(WorkbenchPanel.Preview);
+        window.ShowPanel(WorkbenchPanel.Timeline);
+        window.ShowPanel(WorkbenchPanel.Properties);
+        await WaitForPreview(timeline, token);
+        await Task.Delay(300, token);
+        void Action(string name) => inspector.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name).Command!.Execute(null);
+        Action("InspectorStyles");
+        await Task.Delay(180, token);
+        Action("InspectorPin");
+        await Task.Delay(210, token);
+        var pin = window.Workbench.Inspectors.Single();
+        var text = pin.Body.GetVisualDescendants().OfType<TextBox>().Single(b => b.Name == "StyleContent");
+        text.Focus();
+        text.SelectionStart = 0;
+        text.SelectionEnd = 1;
+        await Task.Delay(120, token);
+        pin.Body.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        Save(pin.Body, output, "inspector-typography.png");
+        Action("InspectorProperties");
+        await Task.Delay(160, token);
+        DriverStackView Stack() => inspector.GetVisualDescendants().OfType<DriverStackView>().Single();
+        DriverStackViewModel State() => (DriverStackViewModel)Stack().DataContext!;
+        State().Expand.Execute(null);
+        inspector.Background = pin.Body.Background;
+        await Task.Delay(270, token);
+        if (State().Result != new PropertyValue(1.06, 1.06).ToString() || !text.IsEffectivelyVisible)
+        {
+            throw new InvalidDataException("Driver result or pinned inspector unavailable.");
+        }
+        Save(window, output, "inspector-studio.png");
+        Save(inspector, output, "inspector-drivers.png");
+        State().Steps[1].Earlier.Execute(null);
+        await Task.Delay(220, token);
+        if (State().Result != new PropertyValue(1.08, 1.08).ToString() || !State().Expanded)
+        {
+            throw new InvalidDataException("Driver order was not applied.");
+        }
+        State().Steps[0].Edit.Execute(null);
+        await Task.Delay(210, token);
+        var dialog = window.OwnedWindows.Single(w => w.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "DriverApply"));
+        Save(dialog, output, "inspector-input.png");
+        dialog.Close();
+        window.Workbench.CloseInspector(pin);
     }
 
     private static async Task CaptureSource(StudioController studio, string output, CancellationToken token)

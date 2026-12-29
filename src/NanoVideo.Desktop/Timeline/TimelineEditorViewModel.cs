@@ -371,7 +371,8 @@ internal sealed partial class TimelineEditorViewModel
                 Add(t, depth, locked, clip, effect, label: EffectTitle(effect), transition: transition);
                 if (expanded.Contains(effect.Id) && effect.Material is not null)
                 {
-                    foreach (var key in effect.Parameters.Keys.Union(effect.VectorParameters.Keys).Union(effect.Curves.Select(c => c.Property)))
+                    foreach (var key in effect.Parameters.Keys.Union(effect.VectorParameters.Keys)
+                        .Union(effect.Curves.Select(c => c.Property)).Union(effect.Drivers.Keys))
                     {
                         Add(t, depth + 1, locked, clip, effect, key, key, transition);
                     }

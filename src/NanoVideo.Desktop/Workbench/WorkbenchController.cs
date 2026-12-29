@@ -6,7 +6,7 @@ using Dock.Model.Core;
 
 namespace NanoVideo.Desktop.Workbench;
 
-internal sealed class WorkbenchController : IDisposable
+internal sealed partial class WorkbenchController : IDisposable
 {
     private readonly Window owner;
     private readonly Action<Window>? register;
@@ -22,6 +22,8 @@ internal sealed class WorkbenchController : IDisposable
         this.owner = owner;
         this.register = register;
         factory = new(tools, CreateWindow);
+        factory.DockableHidden += (_, e) => ToolClosed(e.Dockable);
+        factory.DockableClosed += (_, e) => ToolClosed(e.Dockable);
         Host = factory.CreateHost();
         owner.Opened += OwnerOpened;
         Apply(initial);
@@ -65,8 +67,10 @@ internal sealed class WorkbenchController : IDisposable
     public void Show(WorkbenchPanel panel)
     {
         var tool = tools[panel];
-        if (!IsVisible(panel))
+        var adding = !IsVisible(panel);
+        if (adding)
         {
+            ReleaseInline(panel);
             root.HiddenDockables?.Remove(tool);
             foreach (var window in root.Windows ?? [])
             {
@@ -97,6 +101,10 @@ internal sealed class WorkbenchController : IDisposable
         if (FloatingRoot(panel)?.Window?.Host is Window windowHost)
         {
             windowHost.Activate();
+        }
+        if (adding && panel is WorkbenchPanel.Effects or WorkbenchPanel.Styles)
+        {
+            InspectorLayoutChanged?.Invoke();
         }
     }
 
@@ -155,6 +163,8 @@ internal sealed class WorkbenchController : IDisposable
             throw new InvalidDataException(UiLanguage.Get("InvalidLayoutPanels"));
         }
 
+        var pinned = inspectors.ToArray();
+        inspectors.Clear();
         ReleaseLayout();
         root = factory.CreateRoot(layout.Main);
         foreach (var item in layout.Floating)
@@ -176,6 +186,11 @@ internal sealed class WorkbenchController : IDisposable
         {
             PresentFloating();
         }
+        foreach (var inspector in pinned)
+        {
+            AttachInspector(inspector);
+        }
+        InspectorLayoutChanged?.Invoke();
     }
 
     public WorkbenchLayout Capture()
@@ -183,7 +198,7 @@ internal sealed class WorkbenchController : IDisposable
         List<DetachedLayout> detached = [];
         foreach (var window in root.Windows ?? [])
         {
-            if (window.Layout is not { } layout || !WorkbenchFactory.All(layout).OfType<WorkbenchTool>().Any())
+            if (window.Layout is not { } layout || !WorkbenchFactory.All(layout).OfType<WorkbenchTool>().Any(tool => !tool.IsPinnedInspector))
             {
                 continue;
             }
@@ -201,11 +216,17 @@ internal sealed class WorkbenchController : IDisposable
     public void Dispose()
     {
         owner.Opened -= OwnerOpened;
+        foreach (var inspector in inspectors.ToArray())
+        {
+            ForgetInspector(inspector);
+        }
         ReleaseLayout();
     }
 
     private void ReleaseLayout()
     {
+        ReleaseInline(WorkbenchPanel.Effects);
+        ReleaseInline(WorkbenchPanel.Styles);
         Host.Layout = null;
         foreach (var host in floating.ToArray())
         {
@@ -310,18 +331,25 @@ internal sealed class WorkbenchController : IDisposable
         {
             return;
         }
+        var inspectorChanged = false;
         if (model.Layout is { } layout)
         {
             foreach (var tool in WorkbenchFactory.All(layout).OfType<WorkbenchTool>().ToArray())
             {
+                inspectorChanged |= tool.Panel is WorkbenchPanel.Styles or WorkbenchPanel.Effects;
                 if (tool.Owner is IDock dock)
                 {
                     dock.VisibleDockables?.Remove(tool);
                 }
                 tool.Owner = null;
                 tool.OriginalOwner = null;
+                ForgetInspector(tool);
             }
         }
         root.Windows?.Remove(model);
+        if (inspectorChanged && Host.Layout is not null)
+        {
+            InspectorLayoutChanged?.Invoke();
+        }
     }
 }

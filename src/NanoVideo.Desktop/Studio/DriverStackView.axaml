@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             xmlns:studio="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.DriverStackView"
+             x:DataType="studio:DriverStackViewModel"
+             AutomationProperties.Name="{DynamicResource NV.DriverManage}">
+  <UserControl.Styles>
+    <Style Selector="Button.tool">
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="MinWidth" Value="22" />
+      <Setter Property="Height" Value="23" />
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
+    </Style>
+  </UserControl.Styles>
+  <Border Background="#24101519" BorderBrush="#4C739DAC" BorderThickness="1,0,0,0" Padding="3,0,0,0">
+    <StackPanel Spacing="2">
+      <Grid ColumnDefinitions="*,Auto">
+        <Button Classes="flat" Command="{Binding Expand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                Background="Transparent" Padding="2" Height="24" ToolTip.Tip="{DynamicResource NV.DriverManage}">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,*" ColumnSpacing="5">
+            <wb:WorkbenchIcon Kind="{Binding Icon}" Width="13" Height="13" />
+            <TextBlock Grid.Column="1" Classes="dim" Text="{DynamicResource NV.DriverManual}" />
+            <TextBlock Grid.Column="2" Text="{Binding Manual}" ToolTip.Tip="{Binding Manual}" />
+            <TextBlock Grid.Column="3" Classes="dim" Text="{DynamicResource NV.DriverResult}" />
+            <TextBlock Grid.Column="4" Text="{Binding Result}" ToolTip.Tip="{Binding Result}" Foreground="{DynamicResource WorkbenchAccent}" />
+          </Grid>
+        </Button>
+        <Button Grid.Column="1" Classes="tool" Command="{Binding Add}"
+                    AutomationProperties.Name="{DynamicResource NV.DriverAddStep}" ToolTip.Tip="{DynamicResource NV.DriverAddStep}">
+              <wb:WorkbenchIcon Kind="Plus" Width="15" Height="15" />
+            </Button>
+      </Grid>
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 Foreground="#E5AC74" TextWrapping="Wrap" ToolTip.Tip="{Binding Error}" Margin="6,0,2,3" MaxLines="3" />
+      <ItemsControl ItemsSource="{Binding Steps}" IsVisible="{Binding Expanded}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="studio:DriverStepViewModel">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,0,0,3">
+              <Button Grid.Column="0" Classes="tool" Command="{Binding Toggle}"
+                      AutomationProperties.Name="{DynamicResource NV.DriverToggle}" ToolTip.Tip="{DynamicResource NV.DriverToggle}">
+                <wb:WorkbenchIcon Kind="{Binding Icon}" Width="15" Height="15" />
+              </Button>
+              <Button Classes="flat" Grid.Column="1" Command="{Binding Edit}" Padding="4,2"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent"
+                      ToolTip.Tip="{Binding Source}" AutomationProperties.Name="{DynamicResource NV.DriverEdit}">
+                <StackPanel>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                    <TextBlock Text="{Binding Caption}" />
+                    <TextBlock Grid.Column="1" Classes="dim" Text="{Binding Source}" />
+                  </Grid>
+                  <TextBlock Classes="dim" Text="{Binding Result}" ToolTip.Tip="{Binding Result}" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Classes="tool" Command="{Binding Earlier}"
+                      AutomationProperties.Name="{DynamicResource NV.DriverEarlier}" ToolTip.Tip="{DynamicResource NV.DriverEarlier}">
+                <wb:WorkbenchIcon Kind="Max" Width="15" Height="15" />
+              </Button>
+              <Button Grid.Column="3" Classes="tool" Command="{Binding Later}"
+                      AutomationProperties.Name="{DynamicResource NV.DriverLater}" ToolTip.Tip="{DynamicResource NV.DriverLater}">
+                <wb:WorkbenchIcon Kind="Min" Width="15" Height="15" />
+              </Button>
+              <Button Grid.Column="4" Classes="tool" Command="{Binding Remove}"
+                      AutomationProperties.Name="{DynamicResource NV.DriverRemove}" ToolTip.Tip="{DynamicResource NV.DriverRemove}">
+                <wb:WorkbenchIcon Kind="Close" Width="15" Height="15" />
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Border>
+</UserControl>

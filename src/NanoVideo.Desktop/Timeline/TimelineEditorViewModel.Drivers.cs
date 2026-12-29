@@ -54,6 +54,12 @@ internal sealed partial class TimelineEditorViewModel
         return value;
     }
 
+    public IReadOnlyDictionary<PropertyReference, PropertyValue> PropertyDefaults()
+    {
+        Properties(true);
+        return propertyDefaults!.Defaults;
+    }
+
     public void SetDrivers(TimelineRow row, PropertyDriver[] drivers)
     {
         var track = Sequence.Tracks.FirstOrDefault(t => t.Id == row.Track.Id);

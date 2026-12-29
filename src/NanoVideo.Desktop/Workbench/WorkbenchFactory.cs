@@ -34,7 +34,7 @@ internal sealed class WorkbenchFactory : Factory
             InitializeFactory = false,
             InitializeLayout = false
         };
-        host.DataTemplates.Add(new FuncDataTemplate<WorkbenchTool>((tool, _) => tool.Body));
+        host.DataTemplates.Add(new FuncDataTemplate<WorkbenchTool>((tool, _) => tool.DockHost));
         return host;
     }
 
@@ -89,7 +89,8 @@ internal sealed class WorkbenchFactory : Factory
         var share = double.IsFinite(dock.Proportion) && dock.Proportion > 0 ? dock.Proportion : 1;
         if (dock is IToolDock)
         {
-            var tabs = (dock.VisibleDockables ?? []).OfType<WorkbenchTool>().Select(tool => tool.Panel).ToArray();
+            var tabs = (dock.VisibleDockables ?? []).OfType<WorkbenchTool>().Where(tool => !tool.IsPinnedInspector)
+                .Select(tool => tool.Panel).ToArray();
             return new()
             {
                 Share = share,

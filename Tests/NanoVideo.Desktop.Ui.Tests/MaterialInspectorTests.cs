@@ -20,6 +20,30 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class MaterialInspectorTests
 {
+    [AvaloniaFact]
+    public void SharedPreviewSurvivesReparentingAndReleasesDetachedBitmaps()
+    {
+        var view = StudioController.PreviewImage((canvas, _) => canvas.Clear(SkiaSharp.SKColors.Cyan));
+        var window = new Avalonia.Controls.Window { Content = view };
+        try
+        {
+            window.Show();
+            var first = view.Source;
+            Assert.Equal(480, first!.Size.Width);
+            window.Content = null;
+            window.UpdateLayout();
+            Assert.Null(view.Source);
+            window.Content = view;
+            window.UpdateLayout();
+            Assert.NotSame(first, view.Source);
+            Assert.Equal(180, view.Source!.Size.Height);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [Fact]
     public void DuplicateRemapsOnlySelfReferencesAndKeepsManualDataIndependent()
     {

@@ -13,12 +13,30 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private readonly StackPanel effects = new() { Margin = new Thickness(12), Spacing = 6 };
+    private readonly StackPanel mainEffects = new() { Margin = new Thickness(12), Spacing = 6 };
+    private StackPanel effects => buildingInspector?.Fields ?? mainEffects;
 
-    private void RefreshEffects()
+    private IEnumerable<EffectInstance> InspectorEffects(Track track, Clip? clip)
+    {
+        foreach (var instance in (clip?.Effects ?? track.Effects).Reverse())
+        {
+            yield return instance;
+        }
+        if (clip?.Generator is { } generator)
+        {
+            yield return generator;
+        }
+        if (clip is not null && SequenceEditor.TransitionInto(clip.Id) is { } transition)
+        {
+            yield return transition.Effect;
+        }
+    }
+
+    private void RefreshEffects(TimelineSelection? target = null)
     {
         effects.Children.Clear();
-        var selection = SequenceEditor.Selection;
+        var pin = buildingInspector;
+        var selection = target ?? SequenceEditor.Selection;
         var track = Document.Sequence.Tracks.FirstOrDefault(item => item.Id == selection.TrackId);
         if (track is null)
         {
@@ -28,15 +46,7 @@ internal sealed partial class StudioController
 
         var clip = track.Clips.FirstOrDefault(item => item.Id == selection.ClipId);
         var transition = clip is null ? null : SequenceEditor.TransitionInto(clip.Id);
-        var instances = (clip?.Effects ?? track.Effects).Reverse().ToList();
-        if (clip?.Generator is { } generator)
-        {
-            instances.Add(generator);
-        }
-        if (transition is not null)
-        {
-            instances.Add(transition.Effect);
-        }
+        var instances = InspectorEffects(track, clip).ToList();
         if (instances.Count == 0)
         {
             effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceNoEffects")));
@@ -59,7 +69,16 @@ internal sealed partial class StudioController
                     return;
                 }
                 var id = instances[picker.SelectedIndex].Id;
-                SequenceEditor.Select(new(track.Id, clip?.Id, id, transition?.Effect.Id == id ? transition.Id : null));
+                TimelineSelection next = new(track.Id, clip?.Id, id, transition?.Effect.Id == id ? transition.Id : null);
+                if (pin is null)
+                {
+                    SequenceEditor.Select(next);
+                }
+                else
+                {
+                    pin.Selection = next;
+                    RefreshPinned(pin);
+                }
             };
             effects.Children.Add(picker);
         }
@@ -196,7 +215,7 @@ internal sealed partial class StudioController
         {
             InspectBinding(effect, UiLanguage.Resource("SequenceAnchor"), "Anchor", BindingChoices(AssetKind.Image, false));
         }
-        if (SequenceEditor.Selection.EffectId.HasValue)
+        if (buildingInspector is null && SequenceEditor.Selection.EffectId.HasValue)
         {
             effects.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () =>
             {

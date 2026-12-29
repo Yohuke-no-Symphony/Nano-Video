@@ -20,9 +20,9 @@ internal sealed partial class StudioController
         }
     }
 
-    private bool ShowSequenceProperties()
+    private bool ShowSequenceProperties(TimelineSelection? target = null)
     {
-        var selection = SequenceEditor.Selection;
+        var selection = target ?? SequenceEditor.Selection;
         if (selection == default || SequenceEditor.Document != Document)
         {
             return false;
@@ -155,10 +155,6 @@ internal sealed partial class StudioController
         SequenceChoice(UiLanguage.Resource("SequenceBlend"), transform.BlendMode, "Blend", mode => SequenceEditor.Commit(s =>
             clip is null ? TimelineProperties.ChangeTrack(s, track.Id, t => t with { Transform = transform with { BlendMode = mode } })
                 : TimelineProperties.ChangeClip(s, clip.Id, c => c with { Transform = transform with { BlendMode = mode } })));
-        if ((clip?.Effects ?? track.Effects).Length > 0 || clip?.Generator is not null)
-        {
-            properties.Children.Add(Button(UiLanguage.Resource("SequenceEffects"), () => Window.ShowPanel(WorkbenchPanel.Effects)));
-        }
     }
 
     private void InspectKey(TimelineRow row, Keyframe key)
@@ -217,27 +213,48 @@ internal sealed partial class StudioController
         }
 
         double Time() => Math.Clamp(SequenceEditor.Now - row.Start, 0, row.Duration(SequenceEditor.End));
+        Grid grid;
         if (SequenceEditor.VectorChannel(row) is { } fallback)
         {
             Vector2 Sample() => AnimationCurve.SampleVector(row.Curves, row.Property!, Time(), fallback);
-            return SequenceVector(title, Sample(), v => Write(v, false, SequenceEditor.SetVectorChannel), row.Property!,
+            grid = SequenceVector(title, Sample(), v => Write(v, false, SequenceEditor.SetVectorChannel), row.Property!,
                 v => Write(v, true, SequenceEditor.SetVectorChannel), panel, row.Curve is null ? null : Sample);
         }
-        var basis = SequenceEditor.ChannelValue(row);
-        double SampleNumber() => AnimationCurve.Sample(row.Curves, row.Property!, Time(), basis);
-        return SequenceNumber(title, SampleNumber(), number => Write(number, false, SequenceEditor.SetChannel),
-            number => Write(number, true, SequenceEditor.SetChannel), panel, row.Curve is null ? null : SampleNumber);
+        else
+        {
+            var basis = SequenceEditor.ChannelValue(row);
+            double SampleNumber() => AnimationCurve.Sample(row.Curves, row.Property!, Time(), basis);
+            grid = SequenceNumber(title, SampleNumber(), number => Write(number, false, SequenceEditor.SetChannel),
+                number => Write(number, true, SequenceEditor.SetChannel), panel, row.Curve is null ? null : SampleNumber);
+        }
+        if (row.Effect is not null || row.Property != nameof(Clip.Volume))
+        {
+            AttachDrivers(row, title, grid, panel ?? properties);
+        }
+        return grid;
     }
 
-    private Button DeleteSelection(string title) => WorkbenchIcon.Button("Trash", title, () =>
+    private Button DeleteSelection(string title)
     {
-        var selection = SequenceEditor.Selection;
-        if (selection.EffectId.HasValue && !selection.KeyTime.HasValue)
+        var pin = buildingInspector;
+        return WorkbenchIcon.Button("Trash", title, () =>
         {
-            SequenceEditor.Select(new(selection.TrackId, selection.ClipId));
-        }
-        SequenceEditor.Delete();
-    });
+            if (pin is not null && !ResolvePinnedSelection(pin))
+            {
+                return;
+            }
+            var target = pin?.Selection ?? SequenceEditor.Selection;
+            if (target.EffectId.HasValue && !target.KeyTime.HasValue)
+            {
+                target = new(target.TrackId, target.ClipId);
+            }
+            if (pin is not null || target != SequenceEditor.Selection)
+            {
+                SequenceEditor.Select(target);
+            }
+            SequenceEditor.Delete();
+        });
+    }
 
     private Grid SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null,
         Panel? panel = null, Func<double>? sample = null, bool mixed = false)

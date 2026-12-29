@@ -16,7 +16,9 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private void InspectMaterial(ProjectResource resource)
+    private void InspectMaterial(ProjectResource resource) => InspectSharedResource(resource);
+
+    private void BuildMaterial(ProjectResource resource)
     {
         var asset = ReadMaterial(resource);
         void Save(MaterialAsset next)
@@ -26,13 +28,8 @@ internal sealed partial class StudioController
                 return;
             }
             SaveInspectorResource(resource, JsonSerializer.Serialize(next, resourceJson));
-            if (Document.Resources.FirstOrDefault(r => r.Id == asset.Id) is { } updated && updated != resource)
-            {
-                InspectMaterial(updated);
-            }
         }
         properties.Children.Clear();
-        Window.ShowPanel(WorkbenchPanel.Properties);
         Section("Effect", resource.Name, ResourceButton("ProjectApply", "Apply", asset.Id));
         properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("MaterialShared", assets.Model.Find(asset.Id)?.References ?? 0)));
         var shaders = Document.Scripts.Where(s => s.Kind == "Shader" && !s.Missing).ToArray();

@@ -190,7 +190,7 @@ internal sealed partial class StudioController
         panel.Children.Add(new InspectorRow(title, picker));
     }
 
-    private static Image PreviewImage(Action<SKCanvas, SKSizeI> render)
+    internal static Image PreviewImage(Action<SKCanvas, SKSizeI> render)
     {
         var size = new SKSizeI(480, 180);
         using var surface = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
@@ -198,10 +198,20 @@ internal sealed partial class StudioController
         render(surface.Canvas, size);
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 95);
-        using var stream = data.AsStream();
-        var bitmap = new Bitmap(stream);
-        var view = new Image { Source = bitmap, MaxHeight = 146, Stretch = Avalonia.Media.Stretch.Uniform };
-        view.DetachedFromVisualTree += (_, _) => bitmap.Dispose();
+        // Dock may detach and reattach the same inspector when a tab moves to a floating window.
+        var png = data.ToArray();
+        var view = new Image { MaxHeight = 146, Stretch = Avalonia.Media.Stretch.Uniform };
+        view.AttachedToVisualTree += (_, _) =>
+        {
+            using var stream = new MemoryStream(png, false);
+            view.Source = new Bitmap(stream);
+        };
+        view.DetachedFromVisualTree += (_, _) =>
+        {
+            var previous = view.Source as Bitmap;
+            view.Source = null;
+            previous?.Dispose();
+        };
         return view;
     }
 

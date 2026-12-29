@@ -28,7 +28,6 @@ internal sealed partial class StudioController
         if (clip.Text is { } text)
         {
             SequenceText(UiLanguage.Resource("LayerContent"), text.Content, value => SequenceEditor.ChangeText(clip.Id, value));
-            properties.Children.Add(Button(UiLanguage.Resource("Panel.Styles"), () => Window.ShowPanel(WorkbenchPanel.Styles)));
         }
         if (clip.Shape is { } shape)
         {

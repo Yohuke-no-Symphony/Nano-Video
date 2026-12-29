@@ -20,7 +20,8 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private readonly GraphEditorView editor = new();
-    private readonly StackPanel properties = new() { Margin = new Thickness(12), Spacing = 6 };
+    private readonly StackPanel mainProperties = new() { Margin = new Thickness(12), Spacing = 6 };
+    private StackPanel properties => buildingInspector?.Fields ?? mainProperties;
     private Guid? selectedNode;
     private Guid? committingNodeField;
 
@@ -67,6 +68,10 @@ internal sealed partial class StudioController
         editor.SelectionChanged += id =>
         {
             selectedNode = id;
+            if (id.HasValue)
+            {
+                inspectedResource = null;
+            }
             InspectSelection();
             if (id.HasValue)
             {
@@ -153,7 +158,7 @@ internal sealed partial class StudioController
         return [];
     }
 
-    private void InspectSelection()
+    private void InspectPrimaryProperties()
     {
         if (committingNodeField.HasValue && selectedNode == committingNodeField)
         {
@@ -164,6 +169,10 @@ internal sealed partial class StudioController
         if (selectedNode is null && ShowSequenceProperties())
         {
             return;
+        }
+        if (selectedNode.HasValue && CurrentDefinition is { } selectedGraph)
+        {
+            properties.Children.Add(new InspectorHeader("InspectorShared", selectedGraph.Name, Document.Name));
         }
         if (CurrentDefinition is { } preset && TransitionPresets.NameId(preset) is { } presetId)
         {
