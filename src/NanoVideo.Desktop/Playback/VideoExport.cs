@@ -4,12 +4,13 @@ using NanoVideo.Desktop.Tasks;
 using NanoVideo.Core.Projects;
 using NanoVideo.Export.Worker;
 using NanoVideo.Media;
+using NanoVideo.Pipeline;
 
 namespace NanoVideo.Desktop.Playback;
 
 internal static class VideoExport
 {
-    internal static StudioTask CreateTask(ProjectFile snapshot, string output, bool trusted, bool overwrite, Guid? scopeId = null,
+    internal static StudioTask CreateTask(VersionSnapshot snapshot, string output, bool trusted, bool overwrite, Guid? scopeId = null,
         Action<ScriptLog>? scriptLogged = null)
     {
         return new("VideoExport", context =>
@@ -17,27 +18,38 @@ internal static class VideoExport
             context.ReportProgress(new("PreparingExport"));
             var progress = new MediaTaskProgress(context);
             var token = context.CancellationToken;
-            return Task.Run(() => RunAsync(snapshot, output, token, progress, trusted, overwrite,
+            return Task.Run(() => RunFrozenAsync(snapshot, output, token, progress, trusted, overwrite,
                 progress, progress.ReportBackend, context.EnterCommit, scriptLogged), token);
-        }, $"{snapshot.Document.Name} · {Path.GetFileName(output)}")
+        }, $"{snapshot.File.Document.Name} · {Path.GetFileName(output)}")
         {
             ScopeId = scopeId, Resources = [StudioTaskScope.FileResource(output)]
         };
     }
 
-    internal static Task RunAsync(ProjectFile snapshot, string output, CancellationToken token,
+    internal static async Task RunAsync(ProjectFile snapshot, string output, CancellationToken token,
         IProgress<double>? progress = null, bool trusted = false, bool overwrite = false,
         IProgress<SpectrumProgress>? spectrumProgress = null, Action<ExportEvent>? diagnostic = null,
-        Action? enterCommit = null, Action<ScriptLog>? scriptLogged = null)
+        Action? enterCommit = null, Action<ScriptLog>? scriptLogged = null, string? versionId = null)
+    {
+        using var frozen = await VersionExport.FreezeAsync(snapshot, trusted, versionId, token).ConfigureAwait(false);
+        await RunFrozenAsync(frozen, output, token, progress, trusted, overwrite, spectrumProgress, diagnostic,
+            enterCommit, scriptLogged).ConfigureAwait(false);
+    }
+
+    private static Task RunFrozenAsync(VersionSnapshot snapshot, string output, CancellationToken token,
+        IProgress<double>? progress, bool trusted, bool overwrite, IProgress<SpectrumProgress>? spectrumProgress,
+        Action<ExportEvent>? diagnostic, Action? enterCommit, Action<ScriptLog>? scriptLogged)
     {
         token.ThrowIfCancellationRequested();
-        var file = TimelineFiles.Prepare(snapshot);
-        var document = TimelineFiles.Capture(file.Document);
+        snapshot.Verify();
+        var file = snapshot.File;
+        var document = file.Document;
         var fonts = document.Resources.Where(r => !r.Missing && r.Extension is ".ttf" or ".otf" or ".ttc" &&
                 ResourceReferences.IsReferenced(document, r.Id))
             .ToDictionary(r => r.Id, r => AssetDisk.Resolve(file.DirectoryPath, r.Path));
         var inputs = document.Assets.Select(asset => AssetCatalog.Resolve(file, asset)).Concat(fonts.Values);
-        return ExportClient.RunAsync(document, file.Path, inputs, output, trusted, overwrite, Report, token, enterCommit, fonts);
+        return ExportClient.RunAsync(document, file.Path, inputs, output, trusted, overwrite, Report, token, enterCommit,
+            fonts, snapshot.Inputs);
 
         void Report(ExportEvent value)
         {

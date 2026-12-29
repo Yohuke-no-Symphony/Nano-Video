@@ -2,6 +2,12 @@
   "LanguageID": "zh-CN",
   "LanguageName": "简体中文",
   "Strings": {
+    "Tasks.RetainOutput": "保留本次输出所用版本",
+    "VersionRetentionFailed": "视频已导出，未能保留本次版本。{0}",
+    "Tasks.FreezeOutput": "固定导出素材与脚本",
+    "VersionConflict": "{0} 存在未解决的变体冲突。请先解决，或使用 --version 显式指定此作品的已保留版本。",
+    "VersionWrongTimeline": "所选版本不属于当前输出时间线：{0}",
+    "VersionExportUsage": "用法  NanoVideo.Desktop --export <project.nvproj|timeline.nvtimeline> <output.mp4> [--version <id>] [--trust-code]",
     "EditorAddedClips": "新增片段 {0}",
     "EditorEditedText": "修改文字 {0}",
     "EditorAddedBindings": "添加驱动 {0}",

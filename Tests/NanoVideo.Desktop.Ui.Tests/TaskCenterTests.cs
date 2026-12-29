@@ -361,6 +361,17 @@ public sealed class TaskCenterTests : IDisposable
             window.Show();
             Render(window);
             var export = studio.ExportSnapshotAsync(file, destination, false);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            while (!host.Tasks.GetSnapshots().Any(task => task.Name == "VideoExport"))
+            {
+                if (export.IsCompleted)
+                {
+                    await export;
+                    Assert.Fail("No video export task was submitted.");
+                }
+                await Task.Delay(5, timeout.Token);
+            }
             var popup = Assert.IsType<Flyout>(window.TaskCenter.FindControl<Button>("TasksButton")!.Flyout);
             Assert.True(popup.IsOpen);
             popup.Hide();

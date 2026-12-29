@@ -37,9 +37,14 @@ internal static class Program
             Console.Error.WriteLine(UiLanguage.Format("Usage", "--measure-preview"));
             return 2;
         }
-        if (args is ["--export", var path, var output, ..] &&
-            (args.Length == 3 || args is [_, _, _, "--trust-code"]))
+        if (args is ["--export", ..])
         {
+            if (args is not [_, var path, var output, ..] || path.StartsWith("--", StringComparison.Ordinal) ||
+                output.StartsWith("--", StringComparison.Ordinal) || !ExportOptions(args.AsSpan(3), out var trusted, out var version))
+            {
+                Console.Error.WriteLine(UiLanguage.Get("VersionExportUsage"));
+                return 2;
+            }
             using var cancel = new CancellationTokenSource();
             Console.CancelKeyPress += (_, e) =>
             {
@@ -50,7 +55,7 @@ internal static class Program
             {
                 var timer = System.Diagnostics.Stopwatch.StartNew();
                 var progress = new ExportProgress(timer);
-                VideoExport.RunAsync(ProjectStore.Open(path), output, cancel.Token, progress, trusted: args.Length == 4,
+                VideoExport.RunAsync(ProjectStore.Open(path), output, cancel.Token, progress, trusted: trusted, versionId: version,
                         diagnostic: value => Console.Error.WriteLine(
                             $"{value.Kind}  {value.Source}  {value.Backend}  {value.Message}".TrimEnd()))
                     .GetAwaiter().GetResult();
@@ -66,5 +71,30 @@ internal static class Program
             .UsePlatformDetect()
             .LogToTrace()
             .StartWithClassicDesktopLifetime(args);
+    }
+
+    private static bool ExportOptions(ReadOnlySpan<string> options, out bool trusted, out string? version)
+    {
+        trusted = false;
+        version = null;
+        while (!options.IsEmpty)
+        {
+            if (options[0] == "--trust-code" && !trusted)
+            {
+                trusted = true;
+                options = options[1..];
+            }
+            else if (options is ["--version", var id, ..] && version is null &&
+                !string.IsNullOrWhiteSpace(id) && !id.StartsWith("--", StringComparison.Ordinal))
+            {
+                version = id;
+                options = options[2..];
+            }
+            else
+            {
+                return false;
+            }
+        }
+        return true;
     }
 }

@@ -75,6 +75,16 @@ internal static class VersionScope
             {
                 throw Missing(resource?.Path ?? id.ToString());
             }
+            else if (resource.Extension == ".nvmat")
+            {
+                // 普通引用检查需要保留禁用的 Pass。导出只依赖当前关键词实际启用的着色器。
+                var material = JsonSerializer.Deserialize<MaterialAsset>(resource.Source) ?? throw Missing(resource.Path);
+                foreach (var dependency in material.ActiveShaders().Concat(material.Textures.Values))
+                {
+                    Include(dependency);
+                }
+                continue;
+            }
             foreach (var dependency in ResourceReferences.Dependencies(document, id))
             {
                 Include(dependency);

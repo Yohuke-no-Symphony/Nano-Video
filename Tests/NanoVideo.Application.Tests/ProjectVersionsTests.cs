@@ -197,6 +197,40 @@ public sealed class ProjectVersionsTests : IDisposable
     }
 
     [Fact]
+    public async Task OnlyActiveMaterialPassesRequireTheirShaderIncludesDuringFreezing()
+    {
+        var shader = new ScriptAsset(Guid.NewGuid(), "Shader", "Base", "float a = 1;", [])
+        {
+            Path = "Assets/Mixed/Base.hlsl"
+        };
+        var optional = new ScriptAsset(Guid.NewGuid(), "Shader", "Bloom", "#include \"missing.hlsli\"", [])
+        {
+            Path = "Assets/Mixed/Bloom.hlsl"
+        };
+        var material = new MaterialAsset(Guid.NewGuid(), shader.Id)
+        {
+            Passes = [new(Guid.Empty), new(optional.Id) { EnabledBy = "BLOOM" }]
+        };
+        var layer = new Clip(Guid.NewGuid(), "Background", ClipKind.Shape, 0, 1)
+        {
+            Shape = new(),
+            Effects = [new(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) }]
+        };
+        var file = Project(Timeline("Output", layer));
+        ProjectVersions Versions(MaterialAsset asset) => new(file with
+        {
+            Document = file.Document with
+            {
+                Scripts = [shader, optional],
+                Resources = [new(asset.Id, "Assets/Mixed/Layer.nvmat", JsonSerializer.Serialize(asset))]
+            }
+        });
+        using var frozen = await Versions(material).FreezeAsync();
+        Assert.Equal(shader.Id, Assert.Single(frozen.File.Document.Scripts).Id);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Versions(material with { Keywords = ["BLOOM"] }).FreezeAsync());
+    }
+
+    [Fact]
     public async Task RetainingCompletedOutputUsesOnlyFrozenDesignAndBytes()
     {
         var video = Media("movie.mp4", AssetKind.Video, "captured");

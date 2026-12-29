@@ -96,11 +96,14 @@ With `NanoVideo.Desktop` on your `PATH`, open a project, export its active timel
 NanoVideo.Desktop "Aurora/Aurora.nvproj"
 NanoVideo.Desktop --export "Aurora/Aurora.nvproj" "full.mp4"
 NanoVideo.Desktop --export "Aurora/Assets/Portrait.nvtimeline" "portrait.mp4"
+NanoVideo.Desktop --export "Aurora/Assets/Portrait.nvtimeline" "approved.mp4" --version "$VERSION_ID"
 NanoVideo.Desktop --script-project "Aurora/Aurora.nvproj"
 NanoVideo.Desktop --measure-preview "Aurora/Aurora.nvproj"
 ```
 
-The CLI refuses to overwrite an existing file. Append `--trust-code` to an export only after reviewing and trusting the project's scripts. The preview benchmark closes its window when it finishes.
+The CLI refuses to overwrite an existing file. An unresolved variant conflict in the selected timeline or one of its nested compositions stops the export. To render an earlier version, set `VERSION_ID` to the full retained version ID for that output timeline. The command verifies the saved dependencies and stops if a linked file has changed without a retained copy.
+
+Append `--trust-code` to an export only after reviewing and trusting the project's scripts, including the selected version. Saved versions carry no script permissions. The preview benchmark closes its window when it finishes.
 
 ## Run from source
 

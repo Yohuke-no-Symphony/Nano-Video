@@ -469,15 +469,52 @@ internal sealed partial class StudioController
         await ExportSnapshotAsync(snapshot, path, replace);
     }
 
-    internal async Task ExportSnapshotAsync(ProjectFile snapshot, string path, bool replace)
+    internal async Task ExportSnapshotAsync(ProjectFile snapshot, string path, bool replace, string? versionId = null)
     {
-        var trusted = trust.Allows(snapshot.Document);
+        var trusted = trust.IsTrusted;
         var session = consoleSession;
-        exporting = host.Tasks.Submit(VideoExport.CreateTask(snapshot, path, trusted, replace, Operations.Id, LogSink("Export")));
+        using var frozen = await Operations.RunAsync("Tasks.FreezeOutput", context => Task.Run(async () =>
+        {
+            var result = await VersionExport.FreezeAsync(snapshot, trusted, versionId, context.CancellationToken);
+            try
+            {
+                context.EnterCommit();
+                return result;
+            }
+            catch
+            {
+                result.Dispose();
+                throw;
+            }
+        }, context.CancellationToken), canCancel: true);
+        if (closing || session != consoleSession || trusted != trust.IsTrusted)
+        {
+            throw new OperationCanceledException();
+        }
+        var sink = LogSink("Export", Guid.NewGuid(), versionId);
+        exporting = host.Tasks.Submit(VideoExport.CreateTask(frozen, path, trusted, replace, Operations.Id, sink));
         try
         {
             Window.TaskCenter.ShowTasks();
             await exporting.Completion;
+            if (versionId is null && frozen.File.Document.Timelines.Any(t => t.Variant is not null))
+            {
+                try
+                {
+                    await Operations.RunAsync("Tasks.RetainOutput", context => Task.Run(() =>
+                        new ProjectVersions(snapshot).RetainOutputAsync(frozen, context.CancellationToken),
+                        context.CancellationToken), restrictEditing: false, canCancel: true);
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or
+                    UnauthorizedAccessException or OperationCanceledException)
+                {
+                    if (session == consoleSession)
+                    {
+                        console.Model.Append([new("Warning", "Export", UiLanguage.Format("VersionRetentionFailed", error.Message),
+                            TimelineId: snapshot.Document.TimelineId, Time: DateTime.Now)]);
+                    }
+                }
+            }
             if (Window.IsVisible && Window.IsEnabled)
             {
                 await Choose(Window, UiLanguage.Get("ExportComplete"), path, UiLanguage.Get("Ok"));

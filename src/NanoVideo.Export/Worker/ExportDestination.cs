@@ -8,8 +8,10 @@ internal sealed class ExportDestination : IDisposable
     private readonly FileVersion? original;
     private readonly string staging;
     private readonly Dictionary<string, FileVersion?> inputs;
+    private readonly HashSet<string> protectedPaths;
 
-    internal ExportDestination(string path, IEnumerable<string> assets, bool overwrite, Guid jobId)
+    internal ExportDestination(string path, IEnumerable<string> assets, bool overwrite, Guid jobId,
+        IEnumerable<string>? protectedInputs = null)
     {
         destination = Path.GetFullPath(path);
         if (!string.Equals(Path.GetExtension(destination), ".mp4", StringComparison.OrdinalIgnoreCase) ||
@@ -19,11 +21,9 @@ internal sealed class ExportDestination : IDisposable
         }
         var comparer = StringComparer.OrdinalIgnoreCase;
         inputs = assets.Select(Path.GetFullPath).Distinct(comparer).ToDictionary(p => p, FileVersion.Capture, comparer);
-        var resolved = ResolvePath(destination);
-        if (inputs.ContainsKey(destination) || inputs.Keys.Any(input => comparer.Equals(resolved, ResolvePath(input))))
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("ExportWouldOverwriteAsset"));
-        }
+        // 原工程文件允许在队列等待期间继续编辑，但输出不能写回原素材路径。
+        protectedPaths = inputs.Keys.Concat(protectedInputs?.Select(Path.GetFullPath) ?? []).ToHashSet(comparer);
+        CheckDestination();
         original = FileVersion.Capture(destination);
         if (original.HasValue && !overwrite)
         {
@@ -31,6 +31,16 @@ internal sealed class ExportDestination : IDisposable
         }
         staging = Path.Combine(Path.GetDirectoryName(destination)!, $".nanovideo-{jobId:N}");
         Directory.CreateDirectory(staging);
+    }
+
+    private void CheckDestination()
+    {
+        var resolved = ResolvePath(destination);
+        if (protectedPaths.Contains(destination) ||
+            protectedPaths.Any(input => protectedPaths.Comparer.Equals(resolved, ResolvePath(input))))
+        {
+            throw new InvalidDataException(LanguageCatalog.Get("ExportWouldOverwriteAsset"));
+        }
     }
 
     internal string TemporaryPath => Path.Combine(staging, "result.mp4");
@@ -76,6 +86,7 @@ internal sealed class ExportDestination : IDisposable
         {
             throw new IOException(LanguageCatalog.Get("ExportTargetChanged"));
         }
+        CheckDestination();
         token.ThrowIfCancellationRequested();
         enterCommit?.Invoke();
         File.Move(TemporaryPath, destination, original.HasValue);

@@ -12,11 +12,11 @@ public static class ExportClient
     /// <summary>冻结当前工程和本次脚本授权，运行同目录的导出进程。</summary>
     public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
         string output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
-        Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null)
+        Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null, IEnumerable<string>? protectedInputs = null)
     {
         token.ThrowIfCancellationRequested();
         var jobId = Guid.NewGuid();
-        using var target = new ExportDestination(output, assets, overwrite, jobId);
+        using var target = new ExportDestination(output, assets, overwrite, jobId, protectedInputs);
         var hashes = new Dictionary<Guid, string>();
         foreach (var (id, source) in fonts ?? new Dictionary<Guid, string>())
         {

@@ -2,6 +2,12 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "Tasks.RetainOutput": "Save the exported version",
+    "VersionRetentionFailed": "Video exported. This version could not be retained. {0}",
+    "Tasks.FreezeOutput": "Freeze export inputs",
+    "VersionConflict": "{0} has unresolved variant conflicts. Resolve them or explicitly select a retained output with --version.",
+    "VersionWrongTimeline": "This version belongs to a different output timeline: {0}",
+    "VersionExportUsage": "Usage  NanoVideo.Desktop --export <project.nvproj|timeline.nvtimeline> <output.mp4> [--version <id>] [--trust-code]",
     "EditorAddedClips": "Clips added {0}",
     "EditorEditedText": "Text edits {0}",
     "EditorAddedBindings": "Bindings added {0}",

@@ -2,6 +2,12 @@
   "LanguageID": "ja-JP",
   "LanguageName": "日本語",
   "Strings": {
+    "Tasks.RetainOutput": "書き出したバージョンを保存",
+    "VersionRetentionFailed": "動画の書き出しは完了しましたが、このバージョンを保持できませんでした。{0}",
+    "Tasks.FreezeOutput": "書き出し素材とスクリプトを固定",
+    "VersionConflict": "{0} に未解決のバリアント競合があります。解決するか --version でこの作品の保持済みバージョンを明示してください。",
+    "VersionWrongTimeline": "選択したバージョンは現在の出力タイムラインのものではありません：{0}",
+    "VersionExportUsage": "使用法  NanoVideo.Desktop --export <project.nvproj|timeline.nvtimeline> <output.mp4> [--version <id>] [--trust-code]",
     "EditorAddedClips": "クリップ追加 {0}",
     "EditorEditedText": "文字の変更 {0}",
     "EditorAddedBindings": "バインド追加 {0}",

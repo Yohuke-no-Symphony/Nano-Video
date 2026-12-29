@@ -32,7 +32,8 @@ public sealed class WorkerExportTests : IDisposable
                 rejected = !tasks.RequestCancel(snapshot.Id);
             }
         };
-        var handle = tasks.Submit(VideoExport.CreateTask(Create(), target, trusted: false, overwrite: false));
+        using var frozen = await VersionExport.FreezeAsync(Create(), false);
+        var handle = tasks.Submit(VideoExport.CreateTask(frozen, target, trusted: false, overwrite: false));
         await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(rejected);
         Assert.Contains(updates, item => item.Progress.Stage == "ExportingVideo" && item.Progress.Fraction is >= 0 and < 1);
@@ -56,7 +57,8 @@ public sealed class WorkerExportTests : IDisposable
                 tasks.RequestCancel(active.Id);
             }
         };
-        var handle = tasks.Submit(VideoExport.CreateTask(Create(), target, trusted: false, overwrite: true));
+        using var frozen = await VersionExport.FreezeAsync(Create(), false);
+        var handle = tasks.Submit(VideoExport.CreateTask(frozen, target, trusted: false, overwrite: true));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handle.Completion);
         Assert.Equal(StudioTaskState.Cancelled, handle.Snapshot.State);
         Assert.Equal("original", await File.ReadAllTextAsync(target));
