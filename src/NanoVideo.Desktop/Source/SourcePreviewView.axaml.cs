@@ -5,7 +5,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -19,6 +21,8 @@ namespace NanoVideo.Desktop.Source;
 
 internal sealed partial class SourcePreviewView : UserControl, IDisposable
 {
+    // Eight buttons, gaps, divider and both horizontal margins in the playback row.
+    private const int PLAYBACK_CHROME_WIDTH = 8 * 25 + 8 + 9 + 2 * 12;
     private WriteableBitmap? bitmap;
     private Point? pressedAt;
     private PointerPressedEventArgs? dragStart;
@@ -94,14 +98,28 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
         Grid.SetRow(Scope, Model.IsVideo ? 1 : 0);
         Scope.Height = Model.IsVideo ? 72 : double.NaN;
         Scope.Show(Model.Player);
+        // Reserve the longest timestamp once so changing digits cannot move the rail under a drag.
+        var stamp = TimelineRange.Format(Model.Duration, microseconds: Model.Asset?.Kind == AssetKind.Audio);
+        using var layout = new TextLayout(new string('0', stamp.Length), new(Timecode.FontFamily), Timecode.FontSize, Timecode.Foreground);
+        Timecode.Width = Math.Ceiling(layout.Width);
         LayoutTools();
         SizePicture();
     }
 
     private void LayoutTools()
     {
+        var compact = Bounds.Width < Math.Max(333, Timecode.Width + PLAYBACK_CHROME_WIDTH);
+        Grid.SetRow(Timecode, compact ? 0 : 1);
+        Grid.SetColumn(Scrubber, compact ? 1 : 0);
+        Grid.SetColumnSpan(Scrubber, compact ? 1 : 2);
+        Grid.SetColumn(PlaybackTools, compact ? 0 : 1);
+        Grid.SetColumnSpan(PlaybackTools, compact ? 2 : 1);
+        PlaybackTools.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        var compactActions = compact && Model.MultipleStreams;
+        Placement.Classes.Set("compact", compactActions);
+        NewLayerIcon.IsVisible = compactActions;
+        NewLayerText.IsVisible = !compactActions;
         RangeLength.IsVisible = Bounds.Width >= (Model.MultipleStreams ? 412 : 346);
-        Sound.IsVisible = Model.HasAudio && Bounds.Width >= 333;
     }
 
     private void ShowRange() => Scope.SetRange(Model.VisibleStart, Model.VisibleEnd, Model.Spectrum);
@@ -306,7 +324,6 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
     private void PlayRange(object? sender, RoutedEventArgs e) => _ = Model.PlayAsync(true);
     private void Back(object? sender, RoutedEventArgs e) => _ = Model.StepAsync(-1);
     private void Forward(object? sender, RoutedEventArgs e) => _ = Model.StepAsync(1);
-    private void Mute(object? sender, RoutedEventArgs e) => Model.Muted = !Model.Muted;
     private void MarkIn(object? sender, RoutedEventArgs e) => Model.MarkIn();
     private void MarkOut(object? sender, RoutedEventArgs e) => Model.MarkOut();
     private void Clear(object? sender, RoutedEventArgs e) => Model.ClearMarks();

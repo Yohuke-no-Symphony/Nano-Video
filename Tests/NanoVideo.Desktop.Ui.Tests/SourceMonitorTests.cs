@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -396,6 +397,114 @@ public sealed class SourceMonitorTests
             Assert.Equal(.001, model.VisibleEnd, 10);
             Assert.True(model.Spectrum);
             Assert.Equal(101d / AudioMix.SAMPLE_RATE, model.Position, 10);
+        });
+
+    [AvaloniaFact]
+    public Task NarrowSourceKeepsSoundAndPlacementReachableWhenSwitchingMediaAndResizing() =>
+        WithStudio(1500, async (studio, _, image, audio) =>
+        {
+            var directory = Path.GetDirectoryName(studio.File!.DirectoryPath)!;
+            var path = Path.Combine(directory, "Source.mkv");
+            await MakeVideo(path, true);
+            var video = Assert.Single(await studio.ImportMediaAsync([path], true));
+            var previous = UiLanguage.Current;
+            using var view = new SourcePreviewView(new(directory));
+            var window = new Window { Width = 240, Height = 360, Content = view };
+            var model = view.Model;
+            try
+            {
+                window.Show();
+                await model.OpenAsync(studio.File!, audio, HardwareMode.Auto);
+                model.MarkIn(.5);
+                model.MarkOut(1.5);
+                var marks = model.Selection;
+                Render(window);
+                Assert.True(view.Sound.IsEffectivelyVisible);
+                Assert.Equal(UiLanguage.Get("SourceMute"), AutomationProperties.GetName(view.Sound));
+                model.Seek(1.111111);
+                Render(window);
+                var rail = view.Scrubber.Bounds;
+                model.Seek(.888888);
+                Render(window);
+                Assert.Equal(rail, view.Scrubber.Bounds);
+                ClickSound();
+                Assert.True(model.Muted);
+                Assert.True(view.Sound.IsChecked);
+                window.Width = 480;
+                Render(window);
+                Assert.True(model.Muted);
+                window.Width = 240;
+                Render(window);
+                ClickSound();
+                Assert.False(model.Muted);
+                Assert.False(view.Sound.IsChecked);
+                Assert.True(view.Sound.Focus());
+                KeyTap(window, Key.Enter);
+                Assert.True(model.Muted);
+                KeyTap(window, Key.Enter);
+                Assert.False(model.Muted);
+                Assert.Equal(marks, model.Selection);
+                CheckLayout(240, 333);
+                await model.OpenAsync(studio.File!, image, HardwareMode.Auto);
+                Render(window);
+                Assert.False(view.Sound.IsEffectivelyVisible);
+                await model.OpenAsync(studio.File!, video, HardwareMode.Auto);
+                Assert.True(model.MultipleStreams);
+                model.Active = new(Guid.NewGuid(), "A long named selection", model.Selection!);
+                model.CanInsert = true;
+                CheckLayout(240, 280, 320, 332, 333, 412);
+            }
+            finally
+            {
+                window.Close();
+                UiLanguage.Use(previous, initialize: true);
+            }
+
+            void CheckLayout(params int[] widths)
+            {
+                foreach (var language in new[] { "en-US", "ja-JP", "zh-CN" })
+                {
+                    UiLanguage.Use(language, initialize: true);
+                    foreach (var width in widths)
+                    {
+                        window.Width = width;
+                        Render(window);
+                        Assert.Equal(width, view.Bounds.Width);
+                        Button[] required = [view.Toggle, view.Sound, view.InPoint, view.OutPoint, view.DragRange,
+                            view.NewLayer, view.InsertButton, view.OverwriteButton, view.Names, view.SaveRange];
+                        Assert.Equal(model.MultipleStreams, view.UseVideo.IsEffectivelyVisible);
+                        Assert.Equal(model.MultipleStreams, view.UseAudio.IsEffectivelyVisible);
+                        Assert.Equal(model.HasNamed, view.Manage.IsEffectivelyVisible);
+                        Assert.Equal(UiLanguage.Get("SourceLayer"), AutomationProperties.GetName(view.NewLayer));
+                        Assert.All(required, control => Assert.True(control.IsEffectivelyVisible, control.Name));
+                        var controls = view.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible);
+                        var time = new Rect(view.Timecode.TranslatePoint(default, view)!.Value, view.Timecode.Bounds.Size);
+                        var strip = new Rect(view.Scrubber.TranslatePoint(default, view)!.Value, view.Scrubber.Bounds.Size);
+                        Assert.False(time.Intersects(strip));
+                        Assert.True(time.Width > 40 && time.X >= 0 && time.Right <= width);
+                        var rects = new List<Rect> { time, strip };
+                        foreach (var button in controls)
+                        {
+                            var rect = new Rect(button.TranslatePoint(default, view)!.Value, button.Bounds.Size);
+                            var label = $"{language} / {width} · {button.Name ?? ToolTip.GetTip(button)} · {rect}";
+                            Assert.True(rect.Width > 16 && rect.Height > 16 && rect.X >= 0 && rect.Right <= width &&
+                                rect.Top >= 0 && rect.Bottom <= view.Bounds.Height, label);
+                            Assert.False(rects.Any(other => other.Intersects(rect)), label);
+                            rects.Add(rect);
+                        }
+                        Assert.True(view.Scrubber.Bounds.Width > 100);
+                    }
+                }
+            }
+
+            void ClickSound()
+            {
+                var center = view.Sound.TranslatePoint(new Rect(view.Sound.Bounds.Size).Center, window)!.Value;
+                window.MouseMove(center);
+                window.MouseDown(center, MouseButton.Left);
+                window.MouseUp(center, MouseButton.Left);
+                Render(window);
+            }
         });
 
     [AvaloniaFact]
