@@ -1149,6 +1149,22 @@ internal static class NativeWorkbenchProbe
                 var selected = fields.GetVisualDescendants().OfType<TextBox>().Single(item => item.Name == "StyleContent");
                 var bold = fields.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
                     .Single(item => item.Name == "StyleBold");
+                var italic = fields.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                    .Single(item => item.Name == "StyleItalic");
+                void CaptureRow<T>(string state) where T : Control
+                {
+                    var row = fields.GetVisualDescendants().OfType<T>().Single().FindAncestorOfType<InspectorRow>()!;
+                    var brush = row.Background;
+                    try
+                    {
+                        row.Background = fields.Background;
+                        Save(row, output, $"project-{state}-{pack.LanguageID}.png");
+                    }
+                    finally
+                    {
+                        row.Background = brush;
+                    }
+                }
                 try
                 {
                     fields.Background ??= window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
@@ -1156,24 +1172,39 @@ internal static class NativeWorkbenchProbe
                     selected.SelectionStart = 0;
                     selected.SelectionEnd = 1;
                     await Task.Delay(80, token);
-                    if (!selected.IsFocused || bold.IsChecked != true)
+                    if (!selected.IsFocused || bold.IsChecked != true || italic.IsChecked != true)
                     {
                         throw new InvalidOperationException($"Selected character format lost · {pack.LanguageID}");
                     }
                     Save(fields, output, $"project-typography-first-{pack.LanguageID}.png");
+                    CaptureRow<TextFormatBar>("format-first");
+                    CaptureRow<TextAnchorPicker>("anchor-center");
                     selected.SelectionEnd = 6;
                     await Task.Delay(80, token);
-                    if (!selected.IsFocused || bold.IsChecked is not null || selected.SelectedText != "Aurora")
+                    if (!selected.IsFocused || bold.IsChecked is not null || italic.IsChecked is not null ||
+                        selected.SelectedText != "Aurora")
                     {
                         throw new InvalidOperationException($"Mixed character format lost · {pack.LanguageID}");
                     }
                     Save(fields, output, $"project-typography-mixed-{pack.LanguageID}.png");
+                    CaptureRow<TextFormatBar>("format-mixed");
                     fields.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "StyleRestoreColor").Command!.Execute(null);
                     var restored = TextStyles.At(selection.Clips.Single().Clip.Text!, 0);
                     if (!restored.Bold || !restored.Italic || restored.Color == 0xFF78D7C8)
                     {
                         throw new InvalidOperationException($"Character color did not reset independently · {pack.LanguageID}");
                     }
+                    await Dispatcher.UIThread.InvokeAsync(fields.UpdateLayout, DispatcherPriority.Loaded, token);
+                    fields.GetVisualDescendants().OfType<RadioButton>().Single(item => item.Name == "AnchorBottomLeft")
+                        .Command!.Execute(null);
+                    await Dispatcher.UIThread.InvokeAsync(fields.UpdateLayout, DispatcherPriority.Loaded, token);
+                    var picker = fields.GetVisualDescendants().OfType<TextAnchorPicker>().Single();
+                    var position = picker.GetVisualDescendants().OfType<RadioButton>().Single(item => item.IsChecked == true);
+                    if (position.Name != "AnchorBottomLeft" || picker.Position.Text != UiLanguage.Get(position.Name))
+                    {
+                        throw new InvalidOperationException($"Anchor and paragraph position differ · {pack.LanguageID}");
+                    }
+                    CaptureRow<TextAnchorPicker>("anchor-bottom-left");
                 }
                 finally
                 {
