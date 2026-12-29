@@ -60,6 +60,11 @@ internal sealed class ScriptCompilation
         Compilation = CSharpCompilation.Create("NanoVideo.Node", [tree], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug));
         Model = Compilation.GetSemanticModel(tree);
+        if (complete)
+        {
+            node = tree.GetRoot(token).DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault(declaration =>
+                Model.GetDeclaredSymbol(declaration, token)?.GetAttributes().Any(IsEntry) == true) ?? node;
+        }
     }
 
     internal ScriptCompilation(CSharpCompilation compilation, ClassDeclarationSyntax target)
@@ -91,6 +96,7 @@ internal sealed class ScriptCompilation
             .ToList();
         var definition = Model.GetDeclaredSymbol(node, token);
         var isComponent = definition is not null && Find<ComponentMenuAttribute>(definition.GetAttributes()) is not null;
+        var isEditorTool = definition is not null && Find<EditorToolAttribute>(definition.GetAttributes()) is not null;
         foreach (var item in node.DescendantNodes())
         {
             token.ThrowIfCancellationRequested();
@@ -122,6 +128,23 @@ internal sealed class ScriptCompilation
         for (var type = definition; type is not null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
         {
             hierarchy.Add(type);
+        }
+        ScriptDiagnostic ClassError(string id, string messageId) => complete
+            ? DiagnosticAt(node.Identifier.SpanStart, id, messageId, true) with { Length = Math.Max(1, node.Identifier.Span.Length) }
+            : DiagnosticAt(PrefixLength, id, messageId, true);
+        var methods = hierarchy.Select(type => type.GetMembers(isEditorTool ? "Plan" : "Evaluate").OfType<IMethodSymbol>().ToArray())
+            .FirstOrDefault(items => items.Length > 0) ?? [];
+        if (isEditorTool)
+        {
+            if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsByRef: false,
+                    ReturnsByRefReadonly: false, DeclaredAccessibility: Accessibility.Public,
+                    Parameters: [{ RefKind: RefKind.None } snapshot, { RefKind: RefKind.None } selection] } plan] ||
+                !Matches<EditorChangeSet>(plan.ReturnType) || !Matches<EditorSnapshot>(snapshot.Type) ||
+                !Matches<EditorSelection>(selection.Type))
+            {
+                errors.Add(ClassError("VM2021", "ScriptEditorToolPlan"));
+            }
+            return new([], errors.ToArray(), false) { IsEditorTool = true };
         }
         if (isComponent)
         {
@@ -239,17 +262,12 @@ internal sealed class ScriptCompilation
                 VectorDefaultValue = isVector && input is not null ? new(initial, y) : null
             });
         }
-        var methods = hierarchy.Select(type => type.GetMembers("Evaluate").OfType<IMethodSymbol>().ToArray())
-            .FirstOrDefault(items => items.Length > 0) ?? [];
-        ScriptDiagnostic ClassError(string id, string messageId) => complete
-            ? DiagnosticAt(node.Identifier.SpanStart, id, messageId, true) with { Length = Math.Max(1, node.Identifier.Span.Length) }
-            : DiagnosticAt(PrefixLength, id, messageId, true);
         if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsVoid: true,
                 DeclaredAccessibility: Accessibility.Public } method] ||
             method.Parameters.Length != (isComponent ? 2 : 1) ||
             method.Parameters.Any(parameter => parameter.RefKind != RefKind.None) ||
-            method.Parameters[0].Type.ToDisplayString() != typeof(FrameContext).FullName ||
-            isComponent && method.Parameters[1].Type.ToDisplayString() != typeof(ComponentInputs).FullName)
+            !Matches<FrameContext>(method.Parameters[0].Type) ||
+            isComponent && !Matches<ComponentInputs>(method.Parameters[1].Type))
         {
             errors.Add(ClassError("VM2002", isComponent ? "ScriptComponentEvaluate" : "ScriptEvaluateRequired"));
         }
@@ -260,8 +278,17 @@ internal sealed class ScriptCompilation
         return new(ports.ToArray(), errors.ToArray(), false) { IsComponent = isComponent };
     }
 
+    internal static bool IsEntry(AttributeData marker) =>
+        Matches<NodeMenuAttribute>(marker.AttributeClass) || Matches<ComponentMenuAttribute>(marker.AttributeClass) ||
+        Matches<EditorToolAttribute>(marker.AttributeClass);
+
+    // Roslyn 解析别名和 Attribute 后缀。还需核对程序集，防止工程中的同名类型被识别为宿主契约。
+    internal static bool Matches<T>(ITypeSymbol? symbol) => symbol is not null &&
+        symbol.ToDisplayString() == typeof(T).FullName &&
+        symbol.ContainingAssembly?.Identity.Name == typeof(T).Assembly.GetName().Name;
+
     private static AttributeData? Find<T>(IEnumerable<AttributeData> attributes) where T : Attribute =>
-        attributes.FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == typeof(T).FullName);
+        attributes.FirstOrDefault(item => Matches<T>(item.AttributeClass));
 
     private LinePosition Position(int offset) => text.Lines.GetLinePosition(Math.Clamp(offset - PrefixLength, 0, text.Length));
 

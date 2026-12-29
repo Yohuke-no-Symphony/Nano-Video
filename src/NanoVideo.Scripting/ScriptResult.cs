@@ -1,5 +1,6 @@
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Scripting;
 
@@ -10,6 +11,8 @@ public sealed record ScriptResult(double? Value, DrawCommand[] Commands, ScriptD
     public Dictionary<string, Vector2> Vectors { get; init; } = [];
     public Dictionary<string, DrawCommand[]> Layers { get; init; } = [];
     public Dictionary<string, PropertyValue> ComponentOutputs { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public EditorChangeSet? Changes { get; init; }
 
     internal static ScriptResult Failure(string id, string message) =>
         new(null, [], [new(id, message, 0, 0, true)]);

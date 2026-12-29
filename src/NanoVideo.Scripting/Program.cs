@@ -70,7 +70,18 @@ internal static class Program
                 {
                     result = ScriptResult.Failure("VM1000", exception.GetBaseException().Message);
                 }
-                await output.WriteLineAsync(JsonSerializer.Serialize(new ScriptResponse(Result: result)));
+                string response;
+                try
+                {
+                    response = JsonSerializer.Serialize(new ScriptResponse(Result: result));
+                }
+                catch (Exception error) when (result.Changes is not null && error is ArgumentException or JsonException)
+                {
+                    // 用户构造的嵌套样式中可能有不可序列化的值，不能让它结束后续请求。
+                    var invalid = ScriptResult.Failure("VM2023", LanguageCatalog.Get("ScriptEditorToolResult"));
+                    response = JsonSerializer.Serialize(new ScriptResponse(Result: invalid));
+                }
+                await output.WriteLineAsync(response);
             }
             return 0;
         }

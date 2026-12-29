@@ -14,6 +14,7 @@ public sealed class ProjectScripts
 {
     private readonly Dictionary<Guid, ScriptAnalysis> analyses = [];
     private readonly Dictionary<Guid, ComponentSchema> components = [];
+    private readonly Dictionary<Guid, EditorToolSchema> editorTools = [];
     private readonly List<ScriptDiagnostic> diagnostics = [];
     private readonly Dictionary<Guid, SyntaxTree> files = [];
     private readonly CSharpCompilation compilation;
@@ -24,6 +25,7 @@ public sealed class ProjectScripts
 
     public ScriptAsset[] Scripts { get; }
     public IReadOnlyDictionary<Guid, ComponentSchema> Components => components;
+    public IReadOnlyDictionary<Guid, EditorToolSchema> EditorTools => editorTools;
     public ScriptDiagnostic[] Diagnostics => diagnostics.ToArray();
     public bool Success => !diagnostics.Any(item => item.IsError);
     public string Message => string.Join("\n", diagnostics.Where(item => item.IsError)
@@ -106,6 +108,10 @@ public sealed class ProjectScripts
                         {
                             components.Add(asset.Id, new(asset.Id, typeName, menu, entry.Path, analysis.Ports));
                         }
+                        if (entry.EditorMenu is { } editorMenu && entry.TypeName is { } toolName)
+                        {
+                            editorTools.Add(asset.Id, new(asset.Id, toolName, editorMenu, entry.Path));
+                        }
                     }
                     Scripts[i] = asset with
                     {
@@ -150,16 +156,14 @@ public sealed class ProjectScripts
                 {
                     continue;
                 }
-                var markers = symbol.GetAttributes().Where(item =>
-                    item.AttributeClass?.ToDisplayString() == typeof(NodeMenuAttribute).FullName ||
-                    item.AttributeClass?.ToDisplayString() == typeof(ComponentMenuAttribute).FullName).ToArray();
+                var markers = symbol.GetAttributes().Where(ScriptCompilation.IsEntry).ToArray();
                 if (markers.FirstOrDefault() is not { ApplicationSyntaxReference: { } syntax } marker ||
                     syntax.SyntaxTree != tree || !declaration.Span.Contains(syntax.Span))
                 {
                     continue;
                 }
-                var isComponent = markers.Any(item =>
-                    item.AttributeClass?.ToDisplayString() == typeof(ComponentMenuAttribute).FullName);
+                var isComponent = markers.Any(item => ScriptCompilation.Matches<ComponentMenuAttribute>(item.AttributeClass));
+                var isEditorTool = markers.Any(item => ScriptCompilation.Matches<EditorToolAttribute>(item.AttributeClass));
                 var path = marker.ConstructorArguments.FirstOrDefault().Value as string;
                 if (typeName is not null || markers.Length != 1 || symbol.IsAbstract || symbol.IsGenericType ||
                     symbol.ContainingType is not null || symbol.IsFileLocal ||
@@ -168,9 +172,11 @@ public sealed class ProjectScripts
                 {
                     var point = declaration.Identifier.GetLocation().GetLineSpan().StartLinePosition;
                     var componentError = isComponent || components.ContainsKey(asset.Id);
-                    diagnostics.Add(ScriptDiagnostic.Localized(componentError ? "VM2010" : "VM2005",
-                        componentError ? "ScriptComponentClass" : "ScriptMenuClass",
-                        point.Line + 1, point.Character + 1, true) with
+                    var toolError = isEditorTool || editorTools.ContainsKey(asset.Id);
+                    var errorId = toolError ? "VM2020" : componentError ? "VM2010" : "VM2005";
+                    var messageId = toolError || markers.Length > 1 || typeName is not null
+                        ? "ScriptEditorToolClass" : componentError ? "ScriptComponentClass" : "ScriptMenuClass";
+                    diagnostics.Add(ScriptDiagnostic.Localized(errorId, messageId, point.Line + 1, point.Character + 1, true) with
                     {
                         ScriptId = asset.Id, FilePath = tree.FilePath, Length = declaration.Identifier.Span.Length
                     });
@@ -181,7 +187,11 @@ public sealed class ProjectScripts
                 var node = new ScriptCompilation(compilation, declaration);
                 var result = node.Analyze([], token);
                 analyses[asset.Id] = result;
-                if (isComponent)
+                if (isEditorTool)
+                {
+                    editorTools.Add(asset.Id, new(asset.Id, typeName, menuPath, tree.FilePath));
+                }
+                else if (isComponent)
                 {
                     components.Add(asset.Id, new(asset.Id, typeName, menuPath, tree.FilePath, result.Ports));
                 }
@@ -204,7 +214,8 @@ public sealed class ProjectScripts
                 var start = wrapped.IndexOf(asset.Source.Replace("\n", "\n    "), StringComparison.Ordinal);
                 var prefix = start > 0 ? wrapped.AsSpan(0, start).Count('\n') : 0;
                 entries.Add(asset.Id, new(asset.Path ?? $"{asset.Label}.cs", asset.TypeName, asset.MenuPath,
-                    analyses.GetValueOrDefault(asset.Id), prefix, components.GetValueOrDefault(asset.Id)?.MenuPath));
+                    analyses.GetValueOrDefault(asset.Id), prefix, components.GetValueOrDefault(asset.Id)?.MenuPath,
+                    editorTools.GetValueOrDefault(asset.Id)?.MenuPath));
             }
         }
         Artifact = new(new(key, entries, Diagnostics), image.ToArray(), symbols.ToArray());
@@ -215,5 +226,5 @@ public sealed class ProjectScripts
     }
 
     private static NodePort[] NodePorts(ScriptAnalysis? analysis) =>
-        analysis is { IsComponent: false } ? analysis.Ports.Select(port => port.ToNodePort()).ToArray() : [];
+        analysis is { IsComponent: false, IsEditorTool: false } ? analysis.Ports.Select(port => port.ToNodePort()).ToArray() : [];
 }

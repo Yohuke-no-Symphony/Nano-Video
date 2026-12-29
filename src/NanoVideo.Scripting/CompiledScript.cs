@@ -17,6 +17,7 @@ internal sealed class CompiledScript : IDisposable
     private readonly Func<FrameContext, double, object>? legacy;
     private readonly Type? node;
     private readonly MethodInfo? evaluate;
+    private readonly MethodInfo? plan;
     private readonly Dictionary<string, PropertyInfo> properties = [];
 
     internal CompiledScript(ScriptBuild project, Guid id, Assembly assembly)
@@ -30,6 +31,11 @@ internal sealed class CompiledScript : IDisposable
         }
         var typeName = entry.TypeName!;
         node = assembly.GetType(typeName, throwOnError: true)!;
+        if (analysis.IsEditorTool)
+        {
+            plan = node.GetMethod("Plan", [typeof(EditorSnapshot), typeof(EditorSelection)])!;
+            return;
+        }
         evaluate = analysis.IsComponent
             ? node.GetMethod("Evaluate", [typeof(FrameContext), typeof(ComponentInputs)])!
             : node.GetMethod("Evaluate", [typeof(FrameContext)])!;
@@ -49,11 +55,14 @@ internal sealed class CompiledScript : IDisposable
         PrefixLines = script.Target.SyntaxTree.GetText().ToString()[..script.PrefixLength].Count(c => c == '\n');
         var result = script.Compilation.Emit(image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
         analysis = script.Analyze(result.Diagnostics);
-        if (analysis.IsComponent)
+        if (analysis.IsComponent || analysis.IsEditorTool)
         {
+            var issue = analysis.IsEditorTool
+                ? ScriptDiagnostic.Localized("VM2022", "ScriptEditorToolMissing", 1, 1, true)
+                : ScriptDiagnostic.Localized("VM2011", "ScriptComponentMissing", 1, 1, true);
             analysis = analysis with
             {
-                Diagnostics = [.. analysis.Diagnostics, ScriptDiagnostic.Localized("VM2011", "ScriptComponentMissing", 1, 1, true)]
+                Diagnostics = [.. analysis.Diagnostics, issue]
             };
             return;
         }
@@ -84,6 +93,19 @@ internal sealed class CompiledScript : IDisposable
 
     internal ScriptResult Execute(ScriptRequest request)
     {
+        if (plan is not null && request.Editor is { } snapshot && request.Selection is { } selection)
+        {
+            if (!selection.IsValidFor(snapshot))
+            {
+                return ScriptResult.Failure("VM2024", LanguageCatalog.Get("ScriptEditorToolInput"));
+            }
+            if (plan.Invoke(Activator.CreateInstance(node!), [snapshot, selection]) is not EditorChangeSet changes ||
+                !changes.IsValidFor(snapshot))
+            {
+                return ScriptResult.Failure("VM2023", LanguageCatalog.Get("ScriptEditorToolResult"));
+            }
+            return new(null, [], analysis.Diagnostics) { Changes = changes };
+        }
         if (evaluate is null)
         {
             return new(null, [], analysis.Diagnostics);

@@ -21,6 +21,11 @@ internal sealed class CompiledProject(ScriptArtifact artifact) : IDisposable
         {
             return new(null, [], [ScriptDiagnostic.Localized("VM2011", "ScriptComponentMissing", 1, 1, true)]);
         }
+        if ((entry.EditorMenu is not null) != (request.Editor is not null) ||
+            (request.Editor is not null) != (request.Selection is not null))
+        {
+            return new(null, [], [ScriptDiagnostic.Localized("VM2022", "ScriptEditorToolMissing", 1, 1, true)]);
+        }
         if (!nodes.TryGetValue(id, out var node))
         {
             assembly ??= Load();

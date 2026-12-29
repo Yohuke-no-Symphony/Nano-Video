@@ -37,7 +37,7 @@ internal sealed class ScriptLogSession : IDisposable
         }));
         var log = new ScriptLog(level, message, path, line, first?.GetFileColumnNumber() ?? 0, trace,
             script is { Value: not null } match ? match.Key : request.ScriptId, FrameIndex: request.Frame.FrameIndex,
-            ComponentId: request.Component?.InstanceId, ObjectId: request.Component?.ObjectId);
+            TimelineId: request.Editor?.TimelineId, ComponentId: request.Component?.InstanceId, ObjectId: request.Component?.ObjectId);
         lock (gate)
         {
             writer?.WriteLine(JsonSerializer.Serialize(new ScriptResponse(Log: log)));

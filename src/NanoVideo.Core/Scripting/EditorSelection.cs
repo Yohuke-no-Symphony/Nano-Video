@@ -1,0 +1,29 @@
+using System.Collections.Immutable;
+
+namespace NanoVideo.Core.Scripting;
+
+public sealed record EditorSelection(Guid? TrackId = null, ImmutableArray<Guid> ClipIds = default, double Time = 0)
+{
+    public ImmutableArray<Guid> ClipIds { get; init; } = ClipIds.IsDefault ? [] : ClipIds;
+
+    public bool IsValidFor(EditorSnapshot snapshot)
+    {
+        if (!double.IsFinite(Time) || Time < 0 || ClipIds.IsDefault ||
+            snapshot.Width <= 0 || snapshot.Height <= 0 || snapshot.FrameRate is null ||
+            snapshot.Tracks.IsDefault || snapshot.Clips.IsDefault || snapshot.Markers.IsDefault ||
+            snapshot.Assets.IsDefault || snapshot.Controllers.IsDefault ||
+            snapshot.Tracks.Any(track => track is null || track.Id == Guid.Empty || !Enum.IsDefined(track.Kind)) ||
+            snapshot.Clips.Any(clip => clip is null || clip.Id == Guid.Empty || !Enum.IsDefined(clip.Kind) ||
+                !double.IsFinite(clip.Start) || !double.IsFinite(clip.Duration) || clip.Start < 0 || clip.Duration <= 0) ||
+            snapshot.Markers.Any(marker => marker is null || !Enum.IsDefined(marker.Kind) ||
+                !double.IsFinite(marker.Start) || !double.IsFinite(marker.Duration) || marker.Start < 0 || marker.Duration < 0) ||
+            snapshot.Assets.Any(asset => asset is null || !Enum.IsDefined(asset.Kind)) ||
+            snapshot.Controllers.Any(controller => controller is null) ||
+            TrackId.HasValue && !snapshot.Tracks.Any(track => track.Id == TrackId.Value))
+        {
+            return false;
+        }
+        var remaining = snapshot.Clips.Select(clip => clip.Id).ToHashSet();
+        return ClipIds.All(remaining.Remove);
+    }
+}

@@ -9,7 +9,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>在独立进程中执行可信工程的 C# 节点与组件。每个实例串行处理帧，复用最近编译的源码。</summary>
+/// <summary>在独立进程中执行可信工程的节点、组件和编辑工具。每个实例串行处理请求并复用编译结果。</summary>
 public sealed class ScriptWorkerClient : IAsyncDisposable
 {
     private readonly Lock projectGate = new();
@@ -34,11 +34,27 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
     }
 
     /// <summary>仅从已编译的可信工程执行一个组件实例，排队前复制本帧的全部输入。</summary>
-    public async Task<ScriptResult> ExecuteComponentAsync(Guid scriptId, FrameContext frame, ComponentInputs inputs,
+    public Task<ScriptResult> ExecuteComponentAsync(Guid scriptId, FrameContext frame, ComponentInputs inputs,
         TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(inputs);
+        return InvokeProjectAsync(scriptId, new("", frame, 0, Component: inputs), timeout, trusted, cancellationToken, onLog);
+    }
+
+    /// <summary>在已授权的工作进程中计算编辑建议。调用方需在确认后重新校验并应用。</summary>
+    public Task<ScriptResult> PlanAsync(Guid scriptId, EditorSnapshot snapshot, EditorSelection selection,
+        TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(selection);
+        var request = new ScriptRequest("", new(0, snapshot.FrameRate), 0, Editor: snapshot, Selection: selection);
+        return InvokeProjectAsync(scriptId, request, timeout, trusted, cancellationToken, onLog);
+    }
+
+    private async Task<ScriptResult> InvokeProjectAsync(Guid scriptId, ScriptRequest request,
+        TimeSpan timeout, bool trusted, CancellationToken cancellationToken, Action<ScriptLog>? onLog)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
         ScriptArtifact? artifact;
@@ -57,10 +73,56 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             return Located(new(null, [], artifact.Build.Diagnostics));
         }
-        if (entry?.ComponentMenu is null)
+        if (request.Editor is { } editor)
+        {
+            if (entry?.EditorMenu is null)
+            {
+                return Located(ScriptResult.Failure("VM2022", LanguageCatalog.Get("ScriptEditorToolMissing")));
+            }
+            if (request.Selection is not { } selection || !selection.IsValidFor(editor))
+            {
+                return Located(ScriptResult.Failure("VM2024", LanguageCatalog.Get("ScriptEditorToolInput")));
+            }
+            var index = Math.Floor(Math.BitIncrement(selection.Time * editor.FrameRate.Numerator / editor.FrameRate.Denominator));
+            if (index >= long.MaxValue)
+            {
+                return Located(ScriptResult.Failure("VM2024", LanguageCatalog.Get("ScriptEditorToolInput")));
+            }
+            request = request with { Frame = new((long)index, editor.FrameRate) };
+        }
+        else if (entry?.ComponentMenu is null || request.Component is null)
         {
             return Located(ScriptResult.Failure("VM2011", LanguageCatalog.Get("ScriptComponentMissing")));
         }
+        else
+        {
+            request = request with { Component = SnapshotComponent(request.Component) };
+        }
+        var message = request with
+        {
+            Artifact = artifact, ScriptId = scriptId, Revision = version, LanguageId = LanguageCatalog.Current
+        };
+        var result = await SendAsync(message, timeout, cancellationToken, onLog).ConfigureAwait(false);
+        if (request.Editor is { } original && result.Success && result.Changes?.IsValidFor(original) != true)
+        {
+            return Located(ScriptResult.Failure("VM2023", LanguageCatalog.Get("ScriptEditorToolResult")));
+        }
+        return Located(result);
+
+        ScriptResult Located(ScriptResult result) => result.Diagnostics.Length == 0 ? result : result with
+        {
+            Diagnostics = result.Diagnostics.Select(issue => issue with
+            {
+                ScriptId = issue.ScriptId ?? scriptId,
+                FilePath = issue.FilePath ?? entry?.Path,
+                ComponentId = request.Component?.InstanceId,
+                ObjectId = request.Component?.ObjectId
+            }).ToArray()
+        };
+    }
+
+    private static ComponentInputs SnapshotComponent(ComponentInputs inputs)
+    {
         var snapshot = inputs with
         {
             Parameters = new Dictionary<string, PropertyValue>(inputs.Parameters),
@@ -73,20 +135,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(inputs));
         }
-        var message = new ScriptRequest("", frame, 0, Artifact: artifact, ScriptId: scriptId,
-            Revision: version, LanguageId: LanguageCatalog.Current, Component: snapshot);
-        return Located(await SendAsync(message, timeout, cancellationToken, onLog).ConfigureAwait(false));
-
-        ScriptResult Located(ScriptResult result) => result.Diagnostics.Length == 0 ? result : result with
-        {
-            Diagnostics = result.Diagnostics.Select(issue => issue with
-            {
-                ScriptId = issue.ScriptId ?? scriptId,
-                FilePath = issue.FilePath ?? entry?.Path,
-                ComponentId = inputs.InstanceId,
-                ObjectId = inputs.ObjectId
-            }).ToArray()
-        };
+        return snapshot;
     }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, TimeSpan timeout,
@@ -131,6 +180,10 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             {
                 return ScriptResult.Failure("VM2011", LanguageCatalog.Get("ScriptComponentMissing"));
             }
+            if (entry?.EditorMenu is not null)
+            {
+                return ScriptResult.Failure("VM2022", LanguageCatalog.Get("ScriptEditorToolMissing"));
+            }
             message = new ScriptRequest(entry is null ? source : "", frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
                 entry is null ? null : project, entry is null ? null : scriptId, revision, LanguageCatalog.Current, vectorSnapshot);
         }
@@ -169,7 +222,8 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             request.CancelAfter(timeout);
             // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
-            return await Task.Run(() => ExchangeAsync(message, onLog, request.Token), request.Token)
+            var token = request.Token;
+            return await Task.Run(() => ExchangeAsync(message, onLog, token), token)
                 .ConfigureAwait(false);
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or JsonException or Win32Exception)

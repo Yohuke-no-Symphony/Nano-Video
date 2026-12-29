@@ -35,6 +35,7 @@ public static class ScriptLanguage
             "Code" => "ComputeNode",
             "Draw" => "DrawNode",
             "Component" => "FrameComponent",
+            "EditorTool" => "ChapterTitles",
             _ => throw new ArgumentException(LanguageCatalog.Get("ScriptOnlyCodeAndDraw"), nameof(kind))
         };
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -70,11 +71,58 @@ public static class ScriptLanguage
         {
             throw new ArgumentException(LanguageCatalog.Get("ScriptNamespaceRequired"), nameof(scriptNamespace));
         }
-        if (kind == "Component")
+        if (kind is "Component" or "EditorTool")
         {
             var className = SyntaxFacts.IsValidIdentifier(label) && SyntaxFacts.GetKeywordKind(label) == SyntaxKind.None
-                ? label : "FrameComponent_" + id.ToString("N");
+                ? label : NextClassName(kind, []) + "_" + id.ToString("N");
             var menu = SymbolDisplay.FormatLiteral("Project Scripts/" + label.Replace('/', '／'), true);
+            if (kind == "EditorTool")
+            {
+                return $$"""
+                    using System;
+                    using System.Linq;
+                    using NanoVideo.Core.Projects;
+                    using NanoVideo.Core.Scripting;
+                    using NanoVideo.Scripting;
+
+                    namespace {{scriptNamespace}};
+
+                    [EditorTool({{menu}})]
+                    public sealed class {{className}}
+                    {
+                        public EditorChangeSet Plan(EditorSnapshot snapshot, EditorSelection selection)
+                        {
+                            var changes = new EditorChangeSet(snapshot.Revision, snapshot.TimelineId);
+                            var chapters = snapshot.Markers.Where(marker => marker.Kind == MarkerKind.Chapter)
+                                .OrderBy(marker => marker.Start).ToArray();
+                            if (chapters.Length == 0)
+                            {
+                                Debug.LogWarning("Add chapter markers to the active timeline first.");
+                                return changes;
+                            }
+
+                            var track = new EditorTrackAddition(Guid.NewGuid(), "Chapter titles");
+                            var titles = new EditorClipAddition[chapters.Length];
+                            for (var i = 0; i < chapters.Length; i++)
+                            {
+                                var chapter = chapters[i];
+                                var duration = i + 1 == chapters.Length ? 3 : Math.Min(3, chapters[i + 1].Start - chapter.Start);
+                                var fade = new AnimationCurve(nameof(ClipTransform.Opacity),
+                                [
+                                    new(0, 0) { Interpolation = InterpolationKind.Smooth },
+                                    new(Math.Min(.35, duration / 2), 1)
+                                ]);
+                                titles[i] = new(track.Id, new Clip(Guid.NewGuid(), chapter.Name, ClipKind.Text, chapter.Start, duration)
+                                {
+                                    Text = new(chapter.Name),
+                                    Curves = [fade]
+                                });
+                            }
+                            return changes with { AddTracks = [track], AddClips = titles };
+                        }
+                    }
+                    """;
+            }
             return $$"""
                 using NanoVideo.Core.Frames;
                 using NanoVideo.Core.Projects;
@@ -111,6 +159,7 @@ public static class ScriptLanguage
         return kind switch
         {
             "Component" => CreateClass(kind, "FrameComponent", Guid.Empty),
+            "EditorTool" => CreateClass(kind, "ChapterTitles", Guid.Empty),
             "Code" => INPUT + "\n\n" + NUMBER + "\n\n" + """
                 public void Evaluate(FrameContext frame)
                 {
