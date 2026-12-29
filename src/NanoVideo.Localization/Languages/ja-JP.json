@@ -2,6 +2,11 @@
   "LanguageID": "ja-JP",
   "LanguageName": "日本語",
   "Strings": {
+    "ScriptComponentClass": "1 ファイルに登録できる ComponentMenu または NodeMenu は 1 つです。公開の引数なしコンストラクターと有効なメニューパスを持つ非抽象・非ジェネリックのトップレベルクラスを指定してください。",
+    "ScriptComponentEvaluate": "public void Evaluate(FrameContext frame, ComponentInputs inputs) を定義してください。",
+    "ScriptComponentPorts": "入力は double、Vector2、uint、Guid、float[]、出力は double、Vector2、uint に対応します。",
+    "ScriptComponentMissing": "コンパイル済みのスクリプトコンポーネントが見つかりません。",
+    "ScriptComponentState": "変更可能な静的状態にはインスタンスパラメーターまたはフレーム入力を使ってください。",
     "MaterialAutomatic": "自動",
     "MaterialDuplicate": "インスタンスを複製",
     "MaterialShared": "共有マテリアル · 参照 {0} 件",

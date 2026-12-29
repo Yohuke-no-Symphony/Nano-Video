@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis.Text;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Scripting;
 
@@ -88,6 +89,8 @@ internal sealed class ScriptCompilation
                     item.Severity == DiagnosticSeverity.Error) { Length = Math.Max(1, item.Location.SourceSpan.Length) };
             })
             .ToList();
+        var definition = Model.GetDeclaredSymbol(node, token);
+        var isComponent = definition is not null && Find<ComponentMenuAttribute>(definition.GetAttributes()) is not null;
         foreach (var item in node.DescendantNodes())
         {
             token.ThrowIfCancellationRequested();
@@ -99,7 +102,7 @@ internal sealed class ScriptCompilation
                     "System.Environment.TickCount" or "System.Environment.TickCount64",
                 BaseObjectCreationExpressionSyntax creation when creation.ArgumentList?.Arguments.Count is null or 0 =>
                     Model.GetTypeInfo(creation, token).Type?.ToDisplayString() == "System.Random",
-                FieldDeclarationSyntax field => field.Modifiers.Any(SyntaxKind.StaticKeyword) &&
+                FieldDeclarationSyntax field => !isComponent && field.Modifiers.Any(SyntaxKind.StaticKeyword) &&
                     !field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword),
                 _ => false
             };
@@ -115,11 +118,24 @@ internal sealed class ScriptCompilation
         var ports = new List<ScriptPort>();
         var identities = new HashSet<string>(StringComparer.Ordinal);
         var vectorType = Compilation.GetTypeByMetadataName(typeof(Vector2).FullName!);
-        var definition = Model.GetDeclaredSymbol(node, token);
         var hierarchy = new List<INamedTypeSymbol>();
         for (var type = definition; type is not null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
         {
             hierarchy.Add(type);
+        }
+        if (isComponent)
+        {
+            foreach (var field in hierarchy.SelectMany(type => type.GetMembers().OfType<IFieldSymbol>()))
+            {
+                if (!field.IsStatic || field.IsConst || field.IsReadOnly &&
+                    (field.Type.IsUnmanagedType || field.Type.SpecialType == SpecialType.System_String))
+                {
+                    continue;
+                }
+                var location = (field.AssociatedSymbol ?? field).Locations.FirstOrDefault();
+                var target = location?.SourceTree == node.SyntaxTree ? location.SourceSpan.Start : node.Identifier.SpanStart;
+                errors.Add(DiagnosticAt(target, "VM2012", "ScriptComponentState", true));
+            }
         }
         foreach (var symbol in hierarchy.SelectMany(type => type.GetMembers().OfType<IPropertySymbol>()).DistinctBy(p => p.Name))
         {
@@ -153,33 +169,38 @@ internal sealed class ScriptCompilation
                 Error("ScriptPortIdentity");
                 continue;
             }
-            if (symbol.IsStatic || symbol.GetMethod?.DeclaredAccessibility != Accessibility.Public ||
+            if (symbol.IsStatic || symbol.IsIndexer || symbol.GetMethod?.DeclaredAccessibility != Accessibility.Public ||
                 input is not null && (symbol.SetMethod?.DeclaredAccessibility != Accessibility.Public || symbol.SetMethod.IsInitOnly))
             {
                 Error("ScriptPortAccess");
                 continue;
             }
-            var isLayer = output is not null && symbol.Type is IArrayTypeSymbol { Rank: 1 } array &&
+            var group = declaration.NamedArguments.FirstOrDefault(pair => pair.Key == nameof(InputAttribute.Group)).Value.Value as string;
+            var argumentCount = input?.ApplicationSyntaxReference?.GetSyntax(token) is AttributeSyntax syntax
+                ? syntax.ArgumentList?.Arguments.Count(argument => argument.NameEquals is null) : null;
+            var isLayer = !isComponent && output is not null && symbol.Type is IArrayTypeSymbol { Rank: 1 } array &&
                 array.ElementType.ToDisplayString() == typeof(DrawCommand).FullName;
-            if (input is not null && symbol.Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Single })
+            var isObject = isComponent && symbol.Type.ToDisplayString() == typeof(Guid).FullName;
+            if (input is not null && (isObject ||
+                symbol.Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Single }))
             {
-                if (range is not null || input.ApplicationSyntaxReference?.GetSyntax(token) is AttributeSyntax
-                    { ArgumentList.Arguments.Count: > 2 })
+                if (range is not null || argumentCount > 2)
                 {
-                    Error("ScriptSeriesAttributes");
+                    Error(isObject ? "ScriptInputDefault" : "ScriptSeriesAttributes");
                     continue;
                 }
-                ports.Add(new(id, name, "Series", false, symbol.Name));
+                ports.Add(new(id, name, isObject ? "Object" : "Series", false, symbol.Name) { Group = group });
                 continue;
             }
             var isVector = SymbolEqualityComparer.Default.Equals(symbol.Type, vectorType);
-            if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer && !isVector ||
+            var isColor = isComponent && symbol.Type.SpecialType == SpecialType.System_UInt32;
+            if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer && !isVector && !isColor ||
                 !isVector && values.Length == 4)
             {
-                Error("ScriptPortTypes");
+                Error(isComponent ? "ScriptComponentPorts" : "ScriptPortTypes");
                 continue;
             }
-            if (isVector)
+            if (isVector && !isComponent)
             {
                 var (componentX, componentY) = VectorPorts.Components("Code", id);
                 if (!identities.Add(componentX) || !identities.Add(componentY))
@@ -194,7 +215,8 @@ internal sealed class ScriptCompilation
             double? maximum = null;
             if (range is not null)
             {
-                if (output is not null || range.ConstructorArguments is not [{ Value: double min }, { Value: double max }]
+                if (output is not null || isColor ||
+                    range.ConstructorArguments is not [{ Value: double min }, { Value: double max }]
                     || !double.IsFinite(min) || !double.IsFinite(max) || min > max)
                 {
                     Error("ScriptRangeBounds");
@@ -204,15 +226,16 @@ internal sealed class ScriptCompilation
                 maximum = max;
             }
             if (!double.IsFinite(initial) || initial < minimum || initial > maximum ||
-                isVector && (!double.IsFinite(y) || y < minimum || y > maximum ||
-                    input?.ApplicationSyntaxReference?.GetSyntax(token) is AttributeSyntax { ArgumentList.Arguments.Count: 3 }))
+                isColor && (initial < 0 || initial > uint.MaxValue || !double.IsInteger(initial)) ||
+                isVector && (!double.IsFinite(y) || y < minimum || y > maximum || argumentCount == 3))
             {
                 Error("ScriptInputDefault");
                 continue;
             }
-            var portType = isLayer ? "Layer" : isVector ? "Vector2" : "Number";
+            var portType = isLayer ? "Layer" : isVector ? "Vector2" : isColor ? "Color" : "Number";
             ports.Add(new(id, name, portType, output is not null, symbol.Name, isVector ? 0 : initial, minimum, maximum)
             {
+                Group = group,
                 VectorDefaultValue = isVector && input is not null ? new(initial, y) : null
             });
         }
@@ -222,16 +245,19 @@ internal sealed class ScriptCompilation
             ? DiagnosticAt(node.Identifier.SpanStart, id, messageId, true) with { Length = Math.Max(1, node.Identifier.Span.Length) }
             : DiagnosticAt(PrefixLength, id, messageId, true);
         if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsVoid: true,
-                DeclaredAccessibility: Accessibility.Public, Parameters: [{ RefKind: RefKind.None } parameter] }]
-            || parameter.Type.ToDisplayString() != typeof(FrameContext).FullName)
+                DeclaredAccessibility: Accessibility.Public } method] ||
+            method.Parameters.Length != (isComponent ? 2 : 1) ||
+            method.Parameters.Any(parameter => parameter.RefKind != RefKind.None) ||
+            method.Parameters[0].Type.ToDisplayString() != typeof(FrameContext).FullName ||
+            isComponent && method.Parameters[1].Type.ToDisplayString() != typeof(ComponentInputs).FullName)
         {
-            errors.Add(ClassError("VM2002", "ScriptEvaluateRequired"));
+            errors.Add(ClassError("VM2002", isComponent ? "ScriptComponentEvaluate" : "ScriptEvaluateRequired"));
         }
         if (!ports.Any(port => port.IsOutput))
         {
             errors.Add(ClassError("VM2003", "ScriptOutputRequired"));
         }
-        return new(ports.ToArray(), errors.ToArray(), false);
+        return new(ports.ToArray(), errors.ToArray(), false) { IsComponent = isComponent };
     }
 
     private static AttributeData? Find<T>(IEnumerable<AttributeData> attributes) where T : Attribute =>

@@ -4,13 +4,15 @@ using System.Text;
 using System.Text.Json;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>在独立进程中执行可信工程的 C# 节点。每个实例串行处理帧，复用最近编译的源码。</summary>
+/// <summary>在独立进程中执行可信工程的 C# 节点与组件。每个实例串行处理帧，复用最近编译的源码。</summary>
 public sealed class ScriptWorkerClient : IAsyncDisposable
 {
+    private readonly Lock projectGate = new();
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private Process? worker;
@@ -24,8 +26,67 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
 
     public void SetProject(ProjectScripts compiled)
     {
-        project = compiled.Artifact;
-        revision++;
+        lock (projectGate)
+        {
+            project = compiled.Artifact;
+            revision++;
+        }
+    }
+
+    /// <summary>仅从已编译的可信工程执行一个组件实例，排队前复制本帧的全部输入。</summary>
+    public async Task<ScriptResult> ExecuteComponentAsync(Guid scriptId, FrameContext frame, ComponentInputs inputs,
+        TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
+        cancellationToken.ThrowIfCancellationRequested();
+        ScriptArtifact? artifact;
+        long version;
+        lock (projectGate)
+        {
+            artifact = project;
+            version = revision;
+        }
+        var entry = artifact?.Build.Files.GetValueOrDefault(scriptId);
+        if (!trusted)
+        {
+            return Located(ScriptResult.Failure("VM2013", LanguageCatalog.Get("PipelineScriptTrust")));
+        }
+        if (artifact is not null && artifact.Build.Diagnostics.Any(issue => issue.IsError))
+        {
+            return Located(new(null, [], artifact.Build.Diagnostics));
+        }
+        if (entry?.ComponentMenu is null)
+        {
+            return Located(ScriptResult.Failure("VM2011", LanguageCatalog.Get("ScriptComponentMissing")));
+        }
+        var snapshot = inputs with
+        {
+            Parameters = new Dictionary<string, PropertyValue>(inputs.Parameters),
+            Objects = new Dictionary<string, Guid>(inputs.Objects),
+            Music = new Dictionary<string, double>(inputs.Music),
+            Series = SnapshotSeries(inputs.Series) ?? new Dictionary<string, float[]>()
+        };
+        if (snapshot.InstanceId == Guid.Empty || snapshot.ObjectId == Guid.Empty ||
+            snapshot.Parameters.Values.Any(value => !value.IsValid) || snapshot.Music.Values.Any(value => !double.IsFinite(value)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(inputs));
+        }
+        var message = new ScriptRequest("", frame, 0, Artifact: artifact, ScriptId: scriptId,
+            Revision: version, LanguageId: LanguageCatalog.Current, Component: snapshot);
+        return Located(await SendAsync(message, timeout, cancellationToken, onLog).ConfigureAwait(false));
+
+        ScriptResult Located(ScriptResult result) => result.Diagnostics.Length == 0 ? result : result with
+        {
+            Diagnostics = result.Diagnostics.Select(issue => issue with
+            {
+                ScriptId = issue.ScriptId ?? scriptId,
+                FilePath = issue.FilePath ?? entry?.Path,
+                ComponentId = inputs.InstanceId,
+                ObjectId = inputs.ObjectId
+            }).ToArray()
+        };
     }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, TimeSpan timeout,
@@ -61,6 +122,23 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(vectors));
         }
+        var samples = SnapshotSeries(series);
+        ScriptRequest message;
+        lock (projectGate)
+        {
+            var entry = scriptId.HasValue ? project?.Build.Files.GetValueOrDefault(scriptId.Value) : null;
+            if (entry?.ComponentMenu is not null)
+            {
+                return ScriptResult.Failure("VM2011", LanguageCatalog.Get("ScriptComponentMissing"));
+            }
+            message = new ScriptRequest(entry is null ? source : "", frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
+                entry is null ? null : project, entry is null ? null : scriptId, revision, LanguageCatalog.Current, vectorSnapshot);
+        }
+        return await SendAsync(message, timeout, cancellationToken, onLog).ConfigureAwait(false);
+    }
+
+    private static Dictionary<string, float[]>? SnapshotSeries(IReadOnlyDictionary<string, float[]>? series)
+    {
         Dictionary<string, float[]>? samples = null;
         if (series is { Count: > 0 })
         {
@@ -78,6 +156,12 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             }
         }
 
+        return samples;
+    }
+
+    private async Task<ScriptResult> SendAsync(ScriptRequest message, TimeSpan timeout,
+        CancellationToken cancellationToken, Action<ScriptLog>? onLog)
+    {
         ObjectDisposedException.ThrowIf(lifetime.IsCancellationRequested, this);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         await gate.WaitAsync(request.Token).ConfigureAwait(false);
@@ -85,9 +169,6 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             request.CancelAfter(timeout);
             // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
-            var useProject = scriptId.HasValue && project?.Build.Files.ContainsKey(scriptId.Value) == true;
-            var message = new ScriptRequest(useProject ? "" : source, frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
-                useProject ? project : null, useProject ? scriptId : null, revision, LanguageCatalog.Current, vectorSnapshot);
             return await Task.Run(() => ExchangeAsync(message, onLog, request.Token), request.Token)
                 .ConfigureAwait(false);
         }

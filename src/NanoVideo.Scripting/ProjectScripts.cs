@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
@@ -12,6 +13,7 @@ namespace NanoVideo.Scripting;
 public sealed class ProjectScripts
 {
     private readonly Dictionary<Guid, ScriptAnalysis> analyses = [];
+    private readonly Dictionary<Guid, ComponentSchema> components = [];
     private readonly List<ScriptDiagnostic> diagnostics = [];
     private readonly Dictionary<Guid, SyntaxTree> files = [];
     private readonly CSharpCompilation compilation;
@@ -21,6 +23,7 @@ public sealed class ProjectScripts
     public bool FromCache { get; }
 
     public ScriptAsset[] Scripts { get; }
+    public IReadOnlyDictionary<Guid, ComponentSchema> Components => components;
     public ScriptDiagnostic[] Diagnostics => diagnostics.ToArray();
     public bool Success => !diagnostics.Any(item => item.IsError);
     public string Message => string.Join("\n", diagnostics.Where(item => item.IsError)
@@ -99,11 +102,15 @@ public sealed class ProjectScripts
                     if (entry.Analysis is { } analysis)
                     {
                         analyses.Add(asset.Id, analysis);
+                        if (entry.ComponentMenu is { } menu && entry.TypeName is { } typeName)
+                        {
+                            components.Add(asset.Id, new(asset.Id, typeName, menu, entry.Path, analysis.Ports));
+                        }
                     }
                     Scripts[i] = asset with
                     {
                         TypeName = entry.TypeName, MenuPath = entry.MenuPath,
-                        Ports = entry.Analysis?.Ports.Select(p => p.ToNodePort()).ToArray() ?? []
+                        Ports = NodePorts(entry.Analysis)
                     };
                 }
             }
@@ -139,33 +146,52 @@ public sealed class ProjectScripts
             foreach (var declaration in tree.GetRoot(token).DescendantNodes().OfType<ClassDeclarationSyntax>())
             {
                 var symbol = model.GetDeclaredSymbol(declaration, token);
-                var marker = symbol?.GetAttributes().FirstOrDefault(item =>
-                    item.AttributeClass?.ToDisplayString() == typeof(NodeMenuAttribute).FullName);
-                if (symbol is null || marker is null || marker.ApplicationSyntaxReference?.SyntaxTree != tree)
+                if (symbol is null)
                 {
                     continue;
                 }
+                var markers = symbol.GetAttributes().Where(item =>
+                    item.AttributeClass?.ToDisplayString() == typeof(NodeMenuAttribute).FullName ||
+                    item.AttributeClass?.ToDisplayString() == typeof(ComponentMenuAttribute).FullName).ToArray();
+                if (markers.FirstOrDefault() is not { ApplicationSyntaxReference: { } syntax } marker ||
+                    syntax.SyntaxTree != tree || !declaration.Span.Contains(syntax.Span))
+                {
+                    continue;
+                }
+                var isComponent = markers.Any(item =>
+                    item.AttributeClass?.ToDisplayString() == typeof(ComponentMenuAttribute).FullName);
                 var path = marker.ConstructorArguments.FirstOrDefault().Value as string;
-                if (menu is not null || symbol.IsAbstract || symbol.IsGenericType || symbol.ContainingType is not null ||
+                if (typeName is not null || markers.Length != 1 || symbol.IsAbstract || symbol.IsGenericType ||
+                    symbol.ContainingType is not null || symbol.IsFileLocal ||
                     !symbol.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public) ||
                     string.IsNullOrWhiteSpace(path) || path.Split('/').Any(string.IsNullOrWhiteSpace))
                 {
                     var point = declaration.Identifier.GetLocation().GetLineSpan().StartLinePosition;
-                    diagnostics.Add(ScriptDiagnostic.Localized("VM2005", "ScriptMenuClass",
+                    var componentError = isComponent || components.ContainsKey(asset.Id);
+                    diagnostics.Add(ScriptDiagnostic.Localized(componentError ? "VM2010" : "VM2005",
+                        componentError ? "ScriptComponentClass" : "ScriptMenuClass",
                         point.Line + 1, point.Character + 1, true) with
                     {
                         ScriptId = asset.Id, FilePath = tree.FilePath, Length = declaration.Identifier.Span.Length
                     });
                     continue;
                 }
-                menu = string.Join('/', path.Split('/').Select(value => value.Trim()));
+                var menuPath = string.Join('/', path.Split('/').Select(value => value.Trim()));
                 typeName = symbol.ToDisplayString();
                 var node = new ScriptCompilation(compilation, declaration);
                 var result = node.Analyze([], token);
                 analyses[asset.Id] = result;
+                if (isComponent)
+                {
+                    components.Add(asset.Id, new(asset.Id, typeName, menuPath, tree.FilePath, result.Ports));
+                }
+                else
+                {
+                    menu = menuPath;
+                }
                 diagnostics.AddRange(result.Diagnostics.Select(issue => issue with { ScriptId = asset.Id, FilePath = tree.FilePath }));
             }
-            var ports = analyses.TryGetValue(asset.Id, out var item) ? item.Ports.Select(p => p.ToNodePort()).ToArray() : [];
+            var ports = NodePorts(analyses.GetValueOrDefault(asset.Id));
             Scripts[index] = asset with { MenuPath = menu, TypeName = typeName, Ports = ports };
         }
         var entries = new Dictionary<Guid, ScriptEntry>();
@@ -178,7 +204,7 @@ public sealed class ProjectScripts
                 var start = wrapped.IndexOf(asset.Source.Replace("\n", "\n    "), StringComparison.Ordinal);
                 var prefix = start > 0 ? wrapped.AsSpan(0, start).Count('\n') : 0;
                 entries.Add(asset.Id, new(asset.Path ?? $"{asset.Label}.cs", asset.TypeName, asset.MenuPath,
-                    analyses.GetValueOrDefault(asset.Id), prefix));
+                    analyses.GetValueOrDefault(asset.Id), prefix, components.GetValueOrDefault(asset.Id)?.MenuPath));
             }
         }
         Artifact = new(new(key, entries, Diagnostics), image.ToArray(), symbols.ToArray());
@@ -187,4 +213,7 @@ public sealed class ProjectScripts
             ScriptCache.Store(Artifact);
         }
     }
+
+    private static NodePort[] NodePorts(ScriptAnalysis? analysis) =>
+        analysis is { IsComponent: false } ? analysis.Ports.Select(port => port.ToNodePort()).ToArray() : [];
 }

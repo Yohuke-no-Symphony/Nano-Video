@@ -2,6 +2,11 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "ScriptComponentClass": "Each file can have one ComponentMenu or NodeMenu entry. Use a non-abstract, non-generic top-level class with a public parameterless constructor and a valid menu path.",
+    "ScriptComponentEvaluate": "Define public void Evaluate(FrameContext frame, ComponentInputs inputs).",
+    "ScriptComponentPorts": "Inputs support double, Vector2, uint, Guid or float[]. Outputs support double, Vector2 or uint.",
+    "ScriptComponentMissing": "The compiled script component could not be found.",
+    "ScriptComponentState": "Use instance parameters or frame inputs for mutable static state.",
     "MaterialAutomatic": "Auto",
     "MaterialDuplicate": "Duplicate instance",
     "MaterialShared": "Shared material · {0} references",

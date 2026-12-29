@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
@@ -29,7 +30,9 @@ internal sealed class CompiledScript : IDisposable
         }
         var typeName = entry.TypeName!;
         node = assembly.GetType(typeName, throwOnError: true)!;
-        evaluate = node.GetMethod("Evaluate", [typeof(FrameContext)])!;
+        evaluate = analysis.IsComponent
+            ? node.GetMethod("Evaluate", [typeof(FrameContext), typeof(ComponentInputs)])!
+            : node.GetMethod("Evaluate", [typeof(FrameContext)])!;
         foreach (var port in analysis.Ports)
         {
             properties.Add(port.Id, node.GetProperty(port.Member)!);
@@ -46,6 +49,14 @@ internal sealed class CompiledScript : IDisposable
         PrefixLines = script.Target.SyntaxTree.GetText().ToString()[..script.PrefixLength].Count(c => c == '\n');
         var result = script.Compilation.Emit(image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
         analysis = script.Analyze(result.Diagnostics);
+        if (analysis.IsComponent)
+        {
+            analysis = analysis with
+            {
+                Diagnostics = [.. analysis.Diagnostics, ScriptDiagnostic.Localized("VM2011", "ScriptComponentMissing", 1, 1, true)]
+            };
+            return;
+        }
         if (!result.Success || !analysis.Success)
         {
             return;
@@ -76,6 +87,10 @@ internal sealed class CompiledScript : IDisposable
         if (evaluate is null)
         {
             return new(null, [], analysis.Diagnostics);
+        }
+        if (request.Component is { } component)
+        {
+            return ExecuteComponent(request.Frame, component);
         }
         var numbers = new Dictionary<string, double>();
         var vectors = new Dictionary<string, Vector2>();
@@ -163,6 +178,70 @@ internal sealed class CompiledScript : IDisposable
             Vectors = vectors,
             Layers = layers
         };
+    }
+
+    private ScriptResult ExecuteComponent(FrameContext frame, ComponentInputs inputs)
+    {
+        var parameters = new Dictionary<string, PropertyValue>(inputs.Parameters);
+        foreach (var port in analysis.Ports)
+        {
+            if (port.ComponentDefault is not { } fallback)
+            {
+                continue;
+            }
+            var value = parameters.TryGetValue(port.Id, out var parameter) ? parameter :
+                port.IsNumericInput && inputs.Music.TryGetValue(port.Id, out var signal) ? new PropertyValue(signal) : fallback;
+            if (!value.IsValid || value.Count != fallback.Count || !WithinRange(value, port))
+            {
+                return ScriptResult.Failure("VM1004", LanguageCatalog.Format("ScriptInputOutsideRange", port.Name));
+            }
+            parameters[port.Id] = value;
+        }
+        // 缓存只保存编译和反射结果。各个挂点和每次跳帧都从声明的初态开始。
+        var instance = Activator.CreateInstance(node!);
+        foreach (var port in analysis.Ports.Where(port => !port.IsOutput))
+        {
+            object argument = port.Type switch
+            {
+                "Series" => inputs.Series.GetValueOrDefault(port.Id) ?? [],
+                "Object" => inputs.Objects.GetValueOrDefault(port.Id),
+                "Color" => ComponentColor.Pack(parameters[port.Id]),
+                "Vector2" => parameters[port.Id].Vector,
+                _ => parameters[port.Id].Scalar
+            };
+            properties[port.Id].SetValue(instance, argument);
+        }
+        evaluate!.Invoke(instance, [frame, inputs with { Parameters = parameters }]);
+        var outputs = new Dictionary<string, PropertyValue>();
+        foreach (var port in analysis.Ports.Where(port => port.IsOutput))
+        {
+            var value = properties[port.Id].GetValue(instance) switch
+            {
+                double number => new PropertyValue(number),
+                Vector2 vector => new PropertyValue(vector),
+                uint color => ComponentColor.Unpack(color),
+                _ => default
+            };
+            if (!value.IsValid)
+            {
+                return ScriptResult.Failure("VM1001", LanguageCatalog.Get("ScriptInvalidOutput"));
+            }
+            outputs.Add(port.Id, value);
+        }
+        return new(null, [], analysis.Diagnostics) { ComponentOutputs = outputs };
+    }
+
+    private static bool WithinRange(PropertyValue value, ScriptPort port)
+    {
+        for (var i = 0; i < value.Count; i++)
+        {
+            var channel = value[i];
+            if (channel < port.Minimum || channel > port.Maximum || port.Type == "Color" && channel is < 0 or > 1)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     public void Dispose()

@@ -16,6 +16,11 @@ internal sealed class CompiledProject(ScriptArtifact artifact) : IDisposable
         {
             return new(null, [], artifact.Build.Diagnostics);
         }
+        if (!artifact.Build.Files.TryGetValue(id, out var entry) ||
+            (entry.ComponentMenu is not null) != (request.Component is not null))
+        {
+            return new(null, [], [ScriptDiagnostic.Localized("VM2011", "ScriptComponentMissing", 1, 1, true)]);
+        }
         if (!nodes.TryGetValue(id, out var node))
         {
             assembly ??= Load();

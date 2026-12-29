@@ -27,13 +27,14 @@ public static class ScriptLanguage
     public static bool IsValidNamespace(string? value) => !string.IsNullOrWhiteSpace(value) &&
         value.Split('.').All(part => SyntaxFacts.IsValidIdentifier(part) && SyntaxFacts.GetKeywordKind(part) == SyntaxKind.None);
 
-    /// <summary>为新建的计算或绘制节点选择可同时用作文件名和类名的标识符。</summary>
+    /// <summary>为新建的脚本选择可同时用作文件名和类名的标识符。</summary>
     public static string NextClassName(string kind, IEnumerable<ScriptAsset> scripts)
     {
         var stem = kind switch
         {
             "Code" => "ComputeNode",
             "Draw" => "DrawNode",
+            "Component" => "FrameComponent",
             _ => throw new ArgumentException(LanguageCatalog.Get("ScriptOnlyCodeAndDraw"), nameof(kind))
         };
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -62,12 +63,45 @@ public static class ScriptLanguage
         return name;
     }
 
-    /// <summary>按工程的命名空间创建可编辑的完整 C# 节点类。</summary>
+    /// <summary>按工程的命名空间创建可编辑的完整 C# 类。</summary>
     public static string CreateClass(string kind, string label, Guid id, string scriptNamespace = ScriptClassSource.DEFAULT_NAMESPACE)
     {
         if (!IsValidNamespace(scriptNamespace))
         {
             throw new ArgumentException(LanguageCatalog.Get("ScriptNamespaceRequired"), nameof(scriptNamespace));
+        }
+        if (kind == "Component")
+        {
+            var className = SyntaxFacts.IsValidIdentifier(label) && SyntaxFacts.GetKeywordKind(label) == SyntaxKind.None
+                ? label : "FrameComponent_" + id.ToString("N");
+            var menu = SymbolDisplay.FormatLiteral("Project Scripts/" + label.Replace('/', '／'), true);
+            return $$"""
+                using NanoVideo.Core.Frames;
+                using NanoVideo.Core.Projects;
+                using NanoVideo.Core.Scripting;
+                using NanoVideo.Scripting;
+
+                namespace {{scriptNamespace}};
+
+                [ComponentMenu({{menu}})]
+                public sealed class {{className}}
+                {
+                    [Input("gain", "Gain", 1), Range(0, 10)]
+                    public double Gain { get; set; }
+
+                    [Input("energy", "Energy")]
+                    public double Energy { get; set; }
+
+                    [Output("scale", "Scale")]
+                    public Vector2 Scale { get; private set; }
+
+                    public void Evaluate(FrameContext frame, ComponentInputs inputs)
+                    {
+                        var amount = 1 + Gain * Energy;
+                        Scale = new(amount, amount);
+                    }
+                }
+                """;
         }
         return ScriptClassSource.Upgrade(new(id, kind, label, DefaultSource(kind), []), scriptNamespace);
     }
@@ -76,6 +110,7 @@ public static class ScriptLanguage
     {
         return kind switch
         {
+            "Component" => CreateClass(kind, "FrameComponent", Guid.Empty),
             "Code" => INPUT + "\n\n" + NUMBER + "\n\n" + """
                 public void Evaluate(FrameContext frame)
                 {
@@ -212,6 +247,14 @@ public static class ScriptLanguage
                 if (port.IsVectorInput && port.VectorDefaultValue is { } vector)
                 {
                     args = $", {Number(vector.X)}, {Number(vector.Y)}";
+                }
+                if (!port.IsOutput && port.Type == "Color")
+                {
+                    args = $", 0x{(uint)port.DefaultValue:X8}u";
+                }
+                if (port.Group is { } group)
+                {
+                    args += $", Group = {Literal(group)}";
                 }
                 var replacement = $"{(port.IsOutput ? "Output" : "Input")}({Literal(port.Id)}, {Literal(port.Name)}{args})";
                 changes.Add(new(InSource(syntax.Span), replacement));

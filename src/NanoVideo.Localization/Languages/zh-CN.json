@@ -2,6 +2,11 @@
   "LanguageID": "zh-CN",
   "LanguageName": "简体中文",
   "Strings": {
+    "ScriptComponentClass": "每个文件限一个 ComponentMenu 或 NodeMenu 入口。组件需为有公开无参构造的非抽象、非泛型顶层类，并指定有效菜单路径。",
+    "ScriptComponentEvaluate": "请定义 public void Evaluate(FrameContext frame, ComponentInputs inputs)。",
+    "ScriptComponentPorts": "组件输入支持 double、Vector2、uint、Guid 或 float[]，输出支持 double、Vector2 或 uint。",
+    "ScriptComponentMissing": "没有找到已编译的脚本组件。",
+    "ScriptComponentState": "请将会变化的静态状态改为实例参数或帧输入。",
     "MaterialAutomatic": "自动",
     "MaterialDuplicate": "复制实例",
     "MaterialShared": "共享材质 · {0} 处引用",

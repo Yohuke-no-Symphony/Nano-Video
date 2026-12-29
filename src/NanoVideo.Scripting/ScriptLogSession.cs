@@ -22,7 +22,7 @@ internal sealed class ScriptLogSession : IDisposable
         Debug.Current.Value = this;
     }
 
-    internal void Write(string level, string message, StackTrace stack)
+    internal ScriptLog Write(string level, string message, StackTrace stack)
     {
         var frames = stack.GetFrames().Where(frame =>
             frame.GetMethod()?.Module.Assembly.GetName().Name is "NanoVideo.Project" or "NanoVideo.Node").ToArray();
@@ -36,11 +36,13 @@ internal sealed class ScriptLogSession : IDisposable
             return $"{method.DeclaringType?.FullName}.{method.Name} ({frame.GetFileName()}:{Line(frame)})";
         }));
         var log = new ScriptLog(level, message, path, line, first?.GetFileColumnNumber() ?? 0, trace,
-            script is { Value: not null } match ? match.Key : request.ScriptId, FrameIndex: request.Frame.FrameIndex);
+            script is { Value: not null } match ? match.Key : request.ScriptId, FrameIndex: request.Frame.FrameIndex,
+            ComponentId: request.Component?.InstanceId, ObjectId: request.Component?.ObjectId);
         lock (gate)
         {
             writer?.WriteLine(JsonSerializer.Serialize(new ScriptResponse(Log: log)));
         }
+        return log;
 
         int Line(StackFrame? frame)
         {

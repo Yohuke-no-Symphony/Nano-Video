@@ -17,6 +17,8 @@ public sealed record ScriptDiagnostic(string Id, string Message, int Line, int C
         new(id, "", line, column, isError) { MessageId = messageId };
 
     public Guid? ScriptId { get; init; }
+    public Guid? ComponentId { get; init; }
+    public Guid? ObjectId { get; init; }
     public string? FilePath { get; init; }
     public int Length { get; init; } = 1;
 }

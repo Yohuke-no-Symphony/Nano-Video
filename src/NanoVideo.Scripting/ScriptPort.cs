@@ -9,6 +9,16 @@ public sealed record ScriptPort(string Id, string Name, string Type, bool IsOutp
     public bool IsNumericInput => !IsOutput && Type == "Number";
     public bool IsVectorInput => !IsOutput && Type == "Vector2";
     public Vector2? VectorDefaultValue { get; init; }
+    public string? Group { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public PropertyValue? ComponentDefault => IsOutput ? null : Type switch
+    {
+        "Number" => new PropertyValue(DefaultValue),
+        "Vector2" => new PropertyValue(VectorDefaultValue.GetValueOrDefault()),
+        "Color" => ComponentColor.Unpack((uint)DefaultValue),
+        _ => null
+    };
 
     public NodePort ToNodePort() => new(Id, Name, Type, IsOutput)
     {

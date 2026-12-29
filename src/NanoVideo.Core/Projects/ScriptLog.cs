@@ -2,4 +2,4 @@ namespace NanoVideo.Core.Projects;
 
 public sealed record ScriptLog(string Level, string Message, string? Path, int Line, int Column,
     string StackTrace, Guid? ScriptId, Guid? GraphId = null, Guid? NodeId = null, long FrameIndex = 0,
-    Guid? EffectId = null, Guid? TimelineId = null);
+    Guid? EffectId = null, Guid? TimelineId = null, Guid? ComponentId = null, Guid? ObjectId = null);

@@ -12,6 +12,7 @@ public sealed class InputAttribute(string id, string name, double defaultValue =
 
     public string Id { get; } = id;
     public string Name { get; } = name;
+    public string? Group { get; set; }
     public double DefaultValue { get; } = defaultValue;
     public Vector2? VectorDefaultValue { get; }
 }

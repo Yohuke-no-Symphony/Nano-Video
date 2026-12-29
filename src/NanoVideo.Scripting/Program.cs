@@ -56,8 +56,14 @@ internal static class Program
                     catch (Exception exception)
                     {
                         var failure = exception.GetBaseException();
-                        logs.Write("Error", failure.Message, new System.Diagnostics.StackTrace(failure, true));
-                        result = ScriptResult.Failure("VM1000", failure.Message);
+                        var log = logs.Write("Error", failure.Message, new System.Diagnostics.StackTrace(failure, true));
+                        result = new(null, [],
+                        [
+                            new("VM1000", failure.Message, log.Line, log.Column, true)
+                            {
+                                ScriptId = log.ScriptId, FilePath = log.Path, ComponentId = log.ComponentId, ObjectId = log.ObjectId
+                            }
+                        ]);
                     }
                 }
                 catch (Exception exception)
