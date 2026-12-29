@@ -2,6 +2,12 @@
   "LanguageID": "zh-CN",
   "LanguageName": "简体中文",
   "Strings": {
+    "NightExample": "案例",
+    "NightSummary": "两首作品共用片头。改改标题，再看竖屏版。",
+    "NightAdvanced": "包含 C# 组件、章节工具和 HLSL 材质",
+    "NightSignal": "附测试音频，可替换为自己的素材",
+    "NightCover": "实际首帧",
+    "NightFormat": "{0} × {1} 和竖屏版   ·   {2} fps   ·   {3} 秒",
     "CompositionExtract": "提取为资源",
     "CompositionExtractHint": "选区将原位替换为引用新合成的片段。",
     "CompositionDetachHint": "仅此片段改用副本，其他实例仍引用原合成。",

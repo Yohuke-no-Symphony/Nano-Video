@@ -203,6 +203,58 @@ public sealed class ProjectDialogTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task VoyageIsOptInAndCanBeCreatedWithoutCodeOrWithTheProgrammingExamples()
+    {
+        var host = Host();
+        var original = ProjectDocument.CreateDefault("Empty");
+        var model = new NewProjectViewModel(host, original, null, false);
+        var dialog = new NewProjectDialog(model);
+        try
+        {
+            dialog.Show();
+            Assert.True(model.Selected!.Blank);
+            var voyage = Assert.Single(model.Choices, item => item.Example);
+            model.Audio = Path.Combine(directory.FullName, "missing.wav");
+            Assert.False(model.CanCreate);
+            dialog.Templates.SelectedItem = voyage;
+            Render(dialog, "voyage");
+            Assert.True(dialog.PreviewBox.IsVisible);
+            Assert.NotNull(dialog.Thumbnail.Source);
+            Assert.False(dialog.AudioEditor.IsVisible);
+            Assert.False(dialog.FormatEditor.IsVisible);
+            Assert.True(dialog.IncludeCode.IsVisible);
+            Assert.False(model.IncludeCode);
+            Assert.Equal(NightVoyage.NAME, model.Name);
+            Assert.True(model.CanCreate);
+            model.Selected = model.Choices.Single(item => item.Blank);
+            Assert.Equal(UiLanguage.Get("UntitledProject"), model.Name);
+            model.Selected = voyage;
+            var ordinary = await model.CreateAsync();
+            Assert.NotNull(ordinary);
+            Assert.Empty(ordinary.Document.Scripts);
+            Assert.Equal(4, ordinary.Document.Timelines.Length);
+            Assert.False(model.Busy);
+            model.Name = "Second";
+            dialog.IncludeCode.IsChecked = true;
+            var advanced = await model.CreateAsync();
+            Assert.NotNull(advanced);
+            Assert.Contains(advanced.Document.Scripts, script => script.Label == "Pulse");
+            Assert.Contains(advanced.Document.Scripts, script => script.Label == "Chapters");
+            Assert.DoesNotContain(new NewProjectViewModel(host, ordinary.Document, ordinary, true).Choices, item => item.Example);
+            model.Selected = model.Choices.Single(item => item.Blank);
+            Render(dialog);
+            Assert.Equal("Second", model.Name);
+            Assert.True(dialog.AudioEditor.IsVisible);
+            Assert.False(dialog.PreviewBox.IsVisible);
+            Assert.True(model.HasError);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task BlankAndCopyModesPreserveEmptyGraphAndPreventOverwrite()
     {
         var host = Host();

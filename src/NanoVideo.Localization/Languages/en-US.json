@@ -2,6 +2,12 @@
   "LanguageID": "en-US",
   "LanguageName": "English",
   "Strings": {
+    "NightExample": "Example",
+    "NightSummary": "Two works share an intro. Edit a title, then try the portrait layout.",
+    "NightAdvanced": "Include C# components, a chapter tool and HLSL material",
+    "NightSignal": "Includes replaceable test audio",
+    "NightCover": "Opening frame",
+    "NightFormat": "{0} × {1} and portrait   ·   {2} fps   ·   {3} s",
     "CompositionExtract": "Extract as asset",
     "CompositionExtractHint": "Replace the selection in place with an instance of the new composition.",
     "CompositionDetachHint": "Only this clip will use the copy. Other instances keep the original.",

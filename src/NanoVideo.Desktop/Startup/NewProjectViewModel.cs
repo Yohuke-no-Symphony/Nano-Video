@@ -19,6 +19,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     private CancellationTokenSource? templateRead;
     private Task templateLoad = Task.CompletedTask;
     private string templateError = "";
+    private string? suggestedName;
 
     public NewProjectViewModel(StudioHost host, ProjectDocument document, ProjectFile? original, bool copy,
         LibraryEntry? preset = null, StudioTaskScope? operations = null)
@@ -38,6 +39,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         rate = FormatRate(document.FrameRate);
         Choices = [
             new("", "New", blank: true),
+            .. (copy ? Array.Empty<ProjectChoice>() : [new ProjectChoice(NightVoyage.NAME, "Star", example: true)]),
             .. (copy ? [] : catalog.ListTemplates().Select(template =>
                 new ProjectChoice(template.Name, template.BuiltIn ? "Layers" : "Folder", template)))
         ];
@@ -47,11 +49,15 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     public bool Copy { get; }
     public string Title => UiLanguage.Get(Copy ? "SaveProjectCopyTitle" : "NewProjectTitle");
     public string SubmitText => UiLanguage.Get(Copy ? "SaveProjectCopy" : "CreateProject");
-    public bool CanEditFormat => !Copy && Selected?.Template is null;
+    public bool CanEditFormat => !Copy && Selected?.Blank == true;
+    public bool IsExample => Selected?.Example == true;
+    public bool CanChooseAudio => !Copy && !IsExample;
     public bool HasAudio => !string.IsNullOrWhiteSpace(Audio);
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool CanCreate => !Busy && !HasError && Selected is not null;
-    public string InputSummary => TemplatePreview.Inputs(Selected, selectedTemplate);
+    public string InputSummary => IsExample ? UiLanguage.Get("NightSummary") : TemplatePreview.Inputs(Selected, selectedTemplate);
+    public string PreviewCaption => UiLanguage.Get(IsExample ? "NightCover" : "TemplatePreviewTime");
+    public string PreviewTip => UiLanguage.Get(IsExample ? "NightCover" : "TemplatePreviewTip");
     public ProjectFile? PreviewSource => Copy ? null : TemplatePreview.Source(Selected, selectedTemplate);
 
     [ObservableProperty]
@@ -73,10 +79,17 @@ internal sealed partial class NewProjectViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditFormat))]
+    [NotifyPropertyChangedFor(nameof(IsExample))]
+    [NotifyPropertyChangedFor(nameof(CanChooseAudio))]
+    [NotifyPropertyChangedFor(nameof(PreviewCaption))]
+    [NotifyPropertyChangedFor(nameof(PreviewTip))]
     [NotifyPropertyChangedFor(nameof(CanCreate))]
     [NotifyPropertyChangedFor(nameof(InputSummary))]
     [NotifyPropertyChangedFor(nameof(PreviewSource))]
     private ProjectChoice? selected;
+
+    [ObservableProperty]
+    private bool includeCode;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAudio))]
@@ -109,6 +122,8 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(SubmitText));
         OnPropertyChanged(nameof(InputSummary));
+        OnPropertyChanged(nameof(PreviewCaption));
+        OnPropertyChanged(nameof(PreviewTip));
         if (!Busy && Selected?.Template is { BuiltIn: true })
         {
             OnSelectedChanged(Selected);
@@ -120,7 +135,14 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         }
     }
 
-    partial void OnNameChanged(string value) => UpdatePreview();
+    partial void OnNameChanged(string value)
+    {
+        if (value != suggestedName)
+        {
+            suggestedName = null;
+        }
+        UpdatePreview();
+    }
     partial void OnParentChanged(string value) => UpdatePreview();
     partial void OnSelectedChanged(ProjectChoice? value)
     {
@@ -128,6 +150,22 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         selectedTemplate = null;
         templateError = "";
         FormatSummary = "";
+        if (value?.Example == true && Name == UiLanguage.Get("UntitledProject"))
+        {
+            var suggested = NightVoyage.NAME;
+            if (!string.IsNullOrWhiteSpace(Parent))
+            {
+                for (var i = 2; Path.Exists(Path.Combine(Parent, suggested)); i++)
+                {
+                    suggested = $"{NightVoyage.NAME} {i}";
+                }
+            }
+            suggestedName = Name = suggested;
+        }
+        else if (value?.Example != true && suggestedName is not null)
+        {
+            Name = UiLanguage.Get("UntitledProject");
+        }
         templateLoad = value?.Template is { } entry ? LoadTemplateAsync(entry) : Task.CompletedTask;
         UpdatePreview();
     }
@@ -210,7 +248,12 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         }
         try
         {
-            if ((Copy ? current : selectedTemplate?.Document) is { } format)
+            if (IsExample)
+            {
+                FormatSummary = UiLanguage.Format("NightFormat", NightVoyage.WIDTH, NightVoyage.HEIGHT,
+                    FormatRate(NightVoyage.FrameRate), NightVoyage.DURATION);
+            }
+            else if ((Copy ? current : selectedTemplate?.Document) is { } format)
             {
                 FormatSummary = $"{format.Width} × {format.Height}      {FormatRate(format.FrameRate)} fps";
             }
@@ -227,7 +270,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             {
                 throw new IOException(UiLanguage.Get("ProjectFolderExists"));
             }
-            if (HasAudio && (!File.Exists(Audio) || AssetCatalog.Classify(Audio) != AssetKind.Audio))
+            if (CanChooseAudio && HasAudio && (!File.Exists(Audio) || AssetCatalog.Classify(Audio) != AssetKind.Audio))
             {
                 throw new InvalidDataException(UiLanguage.Get("MasterAudioMissing"));
             }
@@ -258,6 +301,18 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             {
                 return null;
             }
+            var directory = Parent;
+            if (IsExample)
+            {
+                var title = Name;
+                var advanced = IncludeCode;
+                return await operations.RunAsync("Tasks.CreateProject", context =>
+                {
+                    context.ReportProgress(new(Detail: title));
+                    return Task.Run(() => NightVoyage.CreateAsync(directory, title, advanced, context.CancellationToken),
+                        context.CancellationToken);
+                }, canCancel: true, resource: Target);
+            }
             var source = Copy ? original : selectedTemplate;
             ProjectDocument document;
             if (Copy || source is not null)
@@ -269,7 +324,6 @@ internal sealed partial class NewProjectViewModel : ObservableObject
                 var format = ReadFormat();
                 document = new(Name, format.Width, format.Height, format.Rate);
             }
-            var directory = Parent;
             var master = !Copy && HasAudio ? Audio : null;
             var link = LinkAudio;
             return await operations.RunAsync(Copy ? "Tasks.SaveProjectCopy" : "Tasks.CreateProject", async context =>

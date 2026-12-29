@@ -2,6 +2,12 @@
   "LanguageID": "ja-JP",
   "LanguageName": "日本語",
   "Strings": {
+    "NightExample": "作例",
+    "NightSummary": "2 作品でイントロを共有します。タイトルを編集し、縦型のレイアウトも確認できます。",
+    "NightAdvanced": "C# コンポーネント、チャプターツールと HLSL マテリアルを含める",
+    "NightSignal": "差し替え可能なテスト音声付き",
+    "NightCover": "先頭フレーム",
+    "NightFormat": "{0} × {1} と縦型   ·   {2} fps   ·   {3} 秒",
     "CompositionExtract": "素材として抽出",
     "CompositionExtractHint": "選択範囲を新しいコンポジションのインスタンスに置き換えます。",
     "CompositionDetachHint": "このクリップだけが複製を使用し、ほかのインスタンスは元のままです。",

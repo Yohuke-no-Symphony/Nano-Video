@@ -37,14 +37,15 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
-        var headless = args is [_, "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components"];
+        var headless = args is [_, "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-example"];
+        var exampleOnly = args is [_, "--native-example" or "--headless-example"];
         var componentOnly = args is [_, "--native-components" or "--headless-components"];
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly)
+        if (args.Length != 1 && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source、--native-inspector、--native-components 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source、--native-inspector、--native-components、--native-example 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -77,6 +78,12 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (exampleOnly)
+                    {
+                        await CaptureExample(studio, host, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (componentOnly)
                     {
                         studio.Attach(project);
@@ -146,6 +153,56 @@ internal static class NativeWorkbenchProbe
         finally
         {
             folder.Delete(true);
+        }
+    }
+
+    private static async Task CaptureExample(StudioController studio, StudioHost host, string output, CancellationToken token)
+    {
+        host.Configure(host.Settings with { Workspace = host.DirectoryPath });
+        var window = studio.Window;
+        var model = new NewProjectViewModel(host, ProjectDocument.CreateDefault("Demo"), null, false);
+        var setup = new NewProjectDialog(model);
+        try
+        {
+            setup.Show(window);
+            setup.Templates.SelectedItem = model.Choices.Single(item => item.Example);
+            foreach (var locale in new[] { "en-US", "ja-JP", "zh-CN" })
+            {
+                UiLanguage.Use(locale);
+                await Task.Delay(130, token);
+                if (setup.Thumbnail.Source is null || !setup.IncludeCode.IsEffectivelyVisible || !model.CanCreate)
+                {
+                    throw new InvalidDataException(model.Error);
+                }
+                Save(setup, output, $"create-example-{locale}.png");
+            }
+        }
+        finally
+        {
+            setup.Close();
+        }
+        var file = await model.CreateAsync() ?? throw new InvalidDataException(model.Error);
+        studio.Attach(file);
+        window.ShowPanel(WorkbenchPanel.Assets);
+        window.ShowPanel(WorkbenchPanel.Timeline);
+        window.ShowPanel(WorkbenchPanel.Preview);
+        var tools = window.Workbench.Tools.ToDictionary(item => item.Panel, item => item.Body.Content);
+        var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
+        var playback = (PlaybackViewModel)timeline.DataContext!;
+        var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
+        foreach (var item in file.Document.Timelines.Where(t => t.Sequence.Tracks.Any(track =>
+            track.Clips.Any(clip => clip.CompositionId.HasValue))))
+        {
+            await studio.SwitchTimelineAsync(item.Id);
+            await host.Tasks.DrainAsync(token);
+            await WaitForPreview(timeline, token);
+            var track = studio.Document.Sequence.Tracks.First(t => t.Clips.Any(c => c.CompositionId.HasValue));
+            var clip = track.Clips.First(c => c.CompositionId.HasValue);
+            assets.SelectResource(item.Id);
+            playback.Editor.Select(new(track.Id, clip.Id));
+            playback.Seek(2);
+            await Task.Delay(400, token);
+            Save(window, output, $"studio-{item.Name}.png");
         }
     }
 

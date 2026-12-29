@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using NanoVideo.Application.Library;
 using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -65,6 +66,14 @@ public sealed partial class NewProjectDialog : Window
     private async Task UpdateThumbnailAsync()
     {
         ClearThumbnail();
+        if (Model.IsExample)
+        {
+            using var cover = NightVoyage.OpenCover();
+            Thumbnail.Source = Bitmap.DecodeToWidth(cover, 384);
+            RenderingPreview.IsVisible = false;
+            PreviewBox.IsVisible = true;
+            return;
+        }
         if (Model.PreviewSource is not { } source)
         {
             return;
