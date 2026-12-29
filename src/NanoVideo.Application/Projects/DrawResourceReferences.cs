@@ -20,14 +20,16 @@ internal static class DrawResourceReferences
 
     private static Dictionary<Guid, IReadOnlyCollection<Guid>> Build(ScriptAsset[] scripts)
     {
-        var draw = scripts.Where(s => !s.Missing && (s.Kind == "Draw" ||
-            s.Kind == "Code" && s.Ports.Any(p => p.IsOutput && p.Type == "Layer"))).ToArray();
-        if (draw.Length == 0)
+        // Finder 放入的 .cs 在安全模式下还没有节点和端口。只用标记筛选候选，独占行由语法树确认。
+        var candidates = scripts.Where(s => !s.Missing && (s.Kind == "Draw" ||
+            s.Kind == "Code" && (s.Ports.Any(p => p.IsOutput && p.Type == "Layer") ||
+                s.Source.Contains("@resource", StringComparison.Ordinal)))).ToArray();
+        if (candidates.Length == 0)
         {
             return [];
         }
-        var owners = draw.Select(s => s.Id).ToHashSet();
-        var scopes = draw.Select(ScriptCopy.Scope).ToHashSet();
+        var owners = candidates.Select(s => s.Id).ToHashSet();
+        var scopes = candidates.Select(ScriptCopy.Scope).ToHashSet();
         var visible = scripts.Where(s => !s.Missing && s.Kind != "Shader" && (owners.Contains(s.Id) ||
             !s.IsNode && !ScriptClassSource.IsGenerated(s.Source) && scopes.Contains(ScriptCopy.Scope(s)))).ToArray();
         return VersionDrawResources.Inspect(visible, owners);

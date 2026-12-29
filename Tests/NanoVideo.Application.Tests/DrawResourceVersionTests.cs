@@ -10,6 +10,50 @@ public sealed class DrawResourceVersionTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-version-draw-");
 
     [Fact]
+    public async Task NewlyScannedUncompiledSourceProtectsOnlyDeclaredFilesWithoutRunningOrPromotingTheScript()
+    {
+        var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Finder"));
+        var folder = Path.Combine(project.DirectoryPath, "Assets");
+        File.WriteAllBytes(Path.Combine(folder, "Poster.png"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(folder, "Spare.png"), [4, 5, 6]);
+        var media = AssetDatabase.Refresh(project, reloadDocuments: false);
+        var poster = media.Document.Assets.Single(a => a.Name == "Poster.png");
+        var spare = media.Document.Assets.Single(a => a.Name == "Spare.png");
+        var marker = Path.Combine(root.FullName, "executed.txt");
+        var source = $$"""
+            // @resource {{poster.Id}}
+            internal static class Shelf
+            {
+                [System.Runtime.CompilerServices.ModuleInitializer]
+                internal static void Load() => System.IO.File.WriteAllText({{JsonSerializer.Serialize(marker)}}, "executed");
+            }
+            """;
+        var scriptPath = Path.Combine(folder, "Shelf.cs");
+        File.WriteAllText(scriptPath, source);
+        File.WriteAllText(Path.Combine(folder, "Notes.cs"), $$"""
+            // example: @resource {{spare.Id}}
+            internal static class Notes
+            {
+                public const string Example = "// @resource {{spare.Id}}";
+                public const string Id = "{{spare.Id}}"; // @resource {{spare.Id}}
+            }
+            """);
+        var scanned = AssetDatabase.Refresh(media, reloadDocuments: false);
+        var script = scanned.Document.Scripts.Single(s => s.Label == "Shelf");
+        Assert.Equal("Code", script.Kind);
+        Assert.False(script.IsNode);
+        Assert.Empty(script.Ports);
+        Assert.Equal(poster.Id, Assert.Single(ResourceReferences.DrawDependencies(scanned.Document, script.Id)));
+        Assert.True(ProjectReferences.UsesAsset(scanned.Document, poster.Id));
+        Assert.False(ProjectReferences.UsesAsset(scanned.Document, spare.Id));
+        Assert.False(File.Exists(marker));
+        Assert.Equal(source, File.ReadAllText(scriptPath));
+        using var frozen = await new ProjectVersions(scanned).FreezeAsync();
+        Assert.Empty(frozen.File.Document.Assets);
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
     public void AuthoringReferencesShareAnIndexUntilTheHelperChangesAndKeepCallersSeparate()
     {
         var first = Guid.NewGuid();
