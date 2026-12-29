@@ -36,15 +36,24 @@ public static class ProjectReferences
         }
     }
 
+    public static IEnumerable<PropertyDriver> Drivers(TimelineSequence sequence) =>
+        sequence.Tracks.SelectMany(track => track.Drivers.Values)
+            .Concat(sequence.Tracks.SelectMany(track => track.Clips).SelectMany(clip => clip.Drivers.Values))
+            .Concat(Effects(sequence).SelectMany(effect => effect.Drivers.Values))
+            .SelectMany(group => group);
+
     internal static IEnumerable<Guid> LocalSources(TimelineSequence sequence) =>
         sequence.Tracks.Select(t => t.Id)
             .Concat(sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id))
-            .Concat(sequence.Markers.Select(m => m.Id));
+            .Concat(sequence.Markers.Select(m => m.Id))
+            .Concat(sequence.Controllers.Select(c => c.Id));
 
     public static IEnumerable<Guid> Media(TimelineSequence sequence)
     {
         var local = LocalSources(sequence).ToHashSet();
         return sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.AssetId).OfType<Guid>()
+            .Concat(sequence.Controllers.Select(c => c.AssetId).OfType<Guid>())
+            .Concat(sequence.Controllers.SelectMany(c => c.AssetBeats.Keys))
             .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.ImageOverrides.Values))
             .Concat(Effects(sequence).SelectMany(e => e.BindingSources()).Where(id => !local.Contains(id)));
     }

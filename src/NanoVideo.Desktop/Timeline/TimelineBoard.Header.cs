@@ -123,7 +123,8 @@ internal sealed partial class TimelineBoard
             var value = row.DefaultVector is { } fallback
                 ? FormatVector(row.Curve?.EvaluateVector(local) ?? fallback)
                 : (row.Curve?.Evaluate(local) ?? row.DefaultValue).ToString("0.###");
-            var driven = (row.Effect?.Drivers ?? row.Clip?.Drivers ?? row.Track.Drivers).ContainsKey(row.Property);
+            var driven = (row.Effect?.Drivers ?? row.Clip?.Drivers ?? row.Track.Drivers).ContainsKey(row.Property) ||
+                (row.Effect?.Bakes ?? row.Clip?.Bakes ?? row.Track.Bakes).ContainsKey(row.Property);
             if (driven)
             {
                 var result = editor.Result(row, out var error).Value;

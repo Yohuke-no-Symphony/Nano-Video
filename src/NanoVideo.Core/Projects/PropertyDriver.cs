@@ -33,6 +33,8 @@ public sealed record PropertyDriver(Guid Id, DriverOperation Operation)
             {
                 Id = preserveIds ? driver.Id : Guid.NewGuid(),
                 Source = source,
+                ControllerId = driver.ControllerId is { } controller && objectIds is not null
+                    ? objectIds.GetValueOrDefault(controller, controller) : driver.ControllerId,
                 Mapping = driver.Mapping is { } mapping ? mapping with { Curve = [.. mapping.Curve] } : null,
                 Bypass = [.. driver.Bypass]
             };

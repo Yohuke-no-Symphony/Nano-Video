@@ -30,8 +30,16 @@ public sealed class MidiSource
         DurationSeconds = TimeAt(endTick) - offsetSeconds;
         Markers = Array.AsReadOnly(file.Markers.OrderBy(marker => marker.Tick)
             .Select(marker => new MidiMarker(TimeAt(marker.Tick), marker.Text, marker.Track)).ToArray());
-        Notes = Array.AsReadOnly(file.Notes.OrderBy(note => note.Start)
-            .Select(note => new NoteEvent(TimeAt(note.Start), TimeAt(note.End), note.Track, note.Pitch, note.Velocity / 127f)).ToArray());
+        var notes = new NoteEvent[file.Notes.Count];
+        var channels = new int[notes.Length];
+        var noteIndex = 0;
+        foreach (var note in file.Notes.OrderBy(note => note.Start))
+        {
+            notes[noteIndex] = new(TimeAt(note.Start), TimeAt(note.End), note.Track, note.Pitch, note.Velocity / 127f);
+            channels[noteIndex++] = note.Channel;
+        }
+        Notes = Array.AsReadOnly(notes);
+        NoteChannels = Array.AsReadOnly(channels);
 
         latestEnd = new double[Notes.Count];
         for (var i = 0; i < Notes.Count; i++)
@@ -57,8 +65,26 @@ public sealed class MidiSource
     public double DurationSeconds { get; }
     public IReadOnlyList<MidiTrack> Tracks { get; }
     public IReadOnlyList<NoteEvent> Notes { get; }
+    public IReadOnlyList<int> NoteChannels { get; }
     public IReadOnlyList<MidiTempo> Tempos { get; }
     public IReadOnlyList<MidiMarker> Markers { get; }
+
+    public IEnumerable<double> BeatTimes
+    {
+        get
+        {
+            for (var i = 0; i < meters.Length; i++)
+            {
+                var meter = meters[i];
+                var end = i + 1 < meters.Length ? meters[i + 1].Tick : endTick;
+                var step = BeatTicks(meter.Denominator);
+                for (long beat = 0; meter.Tick + beat * step < end; beat++)
+                {
+                    yield return TimeAt(meter.Tick + beat * step);
+                }
+            }
+        }
+    }
 
     public IEnumerable<MidiBar> Bars
     {

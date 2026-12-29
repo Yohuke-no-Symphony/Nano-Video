@@ -34,24 +34,28 @@ public static partial class TimelineEdit
         static Dictionary<string, PropertyDriver[]> VolumeDrivers(Dictionary<string, PropertyDriver[]> drivers) =>
             drivers.TryGetValue(nameof(Clip.Volume), out var volume)
                 ? PropertyDriver.Remap(new Dictionary<string, PropertyDriver[]> { [nameof(Clip.Volume)] = volume }) : [];
+        static Dictionary<string, PropertyBake[]> VolumeBakes(Dictionary<string, PropertyBake[]> bakes) =>
+            PropertyBake.Copy(bakes.Where(pair => pair.Key == nameof(Clip.Volume)));
 
         var audio = new Clip(Guid.NewGuid(), clip.Name, ClipKind.Audio, clip.Start, clip.Duration)
         {
             AssetId = clip.AssetId, SourceIn = clip.SourceIn, SourceDuration = clip.SourceDuration, Speed = clip.Speed,
             LocalOffset = clip.LocalOffset, LocalDuration = clip.LocalDuration, Volume = clip.Volume, Muted = clip.Muted,
             FadeIn = clip.FadeIn, FadeOut = clip.FadeOut, Curves = VolumeCurves(clip.Curves),
-            Drivers = VolumeDrivers(clip.Drivers)
+            Drivers = VolumeDrivers(clip.Drivers), Bakes = VolumeBakes(clip.Bakes)
         };
         var detached = new Track(Guid.NewGuid(), clip.Name, TrackKind.Standard)
         {
             ParentId = source.ParentId, Clips = [audio], Volume = source.Volume, Muted = source.Muted,
-            Solo = source.Solo, Curves = VolumeCurves(source.Curves), Drivers = VolumeDrivers(source.Drivers)
+            Solo = source.Solo, Curves = VolumeCurves(source.Curves), Drivers = VolumeDrivers(source.Drivers),
+            Bakes = VolumeBakes(source.Bakes)
         };
         var index = sequence.Tracks.Where(t => t.ParentId == source.ParentId).TakeWhile(t => t.Id != source.Id).Count();
         var muted = TimelineProperties.ChangeClip(sequence, clipId, c => c with
         {
             IncludeAudio = false, Curves = c.Curves.Where(curve => curve.Property != nameof(Clip.Volume)).ToArray(),
-            Drivers = c.Drivers.Where(pair => pair.Key != nameof(Clip.Volume)).ToDictionary()
+            Drivers = c.Drivers.Where(pair => pair.Key != nameof(Clip.Volume)).ToDictionary(),
+            Bakes = c.Bakes.Where(pair => pair.Key != nameof(Clip.Volume)).ToDictionary()
         });
         var result = MoveTrack(TimelineProperties.AddTrack(muted, detached), detached.Id, detached.ParentId, index + 1);
         return MoveVolumeReferences(ClipBindings.Split(result, clip.Id, audio.Id), clip.Id, audio.Id);

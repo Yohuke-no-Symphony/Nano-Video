@@ -46,7 +46,7 @@ public static class ClipLinks
         {
             var definitions = new Clip(active.Id, active.Name, ClipKind.Effect, 0, active.Duration)
             {
-                Generator = active.Generator, Effects = active.Effects, Drivers = active.Drivers
+                Generator = active.Generator, Effects = active.Effects, Drivers = active.Drivers, Bakes = active.Bakes
             };
             var source = new TimelineSequence
             {
@@ -54,7 +54,10 @@ public static class ClipLinks
             };
             document = CompositionCopy.Duplicate(document, source, true, out var sequence);
             var copy = sequence.Tracks[0].Clips[0];
-            independent = independent with { Generator = copy.Generator, Effects = copy.Effects, Drivers = copy.Drivers };
+            independent = independent with
+            {
+                Generator = copy.Generator, Effects = copy.Effects, Drivers = copy.Drivers, Bakes = copy.Bakes
+            };
         }
         return Update(document, clip => clip.Id == target ? independent : clip);
     }
@@ -88,7 +91,8 @@ public static class ClipLinks
                 changes[(ClipLinkKind.Style, style)] = clip;
             }
             if (clip.AnimationLink is { } animation && before.AnimationLink == animation &&
-                (clip.Curves != before.Curves || clip.Drivers != before.Drivers || clip.Text?.Reveal != before.Text?.Reveal ||
+                (clip.Curves != before.Curves || clip.Drivers != before.Drivers || clip.Bakes != before.Bakes ||
+                    clip.Text?.Reveal != before.Text?.Reveal ||
                     clip.Text?.Rise != before.Text?.Rise || clip.Shape?.StrokeEnd != before.Shape?.StrokeEnd))
             {
                 changes[(ClipLinkKind.Animation, animation)] = clip;
@@ -244,6 +248,7 @@ public static class ClipLinks
             {
                 Curves = Curves(source.Curves),
                 Drivers = Drivers(source.Drivers, clip.Drivers, before?.Drivers),
+                Bakes = keepCopiedDrivers ? clip.Bakes : PropertyBake.Copy(source.Bakes),
                 Text = source.Text is { } motion && clip.Text is { } label
                     ? label with { Reveal = motion.Reveal, Rise = motion.Rise } : clip.Text,
                 Shape = source.Shape is { } path && clip.Shape is { } outline
@@ -257,6 +262,7 @@ public static class ClipLinks
             {
                 Id = ids[effect.Id], Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
                 Curves = Curves(effect.Curves), Drivers = Drivers(effect.Drivers, existing?.Drivers, previous?.Drivers),
+                Bakes = keepCopiedDrivers && existing != null ? existing.Bakes : PropertyBake.Copy(effect.Bakes),
                 Bindings = existing?.GraphId == effect.GraphId ? new(existing.Bindings) : [],
                 AdditionalBindings = existing?.GraphId == effect.GraphId
                     ? existing.AdditionalBindings.ToDictionary(p => p.Key, p => p.Value.ToArray()) : []

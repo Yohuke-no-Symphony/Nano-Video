@@ -6,7 +6,7 @@ namespace NanoVideo.Media;
 internal sealed class MidiFile
 {
     internal List<MidiTrack> Tracks { get; } = [];
-    internal List<(long Start, long End, int Track, int Pitch, int Velocity)> Notes { get; } = [];
+    internal List<(long Start, long End, int Track, int Pitch, int Velocity, int Channel)> Notes { get; } = [];
     internal SortedDictionary<long, int> Tempos { get; } = new() { [0] = 500000 };
     internal SortedDictionary<long, (int Numerator, int Denominator)> Meters { get; } = new() { [0] = (4, 4) };
     internal List<(long Tick, string Text, int Track)> Markers { get; } = [];
@@ -100,7 +100,7 @@ internal sealed class MidiFile
                 continue;
             }
             var velocity = input.ReadDataByte();
-            var key = (running & 15, (int)first);
+            var key = (Channel: running & 15, Pitch: (int)first);
             if (kind == 9 && velocity > 0)
             {
                 if (!active.TryGetValue(key, out var starts))
@@ -112,14 +112,14 @@ internal sealed class MidiFile
             }
             else if (kind is 8 or 9 && active.TryGetValue(key, out var pending) && pending.TryDequeue(out var start))
             {
-                Notes.Add((start.Tick, tick, index, first, start.Velocity));
+                Notes.Add((start.Tick, tick, index, first, start.Velocity, key.Channel + 1));
             }
         }
         foreach (var (key, starts) in active)
         {
             foreach (var start in starts)
             {
-                Notes.Add((start.Tick, tick, index, key.Pitch, start.Velocity));
+                Notes.Add((start.Tick, tick, index, key.Pitch, start.Velocity, key.Channel + 1));
             }
         }
         Tracks.Add(new(index, name));

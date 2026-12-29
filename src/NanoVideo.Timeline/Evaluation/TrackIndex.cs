@@ -21,7 +21,7 @@ internal sealed class TrackIndex
     public TrackSample? At(double time, PropertyFrame? properties)
     {
         var offset = TimelineEngine.UpperBound(clips, time, c => c.Start) - 1;
-        var transform = properties is not null && Track.Drivers.Count > 0 ? properties.Transform(Track.Id) :
+        var transform = properties?.Transform(Track.Id) ??
             TimelineEngine.TransformAt(Track.Transform, Track.Curves, time);
         if (offset < 0 || time >= clips[offset].End)
         {
@@ -36,7 +36,7 @@ internal sealed class TrackIndex
         return new(Track, [Read(current)], null, 0, transform, PictureVisible);
 
         ClipSample Read(Clip clip) => new(clip, time - clip.Start, clip.SourceTime(time),
-            properties is not null && clip.Drivers.Count > 0 ? properties.Transform(clip.Id) :
+            properties?.Transform(clip.Id) ??
                 TimelineEngine.TransformAt(clip.Transform, clip.Curves, time - clip.Start));
     }
 }

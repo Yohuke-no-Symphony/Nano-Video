@@ -75,7 +75,7 @@ internal sealed partial class FramePipeline
             }
             if (properties is not null)
             {
-                foreach (var key in effect.Drivers.Keys)
+                foreach (var key in effect.Drivers.Keys.Union(effect.Bakes.Keys))
                 {
                     values[key] = properties.Read(effect.Id, key).ToFloats();
                 }

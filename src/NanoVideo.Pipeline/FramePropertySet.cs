@@ -10,10 +10,12 @@ namespace NanoVideo.Pipeline;
 internal sealed class FramePropertySet
 {
     private readonly Dictionary<PropertyReference, PropertyValue> values = [];
+    private readonly Func<DriverSignal, PropertyValue?>? music;
 
     public FramePropertySet(ProjectDocument document, IReadOnlyDictionary<Guid, MaterialAsset>? materials = null,
-        IReadOnlyDictionary<Guid, MaterialProgram>? compiled = null)
+        IReadOnlyDictionary<Guid, MaterialProgram>? compiled = null, Func<DriverSignal, PropertyValue?>? music = null)
     {
+        this.music = music;
         Sequence = document.Sequence;
         foreach (var clip in Sequence.Tracks.SelectMany(t => t.Clips))
         {
@@ -86,5 +88,5 @@ internal sealed class FramePropertySet
         values.TryGetValue(reference, out var value) ? value : null;
 
     public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null) =>
-        new(Sequence, seconds, Default, signals);
+        new(Sequence, seconds, Default, signals ?? music);
 }

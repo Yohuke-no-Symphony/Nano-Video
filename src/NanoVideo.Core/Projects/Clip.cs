@@ -36,6 +36,7 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public double FocusY { get => Focus.Y; init => Focus = Focus with { Y = value }; }
     public AnimationCurve[] Curves { get; init; } = [];
     public Dictionary<string, PropertyDriver[]> Drivers { get; init; } = [];
+    public Dictionary<string, PropertyBake[]> Bakes { get; init; } = [];
     public double SourceIn { get; init; }
     public double? SourceDuration { get; init; }
     public double Speed { get; init; } = 1;

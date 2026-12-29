@@ -28,19 +28,18 @@ public sealed class PropertyFrame
             Register(track.Id, new(track, null, null, time));
             foreach (var effect in track.Effects)
             {
-                Register(effect.Id, new(track, null, effect, time - effect.Start));
+                Register(effect.Id, new(track, null, effect, time, effect.Start));
             }
             foreach (var clip in track.Clips)
             {
-                var local = time - clip.Start;
-                Register(clip.Id, new(track, clip, null, local));
+                Register(clip.Id, new(track, clip, null, time, clip.Start));
                 if (clip.Generator is { } generator)
                 {
-                    Register(generator.Id, new(track, clip, generator, local - generator.Start));
+                    Register(generator.Id, new(track, clip, generator, time, clip.Start + generator.Start));
                 }
                 foreach (var effect in clip.Effects)
                 {
-                    Register(effect.Id, new(track, clip, effect, local - effect.Start));
+                    Register(effect.Id, new(track, clip, effect, time, clip.Start + effect.Start));
                 }
             }
             foreach (var cut in track.Transitions)
@@ -49,7 +48,7 @@ public sealed class PropertyFrame
                 {
                     throw new InvalidDataException(LanguageCatalog.Get("SequenceTransitionAdjacency"));
                 }
-                Register(cut.Effect.Id, new(track, null, cut.Effect, right.LocalTime - cut.Effect.Start));
+                Register(cut.Effect.Id, new(track, null, cut.Effect, time, right.Start + cut.Effect.Start));
             }
         }
     }
@@ -63,9 +62,29 @@ public sealed class PropertyFrame
         var checkedProperties = new HashSet<PropertyReference>();
         foreach (var (id, owner) in frame.owners)
         {
-            if (owner.Drivers is null)
+            if (owner.Drivers is null || owner.Bakes is null)
             {
                 throw new InvalidDataException(LanguageCatalog.Format("DriverInvalid", id));
+            }
+            foreach (var (property, layers) in owner.Bakes)
+            {
+                var address = new PropertyReference(id, property);
+                if (string.IsNullOrWhiteSpace(property) || layers is not { Length: > 0 })
+                {
+                    throw frame.Invalid(address);
+                }
+                var previous = double.NegativeInfinity;
+                var count = owner.Manual(property)?.Count;
+                foreach (var layer in layers)
+                {
+                    if (layer is not { IsValid: true } || layer.Range.In < previous ||
+                        count.HasValue && count != layer.Channels.Length)
+                    {
+                        throw frame.Invalid(address);
+                    }
+                    count = layer.Channels.Length;
+                    previous = layer.Range.Out;
+                }
             }
             var ids = new HashSet<Guid>();
             foreach (var (property, drivers) in owner.Drivers)
@@ -156,14 +175,14 @@ public sealed class PropertyFrame
         }
         var transform = owner.Transform;
         error = null;
-        if (owner.Drivers.Count == 0)
+        if (owner.Drivers.Count == 0 && owner.Bakes.Count == 0)
         {
             return transform;
         }
         string? issue = null;
         PropertyValue Get(string name, PropertyValue manual)
         {
-            if (!owner.Drivers.ContainsKey(name))
+            if (!owner.Drivers.ContainsKey(name) && !owner.Bakes.ContainsKey(name))
             {
                 return manual;
             }
@@ -217,7 +236,7 @@ public sealed class PropertyFrame
                 {
                     throw Missing(address);
                 }
-                if (string.IsNullOrWhiteSpace(address.Property) || owner.Drivers is null)
+                if (string.IsNullOrWhiteSpace(address.Property) || owner.Drivers is null || owner.Bakes is null)
                 {
                     throw Invalid(address);
                 }
@@ -247,6 +266,11 @@ public sealed class PropertyFrame
                 {
                     throw Invalid(address);
                 }
+                // 转换时段内读取冻结的结果，外部引用仍能读取本属性。结构校验始终覆盖区间外的依赖。
+                if (checkedProperties is null && owner.BakeAt(address.Property) != null)
+                {
+                    continue;
+                }
                 for (var i = drivers.Length - 1; i >= 0; i--)
                 {
                     var driver = drivers[i];
@@ -275,13 +299,18 @@ public sealed class PropertyFrame
     private PropertyResult Compute(PropertyReference address, PropertyOwner owner, PropertyDriver[] drivers,
         PropertyValue? fallback)
     {
-        var manual = Manual(owner, address, fallback);
-        var value = manual;
+        var baked = owner.BakeAt(address.Property)?.Evaluate(owner.LocalTime);
+        var manual = Manual(owner, address, fallback ?? baked);
+        var value = baked ?? manual;
+        if (!value.IsValid || value.Count != manual.Count)
+        {
+            throw Invalid(address);
+        }
         var steps = new DriverStep[drivers.Length];
         for (var i = 0; i < drivers.Length; i++)
         {
             var driver = drivers[i];
-            if (!driver.Enabled || Bypassed(driver, owner.LocalTime))
+            if (baked.HasValue || !driver.Enabled || Bypassed(driver, owner.LocalTime))
             {
                 steps[i] = new(driver, null, value, false);
                 continue;

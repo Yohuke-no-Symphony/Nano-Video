@@ -6,6 +6,7 @@ public sealed record TimelineSequence
 {
     public Track[] Tracks { get; init; } = [];
     public TimelineMarker[] Markers { get; init; } = [];
+    public MusicController[] Controllers { get; init; } = [];
 
     public IEnumerable<Track> Hierarchy(Track track)
     {

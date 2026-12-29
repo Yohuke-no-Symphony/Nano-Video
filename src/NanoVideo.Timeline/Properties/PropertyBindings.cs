@@ -5,11 +5,13 @@ namespace NanoVideo.Timeline;
 public static class PropertyBindings
 {
     public static bool HasDrivers(TimelineSequence sequence) => sequence.Tracks.Any(track =>
-        track.Drivers is not { Count: 0 } || track.Effects.Any(Has) || track.Transitions.Any(t => Has(t.Effect)) ||
-        track.Clips.Any(clip => clip.Drivers is not { Count: 0 } ||
+        track.Drivers is not { Count: 0 } || track.Bakes is not { Count: 0 } ||
+        track.Effects.Any(Has) || track.Transitions.Any(t => Has(t.Effect)) ||
+        track.Clips.Any(clip => clip.Drivers is not { Count: 0 } || clip.Bakes is not { Count: 0 } ||
             clip.Generator is { } generator && Has(generator) || clip.Effects.Any(Has)));
 
-    private static bool Has(EffectInstance effect) => effect.Drivers is not { Count: 0 };
+    private static bool Has(EffectInstance effect) =>
+        effect.Drivers is not { Count: 0 } || effect.Bakes is not { Count: 0 };
 
     public static TimelineSequence Set(TimelineSequence sequence, PropertyReference address, PropertyDriver[] drivers)
     {

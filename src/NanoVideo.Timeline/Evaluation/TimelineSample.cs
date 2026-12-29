@@ -9,11 +9,12 @@ public sealed record TimelineSample(double Seconds, TrackSample[] Tracks, Chapte
     public Clip Layer(Clip source, double localSeconds)
     {
         var clip = LayerChannels.At(source, localSeconds);
-        if (Properties is null || clip.Drivers.Count == 0)
+        if (Properties is null || clip.Drivers.Count == 0 && clip.Bakes.Count == 0)
         {
             return clip;
         }
-        foreach (var property in clip.Drivers.Keys)
+        var names = clip.Bakes.Count == 0 ? clip.Drivers.Keys : clip.Drivers.Keys.Union(clip.Bakes.Keys);
+        foreach (var property in names)
         {
             if (property == nameof(Clip.Focus))
             {

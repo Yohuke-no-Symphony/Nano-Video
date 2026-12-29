@@ -2,15 +2,35 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? effect, double localTime)
+internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? effect, double time, double start = 0)
 {
     private ClipTransform? sampled;
 
     internal string Name => clip?.Name ?? track.Name;
-    internal double LocalTime => localTime;
+    internal double Start => start;
+    internal double LocalTime => time - start;
     internal bool HasTransform => effect is null;
     internal Dictionary<string, PropertyDriver[]> Drivers =>
         effect is not null ? effect.Drivers : clip is not null ? clip.Drivers : track.Drivers;
+    internal Dictionary<string, PropertyBake[]> Bakes =>
+        effect is not null ? effect.Bakes : clip is not null ? clip.Bakes : track.Bakes;
+
+    internal PropertyBake? BakeAt(string property)
+    {
+        if (Bakes.TryGetValue(property, out var layers))
+        {
+            foreach (var layer in layers)
+            {
+                // 用合成时间比较边界，避免 2.3 − 2 仍落在 [0.1, 0.3) 内。
+                if (time >= start + layer.Range.In && time < start + layer.Range.Out)
+                {
+                    return layer;
+                }
+            }
+        }
+        return null;
+    }
+
     private AnimationCurve[] Curves => effect?.Curves ?? clip?.Curves ?? track.Curves;
 
     internal ClipTransform Transform =>

@@ -12,6 +12,7 @@ public sealed record Track(Guid Id, string Name, TrackKind Kind)
     public ClipTransform Transform { get; init; } = new();
     public AnimationCurve[] Curves { get; init; } = [];
     public Dictionary<string, PropertyDriver[]> Drivers { get; init; } = [];
+    public Dictionary<string, PropertyBake[]> Bakes { get; init; } = [];
     public bool Muted { get; init; }
     public bool Solo { get; init; }
     public bool Locked { get; init; }

@@ -20,6 +20,7 @@ internal sealed partial class FramePipeline : IDisposable
     private readonly Dictionary<Guid, VideoSource> videos = [];
     private readonly Dictionary<(Guid Graph, Guid Node), RuntimeEffectPass> passes = [];
     private readonly Dictionary<(Guid Graph, Guid Node), ScriptWorkerClient> workers = [];
+    private MusicSignals? music;
     private readonly ProjectFile file;
     private readonly TimelineEngine engine;
     private readonly RenderOrder order;
@@ -93,7 +94,8 @@ internal sealed partial class FramePipeline : IDisposable
             if (pipeline.engine.HasDrivers)
             {
                 PropertyFrame.Validate(document.Sequence);
-                pipeline.propertySet = new(document, pipeline.materials, pipeline.materialPasses);
+                pipeline.music = await MusicSignals.LoadAsync(file, token).ConfigureAwait(false);
+                pipeline.propertySet = new(document, pipeline.materials, pipeline.materialPasses, pipeline.MusicAt);
             }
             var compiled = ProjectScripts.Compile(document.Scripts, token);
             if (!compiled.Success)
@@ -214,9 +216,9 @@ internal sealed partial class FramePipeline : IDisposable
                             await BoundPicture(effect, node, sample, frame, token).ConfigureAwait(false),
                         "Layer" => role == "B" ? second ?? empty : first,
                         "Number" when role == "Progress" => progress,
-                        "Number" when effect.Drivers.ContainsKey(key) && sample.Properties is { } numbers =>
+                        "Number" when (effect.Drivers.ContainsKey(key) || effect.Bakes.ContainsKey(key)) && sample.Properties is { } numbers =>
                             numbers.Read(effect.Id, key, new(input.DefaultValue ?? 0)).Scalar,
-                        "Vector2" when effect.Drivers.ContainsKey(key) && sample.Properties is { } vectorInputs =>
+                        "Vector2" when (effect.Drivers.ContainsKey(key) || effect.Bakes.ContainsKey(key)) && sample.Properties is { } vectorInputs =>
                             vectorInputs.Read(effect.Id, key, new(input.VectorDefaultValue ?? default)).Vector,
                         "Number" => AnimationCurve.Sample(effect.Curves, key, local - effect.Start,
                             effect.Parameters.GetValueOrDefault(key, input.DefaultValue ?? 0)),
@@ -484,6 +486,7 @@ internal sealed partial class FramePipeline : IDisposable
                 return;
             }
             disposed = true;
+            music?.Dispose();
             foreach (var worker in workers.Values.Distinct())
             {
                 worker.DisposeAsync().AsTask().GetAwaiter().GetResult();

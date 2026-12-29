@@ -68,6 +68,7 @@ internal static class SequenceCopy
                 Parameters = effect.Parameters.ToDictionary(p => Port(p.Key), p => p.Value),
                 VectorParameters = effect.VectorParameters.ToDictionary(p => Port(p.Key), p => p.Value),
                 Drivers = PropertyDriver.Remap(effect.Drivers, local, preserveIds, Port, Source),
+                Bakes = PropertyBake.Copy(effect.Bakes, Port),
                 GroupOverrides = effect.GroupOverrides.ToDictionary(p => Port(p.Key),
                     p => assets is null ? p.Value : p.Value.RemapAssets(assets)),
                 Bindings = effect.Bindings.ToDictionary(p => Port(p.Key), p => Resolve(p.Value)),
@@ -78,6 +79,15 @@ internal static class SequenceCopy
 
         return source with
         {
+            Controllers = source.Controllers.Select(controller => controller with
+            {
+                Id = Resolve(controller.Id),
+                AssetId = controller.AssetId is { } asset ? Resolve(asset) : null,
+                TrackId = controller.TrackId is { } track ? Resolve(track) : null,
+                AssetBeats = controller.AssetBeats.ToDictionary(p => Resolve(p.Key),
+                    p => p.Value with { Points = [.. p.Value.Points] }),
+                Beats = controller.Beats is { } beats ? beats with { Points = [.. beats.Points] } : null
+            }).ToArray(),
             Markers = source.Markers.Select(marker => marker with { Id = local[marker.Id] }).ToArray(),
             Tracks = source.Tracks.Select(track => track with
             {
@@ -85,6 +95,7 @@ internal static class SequenceCopy
                 ParentId = track.ParentId is { } parent ? local[parent] : null,
                 Curves = Curves(track.Curves),
                 Drivers = PropertyDriver.Remap(track.Drivers, local, preserveIds, mapSource: Source),
+                Bakes = PropertyBake.Copy(track.Bakes),
                 Effects = track.Effects.Select(Effect).ToArray(),
                 Clips = track.Clips.Select(clip => clip with
                 {
@@ -99,6 +110,7 @@ internal static class SequenceCopy
                     Mask = clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
                     Curves = Curves(clip.Curves),
                     Drivers = PropertyDriver.Remap(clip.Drivers, local, preserveIds, mapSource: Source),
+                    Bakes = PropertyBake.Copy(clip.Bakes),
                     Generator = clip.Generator is { } generator ? Effect(generator) : null,
                     Effects = clip.Effects.Select(Effect).ToArray()
                 }).ToArray(),

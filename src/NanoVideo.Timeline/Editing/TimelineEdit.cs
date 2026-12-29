@@ -194,6 +194,7 @@ public static partial class TimelineEdit
         {
             Id = objects[effect.Id], Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
             Drivers = PropertyDriver.Remap(effect.Drivers, objects),
+            Bakes = PropertyBake.Copy(effect.Bakes),
             Curves = Curves(effect.Curves)
         };
         var copies = items.Select(item => (item.TrackId, Clip: item.Clip with
@@ -206,6 +207,7 @@ public static partial class TimelineEdit
             Mask = item.Clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
             Generator = item.Clip.Generator is null ? null : Clone(item.Clip.Generator),
             Drivers = PropertyDriver.Remap(item.Clip.Drivers, objects),
+            Bakes = PropertyBake.Copy(item.Clip.Bakes),
             Effects = item.Clip.Effects.Select(Clone).ToArray(), Curves = Curves(item.Clip.Curves)
         }));
         var cuts = selectedCuts.Select(cut => cut with
@@ -328,7 +330,8 @@ public static partial class TimelineEdit
             {
                 Start = Math.Max(0, from),
                 Duration = e.Duration.HasValue ? Math.Min(end, duration) - Math.Max(0, from) : null,
-                Curves = Curves(e.Curves, shift), Drivers = RetimeDrivers(e.Drivers, shift, factor)
+                Curves = Curves(e.Curves, shift), Drivers = RetimeDrivers(e.Drivers, shift, factor),
+                Bakes = PropertyBake.Copy(e.Bakes, shift: shift, factor: factor)
             };
         }
         return clip with
@@ -336,6 +339,7 @@ public static partial class TimelineEdit
             Start = start, Duration = duration, SourceIn = bound ? clip.SourceIn + trim * clip.Speed : clip.SourceIn,
             Speed = clip.Speed / factor, Curves = Curves(clip.Curves, trim),
             Drivers = RetimeDrivers(clip.Drivers, trim, factor),
+            Bakes = PropertyBake.Copy(clip.Bakes, shift: trim, factor: factor),
             Effects = clip.Effects.Select(Adjust).Where(e => e.Start < duration && e.Duration is null or > 0).ToArray(),
             Generator = clip.Generator is null ? null : Adjust(clip.Generator),
             LocalOffset = Math.Max(0, offset), LocalDuration = Math.Max(duration, length),
