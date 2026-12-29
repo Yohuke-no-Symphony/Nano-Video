@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -13,6 +14,58 @@ namespace NanoVideo.Export.Tests;
 public sealed class DrawVersionTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-draw-dependencies-");
+
+    [Fact]
+    public async Task APersonalTemplateStillRendersItsDrawTextureAfterRemovingTheLibraryAndOriginal()
+    {
+        var texture = Image("only-in-code", new SKColor(220, 148, 48));
+        var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid());
+        var shader = new ScriptAsset(material.ShaderId, "Shader", "Sample", """
+            Texture2D<float4> backdrop;
+            float4 PSMain() : SV_Target
+            {
+                return backdrop.Load(int3(0, 0, 0));
+            }
+            """, []) { Path = "Assets/Sample.hlsl" };
+        var draw = NodeCatalog.Create("Draw", 0, 0) with
+        {
+            Label = "PaintCard",
+            Source = $$"""
+                var surface = frame.Materials.CreateInstance(Guid.Parse("{{material.Id}}"));
+                surface.SetTexture("backdrop", Guid.Parse("{{texture.Id}}"));
+                return new DrawCommand(0, 0, 64, 64, 0xFFFFFFFF) { Material = surface };
+                """
+        };
+        var output = Subgraphs.Port(false, "Output", "Layer", 320, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), "Card", new([draw, output], [new(draw.Id, "layer", output.Id, "value")]))
+        {
+            Kind = GraphKind.Generator
+        };
+        var clip = new Clip(Guid.NewGuid(), "Card", ClipKind.Effect, 0, .2) { Generator = new(Guid.NewGuid(), graph.Id) };
+        var original = ProjectCreationService.Create(root.FullName, new ProjectDocument("Original", 64, 64, new(30))
+        {
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }] },
+            Assets = [texture], Scripts = [shader], Graphs = [graph],
+            Export = new(EncodeMode: HardwareMode.Cpu),
+            Resources = [new(material.Id, "Assets/Card.nvmat", JsonSerializer.Serialize(material))]
+        });
+        var expected = await Render(original);
+        Assert.True(expected.Red > expected.Green && expected.Green > expected.Blue, expected.ToString());
+        var catalog = new LibraryCatalog(root.FullName);
+        var template = catalog.SaveTemplate("Postcard", original);
+        var target = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Reflection"));
+        var created = catalog.OpenTimelineTemplate(template).CreateTimeline(target);
+        catalog.Delete(template);
+        Directory.Delete(original.DirectoryPath, true);
+        File.Delete(texture.Path);
+        var project = ProjectStore.Open(created.Path);
+        Assert.NotEqual(texture.Id, Assert.Single(project.Document.Assets).Id);
+        Assert.Equal(expected, await Render(project));
+        var final = Path.Combine(root.FullName, "copy.mp4");
+        await VideoExport.RunAsync(project, final, default, trusted: true);
+        var center = await Center(final);
+        Assert.True(center.Red > center.Green && center.Green > center.Blue, center.ToString());
+    }
 
     [Theory]
     [InlineData(false)]

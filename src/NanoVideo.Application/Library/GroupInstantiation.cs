@@ -54,25 +54,33 @@ internal sealed class GroupInstantiation
         var scripts = new List<ScriptAsset>();
         var copied = new Dictionary<Guid, Guid>();
         var scope = $"Copy{Guid.NewGuid():N}";
+        var rewritten = ScriptCopy.RemapResources(package, assetIds.Concat(scriptIds).ToDictionary());
+        // GUID 可能声明在辅助类里。调用者及辅助类须在同一副本内解析，不能复用指向旧素材的类型。
+        var isolated = package.Scripts.Where(s => rewritten.ContainsKey(s.Id)).Select(ScriptCopy.Scope).ToHashSet();
         foreach (var script in package.Scripts)
         {
+            var isolate = independent || isolated.Contains(ScriptCopy.Scope(script));
             if (!independent && script.Kind != "Shader" && ScriptAsset.IsFullSource(script.Source) &&
                 !ScriptClassSource.IsGenerated(script.Source))
             {
                 var same = target.Scripts.FirstOrDefault(s => !s.Missing && s.Kind == script.Kind && s.Source == script.Source);
-                if (same is not null)
+                if (same is not null && !isolate)
                 {
                     sourceIds[script.Id] = scriptIds[script.Id] = same.Id;
                     continue;
                 }
-                if (script.TypeName is { Length: > 0 } type && target.Scripts.Any(s => s.TypeName == type))
+                if (same is null && script.TypeName is { Length: > 0 } type && target.Scripts.Any(s => s.TypeName == type))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("LibraryClassConflict", type));
                 }
             }
             var id = scriptIds[script.Id];
             copied.Add(script.Id, id);
-            var original = independent ? ScriptCopy.Isolate(script, scope) : script;
+            var original = rewritten.TryGetValue(script.Id, out var source) ? script with { Source = source } : script;
+            if (isolate)
+            {
+                original = ScriptCopy.Isolate(original, scope);
+            }
             scripts.Add(original with { Id = id, Path = null, SourceHash = null, Ports = [.. original.Ports] });
         }
 
@@ -93,20 +101,10 @@ internal sealed class GroupInstantiation
 
     internal void Register(TimelineSequence sequence, bool preserveIds = false)
     {
+        SequenceCopy.Register(sequence, sourceIds, preserveIds);
         foreach (var effect in ProjectReferences.Effects(sequence))
         {
-            sourceIds.TryAdd(effect.Id, preserveIds ? effect.Id : Guid.NewGuid());
             effectGraphs[effect.Id] = effect.GraphId;
-        }
-        var local = sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.PropertyOverrides)
-            .SelectMany(p => p.LocalDrivers.Concat(p.Drivers ?? []));
-        foreach (var driver in ProjectReferences.Drivers(sequence).Concat(local))
-        {
-            sourceIds.TryAdd(driver.Id, preserveIds ? driver.Id : Guid.NewGuid());
-        }
-        foreach (var id in ProjectReferences.LocalSources(sequence))
-        {
-            sourceIds.TryAdd(id, preserveIds ? id : Guid.NewGuid());
         }
     }
 

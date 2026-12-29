@@ -14,9 +14,11 @@ internal static class LibraryResources
     internal static ProjectDocument Collect(ProjectDocument source, ProjectDocument selection)
     {
         var nodes = ProjectReferences.Nodes(selection).ToArray();
+        var selectedScripts = ProjectReferences.Scripts(source, nodes, ProjectReferences.Sequences(selection));
         var queue = new Queue<Guid>(nodes.Select(n => n.AssetId).OfType<Guid>()
             .Concat(nodes.Select(n => n.MaterialId).OfType<Guid>())
-            .Concat(ProjectReferences.Scripts(source, nodes, ProjectReferences.Sequences(selection)).Select(s => s.Id))
+            .Concat(selectedScripts.Select(s => s.Id))
+            .Concat(selectedScripts.Where(s => s.Kind != "Shader").SelectMany(s => ResourceReferences.DrawDependencies(source, s.Id)))
             .Concat(ProjectReferences.Sequences(selection).SelectMany(ProjectReferences.Media))
             .Concat(selection.Timelines.Select(t => t.Id).Append(selection.TimelineId)
                 .SelectMany(id => ResourceReferences.Dependencies(selection, id))));
