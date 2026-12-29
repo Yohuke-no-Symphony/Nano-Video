@@ -292,7 +292,11 @@ public sealed class LibraryCatalog
                     AssetFolders.RelativePath(source.Document, AssetFolders.FolderOf(source.Document, asset)))).ToArray();
             var document = source.Document with { Name = name, Assets = assets };
             var stagedPath = Path.Combine(stage, Path.GetFileName(path));
-            ProjectStore.Save(new(stagedPath, document));
+            var staged = ProjectStore.Persist(new(stagedPath, document));
+            if (template)
+            {
+                new ProjectVersions(source).CopyRetained(staged, includeOutputs: false);
+            }
             _ = ProjectStore.Open(stagedPath);
             Directory.Move(stage, directory);
             return new(name, path, false, template);

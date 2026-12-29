@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -313,6 +314,49 @@ public sealed class ProjectVersionsTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => versions.ReadAsync(saved.Id));
         Assert.Throws<InvalidDataException>(() => versions.Collect());
         Assert.True(File.Exists(manifest));
+    }
+
+    [Fact]
+    public async Task CopyAndPersonalTemplateKeepTheirOwnVariantBasesButSkipQueuedWorkAndOldUnreferencedData()
+    {
+        var media = Media("original.mp4", AssetKind.Video, "first");
+        var source = ProjectStore.Persist(Project(Timeline("Landscape", Video(media)), media));
+        var variant = await CompositionVariants.CreateAsync(source, source.Document.TimelineId, "Portrait");
+        var file = ProjectStore.Persist(source with { Document = variant });
+        var version = new ProjectVersions(file);
+        var output = await version.SaveAsync(ProjectVersions.OutputReference(variant.TimelineId));
+        var older = await new ProjectVersions(file with { Document = variant with { Width = 988 } }).SaveAsync("test");
+        version.Release("test");
+        using var queued = await version.FreezeAsync();
+        var copy = ProjectCreationService.Create(root.FullName, file.Document with { Name = "Tour" }, file);
+        var catalog = new LibraryCatalog(root.FullName);
+        var package = catalog.SaveTemplate("Intro", file);
+        var fromTemplate = catalog.CreateProject(package, root.FullName, "Season");
+        var copyVersions = new ProjectVersions(copy);
+        Assert.Equal(output.Id, copyVersions.ValidVersion());
+        Assert.Null(new ProjectVersions(fromTemplate).ValidVersion());
+        var sourceBlob = output.Dependencies.Single(item => item.Kind == "Media");
+        File.WriteAllText(Full(media.Path), "changed");
+        File.WriteAllText(Full($"versions/objects/{sourceBlob.Hash}.blob"), "corrupted");
+        using (var replay = await copyVersions.OpenAsync(output.Id))
+        {
+            Assert.Equal("first", QueuedText(replay));
+        }
+        foreach (var clone in new[] { copy, fromTemplate })
+        {
+            var versions = new ProjectVersions(clone);
+            var basis = clone.Document.Timelines.Single(t => t.Variant is not null).Variant!.BaseVersion;
+            Assert.Equal(source.Document.TimelineId, (await versions.VerifyAsync(basis)).TimelineId);
+            Assert.False(File.Exists(Path.Combine(clone.DirectoryPath, "versions", "manifests", older.Id + ".json")));
+            var queue = Path.Combine(clone.DirectoryPath, "versions", "queue");
+            if (Directory.Exists(queue))
+            {
+                Assert.Empty(Directory.EnumerateDirectories(queue));
+            }
+            var refreshed = await CompositionVariants.RefreshAsync(clone);
+            Assert.Empty(refreshed.Conflicts);
+            Assert.Empty(refreshed.Failures);
+        }
     }
 
     private string Full(string relative) => Path.Combine(root.FullName, relative);
