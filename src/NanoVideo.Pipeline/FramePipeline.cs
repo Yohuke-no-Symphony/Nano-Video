@@ -25,6 +25,9 @@ internal sealed partial class FramePipeline : IDisposable
     private readonly TimelineEngine engine;
     private readonly RenderOrder order;
     private readonly LayerSurfacePool surfaces;
+    private readonly PreviewVideoFrames proxies = new();
+    private bool requiresOriginal;
+    internal bool CanScalePreview { get; private set; }
     private readonly Dictionary<Guid, FlowProgram<Action<SKCanvas>>> programs = [];
     private readonly ReaderWriterLockSlim gate = new();
     private bool disposed;
@@ -175,6 +178,13 @@ internal sealed partial class FramePipeline : IDisposable
                 child.ScriptLogged += log => pipeline.ScriptLogged?.Invoke(child.AtInstance(log));
             }
             _ = pipeline.Duration;
+            // 多 Pass、中间高精度或计算着色器可能依赖整数像素位置和相邻纹素，子合成同样适用。
+            pipeline.requiresOriginal = pipeline.passes.Values.Any(shader => shader.HighPrecision) ||
+                pipeline.materialPasses.Values.Any(material => !material.CanScalePreview) ||
+                pipeline.compositions.Values.Any(child => child.requiresOriginal);
+            pipeline.CanScalePreview = !pipeline.requiresOriginal &&
+                (pipeline.videos.Count + pipeline.passes.Count + pipeline.materialPasses.Count > 0 ||
+                    pipeline.compositions.Values.Any(child => child.CanScalePreview));
             return pipeline;
         }
         catch
@@ -260,6 +270,7 @@ internal sealed partial class FramePipeline : IDisposable
                             inputSeries[port.Id] = step.Input(port.Id, Array.Empty<float>());
                         }
                     }
+                    renderRequest.Value?.BeginScript();
                     var result = await workers[(effect.GraphId, node.Id)].ExecuteAsync(node.Source, frame, inputs,
                         TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId, vectors: inputVectors,
                         onLog: log => ScriptLogged?.Invoke(log with
@@ -267,6 +278,7 @@ internal sealed partial class FramePipeline : IDisposable
                             GraphId = effect.GraphId, NodeId = node.Id, EffectId = effect.Id, TimelineId = file.Document.TimelineId
                         }))
                         .ConfigureAwait(false);
+                    renderRequest.Value?.EndScript();
                     if (!result.Success)
                     {
                         throw new InvalidDataException(string.Join(" · ", result.Diagnostics.Select(e =>
@@ -418,10 +430,17 @@ internal sealed partial class FramePipeline : IDisposable
                     // 绘制回调可能晚于当前节点求值，先捕获本帧的参数。
                     var vectors = pass.VectorUniforms.Count == 0 ? null :
                         pass.VectorUniforms.ToDictionary(name => name, name => step.Vector(name));
+                    var request = renderRequest.Value;
+                    var raster = request?.RasterSize(Size) ?? Size;
                     Layer(canvas => surfaces.WithInput(pass.UsesInput ? child : null, layer =>
                         surfaces.WithInput(pass.UsesInputB ? childB : null, layerB =>
-                            pass.Draw(canvas, Size, frame, energy * gain, layer, motion: motion, tint: node.Color,
-                                bands: frequencies, inputB: layerB, progress: phase, vectors: vectors, values: parameters.Values))));
+                        {
+                            request?.BeginShader();
+                            pass.Draw(canvas, raster, frame, energy * gain, layer, motion: motion, tint: node.Color,
+                                bands: frequencies, inputB: layerB, progress: phase, vectors: vectors, values: parameters.Values,
+                                destination: Size);
+                            request?.EndShader(pass.Backend);
+                        }, raster), raster));
                     break;
                 default:
                     throw new InvalidDataException(LanguageCatalog.Format("GraphUnknownNode", NodeLabels.Title(node)));
@@ -507,6 +526,7 @@ internal sealed partial class FramePipeline : IDisposable
                 pass.Dispose();
             }
             surfaces.Dispose();
+            proxies.Clear();
             Mix.Dispose();
             foreach (var resource in tracks.Values.Cast<IDisposable>().Concat(images.Values).Concat(passes.Values).Concat(videos.Values))
             {

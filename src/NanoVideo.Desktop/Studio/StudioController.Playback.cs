@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Pipeline;
 using Avalonia;
 using Avalonia.Controls;
@@ -6,7 +7,6 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
-using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
@@ -22,13 +22,16 @@ internal sealed partial class StudioController
     private readonly SkiaFrameView preview = new();
     private readonly PlaybackViewModel transport = new();
     private readonly AudioPlayer player = new();
-    private readonly DispatcherTimer playbackTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly PlaybackTicker playbackTimer = new();
+    private readonly AdaptivePreview adaptivePreview = new();
     private FramePipeline? pipeline;
     private CancellationTokenSource? frameLifetime;
     private StudioTaskHandle? loading;
     private StudioTaskHandle? exporting;
     private double position;
     private long lastFrame = -1;
+    private int lastDivisor = 1;
+    private bool scrubbing;
     private bool resume;
     private bool waitingForFirstFrame;
 
@@ -41,6 +44,16 @@ internal sealed partial class StudioController
         transport.ImportRequested += () => _ = RunAsync(ImportAsync);
         transport.RetryPreviewRequested += () => _ = ReloadAsync();
         transport.SeekRequested += Seek;
+        transport.QualityChanged += () =>
+        {
+            adaptivePreview.Reset();
+            if (frameLifetime is not null && (transport.Playing || scrubbing))
+            {
+                previewGeneration++;
+                lastFrame = -1;
+                UpdatePosition(position, transport.Playing);
+            }
+        };
         transport.BeatSourceChanged += UpdateBeat;
         Window.SetPanel(WorkbenchPanel.Preview, display);
         Window.SetPanel(WorkbenchPanel.Timeline, tracks);
@@ -54,6 +67,9 @@ internal sealed partial class StudioController
         });
         transport.ScrubStarted += () =>
         {
+            scrubbing = true;
+            previewGeneration++;
+            lastFrame = -1;
             resume = player.IsPlaying;
             player.Pause();
             playbackTimer.Stop();
@@ -61,12 +77,18 @@ internal sealed partial class StudioController
         };
         transport.ScrubFinished += () =>
         {
+            scrubbing = false;
+            // 结束拖动后即使目标帧号不变，也必须取原始素材并清除在途代理。
+            if (frameLifetime is not null && (lastDivisor != 1 || lastFrame < 0))
+            {
+                UpdatePosition(position);
+            }
             if (resume)
             {
                 _ = RunAsync(TogglePlayback);
             }
         };
-        playbackTimer.Tick += (_, _) =>
+        playbackTimer.Tick += () =>
         {
             var time = player.PositionSeconds - Document.Range.Start;
             if (pipeline is { } current && time >= current.Duration)
@@ -81,7 +103,7 @@ internal sealed partial class StudioController
                 var error = player.Error;
                 transport.Status = error ?? "";
             }
-            UpdatePosition(time);
+            UpdatePosition(time, transport.Playing);
         };
         Opened += () =>
         {
@@ -127,6 +149,10 @@ internal sealed partial class StudioController
         {
             return false;
         }
+        if (dragDocument is null)
+        {
+            previewGeneration++;
+        }
         lastFrame = -1;
         UpdatePosition(position);
         return true;
@@ -139,6 +165,9 @@ internal sealed partial class StudioController
         frameLifetime?.Dispose();
         frameLifetime = null;
         pendingFrame = null;
+        scrubbing = false;
+        adaptivePreview.Reset();
+        transport.PreviewDivisor = 1;
         loading?.RequestCancel();
         loading = null;
         transport.SetAnalysis(null);
@@ -294,6 +323,7 @@ internal sealed partial class StudioController
             player.Pause();
             playbackTimer.Stop();
             transport.Playing = false;
+            UpdatePosition(player.PositionSeconds - Document.Range.Start);
         }
         else
         {
@@ -305,7 +335,7 @@ internal sealed partial class StudioController
             transport.Status = "";
             player.Play(pipeline.Mix, position + Document.Range.Start, Document.Range.Start + pipeline.Duration);
             transport.Playing = true;
-            playbackTimer.Start();
+            playbackTimer.Start(TopLevel.GetTopLevel(preview) ?? Window);
         }
         return Task.CompletedTask;
     }
@@ -315,6 +345,8 @@ internal sealed partial class StudioController
         if (player.IsPlaying)
         {
             player.Seek(Math.Max(0, time + Document.Range.Start));
+            previewGeneration++;
+            lastFrame = -1;
         }
         UpdatePosition(time);
     }
@@ -325,7 +357,7 @@ internal sealed partial class StudioController
             ? $"{beat.Bar}.{beat.Beat}    {beat.Numerator}/{beat.Denominator}    {beat.Bpm:0.##} BPM" : "";
     }
 
-    private void UpdatePosition(double time)
+    private void UpdatePosition(double time, bool predict = false)
     {
         if (pipeline is not { } current)
         {
@@ -334,21 +366,36 @@ internal sealed partial class StudioController
         position = Math.Clamp(time, 0, current.Duration);
         var fps = Document.FrameRate;
         transport.SetPosition(position);
-        var index = (long)Math.Floor(Math.BitIncrement(position * fps.Numerator / fps.Denominator));
-        if (index == lastFrame)
+        var index = playbackTimer.FrameAt(position, current.Duration, fps, predict);
+        var divisor = adaptivePreview.Select(transport.Quality, transport.Playing, scrubbing, current.CanScalePreview);
+        if (index == lastFrame && divisor == lastDivisor)
         {
             return;
         }
+        if (lastDivisor != divisor && divisor == 1 && !transport.Playing && !scrubbing)
+        {
+            previewGeneration++;
+        }
         lastFrame = index;
+        lastDivisor = divisor;
         UpdateBeat();
-        pendingFrame = (current, new(index, fps), frameLifetime?.Token ?? default, previewGeneration);
+        PreviewSample? sample = null;
+        var profile = divisor == 1 ? null : new PreviewRender(divisor);
+        if (PreviewRequested is { } observe)
+        {
+            sample = new(index, profile ??= new());
+            observe(sample);
+        }
+        pendingFrame = new(current, new(index, fps), frameLifetime?.Token ?? default, previewGeneration, profile, sample,
+            predict ? Stopwatch.GetTimestamp() : 0, current.CanScalePreview && transport.Quality == PreviewQuality.Auto);
         if (!presenting)
         {
             _ = PresentAsync();
         }
     }
 
-    private (FramePipeline Pipeline, FrameContext Frame, CancellationToken Token, long Generation)? pendingFrame;
+    internal event Action<PreviewSample>? PreviewRequested;
+    private PreviewRequest? pendingFrame;
     private bool presenting;
 
     private async Task PresentAsync()
@@ -360,7 +407,7 @@ internal sealed partial class StudioController
             var token = request.Token;
             try
             {
-                var render = await request.Pipeline.EvaluateAsync(request.Frame, token);
+                var render = await request.Pipeline.EvaluatePreviewAsync(request.Frame, token, request.Profile);
                 // 暂停时同一帧也可能已有更新的拖动位置在等待。
                 if (!token.IsCancellationRequested && request.Generation == previewGeneration &&
                     (player.IsPlaying || dragDocument is not null || pendingFrame is null))
@@ -371,11 +418,34 @@ internal sealed partial class StudioController
                         waitingForFirstFrame = false;
                         transport.EmptyPreview = "";
                     }
-                    preview.Present(request.Pipeline.Size, (canvas, _) =>
+                    var divisor = request.Profile?.Divisor ?? 1;
+                    transport.PreviewDivisor = divisor;
+                    request.Sample?.Submit();
+                    var offset = Document.Range.Start;
+                    var requested = request.Requested;
+                    var work = requested == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(requested);
+                    preview.Present(request.Pipeline.Size, (canvas, context) =>
                     {
+                        if (token.IsCancellationRequested || request.Generation != Volatile.Read(ref previewGeneration))
+                        {
+                            return;
+                        }
                         try
                         {
+                            var begin = Stopwatch.GetTimestamp();
                             render(canvas);
+                            request.Sample?.Complete(context, render, () => player.PositionSeconds - offset);
+                            var first = Interlocked.Exchange(ref requested, 0L);
+                            if (first != 0)
+                            {
+                                playbackTimer.Observe(first);
+                                if (request.Adaptive)
+                                {
+                                    var fps = request.Frame.FrameRate;
+                                    adaptivePreview.Observe(divisor, (work + Stopwatch.GetElapsedTime(begin)).TotalSeconds,
+                                        (double)fps.Denominator / fps.Numerator);
+                                }
+                            }
                         }
                         catch (Exception error)
                         {

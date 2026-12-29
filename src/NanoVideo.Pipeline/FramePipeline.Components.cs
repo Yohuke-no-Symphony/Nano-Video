@@ -99,8 +99,10 @@ internal sealed partial class FramePipeline
                 TimelineId = file.Document.TimelineId, FrameIndex = context.FrameIndex
             });
 
+            renderRequest.Value?.BeginScript();
             var result = await componentWorker!.ExecuteComponentAsync(component.ScriptId, context, data,
                 TimeSpan.FromSeconds(10), true, token, Log).ConfigureAwait(false);
+            renderRequest.Value?.EndScript();
             if (!result.Success)
             {
                 foreach (var error in result.Diagnostics.Where(d => d.IsError))

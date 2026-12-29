@@ -36,7 +36,7 @@ internal sealed partial class FramePipeline
             {
                 using var pixels = SKImage.FromPixelCopy(new SKImageInfo(decoded.Width, decoded.Height,
                     SKColorType.Bgra8888, SKAlphaType.Unpremul), decoded.Bgra);
-                DrawImage(canvas, pixels);
+                DrawImage(canvas, pixels, new(video.Width, video.Height));
             };
         }
 

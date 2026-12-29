@@ -10,16 +10,28 @@ namespace NanoVideo.Pipeline;
 internal sealed partial class FramePipeline
 {
     private static readonly Action<SKCanvas> emptyLayer = _ => { };
+    private readonly AsyncLocal<PreviewRender?> renderRequest = new();
 
     public Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token) =>
         EvaluateAsync(frame, token, false, preview);
 
+    internal Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token,
+        PreviewRender? request)
+    {
+        if (!CanScalePreview)
+        {
+            request?.UseOriginal();
+        }
+        return EvaluateAsync(frame, token, false, preview, request);
+    }
+
     private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent,
-        FramePreview? snapshot)
+        FramePreview? snapshot, PreviewRender? request = null)
     {
         token.ThrowIfCancellationRequested();
         frame = file.Document.Range.Map(frame, SourceDuration);
         evaluating.Value = snapshot;
+        renderRequest.Value = request;
         var current = snapshot?.Engine ?? engine;
         var inputs = snapshot is null ? propertySet : snapshot.Properties;
         frame = Describe(frame, current);
@@ -48,10 +60,13 @@ internal sealed partial class FramePipeline
         };
     }
 
-    private async Task<VideoFrame> ReadFrameAsync(Guid id, VideoSource video, double seconds, CancellationToken token)
+    private async Task<VideoFrame> ReadFrameAsync(Guid id, VideoSource video, double seconds, CancellationToken token,
+        bool allowScale = true)
     {
         var previous = video.Backend;
-        var frame = await video.GetFrameAsync(seconds, token).ConfigureAwait(false);
+        var frame = allowScale && renderRequest.Value is { Divisor: > 1 } request
+            ? await proxies.ReadAsync(video, seconds, request, token).ConfigureAwait(false)
+            : await video.GetFrameAsync(seconds, token).ConfigureAwait(false);
         if (decoderSelected is not null && video.Backend is { } backend && backend != previous)
         {
             var asset = file.Document.Assets.First(item => item.Id == id);
@@ -188,7 +203,7 @@ internal sealed partial class FramePipeline
                 {
                     using var pixels = SKImage.FromPixelCopy(new SKImageInfo(decoded.Width, decoded.Height,
                         SKColorType.Bgra8888, SKAlphaType.Unpremul), decoded.Bgra);
-                    DrawPlacedImage(canvas, pixels, LayerLayout.Place(Size, layer.Box, new(decoded.Width, decoded.Height)),
+                    DrawPlacedImage(canvas, pixels, LayerLayout.Place(Size, layer.Box, new(video.Width, video.Height)),
                         layer.Box?.Fit == ImageFit.Cover);
                 };
             }
@@ -227,7 +242,7 @@ internal sealed partial class FramePipeline
         return canvas => LayerPass.Apply(canvas, Size, style, result);
     }
 
-    private void DrawImage(SKCanvas canvas, SKImage image) =>
-        canvas.DrawImage(image, LayerPass.Cover(new(image.Width, image.Height), Size),
+    private void DrawImage(SKCanvas canvas, SKImage image, SKSizeI? logical = null) =>
+        canvas.DrawImage(image, LayerPass.Cover(logical ?? new(image.Width, image.Height), Size),
             new SKSamplingOptions(SKFilterMode.Linear));
 }

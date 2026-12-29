@@ -2,6 +2,11 @@
   "LanguageID": "ja-JP",
   "LanguageName": "日本語",
   "Strings": {
+    "PreviewQuality": "プレビュー品質",
+    "PreviewAuto": "自動",
+    "PreviewFull": "フル",
+    "PreviewHalf": "1/2",
+    "PreviewQuarter": "1/4",
     "CompositionChanged": "プロジェクトが変更されました。対象を選択し直してください。",
     "VariantRemoveLocal": "ローカルレイヤーを削除",
     "VariantRetained": "ローカルの変更は後から復元できます。",

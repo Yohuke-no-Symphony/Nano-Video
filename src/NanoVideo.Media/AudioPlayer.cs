@@ -8,7 +8,10 @@ namespace NanoVideo.Media;
 public sealed class AudioPlayer : IDisposable
 {
     private readonly object gate = new();
+    private readonly Lock clockGate = new();
     private readonly Func<IAudioOutput> createDevice;
+    private IAudioOutput? activeOutput;
+    private double outputStart;
     private CancellationTokenSource? cancellation;
     private Task? playback;
     private string? source;
@@ -60,6 +63,21 @@ public sealed class AudioPlayer : IDisposable
             {
                 if (tick is not { } timestamp)
                 {
+                    // 设备时钟可以在相邻两次填充缓冲之间前进。查询与释放互斥，暂停等待泵结束时不持有此锁。
+                    lock (clockGate)
+                    {
+                        if (activeOutput != null)
+                        {
+                            try
+                            {
+                                ReadPosition(activeOutput, outputStart);
+                            }
+                            catch (IOException)
+                            {
+                                // 断开设备由播放线程统一报告，当前帧仍用上次成功读取的位置。
+                            }
+                        }
+                    }
                     return Volatile.Read(ref position);
                 }
                 var elapsed = Stopwatch.GetElapsedTime(timestamp).TotalSeconds;
@@ -212,8 +230,16 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
+    private int ReadPosition(IAudioOutput output, double start)
+    {
+        var (played, queued) = output.ReadClock();
+        Volatile.Write(ref position, Math.Min(end, start + played / (double)AudioMix.SAMPLE_RATE));
+        return queued;
+    }
+
     private void Pump(double start, CancellationToken token)
     {
+        IAudioOutput? output = null;
         try
         {
             const int RATE = AudioMix.SAMPLE_RATE;
@@ -226,7 +252,7 @@ public sealed class AudioPlayer : IDisposable
             using var interrupt = decoder == null ? default : token.Register(decoder.Cancel);
             decoder?.Open(RATE, Math.Max(first, 0));
             token.ThrowIfCancellationRequested();
-            using var output = createDevice();
+            output = createDevice();
             var samples = new float[BLOCK * 2];
             var submitted = 0L;
             var started = false;
@@ -237,8 +263,11 @@ public sealed class AudioPlayer : IDisposable
                 {
                     output.Pause(true);
                 }
-                var (played, queued) = output.ReadClock();
-                Volatile.Write(ref position, Math.Min(end, start + played / (double)RATE));
+                int queued;
+                lock (clockGate)
+                {
+                    queued = ReadPosition(output, start);
+                }
                 if (token.IsCancellationRequested)
                 {
                     return;
@@ -289,6 +318,11 @@ public sealed class AudioPlayer : IDisposable
                 {
                     output.Pause(false);
                     started = true;
+                    lock (clockGate)
+                    {
+                        activeOutput = output;
+                        outputStart = start;
+                    }
                 }
                 token.WaitHandle.WaitOne(5);
             }
@@ -299,6 +333,14 @@ public sealed class AudioPlayer : IDisposable
         catch (Exception exception)
         {
             Volatile.Write(ref error, exception.Message);
+        }
+        finally
+        {
+            lock (clockGate)
+            {
+                activeOutput = null;
+            }
+            output?.Dispose();
         }
     }
 

@@ -78,10 +78,29 @@ internal sealed class PreviewPanel : UserControl
         var shape = Button("ShapeLayer", "NewShapeLayer", () => model.Editor.InsertLayer(ClipKind.Shape));
         text.Name = "AddTextLayer";
         shape.Name = "AddShapeLayer";
+        var quality = new Button
+        {
+            Name = "PreviewQuality", Classes = { "flat" }, Height = 28, MinWidth = 0, FontSize = 12,
+            Padding = new(5, 0), HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        UiLanguage.Bind(quality, Avalonia.Automation.AutomationProperties.NameProperty, "PreviewQuality");
+        var qualities = new MenuFlyout();
+        quality.Flyout = qualities;
+        qualities.Opening += (_, _) =>
+        {
+            qualities.Items.Clear();
+            foreach (var level in Enum.GetValues<PreviewQuality>())
+            {
+                var item = WorkbenchMenu.Item(level == model.Quality ? "Check" : "Fit",
+                    UiLanguage.Get($"Preview{level}"), () => model.Quality = level);
+                item.Tag = level;
+                qualities.Items.Add(item);
+            }
+        };
         var tools = new StackPanel
         {
             Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 1,
-            Children = { text, shape, minus, scale, plus, fit }
+            Children = { text, shape, quality, minus, scale, plus, fit }
         };
         var bar = new TransportBar(model, true, tools);
         Grid.SetRow(bar, 1);
@@ -103,6 +122,19 @@ internal sealed class PreviewPanel : UserControl
         {
             RefreshHint();
             RefreshScale();
+            RefreshQuality();
+        }
+        void RefreshQuality()
+        {
+            var selected = UiLanguage.Get($"Preview{model.Quality}");
+            var actual = UiLanguage.Get(model.PreviewDivisor switch
+            {
+                2 => "PreviewHalf", 4 => "PreviewQuarter", _ => "PreviewFull"
+            });
+            var detail = model.Quality == PreviewQuality.Auto && model.PreviewDivisor == 1 || actual == selected
+                ? selected : $"{selected} · {actual}";
+            quality.Content = $"{detail} ▾";
+            ToolTip.SetTip(quality, $"{UiLanguage.Get("PreviewQuality")} · {actual}");
         }
         AttachedToVisualTree += (_, _) =>
         {
@@ -120,12 +152,16 @@ internal sealed class PreviewPanel : UserControl
             {
                 Reset();
             }
+            if (e.PropertyName is nameof(model.Quality) or nameof(model.PreviewDivisor))
+            {
+                RefreshQuality();
+            }
         };
         viewport.SizeChanged += (_, _) =>
         {
             var width = viewport.Bounds.Width;
             text.IsVisible = shape.IsVisible = width >= 475;
-            minus.IsVisible = plus.IsVisible = width >= 350;
+            minus.IsVisible = plus.IsVisible = width >= 385;
             scale.IsVisible = width >= 555;
             Apply();
         };

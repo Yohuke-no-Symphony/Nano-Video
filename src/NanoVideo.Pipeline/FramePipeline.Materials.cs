@@ -50,6 +50,8 @@ internal sealed partial class FramePipeline
     {
         var material = Material(instance.MaterialId);
         var program = CompileMaterial(material);
+        var request = renderRequest.Value;
+        var raster = program.CanScalePreview && request is not null ? request.RasterSize(Size) : Size;
         var values = new Dictionary<string, float[]>(instance.Values);
         if (effect is not null)
         {
@@ -111,12 +113,13 @@ internal sealed partial class FramePipeline
             }
             else if (videos.TryGetValue(id, out var video))
             {
-                var picture = await ReadFrameAsync(id, video, frame.SourceSeconds, token).ConfigureAwait(false);
+                var picture = await ReadFrameAsync(id, video, frame.SourceSeconds, token, program.CanScalePreview)
+                    .ConfigureAwait(false);
                 decoded[name] = canvas =>
                 {
                     using var pixels = SKImage.FromPixelCopy(new SKImageInfo(picture.Width, picture.Height,
                         SKColorType.Bgra8888, SKAlphaType.Unpremul), picture.Bgra);
-                    DrawImage(canvas, pixels);
+                    DrawImage(canvas, pixels, new(video.Width, video.Height));
                 };
             }
             else
@@ -131,7 +134,10 @@ internal sealed partial class FramePipeline
             {
                 if (index == decoded.Count)
                 {
-                    program.Draw(canvas, Size, frame, layer, other, values, bindings, progress, energy, motion, tint, bands);
+                    request?.BeginShader();
+                    program.Draw(canvas, raster, frame, layer, other, values, bindings, progress, energy, motion, tint,
+                        bands, Size);
+                    request?.EndShader(program.Backend);
                     return;
                 }
                 var (name, render) = decoded.ElementAt(index);
@@ -139,10 +145,10 @@ internal sealed partial class FramePipeline
                 {
                     bindings[name] = image!;
                     Draw(index + 1);
-                });
+                }, raster);
             }
             Draw(0);
-        }));
+        }, raster), raster);
     }
 
     private async ValueTask<Action<SKCanvas>> DrawCommands(DrawCommand[] commands, FrameContext frame, CancellationToken token)

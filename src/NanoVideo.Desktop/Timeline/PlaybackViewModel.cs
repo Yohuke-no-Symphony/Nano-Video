@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
 
@@ -22,6 +23,15 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public event Action<double>? SeekRequested;
     public event Action? ScrubStarted;
     public event Action? ScrubFinished;
+    public event Action? QualityChanged;
+
+    [ObservableProperty]
+    private PreviewQuality quality;
+
+    [ObservableProperty]
+    private int previewDivisor = 1;
+
+    partial void OnQualityChanged(PreviewQuality value) => QualityChanged?.Invoke();
 
     [ObservableProperty]
     private bool canPlay;

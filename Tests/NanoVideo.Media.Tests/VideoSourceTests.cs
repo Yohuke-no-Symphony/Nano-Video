@@ -58,6 +58,14 @@ public sealed class VideoSourceTests
         Assert.Equal(16, first.Height);
         Assert.Equal(32 * 16 * 4, first.Bgra.Length);
         Assert.Equal(.3, first.Seconds, 6);
+        var window = await source.GetFrameWindowAsync(.33);
+        Assert.Equal(first, window.Frame);
+        Assert.Equal(.9, window.EndSeconds, 6);
+        Assert.True(window.Contains(.3));
+        Assert.True(window.Contains(.899));
+        Assert.False(window.Contains(.9));
+        Assert.False(window.Contains(.2999));
+        Assert.Equal(source.DurationSeconds, (await source.GetFrameWindowAsync(4.49)).EndSeconds);
         Assert.Equal(first.Bgra, (await source.GetFrameAsync(.89)).Bgra);
         Assert.Equal(.9, (await source.GetFrameAsync(.9)).Seconds, 6);
         Assert.Equal(4.4, (await source.GetFrameAsync(4.49)).Seconds, 6);

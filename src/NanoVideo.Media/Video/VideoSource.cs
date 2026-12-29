@@ -7,7 +7,7 @@ namespace NanoVideo.Media;
 public sealed class VideoSource : IDisposable
 {
     private const long DEFAULT_CACHE_BYTES = 64 * 1024 * 1024;
-    private const double PTS_ROUNDING_SECONDS = 1e-10;
+    internal const double PTS_ROUNDING_SECONDS = 1e-10;
     private readonly string path;
     private readonly MediaInfo info;
     private readonly long budget;
@@ -55,8 +55,15 @@ public sealed class VideoSource : IDisposable
     }
 
     /// <summary>按显示时间戳取帧。允许时间线减去片段起点产生的亚纳秒舍入误差，区间仍为左闭右开。</summary>
-    public Task<VideoFrame> GetFrameAsync(double seconds, CancellationToken token = default) =>
-        ReadFrameAsync(seconds, false, token);
+    public async Task<VideoFrame> GetFrameAsync(double seconds, CancellationToken token = default) =>
+        (await ReadFrameAsync(seconds, false, token).ConfigureAwait(false)).Current;
+
+    /// <summary>读取当前帧以及下一显示时间戳，供预览代理按源帧真实区间复用。</summary>
+    public async Task<VideoFrameWindow> GetFrameWindowAsync(double seconds, CancellationToken token = default)
+    {
+        var (current, next) = await ReadFrameAsync(seconds, true, token).ConfigureAwait(false);
+        return new(current, next?.Seconds ?? DurationSeconds);
+    }
 
     /// <summary>按相邻显示时间戳步进，适用于可变帧率。最后一帧的下一个边界为源结束时间。</summary>
     public async Task<double> StepAsync(double seconds, int direction, CancellationToken token = default)
@@ -72,8 +79,8 @@ public sealed class VideoSource : IDisposable
         }
         if (direction > 0)
         {
-            var next = await ReadFrameAsync(seconds, true, token).ConfigureAwait(false);
-            return next.Seconds > seconds + PTS_ROUNDING_SECONDS ? next.Seconds : DurationSeconds;
+            var window = await GetFrameWindowAsync(seconds, token).ConfigureAwait(false);
+            return window.EndSeconds;
         }
         var current = await GetFrameAsync(seconds, token).ConfigureAwait(false);
         if (current.Seconds <= 0)
@@ -85,7 +92,7 @@ public sealed class VideoSource : IDisposable
         return previous.Seconds;
     }
 
-    private async Task<VideoFrame> ReadFrameAsync(double seconds, bool next, CancellationToken token)
+    private async Task<(VideoFrame Current, VideoFrame? Next)> ReadFrameAsync(double seconds, bool next, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (!double.IsFinite(seconds) || seconds < 0 || seconds >= DurationSeconds)
@@ -140,10 +147,11 @@ public sealed class VideoSource : IDisposable
             {
                 if (node.Value.Seconds <= upperBound)
                 {
-                    return next && node.Next != null ? node.Next.Value : node.Value;
+                    return (node.Value, node.Next?.Value);
                 }
             }
-            return cache.First?.Value ?? throw new InvalidDataException(LanguageCatalog.Get("MediaNoFrames"));
+            var first = cache.First?.Value ?? throw new InvalidDataException(LanguageCatalog.Get("MediaNoFrames"));
+            return (first, first);
         }
         catch
         {

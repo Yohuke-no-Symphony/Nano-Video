@@ -1,0 +1,38 @@
+using System.Diagnostics;
+using NanoVideo.Pipeline;
+using SkiaSharp;
+
+namespace NanoVideo.Desktop.Rendering;
+
+internal sealed class PreviewSample(long index, PreviewRender render)
+{
+    private int completing;
+    private long completed;
+    public long Index { get; } = index;
+    public long Requested { get; } = Stopwatch.GetTimestamp();
+    public long Submitted { get; private set; }
+    public PreviewRender Render { get; } = render;
+    public Action<GRContext?, Action<SKCanvas>>? Inspect { get; set; }
+    public Action<string>? Presented { get; set; }
+    public double AudioSeconds { get; private set; }
+    public long Completed => Volatile.Read(ref completed);
+    public TimeSpan ShaderTime { get; private set; }
+
+    internal void Submit() => Submitted = Stopwatch.GetTimestamp();
+
+    internal void Complete(GRContext? context, Action<SKCanvas> render, Func<double> clock)
+    {
+        if (Interlocked.Exchange(ref completing, 1) != 0)
+        {
+            return;
+        }
+        // 仅诊断时等待 GPU，不能把 InvalidateVisual、合并掉的提交或重复重绘当成不同的屏幕帧。
+        context?.Flush(submit: true, synchronous: true);
+        var timestamp = Stopwatch.GetTimestamp();
+        AudioSeconds = clock();
+        ShaderTime = Render.Shader;
+        Volatile.Write(ref completed, timestamp);
+        Inspect?.Invoke(context, render);
+        Presented?.Invoke(context?.Backend.ToString() ?? "CPU");
+    }
+}

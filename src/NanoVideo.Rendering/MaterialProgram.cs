@@ -13,6 +13,8 @@ public sealed class MaterialProgram : IDisposable
     private readonly Lock gate = new();
     private readonly Dictionary<string, ShaderProperty> properties = [];
     public IEnumerable<ShaderProperty> Properties => properties.Values;
+    public bool CanScalePreview => passes.Count == 1 && passes[0].Pass.Scale == 1 && !passes[0].Shader.HighPrecision;
+    public ShaderBackend? Backend => passes.Count > 0 ? passes[^1].Shader.Backend : null;
 
     public MaterialProgram(MaterialAsset asset, Func<Guid, string> source, ShaderBackend backend = ShaderBackend.Auto)
     {
@@ -104,18 +106,20 @@ public sealed class MaterialProgram : IDisposable
 
     public void Draw(SKCanvas canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
-        float progress = 0, float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null)
+        float progress = 0, float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
+        SKSizeI? destination = null)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            DrawStages(canvas, size, frame, input, second, parameters, images, progress, energy, motion, tint, bands);
+            DrawStages(canvas, size, frame, input, second, parameters, images, progress, energy, motion, tint, bands,
+                destination ?? size);
         }
     }
 
     private void DrawStages(SKCanvas canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
-        float progress, float energy, float motion, uint tint, float[]? bands)
+        float progress, float energy, float motion, uint tint, float[]? bands, SKSizeI destination)
     {
         Dictionary<int, SKImage> outputs = [];
         var source = input;
@@ -148,8 +152,9 @@ public sealed class MaterialProgram : IDisposable
             }
             if (source is not null)
             {
-                LayerPass.Apply(canvas, size, new() { BlendMode = asset.Blend, Opacity = asset.Opacity }, target =>
-                    target.DrawImage(source, SKRect.Create(size.Width, size.Height), new SKSamplingOptions(SKFilterMode.Linear)));
+                LayerPass.Apply(canvas, destination, new() { BlendMode = asset.Blend, Opacity = asset.Opacity }, target =>
+                    target.DrawImage(source, SKRect.Create(destination.Width, destination.Height),
+                        new SKSamplingOptions(SKFilterMode.Linear)));
             }
         }
         finally

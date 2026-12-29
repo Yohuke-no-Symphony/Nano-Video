@@ -1,0 +1,88 @@
+using System.Runtime.InteropServices;
+using NanoVideo.Media;
+using SkiaSharp;
+
+namespace NanoVideo.Pipeline;
+
+internal sealed class PreviewVideoFrames
+{
+    private const long CACHE_BYTES = 64L * 1024 * 1024;
+    private const int CACHE_FRAMES = 256;
+    private readonly LinkedList<(VideoSource Source, string? Backend, int Divisor, VideoFrameWindow Window)> recent = [];
+    private long bytes;
+
+    internal async Task<VideoFrame> ReadAsync(VideoSource source, double seconds, PreviewRender request,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        // 只复用解码后的原始素材，不缓存剪辑、脚本或合成输出。新版本会加载独立的 VideoSource。
+        lock (recent)
+        {
+            for (var node = recent.First; node is not null; node = node.Next)
+            {
+                var entry = node.Value;
+                if (entry.Source == source && entry.Backend == source.Backend && entry.Divisor == request.Divisor &&
+                    entry.Window.Contains(seconds))
+                {
+                    recent.Remove(node);
+                    recent.AddFirst(node);
+                    request.ProxyHits++;
+                    return entry.Window.Frame;
+                }
+            }
+        }
+        request.ProxyMisses++;
+        var window = await source.GetFrameWindowAsync(seconds, token).ConfigureAwait(false);
+        var size = request.RasterSize(new(source.Width, source.Height));
+        var frame = await Task.Run(() => Scale(window.Frame, size), token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(frame, window.Frame) && frame.Bgra.LongLength <= CACHE_BYTES)
+        {
+            lock (recent)
+            {
+                recent.AddFirst((source, source.Backend, request.Divisor, window with { Frame = frame }));
+                bytes += frame.Bgra.LongLength;
+                while (bytes > CACHE_BYTES || recent.Count > CACHE_FRAMES)
+                {
+                    bytes -= recent.Last!.Value.Window.Frame.Bgra.LongLength;
+                    recent.RemoveLast();
+                }
+            }
+        }
+        return frame;
+    }
+
+    internal void Clear()
+    {
+        lock (recent)
+        {
+            recent.Clear();
+            bytes = 0;
+        }
+    }
+
+    private static VideoFrame Scale(VideoFrame frame, SKSizeI size)
+    {
+        var sourceInfo = new SKImageInfo(frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+        var targetInfo = sourceInfo.WithSize(size);
+        var pixels = GC.AllocateUninitializedArray<byte>(targetInfo.BytesSize);
+        var input = GCHandle.Alloc(frame.Bgra, GCHandleType.Pinned);
+        GCHandle output = default;
+        try
+        {
+            output = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            using var source = new SKPixmap(sourceInfo, input.AddrOfPinnedObject(), sourceInfo.RowBytes);
+            using var target = new SKPixmap(targetInfo, output.AddrOfPinnedObject(), targetInfo.RowBytes);
+            return source.ScalePixels(target, new SKSamplingOptions(SKFilterMode.Linear))
+                ? new(size.Width, size.Height, frame.Seconds, pixels) : frame;
+        }
+        finally
+        {
+            input.Free();
+            if (output.IsAllocated)
+            {
+                output.Free();
+            }
+        }
+    }
+}

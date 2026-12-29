@@ -79,12 +79,19 @@ public sealed class RuntimeEffectPass : IDisposable
         SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
         SKImage? inputB = null, float progress = 0, IReadOnlyDictionary<string, Vector2>? vectors = null,
         IReadOnlyDictionary<string, float[]>? values = null, IReadOnlyDictionary<string, SKImage>? textures = null,
-        IReadOnlyDictionary<string, string>? samplers = null)
+        IReadOnlyDictionary<string, string>? samplers = null, SKSizeI? destination = null)
     {
         ObjectDisposedException.ThrowIf(canvas.Handle == 0, canvas);
         using var result = RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress,
             vectors, values, textures, samplers);
-        canvas.DrawImage(result, 0, 0);
+        if (destination is { } logical && logical != size)
+        {
+            canvas.DrawImage(result, SKRect.Create(logical.Width, logical.Height), new SKSamplingOptions(SKFilterMode.Linear));
+        }
+        else
+        {
+            canvas.DrawImage(result, 0, 0);
+        }
     }
 
     internal SKImage RenderImage(SKSizeI size, FrameContext frame, float energy, SKImage? input = null,

@@ -32,6 +32,43 @@ public sealed class NativeAudioTests
     }
 
     [Fact]
+    public async Task DeviceClockAdvancesWhileTheNextSampleBlockIsBeingProduced()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var device = new ControlledAudioOutput();
+        using var player = new AudioPlayer(() => device);
+        using var resume = new ManualResetEventSlim();
+        var filling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        player.Play((start, output) =>
+        {
+            if (start >= 9600)
+            {
+                filling.TrySetResult();
+                resume.Wait(timeout.Token);
+            }
+            output.Clear();
+        }, 0, 2);
+        try
+        {
+            while (!filling.Task.IsCompleted)
+            {
+                device.Advance(1200);
+                await Task.Delay(2, timeout.Token);
+            }
+            var initial = player.PositionSeconds;
+            device.Advance(2400);
+            Assert.Equal(initial + .05, player.PositionSeconds, 6);
+            device.Disconnect();
+            Assert.Equal(initial + .05, player.PositionSeconds, 6);
+        }
+        finally
+        {
+            resume.Set();
+            player.Stop();
+        }
+    }
+
+    [Fact]
     public async Task ResampledFileSeekUsesTheFirstAudioFrameAsOrigin()
     {
         using var input = new AudioFixture();

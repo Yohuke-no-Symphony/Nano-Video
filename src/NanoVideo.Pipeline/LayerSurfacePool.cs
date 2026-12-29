@@ -3,37 +3,47 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Pipeline;
 
-internal sealed class LayerSurfacePool : IDisposable
+internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
 {
     private const long CACHE_BYTES = 96L * 1024 * 1024;
-    private readonly Stack<SKSurface> available = [];
-    private readonly SKImageInfo info;
-    private readonly int capacity;
+    private readonly List<(SKSizeI Size, SKSurface Surface)> available = [];
+    private long cachedBytes;
 
-    public LayerSurfacePool(SKSizeI size)
-    {
-        info = new(size.Width, size.Height);
-        capacity = (int)Math.Min(4, CACHE_BYTES / (size.Width * (long)size.Height * 4));
-    }
+    private static long Bytes(SKSizeI size) => size.Width * (long)size.Height * 4;
 
-    public void WithInput(Action<SKCanvas>? layer, Action<SKImage?> use)
+    public void WithInput(Action<SKCanvas>? layer, Action<SKImage?> use, SKSizeI? raster = null)
     {
         if (layer is null)
         {
             use(null);
             return;
         }
-        SKSurface? surface;
+        var size = raster ?? logical;
+        SKSurface? surface = null;
         lock (available)
         {
-            available.TryPop(out surface);
+            for (var i = available.Count - 1; i >= 0; i--)
+            {
+                if (available[i].Size == size)
+                {
+                    surface = available[i].Surface;
+                    available.RemoveAt(i);
+                    cachedBytes -= Bytes(size);
+                    break;
+                }
+            }
         }
-        surface ??= SKSurface.Create(info) ?? throw new InvalidOperationException(LanguageCatalog.Get("PipelineShaderInput"));
+        surface ??= SKSurface.Create(new SKImageInfo(size.Width, size.Height))
+            ?? throw new InvalidOperationException(LanguageCatalog.Get("PipelineShaderInput"));
         try
         {
             using (var restore = new SKAutoCanvasRestore(surface.Canvas))
             {
                 surface.Canvas.Clear(SKColors.Transparent);
+                if (size != logical)
+                {
+                    surface.Canvas.Scale(size.Width / (float)logical.Width, size.Height / (float)logical.Height);
+                }
                 layer(surface.Canvas);
             }
             using var snapshot = surface.Snapshot();
@@ -43,9 +53,17 @@ internal sealed class LayerSurfacePool : IDisposable
         {
             lock (available)
             {
-                if (available.Count < capacity)
+                if (Bytes(size) <= CACHE_BYTES)
                 {
-                    available.Push(surface);
+                    // 各种质量共用同一预算，旧尺寸逐渐让位给当前尺寸。
+                    while (available.Count >= 4 || cachedBytes + Bytes(size) > CACHE_BYTES)
+                    {
+                        cachedBytes -= Bytes(available[0].Size);
+                        available[0].Surface.Dispose();
+                        available.RemoveAt(0);
+                    }
+                    available.Add((size, surface));
+                    cachedBytes += Bytes(size);
                 }
                 else
                 {
@@ -59,10 +77,12 @@ internal sealed class LayerSurfacePool : IDisposable
     {
         lock (available)
         {
-            while (available.TryPop(out var surface))
+            foreach (var (_, surface) in available)
             {
                 surface.Dispose();
             }
+            available.Clear();
+            cachedBytes = 0;
         }
     }
 }
