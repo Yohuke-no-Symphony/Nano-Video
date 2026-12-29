@@ -4,6 +4,18 @@ namespace NanoVideo.Application.Projects;
 
 internal static class SequenceCopy
 {
+    internal static void Register(TimelineSequence sequence, Dictionary<Guid, Guid> ids, bool preserveIds = false)
+    {
+        var local = sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.PropertyOverrides)
+            .SelectMany(p => p.LocalDrivers.Concat(p.Drivers ?? []));
+        foreach (var id in ProjectReferences.LocalSources(sequence)
+            .Concat(ProjectReferences.Effects(sequence).Select(e => e.Id))
+            .Concat(ProjectReferences.Drivers(sequence).Concat(local).Select(d => d.Id)))
+        {
+            ids.TryAdd(id, preserveIds ? id : Guid.NewGuid());
+        }
+    }
+
     internal static TimelineSequence Duplicate(TimelineSequence source,
         IReadOnlyDictionary<Guid, Guid>? assets = null, IReadOnlyDictionary<Guid, Guid>? graphs = null,
         Func<Guid, string, string>? portId = null, IReadOnlyDictionary<Guid, Guid>? sources = null,

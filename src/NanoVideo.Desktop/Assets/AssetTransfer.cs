@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -113,6 +111,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             ids.Add(row.Id, Guid.NewGuid());
         }
         var scope = $"Copy{Guid.NewGuid():N}";
+        var copies = new ProjectSelectionCopy(file.Document, ids);
         foreach (var row in selection)
         {
             token.ThrowIfCancellationRequested();
@@ -129,16 +128,14 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             var full = AssetDisk.Resolve(file.DirectoryPath, relative);
             if (row.Timeline)
             {
-                var copy = TimelineFiles.Create(document, name, row.Id, AssetFolders.RelativePath(document, parent), linked: true);
-                var timeline = copy.Timelines.Single(item => item.Id == copy.TimelineId) with { Id = id };
-                var mapped = Remap(timeline);
+                var mapped = copies.Timeline(row.Id, name, relative);
                 document = document with { Timelines = [.. document.Timelines, mapped] };
                 JsonFile.Write(full, mapped, overwrite: false);
             }
             else if (row.Graph)
             {
                 var graph = document.Graphs.Single(item => item.Id == row.Id);
-                var mapped = Remap(graph with { Id = id, Path = relative, Name = name });
+                var mapped = copies.Graph(graph, name, relative);
                 document = document with { Graphs = [.. document.Graphs, mapped] };
                 JsonFile.Write(full, mapped, overwrite: false);
             }
@@ -164,7 +161,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             }
             else if (row.Resource is { } resource)
             {
-                var source = resource.Extension is ".nvstyle" or ".nvmat" ? RemapSource(resource.Source, id) : resource.Source;
+                var source = copies.ResourceSource(resource);
                 var copy = resource with { Id = id, Path = relative, Source = source, Revision = null };
                 document = document with { Resources = [.. document.Resources, copy] };
                 if (resource.IsText)
@@ -203,43 +200,6 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
         {
             File.Delete(path);
             throw;
-        }
-    }
-
-    private T Remap<T>(T value)
-    {
-        var node = JsonSerializer.SerializeToNode(value)!;
-        Rewrite(node);
-        return node.Deserialize<T>()!;
-    }
-
-    private string RemapSource(string source, Guid id)
-    {
-        var node = JsonNode.Parse(source)!.AsObject();
-        Rewrite(node);
-        node["Id"] = id;
-        return node.ToJsonString(new() { WriteIndented = true });
-    }
-
-    private void Rewrite(JsonNode? node)
-    {
-        if (node is JsonObject properties)
-        {
-            foreach (var value in properties.Select(pair => pair.Value).ToArray())
-            {
-                Rewrite(value);
-            }
-        }
-        else if (node is JsonArray items)
-        {
-            foreach (var item in items.ToArray())
-            {
-                Rewrite(item);
-            }
-        }
-        else if (node is JsonValue value && Guid.TryParse(value.ToString(), out var id) && ids.TryGetValue(id, out var target))
-        {
-            value.ReplaceWith(target);
         }
     }
 
