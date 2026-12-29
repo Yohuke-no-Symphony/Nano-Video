@@ -2,14 +2,15 @@ using System.Text.Json;
 using Avalonia.Controls;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
-using NanoVideo.Desktop.ScriptProjects;
+using NanoVideo.Desktop.Startup;
+using NanoVideo.Desktop.Automation;
 using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Studio;
 
-internal sealed class StudioHost
+internal sealed partial class StudioHost
 {
     private readonly List<StudioController> sessions = [];
     private readonly string settingsPath;
@@ -46,6 +47,7 @@ internal sealed class StudioHost
     private static UserSettings Normalize(UserSettings settings) => settings with
     {
         EditorPreferenceVersion = 1,
+        PreviewQuality = PreviewQualitySettings.Parse(settings.PreviewQuality).ToString(),
         MaximumConcurrentTasks = Math.Clamp(settings.MaximumConcurrentTasks, 1, StudioTaskService.MAX_CONCURRENCY)
     };
 
@@ -53,7 +55,8 @@ internal sealed class StudioHost
     {
         settings = Normalize(settings);
         var languageChanged = Settings.Language != settings.Language;
-        var preferencesChanged = Settings.Shortcuts != settings.Shortcuts || Settings.AutoRefreshAssets != settings.AutoRefreshAssets ||
+        var preferencesChanged = Settings.PreviewQuality != settings.PreviewQuality || Settings.PreviewDecodeMode != settings.PreviewDecodeMode ||
+            Settings.Shortcuts != settings.Shortcuts || Settings.AutoRefreshAssets != settings.AutoRefreshAssets ||
             Settings.ExternalEditor != settings.ExternalEditor || Settings.OpenScriptsExternally != settings.OpenScriptsExternally;
         JsonFile.Write(settingsPath, settings);
         Settings = settings;
@@ -72,8 +75,6 @@ internal sealed class StudioHost
     {
         var window = App.CreateMainWindow();
         var session = new StudioController(window, this);
-        sessions.Add(session);
-        window.Closed += (_, _) => sessions.Remove(session);
         window.Opened += async (_, _) =>
         {
             if (SettingsError is not null)
@@ -82,7 +83,7 @@ internal sealed class StudioHost
             }
             if (path is not null)
             {
-                await session.RunAsync(() => OpenAsync(session, path, false));
+                await session.RunAsync(() => session.OpenProjectAsync(path, false));
             }
             else if (welcome)
             {
@@ -92,75 +93,76 @@ internal sealed class StudioHost
         return window;
     }
 
-    public async Task OpenAsync(StudioController current, string path, bool newWindow)
-    {
-        var absolute = Path.GetFullPath(path);
-        var timeline = absolute.EndsWith(".nvtimeline", StringComparison.OrdinalIgnoreCase);
-        if (await ActivateExistingAsync(absolute, null))
-        {
-            return;
-        }
-        if (newWindow && !timeline)
-        {
-            Create(path).Show();
-            return;
-        }
+    internal Guid InstanceId { get; } = Guid.NewGuid();
+    internal McpDesktopAutomation? Automation { get; set; }
+    internal StudioController[] Sessions => sessions.Where(s => s.File is not null && s.Window.IsVisible).ToArray();
+    internal bool Exiting { get; private set; }
+    internal bool Opening => openings.Count != 0;
+    internal event Action? SessionsChanged;
+    internal event Action? NavigationChanged;
 
-        var refresh = Settings.AutoRefreshAssets;
-        var (file, build) = await current.Operations.RunAsync("Tasks.OpenProject", context => Task.Run(() =>
+    internal void Register(StudioController studio)
+    {
+        sessions.Add(studio);
+        studio.Window.Opened += (_, _) => NotifySessionChanged();
+        studio.Window.Closed += (_, _) =>
         {
-            var token = context.CancellationToken;
-            var loaded = ProjectStore.Open(absolute);
-            token.ThrowIfCancellationRequested();
-            if (refresh && loaded.Document.TimelineFiles.Length > 0)
-            {
-                context.ReportProgress(new("Tasks.RefreshAssets"));
-                loaded = AssetDisk.Refresh(loaded);
-            }
-            ScriptVersion? compiled = null;
-            if (loaded.Document.Scripts.Length > 0)
-            {
-                context.ReportProgress(new("Tasks.CompileScripts"));
-                compiled = ScriptVersion.Compile(loaded.Document.Scripts, token, loaded.Document.Resources);
-            }
-            token.ThrowIfCancellationRequested();
-            return (loaded, compiled);
-        }, context.CancellationToken), canCancel: true, resource: absolute);
-        if (!sessions.Contains(current) || await ActivateExistingAsync(file.Path, timeline ? file.Document.TimelineId : null))
-        {
-            return;
-        }
-        if (newWindow)
-        {
-            var window = Create();
-            current = sessions.Single(item => item.Window == window);
-            window.Show();
-        }
-        if (await current.CanReplaceAsync() && sessions.Contains(current))
-        {
-            current.Attach(file, build);
-            Configure(Settings.Opened(file));
-            await current.RequestProjectTrustAsync();
-        }
+            sessions.Remove(studio);
+            NotifySessionChanged();
+            NavigationChanged?.Invoke();
+        };
     }
 
-    private async Task<bool> ActivateExistingAsync(string path, Guid? timeline)
+    internal void NotifySessionChanged() => SessionsChanged?.Invoke();
+
+    internal async Task<bool> RequestExitAsync()
     {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var existing = sessions.FirstOrDefault(item => string.Equals(item.File?.Path, path, comparison));
-        if (existing is null)
+        if (Exiting)
         {
             return false;
         }
-        if (existing.Window.WindowState == WindowState.Minimized)
+        Exiting = true;
+        var prepared = new List<StudioController>();
+        var committed = false;
+        try
         {
-            existing.Window.WindowState = WindowState.Normal;
+            foreach (var session in Sessions)
+            {
+                if (!await session.PrepareCloseAsync(UnsavedPolicy.Ask))
+                {
+                    return false;
+                }
+                prepared.Add(session);
+            }
+            foreach (var session in prepared)
+            {
+                if (!await session.FinishClosePreparationAsync())
+                {
+                    return false;
+                }
+            }
+            if (prepared.Any(s => !s.CanFinishClose))
+            {
+                return false;
+            }
+            committed = true;
+            foreach (var session in prepared)
+            {
+                await session.CommitCloseAsync();
+            }
+            return true;
         }
-        if (timeline.HasValue)
+        finally
         {
-            await existing.SwitchTimelineAsync(timeline.Value);
+            if (!committed)
+            {
+                Exiting = false;
+                foreach (var session in prepared)
+                {
+                    session.CancelClose();
+                }
+                NavigationChanged?.Invoke();
+            }
         }
-        existing.Window.Activate();
-        return true;
     }
 }

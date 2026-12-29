@@ -306,6 +306,18 @@ public static class ScriptLanguage
                 {
                     args += $", Group = {Literal(group)}";
                 }
+                if (port.Order != 0)
+                {
+                    args += $", Order = {port.Order.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                }
+                if (port.Unit is { } unit)
+                {
+                    args += $", Unit = {Literal(unit)}";
+                }
+                if (port.ObjectKind != ComponentObjectKind.Any)
+                {
+                    args += $", ObjectKind = global::NanoVideo.Scripting.ComponentObjectKind.{port.ObjectKind}";
+                }
                 var replacement = $"{(port.IsOutput ? "Output" : "Input")}({Literal(port.Id)}, {Literal(port.Name)}{args})";
                 changes.Add(new(InSource(syntax.Span), replacement));
             }

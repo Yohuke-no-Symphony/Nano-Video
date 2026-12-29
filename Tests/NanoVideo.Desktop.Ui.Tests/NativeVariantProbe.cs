@@ -7,6 +7,10 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Compositions;
+using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Playback;
+using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Variants;
 using NanoVideo.Desktop.Workbench;
 
@@ -17,7 +21,8 @@ internal static class NativeVariantProbe
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 1)
+        var inspectors = args is [_, "--inspectors"];
+        if (args.Length != 1 && !inspectors)
         {
             Console.Error.WriteLine("Specify the screenshot directory.");
             return 2;
@@ -29,13 +34,19 @@ internal static class NativeVariantProbe
         var exit = 1;
         try
         {
-            var (file, update) = VariantReviewProject.CreateAsync(root.FullName).GetAwaiter().GetResult();
-            var placement = VariantReviewProject.CreateAsync(Path.Combine(root.FullName, "position"), insert: true).GetAwaiter().GetResult();
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             Dispatcher.UIThread.Post(async () =>
             {
                 try
                 {
+                    if (inspectors)
+                    {
+                        await CaptureInspectors(root.FullName, output, stop.Token);
+                        exit = 0;
+                        return;
+                    }
+                    var (file, update) = await VariantReviewProject.CreateAsync(root.FullName);
+                    var placement = await VariantReviewProject.CreateAsync(Path.Combine(root.FullName, "position"), insert: true);
                     foreach (var language in new[] { "zh-CN", "en-US", "ja-JP" })
                     {
                         UiLanguage.Use(language);
@@ -62,6 +73,134 @@ internal static class NativeVariantProbe
         finally
         {
             root.Delete(true);
+        }
+    }
+
+    private static async Task CaptureInspectors(string root, string output, CancellationToken token)
+    {
+        var window = App.CreateMainWindow();
+        window.Width = 1600;
+        window.Height = 1020;
+        var host = new StudioHost(root);
+        host.Configure(host.Settings with { AutoRefreshAssets = false });
+        var studio = new StudioController(window, host);
+        var project = ProjectCreationService.Create(root, ProjectDocument.CreateDefault("Inspector"));
+        try
+        {
+            window.Show();
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+            studio.Attach(project);
+            await host.Tasks.DrainAsync(token);
+            await Task.Delay(480, token);
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
+            var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
+            var primary = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+            var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
+            editor.InsertLayer(ClipKind.Text);
+            editor.ChangeText(editor.Selection.ClipId!.Value, "Autumn");
+            var title = editor.Selection;
+            await studio.ResourceCommandAsync("NewStyle", null);
+            var style = studio.Document.Resources.Single(r => r.Extension == ".nvstyle");
+            editor.InsertLayer(ClipKind.Shape);
+            var shape = editor.Selection;
+            foreach (var language in new[] { "zh-CN", "en-US", "ja-JP" })
+            {
+                UiLanguage.Use(language);
+                primary.Width = 264;
+                primary.Background = Avalonia.Media.Brush.Parse("#1B1E20");
+                assets.SelectResource(style.Id);
+                window.ShowPanel(WorkbenchPanel.Properties);
+                await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+                await Task.Delay(360, token);
+                SavePanel("style-" + language);
+                if (!primary.GetVisualDescendants().OfType<TextBox>().Any(t => t.Name == "InspectorStyleSample") ||
+                    primary.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text == style.Name) != 1)
+                {
+                    throw new InvalidOperationException(string.Join(", ", primary.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)));
+                }
+                editor.Select(shape);
+                await Task.Delay(180, token);
+                var queue = primary.GetVisualDescendants().OfType<InspectorSection>().Single(s => s.Name == "InspectorQueue");
+                if (queue.IsExpanded)
+                {
+                    throw new InvalidOperationException(queue.Name);
+                }
+                SavePanel("clip-" + language);
+                queue.IsExpanded = true;
+                primary.UpdateLayout();
+                queue.BringIntoView();
+                await Task.Delay(100, token);
+                SavePanel("queue-" + language);
+                editor.Select(title);
+                await Task.Delay(180, token);
+                ComboBox Selector() => primary.GetVisualDescendants().OfType<AssetReferencePicker>()
+                    .Single(field => field.Picker.Name == "InspectorTextStyle").Picker;
+                Selector().SelectedIndex = 1;
+                await Task.Delay(180, token);
+                if (Selector().SelectedIndex != 1)
+                {
+                    throw new InvalidOperationException(Selector().Name);
+                }
+                Selector().BringIntoView();
+                await Task.Delay(100, token);
+                SavePanel("reference-" + language);
+            }
+            var components = ComponentProbeProject.Create(root);
+            var trust = new ScriptTrust();
+            trust.Open(root, components.Path);
+            trust.Grant(true);
+            UiLanguage.Use("zh-CN");
+            studio.Attach(components);
+            await host.Tasks.DrainAsync(token);
+            var effects = (ScrollViewer)tools[WorkbenchPanel.Effects]!;
+            var track = components.Document.Sequence.Tracks.Single();
+            var clip = track.Clips.Single();
+            editor.Select(new(track.Id, clip.Id));
+            window.ShowPanel(WorkbenchPanel.Effects);
+            effects.Width = 320;
+            effects.Background = Avalonia.Media.Brush.Parse("#1B1E20");
+            var component = clip.Components.Single();
+            while (editor.CurrentComponentFrame(component.Id) is null)
+            {
+                await Task.Delay(100, token);
+            }
+            var debug = effects.GetVisualDescendants().OfType<InspectorSection>().Single(s => s.Name == "ComponentDebug");
+            debug.IsExpanded = true;
+            debug.BringIntoView();
+            await Task.Delay(200, token);
+            var trace = (ComponentTraceViewModel)debug.GetVisualDescendants().OfType<ComponentTraceView>().Single().DataContext!;
+            var liveOutput = effects.GetVisualDescendants().OfType<TextBlock>()
+                .Single(field => Avalonia.Automation.AutomationProperties.GetAutomationId(field) == "ComponentOutput-value");
+            var symbols = debug.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "CopySymbols");
+            if (!trace.Values.Contains("PID", StringComparison.Ordinal) || !trace.Values.Contains("24", StringComparison.Ordinal) ||
+                liveOutput.Text != "24" || !symbols.IsVisible || symbols.Bounds.Width < 72 || !File.Exists(trace.Symbols))
+            {
+                throw new InvalidOperationException(trace.Values + Environment.NewLine + liveOutput.Text);
+            }
+            SaveView(effects, "component-zh-CN");
+            trust.Revoke();
+            var accepted = await InspectorFileTests.InspectFilesAndDropAsync(studio, host, root, SaveView, token);
+            await File.WriteAllTextAsync(Path.Combine(output, "inspector-drop.json"),
+                System.Text.Json.JsonSerializer.Serialize(accepted), token);
+
+            void SavePanel(string name)
+            {
+                SaveView(primary, name);
+            }
+            void SaveView(Control view, string name)
+            {
+                view.UpdateLayout();
+                using var capture = new RenderTargetBitmap(PixelSize.FromSize(view.Bounds.Size, 1));
+                capture.Render(view);
+                using var stream = File.Create(Path.Combine(output, "inspector-" + name + ".png"));
+                capture.Save(stream, PngBitmapEncoderOptions.Default);
+            }
+        }
+        finally
+        {
+            studio.Attach(project);
+            window.Close();
         }
     }
 
@@ -170,7 +309,8 @@ internal static class NativeVariantProbe
                 await Task.Delay(220, token);
                 Save(window, output, $"output-{language}");
                 window.Width = window.MinWidth;
-                window.GetVisualDescendants().OfType<Expander>().Single().IsExpanded = true;
+                window.GetVisualDescendants().OfType<Expander>().Single(section =>
+                    Equals(section.Header, UiLanguage.Get("VersionDependencies"))).IsExpanded = true;
                 await Task.Delay(180, token);
                 Save(window, output, $"output-narrow-{language}");
             }

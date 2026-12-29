@@ -116,7 +116,7 @@ internal sealed partial class StudioController
         }
         CheckCurrent();
         var result = plan.Apply(Document, projectRevision);
-        SequenceEditor.Commit(_ => result.Sequence);
+        CommitPlannedEdit(result.TimelineId, result, "HistoryBatch");
         if (plan.Changes.AddClips.FirstOrDefault() is { } first)
         {
             SequenceEditor.Select(new TimelineSelection(first.TrackId, first.Clip.Id));

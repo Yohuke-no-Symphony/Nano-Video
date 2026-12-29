@@ -18,6 +18,65 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class UnifiedInspectorTests
 {
     [AvaloniaFact]
+    public void RenderOrderFollowsSourceEvenWhenNumbersMatchAndResetsInOneRow()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-inspector-queue-");
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, new(root.FullName));
+        var item = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid()) { RenderQueue = 100 };
+        var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(item.Id) };
+        var clip = new Clip(Guid.NewGuid(), "Plate", ClipKind.Shape, 0, 3)
+        {
+            Effects = [effect], Shape = new(), QueueSourceId = item.Id
+        };
+        var track = new Track(Guid.NewGuid(), "Screen", TrackKind.Standard) { Clips = [clip] };
+        var document = ProjectDocument.CreateDefault("Queue") with
+        {
+            Sequence = new() { Tracks = [track] },
+            Resources = [new(item.Id, "Assets/Plate.nvmat", JsonSerializer.Serialize(item))]
+        };
+        var project = ProjectCreationService.Create(root.FullName, document);
+        try
+        {
+            studio.Attach(project);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var main = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            editor.Select(new(track.Id, clip.Id));
+            Render(window);
+            InspectorSection Queue() => main.GetVisualDescendants().OfType<InspectorSection>().Single(s => s.Name == "InspectorQueue");
+            string? Source() => Queue().GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "InspectorSectionSummary").Text;
+            Assert.Equal(UiLanguage.Get("ProjectMaterial") + " · 100", Source());
+            Assert.False(Queue().IsExpanded);
+            var toggle = Queue().GetVisualDescendants().OfType<Button>().Single(b => b.Name == "InspectorSectionToggle");
+            toggle.Focus();
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            Assert.True(Queue().IsExpanded);
+            Render(window);
+            var reset = Queue().GetVisualDescendants().OfType<Button>().Single(b => b.Name == "QueueReset");
+            Assert.True(reset.IsEffectivelyVisible);
+            Assert.Contains(reset.GetVisualParent()!.GetVisualDescendants(), c => c is TextBox);
+            Click(main, "QueueReset");
+            Render(window);
+            Assert.Equal(UiLanguage.Get("MaterialAutomatic") + " · 100", Source());
+            Assert.Null(studio.Document.Sequence.Tracks.Single().Clips.Single().QueueSourceId);
+            editor.SelectMany([new(track.Id, clip.Id, Property: "Opacity", KeyTime: 0),
+                new(track.Id, clip.Id, Property: "Opacity", KeyTime: 1)], keys: true, extend: false);
+            Render(window);
+            Assert.DoesNotContain(main.GetVisualDescendants(), c => c is TextBox);
+            Assert.Contains(main.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == UiLanguage.Format("InspectorSelectedKeys", 2));
+        }
+        finally
+        {
+            studio.Attach(project);
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task PinnedTextInspectorsEditOnlyTheirOwnObjectsAndRecoverAfterUndo()
     {
         var root = Directory.CreateTempSubdirectory("nv-inspectors-");
@@ -121,7 +180,9 @@ public sealed class UnifiedInspectorTests
             await studio.ResourceCommandAsync("NewStyle", null);
             var shared = Assert.Single(studio.Document.Resources, r => r.Extension == ".nvstyle");
             Render(window);
-            Assert.Contains(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == UiLanguage.Get("InspectorShared"));
+            Assert.DoesNotContain(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == UiLanguage.Get("InspectorShared"));
+            Assert.Single(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == shared.Name);
+            Assert.DoesNotContain(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == shared.Path);
             Assert.DoesNotContain(primary.GetVisualDescendants().OfType<Button>(), b => b.Name == "PropertyDrivers");
             Click(primary, "InspectorPin");
             var pin = Assert.Single(workbench.Inspectors);
@@ -141,6 +202,13 @@ public sealed class UnifiedInspectorTests
             Render(window);
             Click(pin.Body, "InspectorLocate");
             Assert.Equal(shared.Id, Assert.IsType<AssetTreeRow>(assets.Tree.SelectedItem).Id);
+            Render(window);
+            Assert.Single(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == shared.Name);
+            assets.SelectResource(studio.Document.TimelineId);
+            Render(window);
+            Assert.Single(primary.GetVisualDescendants().OfType<InspectorHeader>());
+            Assert.DoesNotContain(primary.GetVisualDescendants().OfType<Button>(), b => b.Name == "StyleBold");
+            Assert.Contains(pin.Body.GetVisualDescendants().OfType<Button>(), b => b.Name == "StyleBold");
             workbench.CloseInspector(pin);
         }
         finally

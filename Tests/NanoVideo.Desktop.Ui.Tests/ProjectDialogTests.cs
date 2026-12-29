@@ -127,7 +127,7 @@ public sealed class ProjectDialogTests : IDisposable
             Assert.False(home.OpenSelected.IsEnabled);
             Click(home, home.NewProject);
             Dispatcher.UIThread.RunJobs();
-            var setup = Assert.IsType<NewProjectDialog>(Assert.Single(window.OwnedWindows));
+            var setup = Assert.IsType<NewProjectDialog>(Assert.Single(home.OwnedWindows));
             Render(setup, "new");
             setup.ProjectName.Text = "分数帧率";
             setup.FrameRateInput.Text = "30/0";

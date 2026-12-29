@@ -4,14 +4,15 @@ using Avalonia.Input;
 namespace NanoVideo.Desktop.Workbench;
 
 internal sealed record WorkbenchCommand(string Group, string Id, ICommand Command, KeyGesture? Default)
+    : WorkbenchAction(Group, Id, Default)
 {
-    public string Label => UiLanguage.Get(Id);
     public bool StartsSection => Id is "Save" or "Export" or "ProjectSettings" or "Collect" or "ImportScript"
-        or "Trust" or "NewTimeline";
+        or "Trust" or "NewTimeline" or "EffectPackageImport";
 
     public string? Icon => Id switch
     {
         "Welcome" => "Clock",
+        "CloseProject" => "Close",
         "UndoProject" => "Undo",
         "RedoProject" => "Redo",
         "New" or "Save" or "SaveAs" or "Import" or "Collect" or "Refresh" or "Restore" or "Settings"
@@ -25,8 +26,8 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
         "VariantReview" => "Refresh",
         "Open" => "FolderOpen",
         "RegenerateIde" => "Refresh",
-        "ImportScript" => "Import",
-        "ExportScript" => "Export",
+        "ImportScript" or "EffectPackageImport" => "Import",
+        "ExportScript" or "EffectPackageExport" => "Export",
         "DuplicateTimeline" => "Copy",
         "InsertComposition" => "Layers",
         "ParentComposition" or "TimelineSettings" or "CompositionExtract" => "Timeline",

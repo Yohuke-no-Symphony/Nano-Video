@@ -249,7 +249,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await StopAsync().ConfigureAwait(false);
+            await StopAsync(graceful: true).ConfigureAwait(false);
         }
         finally
         {
@@ -269,6 +269,7 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
 
         // Windows 上匿名管道的阻塞读取可能要等写端关闭才能结束。
         using var registration = cancellationToken.Register(static value => Terminate((Process)value!), worker);
+        var compilation = request.Artifact?.Build.Key;
         if (request.Artifact is not null && sentRevision == request.Revision)
         {
             request = request with { Artifact = null };
@@ -287,6 +288,10 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             var message = JsonSerializer.Deserialize<ScriptResponse>(response);
             if (message is { Result: null, Log: { } log })
             {
+                if (log.WorkerProcessId != worker.Id || log.Compilation != compilation)
+                {
+                    throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+                }
                 onLog?.Invoke(log);
                 ScriptLogged?.Invoke(log);
                 continue;
@@ -295,7 +300,14 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
             {
                 throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
             }
-            sentRevision = request.ScriptId is null ? -1 : request.Revision;
+            if (result.Success && (result.WorkerProcessId != worker.Id || result.Compilation != compilation))
+            {
+                throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+            }
+            if (request.ScriptId.HasValue)
+            {
+                sentRevision = result.Compilation is null ? -1 : request.Revision;
+            }
             return result;
         }
     }
@@ -331,13 +343,28 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         }
     }
 
-    private async Task StopAsync()
+    private async Task StopAsync(bool graceful = false)
     {
         if (worker is { } process)
         {
             worker = null;
             using (process)
             {
+                if (graceful && !process.HasExited)
+                {
+                    // 让工作进程的 finally 释放实例资源。若用户脚本的 Dispose 卡住，仍能结束宿主。
+                    try
+                    {
+                        process.StandardInput.Close();
+                        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                        await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+                        return;
+                    }
+                    catch (Exception error) when (error is OperationCanceledException or IOException)
+                    {
+                        // 管道损坏或脚本未在退出期限内返回。
+                    }
+                }
                 Terminate(process);
                 await process.WaitForExitAsync().ConfigureAwait(false);
             }

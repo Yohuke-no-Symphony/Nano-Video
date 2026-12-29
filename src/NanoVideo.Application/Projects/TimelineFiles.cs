@@ -118,10 +118,11 @@ public static class TimelineFiles
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    internal static ProjectFile Index(ProjectFile file)
+    internal static ProjectFile Index(ProjectFile file, ProjectWritePlan? plan = null)
     {
         FileReference Reference(Guid id, string path) =>
-            new(id, path) { Revision = Revision(Path.Combine(file.DirectoryPath, path)) };
+            new(id, path) { Revision = plan is null ? Revision(Path.Combine(file.DirectoryPath, path))
+                : plan.Revision(Path.Combine(file.DirectoryPath, path)) };
         return file with
         {
             Document = file.Document with
@@ -138,7 +139,7 @@ public static class TimelineFiles
         var document = file.Document;
         var timelines = document.TimelineFiles.ToDictionary(r => r.Id);
         var graphs = document.GraphFiles.ToDictionary(r => r.Id);
-        return AssetDatabase.HasExternalChanges(file) ||
+        return ManifestChanged(file) || AssetDatabase.HasExternalChanges(file) ||
             document.Timelines.Any(t => Changed(timelines.GetValueOrDefault(t.Id), t.Path, ".nvtimeline")) ||
             document.Graphs.Any(g => Changed(graphs.GetValueOrDefault(g.Id), g.Path, ".nvgraph"));
 
@@ -153,11 +154,14 @@ public static class TimelineFiles
         }
     }
 
+    public static bool ManifestChanged(ProjectFile file) =>
+        file.ManifestRevision is { } expected && Revision(file.Path) != expected;
+
     private static bool HasChanged(ProjectFile file, string path, FileReference? reference) =>
         reference?.Revision is { } revision && Revision(path) != revision &&
         (File.Exists(path) || File.Exists(file.Path));
 
-    internal static ProjectDocument PrepareSave(ProjectFile file)
+    internal static ProjectDocument PrepareSave(ProjectFile file, ProjectWritePlan? plan = null)
     {
         var document = Capture(Prepare(file).Document);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -169,6 +173,7 @@ public static class TimelineFiles
         void Check<T>(string relative, string extension, Guid id, FileReference? reference, Func<T, Guid> key)
         {
             var path = Resolve(file.DirectoryPath, relative, extension);
+            _ = plan?.Watch(path);
             if (HasChanged(file, path, reference))
             {
                 throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", relative));
@@ -192,7 +197,7 @@ public static class TimelineFiles
         return document with { Timelines = timelines, Graphs = graphs };
     }
 
-    internal static ProjectFile Save(ProjectFile file)
+    internal static ProjectFile Save(ProjectFile file, ProjectWritePlan plan)
     {
         var document = file.Document;
         static NodeGraph ReferencesOnly(NodeGraph graph)
@@ -205,12 +210,12 @@ public static class TimelineFiles
 
         foreach (var item in document.Timelines)
         {
-            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item);
+            plan.WriteJson(Path.Combine(file.DirectoryPath, item.Path), item);
         }
         foreach (var item in document.Graphs)
         {
-            JsonFile.Write(Path.Combine(file.DirectoryPath, item.Path), item with { Graph = ReferencesOnly(item.Graph) });
+            plan.WriteJson(Path.Combine(file.DirectoryPath, item.Path), item with { Graph = ReferencesOnly(item.Graph) });
         }
-        return Index(file with { Document = document });
+        return Index(file with { Document = document }, plan);
     }
 }

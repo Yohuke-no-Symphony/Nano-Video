@@ -16,7 +16,7 @@ internal static class VideoExport
         CreateTask(snapshot, new ExportTarget(output), trusted, overwrite, scopeId, scriptLogged);
 
     internal static StudioTask CreateTask(VersionSnapshot snapshot, ExportTarget output, bool trusted, bool overwrite, Guid? scopeId = null,
-        Action<ScriptLog>? scriptLogged = null)
+        Action<ScriptLog>? scriptLogged = null, Action? beforeStart = null)
     {
         return new("VideoExport", context =>
         {
@@ -24,7 +24,7 @@ internal static class VideoExport
             var progress = new MediaTaskProgress(context);
             var token = context.CancellationToken;
             return Task.Run(() => RunFrozenAsync(snapshot, output, token, progress, trusted, overwrite,
-                progress, progress.ReportBackend, context.EnterCommit, scriptLogged), token);
+                progress, progress.ReportBackend, context.EnterCommit, scriptLogged, beforeStart), token);
         }, $"{snapshot.File.Document.Name} · {Path.GetFileName(output.FullPath)}")
         {
             ScopeId = scopeId, Resources = [StudioTaskScope.FileResource(output.ResourcePath)]
@@ -43,9 +43,10 @@ internal static class VideoExport
             enterCommit, scriptLogged).ConfigureAwait(false);
     }
 
-    private static Task RunFrozenAsync(VersionSnapshot snapshot, ExportTarget output, CancellationToken token,
+    internal static Task RunFrozenAsync(VersionSnapshot snapshot, ExportTarget output, CancellationToken token,
         IProgress<double>? progress, bool trusted, bool overwrite, IProgress<SpectrumProgress>? spectrumProgress,
-        Action<ExportEvent>? diagnostic, Action? enterCommit, Action<ScriptLog>? scriptLogged)
+        Action<ExportEvent>? diagnostic, Action? enterCommit, Action<ScriptLog>? scriptLogged,
+        Action? beforeStart = null, Action<ExportEvent>? completed = null, ExportSettings? settings = null)
     {
         token.ThrowIfCancellationRequested();
         snapshot.Verify();
@@ -55,13 +56,13 @@ internal static class VideoExport
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidPath"));
         }
-        var document = file.Document;
-        var fonts = document.Resources.Where(r => !r.Missing && r.Extension is ".ttf" or ".otf" or ".ttc" &&
+        var document = settings is null ? file.Document : TimelineFiles.Capture(file.Document with { Export = settings });
+        var fonts = document.Resources.Where(r => !r.Missing && r.IsFont &&
                 ResourceReferences.IsReferenced(document, r.Id))
             .ToDictionary(r => r.Id, r => AssetDisk.Resolve(file.DirectoryPath, r.Path));
         var inputs = document.Assets.Select(asset => AssetCatalog.Resolve(file, asset)).Concat(fonts.Values);
         return ExportClient.RunAsync(document, file.Path, inputs, output, trusted, overwrite, Report, token, enterCommit,
-            fonts, snapshot.Inputs);
+            fonts, snapshot.Inputs, beforeStart);
 
         void Report(ExportEvent value)
         {
@@ -69,6 +70,10 @@ internal static class VideoExport
             {
                 case ExportEventKind.Progress:
                 case ExportEventKind.Completed:
+                    if (value.Kind == ExportEventKind.Completed)
+                    {
+                        completed?.Invoke(value);
+                    }
                     progress?.Report(value.Fraction);
                     break;
                 case ExportEventKind.Spectrum:

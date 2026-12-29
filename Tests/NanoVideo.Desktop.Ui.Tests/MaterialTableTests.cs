@@ -164,22 +164,22 @@ public sealed class MaterialTableTests
                 input.Text = text;
                 input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
             }
-            Assert.False(Find<Expander>("MaterialTable", "palette").IsExpanded);
-            Assert.False(Find<Expander>("MaterialTable", "tone").IsExpanded);
+            Assert.False(Find<InspectorSection>("MaterialTable", "palette").IsExpanded);
+            Assert.False(Find<InspectorSection>("MaterialTable", "tone").IsExpanded);
             Assert.False(Find<Button>("MaterialFollowAll").IsEnabled);
             Assert.Contains("Point Repeat", Assert.IsType<string>(Sampler().SelectedItem));
             Sampler().SelectedItem = "Linear Mirror";
             Assert.Equal("Linear Mirror", Current().Samplers!["taps"]);
             Click("MaterialTableAddPoint", "palette");
             Assert.Equal(3, Current().Gradients!["palette"].Length);
-            var colors = Find<Expander>("MaterialTable", "palette");
+            var colors = Find<InspectorSection>("MaterialTable", "palette");
             Assert.True(colors.IsExpanded);
             var first = colors.GetVisualDescendants().OfType<TextBox>().First(item => item.Text == "#FF00FF00");
             Enter(first, "#FFFF00FF");
             Assert.Equal(0xFFFF00FFu, Current().Gradients!["palette"][0]);
             Click("MaterialTableAddPoint", "tone");
             Assert.Equal(.5, Current().Curves!["tone"][1].Time);
-            var curve = Find<Expander>("MaterialTable", "tone");
+            var curve = Find<InspectorSection>("MaterialTable", "tone");
             Assert.True(curve.IsExpanded);
             var value = curve.GetVisualDescendants().OfType<VectorEditor>().ElementAt(1).Children.OfType<TextBox>().Last();
             Enter(value, .9.ToString("R"));

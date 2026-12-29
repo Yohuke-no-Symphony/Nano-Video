@@ -11,12 +11,15 @@ internal static class LibraryResources
         package.Assets.Select(a => a.Id).Concat(package.Resources.Select(r => r.Id))
             .ToDictionary(id => id, _ => Guid.NewGuid());
 
-    internal static ProjectDocument Collect(ProjectDocument source, ProjectDocument selection)
+    internal static ProjectDocument Collect(ProjectDocument source, ProjectDocument selection,
+        bool explicitOnly = false, CancellationToken token = default)
     {
         var nodes = ProjectReferences.Nodes(selection).ToArray();
-        var selectedScripts = ProjectReferences.Scripts(source, nodes, ProjectReferences.Sequences(selection));
+        var selectedScripts = ProjectReferences.Scripts(source, nodes, ProjectReferences.Sequences(selection), explicitOnly, token);
+        var graphIds = selection.Graphs.Select(graph => graph.Id).ToHashSet();
         var queue = new Queue<Guid>(nodes.Select(n => n.AssetId).OfType<Guid>()
             .Concat(nodes.Select(n => n.MaterialId).OfType<Guid>())
+            .Concat(selection.Graphs.SelectMany(ProjectReferences.LayerDependencies).Where(id => !graphIds.Contains(id)))
             .Concat(selectedScripts.Select(s => s.Id))
             .Concat(selectedScripts.Where(s => s.Kind != "Shader").SelectMany(s => ResourceReferences.DrawDependencies(source, s.Id)))
             .Concat(ProjectReferences.Sequences(selection).SelectMany(ProjectReferences.Media))
@@ -25,6 +28,7 @@ internal static class LibraryResources
         var dependencies = new HashSet<Guid>();
         while (queue.TryDequeue(out var id))
         {
+            token.ThrowIfCancellationRequested();
             if (dependencies.Add(id))
             {
                 foreach (var child in ResourceReferences.Dependencies(source, id))
@@ -73,33 +77,9 @@ internal static class LibraryResources
         }
 
         Guid Id(Guid id) => scriptIds.GetValueOrDefault(id, ids.GetValueOrDefault(id, id));
-        string Remap(ProjectResource item)
-        {
-            if (item.Extension == ".nvmat" && JsonSerializer.Deserialize<MaterialAsset>(item.Source) is { } material)
-            {
-                return JsonSerializer.Serialize(material with
-                {
-                    Id = Id(item.Id), ShaderId = Id(material.ShaderId),
-                    Passes = material.Passes.Select(pass => pass with { ShaderId = Id(pass.ShaderId) }).ToArray(),
-                    Textures = material.Textures.ToDictionary(pair => pair.Key, pair => Id(pair.Value))
-                });
-            }
-            if (item.Extension == ".nvstyle" && JsonSerializer.Deserialize<TextStyleAsset>(item.Source) is { } style)
-            {
-                return JsonSerializer.Serialize(style with
-                {
-                    Id = Id(item.Id), Style = style.Style with
-                    {
-                        FontAssetId = style.Style.FontAssetId is { } font ? Id(font) : null
-                    }
-                });
-            }
-            return item.Source;
-        }
-
         var resources = package.Resources.Select(item => item with
         {
-            Id = Id(item.Id), Source = Remap(item), Path = Map(item.Path), Revision = null
+            Id = Id(item.Id), Source = Remap(item, Id), Path = Map(item.Path), Revision = null
         });
         var shaders = package.Scripts.Where(s => s.Kind == "Shader" && s.Path is not null)
             .ToDictionary(s => Id(s.Id), s => Map(s.Path!));
@@ -109,5 +89,29 @@ internal static class LibraryResources
             Scripts = target.Scripts.Select(script => shaders.TryGetValue(script.Id, out var path)
                 ? script with { Path = path } : script).ToArray()
         });
+    }
+
+    internal static string Remap(ProjectResource item, Func<Guid, Guid> Id)
+    {
+        if (item.Extension == ".nvmat" && JsonSerializer.Deserialize<MaterialAsset>(item.Source) is { } material)
+        {
+            return JsonSerializer.Serialize(material with
+            {
+                Id = Id(item.Id), ShaderId = Id(material.ShaderId),
+                Passes = material.Passes.Select(pass => pass with { ShaderId = Id(pass.ShaderId) }).ToArray(),
+                Textures = material.Textures.ToDictionary(pair => pair.Key, pair => Id(pair.Value))
+            });
+        }
+        if (item.Extension == ".nvstyle" && JsonSerializer.Deserialize<TextStyleAsset>(item.Source) is { } style)
+        {
+            return JsonSerializer.Serialize(style with
+            {
+                Id = Id(item.Id), Style = style.Style with
+                {
+                    FontAssetId = style.Style.FontAssetId is { } font ? Id(font) : null
+                }
+            });
+        }
+        return item.Source;
     }
 }

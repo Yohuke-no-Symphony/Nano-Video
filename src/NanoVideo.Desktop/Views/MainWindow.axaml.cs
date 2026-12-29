@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
+using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Views;
@@ -74,12 +75,7 @@ public sealed partial class MainWindow : Window
             groups.Add(groupId, group);
         }
 
-        gesture ??= id switch
-        {
-            "Play" => new(Key.Space),
-            "Refresh" => new(Key.R, ShortcutMap.PrimaryModifier),
-            _ => null
-        };
+        gesture ??= WorkbenchCommandCatalog.Default(id);
         var action = new WorkbenchCommand(groupId, id, command, gesture);
         commands.Add(action);
         var icon = action.Icon;
@@ -203,8 +199,7 @@ public sealed partial class MainWindow : Window
         {
             slot++;
         }
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NanoVideo", "Layouts");
+        var directory = Path.Combine(UserDataDirectory.Current, "Layouts");
         return new(directory, slot);
     }
 

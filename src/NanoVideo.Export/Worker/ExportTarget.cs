@@ -7,13 +7,24 @@ public sealed class ExportTarget
 {
     private readonly FileVersion? original;
 
-    public ExportTarget(string path)
+    public ExportTarget(string path) : this(path, null)
     {
+    }
+
+    public static ExportTarget Frame(string path, long index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        return new(path, index);
+    }
+
+    private ExportTarget(string path, long? index)
+    {
+        FrameIndex = index;
         FullPath = Path.GetFullPath(path);
-        if (!string.Equals(Path.GetExtension(FullPath), ".mp4", StringComparison.OrdinalIgnoreCase) ||
+        if (!string.Equals(Path.GetExtension(FullPath), index.HasValue ? ".png" : ".mp4", StringComparison.OrdinalIgnoreCase) ||
             Directory.Exists(FullPath) || new FileInfo(FullPath).LinkTarget is not null)
         {
-            throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidPath"));
+            throw new InvalidDataException(LanguageCatalog.Get(index.HasValue ? "ExportInvalidFramePath" : "ExportInvalidPath"));
         }
         ResolvedPath = ResolvePath(FullPath);
         ResourcePath = Key(ResolvedPath);
@@ -21,6 +32,7 @@ public sealed class ExportTarget
     }
 
     public string FullPath { get; }
+    public long? FrameIndex { get; }
     public bool Exists => original.HasValue;
     public string ResourcePath { get; }
     internal string ResolvedPath { get; }

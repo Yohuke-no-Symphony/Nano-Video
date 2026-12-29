@@ -18,6 +18,7 @@ public sealed class GraphEditorView : UserControl
     private readonly Button remove;
     private readonly Button scale;
     private readonly Button extract;
+    private readonly Button users;
     private readonly TextBlock diagnostics = new()
     {
         Foreground = Brush.Parse("#FF9993"),
@@ -49,6 +50,10 @@ public sealed class GraphEditorView : UserControl
         group = ActionButton("Group", "GroupNodes", editor.ToggleGroup);
         ungroup = ActionButton("Ungroup", "UngroupNodes", editor.Ungroup);
         var create = ActionButton("Graph", "PassGraph", () => NewGraph?.Invoke(false));
+        var createEffect = ActionButton("Effect", "LayerEffectCreate", () => NewLayerEffect?.Invoke());
+        createEffect.Name = "LayerEffectCreate";
+        users = ActionButton("Link", "LayerEffectUsers", () => ShowInstances?.Invoke());
+        users.Name = "LayerEffectUsers";
         extract = ActionButton("Layers", "ExtractGraph", () => NewGraph?.Invoke(true));
         var add = new Button
         {
@@ -62,7 +67,7 @@ public sealed class GraphEditorView : UserControl
             Spacing = 2,
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(5, 3),
-            Children = { toggle, add, Divider(), group, ungroup, duplicate, remove, Divider(), create, extract, Divider(), fit, scale }
+            Children = { toggle, add, Divider(), group, ungroup, duplicate, remove, Divider(), create, createEffect, extract, users, Divider(), fit, scale }
         };
         ScrollViewer strip = new()
         {
@@ -138,6 +143,8 @@ public sealed class GraphEditorView : UserControl
     internal GraphCanvas Canvas { get; }
     internal GraphNavigator Navigator { get; } = new();
     internal event Action<bool>? NewGraph;
+    internal event Action? NewLayerEffect;
+    internal event Action? ShowInstances;
     internal Func<NodeGraph, bool>? AllowPaste
     {
         set => editor.AllowPaste = value;
@@ -221,6 +228,7 @@ public sealed class GraphEditorView : UserControl
         group.IsEnabled = inGroup || editor.Selected.Count > 1;
         ungroup.IsEnabled = inGroup;
         duplicate.IsEnabled = editor.Selected.Count != 0;
+        users.IsEnabled = editor.Graph.Nodes.Length > 0;
         extract.IsEnabled = duplicate.IsEnabled && !editor.Graph.Nodes.Any(n =>
             editor.Selected.Contains(n.Id) && n.Kind is "Output" or "GraphInput" or "GraphOutput");
         remove.IsEnabled = duplicate.IsEnabled || editor.SelectedWire is not null;

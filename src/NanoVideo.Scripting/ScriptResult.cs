@@ -7,6 +7,8 @@ namespace NanoVideo.Scripting;
 public sealed record ScriptResult(double? Value, DrawCommand[] Commands, ScriptDiagnostic[] Diagnostics)
 {
     public bool Success => !Diagnostics.Any(item => item.IsError);
+    public string? Compilation { get; init; }
+    public int? WorkerProcessId { get; init; }
     public Dictionary<string, double> Outputs { get; init; } = [];
     public Dictionary<string, Vector2> Vectors { get; init; } = [];
     public Dictionary<string, DrawCommand[]> Layers { get; init; } = [];

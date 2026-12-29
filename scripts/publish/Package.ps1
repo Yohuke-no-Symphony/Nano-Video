@@ -46,6 +46,9 @@ function Publish-NanoVideo
             Invoke-CheckedTool dotnet (@('publish', "src/NanoVideo.$module/NanoVideo.$module.csproj", '-o', $stage) + $common) -Stream
             Merge-NanoVideoPayload $stage $payload
         }
+        # 服务的 ASP.NET Core 运行时与桌面运行时各自解析，避免合并覆盖文件。
+        Invoke-CheckedTool dotnet (@('publish', 'src/NanoVideo.Mcp/NanoVideo.Mcp.csproj', '-o', "$work/Mcp") + $common) -Stream
+        Merge-NanoVideoPayload "$work/Mcp" "$payload/mcp"
         Test-NanoVideoResources $payload
         $native = Test-NanoVideoNativeManifest $payload $Environment $Configuration
         if ($ToolsDirectory)

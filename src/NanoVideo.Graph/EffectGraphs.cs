@@ -38,7 +38,10 @@ public static class EffectGraphs
             Ports = [.. node.Ports],
             ScriptId = node.Kind == "Shader" ? Guid.NewGuid() : node.ScriptId
         }).ToArray();
-        return new(Guid.NewGuid(), name, new(nodes, [.. source.Graph.Connections])) { Kind = source.Kind };
+        return new(Guid.NewGuid(), name, new(nodes, [.. source.Graph.Connections]))
+        {
+            Kind = source.Kind, Definition = source.Definition
+        };
     }
 
     public static FlowProgram<TLayer> Compile<TLayer>(GraphAsset asset, IReadOnlyList<GraphAsset> definitions)

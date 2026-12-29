@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
@@ -30,12 +31,12 @@ internal sealed partial class StudioController
             SaveInspectorResource(resource, JsonSerializer.Serialize(next, resourceJson));
         }
         properties.Children.Clear();
-        Section("Effect", resource.Name, ResourceButton("ProjectApply", "Apply", asset.Id));
-        properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("MaterialShared", assets.Model.Find(asset.Id)?.References ?? 0)));
+        properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", assets.Model.Find(asset.Id)?.References ?? 0)));
         var shaders = Document.Scripts.Where(s => s.Kind == "Shader" && !s.Missing).ToArray();
         var names = shaders.Select(s => s.Path ?? s.Label).ToArray();
-        SelectOption(properties, "Shader", names, Array.FindIndex(shaders, s => s.Id == asset.ShaderId),
-            index => Save(asset with { ShaderId = shaders[index].Id }));
+        var mainShader = new AssetReferenceField(asset.Id, nameof(MaterialAsset.ShaderId), ["Shader"], asset.ShaderId, false);
+        properties.Children.Add(new InspectorRow("Shader", ReferencePicker(mainShader,
+            shaders.Select((shader, i) => ((Guid?)shader.Id, names[i])).ToArray(), asset.ShaderId, "MaterialShader")));
         if (shaders.Length == 0)
         {
             properties.Children.Add(Button(UiLanguage.Resource("ProjectShader"),
@@ -93,9 +94,10 @@ internal sealed partial class StudioController
                     }).ToArray()
                 })));
             PassSwitch(asset, index, enabled => Stage(stage with { Enabled = enabled }));
-            SelectOption(properties, "Shader", [UiLanguage.Get("MaterialAutomatic"), .. names],
-                Array.FindIndex(shaders, s => s.Id == stage.ShaderId) + 1,
-                n => Stage(stage with { ShaderId = n == 0 ? Guid.Empty : shaders[n - 1].Id }));
+            var shaderField = new AssetReferenceField(asset.Id, $"PassShader.{index}", ["Shader"], stage.ShaderId, true);
+            properties.Children.Add(new InspectorRow("Shader", ReferencePicker(shaderField,
+                [(null, UiLanguage.Get("MaterialAutomatic")), .. shaders.Select((shader, n) => ((Guid?)shader.Id, names[n]))],
+                stage.ShaderId == Guid.Empty ? null : stage.ShaderId, "MaterialPassShader")));
             SequenceNumber(UiLanguage.Resource("ChannelScale"), stage.Scale, v => Stage(stage with { Scale = v > 0 ? v : 1 }));
             var available = Enumerable.Range(0, index).Where(n => asset.IsEnabled(asset.Passes[n])).ToArray();
             string[] sources = [UiLanguage.Get("MaterialAutomatic"), UiLanguage.Get("MaterialOriginal"),
@@ -142,10 +144,7 @@ internal sealed partial class StudioController
                 }
             }
             var advanced = new StackPanel { Spacing = 5 };
-            properties.Children.Add(new Expander
-            {
-                Header = UiLanguage.Get("MaterialAdvanced"), Content = advanced, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
-            });
+            properties.Children.Add(new InspectorSection(UiLanguage.Resource("MaterialAdvanced"), advanced));
             SequenceText("VS", stage.VertexEntry ?? "", v => Stage(stage with { VertexEntry = v.Length > 0 ? v : null }), panel: advanced);
             SequenceText("PS", stage.PixelEntry, v => Stage(stage with { PixelEntry = v }), panel: advanced);
             SequenceText("CS", stage.ComputeEntry ?? "", v => Stage(stage with { ComputeEntry = v.Length > 0 ? v : null }), panel: advanced);
@@ -230,13 +229,17 @@ internal sealed partial class StudioController
                 list => [.. list, MaterialEdits.Duplicate(effect)])));
         duplicate.Name = "MaterialDuplicate";
         var actions = Row(ResourceButton("MaterialEditShared", "Open", material.MaterialId), follow, duplicate);
-        actions.Spacing = 1;
-        Grid.SetColumn(actions, 1);
-        effects.Children.Add(new Grid
+        actions.Spacing = 4;
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
+        effects.Children.Add(actions);
+        var materialField = new AssetReferenceField(effect.Id, nameof(MaterialInstance.MaterialId), ["Material"], material.MaterialId, false)
         {
-            ColumnDefinitions = new("*,Auto"), ColumnSpacing = 4,
-            Children = { InspectorRow.Description(UiLanguage.Resource("MaterialInstance")), actions }
-        });
+            Locked = TimelineProperties.IsLocked(Document.Sequence, track)
+        };
+        var choices = Document.Resources.Where(item => !item.Missing && item.Extension == ".nvmat");
+        effects.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectMaterial"),
+            ReferencePicker(materialField, choices.Select(item => ((Guid?)item.Id, item.Name)).ToArray(),
+                material.MaterialId, "InspectorMaterial")));
         effects.Children.Add(new MaterialCompositionView(preview, transport));
         SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, v => Update(e => e with { Enabled = v }), effects);
         SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, v => Update(e => e with { Start = v }), panel: effects);
@@ -411,20 +414,17 @@ internal sealed partial class StudioController
                     var unbound = UiLanguage.Get("SequenceUnbound");
                     var source = items.FirstOrDefault(a => a.Id == shared.Textures.GetValueOrDefault(name))?.Name ?? unbound;
                     var first = effect is null ? unbound : $"{UiLanguage.Get("MaterialFollow")} · {source}";
-                    SelectOption(panel, title, [first, .. items.Select(a => a.Name)],
-                        Array.FindIndex(items, a => a.Id == own.GetValueOrDefault(name)) + 1, n =>
-                        {
-                            var textures = new Dictionary<string, Guid>(asset.Textures);
-                            if (n == 0)
-                            {
-                                textures.Remove(name);
-                            }
-                            else
-                            {
-                                textures[name] = items[n - 1].Id;
-                            }
-                            Save(asset with { Textures = textures });
-                        });
+                    var local = own.TryGetValue(name, out var ownId);
+                    Guid? current = asset.Textures.TryGetValue(name, out var value) ? value : null;
+                    var reference = new AssetReferenceField(effect?.Id ?? shared.Id, "Textures." + name, ["Image", "Video"], current, true)
+                    {
+                        InheritedFrom = effect is null ? null : shared.Id,
+                        IsOverride = effect is not null && local,
+                        Locked = row is not null && TimelineProperties.IsLocked(Document.Sequence, row.Track)
+                    };
+                    var picker = ReferencePicker(reference, [(null, first), .. items.Select(a => ((Guid?)a.Id, a.Name))],
+                        local ? ownId : null, "InspectorTexture");
+                    panel.Children.Add(new InspectorRow(title, picker));
                     continue;
                 }
                 if (property.Type == "SamplerState")

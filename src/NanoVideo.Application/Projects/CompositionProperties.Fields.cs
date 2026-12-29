@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
@@ -33,7 +34,7 @@ public static partial class CompositionProperties
     /// <summary>枚举已有属性。可按公开项筛选，避免为无关的子树和着色器创建预览。</summary>
     public static IEnumerable<CompositionField> Fields(ProjectDocument document,
         Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>?>? shader = null,
-        IReadOnlyCollection<CompositionAddress>? filter = null)
+        IReadOnlyCollection<CompositionAddress>? filter = null, Guid? objectId = null)
     {
         var requested = filter?.ToHashSet();
         var seen = new HashSet<Guid>();
@@ -46,8 +47,8 @@ public static partial class CompositionProperties
             {
                 continue;
             }
-            bool Include(Guid id) => requested is null || requested.Any(a =>
-                a.Target.ObjectId == id && a.InstancePath.AsSpan().SequenceEqual(path));
+            bool Include(Guid id) => (objectId is null || objectId == id) && (requested is null || requested.Any(a =>
+                a.Target.ObjectId == id && a.InstancePath.AsSpan().SequenceEqual(path)));
             foreach (var track in current.Sequence.Tracks)
             {
                 var trackName = prefix + track.Name;
@@ -74,7 +75,7 @@ public static partial class CompositionProperties
                             }
                         }
                     }
-                    if (clip.CompositionId is { } child && !path.Contains(clip.Id) &&
+                    if (objectId is null && clip.CompositionId is { } child && !path.Contains(clip.Id) &&
                         (requested is null || requested.Any(a => a.InstancePath.Length > path.Length &&
                             a.InstancePath.AsSpan().StartsWith(path) && a.InstancePath[path.Length] == clip.Id)) &&
                         current.Timelines.Any(t => t.Id == child))
@@ -267,12 +268,12 @@ public static partial class CompositionProperties
                     AssetKind = kind, AssetId = SourceResolver.Resolve(effect, node).Cast<Guid?>().FirstOrDefault()
                 };
             }
-            else if (node.Kind == "EffectInput" && node.Ports is [var port, ..] && port.Type is "Number" or "Vector2")
+            else if (GraphInputDefaults.TryGet(node, out var fallback))
             {
                 known.Add(key);
-                yield return port.Type == "Number"
-                    ? Number(key, node.Label, effect.Parameters.GetValueOrDefault(key, port.DefaultValue ?? 0))
-                    : Number(key, node.Label, effect.VectorParameters.GetValueOrDefault(key, port.VectorDefaultValue ?? default));
+                yield return fallback.Count == 1
+                    ? Number(key, node.Label, effect.Parameters.GetValueOrDefault(key, fallback.Scalar))
+                    : Number(key, node.Label, effect.VectorParameters.GetValueOrDefault(key, fallback.Vector));
             }
         }
         foreach (var (key, value) in effect.Parameters.Where(p => !known.Contains(p.Key)))

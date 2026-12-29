@@ -10,6 +10,13 @@ public sealed record ScriptComponent(Guid Id, Guid ScriptId)
     public Dictionary<string, PropertyDriver> Music { get; init; } = [];
     public AnimationCurve[] Curves { get; init; } = [];
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Dictionary<string, PropertyReference>? PublishedInputs { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double EffectStart { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? EffectDuration { get; init; }
+
     public ScriptComponent Copy(Func<Guid, Guid> resolve, bool preserveIds = false)
     {
         return this with

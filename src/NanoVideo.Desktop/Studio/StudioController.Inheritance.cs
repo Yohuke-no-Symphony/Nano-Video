@@ -66,11 +66,11 @@ internal sealed partial class StudioController
         }
     }
 
-    internal async Task RefreshVariantsAsync(bool force = false)
+    internal async Task<bool> RefreshVariantsAsync(bool force = false)
     {
         if (File is null || !Document.Timelines.Any(t => t.Variant is not null))
         {
-            return;
+            return false;
         }
         inheritanceTimer.Stop();
         await inheritanceGate.WaitAsync();
@@ -79,7 +79,7 @@ internal sealed partial class StudioController
             if (closing || File is not { } file || !force &&
                 TimelineFiles.Capture(file.Document).Timelines.SequenceEqual(checkedTimelines))
             {
-                return;
+                return false;
             }
             using var cancellation = new CancellationTokenSource();
             inheritanceCheck = cancellation;
@@ -91,7 +91,7 @@ internal sealed partial class StudioController
             }, token);
             if (File != file || closing || token.IsCancellationRequested)
             {
-                return;
+                return false;
             }
             inheritanceCheck = null;
             checkedTimelines = TimelineFiles.Capture(refresh.Document).Timelines;
@@ -104,6 +104,7 @@ internal sealed partial class StudioController
                 projectScope = scope;
                 UpdateHistoryLabels();
                 transport.Status = UiLanguage.Format("VariantUpdates", refresh.Updated.Length);
+                return true;
             }
             else
             {
@@ -125,6 +126,7 @@ internal sealed partial class StudioController
             inheritanceCheck = null;
             inheritanceGate.Release();
         }
+        return false;
     }
 
     private IEnumerable<ConsoleEntry> VariantIssues(ProjectDocument document)

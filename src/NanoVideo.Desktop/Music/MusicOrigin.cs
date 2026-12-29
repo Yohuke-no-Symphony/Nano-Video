@@ -10,6 +10,15 @@ internal sealed record MusicOrigin(string Label, Guid? TrackId, Guid? AssetId, P
     public string Icon => TrackId.HasValue ? "Timeline" :
         Assets.Length == 0 ? "Clock" : Assets[0].Kind == AssetKind.Midi ? "Note" : "Waveform";
 
+    internal static bool ProvidesChannels(ProjectAsset item) => item.Kind == AssetKind.Midi &&
+        !Path.GetExtension(item.Path).Equals(".json", StringComparison.OrdinalIgnoreCase);
+
+    internal MusicController Apply(MusicController controller, BeatMap? beats = null) => controller with
+    {
+        AssetId = AssetId, TrackId = TrackId, Beats = beats, AssetBeats = [],
+        MidiChannel = Assets.Any(ProvidesChannels) ? controller.MidiChannel : null
+    };
+
     public static MusicOrigin[] Choices(ProjectDocument document)
     {
         var choices = new List<MusicOrigin> { new(UiLanguage.Get("MusicManual"), null, null, []) };

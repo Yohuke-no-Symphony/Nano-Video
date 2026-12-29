@@ -10,7 +10,7 @@ namespace NanoVideo.Desktop.Workbench;
 internal sealed partial class PreferencesViewModel : ObservableObject
 {
     private readonly ShortcutRow[] commands;
-    public PreferencesViewModel(UserSettings settings, IReadOnlyList<WorkbenchCommand> registered)
+    public PreferencesViewModel(UserSettings settings, IReadOnlyList<WorkbenchAction> registered)
     {
         PreviewDecodeMode = (int)settings.PreviewDecodeMode;
         Workspace = settings.Workspace;

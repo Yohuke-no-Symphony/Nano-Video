@@ -111,9 +111,15 @@ function Test-NanoVideoManagedPayload
     {
         Assert-NonemptyFile "$Payload/$file"
     }
-    foreach ($module in 'Desktop','Scripting','Application','Core','Export','Graph','Media','Rendering','Timeline','Pipeline','Export.Worker','Media.Interop','Localization')
+    Assert-MatchingFile "$script:RepositoryRoot/src/NanoVideo.Desktop/Automation/Skills/nanovideo-mcp/SKILL.md" "$Payload/Skills/nanovideo-mcp/SKILL.md"
+    foreach ($file in 'Tomlyn.dll','YamlDotNet.dll','mcp/ModelContextProtocol.dll','mcp/ModelContextProtocol.Core.dll',
+        'mcp/ModelContextProtocol.AspNetCore.dll','mcp/Microsoft.Extensions.AI.Abstractions.dll','mcp/System.Private.CoreLib.dll')
     {
-        $path = "$Payload/NanoVideo.$module.dll"
+        Assert-NonemptyFile "$Payload/$file"
+    }
+    foreach ($module in 'Desktop','Scripting','Application','Core','Export','Graph','Media','Rendering','Timeline','Pipeline','Export.Worker','Media.Interop','Localization','Mcp.Protocol','Mcp')
+    {
+        $path = if ($module -eq 'Mcp') { "$Payload/mcp/NanoVideo.Mcp.dll" } else { "$Payload/NanoVideo.$module.dll" }
         Assert-NonemptyFile $path
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
         if ($info.FileVersion -ne $BuildVersion.FileVersion -or $info.ProductVersion -ne $BuildVersion.ProductVersion -or
@@ -123,12 +129,15 @@ function Test-NanoVideoManagedPayload
         }
     }
     $suffix = if ($IsWindows) { '.exe' } else { '' }
-    foreach ($module in 'Desktop','Scripting','Export.Worker')
+    Assert-MatchingFile "$Payload/NanoVideo.Mcp.Protocol.dll" "$Payload/mcp/NanoVideo.Mcp.Protocol.dll"
+    foreach ($module in 'Desktop','Scripting','Export.Worker','Mcp')
     {
-        Assert-NonemptyFile "$Payload/NanoVideo.$module$suffix"
-        Assert-NonemptyFile "$Payload/NanoVideo.$module.deps.json"
-        $runtime = Get-Content -LiteralPath "$Payload/NanoVideo.$module.runtimeconfig.json" -Raw | ConvertFrom-Json
-        if ('Microsoft.NETCore.App' -notin $runtime.runtimeOptions.includedFrameworks.name)
+        $base = if ($module -eq 'Mcp') { "$Payload/mcp" } else { $Payload }
+        Assert-NonemptyFile "$base/NanoVideo.$module$suffix"
+        Assert-NonemptyFile "$base/NanoVideo.$module.deps.json"
+        $runtime = Get-Content -LiteralPath "$base/NanoVideo.$module.runtimeconfig.json" -Raw | ConvertFrom-Json
+        if ('Microsoft.NETCore.App' -notin $runtime.runtimeOptions.includedFrameworks.name -or
+            ($module -eq 'Mcp' -and 'Microsoft.AspNetCore.App' -notin $runtime.runtimeOptions.includedFrameworks.name))
         {
             throw "NanoVideo.$module 未包含 .NET 运行时。"
         }
@@ -140,6 +149,11 @@ function Test-NanoVideoManagedPayload
     if (!$result.Success -or $result.Value -ne 1.75) { throw "脚本进程自检失败 $response" }
     $test = Invoke-NanoVideoCommand "$Payload/NanoVideo.Export.Worker$suffix" @() $Payload
     if ($test.ExitCode -ne 2) { throw "导出进程入口自检失败 $($test.Output)" }
+    $broker = Invoke-NanoVideoCommand "$Payload/mcp/NanoVideo.Mcp$suffix" @('--version') $Payload
+    if ($broker.ExitCode -ne 0 -or $broker.Output -cne $BuildVersion.ProductVersion)
+    {
+        throw "MCP 服务入口或版本自检失败 $($broker.Output)"
+    }
 }
 
 function Test-NanoVideoShaderRuntime
@@ -210,7 +224,7 @@ function Test-NanoVideoPlatform
             Assert-NonemptyFile "$Payload/$name"
         }
         $binaries = @(Get-ChildItem -LiteralPath $Payload -File -Recurse | Where-Object {
-            $_.Extension -eq '.dylib' -or $_.Name -in 'NanoVideo.Desktop','NanoVideo.Export.Worker','NanoVideo.Scripting','ffmpeg','ffprobe','createdump'
+            $_.Extension -eq '.dylib' -or $_.Name -in 'NanoVideo.Desktop','NanoVideo.Export.Worker','NanoVideo.Scripting','NanoVideo.Mcp','ffmpeg','ffprobe','createdump'
         })
         foreach ($file in $binaries)
         {

@@ -80,6 +80,13 @@ public sealed partial class ProjectVersions
         return (await ReadManifestAsync(versionId, token).ConfigureAwait(false)).Restore();
     }
 
+    public async Task<ProjectVersion> DescribeAsync(string versionId, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        using var access = Access(write: false);
+        return (await ReadManifestAsync(versionId, token).ConfigureAwait(false)).Describe(versionId);
+    }
+
     public async Task<ProjectVersion> VerifyAsync(string versionId, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();

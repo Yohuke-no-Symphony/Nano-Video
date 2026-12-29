@@ -33,7 +33,7 @@ public static class ResourceReferences
         var graph = document.Graphs.FirstOrDefault(g => g.Id == resourceId);
         if (graph is not null)
         {
-            return graph.Graph.Nodes.Select(n => n.MaterialId).OfType<Guid>();
+            return graph.Graph.Nodes.Select(n => n.MaterialId).OfType<Guid>().Concat(ProjectReferences.LayerDependencies(graph));
         }
         var sequence = resourceId == document.TimelineId ? document.Sequence :
             document.Timelines.FirstOrDefault(t => t.Id == resourceId)?.Sequence;

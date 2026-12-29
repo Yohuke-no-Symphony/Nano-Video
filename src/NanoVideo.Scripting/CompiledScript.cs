@@ -19,10 +19,15 @@ internal sealed class CompiledScript : IDisposable
     private readonly MethodInfo? evaluate;
     private readonly MethodInfo? plan;
     private readonly Dictionary<string, PropertyInfo> properties = [];
+    private readonly Dictionary<(Guid Instance, Guid Owner, string? Path), IDisposable> prepared = [];
+    private readonly Guid scriptId;
+    private readonly string? version;
 
     internal CompiledScript(ScriptBuild project, Guid id, Assembly assembly)
     {
         Source = "";
+        scriptId = id;
+        version = project.Key;
         var entry = project.Files[id];
         analysis = entry.Analysis ?? new([], [ScriptDiagnostic.Localized("VM2005", "ScriptMenuRequired", 1, 1, true)], false);
         if (!analysis.Success)
@@ -219,7 +224,8 @@ internal sealed class CompiledScript : IDisposable
             }
             parameters[port.Id] = value;
         }
-        // 缓存只保存编译和反射结果。各个挂点和每次跳帧都从声明的初态开始。
+        // 仅共享显式准备的资源。准备阶段和每帧求值都使用独立对象，倒拖时不会沿用上次求值留下的字段。
+        var resources = Resources(inputs);
         var instance = Activator.CreateInstance(node!);
         foreach (var port in analysis.Ports.Where(port => !port.IsOutput))
         {
@@ -233,7 +239,7 @@ internal sealed class CompiledScript : IDisposable
             };
             properties[port.Id].SetValue(instance, argument);
         }
-        evaluate!.Invoke(instance, [frame, inputs with { Parameters = parameters }]);
+        evaluate!.Invoke(instance, [frame, inputs with { Parameters = parameters, Resources = resources }]);
         var outputs = new Dictionary<string, PropertyValue>();
         foreach (var port in analysis.Ports.Where(port => port.IsOutput))
         {
@@ -253,6 +259,23 @@ internal sealed class CompiledScript : IDisposable
         return new(null, [], analysis.Diagnostics) { ComponentOutputs = outputs };
     }
 
+    private IDisposable? Resources(ComponentInputs inputs)
+    {
+        if (!typeof(IComponentPreparation).IsAssignableFrom(node))
+        {
+            return null;
+        }
+        var key = (inputs.InstanceId, inputs.ObjectId, inputs.InstancePath);
+        if (!prepared.TryGetValue(key, out var resources))
+        {
+            var component = (IComponentPreparation)Activator.CreateInstance(node!)!;
+            resources = component.Prepare(new(version!, scriptId, inputs.InstanceId, inputs.ObjectId, inputs.InstancePath)) ??
+                throw new InvalidOperationException(LanguageCatalog.Get("ScriptMissingResources"));
+            prepared.Add(key, resources);
+        }
+        return resources;
+    }
+
     private static bool WithinRange(PropertyValue value, ScriptPort port)
     {
         for (var i = 0; i < value.Count; i++)
@@ -268,6 +291,23 @@ internal sealed class CompiledScript : IDisposable
 
     public void Dispose()
     {
+        List<Exception>? errors = null;
+        foreach (var resource in prepared.Values)
+        {
+            try
+            {
+                resource.Dispose();
+            }
+            catch (Exception error)
+            {
+                (errors ??= []).Add(error);
+            }
+        }
+        prepared.Clear();
         context?.Unload();
+        if (errors is not null)
+        {
+            throw new AggregateException(errors);
+        }
     }
 }

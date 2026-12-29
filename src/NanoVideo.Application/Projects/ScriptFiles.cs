@@ -31,7 +31,9 @@ public static class ScriptFiles
     public static ProjectFile SaveEdits(ProjectFile file, Guid? editedId = null) =>
         Save(file, script => script.Path is null || script.Id == editedId);
 
-    private static ProjectFile Save(ProjectFile file, Func<ScriptAsset, bool> shouldWrite)
+    internal static ProjectFile Stage(ProjectFile file, ProjectWritePlan plan) => Save(file, static _ => true, plan);
+
+    private static ProjectFile Save(ProjectFile file, Func<ScriptAsset, bool> shouldWrite, ProjectWritePlan? plan = null)
     {
         var document = ScriptAssets.Normalize(file.Document);
         var scripts = document.Scripts.ToArray();
@@ -49,6 +51,7 @@ public static class ScriptFiles
                 continue;
             }
             AssetMetadata.Check(file.DirectoryPath, path, script.Id, script.Kind == "Shader" ? "Shader" : "Script");
+            _ = plan?.Watch(path);
             var actual = File.Exists(path) ? Hash(File.ReadAllText(path, utf8)) : null;
             var expected = Hash(source);
             if (expected != actual)
@@ -67,12 +70,12 @@ public static class ScriptFiles
         }
         foreach (var (relative, source, previous) in writes)
         {
-            Write(file, relative, source, previous);
+            Write(file, relative, source, previous, plan);
         }
         foreach (var script in scripts.Where(script => !script.Missing && script.Path is not null))
         {
             AssetMetadata.Ensure(file.DirectoryPath, Resolve(file, script.Path!), script.Id,
-                script.Kind == "Shader" ? "Shader" : "Script");
+                script.Kind == "Shader" ? "Shader" : "Script", plan);
         }
         return Replace(file, document, scripts);
     }
@@ -147,9 +150,15 @@ public static class ScriptFiles
         return file with { Document = ScriptAssets.Normalize(doc with { Scripts = scripts }) };
     }
 
-    internal static void Write(ProjectFile file, string relative, string source, string? previous)
+    internal static void Write(ProjectFile file, string relative, string source, string? previous, ProjectWritePlan? plan = null)
     {
         var path = Resolve(file, relative);
+        if (plan is not null)
+        {
+            plan.WriteText(path, source, previous);
+            return;
+        }
+        ProjectWritePlan.CheckRecovery(file.DirectoryPath, path);
         var parent = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(parent);
         var temp = Path.Combine(parent, $".{Guid.NewGuid():N}.tmp");

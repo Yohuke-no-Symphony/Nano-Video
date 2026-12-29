@@ -17,7 +17,6 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private static readonly JsonSerializerOptions resourceJson = new() { WriteIndented = true };
-    private Guid? selectedStyle;
 
     private void SaveInspectorResource(ProjectResource item, string source)
     {
@@ -109,7 +108,6 @@ internal sealed partial class StudioController
             var style = CurrentStyle();
             var created = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle",
                 key => JsonSerializer.Serialize(new TextStyleAsset(key, style), resourceJson));
-            selectedStyle = created.Id;
             EditStyleResource(created);
             return;
         }
@@ -133,7 +131,6 @@ internal sealed partial class StudioController
         }
         if (item.Extension == ".nvstyle")
         {
-            selectedStyle = item.Id;
             if (command == "Open")
             {
                 EditStyleResource(item);
@@ -146,7 +143,11 @@ internal sealed partial class StudioController
             else
             {
                 var preset = ReadStyle(item);
-                ChangeTextSelection(layer => TextStyles.Apply(layer, preset, command == "Link" ? item.Id : null));
+                if (command != "Link" || textSelection.Clips.Any(pair => pair.Clip.Text?.StyleId != item.Id))
+                {
+                    ChangeTextSelection(layer => command == "Link" ? ApplyTextReference(Document, layer, item.Id) :
+                        TextStyles.Apply(layer, preset, null));
+                }
                 Window.ShowPanel(WorkbenchPanel.Styles);
             }
         }
@@ -175,7 +176,7 @@ internal sealed partial class StudioController
                 InspectMaterial(item);
             }
         }
-        else if (item.Extension is ".otf" or ".ttf" or ".ttc")
+        else if (item.IsFont)
         {
             if (command == "Apply")
             {
@@ -185,11 +186,7 @@ internal sealed partial class StudioController
             }
             else
             {
-                properties.Children.Clear();
-                Section("TextLayer", item.Name);
-                properties.Children.Add(PreviewImage((canvas, size) => DrawStyle(canvas, size, new() { FontAssetId = item.Id })));
-                properties.Children.Add(ResourceButton("ProjectApply", "Apply", item.Id));
-                Window.ShowPanel(WorkbenchPanel.Properties);
+                InspectSharedResource(item);
             }
         }
     }
@@ -210,11 +207,11 @@ internal sealed partial class StudioController
         panel.Children.Add(new InspectorRow(title, picker));
     }
 
-    internal static Image PreviewImage(Action<SKCanvas, SKSizeI> render)
+    internal static Image PreviewImage(Action<SKCanvas, SKSizeI> render, bool transparent = false)
     {
         var size = new SKSizeI(480, 180);
         using var surface = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
-        surface.Canvas.Clear(new SKColor(29, 32, 38));
+        surface.Canvas.Clear(transparent ? SKColors.Transparent : new SKColor(29, 32, 38));
         render(surface.Canvas, size);
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 95);
@@ -238,20 +235,25 @@ internal sealed partial class StudioController
     private static MaterialAsset ReadMaterial(ProjectResource resource) =>
         (JsonSerializer.Deserialize<MaterialAsset>(resource.Source) ?? throw new InvalidDataException(resource.Path)) with { Id = resource.Id };
 
-    private MaterialProgram LoadMaterial(MaterialAsset asset) => new(asset, id =>
+    private MaterialProgram LoadMaterial(MaterialAsset asset) => LoadMaterial(Document, asset);
+
+    private static MaterialProgram LoadMaterial(ProjectDocument document, MaterialAsset asset) => new(asset, id =>
     {
-        var script = Document.Scripts.FirstOrDefault(s => s.Id == id && !s.Missing && s.Kind == "Shader")
+        var script = document.Scripts.FirstOrDefault(s => s.Id == id && !s.Missing && s.Kind == "Shader")
             ?? throw new InvalidOperationException(UiLanguage.Get("MissingSource"));
-        return ShaderIncludes.Expand(Document.Resources, script.Path ?? "", script.Source);
+        return ShaderIncludes.Expand(document.Resources, script.Path ?? "", script.Source);
     });
 
     private void InspectQueue(Track track, Clip? clip)
     {
+        var usesMaterial = false;
         var order = new RenderOrder(Document.Sequence, id =>
         {
             try
             {
-                return Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing) is { } item ? ReadMaterial(item).RenderQueue : null;
+                var value = Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing) is { } item ? ReadMaterial(item).RenderQueue : null;
+                usesMaterial = value.HasValue;
+                return value;
             }
             catch (Exception error) when (error is JsonException or InvalidDataException)
             {
@@ -261,15 +263,20 @@ internal sealed partial class StudioController
         var current = order.Resolve(track, clip);
         var manual = clip is null ? track.RenderQueue : clip.RenderQueue;
         var panel = new StackPanel { Spacing = 5 };
-        var title = UiLanguage.Get(manual.HasValue ? "QueueManual" :
+        var source = manual.HasValue ? "DriverManual" :
             clip is not null && track.RenderQueue.HasValue ? "QueueTrack" :
-            clip?.QueueSourceId is not null && current != order.Automatic(track) ? "ProjectMaterial" : "QueueAutomatic");
-        properties.Children.Add(new Expander { Header = $"{title} · {current}", Content = panel, HorizontalAlignment = HorizontalAlignment.Stretch });
+            usesMaterial ? "ProjectMaterial" : "MaterialAutomatic";
+        properties.Children.Add(new InspectorSection(UiLanguage.Resource("InspectorRenderOrder"), panel,
+            new UiLabel(() => $"{UiLanguage.Get(source)} · {current}")) { Name = "InspectorQueue" });
         void Set(int? value) => SequenceEditor.Commit(s => clip is null
             ? TimelineProperties.ChangeTrack(s, track.Id, t => t with { RenderQueue = value })
             : TimelineProperties.ChangeClip(s, clip.Id, c => c with { RenderQueue = value, QueueSourceId = value.HasValue ? c.QueueSourceId : null }));
-        SequenceNumber("Render Queue", current, value => Set(checked((int)value)), panel: panel);
-        panel.Children.Add(Button(UiLanguage.Resource("QueueReset"), () => Set(null)));
+        var field = SequenceNumber(UiLanguage.Resource("MaterialQueue"), current, value => Set(checked((int)value)), panel: panel);
+        var reset = WorkbenchIcon.Button("Refresh", "QueueReset", () => Set(null));
+        reset.Name = "QueueReset";
+        reset.IsEnabled = manual.HasValue || clip?.QueueSourceId is not null;
+        Grid.SetColumn(reset, 2);
+        field.Children.Add(reset);
         if (clip is not null)
         {
             var items = Document.Resources.Where(r => clip.Effects.Any(e => e.Material?.MaterialId == r.Id)).ToArray();

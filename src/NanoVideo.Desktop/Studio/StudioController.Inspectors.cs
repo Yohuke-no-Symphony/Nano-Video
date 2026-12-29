@@ -16,7 +16,8 @@ internal sealed partial class StudioController
     private readonly List<PinnedInspector> pinnedInspectors = [];
     private PinnedInspector? buildingInspector;
     private WorkbenchPanel inspectorSection = WorkbenchPanel.Properties;
-    private Guid? inspectedResource;
+    private Guid[] inspectedAssets = [];
+    private string inspectedTitle = "";
     private bool inspectorsReady;
 
     private void InitializeInspectors()
@@ -24,17 +25,10 @@ internal sealed partial class StudioController
         inspectorsReady = true;
         Window.Workbench.InspectorLayoutChanged += InspectSelection;
         Window.Workbench.InspectorClosed += tool => pinnedInspectors.RemoveAll(pin => pin.Tool == tool);
-        assets.Tree.SelectionChanged += (_, _) =>
-        {
-            if (assets.Tree.IsKeyboardFocusWithin && assets.Tree.SelectedItems?.Count == 1 &&
-                assets.Tree.SelectedItem is AssetTreeRow { Resource: { Missing: false, Extension: ".nvmat" or ".nvstyle" } item })
-            {
-                InspectSharedResource(item, false);
-            }
-        };
+        assets.InspectionRequested += rows => InspectProjectItems(rows, false);
         Opened += () =>
         {
-            inspectedResource = null;
+            inspectedAssets = [];
             foreach (var pin in pinnedInspectors.ToArray())
             {
                 Window.Workbench.CloseInspector(pin.Tool);
@@ -48,12 +42,17 @@ internal sealed partial class StudioController
 
     private void FollowTimelineSelection(TimelineSelection selection)
     {
-        inspectedResource = null;
+        inspectedAssets = [];
         inspectorSection = selection.EffectId.HasValue && (!selection.KeyTime.HasValue || editingEffectInput)
             ? WorkbenchPanel.Effects
             : selection.Property is null && selection.ClipId is { } id &&
                 Document.Sequence.Tracks.SelectMany(track => track.Clips).Any(clip => clip.Id == id && clip.Text is not null)
                 ? WorkbenchPanel.Styles : WorkbenchPanel.Properties;
+        if (SequenceEditor.SelectedKeys.Count > 1 || SequenceEditor.SelectedClips.Count > 1 &&
+            textSelection.Clips.Length != SequenceEditor.SelectedClips.Count)
+        {
+            inspectorSection = WorkbenchPanel.Properties;
+        }
         var workbench = Window.Workbench;
         var panel = workbench.IsVisible(inspectorSection) ? inspectorSection : WorkbenchPanel.Properties;
         if (selection.EffectId.HasValue && !workbench.IsVisible(panel))
@@ -68,10 +67,24 @@ internal sealed partial class StudioController
 
     private void InspectSharedResource(ProjectResource resource, bool activate = true)
     {
-        inspectedResource = resource.Id;
-        editingStyle = resource.Extension == ".nvstyle" ? resource.Id : null;
-        if (editingStyle.HasValue)
+        if (assets.Model.Find(resource.Id) is { } row)
         {
+            InspectProjectItems([row], activate);
+        }
+    }
+
+    private void InspectProjectItems(AssetTreeRow[] rows, bool activate)
+    {
+        if (rows.Length == 0 && assets.Model.CurrentDirectory is { } folder)
+        {
+            rows = [folder];
+        }
+        inspectedAssets = rows.Select(item => item.Id).ToArray();
+        inspectedTitle = rows.Length == 1 ? rows[0].Name : UiLanguage.Format("ProjectSelectionCount", rows.Length);
+        var next = rows is [{ Resource: { Missing: false, Extension: ".nvstyle" } resource }] ? resource.Id : (Guid?)null;
+        if (editingStyle != next)
+        {
+            editingStyle = next;
             RefreshStyles();
         }
         InspectSelection();
@@ -92,9 +105,25 @@ internal sealed partial class StudioController
             InspectPrimaryProperties();
             return;
         }
-        if (inspectedResource is { } resource)
+        if (inspectedAssets.Length > 1)
+        {
+            InspectMultipleAssets();
+            return;
+        }
+        if (inspectedAssets is [var resource])
         {
             BuildSharedInspector(resource, null);
+            return;
+        }
+        if (!selectedNode.HasValue && SequenceEditor.Document == Document && MultipleSelectionHeader() is { } header)
+        {
+            mainProperties.Children.Clear();
+            mainProperties.Children.Add(header);
+            if (SequenceEditor.SelectedClips.Count > 1 && textSelection.Clips.Length == SequenceEditor.SelectedClips.Count &&
+                !Window.Workbench.IsVisible(WorkbenchPanel.Styles))
+            {
+                Window.Workbench.ShowInline(WorkbenchPanel.Styles, mainProperties);
+            }
             return;
         }
         if (selectedNode.HasValue || SequenceEditor.Selection == default || SequenceEditor.Document != Document)
@@ -102,7 +131,7 @@ internal sealed partial class StudioController
             InspectPrimaryProperties();
             if (!selectedNode.HasValue)
             {
-                mainProperties.Children.Insert(0, new InspectorHeader("InspectorComposition", Document.TimelineName, Document.Name));
+                mainProperties.Children.Insert(0, new InspectorHeader("Timeline", Document.TimelineName, Document.Name));
             }
             return;
         }
@@ -119,6 +148,17 @@ internal sealed partial class StudioController
         }
         var section = inline ? inspectorSection : WorkbenchPanel.Properties;
         mainProperties.Children.Insert(0, SelectionHeader(selection, section, null));
+    }
+
+    private InspectorHeader? MultipleSelectionHeader()
+    {
+        if (SequenceEditor.SelectedKeys.Count > 1)
+        {
+            return new InspectorHeader("Keyframe", UiLanguage.Format("InspectorSelectedKeys", SequenceEditor.SelectedKeys.Count), "");
+        }
+        return SequenceEditor.SelectedClips.Count > 1
+            ? new InspectorHeader("Layers", UiLanguage.Format("InspectorSelectedClips", SequenceEditor.SelectedClips.Count), "")
+            : null;
     }
 
     private InspectorHeader SelectionHeader(TimelineSelection selection, WorkbenchPanel section, PinnedInspector? pin)
@@ -141,7 +181,36 @@ internal sealed partial class StudioController
         }
         var path = string.Join("  /  ", new[] { Document.TimelineName, clip is null ? null : track?.Name, source }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
-        var header = new InspectorHeader("InspectorInstance", title, path);
+        var icon = clip?.Kind switch
+        {
+            _ when selection.EffectId.HasValue => "Effect",
+            ClipKind.Text => "TextLayer",
+            ClipKind.Shape => "ShapeLayer",
+            ClipKind.Composition => "Scenes",
+            ClipKind.Adjustment => "AdjustmentLayer",
+            null => marker is null ? "Layers" : "Marker",
+            _ => clip.Kind.ToString()
+        };
+        var header = new InspectorHeader(icon, title, path);
+        if (clip?.Text is { } titleLayer)
+        {
+            header.AddMenu("SaveAs", "SaveAs", () => _ = RunAsync(() =>
+            {
+                var style = TextStyles.Snapshot(TextStyles.Resolve(titleLayer, Document.Resources));
+                var copy = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle",
+                    id => JsonSerializer.Serialize(new TextStyleAsset(id, style), resourceJson));
+                EditStyleResource(copy);
+                return Task.CompletedTask;
+            }));
+            if (titleLayer.StyleId is { } styleId)
+            {
+                header.AddMenu("Edit", "StyleManage", () => _ = RunAsync(() => ResourceCommandAsync("Open", styleId)));
+            }
+        }
+        if (track is not null && !selection.KeyTime.HasValue && (pin is not null || SequenceEditor.SelectedClips.Count <= 1))
+        {
+            CompositionActions(header, track, clip);
+        }
         void Select(WorkbenchPanel next)
         {
             if (pin is not null)
@@ -180,14 +249,15 @@ internal sealed partial class StudioController
     private void BuildSharedInspector(Guid id, PinnedInspector? pin)
     {
         properties.Children.Clear();
-        if (Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing) is not { } resource)
+        if (assets.Model.Find(id) is not { } item)
         {
             InspectorMissing(pin, false);
             return;
         }
-        var header = new InspectorHeader("InspectorShared", resource.Name, resource.Path);
-        var isStyle = resource.Extension == ".nvstyle";
-        AddPinActions(header, resource.Name, default, id, isStyle ? WorkbenchPanel.Styles : WorkbenchPanel.Properties, pin);
+        var header = new InspectorHeader(item.Icon, item.Name, item.FilePath ?? "");
+        var isStyle = item is { Missing: false, Type: "TextStyle" };
+        AddPinActions(header, item.Name, default, id, isStyle ? WorkbenchPanel.Styles : WorkbenchPanel.Properties, pin);
+        AddAssetActions(header, item, pin);
         try
         {
             if (isStyle)
@@ -201,9 +271,13 @@ internal sealed partial class StudioController
                     BuildStyles(pin, properties, id);
                 }
             }
+            else if (item is { Type: "Material", Resource: { Missing: false } material })
+            {
+                BuildMaterial(material);
+            }
             else
             {
-                BuildMaterial(resource);
+                InspectAsset(item);
             }
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or ArgumentException)
@@ -304,7 +378,7 @@ internal sealed partial class StudioController
 
     private void InspectorMissing(PinnedInspector? pin, bool other)
     {
-        var header = new InspectorHeader(pin is { ResourceId: null } ? "InspectorInstance" : "InspectorShared", pin?.Title ?? "", "");
+        var header = new InspectorHeader("Warning", pin?.Title ?? inspectedTitle, "");
         if (pin is not null)
         {
             if (other)

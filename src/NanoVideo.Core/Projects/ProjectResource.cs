@@ -18,4 +18,9 @@ public sealed record ProjectResource(Guid Id, string Path, string Source = "")
 
     [JsonIgnore]
     public bool IsText => Extension is ".hlsli" or ".nvmat" or ".nvstyle";
+
+    [JsonIgnore]
+    public bool IsFont => IsFontExtension(Extension);
+
+    public static bool IsFontExtension(string extension) => extension.ToLowerInvariant() is ".ttf" or ".otf" or ".ttc" or ".otc";
 }

@@ -61,14 +61,23 @@ public static class AssetDisk
         }
     }
 
-    public static ProjectFile Materialize(ProjectFile file)
+    public static ProjectFile Materialize(ProjectFile file) => Materialize(file, null);
+
+    internal static ProjectFile Materialize(ProjectFile file, ProjectWritePlan? plan)
     {
         var document = file.Document;
         foreach (var folder in AssetFolders.All(document))
         {
             var path = Path.Combine(file.DirectoryPath, AssetFolders.RelativePath(document, folder.Id));
             CheckPath(file.DirectoryPath, path);
-            Directory.CreateDirectory(path);
+            if (plan is null)
+            {
+                Directory.CreateDirectory(path);
+            }
+            else
+            {
+                plan.MakeDirectory(path);
+            }
         }
         var assets = document.Assets.Select(asset =>
         {
@@ -87,21 +96,35 @@ public static class AssetDisk
             if (source != target)
             {
                 CheckPath(file.DirectoryPath, source);
-                for (var i = 2; Path.Exists(target) || Path.Exists(target + ".meta"); i++)
+                for (var i = 2; Exists(target) || Exists(target + ".meta"); i++)
                 {
                     target = Path.Combine(file.DirectoryPath, folder,
                         $"{Path.GetFileNameWithoutExtension(source)} {i}{Path.GetExtension(source)}");
                 }
                 AssetMetadata.Check(file.DirectoryPath, source, asset.Id, "Media");
-                File.Move(source, target);
+                Move(source, target);
                 if (File.Exists(source + ".meta"))
                 {
-                    File.Move(source + ".meta", target + ".meta");
+                    Move(source + ".meta", target + ".meta");
                 }
             }
-            return asset with { Path = Relative(file, target), Fingerprint = Stamp(target) };
+            return asset with { Path = Relative(file, target), Fingerprint = Stamp(plan is null ? target : source) };
         }).ToArray();
         return file with { Document = document with { Assets = assets } };
+
+        bool Exists(string path) => plan?.Exists(path) ?? Path.Exists(path);
+
+        void Move(string from, string to)
+        {
+            if (plan is null)
+            {
+                File.Move(from, to);
+            }
+            else
+            {
+                plan.Relocate(from, to);
+            }
+        }
     }
 
     public static Guid Folder(ProjectDocument document, string path)

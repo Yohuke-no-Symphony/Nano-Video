@@ -32,6 +32,8 @@ internal sealed partial class TimelineBoard : Control
     {
         this.editor = editor;
         Focusable = true;
+        editor.InteractionCanceled += Reset;
+        DetachedFromVisualTree += (_, _) => Reset();
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, DragOver);
         AddHandler(DragDrop.DropEvent, Drop);
@@ -109,6 +111,11 @@ internal sealed partial class TimelineBoard : Control
         {
             context.DrawRectangle(null, TimelinePaint.Active, target, 3);
         }
+        if (selectionBox is { } box)
+        {
+            using var clip = context.PushClip(new Rect(HEADER, 0, WidthInPixels, Bounds.Height));
+            context.DrawRectangle(selectionFill, TimelinePaint.Active, box.Translate(new Vector(0, -offset)));
+        }
         if (guide is { } tick)
         {
             var pen = invalid ? new Pen(Brushes.IndianRed, 2) : TimelinePaint.Active;
@@ -127,7 +134,7 @@ internal sealed partial class TimelineBoard : Control
                 }
             }
             context.DrawLine(pen, new(x, y), new(x, y + h));
-            var label = TimelineRange.Format(tick - editor.Origin, microseconds: Units < .001);
+            var label = resourceDropHint ?? TimelineRange.Format(tick - editor.Origin, microseconds: Units < .001);
             if (sourceDrop is not null)
             {
                 label += " – " + TimelineRange.Format(tick + sourceDrop.Duration - editor.Origin, microseconds: Units < .001);
@@ -304,7 +311,7 @@ internal sealed partial class TimelineBoard : Control
 
     private void DrawKeys(DrawingContext context, TimelineRow row)
     {
-        var curve = row.Curve;
+        var curve = keyPreview is null ? row.Curve : TimelineEditorViewModel.SelectedCurve(keyPreview, row.Selection);
         var y = Top(row);
         var start = Math.Max(HEADER, Pixel(row.Start));
         var finish = Math.Min(Bounds.Width, Pixel(row.Start + row.Duration(editor.End)));
@@ -347,7 +354,7 @@ internal sealed partial class TimelineBoard : Control
             if (x >= start && x <= finish)
             {
                 TimelinePaint.Diamond(context, new(x, key.IsVector ? y + 27 : Y(key.Value)),
-                    editor.Selection == (row.Selection with { KeyTime = key.Time }));
+                    (previewKeys ?? editor.SelectedKeys).Contains(row.Selection with { KeyTime = key.Time }));
             }
         }
     }

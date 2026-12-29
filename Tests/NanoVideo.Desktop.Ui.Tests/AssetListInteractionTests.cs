@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -15,6 +16,51 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class AssetListInteractionTests
 {
+    [AvaloniaFact]
+    public void ActiveInspectionWaitsForReleaseAndIgnoresRefreshAndFocus()
+    {
+        var tree = CreatePanel();
+        tree.Model.TwoColumns = true;
+        var inspected = new List<Guid[]>();
+        tree.InspectionRequested += rows => inspected.Add(rows.Select(row => row.Id).ToArray());
+        var window = new Window { Width = 480, Height = 540, Content = tree };
+        try
+        {
+            window.Show();
+            var row = tree.Model.Visible.Single(entry => entry.Script);
+            tree.Model.Selected = row;
+            tree.Tree.Focus();
+            Render(window);
+            var cell = Assert.IsType<ListBoxItem>(tree.Tree.ContainerFromItem(row));
+            var point = cell.TranslatePoint(new Rect(cell.Bounds.Size).Center, window)!.Value;
+            window.MouseMove(point);
+            window.MouseDown(point, MouseButton.Left);
+            Assert.Empty(inspected);
+            window.MouseUp(point, MouseButton.Left);
+            Assert.Equal([row.Id], Assert.Single(inspected));
+            tree.Model.ThumbnailSize = 54;
+            tree.Filter.Focus();
+            Render(window);
+            Assert.Single(inspected);
+            tree.Filter.Text = ".nvmat";
+            Render(window);
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Render(window);
+            var material = Assert.Single(tree.Model.Visible);
+            Assert.Equal([material.Id], inspected.Last());
+            tree.SelectResource(row.Id);
+            Assert.Equal([row.Id], inspected.Last());
+            tree.Tree.Focus();
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Render(window);
+            Assert.Equal([tree.Model.Selected!.Id], inspected.Last());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void NormalRowsShowOnlyTheFileNameInBothLayoutsAndDetailsFollowSelection()
     {

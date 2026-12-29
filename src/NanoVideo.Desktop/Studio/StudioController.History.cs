@@ -39,7 +39,7 @@ internal sealed partial class StudioController
                         projectScope = false;
                         break;
                     case WorkbenchPanel.Properties:
-                        projectScope = inspectedResource.HasValue || selectedNode.HasValue;
+                        projectScope = inspectedAssets.Length != 0 || selectedNode.HasValue;
                         break;
                     case WorkbenchPanel.Styles:
                         projectScope = editingStyle.HasValue;
@@ -104,10 +104,17 @@ internal sealed partial class StudioController
          before.Graphs != next.Graphs || before.Folders != next.Folders || before.Graph != next.Graph ||
          before.ScriptNamespace != next.ScriptNamespace || before.Name != next.Name);
 
-    private async Task RestoreHistory(bool undo, bool forceProject = false)
+    private async Task RestoreHistory(bool undo, bool forceProject = false, Guid? expectedId = null)
     {
         var project = forceProject || projectScope;
-        await FlushScriptAsync();
+        if (expectedId is null)
+        {
+            await FlushScriptAsync();
+        }
+        else if (HistoryCheckpoint(null, undo)?.Id != expectedId)
+        {
+            throw new InvalidOperationException(UiLanguage.Get("EditHistoryChanged"));
+        }
         var current = Document;
         if (project)
         {

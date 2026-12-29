@@ -14,6 +14,25 @@
 
 编辑工具的 `Plan(EditorSnapshot snapshot, EditorSelection selection)` 返回 [EditorChangeSet](../src/NanoVideo.Core/Scripting/EditorChangeSet.cs)，可新增轨道和片段、替换文字或追加绑定。工作台先显示修改列表和应用后的画面。只有确认且工程与预览仍然匹配时才整体写入时间线，支持一次撤销。播放或此窗口导出期间不能执行工具。取消预览会放弃这批时间线修改。C# 工作进程使用当前用户权限，请先审查脚本，取消无法撤回脚本自行执行的文件或网络操作。
 
+## 自定义组件检查器
+
+工作台通过静态声明生成字段。查看、选择或拖入脚本不会授予运行权限。以下属性可以放进现有的 `[ComponentMenu]` 类型里。
+
+```csharp
+[Input("offset", "偏移", 24, Group = "布局", Order = 1, Unit = "px"), Range(0, 500)]
+public double Offset { get; set; }
+
+[Input("style", "标题样式", Group = "布局", Order = 2, ObjectKind = ComponentObjectKind.TextStyle)]
+public Guid Style { get; set; }
+
+[Output("position", "位置", Unit = "px")]
+public double Position { get; private set; }
+```
+
+`Group` 相同的输入会放进同一折叠区，输出单独分组。`Order` 越小越靠前，相同顺序按声明排列。`Unit` 只改变显示，`Range` 约束输入数值。颜色用 `uint`，二维向量用 `NanoVideo.Core.Projects.Vector2`。修改显示名、分组或顺序时保留第一个参数中的 ID，以便已有工程继续关联。
+
+`Guid` 输入可以通过 [ComponentObjectKind](../src/NanoVideo.Scripting/ComponentObjectKind.cs) 限定引用类型。把工程内的 `.nvstyle` 拖到上例的「标题样式」即可关联，图片和材质会被拒绝。未指定类型时使用 `Any`。检查器和逐帧求值都会校验引用类型。声明出错时从控制台跳转到成员。查看本帧输入、输出和附加调试器的方法见[运行日志](scripting.md#运行日志)。
+
 ## 复制脚本和共用辅助类
 
 在项目面板复制完整的 C# 类型时，工作台会给同一批副本加上独立的命名空间，原始文件不变。以绘制脚本使用同一命名空间下的 `Catalog.Title` 为例。

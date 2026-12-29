@@ -32,10 +32,11 @@ function New-NanoVideoWindowsInstaller
     {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing Windows installer asset: $path" }
     }
-    foreach ($name in @('NanoVideo.Desktop.exe', 'NanoVideo.Export.Worker.exe', 'NanoVideo.Scripting.exe'))
+    foreach ($name in @('NanoVideo.Desktop.exe', 'NanoVideo.Export.Worker.exe', 'NanoVideo.Scripting.exe', 'mcp/NanoVideo.Mcp.exe'))
     {
         if (!(Test-Path -LiteralPath (Join-Path $payload $name) -PathType Leaf)) { throw "Missing published Windows executable: $name" }
     }
+    Assert-NonemptyFile (Join-Path $payload 'Skills/nanovideo-mcp/SKILL.md')
     foreach ($name in @('Uninstall.exe', 'install-state.ini', '.nano-install.json', '.nano-transaction'))
     {
         if (Test-Path -LiteralPath (Join-Path $payload $name)) { throw "Reserved installer path in payload: $name" }

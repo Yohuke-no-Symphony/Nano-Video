@@ -13,7 +13,7 @@ internal sealed partial class SourcePreviewViewModel
     private bool playSelection;
     private bool scrubbing;
     private readonly AdaptivePreview adaptive = new();
-    private PreviewQuality quality;
+    private PreviewQuality quality = PreviewQuality.Full;
 
     internal PreviewQuality Quality
     {

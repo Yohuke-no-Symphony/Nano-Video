@@ -1,0 +1,257 @@
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Scripting;
+using SkiaSharp;
+
+namespace NanoVideo.Desktop.Ui.Tests;
+
+public sealed class InspectorFileTests
+{
+    [AvaloniaFact]
+    public async Task FileChangesReplaceThePreviewAndOnlyAnAcceptedDropOverridesTheTexture()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var root = Directory.CreateTempSubdirectory("nv-inspector-files-");
+        var host = new StudioHost(root.FullName);
+        host.Configure(host.Settings with { AutoRefreshAssets = false, OpenScriptsExternally = false });
+        var window = App.CreateMainWindow();
+        window.Width = 1600;
+        window.Height = 1020;
+        var studio = new StudioController(window, host);
+        try
+        {
+            window.Show();
+            await InspectFilesAndDropAsync(studio, host, root.FullName, null, token);
+        }
+        finally
+        {
+            window.Close();
+            await host.Tasks.DrainAsync(token);
+            root.Delete(true);
+        }
+    }
+
+    internal static async Task<AssetReferenceField> InspectFilesAndDropAsync(StudioController studio, StudioHost host, string root,
+        Action<Control, string>? save, CancellationToken token)
+    {
+        var file = await CreateAsync(root, token);
+        var window = studio.Window;
+        studio.Attach(file);
+        await host.Tasks.DrainAsync(token);
+        var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+        var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
+        var panel = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+        var editor = ((PlaybackViewModel)((TimelinePanel)tools[WorkbenchPanel.Timeline]!).DataContext!).Editor;
+        window.Workbench.Hide(WorkbenchPanel.Effects);
+        ((ScrollViewer)tools[WorkbenchPanel.Effects]!).Width = double.NaN;
+        window.ShowPanel(WorkbenchPanel.Assets);
+        window.ShowPanel(WorkbenchPanel.Properties);
+        var project = studio.Document;
+        var track = project.Sequence.Tracks.Single();
+        var clip = track.Clips.Single();
+        var effect = clip.Effects.Single();
+        var image = project.Assets.Single(asset => asset.Kind == AssetKind.Image);
+        var audio = project.Assets.Single(asset => asset.Kind == AssetKind.Audio);
+        var material = project.Resources.Single(item => item.Extension == ".nvmat");
+        var targets = project.Assets.Select(a => a.Id).Concat(project.Resources.Select(r => r.Id))
+            .Concat(project.Scripts.Select(s => s.Id)).Append(project.TimelineId).Append(project.Graphs.Single().Id)
+            .Append(AssetFolders.Root).Append(image.Id);
+        panel.Background = Brush.Parse("#1B1E20");
+        foreach (var width in new[] { 264, 380 })
+        {
+            panel.Width = width;
+            foreach (var id in targets)
+            {
+                var row = Assert.IsType<AssetTreeRow>(assets.Model.Find(id));
+                assets.SelectResource(id);
+                await Render();
+                Assert.Equal(row.Name, Title(panel));
+                var previews = panel.GetVisualDescendants().OfType<InspectorMediaPreview>();
+                if (row.Asset is not null && !row.Missing)
+                {
+                    Assert.Equal(id, Assert.Single(previews).Tag);
+                }
+                else
+                {
+                    Assert.Empty(previews);
+                }
+            }
+            Assert.False(studio.OutputTrusted);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(12));
+            while (!panel.GetVisualDescendants().OfType<Image>().Any(view => view.Source is not null))
+            {
+                await Task.Delay(30, deadline.Token);
+            }
+            Assert.Equal(image.Name, Title(panel));
+            save?.Invoke(panel, $"file-image-{width}");
+            assets.Tree.SelectedItems!.Add(assets.Model.Find(audio.Id)!);
+            assets.Tree.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Space, Handled = true });
+            await Render();
+            Assert.Equal(UiLanguage.Format("ProjectSelectionCount", 2), Title(panel));
+            Assert.Empty(panel.GetVisualDescendants().OfType<InspectorMediaPreview>());
+            assets.SelectResource(material.Id);
+            await Render();
+            save?.Invoke(panel, $"file-material-{width}");
+            editor.Select(default);
+            editor.Select(new(track.Id, clip.Id, effect.Id));
+            window.ShowPanel(WorkbenchPanel.Properties);
+            await Render();
+            var picker = Texture(panel);
+            var hint = picker.GetVisualDescendants().OfType<Border>().Single(view => view.Name == "AssetDropHint");
+            var original = studio.Document;
+            Assert.Equal(DragDropEffects.None, Drag(DragDrop.DragOverEvent, audio.Id));
+            await Render();
+            Assert.True(hint.IsVisible);
+            save?.Invoke(panel, $"hover-refused-{width}");
+            Assert.Equal(DragDropEffects.None, Drag(DragDrop.DropEvent, audio.Id));
+            Assert.False(hint.IsVisible);
+            Assert.Equal(DragDropEffects.Copy, Drag(DragDrop.DragOverEvent, image.Id));
+            await Render();
+            Assert.True(hint.IsVisible);
+            save?.Invoke(panel, $"hover-ready-{width}");
+            Drag(DragDrop.DragLeaveEvent, image.Id);
+            Assert.False(hint.IsVisible);
+            Assert.Same(original, studio.Document);
+            if (width == 380)
+            {
+                Assert.Equal(DragDropEffects.Copy, Drag(DragDrop.DropEvent, image.Id));
+                await Render();
+                var target = studio.DescribeReference(studio.Document, effect.Id, "Textures.pattern");
+                Assert.Equal(image.Id, target.AssetId);
+                Assert.True(target.IsOverride);
+                Assert.Same(original.Resources, studio.Document.Resources);
+                var pin = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "InspectorPin");
+                pin.Command!.Execute(null);
+                await Render();
+                var frozen = Assert.Single(window.Workbench.Inspectors);
+                while (!frozen.Body.GetVisualDescendants().OfType<AssetReferencePicker>()
+                    .Any(field => field.Picker.Name == "InspectorTexture" && field.Bounds.Width > 0))
+                {
+                    await Task.Delay(25, deadline.Token);
+                    await Render();
+                }
+                assets.SelectResource(audio.Id);
+                await Render();
+                Assert.Equal(audio.Name, Title(panel));
+                Assert.Equal(image.Id, ((AssetReferenceField)Texture(frozen.Body).Tag!).AssetId);
+                frozen.Body.Background = panel.Background;
+                save?.Invoke(frozen.Body, "texture-pinned");
+                window.Workbench.CloseInspector(frozen);
+            }
+
+            DragDropEffects Drag(RoutedEvent<DragEventArgs> routed, Guid id)
+            {
+                using var data = new DataTransfer();
+                data.Add(DataTransferItem.Create(AssetTreeView.RowFormat, assets.Model.Find(id)!));
+                var args = new DragEventArgs(routed, data, picker, default, KeyModifiers.None);
+                picker.RaiseEvent(args);
+                return args.DragEffects;
+            }
+        }
+        var accepted = studio.DescribeReference(studio.Document, effect.Id, "Textures.pattern");
+        studio.Attach(file);
+        return accepted;
+
+        static string? Title(Control body) => body.GetVisualDescendants().OfType<TextBlock>()
+            .SingleOrDefault(label => label.Name == "InspectorTitle")?.Text;
+
+        static AssetReferencePicker Texture(Control body) => body.GetVisualDescendants().OfType<AssetReferencePicker>()
+            .Single(field => field.Picker.Name == "InspectorTexture");
+
+        async Task Render()
+        {
+            if (save is null)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
+            await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded, token);
+            foreach (var popup in window.OwnedWindows)
+            {
+                popup.UpdateLayout();
+            }
+        }
+    }
+
+    private static async Task<ProjectFile> CreateAsync(string root, CancellationToken token)
+    {
+        ProjectAsset Asset(AssetKind kind, string name) => new(Guid.NewGuid(), kind, Path.Combine(root, name), true);
+        var image = Asset(AssetKind.Image, "Card.png");
+        var video = Asset(AssetKind.Video, "Motion.mkv");
+        var audio = Asset(AssetKind.Audio, "Silence.wav");
+        var midi = Asset(AssetKind.Midi, "Clock.mid");
+        using (var bitmap = new SKBitmap(96, 54))
+        {
+            bitmap.Erase(new(24, 108, 116));
+            using var canvas = new SKCanvas(bitmap);
+            using var paint = new SKPaint { Color = new(244, 196, 110), IsAntialias = true };
+            canvas.DrawCircle(56, 24, 13, paint);
+            using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(image.Path, png.ToArray());
+        }
+        await InspectorFixtures.MakeVideo(video.Path, true, token);
+        using (var writer = new BinaryWriter(File.Create(audio.Path)))
+        {
+            writer.Write("RIFF"u8);
+            writer.Write(16036);
+            writer.Write("WAVEfmt "u8);
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(8000);
+            writer.Write(16000);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write("data"u8);
+            writer.Write(16000);
+            writer.Write(new byte[16000]);
+        }
+        File.WriteAllBytes(midi.Path, Convert.FromHexString("4D546864000000060000000101E04D54726B0000000400FF2F00"));
+        var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid());
+        var style = new TextStyleAsset(Guid.NewGuid(), new());
+        var script = Guid.NewGuid();
+        var layer = new Clip(Guid.NewGuid(), "Artwork", ClipKind.Shape, 0, 1)
+        {
+            Shape = new(), Effects = [new(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) }]
+        };
+        var track = new Track(Guid.NewGuid(), "Layer", TrackKind.Standard) { Clips = [layer] };
+        var file = ProjectCreationService.Create(root, new ProjectDocument("InspectorFiles", 320, 180, new(30))
+        {
+            Assets = [image, video, audio, midi],
+            Graphs = [new(Guid.NewGuid(), "Generator", new([], []))],
+            Scripts =
+            [
+                new(script, "Code", "Sample", ScriptLanguage.CreateClass("Component", "Sample", script), []) { Path = "Assets/Sample.cs" },
+                new(material.ShaderId, "Shader", "Layer", """
+                    Texture2D<float4> pattern;
+                    float4 PSMain() : SV_Target { return pattern.Load(int3(0, 0, 0)); }
+                    """, []) { Path = "Assets/Layer.hlsl" }
+            ],
+            Resources =
+            [
+                new(material.Id, "Assets/Card.nvmat", JsonSerializer.Serialize(material)),
+                new(style.Id, "Assets/Title.nvstyle", JsonSerializer.Serialize(style)),
+                new(Guid.NewGuid(), "Assets/Common.hlsli", "float scale;")
+            ],
+            Sequence = new() { Tracks = [track] }
+        });
+        var font = new ProjectResource(Guid.NewGuid(), "Assets/Title.otc");
+        InspectorFixtures.WriteFont(Path.Combine(file.DirectoryPath, font.Path));
+        var unknown = new ProjectResource(Guid.NewGuid(), "Assets/Readme.xyz");
+        File.WriteAllText(Path.Combine(file.DirectoryPath, unknown.Path), "Inspector");
+        var missing = new ProjectResource(Guid.NewGuid(), "Assets/Missing.ttf") { Missing = true };
+        return file with { Document = file.Document with { Resources = [.. file.Document.Resources, font, unknown, missing] } };
+    }
+}

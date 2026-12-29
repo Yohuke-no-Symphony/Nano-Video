@@ -95,20 +95,37 @@ public static partial class ProjectReferences
     internal static GraphAsset[] Definitions(ProjectDocument document, IEnumerable<TimelineSequence> sequences)
     {
         var ids = sequences.SelectMany(Effects).Select(e => e.GraphId).ToHashSet();
+        var definitions = document.Graphs.Where(graph => graph.Definition != null).ToDictionary(graph => graph.Id);
+        var pending = new Queue<Guid>(ids);
+        while (pending.TryDequeue(out var current))
+        {
+            if (definitions.TryGetValue(current, out var definition))
+            {
+                foreach (var item in definition.Definition!.Effects.Where(effect => effect.Material == null))
+                {
+                    if (ids.Add(item.GraphId))
+                    {
+                        pending.Enqueue(item.GraphId);
+                    }
+                }
+            }
+        }
         var roots = document.Graphs.Where(g => ids.Contains(g.Id))
             .Select(g => new VisualNode(Guid.NewGuid(), "Subgraph", g.Name, 0, 0) { GraphId = g.Id });
         return GraphReferences.Resolve(new([.. roots], []), document.Graphs);
     }
 
     internal static ScriptAsset[] Scripts(ProjectDocument document, IEnumerable<VisualNode> nodes,
-        IEnumerable<TimelineSequence> sequences)
+        IEnumerable<TimelineSequence> sequences, bool explicitOnly = false, CancellationToken token = default)
     {
         var ids = nodes.Select(node => node.ScriptId).OfType<Guid>().ToHashSet();
         ids.UnionWith(sequences.SelectMany(Components).Select(component => component.ScriptId));
+        ids.UnionWith(Definitions(document, sequences).SelectMany(graph =>
+            graph.Definition?.Components.Select(component => component.ScriptId) ?? []));
         var roots = document.Scripts.Where(script => ids.Contains(script.Id) && script.Kind != "Shader").ToArray();
         var assigned = Nodes(document).Select(n => n.ScriptId).OfType<Guid>().ToHashSet();
         assigned.UnionWith(Sequences(document).SelectMany(Components).Select(c => c.ScriptId));
-        ids.UnionWith(ScriptBindings.Reachable(document.Scripts, roots, assigned));
+        ids.UnionWith(ScriptBindings.Reachable(document.Scripts, roots, assigned, explicitOnly, token));
         return document.Scripts.Where(script => ids.Contains(script.Id)).ToArray();
     }
 
@@ -186,6 +203,14 @@ public static partial class ProjectReferences
             return;
         }
         var ids = graphs.Select(item => item.Id).ToHashSet();
+        if (graphs.Any(item => item.Definition != null))
+        {
+            var known = graphs.ToDictionary(graph => graph.Id);
+            foreach (var graph in graphs)
+            {
+                graph.Definition?.Validate(graph, known);
+            }
+        }
         var available = graphs.Select(item => item with
         {
             Graph = item.Graph with
@@ -203,5 +228,6 @@ public static partial class ProjectReferences
         Sequences(document).Any(s => Media(s).Contains(id)) || Nodes(document).Any(n => n.AssetId == id);
 
     public static bool UsesGraph(ProjectDocument document, Guid id) =>
-        Sequences(document).Any(s => Effects(s).Any(e => e.GraphId == id)) || Nodes(document).Any(n => n.GraphId == id);
+        Sequences(document).Any(s => Effects(s).Any(e => e.GraphId == id)) || Nodes(document).Any(n => n.GraphId == id) ||
+        document.Graphs.Any(graph => graph.Definition?.Effects.Any(item => item.GraphId == id) == true);
 }

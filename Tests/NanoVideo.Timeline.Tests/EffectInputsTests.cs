@@ -6,6 +6,41 @@ namespace NanoVideo.Timeline.Tests;
 public sealed class EffectInputsTests
 {
     [Fact]
+    public void RestoringInheritanceUnbindingRemovingKeysAndResettingAreDistinctActions()
+    {
+        var number = Input("Number");
+        var asset = Guid.NewGuid();
+        var audio = Input("Audio") with { AssetId = asset };
+        var graph = Generator(number, audio);
+        var key = number.Id.ToString("N");
+        var instance = new EffectInstance(Guid.NewGuid(), graph.Id)
+        {
+            Parameters = new() { [key] = .25 },
+            Curves = [new(key, [new(0, .3)])],
+            Drivers = new() { [key] = [new(Guid.NewGuid(), DriverOperation.Add) { Value = new(.2) }] },
+            Bakes = new() { [key] = [new(new(0, 1), [new(key, [new(0, .8), new(1, .7)])])] }
+        };
+        var inherited = EffectInputs.RestoreDefault(graph, instance, number.Id);
+        Assert.Empty(inherited.Parameters);
+        Assert.Same(instance.Curves, inherited.Curves);
+        Assert.Same(instance.Drivers, inherited.Drivers);
+        Assert.Same(instance.Bakes, inherited.Bakes);
+        var noKeys = EffectInputs.RemoveAnimation(graph, inherited, number.Id);
+        Assert.Empty(noKeys.Curves);
+        Assert.True(EffectInputs.HasOverride(noKeys with { Bakes = [] }, number.Id));
+        var noDrivers = EffectInputs.ClearBinding(graph, noKeys, number.Id);
+        Assert.Empty(noDrivers.Drivers);
+        Assert.True(EffectInputs.HasOverride(noDrivers, number.Id));
+        Assert.False(EffectInputs.HasOverride(EffectInputs.Reset(graph, instance, number.Id), number.Id));
+        var missing = EffectInputs.ClearBinding(graph, instance, audio.Id);
+        Assert.Empty(SourceResolver.Resolve(missing, audio));
+        Assert.True(EffectInputs.HasOverride(missing, audio.Id));
+        var restored = EffectInputs.RestoreDefault(graph, missing, audio.Id);
+        Assert.Equal([asset], SourceResolver.Resolve(restored, audio));
+        Assert.False(EffectInputs.HasOverride(restored, audio.Id));
+    }
+
+    [Fact]
     public void NumberOverridesAreLocalAndResetRemovesOnlyTheSelectedAnimation()
     {
         var number = Input("Number");

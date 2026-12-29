@@ -1,0 +1,281 @@
+using System.Text.Json;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Music;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
+using NanoVideo.Media;
+using NanoVideo.Rendering;
+using NanoVideo.Timeline;
+using SkiaSharp;
+
+namespace NanoVideo.Desktop.Studio;
+
+internal sealed partial class StudioController
+{
+    internal AssetReferenceField DescribeReference(ProjectDocument document, Guid objectId, string field,
+        CompositionAddress? address = null, Guid? graphId = null) => ReferenceBinding(document, objectId, field, address, graphId).Field;
+
+    internal ProjectDocument SetReference(ProjectDocument document, Guid objectId, string field, Guid? assetId,
+        CompositionAddress? address = null, Guid? graphId = null)
+    {
+        var binding = ReferenceBinding(document, objectId, field, address, graphId);
+        var descriptor = binding.Field;
+        if (descriptor.Locked)
+        {
+            throw new InvalidOperationException(UiLanguage.Get("InspectorFieldLocked"));
+        }
+        if (assetId is { } id && !(id == Guid.Empty && descriptor.Address is not null && descriptor.AcceptedTypes.Contains("Font")))
+        {
+            if (descriptor.AcceptedTypes.Contains("Track") && document.Sequence.Tracks.Any(t => t.Id == id) ||
+                descriptor.AcceptedTypes.Contains("Clip") && document.Sequence.Tracks.Any(t => t.Clips.Any(c => c.Id == id)))
+            {
+                return Apply();
+            }
+            if (descriptor.TimelineSourceKind is { } input && document.Sequence.Tracks.Any(track =>
+                track.Kind == TrackKind.Standard && (track.Id == id ||
+                    track.Clips.Any(clip => clip.Id == id && SourceCompatibility.Accepts(input, clip)))))
+            {
+                return Apply();
+            }
+            if (assets.Model.Find(id) is not { } row)
+            {
+                throw ReferenceChanged();
+            }
+            if (CheckCandidate(descriptor, row, true) is { } reason)
+            {
+                throw new InvalidOperationException(reason);
+            }
+        }
+        else if (!descriptor.CanClear)
+        {
+            throw WrongAsset(descriptor.AcceptedTypes);
+        }
+        return Apply();
+
+        ProjectDocument Apply()
+        {
+            // 显式选择与来源相同的值也会建立实例覆盖。重复选择已存值则不产生历史。
+            var unchanged = descriptor.IsInherited ? assetId is null : descriptor.AssetId == assetId;
+            return unchanged ? document : binding.Write(assetId);
+        }
+    }
+
+    private static InvalidOperationException ReferenceChanged() => new(UiLanguage.Get("InspectorReferenceGone"));
+
+    private static InvalidOperationException WrongAsset(string[] types) =>
+        new(UiLanguage.Format("InspectorNeedAsset", string.Join(" / ", types.Select(ReferenceType))));
+
+    private static string ReferenceType(string type) => type switch
+    {
+        "TextStyle" => ".nvstyle",
+        "Material" => ".nvmat",
+        "Timeline" => ".nvtimeline",
+        "Graph" => ".nvgraph",
+        "Shader" => "HLSL",
+        "Script" => "C#",
+        "Font" => UiLanguage.Get("StyleProjectFont"),
+        "Clip" => UiLanguage.Get("SequenceClip"),
+        "Track" => UiLanguage.Get("SequenceTrack"),
+        "Audio" => UiLanguage.Get("AssetAudio"),
+        "Image" => UiLanguage.Get("AssetImages"),
+        "Video" => UiLanguage.Get("AssetVideos"),
+        "Midi" => "MIDI",
+        _ => type
+    };
+
+    private string? CheckCandidate(AssetReferenceField field, AssetTreeRow row, bool inspectContents)
+    {
+        if (field.Locked)
+        {
+            return UiLanguage.Get("InspectorFieldLocked");
+        }
+        if (assets.Model.Find(row.Id) != row || row.ReadOnly || row.Missing)
+        {
+            return UiLanguage.Get("InspectorReferenceGone");
+        }
+        if (!field.AcceptedTypes.Contains(row.Type))
+        {
+            return WrongAsset(field.AcceptedTypes).Message;
+        }
+        if (!inspectContents)
+        {
+            return null;
+        }
+        if (row.FilePath is { Length: > 0 } path)
+        {
+            if (!System.IO.File.Exists(path))
+            {
+                return UiLanguage.Get("Missing");
+            }
+            if (row.Type == "Font")
+            {
+                using var face = SKTypeface.FromFile(path, 0);
+                if (face is null)
+                {
+                    return UiLanguage.Get("InspectorInvalidFont");
+                }
+            }
+            if (field.RequiresAudio && row.Type is "Video" or "Audio" && !MediaProbe.ReadAsync(path).GetAwaiter().GetResult().HasAudio)
+            {
+                return UiLanguage.Get("SourceNoAudio");
+            }
+        }
+        return null;
+    }
+
+    private AssetReferenceBinding ReferenceBinding(ProjectDocument document, Guid id, string field, CompositionAddress? address,
+        Guid? graphId = null)
+    {
+        if (graphId.HasValue)
+        {
+            var definition = document.Graphs.SingleOrDefault(g => g.Id == graphId) ?? throw ReferenceChanged();
+            var target = definition.Graph.Nodes.SingleOrDefault(n => n.Id == id) ?? throw ReferenceChanged();
+            return NodeReference(document, definition, target, field);
+        }
+        var sequence = document.Sequence;
+        if (address is null && field == nameof(MusicController.AssetId) &&
+            sequence.Controllers.FirstOrDefault(c => c.Id == id) is { } controller)
+        {
+            return new(new(id, field, ["Audio", "Video", "Midi"], controller.AssetId, false) { RequiresAudio = true }, value =>
+            {
+                var media = document.Assets.SingleOrDefault(a => a.Id == value) ?? throw ReferenceChanged();
+                var origin = new MusicOrigin(media.Name, null, media.Id, [media]);
+                return document with
+                {
+                    Sequence = sequence with
+                    {
+                        Controllers = sequence.Controllers.Select(c => c.Id == id ? origin.Apply(c) : c).ToArray()
+                    }
+                };
+            });
+        }
+        if (address is null && document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing) is { } asset)
+        {
+            return ResourceReference(document, asset, field);
+        }
+        foreach (var track in sequence.Tracks)
+        {
+            if (address is null && (field == nameof(ScriptComponent.ScriptId) || field.StartsWith("Objects.", StringComparison.Ordinal)))
+            {
+                var owner = track.Clips.FirstOrDefault(c => c.Components.Any(component => component.Id == id));
+                if ((owner?.Components ?? track.Components).FirstOrDefault(component => component.Id == id) is { } component)
+                {
+                    return field == nameof(ScriptComponent.ScriptId)
+                        ? ComponentReference(document, track, owner, component)
+                        : ComponentObjectReference(document, track, owner, component, field);
+                }
+            }
+            if (track.Clips.FirstOrDefault(c => c.Id == id) is { } clip)
+            {
+                var locked = TimelineProperties.IsLocked(sequence, track);
+                if (address is not null)
+                {
+                    return InstanceReference(document, clip, field, address, locked);
+                }
+                ProjectDocument Replace(Clip next) => document with
+                {
+                    Sequence = TimelineProperties.ChangeClip(sequence, clip.Id, _ => next)
+                };
+                if (clip.Text is { } text)
+                {
+                    if (field == nameof(TextLayer.StyleId))
+                    {
+                        return new(new(id, field, ["TextStyle"], text.StyleId, true) { Locked = locked }, value =>
+                            Replace(clip with { Text = ApplyTextReference(document, text, value) }));
+                    }
+                    if (field == nameof(TextStyle.FontAssetId))
+                    {
+                        var resolved = TextStyles.Resolve(text, document.Resources);
+                        return new(new(id, field, ["Font"], resolved.FontAssetId, true)
+                        {
+                            Locked = locked, InheritedFrom = text.StyleId, IsOverride = text.Overrides.Contains(field)
+                        }, value => Replace(clip with
+                        {
+                            Text = TextStyles.Change(text, resolved with { FontAssetId = value, FaceIndex = 0 },
+                                [nameof(TextStyle.FontAssetId), nameof(TextStyle.FaceIndex)])
+                        }));
+                    }
+                }
+                if (field == nameof(Clip.AssetId) && clip.Kind is ClipKind.Image or ClipKind.Video or ClipKind.Audio or ClipKind.Midi)
+                {
+                    return new(new(id, field, [clip.Kind.ToString()], clip.AssetId, false)
+                    {
+                        Locked = locked, RequiresAudio = clip.Kind == ClipKind.Audio || clip.Kind == ClipKind.Video && clip.IncludeAudio
+                    }, value => Replace(clip with { AssetId = value }));
+                }
+                if (field == nameof(Clip.CompositionId) && clip.Kind == ClipKind.Composition)
+                {
+                    return new(new(id, field, ["Timeline"], clip.CompositionId, false) { Locked = locked }, value =>
+                    {
+                        var changed = Replace(clip with { CompositionId = value });
+                        CompositionGraph.Validate(changed);
+                        return changed;
+                    });
+                }
+                break;
+            }
+            if (address is null && TimelineProperties.Instances(track).FirstOrDefault(e => e.Id == id) is { } effect)
+            {
+                return EffectReference(document, track, effect, field);
+            }
+        }
+        if (address is null)
+        {
+            foreach (var graph in document.Graphs)
+            {
+                if (graph.Graph.Nodes.FirstOrDefault(n => n.Id == id) is { } node)
+                {
+                    return NodeReference(document, graph, node, field);
+                }
+            }
+        }
+        throw ReferenceChanged();
+    }
+
+    private static TextLayer ApplyTextReference(ProjectDocument document, TextLayer text, Guid? id)
+    {
+        if (text.StyleId == id)
+        {
+            return text;
+        }
+        if (!id.HasValue)
+        {
+            return TextStyles.Resolve(text, document.Resources) with { StyleId = null, Overrides = [] };
+        }
+        var resource = document.Resources.SingleOrDefault(r => r.Id == id && !r.Missing && r.Extension == ".nvstyle")
+            ?? throw ReferenceChanged();
+        return TextStyles.Apply(text, ReadStyle(resource), id);
+    }
+
+    private AssetReferenceBinding InstanceReference(ProjectDocument document, Clip clip, string field, CompositionAddress address, bool locked)
+    {
+        if (field != address.Target.Property || clip.CompositionId is not { } child)
+        {
+            throw ReferenceChanged();
+        }
+        var source = CompositionGraph.Resolve(document, clip with { TextOverrides = [], ImageOverrides = [], PropertyOverrides = [] });
+        var definition = CompositionFields(source, [address]).SingleOrDefault(f => f.Address == address)
+            ?? throw ReferenceChanged();
+        var legacy = CompositionProperties.Published(source.Sequence).Any(p => p.Id == address.Target.ObjectId && p.Address == address);
+        var local = CompositionProperties.Local(clip, address);
+        var types = definition.ProjectFont ? ["Font"] : Enum.GetValues<AssetKind>().Where(definition.Accepts).Select(k => k.ToString()).ToArray();
+        if (types.Length == 0)
+        {
+            throw ReferenceChanged();
+        }
+        var value = definition.ProjectFont ? local?.FontAssetId : local?.AssetId;
+        return new(new(clip.Id, field, types, value ?? definition.AssetId, true)
+        {
+            Address = address, Locked = locked, InheritedFrom = child, IsOverride = value.HasValue,
+            RequiresAudio = definition.AssetKind == AssetKind.Audio
+        }, id => document with
+        {
+            Sequence = TimelineProperties.ChangeClip(document.Sequence, clip.Id, c =>
+                CompositionProperties.Change(c, address, p => definition.ProjectFont ?
+                    p with { FontAssetId = id } : p with { AssetId = id }, legacy))
+        });
+    }
+}

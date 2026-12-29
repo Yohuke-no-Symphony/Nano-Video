@@ -11,49 +11,53 @@ internal sealed partial class StudioController
 {
     public async Task WelcomeAsync()
     {
-        var home = new WelcomeWindow { DataContext = new WelcomeViewModel(host) };
-        switch (await home.ShowDialog<string?>(Window))
-        {
-            case "new":
-                await CreateAsync(false);
-                break;
-            case "open":
-                await OpenPickerAsync(false);
-                break;
-            case "settings":
-                await SettingsAsync();
-                break;
-            case { } path:
-                await host.OpenAsync(this, path, false);
-                break;
-        }
+        var home = new WelcomeWindow { DataContext = new WelcomeViewModel(host, this) };
+        await home.ShowDialog(Window);
     }
 
     private async Task OpenPickerAsync(bool newWindow)
     {
         if ((await Pick(Window, UiLanguage.Get("OpenProject"), false, "*.nvproj", "*.nvtimeline")).FirstOrDefault() is { } path)
         {
-            await host.OpenAsync(this, path, newWindow);
+            await OpenProjectAsync(path, newWindow);
+        }
+    }
+
+    internal async Task OpenProjectAsync(string path, bool newWindow)
+    {
+        var result = await host.OpenAsync(this, path, newWindow);
+        if (!result.Success && result.Error is not null && Window.IsVisible)
+        {
+            await Choose(Window, UiLanguage.Get("ActionFailed"), result.Error, UiLanguage.Get("Ok"));
         }
     }
 
     private async Task CreateAsync(bool copy, LibraryEntry? preset = null)
     {
-        if (!copy && !await CanReplaceAsync())
+        if (copy)
         {
-            return;
+            await FlushScriptAsync();
         }
         var dialog = new NewProjectDialog(new NewProjectViewModel(host, Document, File, copy, preset, operations: Operations));
         if (await dialog.ShowDialog<ProjectFile?>(Window) is { } file)
         {
-            if (copy)
+            if (!copy)
             {
-                SequenceEditor.SaveAudioViewsAs(host.DirectoryPath, file.Path);
+                await OpenProjectAsync(file.Path, false);
+                return;
             }
-            Attach(file);
-            host.Configure(host.Settings.Opened(file));
-            await RequestProjectTrustAsync();
+            await AttachCopyAsync(file, true);
         }
+    }
+
+    internal async Task<ProjectOpenResult> AttachCopyAsync(ProjectFile file, bool interactive)
+    {
+        if (File is not null)
+        {
+            SequenceEditor.SaveAudioViewsAs(host.DirectoryPath, file.Path);
+        }
+        Attach(file);
+        return await host.CompleteOpenAsync(this, interactive);
     }
 
     private Task SettingsAsync() => new PreferencesWindow(host, Window.Commands).ShowDialog(Window);

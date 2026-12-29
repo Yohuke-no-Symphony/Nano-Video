@@ -14,6 +14,7 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed partial class TimelineBoard
 {
     private SourceSelection? sourceDrop;
+    private string? resourceDropHint;
 
     private (Clip Left, Clip Right)? CutAt(Track track, double time)
     {
@@ -42,6 +43,7 @@ internal sealed partial class TimelineBoard
         var track = hover?.Track;
         var time = At(p);
         sourceDrop = null;
+        resourceDropHint = null;
         componentTarget = null;
         var rows = AssetTreeView.DraggedRows(e);
         if (rows is [{ Script: true, Missing: false } script])
@@ -83,8 +85,13 @@ internal sealed partial class TimelineBoard
         if (row is { Missing: false, Type: "Material" or "TextStyle" or "Font" } && track?.Kind == TrackKind.Standard)
         {
             var hit = hover?.Clip ?? ClipAt(track, time);
-            return hit is not null && (row.Type == "Material" ? hit.HasPicture : hit.Kind == ClipKind.Text)
-                ? new(null, null, [], hit.Id, ResourceId: row.Id) : null;
+            if (hit is null || (row.Type == "Material" ? !hit.HasPicture : hit.Kind != ClipKind.Text) ||
+                editor.CanApplyResource?.Invoke(row) == false)
+            {
+                return null;
+            }
+            resourceDropHint = row.Type == "TextStyle" ? UiLanguage.Get("InspectorCopyStyle") : null;
+            return new(null, null, [], hit.Id, ResourceId: row.Id);
         }
         if (row is { Timeline: true })
         {
@@ -115,7 +122,7 @@ internal sealed partial class TimelineBoard
             {
                 return new(null, graph.Id, []);
             }
-            if (graph.Kind == GraphKind.Filter && track?.Kind == TrackKind.Group)
+            if (graph.Kind == GraphKind.Filter && graph.Definition == null && track?.Kind == TrackKind.Group)
             {
                 return new(null, graph.Id, []);
             }
@@ -179,20 +186,33 @@ internal sealed partial class TimelineBoard
 
         void PasteItems()
         {
-            Item("Paste", "StringTextFlyoutPasteText", editor.Paste, !row.Locked);
-            Item("Link", "SequencePasteLinked", () => editor.Paste(true), !row.Locked);
+            Item("Paste", "SequencePasteHere", () => editor.PasteAt(track.Id, time), !row.Locked);
+            Item("Link", "SequencePasteLinked", () => editor.PasteAt(track.Id, time, true), !row.Locked);
         }
+
+        void FollowItem() => Item(editor.FollowingSelection ? "Check" : "Waveform",
+            "BeatFollowMark", editor.ToggleFollow, !row.Locked && editor.CanToggleFollow);
 
         if (!row.IsTrack)
         {
             if (row.Property is not null)
             {
                 var key = row.Curve?.Keys.FirstOrDefault(k => Math.Abs(k.Time + row.Start - time) <= Units * 6);
-                editor.Select(row.Selection with { KeyTime = key?.Time });
+                var selection = row.Selection with { KeyTime = key?.Time };
+                if (!editor.SelectedKeys.Contains(selection))
+                {
+                    editor.Select(selection);
+                }
                 Item("Keyframe", "SequenceAddKey", () => editor.AddKey(row, time), !row.Locked);
                 if (key is not null)
                 {
-                    Item("Trash", "SequenceDeleteKey", () => editor.EditKey(row, key.Time, null), !row.Locked);
+                    FollowItem();
+                    Item("Copy", "StringTextFlyoutCopyText", editor.Copy);
+                    Item("Trash", "SequenceDeleteKey", editor.Delete, !row.Locked);
+                }
+                if (editor.HasCopiedKeys)
+                {
+                    Item("Paste", "SequencePasteHere", () => editor.PasteAt(track.Id, time), !row.Locked);
                 }
             }
             else
@@ -215,7 +235,7 @@ internal sealed partial class TimelineBoard
         }
         else if (clip is null)
         {
-            editor.Select(new(track.Id), time: time);
+            editor.Select(new(track.Id));
             Item("Edit", "SequenceRename", () => editor.Rename(track.Id), !row.Locked);
             Item(track.Locked ? "Unlock" : "Lock", track.Locked ? "SequenceUnlock" : "SequenceLock",
                 () => editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Locked = !t.Locked })));
@@ -260,7 +280,7 @@ internal sealed partial class TimelineBoard
         {
             if (!editor.SelectedClips.Contains(clip.Id) || editor.Selection.EffectId.HasValue)
             {
-                editor.Select(new(track.Id, clip.Id), time: time);
+                editor.Select(new(track.Id, clip.Id));
             }
             Item("Copy", "StringTextFlyoutCopyText", editor.Copy);
             PasteItems();
@@ -279,8 +299,15 @@ internal sealed partial class TimelineBoard
             {
                 Item("Audio", "SequenceExtract", () => editor.Extract(clip.Id), !row.Locked);
             }
+            if (clip.Kind == ClipKind.Audio && clip.AssetId.HasValue)
+            {
+                Item("Audio", "ReplaceMusic", () => editor.ReplaceMusic(clip.Id), !row.Locked);
+            }
+            FollowItem();
             if (clip.HasPicture)
             {
+                Item("Effect", "LayerEffectExtract", () => editor.ExtractLayerEffect(clip.Id), !row.Locked &&
+                    selected.Length == 1 && TimelineEditorViewModel.CanExtractLayerEffect(clip));
                 Item("ClipTransform", "SequenceAddTransform", () => editor.AddTransform(clip.Id), !row.Locked);
                 if (CutAt(track, time) is { Left.HasPicture: true, Right.HasPicture: true } pair)
                 {

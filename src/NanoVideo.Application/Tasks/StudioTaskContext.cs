@@ -12,6 +12,7 @@ public sealed class StudioTaskContext
         CancellationToken = handle.Cancellation.Token;
     }
 
+    public Guid Id => handle.Id;
     public CancellationToken CancellationToken { get; }
     public void ReportProgress(StudioTaskProgress progress) => service.ReportProgress(handle, progress);
 

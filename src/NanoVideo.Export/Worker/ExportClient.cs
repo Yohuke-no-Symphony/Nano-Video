@@ -18,7 +18,8 @@ public static class ExportClient
 
     public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
         ExportTarget output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
-        Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null, IEnumerable<string>? protectedInputs = null)
+        Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null, IEnumerable<string>? protectedInputs = null,
+        Action? beforeStart = null)
     {
         token.ThrowIfCancellationRequested();
         var jobId = Guid.NewGuid();
@@ -33,7 +34,10 @@ public static class ExportClient
             hashes[id] = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream, token));
         }
         var request = new ExportRequest(ExportRequest.PROTOCOL_VERSION, jobId, Path.GetFullPath(projectPath),
-            snapshot, snapshot.Graph, target.TemporaryPath, trusted, LanguageCatalog.Current) { FontHashes = hashes };
+            snapshot, snapshot.Graph, target.TemporaryPath, trusted, LanguageCatalog.Current)
+        {
+            FontHashes = hashes, FrameIndex = output.FrameIndex
+        };
         var payload = JsonSerializer.Serialize(request);
         token.ThrowIfCancellationRequested();
         var name = OperatingSystem.IsWindows() ? "NanoVideo.Export.Worker.exe" : "NanoVideo.Export.Worker";
@@ -50,6 +54,8 @@ public static class ExportClient
             StandardErrorEncoding = Encoding.UTF8,
             ArgumentList = { "--export-worker" }
         };
+        beforeStart?.Invoke();
+        token.ThrowIfCancellationRequested();
         using var process = Process.Start(start) ?? throw new IOException(LanguageCatalog.Get("ExportWorkerStartFailed"));
         var errors = process.StandardError.ReadToEndAsync();
         var sent = false;
@@ -68,6 +74,14 @@ public static class ExportClient
             if (process.ExitCode != 0 || result is null)
             {
                 throw new IOException(LanguageCatalog.Format("ExportWorkerExitFailed", process.ExitCode, diagnostics));
+            }
+            if (result.Report is not { } verified || verified.FrameIndex != output.FrameIndex ||
+                verified.Width != snapshot.Width || verified.Height != snapshot.Height ||
+                verified.FrameCount <= 0 || verified.DurationSeconds < 0 || !double.IsFinite(verified.DurationSeconds) ||
+                (output.FrameIndex.HasValue ? verified.Codec != "png" || verified.FrameCount != 1 :
+                    verified.Codec != (snapshot.Export.Hevc ? "hevc" : "h264")))
+            {
+                throw new InvalidDataException(LanguageCatalog.Get("ExportResultInvalid"));
             }
             target.Commit(result.Bytes, token, enterCommit);
             report(result);

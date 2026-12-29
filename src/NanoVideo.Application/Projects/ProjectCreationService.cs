@@ -76,14 +76,14 @@ public static class ProjectCreationService
                 }
             }
             var temporary = Path.Combine(stage, Path.GetFileName(path));
-            document = ProjectStore.Persist(new(temporary, document)).Document;
+            var created = ProjectStore.Persist(new(temporary, document));
             if (original is not null)
             {
-                new ProjectVersions(original).CopyRetained(new(temporary, document), includeOutputs: true);
+                new ProjectVersions(original).CopyRetained(created, includeOutputs: true);
             }
             _ = ProjectStore.Open(temporary);
             Directory.Move(stage, directory);
-            return new(path, document);
+            return created with { Path = path };
         }
         finally
         {

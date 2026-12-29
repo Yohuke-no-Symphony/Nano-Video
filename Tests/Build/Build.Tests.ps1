@@ -124,11 +124,27 @@ try
     Set-Content "$target/app.dll" 'changed'
     Assert-Throws { Test-NanoVideoPackage $target 'manifest.json' } '摘要不符'
 
+    foreach ($name in 'Desktop','Scripting','Export.Worker') { Set-Content "$stage/NanoVideo.$name.exe" 'fixture' }
+    $installerArgs = @{
+        RepositoryRoot = $script:RepositoryRoot
+        PayloadDirectory = $stage
+        PublishDirectory = $target
+        ProductVersion = $test.ProductVersion
+        FileVersion = $test.FileVersion
+        RuntimeIdentifier = 'win-x64'
+        NsisCompiler = 'makensis'
+    }
+    Assert-Throws { New-NanoVideoWindowsInstaller @installerArgs -WhatIf } 'NanoVideo.Mcp.exe'
+    [void][IO.Directory]::CreateDirectory("$stage/mcp")
+    Set-Content "$stage/mcp/NanoVideo.Mcp.exe" 'fixture'
+    Assert-Throws { New-NanoVideoWindowsInstaller @installerArgs -WhatIf } 'SKILL.md'
+    [void][IO.Directory]::CreateDirectory("$stage/Skills/nanovideo-mcp")
+    Set-Content "$stage/Skills/nanovideo-mcp/SKILL.md" 'fixture'
     $compiler = Find-NanoVideoCommand makensis
     if ($compiler)
     {
-        foreach ($name in 'Desktop','Scripting','Export.Worker') { Set-Content "$stage/NanoVideo.$name.exe" 'fixture' }
-        $file = New-NanoVideoWindowsInstaller -RepositoryRoot $script:RepositoryRoot -PayloadDirectory $stage -PublishDirectory $target -ProductVersion $test.ProductVersion -FileVersion $test.FileVersion -RuntimeIdentifier win-x64 -NsisCompiler $compiler
+        $installerArgs.NsisCompiler = $compiler
+        $file = New-NanoVideoWindowsInstaller @installerArgs
         Assert-NonemptyFile $file
         $resources = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($file))
         Assert-Condition ($resources.Contains($test.ProductVersion) -and $resources.Contains($test.FileVersion)) 'NSIS 未传递产品版本或文件版本。'

@@ -35,6 +35,8 @@ float4 PSMain(float4 position : SV_Position) : SV_Target
 
 `RuntimeEffectPass` 默认运行像素入口。只检测到 `CSMain` 时自动运行计算入口。一个文件可声明多个入口，材质 Pass 显式设置 `ComputeEntry` 时优先执行计算入口，也可通过 `VertexEntry` 和 `PixelEntry` 指定图形入口。
 
+工作台按材质当前启用的 Pass、入口和关键字组合检查着色器。共用一份 `.hlsl` 的两个材质可以启用不同组合。某个组合编译失败时，检查使用该材质的时间线，其他组合可继续使用。相对路径的 `#include` 从引用文件所在目录解析，错误会尽量定位到实际的 `.hlsli` 文件和行列。修改包含文件或切换关键字后，应重新检查材质的纹理输入，再比较预览和导出。
+
 ```hlsl
 Texture2D<float4> inputLayer;
 SamplerState linearSampler;

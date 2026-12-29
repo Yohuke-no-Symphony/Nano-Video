@@ -5,6 +5,7 @@ using Avalonia.Media;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Music;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
@@ -62,6 +63,21 @@ internal sealed partial class StudioController
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorTimeline"), Document.TimelineName));
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorTrackStats"),
             $"{Document.Sequence.Tracks.Length} / {Document.Sequence.Markers.Length}"));
+        if (Document.Sequence.Controllers.Length != 0)
+        {
+            Section("Note", UiLanguage.Resource("MusicSources"),
+                WorkbenchIcon.Button("Edit", "MusicSources", () => _ = RunAsync(() => ManageMusicAsync())));
+            var origins = MusicOrigin.Choices(Document);
+            foreach (var controller in Document.Sequence.Controllers)
+            {
+                var current = origins.Single(item => item.AssetId == controller.AssetId && item.TrackId == controller.TrackId);
+                var choices = origins.Where(item => item == current || item.AssetId.HasValue && item.Assets.Length > 0)
+                    .Select(item => (item.AssetId, item.Label)).ToArray();
+                var target = DescribeReference(Document, controller.Id, nameof(MusicController.AssetId));
+                properties.Children.Add(new InspectorRow(controller.Name,
+                    ReferencePicker(target, choices, target.AssetId, "InspectorMusicSource")));
+            }
+        }
     }
 
     private static UiLabel PortLabel(VisualNode node, NodePort port) =>

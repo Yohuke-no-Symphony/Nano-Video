@@ -13,36 +13,58 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var before = TimelineFiles.Capture(file.Document);
-        var next = TimelineFiles.Select(document, before.TimelineId);
-        if (pendingDocuments)
+        await Operations.RunAsync("Tasks.CreateTimeline", context =>
+            PublishStructureAsync(file, document, action, context.EnterCommit, context.CancellationToken), canCancel: true);
+    }
+
+    internal async Task<Guid> PublishStructureAsync(ProjectFile file, ProjectDocument document, string action,
+        Action enterCommit, CancellationToken token)
+    {
+        if (pendingDocuments || HasDraft || File != file)
         {
             throw new IOException(UiLanguage.Get("ExternalChangesPending"));
         }
-        var (result, files) = await Operations.RunAsync("Tasks.CreateTimeline", context => Task.Run(() =>
-        {
-            context.EnterCommit();
-            var project = ProjectStore.Persist(file with { Document = next });
-            var after = project.Document;
-            var added = after.Timelines.Where(t => before.Timelines.All(old => old.Id != t.Id)).Select(t => t.Path)
-                .Concat(after.Graphs.Where(g => before.Graphs.All(old => old.Id != g.Id)).Select(g => g.Path))
-                .Concat(after.Scripts.Where(s => before.Scripts.All(old => old.Id != s.Id)).Select(s => s.Path!))
-                .Concat(after.Resources.Where(r => before.Resources.All(old => old.Id != r.Id)).Select(r => r.Path));
-            var folders = after.Folders.Where(f => before.Folders.All(old => old.Id != f.Id))
-                .Select(f => AssetFolders.RelativePath(after, f.Id));
-            string Resolve(string relative) => AssetDisk.Resolve(project.DirectoryPath, relative);
-            return (project, new ImportedFiles(project, added.Select(Resolve), folders.Select(Resolve), generatedDocuments: true));
-        }));
-        if (File != file)
+        var project = ProjectId;
+        var revision = Revision;
+        var before = TimelineFiles.Capture(file.Document);
+        var next = TimelineFiles.Select(document, before.TimelineId);
+        using var plan = await Task.Run(() => ProjectWritePlan.Prepare(file with { Document = next }, token), token);
+        return await CommitStructurePlanAsync(file, before, plan, action, project, revision, enterCommit, token);
+    }
+
+    private async Task<Guid> CommitStructurePlanAsync(ProjectFile file, ProjectDocument before, ProjectWritePlan plan,
+        string action, Guid project, long revision, Action enterCommit, CancellationToken token)
+    {
+        if (File != file || project != ProjectId || revision != Revision || HasDraft || pendingDocuments || closing)
         {
             throw new InvalidOperationException(UiLanguage.Get("CompositionChanged"));
         }
+        var after = plan.Result.Document;
+        var added = after.Timelines.Where(t => before.Timelines.All(old => old.Id != t.Id)).Select(t => t.Path)
+            .Concat(after.Assets.Where(asset => !asset.Linked && before.Assets.All(old => old.Id != asset.Id))
+                .Select(asset => asset.Path))
+            .Concat(after.Graphs.Where(g => before.Graphs.All(old => old.Id != g.Id)).Select(g => g.Path))
+            .Concat(after.Scripts.Where(s => before.Scripts.All(old => old.Id != s.Id)).Select(s => s.Path!))
+            .Concat(after.Resources.Where(r => before.Resources.All(old => old.Id != r.Id)).Select(r => r.Path));
+        var folders = after.Folders.Where(f => before.Folders.All(old => old.Id != f.Id))
+            .Select(f => AssetFolders.RelativePath(after, f.Id));
+        string Resolve(string relative) => AssetDisk.Resolve(file.DirectoryPath, relative);
+        var addedFiles = added.Select(Resolve).Where(path => !System.IO.File.Exists(path)).ToArray();
+        var addedFolders = folders.Select(Resolve).Where(path => !Directory.Exists(path)).ToArray();
+        token.ThrowIfCancellationRequested();
+        enterCommit();
+        ImportedFiles? files = null;
+        var result = plan.Commit(afterPublish: updated =>
+            files = new ImportedFiles(updated, addedFiles, addedFolders, generatedDocuments: true));
+        File = result;
         saved = result.Document;
         saveTime = DateTime.UtcNow;
         ApplyStructure(before, saved, action, files);
+        var editId = projectUndo.Peek().Id;
         Persisted?.Invoke();
         RememberAssetState();
         await SyncScriptProjectAsync(result);
+        return editId;
     }
 
     private void ApplyStructure(ProjectDocument before, ProjectDocument next, string action,
@@ -74,6 +96,7 @@ internal sealed partial class StudioController
                 context.EnterCommit();
                 return files.Restore(file with { Document = target }, undo);
             }));
+            File = result;
             target = saved = result.Document;
             saveTime = DateTime.UtcNow;
         }

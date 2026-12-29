@@ -19,12 +19,16 @@ internal sealed class PreviewHandles : Control
     private int vertex = -1;
     private bool previewQueued;
     private bool previewed;
+    private IPointer? pointer;
 
     public event Action<Clip>? EditText;
 
     public PreviewHandles(PlaybackViewModel playback)
     {
         this.playback = playback;
+        Focusable = true;
+        playback.Editor.InteractionCanceled += Cancel;
+        DetachedFromVisualTree += (_, _) => Cancel();
         playback.Editor.LayoutChanged += InvalidateVisual;
         playback.Editor.FieldPreviewChanged += InvalidateVisual;
         playback.Editor.SelectionChanged += InvalidateVisual;
@@ -90,7 +94,7 @@ internal sealed class PreviewHandles : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || playback.Playing ||
+        if (pointer is not null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || playback.Playing ||
             e.KeyModifiers.HasFlag(KeyModifiers.Alt))
         {
             return;
@@ -116,15 +120,33 @@ internal sealed class PreviewHandles : Control
         }
         if (e.ClickCount == 1 && (handle >= 0 || vertex >= 0))
         {
+            Focus();
+            var editor = playback.Editor;
+            if (vertex >= 0)
+            {
+                editor.Select(new(outline.Track.Id, outline.Clip?.Id));
+            }
+            else if (handle != 5)
+            {
+                var property = handle == 4 ? nameof(ClipTransform.Rotation) : nameof(ClipTransform.Scale);
+                var row = new TimelineRow(outline.Track, 0, 0, false, outline.Clip, Property: property);
+                editor.RevealChannel(row);
+                editor.Select(row.Selection);
+            }
             drag = outline;
             path = vertex >= 0 ? controls : null;
-            e.Pointer.Capture(this);
+            pointer = e.Pointer;
+            pointer.Capture(this);
             e.Handled = true;
         }
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
+        if (pointer != e.Pointer)
+        {
+            return;
+        }
         if (path is not null)
         {
             path = path.Drag(vertex, e.GetPosition(this));
@@ -169,7 +191,7 @@ internal sealed class PreviewHandles : Control
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        if (drag is null)
+        if (drag is null || pointer != e.Pointer)
         {
             return;
         }
@@ -178,8 +200,26 @@ internal sealed class PreviewHandles : Control
         e.Handled = true;
     }
 
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && pointer is not null)
+        {
+            Cancel();
+            e.Handled = true;
+        }
+    }
+
+    private void Cancel()
+    {
+        if (pointer?.Captured == this)
+        {
+            pointer.Capture(null);
+        }
+    }
+
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        pointer = null;
         if (previewed && drag?.Project == playback.Editor.Document)
         {
             playback.Editor.RestorePreview();

@@ -9,13 +9,16 @@ internal sealed record ExportRequest(int Version, Guid JobId, string ProjectPath
 {
     public Dictionary<Guid, string> FontHashes { get; init; } = [];
 
-    internal const int PROTOCOL_VERSION = 2;
+    public long? FrameIndex { get; init; }
+
+    internal const int PROTOCOL_VERSION = 3;
 
     internal ProjectDocument Restore()
     {
         if (Version != PROTOCOL_VERSION || Snapshot.FormatVersion != ProjectDocument.CURRENT_VERSION ||
             JobId == Guid.Empty || !Path.IsPathFullyQualified(ProjectPath) ||
-            !Path.IsPathFullyQualified(TemporaryPath))
+            !Path.IsPathFullyQualified(TemporaryPath) || FrameIndex < 0 ||
+            !string.Equals(Path.GetExtension(TemporaryPath), FrameIndex.HasValue ? ".png" : ".mp4", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportWorkerInvalidRequest"));
         }

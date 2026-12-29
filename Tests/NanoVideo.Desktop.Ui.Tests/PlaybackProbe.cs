@@ -22,10 +22,10 @@ internal static partial class PlaybackProbe
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args is not ["--quality-check"] &&
-            args.Any(arg => arg is not ("--quick" or "--export" or "--half" or "--quarter" or "--full")))
+        if (args is not (["--quality-check"] or ["--quality-menu", _]) &&
+            args.Any(arg => arg is not ("--quick" or "--export" or "--half" or "--quarter" or "--full" or "--auto")))
         {
-            Console.Error.WriteLine("PlaybackProbe [--quick] [--export] [--full|--half|--quarter] | --quality-check");
+            Console.Error.WriteLine("PlaybackProbe [--quick] [--export] [--full|--half|--quarter|--auto] | --quality-check | --quality-menu <directory>");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -55,11 +55,18 @@ internal static partial class PlaybackProbe
                 try
                 {
                     await Task.Delay(350, timeout.Token);
-                    var quality = args.Contains("--quarter") ? PreviewQuality.Quarter :
-                        args.Contains("--half") ? PreviewQuality.Half :
-                        args.Contains("--full") ? PreviewQuality.Full : PreviewQuality.Auto;
-                    await MeasureAsync(window, studio, project.Path, args.Contains("--quick"), args.Contains("--export"),
-                        quality, timeout.Token);
+                    if (args is ["--quality-menu", var directory])
+                    {
+                        await VerifyMenuAsync(window, studio, host, directory, timeout.Token);
+                    }
+                    else
+                    {
+                        PreviewQuality? quality = args.Contains("--quarter") ? PreviewQuality.Quarter :
+                            args.Contains("--half") ? PreviewQuality.Half : args.Contains("--auto") ? PreviewQuality.Auto :
+                            args.Contains("--full") ? PreviewQuality.Full : null;
+                        await MeasureAsync(window, studio, project.Path, args.Contains("--quick"), args.Contains("--export"),
+                            quality, timeout.Token);
+                    }
                     result = 0;
                 }
                 catch (Exception error)
@@ -87,11 +94,19 @@ internal static partial class PlaybackProbe
     }
 
     private static async Task MeasureAsync(MainWindow window, StudioController studio, string path, bool quick,
-        bool export, PreviewQuality quality, CancellationToken token)
+        bool export, PreviewQuality? selected, CancellationToken token)
     {
         var panel = window.GetVisualDescendants().OfType<PreviewPanel>().Single();
         var transport = (PlaybackViewModel)panel.DataContext!;
-        transport.Quality = quality;
+        if (selected is { } level)
+        {
+            transport.SelectQuality(level);
+        }
+        var quality = transport.Quality;
+        if (quality != (selected ?? PreviewQuality.Full))
+        {
+            throw new InvalidOperationException($"Unexpected preview quality {quality}.");
+        }
         var frames = new List<PreviewSample>();
         var readback = new List<double>();
         var target = -1L;

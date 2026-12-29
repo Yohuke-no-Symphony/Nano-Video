@@ -31,7 +31,7 @@ public static class AssetFolders
         return string.Join('/', components);
     }
 
-    internal static ProjectDocument IncludePaths(ProjectDocument document)
+    internal static ProjectDocument IncludePaths(ProjectDocument document, IEnumerable<string>? extraPaths = null)
     {
         var folders = document.Folders.ToList();
         var children = folders.ToDictionary(f => (f.ParentId!.Value, f.Name.Normalize().ToUpperInvariant()), f => f.Id);
@@ -53,7 +53,8 @@ public static class AssetFolders
             return current;
         }
         foreach (var relative in document.Resources.Where(r => !r.Missing).Select(r => r.Path)
-            .Concat(document.Timelines.Select(t => t.Path)).Concat(document.Graphs.Select(g => g.Path)))
+            .Concat(document.Timelines.Select(t => t.Path)).Concat(document.Graphs.Select(g => g.Path))
+            .Concat(extraPaths ?? []))
         {
             _ = Parent(relative);
         }

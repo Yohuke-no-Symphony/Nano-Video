@@ -688,7 +688,7 @@ Text.ja-JP=アプリを起動する
 Source=${Payload}
 Target=.
 Include=**/*
-Required=NanoVideo.Desktop.exe,NanoVideo.Export.Worker.exe,NanoVideo.Scripting.exe
+Required=NanoVideo.Desktop.exe,NanoVideo.Export.Worker.exe,NanoVideo.Scripting.exe,mcp/NanoVideo.Mcp.exe,Skills/nanovideo-mcp/SKILL.md
 KeepEmptyDirectories=true
 
 [Shortcuts.Desktop]

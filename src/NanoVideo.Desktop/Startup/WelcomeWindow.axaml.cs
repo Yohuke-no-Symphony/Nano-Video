@@ -3,6 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 
@@ -11,15 +14,21 @@ namespace NanoVideo.Desktop.Startup;
 public sealed partial class WelcomeWindow : Window
 {
     private WelcomeViewModel Model => (WelcomeViewModel)DataContext!;
+    private readonly CancellationTokenSource lifetime = new();
 
     public WelcomeWindow()
     {
         InitializeComponent();
+        Closed += (_, _) =>
+        {
+            lifetime.Cancel();
+            lifetime.Dispose();
+        };
     }
 
-    private void OnNew(object? sender, RoutedEventArgs e) => Close("new");
-    private void OnOpen(object? sender, RoutedEventArgs e) => Close("open");
-    private void OnSettings(object? sender, RoutedEventArgs e) => Close("settings");
+    private async void OnNew(object? sender, RoutedEventArgs e) => await StartAsync(create: true);
+    private async void OnOpen(object? sender, RoutedEventArgs e) => await StartAsync();
+    private async void OnSettings(object? sender, RoutedEventArgs e) => await new PreferencesWindow(Model.Host).ShowDialog(this);
     private void OnAbout(object? sender, RoutedEventArgs e) => AboutWindow.Open(this);
     private void OnBack(object? sender, RoutedEventArgs e) => Close();
     private void OnClear(object? sender, RoutedEventArgs e) => Model.Search = null;
@@ -41,7 +50,58 @@ public sealed partial class WelcomeWindow : Window
             Model.Error = UiLanguage.Get("RecentProjectMissing");
             return;
         }
-        Close(row.Path);
+        _ = StartAsync(row.Path);
+    }
+
+    internal async Task StartAsync(string? path = null, bool create = false)
+    {
+        if (Model.Busy || !IsVisible)
+        {
+            return;
+        }
+        Model.Busy = true;
+        Model.Error = "";
+        Model.ErrorDetail = null;
+        var token = lifetime.Token;
+        try
+        {
+            if (create)
+            {
+                var draft = new NewProjectViewModel(Model.Host, ProjectDocument.CreateDefault(UiLanguage.Get("UntitledProject")),
+                    null, false);
+                path = (await new NewProjectDialog(draft).ShowDialog<ProjectFile?>(this))?.Path;
+            }
+            else if (path is null)
+            {
+                path = (await StudioUi.Pick(this, UiLanguage.Get("OpenProject"), false, "*.nvproj", "*.nvtimeline")).FirstOrDefault();
+            }
+            if (path is null || token.IsCancellationRequested)
+            {
+                return;
+            }
+            Model.Loading = true;
+            var result = await Model.Host.OpenAsync(Model.Current, path, false, new(this, Token: token));
+            if (result.Success && IsVisible)
+            {
+                Close(result.Studio!.File!.Path);
+            }
+            else if (result.Error is not null)
+            {
+                Model.Error = create ? UiLanguage.Format("CreatedProjectFailed", path, result.Error) : result.Error;
+                Model.ErrorDetail = result.Detail ?? Model.Error;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Model.Error = ex.Message;
+        }
+        finally
+        {
+            Model.Loading = Model.Busy = false;
+        }
     }
 
     private void OnDoubleTap(object? sender, TappedEventArgs e)

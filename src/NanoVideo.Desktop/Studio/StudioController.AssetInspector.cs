@@ -1,0 +1,181 @@
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Media;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Workbench;
+
+namespace NanoVideo.Desktop.Studio;
+
+internal sealed partial class StudioController
+{
+    private void InspectMultipleAssets()
+    {
+        mainProperties.Children.Clear();
+        var rows = inspectedAssets.Select(assets.Model.Find).OfType<AssetTreeRow>().ToArray();
+        mainProperties.Children.Add(new InspectorHeader("Layers", UiLanguage.Format("ProjectSelectionCount", rows.Length), ""));
+        string Common(Func<AssetTreeRow, string> get)
+        {
+            return rows.Select(get).Distinct().Take(2).ToArray() is [var value] ? value : "—";
+        }
+        mainProperties.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceType"), Common(AssetType)));
+        mainProperties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorAssets"),
+            Common(row => row.ParentId is { } parent ? assets.Model.Find(parent)?.Name ?? "—" : "—")));
+    }
+
+    private static string AssetType(AssetTreeRow row) => row.IsFolder ? UiLanguage.Get("InspectorFolder") :
+        row.Extension is { Length: > 0 } ext ? ext : row.Type;
+
+    private void AddAssetActions(InspectorHeader header, AssetTreeRow item, PinnedInspector? pin)
+    {
+        var id = item.Id;
+        if (!item.Missing && item.Type is "TextStyle" or "Material")
+        {
+            header.AddMenu("SaveAs", "SaveAs", () => _ = RunAsync(() =>
+            {
+                if (Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing) is { } resource)
+                {
+                    var copy = CreateResource(Path.GetFileNameWithoutExtension(resource.Name), resource.Extension,
+                        key => resource.Extension == ".nvstyle"
+                            ? JsonSerializer.Serialize(new TextStyleAsset(key, ReadStyle(resource)), resourceJson)
+                            : JsonSerializer.Serialize(ReadMaterial(resource) with { Id = key }, resourceJson));
+                    InspectSharedResource(copy);
+                }
+                return Task.CompletedTask;
+            }));
+            if (item.Type == "TextStyle" && pin is null && textSelection.Clips.Length != 0)
+            {
+                header.AddAction("Undo", "InspectorTextReturn", () => SequenceEditor.Select(SequenceEditor.Selection));
+            }
+        }
+        if (item is { Missing: false, Type: "TextStyle" or "Material" or "Font" } &&
+            (item.Type == "Material" ? SequenceEditor.Selection.TrackId.HasValue : textSelection.Clips.Length != 0))
+        {
+            header.AddMenu("Check", "ProjectApply", () => assets.ApplyResource(id));
+        }
+        if (item.Missing && item.Asset is not null)
+        {
+            header.AddMenu("Relink", "Relink", () =>
+            {
+                assets.SelectResource(id);
+                _ = RunAsync(RelinkAsync);
+            });
+        }
+        else if (!item.Missing && item.Type is not ("TextStyle" or "Material" or "Font"))
+        {
+            header.AddMenu("Open", item.Asset is null ? "ProjectOpen" : "ProjectPreview", () =>
+            {
+                if (assets.Model.Find(id) is { } row)
+                {
+                    assets.Model.Activate(row);
+                }
+            });
+        }
+        if (pin is null)
+        {
+            header.AddMenu("Reveal", "InspectorLocate", () => LocateAsset(id));
+        }
+        Links("ProjectReferences", item.ReferencedBy);
+        Links("ProjectDependencies", item.Dependencies);
+        void Links(string key, List<AssetTreeRow> rows)
+        {
+            if (rows.Count == 0)
+            {
+                return;
+            }
+            var menu = header.AddMenu("Link", key, null, rows.Count);
+            foreach (var row in rows)
+            {
+                menu.Items.Add(WorkbenchMenu.Item(row.Icon, row.Name, () => LocateAsset(row.Id)));
+            }
+        }
+    }
+
+    private void LocateAsset(Guid id)
+    {
+        Window.ShowPanel(WorkbenchPanel.Assets);
+        assets.SelectResource(id);
+    }
+
+    private void InspectAsset(AssetTreeRow row)
+    {
+        void Field(string key, string value) => properties.Children.Add(new InspectorRow(UiLanguage.Resource(key), value));
+        Field("SequenceType", AssetType(row));
+        if (row.Missing)
+        {
+            properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("Missing")));
+            properties.Children.Add(InspectorRow.Description(row.FilePath ?? row.Details));
+            return;
+        }
+        if (row.IsFolder || row.ReadOnly)
+        {
+            properties.Children.Add(InspectorRow.Description(row.Summary));
+            return;
+        }
+        if (row.HasWarning)
+        {
+            properties.Children.Add(InspectorRow.Description(row.Warning));
+        }
+        if (row.Asset is { } media && File is { } file)
+        {
+            properties.Children.Add(new InspectorMediaPreview(file, media, host.Settings.PreviewDecodeMode));
+        }
+        else if (row.Type == "Font")
+        {
+            properties.Children.Add(StyleSample(new() { FontAssetId = row.Id }));
+        }
+        else if (row.Timeline && TimelineFiles.Capture(Document).Timelines.FirstOrDefault(t => t.Id == row.Id) is { } timeline)
+        {
+            var sequence = timeline.Sequence;
+            Field("InspectorSize", $"{timeline.Width} × {timeline.Height}");
+            Field("InspectorTrackStats", $"{sequence.Tracks.Length} / {sequence.Markers.Length}");
+            var end = timeline.Range.End ?? sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty().Max();
+            Field("SequenceDuration", $"{Math.Max(0, end - timeline.Range.Start):0.###} s");
+            if (timeline.Variant is { } variant)
+            {
+                Field("InspectorSource", assets.Model.Find(variant.SourceId)?.Name ?? UiLanguage.Get("Missing"));
+            }
+            foreach (var input in sequence.Parameters)
+            {
+                Field("InspectorInputName", input.Name);
+            }
+        }
+        else if (row.Graph && Document.Graphs.FirstOrDefault(g => g.Id == row.Id) is { } graph)
+        {
+            Field("InspectorGraphStats", $"{graph.Graph.Nodes.Length} / {graph.Graph.Connections.Length}");
+            foreach (var input in graph.Graph.Nodes.Where(node => node.Kind is "GraphInput" or "EffectInput"))
+            {
+                Field("InspectorInputName", input.Label);
+            }
+        }
+        else if (row.Script || row.Type == "Include")
+        {
+            if (Document.Scripts.FirstOrDefault(s => s.Id == row.Id) is { } script)
+            {
+                Field("InspectorEntry", script.TypeName ?? script.MenuPath ?? script.Label);
+                foreach (var port in script.Ports.Where(p => !p.IsOutput))
+                {
+                    Field("InspectorInputName", $"{port.Id} · {port.Type}");
+                }
+            }
+            var issues = currentVersion?.Errors.Where(d => d.ScriptId == row.Id ||
+                d.FilePath is not null && (d.FilePath == row.FilePath || d.FilePath == row.Resource?.Path)).ToArray();
+            if (issues is { Length: > 0 })
+            {
+                foreach (var issue in issues)
+                {
+                    properties.Children.Add(new TextBlock { Text = $"{issue.Id} ({issue.Line},{issue.Column})  {issue.Message}", TextWrapping = TextWrapping.Wrap });
+                }
+            }
+            else if (issues is not null)
+            {
+                properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("CodePassed")));
+            }
+        }
+        if (row.References != 0)
+        {
+            properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", row.References)));
+        }
+    }
+}

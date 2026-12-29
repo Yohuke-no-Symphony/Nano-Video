@@ -7,7 +7,7 @@ internal sealed record ConsoleEntry(string Level, string Origin, string Message,
     Guid? TrackId = null, Guid? ClipId = null, Guid? EffectId = null, Guid? TransitionId = null,
     int Line = 0, int Column = 0, string Stack = "", long? Frame = null, DateTime? Time = null,
     int Count = 1, Guid? ComponentId = null, Guid? ObjectId = null, string? InstancePath = null,
-    string? Compilation = null, bool Fallback = false, Guid? TaskId = null, string? ProjectName = null)
+    string? Compilation = null, bool Fallback = false, Guid? TaskId = null, string? ProjectName = null, int? WorkerProcessId = null)
 {
     public bool Error => Level == "Error";
     public bool Warning => Level == "Warning";
@@ -21,6 +21,7 @@ internal sealed record ConsoleEntry(string Level, string Origin, string Message,
             Frame is { } frame ? UiLanguage.Format("Console.Frame", frame) : null }.Where(s => !string.IsNullOrEmpty(s))),
         string.Join(" · ", new[] { ProjectName, Fallback ? UiLanguage.Get("Console.Fallback") : null,
             Compilation is { Length: > 0 } build ? UiLanguage.Format("Console.Compilation", build[..Math.Min(10, build.Length)]) : null,
+            WorkerProcessId is { } pid ? $"PID {pid}" : null,
             TaskId is { } task ? UiLanguage.Format("Console.Job", task.ToString("N")[..8]) : null }
             .Where(part => !string.IsNullOrEmpty(part))),
         InstancePath is null ? null : UiLanguage.Format("Console.Instance", InstancePath),

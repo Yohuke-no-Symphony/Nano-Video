@@ -149,6 +149,9 @@ public sealed class SourcePlayerTests : IDisposable
         }
         await model.OpenAsync(file, asset, HardwareMode.Cpu);
         Assert.Equal((32, 16), (latest!.Width, latest.Height));
+        Assert.Equal(32, (await Read(() => model.Scrub(.1))).Width);
+        await Read(model.EndScrub);
+        model.Quality = PreviewQuality.Auto;
         var first = await Read(() => model.Scrub(.3));
         Assert.Equal((16, 8), (first.Width, first.Height));
         Assert.Equal(.3, first.Seconds, 6);

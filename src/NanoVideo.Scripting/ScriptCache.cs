@@ -13,8 +13,8 @@ internal static class ScriptCache
     {
         get
         {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.IsPathFullyQualified(home) ? Path.Combine(home, "NanoVideo", "ScriptCache") : null;
+            var home = UserDataDirectory.Current;
+            return Path.IsPathFullyQualified(home) ? Path.Combine(home, "ScriptCache") : null;
         }
     }
 

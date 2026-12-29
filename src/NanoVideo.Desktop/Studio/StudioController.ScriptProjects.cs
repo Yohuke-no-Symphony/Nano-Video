@@ -48,7 +48,11 @@ internal sealed partial class StudioController
             workingVersion = null;
             pipeline?.Dispose();
             pipeline = null;
+            // 编译失败时重载会在创建新管线前返回，先撤下旧帧及上次成功版本的检查器。
+            tracks.Clear();
             trust.Revoke();
+            RefreshEffects();
+            RefreshPinnedInspectors();
             return ReloadAsync();
         });
         Opened += () =>

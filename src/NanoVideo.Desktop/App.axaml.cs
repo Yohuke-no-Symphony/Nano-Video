@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Templates;
 using Avalonia.Markup.Xaml;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.ViewModels;
 using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
@@ -28,25 +29,31 @@ public sealed partial class App : Avalonia.Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = desktop.Args switch
+            switch (desktop.Args)
             {
-                ["--verify-preview"] => Rendering.PreviewProbe.Create(),
-                ["--measure-preview", var path] => Rendering.PreviewBenchmark.Create(desktop, path, Program.EntryTime),
-                _ => CreateStudioWindow(desktop.Args)
-            };
+                case ["--verify-preview"]:
+                    desktop.MainWindow = Rendering.PreviewProbe.Create();
+                    break;
+                case ["--measure-preview", var path]:
+                    desktop.MainWindow = Rendering.PreviewBenchmark.Create(desktop, path, Program.EntryTime);
+                    break;
+                default:
+                    StartDesktop(desktop);
+                    break;
+            }
         }
 
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static MainWindow CreateStudioWindow(string[]? args)
+    private static void StartDesktop(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NanoVideo");
-        var host = new Studio.StudioHost(directory);
+        var host = new Studio.StudioHost(UserDataDirectory.Current);
         UiLanguage.Use(host.Settings.Language, true);
-        return host.Create(args?.FirstOrDefault(a => a.EndsWith(".nvproj", StringComparison.OrdinalIgnoreCase) ||
-            a.EndsWith(".nvtimeline", StringComparison.OrdinalIgnoreCase)),
-            args is null or []);
+        var startup = new DesktopStartupCoordinator(host, desktop);
+        var path = desktop.Args?.FirstOrDefault(a => a.EndsWith(".nvproj", StringComparison.OrdinalIgnoreCase) ||
+            a.EndsWith(".nvtimeline", StringComparison.OrdinalIgnoreCase));
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = startup.StartAsync(path));
     }
 
     internal static MainWindow CreateMainWindow()

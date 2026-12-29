@@ -11,6 +11,7 @@ using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.ViewModels;
 using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Pipeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
@@ -29,11 +30,11 @@ internal sealed partial class StudioController
     private bool closing;
     private bool confirmed;
 
-    public StudioController(MainWindow window, StudioHost host)
+    public StudioController(MainWindow window, StudioHost host, StudioTaskScope? scope = null)
     {
         Window = window;
         this.host = host;
-        Operations = new(host.Tasks, () => File?.Document.Name, () => File?.Path);
+        Operations = scope ?? new(host.Tasks, () => File?.Document.Name, () => File?.Path);
         taskCenter = new(host.Tasks, Operations.Id);
         taskCenter.EditingRestrictionChanged += RestrictEditing;
         window.TaskCenter.DataContext = taskCenter;
@@ -47,10 +48,13 @@ internal sealed partial class StudioController
         Menu("File", "New", () => CreateAsync(false), Key.N);
         Menu("File", "Open", () => OpenPickerAsync(false), Key.O);
         Menu("File", "OpenWindow", () => OpenPickerAsync(true));
+        Menu("File", "CloseProject", () => RequestCloseAsync());
         Menu("File", "Save", SaveAsync, Key.S);
         Menu("File", "SaveAs", () => CreateAsync(true), Key.S, true);
         Menu("File", "Restore", RecoverAsync);
         Menu("File", "VersionManage", () => ManageOutputAsync(Document.TimelineId));
+        Menu("File", "EffectPackageImport", () => ImportEffectPackageAsync());
+        Menu("File", "EffectPackageExport", () => ExportEffectPackageAsync());
         InitializeHistory();
         Menu("Edit", "ProjectSettings", ProjectSettingsAsync);
         Menu("Edit", "Settings", SettingsAsync);
@@ -75,6 +79,7 @@ internal sealed partial class StudioController
         Window.Closed += (_, _) => timer.Stop();
         timer.Tick += (_, _) => _ = RunAsync(AutoSaveAsync);
         timer.Start();
+        host.Register(this);
     }
 
     public MainWindow Window { get; }
@@ -89,6 +94,7 @@ internal sealed partial class StudioController
 
     private void ApplySettings()
     {
+        transport.Quality = PreviewQualitySettings.Parse(host.Settings.PreviewQuality);
         Window.SetShortcuts(host.Settings.Shortcuts);
         UpdateHistoryLabels();
         assets.Model.OpenScriptsExternally = host.Settings.OpenScriptsExternally;
@@ -109,7 +115,8 @@ internal sealed partial class StudioController
         {
             modifiers |= KeyModifiers.Shift;
         }
-        Window.AddMenuCommand(menu, title, new AsyncRelayCommand(() => RunAsync(action), () => !Operations.IsEditingRestricted),
+        Window.AddMenuCommand(menu, title, new AsyncRelayCommand(() => RunAsync(action),
+            () => !closing && (title == "CloseProject" || !Operations.IsEditingRestricted)),
             key.HasValue ? new KeyGesture(key.Value, modifiers) : null);
     }
 
@@ -118,7 +125,7 @@ internal sealed partial class StudioController
         // Tools retain their body when detached into floating windows.
         foreach (var tool in Window.Workbench.Tools)
         {
-            tool.Body.IsEnabled = !restricted;
+            tool.Body.IsEnabled = !restricted && !closing;
         }
         foreach (var action in Window.Commands)
         {
@@ -155,11 +162,14 @@ internal sealed partial class StudioController
         saved = backedUp = file.Document;
         saveTime = backupTime = DateTime.UtcNow;
         File = file;
+        ProjectId = Guid.NewGuid();
+        Revision = 1;
         model.Project = file.Document;
         model.Modified = false;
         Opened?.Invoke();
         currentVersion = compiled;
         Changed?.Invoke();
+        host.NotifySessionChanged();
         _ = ReloadAsync();
     }
 
@@ -168,8 +178,7 @@ internal sealed partial class StudioController
     private void Edit(ProjectDocument document, string? projectAction, ImportedFiles? imported = null,
         bool record = true, string? timelineAction = null)
     {
-        document = ClipLinks.Propagate(Document, document);
-        document = AssetFolders.Prune(document);
+        document = ProjectEditPlan.Complete(Document, document);
         if (document == Document)
         {
             return;
@@ -200,15 +209,25 @@ internal sealed partial class StudioController
         Apply(document, reusePreview: true);
     }
 
-    private void Apply(ProjectDocument document, bool reusePreview = false)
+    private void Apply(ProjectDocument document, bool reusePreview = false, bool switching = false)
     {
+        var modified = model.Modified;
         model.Project = document;
-        model.Modified = saved != document;
+        model.Modified = switching ? modified : saved != document;
+        if (switching && !modified)
+        {
+            saved = backedUp = document;
+        }
         if (File is not null)
         {
             File = File with { Document = document };
         }
+        if (!switching)
+        {
+            MarkContentChanged();
+        }
         Changed?.Invoke();
+        host.NotifySessionChanged();
         if (!reusePreview || !TryRefreshFrame(Document))
         {
             _ = ReloadAsync();
@@ -217,9 +236,13 @@ internal sealed partial class StudioController
 
     private Task SaveAsync() => SaveAsync(null);
 
-    private async Task SaveAsync(TimelineTemplate? template, bool automatic = false)
+    private async Task SaveAsync(TimelineTemplate? template, bool automatic = false, bool flushCode = true,
+        Action? beforeCommit = null, CancellationToken token = default)
     {
-        await FlushScriptAsync();
+        if (flushCode)
+        {
+            await FlushScriptAsync();
+        }
         if (File is null)
         {
             if (template is null)
@@ -232,19 +255,46 @@ internal sealed partial class StudioController
         {
             throw new IOException(UiLanguage.Get("ExternalChangesPending"));
         }
-        await RefreshVariantsAsync();
+        var project = ProjectId;
+        var expected = Revision;
+        if (await RefreshVariantsAsync())
+        {
+            // 应用一次自动变体合并会生成一个独立的工程历史项。
+            expected++;
+        }
+        if (project != ProjectId || expected != Revision || File is null)
+        {
+            throw new InvalidOperationException(UiLanguage.Get("OpenProjectChanged"));
+        }
+        var file = File;
         var name = template is null ? "Tasks.SaveProject" : "Tasks.CreateTimeline";
         await Operations.RunAsync(name, async context =>
         {
-            var file = File;
+            if (File != file || project != ProjectId || expected != Revision || pendingDocuments)
+            {
+                throw new InvalidOperationException(UiLanguage.Get("OpenProjectChanged"));
+            }
             var folder = assets.Model.CurrentFolder;
             ProjectFile result;
             try
             {
-                result = await Task.Run(() => template is null ? ProjectStore.Persist(file)
-                    : template.CreateTimeline(file, AssetFolders.RelativePath(file.Document, folder)));
+                if (template is null)
+                {
+                    using var plan = await Task.Run(() => ProjectWritePlan.Prepare(file, context.CancellationToken));
+                    if (File != file || ProjectId != project || Revision != expected || pendingDocuments)
+                    {
+                        throw new InvalidOperationException(UiLanguage.Get("OpenProjectChanged"));
+                    }
+                    beforeCommit?.Invoke();
+                    context.EnterCommit();
+                    result = await Task.Run(() => plan.Commit());
+                }
+                else
+                {
+                    result = await Task.Run(() => template.CreateTimeline(file, AssetFolders.RelativePath(file.Document, folder)));
+                }
             }
-            catch (IOException) when (TimelineFiles.HasExternalChanges(file))
+            catch (IOException error) when (error is not ProjectRecoveryException && TimelineFiles.HasExternalChanges(file))
             {
                 pendingDocuments = pendingRefresh = true;
                 throw;
@@ -265,11 +315,12 @@ internal sealed partial class StudioController
             }
             saved = Document;
             model.Modified = false;
+            host.NotifySessionChanged();
             saveTime = DateTime.UtcNow;
             context.ReportProgress(new("Tasks.SyncScripts"));
             await SyncScriptProjectAsync(File);
             RememberAssetState();
-        }, keepHistory: !automatic);
+        }, keepHistory: !automatic, canCancel: token.CanBeCanceled, cancellationToken: token);
     }
 
     private async Task AutoSaveAsync()
@@ -326,57 +377,6 @@ internal sealed partial class StudioController
                 }
             }, canCancel: true);
         }
-    }
-
-    internal async Task<bool> CanReplaceAsync()
-    {
-        if (!await CanDiscardCode())
-        {
-            return false;
-        }
-        if (!model.Modified)
-        {
-            return true;
-        }
-        var choice = await Choose(Window, UiLanguage.Get("Unsaved"), UiLanguage.Format("SaveChanges", Document.Name),
-            UiLanguage.Get("Save"), UiLanguage.Get("Discard"), UiLanguage.Get("Cancel"));
-        if (choice == 1)
-        {
-            await SaveAsync();
-            return !model.Modified;
-        }
-        return choice == 2;
-    }
-
-    private async void OnClosing(object? sender, WindowClosingEventArgs args)
-    {
-        if (confirmed || !model.Modified && !code.HasUnappliedChanges && !HasPendingWork())
-        {
-            return;
-        }
-        args.Cancel = true;
-        if (closing)
-        {
-            return;
-        }
-        closing = true;
-        await RunAsync(async () =>
-        {
-            if (Operations.IsEditingRestricted)
-            {
-                await host.Tasks.FinishEditsAsync(Operations.Id);
-            }
-            if (await CanReplaceAsync())
-            {
-                Window.IsEnabled = false;
-                SequenceEditor.AudioView?.Clear();
-                Operations.Close();
-                await Operations.DrainAsync();
-                confirmed = true;
-                Window.Close();
-            }
-        });
-        closing = false;
     }
 
     private bool HasPendingWork() => host.Tasks.GetSnapshots().Any(task =>

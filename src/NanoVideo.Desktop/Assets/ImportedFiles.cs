@@ -13,10 +13,12 @@ internal sealed class ImportedFiles
     private readonly Dictionary<string, (long Size, long Modified)> replaced = [];
     private readonly string[] folders;
     private readonly Dictionary<string, byte[]> generated = [];
+    private readonly bool persistOnRestore;
 
     public ImportedFiles(ProjectFile file, IEnumerable<string> createdFiles, IEnumerable<string> createdDirectories,
-        bool generatedDocuments = false)
+        bool generatedDocuments = false, bool persistOnRestore = false)
     {
+        this.persistOnRestore = generatedDocuments || persistOnRestore;
         backup = Path.Combine(file.DirectoryPath, "backup", $"undo-{Guid.NewGuid():N}");
         folders = createdDirectories.Select(Path.GetFullPath).OrderBy(path => path.Length).ToArray();
         foreach (var path in createdFiles.Select(Path.GetFullPath).Concat(folders))
@@ -109,7 +111,7 @@ internal sealed class ImportedFiles
                 transaction.RemoveEmptyDirectory(folder);
             }
         }
-        if (generated.Count > 0)
+        if (persistOnRestore)
         {
             project = ProjectStore.Persist(project);
         }

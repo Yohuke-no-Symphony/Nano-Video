@@ -131,6 +131,63 @@ public sealed class ScriptProjectTests : IDisposable
     }
 
     [Fact]
+    public void BrokenRelativeIncludeTargetsOnlyTheEnabledMaterialVariantAndClearsOnRepair()
+    {
+        var header = new ProjectResource(Guid.NewGuid(), "Assets/Shared/Tone.hlsli", """
+            float4 Tone() {
+                return MissingColor;
+            }
+            """);
+        var shader = Script("Shader") with
+        {
+            Path = "Assets/Passes/Layer.hlsl",
+            Source = """
+                #ifdef TINT
+                #include "../Shared/Tone.hlsli"
+                float4 Paint() : SV_Target { return Tone(); }
+                #endif
+                float4 PSMain() : SV_Target { return float4(1, 0, 0, 1); }
+                """
+        };
+        var material = new MaterialAsset(Guid.NewGuid(), shader.Id)
+        {
+            Passes = [new(Guid.Empty), new(Guid.Empty) { EnabledBy = "TINT", PixelEntry = "Paint" }]
+        };
+        var enabled = material with { Id = Guid.NewGuid(), Keywords = ["TINT"] };
+        ProjectResource AsResource(MaterialAsset asset) => new(asset.Id, $"Assets/{asset.Id}.nvmat",
+            System.Text.Json.JsonSerializer.Serialize(asset));
+        var resources = new[] { AsResource(material), AsResource(enabled), header };
+        var token = TestContext.Current.CancellationToken;
+        var failed = ScriptVersion.Compile([shader], token, resources);
+        Assert.False(failed.Success);
+        Assert.All(failed.Errors.Where(issue => issue.IsError), issue =>
+        {
+            Assert.Equal(header.Id, issue.ScriptId);
+            Assert.Equal(header.Path, issue.FilePath);
+            Assert.Equal(2, issue.Line);
+            Assert.Contains("MissingColor", issue.Message);
+        });
+        ProjectDocument Using(Guid id) => ProjectDocument.CreateDefault("A") with
+        {
+            Scripts = [shader], Resources = resources,
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "Group", TrackKind.Group)
+                {
+                    Effects = [new(Guid.NewGuid(), Guid.Empty) { Material = new(id) }]
+                }]
+            }
+        };
+        Assert.False(failed.Blocks(Using(material.Id)));
+        Assert.True(failed.Blocks(Using(enabled.Id)));
+        var repaired = header with { Source = header.Source.Replace("MissingColor", "float4(1, 0, 0, 1)") };
+        ProjectResource[] fixedResources = [resources[0], resources[1], repaired];
+        Assert.False(failed.Matches([shader], fixedResources));
+        var good = ScriptVersion.Compile([shader], token, fixedResources);
+        Assert.True(good.Success);
+    }
+
+    [Fact]
     public void DisabledShaderDependenciesRemainReferencedButDoNotBlockPlayback()
     {
         var shader = Script("Shader") with { Source = "broken" };

@@ -42,6 +42,8 @@ internal sealed partial class StudioController
         editor.Navigator.Navigate += path => NavigateGraph(standalone, path);
         editor.Canvas.EnterSubgraph += EnterSubgraph;
         editor.NewGraph += extract => _ = RunAsync(() => CreateGraphAsync(extract));
+        editor.NewLayerEffect += () => _ = RunAsync(() => ShowLayerEffectAsync());
+        editor.ShowInstances += () => _ = RunAsync(ShowLayerEffectInstancesAsync);
         editor.AllowPaste = pasted =>
         {
             try
@@ -315,18 +317,6 @@ internal sealed partial class StudioController
         {
             throw new InvalidDataException(UiLanguage.Get("GraphOpenEditable"));
         }
-        var updated = edited with { Graph = graph };
-        var graphs = document.Graphs.Select(item => item.Id == edited.Id ? updated : item).ToArray();
-        if (Subgraphs.Ports(edited).SequenceEqual(Subgraphs.Ports(updated)))
-        {
-            return document with { Graphs = graphs };
-        }
-
-        // 接口 ID 由图输入/输出节点决定。同步所有引用的端口描述，实例自己的设置和连线原样保留。
-        NodeGraph Refresh(NodeGraph item) => Subgraphs.Refresh(item, graphs);
-        return document with
-        {
-            Graphs = graphs.Select(item => item with { Graph = Refresh(item.Graph) }).ToArray()
-        };
+        return GraphEdits.Replace(document, edited.Id, graph);
     }
 }

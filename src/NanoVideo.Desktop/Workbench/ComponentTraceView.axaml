@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.ComponentTraceView" x:DataType="local:ComponentTraceViewModel">
+  <StackPanel Spacing="4" Margin="4,2">
+    <SelectableTextBlock Name="ComponentFrameValues" Text="{Binding Values}" TextWrapping="Wrap" FontSize="12"/>
+    <Button Name="CopySymbols" IsVisible="{Binding Symbols, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            Click="CopySymbolPath" Classes="flat" HorizontalAlignment="Left" ToolTip.Tip="{Binding Symbols}">
+      <StackPanel Orientation="Horizontal" Spacing="5">
+        <local:WorkbenchIcon Kind="Copy" Width="12" Height="12"/>
+        <TextBlock FontSize="11" Foreground="#AEB6BC" Text="Project.pdb" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Button>
+    <Button IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            Command="{Binding OpenSourceCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+      <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#F39D86"/>
+    </Button>
+  </StackPanel>
+</UserControl>

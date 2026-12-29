@@ -1,7 +1,9 @@
-using NanoVideo.Application.Projects;
+using Avalonia.Controls;
+using Avalonia.Layout;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
+using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -38,6 +40,10 @@ internal sealed partial class StudioController
         editor.Blackboard.EditRequested += (id, label, type, value) => _ = RunAsync(() =>
         {
             var input = GraphBlackboard.Inputs(GraphData).Single(node => node.Id == id);
+            if (input.Ports[0].Type != type && InputUsedExternally(id))
+            {
+                return OfferRebindingAsync(input);
+            }
             var port = type == "Vector2"
                 ? Subgraphs.Port(true, label, type, input.X, input.Y, input.Ports[0].VectorDefaultValue ?? default)
                 : Subgraphs.Port(true, label, type, input.X, input.Y, value ?? 0);
@@ -50,31 +56,51 @@ internal sealed partial class StudioController
             {
                 return true;
             }
-            _ = RunAsync(() => Task.FromException(InputInUse(input)));
+            _ = RunAsync(() => OfferRebindingAsync(input));
             return false;
         };
     }
 
-    private bool InputUsedExternally(Guid id)
+    private bool InputUsedExternally(Guid id) => currentGraphId is { } graph &&
+        GraphInputReferences.Inspect(Document, graph, id).Length > 0;
+
+    private async Task OfferRebindingAsync(VisualNode input)
     {
-        var key = id.ToString("N");
-        var (x, y) = VectorPorts.Components("Subgraph", key);
-        bool References(string port) => port == key || port == x || port == y;
-        foreach (var parent in Document.Graphs)
+        if (currentGraphId is not { } graph)
         {
-            foreach (var instance in parent.Graph.Nodes.Where(node => node.Kind == "Subgraph" && node.GraphId == currentGraphId))
-            {
-                if (instance.Settings.Keys.Any(References) ||
-                    parent.Graph.Connections.Any(edge => edge.To == instance.Id && References(edge.Input)))
-                {
-                    return true;
-                }
-            }
+            return;
         }
-        return ProjectReferences.Sequences(Document).SelectMany(ProjectReferences.Effects)
-            .Any(effect => effect.GraphId == currentGraphId &&
-                (effect.Parameters.ContainsKey(key) || effect.VectorParameters.ContainsKey(key) || effect.Bindings.ContainsKey(key) ||
-                 effect.Curves.Any(curve => curve.Property == key)));
+        var project = ProjectId;
+        var revision = Revision;
+        var snapshot = Document;
+        var paths = GraphInputReferences.Inspect(snapshot, graph, input.Id);
+        var available = GraphBlackboard.Inputs(GraphData)
+            .Where(item => item.Id != input.Id && item.Ports[0].Type == input.Ports[0].Type).ToArray();
+        var target = new ComboBox
+        {
+            ItemsSource = available.Select(item => item.Label).ToArray(), SelectedIndex = 0,
+            IsVisible = available.Length > 0, HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        var actions = Row();
+        var instruction = UiLanguage.Resource(available.Length > 0 ? "EffectRebindHelp" : "EffectRebindNoTarget");
+        var window = Dialog(UiLanguage.Get("EffectRebind"),
+            Column(Label(UiLanguage.Format("BlackboardInUse", input.Label)),
+                new ScrollViewer { MaxHeight = 200, Content = Label(string.Join(Environment.NewLine, paths)) },
+                Label(instruction), target, actions));
+        if (available.Length > 0)
+        {
+            actions.Children.Add(Button(UiLanguage.Resource("EffectRebind"), () => window.Close(true), true));
+        }
+        actions.Children.Add(Button(UiLanguage.Resource("Cancel"), () => window.Close(false)));
+        if (await window.ShowDialog<bool>(Window) && target.SelectedIndex >= 0)
+        {
+            if (project != ProjectId || revision != Revision || closing)
+            {
+                throw new InvalidOperationException(UiLanguage.Get("CompositionChanged"));
+            }
+            var next = GraphInputReferences.Rebind(snapshot, graph, input.Id, available[target.SelectedIndex].Id);
+            await CommitEffectStructureAsync(snapshot, next, "EffectRebind");
+        }
     }
 
     private static InvalidOperationException InputInUse(VisualNode input) =>

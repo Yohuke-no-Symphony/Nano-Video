@@ -15,22 +15,27 @@ internal sealed class GroupInstantiation
     private readonly Dictionary<Guid, Guid> sourceIds = [];
     private readonly Dictionary<Guid, Guid> effectGraphs = [];
     private readonly Dictionary<Guid, Guid> links = [];
+    private readonly bool preserveNodes;
 
-    public GroupInstantiation(ProjectDocument package, Dictionary<Guid, Guid> assets)
+    public GroupInstantiation(ProjectDocument package, Dictionary<Guid, Guid> assets,
+        IReadOnlyDictionary<Guid, Guid>? packageIds = null)
     {
         this.package = package;
         assetIds = assets;
+        preserveNodes = packageIds is not null;
         foreach (var script in package.Scripts)
         {
             // Child timelines and their components are copied before the graph definitions.
-            scriptIds.Add(script.Id, Guid.NewGuid());
+            scriptIds.Add(script.Id, packageIds?[script.Id] ?? Guid.NewGuid());
             sourceIds.Add(script.Id, scriptIds[script.Id]);
         }
         nodeIds[Guid.Empty] = (package.Graph?.Nodes ?? []).ToDictionary(node => node.Id, _ => Guid.NewGuid());
         foreach (var asset in package.Graphs)
         {
-            graphIds.Add(asset.Id, Guid.NewGuid());
-            nodeIds.Add(asset.Id, asset.Graph.Nodes.ToDictionary(node => node.Id, _ => Guid.NewGuid()));
+            graphIds.Add(asset.Id, packageIds?[asset.Id] ?? Guid.NewGuid());
+            // An effect update must keep its published input keys stable, including those in nested graphs.
+            nodeIds.Add(asset.Id, asset.Graph.Nodes.ToDictionary(node => node.Id,
+                node => packageIds is null ? Guid.NewGuid() : node.Id));
         }
     }
 
@@ -197,18 +202,56 @@ internal sealed class GroupInstantiation
             paths.Add(path);
             copies.Add(graph with
             {
-                Id = graphIds[graph.Id], Name = name, Graph = Clone(graph.Graph, graph.Id, 0, 0), Path = path
+                Id = graphIds[graph.Id], Name = name, Graph = Clone(graph.Graph, graph.Id, 0, 0), Path = path,
+                Definition = CloneDefinition(graph), PackageOriginId = null
             });
         }
         return copies.ToArray();
     }
 
-    private NodeGraph Clone(NodeGraph source, Guid owner, double dx, double dy)
+    internal LayerEffectDefinition? CloneDefinition(GraphAsset graph)
+    {
+        if (graph.Definition is not { } definition)
+        {
+            return null;
+        }
+        var owner = new Track(definition.OwnerId, graph.Name, TrackKind.Standard)
+        {
+            Components = definition.Components, Drivers = definition.Drivers, Effects = definition.Effects,
+            Curves = definition.Curves
+        };
+        var portals = definition.Ports.ToDictionary(port => port.Id, port =>
+            nodeIds[graph.Id].GetValueOrDefault(port.Id, port.Id));
+        var local = new Dictionary<Guid, Guid>(scriptIds);
+        foreach (var (id, mapped) in portals)
+        {
+            local[id] = mapped;
+        }
+        var timeline = new TimelineSequence { Tracks = [owner] };
+        SequenceCopy.Register(timeline, local, preserveIds: true);
+        string Port(Guid child, string key) => nodeIds.TryGetValue(child, out var ids) &&
+            Guid.TryParseExact(key, "N", out var id) && ids.TryGetValue(id, out var mapped)
+                ? mapped.ToString("N") : key;
+        var copy = SequenceCopy.Duplicate(timeline, assetIds, graphIds, Port, local, preserveIds: true).Tracks[0];
+        var children = definition.Effects.ToDictionary(effect => effect.Id, effect => effect.GraphId);
+        return definition with
+        {
+            Components = copy.Components, Drivers = copy.Drivers, Effects = copy.Effects, Curves = copy.Curves,
+            Ports = definition.Ports.Select(port => port with
+            {
+                Id = portals[port.Id],
+                Target = children.TryGetValue(port.Target.ObjectId, out var child)
+                    ? port.Target with { Property = Port(child, port.Target.Property) } : port.Target
+            }).ToArray()
+        };
+    }
+
+    internal NodeGraph Clone(NodeGraph source, Guid owner, double dx, double dy)
     {
         var ids = nodeIds[owner];
         var byId = source.Nodes.ToDictionary(node => node.Id);
         var groups = source.Nodes.Where(node => node.GroupId.HasValue).Select(node => node.GroupId!.Value)
-            .Distinct().ToDictionary(id => id, _ => Guid.NewGuid());
+            .Distinct().ToDictionary(id => id, id => preserveNodes ? id : Guid.NewGuid());
 
         // 公开端口由目标图里的接口节点标识派生。父图连线和实例覆盖值也必须跟随接口一起重映射。
         string Port(VisualNode node, string key) => node.GraphId is { } child && Guid.TryParseExact(key, "N", out var id)

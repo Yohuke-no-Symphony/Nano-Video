@@ -12,7 +12,8 @@ internal sealed partial class FramePipeline
     private readonly AsyncLocal<FramePreview?> evaluating = new();
     private volatile CompositionFrameResults? completed;
 
-    internal bool HasPropertyResults => (preview?.Engine ?? engine).HasDrivers || completed?.Children?.Count > 0;
+    internal bool HasPropertyResults => (preview?.Engine ?? engine).HasDrivers || componentWorker is not null ||
+        completed?.Children?.Count > 0;
 
     private void PublishInstances(CompositionFrameResults frame)
     {
@@ -26,7 +27,7 @@ internal sealed partial class FramePipeline
     {
         var frame = completed;
         if (disposed || frame is null || !ReferenceEquals(frame.Preview, preview) ||
-            !ReferenceEquals((preview?.Engine ?? engine).Sequence, sequence) || Math.Abs(frame.Seconds - seconds) > 1e-8)
+            !ReferenceEquals((preview?.Authored ?? authored).Sequence, sequence) || Math.Abs(frame.Seconds - seconds) > 1e-8)
         {
             return null;
         }
@@ -42,7 +43,7 @@ internal sealed partial class FramePipeline
     {
         try
         {
-            if (!SameResources(file.Document, next) || !TrySnapshot(next, draft, out var snapshot))
+            if (!SameResources(authored, next) || !TrySnapshot(next, draft, out var snapshot))
             {
                 return false;
             }
@@ -60,12 +61,14 @@ internal sealed partial class FramePipeline
     {
         snapshot = null!;
         var loaded = file.Document;
+        var original = next;
+        next = LayerEffectRuntime.Expand(next);
         if (!CanReuseMusic(loaded.Sequence, next.Sequence))
         {
             return false;
         }
-        if (loaded.Sequence.Tracks.Length != next.Sequence.Tracks.Length ||
-            loaded.Sequence.Tracks.Zip(next.Sequence.Tracks).Any(p => !CanReuseTrack(p.First, p.Second, draft)))
+        if (authored.Sequence.Tracks.Length != original.Sequence.Tracks.Length ||
+            authored.Sequence.Tracks.Zip(original.Sequence.Tracks).Any(p => !CanReuseTrack(p.First, p.Second, draft)))
         {
             return false;
         }
@@ -96,7 +99,7 @@ internal sealed partial class FramePipeline
                     continue;
                 }
                 var document = CompositionGraph.Resolve(next, clip);
-                if (!SameResources(child.file.Document, document) || !child.TrySnapshot(document, draft, out var nested))
+                if (!SameResources(child.authored, document) || !child.TrySnapshot(document, draft, out var nested))
                 {
                     return false;
                 }
@@ -105,14 +108,22 @@ internal sealed partial class FramePipeline
         }
         snapshot = new(updated, next.Sequence.Markers,
             updated.HasDrivers || ProjectReferences.Components(next.Sequence).Any()
-                ? new FramePropertySet(next, materials, materialPasses, MusicAt) : null, resolved, children);
+                ? new FramePropertySet(next, materials, materialPasses, MusicAt) : null, resolved, children, original);
         return true;
     }
 
     internal FramePropertySet PropertyInputs(ProjectDocument document)
     {
-        var current = preview?.Properties ?? propertySet;
-        return current?.Sequence == document.Sequence ? current : new(document, materials, materialPasses, MusicAt);
+        var snapshot = preview;
+        var current = snapshot == null ? propertySet : snapshot.Properties;
+        var original = snapshot?.Authored ?? authored;
+        if (current != null && original.Graphs == document.Graphs && original.Resources == document.Resources &&
+            (current.Sequence == document.Sequence || original.Sequence == document.Sequence))
+        {
+            return current;
+        }
+        var expanded = document.Sequence == file.Document.Sequence ? document : LayerEffectRuntime.Expand(document);
+        return new(expanded, materials, materialPasses, MusicAt);
     }
 
     private static bool SameResources(ProjectDocument loaded, ProjectDocument next)

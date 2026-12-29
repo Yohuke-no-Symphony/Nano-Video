@@ -13,6 +13,14 @@ public static partial class ProjectReferences
         {
             yield return driver;
         }
+        var definitions = document.Graphs.Where(graph => graph.Definition != null).ToDictionary(graph => graph.Id);
+        foreach (var instance in Effects(sequence).Where(effect => definitions.ContainsKey(effect.GraphId)))
+        {
+            foreach (var driver in LayerControllers(definitions[instance.GraphId], instance))
+            {
+                yield return driver;
+            }
+        }
         // 变体会保留源对象 ID。逐级沿片段路径找到目标合成，不能只按控制器 ID 判断。
         var timelines = document.Timelines.ToDictionary(timeline => timeline.Id, timeline => timeline.Sequence);
         timelines[document.TimelineId] = sequence;

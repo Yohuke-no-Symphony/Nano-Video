@@ -2,6 +2,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Pipeline;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Timeline;
@@ -117,14 +118,14 @@ internal sealed partial class TimelineEditorViewModel
 
     public double GeneratorDuration(double time) => Math.Max(Frame, End > time ? End - time : 5);
 
-    public void PlaceGraph(GraphAsset graph, Guid? trackId, double time, AssetTreeDrop data)
+    public void PlaceGraph(GraphAsset graph, Guid? trackId, double time, AssetTreeDrop data, EffectInstance? resolved = null)
     {
         var track = Sequence.Tracks.FirstOrDefault(t => t.Id == trackId);
         if (trackId.HasValue && (track is null || TimelineProperties.IsLocked(Sequence, track)))
         {
             return;
         }
-        var instance = new EffectInstance(Guid.NewGuid(), graph.Id);
+        var instance = resolved ?? LayerEffectApplication.Create(document, graph);
         switch (graph.Kind)
         {
             case GraphKind.Generator:
@@ -144,10 +145,15 @@ internal sealed partial class TimelineEditorViewModel
                     Select(new(visual.Id, clip.Id, instance.Id));
                 }
                 break;
-            case GraphKind.Filter when track is not null && (track.Kind == TrackKind.Group && !data.ClipId.HasValue ||
+            case GraphKind.Filter when track is not null && (track.Kind == TrackKind.Group && graph.Definition == null && !data.ClipId.HasValue ||
                 track.Kind == TrackKind.Standard && track.Clips.Any(c => c.Id == data.ClipId && c.HasPicture)):
                 var hostId = data.ClipId ?? track.Id;
-                Commit(s => TimelineProperties.ChangeEffects(s, hostId, effects => [.. effects, instance]));
+                Commit(s => graph.Definition == null ? TimelineProperties.ChangeEffects(s, hostId, effects => [.. effects, instance]) :
+                    LayerEffectApplication.Attach(document with { Sequence = s }, hostId, instance));
+                if (!TimelineProperties.Instances(Sequence.Tracks.Single(item => item.Id == track.Id)).Contains(instance))
+                {
+                    return;
+                }
                 Reveal(track);
                 Select(new(track.Id, data.ClipId, instance.Id));
                 break;
@@ -296,13 +302,21 @@ internal sealed partial class TimelineEditorViewModel
 
     public void Delete()
     {
+        if (selectedKeys.Count > 0)
+        {
+            var before = Sequence;
+            Commit(s => KeyframeBatch.Delete(s, selectedKeys.Select(key => key.Address), End));
+            if (before != Sequence)
+            {
+                ClearSelection();
+            }
+            return;
+        }
         var selection = Selection;
         var track = Sequence.Tracks.FirstOrDefault(t => t.Id == selection.TrackId);
         if (selection.MarkerId is { } marker)
         {
-            Commit(s => s.Tracks.SelectMany(TimelineProperties.Instances).Any(e => e.Bindings.ContainsValue(marker))
-                ? throw new InvalidOperationException(UiLanguage.Get("SequenceMarkerBound"))
-                : s with { Markers = s.Markers.Where(m => m.Id != marker).ToArray() });
+            Commit(s => TimelineProperties.RemoveMarker(s, marker));
         }
         else if (selection.Property is not null)
         {
@@ -326,7 +340,7 @@ internal sealed partial class TimelineEditorViewModel
         {
             Commit(s => TimelineEdit.Delete(s, selectedClips.ToArray(), Ripple));
         }
-        else if (track is not null)
+        else if (track is not null && selection.ClipId is null && selection.EffectId is null)
         {
             Commit(s => TimelineProperties.RemoveTrack(s, track.Id));
         }
@@ -360,11 +374,17 @@ internal sealed partial class TimelineEditorViewModel
 
     public void Copy()
     {
+        if (selectedKeys.Count > 0)
+        {
+            CopySelectedKeys();
+            return;
+        }
         var sources = ClipTracks();
         var first = Array.FindIndex(sources, t => t.Clips.Any(c => selectedClips.Contains(c.Id)));
         var last = Array.FindLastIndex(sources, t => t.Clips.Any(c => selectedClips.Contains(c.Id)));
         if (first >= 0)
         {
+            copiedKeys = [];
             var rows = sources[first..(last + 1)];
             copied = rows.Select(t => t.Clips.Where(c => selectedClips.Contains(c.Id)).ToArray()).ToArray();
             copiedTransitions = rows.SelectMany(t => t.Transitions)
@@ -374,10 +394,17 @@ internal sealed partial class TimelineEditorViewModel
 
     public void Paste() => Paste(false);
 
-    public void Paste(bool linked)
+    public void Paste(bool linked) => PasteAt(pasteTrack, Now, linked);
+
+    public void PasteAt(Guid? trackId, double time, bool linked = false)
     {
+        if (copiedKeys.Length > 0)
+        {
+            PasteKeys(time);
+            return;
+        }
         var tracks = ClipTracks();
-        var index = Array.FindIndex(tracks, t => t.Id == Selection.TrackId);
+        var index = Array.FindIndex(tracks, t => t.Id == trackId);
         if (copied.Length == 0 || index < 0)
         {
             return;
@@ -389,7 +416,7 @@ internal sealed partial class TimelineEditorViewModel
                 throw new InvalidOperationException(UiLanguage.Get("SequenceFewTracks"));
             }
             var rows = copied.Select((clips, offset) => (tracks[index + offset].Id, clips));
-            var sequence = TimelineEdit.Paste(project.Sequence, rows, copiedTransitions, pasteAt ?? Now, out var ids,
+            var sequence = TimelineEdit.Paste(project.Sequence, rows, copiedTransitions, time, out var ids,
                 Ripple, Overwrite);
             var updated = project with { Sequence = sequence };
             if (!linked)
@@ -436,9 +463,7 @@ internal sealed partial class TimelineEditorViewModel
                 Select(new(target, clip.Id));
                 return;
             }
-            pasteAt = null;
-            Selection = new(target, clip.Id);
-            SelectionChanged?.Invoke();
+            ActivateSelection(new(target, clip.Id));
         }
     }
 
@@ -515,6 +540,11 @@ internal sealed partial class TimelineEditorViewModel
 
     public void EditKey(TimelineRow row, double oldTime, Keyframe? next)
     {
+        var before = Sequence;
+        if (row.Curve?.KeyAt(oldTime) == next)
+        {
+            return;
+        }
         AnimationCurve[] Change(AnimationCurve[] curves) =>
             TimelineProperties.SetKey(curves, row.Property!, oldTime, next);
         Commit(s => row.Effect is { } effect
@@ -522,7 +552,7 @@ internal sealed partial class TimelineEditorViewModel
             : row.Clip is { } clip
                 ? TimelineProperties.ChangeClip(s, clip.Id, c => c with { Curves = Change(c.Curves) })
                 : TimelineProperties.ChangeTrack(s, row.Track.Id, t => t with { Curves = Change(t.Curves) }));
-        if (!previewingField)
+        if (!previewingField && before != Sequence)
         {
             Select(row.Selection with { KeyTime = next?.Time });
         }

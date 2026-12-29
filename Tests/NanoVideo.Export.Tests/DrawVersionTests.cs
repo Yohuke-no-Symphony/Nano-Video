@@ -3,10 +3,12 @@ using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Graph;
 using NanoVideo.Media;
 using NanoVideo.Pipeline;
+using NanoVideo.Scripting;
 using SkiaSharp;
 
 namespace NanoVideo.Export.Tests;
@@ -14,6 +16,87 @@ namespace NanoVideo.Export.Tests;
 public sealed class DrawVersionTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-draw-dependencies-");
+
+    [Fact]
+    public async Task EditorToolComponentAndDrawTextureUseOneProjectThroughSaveAndWorkerExport()
+    {
+        var texture = Image("source", new(225, 110, 40));
+        var component = new ScriptAsset(Guid.NewGuid(), "Code", "Pulse",
+            ScriptLanguage.DefaultSource("Component"), []) { Path = "Assets/Pulse.cs" };
+        var editor = new ScriptAsset(Guid.NewGuid(), "Code", "Chapters",
+            ScriptLanguage.DefaultSource("EditorTool"), []) { Path = "Assets/Chapters.cs" };
+        var shader = new ScriptAsset(Guid.NewGuid(), "Shader", "Sample", """
+            #include "../Shared/Tone.hlsli"
+            Texture2D<float4> image;
+            float4 Paint() : SV_Target { return Tint(image.Load(int3(0, 0, 0))); }
+            """, []) { Path = "Assets/Materials/Sample.hlsl" };
+        var header = new ProjectResource(Guid.NewGuid(), "Assets/Shared/Tone.hlsli", """
+            #ifdef ORIGINAL
+            float4 Tint(float4 value) { return value; }
+            #endif
+            """);
+        var material = new MaterialAsset(Guid.NewGuid(), shader.Id)
+        {
+            Textures = new() { ["image"] = texture.Id },
+            Keywords = ["ORIGINAL"],
+            Passes = [new(shader.Id) { PixelEntry = "Paint" }, new(shader.Id) { PixelEntry = "Unavailable", EnabledBy = "OFF" }]
+        };
+        var draw = NodeCatalog.Create("Draw", 0, 0) with
+        {
+            Label = "Card",
+            Source = $$"""
+                var material = frame.Materials.CreateInstance(Guid.Parse("{{material.Id}}"));
+                return new DrawCommand(0, 0, 64, 64, 0xFFFFFFFF) { Material = material };
+                """
+        };
+        var output = Subgraphs.Port(false, "Output", "Layer", 320, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), "Motion", new([draw, output], [new(draw.Id, "layer", output.Id, "value")]))
+        {
+            Kind = GraphKind.Generator
+        };
+        var clip = new Clip(Guid.NewGuid(), "Card", ClipKind.Effect, 0, .4)
+        {
+            Generator = new(Guid.NewGuid(), graph.Id),
+            Components = [new(Guid.NewGuid(), component.Id) { Parameters = new() { ["gain"] = 2, ["energy"] = .25 } }]
+        };
+        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("Studio", 64, 64, new(30))
+        {
+            Range = new(0, .4), Assets = [texture], Scripts = [component, editor, shader], Graphs = [graph],
+            Export = new(EncodeMode: HardwareMode.Cpu),
+            Resources = [header, new(material.Id, "Assets/Materials/Card.nvmat", JsonSerializer.Serialize(material))],
+            Sequence = new()
+            {
+                Markers = [new(Guid.NewGuid(), "Title", 0, MarkerKind.Chapter)],
+                Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }]
+            }
+        });
+        var snapshot = EditorSnapshot.From(file.Document, 1);
+        await using var worker = new ScriptWorkerClient();
+        worker.SetProject(file.Document.Scripts);
+        var proposal = await worker.PlanAsync(editor.Id, snapshot, new(), TimeSpan.FromSeconds(10), true);
+        Assert.True(proposal.Success, string.Join(", ", proposal.Diagnostics.Select(issue => issue.Message)));
+        var plan = EditorToolPlan.Preview(file.Document, 1, Assert.IsType<EditorChangeSet>(proposal.Changes));
+        file = ProjectStore.Persist(file with { Document = plan.Apply(file.Document, 1) });
+        var reopened = ProjectStore.Open(file.Path);
+        Assert.Equal("Title", reopened.Document.Sequence.Tracks[0].Clips[0].Text?.Content);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => FramePipeline.LoadAsync(reopened, default));
+        using (var pipeline = await FramePipeline.LoadAsync(reopened, default, true))
+        {
+            var frame = await pipeline.EvaluatePreviewAsync(new(3, reopened.Document.FrameRate), default, new(1));
+            using var bitmap = new SKBitmap(64, 64);
+            using var canvas = new SKCanvas(bitmap);
+            frame(canvas);
+            var actual = bitmap.GetPixel(32, 32);
+            Assert.True(actual.Red > actual.Green && actual.Green > actual.Blue, actual.ToString());
+            Assert.True(pipeline.HasPropertyResults);
+            var trace = pipeline.PropertyInputs(reopened.Document).LatestEvaluation!;
+            Assert.Equal(new PropertyValue(1.5, 1.5), trace.Read(clip.Components[0].Id, "scale"));
+        }
+        var target = Path.Combine(root.FullName, "studio.mp4");
+        await VideoExport.RunAsync(reopened, target, default, trusted: true);
+        var pixel = await Center(target);
+        Assert.True(pixel.Red > pixel.Green && pixel.Green > pixel.Blue, pixel.ToString());
+    }
 
     [Fact]
     public async Task APersonalTemplateStillRendersItsDrawTextureAfterRemovingTheLibraryAndOriginal()

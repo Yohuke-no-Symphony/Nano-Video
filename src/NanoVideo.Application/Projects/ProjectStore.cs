@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
@@ -13,8 +14,9 @@ public static class ProjectStore
         {
             return OpenTimeline(fullPath);
         }
-        var document = ReadDocument(fullPath);
-        var file = new ProjectFile(fullPath, document);
+        var bytes = File.ReadAllBytes(fullPath);
+        var document = ReadDocument(bytes);
+        var file = new ProjectFile(fullPath, document) { ManifestRevision = Convert.ToHexString(SHA256.HashData(bytes)) };
         if (document.Timelines.Length == 0 && document.TimelineFiles.Length != 0)
         {
             file = AssetDatabase.Load(file);
@@ -46,10 +48,13 @@ public static class ProjectStore
         }
     }
 
-    private static ProjectDocument ReadDocument(string path)
+    private static ProjectDocument ReadDocument(ReadOnlyMemory<byte> bytes)
     {
-        using var stream = File.OpenRead(path);
-        using var json = JsonDocument.Parse(stream);
+        if (bytes.Span.StartsWith(System.Text.Encoding.UTF8.Preamble))
+        {
+            bytes = bytes[System.Text.Encoding.UTF8.Preamble.Length..];
+        }
+        using var json = JsonDocument.Parse(bytes);
         var version = Version(json.RootElement);
         if (version != ProjectDocument.CURRENT_VERSION)
         {
@@ -117,18 +122,25 @@ public static class ProjectStore
 
     public static ProjectFile Persist(ProjectFile file)
     {
+        using var plan = ProjectWritePlan.Prepare(file);
+        return plan.Commit();
+    }
+
+    internal static ProjectFile Stage(ProjectFile file, ProjectWritePlan plan)
+    {
         file = Validate(file);
+        ProjectWritePlan.CheckRecovery(file);
         if (File.Exists(file.Path) && !IsSupported(file.Path))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ProjectUnsupportedOverwrite"));
         }
-        file = file with { Document = AssetFolders.IncludePaths(TimelineFiles.PrepareSave(file)) };
+        file = file with { Document = AssetFolders.IncludePaths(TimelineFiles.PrepareSave(file, plan)) };
         AssetDatabase.ValidateIndex(file);
-        file = AssetDisk.Materialize(file);
-        file = AssetDatabase.SaveResources(file);
-        file = TimelineFiles.Save(ScriptFiles.Save(file));
-        AssetDatabase.WriteMetadata(file);
-        JsonFile.Write(file.Path, ProjectManifest.Capture(file.Document));
+        file = AssetDisk.Materialize(file, plan);
+        file = AssetDatabase.SaveResources(file, plan);
+        file = TimelineFiles.Save(ScriptFiles.Stage(file, plan), plan);
+        AssetDatabase.WriteMetadata(file, null, plan);
+        plan.WriteJson(file.Path, ProjectManifest.Capture(file.Document));
         return file;
     }
 
@@ -147,7 +159,7 @@ public static class ProjectStore
 
     public static ProjectFile Restore(ProjectFile current, string backupPath)
     {
-        var restored = ReadDocument(backupPath);
+        var restored = ReadDocument(File.ReadAllBytes(backupPath));
         if (restored.Timelines.Length == 0 && restored.TimelineFiles.Length != 0)
         {
             restored = Open(backupPath).Document;

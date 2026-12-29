@@ -1,0 +1,59 @@
+using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
+
+namespace NanoVideo.Timeline;
+
+/// <summary>以片段入点处的拍位为相对零点。音轨偏移与播放时的取样偏移相同。</summary>
+public sealed class BeatSource(Clip clip, BeatMap? beats, double audioOffset = 0)
+{
+    private const double EPSILON = 1e-8;
+    private readonly bool reliable = beats is { IsReliable: true } && double.IsFinite(audioOffset) &&
+        clip.Speed > 0 && double.IsFinite(clip.Speed);
+
+    public Clip Clip => clip;
+
+    public double RelativeBeat(double time)
+    {
+        if (!reliable || time < clip.Start - EPSILON || time >= clip.End)
+        {
+            throw Uncovered();
+        }
+        return BeatAt(clip.SourceTime(time)) - BeatAt(clip.SourceIn);
+    }
+
+    public double TimeAt(double relativeBeat)
+    {
+        if (!reliable || !double.IsFinite(relativeBeat))
+        {
+            throw Uncovered();
+        }
+        var points = beats!.Points;
+        var beat = relativeBeat + BeatAt(clip.SourceIn);
+        if (beat < -EPSILON || beat > points.Length - 1 + EPSILON)
+        {
+            throw Uncovered();
+        }
+        beat = Math.Clamp(beat, 0, points.Length - 1);
+        var left = Math.Min(points.Length - 2, (int)Math.Floor(beat));
+        var seconds = points[left] + (points[left + 1] - points[left]) * (beat - left);
+        var time = clip.Start + (seconds + audioOffset - clip.SourceIn) / clip.Speed;
+        if (time < clip.Start - EPSILON || time >= clip.End)
+        {
+            throw Uncovered();
+        }
+        return time;
+    }
+
+    private double BeatAt(double source)
+    {
+        var seconds = source - audioOffset;
+        var points = beats!.Points;
+        if (seconds < points[0] - EPSILON || seconds > points[^1] + EPSILON)
+        {
+            throw Uncovered();
+        }
+        return beats.BeatAt(Math.Clamp(seconds, points[0], points[^1]));
+    }
+
+    private static InvalidOperationException Uncovered() => new(LanguageCatalog.Get("BeatFollowUncovered"));
+}

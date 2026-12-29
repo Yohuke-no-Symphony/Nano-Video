@@ -4,16 +4,46 @@ namespace NanoVideo.Application.Projects;
 
 public sealed class ProjectHistory
 {
-    private readonly Stack<(ProjectDocument Document, string? Action)> undo = new();
-    private readonly Stack<(ProjectDocument Document, string? Action)> redo = new();
+    private readonly Stack<TimelineHistoryEntry> undo = new();
+    private readonly Stack<TimelineHistoryEntry> redo = new();
 
     public IEnumerable<ProjectDocument> Snapshots => undo.Concat(redo).Select(item => item.Document);
 
-    public string? ActionName(bool isUndo) => (isUndo ? undo : redo).TryPeek(out var item) ? item.Action : null;
+    public string? ActionName(bool isUndo) => Peek(isUndo)?.Action;
+
+    public Guid? EditId(bool isUndo) => Peek(isUndo)?.Id;
+
+    public (Guid Id, string? Action)? Available(ProjectDocument current, bool isUndo)
+    {
+        if (!(isUndo ? undo : redo).TryPeek(out var item) || item.Document.TimelineId != current.TimelineId ||
+            !CanResolve(item.Document, References(current)))
+        {
+            return null;
+        }
+        return (item.Id, item.Action);
+    }
+
+    private static HashSet<Guid> References(ProjectDocument current) => current.Assets.Select(a => a.Id)
+        .Concat(current.Resources.Select(r => r.Id)).Concat(current.Scripts.Select(s => s.Id))
+        .Concat(current.Graphs.Select(g => g.Id)).ToHashSet();
+
+    private static bool CanResolve(ProjectDocument stored, HashSet<Guid> available)
+    {
+        // 组件对象和实例输入可以指向字体、样式或材质，不能仅按媒体表判断快照是否可恢复。
+        var required = ProjectReferences.Media(stored.Sequence)
+            .Concat(ResourceReferences.TimelineResources(stored.Sequence))
+            .Concat(ProjectReferences.Effects(stored.Sequence).Select(e => e.GraphId)
+                .Where(id => stored.Graphs.Any(g => g.Id == id)));
+        return (!stored.MasterId.HasValue || available.Contains(stored.MasterId.Value)) &&
+            required.All(id => id == Guid.Empty || available.Contains(id));
+    }
+
+    private TimelineHistoryEntry? Peek(bool isUndo) =>
+        (isUndo ? undo : redo).TryPeek(out var item) && !item.Suspended ? item : null;
 
     public void Record(ProjectDocument previous, string? action = null)
     {
-        undo.Push((previous, action));
+        undo.Push(new(Guid.NewGuid(), previous, action));
         redo.Clear();
     }
 
@@ -25,33 +55,36 @@ public sealed class ProjectHistory
             return;
         }
         var children = CompositionGraph.Candidates(current).Select(t => t.Id).ToHashSet();
-        var assets = current.Assets.Select(asset => asset.Id).ToHashSet();
+        var references = References(current);
         RebaseStack(undo);
         RebaseStack(redo);
 
-        void RebaseStack(Stack<(ProjectDocument Document, string? Action)> stack)
+        void RebaseStack(Stack<TimelineHistoryEntry> stack)
         {
             var previous = current;
-            var rebased = new Stack<(ProjectDocument Document, string? Action)>();
-            foreach (var (item, action) in stack)
+            var rebased = new Stack<TimelineHistoryEntry>();
+            foreach (var entry in stack)
             {
+                var item = entry.Document;
                 if (item.TimelineId != current.TimelineId || item.Timelines.Length == 0)
                 {
                     continue;
                 }
                 var old = TimelineFiles.Capture(item).Timelines.Single(t => t.Id == item.TimelineId);
-                if (old.MasterId is { } master && !assets.Contains(master) ||
-                    old.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.CompositionId is { } child && !children.Contains(child)) ||
-                    ProjectReferences.Media(old.Sequence).Any(id => !assets.Contains(id)) ||
-                    ProjectReferences.Effects(old.Sequence).Any(effect => item.Graphs.Any(g => g.Id == effect.GraphId)
-                        && current.Graphs.All(g => g.Id != effect.GraphId)))
+                if (old.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.CompositionId is { } child && !children.Contains(child)))
                 {
+                    continue;
+                }
+                if (!CanResolve(item, references))
+                {
+                    // 工程撤销可能临时移除一个依赖。保留原快照，重做工程操作后再恢复该时间线的历史。
+                    rebased.Push(entry with { Suspended = true });
                     continue;
                 }
                 var updated = previous.Timelines.Select(t => t.Id == old.Id ? old with { Name = t.Name, Path = t.Path } : t).ToArray();
                 var restored = TimelineFiles.Activate(previous with { Timelines = updated }, old.Id);
                 previous = ScriptAssets.Normalize(ClipLinks.Rebase(previous, restored, item));
-                rebased.Push((previous, action));
+                rebased.Push(entry with { Document = previous, Suspended = false });
             }
             stack.Clear();
             foreach (var item in rebased)
@@ -64,15 +97,16 @@ public sealed class ProjectHistory
     public ProjectDocument Undo(ProjectDocument current) => Move(undo, redo, current);
     public ProjectDocument Redo(ProjectDocument current) => Move(redo, undo, current);
 
-    private static ProjectDocument Move(Stack<(ProjectDocument Document, string? Action)> source,
-        Stack<(ProjectDocument Document, string? Action)> destination,
+    private static ProjectDocument Move(Stack<TimelineHistoryEntry> source,
+        Stack<TimelineHistoryEntry> destination,
         ProjectDocument current)
     {
-        if (!source.TryPop(out var project))
+        if (!source.TryPeek(out var project) || project.Suspended)
         {
             return current;
         }
-        destination.Push((current, project.Action));
+        source.Pop();
+        destination.Push(project with { Document = current });
         return project.Document with { TimelineFiles = current.TimelineFiles, GraphFiles = current.GraphFiles };
     }
 }

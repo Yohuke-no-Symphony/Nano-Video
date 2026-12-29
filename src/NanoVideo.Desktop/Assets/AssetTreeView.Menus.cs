@@ -9,6 +9,8 @@ namespace NanoVideo.Desktop.Assets;
 
 public sealed partial class AssetTreeView
 {
+    internal event Action<Guid>? ExportEffectPackageRequested;
+
     private static MenuItem Submenu(string icon, string text, IEnumerable<MenuItem> children)
     {
         var parent = WorkbenchMenu.Item(icon, UiLanguage.Get(text));
@@ -62,7 +64,8 @@ public sealed partial class AssetTreeView
         yield return Submenu("Graph", "ProjectGraph",
         [
             Graph(GraphKind.Generator, "NewGenerator", "Effect"), Graph(GraphKind.Filter, "NewFilter", "Filter"),
-            Graph(GraphKind.Transition, "NewTransition", "Transition"), Graph(GraphKind.Subgraph, "CreateGraph", "Graph")
+            Graph(GraphKind.Transition, "NewTransition", "Transition"), Graph(GraphKind.Subgraph, "CreateGraph", "Graph"),
+            WorkbenchMenu.Item("Effect", UiLanguage.Get("LayerEffectCreate"), () => NewLayerEffectRequested?.Invoke())
         ]);
         yield return Resource("NewMaterial", "ProjectMaterial", "Effect");
         yield return Resource("NewStyle", "ProjectTextStyle", "TextLayer");
@@ -225,6 +228,10 @@ public sealed partial class AssetTreeView
             if (row.Kind == GraphKind.Subgraph)
             {
                 ActionItem("Add", "AddToGraph", () => InsertGraphRequested?.Invoke(row.Id), Model.HasEditableGraph);
+            }
+            if (row.Kind == GraphKind.Filter && !row.ReadOnly)
+            {
+                ActionItem("Export", "EffectPackageExport", () => ExportEffectPackageRequested?.Invoke(row.Id), !row.Missing);
             }
             if (row.Asset is not null || row.Timeline || row.IsEffectGraph)
             {

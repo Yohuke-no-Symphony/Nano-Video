@@ -49,7 +49,7 @@ internal sealed partial class StudioController
 
     private void ShowComponent(Guid id)
     {
-        inspectedResource = null;
+        inspectedAssets = [];
         if (selectedNode.HasValue)
         {
             editor.ClearSelection();
@@ -170,6 +170,11 @@ internal sealed partial class StudioController
                 fields.Children.Add(InspectorRow.Description(UiLanguage.Resource("ScriptComponentMissing")));
                 continue;
             }
+            var target = ComponentReference(Document, track, clip, component).Field;
+            var scripts = choices.Where(choice => EditableScript(choice.ScriptId) is { Missing: false })
+                .Select(choice => ((Guid?)choice.ScriptId, Path.GetFileName(choice.Path))).ToArray();
+            fields.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectScript"),
+                ReferencePicker(target, scripts, component.ScriptId, "ComponentScript")));
             InspectComponentFields(fields, clip, component, schema, Change);
         }
     }

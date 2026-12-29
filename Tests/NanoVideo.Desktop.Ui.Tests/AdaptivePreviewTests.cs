@@ -6,8 +6,11 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using NanoVideo.Application.Projects;
 using NanoVideo.Desktop.Rendering;
+using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Ui.Tests;
@@ -68,9 +71,8 @@ public sealed class AdaptivePreviewTests
             using var bitmap = window.CaptureRenderedFrame();
             var button = panel.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "PreviewQuality");
             Assert.Equal("Preview quality", AutomationProperties.GetName(button));
-            Assert.Contains("Auto", button.Content!.ToString());
-            model.PreviewDivisor = 2;
-            Assert.Contains("1/2", button.Content!.ToString());
+            Assert.Equal(PreviewQuality.Full, model.Quality);
+            Assert.Contains("Full", button.Content!.ToString());
             var point = button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value;
             window.MouseMove(point);
             window.MouseDown(point, MouseButton.Left);
@@ -79,15 +81,41 @@ public sealed class AdaptivePreviewTests
             var menu = Assert.IsType<MenuFlyout>(button.Flyout);
             Assert.True(menu.IsOpen);
             Assert.Equal(4, menu.Items.Count);
+            Assert.Equal([PreviewQuality.Full, PreviewQuality.Half, PreviewQuality.Quarter, PreviewQuality.Auto],
+                menu.Items.OfType<MenuItem>().Select(item => (PreviewQuality)item.Tag!));
             var quarter = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, PreviewQuality.Quarter));
-            quarter.Command!.Execute(null);
-            menu.Hide();
+            Assert.Contains("480 × 270", quarter.Header!.ToString());
+            var popup = TopLevel.GetTopLevel(quarter);
+            Assert.NotNull(popup);
+            popup.UpdateLayout();
+            Assert.True(quarter.IsEffectivelyVisible);
+            Assert.True(quarter.Bounds is { Width: > 30, Height: > 10 }, quarter.Bounds.ToString());
+            var center = quarter.TranslatePoint(new Rect(quarter.Bounds.Size).Center, popup)!.Value;
+            popup.MouseMove(center);
+            popup.MouseDown(center, MouseButton.Left);
+            popup.MouseUp(center, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(menu.IsOpen);
             Assert.Equal(PreviewQuality.Quarter, model.Quality);
             Assert.Equal(1, changes);
+            model.PreviewDivisor = 4;
             model.PreviewDivisor = 1;
             UiLanguage.Use("zh-CN");
             Assert.Contains("1/4", button.Content!.ToString());
-            Assert.Contains("全清", button.Content!.ToString());
+            Assert.DoesNotContain("全清", button.Content!.ToString());
+            Assert.Contains("全清", ToolTip.GetTip(button)!.ToString());
+            menu.ShowAt(button);
+            Dispatcher.UIThread.RunJobs();
+            var auto = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, PreviewQuality.Auto));
+            Assert.NotNull(TopLevel.GetTopLevel(auto));
+            Assert.True(auto.Focus(NavigationMethod.Directional));
+            Assert.True(auto.IsFocused);
+            auto.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(menu.IsOpen);
+            Assert.Equal(PreviewQuality.Auto, model.Quality);
+            model.PreviewDivisor = 2;
+            Assert.Contains("自动 · 1/2", button.Content!.ToString());
             UiLanguage.Use("ja-JP");
             Assert.Equal(UiLanguage.Get("PreviewQuality"), AutomationProperties.GetName(button));
             foreach (var width in new[] { 230, 310, 385, 475, 555, 720 })
@@ -106,4 +134,93 @@ public sealed class AdaptivePreviewTests
             UiLanguage.Use(original);
         }
     }
+
+    [AvaloniaFact]
+    public void FailedQualityWriteKeepsTheCurrentChoiceUntilAnExplicitRetry()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-quality-failed-write-");
+        var host = new StudioHost(root.FullName);
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, host);
+        try
+        {
+            window.Show();
+            var model = Transport(window);
+            var project = studio.Document;
+            var revision = studio.Revision;
+            var notifications = 0;
+            host.SettingsChanged += () => notifications++;
+            var blocked = root.CreateSubdirectory("settings.json");
+            model.SelectQuality(PreviewQuality.Quarter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(PreviewQuality.Full, model.Quality);
+            Assert.Equal(PreviewQuality.Full, studio.SourceMonitor.Quality);
+            Assert.Equal("Full", host.Settings.PreviewQuality);
+            Assert.Equal(0, notifications);
+            Assert.Single(window.OwnedWindows).Close();
+            blocked.Delete();
+            model.SelectQuality(PreviewQuality.Quarter);
+            Assert.Equal(1, notifications);
+            Assert.Equal(PreviewQuality.Quarter, studio.SourceMonitor.Quality);
+            Assert.Equal("Quarter", new StudioHost(root.FullName).Settings.PreviewQuality);
+            Assert.Same(project, studio.Document);
+            Assert.Equal(revision, studio.Revision);
+            Assert.Null(studio.Edits.Peek(project.TimelineId, true));
+            Assert.Null(studio.Edits.Peek(null, true));
+        }
+        finally
+        {
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void SelectionIsSharedByOpenWindowsAndRestoredWithoutPersistingTransientFrameSizes()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-quality-");
+        var path = Path.Combine(root.FullName, "settings.json");
+        File.WriteAllText(path, """{"PreviewQuality":"unknown","BackupCount":7}""");
+        var host = new StudioHost(root.FullName);
+        var first = App.CreateMainWindow();
+        var second = App.CreateMainWindow();
+        var a = new StudioController(first, host);
+        var b = new StudioController(second, host);
+        try
+        {
+            first.Show();
+            second.Show();
+            var one = Transport(first);
+            var two = Transport(second);
+            Assert.Equal(PreviewQuality.Full, one.Quality);
+            Assert.Equal(PreviewQuality.Full, b.SourceMonitor.Quality);
+            Assert.Equal(7, host.Settings.BackupCount);
+            var original = a.Document;
+            one.SelectQuality(PreviewQuality.Half);
+            Assert.Equal(PreviewQuality.Half, two.Quality);
+            var preferences = new PreferencesViewModel(host.Settings, first.Commands);
+            two.SelectQuality(PreviewQuality.Quarter);
+            host.Configure(preferences.Build(host.Settings));
+            Assert.Equal(PreviewQuality.Quarter, one.Quality);
+            Assert.Equal(PreviewQuality.Quarter, a.SourceMonitor.Quality);
+            two.PreviewDivisor = 1;
+            Assert.Equal("Quarter", new StudioHost(root.FullName).Settings.PreviewQuality);
+            one.SelectQuality(PreviewQuality.Auto);
+            one.PreviewDivisor = 4;
+            Assert.Equal("Auto", JsonFile.Read<UserSettings>(path).PreviewQuality);
+            two.SelectQuality(PreviewQuality.Full);
+            Assert.Equal("Full", new StudioHost(root.FullName).Settings.PreviewQuality);
+            Assert.Same(original, a.Document);
+        }
+        finally
+        {
+            second.Close();
+            first.Close();
+            root.Delete(true);
+        }
+    }
+
+    private static PlaybackViewModel Transport(MainWindow window) =>
+        Assert.IsType<PlaybackViewModel>(Assert.IsType<PreviewPanel>(
+            window.Workbench.Tools.Single(item => item.Panel == WorkbenchPanel.Preview).Body.Content).DataContext);
 }

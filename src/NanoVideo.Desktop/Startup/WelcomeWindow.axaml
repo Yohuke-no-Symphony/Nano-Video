@@ -29,7 +29,7 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
   </Window.Styles>
-  <Grid ColumnDefinitions="195,*">
+  <Grid ColumnDefinitions="217,*" IsEnabled="{Binding Available}">
     <Border Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}"
             BorderThickness="0,0,1,0" Padding="14,20,14,14">
       <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -62,7 +62,7 @@
               <wb:WorkbenchIcon Kind="About" /><TextBlock Text="{DynamicResource NV.About}" />
             </StackPanel>
           </Button>
-          <Button Classes="action flat" IsCancel="True" Click="OnBack">
+          <Button Classes="action flat" IsCancel="True" IsVisible="{Binding CanReturn}" Click="OnBack">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <wb:WorkbenchIcon Kind="Layout" /><TextBlock Text="{DynamicResource NV.BackToWorkbench}" />
             </StackPanel>
@@ -120,7 +120,9 @@
         <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource WorkbenchMuted}" />
       </StackPanel>
       <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <TextBlock IsVisible="{Binding HasError}" Text="{Binding Error}" Foreground="#F7AF83" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <TextBlock IsVisible="{Binding HasError}" Text="{Binding Error}" Foreground="#F7AF83" VerticalAlignment="Center" TextWrapping="Wrap"
+                   MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ErrorDetail}" />
+        <ProgressBar IsVisible="{Binding Loading}" IsIndeterminate="True" Height="3" VerticalAlignment="Center" />
         <Button Grid.Column="1" x:Name="OpenSelected" Content="{DynamicResource NV.OpenSelectedProject}" Padding="17,6"
                 Click="OnSelected" IsDefault="True" IsEnabled="{Binding CanOpen}" />
       </Grid>

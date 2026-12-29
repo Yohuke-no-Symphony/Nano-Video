@@ -11,9 +11,11 @@ internal sealed class ScriptTrust
     private string? project;
     private string? record;
     private bool trusted;
+    internal long Generation { get; private set; }
 
     public void Open(string directory, string path)
     {
+        Generation++;
         record = Path.Combine(directory, "trusted-projects.json");
         project = Path.GetFullPath(path);
         allowed.Clear();
@@ -28,11 +30,13 @@ internal sealed class ScriptTrust
             entries.Add(project);
             JsonFile.Write(record, entries);
         }
+        Generation++;
         trusted = true;
     }
 
     public void Revoke()
     {
+        Generation++;
         trusted = false;
         allowed.Clear();
         if (project is not null && record is not null)

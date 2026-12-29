@@ -5,4 +5,6 @@ public sealed record ScriptLog(string Level, string Message, string? Path, int L
     Guid? EffectId = null, Guid? TimelineId = null, Guid? ComponentId = null, Guid? ObjectId = null)
 {
     public string? InstancePath { get; init; }
+    public string? Compilation { get; init; }
+    public int? WorkerProcessId { get; init; }
 }

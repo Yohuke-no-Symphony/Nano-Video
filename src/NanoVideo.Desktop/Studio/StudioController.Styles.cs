@@ -37,7 +37,7 @@ internal sealed partial class StudioController
             RefreshStyles();
         };
         Changed += RefreshStyles;
-        Opened += () => editingStyle = selectedStyle = null;
+        Opened += () => editingStyle = null;
         RefreshStyles();
         InitializeInspectors();
     }
@@ -64,16 +64,63 @@ internal sealed partial class StudioController
         JsonSerializer.Deserialize<TextStyleAsset>(preset.Source)?.Style ?? throw new InvalidDataException(preset.Path);
 
     private string? StyleFont(Guid id) =>
-        File is { } file && Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing &&
-            r.Extension is ".ttf" or ".otf" or ".ttc") is { } resource ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : null;
+        File is { } file && Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing && r.IsFont) is { } resource
+            ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : null;
 
-    private void DrawStyle(SKCanvas canvas, SKSizeI size, TextStyle style)
+    private void DrawStyle(SKCanvas canvas, SKSizeI size, TextStyle style, string sample)
     {
-        var preview = TextStyles.Apply(new(sampleText), style with
+        var preview = TextStyles.Apply(new(sample), style with
         {
-            ShrinkToFit = true, ReferenceWidth = 0, ReferenceHeight = 0, MarginLeft = 0, MarginRight = 0, MarginVertical = 0
+            WrapMode = 0, ShrinkToFit = true, ReferenceWidth = 0, ReferenceHeight = 0,
+            MarginLeft = 0, MarginRight = 0, MarginVertical = 0
         });
-        TextPass.Draw(canvas, SKRect.Create(8, 8, size.Width - 16, size.Height - 16), preview, StyleFont);
+        TextPass.Draw(canvas, SKRect.Create(22, 8, size.Width - 44, size.Height - 16), preview, StyleFont);
+    }
+
+    private Control StyleSample(TextStyle style)
+    {
+        var sample = sampleText;
+        var field = new TextBox
+        {
+            Name = "InspectorStyleSample", Text = sample, TextWrapping = TextWrapping.NoWrap,
+            TextAlignment = TextAlignment.Center, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            Opacity = 0
+        };
+        UiLanguage.Bind(field, AutomationProperties.NameProperty, "StyleSample");
+        var result = new Grid { Height = 62, Focusable = true, IsTabStop = false, Children = { field } };
+        void Render()
+        {
+            if (result.Children.Count > 1)
+            {
+                result.Children.RemoveAt(0);
+            }
+            result.Children.Insert(0, PreviewImage((canvas, size) => DrawStyle(canvas, size, style, sample), transparent: true));
+        }
+        Render();
+        field.GotFocus += (_, _) =>
+        {
+            field.Opacity = 1;
+            field.SelectAll();
+        };
+        field.KeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Enter or Key.Escape)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    field.Text = sample;
+                }
+                result.Focus();
+                e.Handled = true;
+            }
+        };
+        field.LostFocus += (_, _) =>
+        {
+            field.Opacity = 0;
+            sampleText = sample = (field.Text ?? "").ReplaceLineEndings(" ");
+            Render();
+        };
+        return result;
     }
 
     private void EditStyleResource(ProjectResource item) => InspectSharedResource(item);
@@ -83,21 +130,6 @@ internal sealed partial class StudioController
     private void BuildStyles(PinnedInspector? pin, StackPanel styles, Guid? resource)
     {
         var textSelection = pin?.Text ?? this.textSelection;
-        void Refresh()
-        {
-            if (pin is not null)
-            {
-                RefreshPinned(pin);
-            }
-            else
-            {
-                RefreshStyles();
-                if (styles == mainProperties)
-                {
-                    InspectSelection();
-                }
-            }
-        }
         void EditText(Func<TextLayer, TextLayer> change)
         {
             if (pin is null)
@@ -113,55 +145,31 @@ internal sealed partial class StudioController
         var focused = styles.IsKeyboardFocusWithin
             ? TopLevel.GetTopLevel(styles)?.FocusManager.GetFocusedElement() as ToggleButton : null;
         styles.Children.Clear();
+        if (pin is null && resource is null && MultipleSelectionHeader() is { } header &&
+            (SequenceEditor.SelectedKeys.Count > 1 || textSelection.Clips.Length != SequenceEditor.SelectedClips.Count))
+        {
+            styles.Children.Add(header);
+            return;
+        }
         var presets = Document.Resources.Where(r => !r.Missing && r.Extension == ".nvstyle").ToArray();
         var selected = textSelection.Clips;
         var single = selected.Length == 1;
         var clip = single ? selected[0].Clip : null;
         var asset = presets.FirstOrDefault(r => r.Id == resource);
-        var active = asset ?? presets.FirstOrDefault(r => r.Id == (pin is null ? selectedStyle : pin.SelectedStyle)) ??
-            presets.FirstOrDefault(r => r.Id == clip?.Text?.StyleId) ?? presets.FirstOrDefault();
-        if (presets.Length != 0 && asset is null)
+        var locked = selected.Any(pair => TimelineProperties.IsLocked(Document.Sequence, pair.Track));
+        if (asset is null && selected.Length != 0)
         {
-            SelectOption(styles, UiLanguage.Resource("ProjectTextStyle"), presets.Select(p => p.Name).ToArray(),
-                Array.IndexOf(presets, active), i =>
-                {
-                    if (pin is null)
-                    {
-                        selectedStyle = presets[i].Id;
-                    }
-                    else
-                    {
-                        pin.SelectedStyle = presets[i].Id;
-                    }
-                    Refresh();
-                });
-        }
-        var actions = new WrapPanel();
-        if (active is not null && selected.Length != 0)
-        {
-            Control Apply(string key, bool link) => Button(UiLanguage.Resource(key), () => _ = RunAsync(() =>
+            var ids = selected.Select(pair => pair.Clip.Text!.StyleId).Distinct().ToArray();
+            var linked = ids.Length == 1 ? ids[0] : null;
+            var target = new AssetReferenceField(clip?.Id ?? Guid.Empty, nameof(TextLayer.StyleId), ["TextStyle"], linked, true)
             {
-                var preset = ReadStyle(active);
-                EditText(t => TextStyles.Apply(t, preset, link ? active.Id : null));
-                return Task.CompletedTask;
-            }));
-            actions.Children.Add(Apply("Apply", false));
-            actions.Children.Add(Apply("StyleLink", true));
+                Locked = locked
+            };
+            var picker = ReferencePicker(target, [(null, UiLanguage.Get("InspectorNoAsset")),
+                .. presets.Select(style => ((Guid?)style.Id, style.Name))], linked, "InspectorTextStyle",
+                single ? null : id => EditText(text => ApplyTextReference(Document, text, id)), ids.Length > 1);
+            styles.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectTextStyle"), picker));
         }
-        actions.Children.Add(Button(UiLanguage.Resource("SaveAs"), () => _ = RunAsync(() =>
-        {
-            var style = asset is null ? textSelection.Current() : ReadStyle(asset);
-            var created = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle",
-                key => JsonSerializer.Serialize(new TextStyleAsset(key, style), resourceJson));
-            selectedStyle = created.Id;
-            EditStyleResource(created);
-            return Task.CompletedTask;
-        })));
-        if (active is not null && asset is null)
-        {
-            actions.Children.Add(ResourceButton("StyleManage", "Open", active.Id));
-        }
-        styles.Children.Add(actions);
         if (asset is null && selected.Length == 0)
         {
             styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("StyleSelectText")));
@@ -171,17 +179,11 @@ internal sealed partial class StudioController
         try
         {
             current = asset is null ? textSelection.Current() : ReadStyle(asset);
-            if (active is not null)
+            if (asset is not null)
             {
-                var preview = ReadStyle(active);
-                var thumbnail = PreviewImage((canvas, size) => DrawStyle(canvas, size, preview));
-                thumbnail.MaxHeight = 62;
-                styles.Children.Add(thumbnail);
-                SequenceText(UiLanguage.Resource("StyleSample"), sampleText, value =>
-                {
-                    sampleText = value;
-                    Refresh();
-                }, panel: styles);
+                styles.Children.Add(StyleSample(current));
+                styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount",
+                    assets.Model.Find(asset.Id)?.References ?? 0)));
             }
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or ArgumentException)
@@ -204,25 +206,8 @@ internal sealed partial class StudioController
             EditText(t => local ? TextStyles.Clear(t, textSelection.Start, textSelection.End, fields) :
                 t with { Overrides = t.Overrides.Except(fields).ToArray() });
         }
-        if (asset is not null)
+        if (asset is null && clip?.Text is { } layer)
         {
-            var back = pin is null ? Button(UiLanguage.Resource("InspectorTextReturn"), () =>
-            {
-                editingStyle = null;
-                inspectedResource = null;
-                RefreshStyles();
-                InspectSelection();
-            }) : null;
-            Section("Edit", asset.Name, back, styles);
-        }
-        else if (clip?.Text is { } layer)
-        {
-            if (layer.StyleId is { } linked)
-            {
-                var preset = presets.FirstOrDefault(r => r.Id == linked);
-                Section("Link", preset?.Name ?? UiLanguage.Get("Missing"), Button(UiLanguage.Resource("StyleDetach"),
-                    () => EditText(t => TextStyles.Resolve(t, Document.Resources) with { StyleId = null, Overrides = [] })), styles);
-            }
             var field = new TextBox
             {
                 Name = "StyleContent", Text = layer.Content, AcceptsReturn = true, MinHeight = 56, MaxHeight = 148,
@@ -297,7 +282,7 @@ internal sealed partial class StudioController
             Grid.SetColumn(clear, 2);
             styles.Children.Add(new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 4, Children = { range, restore, clear } });
         }
-        else
+        else if (asset is null)
         {
             styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("StyleMultiple", selected.Length)));
         }
@@ -401,7 +386,7 @@ internal sealed partial class StudioController
             if (updateFonts)
             {
                 fonts.Children.Clear();
-                FontPicker(fonts, current, Change, mixed);
+                FontPicker(fonts, current, Change, mixed, asset?.Id ?? clip?.Id ?? Guid.Empty, asset is null && locked);
             }
             characterAnimation.Clear();
             character.Children.Clear();
@@ -513,7 +498,8 @@ internal sealed partial class StudioController
         return menu;
     }
 
-    private void FontPicker(Panel styles, TextStyle style, Action<TextStyle, string[]> change, HashSet<string> mixed)
+    private void FontPicker(Panel styles, TextStyle style, Action<TextStyle, string[]> change, HashSet<string> mixed,
+        Guid targetId, bool locked)
     {
         void Choice(string key, string[] options, int selected, string? placeholder, Action<int> select)
         {
@@ -535,15 +521,18 @@ internal sealed partial class StudioController
             };
             styles.Children.Add(new InspectorRow(UiLanguage.Resource(key), picker));
         }
-        var fonts = Document.Resources.Where(r => !r.Missing && r.Extension is ".ttf" or ".otf" or ".ttc").ToArray();
+        var fonts = Document.Resources.Where(r => !r.Missing && r.IsFont).ToArray();
         if (fonts.Length > 0 || style.FontAssetId.HasValue || mixed.Contains("FontAssetId"))
         {
-            var index = Array.FindIndex(fonts, f => f.Id == style.FontAssetId);
-            var missing = style.FontAssetId.HasValue && index < 0;
-            Choice("StyleProjectFont", [UiLanguage.Get("StyleSystemFont"), .. fonts.Select(f => f.Name)],
-                mixed.Contains("FontAssetId") || missing ? -1 : index + 1,
-                mixed.Contains("FontAssetId") ? "VectorMixed" : missing ? "Missing" : null,
-                i => change(style with { FontAssetId = i == 0 ? null : fonts[i - 1].Id, FaceIndex = 0 }, ["FontAssetId", "FaceIndex"]));
+            var target = new AssetReferenceField(targetId, nameof(TextStyle.FontAssetId), ["Font"], style.FontAssetId, true)
+            {
+                Locked = locked
+            };
+            var picker = ReferencePicker(target, [(null, UiLanguage.Get("StyleSystemFont")),
+                .. fonts.Select(font => ((Guid?)font.Id, font.Name))], style.FontAssetId, "StyleProjectFont",
+                id => change(style with { FontAssetId = id, FaceIndex = 0 }, ["FontAssetId", "FaceIndex"]),
+                mixed.Contains("FontAssetId"));
+            styles.Children.Add(new InspectorRow(UiLanguage.Resource("StyleProjectFont"), picker));
         }
         if (style.FontAssetId is { } fontId && !mixed.Contains("FontAssetId"))
         {

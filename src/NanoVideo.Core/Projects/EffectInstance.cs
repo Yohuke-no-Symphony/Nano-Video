@@ -16,6 +16,17 @@ public sealed record EffectInstance(Guid Id, Guid GraphId)
     public Dictionary<string, PropertyDriver[]> Drivers { get; init; } = [];
     public Dictionary<string, PropertyBake[]> Bakes { get; init; } = [];
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RuntimeExpanded { get; init; }
+
+    public bool OverridesInput(Guid inputId)
+    {
+        var key = inputId.ToString("N");
+        return Parameters.ContainsKey(key) || VectorParameters.ContainsKey(key) ||
+            Bindings.ContainsKey(key) || AdditionalBindings.ContainsKey(key) || Bindings.ContainsKey(inputId.ToString()) ||
+            Curves.Any(curve => curve.Property == key) || Drivers.ContainsKey(key) || Bakes.ContainsKey(key);
+    }
+
     /// <summary>读取实例覆盖和继承的各段。空标识明确表示源片段已删除，不再回退到图的默认素材。</summary>
     public Guid[] Sources(string key, Guid? fallback = null)
     {
@@ -34,6 +45,11 @@ public sealed record EffectInstance(Guid Id, Guid GraphId)
     /// <summary>重新指定一个输入时解除该输入继承的其他片段，传入 null 恢复图默认值。</summary>
     public EffectInstance Bind(string key, Guid? id)
     {
+        if (!AdditionalBindings.ContainsKey(key) &&
+            (Bindings.TryGetValue(key, out var current) ? current == id : !id.HasValue))
+        {
+            return this;
+        }
         var bindings = new Dictionary<string, Guid>(Bindings);
         var additional = new Dictionary<string, Guid[]>(AdditionalBindings);
         additional.Remove(key);

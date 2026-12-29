@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Graph;
@@ -22,6 +23,8 @@ internal sealed partial class StudioController
     private Control CreateAssets()
     {
         assets.ImportRequested += () => _ = RunAsync(ImportAsync);
+        assets.ExportEffectPackageRequested += id => _ = RunAsync(() => ExportEffectPackageAsync(id));
+        assets.NewLayerEffectRequested += () => _ = RunAsync(() => ShowLayerEffectAsync());
         assets.Model.TwoColumns = host.Settings.ProjectTwoColumns;
         assets.Model.ThumbnailSize = Math.Clamp(host.Settings.ProjectThumbnailSize, 0, 96);
         assets.Model.PropertyChanged += (_, e) =>
@@ -260,6 +263,11 @@ internal sealed partial class StudioController
 
     internal async Task ImportProjectFilesAsync(string[] paths, Guid folder)
     {
+        if (paths is [var path] && path.EndsWith(EffectPackage.EXTENSION, StringComparison.OrdinalIgnoreCase))
+        {
+            await ImportEffectPackageAsync(path);
+            return;
+        }
         if (paths.All(AssetTransfer.IsMedia))
         {
             await ImportMediaAsync(paths, true, folder);
@@ -329,7 +337,7 @@ internal sealed partial class StudioController
 
     internal async Task<ProjectAsset[]> ImportMediaAsync(IReadOnlyList<string> paths, bool toLibraryOnly,
         Guid? preferredFolder = null, bool? link = null,
-        Func<ProjectFile, ProjectAsset[], StudioTaskContext, Task<ProjectDocument>>? place = null)
+        Func<ProjectFile, ProjectAsset[], StudioTaskContext, IReadOnlyDictionary<Guid, string>?, Task<ProjectDocument>>? place = null)
     {
         if (File is null)
         {
@@ -350,87 +358,34 @@ internal sealed partial class StudioController
                 return [];
             }
             var token = context.CancellationToken;
-            var copies = new List<ProjectAsset>();
-            var imported = new List<ProjectAsset>();
-            var accepted = false;
-            try
+            var bindings = new MediaBindingPlan(file);
+            var folder = toLibraryOnly && preferredFolder is { } id &&
+                AssetFolders.RootOf(file.Document, id) == AssetFolders.Root ? id : AssetFolders.Root;
+            var media = await Task.Run(() =>
             {
-                var updated = await Task.Run(() =>
+                var imported = new List<ProjectAsset>();
+                foreach (var path in sources)
                 {
-                    var result = file;
-                    foreach (var path in sources)
-                    {
-                        context.ReportProgress(new(Completed: imported.Count, Total: sources.Length, Detail: Path.GetFileName(path)));
-                        token.ThrowIfCancellationRequested();
-                        var existing = result.Document.Assets.FirstOrDefault(a => AssetCatalog.Resolve(file, a) == path);
-                        if (existing is not null)
-                        {
-                            imported.Add(existing);
-                            continue;
-                        }
-                        var audio = AssetCatalog.CandidateKind(path) == AssetKind.Audio;
-                        result = AssetCatalog.Import(result, path, out var asset,
-                            link ?? (audio ? settings.LinkAudio : settings.LinkOther), toLibraryOnly ? preferredFolder : null, token);
-                        imported.Add(asset);
-                        if (!asset.Linked && !AssetCatalog.IsProjectPath(file, path))
-                        {
-                            copies.Add(asset);
-                        }
-                    }
-                    return result;
-                }, token);
-                token.ThrowIfCancellationRequested();
-                if (!ReferenceEquals(file, File))
-                {
-                    return [];
+                    context.ReportProgress(new(Completed: imported.Count, Total: sources.Length, Detail: Path.GetFileName(path)));
+                    token.ThrowIfCancellationRequested();
+                    var audio = AssetCatalog.CandidateKind(path) == AssetKind.Audio;
+                    imported.Add(bindings.Import(path, link ?? (audio ? settings.LinkAudio : settings.LinkOther), folder));
                 }
-                var media = imported.ToArray();
-                var beforePlacement = updated.Document;
-                if (place is not null)
-                {
-                    updated = updated with { Document = await place(updated, media, context) };
-                    if (!ReferenceEquals(file, File))
-                    {
-                        return [];
-                    }
-                }
-                context.EnterCommit();
-                if (file != updated)
-                {
-                    AssetDatabase.WriteMetadata(updated);
-                    if (beforePlacement != file.Document)
-                    {
-                        var created = copies.Select(item => AssetCatalog.Resolve(file, item));
-                        if (copies.Count > 0 || imported.Any(a => a.Linked && file.Document.Assets.All(old => old.Id != a.Id)))
-                        {
-                            RecordProject(file.Document, beforePlacement, "Import", new(file, created, []));
-                        }
-                        historyNeedsRebase = true;
-                    }
-                    if (beforePlacement != updated.Document)
-                    {
-                        RecordTimeline(beforePlacement, "HistoryPlace");
-                    }
-                    Apply(AssetFolders.Prune(ClipLinks.Propagate(beforePlacement, updated.Document)), reusePreview: true);
-                }
-                accepted = true;
-                if (file != updated)
-                {
-                    RememberAssetState();
-                }
-                return media;
-            }
-            finally
+                return imported.ToArray();
+            }, token);
+            token.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(file, File))
             {
-                if (!accepted)
-                {
-                    foreach (var copy in copies)
-                    {
-                        System.IO.File.Delete(AssetCatalog.Resolve(file, copy));
-                        System.IO.File.Delete(AssetCatalog.Resolve(file, copy) + ".meta");
-                    }
-                }
+                return [];
             }
+            var placement = place is null ? null : await place(bindings.Target, media, context, bindings.Copies);
+            if (!ReferenceEquals(file, File))
+            {
+                return [];
+            }
+            await PublishMediaAsync(bindings, false, "Import", context.EnterCommit, token, placement);
+            var resolved = Document.Assets.ToDictionary(asset => asset.Id);
+            return media.Select(asset => resolved[asset.Id]).ToArray();
         }
     }
 
@@ -455,74 +410,34 @@ internal sealed partial class StudioController
             {
                 return;
             }
-            AssetCatalog.VerifyBinding(file, asset);
-            var replacement = await Task.Run(() => AssetCatalog.Bind(file.DirectoryPath, asset, path, asset.Linked,
-                AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, asset)), context.CancellationToken));
-            var next = file.Document with { Assets = file.Document.Assets.Select(a => a.Id == asset.Id ? replacement : a).ToArray() };
-            CommitBindings(file, next, replacement.Linked ? [] : [replacement], "RelinkAsset", context, asset);
+            var token = context.CancellationToken;
+            var bindings = new MediaBindingPlan(file);
+            await Task.Run(() => bindings.Relink(asset, path, asset.Linked), token);
+            await PublishMediaAsync(bindings, false, "RelinkAsset", context.EnterCommit, token);
         }, canCancel: true);
-
-    private bool CommitBindings(ProjectFile file, ProjectDocument next, ProjectAsset[] created, string action,
-        StudioTaskContext context, ProjectAsset? previous = null)
-    {
-        var files = created.Select(asset => AssetCatalog.Resolve(file, asset)).ToArray();
-        var accepted = false;
-        try
-        {
-            if (!ReferenceEquals(file, File))
-            {
-                return false;
-            }
-            context.EnterCommit();
-            using var transaction = new AssetFileEdit(file.DirectoryPath);
-            var imported = new ImportedFiles(file, files, []);
-            if (previous is not null)
-            {
-                imported.PreservePrevious(file, previous, transaction);
-            }
-            Edit(next, action, imported);
-            transaction.Commit();
-            accepted = true;
-            RememberAssetState();
-            return true;
-        }
-        finally
-        {
-            if (!accepted)
-            {
-                foreach (var path in files)
-                {
-                    System.IO.File.Delete(path);
-                    System.IO.File.Delete(path + ".meta");
-                }
-            }
-        }
-    }
 
     private async Task CollectAsync()
     {
+        if (File is null || !Document.Assets.Any(asset => asset.Linked))
+        {
+            return;
+        }
+        await FlushScriptAsync();
+        await RefreshVariantsAsync();
         if (File is not { } file)
         {
             return;
         }
-        var collected = await Operations.RunAsync("Tasks.CollectMedia", async context =>
+        await Operations.RunAsync("Tasks.CollectMedia", async context =>
         {
             if (!ReferenceEquals(file, File))
             {
-                return false;
+                return;
             }
-            var linked = file.Document.Assets.Where(a => a.Linked).Select(a => a.Id).ToHashSet();
-            if (linked.Count == 0)
-            {
-                return false;
-            }
-            var updated = await Task.Run(() => AssetCatalog.Collect(file, context.CancellationToken));
-            var created = updated.Document.Assets.Where(asset => linked.Contains(asset.Id)).ToArray();
-            return CommitBindings(file, updated.Document, created, "Collect", context);
+            var token = context.CancellationToken;
+            var bindings = new MediaBindingPlan(file);
+            await Task.Run(bindings.Collect, token);
+            await PublishMediaAsync(bindings, true, "Collect", context.EnterCommit, token);
         }, canCancel: true);
-        if (collected)
-        {
-            await SaveAsync();
-        }
     }
 }

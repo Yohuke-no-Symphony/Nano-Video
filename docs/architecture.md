@@ -1,6 +1,6 @@
 # 项目结构与引用方向
 
-`NanoVideo.sln` 用 `src` 和 `Tests` 两个解决方案文件夹区分产品与测试。十三个产品项目面向 .NET 10。`Desktop` 组装各模块，桌面与命令行共用工程读写、求值和导出代码。
+`NanoVideo.sln` 用 `src` 和 `Tests` 两个解决方案文件夹区分产品与测试。十五个产品项目面向 .NET 10。`Desktop` 组装各模块，桌面与命令行共用工程读写、求值和导出代码。
 
 | 项目 | 直接引用的产品项目 | 职责 |
 | --- | --- | --- |
@@ -16,7 +16,9 @@
 | Export | Core、Media.Interop | 导出客户端、进程协议、帧排序、音轨与章节、原生编码封装及目标文件保护 |
 | Pipeline | Core、Application、Timeline、Graph、Rendering、Media、Scripting | 按帧调度音乐信号、组件、图层和预合成，验证编辑工具结果并冻结导出依赖 |
 | Export.Worker | Core、Application、Media、Pipeline、Export、Rendering | 在独立进程中渲染和编码 |
-| Desktop | Core、Application、Timeline、Graph、Rendering、Media、Pipeline、Export、Scripting | Avalonia 工作台、脚本授权、播放及命令行入口。构建时另生成 Export.Worker，不引用它的程序集 |
+| Mcp.Protocol | 无 | 本机管道消息、桌面窗口及能力描述、客户端和服务设置协议 |
+| Mcp | Mcp.Protocol | 独立的本机 MCP 服务，负责 Streamable HTTP、认证、实例路由与注册管理 |
+| Desktop | Core、Application、Timeline、Graph、Rendering、Media、Pipeline、Export、Scripting、Mcp.Protocol | Avalonia 工作台、脚本授权、播放、工程会话、桌面自动化及命令行入口。构建时另生成 Export.Worker 和 Mcp，均为独立进程 |
 
 ## 本地化
 
@@ -32,7 +34,21 @@
 
 ## 工程与工作台
 
-`Program.Main` 默认启动 Avalonia。`App.CreateStudioWindow` 创建 `StudioHost`，根据参数打开指定工程或显示欢迎页。`StudioController` 连接[工作台面板](workbench.md)、菜单和撤销历史。Studio 默认布局上方左侧为项目与模板库，中间为预览、节点图和代码标签，右侧为属性、特效与样式。底部可切换时间线和控制台。用户布局与工程文件分开存放。
+`Program.Main` 默认启动 Avalonia。`App.StartDesktop` 创建 `StudioHost` 与 `DesktopStartupCoordinator`。无工程时只显示欢迎页。启动参数、欢迎页、文件菜单及 MCP 共用 `StudioHost.OpenAsync`，先由 `ProjectOpenPlan` 检查清单、时间线和离线媒体，再交接窗口。关闭最后一个工程后回到欢迎页，退出应用时先确认所有窗口的未保存状态。窗口、桌面实例和工程会话各有独立标识，替换及另存会发布新会话。
+
+`StudioController` 连接[工作台面板](workbench.md)、菜单和撤销历史。Studio 默认布局上方左侧为项目与模板库，中间为预览、节点图和代码标签，右侧为属性、特效与样式。底部可切换时间线和控制台。用户布局与工程文件分开存放。
+
+工程清单读入时，`ProjectFile.ManifestRevision` 记录所读字节的摘要。保存先核对这份基线，`ProjectWritePlan` 在暂存、发布和回滚时逐文件核对。成功后用已发布内容更新基线。会话的内存修订号另由桌面端维护，切换焦点不增加修订号。
+
+## 本机 MCP 服务
+
+客户端注册、权限与多窗口操作见[本机 MCP 使用指南](mcp.md)。各工具的参数和示例见[工具调用指南](mcp-tools.md)。
+
+常规桌面入口启动 `McpDesktopAutomation`。同一偏好目录下的桌面通过仅限当前用户的命名管道登记到一个 `NanoVideo.Mcp` 进程。命令行、预览探针和导出工作进程不会自动启动服务。最后一个桌面断开后，服务短暂等待重连，随后释放端口。关闭 HTTP 监听仍保留本机管理通道与注册记录。
+
+服务只在 `127.0.0.1` 的 `/mcp` 接受 Streamable HTTP，校验 Host、Origin 和每个客户端的 Bearer 凭据。默认启用监听，初始没有获授权的客户端。偏好设置的 MCP 页维护 `mcp-settings.json` 中的端口、服务开关与全局创作要求。客户端配置只写 NanoVideo 自有的条目，随包的 [nanovideo-mcp Skill](../src/NanoVideo.Desktop/Automation/Skills/nanovideo-mcp/SKILL.md) 独立安装。每次成功调用工具后更新客户端连接状态。
+
+服务通过 `tools/list` 汇总在线实例登记的能力，通过 `list_projects` 返回各实例可用工具、欢迎窗口和打开的工程。工程工具在桌面的 UI 线程选定目标，后台读取工作副本并核对修订，再将结果送回调用方。变更请求通过 `requestId` 和参数摘要识别重试。工程关闭后仍能按原请求号查阅保留期内的结果。原进程退出且结果未知时需检查磁盘和工作台。耗时任务共用任务中心、文件资源锁、取消和提交语义。
 
 `ProjectDocument.Sequence` 是当前时间线的工作副本。`TimelineFiles.Capture` 把轨道、片段、特效实例、转场和标记组成的 `TimelineSequence` 连同画布、帧率、主音频素材标识、选段和导出设置写回 `TimelineDocument`。`Select` 先保存当前状态，再由 `Activate` 载入目标时间线。普通复制为嵌套合成、图与脚本分配新标识，重映射绑定和公开字段，共用原始媒体。主动关联的实例保留共享设计引用。
 

@@ -13,6 +13,18 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
+    private readonly Dictionary<(Guid Component, string Key), bool> componentSections = [];
+
+    private Panel ComponentGroup(Panel parent, Guid id, string key, UiLabel title, bool expanded = true)
+    {
+        var body = Column();
+        body.Spacing = 5;
+        var group = new InspectorSection(title, body, expanded: componentSections.GetValueOrDefault((id, key), expanded));
+        group.ExpansionChanged += open => componentSections[(id, key)] = open;
+        parent.Children.Add(group);
+        return body;
+    }
+
     private void InspectComponentFields(Panel panel, Clip? clip, ScriptComponent component, ComponentSchema schema,
         Action<Func<ScriptComponent, ScriptComponent>> change)
     {
@@ -22,27 +34,53 @@ internal sealed partial class StudioController
         {
             panel.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentSchemaChanged")));
         }
-        foreach (var group in schema.Inputs.GroupBy(port => port.Group))
+        foreach (var group in schema.InspectorInputs.GroupBy(port => port.Group))
         {
-            if (!string.IsNullOrWhiteSpace(group.Key))
-            {
-                panel.Children.Add(Label(group.Key, 12));
-            }
+            var fields = group.Key is { Length: > 0 } name ? ComponentGroup(panel, component.Id, "in/" + name, name) : panel;
             foreach (var port in group)
             {
-                ComponentInput(panel, clip, component, port, change);
+                ComponentInput(fields, clip, component, port, change);
             }
         }
-        if (schema.Outputs.Any())
+        foreach (var group in schema.InspectorOutputs.GroupBy(port => port.Group))
         {
-            var header = Label(UiLanguage.Resource("ComponentOutputs"), 11);
-            ToolTip.SetTip(header, UiLanguage.Get("ComponentSource"));
-            panel.Children.Add(header);
+            var fields = ComponentGroup(panel, component.Id, "out/" + group.Key,
+                group.Key is { Length: > 0 } name ? name : UiLanguage.Resource("ComponentOutputs"));
+            foreach (var output in group)
+            {
+                fields.Children.Add(new InspectorRow(output.DisplayName, LiveValue(component.Id, output.Id, false)));
+            }
         }
-        foreach (var output in schema.Outputs)
+        InspectComponentTrace(panel, component, schema);
+    }
+
+    private void InspectComponentTrace(Panel panel, ScriptComponent component, ComponentSchema schema)
+    {
+        var model = new ComponentTraceViewModel(component.Id, schema, issue =>
+            _ = RunAsync(() => OpenCodeAsync(issue.ScriptId ?? component.ScriptId, issue.Line, issue.Column)));
+        var view = new ComponentTraceView { DataContext = model };
+        var key = (component.Id, "trace");
+        var section = new InspectorSection(UiLanguage.Resource("ComponentDebug"), view,
+            expanded: componentSections.GetValueOrDefault(key)) { Name = "ComponentDebug" };
+        void Read()
         {
-            panel.Children.Add(new InspectorRow(output.Name, LiveValue(component.Id, output.Id, false)));
+            if (!section.IsExpanded)
+            {
+                return;
+            }
+            var build = KeepRunningVersion ? workingVersion : currentVersion;
+            var error = currentVersion?.Errors.FirstOrDefault(issue => issue.ScriptId == component.ScriptId && issue.IsError);
+            model.Show(SequenceEditor.CurrentComponentFrame(component.Id), build?.Build, KeepRunningVersion, error);
         }
+        section.ExpansionChanged += expanded =>
+        {
+            componentSections[key] = expanded;
+            Read();
+        };
+        FollowPlayhead(section, Read);
+        section.AttachedToVisualTree += (_, _) => SequenceEditor.ResultsChanged += Read;
+        section.DetachedFromVisualTree += (_, _) => SequenceEditor.ResultsChanged -= Read;
+        panel.Children.Add(section);
     }
 
     private TextBlock LiveValue(Guid component, string port, bool input)
@@ -63,7 +101,7 @@ internal sealed partial class StudioController
     {
         if (port.Type == "Object")
         {
-            ComponentObject(panel, component, port, change);
+            ComponentObject(panel, component, port);
             return;
         }
         if (port.Type == "Series")
@@ -89,7 +127,7 @@ internal sealed partial class StudioController
         {
             var bound = new Grid { ColumnDefinitions = new("*"), Children = { LiveValue(component.Id, port.Id, true) } };
             AutomationProperties.SetAutomationId(bound, $"ComponentInput-{port.Id}");
-            panel.Children.Add(new InspectorRow(port.Name, bound));
+            panel.Children.Add(new InspectorRow(port.DisplayName, bound));
             ComponentMusic(panel, bound, component, port, change);
             return;
         }
@@ -123,7 +161,7 @@ internal sealed partial class StudioController
         Grid grid;
         if (port.Type == "Vector2")
         {
-            grid = SequenceVector(port.Name, Sample().Vector, v => Set(v, false), port.Id,
+            grid = SequenceVector(port.DisplayName, Sample().Vector, v => Set(v, false), port.Id,
                 v => Set(v, true), panel, () => Sample().Vector);
         }
         else if (port.Type == "Color")
@@ -138,7 +176,7 @@ internal sealed partial class StudioController
         }
         else
         {
-            grid = SequenceNumber(port.Name, Sample().Scalar, v => Set(v, false), v => Set(v, true), panel,
+            grid = SequenceNumber(port.DisplayName, Sample().Scalar, v => Set(v, false), v => Set(v, true), panel,
                 () => Sample().Scalar);
             ComponentMusic(panel, grid, component, port, change);
         }
@@ -206,48 +244,29 @@ internal sealed partial class StudioController
         }
     }
 
-    private void ComponentObject(Panel panel, ScriptComponent component, ScriptPort port,
-        Action<Func<ScriptComponent, ScriptComponent>> change)
+    private void ComponentObject(Panel panel, ScriptComponent component, ScriptPort port)
     {
-        var choices = new List<(Guid Id, string Name)> { (Guid.Empty, UiLanguage.Get("ComponentObjectNone")) };
+        var target = ComponentObjectField(component, port, !panel.IsEffectivelyEnabled);
+        var choices = new List<(Guid? Id, string Name)> { (null, UiLanguage.Get("ComponentObjectNone")) };
         foreach (var track in Document.Sequence.Tracks)
         {
-            choices.Add((track.Id, track.Name));
-            choices.AddRange(track.Clips.Select(c => (c.Id, $"{track.Name} / {c.Name}")));
-        }
-        choices.AddRange(Document.Assets.Select(a => (a.Id, a.Name)));
-        choices.AddRange(Document.Resources.Select(r => (r.Id, r.Name)));
-        var id = component.Objects.GetValueOrDefault(port.Id);
-        if (!choices.Any(choice => choice.Id == id))
-        {
-            choices.Add((id, UiLanguage.Get("MusicMissing")));
-        }
-        var picker = new ComboBox
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = choices.Select(c => c.Name).ToArray(),
-            SelectedIndex = choices.FindIndex(c => c.Id == id)
-        };
-        picker.SelectionChanged += (_, _) =>
-        {
-            if (picker.SelectedIndex < 0)
+            if (port.ObjectKind is ComponentObjectKind.Any or ComponentObjectKind.Track)
             {
-                return;
+                choices.Add((track.Id, track.Name));
             }
-            var selected = choices[picker.SelectedIndex].Id;
-            change(c =>
+            if (port.ObjectKind is ComponentObjectKind.Any or ComponentObjectKind.Clip)
             {
-                var objects = new Dictionary<string, Guid>(c.Objects);
-                if (selected == Guid.Empty)
-                {
-                    objects.Remove(port.Id);
-                }
-                else
-                {
-                    objects[port.Id] = selected;
-                }
-                return c with { Objects = objects };
-            });
-        };
+                choices.AddRange(track.Clips.Select(c => ((Guid?)c.Id, $"{track.Name} / {c.Name}")));
+            }
+        }
+        choices.AddRange(Document.Assets.Where(a => ComponentObjects.Accepts(port.ObjectKind, a)).Select(a => ((Guid?)a.Id, a.Name)));
+        choices.AddRange(Document.Resources.Where(r => ComponentObjects.Accepts(port.ObjectKind, r)).Select(r => ((Guid?)r.Id, r.Name)));
+        if (!choices.Any(choice => choice.Id == target.AssetId))
+        {
+            choices.Add((target.AssetId, UiLanguage.Get("MusicMissing")));
+        }
+        var picker = ReferencePicker(target, [.. choices], target.AssetId, "ComponentObject");
+        AutomationProperties.SetAutomationId(picker, $"ComponentInput-{port.Id}");
         panel.Children.Add(new InspectorRow(port.Name, picker));
     }
 }

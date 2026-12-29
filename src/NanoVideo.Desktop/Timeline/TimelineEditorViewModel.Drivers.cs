@@ -60,10 +60,17 @@ internal sealed partial class TimelineEditorViewModel
 
     public PropertyValue? ComponentValue(Guid id, string port, bool input = false)
     {
+        var ready = CurrentComponentFrame(id);
+        return ready?.Error is not null ? null : input ? ready?.Input(id, port) : ready?.Read(id, port);
+    }
+
+    internal ComponentFrame? CurrentComponentFrame(Guid id)
+    {
         var frame = Properties(true);
-        if (propertyDefaults?.Latest is { } ready && frame is not null && Math.Abs(ready.Time - frame.Time) < 1e-8)
+        if (propertyDefaults?.LatestEvaluation is { } ready && frame is not null &&
+            Math.Abs(ready.Time - frame.Time) < 1e-8 && ready.Inputs(id) is not null)
         {
-            return input ? ready.Input(id, port) : ready.Read(id, port);
+            return ready;
         }
         return null;
     }

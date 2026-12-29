@@ -23,6 +23,9 @@ internal sealed partial class StudioController
     private void InitializeSequenceEditor()
     {
         SequenceEditor.Edited += Edit;
+        SequenceEditor.CanApplyResource = row => assets.Model.Find(row.Id) == row && !row.Missing && !row.ReadOnly &&
+            row.Resource is { } resource && Document.Resources.Contains(resource) &&
+            (File is null || System.IO.File.Exists(row.FilePath));
         SequenceEditor.SettingsRequested += () => _ = RunAsync(TimelineSettingsAsync);
         SequenceEditor.SelectionChanged += () =>
         {
@@ -42,6 +45,8 @@ internal sealed partial class StudioController
         SequenceEditor.PlaceRequested += (track, time, drop) => _ = RunAsync(() => PlaceAsync(track, time, drop));
         SequenceEditor.RenameRequested += id => _ = RunAsync(() => RenameTrackAsync(id));
         SequenceEditor.ExtractAudio += id => _ = RunAsync(() => ExtractAudioAsync(id));
+        SequenceEditor.ReplaceMusicRequested += id => _ = RunAsync(() => ReplaceMusicAsync(id));
+        SequenceEditor.LayerEffectRequested += id => _ = RunAsync(() => ShowLayerEffectAsync(id));
         SequenceEditor.ExtractCompositionRequested += (track, clips) =>
             _ = RunAsync(() => EditCompositionResourceAsync(null, track, clips));
         SequenceEditor.DetachCompositionRequested += id => _ = RunAsync(() => DetachCompositionAsync(id));
@@ -58,6 +63,8 @@ internal sealed partial class StudioController
             audio.Clear();
         };
         Persisted += () => SequenceEditor.Show(Document);
+        Persisted += RecordSavedEffects;
+        Window.Closed += (_, _) => Persisted -= RecordSavedEffects;
         Changed += () =>
         {
             SequenceEditor.Show(Document);
@@ -105,7 +112,10 @@ internal sealed partial class StudioController
         if (data.ResourceId is { } id && data.ClipId is { } clipId && target is { } trackId)
         {
             var selection = new TimelineSelection(trackId, clipId);
-            if (SequenceEditor.HasSelection(selection) && Document.Resources.Any(resource => resource.Id == id))
+            if (SequenceEditor.HasSelection(selection) && assets.Model.Find(id) is { } item &&
+                SequenceEditor.CanApplyResource?.Invoke(item) == true &&
+                Document.Sequence.Tracks.FirstOrDefault(t => t.Id == trackId) is { } owner &&
+                !TimelineProperties.IsLocked(Document.Sequence, owner))
             {
                 SequenceEditor.Select(selection);
                 assets.ApplyResource(id);
@@ -114,7 +124,14 @@ internal sealed partial class StudioController
         }
         if (data.GraphId is { } graphId && SequenceEditor.Graph(graphId) is { } graph)
         {
-            SequenceEditor.PlaceGraph(graph, target, time, data);
+            if (graph.Definition == null)
+            {
+                SequenceEditor.PlaceGraph(graph, target, time, data);
+            }
+            else if (data.ClipId is { } layer && await BindLayerEffectAsync(graph, layer) is { } instance)
+            {
+                SequenceEditor.PlaceGraph(graph, target, time, data, instance);
+            }
             return;
         }
 
@@ -152,9 +169,10 @@ internal sealed partial class StudioController
         }
         SequenceEditor.Select(selected);
 
-        async Task<ProjectDocument> Prepare(ProjectFile file, ProjectAsset[] media, StudioTaskContext context)
+        async Task<ProjectDocument> Prepare(ProjectFile file, ProjectAsset[] media, StudioTaskContext context,
+            IReadOnlyDictionary<Guid, string>? sources = null)
         {
-            var next = await PlaceMediaAsync(file, media, target, time, context, data.Source, data.Mode);
+            var next = await PlaceMediaAsync(file, media, target, time, context, data.Source, data.Mode, sources);
             var existing = file.Document.Sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
             selected = next.Sequence.Tracks.Where(track => target is null || target == track.Id).SelectMany(track => track.Clips
                 .Where(clip => Math.Abs(clip.Start - time) < 1e-8 && !existing.Contains(clip.Id) && clip.AssetId == media[0].Id)
@@ -164,7 +182,8 @@ internal sealed partial class StudioController
     }
 
     private async Task<ProjectDocument> PlaceMediaAsync(ProjectFile file, ProjectAsset[] media, Guid? target, double time,
-        StudioTaskContext context, SourceSelection? selection = null, SourcePlacement mode = SourcePlacement.Place)
+        StudioTaskContext context, SourceSelection? selection = null, SourcePlacement mode = SourcePlacement.Place,
+        IReadOnlyDictionary<Guid, string>? sources = null)
     {
         var token = context.CancellationToken;
         var items = new List<(ProjectAsset Asset, double Duration)>();
@@ -173,25 +192,12 @@ internal sealed partial class StudioController
         {
             context.ReportProgress(new("Tasks.ReadMedia", items.Count, media.Length, item.Name));
             token.ThrowIfCancellationRequested();
-            var path = AssetCatalog.Resolve(file, item);
-            var info = item.Kind is AssetKind.Video or AssetKind.Audio ? await MediaProbe.ReadAsync(path, token) : null;
-            if (item.Kind == AssetKind.Video && !info!.HasAudio)
+            var info = await SourceMediaInfo.ReadAsync(file, item, token, sources?.GetValueOrDefault(item.Id));
+            if (item.Kind == AssetKind.Video && !info.HasAudio)
             {
                 silentVideos.Add(item.Id);
             }
-            var duration = item.Kind switch
-            {
-                AssetKind.Image => 5,
-                AssetKind.Midi when Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase) =>
-                    await Task.Run(() => EventScore.Load(path).DurationSeconds, token),
-                AssetKind.Midi => (await MidiSource.LoadAsync(path, token: token)).DurationSeconds,
-                _ => info!.DurationSeconds
-            };
-            if (duration <= 0 || !double.IsFinite(duration))
-            {
-                throw new InvalidDataException(UiLanguage.Get("SequenceInvalidMedia"));
-            }
-            items.Add((item, duration));
+            items.Add((item, info.Duration));
         }
         token.ThrowIfCancellationRequested();
         return SequenceEditor.PlaceMedia(file.Document, target, time, items, silentVideos, selection, mode);

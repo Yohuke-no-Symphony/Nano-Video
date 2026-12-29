@@ -25,12 +25,12 @@ internal sealed class InspectorRow : UserControl
             Children = { caption, value }
         };
         Content = grid;
-        if (vector || value is VectorEditor)
+        if (vector || value is VectorEditor or AssetReferencePicker)
         {
             grid.RowDefinitions = new("Auto,Auto");
             grid.SizeChanged += (_, e) =>
             {
-                var stack = e.NewSize.Width < 230;
+                var stack = e.NewSize.Width < (value is AssetReferencePicker ? 250 : 230);
                 Grid.SetColumnSpan(caption, stack ? 2 : 1);
                 Grid.SetColumn(value, stack ? 0 : 1);
                 Grid.SetColumnSpan(value, stack ? 2 : 1);

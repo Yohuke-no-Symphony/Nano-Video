@@ -1111,11 +1111,19 @@ internal static class NativeWorkbenchProbe
             foreach (var pack in UiLanguage.Packs)
             {
                 UiLanguage.Use(pack.LanguageID);
+                assets.SelectResource(preset.Id);
+                window.ShowPanel(WorkbenchPanel.Properties);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded, token);
+                var primary = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+                if (!primary.GetVisualDescendants().OfType<TextBox>().Any(field => field.Name == "InspectorStyleSample"))
+                {
+                    throw new InvalidOperationException($"Style asset inspector missing · {pack.LanguageID}");
+                }
+                // 选中文件先检查样式本身。仅在重新选中片段后对标题正文做字符级编辑。
                 editor.Select(default);
                 editor.Select(clip);
                 window.ShowPanel(WorkbenchPanel.Styles);
                 window.ShowPanel(WorkbenchPanel.Timeline);
-                assets.SelectResource(preset.Id);
                 await Task.Delay(220, token);
                 var content = styles.GetVisualDescendants().OfType<TextBox>().Single(item => item.Name == "StyleContent");
                 content.Focus();

@@ -5,6 +5,29 @@ namespace NanoVideo.Application.Projects;
 
 public static partial class CompositionProperties
 {
+    public static Clip ApplyValue(ProjectDocument source, Clip clip, CompositionOverride edit)
+    {
+        if (edit.Address.InstancePath.Length != 0 || edit.Address.Target.ObjectId != clip.Id)
+        {
+            throw new ArgumentException(nameof(edit));
+        }
+        return UpdateLayer(source, clip, edit) with { Transform = Transform(clip.Transform, edit) };
+    }
+
+    public static Track ApplyValue(Track track, CompositionOverride edit)
+    {
+        if (edit.Address.InstancePath.Length != 0 || edit.Address.Target.ObjectId != track.Id)
+        {
+            throw new ArgumentException(nameof(edit));
+        }
+        return track with
+        {
+            Transform = Transform(track.Transform, edit),
+            Volume = edit.Address.Target.Property == nameof(track.Volume) && edit.Value is { } volume
+                ? Math.Max(0, volume.Scalar) : track.Volume
+        };
+    }
+
     internal static ProjectDocument Resolve(ProjectDocument source, CompositionOverride[] overrides)
     {
         if (overrides.Length == 0)
@@ -51,9 +74,8 @@ public static partial class CompositionProperties
         {
             foreach (var edit in direct[clip.Id])
             {
-                clip = UpdateLayer(source, clip, edit) with
+                clip = ApplyValue(source, clip, edit) with
                 {
-                    Transform = Transform(clip.Transform, edit),
                     Curves = Curves(clip.Curves, edit),
                     Drivers = Bindings(clip.Drivers, edit)
                 };
@@ -78,11 +100,8 @@ public static partial class CompositionProperties
         {
             foreach (var edit in direct[track.Id])
             {
-                track = track with
+                track = ApplyValue(track, edit) with
                 {
-                    Transform = Transform(track.Transform, edit),
-                    Volume = edit.Address.Target.Property == nameof(track.Volume) && edit.Value is { } volume
-                        ? Math.Max(0, volume.Scalar) : track.Volume,
                     Curves = Curves(track.Curves, edit),
                     Drivers = Bindings(track.Drivers, edit)
                 };

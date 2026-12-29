@@ -8,11 +8,16 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
     [JsonIgnore]
     public bool IsVector => Keys.Length > 0 && Keys[0].IsVector;
 
+    [JsonIgnore]
+    public DriverInterval? RuntimeInterval { get; init; }
+
+    public bool AppliesAt(double time) => RuntimeInterval?.Contains(time) ?? true;
+
     public static double Sample(AnimationCurve[] curves, string property, double time, double fallback)
     {
         foreach (var curve in curves)
         {
-            if (curve.Property == property && curve.Keys.Length > 0)
+            if (curve.Property == property && curve.Keys.Length > 0 && curve.AppliesAt(time))
             {
                 return curve.Evaluate(time);
             }
@@ -24,7 +29,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
     {
         foreach (var curve in curves)
         {
-            if (curve.Property == property && curve.Keys.Length > 0)
+            if (curve.Property == property && curve.Keys.Length > 0 && curve.AppliesAt(time))
             {
                 return curve.EvaluateVector(time);
             }

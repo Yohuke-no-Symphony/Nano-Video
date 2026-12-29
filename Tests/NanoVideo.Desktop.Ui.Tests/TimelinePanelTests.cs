@@ -187,10 +187,8 @@ public sealed class TimelinePanelTests
         Assert.Equal(4, clip.Duration);
         Assert.Equal(0, clip.SourceIn);
         editor.Copy();
-        editor.Select(new(track.Id), time: 5);
-        editor.Paste(true);
-        editor.Select(new(track.Id), time: 9);
-        editor.Paste();
+        editor.PasteAt(track.Id, 5, true);
+        editor.PasteAt(track.Id, 9);
         var clips = Assert.Single(editor.Sequence.Tracks).Clips;
         Assert.Equal(3, clips.Length);
         Assert.Equal(clip.CompositionId, clips[1].CompositionId);
@@ -213,8 +211,7 @@ public sealed class TimelinePanelTests
         editor.Edited += next => editor.Show(ClipLinks.Propagate(editor.Document, next));
         editor.Select(new(track.Id, title.Id));
         editor.Copy();
-        editor.Select(new(track.Id), time: 2);
-        editor.Paste(true);
+        editor.PasteAt(track.Id, 2, true);
         var linked = editor.Sequence.Tracks[0].Clips;
         Assert.Equal(2, linked.Length);
         Assert.NotNull(linked[0].StyleLink);
@@ -223,8 +220,7 @@ public sealed class TimelinePanelTests
         Assert.Equal(linked[0].EffectsLink, linked[1].EffectsLink);
         editor.Select(new(track.Id, title.Id));
         editor.Copy();
-        editor.Select(new(track.Id), time: 4);
-        editor.Paste();
+        editor.PasteAt(track.Id, 4);
         Assert.Null(editor.Sequence.Tracks[0].Clips[2].StyleLink);
         editor.ChangeText(linked[1].Id, "其他文案");
         editor.SetChannel(new(track, 0, 0, false, linked[0], Property: "FontSize"), 100, false);
@@ -509,7 +505,10 @@ public sealed class TimelinePanelTests
                 board.TranslatePoint(new Point(0, 17), window)!.Value.Y);
             Click(window, AtBoard(2));
             window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, null);
-            Click(window, AtBoard(3.5));
+            model.SetPosition(3.5);
+            Click(window, AtBoard(4.7));
+            Assert.Equal(default, editor.Selection);
+            Assert.Equal(3.5, model.Position);
             window.KeyPress(Key.V, RawInputModifiers.Control, PhysicalKey.V, null);
             Assert.Equal(3, editor.Sequence.Tracks.Single().Clips.Length);
             Assert.Equal(7, editor.Sequence.Tracks.Single().Clips.Last().Start);

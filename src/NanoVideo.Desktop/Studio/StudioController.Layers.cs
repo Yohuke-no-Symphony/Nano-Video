@@ -13,6 +13,15 @@ internal sealed partial class StudioController
 {
     private void InspectLayer(Track track, Clip clip)
     {
+        if (clip.Kind is ClipKind.Image or ClipKind.Audio or ClipKind.Video or ClipKind.Midi)
+        {
+            var target = DescribeReference(Document, clip.Id, nameof(Clip.AssetId));
+            var options = Document.Assets.Where(item => target.AcceptedTypes.Contains(item.Kind.ToString()));
+            var picker = ReferencePicker(target, options.Select(item => ((Guid?)item.Id, item.Name)).ToArray(),
+                clip.AssetId, "InspectorClipSource");
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource(
+                clip.Kind == ClipKind.Image ? "LayerReplaceImage" : "InspectorSource"), picker));
+        }
         if (!clip.HasPicture)
         {
             return;
@@ -56,24 +65,6 @@ internal sealed partial class StudioController
         if (clip.Kind is ClipKind.Image or ClipKind.Video)
         {
             SequenceChoice(UiLanguage.Resource("LayerImageFit"), box.Fit, "ImageFit", fit => Change(c => c with { Box = box with { Fit = fit } }));
-        }
-        if (clip.Kind == ClipKind.Image)
-        {
-            var images = Document.Assets.Where(a => a.Kind == AssetKind.Image).ToArray();
-            var field = new ComboBox
-            {
-                ItemsSource = images.Select(a => a.Name).ToArray(),
-                SelectedIndex = Array.FindIndex(images, a => a.Id == clip.AssetId),
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
-            field.SelectionChanged += (_, _) =>
-            {
-                if (field.SelectedIndex >= 0)
-                {
-                    Change(c => c with { AssetId = images[field.SelectedIndex].Id });
-                }
-            };
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("LayerReplaceImage"), field));
         }
         if (clip.Kind is ClipKind.Image or ClipKind.Video or ClipKind.Text or ClipKind.Shape)
         {

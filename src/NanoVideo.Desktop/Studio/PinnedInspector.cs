@@ -15,5 +15,4 @@ internal sealed class PinnedInspector(TimelineEditorViewModel editor, TimelineSe
     public TextSelectionModel Text { get; } = new(editor, selection.ClipId ?? Guid.Empty);
     public StackPanel Fields { get; } = new() { Margin = new(12), Spacing = 6 };
     public WorkbenchTool Tool { get; set; } = null!;
-    public Guid? SelectedStyle { get; set; }
 }

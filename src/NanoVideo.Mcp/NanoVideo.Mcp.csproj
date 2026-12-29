@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <InternalsVisibleTo Include="NanoVideo.Mcp.Tests" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <ProjectReference Include="../NanoVideo.Mcp.Protocol/NanoVideo.Mcp.Protocol.csproj" />
+  </ItemGroup>
+</Project>

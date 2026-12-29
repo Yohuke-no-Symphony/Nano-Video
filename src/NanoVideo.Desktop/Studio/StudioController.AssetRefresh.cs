@@ -41,6 +41,8 @@ internal sealed partial class StudioController
     {
         var root = Path.Combine(file.DirectoryPath, "Assets");
         var files = new Dictionary<string, (long, long)>();
+        var manifest = new FileInfo(file.Path);
+        files[file.Path] = manifest.Exists ? (manifest.Length, manifest.LastWriteTimeUtc.Ticks) : (-1, 0);
         if (Directory.Exists(root))
         {
             foreach (var path in Directory.EnumerateFileSystemEntries(root, "*", new EnumerationOptions
@@ -77,7 +79,8 @@ internal sealed partial class StudioController
         previous.Keys.Union(next.Keys).Where(k => next.GetValueOrDefault(k) != previous.GetValueOrDefault(k));
 
     private static bool IsScript(string path) => Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".hlsl";
-    private static bool IsDocument(string path) => Path.GetExtension(path).ToLowerInvariant() is ".nvtimeline" or ".nvgraph" or ".nvmat" or ".nvstyle";
+    private static bool IsDocument(string path) => Path.GetExtension(path).ToLowerInvariant() is
+        ".nvproj" or ".nvtimeline" or ".nvgraph" or ".nvmat" or ".nvstyle";
 
     internal async Task InspectAssetsAsync(bool onActivation = false)
     {
@@ -86,7 +89,7 @@ internal sealed partial class StudioController
         {
             await assetInspection;
         }
-        if (!Operations.IsEditingRestricted && File is { } current && Window.IsVisible)
+        if (!closing && !Operations.IsEditingRestricted && File is { } current && Window.IsVisible)
         {
             assetInspection = InspectChangesAsync(current, onActivation);
             await assetInspection;
@@ -234,7 +237,7 @@ internal sealed partial class StudioController
             {
                 return;
             }
-            var (snapshot, result) = await Task.Run(() =>
+            var (snapshot, refreshed) = await Task.Run(() =>
             {
                 if (backup)
                 {
@@ -244,13 +247,29 @@ internal sealed partial class StudioController
                 }
                 // 扫描期间新到达的文件仍需在下一轮被发现。
                 var next = inspected ?? Observe(file);
-                return (next, AssetDisk.Refresh(file, reload || backup).Document);
+                var source = file;
+                if (TimelineFiles.ManifestChanged(file))
+                {
+                    if (!reload && !backup)
+                    {
+                        throw new IOException(UiLanguage.Get("ExternalChangesPending"));
+                    }
+                    source = ProjectStore.Open(file.Path);
+                    if (source.Document.TimelineId != file.Document.TimelineId &&
+                        source.Document.Timelines.Any(t => t.Id == file.Document.TimelineId))
+                    {
+                        source = source with { Document = TimelineFiles.Select(source.Document, file.Document.TimelineId) };
+                    }
+                }
+                return (next, AssetDisk.Refresh(source, reload || backup));
             }, context.CancellationToken);
             if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
             {
                 return;
             }
             context.EnterCommit();
+            File = refreshed;
+            var result = refreshed.Document;
             observedFiles = snapshot;
             pendingRefresh = pendingDocuments = pendingScripts = false;
             if (result.TimelineId != Document.TimelineId)

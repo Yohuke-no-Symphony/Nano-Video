@@ -1,0 +1,98 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:music="using:NanoVideo.Desktop.Music"
+        x:Class="NanoVideo.Desktop.Music.MusicReplacementWindow"
+        x:DataType="music:MusicReplacementViewModel" Title="{DynamicResource NV.ReplaceMusic}"
+        Background="{DynamicResource WorkbenchBackground}" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" Width="650" Height="525" MinWidth="460" MinHeight="380">
+  <Window.Styles>
+    <Style Selector="CheckBox, Button, ComboBox">
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+      <Setter Property="Margin" Value="0,5,0,2"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.note">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="MinHeight" Value="26"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="MinWidth" Value="84"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" Margin="18,14" RowSpacing="12">
+    <StackPanel Spacing="6">
+      <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"/>
+      <ComboBox x:Name="Sources" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="32">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="music:MusicReplacementChoice">
+            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                       ToolTip.Tip="{Binding Label}"/>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Classes="note" Text="{Binding Length}"/>
+      <CheckBox Content="{DynamicResource NV.ReplaceMusicMaster}" IsChecked="{Binding UpdateMaster, Mode=TwoWay}"/>
+    </StackPanel>
+    <Border Grid.Row="1" Background="{DynamicResource WorkbenchSurface}" CornerRadius="5" Padding="14,8">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="note" Text="{DynamicResource NV.ReplaceMusicKeep}"/>
+          <StackPanel IsVisible="{Binding HasTargets}" Spacing="3">
+            <TextBlock Classes="heading" Text="{DynamicResource NV.BeatFollowPreview}"/>
+            <ItemsControl ItemsSource="{Binding Moves}"/>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding HasDirect}" Spacing="2">
+            <TextBlock Classes="heading" Text="{DynamicResource NV.ReplaceMusicFollow}"/>
+            <ItemsControl ItemsSource="{Binding Toggles}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="music:MusicReplacementToggle">
+                  <CheckBox IsChecked="{Binding Follow, Mode=TwoWay}">
+                    <TextBlock Text="{Binding Label}"/>
+                  </CheckBox>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding HasAutomatic}" Spacing="3">
+            <TextBlock Classes="heading" Text="{DynamicResource NV.ReplaceMusicAutomatic}"/>
+            <ItemsControl ItemsSource="{Binding Automatic}"/>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding HasIndependent}" Spacing="3">
+            <TextBlock Classes="heading" Text="{DynamicResource NV.ReplaceMusicIndependent}"/>
+            <ItemsControl ItemsSource="{Binding Independent}"/>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding HasBakes}" Spacing="3">
+            <TextBlock Classes="heading" Text="{DynamicResource NV.ReplaceMusicBakeTitle}"/>
+            <ItemsControl ItemsSource="{Binding Bakes}"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <StackPanel Grid.Row="2" Spacing="8">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" MaxHeight="72">
+        <TextBlock Text="{Binding Status}" Foreground="#F0B861"/>
+      </ScrollViewer>
+      <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" ItemSpacing="10" LineSpacing="5">
+        <Button IsCancel="True" Click="Cancel" Content="{DynamicResource NV.Cancel}"/>
+        <Button x:Name="AudioOnly" IsVisible="{Binding HasTargets}" Click="OnlyMusic"
+                IsEnabled="{Binding CanReplaceOnly}" Content="{DynamicResource NV.BeatFollowOnly}"/>
+        <Button x:Name="Accept" IsDefault="True" Click="Confirm"
+                IsEnabled="{Binding CanSave}" Content="{Binding AcceptText}"/>
+      </WrapPanel>
+    </StackPanel>
+  </Grid>
+</Window>

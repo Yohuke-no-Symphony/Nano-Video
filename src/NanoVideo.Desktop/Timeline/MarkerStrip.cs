@@ -23,6 +23,8 @@ internal sealed class MarkerStrip : Control
     {
         this.editor = editor;
         Focusable = true;
+        editor.InteractionCanceled += Cancel;
+        DetachedFromVisualTree += (_, _) => Cancel();
     }
 
     private double Time(double x) => editor.Range.At(x / Math.Max(1, Bounds.Width));
@@ -68,6 +70,11 @@ internal sealed class MarkerStrip : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        var buttons = e.GetCurrentPoint(this).Properties;
+        if (pointer is not null || !buttons.IsLeftButtonPressed && !buttons.IsRightButtonPressed)
+        {
+            return;
+        }
         var x = e.GetPosition(this).X;
         var t = Time(x);
         var clicked = editor.Sequence.Markers.OrderBy(m => Math.Abs(X(m.Start) - x))
@@ -82,6 +89,11 @@ internal sealed class MarkerStrip : Control
             {
                 editor.Select(new(MarkerId: clicked.Id));
                 menu.Items.Add(new Separator());
+                if (clicked.Kind == MarkerKind.Chapter)
+                {
+                    menu.Items.Add(WorkbenchMenu.Item(editor.FollowingSelection ? "Check" : "Waveform",
+                        UiLanguage.Get("BeatFollowMark"), editor.ToggleFollow));
+                }
                 menu.Items.Add(WorkbenchMenu.Item("Trash", UiLanguage.Get("SequenceDeleteMarker"), editor.Delete));
             }
             menu.ShowAt(this, true);
@@ -102,14 +114,14 @@ internal sealed class MarkerStrip : Control
         }
         else
         {
-            editor.Seek(t);
+            editor.ClearSelection();
         }
         e.Handled = true;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        if (active is not { } marker)
+        if (pointer != e.Pointer || active is not { } marker)
         {
             return;
         }
@@ -139,12 +151,13 @@ internal sealed class MarkerStrip : Control
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        if (active is not { } marker)
+        if (pointer != e.Pointer || active is not { } marker)
         {
             return;
         }
         var next = preview;
-        e.Pointer.Capture(null);
+        Cancel();
+        e.Handled = true;
         if (!editor.Sequence.Markers.Contains(marker))
         {
             return;
@@ -153,17 +166,23 @@ internal sealed class MarkerStrip : Control
         {
             editor.Commit(s => TimelineProperties.SetMarker(s, next));
         }
-        else
+    }
+
+    private void Cancel()
+    {
+        var current = pointer;
+        pointer = null;
+        active = preview = null;
+        if (current?.Captured == this)
         {
-            editor.Seek(marker.Start);
+            current.Capture(null);
         }
+        InvalidateVisual();
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
-        pointer = null;
-        active = preview = null;
-        InvalidateVisual();
+        Cancel();
         base.OnPointerCaptureLost(e);
     }
 
@@ -171,7 +190,12 @@ internal sealed class MarkerStrip : Control
     {
         if (e.Key == Key.Escape)
         {
-            pointer?.Capture(null);
+            Cancel();
+            e.Handled = true;
+        }
+        if (e.Key == Key.M)
+        {
+            editor.AddMarker(MarkerKind.Point, editor.Now);
             e.Handled = true;
         }
         if (e.Key is Key.Back or Key.Delete && editor.Selection.MarkerId.HasValue)

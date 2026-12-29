@@ -2,7 +2,7 @@ function Copy-NanoVideoNugetLicenses
 {
     param([string] $Destination, [string] $ManagedDirectory)
     $packages = @{}
-    foreach ($module in 'Desktop','Export.Worker','Scripting','Rendering')
+    foreach ($module in 'Desktop','Export.Worker','Scripting','Rendering','Mcp','Mcp.Protocol')
     {
         $assets = Get-Content -LiteralPath "$ManagedDirectory/obj/NanoVideo.$module/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable -Depth 100
         foreach ($key in $assets.libraries.Keys)
@@ -48,6 +48,21 @@ function Copy-NanoVideoNugetLicenses
     $packages | ConvertTo-Json -Depth 6 | Set-Content "$Destination/packages.json" -Encoding utf8NoBOM
     Copy-Item "$script:RepositoryRoot/scripts/publish/licenses/MIT.txt" $Destination
     Copy-Item "$script:RepositoryRoot/scripts/publish/licenses/Apache-2.0.txt" $Destination
+    foreach ($package in 'Microsoft.Extensions.AI.Abstractions','ModelContextProtocol','ModelContextProtocol.Core',
+        'ModelContextProtocol.AspNetCore','Tomlyn','YamlDotNet')
+    {
+        $keys = @($packages.Keys -like "$package/*")
+        if (!$keys.Count) { throw "缺少 MCP 相关依赖 $package 的许可。" }
+        foreach ($key in $keys)
+        {
+            $version = $key.Split('/')[1]
+            $name = if ($package -like 'ModelContextProtocol*') { 'ModelContextProtocol' } else { $package }
+            $notice = "$script:RepositoryRoot/scripts/publish/licenses/mcp-dependencies/LICENSE-$name-$version.txt"
+            Assert-NonemptyFile $notice
+            Copy-Item -LiteralPath $notice -Destination "$Destination/$key"
+            Assert-MatchingFile $notice "$Destination/$key/$([IO.Path]::GetFileName($notice))"
+        }
+    }
     foreach ($package in 'MonoGame.Tool.Dxc','Silk.NET.Vulkan.SwiftShader.Native','Silk.NET.MoltenVK.Native')
     {
         if ($IsWindows -and $package -eq 'Silk.NET.MoltenVK.Native') { continue }

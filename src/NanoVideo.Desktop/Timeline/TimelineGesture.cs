@@ -10,5 +10,7 @@ internal enum TimelineGesture
     Roll,
     Transition,
     Effect,
-    Key
+    Key,
+    SelectClips,
+    SelectKeys
 }

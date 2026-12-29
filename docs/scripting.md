@@ -20,9 +20,19 @@ var result = await worker.ExecuteAsync(
 
 使用完整工程时，先通过 `ProjectScripts.Compile(document.Scripts, cancellationToken)` 检查整个工程，确认 `Success` 后使用 `worker.SetProject(build)` 注册编译结果。调用 `ExecuteAsync` 时用命名参数 `scriptId: asset.Id` 选择节点。任一文件改变后，重新编译并更新工作进程的工程版本。工作台生成程序集与调试符号，只有获授权的工作进程加载并执行用户代码。
 
+## 组件的准备和释放
+
+普通实时组件只需实现 `Evaluate(FrameContext frame, ComponentInputs inputs)`。工作进程每帧创建求值对象，填入该实例的参数和对象引用，再读取输出。反向拖动、跳帧和并行导出都可能改变调用顺序，请根据当前帧计算结果。
+
+构建查找表或打开只读资源较耗时时，可让组件额外实现 [IComponentPreparation](../src/NanoVideo.Core/Scripting/IComponentPreparation.cs)。首次求值前，工作进程调用独立对象的 `Prepare(ComponentPreparationContext context)`。返回值必须实现 `IDisposable`。在 `Evaluate` 中将 `inputs.Resources` 转回自己的类型读取。准备对象的普通字段不会传给求值对象。
+
+资源按编译版本、脚本、挂载对象、组件实例和预合成实例路径隔离。暂停后重新取帧仍可复用同一份资源，预览和离线导出各自准备。请将资源当作只读数据，避免保存上一帧的计算结果。切换版本和工作进程正常关闭时会释放旧资源，超时强制终止或进程崩溃时无法保证调用 `Dispose`。下一次启动将重新准备。
+
 ## 运行日志
 
 在 `Evaluate` 中调用 `NanoVideo.Scripting.Debug.Log(message)`、`LogWarning(message)` 或 `LogError(message)`。工作台的「控制台 → 运行记录」显示日志，可按级别筛选并检查来源。自建调用方可通过 `ExecuteAsync` 的 `onLog` 参数接收 `ScriptLog`。
+
+选择挂载组件的片段或轨道，展开检查器中的「当前帧调试」，核对帧号、输入、输出、编译版本和脚本工作进程 PID。这里读取本帧已有的求值结果，展开面板不会触发脚本运行。点击诊断可跳到对应源文件和行列。需要附加调试器时，按 PID 选择进程，点击 `Project.pdb` 复制该版本的符号文件路径。工作进程重启后请重新核对 PID 和版本。
 
 ## 错误与恢复
 

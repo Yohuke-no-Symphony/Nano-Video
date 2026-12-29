@@ -40,9 +40,16 @@ internal sealed partial class FramePipeline
             {
                 throw new InvalidOperationException(LanguageCatalog.Get("PipelineScriptTrust"));
             }
-            if (!compiled.Components.ContainsKey(component.ScriptId))
+            if (!compiled.Components.TryGetValue(component.ScriptId, out var schema))
             {
                 throw new InvalidDataException(LanguageCatalog.Get("ScriptComponentMissing"));
+            }
+            foreach (var port in schema.Inputs.Where(port => port.ObjectKind != ComponentObjectKind.Any))
+            {
+                if (component.Objects.TryGetValue(port.Id, out var id) && !ComponentObjects.Accepts(port.ObjectKind, file.Document, id))
+                {
+                    throw new InvalidDataException(LanguageCatalog.Format("ScriptObjectTypeMismatch", port.Name));
+                }
             }
             if (componentWorker is null)
             {
@@ -59,7 +66,7 @@ internal sealed partial class FramePipeline
         {
             return inputs.At(frame.SourceSeconds);
         }
-        var values = new ComponentFrame(frame.SourceSeconds);
+        var values = new ComponentFrame(frame.SourceSeconds, frame.FrameIndex);
         foreach (var track in inputs.Sequence.Tracks)
         {
             foreach (var component in track.Components)
@@ -79,47 +86,67 @@ internal sealed partial class FramePipeline
         async ValueTask Evaluate(ScriptComponent component, Guid owner, Clip? clip)
         {
             var time = frame.SourceSeconds;
-            if (!component.Enabled || clip is not null && (time < clip.Start || time >= clip.End))
+            var local = time - (clip?.Start ?? 0) - component.EffectStart;
+            if (!component.Enabled || clip is not null && (local < 0 || time >= clip.End) ||
+                component.EffectDuration is { } length && local >= length)
             {
                 values.Skip(component.Id);
                 return;
             }
             token.ThrowIfCancellationRequested();
             var schema = componentSchemas[component.ScriptId];
-            var local = time - (clip?.Start ?? 0);
             var context = frame with
             {
                 ClipSeconds = local + (clip?.LocalOffset ?? 0),
                 ClipSourceSeconds = clip?.SourceTime(time) ?? time
             };
-            var data = ResolveInputs(schema, component, owner, time, local);
-            void Log(ScriptLog log) => ScriptLogged?.Invoke(log with
+            var data = ResolveInputs(schema, component, owner, time, local, inputs);
+            var reportedFailure = false;
+            void Log(ScriptLog log)
             {
-                ScriptId = log.ScriptId ?? component.ScriptId, ComponentId = component.Id, ObjectId = owner,
-                TimelineId = file.Document.TimelineId, FrameIndex = context.FrameIndex
-            });
+                reportedFailure |= log.Level == "Error";
+                ScriptLogged?.Invoke(log with
+                {
+                    ScriptId = log.ScriptId ?? component.ScriptId, ComponentId = component.Id, ObjectId = owner,
+                    TimelineId = file.Document.TimelineId, FrameIndex = context.FrameIndex
+                });
+            }
 
             renderRequest.Value?.BeginScript();
-            var result = await componentWorker!.ExecuteComponentAsync(component.ScriptId, context, data,
-                TimeSpan.FromSeconds(10), true, token, Log).ConfigureAwait(false);
-            renderRequest.Value?.EndScript();
+            ScriptResult result;
+            try
+            {
+                result = await componentWorker!.ExecuteComponentAsync(component.ScriptId, context, data,
+                    TimeSpan.FromSeconds(10), true, token, Log).ConfigureAwait(false);
+            }
+            finally
+            {
+                renderRequest.Value?.EndScript();
+            }
+            token.ThrowIfCancellationRequested();
+            values.Record(data, result);
             if (!result.Success)
             {
-                foreach (var error in result.Diagnostics.Where(d => d.IsError))
+                inputs.RecordFailure(values);
+                foreach (var error in result.Diagnostics.Where(d => d.IsError && (!reportedFailure || d.Id != "VM1000")))
                 {
-                    Log(new("Error", error.Message, error.FilePath ?? schema.Path, error.Line, error.Column, "", error.ScriptId ?? component.ScriptId));
+                    Log(new("Error", error.Message, error.FilePath ?? schema.Path, error.Line, error.Column, "", error.ScriptId ?? component.ScriptId)
+                    {
+                        Compilation = result.Compilation, WorkerProcessId = result.WorkerProcessId
+                    });
                 }
                 throw new InvalidDataException(string.Join(" · ", result.Diagnostics.Select(error =>
                     $"{schema.MenuPath} ({error.Line},{error.Column}) {error.Message}")));
             }
-            values.Publish(component.Id, result.ComponentOutputs, data.Parameters);
         }
     }
 
-    private ComponentInputs ResolveInputs(ComponentSchema schema, ScriptComponent component, Guid owner, double time, double local)
+    private ComponentInputs ResolveInputs(ComponentSchema schema, ScriptComponent component, Guid owner, double time,
+        double local, FramePropertySet inputs)
     {
         Dictionary<string, PropertyValue> parameters = [];
         Dictionary<string, double> musicInputs = [];
+        PropertyFrame? published = null;
         foreach (var port in schema.Inputs)
         {
             if (port.ComponentDefault is not { } initial)
@@ -127,6 +154,11 @@ internal sealed partial class FramePipeline
                 continue;
             }
             var value = component.Parameters.GetValueOrDefault(port.Id, initial);
+            if (component.PublishedInputs?.TryGetValue(port.Id, out var reference) == true)
+            {
+                published ??= inputs.At(time);
+                value = published.Read(reference.ObjectId, reference.Property);
+            }
             if (component.Curves.FirstOrDefault(c => c.Property == port.Id && c.Keys.Length > 0) is { } curve)
             {
                 value = curve.IsVector ? new(curve.EvaluateVector(local)) : new(curve.Evaluate(local));
@@ -146,6 +178,7 @@ internal sealed partial class FramePipeline
         }
         return new(component.Id, owner)
         {
+            InstancePath = instancePath.Value,
             Parameters = parameters, Objects = component.Objects, Series = component.Series, Music = musicInputs
         };
     }

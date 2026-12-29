@@ -42,7 +42,7 @@ internal sealed partial class FramePipeline
         CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances)
     {
         var child = compositions[clip.Clip.Id];
-        child.instanceLogId.Value = clip.Clip.Id;
+        child.EnterInstance(clip.Clip.Id, instancePath.Value);
         var seconds = clip.SourceSeconds;
         if (seconds < 0 || seconds >= child.Duration)
         {

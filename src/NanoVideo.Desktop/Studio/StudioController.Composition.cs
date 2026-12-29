@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
@@ -70,26 +72,41 @@ internal sealed partial class StudioController
         }
     }
 
-    private WrapPanel CompositionActions(Track track, Clip? clip = null)
+    private void CompositionActions(InspectorHeader header, Track track, Clip? clip)
     {
         var host = properties;
         var target = clip?.Id ?? track.Id;
-        var expose = Button(UiLanguage.Resource("CompositionExpose"), () => _ = RunAsync(() => ExposeCompositionAsync(target, host)));
-        expose.Name = "CompositionExpose";
-        var actions = new WrapPanel { Children = { expose } };
+        var locked = TimelineProperties.IsLocked(Document.Sequence, track);
+        foreach (var field in host.GetLogicalDescendants().OfType<InspectorRow>())
+        {
+            var expose = WorkbenchMenu.Item("Link", UiLanguage.Get("CompositionExpose"),
+                () => _ = RunAsync(() => ExposeCompositionAsync(target, host)), !locked);
+            expose.Name = "CompositionExpose";
+            field.ContextMenu ??= new();
+            field.ContextMenu.Items.Add(expose);
+        }
         if (clip is null ? SequenceEditor.CanExtractTrack(track) : clip.Kind != ClipKind.Midi)
         {
-            actions.Children.Add(CompositionExtractButton(track.Id, clip?.Id));
+            header.AddMenu("Layers", "CompositionExtract", () =>
+                SequenceEditor.ExtractComposition(track.Id, clip is null ? [] : [clip.Id])).IsEnabled = !locked;
         }
-        return actions;
+        if (clip is { HasPicture: true })
+        {
+            header.AddMenu("Effect", "LayerEffectExtract", () => SequenceEditor.ExtractLayerEffect(clip.Id)).IsEnabled =
+                !locked && TimelineEditorViewModel.CanExtractLayerEffect(clip);
+            var linked = clip.AnimationLink.HasValue || clip.EffectsLink.HasValue || clip.StyleLink.HasValue;
+            if (linked || Document.Timelines.Length > 1 || track.Clips.Length > 1 || Document.Sequence.Tracks.Length > 1)
+            {
+                header.AddMenu("Link", linked ? "CompositionLinks" : "CompositionLinkProperties",
+                    () => _ = RunAsync(() => LinkClipAsync(clip))).IsEnabled = !locked;
+            }
+        }
     }
 
     private void InspectComposition(Track track, Clip clip)
     {
-        var actions = CompositionActions(track, clip);
         if (!clip.HasPicture)
         {
-            properties.Children.Add(actions);
             return;
         }
         void Update(Func<Clip, Clip> apply) =>
@@ -97,7 +114,10 @@ internal sealed partial class StudioController
 
         if (clip.CompositionId is { } id && Document.Timelines.FirstOrDefault(t => t.Id == id) is { } child)
         {
-            Section("Layers", child.Name);
+            var reference = DescribeReference(Document, clip.Id, nameof(Clip.CompositionId));
+            var candidates = CompositionGraph.Candidates(Document).Select(t => ((Guid?)t.Id, t.Name)).ToArray();
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSource"),
+                ReferencePicker(reference, candidates, id, "InspectorCompositionSource")));
             properties.Children.Add(new WrapPanel
             {
                 Children =
@@ -115,20 +135,6 @@ internal sealed partial class StudioController
                 })));
             }
         }
-        properties.Children.Add(actions);
-        var hasLinks = clip.AnimationLink.HasValue || clip.EffectsLink.HasValue || clip.StyleLink.HasValue;
-        if (hasLinks || Document.Timelines.Length > 1 || track.Clips.Length > 1 || Document.Sequence.Tracks.Length > 1)
-        {
-            properties.Children.Add(Button(UiLanguage.Resource(hasLinks ? "CompositionLinks" : "CompositionLinkProperties"), () => _ = RunAsync(() => LinkClipAsync(clip))));
-        }
-    }
-
-    private Button CompositionExtractButton(Guid trackId, Guid? clipId = null)
-    {
-        var button = Button(UiLanguage.Resource("CompositionExtract"), () =>
-            SequenceEditor.ExtractComposition(trackId, clipId is { } id ? [id] : []));
-        button.Name = "CompositionExtract";
-        return button;
     }
 
     private async Task LinkClipAsync(Clip target)

@@ -149,6 +149,12 @@
           </Grid>
         </Grid>
       </TabItem>
+      <TabItem Header="MCP" x:Name="McpTab">
+        <TabItem.Icon>
+          <wb:WorkbenchIcon Kind="Link"/>
+        </TabItem.Icon>
+        <wb:McpSettingsView x:Name="McpView"/>
+      </TabItem>
     </TabControl>
     <Border Grid.Row="1" Padding="18,11" Background="{DynamicResource WorkbenchSurface}"
             BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">

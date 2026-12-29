@@ -7,6 +7,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Pipeline;
 using static NanoVideo.Desktop.Workbench.WorkbenchIcon;
 
 namespace NanoVideo.Desktop.Timeline;
@@ -86,17 +87,22 @@ internal sealed class PreviewPanel : UserControl
         UiLanguage.Bind(quality, Avalonia.Automation.AutomationProperties.NameProperty, "PreviewQuality");
         var qualities = new MenuFlyout();
         quality.Flyout = qualities;
-        qualities.Opening += (_, _) =>
+        // MenuFlyout 首次创建 presenter 时就会绑定列表，必须在打开前放入项目。
+        foreach (var level in new[] { PreviewQuality.Full, PreviewQuality.Half, PreviewQuality.Quarter, PreviewQuality.Auto })
         {
-            qualities.Items.Clear();
-            foreach (var level in Enum.GetValues<PreviewQuality>())
+            var item = WorkbenchMenu.Item("Check", "", () => model.SelectQuality(level));
+            item.Tag = level;
+            item.KeyDown += (_, e) =>
             {
-                var item = WorkbenchMenu.Item(level == model.Quality ? "Check" : "Fit",
-                    UiLanguage.Get($"Preview{level}"), () => model.Quality = level);
-                item.Tag = level;
-                qualities.Items.Add(item);
-            }
-        };
+                if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+                {
+                    model.SelectQuality(level);
+                    qualities.Hide();
+                    e.Handled = true;
+                }
+            };
+            qualities.Items.Add(item);
+        }
         var tools = new StackPanel
         {
             Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 1,
@@ -126,15 +132,33 @@ internal sealed class PreviewPanel : UserControl
         }
         void RefreshQuality()
         {
+            string SizeLabel(int divisor)
+            {
+                var size = new PreviewRender(divisor).RasterSize(new(model.CanvasWidth, model.CanvasHeight));
+                return $"{size.Width} × {size.Height}";
+            }
+            foreach (var item in qualities.Items.OfType<MenuItem>())
+            {
+                var level = (PreviewQuality)item.Tag!;
+                var label = UiLanguage.Get($"Preview{level}");
+                var divisor = level switch
+                {
+                    PreviewQuality.Half => 2,
+                    PreviewQuality.Quarter => 4,
+                    _ => 1
+                };
+                item.Header = level == PreviewQuality.Auto ? label : $"{label}    {SizeLabel(divisor)}";
+                ((WorkbenchIcon)item.Icon!).Opacity = level == model.Quality ? 1 : 0;
+            }
             var selected = UiLanguage.Get($"Preview{model.Quality}");
             var actual = UiLanguage.Get(model.PreviewDivisor switch
             {
                 2 => "PreviewHalf", 4 => "PreviewQuarter", _ => "PreviewFull"
             });
-            var detail = model.Quality == PreviewQuality.Auto && model.PreviewDivisor == 1 || actual == selected
-                ? selected : $"{selected} · {actual}";
+            var detail = model.Quality == PreviewQuality.Auto && model.PreviewDivisor > 1
+                ? $"{selected} · {actual}" : selected;
             quality.Content = $"{detail} ▾";
-            ToolTip.SetTip(quality, $"{UiLanguage.Get("PreviewQuality")} · {actual}");
+            ToolTip.SetTip(quality, $"{UiLanguage.Get("PreviewQuality")} · {actual}    {SizeLabel(model.PreviewDivisor)}");
         }
         AttachedToVisualTree += (_, _) =>
         {
@@ -151,6 +175,7 @@ internal sealed class PreviewPanel : UserControl
             if (e.PropertyName == nameof(model.Dimensions))
             {
                 Reset();
+                RefreshQuality();
             }
             if (e.PropertyName is nameof(model.Quality) or nameof(model.PreviewDivisor))
             {

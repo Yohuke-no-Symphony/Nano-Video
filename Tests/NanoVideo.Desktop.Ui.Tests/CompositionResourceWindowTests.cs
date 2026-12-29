@@ -43,7 +43,8 @@ public sealed class CompositionResourceWindowTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             var inspector = Assert.IsType<ScrollViewer>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties).Body.Content);
-            Assert.Contains(inspector.GetVisualDescendants().OfType<Button>(), button => button.Name == "CompositionExtract");
+            var menu = inspector.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorMenu");
+            Assert.Contains(Assert.IsType<MenuFlyout>(menu.Flyout).Items.OfType<MenuItem>(), item => item.Name == "CompositionExtract");
             var task = studio.ExtractCompositionAsync();
             var dialog = await Open(studio, task);
             Assert.True(dialog.Model.CanCreate, dialog.Model.Message);

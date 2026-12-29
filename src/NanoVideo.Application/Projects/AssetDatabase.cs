@@ -16,13 +16,16 @@ public static class AssetDatabase
         return updated;
     }
 
-    public static void WriteMetadata(ProjectFile file, Action<string>? metadataCreated = null)
+    public static void WriteMetadata(ProjectFile file, Action<string>? metadataCreated = null) =>
+        WriteMetadata(file, metadataCreated, null);
+
+    internal static void WriteMetadata(ProjectFile file, Action<string>? metadataCreated, ProjectWritePlan? plan)
     {
         var entries = ValidateIndex(file);
         foreach (var (path, metadata) in entries)
         {
             var full = AssetDisk.Resolve(file.DirectoryPath, path);
-            if (AssetMetadata.Ensure(file.DirectoryPath, full, metadata.Id, metadata.Kind))
+            if (AssetMetadata.Ensure(file.DirectoryPath, full, metadata.Id, metadata.Kind, plan))
             {
                 metadataCreated?.Invoke(full + ".meta");
             }
@@ -103,6 +106,12 @@ public static class AssetDatabase
 
     public static ProjectFile SaveResources(ProjectFile file)
     {
+        using var plan = ProjectWritePlan.PrepareResources(file);
+        return plan.Commit();
+    }
+
+    internal static ProjectFile SaveResources(ProjectFile file, ProjectWritePlan? plan)
+    {
         var resources = file.Document.Resources.ToArray();
         var writes = new List<(string Path, string Source, string? Previous)>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -122,13 +131,15 @@ public static class AssetDatabase
             AssetMetadata.Check(file.DirectoryPath, path, item.Id, "Resource");
             if (!item.IsText)
             {
-                resources[i] = item with { Missing = !File.Exists(path), Revision = File.Exists(path) ? AssetDisk.Stamp(path) : null };
+                var binary = plan?.StagedBinary(path) ?? path;
+                resources[i] = item with { Missing = !File.Exists(binary), Revision = File.Exists(binary) ? AssetDisk.Stamp(binary) : null };
                 continue;
             }
             if (EmbeddedId(item.Extension, item.Source) is { } id && id != item.Id)
             {
                 throw AssetMetadata.Invalid(item.Path);
             }
+            _ = plan?.Watch(path);
             var actual = ReadHash(path);
             var expected = ScriptFiles.Hash(item.Source);
             if (actual != expected)
@@ -143,11 +154,11 @@ public static class AssetDatabase
         }
         foreach (var (path, source, previous) in writes)
         {
-            ScriptFiles.Write(file, path, source, previous);
+            ScriptFiles.Write(file, path, source, previous, plan);
         }
         foreach (var item in resources.Where(r => !r.Missing))
         {
-            AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, item.Path), item.Id, "Resource");
+            AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, item.Path), item.Id, "Resource", plan);
         }
         return file with { Document = file.Document with { Resources = resources } };
     }

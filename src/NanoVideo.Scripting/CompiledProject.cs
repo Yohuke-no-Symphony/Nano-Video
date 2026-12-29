@@ -46,12 +46,24 @@ internal sealed class CompiledProject(ScriptArtifact artifact) : IDisposable
 
     public void Dispose()
     {
+        List<Exception>? errors = null;
         foreach (var node in nodes.Values)
         {
-            node.Dispose();
+            try
+            {
+                node.Dispose();
+            }
+            catch (Exception error)
+            {
+                (errors ??= []).Add(error);
+            }
         }
         nodes.Clear();
         assembly = null;
         context.Unload();
+        if (errors is not null)
+        {
+            throw new AggregateException(errors);
+        }
     }
 }

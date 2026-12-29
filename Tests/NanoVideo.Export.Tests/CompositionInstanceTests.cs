@@ -9,8 +9,10 @@ namespace NanoVideo.Export.Tests;
 
 public sealed class CompositionInstanceTests
 {
-    [Fact]
-    public async Task InstanceSystemFamilyProjectFontAndUnpublishedTextProduceTheirOwnPixels()
+    [Theory]
+    [InlineData(".ttc")]
+    [InlineData(".otc")]
+    public async Task InstanceSystemFamilyProjectFontAndUnpublishedTextProduceTheirOwnPixels(string extension)
     {
         var directory = Directory.CreateTempSubdirectory("nv-instance-text-");
         try
@@ -22,7 +24,7 @@ public sealed class CompositionInstanceTests
             using var face = SKTypeface.FromFamilyName(family);
             using var stream = face.OpenStream(out var index);
             using var data = SKData.Create(stream);
-            var font = new ProjectResource(Guid.NewGuid(), "Assets/Local.ttc");
+            var font = new ProjectResource(Guid.NewGuid(), "Assets/Local" + extension);
             directory.CreateSubdirectory("Assets");
             File.WriteAllBytes(Path.Combine(directory.FullName, font.Path), data.ToArray());
             var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 1)

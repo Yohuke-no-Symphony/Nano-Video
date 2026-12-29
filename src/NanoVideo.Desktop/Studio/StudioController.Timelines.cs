@@ -43,17 +43,26 @@ internal sealed partial class StudioController
         InitializeAssetRefresh();
     }
 
-    internal async Task SwitchTimelineAsync(Guid id)
+    internal async Task<bool> SwitchTimelineAsync(Guid id, bool interactive = true)
     {
-        if (File is null || id == Document.TimelineId || !await CanDiscardCode())
+        if (File is null || Document.Timelines.All(item => item.Id != id))
         {
-            return;
+            return false;
+        }
+        if (id == Document.TimelineId)
+        {
+            return true;
+        }
+        if (interactive ? !await CanDiscardCode() : HasDraft)
+        {
+            return false;
         }
         await RefreshVariantsAsync();
-        ActivateTimeline(TimelineFiles.Select(Document, id));
+        ActivateTimeline(TimelineFiles.Select(Document, id), switching: true);
+        return Document.TimelineId == id;
     }
 
-    internal void ActivateTimeline(ProjectDocument next)
+    internal void ActivateTimeline(ProjectDocument next, bool switching = false)
     {
         player.Stop();
         playbackTimer.Stop();
@@ -71,7 +80,7 @@ internal sealed partial class StudioController
         preview.Present(new(next.Width, next.Height), (_, _) => { });
         pipeline?.Dispose();
         pipeline = null;
-        Apply(next);
+        Apply(next, switching: switching);
     }
 
     private async Task NewTimelineAsync(Guid? copy)

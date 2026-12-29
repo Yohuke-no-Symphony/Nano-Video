@@ -66,18 +66,18 @@ LangString LicenseTitle ${LANG_JAPANESE} "GNU 一般公衆利用許諾書 v3"
 LangString NanoInstalled ${LANG_ENGLISH} "Uninstall the Nano Installer version of NanoVideo before installing this package."
 LangString NanoInstalled ${LANG_SIMPCHINESE} "请先卸载 Nano Installer 安装的 NanoVideo，再运行本安装包。"
 LangString NanoInstalled ${LANG_JAPANESE} "先に Nano Installer 版の NanoVideo をアンインストールしてください。"
-LangString FilesInUse ${LANG_ENGLISH} "Close NanoVideo and its export worker, then run setup again. A file is in use or cannot be accessed."
-LangString FilesInUse ${LANG_SIMPCHINESE} "请关闭 NanoVideo 及其导出进程，再重新运行安装程序。有文件被占用或无法访问。"
-LangString FilesInUse ${LANG_JAPANESE} "使用中またはアクセスできないファイルがあります。NanoVideo と書き出しプロセスを終了してから再試行してください。"
-LangString PreviousUninstallFailed ${LANG_ENGLISH} "The previous installation could not be removed. Close NanoVideo and its export worker, then try again."
-LangString PreviousUninstallFailed ${LANG_SIMPCHINESE} "无法移除旧安装。请关闭 NanoVideo 及其导出进程，然后重试。"
-LangString PreviousUninstallFailed ${LANG_JAPANESE} "以前のバージョンを削除できません。NanoVideo と書き出しプロセスを終了してから再試行してください。"
+LangString FilesInUse ${LANG_ENGLISH} "Close NanoVideo and its export, scripting and MCP processes, then run setup again. A file is in use or cannot be accessed."
+LangString FilesInUse ${LANG_SIMPCHINESE} "请关闭 NanoVideo 及其导出、脚本和 MCP 进程，再重新运行安装程序。有文件被占用或无法访问。"
+LangString FilesInUse ${LANG_JAPANESE} "使用中またはアクセスできないファイルがあります。NanoVideo と書き出し、スクリプト、MCP の各プロセスを終了してから再試行してください。"
+LangString PreviousUninstallFailed ${LANG_ENGLISH} "The previous installation could not be removed. Close NanoVideo and its export, scripting and MCP processes, then try again."
+LangString PreviousUninstallFailed ${LANG_SIMPCHINESE} "无法移除旧安装。请关闭 NanoVideo 及其导出、脚本和 MCP 进程，然后重试。"
+LangString PreviousUninstallFailed ${LANG_JAPANESE} "以前のバージョンを削除できません。NanoVideo と書き出し、スクリプト、MCP の各プロセスを終了してから再試行してください。"
 LangString InvalidInstallState ${LANG_ENGLISH} "The installation state is missing or invalid. Reinstall NanoVideo in this directory before uninstalling."
 LangString InvalidInstallState ${LANG_SIMPCHINESE} "安装记录缺失或无效。请先将 NanoVideo 重新安装到此目录，再执行卸载。"
 LangString InvalidInstallState ${LANG_JAPANESE} "インストール情報が見つからないか無効です。このフォルダーに NanoVideo を再インストールしてからアンインストールしてください。"
-LangString DeleteFailed ${LANG_ENGLISH} "An installed file could not be deleted. Close NanoVideo and its export worker, then run the uninstaller again."
-LangString DeleteFailed ${LANG_SIMPCHINESE} "无法删除已安装文件。请关闭 NanoVideo 及其导出进程，再重新运行卸载程序。"
-LangString DeleteFailed ${LANG_JAPANESE} "ファイルを削除できません。NanoVideo と書き出しプロセスを終了してから再度アンインストールしてください。"
+LangString DeleteFailed ${LANG_ENGLISH} "An installed file could not be deleted. Close NanoVideo and its export, scripting and MCP processes, then run the uninstaller again."
+LangString DeleteFailed ${LANG_SIMPCHINESE} "无法删除已安装文件。请关闭 NanoVideo 及其导出、脚本和 MCP 进程，再重新运行卸载程序。"
+LangString DeleteFailed ${LANG_JAPANESE} "ファイルを削除できません。NanoVideo と書き出し、スクリプト、MCP の各プロセスを終了してから再度アンインストールしてください。"
 LangString UnsupportedArchitecture ${LANG_ENGLISH} "This package requires 64-bit Windows."
 LangString UnsupportedArchitecture ${LANG_SIMPCHINESE} "此安装包需要 64 位 Windows。"
 LangString UnsupportedArchitecture ${LANG_JAPANESE} "このパッケージには 64 ビット版 Windows が必要です。"
@@ -261,6 +261,7 @@ Section "NanoVideo" SEC_APP
         IfFileExists "$previousDirectory\NanoVideo.Desktop.exe" previous_uninstall_failed
         IfFileExists "$previousDirectory\NanoVideo.Export.Worker.exe" previous_uninstall_failed
         IfFileExists "$previousDirectory\NanoVideo.Scripting.exe" previous_uninstall_failed
+        IfFileExists "$previousDirectory\mcp\NanoVideo.Mcp.exe" previous_uninstall_failed
         ClearErrors
         Delete "$previousUninstaller"
         ${If} ${Errors}

@@ -30,7 +30,8 @@ internal sealed class WorkerProgress(Guid jobId) : IProgress<double>, IProgress<
 
     internal void ScriptLogged(ScriptLog log) => Send(new(jobId, ExportEventKind.ScriptLog, Log: log));
 
-    internal void Complete(long bytes) => Send(new(jobId, ExportEventKind.Completed, 1, Bytes: bytes));
+    internal void Complete(long bytes, ExportReport report) =>
+        Send(new(jobId, ExportEventKind.Completed, 1, Bytes: bytes, Report: report));
 
     internal void Fail(string message) => Send(new(jobId, ExportEventKind.Failed, Message: message));
 

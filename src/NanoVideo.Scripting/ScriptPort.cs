@@ -10,6 +10,12 @@ public sealed record ScriptPort(string Id, string Name, string Type, bool IsOutp
     public bool IsVectorInput => !IsOutput && Type == "Vector2";
     public Vector2? VectorDefaultValue { get; init; }
     public string? Group { get; init; }
+    public int Order { get; init; }
+    public string? Unit { get; init; }
+    public ComponentObjectKind ObjectKind { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Unit is null ? Name : $"{Name} ({Unit})";
 
     [System.Text.Json.Serialization.JsonIgnore]
     public PropertyValue? ComponentDefault => IsOutput ? null : Type switch

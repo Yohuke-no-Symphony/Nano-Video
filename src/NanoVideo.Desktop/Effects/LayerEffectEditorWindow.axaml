@@ -1,0 +1,174 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:fx="using:NanoVideo.Desktop.Effects"
+        x:Class="NanoVideo.Desktop.Effects.LayerEffectEditorWindow"
+        x:DataType="fx:LayerEffectEditorViewModel" Title="{Binding Title}"
+        Background="{DynamicResource WorkbenchBackground}" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" Width="900" Height="680" MinWidth="720" MinHeight="450">
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+      <Setter Property="Margin" Value="0,3,0,2"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.note">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="TextBox, NumericUpDown, ComboBox, CheckBox, RadioButton, Button">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinHeight" Value="28"/>
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="FormatString" Value="0.######"/>
+      <Setter Property="Increment" Value=".01"/>
+      <Setter Property="ShowButtonSpinner" Value="False"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Padding" Value="12,4"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16,14" RowSpacing="12">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+      <TextBlock Text="{DynamicResource NV.GraphFileName}"/>
+      <TextBox Grid.Column="1" x:Name="EffectName" Text="{Binding Name,Mode=TwoWay}"/>
+      <StackPanel Grid.Column="2" IsVisible="{Binding IsExtraction}" Orientation="Horizontal" Spacing="10">
+        <RadioButton GroupName="Action" IsChecked="{Binding Associate,Mode=TwoWay}" Content="{DynamicResource NV.LayerEffectAssociate}"/>
+        <RadioButton GroupName="Action" IsChecked="{Binding !Associate,Mode=TwoWay}" Content="{DynamicResource NV.LayerEffectSaveOnly}"/>
+      </StackPanel>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="1.1*,*" ColumnSpacing="12">
+      <Border Background="{DynamicResource WorkbenchSurface}" CornerRadius="5" Padding="14,10">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="7">
+            <TextBlock Text="{Binding Description}"/>
+            <TextBlock IsVisible="{Binding IsExtraction}" Classes="heading" Text="{DynamicResource NV.LayerEffectSelection}"/>
+            <StackPanel Spacing="8" IsVisible="{Binding !IsExtraction}">
+              <TextBlock Classes="heading" Text="{DynamicResource NV.DriverManage}"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox ItemsSource="{Binding ConnectionNames}" SelectedIndex="{Binding ConnectionIndex,Mode=TwoWay}"/>
+                <Button Grid.Column="1" x:Name="AddDriver" Click="AddConnection" Content="{DynamicResource NV.LayerEffectAdd}"/>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding Connections}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="fx:LayerEffectConnection">
+                    <Border Padding="10" CornerRadius="5" Background="{DynamicResource WorkbenchBackground}" Margin="0,0,0,6">
+                      <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                          <Button Grid.Column="1" Click="RemoveConnection" Content="{DynamicResource NV.DriverRemove}"/>
+                        </Grid>
+                        <Grid IsVisible="{Binding CanMap}" ColumnDefinitions="102,*">
+                          <TextBlock Text="{DynamicResource NV.MusicSources}"/>
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding Music}" SelectedIndex="{Binding MusicIndex,Mode=TwoWay}"/>
+                        </Grid>
+                        <StackPanel IsVisible="{Binding UsesMusic}" Spacing="6">
+                          <Grid IsVisible="{Binding IsComponent}" ColumnDefinitions="102,*">
+                            <TextBlock Text="{DynamicResource NV.LayerEffectInput}"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Inputs}" SelectedIndex="{Binding InputIndex,Mode=TwoWay}"/>
+                          </Grid>
+                          <Grid ColumnDefinitions="96,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="5">
+                            <TextBlock Text="{DynamicResource NV.DriverInput}"/>
+                            <NumericUpDown Grid.Column="1" Value="{Binding InputMin,Mode=TwoWay}"/>
+                            <NumericUpDown Grid.Column="2" Value="{Binding InputMax,Mode=TwoWay}"/>
+                            <TextBlock Grid.Row="1" Text="{DynamicResource NV.DriverOutput}"/>
+                            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding OutputMin,Mode=TwoWay}"/>
+                            <NumericUpDown Grid.Row="1" Grid.Column="2" Value="{Binding OutputMax,Mode=TwoWay}"/>
+                          </Grid>
+                          <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6">
+                            <TextBlock Text="{DynamicResource NV.DriverAttack}"/>
+                            <NumericUpDown Grid.Column="1" Minimum="0" Increment="1" Value="{Binding Attack,Mode=TwoWay}"/>
+                            <TextBlock Grid.Column="2" Text="{DynamicResource NV.DriverRelease}"/>
+                            <NumericUpDown Grid.Column="3" Minimum="0" Increment="1" Value="{Binding Release,Mode=TwoWay}"/>
+                          </Grid>
+                        </StackPanel>
+                        <Grid IsVisible="{Binding IsComponent}" ColumnDefinitions="102,*">
+                          <TextBlock Text="{DynamicResource NV.LayerEffectOutput}"/>
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding Outputs}" SelectedIndex="{Binding OutputIndex,Mode=TwoWay}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="96,1.3*,*" ColumnSpacing="6">
+                          <TextBlock Text="{DynamicResource NV.LayerEffectTarget}"/>
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding Targets}" SelectedIndex="{Binding TargetIndex,Mode=TwoWay}"/>
+                          <ComboBox Grid.Column="2" ItemsSource="{Binding Operations}" SelectedIndex="{Binding OperationIndex,Mode=TwoWay}"/>
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="heading" Text="{DynamicResource NV.LayerEffectStack}"/>
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Steps}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="fx:LayerEffectStep">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                    <CheckBox IsChecked="{Binding Included,Mode=TwoWay}">
+                      <TextBlock Text="{Binding Title}"/>
+                    </CheckBox>
+                    <StackPanel IsVisible="{Binding CanMove}" Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                      <Button Classes="flat" Click="Earlier" Content="↑" ToolTip.Tip="{DynamicResource NV.DriverEarlier}"/>
+                      <Button Classes="flat" Click="Later" Content="↓" ToolTip.Tip="{DynamicResource NV.DriverLater}"/>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="note" Text="{Binding Summary}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="1" Background="{DynamicResource WorkbenchSurface}" CornerRadius="5" Padding="14,10">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="7">
+            <Grid IsVisible="{Binding !IsExtraction}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <TextBlock Classes="heading" Text="{DynamicResource NV.LayerEffectSample}"/>
+              <ComboBox Grid.Column="1" ItemsSource="{Binding ImageNames}" SelectedIndex="{Binding ImageIndex,Mode=TwoWay}"/>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+              <TextBlock Text="{DynamicResource NV.LayerEffectTime}"/>
+              <NumericUpDown Grid.Column="1" Minimum="0" Increment=".1" Value="{Binding PreviewTime,Mode=TwoWay}"/>
+              <Button Grid.Column="2" Click="Preview" Content="{DynamicResource NV.ProjectPreview}" IsEnabled="{Binding CanSave}"/>
+            </Grid>
+            <Border Height="191" Background="#131517" CornerRadius="4" ClipToBounds="True">
+              <Grid>
+                <Image Stretch="Uniform" Source="{Binding Preview}"/>
+                <TextBlock Text="{Binding PreviewStatus}" Margin="12" HorizontalAlignment="Center"/>
+              </Grid>
+            </Border>
+            <TextBlock Classes="heading" Text="{DynamicResource NV.LayerEffectValues}"/>
+            <ItemsControl ItemsSource="{Binding Values}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="fx:LayerEffectValue">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="0,2">
+                    <TextBlock Text="{Binding Title}"/>
+                    <NumericUpDown Grid.Column="1" Width="85" IsReadOnly="{Binding ReadOnly}" Value="{Binding X,Mode=TwoWay}"/>
+                    <NumericUpDown Grid.Column="2" Width="85" IsReadOnly="{Binding ReadOnly}" IsVisible="{Binding IsVector}"
+                                   Value="{Binding Y,Mode=TwoWay}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+      <ScrollViewer MaxHeight="70" HorizontalScrollBarVisibility="Disabled">
+        <TextBlock Text="{Binding Status}" Foreground="#F0B861"/>
+      </ScrollViewer>
+      <Button Grid.Column="1" IsCancel="True" Click="Cancel" Content="{DynamicResource NV.Cancel}"/>
+      <Button Grid.Column="2" x:Name="Accept" IsDefault="True" Click="Confirm" Classes="primary"
+              IsEnabled="{Binding CanSave}" Content="{DynamicResource NV.LayerEffectSaved}"/>
+    </Grid>
+  </Grid>
+</Window>

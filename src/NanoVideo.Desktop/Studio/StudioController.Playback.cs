@@ -20,6 +20,10 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
+    internal bool OutputTrusted => trust.IsTrusted;
+    internal long TrustGeneration => trust.Generation;
+    internal Action<ScriptLog> OutputLog(Guid id, string? versionId) => LogSink("Export", id, versionId);
+
     private readonly SkiaFrameView preview = new();
     private readonly PlaybackViewModel transport = new();
     private readonly AudioPlayer player = new();
@@ -45,6 +49,11 @@ internal sealed partial class StudioController
         transport.ImportRequested += () => _ = RunAsync(ImportAsync);
         transport.RetryPreviewRequested += () => _ = ReloadAsync();
         transport.SeekRequested += Seek;
+        transport.QualityRequested += value => _ = RunAsync(() =>
+        {
+            host.Configure(host.Settings with { PreviewQuality = value.ToString() });
+            return Task.CompletedTask;
+        });
         transport.QualityChanged += () =>
         {
             adaptivePreview.Reset();
@@ -457,6 +466,10 @@ internal sealed partial class StudioController
             }
             catch (Exception ex)
             {
+                if (!token.IsCancellationRequested && request.Generation == previewGeneration && pendingFrame is null)
+                {
+                    SequenceEditor.FrameReady(request.Pipeline);
+                }
                 ShowError(token, ex, request.Generation);
             }
         }
@@ -558,11 +571,11 @@ internal sealed partial class StudioController
     private async Task ExportSnapshotAsync(ProjectFile snapshot, ExportTarget target, bool replace, string? versionId = null)
     {
         target.Verify();
-        var trusted = trust.IsTrusted;
+        var output = new StudioOutputService(this, snapshot);
         var session = consoleSession;
         using var frozen = await Operations.RunAsync("Tasks.FreezeOutput", context => Task.Run(async () =>
         {
-            var result = await VersionExport.FreezeAsync(snapshot, trusted, versionId, context.CancellationToken);
+            var result = await output.FreezeAsync(versionId, context.CancellationToken);
             try
             {
                 context.EnterCommit();
@@ -574,23 +587,24 @@ internal sealed partial class StudioController
                 throw;
             }
         }, context.CancellationToken), canCancel: true);
-        if (closing || session != consoleSession || trusted != trust.IsTrusted)
+        if (closing || session != consoleSession || !output.SessionCurrent)
         {
             throw new OperationCanceledException();
         }
         var sink = LogSink("Export", Guid.NewGuid(), versionId);
         target.Verify();
-        exporting = host.Tasks.Submit(VideoExport.CreateTask(frozen, target, trusted, replace, Operations.Id, sink));
+        exporting = host.Tasks.Submit(VideoExport.CreateTask(frozen, target, output.Trusted, replace, Operations.Id, sink,
+            output.CheckBeforeStart));
         try
         {
             Window.TaskCenter.ShowTasks();
             await exporting.Completion;
-            if (versionId is null && frozen.File.Document.Timelines.Any(t => t.Variant is not null))
+            if (StudioOutputService.ShouldRetain(frozen))
             {
                 try
                 {
                     await Operations.RunAsync("Tasks.RetainOutput", context => Task.Run(() =>
-                        new ProjectVersions(snapshot).RetainOutputAsync(frozen, context.CancellationToken),
+                        output.RetainAsync(frozen, context.CancellationToken),
                         context.CancellationToken), restrictEditing: false, canCancel: true);
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or

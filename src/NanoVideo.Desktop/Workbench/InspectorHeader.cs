@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.Input;
@@ -10,17 +11,33 @@ internal sealed class InspectorHeader : UserControl
     private readonly StackPanel actions = new() { Orientation = Orientation.Horizontal };
     private readonly Grid sections = new() { ColumnSpacing = 2, IsVisible = false };
 
-    public InspectorHeader(string scopeKey, string title, string source)
+    private readonly MenuFlyout menu = new();
+    private readonly Button more = new() { Name = "InspectorMenu", Classes = { "tool" }, Content = WorkbenchMenu.Icon("More") };
+
+    public InspectorHeader(string icon, string title, string source)
     {
-        var scope = InspectorRow.Description(UiLanguage.Resource(scopeKey));
-        scope.Foreground = Brush.Parse("#73D8C1");
-        scope.FontSize = 11;
+        var scope = WorkbenchMenu.Icon(icon);
+        scope.VerticalAlignment = VerticalAlignment.Center;
         var name = InspectorRow.Description(title);
+        name.Name = "InspectorTitle";
         name.FontWeight = FontWeight.SemiBold;
-        var path = InspectorRow.Description(source);
-        path.FontSize = 11;
-        path.Foreground = Brush.Parse("#ABB4B9");
-        path.IsVisible = source.Length > 0 && source != title;
+        more.Flyout = menu;
+        more.IsVisible = false;
+        UiLanguage.Bind(more, ToolTip.TipProperty, "ShortcutAction");
+        UiLanguage.Bind(more, Avalonia.Automation.AutomationProperties.NameProperty, "ShortcutAction");
+        actions.Children.Add(more);
+        if (!string.IsNullOrWhiteSpace(source))
+        {
+            ToolTip.SetTip(name, source);
+            var copy = AddMenu("Copy", "ProjectCopyPath", () =>
+            {
+                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+                {
+                    _ = clipboard.SetTextAsync(source);
+                }
+            });
+            ToolTip.SetTip(copy, source);
+        }
         Grid.SetColumn(name, 1);
         Grid.SetColumn(actions, 2);
         Content = new StackPanel
@@ -29,7 +46,6 @@ internal sealed class InspectorHeader : UserControl
             Children =
             {
                 new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 7, Children = { scope, name, actions } },
-                path,
                 sections
             }
         };
@@ -39,7 +55,17 @@ internal sealed class InspectorHeader : UserControl
     {
         var button = WorkbenchIcon.Button(icon, key, execute);
         button.Name = key;
-        actions.Children.Add(button);
+        actions.Children.Insert(actions.Children.Count - 1, button);
+    }
+
+    public MenuItem AddMenu(string icon, string key, Action? execute, params object[] args)
+    {
+        var item = WorkbenchMenu.Item(icon, "", execute);
+        item.Name = key;
+        UiLanguage.Bind(item, MenuItem.HeaderProperty, key, args);
+        menu.Items.Add(item);
+        more.IsVisible = true;
+        return item;
     }
 
     public void AddSection(WorkbenchPanel panel, string title, bool active, Action show)

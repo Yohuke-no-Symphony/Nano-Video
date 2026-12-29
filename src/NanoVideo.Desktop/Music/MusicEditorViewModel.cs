@@ -52,7 +52,7 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
     public bool TrackSource => origin?.TrackId != null;
     public bool Manual => origin is { AssetId: null, TrackId: null };
     public bool Midi => asset?.Kind == AssetKind.Midi;
-    public bool HasChannels => asset is not null && ProvidesChannels(asset);
+    public bool HasChannels => asset is not null && MusicOrigin.ProvidesChannels(asset);
     public bool Audio => asset?.Kind is AssetKind.Audio or AssetKind.Video;
     public string RemoveTip => UiLanguage.Get(CanRemove ? "Remove" : "MusicInUse");
 
@@ -78,11 +78,7 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
                 return;
             }
             Record();
-            selected.Replace(selected.Value with
-            {
-                AssetId = value.AssetId, TrackId = value.TrackId, Beats = DefaultBeats(value), AssetBeats = [],
-                MidiChannel = value.Assets.Any(ProvidesChannels) ? selected.Value.MidiChannel : null
-            }, value);
+            selected.Replace(value.Apply(selected.Value, DefaultBeats(value)), value);
             Select(selected, null, 0);
         }
     }
@@ -157,9 +153,6 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
             }
         }
     }
-
-    private static bool ProvidesChannels(ProjectAsset item) => item.Kind == AssetKind.Midi &&
-        !Path.GetExtension(item.Path).Equals(".json", StringComparison.OrdinalIgnoreCase);
 
     private static string[] NumberChoices(int start, int count) =>
         [UiLanguage.Get("MusicAll"), .. Enumerable.Range(start, count).Select(i => i.ToString())];

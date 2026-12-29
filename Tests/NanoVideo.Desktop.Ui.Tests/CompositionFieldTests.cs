@@ -44,7 +44,7 @@ public sealed class CompositionFieldTests
             {
                 editor.Select(new(selected.Id));
                 Render(window);
-                Click(primary, "CompositionExpose");
+                OpenPublishMenu(primary);
                 Render(window);
                 var dialog = window.OwnedWindows.Single(w => w.Title == UiLanguage.Get("CompositionExpose"));
                 Assert.Equal(selected.Name, Find<ComboBox>(dialog, "CompositionOwner").SelectedItem);
@@ -84,13 +84,16 @@ public sealed class CompositionFieldTests
         }
     }
 
-    [AvaloniaFact]
-    public void InstanceInspectorResetsOrphanedLegacyFieldsAndPicksProjectFontsAndMovieTextures()
+    [AvaloniaTheory]
+    [InlineData(".otf")]
+    [InlineData(".otc")]
+    public async Task InstanceInspectorResetsOrphanedLegacyFieldsAndPicksProjectFontsAndMovieTextures(string extension)
     {
         var root = Directory.CreateTempSubdirectory("nv-instance-options-");
-        var font = new ProjectResource(Guid.NewGuid(), "Assets/Heading.otf");
+        var font = new ProjectResource(Guid.NewGuid(), "Assets/Heading" + extension);
         var art = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "cover.png", true);
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "motion.mp4", true);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "motion.mkv"), true);
+        await InspectorFixtures.MakeVideo(video.Path, false);
         var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid());
         var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) };
         var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 2) { Text = new("One"), Effects = [effect] };
@@ -111,7 +114,8 @@ public sealed class CompositionFieldTests
                 """, []) { Path = "Assets/Grade.hlsl" }],
             Resources = [new(material.Id, "Assets/Grade.nvmat", JsonSerializer.Serialize(material))]
         });
-        File.WriteAllText(Path.Combine(file.DirectoryPath, font.Path), "font fixture");
+        var fontPath = Path.Combine(file.DirectoryPath, font.Path);
+        File.WriteAllText(fontPath, "not a font");
         var instance = new Clip(Guid.NewGuid(), "Program", ClipKind.Composition, 0, 2)
         {
             CompositionId = file.Document.TimelineId, TextOverrides = new() { [Guid.NewGuid()] = "Old" },
@@ -152,6 +156,12 @@ public sealed class CompositionFieldTests
             }
             var fonts = Find<ComboBox>(primary, "CompositionProjectFont");
             Assert.Equal([UiLanguage.Get("StyleSystemFont"), font.Name], fonts.Items.Cast<string>());
+            var original = studio.Document;
+            fonts.SelectedIndex = 1;
+            Render(window);
+            Assert.Equal(0, fonts.SelectedIndex);
+            Assert.Same(original, studio.Document);
+            InspectorFixtures.WriteFont(fontPath);
             fonts.SelectedIndex = 1;
             Render(window);
             Assert.Equal(font.Id, Layer().Text!.FontAssetId);
@@ -377,7 +387,7 @@ public sealed class CompositionFieldTests
             void Publish(string name)
             {
                 Render(window);
-                Click(primary, "CompositionExpose");
+                OpenPublishMenu(primary);
                 Render(window);
                 var dialog = window.OwnedWindows.Single(w => w.Title == UiLanguage.Get("CompositionExpose"));
                 var picker = Find<ComboBox>(dialog, "CompositionProperty");
@@ -408,6 +418,14 @@ public sealed class CompositionFieldTests
         host.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
 
     private static void Click(Control host, string name) => Find<Button>(host, name).Command!.Execute(null);
+
+    private static void OpenPublishMenu(Control host)
+    {
+        var field = host.GetVisualDescendants().OfType<InspectorRow>().First(row => row.ContextMenu is not null);
+        var expose = field.ContextMenu!.Items.OfType<MenuItem>().Single(item => item.Name == "CompositionExpose");
+        Assert.True(expose.IsEnabled);
+        expose.Command!.Execute(null);
+    }
 
     private static void Number(Control host, string name, double value)
     {

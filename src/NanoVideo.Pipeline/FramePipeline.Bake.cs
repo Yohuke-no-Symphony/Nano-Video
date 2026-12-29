@@ -13,7 +13,7 @@ internal sealed partial class FramePipeline
         var inputs = snapshot?.Properties ?? propertySet ?? PropertyInputs(file.Document);
         // Sample the original driver stack, retaining baked data on every other input and outside the new range.
         var live = inputs.LiveInput(address);
-        return DriverBake.ApplyAsync(inputs.Sequence, address, localStart, localEnd, samplesPerSecond,
+        return DriverBake.ApplyAsync((snapshot?.Authored ?? authored).Sequence, address, localStart, localEnd, samplesPerSecond,
             Sample, token);
 
         async ValueTask<PropertyValue> Sample(double localTime, CancellationToken cancellation)

@@ -14,7 +14,7 @@ internal sealed partial class FramePipeline
     private readonly Dictionary<Guid, MaterialProgram> materialPasses = [];
 
     private string? FontPath(Guid id) =>
-        file.Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing && r.Extension is ".otf" or ".ttf" or ".ttc") is { } font
+        file.Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing && r.IsFont) is { } font
             ? font.FrozenPath ?? AssetDisk.Resolve(file.DirectoryPath, font.Path) : null;
 
     private MaterialAsset Material(Guid id)

@@ -2,6 +2,7 @@ using NanoVideo.Localization;
 using NanoVideo.Media.Interop;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
+using NanoVideo.Export.Worker;
 
 namespace NanoVideo.Export;
 
@@ -9,10 +10,15 @@ namespace NanoVideo.Export;
 public static class FfmpegVideoWriter
 {
     /// <summary>导出指定范围。只在成功替换目标后报告完成。</summary>
-    public static async Task ExportAsync(string executable, string destination, string? audio,
+    public static Task ExportAsync(string executable, string destination, string? audio,
         ProjectDocument document, double duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
         IProgress<double>? progress = null, CancellationToken token = default, VideoExportOptions? options = null,
-        int parallelism = 1)
+        int parallelism = 1) =>
+        ExportVerifiedAsync(executable, destination, audio, document, duration, render, progress, token, options, parallelism);
+
+    internal static async Task<ExportReport> ExportVerifiedAsync(string executable, string destination, string? audio,
+        ProjectDocument document, double duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
+        IProgress<double>? progress, CancellationToken token, VideoExportOptions? options, int parallelism)
     {
         token.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(parallelism);
@@ -55,6 +61,8 @@ public static class FfmpegVideoWriter
             token.ThrowIfCancellationRequested();
             File.Move(temporary, output.FullName, existed);
             progress?.Report(1);
+            return new(document.Width, document.Height, count, count * (double)document.FrameRate.Denominator /
+                document.FrameRate.Numerator, prepared.FilePath is not null, options.Codec == VideoCodec.Hevc ? "hevc" : "h264");
         }
         finally
         {
@@ -62,7 +70,7 @@ public static class FfmpegVideoWriter
         }
     }
 
-    private static long FrameCount(double start, double duration, FrameRate rate)
+    public static long FrameCount(double start, double duration, FrameRate rate)
     {
         var end = start + duration;
         var rounding = start > 0 ? Math.BitIncrement(end) - end : 0;

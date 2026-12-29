@@ -23,6 +23,7 @@ internal static class Program
         Console.SetError(TextWriter.Null);
         CompiledScript? current = null;
         CompiledProject? project = null;
+        var revision = -1L;
         try
         {
             while (await input.ReadLineAsync() is { } line)
@@ -38,8 +39,14 @@ internal static class Program
                     }
                     if (request.Artifact is not null)
                     {
-                        project?.Dispose();
+                        var previous = project;
                         project = new CompiledProject(request.Artifact);
+                        revision = request.Revision;
+                        previous?.Dispose();
+                    }
+                    if (request.ScriptId.HasValue && (project is null || request.Revision != revision))
+                    {
+                        throw new InvalidDataException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
                     }
                     if (request.ScriptId is null && current?.Source != request.Source)
                     {
@@ -65,6 +72,11 @@ internal static class Program
                             }
                         ]);
                     }
+                    result = result with
+                    {
+                        Compilation = request.ScriptId.HasValue ? project?.Build.Key : null,
+                        WorkerProcessId = Environment.ProcessId
+                    };
                 }
                 catch (Exception exception)
                 {

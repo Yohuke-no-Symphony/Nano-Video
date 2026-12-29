@@ -1,4 +1,5 @@
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Graph;
 using NanoVideo.Rendering;
@@ -75,17 +76,11 @@ internal sealed class FramePropertySet
             {
                 continue;
             }
-            foreach (var node in graph.Graph.Nodes.Where(n => n.Kind == "EffectInput" && n.Ports.Length > 0))
+            foreach (var node in graph.Graph.Nodes)
             {
-                var port = node.Ports[0];
-                var reference = new PropertyReference(effect.Id, node.Id.ToString("N"));
-                if (port.Type == "Number")
+                if (GraphInputDefaults.TryGet(node, out var value))
                 {
-                    values[reference] = port.DefaultValue ?? 0;
-                }
-                else if (port.Type == "Vector2")
-                {
-                    values[reference] = port.VectorDefaultValue ?? default;
+                    values[new(effect.Id, node.Id.ToString("N"))] = value;
                 }
             }
 
@@ -117,11 +112,14 @@ internal sealed class FramePropertySet
     public PropertyValue? Default(PropertyReference reference) =>
         values.TryGetValue(reference, out var value) ? value : null;
 
-    public ComponentFrame? Latest => latest;
+    public ComponentFrame? Latest => latest is { Error: null } ready ? ready : null;
+    public ComponentFrame? LatestEvaluation => latest;
+
+    internal void RecordFailure(ComponentFrame frame) => latest = frame;
 
     public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null)
     {
-        var ready = latest;
+        var ready = Latest;
         if (signals is null && ready is not null && Math.Abs(seconds - ready.Time) < 1e-8)
         {
             return Read(ready);

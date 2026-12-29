@@ -11,23 +11,17 @@ namespace NanoVideo.Pipeline;
 /// <summary>一次工具执行的待确认预览。只有 Apply 返回的快照可进入编辑历史。</summary>
 internal sealed partial class EditorToolPlan
 {
-    private readonly ProjectDocument original;
-    private readonly long revision;
-    private readonly JsonElement before;
-    private readonly JsonElement after;
+    private readonly ProjectEditPlan plan;
     private readonly JsonElement proposal;
 
     private EditorToolPlan(ProjectDocument document, long revision, JsonElement changes)
     {
-        original = document;
-        this.revision = revision;
-        before = Freeze(document);
         proposal = changes;
-        after = Freeze(Build(document, revision, Changes));
+        plan = ProjectEditPlan.Preview(document, revision, document.TimelineId, input => Build(input, revision, Changes));
     }
 
-    public ProjectDocument Before => Read(before);
-    public ProjectDocument After => Read(after);
+    public ProjectDocument Before => plan.Before;
+    public ProjectDocument After => plan.After;
     public EditorChangeSet Changes => proposal.Deserialize<EditorChangeSet>()!;
 
     public static EditorToolPlan Preview(ProjectDocument document, long revision, EditorChangeSet changes)
@@ -39,30 +33,7 @@ internal sealed partial class EditorToolPlan
         return new(document, revision, JsonSerializer.SerializeToElement(changes));
     }
 
-    public ProjectDocument Apply(ProjectDocument live, long revision)
-    {
-        if (!ReferenceEquals(original, live) || this.revision != revision || !JsonElement.DeepEquals(before, Freeze(live)))
-        {
-            throw new InvalidOperationException(LanguageCatalog.Get("ScriptEditorToolStale"));
-        }
-        var next = Build(live, revision, Changes);
-        if (!JsonElement.DeepEquals(after, Freeze(next)))
-        {
-            throw new InvalidOperationException(LanguageCatalog.Get("ScriptEditorToolStale"));
-        }
-        return next;
-    }
-
-    // ProjectDocument 的文件格式忽略尚未保存的活动时间线和图。预览必须同时保留两者，
-    // 且不能与原工程或确认窗口共享可变的数组和字典。
-    private static JsonElement Freeze(ProjectDocument document) =>
-        JsonSerializer.SerializeToElement(new { Project = document, document.Sequence, document.Graph });
-
-    private static ProjectDocument Read(JsonElement state) => state.GetProperty("Project").Deserialize<ProjectDocument>()! with
-    {
-        Sequence = state.GetProperty(nameof(ProjectDocument.Sequence)).Deserialize<TimelineSequence>()!,
-        Graph = state.GetProperty(nameof(ProjectDocument.Graph)).Deserialize<NodeGraph>()
-    };
+    public ProjectDocument Apply(ProjectDocument live, long revision) => plan.Apply(live, revision);
 
     private static ProjectDocument Build(ProjectDocument document, long revision, EditorChangeSet changes)
     {
@@ -131,10 +102,7 @@ internal sealed partial class EditorToolPlan
         {
             throw new InvalidOperationException(LanguageCatalog.Get("ScriptEditorToolNoChanges"));
         }
-        var result = document with { Sequence = sequence };
-        PropertyFrame.Validate(sequence);
-        CompositionGraph.Validate(result);
-        return result;
+        return document with { Sequence = sequence };
     }
 
     private static void CheckIdentities(TimelineSequence sequence, EditorChangeSet changes)
@@ -204,8 +172,7 @@ internal sealed partial class EditorToolPlan
                 throw Invalid(clip.Id);
             }
             if (style.FontAssetId is { } font &&
-                !document.Resources.Any(resource => resource.Id == font && !resource.Missing &&
-                    resource.Extension is ".ttf" or ".otf" or ".ttc" or ".otc"))
+                !document.Resources.Any(resource => resource.Id == font && !resource.Missing && resource.IsFont))
             {
                 throw Invalid(font);
             }

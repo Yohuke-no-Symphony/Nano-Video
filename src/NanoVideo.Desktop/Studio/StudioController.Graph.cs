@@ -70,7 +70,7 @@ internal sealed partial class StudioController
             selectedNode = id;
             if (id.HasValue)
             {
-                inspectedResource = null;
+                inspectedAssets = [];
             }
             InspectSelection();
             if (id.HasValue)
@@ -121,6 +121,11 @@ internal sealed partial class StudioController
         var graph = GraphData;
         if (replacement.Kind == "GraphInput")
         {
+            if (graph.Nodes.FirstOrDefault(n => n.Id == replacement.Id)?.Ports.FirstOrDefault()?.Type !=
+                replacement.Ports.FirstOrDefault()?.Type)
+            {
+                replacement = replacement with { AssetId = null };
+            }
             ValidateInputChange(graph, replacement);
         }
         var nodes = graph.Nodes.Select(node => node.Id == replacement.Id ? replacement : node).ToArray();
@@ -172,7 +177,7 @@ internal sealed partial class StudioController
         }
         if (selectedNode.HasValue && CurrentDefinition is { } selectedGraph)
         {
-            properties.Children.Add(new InspectorHeader("InspectorShared", selectedGraph.Name, Document.Name));
+            properties.Children.Add(new InspectorHeader("Graph", selectedGraph.Name, selectedGraph.Path));
         }
         if (CurrentDefinition is { } preset && TransitionPresets.NameId(preset) is { } presetId)
         {
@@ -275,11 +280,42 @@ internal sealed partial class StudioController
                 properties.Children.Add(pair);
             }
         }
+        var draftReference = node;
+        Control DraftPicker(ComboBox picker, string field)
+        {
+            if (CurrentDefinition is not { } graph || IsPreset)
+            {
+                return picker;
+            }
+            var reference = NodeReference(Document, graph, node, field).Field;
+            var options = picker.Items.OfType<ComboBoxItem>().Select(option => option.Tag as Guid?).ToArray();
+            return ReferencePicker(reference, picker, options, value =>
+            {
+                var next = SetReference(Document, node.Id, field, value, graphId: graph.Id);
+                draftReference = next.Graphs.Single(g => g.Id == graph.Id).Graph.Nodes.Single(n => n.Id == node.Id);
+            }, draft: true);
+        }
+        ComboBox References(string name, IEnumerable<(Guid Id, string Name)> items, Guid? current)
+        {
+            var picker = new ComboBox { Name = name, HorizontalAlignment = HorizontalAlignment.Stretch };
+            foreach (var item in items)
+            {
+                var option = new ComboBoxItem { Content = item.Name, Tag = item.Id };
+                picker.Items.Add(option);
+                if (item.Id == current)
+                {
+                    picker.SelectedItem = option;
+                }
+            }
+            return picker;
+        }
         if (node.Kind == "Subgraph")
         {
             var file = Document.Graphs.FirstOrDefault(graph => graph.Id == node.GraphId);
+            var children = Document.Graphs.Where(g => g.Kind == GraphKind.Subgraph && g.Id != currentGraphId);
+            var subgraph = References("InspectorSubgraph", children.Select(g => (g.Id, g.Name)), node.GraphId);
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphSubgraphFile"),
-                file is null ? UiLanguage.Resource("GraphMissingReference") : file.Name + ".nvgraph"));
+                DraftPicker(subgraph, nameof(VisualNode.GraphId))));
             if (file is not null)
             {
                 properties.Children.Add(Button(UiLanguage.Resource("OpenGraph"), () => EnterSubgraph(node.Id)));
@@ -307,7 +343,8 @@ internal sealed partial class StudioController
                 material.Items.Add(missing);
                 material.SelectedItem = missing;
             }
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectMaterial"), material));
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectMaterial"),
+                DraftPicker(material, nameof(VisualNode.MaterialId))));
         }
         if (node.Kind is "SetMaterialFloat" or "SetMaterialVector")
         {
@@ -321,6 +358,8 @@ internal sealed partial class StudioController
         }
         var kind = node.Kind switch
         {
+            "GraphInput" when !node.Settings.ContainsKey("Role") &&
+                node.Ports is [{ Type: "Audio" or "Layer" or "Notes" }] => InputAssetKind(node),
             "Audio" => AssetKind.Audio,
             "Midi" => AssetKind.Midi,
             "Image" => AssetKind.Image,
@@ -355,7 +394,12 @@ internal sealed partial class StudioController
                     asset.SelectedItem = choice;
                 }
             }
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphBoundAsset"), asset));
+            var row = new InspectorRow(UiLanguage.Resource("GraphBoundAsset"), DraftPicker(asset, nameof(VisualNode.AssetId)));
+            if (node.Kind == "GraphInput")
+            {
+                interfaceType.SelectionChanged += (_, _) => row.IsVisible = Equals(interfaceType.SelectedItem, node.Ports[0].Type);
+            }
+            properties.Children.Add(row);
         }
 
         var effect = node.Kind is "Ring" or "GroupedBars" or "Lanes" or "MirrorSpectrum" or "Stage";
@@ -444,15 +488,16 @@ internal sealed partial class StudioController
                 Name = "NoteStyle", AcceptsReturn = true, MinHeight = 90, MaxHeight = 240,
                 TextWrapping = TextWrapping.Wrap, Text = node.Settings.GetValueOrDefault(nameof(NoteStyle), "")
             };
-            var advanced = new Expander { Content = style, HorizontalAlignment = HorizontalAlignment.Stretch };
-            UiLanguage.Bind(advanced, HeaderedContentControl.HeaderProperty, "GroupAdvancedStyle");
-            properties.Children.Add(advanced);
+            properties.Children.Add(new InspectorSection(UiLanguage.Resource("GroupAdvancedStyle"), style));
         }
         if (node.Kind is "Code" or "Draw" or "Shader")
         {
-            if (Document.Scripts.FirstOrDefault(script => script.Id == node.ScriptId) is { } definition)
+            if (node.ScriptId.HasValue)
             {
-                properties.Children.Add(new InspectorRow(UiLanguage.Resource("AssetScripts"), definition.Label));
+                var scripts = Document.Scripts.Where(script => script.IsNode && script.Kind == node.Kind);
+                var script = References("InspectorNodeScript", scripts.Select(s => (s.Id, s.Label)), node.ScriptId);
+                properties.Children.Add(new InspectorRow(UiLanguage.Resource("AssetScripts"),
+                    DraftPicker(script, nameof(VisualNode.ScriptId))));
             }
             properties.Children.Add(Button(UiLanguage.Resource("Editor"), () => _ = RunAsync(() => OpenCodeAsync(node.Id))));
         }
@@ -575,7 +620,7 @@ internal sealed partial class StudioController
                 }
                 settings["Property"] = parameterName.Text.Trim();
             }
-            var updated = node with { Settings = settings };
+            var updated = draftReference with { Settings = settings };
             foreach (var (id, input) in editors.Where(pair => pair.Value.IsEnabled))
             {
                 if (input.Text != NodeInputs.Text(node, id))

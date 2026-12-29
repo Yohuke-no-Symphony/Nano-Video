@@ -32,10 +32,10 @@ internal static class Program
             }
             var snapshot = new ProjectFile(request.ProjectPath, request.Restore());
             _ = Task.Run(() => WatchParentAsync(input, cancellation));
-            await OfflineRenderer.RunAsync(snapshot, request.TemporaryPath, cancellation.Token,
-                progress, request.Trusted).ConfigureAwait(false);
+            var report = await OfflineRenderer.RunAsync(snapshot, request.TemporaryPath, cancellation.Token,
+                progress, request.Trusted, request.FrameIndex).ConfigureAwait(false);
             cancellation.Token.ThrowIfCancellationRequested();
-            progress.Complete(new FileInfo(request.TemporaryPath).Length);
+            progress.Complete(new FileInfo(request.TemporaryPath).Length, report);
             return 0;
         }
         catch (Exception error)

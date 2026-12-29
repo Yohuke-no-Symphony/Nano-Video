@@ -16,6 +16,8 @@ public sealed partial class AssetTreeView
     private static readonly DataFormat<string> nativeFormat =
         DataFormat.CreateStringApplicationFormat("NanoVideo.AssetRow.Label");
     private PointerPressedEventArgs? pointer;
+    private IPointer? inspectionPointer;
+    private AssetTreeRow? inspectionRow;
     private Point start;
     private AssetTreeRow[] dragging = [];
     private bool marquee;
@@ -28,6 +30,14 @@ public sealed partial class AssetTreeView
             list.AddHandler(PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, true);
             list.AddHandler(PointerMovedEvent, OnDrag, RoutingStrategies.Tunnel, true);
             list.AddHandler(PointerReleasedEvent, OnRelease, RoutingStrategies.Tunnel, true);
+            list.AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.Key is Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown or
+                    Key.Space or Key.Left or Key.Right || e.Key == Key.A && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+                {
+                    InspectRows(list);
+                }
+            }, RoutingStrategies.Bubble, true);
             list.PointerCaptureLost += (_, _) => EndMarquee();
             DragDrop.SetAllowDrop(list, true);
             list.AddHandler(DragDrop.DragOverEvent, OnDragOver);
@@ -39,6 +49,8 @@ public sealed partial class AssetTreeView
     private void OnPress(object? sender, PointerPressedEventArgs e)
     {
         pointer = null;
+        inspectionPointer = null;
+        inspectionRow = null;
         var row = RowAt(e.Source);
         var properties = e.GetCurrentPoint(this).Properties;
         if (properties.IsRightButtonPressed)
@@ -58,6 +70,11 @@ public sealed partial class AssetTreeView
             return;
         }
         start = e.GetPosition(Tree);
+        if (e.ClickCount == 1)
+        {
+            inspectionPointer = e.Pointer;
+            inspectionRow = row;
+        }
         if (row is null && sender == Tree)
         {
             Tree.SelectedItems!.Clear();
@@ -85,6 +102,11 @@ public sealed partial class AssetTreeView
 
     private void OnRelease(object? sender, PointerReleasedEventArgs e)
     {
+        var inspect = inspectionPointer == e.Pointer && (marquee ||
+            inspectionRow is { } rowAtPress && Model.Find(rowAtPress.Id) == rowAtPress &&
+            ((Vector)(e.GetPosition(Tree) - start)).Length < 5);
+        inspectionPointer = null;
+        inspectionRow = null;
         if (marquee)
         {
             EndMarquee();
@@ -96,6 +118,10 @@ public sealed partial class AssetTreeView
             Tree.SelectedItem = row;
         }
         pointer = null;
+        if (inspect)
+        {
+            InspectRows(sender);
+        }
     }
 
     private void EndMarquee()
@@ -139,6 +165,9 @@ public sealed partial class AssetTreeView
             return;
         }
         pointer = null;
+        // A drag must leave the previous inspector in place, including when the drop is cancelled.
+        inspectionPointer = null;
+        inspectionRow = null;
         var row = dragging[0];
         using DataTransfer data = new();
         var item = DataTransferItem.Create(RowFormat, row);

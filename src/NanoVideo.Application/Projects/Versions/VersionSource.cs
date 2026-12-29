@@ -35,7 +35,7 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
                 ".nvstyle" => "TextStyle",
                 ".nvmat" => "Material",
                 ".hlsli" => "Include",
-                ".ttf" or ".otf" or ".ttc" or ".otc" => "Font",
+                _ when resource.IsFont => "Font",
                 _ => "Resource"
             };
             yield return new(resource.Id, kind, resource.Path, resource.IsText ? resource.Source : null);

@@ -36,6 +36,11 @@ internal sealed partial class StudioController
     {
         effects.Children.Clear();
         var pin = buildingInspector;
+        if (pin is null && MultipleSelectionHeader() is { } header)
+        {
+            effects.Children.Add(header);
+            return;
+        }
         var selection = target ?? SequenceEditor.Selection;
         var track = Document.Sequence.Tracks.FirstOrDefault(item => item.Id == selection.TrackId);
         if (track is null)
@@ -126,6 +131,11 @@ internal sealed partial class StudioController
         var actions = new WrapPanel();
         if (TransitionPresets.NameId(graph) is null)
         {
+            var target = DescribeReference(Document, effect.Id, nameof(EffectInstance.GraphId));
+            var choices = Document.Graphs.Where(candidate => candidate.Kind == graph.Kind)
+                .Select(candidate => ((Guid?)candidate.Id, candidate.Name)).ToArray();
+            effects.Children.Add(new InspectorRow(UiLanguage.Resource("Panel.Graph"),
+                ReferencePicker(target, choices, effect.GraphId, "EffectGraph")));
             actions.Children.Add(Button(UiLanguage.Resource("SequenceEditEffect"), () => SequenceEditor.Open(graph.Id)));
         }
         actions.Children.Add(Button(UiLanguage.Resource("SequenceDuplicate"), () => _ = RunAsync(() =>
@@ -154,6 +164,10 @@ internal sealed partial class StudioController
             }
         }
         var parameters = TimelineEditorViewModel.Parameters(graph).ToDictionary(port => port.Id);
+        if (graph.Definition != null)
+        {
+            InspectLayerEffect(graph, effect, clip?.Id);
+        }
         foreach (var input in GraphBlackboard.Inputs(graph.Graph))
         {
             var key = input.Id.ToString("N");
@@ -161,9 +175,25 @@ internal sealed partial class StudioController
             {
                 var fields = InspectChannel(new(track, 0, 0, false, clip, effect, port.Id, port.Name, transition),
                     TimelineEditorViewModel.ParameterLabel(graph, port), effects);
-                var reset = WorkbenchIcon.Button("Refresh", "BlackboardReset", () => SequenceEditor.ResetInput(effect.Id, input.Id));
+                var reset = WorkbenchIcon.Button("Refresh", "EffectInputResetAll", () => SequenceEditor.ResetInput(effect.Id, input.Id));
                 reset.Name = "BlackboardReset";
                 reset.IsEnabled = EffectInputs.HasOverride(effect, input.Id);
+                var menu = new MenuFlyout();
+                menu.Items.Add(WorkbenchMenu.Item("Refresh", UiLanguage.Get("EffectInputRestore"),
+                    () => Update(item => EffectInputs.RestoreDefault(graph, item, input.Id)),
+                    effect.Parameters.ContainsKey(key) || effect.VectorParameters.ContainsKey(key)));
+                menu.Items.Add(WorkbenchMenu.Item("Link", UiLanguage.Get("EffectInputUnbind"),
+                    () => Update(item => EffectInputs.ClearBinding(graph, item, input.Id)), effect.Drivers.ContainsKey(key)));
+                menu.Items.Add(WorkbenchMenu.Item("Keyframe", UiLanguage.Get("EffectInputRemoveAnimation"),
+                    () => Update(item => EffectInputs.RemoveAnimation(graph, item, input.Id)),
+                    effect.Curves.Any(curve => curve.Property == key)));
+                var more = WorkbenchIcon.Button("More", "EffectInputOptions", () => { });
+                more.Name = "EffectInputOptions";
+                more.Flyout = menu;
+                more.IsEnabled = reset.IsEnabled;
+                Grid.SetColumn(more, fields.ColumnDefinitions.Count);
+                fields.ColumnDefinitions.Add(new(GridLength.Auto));
+                fields.Children.Add(more);
                 Grid.SetColumn(reset, fields.ColumnDefinitions.Count);
                 fields.ColumnDefinitions.Add(new(GridLength.Auto));
                 fields.Children.Add(reset);
@@ -178,7 +208,7 @@ internal sealed partial class StudioController
             };
             if (source.HasValue)
             {
-                InspectBinding(effect, input.Label, key, BindingChoices(source.Value), input.AssetId, input.Id);
+                InspectBinding(effect, input.Label, key, BindingChoices(source.Value), input.AssetId, true, graph);
             }
         }
         foreach (var (owner, group, path, id) in GraphReferences.NoteGroups(graph, Document.Graphs))
@@ -212,7 +242,7 @@ internal sealed partial class StudioController
             if (sources is not null)
             {
                 var title = NodeLabels.TitleId(node) is { } id ? UiLanguage.Resource(id) : node.Label;
-                InspectBinding(effect, title, node.Id.ToString("N"), sources, node.AssetId);
+                InspectBinding(effect, title, node.Id.ToString("N"), sources, node.AssetId, node.Kind is "Midi" or "Audio" or "Image");
             }
         }
         if (graph.Kind is GraphKind.Generator or GraphKind.Filter)
@@ -257,11 +287,12 @@ internal sealed partial class StudioController
     }
 
     private void InspectBinding(EffectInstance effect, UiLabel title, string key,
-        IEnumerable<(Guid Id, string Name)> choices, Guid? fallback = null, Guid? inputId = null)
+        IEnumerable<(Guid Id, string Name)> choices, Guid? fallback = null, bool acceptsAssets = false,
+        GraphAsset? blackboard = null)
     {
         var sources = choices.ToList();
         var current = effect.Bindings.GetValueOrDefault(key);
-        var label = UiLanguage.Get(fallback.HasValue ? "SequenceDefault" : "SequenceUnbound");
+        var label = UiLanguage.Get(blackboard != null || fallback.HasValue ? "SequenceDefault" : "SequenceUnbound");
         sources.Insert(0, (Guid.Empty, label));
         var selected = sources.FindIndex(item => item.Id == current);
         if (effect.AdditionalBindings.ContainsKey(key))
@@ -275,13 +306,40 @@ internal sealed partial class StudioController
         {
             var asset = Document.Assets.FirstOrDefault(a => a.Id == current);
             selected = sources.Count;
-            sources.Add((current, asset?.Name ?? UiLanguage.Get("SequenceDeleted")));
+            var missing = blackboard != null && current == Guid.Empty ? "SequenceUnbound" : "SequenceDeleted";
+            sources.Add((current, asset?.Name ?? UiLanguage.Get(missing)));
         }
         var field = new ComboBox
         {
             ItemsSource = sources.Select(item => item.Name).ToArray(),
             SelectedIndex = selected, HorizontalAlignment = HorizontalAlignment.Stretch
         };
+        if (acceptsAssets)
+        {
+            var target = DescribeReference(Document, effect.Id, $"Bindings.{key}");
+            var options = sources.Select(source => source.Id == Guid.Empty ? (Guid?)null : source.Id).ToArray();
+            var picker = ReferencePicker(target, field, options);
+            if (blackboard != null && Guid.TryParse(key, out var input))
+            {
+                var snapshot = Document;
+                void Change(Func<EffectInstance, EffectInstance> edit)
+                {
+                    if (ReferenceEquals(Document, snapshot) && !target.Locked)
+                    {
+                        SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, edit));
+                    }
+                }
+                picker.ContextMenu ??= new ContextMenu();
+                picker.ContextMenu.Items.Add(WorkbenchMenu.Item("Refresh", UiLanguage.Get("SequenceDefault"),
+                    () => Change(item => EffectInputs.RestoreDefault(blackboard, item, input)),
+                    !target.Locked && EffectInputs.HasOverride(effect, input)));
+                picker.ContextMenu.Items.Add(WorkbenchMenu.Item("Link", UiLanguage.Get("EffectInputDisconnect"),
+                    () => Change(item => EffectInputs.ClearBinding(blackboard, item, input)),
+                    !target.Locked && (!effect.Bindings.ContainsKey(key) || current != Guid.Empty)));
+            }
+            effects.Children.Add(new InspectorRow(title, picker));
+            return;
+        }
         field.SelectionChanged += (_, _) =>
         {
             if (field.SelectedIndex < 0 || field.SelectedIndex == selected)
@@ -290,14 +348,7 @@ internal sealed partial class StudioController
             }
             var id = sources[field.SelectedIndex].Id;
             Guid? source = id == Guid.Empty ? null : id;
-            if (inputId.HasValue)
-            {
-                SequenceEditor.BindInput(effect.Id, inputId.Value, source);
-            }
-            else
-            {
-                SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e => e.Bind(key, source)));
-            }
+            SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e => e.Bind(key, source)));
         };
         effects.Children.Add(new InspectorRow(title, field));
     }

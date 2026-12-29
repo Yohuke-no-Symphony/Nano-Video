@@ -24,9 +24,26 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public event Action? ScrubStarted;
     public event Action? ScrubFinished;
     public event Action? QualityChanged;
+    public event Action<PreviewQuality>? QualityRequested;
 
     [ObservableProperty]
-    private PreviewQuality quality;
+    private PreviewQuality quality = PreviewQuality.Full;
+
+    public void SelectQuality(PreviewQuality value)
+    {
+        if (value == Quality)
+        {
+            return;
+        }
+        if (QualityRequested is { } request)
+        {
+            request(value);
+        }
+        else
+        {
+            Quality = value;
+        }
+    }
 
     [ObservableProperty]
     private int previewDivisor = 1;
@@ -131,6 +148,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public FrameRate Rate { get; private set; } = new(60);
     public double AspectRatio { get; private set; } = 16d / 9;
     public int CanvasWidth { get; private set; } = 1920;
+    public int CanvasHeight { get; private set; } = 1080;
 
     public void Configure(ProjectDocument document, double duration, bool reset = false,
         IEnumerable<Track>? beatSources = null)
@@ -146,6 +164,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
         HasTimeline = document.TimelineId != Guid.Empty;
         Rate = document.FrameRate;
         CanvasWidth = document.Width;
+        CanvasHeight = document.Height;
         AspectRatio = (double)document.Width / document.Height;
         Dimensions = $"{document.Width} × {document.Height}   {(double)Rate.Numerator / Rate.Denominator:0.##} fps";
         CanPlay = !reset && duration > 0;

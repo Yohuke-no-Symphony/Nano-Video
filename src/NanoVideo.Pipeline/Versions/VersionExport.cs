@@ -48,8 +48,7 @@ internal static class VersionExport
             output.ThrowIfFailed();
             if (output.Conflicts.Length > 0)
             {
-                throw new InvalidOperationException(LanguageCatalog.Format("VersionConflict",
-                    string.Join(", ", output.Conflicts.Select(update => update.Current.Name))));
+                throw new OutputConflictException(output.Conflicts);
             }
             project = project with { Document = output.Document };
         }

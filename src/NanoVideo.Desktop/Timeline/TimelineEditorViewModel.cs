@@ -26,7 +26,8 @@ internal sealed partial class TimelineEditorViewModel
     private (double Time, Guid Id)[] snapPoints = [];
     private Guid? filter;
     private Clip[][] copied = [];
-    private double? pasteAt;
+    private Guid? pasteTrack;
+    private readonly HashSet<TimelineSelection> selectedKeys = [];
 
     public TimelineEditorViewModel(PlaybackViewModel playback)
     {
@@ -38,11 +39,15 @@ internal sealed partial class TimelineEditorViewModel
     public event Action? LayoutChanged;
     public event Action? ModeChanged;
     public event Action? SelectionChanged;
+    public event Action? InteractionCanceled;
     public event Action? SettingsRequested;
     public event Action<Guid>? OpenGraph;
     public event Action<Guid>? ExtractAudio;
+    public event Action<Guid>? ReplaceMusicRequested;
+    public event Action<Guid>? LayerEffectRequested;
     public event Action<Guid?, double, AssetTreeDrop>? PlaceRequested;
     internal Func<AssetTreeRow, TimelineSelection, bool>? CanDropComponent { get; set; }
+    internal Func<AssetTreeRow, bool>? CanApplyResource { get; set; }
     public event Action<Guid>? RenameRequested;
     public event Action<Guid>? TransformEffectRequested;
     public ProjectDocument Document => document;
@@ -50,6 +55,7 @@ internal sealed partial class TimelineEditorViewModel
     public TimelineSelection Selection { get; private set; }
     public int CurveAxis { get; set; } = -1;
     public IReadOnlySet<Guid> SelectedClips => selectedClips;
+    public IReadOnlySet<TimelineSelection> SelectedKeys => selectedKeys;
     public IReadOnlyList<TimelineRow> Rows => rows;
     public FramePipeline? Pipeline
     {
@@ -145,6 +151,11 @@ internal sealed partial class TimelineEditorViewModel
     public void Open(Guid id) => OpenGraph?.Invoke(id);
     public void Rename(Guid id) => RenameRequested?.Invoke(id);
     public void Extract(Guid id) => ExtractAudio?.Invoke(id);
+    public void ReplaceMusic(Guid id) => ReplaceMusicRequested?.Invoke(id);
+    public void ExtractLayerEffect(Guid id) => LayerEffectRequested?.Invoke(id);
+    public static bool CanExtractLayerEffect(Clip clip) => clip.HasPicture &&
+        (clip.Components.Length > 0 || clip.Effects.Length > 0 || clip.Drivers.Keys.Any(key => key != nameof(Clip.Volume)) ||
+            clip.Curves.Any(curve => curve.Property != nameof(Clip.Volume)));
     public void AddTransform(Guid id) => TransformEffectRequested?.Invoke(id);
     public void Drop(Guid? trackId, double time, AssetTreeDrop data)
     {
@@ -164,22 +175,28 @@ internal sealed partial class TimelineEditorViewModel
 
     public void Reset()
     {
+        InteractionCanceled?.Invoke();
+        ClearBeatTargets();
         views.Clear();
         expanded.Clear();
         closedGroups.Clear();
         trackChannels.Clear();
         selectedClips.Clear();
         copied = [];
+        copiedKeys = [];
         Selection = default;
         Pipeline = null;
         filter = null;
-        pasteAt = null;
+        pasteTrack = null;
+        selectedKeys.Clear();
     }
 
     public void Show(ProjectDocument project)
     {
         if (project.TimelineId != document.TimelineId)
         {
+            InteractionCanceled?.Invoke();
+            ClearBeatTargets();
             SaveAudioViews();
             views[document.TimelineId] = (new(expanded), new(closedGroups), new(trackChannels));
             expanded.Clear();
@@ -195,7 +212,9 @@ internal sealed partial class TimelineEditorViewModel
             Pipeline = null;
             Selection = default;
             selectedClips.Clear();
-            pasteAt = null;
+            copiedKeys = [];
+            pasteTrack = null;
+            selectedKeys.Clear();
         }
         if (!ReferenceEquals(document.Sequence, project.Sequence))
         {
@@ -230,6 +249,7 @@ internal sealed partial class TimelineEditorViewModel
             snapPoints = [.. points];
         }
         document = project;
+        RefreshBeatTargets();
         compositionDurations.Clear();
         graphs.Clear();
         foreach (var graph in document.Graphs)
@@ -241,9 +261,14 @@ internal sealed partial class TimelineEditorViewModel
             filter = null;
         }
         selectedClips.IntersectWith(Sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id));
+        if (pasteTrack.HasValue && !Sequence.Tracks.Any(t => t.Id == pasteTrack))
+        {
+            pasteTrack = null;
+        }
+        selectedKeys.RemoveWhere(key => !HasSelection(key));
         if (!HasSelection(Selection))
         {
-            Selection = default;
+            Selection = selectedKeys.FirstOrDefault();
         }
         Rebuild();
     }
@@ -257,20 +282,80 @@ internal sealed partial class TimelineEditorViewModel
         return Sequence.Tracks.FirstOrDefault(t => t.Id == item.TrackId) is { } track &&
             (!item.ClipId.HasValue || track.Clips.Any(c => c.Id == item.ClipId)) &&
             (!item.EffectId.HasValue || TimelineProperties.Instances(track).Any(e => e.Id == item.EffectId)) &&
+            (!item.KeyTime.HasValue || SelectedCurve(Sequence, item)?.KeyAt(item.KeyTime.Value)?.Time == item.KeyTime) &&
             (!item.TransitionId.HasValue || track.Transitions.Any(t => t.Id == item.TransitionId));
     }
 
-    public void Select(TimelineSelection selection, bool extend = false, double? time = null)
+    public void ClearSelection(Guid? target = null)
     {
-        pasteAt = time;
-        if (!extend)
+        pasteTrack = target ?? pasteTrack;
+        Select(default);
+    }
+
+    public void Select(TimelineSelection selection, bool extend = false)
+    {
+        if (selection.KeyTime.HasValue || selection.ClipId.HasValue && selection.EffectId is null && selection.Property is null)
+        {
+            SelectMany([selection], selection.KeyTime.HasValue, extend);
+            return;
+        }
+        selectedKeys.Clear();
+        selectedClips.Clear();
+        ActivateSelection(selection);
+    }
+
+    public void SelectMany(IEnumerable<TimelineSelection> items, bool keys, bool extend)
+    {
+        if (!extend || keys)
         {
             selectedClips.Clear();
         }
-        if (selection.ClipId is { } clip && !selectedClips.Add(clip) && extend)
+        if (!extend || !keys)
         {
-            selectedClips.Remove(clip);
-            selection = new(selection.TrackId);
+            selectedKeys.Clear();
+        }
+        TimelineSelection primary = default;
+        foreach (var item in items)
+        {
+            if (keys && item.KeyTime.HasValue)
+            {
+                if (!selectedKeys.Add(item) && extend)
+                {
+                    selectedKeys.Remove(item);
+                    continue;
+                }
+            }
+            else if (!keys && item.ClipId is { } clip)
+            {
+                if (!selectedClips.Add(clip) && extend)
+                {
+                    selectedClips.Remove(clip);
+                    continue;
+                }
+            }
+            else
+            {
+                continue;
+            }
+            primary = item;
+        }
+        if (primary == default)
+        {
+            primary = selectedKeys.FirstOrDefault();
+            if (selectedClips.Count > 0)
+            {
+                primary = Sequence.Tracks.SelectMany(t => t.Clips.Where(c => selectedClips.Contains(c.Id))
+                    .Select(c => new TimelineSelection(t.Id, c.Id))).FirstOrDefault();
+            }
+        }
+        ActivateSelection(primary);
+    }
+
+    private void ActivateSelection(TimelineSelection selection)
+    {
+        if (selection.TrackId is { } track)
+        {
+            pasteTrack = track;
         }
         if (Selection with { KeyTime = null } != selection with { KeyTime = null })
         {

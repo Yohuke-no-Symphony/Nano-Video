@@ -81,6 +81,19 @@ public static class TimelineProperties
         });
     }
 
+    public static TimelineSequence RemoveMarker(TimelineSequence sequence, Guid id)
+    {
+        if (!sequence.Markers.Any(marker => marker.Id == id))
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidMarker"));
+        }
+        if (sequence.Tracks.SelectMany(Instances).Any(effect => effect.BindingSources().Contains(id)))
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceMarkerBound"));
+        }
+        return sequence with { Markers = sequence.Markers.Where(marker => marker.Id != id).ToArray() };
+    }
+
     public static TimelineSequence SetMarker(TimelineSequence sequence, TimelineMarker marker)
     {
         if (marker.Start < 0 || !double.IsFinite(marker.Start + marker.Duration) ||

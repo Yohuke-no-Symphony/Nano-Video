@@ -56,6 +56,10 @@ internal static class VersionScope
         {
             Include(id);
         }
+        foreach (var id in graphs.SelectMany(ProjectReferences.LayerDependencies).Where(id => !definitions.Contains(id)))
+        {
+            Include(id);
+        }
         foreach (var node in nodes)
         {
             Include(node.AssetId);
@@ -142,7 +146,7 @@ internal static class VersionScope
         while (pending.TryDequeue(out var sequence))
         {
             token.ThrowIfCancellationRequested();
-            materials.AddRange(ProjectReferences.Effects(sequence).Select(effect => effect.Material).OfType<MaterialInstance>());
+            materials.AddRange(ProjectReferences.LayerMaterials(document, sequence));
             foreach (var clip in sequence.Tracks.SelectMany(track => track.Clips).Where(c => c.Kind == ClipKind.Composition))
             {
                 var id = clip.CompositionId!.Value;

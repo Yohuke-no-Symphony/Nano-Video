@@ -33,6 +33,8 @@ internal sealed partial class StudioController
         Opened += () =>
         {
             currentVersion = workingVersion = null;
+            collapsedComponents.Clear();
+            componentSections.Clear();
             trust.Open(host.DirectoryPath, File!.Path);
             editing = null;
             code.Clear();

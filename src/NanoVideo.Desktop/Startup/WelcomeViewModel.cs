@@ -7,14 +7,28 @@ namespace NanoVideo.Desktop.Startup;
 
 internal sealed partial class WelcomeViewModel : ObservableObject
 {
-    private readonly StudioHost host;
+    internal StudioHost Host { get; }
+    internal StudioController? Current { get; }
+    public bool CanReturn => Current is not null;
+    public Guid WindowId { get; } = Guid.NewGuid();
     private RecentProjectRow[] rows = [];
 
-    public WelcomeViewModel(StudioHost host)
+    public WelcomeViewModel(StudioHost host, StudioController? current = null)
     {
-        this.host = host;
+        Host = host;
+        Current = current;
         Reload();
     }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Available))]
+    [NotifyPropertyChangedFor(nameof(CanOpen))]
+    private bool busy;
+
+    [ObservableProperty]
+    private bool loading;
+
+    public bool Available => !Busy;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSearch))]
@@ -33,7 +47,10 @@ internal sealed partial class WelcomeViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasError))]
     private string error = "";
 
-    public bool CanOpen => Selected is { Missing: false };
+    [ObservableProperty]
+    private string? errorDetail;
+
+    public bool CanOpen => Available && Selected is { Missing: false };
     public bool HasError => Error.Length > 0;
     public bool Empty => Visible.Length == 0;
     public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
@@ -41,7 +58,7 @@ internal sealed partial class WelcomeViewModel : ObservableObject
 
     private void Reload()
     {
-        rows = host.Settings.Search("").Select(entry => new RecentProjectRow(entry)).ToArray();
+        rows = Host.Settings.Search("").Select(entry => new RecentProjectRow(entry)).ToArray();
         Refresh();
     }
 
@@ -61,8 +78,8 @@ internal sealed partial class WelcomeViewModel : ObservableObject
     {
         try
         {
-            var recent = host.Settings.Recent;
-            host.Configure(host.Settings with
+            var recent = Host.Settings.Recent;
+            Host.Configure(Host.Settings with
             {
                 Recent = remove ? recent.Where(entry => entry != row.Entry).ToArray()
                     : recent.Select(entry => entry == row.Entry ? entry with { Pinned = !entry.Pinned } : entry).ToArray()

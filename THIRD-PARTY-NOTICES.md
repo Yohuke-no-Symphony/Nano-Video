@@ -8,7 +8,16 @@ NanoVideo 的原生媒体、依赖准备和安装器参考或改编自 [AegiNext
 - 原生 SDK 清单与脚本源于 native/sdk-dependencies.json、src/AegiNext.Media/Probing/ffmpeg-toolchain.json 和 scripts/build。NanoVideo 保留 FFmpeg 工具链、缓存校验和安装器探测，使用本仓的 CMake 入口与运行时验证。
 - Windows 安装器改编自 scripts/publish 下的 WindowsInstaller、NsisInstaller 和 .nsiw 模板。调整了产品标识、程序、图标、更新检测和卸载范围。NanoVideo 不清理用户数据。
 
+本机 MCP 集成另改编自 [AegiNext 提交 01b3036395951fcc8dbc6d0ef2e2491ec388350c](https://github.com/Yohuke-no-Symphony/Aegisub-NEXT/tree/01b3036395951fcc8dbc6d0ef2e2491ec388350c)，原作由 AegiNext 项目贡献者编写，沿用 [GNU GPL v3](LICENSE)。NanoVideo 于 2026 年 12 月修改了下列部分。
+
+- 管道、服务设置和客户端凭据源于 `src/AegiNext.Mcp.Protocol/` 与 `src/AegiNext.Mcp/`。新增按窗口和工程会话路由、工具能力发现、修订检查和请求回执。
+- 桌面连接适配自 `src/AegiNext.Desktop/Automation/McpDesktopAutomation.cs`。客户端配置、安装检测和 Skill 安装适配自 `src/AegiNext.Desktop/Settings/Mcp/McpHarness*.cs`。相关配置与安装测试改编自 `Tests/AegiNext.Desktop.Tests/Settings/McpHarness*Tests.cs`。NanoVideo 使用单独的配置目录、凭据、服务名称及英文 Skill。
+
 ## 运行时依赖
+
+- [Model Context Protocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) 2.4.0，© Model Context Protocol a Series of LF Projects, LLC.，Apache-2.0。
+- [Tomlyn](https://github.com/xoofx/Tomlyn) 0.19.0，Alexandre Mutel，BSD-2-Clause。
+- [YamlDotNet](https://github.com/aaubry/YamlDotNet) 18.1.2，Copyright (c) Antoine Aubry and contributors，MIT。
 
 发布目录的 licenses 子目录汇总 FFmpeg 与随附库的许可、NuGet 包的声明及附带许可。SDK 来源、构建参数和校验摘要见 sdk-dependencies.json。macOS 的许可目录位于 NanoVideo.app/Contents/Resources。Windows 的许可目录位于应用目录。随包的 .NET 运行时保留其原始许可与第三方声明。
 

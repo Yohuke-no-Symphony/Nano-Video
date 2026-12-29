@@ -198,12 +198,27 @@ internal sealed class ScriptCompilation
                 Error("ScriptPortAccess");
                 continue;
             }
-            var group = declaration.NamedArguments.FirstOrDefault(pair => pair.Key == nameof(InputAttribute.Group)).Value.Value as string;
+            var options = declaration.NamedArguments.DistinctBy(pair => pair.Key)
+                .ToDictionary(pair => pair.Key, pair => pair.Value.Value);
+            var group = (options.GetValueOrDefault(nameof(InputAttribute.Group)) as string)?.Trim();
+            var unit = (options.GetValueOrDefault(nameof(InputAttribute.Unit)) as string)?.Trim();
+            var order = options.GetValueOrDefault(nameof(InputAttribute.Order)) is int index ? index : 0;
+            var objectKind = options.GetValueOrDefault(nameof(InputAttribute.ObjectKind)) is int kind
+                ? (ComponentObjectKind)kind : ComponentObjectKind.Any;
             var argumentCount = input?.ApplicationSyntaxReference?.GetSyntax(token) is AttributeSyntax syntax
                 ? syntax.ArgumentList?.Arguments.Count(argument => argument.NameEquals is null) : null;
             var isLayer = !isComponent && output is not null && symbol.Type is IArrayTypeSymbol { Rank: 1 } array &&
                 array.ElementType.ToDisplayString() == typeof(DrawCommand).FullName;
             var isObject = isComponent && symbol.Type.ToDisplayString() == typeof(Guid).FullName;
+            var isVector = SymbolEqualityComparer.Default.Equals(symbol.Type, vectorType);
+            if (options.ContainsKey(nameof(InputAttribute.ObjectKind)) && (!isObject || !Enum.IsDefined(objectKind)) ||
+                options.ContainsKey(nameof(InputAttribute.Unit)) &&
+                (string.IsNullOrWhiteSpace(unit) || !isVector && symbol.Type.SpecialType != SpecialType.System_Double) ||
+                options.ContainsKey(nameof(InputAttribute.Group)) && string.IsNullOrWhiteSpace(group))
+            {
+                Error("ScriptInspectorMetadata");
+                continue;
+            }
             if (input is not null && (isObject ||
                 symbol.Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Single }))
             {
@@ -212,10 +227,12 @@ internal sealed class ScriptCompilation
                     Error(isObject ? "ScriptInputDefault" : "ScriptSeriesAttributes");
                     continue;
                 }
-                ports.Add(new(id, name, isObject ? "Object" : "Series", false, symbol.Name) { Group = group });
+                ports.Add(new(id, name, isObject ? "Object" : "Series", false, symbol.Name)
+                {
+                    Group = group, Order = order, ObjectKind = objectKind
+                });
                 continue;
             }
-            var isVector = SymbolEqualityComparer.Default.Equals(symbol.Type, vectorType);
             var isColor = isComponent && symbol.Type.SpecialType == SpecialType.System_UInt32;
             if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer && !isVector && !isColor ||
                 !isVector && values.Length == 4)
@@ -258,7 +275,7 @@ internal sealed class ScriptCompilation
             var portType = isLayer ? "Layer" : isVector ? "Vector2" : isColor ? "Color" : "Number";
             ports.Add(new(id, name, portType, output is not null, symbol.Name, isVector ? 0 : initial, minimum, maximum)
             {
-                Group = group,
+                Group = group, Unit = unit, Order = order,
                 VectorDefaultValue = isVector && input is not null ? new(initial, y) : null
             });
         }

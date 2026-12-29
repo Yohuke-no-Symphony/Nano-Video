@@ -92,7 +92,6 @@ internal sealed partial class StudioController
         SequenceFlag(UiLanguage.Resource("SequenceVisible"), track.Visible, value => Update(track with { Visible = value }));
         SequenceFlag(UiLanguage.Resource("SequenceMute"), track.Muted, value => Update(track with { Muted = value }));
         SequenceFlag(UiLanguage.Resource("SequenceSolo"), track.Solo, value => Update(track with { Solo = value }));
-        properties.Children.Add(CompositionActions(track));
         InspectQueue(track, null);
         InspectChannel(new(track, 0, 0, false, Property: nameof(Track.Volume)), UiLanguage.Resource("ChannelVolume"));
         if (track.Kind == TrackKind.Group)

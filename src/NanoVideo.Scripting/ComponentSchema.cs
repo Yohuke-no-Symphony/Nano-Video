@@ -5,4 +5,6 @@ public sealed record ComponentSchema(Guid ScriptId, string TypeName, string Menu
 {
     public IEnumerable<ScriptPort> Inputs => Ports.Where(port => !port.IsOutput);
     public IEnumerable<ScriptPort> Outputs => Ports.Where(port => port.IsOutput);
+    public IEnumerable<ScriptPort> InspectorInputs => Inputs.OrderBy(port => port.Order);
+    public IEnumerable<ScriptPort> InspectorOutputs => Outputs.OrderBy(port => port.Order);
 }

@@ -25,10 +25,9 @@ internal sealed class MaterialParameterRow : UserControl
         Control body = Editor;
         if (instance && property.Type == "Texture2D" && property.Widget is "gradient" or "curve")
         {
-            body = new Expander
+            body = new InspectorSection(property.Title, Editor, expanded: modified)
             {
-                Name = "MaterialTable", Tag = property.Name, Header = property.Title,
-                Content = Editor, IsExpanded = modified, HorizontalAlignment = HorizontalAlignment.Stretch
+                Name = "MaterialTable", Tag = property.Name
             };
         }
         Content = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 2, Children = { body, Actions } };

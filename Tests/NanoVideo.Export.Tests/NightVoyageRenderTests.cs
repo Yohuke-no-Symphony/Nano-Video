@@ -116,6 +116,10 @@ public sealed class NightVoyageRenderTests : IDisposable
         var frame = await movie.GetFrameAsync(.08);
         Assert.True(frame.Bgra[(y * timeline.Width + x) * 4 + 2] > 205);
         Assert.Empty(Directory.GetDirectories(Path.Combine(file.DirectoryPath, "versions", "queue")));
+        if (Environment.GetEnvironmentVariable("NANOVIDEO_TEST_PUBLISHED_DESKTOP") is { Length: > 0 } desktop)
+        {
+            await PublishedExample.VerifyAsync(root, desktop, selected, code, timeline.Variant is not null);
+        }
     }
 
     [Fact]

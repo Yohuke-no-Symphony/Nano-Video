@@ -40,7 +40,7 @@ internal sealed class ExportDestination : IDisposable
         destination.Verify();
     }
 
-    internal string TemporaryPath => Path.Combine(staging, "result.mp4");
+    internal string TemporaryPath => Path.Combine(staging, destination.FrameIndex.HasValue ? "result.png" : "result.mp4");
 
     internal void Commit(long expectedBytes, CancellationToken token, Action? enterCommit = null)
     {

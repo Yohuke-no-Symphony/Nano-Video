@@ -20,35 +20,28 @@ internal sealed partial class TimelineBoard
     private int effectEdge;
     private IPointer? pointer;
     private TimelineSequence? baseline;
+    private TimelineSequence? keyPreview;
+    private HashSet<TimelineSelection>? previewKeys;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         Focus();
         var p = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
-        if (!props.IsLeftButtonPressed && !props.IsRightButtonPressed)
+        if (pointer is not null || !props.IsLeftButtonPressed && !props.IsRightButtonPressed)
         {
             return;
         }
         e.Handled = true;
         var target = Row(p);
         var t = At(p);
-        if (target is null)
+        if (target is null && (p.X < HEADER || props.IsRightButtonPressed))
         {
-            if (p.X < HEADER || props.IsRightButtonPressed)
-            {
-                TimelinePanel.TrackMenu(editor, null).ShowAt(this, true);
-            }
-            else
-            {
-                editor.Select(default);
-                editor.Seek(t);
-            }
+            TimelinePanel.TrackMenu(editor, null).ShowAt(this, true);
             return;
         }
-        var track = target.Track;
-        var clip = target.IsTrack ? ClipAt(track, t) : target.Clip;
-        if (props.IsRightButtonPressed)
+        var clip = target?.IsTrack == true ? ClipAt(target.Track, t) : target?.Clip;
+        if (props.IsRightButtonPressed && target is not null)
         {
             CreateContextMenu(target, p.X < HEADER && target.IsTrack ? null : clip, t).ShowAt(this, true);
             return;
@@ -58,7 +51,13 @@ internal sealed partial class TimelineBoard
         pressed = p;
         pressTime = t;
         baseline = editor.Sequence;
-        if (p.X < HEADER)
+        pressOffset = offset;
+        extendSelection = (e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control | KeyModifiers.Shift)) != 0;
+        if (target is null)
+        {
+            gesture = TimelineGesture.SelectClips;
+        }
+        else if (p.X < HEADER)
         {
             PressHeader(target, p, e.ClickCount);
         }
@@ -70,7 +69,7 @@ internal sealed partial class TimelineBoard
         {
             PressClip(target, clip, e.KeyModifiers, e.ClickCount);
         }
-        if (gesture != TimelineGesture.None && !target.Locked)
+        if (gesture != TimelineGesture.None && (IsSelecting || target?.Locked == false))
         {
             pointer = e.Pointer;
             e.Pointer.Capture(this);
@@ -167,8 +166,15 @@ internal sealed partial class TimelineBoard
                 .MinBy(k => Math.Abs(k.Time + row.Start - pressTime));
             if (keyframe is not null && Math.Abs(keyframe.Time + row.Start - pressTime) < Units * 7)
             {
-                editor.Select(row.Selection with { KeyTime = keyframe.Time });
-                gesture = TimelineGesture.Key;
+                var selection = row.Selection with { KeyTime = keyframe.Time };
+                if (extendSelection || !editor.SelectedKeys.Contains(selection) || editor.SelectedKeys.Count <= 1)
+                {
+                    editor.Select(selection, extendSelection);
+                }
+                if (editor.SelectedKeys.Contains(selection))
+                {
+                    gesture = TimelineGesture.Key;
+                }
             }
             else if (clicks == 2 && !row.Locked)
             {
@@ -176,8 +182,7 @@ internal sealed partial class TimelineBoard
             }
             else
             {
-                editor.Select(row.Selection);
-                editor.Seek(pressTime);
+                gesture = TimelineGesture.SelectKeys;
             }
             return;
         }
@@ -222,22 +227,20 @@ internal sealed partial class TimelineBoard
         clip ??= track.Clips.FirstOrDefault(c => Math.Abs(c.Start - pressTime) <= 4 * Units || Math.Abs(c.End - pressTime) <= 4 * Units);
         if (clip is null)
         {
-            editor.Select(new(track.Id), time: pressTime);
-            editor.Seek(pressTime);
+            gesture = TimelineGesture.SelectClips;
             return;
         }
         if (clicks == 2 && clip.Generator is { } generator)
         {
-            editor.Select(new(track.Id, clip.Id), time: pressTime);
+            editor.Select(new(track.Id, clip.Id));
             editor.Open(generator.GraphId);
             return;
         }
-        var extend = (modifiers & (KeyModifiers.Meta | KeyModifiers.Control | KeyModifiers.Shift)) != 0;
         var edge = Math.Abs(clip.Start - pressTime) <= 5 * Units ? TimelineGesture.Left :
             Math.Abs(clip.End - pressTime) <= 5 * Units ? TimelineGesture.Right : TimelineGesture.Move;
-        if (!editor.SelectedClips.Contains(clip.Id) || extend || editor.SelectedClips.Count <= 1)
+        if (!editor.SelectedClips.Contains(clip.Id) || extendSelection || editor.SelectedClips.Count <= 1)
         {
-            editor.Select(new(track.Id, clip.Id), extend && edge == TimelineGesture.Move, pressTime);
+            editor.Select(new(track.Id, clip.Id), extendSelection && edge == TimelineGesture.Move);
         }
         if (editor.SelectedClips.Contains(clip.Id))
         {
@@ -255,13 +258,31 @@ internal sealed partial class TimelineBoard
             UpdateCursor(p, row);
             return;
         }
-        if (((Vector)(p - pressed)).Length < 3)
+        if (pointer != e.Pointer)
         {
+            return;
+        }
+        if (selectionBox is null && ((Vector)(p - pressed)).Length < 3)
+        {
+            if (gesture == TimelineGesture.Key)
+            {
+                EndKeyPreview();
+                guide = null;
+                invalid = false;
+                InvalidateVisual();
+            }
             return;
         }
         if (p.Y < 4 || p.Y > Bounds.Height - 4)
         {
             Scroll(p.Y < 4 ? -8 : 8);
+        }
+        if (IsSelecting)
+        {
+            selectionBox = SelectionBounds(p);
+            InvalidateVisual();
+            e.Handled = true;
+            return;
         }
         hover = row;
         var delta = At(p) - pressTime;
@@ -285,7 +306,9 @@ internal sealed partial class TimelineBoard
             }
         }
         guide = target;
-        invalid = row?.Locked == true || !CanPlace(row, target, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+        invalid = gesture == TimelineGesture.Key
+            ? !MoveKeys(p, target, true)
+            : row?.Locked == true || !CanPlace(row, target, e.KeyModifiers.HasFlag(KeyModifiers.Control));
         reorderY = null;
         if (gesture == TimelineGesture.Track || IsReorder(p))
         {
@@ -328,6 +351,65 @@ internal sealed partial class TimelineBoard
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ArgumentException)
         {
             return false;
+        }
+    }
+
+    private bool MoveKeys(Point point, double time, bool preview)
+    {
+        if (origin?.Curve is not { } curve || keyframe is not { } key || baseline is null || baseline != editor.Sequence)
+        {
+            return false;
+        }
+        var source = origin.Selection with { KeyTime = key.Time };
+        var delta = time - (origin.Start + key.Time);
+        if (Math.Abs(delta) < 1e-10)
+        {
+            delta = 0;
+        }
+        var moved = key with { Time = key.Time + delta };
+        if (editor.SelectedKeys.Count == 1)
+        {
+            var (_, span) = TimelineDrawing.ValueRange(curve);
+            var value = (pressed.Y - point.Y) * span / 36;
+            if (!key.IsVector)
+            {
+                moved = moved with { Value = key.Value + value };
+            }
+            else if (editor.CurveAxis is 0 or 1)
+            {
+                var axis = editor.CurveAxis;
+                moved = moved with { Vector = key.Vector.WithComponent(axis, key.Vector.Component(axis) + value) };
+            }
+        }
+        var next = editor.MoveSelectedKeys(baseline, source, delta, moved, preview);
+        if (preview && next is not null)
+        {
+            keyPreview = next;
+            editor.FieldPreview = next;
+            previewKeys = editor.SelectedKeys.Select(item => item with { KeyTime = item.KeyTime + delta }).ToHashSet();
+        }
+        else if (next is null)
+        {
+            EndKeyPreview();
+        }
+        return next is not null;
+    }
+
+    private void EndKeyPreview()
+    {
+        if (keyPreview is null)
+        {
+            return;
+        }
+        if (editor.FieldPreview == keyPreview)
+        {
+            editor.FieldPreview = null;
+        }
+        keyPreview = null;
+        previewKeys = null;
+        if (baseline == editor.Sequence)
+        {
+            editor.RestorePreview();
         }
     }
 
@@ -454,14 +536,18 @@ internal sealed partial class TimelineBoard
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        if (pointer is null || origin is null)
+        if (pointer != e.Pointer)
         {
             return;
         }
         var p = e.GetPosition(this);
         try
         {
-            if (baseline == editor.Sequence && !invalid && ((Vector)(p - pressed)).Length >= 3)
+            if (baseline == editor.Sequence && IsSelecting)
+            {
+                FinishSelection(p);
+            }
+            else if (baseline == editor.Sequence && origin is not null && !invalid && ((Vector)(p - pressed)).Length >= 3)
             {
                 ApplyGesture(p, origin, e.KeyModifiers.HasFlag(KeyModifiers.Control));
             }
@@ -510,20 +596,8 @@ internal sealed partial class TimelineBoard
                 editor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id,
                     f => f with { Start = nextStart, Duration = nextDuration }));
                 break;
-            case TimelineGesture.Key when keyframe is { } key && source.Curve is { } curve:
-                var (_, span) = TimelineDrawing.ValueRange(curve);
-                var moved = key with { Time = Math.Clamp(time - source.Start, 0, source.Duration(editor.End)) };
-                var delta = (pressed.Y - p.Y) * span / 36;
-                if (!key.IsVector)
-                {
-                    moved = moved with { Value = key.Value + delta };
-                }
-                else if (editor.CurveAxis is 0 or 1)
-                {
-                    var axis = editor.CurveAxis;
-                    moved = moved with { Vector = key.Vector.WithComponent(axis, key.Vector.Component(axis) + delta) };
-                }
-                editor.EditKey(source, key.Time, moved);
+            case TimelineGesture.Key:
+                MoveKeys(p, time, false);
                 break;
         }
     }
@@ -560,6 +634,7 @@ internal sealed partial class TimelineBoard
 
     private void Reset()
     {
+        EndKeyPreview();
         var current = pointer;
         pointer = null;
         if (current?.Captured == this)
@@ -567,9 +642,11 @@ internal sealed partial class TimelineBoard
             current.Capture(null);
         }
         baseline = null;
+        selectionBox = null;
         origin = hover = null;
         guide = reorderY = null;
         sourceDrop = null;
+        resourceDropHint = null;
         componentTarget = null;
         invalid = false;
         keyframe = null;
@@ -581,6 +658,10 @@ internal sealed partial class TimelineBoard
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (pointer is not null && e.Key != Key.Escape)
+        {
+            return;
+        }
         var ctrl = (e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
         switch (e.Key)
         {

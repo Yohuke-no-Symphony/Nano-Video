@@ -60,8 +60,7 @@ public sealed class ScriptCacheAndLogTests(ITestOutputHelper output)
         var first = timer.Elapsed.TotalMilliseconds;
         Assert.True(build.Success, build.Message);
         Assert.False(build.FromCache);
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NanoVideo", "ScriptCache", build.CacheKey);
+        var directory = Path.Combine(UserDataDirectory.Current, "ScriptCache", build.CacheKey);
         try
         {
             var artifacts = new[] { "Project.dll", "Project.pdb", "analysis.json", "checksum" }
@@ -157,8 +156,7 @@ public sealed class ScriptCacheAndLogTests(ITestOutputHelper output)
     {
         var script = new ScriptAsset(Guid.NewGuid(), "Code", "Helper", HELPER, []) { Path = "Assets/Helper.cs" };
         var first = ProjectScripts.Compile([script]);
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NanoVideo", "ScriptCache", first.CacheKey);
+        var folder = Path.Combine(UserDataDirectory.Current, "ScriptCache", first.CacheKey);
         try
         {
             var path = Path.Combine(folder, fileName);

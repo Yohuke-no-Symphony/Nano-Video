@@ -1,6 +1,10 @@
 using Avalonia.Headless.XUnit;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.ViewModels;
 
@@ -8,6 +12,39 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class WelcomeFlowTests
 {
+    [AvaloniaFact]
+    public async Task CorruptRecentKeepsWelcomeAndSelection()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-corrupt-recent-");
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("broken"));
+        File.WriteAllText(file.Path, "{");
+        var host = new StudioHost(root.FullName);
+        host.Configure(host.Settings.Opened(file));
+        var model = new WelcomeViewModel(host) { Search = "broken" };
+        var welcome = new WelcomeWindow { DataContext = model };
+        try
+        {
+            welcome.Show();
+            welcome.OpenSelected.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (welcome.IsVisible && !model.HasError)
+            {
+                await Task.Delay(15, timeout.Token);
+                Dispatcher.UIThread.RunJobs();
+            }
+            Assert.True(welcome.IsVisible);
+            Assert.True(model.HasError);
+            Assert.Equal("broken", model.Search);
+            Assert.Equal(file.Path, model.Selected?.Path);
+            Assert.Equal(file.Path, Assert.Single(host.Settings.Recent).Path);
+        }
+        finally
+        {
+            welcome.Close();
+            root.Delete(true);
+        }
+    }
+
     [AvaloniaFact]
     public async Task OpensProjectFromDiskAndRemembersOnlyItsLocationInHistory()
     {

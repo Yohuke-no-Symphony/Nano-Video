@@ -207,6 +207,14 @@ public sealed class ComponentPipelineTests
             Assert.Equal(30, log.FrameIndex);
             Assert.True(log.Line > 0);
             var inputs = pipeline.PropertyInputs(project);
+            var trace = Assert.IsType<ComponentFrame>(inputs.LatestEvaluation);
+            Assert.Equal(30L, trace.FrameIndex);
+            Assert.Equal(log.WorkerProcessId, trace.WorkerProcessId);
+            Assert.NotNull(trace.Compilation);
+            Assert.Equal(log.Compilation, trace.Compilation);
+            Assert.Equal(.8, trace.Input(component.Id, "gain")!.Value.Scalar, 8);
+            Assert.Equal(.8, trace.Read(component.Id, "level")!.Value.Scalar, 8);
+            Assert.Null(trace.Error);
             Assert.Equal(.8, inputs.At(.5).Transform(clip.Id).Opacity, 8);
             Assert.Equal(.25, inputs.At(.5).Transform(clip.Id).Rotation, 8);
             Assert.Single(logs);
@@ -222,6 +230,44 @@ public sealed class ComponentPipelineTests
             using var disabled = await FramePipeline.LoadAsync(file with { Document = project with { Sequence = paused } }, default, true);
             await disabled.EvaluateAsync(new(30, project.FrameRate), default);
             Assert.Equal(.25, disabled.PropertyInputs(project with { Sequence = paused }).At(.5).Transform(clip.Id).Opacity);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task FailedFrameRetainsItsInputsAndSourceLocationWithoutPublishingPartialOutputs()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-component-fault-");
+        try
+        {
+            var project = Document();
+            var script = project.Scripts[0];
+            var source = script.Source.Replace("Level = Energy * Gain;",
+                "if (frame.FrameIndex == 30) { throw new System.Exception(\"failed evaluation\"); } Level = Energy * Gain;");
+            var file = ProjectCreationService.Create(root.FullName, project with { Scripts = [script with { Source = source }] });
+            var id = file.Document.Sequence.Tracks[0].Clips[0].Components.Single().Id;
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+            await pipeline.EvaluateAsync(new(27, project.FrameRate), default);
+            var input = pipeline.PropertyInputs(file.Document);
+            Assert.NotNull(input.Latest);
+            var logs = new List<ScriptLog>();
+            pipeline.ScriptLogged += logs.Add;
+            await Assert.ThrowsAsync<InvalidDataException>(() => pipeline.EvaluateAsync(new(30, project.FrameRate), default));
+            Assert.Null(input.Latest);
+            var failure = Assert.IsType<ComponentFrame>(input.LatestEvaluation);
+            Assert.Equal(.8, failure.Input(id, "gain")!.Value.Scalar);
+            Assert.Null(failure.Read(id, "level"));
+            Assert.Equal(30, failure.FrameIndex);
+            Assert.Equal(script.Id, failure.Error!.ScriptId);
+            Assert.Equal(id, failure.Error.ComponentId);
+            Assert.True(failure.Error.Line > 0);
+            Assert.Equal(failure.Error.Line, Assert.Single(logs, log => log.Level == "Error").Line);
+            await pipeline.EvaluateAsync(new(31, project.FrameRate), default);
+            Assert.Equal(31, input.Latest!.FrameIndex);
+            Assert.Null(input.Latest.Error);
         }
         finally
         {

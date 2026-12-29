@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using static NanoVideo.Desktop.Ui.Tests.InspectorFixtures;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -347,32 +347,6 @@ public sealed class SourceMonitorTests
                 Assert.True(source.HasSource, source.Error);
             }
         });
-
-    private static async Task MakeVideo(string path, bool audio)
-    {
-        var start = new ProcessStartInfo(MediaTools.Resolve("ffmpeg"))
-        {
-            UseShellExecute = false,
-            ArgumentList =
-            {
-                "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
-                $"testsrc=size=128x72:rate=10:duration={(audio ? 3 : 1)}"
-            }
-        };
-        if (audio)
-        {
-            foreach (var arg in new[] { "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=3", "-c:a", "pcm_s16le" })
-            {
-                start.ArgumentList.Add(arg);
-            }
-        }
-        start.ArgumentList.Add("-c:v");
-        start.ArgumentList.Add("ffv1");
-        start.ArgumentList.Add(path);
-        using var process = Process.Start(start)!;
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(0, process.ExitCode);
-    }
 
     [AvaloniaFact]
     public Task RapidSwitchDoesNotPublishAStaleFrameAndAudioStepsStayOnSampleBoundaries() =>

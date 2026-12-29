@@ -95,7 +95,7 @@ public sealed class TimelineEngine
         {
             foreach (var curve in curves)
             {
-                if (curve.Property == key && curve.Keys.Length != 0)
+                if (curve.Property == key && curve.Keys.Length != 0 && curve.AppliesAt(seconds))
                 {
                     return curve.EvaluateVector(seconds);
                 }

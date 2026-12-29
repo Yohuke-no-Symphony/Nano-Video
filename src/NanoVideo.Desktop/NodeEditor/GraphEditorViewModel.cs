@@ -105,8 +105,8 @@ internal sealed class GraphEditorViewModel
         {
             return;
         }
-        var retained = Graph.Connections.Where(edge => edge.To != wire.To || edge.Input != wire.Input);
-        Commit(Graph with { Connections = [.. retained, wire] });
+        var existing = Graph.Connections.FirstOrDefault(edge => edge.To == wire.To && edge.Input == wire.Input);
+        Commit(GraphEdits.Connect(Graph, wire, existing));
     }
 
     public void Disconnect(Guid id, NodePort port)
@@ -132,7 +132,7 @@ internal sealed class GraphEditorViewModel
     {
         if (SelectedWire is { } wire)
         {
-            Commit(Graph with { Connections = Graph.Connections.Where(edge => edge != wire).ToArray() });
+            Commit(GraphEdits.Disconnect(Graph, wire));
         }
         else if (selected.Count > 0)
         {
@@ -143,10 +143,8 @@ internal sealed class GraphEditorViewModel
                 {
                     return;
                 }
-                graph = GraphBlackboard.Remove(graph, input.Id);
             }
-            Commit(new(graph.Nodes.Where(node => !selected.Contains(node.Id)).ToArray(),
-                graph.Connections.Where(edge => !selected.Contains(edge.From) && !selected.Contains(edge.To)).ToArray()));
+            Commit(GraphEdits.Remove(graph, selected));
         }
     }
 

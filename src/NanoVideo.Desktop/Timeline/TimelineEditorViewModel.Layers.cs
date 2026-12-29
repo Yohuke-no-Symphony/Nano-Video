@@ -14,12 +14,7 @@ internal sealed partial class TimelineEditorViewModel
         }
         var isText = kind == ClipKind.Text;
         var label = UiLanguage.Get(kind == ClipKind.Adjustment ? "LayerAdjustment" : isText ? "LayerText" : "LayerShape");
-        var clip = new Clip(Guid.NewGuid(), label, kind, Math.Max(0, at ?? Now), 5)
-        {
-            Text = isText ? new(label) { FontSize = Math.Max(1, Document.Height * .08) } : null,
-            Shape = kind == ClipKind.Shape ? new() { Fill = 0xFF73D8C1 } : null,
-            Box = kind == ClipKind.Adjustment ? null : isText ? new(Document.Width * .65, Document.Height * .2) : new(Document.Width * .25, Document.Height * .25)
-        };
+        var clip = LayerClips.Create(Document, kind, label, Math.Max(0, at ?? Now), 5);
         var id = targetId ?? Guid.NewGuid();
         Commit(sequence =>
         {

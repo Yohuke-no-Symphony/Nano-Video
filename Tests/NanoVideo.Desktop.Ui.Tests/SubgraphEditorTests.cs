@@ -144,10 +144,27 @@ public sealed class SubgraphEditorTests
             Render(studio.Window);
             Assert.False(Reset().IsEnabled);
             Assert.Equal(.25, double.Parse(Number().Text!));
-            var binding = panel.GetVisualDescendants().OfType<ComboBox>().First();
+            AssetReferencePicker AudioPicker() => panel.GetVisualDescendants().OfType<AssetReferencePicker>()
+                .Single(field => field.Tag is AssetReferenceField reference && reference.Field == $"Bindings.{audioKey}");
+            var binding = AudioPicker().Picker;
             Assert.True(binding.TranslatePoint(default, panel)!.Value.Y < Number().TranslatePoint(default, panel)!.Value.Y);
             Assert.Equal(binding.TranslatePoint(default, panel)!.Value.X, Number().TranslatePoint(default, panel)!.Value.X, 1);
             binding.SelectedIndex = 1;
+            Render(studio.Window);
+            Assert.Equal(track.Id, Current().Bindings[audioKey]);
+            void InputAction(string key)
+            {
+                var menu = Assert.IsType<ContextMenu>(AudioPicker().ContextMenu);
+                menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get(key)))
+                    .Command!.Execute(null);
+                Render(studio.Window);
+            }
+            InputAction("EffectInputDisconnect");
+            Assert.Equal(Guid.Empty, Current().Bindings[audioKey]);
+            Assert.Equal(UiLanguage.Get("SequenceUnbound"), AudioPicker().Picker.SelectedItem);
+            InputAction("SequenceDefault");
+            Assert.DoesNotContain(audioKey, Current().Bindings);
+            AudioPicker().Picker.SelectedIndex = 1;
             Render(studio.Window);
             Assert.Equal(track.Id, Current().Bindings[audioKey]);
             var field = Number();

@@ -15,7 +15,7 @@ internal sealed partial class StudioController
 {
     private readonly ConditionalWeakTable<StackPanel, CompositionAddress> instanceFields = new();
 
-    private CompositionField[] CompositionFields(ProjectDocument document, CompositionAddress[]? filter = null)
+    internal CompositionField[] CompositionFields(ProjectDocument document, CompositionAddress[]? filter = null, Guid? objectId = null)
     {
         var reflected = new Dictionary<Guid, (string, string, PropertyValue?)[]?>();
         IEnumerable<(string, string, PropertyValue?)>? Defaults(MaterialAsset asset)
@@ -28,7 +28,7 @@ internal sealed partial class StudioController
             {
                 try
                 {
-                    using var program = LoadMaterial(asset);
+                    using var program = LoadMaterial(document, asset);
                     fields = program.Properties.Where(p => p.Widget is not ("hide" or "curve" or "gradient") &&
                             (p.IsTextureSlot && program.UsesTexture(p.Name) || p.IsNumeric && p.Defaults.Length is >= 1 and <= 4))
                         .Select(p => (p.Name, p.Title, p.IsTextureSlot ? (PropertyValue?)null : PropertyValue.From(p.Defaults)))
@@ -42,7 +42,7 @@ internal sealed partial class StudioController
             }
             return fields;
         }
-        return CompositionProperties.Fields(document, Defaults, filter).ToArray();
+        return CompositionProperties.Fields(document, Defaults, filter, objectId).ToArray();
     }
 
     private async Task ExposeCompositionAsync(Guid target, StackPanel host)
@@ -229,7 +229,7 @@ internal sealed partial class StudioController
             Guid? current;
             if (field.ProjectFont)
             {
-                var fonts = Document.Resources.Where(r => !r.Missing && r.Extension is ".ttf" or ".otf" or ".ttc");
+                var fonts = Document.Resources.Where(r => !r.Missing && r.IsFont);
                 options = [(Guid.Empty, UiLanguage.Get("StyleSystemFont")), .. fonts.Select(f => (f.Id, f.Name))];
                 var family = address with { Target = address.Target with { Property = nameof(TextStyle.Family) } };
                 var inherited = CompositionProperties.Local(clip, family)?.Text is null ? field.AssetId : null;
@@ -240,23 +240,15 @@ internal sealed partial class StudioController
                 options = Document.Assets.Where(a => field.Accepts(a.Kind)).Select(a => (a.Id, a.Name)).ToArray();
                 current = local?.AssetId ?? field.AssetId;
             }
-            var index = Array.FindIndex(options, a => a.Id == current);
-            var picker = new ComboBox
+            var types = field.ProjectFont ? ["Font"] : Enum.GetValues<AssetKind>().Where(field.Accepts)
+                .Select(kind => kind.ToString()).ToArray();
+            var target = new AssetReferenceField(clip.Id, address.Target.Property, types, current, true)
             {
-                Name = field.ProjectFont ? "CompositionProjectFont" : "CompositionAsset",
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                ItemsSource = options.Select(a => a.Name).ToArray(),
-                SelectedIndex = index,
-                PlaceholderText = index < 0 && current.HasValue ? UiLanguage.Get("Missing") : null
+                Address = address, InheritedFrom = clip.CompositionId, IsOverride = local?.HasValue == true,
+                RequiresAudio = field.AssetKind == AssetKind.Audio
             };
-            picker.SelectionChanged += (_, _) =>
-            {
-                if (picker.SelectedIndex >= 0)
-                {
-                    var id = options[picker.SelectedIndex].Id;
-                    Edit(p => field.ProjectFont ? p with { FontAssetId = id } : p with { AssetId = id });
-                }
-            };
+            var picker = ReferencePicker(target, options.Select(option => ((Guid?)option.Id, option.Name)).ToArray(), current,
+                field.ProjectFont ? "CompositionProjectFont" : "CompositionAsset");
             grid = new() { ColumnDefinitions = new("*"), Children = { picker } };
             panel.Children.Add(new InspectorRow(title, grid));
         }

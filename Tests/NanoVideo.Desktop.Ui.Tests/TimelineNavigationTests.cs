@@ -325,6 +325,155 @@ public sealed class TimelineNavigationTests
         }
     }
 
+    [AvaloniaFact]
+    public void OnlyRulerGesturesSeekAndEveryCaptureEndsOnce()
+    {
+        var clip = new Clip(Guid.NewGuid(), "波形", ClipKind.Audio, 12, 3);
+        var track = new Track(Guid.NewGuid(), "声音", TrackKind.Standard) { Clips = [clip] };
+        var marker = new TimelineMarker(Guid.NewGuid(), "节奏", 17, MarkerKind.Chapter);
+        var document = ProjectDocument.CreateDefault("选段") with
+        {
+            TimelineId = Guid.NewGuid(), Range = new(10, 40),
+            Sequence = new() { Tracks = [track], Markers = [marker] }
+        };
+        var model = new PlaybackViewModel();
+        model.Configure(document, 30);
+        model.SetPosition(10);
+        model.Zoom(1.25);
+        var editor = model.Editor;
+        editor.Show(document);
+        editor.Edited += editor.Show;
+        var requests = new List<double>();
+        var started = 0;
+        var finished = 0;
+        model.SeekRequested += requests.Add;
+        model.ScrubStarted += () => started++;
+        model.ScrubFinished += () => finished++;
+        var panel = new TimelinePanel(model);
+        var window = new Window { Width = 1000, Height = 350, Content = panel };
+        try
+        {
+            window.Show();
+            using var frame = window.CaptureRenderedFrame();
+            var ruler = panel.GetVisualDescendants().OfType<TimelineRuler>().Single();
+            var markers = panel.GetVisualDescendants().OfType<MarkerStrip>().Single();
+            var board = panel.GetVisualDescendants().OfType<TimelineBoard>().Single();
+            Point At(Control control, double time, double y = 10) => control.TranslatePoint(
+                new(editor.Range.Pixel(time, ruler.Bounds.Width) + (control == board ? TimelineBoard.HEADER : 0), y), window)!.Value;
+            IPointer? captured = null;
+            ruler.AddHandler(InputElement.PointerMovedEvent, (_, e) => captured = e.Pointer, handledEventsToo: true);
+            editor.Select(new(track.Id, clip.Id));
+            Drag(window, At(board, 30), At(board, 30));
+            Assert.Equal(default, editor.Selection);
+            window.KeyPress(Key.M, RawInputModifiers.None, PhysicalKey.M, null);
+            Assert.Contains(editor.Sequence.Markers, item => item.Start == 20 && item.Kind == MarkerKind.Point);
+            Drag(window, At(markers, 17), At(markers, 17));
+            window.MouseDown(At(markers, 17), MouseButton.Left);
+            window.MouseMove(At(markers, 19));
+            window.MouseMove(At(markers, 17));
+            window.MouseUp(At(markers, 17), MouseButton.Left);
+            Assert.Contains(marker, editor.Sequence.Markers);
+            Drag(window, At(markers, 30), At(ruler, 13));
+            Drag(window, At(board, 30, 110), At(ruler, 11));
+            Assert.Contains(clip.Id, editor.SelectedClips);
+            model.Playing = true;
+            Drag(window, At(board, 30), At(ruler, 31));
+            Drag(window, At(board, 13), At(board, 13));
+            Assert.True(model.Playing);
+            Assert.Equal(10, model.Position);
+            Assert.Empty(requests);
+            Assert.Equal((0, 0), (started, finished));
+
+            window.MouseDown(At(ruler, 16), MouseButton.Left);
+            window.MouseMove(At(board, 21));
+            window.MouseMove(At(ruler, 18));
+            window.MouseUp(At(board, 22), MouseButton.Left);
+            Assert.Equal((1, 1), (started, finished));
+            Assert.Equal(12, requests[^1], 6);
+            Assert.Contains(requests, value => Math.Abs(value - 11) < 1e-6);
+            window.MouseDown(At(ruler, 25), MouseButton.Left);
+            window.MouseMove(At(board, 22));
+            Assert.NotNull(captured);
+            captured.Capture(null);
+            window.MouseUp(At(board, 30), MouseButton.Left);
+            Assert.Equal((2, 2), (started, finished));
+            window.MouseDown(At(ruler, 14), MouseButton.Left);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            window.MouseUp(At(board, 30), MouseButton.Left);
+            Assert.Equal((3, 3), (started, finished));
+            window.MouseDown(At(ruler, 16), MouseButton.Left);
+            editor.Show(document with { TimelineId = Guid.NewGuid() });
+            window.MouseUp(At(board, 30), MouseButton.Left);
+            Assert.Equal((4, 4), (started, finished));
+            Assert.Equal(6, requests[^1], 6);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void EmptyTrackIsAPasteDestinationAndMarqueeOnlyCommitsOnRelease()
+    {
+        var a = new Clip(Guid.NewGuid(), "A", ClipKind.Shape, 2, 2);
+        var b = new Clip(Guid.NewGuid(), "B", ClipKind.Shape, 6, 2);
+        var first = new Track(Guid.NewGuid(), "A", TrackKind.Standard) { Clips = [a] };
+        var second = new Track(Guid.NewGuid(), "B", TrackKind.Standard) { Clips = [b] };
+        var empty = new Track(Guid.NewGuid(), "空轨", TrackKind.Standard);
+        var document = ProjectDocument.CreateDefault("框选") with
+        {
+            Sequence = new() { Tracks = [first, second, empty] }
+        };
+        var model = new PlaybackViewModel();
+        model.Configure(document, 30);
+        model.SetPosition(10);
+        model.SeekRequested += _ => Assert.Fail("选择和粘贴不得触发定位。");
+        var editor = model.Editor;
+        editor.Show(document);
+        editor.Edited += editor.Show;
+        var board = new TimelineBoard(editor);
+        var window = new Window { Width = 990, Height = 240, Content = board };
+        try
+        {
+            window.Show();
+            using var frame = window.CaptureRenderedFrame();
+            Point At(double time, double y) => new(TimelineBoard.HEADER +
+                editor.Range.Pixel(time, board.Bounds.Width - TimelineBoard.HEADER), y);
+            IPointer? pointer = null;
+            board.AddHandler(InputElement.PointerMovedEvent, (_, e) => pointer = e.Pointer, handledEventsToo: true);
+            Drag(window, At(1, 6), At(9, 85));
+            Assert.True(editor.SelectedClips.SetEquals([a.Id, b.Id]));
+            window.MouseDown(At(13, 6), MouseButton.Left);
+            window.MouseMove(At(3, 25));
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            window.MouseUp(At(3, 25), MouseButton.Left);
+            Assert.True(editor.SelectedClips.SetEquals([a.Id, b.Id]));
+            window.MouseDown(At(13, 6), MouseButton.Left);
+            window.MouseMove(At(3, 25));
+            Assert.NotNull(pointer);
+            pointer.Capture(null);
+            window.MouseUp(At(3, 25), MouseButton.Left);
+            Assert.True(editor.SelectedClips.SetEquals([a.Id, b.Id]));
+            Drag(window, At(9, 168), At(5, 9));
+            Assert.Equal(b.Id, Assert.Single(editor.SelectedClips));
+            editor.Copy();
+            Drag(window, At(20, 110), At(20, 110));
+            Assert.Equal(default, editor.Selection);
+            editor.Delete();
+            Assert.Same(document.Sequence, editor.Sequence);
+            editor.Paste();
+            Assert.Equal(10, Assert.Single(editor.Sequence.Tracks[2].Clips).Start);
+            editor.PasteAt(empty.Id, 20);
+            Assert.Equal(20, editor.Sequence.Tracks[2].Clips[1].Start);
+            Assert.Equal(10, model.Position);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static void Drag(Window window, Point from, Point to)
     {
         window.MouseMove(from);

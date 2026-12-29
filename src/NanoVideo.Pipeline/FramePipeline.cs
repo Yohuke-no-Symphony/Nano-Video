@@ -22,6 +22,7 @@ internal sealed partial class FramePipeline : IDisposable
     private readonly Dictionary<(Guid Graph, Guid Node), ScriptWorkerClient> workers = [];
     private MusicSignals? music;
     private readonly ProjectFile file;
+    private readonly ProjectDocument authored;
     private readonly TimelineEngine engine;
     private readonly RenderOrder order;
     private readonly LayerSurfacePool surfaces;
@@ -33,9 +34,10 @@ internal sealed partial class FramePipeline : IDisposable
     private bool disposed;
     private Action<string, string, string?>? decoderSelected;
 
-    private FramePipeline(ProjectFile file)
+    private FramePipeline(ProjectFile file, ProjectDocument authored)
     {
         this.file = file;
+        this.authored = authored;
         var document = file.Document;
         engine = new(document.Sequence);
         order = new(document.Sequence, id => Material(id).RenderQueue);
@@ -67,13 +69,15 @@ internal sealed partial class FramePipeline : IDisposable
         IProgress<SpectrumProgress>? spectrumProgress = null, HardwareMode decodeMode = HardwareMode.Auto,
         Action<string, string, string?>? decoderSelected = null)
     {
-        var document = file.Document;
-        if (!trusted && ScriptSources.Enumerate(file.Document).Any())
+        var authored = file.Document;
+        var document = LayerEffectRuntime.Expand(authored);
+        file = file with { Document = document };
+        if (!trusted && ScriptSources.Enumerate(document).Any())
         {
             throw new InvalidOperationException(LanguageCatalog.Get("PipelineScriptTrust"));
         }
         CompositionGraph.Validate(document);
-        var pipeline = new FramePipeline(file) { decoderSelected = decoderSelected };
+        var pipeline = new FramePipeline(file, authored) { decoderSelected = decoderSelected };
         var cache = new AudioSourceCache(Path.Combine(file.DirectoryPath, "caches", "audio"));
         try
         {

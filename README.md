@@ -34,6 +34,8 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 - **[Materials and text styles](docs/materials-and-styles.md).** Share a look across timelines, override individual clips, and control stacking with track order or an explicit render queue.
 - **Workspace.** In Studio, the Project panel and Inspector flank the composition, source, graph and code views. Pin an extra inspector to compare two objects. The timeline takes the lower 38% of the default layout. Arrange the [dockable panels](docs/workbench.md) and save your layout separately from the project.
 - **Video export.** Render a timeline or a selection to [MP4](docs/export.md) with H.264 or HEVC and chapter markers.
+- **Reusable effects.** Start with a blank effect or extract one from a layer. Link instances to the same definition, override individual values, then move the effect and its dependencies between projects with an [effect package](docs/library.md).
+- **Local automation.** Use an [authorized MCP client](docs/mcp.md) to inspect the live project, preview a batch of edits, undo one change or queue a full-resolution frame or video.
 
 ## Quickstart
 
@@ -44,6 +46,14 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 5. Save with **Cmd/Ctrl + S**, then choose **File → Export video** to render an MP4.
 
 Importing audio into the Project panel alone leaves it out of playback. Preview and export mix the audible tracks on the timeline. The transition changes only the visual track, so a longer song will keep playing. Extend the last image or set an export range to match the visuals.
+
+### Preview and inspect a shot
+
+Drag the time ruler to scrub. Click empty space between clips to clear the selection or drag a rectangle to select clips. Neither action changes the playhead. Playback starts at full resolution on a new installation. The preview menu remembers the last choice across projects and restarts. Choose Auto explicitly to let playback reduce the resolution under load. Pausing, stepping through frames and exporting use the original resolution.
+
+Single-click a project file to inspect it. Pin the inspector to compare two items. Drag an image or video from the project to a compatible texture slot. Dropping a text style on the Inspector links it to the selected clip. Dropping the same style on a timeline text clip copies its appearance.
+
+To work with a local client, open **Preferences → MCP** in the welcome window or the editor and register that client. Registration grants access to open projects on this profile. See [permissions and setup](docs/mcp.md) and [tool examples and recovery](docs/mcp-tools.md).
 
 ## Templates
 
@@ -89,6 +99,8 @@ Imports copy media into the project by default, including audio. You can also li
 Choose **Create → C# script** in any folder. Open an editable effect graph or subgraph, then right-click the script and choose **Add to graph**. Double-click a script to open the configured IDE. To edit a single file inside NanoVideo, use **Open with → Built-in editor**. The [IDE guide](docs/script-projects.md) covers preferences, regeneration and recovery.
 
 **Script permissions.** Open unfamiliar projects in safe mode and review the source first. The script worker can access your files and network. Trust saved on this device also covers later edits made outside the app. Revoke it under **Code → Stop and revoke trust**.
+
+**Compatibility.** The project format remains v1. Keep a copy before using new features. Earlier builds cannot run reusable layer definitions and may drop their fields when saving. Use the original copy if you roll back.
 
 ## Command line
 

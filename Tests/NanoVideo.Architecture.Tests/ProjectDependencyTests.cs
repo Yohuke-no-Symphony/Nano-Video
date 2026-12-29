@@ -8,7 +8,7 @@ public sealed class ProjectDependencyTests
     private static readonly string[] modules =
     [
         "Localization", "Core", "Timeline", "Application", "Media", "Graph", "Scripting", "Rendering", "Export", "Desktop",
-        "Pipeline", "Media.Interop", "Export.Worker"
+        "Pipeline", "Media.Interop", "Export.Worker", "Mcp.Protocol", "Mcp"
     ];
 
     private static readonly StringComparer pathComparer =
@@ -48,7 +48,8 @@ public sealed class ProjectDependencyTests
             var project = XDocument.Load(path);
             string[] allowed = module switch
             {
-                "Localization" => [],
+                "Localization" or "Mcp.Protocol" => [],
+                "Mcp" => ["Mcp.Protocol"],
                 "Core" or "Media.Interop" => ["Localization"],
                 "Media" or "Export" => ["Core", "Media.Interop"],
                 "Pipeline" => ["Core", "Application", "Timeline", "Media", "Rendering", "Graph", "Scripting"],
@@ -67,6 +68,7 @@ public sealed class ProjectDependencyTests
 
     [Theory]
     [InlineData("Localization")]
+    [InlineData("Mcp.Protocol")]
     [InlineData("Core")]
     [InlineData("Timeline")]
     public void DomainHasNoExplicitExternalDependencies(string module)
@@ -89,6 +91,7 @@ public sealed class ProjectDependencyTests
     [InlineData("Pipeline")]
     [InlineData("Export.Worker")]
     [InlineData("Media.Interop")]
+    [InlineData("Mcp")]
     public void MediaInfrastructureHasNoUiDependency(string module)
     {
         var project = XDocument.Load(ProjectPath(FindRoot(), module));

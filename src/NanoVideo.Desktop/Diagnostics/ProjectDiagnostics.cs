@@ -68,7 +68,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
         if (resource.Missing)
         {
             missing.Add(resource.Id);
-            var level = resource.Extension is ".otf" or ".ttf" or ".ttc" ? "Warning" : "Error";
+            var level = resource.IsFont ? "Warning" : "Error";
             entries.Add(new(level, "Asset", UiLanguage.Format("ProjectReferenceFileMissing", resource.Name), resource.Path, resource.Id));
             return;
         }
@@ -121,7 +121,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
             var resource = document.Resources.FirstOrDefault(r => r.Id == id);
             if (!fontFaces.TryGetValue((id, style.FaceIndex), out var valid))
             {
-                if (resource is { Missing: false, Extension: ".otf" or ".ttf" or ".ttc" } && style.FaceIndex >= 0)
+                if (resource is { Missing: false, IsFont: true } && style.FaceIndex >= 0)
                 {
                     try
                     {

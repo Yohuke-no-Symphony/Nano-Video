@@ -1,6 +1,8 @@
 using System.Text.Json;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Playback;
+using NanoVideo.Media;
 using NanoVideo.Pipeline;
 using SkiaSharp;
 
@@ -9,6 +11,67 @@ namespace NanoVideo.Export.Tests;
 public sealed class CompositionTextureVersionTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-instance-textures-");
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VideoTextureAdvancesInPreviewAndDecodedWorkerExport(bool inherited)
+    {
+        var path = Path.Combine(root.FullName, "texture.mkv");
+        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+            "color=red:size=64x64:duration=1:rate=10,drawbox=color=blue:t=fill:enable='gte(n,5)'",
+            "-c:v", "ffv1", path);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path, true);
+        var photo = Image("still", SKColors.Green);
+        var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid())
+        {
+            Textures = new() { ["pattern"] = inherited ? video.Id : photo.Id }
+        };
+        var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty)
+        {
+            Material = new(material.Id) { Textures = inherited ? [] : new() { ["pattern"] = video.Id } }
+        };
+        var layer = new Clip(Guid.NewGuid(), "Layer", ClipKind.Shape, 0, 1) { Shape = new(), Effects = [effect] };
+        var main = Timeline("Show", layer);
+        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
+        {
+            TimelineId = main.Id, TimelineName = main.Name, Timelines = [main], Sequence = main.Sequence,
+            Scripts = [new(material.ShaderId, "Shader", "Pattern", """
+                Texture2D<float4> pattern;
+                float4 PSMain() : SV_Target { return pattern.Load(int3(16, 16, 0)); }
+                """, []) { Path = "Assets/Pattern.hlsl" }],
+            Assets = [video, photo],
+            Resources = [new(material.Id, "Assets/Pattern.nvmat", JsonSerializer.Serialize(material))]
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var token = timeout.Token;
+        using (var pipeline = await FramePipeline.LoadAsync(file, token, true, decodeMode: HardwareMode.Cpu))
+        {
+            foreach (var frame in new[] { 3, 24 })
+            {
+                var draw = await pipeline.EvaluatePreviewAsync(new(frame, main.FrameRate), token, new(1));
+                using var bitmap = new SKBitmap(64, 64);
+                using var canvas = new SKCanvas(bitmap);
+                draw(canvas);
+                Check(bitmap.GetPixel(32, 32), frame == 3);
+            }
+        }
+        var output = Path.Combine(root.FullName, "movie.mp4");
+        await VideoExport.RunAsync(file, output, token, trusted: true);
+        using var decoded = await VideoSource.OpenAsync(output, mode: HardwareMode.Cpu);
+        foreach (var time in new[] { .1, .8 })
+        {
+            var frame = await decoded.GetFrameAsync(time);
+            const int INDEX = (32 * 64 + 32) * 4;
+            Check(new(frame.Bgra[INDEX + 2], frame.Bgra[INDEX + 1], frame.Bgra[INDEX]), time < .5);
+        }
+
+        static void Check(SKColor actual, bool red)
+        {
+            Assert.True(red ? actual.Red > 200 && actual.Blue < 50 : actual.Blue > 200 && actual.Red < 50,
+                actual.ToString());
+        }
+    }
 
     [Theory]
     [InlineData(false)]

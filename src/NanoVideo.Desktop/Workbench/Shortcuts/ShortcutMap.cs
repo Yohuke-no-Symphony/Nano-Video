@@ -6,7 +6,7 @@ internal static class ShortcutMap
 {
     public static KeyModifiers PrimaryModifier => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
 
-    public static Dictionary<string, KeyGesture?> Resolve(IEnumerable<WorkbenchCommand> commands,
+    public static Dictionary<string, KeyGesture?> Resolve(IEnumerable<WorkbenchAction> commands,
         IReadOnlyDictionary<string, string>? overrides)
     {
         var result = new Dictionary<string, KeyGesture?>();

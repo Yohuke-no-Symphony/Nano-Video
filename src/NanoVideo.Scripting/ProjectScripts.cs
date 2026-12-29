@@ -21,6 +21,14 @@ public sealed class ProjectScripts
 
     internal ScriptArtifact Artifact { get; }
     public string CacheKey => Artifact.Build.Key;
+    public string? DebugSymbolsPath
+    {
+        get
+        {
+            var path = ScriptCache.DirectoryPath is { } root ? Path.Combine(root, CacheKey, "Project.pdb") : null;
+            return File.Exists(path) ? path : null;
+        }
+    }
     public bool FromCache { get; }
 
     public ScriptAsset[] Scripts { get; }

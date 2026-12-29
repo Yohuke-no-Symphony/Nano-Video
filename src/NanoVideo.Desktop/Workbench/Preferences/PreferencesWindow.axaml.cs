@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using NanoVideo.Desktop.Automation;
 using NanoVideo.Desktop.Studio;
 
 namespace NanoVideo.Desktop.Workbench;
@@ -10,12 +11,19 @@ internal sealed partial class PreferencesWindow : Window
     private readonly StudioHost host;
     private readonly PreferencesViewModel model;
     private Key? captured;
+    private bool closing;
+    internal McpSettingsViewModel Mcp { get; }
 
-    public PreferencesWindow(StudioHost host, IReadOnlyList<WorkbenchCommand> commands)
+    public PreferencesWindow(StudioHost host, IReadOnlyList<WorkbenchAction>? commands = null,
+        IMcpSettingsService? mcpService = null)
     {
         this.host = host;
         InitializeComponent();
-        DataContext = model = new(host.Settings, commands);
+        Mcp = new(mcpService ?? host.Automation, host.DirectoryPath);
+        McpView.Initialize(Mcp, this);
+        Closing += OnClosing;
+        Closed += (_, _) => Mcp.Dispose();
+        DataContext = model = new(host.Settings, commands ?? WorkbenchCommandCatalog.Actions);
         Opened += (_, _) => UiLanguage.Changed += model.RefreshLabels;
         Closed += (_, _) => UiLanguage.Changed -= model.RefreshLabels;
         AddHandler(KeyDownEvent, Capture, RoutingStrategies.Tunnel);
@@ -32,6 +40,30 @@ internal sealed partial class PreferencesWindow : Window
                 model.Recording = false;
             }
         };
+    }
+
+    private async void OnClosing(object? sender, WindowClosingEventArgs args)
+    {
+        if (!Mcp.NeedsFlush)
+        {
+            return;
+        }
+        args.Cancel = true;
+        if (closing)
+        {
+            return;
+        }
+        closing = true;
+        var saved = await Mcp.FlushAsync();
+        closing = false;
+        if (saved && !Mcp.NeedsFlush)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(Close);
+        }
+        else
+        {
+            Pages.SelectedItem = McpTab;
+        }
     }
 
     private void Capture(object? sender, KeyEventArgs e)

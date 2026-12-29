@@ -28,18 +28,28 @@ internal sealed record AssetMetadata(Guid Id, string Kind)
         }
     }
 
-    internal static bool Ensure(string directory, string path, Guid id, string kind)
+    internal static bool Ensure(string directory, string path, Guid id, string kind, ProjectWritePlan? plan = null)
     {
-        if (!Path.Exists(path))
+        if (!(plan?.Exists(path) ?? Path.Exists(path)))
         {
             return false;
         }
+        var sidecar = path + ".meta";
+        _ = plan?.Watch(sidecar);
         Check(directory, path, id, kind);
-        if (File.Exists(path + ".meta"))
+        if (plan?.Exists(sidecar) ?? File.Exists(sidecar))
         {
             return false;
         }
-        JsonFile.Write(path + ".meta", new AssetMetadata(id, kind), overwrite: false);
+        if (plan is null)
+        {
+            ProjectWritePlan.CheckRecovery(directory, sidecar);
+            JsonFile.Write(sidecar, new AssetMetadata(id, kind), overwrite: false);
+        }
+        else
+        {
+            plan.WriteJson(sidecar, new AssetMetadata(id, kind), overwrite: false);
+        }
         return true;
     }
 

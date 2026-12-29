@@ -34,7 +34,8 @@ internal static class ScriptBindings
         return local.Length != available.Length && local.Any(HasExternalName) ? available : local;
     }
 
-    internal static IEnumerable<Guid> Reachable(ScriptAsset[] scripts, ScriptAsset[] roots, HashSet<Guid> assigned)
+    internal static IEnumerable<Guid> Reachable(ScriptAsset[] scripts, ScriptAsset[] roots, HashSet<Guid> assigned,
+        bool explicitOnly = false, CancellationToken token = default)
     {
         if (roots.Length == 0)
         {
@@ -42,21 +43,23 @@ internal static class ScriptBindings
         }
         var inputs = Inputs(scripts, roots, assigned);
         var scopes = roots.Select(ScriptCopy.Scope).ToHashSet();
-        var local = inputs.Where(s => scopes.Contains(ScriptCopy.Scope(s))).Select(s => s.Id).ToHashSet();
+        var local = (explicitOnly ? roots : inputs.Where(s => scopes.Contains(ScriptCopy.Scope(s))))
+            .Select(s => s.Id).ToHashSet();
         if (inputs.Length == local.Count)
         {
             return local;
         }
         // 跨作用域只打包真实引用的类型及其依赖，不能连带打包其他作品的同级文件。
-        var (compilation, trees) = VersionDrawResources.Parse(inputs, default);
+        var (compilation, trees) = VersionDrawResources.Parse(inputs, token);
         var ids = trees.Select((tree, i) => (tree, inputs[i].Id)).ToDictionary();
         var pending = new Queue<SyntaxTree>(trees.Where(t => local.Contains(ids[t])));
         while (pending.TryDequeue(out var tree))
         {
+            token.ThrowIfCancellationRequested();
             var model = compilation.GetSemanticModel(tree);
-            foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
+            foreach (var name in tree.GetRoot(token).DescendantNodes().OfType<SimpleNameSyntax>())
             {
-                if (model.GetSymbolInfo(name).Symbol is not { } symbol || symbol is INamespaceSymbol)
+                if (model.GetSymbolInfo(name, token).Symbol is not { } symbol || symbol is INamespaceSymbol)
                 {
                     continue;
                 }

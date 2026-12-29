@@ -1,0 +1,164 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using NanoVideo.Application.Library;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Effects;
+using NanoVideo.Desktop.Startup;
+using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
+using NanoVideo.Pipeline;
+
+namespace NanoVideo.Desktop.Ui.Tests;
+
+internal static class NativeNavigationProbe
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (args is not [_, "--native" or "--headless"])
+        {
+            return 2;
+        }
+        var output = Directory.CreateDirectory(args[0]);
+        var folder = Directory.CreateTempSubdirectory("nv-navigation-");
+        using var quit = new CancellationTokenSource(TimeSpan.FromSeconds(75));
+        var result = 1;
+        try
+        {
+            var app = AppBuilder.Configure<App>();
+            if (args[1] == "--headless")
+            {
+                app.UseSkia().UseHeadless(new() { UseHeadlessDrawing = false });
+            }
+            else
+            {
+                app.UsePlatformDetect();
+            }
+            app.SetupWithoutStarting();
+            var host = new StudioHost(folder.FullName);
+            var startup = new DesktopStartupCoordinator(host, _ => { }, () => { });
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    await CaptureAsync(host, startup, output.FullName, quit.Token);
+                    result = 0;
+                }
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine(error);
+                }
+                finally
+                {
+                    foreach (var session in host.Sessions)
+                    {
+                        await session.RequestCloseAsync(UnsavedPolicy.Discard);
+                    }
+                    startup.Welcome?.Close();
+                    quit.Cancel();
+                }
+            });
+            Dispatcher.UIThread.MainLoop(quit.Token);
+            return result;
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    private static async Task CaptureAsync(StudioHost host, DesktopStartupCoordinator startup, string output, CancellationToken token)
+    {
+        var first = ProjectCreationService.Create(host.DirectoryPath, ProjectDocument.CreateDefault("First"));
+        var second = ProjectCreationService.Create(host.DirectoryPath, ProjectDocument.CreateDefault("Second"));
+        var broken = ProjectCreationService.Create(host.DirectoryPath, ProjectDocument.CreateDefault("Broken"));
+        File.WriteAllText(broken.Path, "{");
+        host.Configure(host.Settings.Opened(first).Opened(second).Opened(broken));
+        await startup.StartAsync(null);
+        var home = startup.Welcome!;
+        Assert.True(home.IsVisible);
+        Assert.Empty(host.Sessions);
+        var source = await NightVoyage.CreateAsync(host.DirectoryPath, includeCode: true, token: token);
+        var clip = source.Document.Sequence.Tracks.SelectMany(track => track.Clips).Single(item => item.Components.Length > 0);
+        var entry = EffectGraphs.Create(GraphKind.Filter, "Signal");
+        var plan = LayerEffectBuilder.Extract(source.Document, clip.Id, entry, LayerEffectSelection.From(clip));
+        var package = Path.Combine(host.DirectoryPath, "Signal.nveffect");
+        EffectPackage.Export(source with { Document = plan.Apply(false) }, entry.Id, package, token: token);
+        var review = EffectPackage.Open(package, token).Review(source, token: token);
+        Assert.True(review.Package.ContainsCode);
+        foreach (var language in UiLanguage.Packs)
+        {
+            UiLanguage.Use(language.LanguageID);
+            await home.StartAsync(broken.Path);
+            Assert.Equal(UiLanguage.Get("OpenInvalidJson"), Assert.IsType<WelcomeViewModel>(home.DataContext).Error);
+            await SaveAsync(home, output, $"welcome-{language.LanguageID}", token);
+            var service = new TestMcpSettingsService();
+            service.Clients.Add(new("codex", service.Settings.Port, true));
+            service.Clients.Add(new("claude", service.Settings.Port + 1, false));
+            var settings = new PreferencesWindow(host, mcpService: service);
+            settings.Mcp.Discover = () => TestMcpSettingsService.Discover(host.DirectoryPath);
+            settings.Show(home);
+            await SaveAsync(settings, output, $"preferences-{language.LanguageID}", token);
+            settings.Pages.SelectedItem = settings.McpTab;
+            settings.Width = settings.MinWidth;
+            settings.Height = 720;
+            await settings.Mcp.EnsureReadyAsync();
+            settings.Mcp.Requirements = "# Canvas\n1920 × 1080";
+            Assert.True(await settings.Mcp.FlushAsync());
+            Assert.Equal(3, settings.Mcp.VisibleClients.Count());
+            await SaveAsync(settings, output, $"mcp-{language.LanguageID}", token);
+            settings.Close();
+            var preview = new EffectImportWindow(new(review, true));
+            preview.Show(home);
+            await SaveAsync(preview, output, $"effect-{language.LanguageID}", token);
+            preview.Close();
+        }
+        await home.StartAsync(first.Path);
+        var a = Assert.Single(host.Sessions);
+        var b = (await host.OpenAsync(a, second.Path, true)).Studio!;
+        Assert.False(home.IsVisible);
+        Assert.Equal(2, host.Sessions.Length);
+        await host.Tasks.DrainAsync(token);
+        await SaveAsync(b.Window, output, "second", token);
+        var filter = EffectGraphs.Create(GraphKind.Filter, "Imported");
+        EffectPackage.Export(first with { Document = first.Document with { Graphs = [filter] } }, filter.Id,
+            package, overwrite: true, token: token);
+        var importing = b.ImportProjectFilesAsync([package], AssetFolders.Root);
+        while (b.Window.OwnedWindows.Count == 0 && !importing.IsCompleted)
+        {
+            await Task.Delay(10, token);
+        }
+        if (importing.IsFaulted)
+        {
+            await importing;
+        }
+        var import = Assert.IsType<EffectImportWindow>(Assert.Single(b.Window.OwnedWindows));
+        import.Close(1);
+        await importing;
+        Assert.Equal(filter.Id, Assert.Single(ProjectStore.Open(second.Path).Document.Graphs).PackageOriginId);
+        a.Window.Close();
+        Assert.Same(b, Assert.Single(host.Sessions));
+        Assert.Null(startup.Welcome);
+        await b.RequestCloseAsync();
+        Assert.Empty(host.Sessions);
+        await SaveAsync(startup.Welcome!, output, "return", token);
+        Assert.True(await startup.RequestExitAsync());
+        Assert.Null(startup.Welcome);
+    }
+
+    private static async Task SaveAsync(Window window, string directory, string file, CancellationToken token)
+    {
+        await Task.Delay(250, token);
+        window.UpdateLayout();
+        Assert.True(window.IsVisible);
+        using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.Bounds.Size, 1), new(96, 96));
+        bitmap.Render(window);
+        bitmap.Save(Path.Combine(directory, file + ".png"), PngBitmapEncoderOptions.Default);
+    }
+}

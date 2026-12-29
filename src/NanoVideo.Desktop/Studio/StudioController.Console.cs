@@ -127,7 +127,8 @@ internal sealed partial class StudioController
                 log.TimelineId, log.GraphId, log.NodeId, EffectId: log.EffectId, Line: log.Line, Column: log.Column,
                 Stack: log.StackTrace, Frame: log.FrameIndex, Time: DateTime.Now,
                 ComponentId: log.ComponentId, ObjectId: log.ObjectId, InstancePath: log.InstancePath,
-                Compilation: compilation, Fallback: fallback, ProjectName: project, TaskId: taskId)));
+                Compilation: log.Compilation ?? compilation, Fallback: fallback, ProjectName: project, TaskId: taskId,
+                WorkerProcessId: log.WorkerProcessId)));
         };
     }
 

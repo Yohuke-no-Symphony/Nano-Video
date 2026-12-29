@@ -17,9 +17,11 @@ namespace NanoVideo.Desktop.Assets;
 public sealed partial class AssetTreeView : UserControl
 {
     internal AssetTreeViewModel Model { get; } = new();
+    internal event Action<AssetTreeRow[]>? InspectionRequested;
     internal event Action? ImportRequested;
     internal event Action<Guid?>? NewTimelineRequested;
     internal event Action<GraphKind>? NewEffectRequested;
+    internal event Action? NewLayerEffectRequested;
     internal event Action<Guid>? CopyGraphRequested;
     internal event Action<string[], Guid?>? FilesDropped;
     internal event Action<Guid>? InsertGraphRequested;
@@ -124,6 +126,21 @@ public sealed partial class AssetTreeView : UserControl
         Tree.SelectedItems!.Clear();
         Model.SelectResource(id);
         RevealSelection();
+        if (Model.Find(id) is { } row)
+        {
+            InspectionRequested?.Invoke([row]);
+        }
+    }
+
+    private void InspectRows(object? sender)
+    {
+        if (rebuilding)
+        {
+            return;
+        }
+        var rows = sender == Folders && Folders.SelectedItem is AssetTreeRow directory
+            ? [directory] : Tree.SelectedItems!.OfType<AssetTreeRow>().ToArray();
+        InspectionRequested?.Invoke(rows);
     }
 
     internal void ApplyResource(Guid id) => ResourceCommandRequested?.Invoke("Apply", id);
@@ -161,7 +178,11 @@ public sealed partial class AssetTreeView : UserControl
     private void OnImport(object? sender, RoutedEventArgs e) => ImportRequested?.Invoke();
     private void OnClear(object? sender, RoutedEventArgs e) => Model.Search = null;
     private void OnLayout(object? sender, RoutedEventArgs e) => Model.TwoColumns = !Model.TwoColumns;
-    private void OnParent(object? sender, RoutedEventArgs e) => Model.SelectParent();
+    private void OnParent(object? sender, RoutedEventArgs e)
+    {
+        Model.SelectParent();
+        InspectRows(Model.TwoColumns ? Folders : Tree);
+    }
 
     private void OnInsertScript(object? sender, RoutedEventArgs e)
     {
@@ -183,6 +204,7 @@ public sealed partial class AssetTreeView : UserControl
         {
             Model.Selected ??= Model.Visible.FirstOrDefault(row => !row.IsFolder) ?? Model.Visible.FirstOrDefault();
             FocusSelection();
+            InspectRows(Tree);
             e.Handled = true;
         }
     }

@@ -26,6 +26,7 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
         var path = AssetDisk.Resolve(directory, relative);
         if (!Directory.Exists(path))
         {
+            ProjectWritePlan.CheckRecovery(directory, path);
             Directory.CreateDirectory(path);
             undo.Push(() =>
             {
@@ -58,6 +59,7 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
     public void RemoveEmptyDirectory(string path)
     {
         AssetDisk.CheckPath(directory, path);
+        ProjectWritePlan.CheckRecovery(directory, path);
         Directory.Delete(path, recursive: false);
         undo.Push(() => Directory.CreateDirectory(path));
     }
@@ -75,6 +77,7 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
     {
         AssetDisk.CheckPath(directory, source);
         AssetDisk.CheckPath(directory, target);
+        ProjectWritePlan.CheckRecovery(directory, source, target);
         if (source != target && source.Equals(target, StringComparison.OrdinalIgnoreCase))
         {
             var temporary = Path.Combine(Path.GetDirectoryName(source)!, $".{Guid.NewGuid():N}.tmp");
@@ -101,6 +104,7 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
     public void Rewrite(string relative, string previous, string source)
     {
         var path = AssetDisk.Resolve(directory, relative);
+        ProjectWritePlan.CheckRecovery(directory, path);
         if (!File.Exists(path) || File.ReadAllText(path) != previous)
         {
             throw new IOException(UiLanguage.Format("ProjectFileExternalChanges", relative));

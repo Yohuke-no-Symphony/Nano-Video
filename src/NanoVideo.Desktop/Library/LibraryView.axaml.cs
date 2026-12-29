@@ -25,7 +25,7 @@ public sealed partial class LibraryView : UserControl
     private Point origin;
     private LibraryEntry? dragging;
 
-    public LibraryView() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NanoVideo"))
+    public LibraryView() : this(UserDataDirectory.Current)
     {
     }
 
