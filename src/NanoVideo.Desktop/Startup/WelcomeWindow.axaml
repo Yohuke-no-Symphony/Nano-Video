@@ -47,14 +47,8 @@
     <Grid Grid.Row="1" ColumnDefinitions="217,*" IsEnabled="{Binding Available}">
       <Border Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}"
               BorderThickness="0,0,1,0" Padding="14,20,14,14">
-        <Grid RowDefinitions="Auto,Auto,*,Auto">
-          <StackPanel Orientation="Horizontal" Spacing="10" Margin="7,3,0,25">
-            <Path Data="M1 8 V13 M5 5 V16 M9 1 V20 M13 7 V14 M17 4 V17 M21 8 V13"
-                  Width="23" Height="21" VerticalAlignment="Center" Stroke="{DynamicResource WorkbenchAccent}"
-                  StrokeThickness="2.25" StrokeLineCap="Round" />
-            <TextBlock Text="NanoVideo" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
-          </StackPanel>
-          <StackPanel Grid.Row="1" Spacing="9">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <StackPanel Spacing="9">
             <Button x:Name="NewProject" Classes="action primary" Click="OnNew">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <wb:WorkbenchIcon Kind="New" /><TextBlock Text="{DynamicResource NV.NewProjectTitle}" />
@@ -66,7 +60,7 @@
               </StackPanel>
             </Button>
           </StackPanel>
-          <StackPanel Grid.Row="3" Spacing="2">
+          <StackPanel Grid.Row="2" Spacing="2">
             <Button Classes="action flat" Click="OnSettings">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <wb:WorkbenchIcon Kind="Settings" /><TextBlock Text="{DynamicResource NV.Settings}" />
