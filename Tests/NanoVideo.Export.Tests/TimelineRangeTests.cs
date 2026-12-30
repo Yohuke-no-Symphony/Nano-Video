@@ -166,8 +166,8 @@ public sealed class TimelineRangeTests : IDisposable
         var saved = ProjectStore.Persist(file with { Document = TimelineFiles.Select(vertical, original) });
         var project = ProjectStore.Open(saved.Path);
         Assert.Equal(3, project.Document.Timelines.Length);
-        Assert.Equal(3, project.Document.Graphs.Count(asset => asset.Kind == GraphKind.Subgraph));
-        Assert.Single(project.Document.Graphs, asset => asset.Kind == GraphKind.Generator);
+        Assert.Equal(4, project.Document.Graphs.Count(asset => asset.Kind == GraphKind.Generator));
+        Assert.Equal(3, GraphReferences.Resolve(orbit.Parent, project.Document.Graphs).Length);
         Assert.Single(project.Document.Assets);
         var reel = ProjectStore.Open(Path.Combine(saved.DirectoryPath, "Assets/竖屏短版.nvtimeline"));
         Assert.Equal(540, reel.Document.Width);

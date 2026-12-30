@@ -39,7 +39,8 @@ internal sealed partial class StudioController
                         projectScope = false;
                         break;
                     case WorkbenchPanel.Properties:
-                        projectScope = inspectedAssets.Length != 0 || selectedNode.HasValue;
+                        projectScope = selectedNode.HasValue ||
+                            inspectedAssets.Length > 0 && !(inspectedAssets is [var id] && id == Document.TimelineId);
                         break;
                     case WorkbenchPanel.Styles:
                         projectScope = editingStyle.HasValue;

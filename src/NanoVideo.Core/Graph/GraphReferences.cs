@@ -41,7 +41,8 @@ public static class GraphReferences
                         string.Join(" → ", path.Append(node.Label))));
                 }
                 if (entry.Owner is { } ownerGraph &&
-                    (ownerGraph.Kind is GraphKind.Shader or GraphKind.ShaderSubgraph) != (child.Kind == GraphKind.ShaderSubgraph))
+                    (ownerGraph.Kind is GraphKind.Shader or GraphKind.ShaderSubgraph) !=
+                    (child.Kind is GraphKind.Shader or GraphKind.ShaderSubgraph))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("GraphNodeNotSupported",
                         string.Join(" → ", path.Append(child.Name))));
@@ -49,7 +50,7 @@ public static class GraphReferences
                 if (active.Contains(id))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("SubgraphCircularReference",
-                        string.Join(" → ", path.Append(child.Name))));
+                        string.Join(" → ", path.Append(child.Name)))) { Data = { ["Cycle"] = true } };
                 }
                 if (!complete.Contains(id))
                 {

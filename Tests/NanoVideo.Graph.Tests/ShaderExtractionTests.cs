@@ -12,7 +12,7 @@ public sealed class ShaderExtractionTests
         var sample = graph.Graph.Nodes.Single(n => n.Kind == "ShaderSample");
         var (child, parent, instance) = SubgraphExtraction.Extract(graph.Graph, new HashSet<Guid> { sample.Id },
             "Texture", graph.Kind);
-        Assert.Equal(GraphKind.ShaderSubgraph, child.Kind);
+        Assert.Equal(GraphKind.Shader, child.Kind);
         Assert.Contains(instance.Ports, port => !port.IsOutput && port.Type == "Texture2D");
         Assert.Contains(instance.Ports, port => port.IsOutput && port.Type == "Vector4");
         ShaderGraphs.ValidateSubgraph(child);

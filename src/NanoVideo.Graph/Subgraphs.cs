@@ -17,7 +17,7 @@ public static class Subgraphs
 
     public static VisualNode Port(bool input, string name, string type, double x, double y, double defaultValue = 0)
     {
-        if (!Types.Contains(type) || !double.IsFinite(defaultValue))
+        if ((!Types.Contains(type) && !GraphModes.InputTypes(GraphKind.Vfx).Contains(type)) || !double.IsFinite(defaultValue))
         {
             throw new ArgumentException(LanguageCatalog.Get("GraphInvalidInterface"));
         }
@@ -50,15 +50,10 @@ public static class Subgraphs
     public static NodePort[] Ports(GraphAsset asset)
     {
         List<NodePort> ports = [];
-        var types = asset.Kind switch
+        var graph = GraphModes.IsShader(asset.Kind) ? ShaderGraphs.FunctionGraph(asset) : asset.Graph;
+        foreach (var node in graph.Nodes.Where(n => n.Kind is "GraphInput" or "GraphOutput"))
         {
-            GraphKind.Property or GraphKind.Script => LogicGraphs.Types,
-            GraphKind.Shader => ShaderGraphs.PropertyTypes,
-            GraphKind.ShaderSubgraph => ShaderGraphs.SubgraphTypes,
-            _ => Types
-        };
-        foreach (var node in asset.Graph.Nodes.Where(n => n.Kind is "GraphInput" or "GraphOutput"))
-        {
+            var types = node.Kind == "GraphInput" ? GraphModes.InputTypes(asset.Kind) : GraphModes.OutputTypes(asset.Kind);
             if (node.Ports is not [{ Id: "value" } port] || port.IsOutput != (node.Kind == "GraphInput") ||
                 !types.Contains(port.Type) ||
                 port.VectorDefaultValue is { IsFinite: false })
@@ -114,25 +109,82 @@ public static class Subgraphs
         }
     }
 
-    public static void ValidateReferences(NodeGraph graph, IReadOnlyList<GraphAsset> definitions, GraphAsset? owner = null)
+    public static bool IsReferenceOnly(GraphAsset graph) => !graph.HasTimelineOutput &&
+        graph.Graph.Nodes.Any(node => node.Kind == "GraphOutput") &&
+        (graph.Kind != GraphKind.Shader || !graph.Graph.Nodes.Any(node =>
+            node.Kind is "ShaderVertex" or "ShaderPixel" or "ShaderCompute" or "ShaderComputeBuffer"));
+
+    public static bool CanReference(GraphAsset owner, GraphAsset child, IReadOnlyList<GraphAsset> definitions)
     {
-        foreach (var asset in GraphReferences.Resolve(graph, definitions, owner))
+        if (owner.Id == child.Id || GraphModes.IsShader(owner.Kind) != GraphModes.IsShader(child.Kind))
         {
-            if (asset.Kind == GraphKind.ShaderSubgraph && owner?.Kind is not (GraphKind.Shader or GraphKind.ShaderSubgraph))
-            {
-                throw new InvalidDataException(LanguageCatalog.Format("GraphNodeNotSupported", asset.Name));
-            }
-            _ = Ports(asset);
+            return false;
+        }
+        return ReferenceError(owner, child, definitions) is null;
+    }
+
+    public static string? ReferenceError(GraphAsset owner, GraphAsset child, IReadOnlyList<GraphAsset> definitions)
+    {
+        try
+        {
+            ValidateReferences(new([Instance(child, 0, 0)], []), definitions, owner);
+            return null;
+        }
+        catch (InvalidDataException error)
+        {
+            return error.Message;
         }
     }
 
-    public static NodeGraph Expand(NodeGraph root, IReadOnlyList<GraphAsset> definitions)
+    public static void ValidateReferences(NodeGraph graph, IReadOnlyList<GraphAsset> definitions, GraphAsset? owner = null)
+    {
+        var mode = owner?.Kind ?? GraphKind.Generator;
+        foreach (var asset in GraphReferences.Resolve(graph, definitions, owner))
+        {
+            if (asset.Id == owner?.Id)
+            {
+                continue;
+            }
+            if (asset.Definition is not null)
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("GraphReferenceHost", asset.Name));
+            }
+            if (GraphModes.IsShader(asset.Kind) != GraphModes.IsShader(mode))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("GraphNodeNotSupported", asset.Name));
+            }
+            var ports = Ports(asset);
+            if (!ports.Any(port => port.IsOutput))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("GraphSubgraphNeedsOutput", asset.Name));
+            }
+            foreach (var port in ports)
+            {
+                var supported = port.IsOutput ? GraphModes.OutputTypes(mode) : GraphModes.InputTypes(mode);
+                if (!supported.Contains(port.Type))
+                {
+                    throw new InvalidDataException(LanguageCatalog.Format("GraphReferenceUnsupported", asset.Name, port.Name + " · " + port.Type));
+                }
+            }
+
+            var body = GraphModes.IsShader(mode) ? ShaderGraphs.FunctionGraph(asset) : asset.Graph;
+            foreach (var node in body.Nodes)
+            {
+                if (node.Kind is not ("GraphInput" or "GraphOutput") && !GraphModes.CanExtract(mode, node.Kind))
+                {
+                    throw new InvalidDataException(LanguageCatalog.Format("GraphReferenceUnsupported", asset.Name, NodeLabels.Title(node)));
+                }
+            }
+        }
+    }
+
+    public static NodeGraph Expand(NodeGraph root, IReadOnlyList<GraphAsset> definitions, GraphAsset? owner = null)
     {
         if (!root.Nodes.Any(node => node.Kind is "Subgraph" or "GraphInput" or "GraphOutput" or "BlackboardRead"))
         {
             return Refresh(root, definitions);
         }
-        ValidateReferences(root, definitions);
+        ValidateReferences(root, definitions, owner);
         return new SubgraphExpansion(definitions).Expand(root);
     }
 }

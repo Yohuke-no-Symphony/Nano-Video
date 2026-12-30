@@ -121,9 +121,18 @@ public static partial class ShaderGraphs
     public static ShaderGraphProgram Compile(GraphAsset graph, Func<Guid, string>? source = null,
         IReadOnlyList<GraphAsset>? definitions = null)
     {
+        var available = definitions ?? [];
+        if (graph.Graph.Nodes.Any(n => n.Kind == "GraphOutput"))
+        {
+            ValidateSubgraph(graph, source, available);
+            // 函数独有的参数（例如 StructuredBuffer）不应成为根材质的 uniform。
+            var stages = graph.Graph.Nodes.Where(node => node.Kind is
+                "ShaderVertex" or "ShaderPixel" or "ShaderCompute" or "ShaderComputeBuffer");
+            graph = graph with { Graph = Upstream(graph.Graph, stages) };
+        }
         if (graph.Graph.Nodes.Any(n => n.Kind == "Subgraph"))
         {
-            var available = definitions ?? [];
+            Subgraphs.ValidateReferences(graph.Graph, available, graph);
             var children = GraphReferences.Resolve(graph.Graph, available, graph);
             foreach (var child in children.Where(child => child.Id != graph.Id))
             {

@@ -140,7 +140,16 @@ internal sealed partial class StudioController
         else if (row.Timeline && TimelineFiles.Capture(Document).Timelines.FirstOrDefault(t => t.Id == row.Id) is { } timeline)
         {
             var sequence = timeline.Sequence;
-            Field("InspectorSize", $"{timeline.Width} × {timeline.Height}");
+            if (timeline.Id == Document.TimelineId)
+            {
+                InspectCurrentTimeline();
+            }
+            else
+            {
+                Field("InspectorSize", $"{timeline.Width} × {timeline.Height}");
+                Field("FrameRateLabel", $"{VideoFormats.FormatRate(timeline.FrameRate)} fps");
+                properties.Children.Add(OpenTimelineEditor(timeline.Id));
+            }
             Field("InspectorTrackStats", $"{sequence.Tracks.Length} / {sequence.Markers.Length}");
             var end = timeline.Range.End ?? sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty().Max();
             Field("SequenceDuration", $"{Math.Max(0, end - timeline.Range.Start):0.###} s");

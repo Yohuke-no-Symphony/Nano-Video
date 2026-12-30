@@ -2,6 +2,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Desktop.Tasks;
 using NanoVideo.Core.Projects;
+using NanoVideo.Export;
 using NanoVideo.Export.Worker;
 using NanoVideo.Localization;
 using NanoVideo.Media;
@@ -16,7 +17,7 @@ internal static class VideoExport
         CreateTask(snapshot, new ExportTarget(output), trusted, overwrite, scopeId, scriptLogged);
 
     internal static StudioTask CreateTask(VersionSnapshot snapshot, ExportTarget output, bool trusted, bool overwrite, Guid? scopeId = null,
-        Action<ScriptLog>? scriptLogged = null, Action? beforeStart = null)
+        Action<ScriptLog>? scriptLogged = null, Action? beforeStart = null, VideoExportSettings? outputSettings = null)
     {
         return new("VideoExport", context =>
         {
@@ -24,7 +25,7 @@ internal static class VideoExport
             var progress = new MediaTaskProgress(context);
             var token = context.CancellationToken;
             return Task.Run(() => RunFrozenAsync(snapshot, output, token, progress, trusted, overwrite,
-                progress, progress.ReportBackend, context.EnterCommit, scriptLogged, beforeStart), token);
+                progress, progress.ReportBackend, context.EnterCommit, scriptLogged, beforeStart, outputSettings: outputSettings), token);
         }, $"{snapshot.File.Document.Name} · {Path.GetFileName(output.FullPath)}")
         {
             ScopeId = scopeId, Resources = [StudioTaskScope.FileResource(output.ResourcePath)]
@@ -34,19 +35,21 @@ internal static class VideoExport
     internal static async Task RunAsync(ProjectFile snapshot, string output, CancellationToken token,
         IProgress<double>? progress = null, bool trusted = false, bool overwrite = false,
         IProgress<SpectrumProgress>? spectrumProgress = null, Action<ExportEvent>? diagnostic = null,
-        Action? enterCommit = null, Action<ScriptLog>? scriptLogged = null, string? versionId = null)
+        Action? enterCommit = null, Action<ScriptLog>? scriptLogged = null, string? versionId = null,
+        VideoExportSettings? outputSettings = null)
     {
         token.ThrowIfCancellationRequested();
         var target = new ExportTarget(output);
         using var frozen = await VersionExport.FreezeAsync(snapshot, trusted, versionId, token).ConfigureAwait(false);
         await RunFrozenAsync(frozen, target, token, progress, trusted, overwrite, spectrumProgress, diagnostic,
-            enterCommit, scriptLogged).ConfigureAwait(false);
+            enterCommit, scriptLogged, outputSettings: outputSettings).ConfigureAwait(false);
     }
 
     internal static Task RunFrozenAsync(VersionSnapshot snapshot, ExportTarget output, CancellationToken token,
         IProgress<double>? progress, bool trusted, bool overwrite, IProgress<SpectrumProgress>? spectrumProgress,
         Action<ExportEvent>? diagnostic, Action? enterCommit, Action<ScriptLog>? scriptLogged,
-        Action? beforeStart = null, Action<ExportEvent>? completed = null, ExportSettings? settings = null)
+        Action? beforeStart = null, Action<ExportEvent>? completed = null, ExportSettings? settings = null,
+        VideoExportSettings? outputSettings = null)
     {
         token.ThrowIfCancellationRequested();
         snapshot.Verify();
@@ -62,7 +65,7 @@ internal static class VideoExport
             .ToDictionary(r => r.Id, r => AssetDisk.Resolve(file.DirectoryPath, r.Path));
         var inputs = document.Assets.Select(asset => AssetCatalog.Resolve(file, asset)).Concat(fonts.Values);
         return ExportClient.RunAsync(document, file.Path, inputs, output, trusted, overwrite, Report, token, enterCommit,
-            fonts, snapshot.Inputs, beforeStart);
+            fonts, snapshot.Inputs, beforeStart, outputSettings);
 
         void Report(ExportEvent value)
         {

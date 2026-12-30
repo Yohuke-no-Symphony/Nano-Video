@@ -57,7 +57,13 @@ public sealed class ClipComponentTests
         var vfx = ComponentCatalog.Get(EffectRole.VisualEffect).Create(Guid.NewGuid());
         var graph = ComponentCatalog.Get(EffectRole.Graph).Create(Guid.NewGuid());
         var scene = ClipComponents.Attach(ClipComponents.Attach(Sequence(clip), clip.Id, graph), clip.Id, vfx);
-        var asset = new GraphAsset(Guid.NewGuid(), "Particles", new([], [])) { Kind = GraphKind.Vfx };
+        var draft = new GraphAsset(Guid.NewGuid(), "Particles", new([], [])) { Kind = GraphKind.Vfx };
+        Assert.Throws<InvalidOperationException>(() => ClipComponents.BindGraph(scene, vfx.Id, draft));
+        var output = new VisualNode(Guid.NewGuid(), "GraphOutput", "Particles", 0, 0)
+        {
+            Ports = [new("value", "Particles", "Layer", false)]
+        };
+        var asset = draft with { Graph = new([output], []) };
         Assert.Throws<InvalidOperationException>(() => ClipComponents.BindGraph(scene, graph.Id, asset));
         var bound = ClipComponents.BindGraph(scene, vfx.Id, asset);
         Assert.Equal(asset.Id, ClipComponents.GetClip(bound, clip.Id).Effects[1].GraphId);

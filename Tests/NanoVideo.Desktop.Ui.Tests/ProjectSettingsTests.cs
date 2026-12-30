@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
@@ -14,61 +15,17 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class ProjectSettingsTests
 {
-    [AvaloniaFact]
-    public void ExportControlPreservesIndependentModesAndCancelsWithoutMutation()
-    {
-        var original = new ExportSettings(EncodeMode: HardwareMode.Gpu);
-        var model = new ExportOptionsViewModel(original);
-        var view = new ExportOptionsView { DataContext = model };
-        var dialog = new Window { Content = view };
-        try
-        {
-            dialog.Show();
-            Render(dialog);
-            Assert.NotNull(view.Encoder.Template);
-            Assert.NotNull(view.Decoder.Template);
-            Assert.True(view.Encoder.Bounds.Height > 0 && view.Decoder.Bounds.Height > 0);
-            Assert.Equal((int)HardwareMode.Gpu, view.Encoder.SelectedIndex);
-            Assert.Equal((int)HardwareMode.Auto, view.Decoder.SelectedIndex);
-            view.Encoder.SelectedIndex = (int)HardwareMode.Auto;
-            view.Decoder.SelectedIndex = (int)HardwareMode.Cpu;
-            Assert.Equal(new ExportSettings(DecodeMode: HardwareMode.Cpu), model.Build());
-            Assert.Equal(HardwareMode.Gpu, original.EncodeMode);
-        }
-        finally
-        {
-            dialog.Close();
-        }
-    }
-
     [Fact]
-    public void TimelineChangesPreserveTheOtherTimelineAndLatestProjectContent()
+    public void ProjectSettingsPreserveTheLatestTimelineAndOutputSettings()
     {
         var original = TimelineFiles.Prepare(new("Project.nvproj", ProjectDocument.CreateDefault("Project"))).Document;
-        var active = TimelineFiles.Create(original, "Second");
-        var settings = new ProjectSettingsViewModel(active);
-        Assert.Equal(active, settings.Build(active));
-        settings.Width = "1281";
-        Assert.Null(settings.Build(active));
-        Assert.Equal(1, settings.Page);
-        settings.Width = "1280";
-        settings.Height = "720";
-        settings.Rate = "30000/0";
-        Assert.Null(settings.Build(active));
-        settings.Rate = "30000/1001";
-        settings.Export.Codec = 1;
-        settings.Export.DecodeMode = (int)HardwareMode.Cpu;
-        settings.Export.EncodeMode = (int)HardwareMode.Gpu;
-        settings.Export.CopyCompatibleAudio = false;
-        var latest = active with { Range = new(1, 3) };
-        var updated = Assert.IsType<ProjectDocument>(settings.Build(latest));
-        Assert.Equal(latest.Range, updated.Range);
-        Assert.Equal((1280, 720, new FrameRate(30000, 1001)), (updated.Width, updated.Height, updated.FrameRate));
-        Assert.Equal(new ExportSettings(true, HardwareMode.Gpu, false, HardwareMode.Cpu), updated.Export);
-        var first = TimelineFiles.Select(updated, original.TimelineId);
-        Assert.Equal((original.Width, original.Height, original.FrameRate, original.Export),
-            (first.Width, first.Height, first.FrameRate, first.Export));
-        Assert.Null(settings.Build(first));
+        var settings = new ProjectSettingsViewModel(original) { Name = "Renamed" };
+        var latest = TimelineFiles.Create(original, "Second") with
+        {
+            Width = 720, Height = 1280, FrameRate = new(30000, 1001), Range = new(1, 3),
+            Export = new(true, HardwareMode.Gpu, false, HardwareMode.Cpu)
+        };
+        Assert.Equal(latest with { Name = "Renamed" }, settings.Build(latest));
     }
 
     [AvaloniaFact]
@@ -106,9 +63,8 @@ public sealed class ProjectSettingsTests
             Assert.NotEmpty(Assert.IsType<ProjectSettingsViewModel>(dialog.DataContext).Error);
             Assert.Same(original, studio.Document);
             dialog.NamespaceField.Text = "Show.Scripts";
-            dialog.Pages.SelectedIndex = 1;
-            Render(dialog);
-            dialog.RateField.Text = "24000/1001";
+            Assert.Empty(dialog.GetVisualDescendants().OfType<TabControl>());
+            Assert.Equal(2, dialog.GetVisualDescendants().OfType<TextBox>().Count());
             dialog.ApplyButton.RaiseEvent(new(Button.ClickEvent));
             await request;
             Assert.Empty(window.OwnedWindows);
@@ -127,7 +83,7 @@ public sealed class ProjectSettingsTests
             var reopened = ProjectStore.Open(file.Path).Document;
             Assert.Equal("Renamed", reopened.Name);
             Assert.Equal("Show.Scripts", reopened.ScriptNamespace);
-            Assert.Equal(new FrameRate(24000, 1001), reopened.FrameRate);
+            Assert.Equal(original.FrameRate, reopened.FrameRate);
             Assert.Equal(original.ScriptNamespace, ProjectDocument.CreateDefault("Other").ScriptNamespace);
 
             Task Execute(string id) => Assert.IsAssignableFrom<IAsyncRelayCommand>(

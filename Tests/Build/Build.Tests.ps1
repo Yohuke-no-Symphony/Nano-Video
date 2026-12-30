@@ -40,10 +40,10 @@ int32_t nv_media_check_runtime(void) { return $RuntimeStatus; }
         return $library
     }
 
-    Test-NanoVideoAbi (New-AbiFixture 1 0)
-    $wrongVersion = New-AbiFixture 2 0
-    $wrongRuntime = New-AbiFixture 1 -1
-    Assert-Throws { Test-NanoVideoAbi $wrongVersion } 'nv_media_abi_version 返回 2'
+    Test-NanoVideoAbi (New-AbiFixture 2 0)
+    $wrongVersion = New-AbiFixture 1 0
+    $wrongRuntime = New-AbiFixture 2 -1
+    Assert-Throws { Test-NanoVideoAbi $wrongVersion } 'nv_media_abi_version 返回 1'
     Assert-Throws { Test-NanoVideoAbi $wrongRuntime } 'nv_media_check_runtime 返回 -1'
 }
 

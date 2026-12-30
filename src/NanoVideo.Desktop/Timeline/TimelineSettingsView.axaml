@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             xmlns:timeline="using:NanoVideo.Desktop.Timeline"
+             x:Class="NanoVideo.Desktop.Timeline.TimelineSettingsView"
+             x:DataType="timeline:TimelineSettingsViewModel"
+             AutomationProperties.Name="{DynamicResource NV.CurrentTimelineSettings}">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.field">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinHeight" Value="24"/>
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="6">
+    <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="4">
+      <TextBox x:Name="WidthField" Text="{Binding Width, Mode=TwoWay}"
+               AutomationProperties.Name="{DynamicResource NV.CanvasWidth}" ToolTip.Tip="{DynamicResource NV.CanvasWidth}">
+        <TextBox.InnerLeftContent>
+          <TextBlock Classes="field" Text="{DynamicResource NV.VectorWidth}" Margin="6,0,0,0"/>
+        </TextBox.InnerLeftContent>
+      </TextBox>
+      <Button Grid.Column="1" x:Name="SwapButton" Classes="tool" Command="{Binding SwapSizeCommand}"
+              AutomationProperties.Name="{DynamicResource NV.TimelineSwapSize}" ToolTip.Tip="{DynamicResource NV.TimelineSwapSize}">
+        <wb:WorkbenchIcon Kind="ClipTransform" Width="16" Height="16"/>
+      </Button>
+      <TextBox Grid.Column="2" x:Name="HeightField" Text="{Binding Height, Mode=TwoWay}"
+               AutomationProperties.Name="{DynamicResource NV.CanvasHeight}" ToolTip.Tip="{DynamicResource NV.CanvasHeight}">
+        <TextBox.InnerLeftContent>
+          <TextBlock Classes="field" Text="{DynamicResource NV.VectorHeight}" Margin="6,0,0,0"/>
+        </TextBox.InnerLeftContent>
+      </TextBox>
+      <Button Grid.Column="3" x:Name="SizePresets" Classes="tool" AutomationProperties.Name="{DynamicResource NV.TimelineSizePresets}"
+              ToolTip.Tip="{DynamicResource NV.TimelineSizePresets}">
+        <wb:WorkbenchIcon Kind="ChevronDown" Width="15" Height="15"/>
+      </Button>
+    </Grid>
+    <Grid ColumnDefinitions="0.36*,0.64*,Auto" ColumnSpacing="4">
+      <TextBlock Classes="field" Text="{DynamicResource NV.FrameRateLabel}"/>
+      <TextBox Grid.Column="1" x:Name="RateField" Text="{Binding Rate, Mode=TwoWay}"
+               InnerRightContent="fps" AutomationProperties.Name="{DynamicResource NV.FrameRate}" ToolTip.Tip="{DynamicResource NV.FrameRateTip}"/>
+      <Button Grid.Column="2" x:Name="RatePresets" Classes="tool" AutomationProperties.Name="{DynamicResource NV.TimelineRatePresets}"
+              ToolTip.Tip="{DynamicResource NV.TimelineRatePresets}">
+        <wb:WorkbenchIcon Kind="ChevronDown" Width="15" Height="15"/>
+      </Button>
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+      <TextBlock Classes="field" Text="{DynamicResource NV.MasterRange}" TextWrapping="Wrap"/>
+      <Button Grid.Column="1" x:Name="FullButton" Classes="flat" Content="{DynamicResource NV.FullTrack}"
+              Command="{Binding FullTrackCommand}"/>
+    </Grid>
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+      <TextBlock Classes="field" Text="{DynamicResource NV.InPoint}"/>
+      <TextBlock Grid.Column="1" Classes="field" Text="{DynamicResource NV.OutPoint}"/>
+      <TextBox Grid.Row="1" x:Name="StartField" Text="{Binding Start, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.InPoint}"/>
+      <TextBox Grid.Row="1" Grid.Column="1" x:Name="EndField" Text="{Binding End, Mode=TwoWay}"
+               PlaceholderText="{DynamicResource NV.TrackEnd}" AutomationProperties.Name="{DynamicResource NV.OutPoint}"/>
+    </Grid>
+    <CheckBox x:Name="Restart" Content="{DynamicResource NV.TimelineRestart}" IsChecked="{Binding RestartAnimation, Mode=TwoWay}"
+              ToolTip.Tip="{DynamicResource NV.RestartProgress}"/>
+    <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+               TextWrapping="Wrap" Foreground="#F4A687" FontSize="12"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+      <Button x:Name="RevertButton" Content="{DynamicResource NV.TimelineRevert}" Command="{Binding RevertCommand}"/>
+      <Button x:Name="ApplyButton" Content="{DynamicResource NV.Apply}" Classes="primary" Command="{Binding ApplyCommand}"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

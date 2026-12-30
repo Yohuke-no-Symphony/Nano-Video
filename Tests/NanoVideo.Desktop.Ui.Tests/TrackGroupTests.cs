@@ -48,7 +48,9 @@ public sealed class TrackGroupTests
             Assert.Equal("-0.25", graph.Canvas.Scene.Cards.Single(card => card.Ids.Contains(background.Id))
                 .Fields.Single(field => field.Key == "motion").Text);
             graph.ClearSelection();
-            Assert.Empty(panel.GetLogicalDescendants().OfType<TextBox>());
+            var settings = Assert.Single(panel.GetLogicalDescendants().OfType<TimelineSettingsView>());
+            Assert.Equal(settings.GetLogicalDescendants().OfType<TextBox>(),
+                panel.GetLogicalDescendants().OfType<TextBox>());
         }
         finally
         {

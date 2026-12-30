@@ -365,7 +365,7 @@ internal sealed partial class StudioController
         }
         if (node.Kind == "Subgraph")
         {
-            var children = Document.Graphs.Where(g => g.Kind == GraphModes.ChildKind(editor.Canvas.Mode) && g.Id != currentGraphId && CanReference(g));
+            var children = editor.Canvas.Graphs;
             var subgraph = References("InspectorSubgraph", children.Select(g => (g.Id, g.Name)), node.GraphId);
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphSubgraphFile"),
                 DraftPicker(subgraph, nameof(VisualNode.GraphId))));

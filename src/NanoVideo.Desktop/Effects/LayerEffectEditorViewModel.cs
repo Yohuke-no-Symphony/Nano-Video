@@ -104,7 +104,7 @@ internal sealed partial class LayerEffectEditorViewModel : ObservableObject, IDi
         }
         else
         {
-            foreach (var graph in project.Graphs.Where(graph => graph is { Kind: GraphKind.Filter, Definition: null }))
+            foreach (var graph in project.Graphs.Where(graph => graph is { Kind: GraphKind.Filter, Definition: null, HasTimelineOutput: true }))
             {
                 Steps.Add(new(graph.Name, false, Refresh) { CanMove = true, Effect = new(Guid.NewGuid(), graph.Id) });
             }

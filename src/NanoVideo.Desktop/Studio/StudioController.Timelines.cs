@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Layout;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
@@ -135,62 +134,58 @@ internal sealed partial class StudioController
         }
     }
 
-    private async Task TimelineSettingsAsync()
+    private Task TimelineSettingsAsync()
     {
-        if (File is null)
+        if (File is not null && assets.Model.Find(Document.TimelineId) is { } row)
         {
-            return;
-        }
-        var clip = Document.Range;
-        var sourceLength = pipeline?.SourceDuration ?? 0;
-        var start = new TextBox { Text = clip.Start.ToString("0.######"), Width = 104 };
-        var end = new TextBox { Text = clip.End?.ToString("0.######"), PlaceholderText = UiLanguage.Get("TrackEnd"), Width = 104 };
-        var mode = new ComboBox
-        {
-            ItemsSource = new[] { UiLanguage.Get("ExcerptProgress"), UiLanguage.Get("RestartProgress") },
-            SelectedIndex = clip.RestartAnimation ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var width = new TextBox { Text = Document.Width.ToString(), Width = 88 };
-        var height = new TextBox { Text = Document.Height.ToString(), Width = 88 };
-        var rate = Document.FrameRate;
-        var fps = new TextBox { Width = 110, Text = rate.Denominator == 1 ? $"{rate.Numerator}" : $"{rate.Numerator}/{rate.Denominator}" };
-        var actions = Row();
-        var error = Label("", 12);
-        error.IsVisible = false;
-        var dialog = Dialog(UiLanguage.Format("TimelineTitle", Document.TimelineName), Column(
-            Label(UiLanguage.Get("CanvasRate")), Row(width, Label("×"), height, Label(UiLanguage.Get("Pixels")), fps, Label("fps")),
-            Label(sourceLength > 0 ? UiLanguage.Format("MasterRangeLength", TimelineRange.Format(sourceLength)) :
-                UiLanguage.Get("MasterRange")),
-            Row(Label(UiLanguage.Get("InPoint")), start, Label(UiLanguage.Get("OutPoint")), end, Button(UiLanguage.Get("FullTrack"), () =>
+            InspectProjectItems([row], true);
+            if (MainInspector.Body.Content is ScrollViewer scroll)
             {
-                start.Text = "0";
-                end.Text = "";
-            })), mode, error, actions), 510);
-        actions.Children.Add(Button(UiLanguage.Get("Ok"), () =>
-        {
-            var parts = fps.Text?.Split('/') ?? [];
-            var denominator = 1;
-            var finish = 0d;
-            if (!int.TryParse(width.Text, out var w) || !int.TryParse(height.Text, out var h) || w <= 0 || h <= 0 ||
-                w % 2 != 0 || h % 2 != 0 || parts.Length is < 1 or > 2 || !int.TryParse(parts[0], out var numerator) ||
-                numerator <= 0 || parts.Length == 2 && (!int.TryParse(parts[1], out denominator) || denominator <= 0) ||
-                !double.TryParse(start.Text, out var begin) || !double.IsFinite(begin) || begin < 0 ||
-                !string.IsNullOrWhiteSpace(end.Text) && (!double.TryParse(end.Text, out finish) || !double.IsFinite(finish) || finish <= begin) ||
-                sourceLength > 0 && (begin >= sourceLength || finish > sourceLength + 1e-6))
-            {
-                error.Text = UiLanguage.Get("InvalidTimeline");
-                error.IsVisible = true;
-                return;
+                scroll.ScrollToHome();
             }
-            position = 0;
+        }
+        return Task.CompletedTask;
+    }
+
+    private void InspectCurrentTimeline()
+    {
+        Section("Screen", UiLanguage.Resource("InspectorCanvas"),
+            WorkbenchIcon.Button("Export", "VideoExport", () => _ = RunAsync(ExportAsync)));
+        var project = ProjectId;
+        var revision = Revision;
+        var panel = properties;
+        var view = new TimelineSettingsView();
+        view.DataContext = new TimelineSettingsViewModel(Document, updated =>
+        {
+            if (closing || Operations.IsEditingRestricted || ProjectId != project || Revision != revision ||
+                updated.TimelineId != Document.TimelineId || !panel.Children.Contains(view))
+            {
+                throw new InvalidOperationException(UiLanguage.Get("OpenProjectChanged"));
+            }
+            if (Document.Range != updated.Range)
+            {
+                position = 0;
+            }
+            // 保存可能已重建文件索引。只将面板中编辑的字段合并到当前文档。
             Edit(Document with
             {
-                Width = w, Height = h, FrameRate = new(numerator, denominator),
-                Range = new(begin, finish == 0 ? null : finish, mode.SelectedIndex == 1)
-            });
-            dialog.Close();
-        }, true));
-        actions.Children.Add(Button(UiLanguage.Get("Cancel"), dialog.Close));
-        await dialog.ShowDialog(Window);
+                Width = updated.Width, Height = updated.Height, FrameRate = updated.FrameRate, Range = updated.Range
+            }, null, timelineAction: "CurrentTimelineSettings");
+        });
+        panel.Children.Add(view);
+    }
+
+    private Button OpenTimelineEditor(Guid id)
+    {
+        var project = ProjectId;
+        var open = Button(UiLanguage.Resource("TimelineOpenEdit"), () => _ = RunAsync(async () =>
+        {
+            if (ProjectId == project && await SwitchTimelineAsync(id) && ProjectId == project)
+            {
+                await TimelineSettingsAsync();
+            }
+        }));
+        open.Name = "TimelineOpenEdit";
+        return open;
     }
 }

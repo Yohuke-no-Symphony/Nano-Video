@@ -65,7 +65,7 @@ public static class LogicGraphs
                 _ => node
             }).ToArray()
         };
-        var expanded = Subgraphs.Expand(root, definitions);
+        var expanded = Subgraphs.Expand(root, definitions, graph);
         foreach (var node in expanded.Nodes)
         {
             if (node.Kind is not ("EffectInput" or "LogicOutput" or "VectorRelay") && !IsSupported(graph.Kind, node.Kind))

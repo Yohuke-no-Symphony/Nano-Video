@@ -6,6 +6,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
@@ -48,6 +49,8 @@ public sealed class ProjectDialogTests : IDisposable
                     Assert.Equal(pack.Strings["OpenSelectedProject"], welcome.OpenSelected.Content);
                     Assert.Equal("保存", Assert.Single(recent.Visible).Name);
                     Assert.Equal(pack.Strings["NewProjectTitle"], setup.Title);
+                    Assert.Contains(setup.GetVisualDescendants().OfType<TextBlock>(),
+                        label => label.IsVisible && label.Text == pack.Strings["FirstTimeline"]);
                     Assert.Equal(pack.Strings["UntitledProject"], draft.Name);
                     Assert.Equal(pack.Strings["CreateProject"], setup.Submit.Content);
                     draft.Rate = "1/0";

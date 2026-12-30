@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Workbench.ExportWindow"
+        x:DataType="wb:ExportOptionsViewModel"
+        Title="{DynamicResource NV.ExportSettings}" WindowStartupLocation="CenterOwner"
+        Width="990" Height="674" MinWidth="810" MinHeight="478">
+  <Window.Styles>
+    <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml"/>
+    <Style Selector="Expander">
+      <Setter Property="Padding" Value="10,8"/>
+    </Style>
+    <Style Selector="TextBlock.spec">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,440">
+    <Grid Margin="18,14,16,16" RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="10">
+      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="SemiBold"/>
+      <Border Grid.Row="1" Background="#111315" CornerRadius="4" ClipToBounds="True">
+        <Grid>
+          <wb:ExportPreview x:Name="Picture"/>
+          <TextBlock x:Name="PreviewMessage" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="field"
+                     Margin="12" TextWrapping="Wrap" Text="{DynamicResource NV.PreparingFrame}"/>
+        </Grid>
+      </Border>
+      <Grid Grid.Row="2" ColumnDefinitions="96,*">
+        <TextBlock Classes="field" Text="{DynamicResource NV.Output.Source}"/>
+        <TextBlock Grid.Column="1" Classes="spec" Text="{Binding SourceFormat}"/>
+      </Grid>
+      <Grid Grid.Row="3" ColumnDefinitions="96,*">
+        <TextBlock Classes="field" Text="{DynamicResource NV.Output.Result}"/>
+        <TextBlock Grid.Column="1" Classes="spec" Foreground="{DynamicResource WorkbenchAccent}" Text="{Binding Summary}"/>
+      </Grid>
+      <TextBlock Grid.Row="4" Classes="field" Margin="96,0,0,0" Text="{Binding Timing}"/>
+    </Grid>
+    <Border Grid.Column="1" Background="{DynamicResource WorkbenchSurface}" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource WorkbenchBorder}">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <wb:ExportOptionsView Margin="14,14,16,12"/>
+      </ScrollViewer>
+    </Border>
+    <Border Grid.Row="1" Grid.ColumnSpan="2" Padding="18,12" Background="{DynamicResource WorkbenchSurface}"
+            BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+        <TextBlock Classes="field" Text="{DynamicResource NV.Output.Path}"/>
+        <TextBox Grid.Column="1" x:Name="OutputPath" Text="{Binding Path, Mode=TwoWay}" IsReadOnly="True"
+                 ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{DynamicResource NV.Output.Path}"/>
+        <Button Grid.Column="2" Classes="action" Click="Browse" Content="{DynamicResource NV.Output.Browse}"/>
+        <Button Grid.Column="3" Classes="action" IsCancel="True" Click="Cancel" Content="{DynamicResource NV.Cancel}"/>
+        <Button Grid.Column="4" x:Name="ExportButton" Classes="action primary" IsDefault="True" Click="Accept"
+                Content="{DynamicResource NV.StartExport}" IsEnabled="{Binding CanExport}"/>
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Foreground="#F4A687" TextWrapping="Wrap" Text="{Binding Error}"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

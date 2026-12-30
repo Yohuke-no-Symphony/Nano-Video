@@ -123,7 +123,7 @@ internal sealed partial class StudioController
                 {
                     return Change(effect with { GraphId = Guid.Empty });
                 }
-                var next = document.Graphs.Concat(GraphPresets.All).SingleOrDefault(g => g.Id == id && g.Kind == graphKind)
+                var next = document.Graphs.Concat(GraphPresets.All).SingleOrDefault(g => g.Id == id && g.Kind == graphKind && g.HasTimelineOutput)
                     ?? throw ReferenceChanged();
                 GraphReferences.Resolve(next.Graph, document.Graphs, next);
                 if (!ClipComponents.CanRebindGraph(effect, graph, next) ||
@@ -214,8 +214,8 @@ internal sealed partial class StudioController
         {
             return new(new(node.Id, field, ["Graph"], node.GraphId, false), id =>
             {
-                var child = document.Graphs.FirstOrDefault(g => g.Id == id && g.Kind == GraphModes.ChildKind(graph.Kind))
-                    ?? throw ReferenceChanged();
+                var child = document.Graphs.FirstOrDefault(g => g.Id == id) ?? throw ReferenceChanged();
+                Subgraphs.ValidateReferences(new([Subgraphs.Instance(child, 0, 0)], []), document.Graphs, graph);
                 var ports = Subgraphs.Ports(child);
                 var connected = graph.Graph.Connections.Where(edge => edge.From == node.Id || edge.To == node.Id);
                 foreach (var edge in connected)

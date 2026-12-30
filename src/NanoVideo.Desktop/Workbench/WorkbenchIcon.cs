@@ -97,6 +97,9 @@ public sealed class WorkbenchIcon : TemplatedControl
     }
 
     internal static Geometry GeometryFor(string name)
+        => StreamGeometry.Parse(PathData(name));
+
+    internal static string PathData(string name)
     {
         var kind = name switch
         {
@@ -133,6 +136,20 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Revoke" => MaterialIconKind.ShieldOffOutline,
             "Keyboard" => MaterialIconKind.KeyboardOutline,
             "Shader" => MaterialIconKind.CreationOutline,
+            "Generator" => MaterialIconKind.AnimationPlayOutline,
+            "ShaderGraph" => MaterialIconKind.VectorPolygon,
+            "Vfx" => MaterialIconKind.Atom,
+            "VisualScript" => MaterialIconKind.StateMachine,
+            "Material" => MaterialIconKind.CubeOutline,
+            "ShaderFilter" => MaterialIconKind.ImageFilterBlackWhite,
+            "ShaderTransition" => MaterialIconKind.TransitionMasked,
+            "ShaderVertex" => MaterialIconKind.VectorTriangle,
+            "ShaderCompute" => MaterialIconKind.Memory,
+            "Include" => MaterialIconKind.FileLinkOutline,
+            "Component" => MaterialIconKind.PuzzleOutline,
+            "EditorTool" => MaterialIconKind.ToolboxOutline,
+            "ScriptNode" => MaterialIconKind.Function,
+            "PlainClass" => MaterialIconKind.LanguageCsharp,
             "Star" => MaterialIconKind.Star,
             "Check" => MaterialIconKind.Check,
             "ChevronDown" => MaterialIconKind.ChevronDown,
@@ -240,6 +257,6 @@ public sealed class WorkbenchIcon : TemplatedControl
             "File" => MaterialIconKind.FileDocumentOutline,
             _ => throw new ArgumentException(UiLanguage.Format("UnknownWorkbenchIcon", name), nameof(name))
         };
-        return StreamGeometry.Parse(MaterialIconDataProvider.GetData(kind));
+        return MaterialIconDataProvider.GetData(kind);
     }
 }

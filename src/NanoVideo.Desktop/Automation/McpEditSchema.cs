@@ -116,7 +116,7 @@ internal static partial class McpEditSchema
     {
         "kind" when op == "track_add" => new { type = "string", @enum = new[] { "standard", "group" } },
         "kind" when op == "graph_add" => new { type = "string", @enum = new[] { "generator", "filter", "transition",
-            "subgraph", "property", "script", "shader", "shaderSubgraph", "vfx" } },
+            "property", "script", "shader", "vfx" } },
         "kind" when op == "mask_set" => new { type = "string", @enum = new[] { "rectangle", "ellipse", "path" } },
         "kind" when op == "marker_set" => new { type = "string", @enum = new[] { "point", "region", "chapter" } },
         "kind" when op is "clip_insert" or "content_replace" => new { type = "string", description = "Use assetId for media, graphId for effect, compositionId for composition.",

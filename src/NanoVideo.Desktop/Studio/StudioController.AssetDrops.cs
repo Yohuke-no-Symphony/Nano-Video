@@ -29,7 +29,9 @@ internal sealed partial class StudioController
             e.DragEffects = DragDropEffects.None;
             // 拖动期间工程可能已刷新。不要接收另一窗口中同 GUID 的旧对象。
             if (CurrentDefinition is null || IsPreset || rows is not [{ Missing: false } row] ||
-                assets.Model.Find(row.Id) != row || !(row.CanInsert && row.Script || row.Type == "Material"))
+                assets.Model.Find(row.Id) != row ||
+                !(row.CanInsert && row.Script || row.Type == "Material" ||
+                    row.Graph && canvas.Graphs.Any(graph => graph.Id == row.Id)))
             {
                 return;
             }
@@ -42,7 +44,11 @@ internal sealed partial class StudioController
             var position = new Point(offset.X, offset.Y);
             _ = RunAsync(() =>
             {
-                if (row.Resource is { Extension: ".nvmat" } material)
+                if (row.Graph)
+                {
+                    InsertSubgraph(row.Id, position);
+                }
+                else if (row.Resource is { Extension: ".nvmat" } material)
                 {
                     InsertMaterial(material, position);
                 }

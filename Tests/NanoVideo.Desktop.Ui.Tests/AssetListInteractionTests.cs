@@ -17,6 +17,76 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class AssetListInteractionTests
 {
     [AvaloniaFact]
+    public void CreationMenusUseDistinctGlyphsAndOnlyOfferGraphTemplates()
+    {
+        var initial = UiLanguage.Current;
+        var tree = CreatePanel();
+        var window = new Window { Content = tree };
+        try
+        {
+            window.Show();
+            foreach (var language in UiLanguage.Packs)
+            {
+                UiLanguage.Use(language.LanguageID);
+                var toolbar = Assert.IsType<MenuFlyout>(tree.CreateButton.Flyout);
+                var context = Assert.Single(tree.CreateContextMenu().Items.OfType<MenuItem>(),
+                    item => Equals(item.Header, UiLanguage.Get("ProjectCreate")));
+                var items = Descendants(toolbar.Items).ToArray();
+                Assert.Equal(items.Select(i => i.Header), Descendants(context.Items).Select(i => i.Header));
+                var shapes = items.Select(i => WorkbenchIcon.PathData(Assert.IsType<WorkbenchIcon>(i.Icon).Kind)).ToArray();
+                Assert.Equal(shapes.Length, shapes.Distinct().Count());
+                Assert.DoesNotContain(items, i => Equals(i.Header, UiLanguage.Get("CreateGraph")) ||
+                    Equals(i.Header, UiLanguage.Get("ShaderSubgraph")));
+                Assert.Contains(items, i => Equals(i.Header, UiLanguage.Get("NewFilter")));
+                Assert.Contains(items, i => Equals(i.Header, UiLanguage.Get("ComponentShaderGraph")));
+            }
+        }
+        finally
+        {
+            window.Close();
+            UiLanguage.Use(initial);
+        }
+
+        static IEnumerable<MenuItem> Descendants(ItemCollection items) =>
+            items.OfType<MenuItem>().SelectMany(item => Descendants(item.Items).Prepend(item));
+    }
+
+    [AvaloniaFact]
+    public void MasterAudioRetainsItsDetailsButUsesTheSameForegroundAsOtherAudio()
+    {
+        var tree = new AssetTreeView();
+        var path = typeof(AssetListInteractionTests).Assembly.Location;
+        var first = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, path, true);
+        var second = first with { Id = Guid.NewGuid() };
+        var document = ProjectDocument.CreateDefault("Audio") with { Assets = [first, second] };
+        var window = new Window { Width = 580, Height = 480, Content = tree };
+        try
+        {
+            window.Show();
+            foreach (var twoColumns in new[] { false, true })
+            {
+                tree.Model.TwoColumns = twoColumns;
+                foreach (var master in new[] { first, second })
+                {
+                    tree.Model.SetContext(document with { MasterId = master.Id }, null);
+                    tree.Model.Search = "t:Audio";
+                    Render(window);
+                    var audio = tree.Model.Visible.Where(row => row.Asset is not null).ToArray();
+                    Assert.Equal(2, audio.Length);
+                    Assert.Contains(UiLanguage.Get("Master"), audio.Single(row => row.Master).Summary);
+                    var cells = audio.Select(row => tree.Tree.ContainerFromItem(row)!.GetVisualDescendants().ToArray()).ToArray();
+                    Assert.Single(cells.Select(cell => cell.OfType<TextBlock>().Single(text => text.IsEffectivelyVisible).Foreground).Distinct());
+                    Assert.Single(cells.Select(cell => cell.OfType<WorkbenchIcon>().Single(icon => icon.Kind == "Audio").Foreground).Distinct());
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void ActiveInspectionWaitsForReleaseAndIgnoresRefreshAndFocus()
     {
         var tree = CreatePanel();

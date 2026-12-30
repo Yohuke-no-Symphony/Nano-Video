@@ -11,6 +11,47 @@ public sealed class McpGraphModeTests
 {
     private static readonly object project = new { kind = "project" };
 
+    [AvaloniaFact]
+    public async Task OrdinaryGraphReferencesAreDiscoverableAndCyclesFailAtomically()
+    {
+        var parent = EffectGraphs.Create(GraphKind.Generator, "Scene");
+        var filter = EffectGraphs.Create(GraphKind.Filter, "Effect");
+        var events = EffectGraphs.Create(GraphKind.Script, "Events");
+        await using var app = new McpStudioFixture(ProjectDocument.CreateDefault("References") with
+        {
+            Graphs = [parent, filter, events]
+        });
+        var graphId = parent.Id;
+        var catalog = await app.InvokeAsync("list_node_types", new { graphId });
+        var available = catalog.GetProperty("types").EnumerateArray().Where(row =>
+            row.GetProperty("kind").GetString() == "Subgraph").ToArray();
+        Assert.Equal(filter.Id, Assert.Single(available).GetProperty("definitionId").GetGuid());
+        var source = parent.Graph.Nodes.Single(node => node.Kind == "Particles");
+        var sink = parent.Graph.Nodes.Single(node => node.Kind == "GraphOutput");
+        var input = filter.Graph.Nodes.Single(node => node.Kind == "GraphInput");
+        var output = filter.Graph.Nodes.Single(node => node.Kind == "GraphOutput");
+        await app.ApplyAsync([
+            new { op = "node_add", graphId, kind = "Subgraph", definitionId = filter.Id, tempId = "call" },
+            new { op = "edge_disconnect", graphId, from = source.Id, output = "layer", to = sink.Id, input = "value" },
+            new { op = "edge_connect", graphId, from = source.Id, output = "layer", to = "call", input = input.Id.ToString("N") },
+            new { op = "edge_connect", graphId, from = "call", output = output.Id.ToString("N"), to = sink.Id, input = "value" },
+            new { op = "node_add", graphId, kind = "GraphOutput", portType = "Number", label = "Energy" }
+        ], project);
+        var before = app.Studio.Document;
+        var referenced = before.Graphs.Single(graph => graph.Id == graphId);
+        Assert.Contains(referenced.Graph.Nodes, node => node.GraphId == filter.Id);
+        Assert.True(referenced.HasTimelineOutput);
+        var cycle = await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "node_add", graphId = filter.Id, kind = "Subgraph", definitionId = parent.Id }
+        ], project));
+        Assert.Equal("graph_cycle", cycle.Code);
+        var denied = await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "node_add", graphId, kind = "Subgraph", definitionId = events.Id }
+        ], project));
+        Assert.Equal("invalid_reference", denied.Code);
+        Assert.Equal(before, app.Studio.Document);
+    }
+
     [AvaloniaTheory]
     [InlineData("property", "Vector3", 3)]
     [InlineData("script", "Vector4", 4)]
@@ -146,7 +187,7 @@ public sealed class McpGraphModeTests
             new { op = "graph_extract", name = "Sample texture", graphId = shader, nodeIds = new[] { sample.Id }, tempId = "child" }
         ], project);
         var child = extracted.GetProperty("tempIds").GetProperty("child").GetGuid();
-        Assert.Equal(GraphKind.ShaderSubgraph, studio.Document.Graphs.Single(g => g.Id == child).Kind);
+        Assert.Equal(GraphKind.Shader, studio.Document.Graphs.Single(g => g.Id == child).Kind);
         Assert.DoesNotContain("ShaderPixel", await Kinds(child, "subgraph"));
         var key = ids.GetProperty("color").GetGuid().ToString("N");
         var input = ids.GetProperty("map").GetGuid().ToString("N");

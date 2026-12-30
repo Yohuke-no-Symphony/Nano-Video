@@ -28,9 +28,7 @@ internal sealed partial class StudioController
                 };
                 properties.Children.Add(new InspectorRow(UiLanguage.Resource(kind), ShaderNodeLink(graph, node)));
             }
-            if (graph.Kind == GraphKind.Shader
-                ? outputs.Count(n => n.Kind == "ShaderPixel") != 1 || outputs.Count(n => n.Kind == "ShaderVertex") > 1
-                : outputs.Length == 0)
+            if (!graph.HasTimelineOutput && !outputs.Any(n => n.Kind == "GraphOutput"))
             {
                 properties.Children.Add(InspectorRow.Description(graph.Kind == GraphKind.Shader
                     ? UiLanguage.Resource("ShaderGraphOutput") : UiLanguage.Resource("GraphSubgraphNeedsOutput", graph.Name)));

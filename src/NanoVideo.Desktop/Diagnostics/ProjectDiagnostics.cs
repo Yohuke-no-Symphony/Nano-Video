@@ -42,10 +42,12 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
             token.ThrowIfCancellationRequested();
             InspectResource(resource);
         }
+        var roots = ProjectReferences.Sequences(document).SelectMany(ProjectReferences.Effects)
+            .Select(effect => effect.GraphId).ToHashSet();
         foreach (var graph in document.Graphs)
         {
             token.ThrowIfCancellationRequested();
-            InspectGraph(graph);
+            InspectGraph(graph, roots.Contains(graph.Id));
         }
         foreach (var timeline in document.Timelines)
         {
@@ -181,7 +183,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
         }
     }
 
-    private void InspectGraph(GraphAsset graph)
+    private void InspectGraph(GraphAsset graph, bool mounted)
     {
         try
         {
@@ -222,6 +224,15 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
                         GraphId: graph.Id, NodeId: node.Id));
                 }
             }
+            Subgraphs.ValidateReferences(graph.Graph, document.Graphs, graph);
+            if (!mounted && Subgraphs.IsReferenceOnly(graph))
+            {
+                if (GraphModes.IsShader(graph.Kind))
+                {
+                    _ = InspectShader(graph, function: true);
+                }
+                return;
+            }
             if (graph.Kind != GraphKind.Subgraph)
             {
                 programs[graph.Id] = graph.Kind switch
@@ -240,7 +251,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
         }
     }
 
-    private VisualNode[] InspectShader(GraphAsset graph)
+    private VisualNode[] InspectShader(GraphAsset graph, bool function = false)
     {
         string Source(Guid id)
         {
@@ -248,7 +259,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
                 ?? throw new InvalidDataException(UiLanguage.Get("MissingSource"));
             return ShaderIncludes.Expand(document.Resources, script.Path ?? "", script.Source);
         }
-        if (graph.Kind == GraphKind.ShaderSubgraph)
+        if (function || graph.Kind == GraphKind.ShaderSubgraph)
         {
             ShaderGraphs.ValidateSubgraph(graph, Source, document.Graphs);
         }

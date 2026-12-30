@@ -36,9 +36,6 @@
     <Style Selector="TextBlock.folder">
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="TextBlock.master">
-      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
-    </Style>
     <Style Selector="TextBlock.missing">
       <Setter Property="Foreground" Value="#F7AF83" />
     </Style>
@@ -50,9 +47,6 @@
     </Style>
     <Style Selector="wb|WorkbenchIcon.script">
       <Setter Property="Foreground" Value="#AAA7E7" />
-    </Style>
-    <Style Selector="wb|WorkbenchIcon.master">
-      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
     </Style>
     <Style Selector="Button.flat">
       <Setter Property="Padding" Value="0" />
@@ -154,10 +148,10 @@
             </Button>
             <Panel Grid.Column="2" Width="{Binding IconSize}" Height="{Binding IconSize}" Margin="2,3">
             <wb:WorkbenchIcon Kind="{Binding Icon}" Width="{Binding IconSize}" Height="{Binding IconSize}"
-                              Classes.folder="{Binding IsFolder}" Classes.master="{Binding Master}" Classes.script="{Binding Script}" />
+                              Classes.folder="{Binding IsFolder}" Classes.script="{Binding Script}" />
             <local:AssetThumbnail IsVisible="{Binding ShowImage}" Stretch="Uniform" />
             </Panel>
-            <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.folder="{Binding IsFolder}" Classes.master="{Binding Master}"
+            <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.folder="{Binding IsFolder}"
                        Classes.missing="{Binding HasWarning}" Margin="4,0,3,0" />
             <wb:WorkbenchIcon Grid.Column="4" Kind="Warning" Width="14" Height="14" IsVisible="{Binding HasWarning}"
                               Foreground="#F7AF83" ToolTip.Tip="{Binding Warning}" AutomationProperties.Name="{Binding Warning}" />

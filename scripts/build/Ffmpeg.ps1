@@ -143,9 +143,19 @@ function Assert-NanoVideoToolDirectory
         if ($check.Status -ne 'Ready') { throw $check.Detail }
     }
     $encoders = Invoke-CheckedTool "$Bin/ffmpeg$suffix" @('-hide_banner', '-encoders')
-    foreach ($required in 'libx264', 'libx265', 'aac')
+    foreach ($required in 'libx264', 'libx265', 'libvpx', 'libvpx-vp9', 'libsvtav1', 'prores_ks', 'aac', 'libopus', 'pcm_s16le')
     {
-        if ($encoders -notmatch "\s$required\s") { throw "FFmpeg 缺少软件编码器 $required。" }
+        if ($encoders -notmatch "(?m)^\s*[VA]\S{5}\s+$required\s") { throw "FFmpeg 缺少软件编码器 $required。" }
+    }
+    $prores = Invoke-CheckedTool "$Bin/ffmpeg$suffix" @('-hide_banner', '-h', 'encoder=prores_ks')
+    if ($prores -notmatch '\byuva444p10le\b' -or $prores -notmatch '\b4444xq\b' -or $prores -notmatch '\balpha_bits\b')
+    {
+        throw 'FFmpeg 的 prores_ks 缺少 ProRes 4444 XQ 或透明通道支持。'
+    }
+    $muxers = Invoke-CheckedTool "$Bin/ffmpeg$suffix" @('-hide_banner', '-muxers')
+    foreach ($required in 'nut', 'mp4', 'matroska', 'webm', 'mov', 'opus', 'wav')
+    {
+        if ($muxers -notmatch "(?m)^\s*E\s+$required\s") { throw "FFmpeg 缺少封装器 $required。" }
     }
 }
 

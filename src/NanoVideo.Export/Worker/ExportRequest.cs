@@ -11,17 +11,21 @@ internal sealed record ExportRequest(int Version, Guid JobId, string ProjectPath
 
     public long? FrameIndex { get; init; }
 
-    internal const int PROTOCOL_VERSION = 3;
+    public VideoExportSettings? Settings { get; init; }
+
+    internal const int PROTOCOL_VERSION = 4;
 
     internal ProjectDocument Restore()
     {
         if (Version != PROTOCOL_VERSION || Snapshot.FormatVersion != ProjectDocument.CURRENT_VERSION ||
             JobId == Guid.Empty || !Path.IsPathFullyQualified(ProjectPath) ||
             !Path.IsPathFullyQualified(TemporaryPath) || FrameIndex < 0 ||
-            !string.Equals(Path.GetExtension(TemporaryPath), FrameIndex.HasValue ? ".png" : ".mp4", StringComparison.OrdinalIgnoreCase))
+            (FrameIndex.HasValue ? Settings is not null || !Path.GetExtension(TemporaryPath).Equals(".png", StringComparison.OrdinalIgnoreCase) :
+                !VideoContainers.IsVideo(TemporaryPath)))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportWorkerInvalidRequest"));
         }
+        Settings?.Validate(TemporaryPath);
         var resources = Snapshot.Resources.ToArray();
         for (var i = 0; i < resources.Length; i++)
         {

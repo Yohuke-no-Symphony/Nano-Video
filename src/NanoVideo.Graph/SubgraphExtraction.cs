@@ -6,12 +6,16 @@ namespace NanoVideo.Graph;
 public static class SubgraphExtraction
 {
     public static (GraphAsset Asset, NodeGraph Parent, VisualNode Instance) Extract(
-        NodeGraph graph, IReadOnlySet<Guid> selection, string name, GraphKind mode = GraphKind.Subgraph)
+        NodeGraph graph, IReadOnlySet<Guid> selection, string name, GraphKind mode = GraphKind.Generator)
     {
         var members = graph.Nodes.Where(node => selection.Contains(node.Id)).ToList();
-        var kind = GraphModes.ChildKind(mode);
-        if (members.Count == 0 || !GraphModes.Supports(mode, "Subgraph") || members.Any(node =>
-            node.Kind is "GraphInput" or "GraphOutput" or "Output" || !GraphModes.Supports(kind, node.Kind)))
+        var kind = mode switch
+        {
+            GraphKind.Subgraph => GraphKind.Generator,
+            GraphKind.ShaderSubgraph => GraphKind.Shader,
+            _ => mode
+        };
+        if (members.Count == 0 || members.Any(node => !GraphModes.CanExtract(mode, node.Kind)))
         {
             throw new InvalidDataException(LanguageCatalog.Get("GraphExtractionSelection"));
         }
@@ -80,7 +84,7 @@ public static class SubgraphExtraction
                 var label = $"{NodeLabels.Title(source!)} · {NodeLabels.Port(source!, port)}";
                 var x = toInside ? left - 260 : right + 260;
                 var y = top + 120 * (toInside ? inputs++ : outputs++);
-                terminal = kind == GraphKind.ShaderSubgraph
+                terminal = GraphModes.IsShader(kind)
                     ? ShaderGraphs.Port(toInside, label, port.Type, x, y)
                     : Subgraphs.Port(toInside, label, port.Type, x, y);
                 members.Add(terminal);
@@ -103,9 +107,25 @@ public static class SubgraphExtraction
                 outer.Add(edge with { From = instanceId, Output = terminal.Id.ToString("N") });
             }
         }
-        if (kind == GraphKind.ShaderSubgraph && outputs == 0)
+        if (outputs == 0)
         {
-            throw new InvalidDataException(LanguageCatalog.Format("GraphSubgraphNeedsOutput", name));
+            // 选区尚未接到下游时，公开末端节点的结果；内部计算仍保留为实现细节。
+            foreach (var member in members.Where(node => node.Kind != "GraphInput" &&
+                         !graph.Connections.Any(edge => edge.From == node.Id)).ToArray())
+            {
+                foreach (var output in member.Ports.Where(port => port.IsOutput &&
+                             GraphModes.OutputTypes(kind).Contains(port.Type)))
+                {
+                    var label = $"{NodeLabels.Title(member)} · {NodeLabels.Port(member, output)}";
+                    var terminal = GraphModes.Output(label, output.Type, right + 260, top + 120 * outputs++);
+                    members.Add(terminal);
+                    inner.Add(new(member.Id, output.Id, terminal.Id, "value"));
+                }
+            }
+            if (outputs == 0)
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("GraphSubgraphNeedsOutput", name));
+            }
         }
         GraphAsset asset = new(Guid.NewGuid(), name, new(members.ToArray(), inner.ToArray())) { Kind = kind };
         var instance = Subgraphs.Instance(asset, left, top) with { Id = instanceId };

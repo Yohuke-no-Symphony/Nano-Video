@@ -17,6 +17,39 @@ public static partial class ShaderGraphs
         _ => true
     }).ToArray();
 
+    // 同一文件可以给时间轴提供渲染阶段，给调用方只提供图输出及其依赖。
+    internal static NodeGraph FunctionGraph(GraphAsset asset)
+    {
+        var graph = asset.Graph;
+        if (asset.Kind == GraphKind.ShaderSubgraph || !graph.Nodes.Any(node => node.Kind == "GraphOutput"))
+        {
+            return graph;
+        }
+        return Upstream(graph, graph.Nodes.Where(node => node.Kind == "GraphOutput"));
+    }
+
+    private static NodeGraph Upstream(NodeGraph graph, IEnumerable<VisualNode> outputs)
+    {
+        var incoming = graph.Connections.ToLookup(edge => edge.To, edge => edge.From);
+        var reads = graph.Nodes.Where(node => node.BlackboardInputId.HasValue)
+            .ToLookup(node => node.Id, node => node.BlackboardInputId!.Value);
+        var pending = new Stack<Guid>(outputs.Select(node => node.Id));
+        HashSet<Guid> used = [];
+        while (pending.TryPop(out var id))
+        {
+            if (!used.Add(id))
+            {
+                continue;
+            }
+            foreach (var dependency in incoming[id].Concat(reads[id]))
+            {
+                pending.Push(dependency);
+            }
+        }
+        return new(graph.Nodes.Where(node => used.Contains(node.Id)).ToArray(),
+            graph.Connections.Where(edge => used.Contains(edge.To)).ToArray());
+    }
+
     public static GraphAsset CreateSubgraph(string name)
     {
         var input = Port(true, LanguageCatalog.Get("GraphLayerInput"), "Vector4", 40, 80);
@@ -47,7 +80,9 @@ public static partial class ShaderGraphs
         IReadOnlyList<GraphAsset>? definitions = null)
     {
         var available = definitions ?? [];
-        var children = GraphReferences.Resolve(graph.Graph, available, graph);
+        var function = FunctionGraph(graph);
+        var children = GraphReferences.Resolve(function, available, graph);
+        Subgraphs.ValidateReferences(function, available, graph);
         ValidateInterface(graph, source, available);
         foreach (var child in children.Where(child => child.Id != graph.Id))
         {
@@ -58,12 +93,12 @@ public static partial class ShaderGraphs
     private static void ValidateInterface(GraphAsset graph, Func<Guid, string>? source,
         IReadOnlyList<GraphAsset> definitions)
     {
-        if (graph.Kind != GraphKind.ShaderSubgraph || !Subgraphs.Ports(graph).Any(port => port.IsOutput))
+        if (!GraphModes.IsShader(graph.Kind) || !Subgraphs.Ports(graph).Any(port => port.IsOutput))
         {
             throw new InvalidDataException(LanguageCatalog.Format("GraphSubgraphNeedsOutput", graph.Name));
         }
         var legal = ForStage(ShaderGraphStage.Subgraph);
-        var refreshed = Subgraphs.Refresh(graph.Graph, definitions);
+        var refreshed = Subgraphs.Refresh(FunctionGraph(graph), definitions);
         var ordered = GraphCompiler.Order(refreshed);
         foreach (var node in ordered)
         {

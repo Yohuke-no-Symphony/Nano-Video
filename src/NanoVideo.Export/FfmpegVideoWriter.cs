@@ -26,26 +26,37 @@ public static class FfmpegVideoWriter
         var output = new FileInfo(Path.GetFullPath(destination));
         var source = audio == null ? null : new FileInfo(Path.GetFullPath(audio));
         CheckDestination(output, source, document, options);
-        if (!double.IsFinite(duration) || duration <= 0 || document.Width % 2 != 0 || document.Height % 2 != 0)
+        if (!double.IsFinite(duration) || duration <= 0)
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidDimensionsOrRange"));
         }
+        var settings = options.Settings ?? VideoExportSettings.From(document) with
+        {
+            Codec = options.Codec, EncodeMode = options.EncodeMode,
+            Audio = options.CopyCompatibleAudio ? AudioExportMode.CopyCompatible : AudioExportMode.Aac
+        };
+        settings.Validate(destination);
+        document = document with
+        {
+            Width = settings.Geometry.Width, Height = settings.Geometry.Height,
+            FrameRate = settings.FrameRate, Range = settings.Range
+        };
         var sourceVersion = source == null ? default : (source.Length, source.LastWriteTimeUtc);
         var existed = output.Exists;
         var previous = existed ? (output.Length, output.LastWriteTimeUtc) : default;
         var chapters = options.Chapters?.ToArray();
         var probe = options.FfprobePath ?? ProbePath(executable);
         var scratch = Directory.CreateDirectory(Path.Combine(output.DirectoryName!, $".nanovideo-{Guid.NewGuid():N}"));
-        var temporary = Path.Combine(scratch.FullName, "result.mp4");
+        var temporary = Path.Combine(scratch.FullName, "result" + settings.Container.Extension());
         try
         {
             var prepared = await PreparedAudio.CreateAsync(executable, probe, scratch.FullName, source?.FullName,
-                document.Range, duration, options, token).ConfigureAwait(false);
+                document.Range, duration, options.Mix, settings, token).ConfigureAwait(false);
             var metadata = ChapterMetadata.Build(chapters, prepared.Duration);
             var count = FrameCount(document.Range.Start, prepared.Duration, document.FrameRate);
-            await EncodeAsync(scratch.FullName, temporary, prepared.FilePath, document, count, options, metadata,
+            await EncodeAsync(scratch.FullName, temporary, prepared.FilePath, document, count, options, settings, metadata,
                 render, progress, parallelism, token).ConfigureAwait(false);
-            await ExportProbe.VerifyAsync(probe, temporary, document, options.Codec, count, prepared, metadata, token)
+            await ExportProbe.VerifyAsync(probe, temporary, document, settings, count, prepared, metadata, token)
                 .ConfigureAwait(false);
             source?.Refresh();
             output.Refresh();
@@ -62,7 +73,8 @@ public static class FfmpegVideoWriter
             File.Move(temporary, output.FullName, existed);
             progress?.Report(1);
             return new(document.Width, document.Height, count, count * (double)document.FrameRate.Denominator /
-                document.FrameRate.Numerator, prepared.FilePath is not null, options.Codec == VideoCodec.Hevc ? "hevc" : "h264");
+                document.FrameRate.Numerator, prepared.FilePath is not null, VideoExportCapabilities.Get(settings.Codec).Name,
+                FrameRate: settings.FrameRate, Container: settings.Container, Alpha: settings.Alpha);
         }
         finally
         {
@@ -73,7 +85,7 @@ public static class FfmpegVideoWriter
     public static long FrameCount(double start, double duration, FrameRate rate) => rate.CountFrames(start, duration);
 
     private static async Task EncodeAsync(string folder, string temporary, string? audio, ProjectDocument document,
-        long count, VideoExportOptions options, ChapterMetadata[] chapters,
+        long count, VideoExportOptions options, VideoExportSettings settings, ChapterMetadata[] chapters,
         Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render, IProgress<double>? progress,
         int parallelism, CancellationToken token)
     {
@@ -82,7 +94,8 @@ public static class FfmpegVideoWriter
         var frameSize = checked(stride * document.Height);
         var rate = document.FrameRate;
         using var encoder = VideoEncoderHandle.Open(Path.Combine(folder, "video.nut"), document.Width,
-            document.Height, rate.Numerator, rate.Denominator, options.Codec == VideoCodec.Hevc, (int)options.EncodeMode);
+            document.Height, rate.Numerator, rate.Denominator, (int)settings.Codec, (int)settings.EncodeMode,
+            (int)settings.Container, (int)settings.RateControl, settings.Quality, settings.VideoBitrate, settings.Speed, settings.Alpha);
         using var stop = token.Register(encoder.Cancel);
         token.ThrowIfCancellationRequested();
         options.EncoderSelected?.Invoke(encoder.Backend, encoder.FallbackReason);
@@ -127,7 +140,7 @@ public static class FfmpegVideoWriter
             throw new ArgumentOutOfRangeException(nameof(options));
         }
         var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        if (!output.Extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
+        if (!VideoContainers.IsVideo(output.FullName) ||
             output.FullName.Equals(source?.FullName, comparison) || output.LinkTarget != null ||
             document.Assets.Any(asset => asset.Linked && output.FullName.Equals(Path.GetFullPath(asset.Path), comparison)))
         {

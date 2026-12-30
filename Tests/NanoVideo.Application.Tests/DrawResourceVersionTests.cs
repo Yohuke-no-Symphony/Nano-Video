@@ -123,6 +123,23 @@ public sealed class DrawResourceVersionTests : IDisposable
     }
 
     [Fact]
+    public async Task TimelineOutputIgnoresUnusedPublishedBranchesOfAnOrdinaryReferencedGraph()
+    {
+        var project = Project("return new DrawCommand(0, 0, 20, 8, 1);", []);
+        var child = project.Document.Graphs.Single(graph => graph.Kind == GraphKind.Subgraph) with { Kind = GraphKind.Filter };
+        var parent = project.Document.Graphs.Single(graph => graph.Kind == GraphKind.Generator);
+        var call = parent.Graph.Nodes.Single(node => node.Kind == "Subgraph");
+        var other = child.Graph.Nodes.Last(node => node.Kind == "GraphOutput");
+        var metric = other with { Id = Guid.NewGuid(), Ports = [new("value", "Metric", "Number", false)] };
+        parent = parent with { Graph = new([.. parent.Graph.Nodes, metric],
+            [.. parent.Graph.Connections, new(call.Id, other.Id.ToString("N"), metric.Id, "value")]) };
+        project = project with { Document = project.Document with { Graphs = [parent, child] } };
+        var store = new ProjectVersions(project);
+        var version = await store.SaveAsync("root");
+        Assert.Equal(version.Id, (await store.VerifyAsync(version.Id)).Id);
+    }
+
+    [Fact]
     public async Task MissingDeclaredResourceFailsOnlyForAnActiveDrawAndDoesNotReplaceTrustedHistory()
     {
         var id = Guid.NewGuid();

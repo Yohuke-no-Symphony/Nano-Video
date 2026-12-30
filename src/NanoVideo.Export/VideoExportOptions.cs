@@ -11,4 +11,5 @@ public sealed record VideoExportOptions(
     bool CopyCompatibleAudio = true,
     bool Overwrite = false,
     MixedAudioSource? Mix = null,
-    Action<string, string?>? EncoderSelected = null);
+    Action<string, string?>? EncoderSelected = null,
+    VideoExportSettings? Settings = null);

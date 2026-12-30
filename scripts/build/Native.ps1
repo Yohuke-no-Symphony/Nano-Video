@@ -44,7 +44,7 @@ function Invoke-NanoVideoNativeBuild
         $metadata = [ordered]@{
             Rid = $Environment.Rid
             Configuration = $Configuration
-            Abi = 1
+            Abi = 2
             Library = $library
             Ffmpeg = $Environment.Toolchain.version
             Libraries = $Environment.Toolchain.libraries

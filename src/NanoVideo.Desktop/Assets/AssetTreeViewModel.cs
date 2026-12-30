@@ -160,7 +160,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             var parent = AssetDisk.Folder(current, graph.Path);
             folders[parent].Children.Add(new(graph.Id, graph.Name, parent)
             {
-                Graph = true, FilePath = Full(graph.Path), Details = graph.Path,
+                Graph = true, IsEffectGraph = graph.HasTimelineOutput, FilePath = Full(graph.Path), Details = graph.Path,
                 Kind = graph.Kind
             });
         }
@@ -238,7 +238,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             {
                 parent.Children.Add(new(preset.Id, UiLanguage.Get(GraphPresets.NameId(preset)!), id)
                 {
-                    Graph = true, Kind = preset.Kind, ReadOnly = true, PresetId = preset.Id, Details = title
+                    Graph = true, IsEffectGraph = preset.HasTimelineOutput, Kind = preset.Kind, ReadOnly = true, PresetId = preset.Id, Details = title
                 });
             }
         }

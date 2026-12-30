@@ -7,12 +7,13 @@ namespace NanoVideo.Export;
 
 internal static class ExportProbe
 {
-    internal static async Task<double?> CopyDurationAsync(string ffprobe, string audio, double duration,
+    internal static async Task<PreparedAudio?> CopySourceAsync(string ffprobe, string audio, double duration, VideoContainer container,
         CancellationToken token)
     {
         var output = await ExportTool.RunAsync(ffprobe, [
             "-v", "error", "-select_streams", "a:0", "-show_entries",
-            "stream=codec_name,codec_tag_string,sample_rate,duration,start_time:format=format_name",
+            "stream=codec_name,codec_tag_string,sample_rate,duration,start_time:format=format_name:packet_side_data=skip_samples",
+            "-read_intervals", "%+#1",
             "-of", "json", audio
         ], token).ConfigureAwait(false);
         using var document = JsonDocument.Parse(output!);
@@ -23,21 +24,40 @@ internal static class ExportProbe
         }
         var stream = streams[0];
         if (!root.TryGetProperty("format", out var format) ||
-            Text(format, "format_name")?.Split(',').Contains("mp4") != true ||
-            Text(stream, "codec_name") != "aac" || Text(stream, "codec_tag_string") != "mp4a" ||
             !int.TryParse(Text(stream, "sample_rate"), out var rate) || rate <= 0 ||
             !double.TryParse(Text(stream, "start_time"), CultureInfo.InvariantCulture, out var startTime) ||
             !double.TryParse(Text(stream, "duration"), CultureInfo.InvariantCulture, out var length))
         {
             return null;
         }
+        if (length <= 0 || Math.Abs(startTime) >= 1d / rate)
+        {
+            return null;
+        }
+        var codec = Text(stream, "codec_name");
+        var source = Text(format, "format_name");
+        if (codec == "opus" && source == "ogg" && container != VideoContainer.Mov &&
+            root.TryGetProperty("packets", out var packets) && packets.GetArrayLength() > 0 &&
+            packets[0].TryGetProperty("side_data_list", out var sideData))
+        {
+            // The Ogg granule position includes the first packet's pre-skip.
+            foreach (var entry in sideData.EnumerateArray())
+            {
+                if (entry.TryGetProperty("skip_samples", out var skip) && skip.TryGetInt32(out var delay) &&
+                    Math.Abs((length - duration) * rate - delay) <= 1)
+                {
+                    return new(audio, duration, codec);
+                }
+            }
+        }
         // 解码缓存可能包含最后一包的编码填充。按容器里的有效播放区间封装，保留开头的预滚。
         var padding = (duration - length) * rate;
-        return length > 0 && Math.Abs(startTime) < 1d / rate && padding is >= -1 and <= 1024
-            ? length : null;
+        return codec == "aac" && container != VideoContainer.WebM && source?.Split(',').Contains("mp4") == true &&
+            Text(stream, "codec_tag_string") == "mp4a" && padding is >= -1 and <= 1024
+            ? new(audio, length, codec) : null;
     }
 
-    internal static async Task VerifyAsync(string probe, string path, ProjectDocument document, VideoCodec codec,
+    internal static async Task VerifyAsync(string probe, string path, ProjectDocument document, VideoExportSettings settings,
         long count, PreparedAudio audio, ChapterMetadata[] chapters, CancellationToken token)
     {
         var json = await ExportTool.RunAsync(probe,
@@ -58,23 +78,29 @@ internal static class ExportProbe
             throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidFirstFrame"));
         }
         var picture = video[0];
-        var hevc = codec == VideoCodec.Hevc;
-        if (Text(picture, "codec_name") != (hevc ? "hevc" : "h264") ||
-            Text(picture, "codec_tag_string") != (hevc ? "hvc1" : "avc1") ||
+        var codec = VideoExportCapabilities.Get(settings.Codec);
+        var iso = settings.Container is VideoContainer.Mp4 or VideoContainer.Mov;
+        var pixels = Text(picture, "pix_fmt") ?? "";
+        var validPixels = codec.ProRes
+            ? pixels.StartsWith(settings.Alpha ? "yuva444p" : "yuv444p", StringComparison.Ordinal)
+            : pixels == "yuv420p";
+        // Matroska stores millisecond timestamps and may omit frame counts and per-stream durations.
+        // The native muxer checks the packet sequence and rescaled time base for these containers.
+        if (Text(picture, "codec_name") != codec.Name || iso && Text(picture, "codec_tag_string") != codec.Tag ||
             picture.GetProperty("width").GetInt32() != document.Width ||
-            picture.GetProperty("height").GetInt32() != document.Height ||
-            Text(picture, "pix_fmt") != "yuv420p" || Text(picture, "color_space") != "bt709" ||
-            Text(picture, "color_transfer") != "bt709" || Text(picture, "color_primaries") != "bt709" ||
-            Text(picture, "color_range") != "tv" || !TimeMatches(picture, "start_time", 0, .000001) ||
-            !long.TryParse(Text(picture, "nb_frames"), out var frames) || frames != count ||
+            picture.GetProperty("height").GetInt32() != document.Height || !validPixels ||
+            Text(picture, "color_space") != "bt709" || Text(picture, "color_transfer") != "bt709" ||
+            Text(picture, "color_primaries") != "bt709" || Text(picture, "color_range") != "tv" ||
+            !TimeMatches(picture, "start_time", 0, .000001) ||
+            iso && (!long.TryParse(Text(picture, "nb_frames"), out var frames) || frames != count) ||
             !RateMatches(Text(picture, "avg_frame_rate"), document.FrameRate))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportVideoMismatch"));
         }
-        if (sound.Length == 1 && (Text(sound[0], "codec_name") != "aac" ||
+        if (sound.Length == 1 && (Text(sound[0], "codec_name") != audio.Codec ||
             !int.TryParse(Text(sound[0], "sample_rate"), out var rate) || rate <= 0 ||
-            !TimeMatches(sound[0], "start_time", 0, 1d / rate) ||
-            !TimeMatches(sound[0], "duration", audio.Duration, .001 + 1d / rate)))
+            iso && (!TimeMatches(sound[0], "start_time", 0, 1d / rate) ||
+                !TimeMatches(sound[0], "duration", audio.Duration, .001 + 1d / rate))))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportAudioMismatch"));
         }

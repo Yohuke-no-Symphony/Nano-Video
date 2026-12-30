@@ -31,6 +31,10 @@ internal sealed partial class StudioController
         SequenceEditor.SelectionChanged += () =>
         {
             var selection = SequenceEditor.Selection;
+            if (selection == default && selectedNode.HasValue)
+            {
+                editor.ClearSelection();
+            }
             FollowTimelineSelection(selection);
             if (selectedNode.HasValue && SequenceEditor.Selection != default)
             {

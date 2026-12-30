@@ -42,7 +42,10 @@ internal sealed partial class StudioController
         };
         editor.Navigator.Navigate += path => NavigateGraph(standalone, path);
         editor.Canvas.EnterSubgraph += EnterSubgraph;
-        editor.NewGraph += extract => _ = RunAsync(() => CreateGraphAsync(extract, GraphModes.ChildKind(editor.Canvas.Mode)));
+        editor.ExtractRequested += () => _ = RunAsync(() => CreateGraphAsync(true, editor.Canvas.Mode));
+        assets.GraphInsertionError = id => CurrentDefinition is { } owner && !IsPreset
+            ? Subgraphs.ReferenceError(owner, FindDefinition(id), Document.Graphs)
+            : UiLanguage.Get("GraphOpenFromAssets");
         editor.NewLayerEffect += () => _ = RunAsync(() => ShowLayerEffectAsync());
         editor.ShowInstances += () => _ = RunAsync(ShowLayerEffectInstancesAsync);
         editor.AllowPaste = pasted =>
@@ -119,21 +122,10 @@ internal sealed partial class StudioController
         editor.IsEnabled = currentGraphId.HasValue && !IsPreset;
         editor.SetMode(CurrentDefinition?.Kind ?? GraphKind.Subgraph);
         editor.Canvas.EditingChild = true;
-        editor.Canvas.Graphs = Document.Graphs.Where(asset => asset.Kind == GraphModes.ChildKind(editor.Canvas.Mode) &&
-            !seen.Contains(asset.Id) && CanReference(asset)).ToArray();
-    }
-
-    private bool CanReference(GraphAsset asset)
-    {
-        try
-        {
-            Subgraphs.ValidateReferences(new([Subgraphs.Instance(asset, 0, 0)], []), Document.Graphs, CurrentDefinition);
-            return true;
-        }
-        catch (InvalidDataException)
-        {
-            return false;
-        }
+        editor.Canvas.Graphs = CurrentDefinition is { } owner && !IsPreset
+            ? Document.Graphs.Where(asset => !seen.Contains(asset.Id) &&
+                Subgraphs.CanReference(owner, asset, Document.Graphs)).ToArray()
+            : [];
     }
 
     internal void OpenGraphFile(Guid id) => OpenGraphFile(id, fromTimeline: false);
@@ -208,25 +200,21 @@ internal sealed partial class StudioController
     private GraphAsset FindDefinition(Guid id) => Document.Graphs.FirstOrDefault(item => item.Id == id)
         ?? throw new InvalidDataException(UiLanguage.Get("SubgraphFileMissing"));
 
-    internal void InsertSubgraph(Guid id)
+    internal void InsertSubgraph(Guid id, Point? position = null)
     {
         if (CurrentDefinition is null || IsPreset)
         {
             throw new InvalidDataException(UiLanguage.Get("GraphOpenFromAssets"));
         }
         var child = FindDefinition(id);
-        if (child.Kind != GraphModes.ChildKind(CurrentDefinition.Kind))
-        {
-            throw new InvalidDataException(UiLanguage.Get("GraphInvalidInterface"));
-        }
         Subgraphs.ValidateReferences(new([Subgraphs.Instance(child, 0, 0)], []), Document.Graphs, CurrentDefinition);
         Window.ShowPanel(WorkbenchPanel.Graph);
-        editor.Canvas.AddNode("Subgraph", definition: child);
+        editor.Canvas.AddNode("Subgraph", position, definition: child);
     }
 
-    private async Task CreateGraphAsync(bool extract, GraphKind kind = GraphKind.Subgraph, Guid? componentId = null)
+    private async Task CreateGraphAsync(bool extract, GraphKind kind, Guid? componentId = null)
     {
-        var label = kind switch
+        var label = extract ? UiLanguage.Get("ProjectGraph") : kind switch
         {
             GraphKind.Generator => UiLanguage.Get("GraphGenerator"),
             GraphKind.Filter => UiLanguage.Get("GraphFilter"),

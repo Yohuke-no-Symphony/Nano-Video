@@ -389,6 +389,6 @@ internal sealed partial class McpEditBatch
     }
 
     private static GraphAsset RequireGraph(ProjectDocument document, Guid id, GraphKind kind) =>
-        document.Graphs.Concat(GraphPresets.All).FirstOrDefault(graph => graph.Id == id && graph.Kind == kind)
+        document.Graphs.Concat(GraphPresets.All).FirstOrDefault(graph => graph.Id == id && graph.Kind == kind && graph.HasTimelineOutput)
             ?? throw Missing("graphId", id);
 }

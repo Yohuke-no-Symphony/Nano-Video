@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
-/// <summary>有序接收完整 BGRA 帧并封装 MP4。取消操作可由独立线程发起。</summary>
+/// <summary>有序接收完整 BGRA 帧并封装视频。取消操作可由独立线程发起。</summary>
 public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const int CANCELLED = 4;
@@ -18,16 +18,22 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
     public string? FallbackReason { get; private set; }
 
     /// <summary>根据目标规格初始化编码器，返回实际后端及可选的回退原因。</summary>
-    public static unsafe VideoEncoderHandle Open(string videoPath, int width, int height, int fpsNumerator,
-        int fpsDenominator, bool hevc, int mode)
+    public static VideoEncoderHandle Open(string videoPath, int width, int height, int fpsNumerator,
+        int fpsDenominator, bool hevc, int mode) =>
+        Open(videoPath, width, height, fpsNumerator, fpsDenominator, hevc ? 1 : 0, mode, 0, 0, 17, 0, 2, false);
+
+    /// <summary>按编码格式、容器和速率控制创建编码会话。启用透明通道时输入非预乘 BGRA。</summary>
+    public static unsafe VideoEncoderHandle Open(string path, int width, int height, int fpsNumerator, int fpsDenominator,
+        int codec, int mode, int container, int rateControl, int quality, int videoBitrate, int speed, bool alpha)
     {
         MediaRuntime.EnsureLoaded();
-        var config = new EncoderConfig(width, height, fpsNumerator, fpsDenominator, hevc, mode);
+        var config = new EncoderConfig(width, height, fpsNumerator, fpsDenominator, codec, mode, container,
+            rateControl, quality, videoBitrate, speed, alpha);
         var session = new VideoEncoderHandle();
         try
         {
             byte* error = stackalloc byte[ERROR_CAPACITY];
-            var status = NativeMethods.EncoderCreate(in config, videoPath, out var pointer, error, ERROR_CAPACITY);
+            var status = NativeMethods.EncoderCreate(in config, path, out var pointer, error, ERROR_CAPACITY);
             session.SetHandle(pointer);
             if (status != 0)
             {
@@ -61,7 +67,7 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
         }
     }
 
-    /// <summary>排空编码队列，附加可选的 AAC 音轨并写出临时成片。</summary>
+    /// <summary>排空编码队列，附加可选的兼容音轨并写出临时成片。</summary>
     public void Complete(string path, string? audioPath)
     {
         Check(NativeMethods.EncoderMux(this, path, audioPath));

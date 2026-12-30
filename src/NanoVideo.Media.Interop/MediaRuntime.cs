@@ -5,7 +5,7 @@ namespace NanoVideo.Media.Interop;
 /// <summary>在创建媒体句柄前验证本机库及其 FFmpeg 依赖。</summary>
 public static class MediaRuntime
 {
-    private const uint ABI_VERSION = 1;
+    private const uint ABI_VERSION = 2;
     private static readonly Lazy<uint> version = new(Validate);
 
     /// <summary>加载应用随附的动态库并验证 ABI，版本不兼容时拒绝调用。</summary>

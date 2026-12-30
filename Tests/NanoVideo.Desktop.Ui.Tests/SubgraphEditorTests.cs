@@ -12,6 +12,7 @@ using SkiaSharp;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
@@ -384,6 +385,40 @@ public sealed class SubgraphEditorTests
         });
     }
 
+    [AvaloniaFact]
+    public void OrdinaryGraphsAreAvailableInTheProjectMenuAndPaletteAndPreserveDropPosition()
+    {
+        var parent = EffectGraphs.Create(GraphKind.Generator, "Parent");
+        var filter = EffectGraphs.Create(GraphKind.Filter, "Filter");
+        var property = EffectGraphs.Create(GraphKind.Property, "Scalar");
+        var shader = EffectGraphs.Create(GraphKind.Shader, "Raster");
+        var project = ProjectDocument.CreateDefault("Graph calls") with { Graphs = [parent, filter, property, shader] };
+        WithStudio(project, (studio, editor) =>
+        {
+            var tree = Assert.IsType<AssetTreeView>(studio.Window.Workbench.Tools.Single(tool =>
+                tool.Panel == WorkbenchPanel.Assets).Body.Content);
+            var palette = NodePaletteEntry.ForProject([], editor.Canvas.Graphs, true, editor.Canvas.Mode).Search("").ToArray();
+            Assert.Contains(palette, item => item.Definition?.Id == filter.Id);
+            Assert.Contains(palette, item => item.Definition?.Id == property.Id);
+            Assert.DoesNotContain(palette, item => item.Definition?.Id == parent.Id || item.Definition?.Id == shader.Id);
+            tree.Model.Selected = tree.Model.Find(filter.Id);
+            var menu = tree.CreateContextMenu().Items.OfType<MenuItem>();
+            Assert.Contains(menu, item => Equals(item.Header, UiLanguage.Get("ProjectPlace")));
+            var add = Assert.Single(menu, item => Equals(item.Header, UiLanguage.Get("AddToGraph")));
+            Assert.True(add.IsEnabled);
+            add.Command!.Execute(null);
+            Render(studio.Window);
+            var call = Assert.Single(studio.CurrentGraph.Nodes, node => node.GraphId == filter.Id);
+            Assert.Contains(call.Ports, port => !port.IsOutput && port.Type == "Layer");
+            studio.InsertSubgraph(property.Id, new(84, 204));
+            var placed = Assert.Single(studio.CurrentGraph.Nodes, node => node.GraphId == property.Id);
+            Assert.Equal((84d, 204d), (placed.X, placed.Y));
+            studio.EnterSubgraph(call.Id);
+            Assert.DoesNotContain(editor.Canvas.Graphs, graph => graph.Id == parent.Id || graph.Id == filter.Id);
+            Assert.Throws<InvalidDataException>(() => studio.InsertSubgraph(parent.Id));
+        });
+    }
+
     [Fact]
     public void PaletteMergesClassMenuPathsAndSkipsPlainClasses()
     {
@@ -424,7 +459,8 @@ public sealed class SubgraphEditorTests
             });
             editor.SelectNode(code.Id);
             studio.ExtractSubgraph("公共计算");
-            var asset = Assert.Single(studio.Document.Graphs, g => g.Kind == GraphKind.Subgraph);
+            var asset = Assert.Single(studio.Document.Graphs, g => g.Name == "公共计算");
+            Assert.Equal(GraphKind.Generator, asset.Kind);
             Assert.Equal(2, Subgraphs.Ports(asset).Length);
             studio.InsertSubgraph(asset.Id);
             var expanded = Subgraphs.Expand(NodeGraphForExpansion(studio.CurrentGraph), studio.Document.Graphs);

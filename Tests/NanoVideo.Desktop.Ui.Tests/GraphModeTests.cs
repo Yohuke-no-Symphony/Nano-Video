@@ -153,6 +153,12 @@ public sealed class GraphModeTests
             Assert.True(filter.IsVisible);
             Assert.Contains("Texture2D", editor.InputTypes);
             Assert.DoesNotContain("StructuredBuffer", editor.InputTypes);
+            Assert.Contains(Palette(), item => item.Kind == "GraphOutput");
+            filter.SelectedIndex = 4;
+            Assert.Equal(ShaderGraphStage.Subgraph, canvas.ShaderStage);
+            Assert.Contains("StructuredBuffer", editor.InputTypes);
+            Assert.Contains(Palette(), item => item.Kind == "GraphOutput");
+            Assert.DoesNotContain(Palette(), item => item.Kind is "ShaderVertex" or "ShaderPixel" or "ShaderCompute");
             filter.SelectedIndex = 3;
             Assert.Equal(ShaderGraphStage.Compute, canvas.ShaderStage);
             Assert.Contains(Palette(), item => item.Kind == "ShaderComputeBuffer");

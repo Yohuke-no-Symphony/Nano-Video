@@ -28,7 +28,7 @@
 
 ## 原生媒体边界
 
-[native/media](../native/media) 通过 [C 接口](../native/media/include) 传递时间戳、像素、采样和错误。只有 [Media.Interop](../src/NanoVideo.Media.Interop) 绑定这些入口。工程文件、时间线、图、脚本授权和界面均留在上层。原生库负责解码、系统音频输出、视频编码和 MP4 封装。随包工具负责探测和导出音轨准备，详见[媒体](media.md)和[导出](export.md)。
+[native/media](../native/media) 通过 [C 接口](../native/media/include) 传递时间戳、像素、采样和错误。只有 [Media.Interop](../src/NanoVideo.Media.Interop) 绑定这些入口。工程文件、时间线、图、脚本授权和界面均留在上层。原生库负责解码、系统音频输出、视频编码和 MP4、MKV、WebM、MOV 封装。随包工具负责探测和导出音轨准备，详见[媒体](media.md)和[导出](export.md)。
 
 当前保留仓内模块，允许同一变更同时升级 ABI、托管绑定和测试。AegiNext 与 NanoVideo 的字幕合成、图层渲染和任务协议各自演进。等两个产品实际采用同一套接口、版本策略和跨平台测试后，再评估独立仓库。优先考察设备探测、帧传输、音频输出和 SDK 构建，保留各产品的工程模型与发布入口。
 
@@ -73,7 +73,7 @@
 - `SourcePreviewViewModel` 和 `SourcePlayer` 拥有独立的素材选择、播放时钟、解码器和播放头。`SourceViewState` 在本机按工程路径与素材 ID 保存浏览状态。命名选段写入工程。放入时间线时将范围和所选音画通道转换为片段，剪辑不依赖选段日后的改名或删除。
 - `PropertyFrame` 计算一个时刻的手动值、动画、驱动列表与结果键。管线提供 `MusicSignals` 和可信脚本的输出。嵌套合成每次按片段路径收集已求出的值。`CompositionFrameResults` 供检查器只读查询，不在 UI 刷新时重跑脚本。实时组件和编辑工具分别通过帧求值和显式命令进入工作进程。`EditorToolPlan` 检查版本、选区和引用，再将预览过的修改提交为一次历史操作。
 - `CompositionVariants` 按上次来源、当前变体和新来源合并，`ProjectVersions` 管理基线与输出所需的内容。`VersionScope` 限定当前作品的依赖。Application 使用 `Microsoft.CodeAnalysis.CSharp` 对活动 Draw 脚本做静态资源分析，不加载或调用工程程序集。Pipeline 在准备当前输出时解析有效 Pass 与实例纹理，检查脚本授权和编译结果。
-- `PlaybackTicker` 负责唤醒工作台。音频设备给出播放时间，`PreviewCadence` 把时间划分为显示时窗，再按有理数帧率从绝对窗号求源帧号。60 fps 时间线以 24 fps 预览时依次取第 0、2、5、7 帧。检查器与预览共用这条映射。暂停、定位和导出直接用时间线帧率，选段末帧由 `FrameRate.CountFrames` 确定。
+- `PlaybackTicker` 负责唤醒工作台。音频设备给出播放时间，`PreviewCadence` 把时间划分为显示时窗，再按有理数帧率从绝对窗号求源帧号。60 fps 时间线以 24 fps 预览时依次取第 0、2、5、7 帧。检查器与预览共用这条映射。暂停和定位用时间线帧率。导出按任务指定的帧率求值，选段末帧由 `FrameRate.CountFrames` 确定。
 - `PreviewScheduler` 决定预取、丢弃过期的待办请求和追帧位置。`PlaybackFrames` 在合成回调中按音频时钟选择画面，镜像和主视图共享不可变的 `SKPicture`。切换帧率或定位后旧队列失效。在途回调借用的画面保留到绘制完成。
 - 在单一 Metal 设备上，`MetalPlaybackCompositor` 用独立的 Skia 上下文在后台按画布原尺寸预合成全清画面。GPU 完成后才发布纹理，窗口只借用已就绪的纹理。放大查看、纹理未就绪、设备不匹配或资源分配失败时，窗口直接重放原绘制指令。结束播放时关闭入队，后台线程回收在途帧。暂停、精确定位和导出保持原有绘制路径。
 - `PreviewGpuCache` 在 Skia 租约内设置每个上下文的资源缓存上限。Metal 自动模式按 48 张 BGRA 画布估算，增长受进程可用内存的 1/32 限制，保留共享上下文已有的较高预算。自定义上限允许调低，恢复自动时排除手动值。详见[渲染管线验收](validation/gpu-playback.md)。
@@ -104,7 +104,7 @@
 
 `NanoVideo.Architecture.Tests` 核对解决方案成员和项目文件直接声明的依赖。Core 与 Timeline 不应声明外部依赖，Graph 不得直接引入 Avalonia、SkiaSharp 和 Roslyn。它不展开 MSBuild 导入或传递包依赖。
 
-各模块测试分别覆盖工程持久化、剪辑和转场边界、混音与分轨分析、图求值、脚本和离屏绘制。`NanoVideo.Export.Tests` 包含实际生成并解码 MP4 的用例。`NanoVideo.Desktop.Ui.Tests` 通过 Avalonia Headless 加载工作台和控件。原生窗口管理、实际播放性能和系统 GPU 后端需要另行验证。构建和测试命令见 [README](../README.md)。
+各模块测试分别覆盖工程持久化、剪辑和转场边界、混音与分轨分析、图求值、脚本和离屏绘制。`NanoVideo.Export.Tests` 包含实际生成并解码多种容器和透明 ProRes 的用例。`NanoVideo.Desktop.Ui.Tests` 通过 Avalonia Headless 加载工作台和控件。原生窗口管理、实际播放性能和系统 GPU 后端需要另行验证。构建和测试命令见 [README](../README.md)。
 
 ## 时间轴音频分析的边界
 

@@ -68,11 +68,32 @@ void nv_encoder::CheckCancel() const
 void nv_encoder::Open(const nv_encode_config &config, const char *path)
 {
     Require(nv_media_check_runtime() == 0, "FFmpeg runtime mismatch");
-    Require(config.codec == NV_ENCODE_H264 || config.codec == NV_ENCODE_HEVC, "Invalid video codec");
+    Require(config.codec >= NV_ENCODE_H264 && config.codec <= NV_ENCODE_PRORES_4444_XQ, "Invalid video codec");
     Require(config.mode >= NV_ENCODE_AUTO && config.mode <= NV_ENCODE_GPU, "Invalid encoding mode");
+    const bool prores = config.codec >= NV_ENCODE_PRORES_4444;
+    Require(config.container >= NV_ENCODE_MP4 && config.container <= NV_ENCODE_MOV, "Invalid output container");
+    Require((config.container == NV_ENCODE_MOV) == prores &&
+        (config.container != NV_ENCODE_MP4 || config.codec != NV_ENCODE_VP8) &&
+        (config.container != NV_ENCODE_WEBM || config.codec >= NV_ENCODE_VP8), "Incompatible video codec and container");
+    Require(config.alpha == 0 || (config.alpha == 1 && prores), "Alpha requires ProRes 4444");
+    Require(config.rate_control >= NV_RATE_AUTO && config.rate_control <= NV_RATE_CBR &&
+        (!prores || config.rate_control == NV_RATE_AUTO), "Invalid rate control for video codec");
+    Require(config.speed >= 0 && config.speed <= 8, "Invalid encoding speed");
+    if (config.rate_control == NV_RATE_QUALITY)
+    {
+        Require(config.mode != NV_ENCODE_GPU, "Constant quality requires software encoding");
+        Require(config.quality >= (config.codec == NV_ENCODE_AV1 ? 1 : 0) &&
+            config.quality <= (config.codec >= NV_ENCODE_VP8 ? 63 : 51), "Invalid video quality");
+    }
+    if (config.rate_control == NV_RATE_VBR || config.rate_control == NV_RATE_CBR ||
+        (config.rate_control == NV_RATE_QUALITY && config.codec == NV_ENCODE_VP8))
+    {
+        Require(config.video_bitrate >= 100000 && config.video_bitrate <= 200000000, "Invalid video bitrate");
+    }
     Require(config.width > 0 && config.height > 0 && config.width <= std::numeric_limits<int32_t>::max() / 4 &&
         config.width % 2 == 0 && config.height % 2 == 0, "Expected an even canvas");
     Require(config.fps_num > 0 && config.fps_den > 0, "Invalid frame rate");
+    container = config.container;
     video.Create(path, "nut", cancelled);
     videoPath = path;
     codec = OpenCodec(config, fallback);
@@ -96,6 +117,7 @@ void nv_encoder::Open(const nv_encode_config &config, const char *path)
     frame->color_primaries = codec->color_primaries;
     frame->color_trc = codec->color_trc;
     frame->chroma_location = codec->chroma_sample_location;
+    frame->alpha_mode = codec->alpha_mode;
     Check(av_frame_get_buffer(frame, 0), "Allocate encoder frame");
     scale = sws_getContext(config.width, config.height, AV_PIX_FMT_BGRA, config.width, config.height,
         codec->pix_fmt, SWS_BICUBIC, nullptr, nullptr, nullptr);

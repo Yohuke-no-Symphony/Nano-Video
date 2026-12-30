@@ -126,6 +126,10 @@ internal sealed partial class TimelineEditorViewModel
         {
             return;
         }
+        if (!graph.HasTimelineOutput)
+        {
+            return;
+        }
         var instance = resolved ?? LayerEffectApplication.Create(document, graph);
         switch (graph.Kind)
         {

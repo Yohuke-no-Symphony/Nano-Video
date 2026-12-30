@@ -80,7 +80,7 @@ internal sealed partial class McpEditBatch
             var node = op == "node_add" ? NewNode(document, asset, input) : Node(graph, input.Id("nodeId"));
             if (op == "node_remove")
             {
-                if (node.Settings.ContainsKey("Role") || node.Kind == "GraphOutput" && !McpGraphTools.MultiOutput(asset.Kind))
+                if (node.Settings.ContainsKey("Role"))
                 {
                     throw new McpFailure("read_only", "This node defines the required interface.", new { nodeId = node.Id });
                 }
@@ -176,6 +176,10 @@ internal sealed partial class McpEditBatch
             {
                 throw McpInputs.Invalid("kind");
             }
+            if (input.Has("kind") && input.Kind<GraphKind>("kind") is GraphKind.Subgraph or GraphKind.ShaderSubgraph)
+            {
+                throw McpInputs.Invalid("kind");
+            }
             asset = input.Has("sourceGraphId")
                 ? EffectGraphs.Copy(McpGraphTools.Definition(document, input.Id("sourceGraphId")), name)
                 : EffectGraphs.Create(input.Kind<GraphKind>("kind"), name);
@@ -195,6 +199,16 @@ internal sealed partial class McpEditBatch
         {
             throw new McpFailure("invalid_graph", "Correct graph errors before applying the batch.",
                 new { graphId = id, inspection.Errors, inspection.InvalidNodes });
+        }
+        var mounted = ProjectReferences.Sequences(document).SelectMany(ProjectReferences.Effects)
+            .Any(effect => effect.GraphId == definition.Id);
+        if (!mounted && Subgraphs.IsReferenceOnly(definition))
+        {
+            if (GraphModes.IsShader(definition.Kind))
+            {
+                ShaderGraphs.ValidateSubgraph(definition, Source, document.Graphs);
+            }
+            return;
         }
         switch (definition.Kind)
         {
@@ -246,7 +260,9 @@ internal sealed partial class McpEditBatch
         }
         if (kind == "Subgraph")
         {
-            var child = RequireGraph(document, input.Id("definitionId"), GraphModes.ChildKind(owner.Kind));
+            var definitionId = input.Id("definitionId");
+            var child = document.Graphs.SingleOrDefault(graph => graph.Id == definitionId)
+                ?? throw Missing("definitionId", definitionId);
             var node = Subgraphs.Instance(child, x, y);
             try
             {
@@ -254,7 +270,8 @@ internal sealed partial class McpEditBatch
             }
             catch (InvalidDataException error)
             {
-                throw new McpFailure("graph_cycle", error.Message, new { definitionId = child.Id, graphId = owner.Id });
+                throw new McpFailure(error.Data["Cycle"] is true ? "graph_cycle" : "invalid_reference",
+                    error.Message, new { definitionId = child.Id, graphId = owner.Id });
             }
             return node;
         }
@@ -267,7 +284,7 @@ internal sealed partial class McpEditBatch
             var type = input.Text("portType");
             var isInput = kind == "GraphInput";
             if (isInput ? !GraphModes.InputTypes(owner.Kind).Contains(type) :
-                !McpGraphTools.MultiOutput(owner.Kind) || !GraphModes.OutputTypes(owner.Kind).Contains(type))
+                !GraphModes.OutputTypes(owner.Kind).Contains(type))
             {
                 throw McpInputs.Invalid("portType");
             }

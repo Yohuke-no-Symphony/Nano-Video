@@ -7,6 +7,7 @@ namespace NanoVideo.Graph;
 internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, bool shader = false)
 {
     private readonly Dictionary<Socket, Socket> links = [];
+    private readonly Dictionary<Socket, (string Instance, string Input)> requiredInputs = [];
     private readonly List<VisualNode> nodes = [];
     private readonly Queue<(NodeGraph Graph, VisualNode? Instance)> pending = [];
 
@@ -28,6 +29,11 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, b
                 while (links.TryGetValue(socket, out var source))
                 {
                     socket = source;
+                }
+                // 未使用的透传端口没有消费者，无需为它提供素材。
+                if (requiredInputs.TryGetValue(socket, out var missing))
+                {
+                    throw new InvalidDataException(LanguageCatalog.Format("GraphReferenceInputRequired", missing.Instance, missing.Input));
                 }
                 if (socket.Output)
                 {
@@ -58,7 +64,9 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, b
             switch (node.Kind)
             {
                 case "Subgraph":
-                    pending.Enqueue((definitions.First(d => d.Id == node.GraphId).Graph, node));
+                    var definition = definitions.First(d => d.Id == node.GraphId);
+                    var body = shader ? ShaderGraphs.FunctionGraph(definition) : definition.Graph;
+                    pending.Enqueue((body, node));
                     break;
                 case "BlackboardRead":
                     // 读取与声明指向同一输出，保留采样源身份，嵌套实例各自使用本地声明。
@@ -79,7 +87,17 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, b
                     break;
                 case "GraphInput":
                     Socket external = (instance!.Id, port, false);
-                    if (node.Ports[0].Type == "Number" && !links.ContainsKey(external))
+                    if (!links.ContainsKey(external) && node.AssetId.HasValue && !shader &&
+                        node.Ports[0].Type is "Layer" or "Audio" or "Notes")
+                    {
+                        // 没有外部接线时继续使用图声明上的素材，实例路径隔离它和父图的绑定。
+                        nodes.Add(node with { Kind = "EffectInput" });
+                    }
+                    else if (!links.ContainsKey(external) && !LogicGraphs.Types.Contains(node.Ports[0].Type))
+                    {
+                        requiredInputs.Add((node.Id, "value", true), (instance.Label, node.Label));
+                    }
+                    else if (node.Ports[0].Type == "Number" && !links.ContainsKey(external))
                     {
                         nodes.Add(Constant(node, NodeInputs.Text(instance, port)));
                     }

@@ -16,7 +16,9 @@ internal static class VersionDrawNodes
         {
             if (definitions.TryGetValue(id, out var graph))
             {
-                foreach (var output in graph.Graph.Nodes.Where(n => n.Kind is "GraphOutput" or "Output"))
+                // 时间轴只消费画面出口。旧文件的 Output 和缺少端口说明的 GraphOutput 仍然保留。
+                foreach (var output in graph.Graph.Nodes.Where(n => n.Kind == "Output" ||
+                             n.Kind == "GraphOutput" && n.Ports is [] or [{ Type: "Layer" }]))
                 {
                     roots.Push((graph, output.Id));
                 }
@@ -52,7 +54,7 @@ internal static class VersionDrawNodes
                 foreach (var edge in inputs[id])
                 {
                     if (nodes.GetValueOrDefault(edge.From) is { Kind: "Subgraph", GraphId: { } child } &&
-                        definitions.TryGetValue(child, out var nested) && Guid.TryParse(edge.Output, out var port))
+                        definitions.TryGetValue(child, out var nested) && Guid.TryParse(edge.Output.Split('.')[0], out var port))
                     {
                         roots.Push((nested, port));
                     }

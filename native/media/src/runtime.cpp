@@ -16,7 +16,7 @@ static_assert(LIBSWRESAMPLE_VERSION_INT == NV_SWRESAMPLE);
 
 uint32_t nv_media_abi_version(void)
 {
-    return 1;
+    return 2;
 }
 
 int32_t nv_media_check_runtime(void)

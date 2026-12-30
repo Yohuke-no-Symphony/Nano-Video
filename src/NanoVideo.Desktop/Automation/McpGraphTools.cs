@@ -28,9 +28,6 @@ internal static class McpGraphTools
         kind is not ("Output" or "Code" or "Draw" or "Shader" or "GraphInput" or "GraphOutput" or "Subgraph" or "BlackboardRead")
         && GraphModes.Supports(mode, kind);
 
-    public static bool MultiOutput(GraphKind mode) =>
-        mode is GraphKind.Subgraph or GraphKind.ShaderSubgraph or GraphKind.Property or GraphKind.Script;
-
     public static Task<object> ReadAsync(McpCall call)
     {
         var args = new McpEditArguments(call.Args);
@@ -53,7 +50,7 @@ internal static class McpGraphTools
         {
             var stage = args.Has("stage") ? args.Kind<ShaderGraphStage>("stage") : (ShaderGraphStage?)null;
             if (stage.HasValue && (!GraphModes.IsShader(asset.Kind) ||
-                (asset.Kind == GraphKind.ShaderSubgraph) != (stage == ShaderGraphStage.Subgraph)))
+                asset.Kind == GraphKind.ShaderSubgraph && stage != ShaderGraphStage.Subgraph))
             {
                 throw McpInputs.Invalid("stage");
             }
@@ -81,7 +78,7 @@ internal static class McpGraphTools
         }
         return Task.FromResult<object>(new
         {
-            graphId = asset.Id, asset.Name, asset.Kind, asset.Path, readOnly = IsPreset(asset),
+            graphId = asset.Id, asset.Name, asset.Kind, asset.Path, readOnly = IsPreset(asset), asset.HasTimelineOutput,
             nodes = graph.Nodes.Select(n => new
             {
                 nodeId = n.Id, n.Kind, n.Label, n.X, n.Y, n.Gain, n.Color, n.Settings, n.AssetId, n.ScriptId, n.MaterialId,
@@ -114,27 +111,19 @@ internal static class McpGraphTools
             var node = NodeCatalog.Create(kind, 0, 0);
             yield return new { kind, node.Label, ports = NodeInputs.Endpoints(node), operations = NodeInputs.Operations(kind).Keys };
         }
-        foreach (var graph in document.Graphs.Where(g => g.Kind == GraphModes.ChildKind(owner.Kind) && g.Id != owner.Id &&
-                     GraphModes.Supports(owner.Kind, "Subgraph")))
+        foreach (var graph in document.Graphs.Where(g => Subgraphs.CanReference(owner, g, document.Graphs)))
         {
-            VisualNode instance;
-            try
-            {
-                instance = Subgraphs.Instance(graph, 0, 0);
-                Subgraphs.ValidateReferences(new([instance], []), document.Graphs, owner);
-            }
-            catch (InvalidDataException)
-            {
-                continue;
-            }
+            var instance = Subgraphs.Instance(graph, 0, 0);
             yield return new { kind = "Subgraph", definitionId = graph.Id, graph.Name, ports = NodeInputs.Endpoints(instance) };
         }
         foreach (var script in document.Scripts.Where(s => s.IsNode && !s.Missing && GraphModes.Supports(owner.Kind, s.Kind)))
         {
             yield return new { kind = script.Kind, scriptId = script.Id, script.Label, script.Ports };
         }
-        yield return new { kind = "GraphInput", portTypes = GraphModes.InputTypes(owner.Kind) };
-        if (MultiOutput(owner.Kind))
+        var inputTypes = owner.Kind == GraphKind.Shader && stage != ShaderGraphStage.Subgraph
+            ? ShaderGraphs.PropertyTypes : GraphModes.InputTypes(owner.Kind);
+        yield return new { kind = "GraphInput", portTypes = inputTypes };
+        if (stage is null or ShaderGraphStage.Subgraph)
         {
             yield return new { kind = "GraphOutput", portTypes = GraphModes.OutputTypes(owner.Kind) };
         }

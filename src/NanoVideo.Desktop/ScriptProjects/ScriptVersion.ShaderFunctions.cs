@@ -82,7 +82,7 @@ internal sealed partial record ScriptVersion
             owners.Add(diagnostic, owner);
         }
 
-        foreach (var graph in graphs.Where(graph => graph.Kind == GraphKind.Shader))
+        foreach (var graph in graphs.Where(graph => graph.Kind == GraphKind.Shader && !Subgraphs.IsReferenceOnly(graph)))
         {
             token.ThrowIfCancellationRequested();
             ShaderGraphProgram program;

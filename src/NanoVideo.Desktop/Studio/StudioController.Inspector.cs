@@ -35,12 +35,11 @@ internal sealed partial class StudioController
 
     private void ProjectOverview()
     {
-        Section("Screen", UiLanguage.Resource("InspectorCanvas"), WorkbenchIcon.Button("Export", "VideoExport", () => _ = RunAsync(ExportAsync)));
-        properties.Children.AddRange([
-            new InspectorRow(UiLanguage.Resource("InspectorProject"), Document.Name),
-            new InspectorRow(UiLanguage.Resource("InspectorSize"), model.CanvasSizeText),
-            new InspectorRow(UiLanguage.Resource("FrameRateLabel"), model.FrameRateText)
-        ]);
+        if (File is not null)
+        {
+            InspectCurrentTimeline();
+        }
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorProject"), Document.Name));
         Section("Folder", UiLanguage.Resource("InspectorAssets"), WorkbenchIcon.Button("Import", "AddAsset", () => _ = RunAsync(ImportAsync)));
         var master = Document.Assets.FirstOrDefault(a => a.Id == Document.MasterId);
         var audio = Document.Assets.Count(a => a.Kind == AssetKind.Audio);

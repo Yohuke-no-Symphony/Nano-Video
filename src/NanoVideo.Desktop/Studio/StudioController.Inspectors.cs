@@ -159,7 +159,12 @@ internal sealed partial class StudioController
             InspectPrimaryProperties();
             if (!selectedNode.HasValue)
             {
-                mainProperties.Children.Insert(0, new InspectorHeader("Timeline", Document.TimelineName, Document.Name));
+                var timelineHeader = new InspectorHeader("Timeline", Document.TimelineName, Document.Name);
+                if (File is not null)
+                {
+                    AddPinActions(timelineHeader, Document.TimelineName, default, Document.TimelineId, null);
+                }
+                mainProperties.Children.Insert(0, timelineHeader);
             }
             return;
         }
@@ -342,7 +347,7 @@ internal sealed partial class StudioController
         var scroll = InspectorScroll(pin.Fields, pin);
         void Focus()
         {
-            projectScope = pin.ResourceId.HasValue;
+            projectScope = pin.ResourceId.HasValue && pin.ResourceId != Document.TimelineId;
             UpdateHistoryLabels();
         }
         scroll.AddHandler(InputElement.PointerPressedEvent, (_, _) => Focus(), RoutingStrategies.Tunnel, true);

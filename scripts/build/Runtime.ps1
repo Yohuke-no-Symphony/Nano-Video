@@ -127,7 +127,7 @@ function Test-NanoVideoAbi
         foreach ($entry in 'nv_media_abi_version','nv_media_check_runtime')
         {
             $address = [Runtime.InteropServices.NativeLibrary]::GetExport($handle, $entry)
-            $expected = if ($entry -eq 'nv_media_abi_version') { 1 } else { 0 }
+            $expected = if ($entry -eq 'nv_media_abi_version') { 2 } else { 0 }
             $actual = $call.Invoke($address)
             if ($actual -ne $expected) { throw "$Library 的 $entry 返回 $actual，与预期 $expected 不匹配。" }
         }

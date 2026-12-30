@@ -55,7 +55,7 @@ public sealed class WorkbenchMenuTests
             AssertSurface(Assert.IsType<Border>(popup.Child));
             AssertIcons(menu.Items);
             var scripts = create.Items.OfType<MenuItem>().Single(item => Equals(item.Header, UiLanguage.Get("ProjectScript")));
-            Assert.Equal(["Code", "Draw", "Code", "Code", "File"], scripts.Items.OfType<MenuItem>()
+            Assert.Equal(["ScriptNode", "Draw", "Component", "EditorTool", "PlainClass"], scripts.Items.OfType<MenuItem>()
                 .Select(item => Assert.IsType<WorkbenchIcon>(item.Icon).Kind));
         }
         finally

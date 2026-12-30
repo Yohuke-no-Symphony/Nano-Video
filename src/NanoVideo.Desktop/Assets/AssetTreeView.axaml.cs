@@ -25,6 +25,7 @@ public sealed partial class AssetTreeView : UserControl
     internal event Action<Guid>? CopyGraphRequested;
     internal event Action<string[], Guid?>? FilesDropped;
     internal event Action<Guid>? InsertGraphRequested;
+    internal Func<Guid, string?> GraphInsertionError { get; set; } = _ => UiLanguage.Get("GraphOpenFromAssets");
     internal event Action? RefreshRequested;
     internal event Action? CollectRequested;
     internal event Action? RelinkRequested;

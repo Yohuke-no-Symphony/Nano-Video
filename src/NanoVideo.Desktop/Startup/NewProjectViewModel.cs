@@ -36,7 +36,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         linkAudio = host.Settings.LinkAudio;
         width = document.Width.ToString();
         height = document.Height.ToString();
-        rate = FormatRate(document.FrameRate);
+        rate = VideoFormats.FormatRate(document.FrameRate);
         Choices = [
             new("", "New", blank: true),
             .. (copy ? Array.Empty<ProjectChoice>() : [new ProjectChoice(NightVoyage.Name, "Star", example: true)]),
@@ -218,24 +218,17 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             Task.Run(() => TemplatePreview.RenderAsync(source, context.CancellationToken), context.CancellationToken),
             restrictEditing: false, canCancel: true, keepHistory: false, resource: source.Path, cancellationToken: token);
 
-    private static string FormatRate(FrameRate frameRate) => frameRate.Denominator == 1
-        ? frameRate.Numerator.ToString()
-        : $"{frameRate.Numerator}/{frameRate.Denominator}";
-
     private (int Width, int Height, FrameRate Rate) ReadFormat()
     {
         if (!int.TryParse(Width, out var w) || w <= 0 || !int.TryParse(Height, out var h) || h <= 0)
         {
             throw new ArgumentException(UiLanguage.Get("InvalidCanvasSize"));
         }
-        var values = (Rate ?? "").Split('/');
-        var denominator = 1;
-        if (values.Length > 2 || !int.TryParse(values[0], out var numerator) || numerator <= 0 ||
-            values.Length == 2 && (!int.TryParse(values[1], out denominator) || denominator <= 0))
+        if (!VideoFormats.TryParseRate(Rate, out var parsedRate))
         {
             throw new ArgumentException(UiLanguage.Get("InvalidFrameRate"));
         }
-        return (w, h, new(numerator, denominator));
+        return (w, h, parsedRate);
     }
 
     private void UpdatePreview()
@@ -251,11 +244,11 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             if (IsExample)
             {
                 FormatSummary = UiLanguage.Format("NightFormat", NightVoyage.WIDTH, NightVoyage.HEIGHT,
-                    FormatRate(NightVoyage.FrameRate), NightVoyage.DURATION);
+                    VideoFormats.FormatRate(NightVoyage.FrameRate), NightVoyage.DURATION);
             }
             else if ((Copy ? current : selectedTemplate?.Document) is { } format)
             {
-                FormatSummary = $"{format.Width} × {format.Height}      {FormatRate(format.FrameRate)} fps";
+                FormatSummary = $"{format.Width} × {format.Height}      {VideoFormats.FormatRate(format.FrameRate)} fps";
             }
             if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Parent))
             {

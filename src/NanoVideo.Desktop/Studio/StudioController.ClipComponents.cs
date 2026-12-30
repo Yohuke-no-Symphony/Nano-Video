@@ -141,7 +141,7 @@ internal sealed partial class StudioController
         Action<ContentComponent?, double?> replace)
     {
         var compositions = CompositionGraph.Candidates(document);
-        var generators = document.Graphs.Where(graph => graph.Kind == GraphKind.Generator).ToArray();
+        var generators = document.Graphs.Where(graph => graph.Kind == GraphKind.Generator && graph.HasTimelineOutput).ToArray();
         var selected = clip.AssetId ?? clip.CompositionId ?? clip.Generator?.GraphId;
         var target = new AssetReferenceField(clip.Id, nameof(ClipComponentStack.Content),
             ["Image", "Video", "Audio", "Midi", "Timeline", "Graph"], selected, false) { Locked = locked };
@@ -213,7 +213,7 @@ internal sealed partial class StudioController
     private void InspectComponentGraph(EffectInstance effect, GraphAsset? graph, GraphKind kind)
     {
         var target = DescribeReference(Document, effect.Id, nameof(EffectInstance.GraphId));
-        var choices = Document.Graphs.Concat(GraphPresets.All).Where(candidate => candidate.Kind == kind)
+        var choices = Document.Graphs.Concat(GraphPresets.All).Where(candidate => candidate.Kind == kind && candidate.HasTimelineOutput)
             .Select(candidate => ((Guid?)candidate.Id, GraphPresets.NameId(candidate) is { } id
                 ? UiLanguage.Get(id) : candidate.Name)).ToList();
         if (target.CanClear)

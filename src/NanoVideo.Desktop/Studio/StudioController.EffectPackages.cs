@@ -16,7 +16,7 @@ internal sealed partial class StudioController
     private async Task ExportEffectPackageAsync(Guid? id = null)
     {
         await FlushScriptAsync();
-        var entries = Document.Graphs.Where(graph => graph.Kind == GraphKind.Filter).ToArray();
+        var entries = Document.Graphs.Where(graph => graph.Kind == GraphKind.Filter && graph.HasTimelineOutput).ToArray();
         if (File is not { } file || entries.Length == 0)
         {
             throw new InvalidOperationException(UiLanguage.Get("EffectPackageNoEntry"));

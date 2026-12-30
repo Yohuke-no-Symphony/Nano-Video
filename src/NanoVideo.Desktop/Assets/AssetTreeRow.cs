@@ -22,7 +22,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public CompositionVariant? Variant { get; init; }
     public bool Graph { get; init; }
     public GraphKind? Kind { get; init; }
-    public bool IsEffectGraph => Graph && Kind is not (GraphKind.Subgraph or GraphKind.ShaderSubgraph);
+    public bool IsEffectGraph { get; init; }
     public bool ActiveTimeline { get; init; }
     public Guid? PresetId { get; init; }
     public bool ReadOnly { get; init; }

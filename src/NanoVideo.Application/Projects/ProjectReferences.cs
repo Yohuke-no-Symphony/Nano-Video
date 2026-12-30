@@ -174,8 +174,8 @@ public static partial class ProjectReferences
             {
                 foreach (var node in graph.Graph.Nodes)
                 {
-                    // 子图的接口由父图接线，内部素材节点仍可指定自己的素材。
-                    if (graph.Kind != GraphKind.Subgraph || node.Kind != "GraphInput")
+                    // 根实例与图引用可以共享同一文件。父图接线在展开时解析，编辑时保留声明上的默认素材。
+                    if (includeUnassigned || instance is not null || node.Kind != "GraphInput" || node.AssetId.HasValue)
                     {
                         yield return (instance, node);
                     }

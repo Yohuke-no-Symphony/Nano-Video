@@ -63,8 +63,7 @@ internal sealed partial class StudioController
     private void ShaderChildPicker(GraphAsset graph, VisualNode node, Action<VisualNode> save)
     {
         var target = NodeReference(Document, graph, node, nameof(VisualNode.GraphId)).Field;
-        var children = Document.Graphs.Where(child => child.Kind == GraphKind.ShaderSubgraph &&
-            child.Id != graph.Id && CanReference(child));
+        var children = editor.Canvas.Graphs;
         var picker = ReferencePicker(target, children.Select(child => ((Guid?)child.Id, child.Name)).ToArray(),
             node.GraphId, "InspectorSubgraph", id => SetShaderReference(graph, target, id, save));
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphSubgraphFile"), picker));

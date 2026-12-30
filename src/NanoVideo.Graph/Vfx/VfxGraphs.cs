@@ -26,21 +26,22 @@ public static class VfxGraphs
 
     public static VfxProgram Compile(GraphAsset asset, IReadOnlyList<GraphAsset> definitions)
     {
-        var outputs = asset.Graph.Nodes.Where(n => n.Kind == "GraphOutput").ToArray();
+        var outputs = asset.Graph.Nodes.Where(n => n.Kind == "GraphOutput" && n.Ports is [{ Type: "Layer" }]).ToArray();
         if (asset.Kind != GraphKind.Vfx || outputs.Length != 1 ||
             outputs[0].Ports is not [{ Id: "value", Type: "Layer", IsOutput: false }])
         {
             throw new InvalidDataException(LanguageCatalog.Format("VfxInvalidOutput", asset.Name));
         }
         var sink = outputs[0];
-        var root = new NodeGraph(asset.Graph.Nodes.Select(node => node.Kind switch
+        var source = EffectGraphs.TimelineBody(asset.Graph, sink.Id);
+        var root = new NodeGraph(source.Nodes.Select(node => node.Kind switch
         {
             "GraphInput" => node with { Kind = "EffectInput" },
             "GraphOutput" => NodeCatalog.Create("Output", node.X, node.Y) with { Id = sink.Id },
             _ => node
-        }).ToArray(), asset.Graph.Connections.Select(c => c.To == sink.Id && c.Input == "value"
+        }).ToArray(), source.Connections.Select(c => c.To == sink.Id && c.Input == "value"
             ? c with { Input = "layer" } : c).ToArray());
-        var graph = Subgraphs.Expand(root, definitions);
+        var graph = Subgraphs.Expand(root, definitions, asset);
         var flow = new FlowProgram<VfxSettings>(graph);
         if (flow.InputNode(sink, "layer")?.Kind != "VfxDraw")
         {
@@ -52,7 +53,7 @@ public static class VfxGraphs
             {
                 throw new InvalidDataException(LanguageCatalog.Format("GraphUnknownNode", NodeLabels.Title(node)));
             }
-            if (node.Kind == "EffectInput" && node.Ports is not [{ Type: "Number" or "Vector2" or "Layer" or "Notes" }])
+            if (node.Kind == "EffectInput" && (node.Ports is not [{ Type: var type }] || !asset.SupportsTimelineInput(type)))
             {
                 throw new InvalidDataException(LanguageCatalog.Format("PipelineInvalidInterface", NodeLabels.Title(node)));
             }

@@ -31,11 +31,11 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 - **Audio and MIDI.** [Mix multiple audio tracks](docs/tracks.md) and choose a separate source for each analyzer. Mark sections and chapters, or follow tempo and time signature changes in a MIDI file.
 - **[Clip components](docs/components.md).** Start with an empty clip or replace its content. Combine per-character motion, layer motion, materials and particles. Drag a built-in VFX graph onto a title or an empty track, then edit the instance in the Inspector.
 - **Visual programming.** Generate layers, apply filters to clips and groups, or build [custom transitions](docs/visual-programming.md) with two picture inputs. Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [HLSL](docs/hlsl.md) for image filters, transitions and compute passes.
-- **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share media and graphs while keeping separate tracks, canvas sizes, frame rates, ranges and export settings.
+- **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share media and graphs while keeping separate tracks, canvas sizes, frame rates and ranges.
 - **[Materials and text styles](docs/materials-and-styles.md).** Share a look across timelines, override individual clips, and control stacking with track order or an explicit render queue.
 - **[Component Inspector](docs/inspector-api.md).** Open **Add Component** to search by category, or drag a project script onto an editable layer. Expand each card independently. Click an image, movie or material reference to search the project, preview a candidate and confirm the selection.
 - **Workspace.** In Studio, the Project panel and Inspector flank the composition, source, graph and code views. Pin an extra inspector to compare two objects. The timeline takes the lower 38% of the default layout. Arrange the [dockable panels](docs/workbench.md) and save your layout separately from the project.
-- **Video export.** Render a timeline or a selection to [MP4](docs/export.md) with H.264 or HEVC and chapter markers.
+- **Video export.** Choose the frame size, rate and encoding [for each export](docs/export.md). Write MP4, MKV, WebM or MOV with optional alpha in ProRes 4444 and 4444 XQ.
 - **Reusable effects.** Start with a blank effect or extract one from a layer. Link instances to the same definition, override individual values, then move the effect and its dependencies between projects with an [effect package](docs/library.md).
 - **Local automation.** Use an [authorized MCP client](docs/mcp.md) to inspect the live project, preview a batch of edits, undo one change or queue a full-resolution frame or video.
 
@@ -45,13 +45,13 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 2. Drag two images from your file manager into the **Project** panel. Place them end to end on the same track. You can also drag files straight onto the timeline to import and place them in one step.
 3. Drag **Cross dissolve** from **Built-in presets** onto the cut. Select the transition and set its duration to 2 seconds in the Inspector. Two 5-second images now overlap for 2 seconds, giving you 8 seconds of visuals. Press **Space** to preview.
 4. To add an overlay that continues across the cut, choose **Create → Node graph → New generator** in the Project panel, drag it to the start of a separate track above the images and extend the effect clip to the end of the song.
-5. Save with **Cmd/Ctrl + S**, then choose **File → Export video** to render an MP4.
+5. Save with **Cmd/Ctrl + S**, then choose **File → Export video** to preview and configure the output.
 
 Importing audio into the Project panel alone leaves it out of playback. Preview and export mix the audible tracks on the timeline. The transition changes only the visual track, so a longer song will keep playing. Extend the last image or set an export range to match the visuals.
 
 ### Preview and inspect a shot
 
-Drag the time ruler to scrub. Click empty space between clips to clear the selection or drag a rectangle to select clips. Neither action changes the playhead. Playback starts at full resolution on a new installation. The preview menu remembers the last choice across projects and restarts. Choose Auto explicitly to let playback reduce the resolution under load. Pausing, stepping through frames and exporting use the original resolution.
+Drag the time ruler to scrub. Click empty space between clips to clear the selection or drag a rectangle to select clips. Neither action changes the playhead. Playback starts at full resolution on a new installation. The preview menu remembers the last choice across projects and restarts. Choose Auto explicitly to let playback reduce the resolution under load. Pausing and stepping through frames use the original resolution. Export uses the output dimensions you select.
 
 Click the **fps** button in the output preview to follow the timeline or cap playback at 15, 24, 25, 30, 50 or 60 fps. A 60 fps timeline capped at 30 fps shows every other frame at the selected resolution. Audio plays at normal speed. You can still pause on any source frame and export at the original frame rate. The cap is remembered across projects and restarts independently of resolution.
 
@@ -87,8 +87,8 @@ A project has one resource root, `Assets/`. Organize folders by scene, sequence 
 | File | Contents |
 | --- | --- |
 | `.nvproj` | Format v1 manifest, asset references and active timeline ID |
-| `.nvtimeline` | Tracks, groups, clips, effects, transitions, keyframes, markers, canvas, range and export settings |
-| `.nvgraph` | A generator, filter, transition or reusable subgraph |
+| `.nvtimeline` | Tracks, groups, clips, effects, transitions, keyframes, markers, canvas, frame rate and range |
+| `.nvgraph` | A generator, filter or transition. Graphs with compatible nodes and ports can be nested directly. |
 | `.cs` | C# nodes, real-time components, editor tools and shared classes |
 | `.hlsl` and `.hlsli` | Shader entry points and shared includes |
 | `.nvmat` | A material with shader references, passes, values and textures |

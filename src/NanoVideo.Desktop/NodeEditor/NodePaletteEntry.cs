@@ -21,7 +21,7 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
         }
         if (graphs is { Length: > 0 })
         {
-            categories.Add(Category("AssetSubgraphs", "Graph", graphs.Where(item => item.Kind == GraphModes.ChildKind(mode)).OrderBy(item => item.Name).Select(item =>
+            categories.Add(Category("AssetSubgraphs", "Graph", graphs.OrderBy(item => item.Name).Select(item =>
                 new NodePaletteEntry(item.Name, "Graph", "Subgraph", null, []) { Definition = item }).ToArray()));
         }
         foreach (var script in scripts.Where(s => s.IsNode).OrderBy(s => s.MenuPath).ThenBy(s => s.Label))
@@ -38,7 +38,8 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
                 if (node.Kind is { } kind)
                 {
                     if (GraphModes.Supports(mode, kind) && (legal is null ||
-                        kind is "GraphInput" or "BlackboardRead" or "Subgraph" || legal.Contains(kind)))
+                        kind is "GraphInput" or "BlackboardRead" or "Subgraph" || legal.Contains(kind) ||
+                        kind == "GraphOutput" && stage == ShaderGraphStage.Subgraph))
                     {
                         visible.Add(node);
                     }

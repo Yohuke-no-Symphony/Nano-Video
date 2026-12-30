@@ -60,19 +60,36 @@ public static class EffectGraphs
     public static FlowProgram<TLayer> Compile<TLayer>(GraphAsset asset, IReadOnlyList<GraphAsset> definitions)
         where TLayer : class
     {
-        var outputs = asset.Graph.Nodes.Where(n => n.Kind == "GraphOutput").ToArray();
+        var outputs = asset.Graph.Nodes.Where(n => n.Kind == "GraphOutput" && n.Ports is [{ Type: "Layer" }]).ToArray();
         if (outputs.Length != 1 || outputs[0].Ports is not [{ Type: "Layer", IsOutput: false }])
         {
             throw new InvalidDataException(LanguageCatalog.Format("GraphEffectOutputCount", asset.Name));
         }
+        foreach (var node in asset.Graph.Nodes.Where(node => node.Kind == "GraphInput"))
+        {
+            if (node.Ports is not [{ Type: var type }] || !asset.SupportsTimelineInput(type))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("PipelineInvalidInterface", NodeLabels.Title(node)));
+            }
+        }
         var sink = outputs[0].Id;
-        var root = new NodeGraph(asset.Graph.Nodes.Select(node => node.Kind switch
+        var source = TimelineBody(asset.Graph, sink);
+        var root = new NodeGraph(source.Nodes.Select(node => node.Kind switch
         {
             "GraphInput" => node with { Kind = "EffectInput" },
             "GraphOutput" => NodeCatalog.Create("Output", node.X, node.Y) with { Id = sink },
             _ => node
-        }).ToArray(), asset.Graph.Connections.Select(c => c.To == sink && c.Input == "value"
+        }).ToArray(), source.Connections.Select(c => c.To == sink && c.Input == "value"
             ? c with { Input = "layer" } : c).ToArray());
-        return new(Subgraphs.Expand(root, definitions));
+        return new(Subgraphs.Expand(root, definitions, asset));
+    }
+
+    // 额外的数值等公开输出只供图节点使用，不能产生第二个时间轴输出。
+    internal static NodeGraph TimelineBody(NodeGraph graph, Guid sink)
+    {
+        var others = graph.Nodes.Where(node => node.Kind == "GraphOutput" && node.Id != sink)
+            .Select(node => node.Id).ToHashSet();
+        return others.Count == 0 ? graph : new(graph.Nodes.Where(node => !others.Contains(node.Id)).ToArray(),
+            graph.Connections.Where(edge => !others.Contains(edge.To)).ToArray());
     }
 }

@@ -65,7 +65,7 @@
 | `list_keyframes` | 传 `timelineId`、`objectId`、`field`。按需指定 `instancePath`、`timeDomain` | 是 |
 | `list_graphs` | 按 `kind` 过滤，检查定义是否只读 | 是 |
 | `get_graph` | 传 `graphId`，检查节点、端口、现有连线与诊断。公开输入的 `field` 和输出的 `output` 可直接用于实例编辑 | 否 |
-| `list_node_types` | 传 `graphId`，读取当前图可用的内置节点、已有脚本和子图。着色器图可按 `stage` 筛选 `vertex`、`pixel`、`compute`，着色器子图支持 `subgraph` | 是 |
+| `list_node_types` | 传 `graphId`，读取当前图可用的内置节点、已有脚本和兼容的图引用。着色器图可按 `stage` 筛选 `vertex`、`pixel`、`compute` 和函数输出 `subgraph` | 是 |
 | `list_connection_targets` | 传 `graphId`、`nodeId`、`port`，按需传 `isOutput`，确认兼容端点和已占用的输入 | 是 |
 
 ## 编辑与历史
@@ -122,7 +122,7 @@
 
 ### 图文件、参数和材质
 
-1. 图类型包括 `filter`、`generator`、`transition`、`subgraph`、`property`、`script`、`vfx`、`shader`、`shaderSubgraph`。要编辑内置图的节点，在工程范围用 `graph_add` 和 `sourceGraphId` 复制一份，保存输入端口 ID 和已有外部引用。在另一个时间线批次中用正式 ID 挂接或重新绑定。若只调一个实例，直接用原图和实例字段。
+1. `graph_add` 可创建 `filter`、`generator`、`transition`、`property`、`script`、`vfx`、`shader`。用 `list_node_types` 读取可引用的图，再用 `node_add` 传 `kind=Subgraph` 和 `definitionId` 添加实例。用 `GraphOutput` 公开多个结果，`graph_extract` 可将选中的节点提取为同类图。旧类型 `subgraph` 和 `shaderSubgraph` 仍可读取和引用。要编辑内置图的节点，在工程范围用 `graph_add` 和 `sourceGraphId` 复制一份，保存输入端口 ID 和已有外部引用。在另一个时间线批次中用正式 ID 挂接或重新绑定。若只调一个实例，直接用原图和实例字段。
 2. `get_graph.inputs[].field` 是实例参数名。用 `property_set` 传实例 `objectId`、`field` 和数值或数组 `value`，纹理等资源用 `assetId`。用 `mode=inherit` 恢复默认值。属性图和事件图输出通过 `binding_set` 连接，`controllerId` 是组件实例 ID，`output` 取自 `get_graph.outputs[]`。只取一个通道时附加从 0 开始的 `channel`。
 3. 着色器公开输入使用 `node_add`、`kind=GraphInput`、`label`、`portType`。数值或向量可传 `defaultValue`，`shaderSettings` 支持 `name`、`group`、`widget` 和标量的 `minimum`、`maximum`。函数节点可在 `shaderSettings` 中用已有工程着色器的 `scriptId` 和 `function` 选择入口。新增节点和连线后整批检查图接口及编译结果。
 4. 给画面主体指定材质时，使用片段的 `ContentMaterial` 引用字段或唯一的 `ContentMaterial` 组件。叠加材质效果用 `MaterialEffect`，也可用 `effect_attach` 和 `materialId`。粒子组件 `VisualEffect` 可同时引用 `graphId` 与 `materialId`。使用 `get_properties` 确认具体的输入名和可写范围。

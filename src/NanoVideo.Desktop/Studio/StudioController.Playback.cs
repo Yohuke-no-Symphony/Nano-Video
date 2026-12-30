@@ -12,6 +12,7 @@ using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Export;
 using NanoVideo.Export.Worker;
 using NanoVideo.Media;
 using static NanoVideo.Desktop.Studio.StudioUi;
@@ -469,53 +470,46 @@ internal sealed partial class StudioController
         {
             throw new InvalidOperationException(UiLanguage.Get("ExportTrustScripts"));
         }
-        var picked = await Window.StorageProvider.SaveFilePickerAsync(new()
+        PauseTimeline();
+        using var retained = version is null ? null : await new ProjectVersions(file).OpenAsync(version);
+        var source = retained?.File ?? file;
+        if (source.Document.TimelineId != file.Document.TimelineId || !trust.Allows(source.Document))
         {
-            Title = UiLanguage.Get("VideoExport"), DefaultExtension = "mp4", SuggestedFileName = file.Document.TimelineName + ".mp4",
-            FileTypeChoices = [new("MP4") { Patterns = ["*.mp4"] }]
-        });
-        if (picked?.TryGetLocalPath() is not { } path)
+            throw new InvalidOperationException(UiLanguage.Get("ExportTrustScripts"));
+        }
+        var dialog = new ExportWindow(source, file.DirectoryPath, OutputTrusted, position + Document.Range.Start);
+        try
         {
-            return;
+            if (!await dialog.ShowDialog<bool>(Window))
+            {
+                return;
+            }
+        }
+        finally
+        {
+            await dialog.FinishPreviewAsync();
         }
 
-        var target = new ExportTarget(path);
+        var target = dialog.Target!;
         var replace = target.Exists;
-        if (replace && await Choose(Window, UiLanguage.Get("ConfirmReplace"), UiLanguage.Format("ReplaceVideoPrompt", path),
+        if (replace && await Choose(Window, UiLanguage.Get("ConfirmReplace"), UiLanguage.Format("ReplaceVideoPrompt", target.FullPath),
             UiLanguage.Get("Replace"), UiLanguage.Get("Cancel")) != 1)
         {
             return;
         }
-        if (version is not null)
+        CheckVariantFile(file);
+        if (!trust.Allows(file.Document) || !trust.Allows(source.Document))
         {
-            CheckVariantFile(file);
-            await ExportSnapshotAsync(file, target, replace, version);
-            return;
+            throw new InvalidOperationException(UiLanguage.Get("ExportTrustScripts"));
         }
-        var settings = file.Document.Export;
-        var draft = new ExportOptionsViewModel(settings);
-        var buttons = Row();
-        var options = Dialog(UiLanguage.Get("ExportSettings"), Column(Label($"{model.CanvasSizeText}    {model.FrameRateText}    MP4", 16),
-            new ExportOptionsView { DataContext = draft }, buttons));
-        buttons.Children.Add(Button(UiLanguage.Get("StartExport"), () => options.Close(true), true));
-        buttons.Children.Add(Button(UiLanguage.Get("Cancel"), options.Close));
-        if (!await options.ShowDialog<bool>(Window) || file != File || !trust.Allows(file.Document))
-        {
-            return;
-        }
-        var snapshot = file with { Document = file.Document with { Export = draft.Build() } };
-        if (!Equals(settings, snapshot.Document.Export))
-        {
-            Edit(snapshot.Document);
-        }
-
-        await ExportSnapshotAsync(snapshot, target, replace);
+        await ExportSnapshotAsync(file, target, replace, version, dialog.Settings);
     }
 
     internal Task ExportSnapshotAsync(ProjectFile snapshot, string path, bool replace, string? versionId = null) =>
         ExportSnapshotAsync(snapshot, new ExportTarget(path), replace, versionId);
 
-    private async Task ExportSnapshotAsync(ProjectFile snapshot, ExportTarget target, bool replace, string? versionId = null)
+    private async Task ExportSnapshotAsync(ProjectFile snapshot, ExportTarget target, bool replace, string? versionId = null,
+        VideoExportSettings? settings = null)
     {
         target.Verify();
         var output = new StudioOutputService(this, snapshot);
@@ -541,7 +535,7 @@ internal sealed partial class StudioController
         var sink = LogSink("Export", Guid.NewGuid(), versionId);
         target.Verify();
         exporting = host.Tasks.Submit(VideoExport.CreateTask(frozen, target, output.Trusted, replace, Operations.Id, sink,
-            output.CheckBeforeStart));
+            output.CheckBeforeStart, settings));
         try
         {
             Window.TaskCenter.ShowTasks();

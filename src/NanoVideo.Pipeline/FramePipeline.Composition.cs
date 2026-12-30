@@ -17,6 +17,9 @@ internal sealed partial class FramePipeline
     public Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token) =>
         EvaluateAsync(frame, token, false, preview);
 
+    public Task<Action<SKCanvas>> EvaluateExportAsync(FrameContext frame, bool transparent, CancellationToken token) =>
+        EvaluateAsync(frame, token, transparent, null);
+
     public Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token,
         PreviewRender? request)
     {

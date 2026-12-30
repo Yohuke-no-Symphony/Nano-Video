@@ -86,6 +86,7 @@ struct nv_encoder
     std::vector<nv::encode::Chapter> chapters;
     std::string videoPath;
     std::string fallback;
+    int32_t container = NV_ENCODE_MP4;
     char error[2048]{};
     int64_t submitted = 0;
     int64_t written = 0;

@@ -75,7 +75,7 @@ public static class ClipComponents
         return TimelineProperties.ChangeEffect(sequence, id, current =>
         {
             var descriptor = ComponentCatalog.Get(current.Role);
-            if (descriptor.Graph is null || graph is not null && (descriptor.Graph != graph.Kind ||
+            if (descriptor.Graph is null || graph is not null && (!graph.HasTimelineOutput || descriptor.Graph != graph.Kind ||
                 !CanRebindOutputs(sequence, current, null, graph)) ||
                 current.Material is not null && current.Role != EffectRole.VisualEffect)
             {

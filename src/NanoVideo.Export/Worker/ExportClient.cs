@@ -19,9 +19,15 @@ public static class ExportClient
     public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
         ExportTarget output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
         Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null, IEnumerable<string>? protectedInputs = null,
-        Action? beforeStart = null)
+        Action? beforeStart = null, VideoExportSettings? settings = null)
     {
         token.ThrowIfCancellationRequested();
+        if (!output.FrameIndex.HasValue)
+        {
+            // Validate overrides before queuing. The worker diagnoses legacy timeline defaults in the requested language.
+            settings?.Validate(output.FullPath);
+            settings ??= VideoExportSettings.From(snapshot);
+        }
         var jobId = Guid.NewGuid();
         using var target = new ExportDestination(output, assets, overwrite, jobId, protectedInputs);
         var hashes = new Dictionary<Guid, string>();
@@ -36,7 +42,7 @@ public static class ExportClient
         var request = new ExportRequest(ExportRequest.PROTOCOL_VERSION, jobId, Path.GetFullPath(projectPath),
             snapshot, snapshot.Graph, target.TemporaryPath, trusted, LanguageCatalog.Current)
         {
-            FontHashes = hashes, FrameIndex = output.FrameIndex
+            FontHashes = hashes, FrameIndex = output.FrameIndex, Settings = settings
         };
         var payload = JsonSerializer.Serialize(request);
         token.ThrowIfCancellationRequested();
@@ -76,10 +82,13 @@ public static class ExportClient
                 throw new IOException(LanguageCatalog.Format("ExportWorkerExitFailed", process.ExitCode, diagnostics));
             }
             if (result.Report is not { } verified || verified.FrameIndex != output.FrameIndex ||
-                verified.Width != snapshot.Width || verified.Height != snapshot.Height ||
+                verified.Width != (settings?.Geometry.Width ?? snapshot.Width) ||
+                verified.Height != (settings?.Geometry.Height ?? snapshot.Height) ||
                 verified.FrameCount <= 0 || verified.DurationSeconds < 0 || !double.IsFinite(verified.DurationSeconds) ||
                 (output.FrameIndex.HasValue ? verified.Codec != "png" || verified.FrameCount != 1 :
-                    verified.Codec != (snapshot.Export.Hevc ? "hevc" : "h264")))
+                    verified.Codec != VideoExportCapabilities.Get(settings!.Codec).Name ||
+                    verified.FrameRate != settings.FrameRate || verified.Container != settings.Container ||
+                    verified.Alpha != settings.Alpha || settings.Audio == AudioExportMode.None && verified.HasAudio))
             {
                 throw new InvalidDataException(LanguageCatalog.Get("ExportResultInvalid"));
             }

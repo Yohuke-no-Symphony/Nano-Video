@@ -1,4 +1,5 @@
 using System.Text;
+using CommunityToolkit.Mvvm.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -38,16 +39,17 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
-        var headless = args is [_, "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example"];
+        var outputOnly = args is [_, "--native-output" or "--headless-output"];
+        var headless = args is [_, "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example"];
         var exampleOnly = args is [_, "--native-example" or "--headless-example"];
         var stackOnly = args is [_, "--native-stack" or "--headless-stack"];
         var componentOnly = args is [_, "--native-components" or "--headless-components"];
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly)
+        if (args.Length != 1 && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-example 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-example 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -59,7 +61,7 @@ internal static class NativeWorkbenchProbe
         using var timeout = new CancellationTokenSource(budget);
         try
         {
-            var project = stackOnly ? PrepareStack(folder.FullName) :
+            var project = outputOnly ? PrepareOutput(folder.FullName) : stackOnly ? PrepareStack(folder.FullName) :
                 componentOnly ? PrepareComponents(folder.FullName) : Prepare(folder.FullName);
             var app = AppBuilder.Configure<App>();
             if (headless)
@@ -83,6 +85,14 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (outputOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureOutput(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (exampleOnly)
                     {
                         await CaptureExample(studio, host, output, timeout.Token);
@@ -1117,6 +1127,114 @@ internal static class NativeWorkbenchProbe
             settings.Close();
             UiLanguage.Use("zh-CN");
         }
+    }
+
+    private static ProjectFile PrepareOutput(string folder)
+    {
+        var title = new Clip(Guid.NewGuid(), "主标题", ClipKind.Text, 0, 4)
+        {
+            Text = new("夜 航    /    NIGHT FLIGHT") { FontSize = 68, Color = 0xFFF2FFFE }
+        };
+        var plate = new Clip(Guid.NewGuid(), "渐变底板", ClipKind.Shape, 0, 4)
+        {
+            Box = new(920, 210),
+            Shape = new() { Fill = 0xED164355, GradientEnd = 0xD13A847B, Radius = 36 }
+        };
+        var signal = Path.Combine(folder, "测试信号.wav");
+        WriteSignal(signal);
+        return ProjectCreationService.Create(folder, new ProjectDocument("夜航", 1280, 720, new(24))
+        {
+            TimelineName = "片头标题", Range = new(0, 4),
+            Sequence = new()
+            {
+                Tracks =
+                [
+                    new(Guid.NewGuid(), "文字", TrackKind.Standard) { Clips = [title] },
+                    new(Guid.NewGuid(), "底板", TrackKind.Standard) { Clips = [plate] }
+                ]
+            }
+        }, masterAudio: signal, masterDuration: 16);
+    }
+
+    private static async Task CaptureOutput(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+        await WaitForPreview((TimelinePanel)tools[WorkbenchPanel.Timeline]!, token);
+        window.ShowPanel(WorkbenchPanel.Assets);
+        var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
+        UiLanguage.Use("zh-CN");
+        await Execute("TimelineSettings");
+        await Task.Delay(150, token);
+        Save(window, output, "timeline.png");
+        Save(window.GetVisualDescendants().OfType<TimelineSettingsView>().Single(v => v.IsEffectivelyVisible),
+            output, "inspector.png");
+        var menu = (MenuFlyout)assets.CreateButton.Flyout!;
+        menu.ShowAt(assets.CreateButton);
+        try
+        {
+            await Task.Delay(180, token);
+            Save(TopLevel.GetTopLevel(menu.Items.OfType<MenuItem>().First())!, output, "create.png");
+        }
+        finally
+        {
+            menu.Hide();
+        }
+        foreach (var pack in UiLanguage.Packs)
+        {
+            UiLanguage.Use(pack.LanguageID);
+            var pending = Execute("Export");
+            await Task.Delay(180, token);
+            var dialog = window.OwnedWindows.OfType<ExportWindow>().Single();
+            var fields = dialog.GetVisualDescendants().OfType<ExportOptionsView>().Single();
+            fields.PresetField.SelectedItem = "ProRes 4444 · Alpha";
+            fields.ScaleField.Text = "150";
+            fields.RateField.Text = "60";
+            await Task.Delay(250, token);
+            while (dialog.PreviewMessage.Text == UiLanguage.Get("PreparingFrame"))
+            {
+                await Task.Delay(40, token);
+            }
+            if (!string.IsNullOrEmpty(dialog.PreviewMessage.Text) || !dialog.ExportButton.IsEnabled ||
+                fields.ContainerField.SelectedItem as string != "MOV" || fields.AudioField.SelectedIndex != 0 ||
+                dialog.Settings is not { Alpha: true, Geometry.Width: 1920, FrameRate.Numerator: 60 })
+            {
+                throw new InvalidDataException($"Export preview failed · {dialog.PreviewMessage.Text}");
+            }
+            Save(dialog, output, $"export-{pack.LanguageID}.png");
+            dialog.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Content is ExportOptionsView).ScrollToEnd();
+            await Task.Delay(120, token);
+            Save(dialog, output, $"encoding-{pack.LanguageID}.png");
+            if (pack.LanguageID == "zh-CN")
+            {
+                fields.ScaleField.Text = "25";
+                fields.RangeModeField.SelectedIndex = 2;
+                fields.EndField.Text = 0.25.ToString();
+                var destination = dialog.OutputPath.Text!;
+                var document = studio.Document;
+                dialog.ExportButton.RaiseEvent(new(Button.ClickEvent));
+                while (window.OwnedWindows.Count == 0)
+                {
+                    await Task.Delay(40, token);
+                }
+                var result = window.OwnedWindows.Single();
+                if (result.Title != UiLanguage.Get("ExportComplete") || !File.Exists(destination) ||
+                    studio.Document != document)
+                {
+                    throw new InvalidDataException(string.Join(" ", result.GetVisualDescendants()
+                        .OfType<TextBlock>().Select(text => text.Text)));
+                }
+                Console.WriteLine($"Exported {Path.GetFileName(destination)} · {new FileInfo(destination).Length} bytes");
+                result.Close(1);
+            }
+            else
+            {
+                dialog.Close(false);
+            }
+            await pending.WaitAsync(token);
+        }
+
+        Task Execute(string id) => ((IAsyncRelayCommand)window.Commands.Single(c => c.Id == id).Command).ExecuteAsync(null);
     }
 
     private static ProjectFile Prepare(string folder)

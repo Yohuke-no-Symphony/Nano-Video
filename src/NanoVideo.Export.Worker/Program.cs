@@ -33,7 +33,7 @@ internal static class Program
             var snapshot = new ProjectFile(request.ProjectPath, request.Restore());
             _ = Task.Run(() => WatchParentAsync(input, cancellation));
             var report = await OfflineRenderer.RunAsync(snapshot, request.TemporaryPath, cancellation.Token,
-                progress, request.Trusted, request.FrameIndex).ConfigureAwait(false);
+                progress, request.Trusted, request.FrameIndex, request.Settings).ConfigureAwait(false);
             cancellation.Token.ThrowIfCancellationRequested();
             progress.Complete(new FileInfo(request.TemporaryPath).Length, report);
             return 0;

@@ -106,7 +106,7 @@ internal sealed partial class McpEditBatch
         {
             throw McpInputs.Invalid("graphId");
         }
-        if (graph?.Kind is GraphKind.Subgraph or GraphKind.ShaderSubgraph or GraphKind.Generator ||
+        if (graph is { HasTimelineOutput: false } or { Kind: GraphKind.Generator } ||
             graph?.Kind == GraphKind.Transition && !input.Has("type"))
         {
             throw McpInputs.Invalid("graphId");

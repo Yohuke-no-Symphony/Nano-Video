@@ -63,30 +63,29 @@ public sealed partial class AssetTreeView
         yield return WorkbenchMenu.Item("NewTimeline", UiLanguage.Get("Timeline"), () => NewTimelineRequested?.Invoke(null));
         yield return Submenu("Graph", "ProjectGraph",
         [
-            Graph(GraphKind.Generator, "NewGenerator", "Effect"), Graph(GraphKind.Filter, "NewFilter", "Filter"),
-            Graph(GraphKind.Transition, "NewTransition", "Transition"), Graph(GraphKind.Subgraph, "CreateGraph", "Graph"),
+            Graph(GraphKind.Generator, "NewGenerator", "Generator"), Graph(GraphKind.Filter, "NewFilter", "Filter"),
+            Graph(GraphKind.Transition, "NewTransition", "Transition"),
             Graph(GraphKind.Property, "ComponentPropertyGraph", "Curve"),
-            Graph(GraphKind.Shader, "ComponentShaderGraph", "Shader"),
-            Graph(GraphKind.ShaderSubgraph, "ShaderSubgraph", "Shader"),
-            Graph(GraphKind.Vfx, "ComponentVisualEffect", "Effect"),
-            Graph(GraphKind.Script, "ComponentScriptMachine", "Code"),
-            WorkbenchMenu.Item("Effect", UiLanguage.Get("LayerEffectCreate"), () => NewLayerEffectRequested?.Invoke())
+            Graph(GraphKind.Shader, "ComponentShaderGraph", "ShaderGraph"),
+            Graph(GraphKind.Vfx, "ComponentVisualEffect", "Vfx"),
+            Graph(GraphKind.Script, "ComponentScriptMachine", "VisualScript"),
+            WorkbenchMenu.Item("Layers", UiLanguage.Get("LayerEffectCreate"), () => NewLayerEffectRequested?.Invoke())
         ]);
-        yield return Resource("NewMaterial", "ProjectMaterial", "Effect");
+        yield return Resource("NewMaterial", "ProjectMaterial", "Material");
         yield return Resource("NewStyle", "ProjectTextStyle", "TextLayer");
         yield return Submenu("Shader", "ProjectShader",
         [
-            Script("Shader", "ProjectShaderFilter", "Shader"),
-            Script("ShaderTransition", "ProjectShaderTransition", "Transition"),
-            Script("ShaderVertex", "ProjectShaderVertex", "Shader"),
-            Script("ShaderCompute", "ProjectShaderCompute", "Code"),
-            Resource("NewInclude", "ProjectInclude", "File")
+            Script("Shader", "ProjectShaderFilter", "ShaderFilter"),
+            Script("ShaderTransition", "ProjectShaderTransition", "ShaderTransition"),
+            Script("ShaderVertex", "ProjectShaderVertex", "ShaderVertex"),
+            Script("ShaderCompute", "ProjectShaderCompute", "ShaderCompute"),
+            Resource("NewInclude", "ProjectInclude", "Include")
         ]);
         yield return Submenu("Code", "ProjectScript",
         [
-            Script("Code", "CodeItem", "Code"), Script("Draw", "DrawItem", "Draw"),
-            Script("Component", "ComponentNew", "Code"), Script("EditorTool", "EditorToolNew", "Code"),
-            Script("Plain", "ProjectPlain", "File")
+            Script("Code", "CodeItem", "ScriptNode"), Script("Draw", "DrawItem", "Draw"),
+            Script("Component", "ComponentNew", "Component"), Script("EditorTool", "EditorToolNew", "EditorTool"),
+            Script("Plain", "ProjectPlain", "PlainClass")
         ]);
     }
 
@@ -230,15 +229,16 @@ public sealed partial class AssetTreeView
                     Resource("Edit", "ProjectCapture", "Capture", !row.Missing);
                 }
             }
-            if (row.Kind is GraphKind.Subgraph or GraphKind.ShaderSubgraph)
+            if (row.Graph && !row.ReadOnly)
             {
-                ActionItem("Add", "AddToGraph", () => InsertGraphRequested?.Invoke(row.Id), Model.HasEditableGraph);
+                var reason = GraphInsertionError(row.Id);
+                ActionItem("Add", "AddToGraph", () => InsertGraphRequested?.Invoke(row.Id), reason is null, reason);
             }
-            if (row.Kind == GraphKind.Shader && !row.ReadOnly)
+            if (row.Kind == GraphKind.Shader && row.IsEffectGraph && !row.ReadOnly)
             {
                 Resource("Effect", "ProjectCreateMaterial", "NewMaterial", !row.Missing);
             }
-            if (row.Kind == GraphKind.Filter && !row.ReadOnly)
+            if (row.Kind == GraphKind.Filter && row.IsEffectGraph && !row.ReadOnly)
             {
                 ActionItem("Export", "EffectPackageExport", () => ExportEffectPackageRequested?.Invoke(row.Id), !row.Missing);
             }

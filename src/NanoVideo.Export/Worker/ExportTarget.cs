@@ -21,7 +21,8 @@ public sealed class ExportTarget
     {
         FrameIndex = index;
         FullPath = Path.GetFullPath(path);
-        if (!string.Equals(Path.GetExtension(FullPath), index.HasValue ? ".png" : ".mp4", StringComparison.OrdinalIgnoreCase) ||
+        if ((index.HasValue ? !Path.GetExtension(FullPath).Equals(".png", StringComparison.OrdinalIgnoreCase) :
+                !VideoContainers.IsVideo(FullPath)) ||
             Directory.Exists(FullPath) || new FileInfo(FullPath).LinkTarget is not null)
         {
             throw new InvalidDataException(LanguageCatalog.Get(index.HasValue ? "ExportInvalidFramePath" : "ExportInvalidPath"));

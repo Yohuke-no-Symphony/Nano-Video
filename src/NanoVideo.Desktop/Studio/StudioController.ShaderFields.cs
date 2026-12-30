@@ -73,11 +73,11 @@ internal sealed partial class StudioController
         }
         if (port.Type is "Texture2D" or "StructuredBuffer")
         {
-            if (graph.Kind == GraphKind.Shader && IsShaderTextureSlot(node))
+            if (graph.HasTimelineOutput && IsShaderTextureSlot(node))
             {
                 ShaderTexturePicker(graph, node, save);
             }
-            else if (graph.Kind == GraphKind.ShaderSubgraph)
+            else if (!graph.HasTimelineOutput)
             {
                 properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ShaderSubgraphSource")));
             }
@@ -113,7 +113,7 @@ internal sealed partial class StudioController
         {
             properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("PortInvalidDefault")));
         }
-        if (graph.Kind != GraphKind.Shader)
+        if (!graph.HasTimelineOutput)
         {
             return;
         }

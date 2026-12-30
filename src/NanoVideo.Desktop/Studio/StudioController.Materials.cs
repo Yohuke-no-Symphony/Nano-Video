@@ -37,7 +37,7 @@ internal sealed partial class StudioController
         properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", row?.References ?? 0)));
         var shaders = Document.Scripts.Where(s => s.Kind == "Shader" && !s.Missing).ToArray();
         var names = shaders.Select(s => s.Path ?? s.Label).ToArray();
-        var graphs = Document.Graphs.Where(g => g.Kind == GraphKind.Shader && asset.Passes.Length == 0).ToArray();
+        var graphs = Document.Graphs.Where(g => g.Kind == GraphKind.Shader && g.HasTimelineOutput && asset.Passes.Length == 0).ToArray();
         var sourceGraph = graphs.FirstOrDefault(g => g.Id == asset.ShaderId);
         var path = File?.Path;
         void AddMaterialAction(string icon, string key, Action action)

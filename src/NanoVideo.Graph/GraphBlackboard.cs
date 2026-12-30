@@ -83,7 +83,8 @@ public static class GraphBlackboard
 
     private static bool HasOutput(VisualNode node) => node.Id != Guid.Empty &&
         node.Ports is [{ Id: "value", IsOutput: true } port] &&
-        (Subgraphs.Types.Contains(port.Type) || ShaderGraphs.SubgraphTypes.Contains(port.Type));
+        (Subgraphs.Types.Contains(port.Type) || ShaderGraphs.SubgraphTypes.Contains(port.Type) ||
+            GraphModes.InputTypes(GraphKind.Vfx).Contains(port.Type));
 
     // 特效根图在展开子图前已将 GraphInput 编译成 EffectInput，声明标识保持不变。
     internal static bool IsSource(VisualNode node) => GraphInputDefaults.IsDeclaration(node) && HasOutput(node);

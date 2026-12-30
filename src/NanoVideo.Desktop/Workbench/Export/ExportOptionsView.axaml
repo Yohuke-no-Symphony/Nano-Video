@@ -3,20 +3,115 @@
              xmlns:wb="using:NanoVideo.Desktop.Workbench"
              x:Class="NanoVideo.Desktop.Workbench.ExportOptionsView"
              x:DataType="wb:ExportOptionsViewModel">
-  <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
-    <TextBlock Classes="field" VerticalAlignment="Center" Text="{DynamicResource NV.VideoCodec}"/>
-    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="{Binding Codec,Mode=TwoWay}"
-              AutomationProperties.Name="{DynamicResource NV.VideoCodec}">
-      <ComboBoxItem Content="H.264"/>
-      <ComboBoxItem Content="HEVC"/>
-    </ComboBox>
-    <TextBlock Grid.Row="1" Classes="field" VerticalAlignment="Center" Text="{DynamicResource NV.ExportDecode}"/>
-    <wb:HardwareSelector Grid.Row="1" Grid.Column="1" x:Name="Decoder" SelectedIndex="{Binding DecodeMode,Mode=TwoWay}"
-                         AutomationProperties.Name="{DynamicResource NV.ExportDecode}"/>
-    <TextBlock Grid.Row="2" Classes="field" VerticalAlignment="Center" Text="{DynamicResource NV.ExportEncode}"/>
-    <wb:HardwareSelector Grid.Row="2" Grid.Column="1" x:Name="Encoder" SelectedIndex="{Binding EncodeMode,Mode=TwoWay}"
-                         AutomationProperties.Name="{DynamicResource NV.ExportEncode}"/>
-    <CheckBox Grid.Row="3" Grid.ColumnSpan="2" Content="{DynamicResource NV.CopyCompatibleAudio}"
-              IsChecked="{Binding CopyCompatibleAudio,Mode=TwoWay}"/>
-  </Grid>
+  <StackPanel Spacing="8">
+      <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+        <TextBlock Classes="field" Text="{DynamicResource NV.Output.Preset}"/>
+        <ComboBox Grid.Column="1" x:Name="PresetField" SelectedIndex="{Binding Preset, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Preset}" ItemsSource="{Binding Presets}"/>
+      </Grid>
+    <Expander Header="{DynamicResource NV.Output.Picture}" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.Size}"/>
+          <Grid Grid.Column="1" ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="4">
+            <TextBox x:Name="WidthField" Text="{Binding Width, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasWidth}"/>
+            <TextBlock Grid.Column="1" Classes="field" Text="×"/>
+            <TextBox x:Name="HeightField" Text="{Binding Height, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasHeight}" Grid.Column="2"/>
+            <ToggleButton Grid.Column="3" x:Name="AspectLock" IsChecked="{Binding Locked, Mode=TwoWay}" Padding="6,3"
+                          ToolTip.Tip="{DynamicResource NV.Output.Lock}" AutomationProperties.Name="{DynamicResource NV.Output.Lock}">
+              <wb:WorkbenchIcon Kind="Link"/>
+            </ToggleButton>
+          </Grid>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.Scale}"/>
+          <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="5">
+            <TextBox x:Name="ScaleField" InnerRightContent="%" Text="{Binding Scale, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Scale}"/>
+            <Button Grid.Column="1" Classes="tool" Click="ShowScales" ToolTip.Tip="{DynamicResource NV.Output.Ratio}" AutomationProperties.Name="{DynamicResource NV.Output.Ratio}"><wb:WorkbenchIcon Kind="ChevronDown"/></Button>
+          </Grid>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.Fit}"/>
+          <ComboBox Grid.Column="1" x:Name="FitField" SelectedIndex="{Binding Fit, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Fit}">
+            <ComboBoxItem Content="{DynamicResource NV.Output.Contain}"/>
+            <ComboBoxItem Content="{DynamicResource NV.Output.Cover}"/>
+            <ComboBoxItem Content="{DynamicResource NV.Output.Stretch}"/>
+          </ComboBox>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.FrameRateLabel}"/>
+          <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="5">
+            <TextBox x:Name="RateField" Text="{Binding Rate, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.FrameRateLabel}"/>
+            <Button Grid.Column="1" Classes="tool" Click="ShowRates" ToolTip.Tip="{DynamicResource NV.TimelineRatePresets}" AutomationProperties.Name="{DynamicResource NV.TimelineRatePresets}"><wb:WorkbenchIcon Kind="ChevronDown"/></Button>
+          </Grid>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.Range}"/>
+          <ComboBox Grid.Column="1" x:Name="RangeModeField" SelectedIndex="{Binding RangeMode, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Range}">
+            <ComboBoxItem Content="{DynamicResource NV.Output.Selection}"/>
+            <ComboBoxItem Content="{DynamicResource NV.FullTrack}"/>
+            <ComboBoxItem Content="{DynamicResource NV.Output.Custom}"/>
+          </ComboBox>
+        </Grid>
+        <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="5" IsVisible="{Binding CustomRange}">
+          <TextBlock Classes="field" Text="{DynamicResource NV.InPoint}"/>
+          <TextBox x:Name="StartField" Text="{Binding Start, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.InPoint}" Grid.Column="1"/>
+          <TextBlock Grid.Column="2" Classes="field" Text="{DynamicResource NV.OutPoint}"/>
+          <TextBox x:Name="EndField" Text="{Binding End, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.OutPoint}" Grid.Column="3"/>
+          <TextBlock Grid.Column="4" Classes="field" Text="s"/>
+        </Grid>
+      </StackPanel>
+    </Expander>
+    <Expander Header="{DynamicResource NV.Output.Video}" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.VideoCodec}"/>
+          <ComboBox Grid.Column="1" x:Name="CodecField" SelectedIndex="{Binding Codec, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.VideoCodec}" ItemsSource="{Binding Codecs}"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.Format}"/>
+          <ComboBox Grid.Column="1" x:Name="ContainerField" SelectedIndex="{Binding Container, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Format}" ItemsSource="{Binding Containers}"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10" IsVisible="{Binding ProRes}">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.Channels}"/>
+          <CheckBox Grid.Column="1" x:Name="AlphaField" IsChecked="{Binding Alpha, Mode=TwoWay}" Content="RGB + Alpha"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.ExportDecode}"/>
+          <wb:HardwareSelector Grid.Column="1" SelectedIndex="{Binding DecodeMode, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.ExportDecode}"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.ExportEncode}"/>
+          <wb:HardwareSelector Grid.Column="1" SelectedIndex="{Binding EncodeMode, Mode=TwoWay}" IsEnabled="{Binding HasHardware}" AutomationProperties.Name="{DynamicResource NV.ExportEncode}"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10" IsVisible="{Binding !ProRes}">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.Speed}"/>
+          <ComboBox Grid.Column="1" x:Name="SpeedField" SelectedIndex="{Binding Speed, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Speed}" ItemsSource="{Binding Speeds}"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10" IsVisible="{Binding !ProRes}">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.Control}"/>
+          <ComboBox Grid.Column="1" x:Name="RateControlField" SelectedIndex="{Binding RateControl, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Control}" ItemsSource="{Binding Controls}"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10" IsVisible="{Binding ShowQuality}">
+          <TextBlock Classes="field" Text="{Binding QualityLabel}"/>
+          <TextBox x:Name="QualityField" Text="{Binding Quality, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Quality}" Grid.Column="1"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10" IsVisible="{Binding ShowBitrate}">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.VideoBitrate}"/>
+          <TextBox x:Name="VideoBitrateField" Text="{Binding VideoBitrate, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.VideoBitrate}" Grid.Column="1" ToolTip.Tip="0.1 – 200 Mbps"/>
+        </Grid>
+      </StackPanel>
+    </Expander>
+    <Expander Header="{DynamicResource NV.Output.Sound}" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.AudioMode}"/>
+          <ComboBox Grid.Column="1" x:Name="AudioField" SelectedIndex="{Binding Audio, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.AudioMode}" ItemsSource="{Binding AudioModes}"/>
+        </Grid>
+        <Grid ColumnDefinitions="134,*" ColumnSpacing="10" IsVisible="{Binding ShowAudioBitrate}">
+          <TextBlock Classes="field" Text="{DynamicResource NV.Output.AudioBitrate}"/>
+          <TextBox x:Name="AudioBitrateField" Text="{Binding AudioBitrate, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.AudioBitrate}" Grid.Column="1" ToolTip.Tip="32 – 512 kbps"/>
+        </Grid>
+      </StackPanel>
+    </Expander>
+  </StackPanel>
 </UserControl>

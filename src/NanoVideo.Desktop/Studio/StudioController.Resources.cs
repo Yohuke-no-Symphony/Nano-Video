@@ -116,8 +116,8 @@ internal sealed partial class StudioController
         {
             var shader = Document.Scripts.FirstOrDefault(s => s.Id == id && s.Kind == "Shader") ??
                 Document.Scripts.FirstOrDefault(s => !s.Missing && s.Kind == "Shader");
-            var graph = Document.Graphs.FirstOrDefault(g => g.Kind == GraphKind.Shader && g.Id == id) ??
-                (shader is null ? Document.Graphs.FirstOrDefault(g => g.Kind == GraphKind.Shader) : null);
+            var graph = Document.Graphs.FirstOrDefault(g => g.Kind == GraphKind.Shader && g.HasTimelineOutput && g.Id == id) ??
+                (shader is null ? Document.Graphs.FirstOrDefault(g => g.Kind == GraphKind.Shader && g.HasTimelineOutput) : null);
             var created = CreateResource(graph?.Name ?? shader?.Label ?? UiLanguage.Get("ProjectMaterial"), ".nvmat",
                 key => JsonSerializer.Serialize(new MaterialAsset(key, graph?.Id ?? shader?.Id ?? Guid.Empty), resourceJson));
             InspectMaterial(created);

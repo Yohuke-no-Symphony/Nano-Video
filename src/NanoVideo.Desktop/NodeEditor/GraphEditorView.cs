@@ -34,7 +34,7 @@ public sealed class GraphEditorView : UserControl
     public GraphEditorView()
     {
         Canvas = new(editor);
-        foreach (var key in new[] { "ShaderStageAll", "ShaderStageVertex", "ShaderStagePixel", "ShaderStageCompute" })
+        foreach (var key in new[] { "ShaderStageAll", "ShaderStageVertex", "ShaderStagePixel", "ShaderStageCompute", "GraphOutput" })
         {
             var item = new ComboBoxItem();
             UiLanguage.Bind(item, ContentControl.ContentProperty, key);
@@ -49,8 +49,11 @@ public sealed class GraphEditorView : UserControl
                 1 => ShaderGraphStage.Vertex,
                 2 => ShaderGraphStage.Pixel,
                 3 => ShaderGraphStage.Compute,
+                4 => ShaderGraphStage.Subgraph,
                 _ => null
             };
+            UpdateInputTypes();
+            RefreshBlackboard();
         };
         var toggle = new ToggleButton
         {
@@ -71,12 +74,11 @@ public sealed class GraphEditorView : UserControl
         remove = ActionButton("Trash", "RemoveNodes", editor.Delete);
         group = ActionButton("Group", "GroupNodes", editor.ToggleGroup);
         ungroup = ActionButton("Ungroup", "UngroupNodes", editor.Ungroup);
-        var create = ActionButton("Graph", "PassGraph", () => NewGraph?.Invoke(false));
         var createEffect = ActionButton("Effect", "LayerEffectCreate", () => NewLayerEffect?.Invoke());
         createEffect.Name = "LayerEffectCreate";
         users = ActionButton("Link", "LayerEffectUsers", () => ShowInstances?.Invoke());
         users.Name = "LayerEffectUsers";
-        extract = ActionButton("Layers", "ExtractGraph", () => NewGraph?.Invoke(true));
+        extract = ActionButton("Graph", "ExtractGraph", () => ExtractRequested?.Invoke());
         var add = new Button
         {
             Content = WorkbenchIcon.Caption("Plus", "AddNode"),
@@ -89,7 +91,7 @@ public sealed class GraphEditorView : UserControl
             Spacing = 2,
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(5, 3),
-            Children = { toggle, stages, add, Divider(), group, ungroup, duplicate, remove, Divider(), create, createEffect, extract, users, Divider(), fit, scale }
+            Children = { toggle, stages, add, Divider(), group, ungroup, duplicate, remove, Divider(), createEffect, extract, users, Divider(), fit, scale }
         };
         ScrollViewer strip = new()
         {
@@ -133,10 +135,16 @@ public sealed class GraphEditorView : UserControl
             Canvas.Palette?.Hide();
         }
         Canvas.Mode = mode;
-        InputTypes = GraphModes.InputTypes(mode);
+        UpdateInputTypes();
         stages.IsVisible = mode == GraphKind.Shader;
         RefreshBlackboard();
         Refresh();
+    }
+
+    private void UpdateInputTypes()
+    {
+        InputTypes = Canvas.Mode == GraphKind.Shader && Canvas.ShaderStage != ShaderGraphStage.Subgraph
+            ? ShaderGraphs.PropertyTypes : GraphModes.InputTypes(Canvas.Mode);
     }
 
     internal Func<VisualNode, bool>? CanRemoveInput
@@ -179,7 +187,7 @@ public sealed class GraphEditorView : UserControl
 
     internal GraphCanvas Canvas { get; }
     internal GraphNavigator Navigator { get; } = new();
-    internal event Action<bool>? NewGraph;
+    internal event Action? ExtractRequested;
     internal event Action? NewLayerEffect;
     internal event Action? ShowInstances;
     internal Func<NodeGraph, bool>? AllowPaste
@@ -266,9 +274,8 @@ public sealed class GraphEditorView : UserControl
         ungroup.IsEnabled = inGroup;
         duplicate.IsEnabled = editor.Selected.Count != 0;
         users.IsEnabled = editor.Graph.Nodes.Length > 0;
-        extract.IsEnabled = duplicate.IsEnabled && GraphModes.Supports(Canvas.Mode, "Subgraph") && !editor.Graph.Nodes.Any(n =>
-            editor.Selected.Contains(n.Id) && (n.Kind is "Output" or "GraphInput" or "GraphOutput" ||
-                !GraphModes.Supports(GraphModes.ChildKind(Canvas.Mode), n.Kind)));
+        extract.IsEnabled = duplicate.IsEnabled && !editor.Graph.Nodes.Any(node =>
+            editor.Selected.Contains(node.Id) && !GraphModes.CanExtract(Canvas.Mode, node.Kind));
         remove.IsEnabled = duplicate.IsEnabled || editor.SelectedWire is not null;
         diagnostics.IsVisible = editor.Inspection.Errors.Count != 0;
         diagnostics.Text = editor.Inspection.Errors.FirstOrDefault();

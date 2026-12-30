@@ -213,7 +213,7 @@ function Test-NanoVideoNativeManifest
     $base = "$script:RepositoryRoot/artifacts/native/$($Environment.Rid)/$Configuration"
     Assert-MatchingFile "$base/native-manifest.json" "$Payload/native-manifest.json"
     $manifest = Get-Content -LiteralPath "$Payload/native-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
-    if ($manifest.Rid -ne $Environment.Rid -or $manifest.Configuration -ne $Configuration -or $manifest.Abi -ne 1 -or
+    if ($manifest.Rid -ne $Environment.Rid -or $manifest.Configuration -ne $Configuration -or $manifest.Abi -ne 2 -or
         $manifest.Ffmpeg -ne $Environment.Toolchain.version -or $manifest.SdkLockSha256 -ne (Get-FileHash "$script:RepositoryRoot/native/sdk-dependencies.json").Hash)
     {
         throw '原生库清单与当前平台、配置或 SDK 不匹配。'

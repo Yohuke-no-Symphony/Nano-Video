@@ -160,7 +160,7 @@ internal sealed partial class GraphCanvas : Control
         {
             next = next.Translate(new(36, 36));
         }
-        if (!GraphModes.Supports(Mode, kind) || definition is not null && definition.Kind != GraphModes.ChildKind(Mode))
+        if (!GraphModes.Supports(Mode, kind) || definition is not null && !Graphs.Contains(definition))
         {
             throw new InvalidOperationException(UiLanguage.Format("GraphNodeNotSupported", kind));
         }
@@ -168,9 +168,10 @@ internal sealed partial class GraphCanvas : Control
         {
             _ when template is not null => template with { X = next.Left, Y = next.Top },
             "Subgraph" when definition is not null => Subgraphs.Instance(definition, next.Left, next.Top),
-            "GraphInput" or "GraphOutput" when EditingChild => Subgraphs.Port(kind == "GraphInput",
-                UiLanguage.Get(NodeLabels.KindId(kind)), kind == "GraphOutput" && Mode != GraphKind.Subgraph
-                    ? GraphModes.OutputTypes(Mode)[0] : "Number", next.Left, next.Top),
+            "GraphInput" when EditingChild => GraphModes.Input(UiLanguage.Get(NodeLabels.KindId(kind)),
+                "Number", next.Left, next.Top),
+            "GraphOutput" when EditingChild => GraphModes.Output(UiLanguage.Get(NodeLabels.KindId(kind)),
+                GraphModes.OutputTypes(Mode)[0], next.Left, next.Top),
             _ when script is not null => script.AsNode() with { Id = Guid.NewGuid(), X = next.Left, Y = next.Top },
             _ => NodeCatalog.Create(kind, next.Left, next.Top)
         };
