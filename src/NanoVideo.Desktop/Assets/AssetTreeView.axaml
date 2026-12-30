@@ -28,6 +28,12 @@
     <Style Selector="ListBoxItem.drop /template/ ContentPresenter">
       <Setter Property="Background" Value="#28514C" />
     </Style>
+    <Style Selector="Grid.asset">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Grid.asset.pinged">
+      <Setter Property="Background" Value="#365D56" />
+    </Style>
     <Style Selector="TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="FontSize" Value="12" />
@@ -137,7 +143,7 @@
              ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="local:AssetTreeRow">
-          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}"
+          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="26" Classes="asset" Classes.pinged="{Binding IsPinged}" ToolTip.Tip="{Binding Tooltip}"
                 AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Summary}">
             <Border Width="{Binding TreeIndent}" MaxWidth="90" />
             <Button Grid.Column="1" Classes="flat" Width="18" IsVisible="{Binding ShowExpander}" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">

@@ -46,6 +46,8 @@ public sealed partial class AssetTreeView : UserControl
     internal event Action? ImportScriptRequested;
     internal event Action? OpenProjectRequested;
     private bool rebuilding;
+    private AssetTreeRow? pinged;
+    private IDisposable? pingTimer;
     private Guid[] savedSelection = [];
     private Guid[] clipboard = [];
     private bool cut;
@@ -110,7 +112,11 @@ public sealed partial class AssetTreeView : UserControl
             RefreshMenus();
             UiLanguage.Changed += RefreshMenus;
         };
-        DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= RefreshMenus;
+        DetachedFromVisualTree += (_, _) =>
+        {
+            UiLanguage.Changed -= RefreshMenus;
+            ClearPing();
+        };
     }
 
     internal void Reset()
@@ -121,6 +127,37 @@ public sealed partial class AssetTreeView : UserControl
     }
 
     internal void SelectScript(Guid id) => SelectResource(id);
+
+    internal void Ping(AssetTreeRow row)
+    {
+        ClearPing();
+        if (!Model.Visible.Contains(row))
+        {
+            Model.RevealResource(row);
+        }
+        pinged = row;
+        row.IsPinged = true;
+        // A hidden project panel may still be waiting for its first layout.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (pinged == row && Model.Find(row.Id) == row)
+            {
+                Tree.ScrollIntoView(row);
+            }
+        }, DispatcherPriority.Loaded);
+        pingTimer = DispatcherTimer.RunOnce(ClearPing, TimeSpan.FromSeconds(1.5));
+    }
+
+    private void ClearPing()
+    {
+        pingTimer?.Dispose();
+        pingTimer = null;
+        if (pinged is { } row)
+        {
+            row.IsPinged = false;
+            pinged = null;
+        }
+    }
 
     internal void SelectResource(Guid id)
     {

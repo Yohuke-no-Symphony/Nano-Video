@@ -70,7 +70,27 @@ public sealed class ProjectDropTests
             Assert.Equal(DragDropEffects.Copy, Drop(picker, assets.Model.Find(style)!, default));
             Render();
             Assert.Equal(style, studio.DescribeReference(studio.Document, component.Id, "Objects.style").AssetId);
-            Assert.Equal(1, Object().Picker.SelectedIndex);
+            var assigned = Object();
+            Assert.Equal(1, assigned.Picker.SelectedIndex);
+            assigned.BringIntoView();
+            Render();
+            void Click(string name)
+            {
+                var button = assigned.GetVisualDescendants().OfType<Button>().Single(item => item.Name == name);
+                var position = button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value;
+                window.MouseMove(position);
+                window.MouseDown(position, MouseButton.Left);
+                window.MouseUp(position, MouseButton.Left);
+                Render();
+            }
+            Click("AssetPreviewField");
+            Assert.False(assigned.Picker.IsDropDownOpen);
+            Assert.Same(assigned, Object());
+            Assert.True(assets.Model.Find(style)!.IsPinged);
+            Click("BrowseAsset");
+            Assert.True(assigned.Picker.IsDropDownOpen);
+            assigned.Picker.IsDropDownOpen = false;
+            Render();
             Group().IsExpanded = false;
             editor.Select(new(track.Id));
             editor.Select(new(track.Id, layer.Id));
@@ -245,6 +265,11 @@ public sealed class ProjectDropTests
             window.ShowPanel(WorkbenchPanel.Properties);
             var inherited = Texture(effects);
             Assert.Equal(0, inherited.Picker.SelectedIndex);
+            inherited.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "AssetPreviewField")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(Row(image.Id).IsPinged);
+            Assert.True(Describe().IsInherited);
             Assert.Equal(DragDropEffects.Copy, Drop(inherited, Row(image.Id), default));
             Assert.True(Describe().IsOverride);
             Assert.Equal(image.Id, Describe().AssetId);

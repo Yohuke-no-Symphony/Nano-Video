@@ -189,7 +189,7 @@ public sealed class MaterialInstanceCardTests
 
         ShaderSelectionWindow Open()
         {
-            Button(Picker(Current()), "AssetPreviewField").RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            Button(Picker(Current()), "BrowseAsset").RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
             Render(studio);
             return Assert.Single(studio.Window.OwnedWindows.OfType<ShaderSelectionWindow>());
         }

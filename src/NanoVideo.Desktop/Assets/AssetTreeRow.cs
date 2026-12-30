@@ -159,4 +159,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Icon))]
     private bool expanded;
+
+    [ObservableProperty]
+    private bool isPinged;
 }

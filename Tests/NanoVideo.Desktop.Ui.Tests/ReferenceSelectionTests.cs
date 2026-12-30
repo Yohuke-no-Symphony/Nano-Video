@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -69,14 +70,22 @@ public sealed class ReferenceSelectionTests
                 picker => picker.Picker.Name == name);
             Clip Current() => ClipComponents.GetClip(studio.Document.Sequence, clip.Id);
 
-            AssetSelectionWindow Open(string field)
+            void Click(string field, string name)
             {
                 var control = Field(field);
                 control.BringIntoView();
                 Render(window);
-                var button = control.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AssetPreviewField");
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var button = control.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
+                var point = button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
                 Render(window);
+            }
+
+            AssetSelectionWindow Open(string field)
+            {
+                Click(field, "BrowseAsset");
                 var dialog = Assert.Single(window.OwnedWindows.OfType<AssetSelectionWindow>());
                 Render(dialog);
                 WindowHeaderAssertions.Check(dialog);
@@ -85,6 +94,24 @@ public sealed class ReferenceSelectionTests
 
             const string SOURCE = "InspectorClipSource";
             var original = studio.Document;
+            var assets = Assert.IsType<AssetTreeView>(tools[WorkbenchPanel.Assets]);
+            assets.Model.Search = "t:Shader";
+            assets.Model.Selected = assets.Model.Find(shader.Id);
+            window.Workbench.Hide(WorkbenchPanel.Assets);
+            var source = Field(SOURCE);
+            Click("ContentMaterial", "AssetPreviewField");
+            Assert.Empty(window.OwnedWindows.OfType<AssetSelectionWindow>());
+            Assert.Equal("t:Shader", assets.Model.Search);
+            Assert.False(window.Workbench.IsVisible(WorkbenchPanel.Assets));
+            Click(SOURCE, "AssetPreviewField");
+            Assert.True(assets.IsEffectivelyVisible);
+            Assert.Empty(window.OwnedWindows.OfType<AssetSelectionWindow>());
+            Assert.Same(source, Field(SOURCE));
+            Assert.Same(original, studio.Document);
+            Assert.Equal(clip.Id, editor.Selection.ClipId);
+            Assert.Equal(shader.Id, assets.Model.Selected?.Id);
+            Assert.False(assets.Model.Searching);
+            Assert.True(assets.Model.Find(first.Id)!.IsPinged);
             var dialog = Open(SOURCE);
             var model = Assert.IsType<AssetSelectionViewModel>(dialog.DataContext);
             var options = model.Matches.Where(item => item.Name == "still.png").ToArray();

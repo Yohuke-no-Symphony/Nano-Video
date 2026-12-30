@@ -95,6 +95,8 @@ public sealed class PulseSignal
 | `ShowIf`、`EnableIf` | 条件读取同层的手动输入或默认值，支持布尔、枚举、字符串或数值。布尔条件省略第二个参数表示比较 `true`。编译时解析 `nameof` 指定的成员并检查依赖环。 |
 | `Preset`、`Button` | 预设支持数值、布尔、枚举和文本。按钮方法必须是公开、无参数、非静态的同步 `void` 方法。按钮处理已有元素的值，增删和重排请使用列表控件。 |
 
+上例的 `ComponentObjectKind.Texture` 接受图片和视频。若贴图只能使用静态图片，把特性改为 `[Input("texture", "贴图", ObjectKind = ComponentObjectKind.Image)]`，属性仍用 `Guid`。选择器会过滤候选，拖入视频也会被拒绝。省略 `ObjectKind` 时默认为 `Any`。完整列表见 [ComponentObjectKind](../src/NanoVideo.Scripting/ComponentObjectKind.cs)。
+
 输入的第一个参数是稳定键。保留它即可调整显示名称或重命名 C# 属性。重排列表时保留每个元素的 GUID，输入路径、关键帧、音乐绑定和对象引用都随它移动。声明不兼容时会提示检查原数据。切换脚本前还会递归核对字段结构。
 
 ## 调整当前实例

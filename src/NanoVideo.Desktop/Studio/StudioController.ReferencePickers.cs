@@ -34,9 +34,24 @@ internal sealed partial class StudioController
         var action = target.Field == nameof(TextLayer.StyleId) ? UiLanguage.Resource("InspectorLinkStyle") :
             UiLanguage.Resource("InspectorAssignAsset", type);
 
+        bool Current() => ReferenceEquals(original, Document) && path == File?.Path && picker.IsAttachedToVisualTree();
+
+        Guid? ReferenceAt(int index) => index >= 0 && index < options.Length
+            ? options[index] ?? (target.IsInherited ? target.AssetId : null)
+            : null;
+
+        void Ping()
+        {
+            if (Current() && ReferenceAt(picker.SelectedIndex) is { } id && assets.Model.Find(id) is { } row)
+            {
+                Window.ShowPanel(WorkbenchPanel.Assets);
+                assets.Ping(row);
+            }
+        }
+
         string? Reject(AssetTreeRow row)
         {
-            if (!ReferenceEquals(original, Document) || path != File?.Path || !picker.IsAttachedToVisualTree())
+            if (!Current())
             {
                 return UiLanguage.Get("InspectorReferenceGone");
             }
@@ -111,7 +126,7 @@ internal sealed partial class StudioController
                 return picker.SelectedIndex == index;
             }
             return Set(row.Id);
-        })
+        }, Ping)
         {
             Name = "AssetReference", Tag = target, IsEnabled = !target.Locked
         };
@@ -137,12 +152,9 @@ internal sealed partial class StudioController
         {
             control.EnablePreview(index =>
             {
-                var id = index >= 0 && index < options.Length ? options[index] : null;
-                var label = index < 0 ? picker.PlaceholderText ?? "" :
-                    picker.Items[index] is ComboBoxItem item ? item.Content?.ToString() : picker.Items[index]?.ToString();
-                var inherited = index >= 0 && id is null && target.IsInherited;
-                return DescribeChoice(target, index, inherited ? target.AssetId : id, label ?? "", inherited);
-            }, () => ReferenceEquals(original, Document) && path == File?.Path && picker.IsAttachedToVisualTree());
+                var inherited = index >= 0 && options[index] is null && target.IsInherited;
+                return DescribeChoice(target, index, ReferenceAt(index), control.LabelAt(index), inherited);
+            }, Current);
         }
         if (target.AssetId is { } value && assets.Model.Find(value) is { } current)
         {

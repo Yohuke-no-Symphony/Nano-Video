@@ -342,6 +342,17 @@ internal static class NativeWorkbenchProbe
             .Single(p => p.Picker.Name == "MaterialShader");
         shader.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AssetPreviewField")
             .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(160, token);
+        var assets = (AssetTreeView)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content!;
+        var ping = assets.Tree.GetVisualDescendants().OfType<Grid>().Single(grid => grid.Classes.Contains("pinged"));
+        if (ping.DataContext is not AssetTreeRow { Name: "Tint.hlsl" } || !shader.IsEffectivelyVisible ||
+            window.OwnedWindows.OfType<ShaderSelectionWindow>().Any())
+        {
+            throw new InvalidOperationException("Shader ping changed the inspector or missed the asset.");
+        }
+        Save(window, output, "cards-ping.png");
+        shader.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BrowseAsset")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(180, token);
         var dialog = window.OwnedWindows.OfType<ShaderSelectionWindow>().Single();
         var choices = (ShaderSelectionViewModel)dialog.DataContext!;
@@ -505,7 +516,7 @@ internal static class NativeWorkbenchProbe
         }
         var picker = Card("Content").GetVisualDescendants().OfType<AssetReferencePicker>()
             .Single(item => item.Picker.Name == "ContentSource");
-        var browse = picker.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "AssetPreviewField");
+        var browse = picker.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "BrowseAsset");
         browse.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(350, token);
         var dialog = window.OwnedWindows.OfType<AssetSelectionWindow>().Single();

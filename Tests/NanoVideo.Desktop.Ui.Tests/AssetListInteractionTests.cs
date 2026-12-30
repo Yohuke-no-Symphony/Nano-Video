@@ -17,6 +17,58 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class AssetListInteractionTests
 {
     [AvaloniaFact]
+    public void PingRevealsOffscreenFilesInBothLayoutsWithoutInspectingThem()
+    {
+        var document = AssetFolders.Create(ProjectDocument.CreateDefault("Ping"), AssetFolders.Root, "Shared");
+        var files = Enumerable.Range(0, 100).Select(i =>
+            new ProjectResource(Guid.NewGuid(), $"Assets/Shared/Include{i:D3}.hlsli", "")).ToArray();
+        var tree = new AssetTreeView();
+        tree.Model.SetContext(document with { Resources = files }, null);
+        var folder = tree.Model.Find(document.Folders.Single().Id)!;
+        var first = tree.Model.Find(files[0].Id)!;
+        var last = tree.Model.Find(files[^1].Id)!;
+        var inspected = false;
+        tree.InspectionRequested += _ => inspected = true;
+        var window = new Window { Width = 480, Height = 400, Content = tree };
+        try
+        {
+            window.Show();
+            foreach (var twoColumns in new[] { false, true })
+            {
+                tree.Model.TwoColumns = twoColumns;
+                tree.Model.Navigate(AssetFolders.Root);
+                tree.Model.Toggle(folder);
+                Render(window);
+                Assert.DoesNotContain(last, tree.Model.Visible);
+                tree.Ping(last);
+                Render(window);
+                Assert.True(folder.Expanded);
+                Assert.True(last.IsPinged);
+                AssertVisible(last);
+                tree.Ping(first);
+                Render(window);
+                Assert.False(last.IsPinged);
+                Assert.True(first.IsPinged);
+                AssertVisible(first);
+                Assert.Null(tree.Model.Selected);
+                Assert.False(inspected);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+        Assert.False(first.IsPinged);
+
+        void AssertVisible(AssetTreeRow target)
+        {
+            var item = Assert.IsType<ListBoxItem>(tree.Tree.ContainerFromItem(target));
+            var center = item.TranslatePoint(new Rect(item.Bounds.Size).Center, tree.Tree)!.Value;
+            Assert.InRange(center.Y, 0, tree.Tree.Bounds.Height);
+        }
+    }
+
+    [AvaloniaFact]
     public void CreationMenusUseDistinctGlyphsAndOnlyOfferGraphTemplates()
     {
         var initial = UiLanguage.Current;

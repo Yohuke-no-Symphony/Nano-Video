@@ -80,7 +80,7 @@ public sealed class MaterialTexturePreviewTests
             window.UpdateLayout();
             var picker = window.GetVisualDescendants().OfType<AssetReferencePicker>()
                 .Single(item => item.Picker.Name == "ContentMaterial");
-            picker.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "AssetPreviewField")
+            picker.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "BrowseAsset")
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             var dialog = Assert.Single(window.OwnedWindows.OfType<AssetSelectionWindow>());

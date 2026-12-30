@@ -14,14 +14,18 @@ namespace NanoVideo.Desktop.Workbench;
 internal sealed class AssetReferencePicker : UserControl
 {
     private readonly Border highlight;
+    private readonly Button field;
+    private readonly Grid fieldContent = new() { ColumnDefinitions = new("Auto,*") };
+    private readonly TextBlock label;
     private readonly Button browse;
     private readonly TextBlock hint;
     private readonly Func<AssetTreeRow, string?> rejection;
     private readonly Func<AssetTreeRow, bool> assign;
     private readonly UiLabel action;
+    private Action<int>? showPreview;
 
     public AssetReferencePicker(ComboBox picker, UiLabel action, Func<AssetTreeRow, string?> rejection,
-        Func<AssetTreeRow, bool> assign)
+        Func<AssetTreeRow, bool> assign, Action ping)
     {
         this.action = action;
         this.rejection = rejection;
@@ -32,6 +36,35 @@ internal sealed class AssetReferencePicker : UserControl
             picker.ItemTemplate = new FuncDataTemplate<string>((label, _) =>
                 new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis });
         }
+        label = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        Grid.SetColumn(label, 1);
+        fieldContent.Children.Add(label);
+        field = new Button
+        {
+            Name = "AssetPreviewField", Padding = new(8, 3), MinWidth = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = fieldContent
+        };
+        UiLanguage.Bind(field, AutomationProperties.HelpTextProperty, "InspectorLocate");
+        field.Click += (_, _) => ping();
+        picker.IsVisible = false;
+        picker.DropDownClosed += (_, _) =>
+        {
+            picker.IsVisible = false;
+            field.IsVisible = true;
+        };
+        picker.SelectionChanged += (_, _) => Refresh();
+        picker.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ComboBox.PlaceholderTextProperty)
+            {
+                Refresh();
+            }
+        };
+        Refresh();
         browse = new Button
         {
             Name = "BrowseAsset", Classes = { "tool" }, Padding = new(2),
@@ -49,7 +82,7 @@ internal sealed class AssetReferencePicker : UserControl
             BorderThickness = new(1), CornerRadius = new(4), Background = Brush.Parse("#182426"), Child = hint
         };
         Grid.SetColumnSpan(highlight, 2);
-        Content = new Grid { ColumnDefinitions = new("*,Auto"), Children = { picker, browse, highlight } };
+        Content = new Grid { ColumnDefinitions = new("*,Auto"), Children = { picker, field, browse, highlight } };
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, OnDrag, RoutingStrategies.Bubble, true);
         AddHandler(DragDrop.DropEvent, OnDrag, RoutingStrategies.Bubble, true);
@@ -59,8 +92,30 @@ internal sealed class AssetReferencePicker : UserControl
 
     internal ComboBox Picker { get; }
 
+    internal string LabelAt(int index) => index < 0 ? Picker.PlaceholderText ?? "" :
+        (Picker.Items[index] is ComboBoxItem item ? item.Content : Picker.Items[index])?.ToString() ?? "";
+
+    private void Refresh()
+    {
+        var index = Picker.SelectedIndex;
+        if (showPreview is not null)
+        {
+            showPreview(index);
+        }
+        else
+        {
+            label.Text = LabelAt(index);
+        }
+        label.Opacity = index < 0 ? .65 : 1;
+        AutomationProperties.SetName(field, label.Text);
+    }
+
     private void OpenList(object? sender, RoutedEventArgs e)
     {
+        // Keep the existing ComboBox as the popup anchor and selection model for compact fields.
+        field.IsVisible = false;
+        Picker.IsVisible = true;
+        Picker.UpdateLayout();
         Picker.Focus();
         Picker.IsDropDownOpen = true;
     }
@@ -71,49 +126,26 @@ internal sealed class AssetReferencePicker : UserControl
         var compact = choose is not null;
         var thumbnail = new AssetThumbnail { Stretch = Stretch.Uniform, DecodeWidth = 96 };
         var icon = new WorkbenchIcon { Width = compact ? 15 : 20, Height = compact ? 15 : 20, Opacity = .65 };
-        var label = new TextBlock
-        {
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
-        };
         var preview = new Border
         {
             Width = compact ? 16 : 40, Height = compact ? 18 : 34, CornerRadius = new(3),
             Background = compact ? null : Brush.Parse("#141719"),
             ClipToBounds = true, Child = new Panel { Children = { icon, thumbnail } }
         };
-        Grid.SetColumn(label, 1);
-        var field = new Button
-        {
-            Name = "AssetPreviewField", Padding = new(4, 3, 8, 3), MinWidth = 0,
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = compact ? 5 : 8, Children = { preview, label } }
-        };
-        // Preserve the same selector for graph drafts and for inherited, cleared and mixed choices.
-        Picker.IsVisible = false;
-        ((Grid)Content!).Children.Insert(1, field);
+        field.Padding = new(4, 3, 8, 3);
+        fieldContent.ColumnSpacing = compact ? 5 : 8;
+        fieldContent.Children.Insert(0, preview);
         browse.Click -= OpenList;
         browse.Click += Open;
-        field.Click += Open;
-        Picker.SelectionChanged += (_, _) => Refresh();
-        Picker.PropertyChanged += (_, e) =>
+        showPreview = index =>
         {
-            if (e.Property == ComboBox.PlaceholderTextProperty)
-            {
-                Refresh();
-            }
-        };
-        Refresh();
-
-        void Refresh()
-        {
-            var item = describe(Picker.SelectedIndex);
+            var item = describe(index);
             thumbnail.DataContext = item;
             icon.Kind = item.Icon;
-            AutomationProperties.SetName(field, item.Name);
             label.Text = item.Name;
-            label.Opacity = item.Index < 0 ? .65 : 1;
             ToolTip.SetTip(field, item.HasDetail ? item.Detail : item.Name);
-        }
+        };
+        Refresh();
 
         async void Open(object? sender, RoutedEventArgs e)
         {

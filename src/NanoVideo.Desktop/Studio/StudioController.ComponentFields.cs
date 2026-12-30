@@ -287,11 +287,13 @@ internal sealed partial class StudioController
         }
         choices.AddRange(Document.Assets.Where(a => ComponentObjects.Accepts(port.ObjectKind, a)).Select(a => ((Guid?)a.Id, a.Name)));
         choices.AddRange(Document.Resources.Where(r => ComponentObjects.Accepts(port.ObjectKind, r)).Select(r => ((Guid?)r.Id, r.Name)));
-        if (!choices.Any(choice => choice.Id == target.AssetId))
-        {
-            choices.Add((target.AssetId, UiLanguage.Get("MusicMissing")));
-        }
         var picker = ReferencePicker(target, [.. choices], target.AssetId, "ComponentObject", thumbnail: port.Thumbnail);
+        if (picker.Picker.SelectedIndex < 0 && target.AssetId is { } id)
+        {
+            // A narrowed declaration can leave an old binding that must not become a selectable option.
+            picker.Picker.PlaceholderText = ComponentObjects.Accepts(ComponentObjectKind.Any, Document, id)
+                ? UiLanguage.Format("ScriptObjectTypeMismatch", port.Name) : UiLanguage.Get("MusicMissing");
+        }
         AutomationProperties.SetAutomationId(picker, $"ComponentInput-{port.Id}");
         panel.Children.Add(new InspectorRow(port.Name, picker));
     }

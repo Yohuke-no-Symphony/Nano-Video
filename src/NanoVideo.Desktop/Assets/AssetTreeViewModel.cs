@@ -97,9 +97,14 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             return;
         }
+        RevealResource(row);
+        Selected = row;
+    }
+
+    public void RevealResource(AssetTreeRow row)
+    {
         Reveal(row.ParentId ?? row.Id);
         Rebuild();
-        Selected = row;
     }
 
     public void Reset()
