@@ -94,6 +94,7 @@ internal sealed partial class StudioController
 
     private void ApplySettings()
     {
+        preview.GpuCacheMiB = host.Settings.PreviewGpuCacheMiB;
         transport.Quality = PreviewQualitySettings.Parse(host.Settings.PreviewQuality);
         transport.PreviewFrameRate = host.Settings.PreviewFrameRate;
         Window.SetShortcuts(host.Settings.Shortcuts);

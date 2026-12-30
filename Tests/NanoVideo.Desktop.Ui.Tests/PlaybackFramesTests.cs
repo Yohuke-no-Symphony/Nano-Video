@@ -58,11 +58,102 @@ public sealed class PlaybackFramesTests : IDisposable
             Add(2, 3, SKColors.Blue, new(1, new(24)));
             // 源帧 2 在 33.3 ms 就已存在，但第二个显示时窗到 41.7 ms 才开始。
             Assert.True(frames.NeedsRefresh(.038, false));
-            Assert.False(frames.NeedsRefresh(.038, true));
+            Assert.True(frames.NeedsRefresh(.038, true));
             Assert.Equal(SKColors.Red, At(.038, 3));
+            Assert.False(frames.NeedsRefresh(.038, true));
             Assert.True(frames.NeedsRefresh(1d / 24, true));
             Assert.Equal(SKColors.Blue, At(1d / 24, 3));
             Assert.False(frames.NeedsRefresh(1, true));
+        }
+        finally
+        {
+            frames.Clear();
+        }
+    }
+
+    [Fact]
+    public void MagnifiedVectorsAndTransformedCanvasesKeepTheirDrawCommands()
+    {
+        Assert.True(PlaybackFrame.FitsCanvas(SKMatrix.Identity));
+        Assert.True(PlaybackFrame.FitsCanvas(SKMatrix.CreateScale(.5f, .5f)));
+        Assert.False(PlaybackFrame.FitsCanvas(SKMatrix.CreateScale(2, 1)));
+        Assert.False(PlaybackFrame.FitsCanvas(SKMatrix.CreateScale(.5f, 2)));
+        Assert.False(PlaybackFrame.FitsCanvas(SKMatrix.CreateSkew(.5f, .5f)));
+    }
+
+    [Fact]
+    public void CompositorSkipsExpiredOrAlreadyDisplayedFramesAndReducedQuality()
+    {
+        using var bitmap = new SKBitmap(8, 8);
+        using var canvas = new SKCanvas(bitmap);
+        (PreviewRender? Profile, bool Expected)[] profiles =
+            [(null, true), (new(), true), (new(2), false), (new() { Simplified = true }, false)];
+        foreach (var (profile, expected) in profiles)
+        {
+            using var recorder = new SKPictureRecorder();
+            recorder.BeginRecording(SKRect.Create(8, 8)).Clear(SKColors.Blue);
+            var frame = new PlaybackFrame(default(PreviewRequest) with { Profile = profile }, recorder.EndRecording());
+            try
+            {
+                Assert.Equal(expected, frame.CanPrecompose);
+                Assert.False(frame.AwaitingDisplay);
+                frame.Retain();
+                try
+                {
+                    Assert.True(frame.AwaitingDisplay);
+                    Assert.False(frame.Draw(canvas, null));
+                    Assert.Equal(SKColors.Blue, bitmap.GetPixel(1, 1));
+                    Assert.False(frame.AwaitingDisplay);
+                }
+                finally
+                {
+                    frame.Release();
+                }
+            }
+            finally
+            {
+                frame.Release();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task LastDueFrameRefreshesAndRetiresPreviousPictureAfterDrawing()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var clip = new Clip(Guid.NewGuid(), "Shape", ClipKind.Shape, 0, 1) { Shape = new() };
+        var track = new Track(Guid.NewGuid(), "Layer", TrackKind.Standard) { Clips = [clip] };
+        var document = new ProjectDocument("Playback", 8, 8, new(60)) { Sequence = new() { Tracks = [track] } };
+        using var pipeline = await FramePipeline.LoadAsync(ProjectCreationService.Create(folder.FullName, document), token);
+        var frames = new PlaybackFrames();
+        using var bitmap = new SKBitmap(8, 8);
+        using var canvas = new SKCanvas(bitmap);
+        SKPicture Add(int index, double position, Action<string>? presented = null)
+        {
+            var profile = new PreviewRender();
+            var sample = new PreviewSample(index, profile) { Presented = presented };
+            var request = new PreviewRequest(pipeline, new(index, document.FrameRate), token, 1, profile, sample, 1, false);
+            using var recorder = new SKPictureRecorder();
+            recorder.BeginRecording(SKRect.Create(8, 8)).Clear(SKColors.Red);
+            var picture = recorder.EndRecording();
+            frames.Enqueue(request, picture, position);
+            return picture;
+        }
+        try
+        {
+            var first = Add(0, 0);
+            frames.Draw(canvas, null, 1, () => 0);
+            var second = Add(1, 0, _ => Assert.NotEqual(IntPtr.Zero, first.Handle));
+            frames.Draw(canvas, null, 1, () => 1d / 60);
+            Assert.Equal(IntPtr.Zero, first.Handle);
+            Assert.False(frames.NeedsRefresh(1d / 60, false));
+
+            Add(2, 2d / 60);
+            Assert.Equal(IntPtr.Zero, second.Handle);
+            Assert.True(frames.NeedsRefresh(2d / 60, false));
+            Assert.True(frames.NeedsRefresh(2d / 60, true));
+            frames.Draw(canvas, null, 1, () => 2d / 60);
+            Assert.False(frames.NeedsRefresh(2d / 60, true));
         }
         finally
         {

@@ -50,6 +50,7 @@ internal sealed partial class StudioHost
         EditorPreferenceVersion = 1,
         PreviewQuality = PreviewQualitySettings.Parse(settings.PreviewQuality).ToString(),
         PreviewFrameRate = PreviewFrameRates.Normalize(settings.PreviewFrameRate),
+        PreviewGpuCacheMiB = PreviewGpuCache.Normalize(settings.PreviewGpuCacheMiB),
         MaximumConcurrentTasks = Math.Clamp(settings.MaximumConcurrentTasks, 1, StudioTaskService.MAX_CONCURRENCY)
     };
 
@@ -58,6 +59,7 @@ internal sealed partial class StudioHost
         settings = Normalize(settings);
         var languageChanged = Settings.Language != settings.Language;
         var preferencesChanged = Settings.PreviewFrameRate != settings.PreviewFrameRate ||
+            Settings.PreviewGpuCacheMiB != settings.PreviewGpuCacheMiB ||
             Settings.PreviewQuality != settings.PreviewQuality || Settings.PreviewDecodeMode != settings.PreviewDecodeMode ||
             Settings.Shortcuts != settings.Shortcuts || Settings.AutoRefreshAssets != settings.AutoRefreshAssets ||
             Settings.ExternalEditor != settings.ExternalEditor || Settings.OpenScriptsExternally != settings.OpenScriptsExternally;

@@ -7,7 +7,8 @@ using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rendering;
 
-internal sealed class SkiaFrameOperation(Rect bounds, SKSizeI size, Action<SKCanvas, GRContext?> draw) : ICustomDrawOperation
+internal sealed class SkiaFrameOperation(Rect bounds, SKSizeI size, int cacheMiB,
+    Action<SKCanvas, GRContext?> draw) : ICustomDrawOperation
 {
     public Rect Bounds { get; } = bounds;
     public bool HitTest(Point point) => Bounds.Contains(point);
@@ -21,13 +22,15 @@ internal sealed class SkiaFrameOperation(Rect bounds, SKSizeI size, Action<SKCan
             return;
         }
 
+        var gpu = lease.GrContext;
+        PreviewGpuCache.Configure(gpu, size, cacheMiB);
         var canvas = lease.SkCanvas;
         using var save = new SKAutoCanvasRestore(canvas);
         var scale = (float)Math.Min(Bounds.Width / size.Width, Bounds.Height / size.Height);
         canvas.Translate((float)(Bounds.Width - scale * size.Width) / 2, (float)(Bounds.Height - scale * size.Height) / 2);
         canvas.Scale(scale);
         canvas.ClipRect(SKRect.Create(size.Width, size.Height));
-        draw(canvas, lease.GrContext);
+        draw(canvas, gpu);
     }
 
     public void Dispose()

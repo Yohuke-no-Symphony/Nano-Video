@@ -24,13 +24,13 @@ internal static partial class PlaybackProbe
     private static int Main(string[] args)
     {
         var previewFps = 0;
-        if (args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile"]) &&
+        if (args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
             (!TryReadFrameRate(args, out previewFps) ||
                 args.Any(arg => !arg.StartsWith("--fps=", StringComparison.Ordinal) && arg is not ("--quick" or
                     "--export" or "--half" or "--quarter" or "--full" or "--auto" or "--uhd" or "--long" or
                     "--no-wait" or "--trusted-case" or "--sequential"))))
         {
-            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case --profile | --quality-check | --quality-menu <directory>");
+            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache] | --quality-check | --quality-menu <directory>");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -57,6 +57,14 @@ internal static partial class PlaybackProbe
             trust.Open(local, project.Path);
             trust.Grant(true);
             var host = new StudioHost(local);
+            if (Environment.GetEnvironmentVariable("NANOVIDEO_TEST_PREVIEW_CACHE_MIB") is { Length: > 0 } budget)
+            {
+                if (!int.TryParse(budget, out var value) || value != PreviewGpuCache.Normalize(value))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(budget));
+                }
+                host.Configure(host.Settings with { PreviewGpuCacheMiB = value });
+            }
             var window = App.CreateMainWindow();
             window.Width = 1512;
             window.Height = 920;
@@ -71,6 +79,10 @@ internal static partial class PlaybackProbe
                     if (args is ["--quality-menu", var directory])
                     {
                         await VerifyMenuAsync(window, studio, host, directory, timeout.Token);
+                    }
+                    else if (args is ["--trusted-case", "--compare-cache"])
+                    {
+                        await CompareCacheAsync(window, project, timeout.Token);
                     }
                     else
                     {
@@ -125,6 +137,8 @@ internal static partial class PlaybackProbe
         var frames = new List<PreviewSample>();
         var readback = new List<double>();
         var target = -1L;
+        long cacheLimit = 0;
+        long cachePeak = 0;
         string? backend = null;
         var inspect = false;
         TaskCompletionSource<PreviewSample>? completion = null;
@@ -132,6 +146,18 @@ internal static partial class PlaybackProbe
         {
             sample.WaitForGpu = waitForGpu;
             frames.Add(sample);
+            if (sample.Index % FPS == 0)
+            {
+                sample.Inspect = (context, draw) =>
+                {
+                    if (context is not null)
+                    {
+                        cacheLimit = context.GetResourceCacheLimit();
+                        context.GetResourceCacheUsage(out _, out var bytes);
+                        cachePeak = Math.Max(cachePeak, bytes);
+                    }
+                };
+            }
             if (sample.Index == target && sample.Render.Divisor == 1 && completion is { } next)
             {
                 if (inspect)
@@ -184,6 +210,7 @@ internal static partial class PlaybackProbe
         var count = sequential ? 0 : quick ? 5 : SEEK_COUNT;
         foreach (var phase in new[] { "cold", "warm" })
         {
+            cachePeak = 0;
             using var memory = new PreviewBenchmarkMemory();
             var start = Stopwatch.GetTimestamp();
             var file = ProjectStore.Open(path);
@@ -295,6 +322,8 @@ internal static partial class PlaybackProbe
                 shaderBackend = rendered.FirstOrDefault()?.Render.Backend?.ToString(),
                 canvas = $"{file.Document.Width}x{file.Document.Height}",
                 waitForGpu,
+                cacheLimitBytes = cacheLimit,
+                sampledCachePeakBytes = cachePeak,
                 external,
                 replayedFrames = rendered.Sum(frame => frame.Render.ReplayedFrames),
                 omittedHistoryLayers = rendered.Sum(frame => frame.Render.OmittedHistoryLayers),
@@ -324,9 +353,14 @@ internal static partial class PlaybackProbe
                     workingSetIntervalSeconds = MEMORY_INTERVAL_SECONDS,
                     expected = cadence * duration,
                     mostConsecutiveMisses = onTime.Zip(onTime.Skip(1), (a, b) => b - a - 1).Max(),
+                    preparedTextures = rendered.Count(frame => frame.PreparedTextureUsed),
+                    compositeMs = Distribution(measured.Where(frame => frame.CompositeReady > 0)
+                        .Select(frame => frame.CompositeMilliseconds)),
+                    sampledCompositeCachePeakBytes = measured.Select(frame => frame.CompositeCacheBytes).DefaultIfEmpty().Max(),
                     frameGapMs = Distribution(rendered.Zip(rendered.Skip(1), (a, b) => Milliseconds(a.Completed, b.Completed))),
                     submitToCallbackMs = Distribution(rendered.Select(frame => Milliseconds(frame.Submitted, frame.DrawStarted))),
                     renderMs = Distribution(rendered.Select(frame => Milliseconds(frame.DrawStarted, frame.DrawFinished))),
+                    drawToCompleteMs = Distribution(rendered.Select(frame => Milliseconds(frame.DrawStarted, frame.Completed))),
                     flushMs = Distribution(rendered.Select(frame => Milliseconds(frame.DrawFinished, frame.Completed))),
                     requested = measured.Length,
                     submitted = measured.Count(frame => frame.Submitted > 0),
@@ -384,14 +418,14 @@ internal static partial class PlaybackProbe
         var byFrame = samples.ToLookup(sample => sample.Index);
         var prefix = cadence == FPS ? $"{quality}" : $"{quality}-{cadence}fps";
         using var file = new StreamWriter(Path.Combine(directory, $"{prefix}-{phase}.csv"));
-        file.WriteLine("index,status,divisor,requestedMs,submittedMs,drawMs,completedMs,audioOffsetMs,draws,videoMs,scriptMs,shaderMs,replay");
+        file.WriteLine("index,status,divisor,requestedMs,submittedMs,drawMs,completedMs,audioOffsetMs,draws,videoMs,scriptMs,shaderMs,replay,compositeReadyMs,compositeMs,preparedTextureUsed");
         for (var slot = cadence; slot < cadence * (1 + seconds); slot++)
         {
             var i = SourceAt(slot, cadence);
             var sample = byFrame[i].FirstOrDefault(s => s.Completed != 0) ?? byFrame[i].FirstOrDefault();
             if (sample is null)
             {
-                file.WriteLine($"{i},missed,,,,,,,,,,,");
+                file.WriteLine($"{i},missed,,,,,,,,,,,,,,");
                 continue;
             }
             var offset = OffsetMs(sample, cadence);
@@ -400,7 +434,7 @@ internal static partial class PlaybackProbe
             double? At(long ticks) => ticks == 0 ? null : Milliseconds(start, ticks);
             double? delta = sample.Completed == 0 ? null : offset;
             file.WriteLine(FormattableString.Invariant(
-                $"{i},{status},{render.Divisor},{At(sample.Requested)},{At(sample.Submitted)},{At(sample.DrawStarted)},{At(sample.Completed)},{delta:F4},{sample.Draws},{render.Video.TotalMilliseconds:F4},{render.Script.TotalMilliseconds:F4},{render.Shader.TotalMilliseconds:F4},{render.ReplayedFrames}"));
+                $"{i},{status},{render.Divisor},{At(sample.Requested)},{At(sample.Submitted)},{At(sample.DrawStarted)},{At(sample.Completed)},{delta:F4},{sample.Draws},{render.Video.TotalMilliseconds:F4},{render.Script.TotalMilliseconds:F4},{render.Shader.TotalMilliseconds:F4},{render.ReplayedFrames},{At(sample.CompositeReady)},{sample.CompositeMilliseconds:F4},{sample.PreparedTextureUsed}"));
         }
     }
 

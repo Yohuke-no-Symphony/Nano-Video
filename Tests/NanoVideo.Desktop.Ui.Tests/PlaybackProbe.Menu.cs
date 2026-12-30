@@ -60,6 +60,63 @@ internal static partial class PlaybackProbe
             }
             Console.WriteLine($"{language} {panel.Bounds.Width} {quality} {button.Content} fps={fps}");
         }
+        await VerifyPipelinePageAsync(window, host, panel, directory, token);
+    }
+
+    private static async Task VerifyPipelinePageAsync(MainWindow window, StudioHost host, PreviewPanel panel,
+        string directory, CancellationToken token)
+    {
+        var view = panel.GetVisualDescendants().OfType<SkiaFrameView>().Single();
+        var original = await CurrentBudget();
+        foreach (var (language, limit) in new[] { ("zh-CN", 2048), ("en-US", PreviewGpuCache.MaximumMiB), ("ja-JP", 0) })
+        {
+            UiLanguage.Use(language);
+            var dialog = new PreferencesWindow(host, window.Commands);
+            try
+            {
+                dialog.Show(window);
+                dialog.Pages.SelectedItem = dialog.RenderPipelineTab;
+                await Task.Delay(180, token);
+                if (language == "zh-CN")
+                {
+                    CaptureVisual(dialog, Path.Combine(directory, "pipeline-auto.png"));
+                }
+                var requested = Math.Min(limit, PreviewGpuCache.MaximumMiB);
+                dialog.GpuCacheModeSelector.SelectedIndex = requested == 0 ? 0 : 1;
+                if (requested > 0)
+                {
+                    dialog.GpuCacheSize.Value = requested;
+                }
+                await Task.Delay(180, token);
+                CaptureVisual(dialog, Path.Combine(directory, $"pipeline-{language}.png"));
+                dialog.ApplyButton.RaiseEvent(new(Button.ClickEvent));
+                if (dialog.IsVisible || view.GpuCacheMiB != requested ||
+                    new StudioHost(host.DirectoryPath).Settings.PreviewGpuCacheMiB != requested)
+                {
+                    throw new InvalidOperationException($"Cache setting did not persist: {requested} MiB.");
+                }
+                var actual = await CurrentBudget();
+                if (actual is not null && actual != (requested > 0 ? requested * 1048576L : original))
+                {
+                    throw new InvalidOperationException($"Unexpected GPU budget: {actual} for {requested} MiB.");
+                }
+                Console.WriteLine($"GPU cache · {language} · {requested} MiB · applied {actual} bytes");
+            }
+            finally
+            {
+                if (dialog.IsVisible)
+                {
+                    dialog.Close();
+                }
+            }
+        }
+
+        async Task<long?> CurrentBudget()
+        {
+            var done = new TaskCompletionSource<long?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            view.Present(new(3840, 2160), (canvas, context) => done.TrySetResult(context?.GetResourceCacheLimit()));
+            return await done.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        }
     }
 
     private static async Task SelectFrameRateAsync(PreviewPanel panel, int fps, CancellationToken token,

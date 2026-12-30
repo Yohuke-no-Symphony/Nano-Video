@@ -1,5 +1,7 @@
 # 组件检查器与播放验收
 
+本文保留组件改造阶段的基线。后续 Metal 预合成、缓存设置和 4K 长测见[渲染管线验收](gpu-playback.md)。
+
 2026-12-30，Apple M5 Max，128 GiB，macOS 27.3 arm64，.NET SDK 10.0.404，Release。工作台使用 Avalonia 和 Skia Metal，HLSL 使用 Vulkan / MoltenVK，4K 视频使用 VideoToolbox。工程格式保留 v1。
 
 ## 工作台与组件

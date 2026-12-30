@@ -11,6 +11,19 @@ internal sealed class SkiaFrameView : Control
     private SKSizeI size;
     private event Action? presented;
 
+    internal int GpuCacheMiB
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                RefreshFrame();
+            }
+        }
+    }
+
     public void Present(SKSizeI dimensions, Action<SKCanvas, GRContext?> draw)
     {
         size = dimensions;
@@ -32,6 +45,7 @@ internal sealed class SkiaFrameView : Control
             // Replay the evaluated composition. Never feed its result back into a material.
             mirror.size = size;
             mirror.renderFrame = renderFrame;
+            mirror.GpuCacheMiB = GpuCacheMiB;
             mirror.InvalidateVisual();
         }
         mirror.AttachedToVisualTree += (_, _) =>
@@ -55,6 +69,6 @@ internal sealed class SkiaFrameView : Control
             return;
         }
 
-        context.Custom(new SkiaFrameOperation(new(Bounds.Size), size, renderFrame));
+        context.Custom(new SkiaFrameOperation(new(Bounds.Size), size, GpuCacheMiB, renderFrame));
     }
 }

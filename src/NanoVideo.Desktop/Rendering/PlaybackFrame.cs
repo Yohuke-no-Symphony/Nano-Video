@@ -5,18 +5,82 @@ namespace NanoVideo.Desktop.Rendering;
 internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
 {
     private int references = 1;
+    private volatile bool drawing;
+    private MetalTexture? composite;
 
     internal PreviewRequest Request { get; } = request;
     internal SKPicture Picture { get; } = picture;
     internal bool Drawn { get; set; }
+    internal bool CanPrecompose => Request.Profile is null or { Divisor: 1, Simplified: false };
+    // 后台队列自己占一个引用。窗口已开始绘制或时间线已淘汰的帧不再需要预合成。
+    internal bool AwaitingDisplay => !drawing && Volatile.Read(ref references) > 1;
+
+    // 放大时直接重放矢量指令，保留文字、线条的设备像素精度。
+    internal static bool FitsCanvas(SKMatrix matrix) =>
+        matrix.ScaleX is > 0 and <= 1 && matrix.ScaleY is > 0 and <= 1 &&
+        matrix.SkewX == 0 && matrix.SkewY == 0 && matrix.Persp0 == 0 && matrix.Persp1 == 0 && matrix.Persp2 == 1;
 
     // 只有队列持有该帧时才能借出。窗口和镜像可在不同的合成回调中同时使用它。
     internal void Retain() => Interlocked.Increment(ref references);
+
+    internal bool Precompose(GRContext context, nint device)
+    {
+        var size = Request.Pipeline.Size;
+        var limit = Math.Min(context.MaxRenderTargetSize, context.MaxTextureSize);
+        if (size.Width > limit || size.Height > limit)
+        {
+            return false;
+        }
+        var texture = new MetalTexture(device, size);
+        try
+        {
+            if (texture.IsInvalid)
+            {
+                return false;
+            }
+            using var backend = texture.Backend();
+            using var surface = SKSurface.Create(context, backend, MetalTexture.ORIGIN, 0, SKColorType.Bgra8888);
+            if (surface is null)
+            {
+                return false;
+            }
+            surface.Canvas.Clear();
+            surface.Canvas.DrawPicture(Picture);
+            context.Flush(submit: true, synchronous: true);
+            Volatile.Write(ref composite, texture);
+            return true;
+        }
+        finally
+        {
+            if (composite != texture)
+            {
+                texture.Dispose();
+            }
+        }
+    }
+
+    internal bool Draw(SKCanvas canvas, GRContext? context)
+    {
+        drawing = true;
+        if (context is not null && Volatile.Read(ref composite) is { } texture &&
+            texture.Device == PreviewGpuCache.GetDevice(context) && FitsCanvas(canvas.TotalMatrix))
+        {
+            using var image = texture.Borrow(context);
+            if (image is not null)
+            {
+                canvas.DrawImage(image, 0, 0, new SKSamplingOptions(SKFilterMode.Linear));
+                return true;
+            }
+        }
+        canvas.DrawPicture(Picture);
+        return false;
+    }
 
     internal void Release()
     {
         if (Interlocked.Decrement(ref references) == 0)
         {
+            composite?.Dispose();
             Picture.Dispose();
         }
     }

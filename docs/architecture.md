@@ -75,6 +75,8 @@
 - `CompositionVariants` 按上次来源、当前变体和新来源合并，`ProjectVersions` 管理基线与输出所需的内容。`VersionScope` 限定当前作品的依赖。Application 使用 `Microsoft.CodeAnalysis.CSharp` 对活动 Draw 脚本做静态资源分析，不加载或调用工程程序集。Pipeline 在准备当前输出时解析有效 Pass 与实例纹理，检查脚本授权和编译结果。
 - `PlaybackTicker` 负责唤醒工作台。音频设备给出播放时间，`PreviewCadence` 把时间划分为显示时窗，再按有理数帧率从绝对窗号求源帧号。60 fps 时间线以 24 fps 预览时依次取第 0、2、5、7 帧。检查器与预览共用这条映射。暂停、定位和导出直接用时间线帧率，选段末帧由 `FrameRate.CountFrames` 确定。
 - `PreviewScheduler` 决定预取、丢弃过期的待办请求和追帧位置。`PlaybackFrames` 在合成回调中按音频时钟选择画面，镜像和主视图共享不可变的 `SKPicture`。切换帧率或定位后旧队列失效。在途回调借用的画面保留到绘制完成。
+- 在单一 Metal 设备上，`MetalPlaybackCompositor` 用独立的 Skia 上下文在后台按画布原尺寸预合成全清画面。GPU 完成后才发布纹理，窗口只借用已就绪的纹理。放大查看、纹理未就绪、设备不匹配或资源分配失败时，窗口直接重放原绘制指令。结束播放时关闭入队，后台线程回收在途帧。暂停、精确定位和导出保持原有绘制路径。
+- `PreviewGpuCache` 在 Skia 租约内设置每个上下文的资源缓存上限。Metal 自动模式按 48 张 BGRA 画布估算，增长受进程可用内存的 1/32 限制，保留共享上下文已有的较高预算。自定义上限允许调低，恢复自动时排除手动值。详见[渲染管线验收](validation/gpu-playback.md)。
 - `FramePipeline.RecordPreviewAsync` 保持子合成的逻辑尺寸和混合边界。`PreviewRecording` 区分待显示的帧与历史热身，后者仍按原始帧率演进，临时组件结果不会挤掉 `PreviewResults` 中的显示帧。反馈快照由整棵合成树按字节共用预算，实例按路径独立恢复。
 - [视频读取](../src/NanoVideo.Pipeline/FramePipeline.Video.cs)按真实 PTS 读取全分辨率视频。顺播预读相邻帧，限帧时可按下一个源帧、片段入点和速度预读。共享解码器有多处取样或中间帧仍需视频输入时，放弃跨帧预读。
 - `VideoFrameStorage` 让解码缓存、录制任务和 Skia 图像分别持有像素。最后一次释放后，原解码器可复用一个同尺寸 BGRA 缓冲。交给公开 API 的快照永久退出复用。着色器最后一遍输出使用由 Skia 释放的原生映射缓冲。图像存活期间禁止复写，尺寸改变后旧图像仍有效。

@@ -8,6 +8,7 @@ public sealed record UserSettings
     public HardwareMode PreviewDecodeMode { get; init; } = HardwareMode.Auto;
     public string PreviewQuality { get; init; } = "Full";
     public int PreviewFrameRate { get; init; }
+    public int PreviewGpuCacheMiB { get; init; }
     public string Language { get; init; } = "system";
     public Dictionary<string, string> Shortcuts { get; init; } = [];
     public bool AutoRefreshAssets { get; init; } = true;

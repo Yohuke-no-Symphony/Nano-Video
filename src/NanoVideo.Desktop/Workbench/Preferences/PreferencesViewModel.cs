@@ -1,4 +1,3 @@
-using NanoVideo.Core.Projects;
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Application.Projects;
@@ -12,7 +11,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     private readonly ShortcutRow[] commands;
     public PreferencesViewModel(UserSettings settings, IReadOnlyList<WorkbenchAction> registered)
     {
-        PreviewDecodeMode = (int)settings.PreviewDecodeMode;
+        Rendering = new(settings);
         Workspace = settings.Workspace;
         LinkAudio = settings.LinkAudio;
         LinkOther = settings.LinkOther;
@@ -38,7 +37,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     public bool IsCustom => Editor?.Path is null;
     public ShortcutRow? Selected => SelectedItem?.Row;
     public bool CanEdit => Selected is not null;
-    public int PreviewDecodeMode { get; set; }
+    public RenderPreferencesViewModel Rendering { get; }
     public int Language { get; set; }
     public int Refresh { get; set; }
     public int ScriptMode { get; set; }
@@ -99,6 +98,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
 
     public void RefreshLabels()
     {
+        Rendering.RefreshLabels();
         var (language, refresh, mode, editor) = (Language, Refresh, ScriptMode, Editor?.Path);
         Editors = EditorChoice.Discover();
         OnPropertyChanged(nameof(Languages));
@@ -177,9 +177,8 @@ internal sealed partial class PreferencesViewModel : ObservableObject
                 map[row.Command.Id] = row.Gesture?.ToString() ?? "";
             }
         }
-        return current with
+        return Rendering.Build(current) with
         {
-            PreviewDecodeMode = (HardwareMode)PreviewDecodeMode,
             Workspace = Path.GetFullPath(Workspace.Trim()),
             LinkAudio = LinkAudio, LinkOther = LinkOther,
             AutoSaveMinutes = ReadNumber(AutoSave), BackupMinutes = ReadNumber(Backup), BackupCount = ReadNumber(Keep),

@@ -20,6 +20,10 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     public double AudioSeconds { get; private set; }
     public long Completed => Volatile.Read(ref completed);
     public int Draws => Volatile.Read(ref draws);
+    internal bool PreparedTextureUsed { get; set; }
+    internal double CompositeMilliseconds { get; set; }
+    internal long CompositeCacheBytes { get; set; }
+    internal long CompositeReady { get; set; }
     public TimeSpan ShaderTime { get; private set; }
 
     internal void Submit() => Submitted = Stopwatch.GetTimestamp();

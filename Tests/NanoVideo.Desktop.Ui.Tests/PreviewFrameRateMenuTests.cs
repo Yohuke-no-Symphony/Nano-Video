@@ -157,16 +157,26 @@ public sealed class PreviewFrameRateMenuTests
         {
             first.Show();
             second.Show();
+            first.ShowPanel(WorkbenchPanel.Preview);
+            second.ShowPanel(WorkbenchPanel.Preview);
+            Dispatcher.UIThread.RunJobs();
+            first.UpdateLayout();
+            second.UpdateLayout();
             var one = Transport(first);
             var two = Transport(second);
+            var limit = Math.Min(512, PreviewGpuCache.MaximumMiB);
             var original = studio.Document;
             var revision = studio.Revision;
             Assert.Equal(0, host.Settings.PreviewFrameRate);
             Assert.Equal(PreviewQuality.Half, two.Quality);
             var preferences = new PreferencesViewModel(host.Settings, first.Commands);
+            preferences.Rendering.CacheMode = 1;
+            preferences.Rendering.CacheMiB = limit;
             one.SelectPreviewFrameRate(30);
             Assert.Equal(30, two.PreviewFrameRate);
             host.Configure(preferences.Build(host.Settings));
+            Assert.Equal(limit, Preview(first).GpuCacheMiB);
+            Assert.Equal(limit, Preview(second).GpuCacheMiB);
             Assert.Equal(30, one.PreviewFrameRate);
             Assert.Equal(PreviewQuality.Half, one.Quality);
             two.SelectQuality(PreviewQuality.Quarter);
@@ -175,12 +185,16 @@ public sealed class PreviewFrameRateMenuTests
             Assert.Equal(24, one.PreviewFrameRate);
             Assert.Equal(PreviewQuality.Quarter, studio.SourceMonitor.Quality);
             var reopened = new StudioHost(root.FullName);
+            Assert.Equal(limit, reopened.Settings.PreviewGpuCacheMiB);
             Assert.Equal(24, reopened.Settings.PreviewFrameRate);
             Assert.Equal("Quarter", reopened.Settings.PreviewQuality);
             Assert.Equal(7, reopened.Settings.BackupCount);
             one.SelectPreviewFrameRate(0);
             Assert.Equal(0, two.PreviewFrameRate);
             Assert.Equal(0, JsonFile.Read<UserSettings>(path).PreviewFrameRate);
+            host.Configure(host.Settings with { PreviewGpuCacheMiB = 0 });
+            Assert.Equal(0, Preview(first).GpuCacheMiB);
+            Assert.Equal(0, Preview(second).GpuCacheMiB);
             Assert.Equal(PreviewQuality.Quarter, two.Quality);
             Assert.Same(original, studio.Document);
             Assert.Equal(revision, studio.Revision);
@@ -238,6 +252,10 @@ public sealed class PreviewFrameRateMenuTests
         window.MouseUp(point, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
     }
+
+    private static SkiaFrameView Preview(MainWindow window) =>
+        Assert.IsType<PreviewPanel>(window.Workbench.Tools.Single(item => item.Panel == WorkbenchPanel.Preview)
+            .Body.Content).GetVisualDescendants().OfType<SkiaFrameView>().Single();
 
     private static PlaybackViewModel Transport(MainWindow window) =>
         Assert.IsType<PlaybackViewModel>(Assert.IsType<PreviewPanel>(

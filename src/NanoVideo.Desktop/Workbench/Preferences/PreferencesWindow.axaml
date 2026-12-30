@@ -14,7 +14,7 @@
           <wb:WorkbenchIcon Kind="Settings"/>
         </TabItem.Icon>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                 ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
             <ContentControl Classes="section" Grid.ColumnSpan="2" Content="{DynamicResource NV.WorkspaceGroup}"/>
             <TextBlock Grid.Row="1" Grid.Column="0" Classes="field" Text="{DynamicResource NV.UiLanguage}"/>
@@ -46,11 +46,8 @@
                       AutomationProperties.Name="{DynamicResource NV.RefreshMode}"/>
             <CheckBox Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding LinkAudio,Mode=TwoWay}" Content="{DynamicResource NV.LinkAudio}"/>
             <CheckBox Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" IsChecked="{Binding LinkOther,Mode=TwoWay}" Content="{DynamicResource NV.LinkOther}"/>
-            <TextBlock Grid.Row="11" Classes="field" Text="{DynamicResource NV.PreviewDecode}"/>
-            <wb:HardwareSelector Grid.Row="11" Grid.Column="1" SelectedIndex="{Binding PreviewDecodeMode,Mode=TwoWay}"
-                                 AutomationProperties.Name="{DynamicResource NV.PreviewDecode}"/>
-            <TextBlock Grid.Row="12" Classes="field" Text="{DynamicResource NV.Tasks.Limit}"/>
-            <NumericUpDown Grid.Row="12" Grid.Column="1" Value="{Binding ConcurrentTasks,Mode=TwoWay}" Maximum="32"
+            <TextBlock Grid.Row="11" Classes="field" Text="{DynamicResource NV.Tasks.Limit}"/>
+            <NumericUpDown Grid.Row="11" Grid.Column="1" Value="{Binding ConcurrentTasks,Mode=TwoWay}" Maximum="32"
                            AutomationProperties.Name="{DynamicResource NV.Tasks.Limit}"/>
           </Grid>
         </ScrollViewer>
@@ -154,6 +151,53 @@
           <wb:WorkbenchIcon Kind="Link"/>
         </TabItem.Icon>
         <wb:McpSettingsView x:Name="McpView"/>
+      </TabItem>
+      <TabItem Header="{DynamicResource NV.Settings.RenderPipeline}" x:Name="RenderPipelineTab">
+        <TabItem.Icon>
+          <wb:WorkbenchIcon Kind="Screen"/>
+        </TabItem.Icon>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
+            <ContentControl Grid.ColumnSpan="2" Classes="section" Content="{DynamicResource NV.Settings.PreviewPlayback}"/>
+            <TextBlock Grid.Row="1" Classes="field" Text="{DynamicResource NV.PreviewDecode}"/>
+            <wb:HardwareSelector Grid.Row="1" Grid.Column="1" x:Name="PreviewDecodeSelector"
+                                 SelectedIndex="{Binding Rendering.DecodeMode,Mode=TwoWay}"
+                                 AutomationProperties.Name="{DynamicResource NV.PreviewDecode}"/>
+            <TextBlock Grid.Row="2" Classes="field" Text="{DynamicResource NV.PreviewQuality}"/>
+            <ComboBox Grid.Row="2" Grid.Column="1" x:Name="PreviewQualitySelector" ItemsSource="{Binding Rendering.QualityLabels}"
+                      SelectedIndex="{Binding Rendering.QualityIndex,Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.PreviewQuality}"/>
+            <TextBlock Grid.Row="3" Classes="field" Text="{DynamicResource NV.PreviewFrameRate}"/>
+            <ComboBox Grid.Row="3" Grid.Column="1" x:Name="PreviewFrameRateSelector" ItemsSource="{Binding Rendering.FrameRateLabels}"
+                      SelectedIndex="{Binding Rendering.FrameRateIndex,Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.PreviewFrameRate}"/>
+            <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Classes="field" FontSize="12" TextWrapping="Wrap"
+                       Text="{DynamicResource NV.Settings.PreviewScope}"/>
+            <ContentControl Grid.Row="5" Grid.ColumnSpan="2" Classes="section" Margin="0,11,0,0"
+                            Content="{DynamicResource NV.Settings.GpuCache}"/>
+            <TextBlock Grid.Row="6" Classes="field" Text="{DynamicResource NV.Settings.CacheMode}"/>
+            <ComboBox Grid.Row="6" Grid.Column="1" x:Name="GpuCacheModeSelector"
+                      SelectedIndex="{Binding Rendering.CacheMode,Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.Settings.CacheMode}">
+              <ComboBoxItem Content="{DynamicResource NV.PreviewAuto}"/>
+              <ComboBoxItem Content="{DynamicResource NV.Settings.CacheCustom}"/>
+            </ComboBox>
+            <TextBlock Grid.Row="7" IsVisible="{Binding Rendering.CustomCache}" Classes="field"
+                       Text="{DynamicResource NV.Settings.CacheLimit}"/>
+            <StackPanel Grid.Row="7" Grid.Column="1" IsVisible="{Binding Rendering.CustomCache}"
+                        Orientation="Horizontal" Spacing="8">
+              <NumericUpDown x:Name="GpuCacheSize" Minimum="1" MinWidth="146" Maximum="{Binding Rendering.MaximumMiB}"
+                             Value="{Binding Rendering.CacheMiB,Mode=TwoWay}"
+                             AutomationProperties.Name="{DynamicResource NV.Settings.CacheLimit}"/>
+              <TextBlock Classes="field" Text="MiB"/>
+            </StackPanel>
+            <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Classes="field" FontSize="12" IsVisible="{Binding !Rendering.CustomCache}"
+                       TextWrapping="Wrap" Text="{DynamicResource NV.Settings.CacheAutomaticHint}"/>
+            <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Classes="field" FontSize="12" IsVisible="{Binding Rendering.CustomCache}"
+                       x:Name="GpuCacheHint" TextWrapping="Wrap" Text="{Binding Rendering.CacheHint}"/>
+          </Grid>
+        </ScrollViewer>
       </TabItem>
     </TabControl>
     <Border Grid.Row="1" Padding="18,11" Background="{DynamicResource WorkbenchSurface}"
