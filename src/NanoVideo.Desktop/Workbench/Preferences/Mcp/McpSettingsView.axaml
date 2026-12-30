@@ -15,8 +15,7 @@
     <StackPanel Margin="19,16" Spacing="9">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <ContentControl Classes="section" Content="{DynamicResource NV.Settings.McpService}"/>
-        <TextBlock Grid.Column="1" Text="{DynamicResource NV.Settings.McpLive}" FontSize="11"
-                   VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}"/>
+        <TextBlock Grid.Column="1" Classes="settings-note" Text="{DynamicResource NV.Settings.McpLive}"/>
       </Grid>
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
         <ToggleSwitch x:Name="ServiceSwitch" IsChecked="{Binding Enabled, Mode=OneWay}" Click="OnEnable"

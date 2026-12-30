@@ -89,6 +89,23 @@ internal static partial class PlaybackProbe
                 }
                 await Task.Delay(180, token);
                 CaptureVisual(dialog, Path.Combine(directory, $"pipeline-{language}.png"));
+                if (requested == PreviewGpuCache.MaximumMiB)
+                {
+                    dialog.Width = dialog.MinWidth;
+                    await Task.Delay(180, token);
+                    CaptureVisual(dialog, Path.Combine(directory, $"pipeline-narrow-{language}.png"));
+                }
+                var info = dialog.CacheSection.Info;
+                info.Focus(NavigationMethod.Tab);
+                info.RaiseEvent(new(Button.ClickEvent));
+                await Task.Delay(150, token);
+                if (!ToolTip.GetIsOpen(info) || ToolTip.GetTip(info) is not TextBlock hint ||
+                    hint.Text != dialog.CacheSection.Hint || hint.FindAncestorOfType<ToolTip>() is not { } tip)
+                {
+                    throw new InvalidOperationException("The cache help did not open with the active mode's description.");
+                }
+                CaptureVisual(tip, Path.Combine(directory, $"pipeline-help-{language}.png"));
+                ToolTip.SetIsOpen(info, false);
                 dialog.ApplyButton.RaiseEvent(new(Button.ClickEvent));
                 if (dialog.IsVisible || view.GpuCacheMiB != requested ||
                     new StudioHost(host.DirectoryPath).Settings.PreviewGpuCacheMiB != requested)

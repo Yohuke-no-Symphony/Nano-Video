@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.SettingsSection" x:Name="Section">
+  <ContentControl Classes="section">
+    <StackPanel Orientation="Horizontal" Spacing="4">
+      <TextBlock VerticalAlignment="Center" Text="{Binding #Section.Title}"/>
+      <Button x:Name="Info" Classes="tool settings-info" Width="22" Height="22" MinHeight="22"
+              Foreground="{DynamicResource SettingsSecondary}" ToolTip.ShowDelay="250" ToolTip.Placement="Bottom"
+              AutomationProperties.Name="{Binding #Section.Title}" AutomationProperties.HelpText="{Binding #Section.Hint}"
+              Click="ShowHint" LostFocus="HideHint" KeyDown="OnInfoKey">
+        <wb:WorkbenchIcon Kind="About" Width="16" Height="16"/>
+        <ToolTip.Tip>
+          <TextBlock Text="{Binding #Section.Hint}" MaxWidth="300" TextWrapping="Wrap" FontWeight="Normal"/>
+        </ToolTip.Tip>
+      </Button>
+    </StackPanel>
+  </ContentControl>
+</UserControl>

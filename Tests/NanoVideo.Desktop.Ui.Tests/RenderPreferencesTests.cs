@@ -1,7 +1,11 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rendering;
@@ -13,6 +17,52 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class RenderPreferencesTests
 {
     [AvaloniaFact]
+    public async Task PipelineHelpOpensOnHoverOrKeyboardAndDoesNotDismissPreferences()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-render-help-");
+        var dialog = new PreferencesWindow(new StudioHost(directory.FullName));
+        try
+        {
+            dialog.Width = dialog.MinWidth;
+            dialog.Show();
+            dialog.Pages.SelectedItem = dialog.RenderPipelineTab;
+            Render(dialog);
+            var buttons = dialog.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.Classes.Contains("settings-info")).ToArray();
+            Assert.Equal(2, buttons.Length);
+            var preview = buttons[0];
+            var cache = buttons[1];
+            Assert.Equal(UiLanguage.Get("Settings.PreviewScope"), AutomationProperties.GetHelpText(preview));
+            Assert.Equal(UiLanguage.Get("Settings.CacheAutomaticHint"), AutomationProperties.GetHelpText(cache));
+            Assert.False(ToolTip.GetIsOpen(preview));
+            var center = preview.TranslatePoint(new Rect(preview.Bounds.Size).Center, dialog)!.Value;
+            dialog.MouseMove(center);
+            await Task.Delay(ToolTip.GetShowDelay(preview) + 100, TestContext.Current.CancellationToken);
+            Assert.True(ToolTip.GetIsOpen(preview));
+            Assert.Equal(UiLanguage.Get("Settings.PreviewScope"), Assert.IsType<TextBlock>(ToolTip.GetTip(preview)).Text);
+            dialog.MouseMove(new Point(5, 5));
+            Assert.False(ToolTip.GetIsOpen(preview));
+            dialog.GpuCacheModeSelector.SelectedIndex = 1;
+            Render(dialog);
+            cache.Focus(NavigationMethod.Tab);
+            dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            dialog.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.True(ToolTip.GetIsOpen(cache));
+            Assert.Equal(UiLanguage.Get("Settings.CacheCustomHint"), AutomationProperties.GetHelpText(cache));
+            Assert.Equal(UiLanguage.Get("Settings.CacheCustomHint"), Assert.IsType<TextBlock>(ToolTip.GetTip(cache)).Text);
+            dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            dialog.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.False(ToolTip.GetIsOpen(cache));
+            Assert.True(dialog.IsVisible);
+        }
+        finally
+        {
+            dialog.Close();
+            directory.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public void PipelineTabKeepsSelectionsAcrossLanguagesAndAppliesChangesTogether()
     {
         var directory = Directory.CreateTempSubdirectory("nv-render-settings-");
@@ -21,6 +71,7 @@ public sealed class RenderPreferencesTests
         var dialog = new PreferencesWindow(host);
         try
         {
+            dialog.Width = dialog.MinWidth;
             dialog.Show();
             dialog.Pages.SelectedItem = dialog.RenderPipelineTab;
             Render(dialog);
@@ -45,7 +96,10 @@ public sealed class RenderPreferencesTests
                 Assert.Equal((int)HardwareMode.Cpu, dialog.PreviewDecodeSelector.SelectedIndex);
                 Assert.True(dialog.GpuCacheSize.IsEffectivelyVisible);
                 Assert.Equal((decimal)PreviewGpuCache.MaximumMiB, dialog.GpuCacheSize.Maximum);
-                Assert.Equal(UiLanguage.Format("Settings.CacheCustomHint", limit), dialog.GpuCacheHint.Text);
+                Assert.Equal(UiLanguage.Format("Settings.CacheMaximum", limit), dialog.GpuCacheHint.Text);
+                Assert.True(dialog.GpuCacheHint.Bounds is { Width: > 0, Height: > 0 });
+                Assert.True(dialog.GpuCacheHint.Bounds.Height <= dialog.GpuCacheSize.Bounds.Height);
+                Assert.Equal(UiLanguage.Get("Settings.CacheCustomHint"), dialog.CacheSection.Hint);
                 Assert.Equal((decimal)limit, dialog.GpuCacheSize.Value);
             }
             Assert.Equal(0, host.Settings.PreviewGpuCacheMiB);
@@ -94,6 +148,7 @@ public sealed class RenderPreferencesTests
             applied.GpuCacheModeSelector.SelectedIndex = 0;
             Render(applied);
             Assert.False(applied.GpuCacheSize.IsEffectivelyVisible);
+            Assert.Equal(UiLanguage.Get("Settings.CacheAutomaticHint"), applied.CacheSection.Hint);
             applied.ApplyButton.RaiseEvent(new(Button.ClickEvent));
             Assert.Equal(0, new StudioHost(directory.FullName).Settings.PreviewGpuCacheMiB);
         }

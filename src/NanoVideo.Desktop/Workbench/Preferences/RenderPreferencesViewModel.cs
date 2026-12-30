@@ -32,11 +32,13 @@ internal sealed partial class RenderPreferencesViewModel : ObservableObject
     public int FrameRateIndex { get; set; }
     public decimal? CacheMiB { get; set; }
     public decimal MaximumMiB => PreviewGpuCache.MaximumMiB;
-    public string CacheHint => UiLanguage.Format("Settings.CacheCustomHint", MaximumMiB);
+    public string CacheMaximum => UiLanguage.Format("Settings.CacheMaximum", MaximumMiB);
+    public string CacheHint => UiLanguage.Get(CustomCache ? "Settings.CacheCustomHint" : "Settings.CacheAutomaticHint");
     public bool CustomCache => CacheMode == 1;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CustomCache))]
+    [NotifyPropertyChangedFor(nameof(CacheHint))]
     private int cacheMode;
 
     internal void RefreshLabels()
@@ -44,6 +46,7 @@ internal sealed partial class RenderPreferencesViewModel : ObservableObject
         var (quality, rate) = (QualityIndex, FrameRateIndex);
         OnPropertyChanged(nameof(QualityLabels));
         OnPropertyChanged(nameof(FrameRateLabels));
+        OnPropertyChanged(nameof(CacheMaximum));
         OnPropertyChanged(nameof(CacheHint));
         QualityIndex = quality;
         FrameRateIndex = rate;

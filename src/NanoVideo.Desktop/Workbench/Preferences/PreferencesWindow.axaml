@@ -157,9 +157,10 @@
           <wb:WorkbenchIcon Kind="Screen"/>
         </TabItem.Icon>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                 ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
-            <ContentControl Grid.ColumnSpan="2" Classes="section" Content="{DynamicResource NV.Settings.PreviewPlayback}"/>
+            <wb:SettingsSection Grid.ColumnSpan="2" Title="{DynamicResource NV.Settings.PreviewPlayback}"
+                                Hint="{DynamicResource NV.Settings.PreviewScope}"/>
             <TextBlock Grid.Row="1" Classes="field" Text="{DynamicResource NV.PreviewDecode}"/>
             <wb:HardwareSelector Grid.Row="1" Grid.Column="1" x:Name="PreviewDecodeSelector"
                                  SelectedIndex="{Binding Rendering.DecodeMode,Mode=TwoWay}"
@@ -172,30 +173,25 @@
             <ComboBox Grid.Row="3" Grid.Column="1" x:Name="PreviewFrameRateSelector" ItemsSource="{Binding Rendering.FrameRateLabels}"
                       SelectedIndex="{Binding Rendering.FrameRateIndex,Mode=TwoWay}"
                       AutomationProperties.Name="{DynamicResource NV.PreviewFrameRate}"/>
-            <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Classes="field" FontSize="12" TextWrapping="Wrap"
-                       Text="{DynamicResource NV.Settings.PreviewScope}"/>
-            <ContentControl Grid.Row="5" Grid.ColumnSpan="2" Classes="section" Margin="0,11,0,0"
-                            Content="{DynamicResource NV.Settings.GpuCache}"/>
-            <TextBlock Grid.Row="6" Classes="field" Text="{DynamicResource NV.Settings.CacheMode}"/>
-            <ComboBox Grid.Row="6" Grid.Column="1" x:Name="GpuCacheModeSelector"
+            <wb:SettingsSection Grid.Row="4" Grid.ColumnSpan="2" Margin="0,14,0,0" x:Name="CacheSection"
+                                Title="{DynamicResource NV.Settings.GpuCache}" Hint="{Binding Rendering.CacheHint}"/>
+            <TextBlock Grid.Row="5" Classes="field" Text="{DynamicResource NV.Settings.CacheMode}"/>
+            <ComboBox Grid.Row="5" Grid.Column="1" x:Name="GpuCacheModeSelector"
                       SelectedIndex="{Binding Rendering.CacheMode,Mode=TwoWay}"
                       AutomationProperties.Name="{DynamicResource NV.Settings.CacheMode}">
               <ComboBoxItem Content="{DynamicResource NV.PreviewAuto}"/>
               <ComboBoxItem Content="{DynamicResource NV.Settings.CacheCustom}"/>
             </ComboBox>
-            <TextBlock Grid.Row="7" IsVisible="{Binding Rendering.CustomCache}" Classes="field"
+            <TextBlock Grid.Row="6" IsVisible="{Binding Rendering.CustomCache}" Classes="field"
                        Text="{DynamicResource NV.Settings.CacheLimit}"/>
-            <StackPanel Grid.Row="7" Grid.Column="1" IsVisible="{Binding Rendering.CustomCache}"
-                        Orientation="Horizontal" Spacing="8">
-              <NumericUpDown x:Name="GpuCacheSize" Minimum="1" MinWidth="146" Maximum="{Binding Rendering.MaximumMiB}"
+            <Grid Grid.Row="6" Grid.Column="1" IsVisible="{Binding Rendering.CustomCache}"
+                  ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+              <NumericUpDown x:Name="GpuCacheSize" Minimum="1" Width="146" Maximum="{Binding Rendering.MaximumMiB}"
                              Value="{Binding Rendering.CacheMiB,Mode=TwoWay}"
                              AutomationProperties.Name="{DynamicResource NV.Settings.CacheLimit}"/>
-              <TextBlock Classes="field" Text="MiB"/>
-            </StackPanel>
-            <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Classes="field" FontSize="12" IsVisible="{Binding !Rendering.CustomCache}"
-                       TextWrapping="Wrap" Text="{DynamicResource NV.Settings.CacheAutomaticHint}"/>
-            <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Classes="field" FontSize="12" IsVisible="{Binding Rendering.CustomCache}"
-                       x:Name="GpuCacheHint" TextWrapping="Wrap" Text="{Binding Rendering.CacheHint}"/>
+              <TextBlock Grid.Column="1" Classes="field" Text="MiB"/>
+              <TextBlock Grid.Column="2" Classes="settings-note" x:Name="GpuCacheHint" Text="{Binding Rendering.CacheMaximum}"/>
+            </Grid>
           </Grid>
         </ScrollViewer>
       </TabItem>
