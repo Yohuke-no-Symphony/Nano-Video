@@ -12,7 +12,7 @@ public sealed class ComponentTemplateTests
     [InlineData(ClipKind.Empty)]
     [InlineData(ClipKind.Audio)]
     [InlineData(ClipKind.Midi)]
-    public void VisualImportsKeepActiveParticlesWithoutDraggingAlongTheSoundtrackOrSuspendedBindings(ClipKind kind)
+    public void TemplateImportsKeepParticlesAndRemapTheirActiveAndSuspendedBindings(ClipKind kind)
     {
         var root = Directory.CreateTempSubdirectory("nv-visual-");
         try
@@ -56,21 +56,27 @@ public sealed class ComponentTemplateTests
             Assert.Single(full.SuspendedOverrides!);
             Assert.Single(full.SuspendedGenerators!);
             var target = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Target"));
-            var visualOnly = catalog.OpenTimelineTemplate(template).CreateTimeline(target);
-            var opened = ProjectStore.Open(visualOnly.Path).Document;
+            var created = catalog.OpenTimelineTemplate(template).CreateTimeline(target);
+            var opened = ProjectStore.Open(created.Path).Document;
             var imported = Assert.Single(opened.Sequence.Tracks[0].Clips);
             Assert.True(imported.HasPicture);
-            Assert.False(imported.HasSound);
-            Assert.Equal(ClipKind.Empty, imported.Kind);
-            Assert.False(imported.ExtendSource);
-            Assert.Null(imported.AssetId);
-            Assert.Null(imported.SuspendedGenerators);
-            Assert.Null(imported.SuspendedOverrides);
+            Assert.Equal(kind == ClipKind.Audio, imported.HasSound);
+            Assert.Equal(kind, imported.Kind);
+            Assert.Equal(clip.ExtendSource, imported.ExtendSource);
+            var asset = Assert.Single(opened.Assets);
+            Assert.NotEqual(source.Id, asset.Id);
+            Assert.Equal(kind == ClipKind.Empty ? null : asset.Id, imported.AssetId);
+            var suspended = Assert.Single(imported.SuspendedGenerators!);
+            var graph = Assert.Single(opened.Graphs);
+            Assert.NotEqual(generator.Id, graph.Id);
+            Assert.Equal(graph.Id, suspended.GraphId);
+            Assert.Equal(asset.Id, suspended.Bindings["Sound"]);
+            var edit = Assert.Single(imported.SuspendedOverrides!);
+            Assert.Equal(asset.Id, edit.Edit.AssetId);
+            Assert.Equal(opened.Timelines.Single(item => item.Name == previous.Name).Id, edit.CompositionId);
             var effect = Assert.Single(imported.Effects);
             Assert.Equal(visual.GraphId, effect.GraphId);
             Assert.NotEqual(visual.Id, effect.Id);
-            Assert.Empty(opened.Assets);
-            Assert.Empty(opened.Graphs);
             Assert.DoesNotContain(opened.Timelines, item => item.Id == previous.Id);
 
             var node = new VisualNode(Guid.NewGuid(), "Number", "Rate", 20, 30);

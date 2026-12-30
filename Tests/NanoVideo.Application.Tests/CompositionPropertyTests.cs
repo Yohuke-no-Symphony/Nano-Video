@@ -374,7 +374,7 @@ public sealed class CompositionPropertyTests
     }
 
     [Fact]
-    public void TemplateImportsPublishedArtworkWithItsOwnTargetAndRetainsTheRecipientsAudioParameter()
+    public void TemplateImportsPublishedArtworkWithoutInheritingTheRecipientsAudioParameter()
     {
         var folder = Directory.CreateTempSubdirectory("nv-template-properties-");
         try
@@ -408,8 +408,10 @@ public sealed class CompositionPropertyTests
             Assert.Equal(new CompositionAddress(new(copied.Id, "FontSize")), parameter.Address);
             Assert.Equal(new CompositionAddress(parameter.Address.Target, inserted.Id),
                 imported.Sequence.Parameters.Single(p => p.Name == "Title size").Address);
-            Assert.Equal(imported.Sequence.Tracks[1].Clips[0].Id,
-                imported.Sequence.Parameters.Single(p => p.Name == "Mix").Address.Target.ObjectId);
+            Assert.Single(imported.Sequence.Tracks);
+            Assert.Single(imported.Sequence.Parameters);
+            var original = TimelineFiles.Select(imported, target.Document.TimelineId);
+            Assert.Equal(sound.Id, Assert.Single(original.Sequence.Parameters).Address.Target.ObjectId);
         }
         finally
         {

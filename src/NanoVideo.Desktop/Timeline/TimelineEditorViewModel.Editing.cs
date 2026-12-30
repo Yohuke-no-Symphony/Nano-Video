@@ -32,7 +32,6 @@ internal sealed partial class TimelineEditorViewModel
             return source;
         }
         var next = source.Sequence;
-        var master = source.MasterId;
         if (target is null)
         {
             var track = NewTrack(next, TrackKind.Standard, null);
@@ -63,16 +62,12 @@ internal sealed partial class TimelineEditorViewModel
                 IncludeAudio = !silent && selection?.Streams != SourceStreams.VideoOnly
             };
             clips.Add(clip);
-            if (asset.Kind == AssetKind.Audio)
-            {
-                master ??= asset.Id;
-            }
             time = clip.End;
         }
         next = sourceEdit
             ? TimelineEdit.PlaceSource(next, target.Value, clips[0], mode, source.FrameRate)
             : TimelineEdit.InsertRange(next, target.Value, clips, Ripple, Overwrite);
-        return source with { Sequence = next, MasterId = master };
+        return source with { Sequence = next };
     }
 
     public void ToggleSyncLock(Guid trackId) =>

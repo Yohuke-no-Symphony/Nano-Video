@@ -41,11 +41,9 @@ internal sealed partial class StudioController
         }
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorProject"), Document.Name));
         Section("Folder", UiLanguage.Resource("InspectorAssets"), WorkbenchIcon.Button("Import", "AddAsset", () => _ = RunAsync(ImportAsync)));
-        var master = Document.Assets.FirstOrDefault(a => a.Id == Document.MasterId);
         var audio = Document.Assets.Count(a => a.Kind == AssetKind.Audio);
         var midi = Document.Assets.Count(a => a.Kind == AssetKind.Midi);
         properties.Children.AddRange([
-            new InspectorRow(UiLanguage.Resource("Master"), master?.Name ?? UiLanguage.Resource("SequenceUnbound")),
             new InspectorRow(UiLanguage.Resource("InspectorAudioMidi"), $"{audio} / {midi}"),
             new InspectorRow(UiLanguage.Resource("InspectorVisualAssets"), Document.Assets.Count(a => a.Kind is AssetKind.Image or AssetKind.Video).ToString())
         ]);

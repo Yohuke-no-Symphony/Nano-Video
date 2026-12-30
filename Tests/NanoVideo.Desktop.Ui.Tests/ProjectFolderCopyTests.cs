@@ -78,8 +78,8 @@ public sealed class ProjectFolderCopyTests : IDisposable
             var original = TimelineFiles.Select(project, project.Timelines.Single(t => t.Name == name).Id);
             Assert.NotEqual(Instance(original).Id, instance.Id);
             Assert.Equal(Title(original), Title(scene));
-            Assert.NotEqual(original.MasterId, scene.MasterId);
-            Assert.Contains(scene.Subclips, s => s.Selection.AssetId == scene.MasterId);
+            Assert.NotEqual(AudioAsset(original), AudioAsset(scene));
+            Assert.Contains(scene.Subclips, s => s.Selection.AssetId == AudioAsset(scene));
             Assert.DoesNotContain(ProjectReferences.Media(scene.Sequence), id => project.Assets.Any(a => a.Id == id));
             if (code)
             {
@@ -96,7 +96,7 @@ public sealed class ProjectFolderCopyTests : IDisposable
     {
         var file = await NightVoyage.CreateAsync(root.FullName, token: TestContext.Current.CancellationToken);
         var original = file.Document;
-        var asset = original.MasterId!.Value;
+        var asset = AudioAsset(original);
         var input = original.Sequence.Tracks.Single(t => t.Clips.Any(c => c.AssetId == asset));
         var controller = Assert.Single(original.Sequence.Controllers) with
         {
@@ -108,10 +108,11 @@ public sealed class ProjectFolderCopyTests : IDisposable
         var copy = TimelineFiles.Select(next, next.Timelines.Single(t => original.Timelines.All(o => o.Id != t.Id)).Id);
         Assert.Equal(Instance(original).CompositionId, Instance(copy).CompositionId);
         Assert.Equal(Title(original), Title(copy));
-        Assert.NotEqual(asset, copy.MasterId);
+        var copiedAsset = AudioAsset(copy);
+        Assert.NotEqual(asset, copiedAsset);
         var after = Assert.Single(copy.Sequence.Controllers);
-        Assert.Equal(copy.MasterId, Assert.Single(after.AssetBeats).Key);
-        Assert.Equal(.57, after.BeatsFor(copy.MasterId!.Value)!.Points[1]);
+        Assert.Equal(copiedAsset, Assert.Single(after.AssetBeats).Key);
+        Assert.Equal(.57, after.BeatsFor(copiedAsset)!.Points[1]);
         Assert.Equal(asset, Assert.Single(Assert.Single(next.Sequence.Controllers).AssetBeats).Key);
     }
 
@@ -162,6 +163,9 @@ public sealed class ProjectFolderCopyTests : IDisposable
         transfer.Accept();
         return ProjectStore.Open(file.Path).Document;
     }
+
+    private static Guid AudioAsset(ProjectDocument document) =>
+        document.Sequence.Tracks.SelectMany(t => t.Clips).Single(c => c.Kind == ClipKind.Audio).AssetId!.Value;
 
     private static Clip Instance(ProjectDocument document) =>
         document.Sequence.Tracks.SelectMany(t => t.Clips).Single(c => c.Kind == ClipKind.Composition);

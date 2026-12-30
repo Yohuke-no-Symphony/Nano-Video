@@ -89,6 +89,12 @@ internal sealed class GroupInstantiation
             scripts.Add(original with { Id = id, Path = null, SourceHash = null, Ports = [.. original.Ports] });
         }
 
+        return ScriptAssets.Normalize(Merge(target, directory, scripts, copied, dx, dy));
+    }
+
+    private ProjectDocument Merge(ProjectDocument target, string? directory, IEnumerable<ScriptAsset> scripts,
+        Dictionary<Guid, Guid> copied, double dx = 0, double dy = 0)
+    {
         var definitions = CopyDefinitions(target, directory);
         var combined = target with
         {
@@ -99,7 +105,69 @@ internal sealed class GroupInstantiation
         combined = GroupFolders.Merge(combined, package, copied, assetIds);
         if (directory is not null)
         {
-            combined = LibraryResources.Copy(combined, package, directory, assetIds, scriptIds);
+            combined = LibraryResources.Copy(combined, package, directory, assetIds, scriptIds, graphIds);
+        }
+        return combined;
+    }
+
+    internal ProjectDocument ImportTimeline(ProjectFile target)
+    {
+        sourceIds.Add(package.TimelineId, target.Document.TimelineId);
+        Register(package.Sequence);
+        var children = package.Timelines.Where(t => t.Id != package.TimelineId).ToArray();
+        var timeline = CopyChildren(target.Document, children, directory: target.DirectoryPath) with
+        {
+            Width = package.Width,
+            Height = package.Height,
+            FrameRate = package.FrameRate,
+            Range = package.Range,
+            Export = package.Export,
+            Sequence = CopySequence(package.Sequence)
+        };
+        // Plan paths before rewriting script references. On a second import even a literal asset path must be private.
+        var scripts = package.Scripts.Select(script => script with
+        {
+            Id = scriptIds[script.Id], Path = null, SourceHash = null, Ports = [.. script.Ports]
+        });
+        var combined = Merge(timeline, target.DirectoryPath, scripts, scriptIds);
+        combined = LibraryResources.CopyMedia(combined, package, target.DirectoryPath, assetIds);
+        if (package.Scripts.Length == 0)
+        {
+            return combined;
+        }
+        return IsolateScripts(combined, target.Path);
+    }
+
+    private ProjectDocument IsolateScripts(ProjectDocument combined, string projectPath)
+    {
+        var paths = ScriptFiles.PlannedPaths(combined, projectPath);
+        var originals = scriptIds.ToDictionary(pair => pair.Value, pair => pair.Key);
+        var planned = combined.Scripts.Select((item, index) =>
+            originals.ContainsKey(item.Id) ? item with { Path = paths[index] } : item).ToArray();
+        combined = combined with { Scripts = planned };
+        var copies = assetIds.Concat(scriptIds).Concat(graphIds).ToDictionary();
+        foreach (var item in package.Timelines)
+        {
+            copies.Add(item.Id, sourceIds[item.Id]);
+        }
+        var destinations = AssetDatabase.DescribeAssets(combined).ToDictionary(item => item.Id, item => item.Path);
+        var importedPaths = AssetDatabase.DescribeAssets(package)
+            .Where(item => item.Path is not null && copies.ContainsKey(item.Id))
+            .ToDictionary(item => item.Path!, item => destinations[copies[item.Id]]!, StringComparer.OrdinalIgnoreCase);
+        var scope = $"Copy{Guid.NewGuid():N}";
+        var rewritten = ScriptCopy.ForIsolation(package, copies, scope, default, paths: importedPaths);
+        for (var i = 0; i < planned.Length; i++)
+        {
+            var script = planned[i];
+            if (!originals.TryGetValue(script.Id, out var original))
+            {
+                continue;
+            }
+            if (rewritten.TryGetValue(original, out var source))
+            {
+                script = script with { Source = source };
+            }
+            planned[i] = ScriptCopy.Isolate(script, scope);
         }
         return ScriptAssets.Normalize(combined);
     }
@@ -107,7 +175,7 @@ internal sealed class GroupInstantiation
     internal void Register(TimelineSequence sequence, bool preserveIds = false)
     {
         SequenceCopy.Register(sequence, sourceIds, preserveIds);
-        foreach (var effect in ProjectReferences.Effects(sequence))
+        foreach (var effect in ProjectReferences.Effects(sequence).Concat(ProjectReferences.SuspendedGenerators(sequence)))
         {
             effectGraphs[effect.Id] = effect.GraphId;
         }
@@ -115,7 +183,8 @@ internal sealed class GroupInstantiation
 
     internal TimelineSequence CopySequence(TimelineSequence sequence, bool preserveIds = false)
     {
-        foreach (var graph in ProjectReferences.Effects(sequence).Where(e => e.GroupOverrides.Count > 0)
+        foreach (var graph in ProjectReferences.Effects(sequence).Concat(ProjectReferences.SuspendedGenerators(sequence))
+            .Where(e => e.GroupOverrides.Count > 0)
             .Select(e => e.GraphId).Distinct())
         {
             if (package.Graphs.FirstOrDefault(g => g.Id == graph) is not { } root)
@@ -147,7 +216,8 @@ internal sealed class GroupInstantiation
         return SequenceCopy.Duplicate(sequence, assetIds, graphIds, Port, sourceIds, links, preserveIds, effectGraphs);
     }
 
-    internal ProjectDocument CopyChildren(ProjectDocument target, TimelineDocument[] children, string? reservedName = null)
+    internal ProjectDocument CopyChildren(ProjectDocument target, TimelineDocument[] children, string? reservedName = null,
+        string? directory = null)
     {
         var names = target.Timelines.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (reservedName is not null)
@@ -162,20 +232,35 @@ internal sealed class GroupInstantiation
         var added = new List<TimelineDocument>();
         foreach (var child in children)
         {
+            var folder = Path.GetDirectoryName(child.Path)?.Replace('\\', '/');
             var name = child.Name;
-            for (var suffix = 2; !names.Add(name); suffix++)
+            string path;
+            for (var suffix = 2; ; suffix++)
             {
+                path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets" : folder, name, ".nvtimeline");
+                if (!names.Contains(name) && Available(directory, path))
+                {
+                    break;
+                }
                 name = $"{child.Name} {suffix}";
             }
-            var folder = Path.GetDirectoryName(child.Path)?.Replace('\\', '/');
-            var path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets" : folder, name, ".nvtimeline");
+            names.Add(name);
             added.Add(child with
             {
-                Id = sourceIds[child.Id], Name = name, Path = path, Sequence = CopySequence(child.Sequence), Variant = null,
-                MasterId = child.MasterId is { } id ? assetIds.GetValueOrDefault(id, id) : null
+                Id = sourceIds[child.Id], Name = name, Path = path, Sequence = CopySequence(child.Sequence), Variant = null
             });
         }
         return target with { Timelines = [.. target.Timelines, .. added] };
+    }
+
+    private static bool Available(string? directory, string relative)
+    {
+        if (directory is null)
+        {
+            return true;
+        }
+        var path = AssetDisk.Resolve(directory, relative);
+        return !Path.Exists(path) && !Path.Exists(path + ".meta");
     }
 
     private GraphAsset[] CopyDefinitions(ProjectDocument target, string? directory)
@@ -191,8 +276,7 @@ internal sealed class GroupInstantiation
             for (var index = 2; ; index++)
             {
                 path = TimelineFiles.RelativeName(string.IsNullOrEmpty(folder) ? "Assets" : folder, name, ".nvgraph");
-                if (!names.Contains(name) && !paths.Contains(path) &&
-                    (directory is null || !File.Exists(TimelineFiles.Resolve(directory, path, ".nvgraph"))))
+                if (!names.Contains(name) && !paths.Contains(path) && Available(directory, path))
                 {
                     break;
                 }

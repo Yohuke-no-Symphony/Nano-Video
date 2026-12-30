@@ -263,7 +263,8 @@ public sealed class LibraryTests : IDisposable
             model.Current = entry;
             Assert.Equal("从模板新建", view.UseButton.Content);
             studio.Attach(source);
-            studio.Edit(studio.Document with { Width = 640 });
+            var marker = new TimelineMarker(Guid.NewGuid(), "原工程标记", .5, MarkerKind.Chapter);
+            studio.Edit(studio.Document with { Width = 640, Sequence = new() { Markers = [marker] } });
             window.UpdateLayout();
             Assert.Equal("新建时间轴", view.UseButton.Content);
             view.UseButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -279,14 +280,17 @@ public sealed class LibraryTests : IDisposable
             Assert.Equal(entry.Name, studio.Document.TimelineName);
             Assert.Contains(studio.Document.Graphs.Single().Graph.Nodes, n => n.Kind == "Particles");
             Assert.Single(studio.Document.Sequence.Tracks);
+            Assert.Empty(studio.Document.Sequence.Markers);
             var reopened = ProjectStore.Open(source.Path).Document;
             Assert.Equal(2, reopened.Timelines.Length);
             Assert.Equal(studio.Document.TimelineId, reopened.TimelineId);
             await studio.SwitchTimelineAsync(source.Document.TimelineId);
             Assert.Empty(studio.Document.Sequence.Tracks);
+            Assert.Equal(marker, Assert.Single(studio.Document.Sequence.Markers));
             Assert.Equal(640, studio.Document.Width);
             window.Commands.Single(c => c.Id == "Undo").Command.Execute(null);
             Assert.Equal(1920, studio.Document.Width);
+            Assert.Empty(studio.Document.Sequence.Markers);
             Assert.Equal(2, studio.Document.Timelines.Length);
         }
         finally
@@ -333,10 +337,12 @@ public sealed class LibraryTests : IDisposable
         var host = new StudioHost(root.FullName);
         var catalog = new LibraryCatalog(root.FullName);
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原工程"));
-        var path = Path.Combine(root.FullName, "主音轨.wav");
+        var path = Path.Combine(root.FullName, "环境声.wav");
         File.WriteAllBytes(path, [1, 2, 3]);
         file = AssetCatalog.Import(file, path);
-        file = file with { Document = file.Document with { MasterId = file.Document.Assets[0].Id } };
+        var sound = new Clip(Guid.NewGuid(), "环境声", ClipKind.Audio, 0, 3) { AssetId = file.Document.Assets[0].Id };
+        var track = new Track(Guid.NewGuid(), "配音", TrackKind.Standard) { Clips = [sound] };
+        file = file with { Document = file.Document with { Sequence = new() { Tracks = [track] } } };
         var next = TimelineFiles.Create(file.Document, "短版", file.Document.TimelineId) with { Width = 720 };
         var entry = catalog.SaveTemplate("双时间轴", file with { Document = next });
         var model = new NewProjectViewModel(host, file.Document, file, false, entry)
@@ -350,10 +356,11 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal("新工程", reopened.Document.Name);
         Assert.Equal("短版", reopened.Document.TimelineName);
         Assert.Equal([1920, 720], reopened.Document.Timelines.Select(t => t.Width));
-        var master = Assert.Single(reopened.Document.Assets);
-        Assert.All(reopened.Document.Timelines, timeline => Assert.Equal(master.Id, timeline.MasterId));
-        Assert.StartsWith("Assets/", master.Path);
-        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(reopened, master)));
+        var audio = Assert.Single(reopened.Document.Assets);
+        Assert.All(reopened.Document.Timelines, timeline =>
+            Assert.Equal(audio.Id, Assert.Single(Assert.Single(timeline.Sequence.Tracks).Clips).AssetId));
+        Assert.StartsWith("Assets/", audio.Path);
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(reopened, audio)));
     }
 
     private static ProjectFile WithGenerator(ProjectFile file, GraphAsset graph)

@@ -87,7 +87,7 @@ public static partial class CompositionResources
         var sequences = timelines.Select(t => t.Sequence).ToArray();
         var graphs = ProjectReferences.Definitions(document, sequences);
         var nodes = graphs.SelectMany(g => g.Graph.Nodes).ToArray();
-        var shared = sequences.SelectMany(ProjectReferences.Media).Concat(timelines.Select(t => t.MasterId).OfType<Guid>())
+        var shared = sequences.SelectMany(ProjectReferences.Media)
             .Concat(instance.ImageOverrides.Values)
             .Concat(instance.PropertyOverrides.Select(p => p.AssetId).OfType<Guid>())
             .Concat(instance.PropertyOverrides.Select(p => p.FontAssetId).OfType<Guid>())

@@ -18,8 +18,7 @@ public static class ProjectCreationService
         return Path.Combine(Path.GetFullPath(parent), name, name + ".nvproj");
     }
 
-    public static ProjectFile Create(string parent, ProjectDocument document, ProjectFile? original = null,
-        string? masterAudio = null, double? masterDuration = null)
+    public static ProjectFile Create(string parent, ProjectDocument document, ProjectFile? original = null)
     {
         document = AssetFolders.Prune(document);
         var path = Target(parent, document.Name);
@@ -37,42 +36,12 @@ public static class ProjectCreationService
             if (original is not null)
             {
                 AssetDatabase.CopyBinaryResources(original, stage, document.Resources);
-            }
-            if (original is not null || masterAudio is not null)
-            {
-                // Template nodes may reference the main track ID directly. Reuse it when replacing audio and preserve bindings on other analysis tracks.
-                ProjectAsset? master = null;
-                if (masterAudio is not null)
+                document = document with
                 {
-                    var id = document.MasterId ?? Guid.NewGuid();
-                    master = AssetCatalog.Bind(stage, new(id, AssetKind.Audio, masterAudio), masterAudio);
-                }
-                var copied = document.Assets.Select(asset => asset.Id == master?.Id ? master :
-                    original is null ? asset :
-                    AssetCatalog.Bind(stage, asset, AssetCatalog.Resolve(original, asset),
-                        AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, asset)))).ToList();
-                if (master is not null && document.MasterId is null)
-                {
-                    copied.Add(master);
-                }
-                document = document with { Assets = copied.ToArray(), MasterId = master?.Id ?? document.MasterId };
-                if (master is not null && masterDuration is { } duration &&
-                    !document.Sequence.Tracks.Any(t => t.Clips.Any(clip => clip.AssetId == master.Id)))
-                {
-                    if (!double.IsFinite(duration) || duration <= 0)
-                    {
-                        throw new InvalidDataException(LanguageCatalog.Get("ProjectMasterDurationInvalid"));
-                    }
-                    var clip = new Clip(Guid.NewGuid(), master.Name, ClipKind.Audio, 0, duration)
-                    {
-                        AssetId = master.Id, SourceDuration = duration
-                    };
-                    var track = new Track(Guid.NewGuid(), master.Name, TrackKind.Standard) { Clips = [clip] };
-                    document = document with
-                    {
-                        Sequence = document.Sequence with { Tracks = [.. document.Sequence.Tracks, track] }
-                    };
-                }
+                    Assets = document.Assets.Select(asset => AssetCatalog.Bind(stage, asset,
+                        AssetCatalog.Resolve(original, asset),
+                        AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, asset)))).ToArray()
+                };
             }
             var temporary = Path.Combine(stage, Path.GetFileName(path));
             var created = ProjectStore.Persist(new(temporary, document));

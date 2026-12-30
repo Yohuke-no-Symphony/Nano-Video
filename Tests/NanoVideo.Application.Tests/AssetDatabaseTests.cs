@@ -17,17 +17,18 @@ public sealed class AssetDatabaseTests : IDisposable
         Assert.DoesNotContain("LinkOther", JsonSerializer.Serialize(settings));
         var source = Path.Combine(root.FullName, "原声.wav");
         File.WriteAllText(source, "first");
-        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("默认复制"), masterAudio: source);
-        var master = Assert.Single(file.Document.Assets);
-        Assert.StartsWith("Assets/", master.Path);
-        var original = AssetCatalog.Resolve(file, master);
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("默认复制"));
+        file = AssetCatalog.Import(file, source);
+        var first = Assert.Single(file.Document.Assets);
+        Assert.StartsWith("Assets/", first.Path);
+        var original = AssetCatalog.Resolve(file, first);
         File.WriteAllText(source, "second");
         Assert.Equal("first", File.ReadAllText(original));
 
         file = AssetCatalog.Import(file, source);
         var duplicate = file.Document.Assets[1];
         Assert.StartsWith("Assets/", duplicate.Path);
-        Assert.NotEqual(master.Id, duplicate.Id);
+        Assert.NotEqual(first.Id, duplicate.Id);
         Assert.Equal("Assets/原声 2.wav", duplicate.Path);
         File.WriteAllText(AssetCatalog.Resolve(file, duplicate), "project");
         Assert.Equal("second", File.ReadAllText(source));

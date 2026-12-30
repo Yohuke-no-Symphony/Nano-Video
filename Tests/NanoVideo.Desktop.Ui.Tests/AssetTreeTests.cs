@@ -50,7 +50,6 @@ public sealed class AssetTreeTests
             Assert.All(imported, item => Assert.StartsWith("Assets/配器/", item.Path));
             Assert.Equal([folder, folder, folder, folder, folder],
                 imported.Select(a => AssetFolders.FolderOf(studio.Document, a)));
-            Assert.Null(studio.Document.MasterId);
             Assert.Equal(file.Document.Range, studio.Document.Range);
             Assert.Empty(studio.Document.Sequence.Tracks);
             var existing = AssetCatalog.Resolve(studio.File!, imported[0]);
@@ -506,7 +505,7 @@ public sealed class AssetTreeTests
     }
 
     [AvaloniaFact]
-    public void NarrowToolbarAndTreeSupportDragDropSearchAndMasterSelection()
+    public void NarrowToolbarAndTreeSupportDragDropSearchAndAudioRemoval()
     {
         var document = AssetFolders.Create(Sample(), AssetFolders.Root, "配器");
         var folder = document.Folders[0].Id;
@@ -550,10 +549,7 @@ public sealed class AssetTreeTests
             Assert.Equal(folder, document.AssetFolderIds[midi.Id]);
             var audio = model.Visible.Single(row => row.Asset?.Kind == AssetKind.Audio);
             model.Selected = audio;
-            Assert.True(model.CanSetMaster);
-            model.SetMaster();
-            Assert.Equal(audio.Id, document.MasterId);
-            Assert.True(model.Selected!.Master);
+            Assert.Equal(0, audio.References);
             Assert.True(model.CanRelink);
             model.Rename(model.Selected!, "混音");
             Assert.Equal("混音", model.Selected!.Name);
@@ -573,8 +569,8 @@ public sealed class AssetTreeTests
             Assert.True(File.Exists(audio.Asset.Path));
             view.Filter.Text = null;
             Render(window);
-            model.Remove(model.Visible.Single(row => row.Master));
-            Assert.Null(document.MasterId);
+            model.Remove(model.Visible.Single(row => row.Id == audio.Id));
+            Assert.DoesNotContain(document.Assets, item => item.Id == audio.Id);
             Assert.True(File.Exists(audio.Asset.Path));
         }
         finally

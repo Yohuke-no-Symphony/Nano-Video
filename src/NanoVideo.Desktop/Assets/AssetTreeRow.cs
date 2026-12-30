@@ -34,7 +34,6 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public int References { get; set; }
     public List<AssetTreeRow> ReferencedBy { get; } = [];
     public List<AssetTreeRow> Dependencies { get; } = [];
-    public bool Master { get; init; }
     public bool Missing { get; init; }
     public bool MissingReference { get; set; }
     public bool HasWarning => Missing || MissingReference;
@@ -126,10 +125,6 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
             if (ActiveTimeline)
             {
                 flags.Add(UiLanguage.Get("CurrentTimeline"));
-            }
-            if (Master)
-            {
-                flags.Add(UiLanguage.Get("Master"));
             }
             if (References > 0 || Script)
             {

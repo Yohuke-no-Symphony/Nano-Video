@@ -32,6 +32,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(NanoVideoNativeCheck)' == 'true'">
     <Compile Include="NativeWorkbenchProbe.cs" />
+    <Compile Include="SourceTestAudio.cs" />
     <Compile Include="WindowHeaderAssertions.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(NanoVideoNativeCheck)' != 'true'">

@@ -59,10 +59,7 @@ internal sealed class AssetPackageMap
             var ids = VariantProjection.Register(projected).Keys.ToDictionary(key => key);
             var sequence = SequenceCopy.Duplicate(projected.Sequence, files, files, sources: ids,
                 links: ids, preserveIds: true);
-            timeline = timeline with
-            {
-                Sequence = sequence, MasterId = source.MasterId is { } master ? Id(master) : null
-            };
+            timeline = timeline with { Sequence = sequence };
         }
         if (source.Variant is { } variant)
         {

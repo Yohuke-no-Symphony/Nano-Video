@@ -11,6 +11,59 @@ internal static class LibraryResources
         package.Assets.Select(a => a.Id).Concat(package.Resources.Select(r => r.Id))
             .ToDictionary(id => id, _ => Guid.NewGuid());
 
+    internal static ProjectDocument SelectTimeline(ProjectFile file, string name)
+    {
+        var source = ScriptAssets.Normalize(file.Document);
+        CompositionGraph.Validate(source);
+        // Freeze variant content at its current state. No baseline in the template library should survive import.
+        source = source with
+        {
+            Timelines = source.Timelines.Select(t => t with
+            {
+                Variant = null,
+                Path = t.Path.Length == 0 ? TimelineFiles.RelativeName("Assets", t.Name, ".nvtimeline") : t.Path
+            }).ToArray()
+        };
+        var selected = AssetPackage.Select(file with { Document = source }, [source.TimelineId])
+            .Select(item => item.Id).ToHashSet();
+        var graphs = source.Graphs.Where(graph => selected.Contains(graph.Id)).ToArray();
+        var timelines = source.Timelines.Where(t => selected.Contains(t.Id)).ToArray();
+        // Note-group assignments can reference scores that have no active clip or input binding.
+        var schemes = graphs.SelectMany(item => item.Graph.Nodes).Select(node => node.GroupScheme).OfType<NoteGroupScheme>()
+            .Concat(timelines.SelectMany(t => ProjectReferences.Effects(t.Sequence)
+                .Concat(ProjectReferences.SuspendedGenerators(t.Sequence))).SelectMany(effect => effect.GroupOverrides.Values));
+        selected.UnionWith(schemes.SelectMany(scheme => scheme.Assignments).Select(item => item.AssetId));
+        return GroupFolders.Capture(source, new ProjectDocument(name, source.Width, source.Height, source.FrameRate)
+        {
+            TimelineId = source.TimelineId,
+            TimelineName = source.TimelineName,
+            Range = source.Range,
+            Export = source.Export,
+            Sequence = source.Sequence,
+            Timelines = timelines,
+            Graphs = graphs,
+            Scripts = source.Scripts.Where(script => selected.Contains(script.Id)).ToArray(),
+            Assets = source.Assets.Where(asset => selected.Contains(asset.Id)).ToArray(),
+            Resources = source.Resources.Where(item => selected.Contains(item.Id)).ToArray(),
+            Subclips = source.Subclips.Where(item => selected.Contains(item.Selection.AssetId)).ToArray()
+        });
+    }
+
+    internal static ProjectDocument CopyMedia(ProjectDocument target, ProjectDocument package, string directory,
+        IReadOnlyDictionary<Guid, Guid> ids)
+    {
+        var occupied = target.Assets.Select(asset => asset.Path.Normalize()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var copies = package.Assets.Select(asset =>
+        {
+            var copy = asset with { Id = ids[asset.Id] };
+            var parent = AssetFolders.RelativePath(target, AssetFolders.FolderOf(target, copy));
+            var path = AssetDisk.AvailablePath(directory, parent, Path.GetFileName(asset.Path),
+                reserve: relative => occupied.Add(relative.Normalize()));
+            return copy with { Path = path };
+        });
+        return target with { Assets = [.. target.Assets, .. copies] };
+    }
+
     internal static ProjectDocument Collect(ProjectDocument source, ProjectDocument selection,
         bool explicitOnly = false, CancellationToken token = default)
     {
@@ -52,7 +105,7 @@ internal static class LibraryResources
     }
 
     internal static ProjectDocument Copy(ProjectDocument target, ProjectDocument package, string directory,
-        Dictionary<Guid, Guid> ids, Dictionary<Guid, Guid> scriptIds)
+        Dictionary<Guid, Guid> ids, Dictionary<Guid, Guid> scriptIds, Dictionary<Guid, Guid> graphIds)
     {
         target = ProjectSubclips.CopyForAssets(target, package, ids);
         if (package.Resources.Length == 0)
@@ -76,7 +129,7 @@ internal static class LibraryResources
             root = $"Assets/{package.Name} {suffix}";
         }
 
-        Guid Id(Guid id) => scriptIds.GetValueOrDefault(id, ids.GetValueOrDefault(id, id));
+        Guid Id(Guid id) => scriptIds.GetValueOrDefault(id, graphIds.GetValueOrDefault(id, ids.GetValueOrDefault(id, id)));
         var resources = package.Resources.Select(item => item with
         {
             Id = Id(item.Id), Source = Remap(item, Id), Path = Map(item.Path), Revision = null

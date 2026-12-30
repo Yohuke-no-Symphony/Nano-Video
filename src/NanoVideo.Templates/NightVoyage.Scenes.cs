@@ -79,7 +79,6 @@ public static partial class NightVoyage
         var chapters = rain ? story.SecondChapters : story.Chapters;
         return new(Guid.NewGuid(), name, $"{Root}/{name}.nvtimeline", WIDTH, HEIGHT, rate)
         {
-            MasterId = sound.Id,
             Sequence = new()
             {
                 Tracks = rain

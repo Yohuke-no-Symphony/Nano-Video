@@ -20,7 +20,7 @@ Take two ten-second videos at normal speed. A spans 0–10 seconds and B origina
 
 - Only adjacent visual clips without a gap on the same track accept a transition. Its duration cannot exceed either clip or create a three-way overlap. Drag it or edit duration to adjust overlap.
 - Ripple editing shifts subsequent clips on that track. With ripple off only the right clip adjusts. Other tracks and timeline markers keep position. Select the transition and press Delete or set duration to 0 to restore end-to-end placement. Bypass keeps the overlap and cuts directly at midpoint.
-- Total duration uses the latest end among visible picture and audible audio clips. MIDI, markers and muted stems alone never extend output. With 20 seconds of music and 18 seconds of picture, music continues for two seconds over canvas background if no other layers are visible. Add picture, extend artwork or adjust the range.
+- Total duration uses the latest end among visible picture and audible audio clips. MIDI, markers and muted stems alone never extend output. With 20 seconds of music and 18 seconds of picture, music continues for two seconds over canvas background if no other layers are visible. Add picture, extend an image clip or adjust the range.
 
 ## Navigate the timeline
 

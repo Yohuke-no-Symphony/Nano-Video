@@ -27,9 +27,6 @@ internal sealed partial class MusicReplacementViewModel : ObservableObject, IDis
     private MusicReplacementChoice? selected;
 
     [ObservableProperty]
-    private bool updateMaster;
-
-    [ObservableProperty]
     private string status = "";
 
     [ObservableProperty]
@@ -56,11 +53,10 @@ internal sealed partial class MusicReplacementViewModel : ObservableObject, IDis
         var target = plan.Target;
         Title = UiLanguage.Format("ReplaceMusicTarget", target.Name, target.Start, target.End, target.Speed);
         Toggles = plan.Inputs.Where(item => item.Route == MusicInputRoute.Direct)
-            .Select(item => new MusicReplacementToggle(item, plan.SuggestedMaster, Refresh)).ToArray();
+            .Select(item => new MusicReplacementToggle(item, Refresh)).ToArray();
         Automatic = plan.Inputs.Where(item => item.Route == MusicInputRoute.Track).Select(item => item.Label).ToArray();
         Independent = plan.Inputs.Where(item => item.Route is MusicInputRoute.Independent or MusicInputRoute.Nested)
             .Select(item => item.Label).ToArray();
-        UpdateMaster = plan.SuggestedMaster;
         Selected = Choices.FirstOrDefault();
         if (Selected is null)
         {
@@ -85,8 +81,6 @@ internal sealed partial class MusicReplacementViewModel : ObservableObject, IDis
     public Task Pending { get; private set; } = Task.CompletedTask;
 
     public void UseSongOnly() => Result = SongOnly;
-
-    partial void OnUpdateMasterChanged(bool value) => Refresh();
 
     partial void OnSelectedChanged(MusicReplacementChoice? value)
     {
@@ -211,7 +205,7 @@ internal sealed partial class MusicReplacementViewModel : ObservableObject, IDis
         try
         {
             var follow = Toggles.Where(item => item.Follow).Select(item => item.Input).ToHashSet();
-            SongOnly = plan.Replace(source, media.Duration, beats, UpdateMaster, follow);
+            SongOnly = plan.Replace(source, media.Duration, beats, follow);
             Result = HasTargets ? plan.Follow(SongOnly, targets, previousBeats, beats, previousOffset,
                 media.AudioOffsetSeconds, changes) : SongOnly;
             Status = warning.Length > 0 ? warning : beats is { IsReliable: false }

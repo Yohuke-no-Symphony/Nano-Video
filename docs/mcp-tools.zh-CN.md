@@ -37,7 +37,7 @@
 | `list_jobs` | 按当前客户端列出任务。可按 `projectId`、`requestId` 或 `state` 过滤。指定 `instanceId` 可消除多桌面歧义。 |
 | `get_job` | 传 `jobId`。查看阶段、进度、能否取消、成功结果或结构化错误。 |
 | `cancel_job` | 传 `jobId` 和新的 `requestId`。检查 `accepted` 后继续轮询终态。 |
-| `project_create` | 传 `instanceId`、`mode`、`parentDirectory`、`name`。可传模板和主音轨。目标为父目录下的新工程目录。 |
+| `project_create` | 传 `instanceId`、`mode`、`parentDirectory`、`name`。可选 `template` 接受模板库名称或已登记路径。在父目录下新建工程目录。 |
 | `project_open` | 传 `instanceId`、`mode` 和 `path`。支持工程和独立时间线文件。缺媒体时先核对清单，确认离线打开才传 `openWithoutMedia=true`。 |
 | `project_activate` | 以 `projectId` 激活已有工作台。切前台不会改变其他请求的目标。 |
 | `timeline_activate` | 指定 `timelineId` 切换作品。其他读取和编辑命令可直接指定非活动时间线。 |
@@ -45,6 +45,7 @@
 | `project_save_as` | 传 `parentDirectory` 和 `name`。新副本接管当前窗口，重新发现会话与内容标识。 |
 | `project_close` | 关掉指定工程，最后一个工程关掉后回到欢迎页。旧会话不再接受新的编辑请求。 |
 
+- 旧客户端需移除 `project_create` 的 `masterAudio` 参数。传入该参数会在创建文件前返回 `invalid_arguments`。查询结果不再包含 `masterId`。需要声音时，先调用 `import_media`，再通过 `apply_edits` 执行 `clip_insert`。如需新轨道，先执行 `track_add`。
 - `mode=new` 新开窗口。`mode=current` 指定 `windowId`。替换工作台时还要给出旧工程的 `projectId` 和 `expectedRevision`。关闭和替换的 `unsavedChanges` 默认 `cancel`，确认用户意图后才传 `save` 或 `discard`。
 - 修改、预检、启动输出和取消任务均使用新的 UUID 作为 `requestId`。已打开工程上的写入和输出还需最新 `expectedRevision`。激活工程、取消任务无需工程修订。重试同一次请求时沿用原请求号和完整参数。
 - 长任务的受理回执给出 `jobId`。状态依次可能为 `queued`、`running`、`committing`，终态为 `succeeded`、`failed` 或 `cancelled`。断开连接不会主动取消已受理的任务。进入提交阶段后以实际结果为准。`get_job` 调用成功时，仍需检查任务自身的 `state` 和 `error`。

@@ -8,7 +8,7 @@ Each [timeline](timelines.md) stores tracks, groups, clips, markers and a range.
 
 To hear a full song while driving particles with drums, put the song and drums on two standard tracks. Keep the song audible and mute the drums. In the effect instance's properties, bind audio input to the drum track. Changing song volume affects playback and export while the original drum signal drives the visuals.
 
-- Selecting master audio during project creation adds an audio clip. The first audio placed in a blank project sets its asset `MasterId`. An existing destination track keeps its mix settings.
+- Audio is optional. Placing the first audio clip follows the same rules as placing any other clip. Existing tracks keep their mix settings. Choose an effect’s sampling source explicitly.
 - Mute and solo apply across a track and its ancestor groups. Any mute excludes the track. If any track or group is soloed, only unmuted tracks soloed directly or by an ancestor remain. You can mute clips individually. Picture visibility and audio mute are independent.
 - Video with sound uses a single clip with sound on by default. Adjust volume, mute or detach audio onto a new track below in the same group. Detaching disables the video's sound and preserves source in, rate and mix. Undo restores both together.
 - Generator, filter and transition inputs can bind to tracks, selected clips or assets. Instance bindings override defaults. Clip sampling follows source in and speed. Gaps yield empty data. Direct asset bindings use timeline time. Analysis reads raw signals unaffected by mute, solo or mix gain. See [compositing and bindings](motion.md) for multiple active sources.
@@ -23,7 +23,7 @@ Clips cover `[Start, Start + Duration)`. At full timeline position `t`, `Clip.So
 
 Right-click an audio clip and choose **Replace music**. Choose project audio, video with sound, a named range or the current source monitor range. Start, length, rate, volume, fades and clip ID stay intact. The dialog checks available duration at the original rate and reports any shortage in timeline seconds. Choose a longer selection if needed.
 
-Setting the new song as master changes only the current timeline's master ID and requires an audio file. Leave this off for sound effects. Replacement affects this clip and its [selected music inputs](music-effects.md). Other timelines keep their references. One undo restores the soundtrack, live sources and chosen timing shifts. Previously imported media remains available.
+Direct asset inputs keep their original source unless you select them in the dialog. Replacement affects this clip and its [selected music inputs](music-effects.md). Other timelines keep their references. One undo restores the soundtrack, live sources and chosen timing shifts. Previously imported media remains available.
 
 For example, at normal speed put seconds 60–84 of the file at zero and output second 2 reads source second 62. Alternatively place the whole song at zero and export seconds 60–84 for the same result. Setting both in points applies the offset twice.
 

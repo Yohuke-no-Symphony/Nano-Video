@@ -29,7 +29,6 @@ public sealed class LocalCaseTests
                 var source = before with { Document = TimelineFiles.Select(before.Document, timeline.Id) };
                 var current = edited with { Document = TimelineFiles.Select(edited.Document, timeline.Id) };
                 Assert.Equal(source.Document.FrameRate, current.Document.FrameRate);
-                Assert.Equal(source.Document.MasterId, current.Document.MasterId);
                 Assert.Equal(source.Document.Sequence.Tracks.Select(t => t.Id), current.Document.Sequence.Tracks.Select(t => t.Id));
                 Assert.Equal(Clips(source), Clips(current));
                 using var reference = await FramePipeline.LoadAsync(source, token, true);
@@ -39,6 +38,7 @@ public sealed class LocalCaseTests
                     _ = result.BeatAt(0, track.Id);
                 }
                 Assert.Equal(reference.Duration, result.Duration);
+                Assert.Equal(reference.Mix.HasAudio, result.Mix.HasAudio);
                 Assert.Equal(reference.Size, result.Size);
                 var fps = timeline.FrameRate.Numerator / (double)timeline.FrameRate.Denominator;
                 var last = (long)Math.Ceiling(reference.Duration * fps) - 1;

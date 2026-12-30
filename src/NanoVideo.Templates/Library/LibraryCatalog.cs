@@ -1,3 +1,4 @@
+using System.Text.Json;
 using NanoVideo.Localization;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
@@ -30,17 +31,11 @@ public sealed class LibraryCatalog
         return OpenPackage(entry);
     }
 
-    /// <summary>Reads visuals and dependencies from the template's current timeline for permission checks and import.</summary>
+    /// <summary>Reads the template's current timeline and its dependencies for permission checks and import.</summary>
     public TimelineTemplate OpenTimelineTemplate(LibraryEntry entry)
     {
-        var file = OpenTemplate(entry);
-        var source = ScriptAssets.Normalize(file.Document);
-        var visual = LibraryResources.Collect(source, TimelineTemplate.SelectVisuals(entry.Name, source));
-        if (visual.Assets.Any(asset => asset.Kind is not (AssetKind.Image or AssetKind.Video)))
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("LibraryInvalidArtwork"));
-        }
-        return new(file with { Document = visual });
+        var file = TimelineFiles.Prepare(OpenTemplate(entry));
+        return new(file with { Document = LibraryResources.SelectTimeline(file, entry.Name) });
     }
 
     public ProjectFile CreateProject(LibraryEntry entry, string parent, string name)
@@ -264,7 +259,8 @@ public sealed class LibraryCatalog
         var assets = document.Assets.Select(asset => asset.Id).ToHashSet();
         if (ids.Count != graph.Nodes.Length ||
             graph.Connections.Any(edge => edge is null || !ids.Contains(edge.From) || !ids.Contains(edge.To)) ||
-            graph.Nodes.Any(node => node.AssetId is { } assetId && !assets.Contains(assetId) ||
+            graph.Nodes.Any(node => node.AssetId is { } assetId && node.Kind is not ("Marker" or "OnMarker" or "VfxMarker")
+                && !assets.Contains(assetId) ||
                 node.Kind != "Subgraph" && node.GraphId is not null))
         {
             throw new InvalidDataException(LanguageCatalog.Get("LibraryInvalidReferences"));
@@ -276,6 +272,7 @@ public sealed class LibraryCatalog
         ValidateGraph(source.Document);
         var root = Path.Combine(personal, Category(template));
         var path = TargetPath(name, template);
+        AssetDisk.CheckPath(Path.GetDirectoryName(personal)!, path);
         var directory = Path.GetDirectoryName(path)!;
         if (Path.Exists(directory))
         {
@@ -321,34 +318,86 @@ public sealed class LibraryCatalog
     private IReadOnlyList<LibraryEntry> List(bool template)
     {
         var category = Category(template);
-        var source = Path.Combine(builtIn, category, "Builtin");
+        var bundled = Path.Combine(builtIn, category);
+        var source = Path.Combine(bundled, "Builtin");
         List<LibraryEntry> result = [];
-        if (Directory.Exists(source))
+        if (IsDirectory(bundled) && IsDirectory(source))
         {
             var pattern = template ? "*.nvproj" : "*.json";
             foreach (var file in Directory.EnumerateFiles(source, pattern).Order(StringComparer.CurrentCulture))
             {
-                if (!template || ProjectStore.IsSupported(file))
+                if (ReadEntry(file, template, builtIn: true) is { } entry)
                 {
-                    result.Add(BuiltinLibrary.Entry(file, template));
+                    result.Add(entry);
                 }
             }
         }
 
         var directory = Path.Combine(personal, category);
-        if (Directory.Exists(directory))
+        if (IsDirectory(personal) && IsDirectory(directory))
         {
             foreach (var folder in Directory.EnumerateDirectories(directory).Order(StringComparer.CurrentCulture))
             {
                 var name = Path.GetFileName(folder);
                 var path = Path.Combine(folder, $"{name}.nvproj");
-                if (File.Exists(path) && new DirectoryInfo(folder).LinkTarget is null && ProjectStore.IsSupported(path))
+                if (IsDirectory(folder) && ReadEntry(path, template, builtIn: false) is { } entry)
                 {
-                    result.Add(new(name, path, false, template));
+                    result.Add(entry);
                 }
             }
         }
         return result;
+
+        static bool IsDirectory(string path) => Directory.Exists(path) && new DirectoryInfo(path).LinkTarget is null;
+    }
+
+    private static LibraryEntry? ReadEntry(string path, bool template, bool builtIn)
+    {
+        if (!File.Exists(path) || new FileInfo(path).LinkTarget is not null)
+        {
+            return null;
+        }
+        // Origin and name come from the catalog location, never from installed project metadata.
+        var name = Path.GetFileNameWithoutExtension(path);
+        var entry = new LibraryEntry(name, path, builtIn, template)
+        {
+            NameId = builtIn ? BuiltinLibrary.NameId(name) : null
+        };
+        if (builtIn && !template)
+        {
+            return entry;
+        }
+        return ProjectStore.IsSupported(path, template ? ReadMetadata : null) ? entry : null;
+
+        void ReadMetadata(JsonElement root)
+        {
+            var hint = root.TryGetProperty(nameof(LibraryEntry.TemplateHint), out var text) && text.ValueKind == JsonValueKind.String
+                ? text.GetString()?.Trim() : null;
+            entry = entry with
+            {
+                TemplateCategory = root.TryGetProperty(nameof(LibraryEntry.TemplateCategory), out var category)
+                    ? CategoryPath(category) : "",
+                TemplateOrder = Number(nameof(LibraryEntry.TemplateOrder)) ?? int.MaxValue,
+                TemplateHint = string.IsNullOrEmpty(hint) ? null : hint,
+                PreviewSeconds = Number(nameof(LibraryEntry.PreviewSeconds)) is { } seconds && seconds >= 0
+                    ? seconds : LibraryEntry.DEFAULT_PREVIEW_SECONDS
+            };
+
+            int? Number(string key) => root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number
+                && value.TryGetInt32(out var result) ? result : null;
+        }
+    }
+
+    private static string CategoryPath(JsonElement category)
+    {
+        var path = category.ValueKind switch
+        {
+            JsonValueKind.String => category.GetString(),
+            JsonValueKind.Array => string.Join('/', category.EnumerateArray()
+                .Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString())),
+            _ => null
+        };
+        return path is null ? "" : string.Join('/', path.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
     }
 
     private static string Category(bool template) => template ? "Templates" : "NodeGroups";

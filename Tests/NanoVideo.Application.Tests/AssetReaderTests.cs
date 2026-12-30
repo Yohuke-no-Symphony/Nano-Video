@@ -143,7 +143,7 @@ public sealed class AssetReaderTests : IDisposable
     }
 
     [Fact]
-    public void ReferenceGraphTracksWorkingMasterAndClipAndIgnoresLocalMarkersAndCycles()
+    public void ReferenceGraphTracksWorkingClipAndIgnoresLocalMarkersAndCycles()
     {
         var file = Create();
         var id = file.Document.TimelineId;
@@ -162,7 +162,7 @@ public sealed class AssetReaderTests : IDisposable
         {
             Document = file.Document with
             {
-                MasterId = audio.Id, Assets = [audio], Graphs = [graphA, graphB],
+                Assets = [audio], Graphs = [graphA, graphB],
                 Sequence = new() { Markers = [marker], Tracks = [track] }
             }
         };
@@ -171,8 +171,10 @@ public sealed class AssetReaderTests : IDisposable
         Assert.Equal(audio.Id, Assert.Single(db.GetMissingDependencies(id)));
         Assert.Equal(id, Assert.Single(db.GetReferences(audio.Id)));
         Assert.Equal(id, Assert.Single(db.FindAssets($"ref:{audio.Id}")));
-        Assert.Contains(db.GetUsages(audio.Id), usage => usage.Property == "master");
-        Assert.Contains(db.GetUsages(audio.Id), usage => usage.TrackId == track.Id && usage.ClipId == clip.Id);
+        var usage = Assert.Single(db.GetUsages(audio.Id));
+        Assert.Equal("asset", usage.Property);
+        Assert.Equal(track.Id, usage.TrackId);
+        Assert.Equal(clip.Id, usage.ClipId);
         Assert.Equal(b, Assert.Single(db.GetDependencies(a)));
         Assert.Empty(db.GetReferences(marker.Id));
         Assert.Empty(db.GetMissingDependencies(a));

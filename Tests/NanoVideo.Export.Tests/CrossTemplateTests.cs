@@ -68,7 +68,15 @@ public sealed class CrossTemplateTests
         Assert.Equal(8, restored.Gain);
         Assert.Equal("0.25", restored.Settings["AnchorX"]);
         Assert.Equal(mixed, await RenderAsync(reopened));
-        await VerifyMovieAsync(reopened, mixed, ringOnly, lanesOnly);
+
+        var entry = library.SaveTemplate("混合特效", reopened);
+        var target = ProjectCreationService.Create(fixture.DirectoryPath, ProjectDocument.CreateDefault("新工程"));
+        var imported = library.OpenTimelineTemplate(entry).CreateTimeline(target);
+        library.Delete(entry);
+        Directory.Delete(reopened.DirectoryPath, true);
+        var independent = ProjectStore.Open(imported.Path);
+        Assert.Equal(mixed, await RenderAsync(independent));
+        await VerifyMovieAsync(independent, mixed, ringOnly, lanesOnly);
     }
 
     private static async Task<ProjectFile> MoveAndReopenAsync(ProjectFile file, AudioFixture fixture, string events)
@@ -85,7 +93,6 @@ public sealed class CrossTemplateTests
         var saved = await File.ReadAllTextAsync(reopened.Path);
         Assert.DoesNotContain(Path.GetFileName(fixture.DirectoryPath), saved);
         Assert.DoesNotContain("References", saved, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(file.Document.MasterId, reopened.Document.MasterId);
         Assert.Equal(file.Document.Assets.Select(a => a.Id), reopened.Document.Assets.Select(a => a.Id));
         Assert.All(reopened.Document.Assets, asset =>
         {
@@ -146,7 +153,7 @@ public sealed class CrossTemplateTests
         {
             Document = file.Document with
             {
-                Graphs = [asset], MasterId = audioId, Sequence = new() { Tracks = [visual, midi, audio] }
+                Graphs = [asset], Sequence = new() { Tracks = [visual, midi, audio] }
             }
         };
     }

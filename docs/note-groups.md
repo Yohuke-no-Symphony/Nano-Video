@@ -21,7 +21,7 @@ An event score in JSON requires positive `duration` and `bpm` values, positive i
 ## Project files and reuse
 
 - The graph's `NoteGroups` node stores `GroupScheme` in `.nvgraph`. Several downstream nodes can share one output. The instance stores `GroupOverrides` by node ID in `.nvtimeline`.
-- Saving a personal visual template keeps rules and styles and removes the original audio, score and individual track assignments. Copying a node group with its assets remaps assignments to the copied assets.
+- A personal template keeps the rules, styles, audio, scores and track assignments. Applying the template to an open project remaps assignments to the new timeline’s copies of the scores. Copying a node group with its assets remaps assignments to the copied assets.
 - Rules and layout belong to graphs and instances. When transferring a project, keep the `.nvgraph`, its consuming `.nvtimeline` files and adjacent `.meta` files, along with the sampled media and scores.
 
 See [note and spectrum effects](music-effects.md) for drawing parameters.

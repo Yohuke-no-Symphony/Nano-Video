@@ -23,7 +23,7 @@ For a new note visualization, define its inputs, parameters and category first, 
 
 ## Import all project media
 
-- Use external paths only to read and copy the selected input. Apply the same import rules to file pickers, drops, master audio, templates, Save As, replacement and MCP. Use `AssetCatalog`, `AssetCopy` and `MediaBindingPlan`. Register existing files under `Assets/` in place or reuse their GUIDs. Validate relative paths, directory boundaries and symbolic links.
+- Use external paths only to read and copy the selected input. Apply the same import rules to file pickers, drops, templates, Save As, replacement and MCP. Use `AssetCatalog`, `AssetCopy` and `MediaBindingPlan`. Register existing files under `Assets/` in place or reuse their GUIDs. Validate relative paths, directory boundaries and symbolic links.
 - Persist relative paths and GUIDs. Keep files, folders and their `.meta` sidecars together. Retain the GUID when locating missing media. Keep external media links, collection commands and silent external fallbacks out of the application. Linked timeline copies, shared graphs and variants remain valid within a project.
 - Edit example manifests and generators directly. Project manifests use v1. Do not add migration logic for old examples. Move the originals away, reopen the project and check saved versions, variant refresh and independent export. Keep personal media, absolute paths and script permissions local.
 

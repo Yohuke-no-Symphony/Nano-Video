@@ -1,0 +1,724 @@
+{
+  "FormatVersion": 1,
+  "TemplateCategory": "VideoEffects",
+  "TemplateOrder": 20,
+  "TemplateHint": "VideoReplaceHint",
+  "PreviewSeconds": 8,
+  "Name": "VideoSnow",
+  "Width": 1920,
+  "Height": 1080,
+  "FrameRate": {
+    "Numerator": 30,
+    "Denominator": 1
+  },
+  "TimelineId": "36406cf8-812e-59e0-a10a-3075414afed5",
+  "Timelines": [
+    {
+      "Id": "36406cf8-812e-59e0-a10a-3075414afed5",
+      "Name": "VideoSnow",
+      "Path": "Assets/VideoSnow.nvtimeline",
+      "Width": 1920,
+      "Height": 1080,
+      "FrameRate": {
+        "Numerator": 30,
+        "Denominator": 1
+      },
+      "Sequence": {
+        "Tracks": [
+          {
+            "Id": "e0573480-f203-5c1e-a1c7-77a88e994d4d",
+            "Name": "VideoSnowfall",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "68ea0ac4-4b48-5020-a71f-791487599c6f",
+                "Name": "VideoSnowfall",
+                "Kind": "Empty",
+                "Start": 0,
+                "Duration": 10,
+                "Effects": [
+                  {
+                    "Id": "53a76b4d-d388-5c44-ab63-ca385e9471b3",
+                    "GraphId": "bfed0696-451b-405b-b601-000000000000",
+                    "Role": "VisualEffect"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "Id": "fa2c3543-c900-5def-99d1-434000e2ec3d",
+            "Name": "VideoHeadline",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "ada3638b-0fd5-58e0-8efb-7e15db23bf44",
+                "Name": "VideoHeadline",
+                "Kind": "Text",
+                "Start": 0,
+                "Duration": 10,
+                "Box": {
+                  "Width": 1720,
+                  "Height": 192.6,
+                  "Fit": "Cover"
+                },
+                "Transform": {
+                  "Position": {
+                    "X": 0,
+                    "Y": -103
+                  }
+                },
+                "Curves": [
+                  {
+                    "Property": "Reveal",
+                    "Keys": [
+                      {
+                        "Time": 0.5,
+                        "Interpolation": "Smooth",
+                        "Value": 0
+                      },
+                      {
+                        "Time": 3,
+                        "Interpolation": "Smooth",
+                        "Value": 1
+                      }
+                    ]
+                  },
+                  {
+                    "Property": "Position",
+                    "Keys": [
+                      {
+                        "Time": 0.5,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 0,
+                          "Y": -60
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 3.8,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 0,
+                          "Y": -103
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 10,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 0,
+                          "Y": -131
+                        },
+                        "InterpolationY": "Smooth"
+                      }
+                    ]
+                  },
+                  {
+                    "Property": "Opacity",
+                    "Keys": [
+                      {
+                        "Time": 0,
+                        "Interpolation": "Smooth",
+                        "Value": 0
+                      },
+                      {
+                        "Time": 1.6,
+                        "Interpolation": "Smooth",
+                        "Value": 1
+                      },
+                      {
+                        "Time": 8.65,
+                        "Interpolation": "Smooth",
+                        "Value": 1
+                      },
+                      {
+                        "Time": 9.9,
+                        "Interpolation": "Smooth",
+                        "Value": 0
+                      }
+                    ]
+                  }
+                ],
+                "Text": {
+                  "Content": "VideoWinter",
+                  "FontSize": 107,
+                  "Tracking": 30,
+                  "Color": 4294965738,
+                  "Weight": 400,
+                  "ShrinkToFit": true
+                }
+              }
+            ]
+          },
+          {
+            "Id": "c5c05105-e875-5819-b4aa-01029c46294b",
+            "Name": "VideoAccent",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "aa847b01-32b4-54c7-a06f-325951612eb8",
+                "Name": "VideoAccent",
+                "Kind": "Shape",
+                "Start": 0,
+                "Duration": 10,
+                "Box": {
+                  "Width": 235,
+                  "Height": 2,
+                  "Fit": "Cover"
+                },
+                "Transform": {
+                  "Position": {
+                    "X": 0,
+                    "Y": 2
+                  }
+                },
+                "Curves": [
+                  {
+                    "Property": "Scale",
+                    "Keys": [
+                      {
+                        "Time": 1,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 0.001,
+                          "Y": 1
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 3.1,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 1,
+                          "Y": 1
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 8.6,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 1,
+                          "Y": 1
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 9.8,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 0.001,
+                          "Y": 1
+                        },
+                        "InterpolationY": "Smooth"
+                      }
+                    ]
+                  }
+                ],
+                "Shape": {
+                  "Kind": "Rectangle",
+                  "Fill": 3168731135
+                }
+              }
+            ]
+          },
+          {
+            "Id": "49c59af0-0fa4-5226-81da-8df0efd86e34",
+            "Name": "VideoScenery",
+            "Kind": "Group"
+          },
+          {
+            "Id": "76209cbf-4703-5894-8829-4b3eff30fed6",
+            "Name": "VideoForeground",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "c3f2f213-7704-5fcc-944c-5e8a3492222e",
+                "Name": "VideoForeground",
+                "Kind": "Shape",
+                "Start": 0,
+                "Duration": 10,
+                "Box": {
+                  "Width": 1920,
+                  "Height": 1080,
+                  "Fit": "Cover"
+                },
+                "Curves": [
+                  {
+                    "Property": "Position",
+                    "Keys": [
+                      {
+                        "Time": 0,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 68,
+                          "Y": 0
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 10,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": -68,
+                          "Y": 0
+                        },
+                        "InterpolationY": "Smooth"
+                      }
+                    ]
+                  }
+                ],
+                "Shape": {
+                  "Kind": "Path",
+                  "Fill": 4280176497,
+                  "GradientEnd": 4278589229,
+                  "Points": [
+                    {
+                      "X": -140,
+                      "Y": 615
+                    },
+                    {
+                      "X": 137,
+                      "Y": 733
+                    },
+                    {
+                      "X": 292,
+                      "Y": 767
+                    },
+                    {
+                      "X": 558,
+                      "Y": 892
+                    },
+                    {
+                      "X": 770,
+                      "Y": 885
+                    },
+                    {
+                      "X": 887,
+                      "Y": 922
+                    },
+                    {
+                      "X": 1055,
+                      "Y": 857
+                    },
+                    {
+                      "X": 1268,
+                      "Y": 827
+                    },
+                    {
+                      "X": 1515,
+                      "Y": 731
+                    },
+                    {
+                      "X": 1803,
+                      "Y": 642
+                    },
+                    {
+                      "X": 2060,
+                      "Y": 621
+                    },
+                    {
+                      "X": 2060,
+                      "Y": 1220
+                    },
+                    {
+                      "X": -140,
+                      "Y": 1220
+                    }
+                  ],
+                  "Closed": true
+                }
+              }
+            ],
+            "ParentId": "49c59af0-0fa4-5226-81da-8df0efd86e34"
+          },
+          {
+            "Id": "6791efe9-4aed-510c-a73b-84b148c1fc18",
+            "Name": "VideoMiddleRidge",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "b5b60c2b-4367-5450-87fd-bdb63d8e5075",
+                "Name": "VideoMiddleRidge",
+                "Kind": "Shape",
+                "Start": 0,
+                "Duration": 10,
+                "Box": {
+                  "Width": 1920,
+                  "Height": 1080,
+                  "Fit": "Cover"
+                },
+                "Curves": [
+                  {
+                    "Property": "Position",
+                    "Keys": [
+                      {
+                        "Time": 0,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 28,
+                          "Y": 0
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 10,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": -28,
+                          "Y": 0
+                        },
+                        "InterpolationY": "Smooth"
+                      }
+                    ]
+                  }
+                ],
+                "Shape": {
+                  "Kind": "Path",
+                  "Fill": 4283205018,
+                  "GradientEnd": 4280106604,
+                  "Points": [
+                    {
+                      "X": -140,
+                      "Y": 760
+                    },
+                    {
+                      "X": 102,
+                      "Y": 664
+                    },
+                    {
+                      "X": 243,
+                      "Y": 727
+                    },
+                    {
+                      "X": 398,
+                      "Y": 653
+                    },
+                    {
+                      "X": 648,
+                      "Y": 794
+                    },
+                    {
+                      "X": 881,
+                      "Y": 695
+                    },
+                    {
+                      "X": 1060,
+                      "Y": 752
+                    },
+                    {
+                      "X": 1210,
+                      "Y": 695
+                    },
+                    {
+                      "X": 1391,
+                      "Y": 787
+                    },
+                    {
+                      "X": 1640,
+                      "Y": 646
+                    },
+                    {
+                      "X": 1730,
+                      "Y": 681
+                    },
+                    {
+                      "X": 2060,
+                      "Y": 522
+                    },
+                    {
+                      "X": 2060,
+                      "Y": 1220
+                    },
+                    {
+                      "X": -140,
+                      "Y": 1220
+                    }
+                  ],
+                  "Closed": true
+                }
+              }
+            ],
+            "ParentId": "49c59af0-0fa4-5226-81da-8df0efd86e34"
+          },
+          {
+            "Id": "426f6d02-ce0a-54a2-b3fb-885a89a06363",
+            "Name": "VideoHorizon",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "f3f0d210-da20-54bf-abe2-4aa3fc24ca24",
+                "Name": "VideoHorizon",
+                "Kind": "Shape",
+                "Start": 0,
+                "Duration": 10,
+                "Box": {
+                  "Width": 1920,
+                  "Height": 1080,
+                  "Fit": "Cover"
+                },
+                "Curves": [
+                  {
+                    "Property": "Position",
+                    "Keys": [
+                      {
+                        "Time": 0,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": -14,
+                          "Y": 0
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 10,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 14,
+                          "Y": 0
+                        },
+                        "InterpolationY": "Smooth"
+                      }
+                    ]
+                  }
+                ],
+                "Shape": {
+                  "Kind": "Path",
+                  "Fill": 4288207852,
+                  "GradientEnd": 4281882766,
+                  "Points": [
+                    {
+                      "X": -140,
+                      "Y": 501
+                    },
+                    {
+                      "X": 99,
+                      "Y": 574
+                    },
+                    {
+                      "X": 180,
+                      "Y": 557
+                    },
+                    {
+                      "X": 390,
+                      "Y": 704
+                    },
+                    {
+                      "X": 651,
+                      "Y": 639
+                    },
+                    {
+                      "X": 714,
+                      "Y": 665
+                    },
+                    {
+                      "X": 946,
+                      "Y": 588
+                    },
+                    {
+                      "X": 1081,
+                      "Y": 677
+                    },
+                    {
+                      "X": 1438,
+                      "Y": 493
+                    },
+                    {
+                      "X": 1545,
+                      "Y": 544
+                    },
+                    {
+                      "X": 1682,
+                      "Y": 493
+                    },
+                    {
+                      "X": 2060,
+                      "Y": 319
+                    },
+                    {
+                      "X": 2060,
+                      "Y": 1220
+                    },
+                    {
+                      "X": -140,
+                      "Y": 1220
+                    }
+                  ],
+                  "Closed": true
+                }
+              }
+            ],
+            "ParentId": "49c59af0-0fa4-5226-81da-8df0efd86e34"
+          },
+          {
+            "Id": "beeaf13a-b9eb-5c24-a126-23bf0c9a5b3a",
+            "Name": "VideoMoon",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "99672d58-ffc8-5a38-8799-4db7396bacd9",
+                "Name": "VideoMoon",
+                "Kind": "Shape",
+                "Start": 0,
+                "Duration": 10,
+                "Box": {
+                  "Width": 131,
+                  "Height": 131,
+                  "Fit": "Cover"
+                },
+                "Transform": {
+                  "Position": {
+                    "X": 527,
+                    "Y": -246
+                  }
+                },
+                "Curves": [
+                  {
+                    "Property": "Position",
+                    "Keys": [
+                      {
+                        "Time": 0,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 527,
+                          "Y": -175
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 10,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 544,
+                          "Y": -279
+                        },
+                        "InterpolationY": "Smooth"
+                      }
+                    ]
+                  }
+                ],
+                "Shape": {
+                  "Kind": "Ellipse",
+                  "Fill": 4294965727,
+                  "GradientEnd": 4289191918,
+                  "Glow": 8
+                }
+              }
+            ],
+            "ParentId": "49c59af0-0fa4-5226-81da-8df0efd86e34"
+          },
+          {
+            "Id": "49ca2ed2-887a-5666-91d9-45d313841f03",
+            "Name": "VideoMoonGlow",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "35d8e27d-8d70-5a42-872b-8dd26ff6341d",
+                "Name": "VideoMoonGlow",
+                "Kind": "Shape",
+                "Start": 0,
+                "Duration": 10,
+                "Box": {
+                  "Width": 900,
+                  "Height": 900,
+                  "Fit": "Cover"
+                },
+                "Transform": {
+                  "Position": {
+                    "X": 527,
+                    "Y": -246
+                  },
+                  "BlendMode": "Screen"
+                },
+                "Curves": [
+                  {
+                    "Property": "Position",
+                    "Keys": [
+                      {
+                        "Time": 0,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 527,
+                          "Y": -175
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 10,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 544,
+                          "Y": -279
+                        },
+                        "InterpolationY": "Smooth"
+                      }
+                    ]
+                  }
+                ],
+                "Shape": {
+                  "Kind": "Rectangle",
+                  "Fill": 2375536639,
+                  "GradientEnd": 10019839,
+                  "Radial": true
+                }
+              }
+            ],
+            "ParentId": "49c59af0-0fa4-5226-81da-8df0efd86e34"
+          },
+          {
+            "Id": "0691a233-95d7-5e68-a884-7285aec8e38a",
+            "Name": "VideoFootageA",
+            "Kind": "Standard",
+            "Clips": [
+              {
+                "Id": "4a344112-6fc5-5f07-aba6-60d51028b1ea",
+                "Name": "VideoFootageA",
+                "Kind": "Shape",
+                "Start": 0,
+                "Duration": 10,
+                "Box": {
+                  "Width": 1920,
+                  "Height": 1080,
+                  "Fit": "Cover"
+                },
+                "Curves": [
+                  {
+                    "Property": "Scale",
+                    "Keys": [
+                      {
+                        "Time": 0,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 1,
+                          "Y": 1
+                        },
+                        "InterpolationY": "Smooth"
+                      },
+                      {
+                        "Time": 10,
+                        "Interpolation": "Smooth",
+                        "Vector": {
+                          "X": 1.08,
+                          "Y": 1.08
+                        },
+                        "InterpolationY": "Smooth"
+                      }
+                    ]
+                  }
+                ],
+                "Shape": {
+                  "Kind": "Rectangle",
+                  "Fill": 4278655809,
+                  "GradientEnd": 4286831589
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

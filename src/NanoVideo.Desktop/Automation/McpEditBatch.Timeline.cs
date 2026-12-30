@@ -98,11 +98,6 @@ internal sealed partial class McpEditBatch
                 var placement = input.Has("placement") ? input.Kind<SourcePlacement>("placement") : SourcePlacement.Place;
                 sequence = TimelineEdit.PlaceSource(sequence, track.Id, clip, placement, rate);
                 var actual = sequence.Tracks.Single(t => t.Id == track.Id).Clips.Single(c => c.Id == clip.Id);
-                if (clip.AssetId.HasValue && document.MasterId is null &&
-                    document.Assets.Any(a => a.Id == clip.AssetId && a.Kind == AssetKind.Audio))
-                {
-                    document = document with { MasterId = clip.AssetId };
-                }
                 results.Add(new { op, clipId = Register(input, clip.Id), actual.Start, actual.Duration, actual.SourceIn,
                     generatorId = actual.Generator?.Id });
                 break;

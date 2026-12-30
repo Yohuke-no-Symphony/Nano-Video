@@ -176,25 +176,30 @@ public sealed class McpNightVoyageTests : IDisposable
     {
         var studio = app.Studio;
         var before = studio.Document;
-        var source = Clips(before).Single(c => c.AssetId == before.MasterId);
-        var target = before.Timelines.Single(t => t.MasterId.HasValue && t.Id != before.TimelineId && t.Variant is null);
-        using var model = new MusicReplacementViewModel(studio.File!, source.Id, new(target.MasterId!.Value, 0, 24));
+        var source = Clips(before).Single(c => c.Kind == ClipKind.Audio);
+        var targetId = before.Timelines.Where(t => t.Id != before.TimelineId && t.Variant is null)
+            .SelectMany(t => t.Sequence.Tracks).SelectMany(t => t.Clips).Single(c => c.Kind == ClipKind.Audio).AssetId!.Value;
+        using var model = new MusicReplacementViewModel(studio.File!, source.Id, new(targetId, 0, 24));
         await model.Pending;
         Assert.True(model.CanSave, model.Status);
+        Assert.All(model.Toggles, input =>
+        {
+            Assert.False(input.Follow);
+            input.Follow = true;
+        });
         var next = model.Result!;
-        Assert.Equal(target.MasterId, next.MasterId);
         var controller = next.Sequence.Controllers.Single();
         Assert.Null(controller.AssetId);
         var routed = next.Sequence.Tracks.Single(t => t.Id == controller.TrackId);
-        Assert.Equal(target.MasterId, routed.Clips.Single(c => c.Id == source.Id).AssetId);
+        Assert.Equal(targetId, routed.Clips.Single(c => c.Id == source.Id).AssetId);
         Assert.Equal(Clips(before).Select(c => (c.Id, c.Start, c.Duration)), Clips(next).Select(c => (c.Id, c.Start, c.Duration)));
         studio.Edit(next);
         var id = studio.Edits.Peek(before.TimelineId, true)!.Id;
         await app.InvokeAsync("undo", new { scope = app.Scope, expectedEditId = id });
-        Assert.Equal(before.MasterId, studio.Document.MasterId);
+        Assert.Equal(source.AssetId, Clips(studio.Document).Single(c => c.Id == source.Id).AssetId);
         Assert.Equal(JsonSerializer.Serialize(before.Sequence.Controllers), JsonSerializer.Serialize(studio.Document.Sequence.Controllers));
         await app.InvokeAsync("redo", new { scope = app.Scope, expectedEditId = id });
-        Assert.Equal(target.MasterId, studio.Document.MasterId);
+        Assert.Equal(targetId, Clips(studio.Document).Single(c => c.Id == source.Id).AssetId);
     }
 
     private async Task<ProjectFile> WithPatternAsync()

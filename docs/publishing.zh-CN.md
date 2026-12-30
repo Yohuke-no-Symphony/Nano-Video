@@ -46,7 +46,7 @@ pwsh -NoProfile -File ./scripts/publish.ps1
 - 主目录包含 `NanoVideo.Desktop`、`NanoVideo.Export.Worker` 和 `NanoVideo.Scripting`。脚本分别暂存自包含发布物，关闭裁剪、单文件和 AOT，逐个核对同名文件的 SHA-256 后合并，保留 Roslyn 需要的程序集。
 - 本机服务 `mcp/NanoVideo.Mcp` 单独携带 ASP.NET Core 和 MCP SDK。主目录与服务目录内的 `NanoVideo.Mcp.Protocol.dll` 必须逐字节相同。主目录带有客户端配置读写依赖和 `Skills/nanovideo-mcp/SKILL.md`。验证脚本比对 Skill 源文件并运行服务的 `--version`。打包和版本探测均不会向用户的客户端注册服务。
 - 默认携带 SDK 提供的 ffmpeg、ffprobe。可用 `-ToolsDirectory` 指定版本兼容的工具根目录或其 bin。产品运行时也可通过 `NANOVIDEO_FFMPEG` 和 `NANOVIDEO_FFPROBE` 显式指定工具。音频播放由 CoreAudio 或 WASAPI 完成。
-- 脚本检查产品模块（含随引擎部署并自动注册的预编译内置模块）、四个入口、原生依赖、语言资源、模板、节点组和 30 个转场。八个内置模板均使用当前工程格式。脚本进程须执行一段代码返回 1.75。随后在临时目录生成短片，隔离外部工具路径并用打包后的程序执行 `--export`，检查成片可解码且包含三帧 H.264 与 AAC。
+- 脚本检查产品模块（含随引擎部署并自动注册的预编译内置模块）、四个入口、原生依赖、语言资源、模板、节点组和 30 个转场。12 个内置模板均使用当前工程格式。脚本进程须执行一段代码返回 1.75。随后在临时目录生成短片，隔离外部工具路径并用打包后的程序执行 `--export`，检查成片可解码且包含三帧 H.264 与 AAC。
 - 根 [LICENSE](../LICENSE) 和 [第三方说明](../THIRD-PARTY-NOTICES.zh-CN.md) 随包分发。macOS 的许可放在 `NanoVideo.app/Contents/Resources`，Windows 的许可放在发布目录。自定义 SDK 的第三方组件可按 `share/licenses/<名称>/` 提供许可。发布前还应核对实际依赖和对应源代码的提供方式。
 
 ## 版本和安装包

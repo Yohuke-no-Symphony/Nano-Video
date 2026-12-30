@@ -37,7 +37,7 @@ public sealed class AudioMixTests
         };
         var document = ProjectDocument.CreateDefault("mix") with
         {
-            MasterId = asset.Id, Assets = [asset],
+            Assets = [asset],
             Sequence = new()
             {
                 Tracks =

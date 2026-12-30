@@ -43,7 +43,6 @@ public sealed record ProjectDocument
     public FileReference[] TimelineFiles { get; init; } = [];
     public FileReference[] GraphFiles { get; init; } = [];
     public VideoRange Range { get; init; } = new();
-    public Guid? MasterId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public Graph.NodeGraph? Graph { get; init; }
     public ExportSettings Export { get; init; } = new();

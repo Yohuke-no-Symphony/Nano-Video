@@ -45,7 +45,7 @@ internal sealed record ExportRequest(int Version, Guid JobId, string ProjectPath
         var active = Snapshot.Timelines.Single(t => t.Id == Snapshot.TimelineId);
         return Snapshot with
         {
-            Resources = resources, Sequence = active.Sequence, Graph = ActiveGraph, TimelineName = active.Name, MasterId = active.MasterId,
+            Resources = resources, Sequence = active.Sequence, Graph = ActiveGraph, TimelineName = active.Name,
             Width = active.Width, Height = active.Height, FrameRate = active.FrameRate,
             Range = active.Range, Export = active.Export
         };

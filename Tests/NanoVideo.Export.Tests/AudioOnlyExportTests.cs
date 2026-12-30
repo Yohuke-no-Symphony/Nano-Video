@@ -16,9 +16,8 @@ public sealed class AudioOnlyExportTests
         var full = Environment.GetEnvironmentVariable("NANOVIDEO_TEST_1080P") == "1";
         using var fixture = new AudioFixture(full ? 10 : 1);
         var project = new ProjectDocument("画面", full ? 1920 : 320, full ? 1080 : 180, new(60));
-        var file = ProjectCreationService.Create(fixture.DirectoryPath, project, masterAudio: fixture.Path,
-            masterDuration: full ? 10 : 1);
-        ProjectStore.Save(file);
+        var file = ProjectCreationService.Create(fixture.DirectoryPath, project);
+        file = ExportTools.AddAudioClip(file, fixture.Path, full ? 10 : 1);
         var reopened = ProjectStore.Open(file.Path);
         var destination = Path.Combine(fixture.DirectoryPath, "导出.mp4");
         await VideoExport.RunAsync(reopened, destination, default);

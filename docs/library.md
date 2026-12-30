@@ -10,20 +10,41 @@ In **Templates and node groups**, search by name and filter by type and source. 
 | Choose a template on the welcome page or under **File → New project** | Creates a complete project retaining every timeline, asset, graph and script. With no project open, **New from template** leads here too. |
 | Select a node group and click **Insert node group** | Adds nodes to an open effect graph or subgraph. Drop it at a particular canvas position if preferred. Insertion requires an editable graph. |
 
-### Compare looks for the same song
+### Apply a template as an independent timeline
 
-Select a chorus in a full-length landscape timeline, then apply a personal template. The new timeline keeps the current master audio, audio and MIDI clips, groups, chapter markers, range and animation time mode. Double-click the original file in **Project** to resume editing it.
+Categories in **New project** start collapsed. Expand **Video effects** to choose from [two openers and two transition templates](../Templates/README.md) or **Music visualization** to browse the eight bundled visualizers. In an open project, applying a template always creates a separate timeline. The current timeline keeps its clips, markers and selection. For example, applying a silent template to a project with a soundtrack leaves the new timeline silent.
 
-For a multi-timeline template only the timeline selected at save time is applied. The template provides canvas, frame rate, visual clips, transitions and export settings. Required images, videos, effect graphs, subgraphs and scripts get new IDs as they are copied into the project. The original audio and MIDI sampling bindings clear. Select each effect and choose the current project's audio or MIDI tracks in Properties. Trusted projects ask before importing external scripts.
+The copy starts from the timeline selected when the template was saved. It keeps that timeline’s canvas, frame rate, tracks, audio and MIDI clips, transitions, markers, range, animation timing, export settings and explicit sampling bindings. Nested compositions and referenced assets get new IDs. Unbound inputs stay unbound. Trusted projects ask before importing external scripts.
 
-Personal templates do not generate automatic thumbnail previews. Built-in previews require the current version, no user assets and no custom scripts.
+Automatic thumbnails are available only for built-in templates in the current format without user assets or custom scripts. Built-in templates can set `PreviewSeconds` to choose the frame in whole seconds. The default is 8.
+
+## Install and categorize templates
+
+The default template folder is `~/Library/Application Support/NanoVideo/Library/Templates` on macOS and `%LOCALAPPDATA%\NanoVideo\Library\Templates` on Windows. If you [set a custom user data directory](mcp.md), use its `Library/Templates` subfolder.
+
+1. Extract or copy a complete v1 project into the template folder. Give each template its own folder with the same name as the project file, for example `Library/Templates/冬日/冬日.nvproj`. Keep `Assets/` and the `.meta` files. Use real directories and files without symbolic links.
+2. A template with a category is ready to use. To categorize your own template, add the following optional fields to the root object of the copied `.nvproj`, keeping the existing project fields.
+3. Reopen **New project** and expand **Video effects → 片头 → 冬季** to select **冬日**. This example uses Chinese labels for Openers and Winter. You can use any language for custom labels and the hint. Repeat these steps to add more templates without changing the application.
+
+```json
+{
+  "TemplateCategory": ["VideoEffects", "片头", "冬季"],
+  "TemplateOrder": 30,
+  "TemplateHint": "替换镜头 A，再修改片头标题。"
+}
+```
+
+- `TemplateCategory` also accepts `"VideoEffects/片头/冬季"`. The top-level keys `VideoEffects` and `MusicVisualization` use localized labels. Custom names appear as written, including custom top-level categories. Templates without a category stay at the root.
+- Built-in and personal templates sharing a full path appear together. Identically named subcategories under different parents remain separate. Opening a preselected template expands only its branch.
+- `TemplateOrder` sorts sibling templates by ascending integer value, with unspecified values last. Each subcategory uses the lowest order among its templates. Personal templates display `TemplateHint` as plain text.
+- These fields belong to the catalog. Projects created from templates omit them. Personal templates do not render a preview frame automatically.
 
 ## Save and reuse
 
-- **Save template** copies all project assets. Personal templates keep every timeline, effect graph, shared subgraph, the complete script library, master audio and clip timing. Projects created from them copy the assets.
-- **Save selection** follows subgraph references recursively, keeping scripts, parameters, ports, groups and internal wiring. Selections with C# nodes bring ordinary helper classes. Other node classes reached indirectly or by reflection may require separate import. References to one script share a copy within the group, with new script IDs per insertion. Only explicitly bound media travels with the group. Set sampling sources on the instance as needed. Insertion remaps node, group and asset IDs along with wires and parameters keyed by interface nodes. The target's master audio stays unchanged.
+- **Save template** copies all project assets. Personal templates keep every timeline, effect graph, shared subgraph, the complete script library and clip timing. Projects created from them copy the assets.
+- **Save selection** follows subgraph references recursively, keeping scripts, parameters, ports, groups and internal wiring. Selections with C# nodes bring ordinary helper classes. Other node classes reached indirectly or by reflection may require separate import. References to one script share a copy within the group, with new script IDs per insertion. Only explicitly bound media travels with the group. Set sampling sources on the instance as needed. Insertion remaps node, group and asset IDs along with wires and parameters keyed by interface nodes.
 - Personal resources live in `Library/Templates` and `Library/NodeGroups` under user data. Each has a folder and relative asset paths. Confirm the selected resource and library copies before deleting. Existing projects are unaffected.
-- The app ships eight v1 projects under `Templates/Builtin/*.nvproj`. `NodeGroups/Builtin/*.json` files use the independent `NodeGraph` format. Drag a transition from **Built-in presets** in **Project** to a cut. Their files live in `Presets/Transitions/*.nvgraph`.
+- The app ships twelve v1 projects under `Templates/Builtin/*.nvproj`. `NodeGroups/Builtin/*.json` files use the independent `NodeGraph` format. Drag a transition from **Built-in presets** in **Project** to a cut. Their files live in `Presets/Transitions/*.nvgraph`.
 
 ## Bring an effect into another project
 

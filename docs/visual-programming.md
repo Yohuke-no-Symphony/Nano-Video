@@ -2,7 +2,7 @@
 
 English · [简体中文](visual-programming.zh-CN.md)
 
-For a simple artwork dissolve, work directly on the [timeline](timelines.md). Put images end to end, drag Built-in Presets → Basic Editing → Cross Dissolve to the cut and adjust duration. Open a graph for beat-synced fades, notes falling continuously across shots or reusable processing across clips.
+For a simple dissolve between images, work directly on the [timeline](timelines.md). Put images end to end, drag Built-in Presets → Basic Editing → Cross Dissolve to the cut and adjust duration. Open a graph for beat-synced fades, notes falling continuously across shots or reusable processing across clips.
 
 ## Choose a graph type
 
@@ -89,7 +89,7 @@ Click an unwired numeric box and enter a value. Enter accepts, Esc cancels and c
 
 ## 1 Move Cyan right and fade in over frames 6–30
 
-Add Input and Analysis → Assets → Artwork and name it Cyan. Set Bound Asset to the matching PNG and apply. Then add these nodes.
+Add Input and Analysis → Assets → Image input and name it Cyan. Set Bound Asset to the matching PNG and apply. Then add these nodes.
 
 | Library path | Name | Settings |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ Cyan is transparent at frame 6. Its center reaches (160, 180) with opacity 0.5 a
 
 ## 2 Switch layers at frame 45
 
-Add another Artwork named Orange bound to the orange PNG. Add Logic and Flow → Compare → Greater Than or Equal ≥ named Switch Time with B = 45. Add Logic and Flow → Conditional → Layer Branch named Switch.
+Add another Image input named Orange bound to the orange PNG. Add Logic and Flow → Compare → Greater Than or Equal ≥ named Switch Time with B = 45. Add Logic and Flow → Conditional → Layer Branch named Switch.
 
 | Output | Connect to input |
 | --- | --- |

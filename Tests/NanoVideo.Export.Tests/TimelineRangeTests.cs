@@ -51,7 +51,8 @@ public sealed class TimelineRangeTests : IDisposable
                     new(Guid.NewGuid(), "首章", 0, MarkerKind.Chapter)
                 ]
             }
-        }, masterAudio: wav, masterDuration: 2);
+        });
+        file = ExportTools.AddAudioClip(file, wav, 2);
         var snapshot = ProjectStore.Open(file.Path);
         using var cut = await FramePipeline.LoadAsync(snapshot, default);
         using var full = await FramePipeline.LoadAsync(snapshot with
@@ -95,7 +96,8 @@ public sealed class TimelineRangeTests : IDisposable
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("跨选段长音") with
         {
             Range = new(1, 2, restart)
-        }, masterAudio: wave, masterDuration: 3);
+        });
+        file = ExportTools.AddAudioClip(file, wave, 3);
         file = AssetCatalog.Import(file, midi);
         var score = file.Document.Assets.Single(a => a.Kind == AssetKind.Midi);
         var midiTrack = new Track(Guid.NewGuid(), "长音", TrackKind.Standard)
@@ -156,7 +158,8 @@ public sealed class TimelineRangeTests : IDisposable
             TimelineName = "完整画面", Graphs = [wave.Asset, atmosphere.Asset, orbit.Asset, generator],
             Sequence = new() { Tracks = [new(Guid.NewGuid(), "星轨", TrackKind.Standard) { Clips = [clip] }] }
         };
-        var file = ProjectCreationService.Create(folder, document, masterAudio: source, masterDuration: 8);
+        var file = ProjectCreationService.Create(folder, document);
+        file = ExportTools.AddAudioClip(file, source, 8);
         var original = file.Document.TimelineId;
         var excerpt = TimelineFiles.Create(file.Document, "原片选段", original, linked: true) with { Range = new(2, 6) };
         var vertical = TimelineFiles.Create(excerpt, "竖屏短版", original, linked: true) with

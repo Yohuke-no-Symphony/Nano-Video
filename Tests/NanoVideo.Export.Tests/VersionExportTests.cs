@@ -1,8 +1,10 @@
+using System.Text.Json.Nodes;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Media;
+using NanoVideo.Media.Tests;
 using NanoVideo.Pipeline;
 using SkiaSharp;
 
@@ -11,6 +13,56 @@ namespace NanoVideo.Export.Tests;
 public sealed class VersionExportTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nanovideo-version-export-");
+
+    [Fact]
+    public async Task ObsoleteAudioMarkerCannotBlockSilentExportButALiveBindingStillRequiresItsAsset()
+    {
+        using var audio = new AudioFixture();
+        var shape = new Clip(Guid.NewGuid(), "Card", ClipKind.Shape, 0, .25)
+        {
+            Shape = new() { Fill = 0xFFFF0000 }, Box = new(32, 32)
+        };
+        var track = new Track(Guid.NewGuid(), "Visuals", TrackKind.Standard) { Clips = [shape] };
+        var file = ProjectCreationService.Create(root.FullName, new("Silent", 64, 48, new(24))
+        {
+            Sequence = new() { Tracks = [track] }, Export = new(EncodeMode: HardwareMode.Cpu)
+        });
+        file = AssetCatalog.Import(file, audio.Path, out var asset, null, default);
+        ProjectStore.Save(file);
+        var path = Path.Combine(file.DirectoryPath, Assert.Single(file.Document.Timelines).Path);
+        var legacy = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        legacy["MasterId"] = asset.Id;
+        File.WriteAllText(path, legacy.ToJsonString());
+        File.Delete(AssetCatalog.Resolve(file, asset));
+
+        var reopened = ProjectStore.Open(file.Path);
+        Assert.Equal(asset.Id, Assert.Single(reopened.Document.Assets).Id);
+        using var preview = await FramePipeline.LoadAsync(reopened, default);
+        Assert.False(preview.Mix.HasAudio);
+        Assert.Equal(.25, preview.Duration);
+        var output = Path.Combine(root.FullName, "silent.mp4");
+        await VideoExport.RunAsync(reopened, output, default);
+        using var probe = await ExportTools.ProbeAsync(output);
+        var video = Assert.Single(probe.RootElement.GetProperty("streams").EnumerateArray());
+        Assert.Equal("video", video.GetProperty("codec_type").GetString());
+        Assert.Equal("6", video.GetProperty("nb_frames").GetString());
+
+        var controller = new MusicController(Guid.NewGuid(), "Input") { AssetId = asset.Id };
+        var driver = new PropertyDriver(Guid.NewGuid(), DriverOperation.Replace)
+        {
+            ControllerId = controller.Id, Output = nameof(MusicOutput.Rms)
+        };
+        var driven = shape with { Drivers = new() { ["Opacity"] = [driver] } };
+        var sequence = new TimelineSequence
+        {
+            Tracks = [track with { Clips = [driven] }], Controllers = [controller]
+        };
+        var bound = reopened with { Document = reopened.Document with { Sequence = sequence } };
+        var blocked = Path.Combine(root.FullName, "bound.mp4");
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => VideoExport.RunAsync(bound, blocked, default));
+        Assert.Contains(asset.Path, error.Message);
+        Assert.False(File.Exists(blocked));
+    }
 
     [Fact]
     public async Task TwoQueuedDesignsRenderDifferentOriginalPixelsEvenAfterRemovalAndCollection()

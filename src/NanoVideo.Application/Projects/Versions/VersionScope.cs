@@ -75,7 +75,6 @@ internal static class VersionScope
 
         foreach (var timeline in timelines)
         {
-            Include(timeline.MasterId);
             var resourcesUsed = ResourceReferences.TimelineResources(timeline.Sequence, activeTextures is null);
             foreach (var id in ProjectReferences.Media(timeline.Sequence, activeTextures is null).Concat(resourcesUsed))
             {

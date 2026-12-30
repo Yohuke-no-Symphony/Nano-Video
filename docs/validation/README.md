@@ -58,7 +58,7 @@ Windows checks on Mac covered NSIS 3.13 test installer compilation, version reso
 
 ## Layered timelines and effect graphs
 
-A Release build on an Apple silicon Mac with .NET SDK 10.0.405 had 0 warnings and 0 errors. Tests enabled Metal, VideoToolbox and 1080p, loaded the Example event score, MIDI and master mix, and set `NANOVIDEO_MARCH_VARIANT=Example`. Across 10 test projects, 408 passed and 0 failed. The absence of a separate `NANOVIDEO_SUITE_FEATURES` spectrum reference file skipped 1 per-band and envelope comparison.
+A Release build on an Apple silicon Mac with .NET SDK 10.0.405 had 0 warnings and 0 errors. Tests enabled Metal, VideoToolbox and 1080p, loaded the Example event score, MIDI and mixed audio file, and set `NANOVIDEO_MARCH_VARIANT=Example`. Across 10 test projects, 408 passed and 0 failed. The absence of a separate `NANOVIDEO_SUITE_FEATURES` spectrum reference file skipped 1 per-band and envelope comparison.
 
 - 130 headless Avalonia tests covered the media library, track expansion, effect bypass, keyframes, copying transitions and dragging markers. Horizontal movements below 3 logical pixels left the marker in place.
 - All 30 transition graphs, 8 templates and 8 node groups in the local release directory matched their sources byte for byte. The release application exported the second timeline of a test project directly. Two 10-second images overlapped for 2 seconds. ffprobe reported 18 seconds, 60 fps, 1,080 frames and two chapters separated at second 9.
@@ -115,7 +115,7 @@ In the final row, frame 300 finished after the timing window. This test included
 
 ## Picture and audiovisual synchronization
 
-- Before migrating work-specific background animation, the two baseline projects exported full 1080p60 videos with 17,460 and 58,502 frames. Both were decoded for verification. Horizontal bars moved 60 pixels every 12 frames and 13,642 master audio AAC packets were checked against the source packet by packet. The curved light trail case sampled 29 note onsets across five chapters and six instrument groups. All hit their target frames. Peak spectrum correlation had zero-frame offset at all five positions.
+- Before migrating work-specific background animation, the two baseline projects exported full 1080p60 videos with 17,460 and 58,502 frames. Both were decoded for verification. Horizontal bars moved 60 pixels every 12 frames and 13,642 exported AAC audio packets were checked against the source packet by packet. The curved light trail case sampled 29 note onsets across five chapters and six instrument groups. All hit their target frames. Peak spectrum correlation had zero-frame offset at all five positions.
 - After work-specific animation moved into project scripts, uncompressed images at seconds 8, 203, 395, 547 and 927 had RGB SSIM of 0.999929 to 0.999958 against their prior versions. The 4-second previews starting at those same positions totaled 1,200 frames. H.264 and AAC decoded in full. A central 2.5-second mono sample from each segment was compared with the matching original audio interval. Candidate shifts spanned ±64 samples and ±6 whole frames. The best offset was zero for all five. Verification of the scripted version covered these segments without rerendering the full work.
 - The general-purpose stage regression changed the scene number and anchor with titles absent and checked pixel equality. Script integration tests confirmed delivery of two-window spectrum arrays, variant number, canvas dimensions, scene time and anchor to the drawing process.
 

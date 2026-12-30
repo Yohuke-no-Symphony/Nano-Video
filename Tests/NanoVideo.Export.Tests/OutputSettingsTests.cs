@@ -181,14 +181,15 @@ public sealed class OutputSettingsTests : IDisposable
             Shape = new() { Fill = 0x80FF4030 }, Box = new(32, 40),
             Curves = [new("Position", [new(0, new Vector2(-54, 0)), new(1, new Vector2(54, 0))])]
         };
-        return ProjectCreationService.Create(root.FullName, new ProjectDocument("导出", 160, 90, new(24))
+        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("导出", 160, 90, new(24))
         {
             Sequence = new()
             {
                 Tracks = [new(Guid.NewGuid(), "轨道", TrackKind.Standard) { Clips = [layer] }],
                 Markers = [new(Guid.NewGuid(), "段落", .25, MarkerKind.Chapter)]
             }
-        }, masterAudio: wave, masterDuration: 1);
+        });
+        return ExportTools.AddAudioClip(file, wave, 1);
     }
 
     public void Dispose() => root.Delete(true);

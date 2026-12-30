@@ -101,6 +101,6 @@ internal static partial class PlaybackProbe
         }
         var path = Path.Combine(root, "clock.wav");
         SourceTestAudio.Write(path, duration * AudioMix.SAMPLE_RATE, _ => (0, 0));
-        return ProjectCreationService.Create(root, document, masterAudio: path, masterDuration: duration);
+        return SourceTestAudio.CreateProject(root, document, path, duration);
     }
 }

@@ -21,8 +21,10 @@ public sealed class NightVoyageProjectTests : IDisposable
         Assert.Equal((NightVoyage.WIDTH, NightVoyage.HEIGHT), (document.Width, document.Height));
         Assert.Equal(NightVoyage.FrameRate, document.FrameRate);
         Assert.Equal(4, document.Timelines.Length);
-        Assert.Equal(3, document.Timelines.Count(t => t.MasterId is not null));
-        Assert.NotEqual(document.MasterId, document.Timelines.Single(t => t.Name == "雨停以前").MasterId);
+        var sounds = document.Timelines.SelectMany(t => t.Sequence.Tracks.SelectMany(track => track.Clips)
+            .Where(c => c.Kind == ClipKind.Audio).Select(c => (Timeline: t, Clip: c))).ToDictionary(s => s.Timeline.Id, s => s.Clip);
+        Assert.Equal(3, sounds.Count);
+        Assert.NotEqual(sounds[document.TimelineId].AssetId, sounds[document.Timelines.Single(t => t.Name == "雨停以前").Id].AssetId);
         var folder = Assert.Single(document.Folders);
         Assert.Equal("潮汐来信", folder.Name);
         var paths = document.Timelines.Select(t => t.Path).Concat(document.Graphs.Select(g => g.Path))
@@ -55,7 +57,7 @@ public sealed class NightVoyageProjectTests : IDisposable
         {
             var reopened = ProjectStore.Open(Path.Combine(project.DirectoryPath, timeline.Path));
             Assert.Equal(timeline.Id, reopened.Document.TimelineId);
-            if (timeline.MasterId is not null)
+            if (sounds.ContainsKey(timeline.Id))
             {
                 Assert.Equal(12, reopened.Document.Sequence.Markers.Count(m => m.Kind == MarkerKind.Chapter));
                 Assert.All(reopened.Document.Sequence.Tracks, track =>

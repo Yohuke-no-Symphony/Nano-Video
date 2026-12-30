@@ -30,6 +30,24 @@ public sealed class McpProjectLifecycleTests
     }
 
     [AvaloniaFact]
+    public async Task CreatingProjectsRejectsMasterAudioBeforeWritingOrOpeningAWindow()
+    {
+        await using var fixture = new McpStudioFixture();
+        var audio = Path.Combine(fixture.Root, "sound.wav");
+        SourceTestAudio.Write(audio, 4800, _ => (0, 0));
+        var create = Command("project_create", new
+        {
+            fixture.Host.InstanceId, mode = "new", parentDirectory = fixture.Root,
+            name = "Silent", requestId = Guid.NewGuid(), masterAudio = audio
+        });
+        var failure = await Assert.ThrowsAsync<McpFailure>(() => fixture.Automation.InvokeAsync(create));
+        Assert.Equal("invalid_arguments", failure.Code);
+        Assert.Contains("masterAudio", failure.Message);
+        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "Silent")));
+        Assert.Same(fixture.Studio, Assert.Single(fixture.Host.Sessions));
+    }
+
+    [AvaloniaFact]
     public async Task CreatingProjectsRejectsTheRemovedLinkAudioOption()
     {
         await using var fixture = new McpStudioFixture();
@@ -214,6 +232,29 @@ public sealed class McpProjectLifecycleTests
     }
 
     [AvaloniaFact]
+    public async Task MissingMediaReportsTheTimelineThatReferencesAudioThroughItsGraph()
+    {
+        await using var fixture = new McpStudioFixture();
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/missing.wav");
+        var graphId = Guid.NewGuid();
+        var clip = new Clip(Guid.NewGuid(), "Layer", ClipKind.Effect, 0, 2)
+        {
+            Generator = new(Guid.NewGuid(), graphId)
+        };
+        var file = ProjectCreationService.Create(fixture.Root, ProjectDocument.CreateDefault("Offline") with
+        {
+            Assets = [asset],
+            Graphs = [new(graphId, "Reactive", new([new(Guid.NewGuid(), "Audio", "Input", 0, 0) { AssetId = asset.Id }], []))],
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "FX", TrackKind.Standard) { Clips = [clip] }] }
+        });
+        var failure = await Assert.ThrowsAsync<McpFailure>(() => fixture.InvokeAsync("project_open",
+            new { fixture.Host.InstanceId, fixture.Studio.WindowId, file.Path, mode = "current" }));
+        Assert.Equal("missing_media", failure.Code);
+        var missing = Assert.Single(failure.Details!.Value.GetProperty("missing").EnumerateArray());
+        Assert.Equal(file.Document.TimelineId, Assert.Single(missing.GetProperty("timelineIds").EnumerateArray()).GetGuid());
+    }
+
+    [AvaloniaFact]
     public async Task OfflinePermissionIsBoundToTheReviewedManifestAndClient()
     {
         await using var fixture = new McpStudioFixture();
@@ -224,7 +265,9 @@ public sealed class McpProjectLifecycleTests
             new { fixture.Host.InstanceId, studio.WindowId, file.Path, mode = "current", openWithoutMedia = allow });
         var first = await Assert.ThrowsAsync<McpFailure>(() => Open(false));
         Assert.Equal("missing_media", first.Code);
-        Assert.Equal(asset.Id, first.Details!.Value.GetProperty("missing")[0].GetProperty("assetId").GetGuid());
+        var missing = Assert.Single(first.Details!.Value.GetProperty("missing").EnumerateArray());
+        Assert.Equal(asset.Id, missing.GetProperty("assetId").GetGuid());
+        Assert.Empty(missing.GetProperty("timelineIds").EnumerateArray());
         var other = fixture.Request("project_open",
             new { fixture.Host.InstanceId, studio.WindowId, file.Path, mode = "current", openWithoutMedia = true })
             with { ClientId = "other" };

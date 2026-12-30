@@ -1,5 +1,6 @@
 using NanoVideo.Pipeline;
 using SkiaSharp;
+using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -10,7 +11,6 @@ internal static class TemplatePreview
 {
     private const int THUMBNAIL_WIDTH = 384;
     private const int THUMBNAIL_HEIGHT = 216;
-    private const int SAMPLE_SECONDS = 8;
 
     public static ProjectFile? Source(ProjectChoice? choice, ProjectFile? template)
     {
@@ -34,11 +34,12 @@ internal static class TemplatePreview
         return UiLanguage.Format("TemplateSummary", tracks.Length, tracks.Sum(t => t.Clips.Length));
     }
 
-    public static async Task<byte[]> RenderAsync(ProjectFile file, CancellationToken token)
+    public static async Task<byte[]> RenderAsync(ProjectFile file, CancellationToken token,
+        int seconds = LibraryEntry.DEFAULT_PREVIEW_SECONDS)
     {
         using var pipeline = await FramePipeline.LoadAsync(file, token).ConfigureAwait(false);
         var rate = file.Document.FrameRate;
-        var index = (long)SAMPLE_SECONDS * rate.Numerator / rate.Denominator;
+        var index = (long)seconds * rate.Numerator / rate.Denominator;
         var draw = await pipeline.EvaluateAsync(new(index, rate), token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         using var surface = SKSurface.Create(new SKImageInfo(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT));

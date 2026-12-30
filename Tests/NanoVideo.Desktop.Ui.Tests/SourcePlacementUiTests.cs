@@ -196,7 +196,7 @@ public sealed class SourcePlacementUiTests
     }
 
     [AvaloniaFact]
-    public void VideoStreamChoicesPreserveSourceHandlesAndDoNotCreateAnAudioMaster()
+    public void VideoStreamChoicesPreserveSourceHandlesAndSelectedStreams()
     {
         var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/山谷.mp4");
         var document = ProjectDocument.CreateDefault("音画") with { Assets = [video] };
@@ -211,7 +211,6 @@ public sealed class SourcePlacementUiTests
             Assert.Equal(streams != SourceStreams.AudioOnly, clip.HasPicture);
             Assert.Equal(streams != SourceStreams.VideoOnly, clip.HasSound);
             Assert.Equal(video.Id, clip.AssetId);
-            Assert.Null(result.MasterId);
             Assert.Equal(6, clip.SourceIn);
             Assert.Equal(6, clip.Duration);
             Assert.Equal(20, clip.SourceDuration);
@@ -246,7 +245,7 @@ public sealed class SourcePlacementUiTests
             selection: source, mode: SourcePlacement.Insert);
 
         var result = Insert(selection);
-        Assert.Equal(audio.Id, result.MasterId);
+        Assert.Equal(audio.Id, Assert.Single(result.Sequence.Tracks[0].Clips).AssetId);
         Assert.Equal(ClipKind.Audio, result.Sequence.Tracks[0].Clips.Single().Kind);
         Assert.Equal(46, result.Sequence.Tracks[1].Clips.Single().Start);
         Assert.Same(other, result.Sequence.Tracks[2]);

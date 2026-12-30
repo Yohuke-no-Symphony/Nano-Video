@@ -81,7 +81,7 @@ public sealed class LayerEffectInstanceTests : IDisposable
         var other = original.Assets.Single(item => item.Kind == AssetKind.Audio && item.Id != audio.AssetId);
         var follow = replacement.Inputs.Where(item => item.OwnerId == second.Id).ToHashSet();
         Assert.Equal(MusicInputRoute.Direct, Assert.Single(follow).Route);
-        var updated = replacement.Replace(new(other.Id, 0, 24), 24, null, false, follow);
+        var updated = replacement.Replace(new(other.Id, 0, 24), 24, null, follow);
         var controllers = updated.Sequence.Controllers;
         Assert.Equal(2, controllers.Length);
         var effects = ProjectReferences.Effects(updated.Sequence).ToDictionary(instance => instance.Id);

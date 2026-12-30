@@ -1,5 +1,6 @@
 {
   "FormatVersion": 1,
+  "TemplateCategory": "MusicVisualization",
   "Name": "NodeBackdropContour",
   "Width": 1920,
   "Height": 1080,
@@ -54,7 +55,7 @@
           {
             "Id": "8fe3b536-3ba2-46eb-8253-2b7caae84335",
             "Kind": "Audio",
-            "Label": "LibraryMainAudio",
+            "Label": "NodeKindAudio",
             "X": 36,
             "Y": 126,
             "AssetId": null,

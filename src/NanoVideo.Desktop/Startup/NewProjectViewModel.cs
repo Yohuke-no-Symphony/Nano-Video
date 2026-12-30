@@ -5,7 +5,6 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
-using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Startup;
 
@@ -42,6 +41,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             .. (copy ? [] : catalog.ListTemplates().Select(template =>
                 new ProjectChoice(template.Name, template.BuiltIn ? "Layers" : "Folder", template)))
         ];
+        Templates = new(Choices);
         Selected = Choices.FirstOrDefault(item => item.Template == preset) ?? Choices[0];
     }
 
@@ -50,13 +50,17 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     public string SubmitText => UiLanguage.Get(Copy ? "SaveProjectCopy" : "CreateProject");
     public bool CanEditFormat => !Copy && Selected?.Blank == true;
     public bool IsExample => Selected?.Example == true;
-    public bool CanChooseAudio => !Copy && !IsExample;
-    public bool HasAudio => !string.IsNullOrWhiteSpace(Audio);
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool CanCreate => !Busy && !HasError && Selected is not null;
     public string InputSummary => IsExample ? UiLanguage.Get("NightSummary") : TemplatePreview.Inputs(Selected, selectedTemplate);
-    public string PreviewCaption => UiLanguage.Get(IsExample ? "NightCover" : "TemplatePreviewTime");
-    public string PreviewTip => UiLanguage.Get(IsExample ? "NightCover" : "TemplatePreviewTip");
+    public bool ShowPreviewDetails => !Copy && Selected is { Blank: false };
+    public string TemplateHint => Selected?.Template is { TemplateHint: { } hint } entry
+        ? entry.BuiltIn ? UiLanguage.Get(hint) : hint
+        : "";
+    public bool HasTemplateHint => TemplateHint.Length > 0;
+    private int PreviewSeconds => Selected?.Template?.PreviewSeconds ?? LibraryEntry.DEFAULT_PREVIEW_SECONDS;
+    public string PreviewCaption => IsExample ? UiLanguage.Get("NightCover") : UiLanguage.Format("TemplatePreviewTime", PreviewSeconds);
+    public string PreviewTip => IsExample ? UiLanguage.Get("NightCover") : UiLanguage.Format("TemplatePreviewTip", PreviewSeconds);
     public ProjectFile? PreviewSource => Copy ? null : TemplatePreview.Source(Selected, selectedTemplate);
 
     [ObservableProperty]
@@ -75,11 +79,15 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     private string rate;
 
     public ProjectChoice[] Choices { get; }
+    public ProjectTemplateGroup Templates { get; }
+    public ProjectChoice[] GeneralChoices => Templates.Choices;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditFormat))]
     [NotifyPropertyChangedFor(nameof(IsExample))]
-    [NotifyPropertyChangedFor(nameof(CanChooseAudio))]
+    [NotifyPropertyChangedFor(nameof(ShowPreviewDetails))]
+    [NotifyPropertyChangedFor(nameof(TemplateHint))]
+    [NotifyPropertyChangedFor(nameof(HasTemplateHint))]
     [NotifyPropertyChangedFor(nameof(PreviewCaption))]
     [NotifyPropertyChangedFor(nameof(PreviewTip))]
     [NotifyPropertyChangedFor(nameof(CanCreate))]
@@ -89,10 +97,6 @@ internal sealed partial class NewProjectViewModel : ObservableObject
 
     [ObservableProperty]
     private bool includeCode;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAudio))]
-    private string? audio;
 
     [ObservableProperty]
     private string target = "";
@@ -120,6 +124,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         OnPropertyChanged(nameof(InputSummary));
         OnPropertyChanged(nameof(PreviewCaption));
         OnPropertyChanged(nameof(PreviewTip));
+        OnPropertyChanged(nameof(TemplateHint));
         if (!Busy && Selected?.Template is { BuiltIn: true })
         {
             OnSelectedChanged(Selected);
@@ -168,7 +173,6 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     partial void OnWidthChanged(string value) => UpdatePreview();
     partial void OnHeightChanged(string value) => UpdatePreview();
     partial void OnRateChanged(string value) => UpdatePreview();
-    partial void OnAudioChanged(string? value) => UpdatePreview();
 
     public void CancelTemplateRead() => templateRead?.Cancel();
 
@@ -209,10 +213,13 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         OnPropertyChanged(nameof(PreviewSource));
     }
 
-    public Task<byte[]> RenderThumbnailAsync(ProjectFile source, CancellationToken token) =>
-        operations.RunAsync("Tasks.TemplatePreview", context =>
-            Task.Run(() => TemplatePreview.RenderAsync(source, context.CancellationToken), context.CancellationToken),
+    public Task<byte[]> RenderThumbnailAsync(ProjectFile source, CancellationToken token)
+    {
+        var seconds = PreviewSeconds;
+        return operations.RunAsync("Tasks.TemplatePreview", context =>
+            Task.Run(() => TemplatePreview.RenderAsync(source, context.CancellationToken, seconds), context.CancellationToken),
             restrictEditing: false, canCancel: true, keepHistory: false, resource: source.Path, cancellationToken: token);
+    }
 
     private (int Width, int Height, FrameRate Rate) ReadFormat()
     {
@@ -258,10 +265,6 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             if (Path.Exists(Path.GetDirectoryName(Target)))
             {
                 throw new IOException(UiLanguage.Get("ProjectFolderExists"));
-            }
-            if (CanChooseAudio && HasAudio && (!File.Exists(Audio) || AssetCatalog.Classify(Audio) != AssetKind.Audio))
-            {
-                throw new InvalidDataException(UiLanguage.Get("MasterAudioMissing"));
             }
         }
         catch (Exception error)
@@ -313,19 +316,12 @@ internal sealed partial class NewProjectViewModel : ObservableObject
                 var format = ReadFormat();
                 document = new(Name, format.Width, format.Height, format.Rate);
             }
-            var master = !Copy && HasAudio ? Audio : null;
-            return await operations.RunAsync(Copy ? "Tasks.SaveProjectCopy" : "Tasks.CreateProject", async context =>
+            return await operations.RunAsync(Copy ? "Tasks.SaveProjectCopy" : "Tasks.CreateProject", context =>
             {
                 context.ReportProgress(new(Detail: document.Name));
-                var info = master is null ? null : await MediaProbe.ReadAsync(master, context.CancellationToken);
-                if (info is { HasAudio: false })
-                {
-                    throw new InvalidDataException(UiLanguage.Get("MasterAudioNoStream"));
-                }
                 context.EnterCommit();
-                return await Task.Run(() => ProjectCreationService.Create(directory, document, source, master,
-                    info?.DurationSeconds));
-            }, canCancel: master is not null, resource: Target);
+                return Task.Run(() => ProjectCreationService.Create(directory, document, source));
+            }, resource: Target);
         }
         catch (OperationCanceledException)
         {

@@ -45,7 +45,6 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
       <TextBlock Classes="note" Text="{Binding Length}"/>
-      <CheckBox Content="{DynamicResource NV.ReplaceMusicMaster}" IsChecked="{Binding UpdateMaster, Mode=TwoWay}"/>
     </StackPanel>
     <Border Grid.Row="1" Background="{DynamicResource WorkbenchSurface}" CornerRadius="5" Padding="14,8">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">

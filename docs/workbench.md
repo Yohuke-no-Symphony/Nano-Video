@@ -54,12 +54,12 @@ History retains up to 50 recent items. Clearing history leaves active tasks runn
 
 ## Project files and reusable assets
 
-### Dissolve between two artworks
+### Dissolve between two images
 
-1. Choose a blank project from File → New Project. Optionally select master audio and let the workbench create an audio clip.
+1. Choose a blank project from File → New Project. Set the canvas size and frame rate.
 2. Drag two images from the system file manager to Project, then place them end to end on one visual track. Each image defaults to five seconds. Drag edges to adjust.
 3. Expand Built-in Presets → Basic Editing in Project and drop Cross Dissolve on the join. Select it and adjust duration in Inspector. Two five-second images with a two-second transition occupy eight seconds. Audio tracks and chapter markers retain their positions.
-4. For a spectrum across both images choose Create → Node Graph → New Generator Graph and drag it to a separate visual track above. Extend the effect over both artworks and select the audio sampling track in Inspector. Swapping images or moving the transition leaves this layer intact.
+4. For a continuous overlay, choose Create → Node Graph → New Generator Graph and drag it to a separate track above the images. Extend the effect across both shots. Moving the transition leaves this layer intact.
 
 ### Project panel
 
@@ -71,7 +71,7 @@ External imports including audio are copied into `Assets/`. Files placed directl
 | --- | --- |
 | Empty space and folders | Create folders, timelines, graphs, materials, text styles, HLSL shaders and C# scripts. Import files or entire folders, paste or refresh |
 | Timeline | Double-click, press Enter or use the context menu to open. Preview and timeline headers show the current composition. Duplicate a timeline or drop another into the current one as a precomposition |
-| Media | Preview, add to timeline or locate and reimport. Audio can become master audio |
+| Media | Preview, add to timeline or locate and reimport |
 | Graph | Drop generators onto visual tracks, filters onto clips or groups and transitions onto joins. Drop graphs into another graph when published ports and nodes are compatible |
 | Scripts and shaders | Double-click opens the external IDE by default. Right-click Open With for the built-in editor. Add to Node Graph creates an instance. Removing it preserves source. See [Script development](script-projects.md) |
 | Materials and text styles | Double-click to edit. Apply a material or link a style by dropping it on a compatible clip. You can update a style from selected text |
@@ -87,13 +87,13 @@ Canvas, timeline and instance parameter undo affects the owning composition only
 
 Moves, renames, matching `.meta` and HLSL references can be restored together. Explicit import undo moves only unmodified, unreferenced copies created by that import. Originals stay. Reverted copies go to project `backup/undo-*` and support redo in this session. Backups left there can be recovered manually after closing. Resolve reference conflicts, occupied paths or external file changes before retrying. Restore trashed assets through the system together with matching `.meta` files.
 
-Dragging external files to Project copies and registers them without creating clips. Even the first audio import leaves tracks, master audio, sampling and range unchanged. Drag directly from the system onto the timeline to import and place together. Reuse library assets repeatedly with independent clip trims, positions and effects. Audio, video, images and MIDI are copied into the project. Files already under `Assets/` register in place.
+Dragging external files to Project copies and registers them without creating clips. Tracks, sampling bindings and range stay unchanged. Drag directly from the system onto the timeline to import and place together. Reuse library assets repeatedly with independent clip trims, positions and effects. Audio, video, images and MIDI are copied into the project. Files already under `Assets/` register in place.
 
 To share across projects, select files or folders in Project and use File → Export Asset Package to save a `.nvpackage`. In the destination project use File → Import Asset Package and review dependencies and matching GUIDs. See [Asset packages](asset-packages.md) for update, skip, independent copies and preserving variant relationships.
 
 Built-in Presets shows a lock. All 30 transitions in three groups are ready to use. To customize, right-click and choose Copy to Project or select a cut's transition and choose Duplicate and Replace in Inspector for an independent copy at that cut.
 
-Filter Templates and Node Groups by built-in or personal origin. Double-click a compatible personal template to make a timeline for the current track. With an editable graph open, double-click a [node group](../NodeGroups/README.md) to insert it. For whole-project templates use File → New Project. See [Asset reuse](library.md) and [Multiple timelines and subgraphs](timelines.md).
+Filter Templates and Node Groups by built-in or personal origin. Double-click a compatible template to copy its active timeline and dependencies into a new timeline. With an editable graph open, double-click a [node group](../NodeGroups/README.md) to insert it. For whole-project templates use File → New Project. See [Asset reuse](library.md) and [Multiple timelines and subgraphs](timelines.md).
 
 ## Select part of a source
 
@@ -134,7 +134,7 @@ Clicking a Shader Graph or VFX Graph file shows the whole graph in Inspector. Se
 
 | Category | Common paths |
 | --- | --- |
-| Input and Analysis | Assets → Audio Input, MIDI Input, Artwork. Analysis → Spectrum Analysis, Volume Envelope |
+| Input and Analysis | Assets → Audio Input, MIDI Input, Image input. Analysis → Spectrum Analysis, Volume Envelope |
 | Time and Numbers | Time, Number, Math → Multiply, Range Mapping → Cubic Smooth |
 | Logic and Flow | Compare, Conditional → Layer Branch, Loop → Loop Input and For Loop |
 | Variables | Write Variable, Read Variable |

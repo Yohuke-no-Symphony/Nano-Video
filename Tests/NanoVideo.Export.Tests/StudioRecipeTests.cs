@@ -20,10 +20,8 @@ public sealed class StudioRecipeTests : IDisposable
         var keep = !string.IsNullOrWhiteSpace(delivery);
         var library = new LibraryCatalog(root.FullName);
         var file = ProjectCreationService.Create(root.FullName, new("工作稿", 480, 270, new(24)));
-        var master = await SignalAsync("粉红噪声", "anoisesrc=color=pink:seed=7:amplitude=0.08");
-        file = AssetCatalog.Import(file, master);
-        var masterId = file.Document.Assets.Single().Id;
-        file = file with { Document = file.Document with { MasterId = masterId } };
+        var noise = await SignalAsync("粉红噪声", "anoisesrc=color=pink:seed=7:amplitude=0.08");
+        file = AssetCatalog.Import(file, noise, out var soundtrack, null, default);
         var mirror = Assert.Single(library.ListGroups(), item => item.BuiltIn && item.Name == "镜像频谱");
         var imageNode = NodeCatalog.Create("Image", 0, 0);
         var layer = NodeCatalog.Create("Blend", 750, 0);
@@ -44,13 +42,12 @@ public sealed class StudioRecipeTests : IDisposable
         ]);
         var image = Path.Combine(root.FullName, "潮汐.png");
         DrawBackdrop(image);
-        foreach (var path in new[] { track, midi, image })
-        {
-            file = AssetCatalog.Import(file, path);
-        }
+        file = AssetCatalog.Import(file, track, out var analysis, null, default);
+        file = AssetCatalog.Import(file, midi);
+        file = AssetCatalog.Import(file, image);
         var imageId = file.Document.Assets.Single(a => a.Kind == AssetKind.Image).Id;
-        graph = Customize(graph, file.Document, reflection.GroupId);
-        file = Arrange(file, graph, masterId);
+        graph = Customize(graph, file.Document, reflection.GroupId, analysis.Id);
+        file = Arrange(file, graph, soundtrack.Id);
         var organized = AssetFolders.Create(file.Document, AssetFolders.Root, "舞台");
         var stageFolder = organized.Folders[^1].Id;
         organized = AssetFolders.Create(organized, stageFolder, "光效");
@@ -60,10 +57,7 @@ public sealed class StudioRecipeTests : IDisposable
             organized = AssetFolders.MoveScript(organized, node.Id, node.Kind == "Shader" ? lightFolder : stageFolder);
         }
         organized = AssetFolders.Create(organized, AssetFolders.Root, "分析素材");
-        foreach (var source in organized.Assets.Where(item => item.Id != organized.MasterId && item.Kind == AssetKind.Audio))
-        {
-            organized = AssetFolders.MoveAsset(organized, source.Id, organized.Folders[^1].Id);
-        }
+        organized = AssetFolders.MoveAsset(organized, analysis.Id, organized.Folders[^1].Id);
         file = file with { Document = organized };
         file = ProjectStore.Persist(file);
         var group = library.SaveGroup("星潮组合", file, graph, graph.Nodes.Select(n => n.Id).ToHashSet());
@@ -74,14 +68,16 @@ public sealed class StudioRecipeTests : IDisposable
         var copiedImage = copy.Assets.Single(a => a.Kind == AssetKind.Image);
         Assert.NotEqual(imageId, copiedImage.Id);
         Assert.Equal("星潮", Assert.Single(personal.Document.Sequence.Markers).Name);
-        var audio = personal.Document.Assets.Single(a => a.Id == personal.Document.MasterId);
-        target = AssetCatalog.Import(target with { Document = copy }, AssetCatalog.Resolve(personal, audio));
-        target = Arrange(target, copy.Graph!, target.Document.Assets.Last().Id);
+        var clip = Assert.Single(personal.Document.Sequence.Tracks.SelectMany(t => t.Clips), c => c.Kind == ClipKind.Audio);
+        var audio = personal.Document.Assets.Single(a => a.Id == clip.AssetId);
+        target = AssetCatalog.Import(target with { Document = copy }, AssetCatalog.Resolve(personal, audio),
+            out var imported, null, default);
+        target = Arrange(target, copy.Graph!, imported.Id);
         ProjectStore.Save(target);
         await VerifyAsync(ProjectStore.Open(target.Path), keep ? delivery : null);
     }
 
-    private static ProjectFile Arrange(ProjectFile file, NodeGraph graph, Guid master)
+    private static ProjectFile Arrange(ProjectFile file, NodeGraph graph, Guid audioId)
     {
         var asset = new GraphAsset(Guid.NewGuid(), "星潮", graph) { Kind = GraphKind.Generator };
         var effect = new EffectInstance(Guid.NewGuid(), asset.Id);
@@ -89,9 +85,9 @@ public sealed class StudioRecipeTests : IDisposable
         {
             Clips = [new(Guid.NewGuid(), "星潮", ClipKind.Effect, 0, 3) { Generator = effect }]
         };
-        var audio = new Track(Guid.NewGuid(), "主音轨", TrackKind.Standard)
+        var audio = new Track(Guid.NewGuid(), "配乐", TrackKind.Standard)
         {
-            Clips = [new(Guid.NewGuid(), "音源", ClipKind.Audio, 0, 3) { AssetId = master }]
+            Clips = [new(Guid.NewGuid(), "音源", ClipKind.Audio, 0, 3) { AssetId = audioId }]
         };
         var sequence = new TimelineSequence
         {
@@ -102,14 +98,13 @@ public sealed class StudioRecipeTests : IDisposable
         {
             Document = ScriptAssets.Normalize(file.Document with
             {
-                Graph = null, Graphs = [asset], Sequence = sequence, MasterId = master
+                Graph = null, Graphs = [asset], Sequence = sequence
             })
         };
     }
 
-    private static NodeGraph Customize(NodeGraph graph, ProjectDocument project, Guid? mirrorGroup)
+    private static NodeGraph Customize(NodeGraph graph, ProjectDocument project, Guid? mirrorGroup, Guid analysisId)
     {
-        var analysis = project.Assets.Single(a => a.Kind == AssetKind.Audio && a.Id != project.MasterId);
         var input = graph.Nodes.Single(n => n.Kind == "Audio" && n.GroupId == mirrorGroup);
         var image = graph.Nodes.Single(n => n.Kind == "Image");
         var spectrum = graph.Nodes.Single(n => n.Kind == "DualSpectrum");
@@ -143,7 +138,7 @@ public sealed class StudioRecipeTests : IDisposable
         };
         var nodes = graph.Nodes.Select(n => n.Kind switch
         {
-            "Audio" when n.Id == input.Id => n with { AssetId = analysis.Id },
+            "Audio" when n.Id == input.Id => n with { AssetId = analysisId },
             "Midi" => n with { AssetId = project.Assets.Single(a => a.Kind == AssetKind.Midi).Id },
             "Image" => n with { AssetId = project.Assets.Single(a => a.Kind == AssetKind.Image).Id },
             "Ring" => n with { Gain = 240, Settings = new(n.Settings) { ["AnchorY"] = "0.33" } },

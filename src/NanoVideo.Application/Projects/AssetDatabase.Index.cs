@@ -175,7 +175,7 @@ public static partial class AssetDatabase
         {
             if (id == document.TimelineId)
             {
-                timeline = timeline with { Sequence = document.Sequence, MasterId = document.MasterId };
+                timeline = timeline with { Sequence = document.Sequence };
             }
             var sequence = timeline.Sequence;
             var local = ProjectReferences.LocalSources(sequence)

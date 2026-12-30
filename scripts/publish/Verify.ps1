@@ -55,7 +55,7 @@ function Test-NanoVideoResources
     param([string] $Payload)
     $ids = [Collections.Generic.HashSet[guid]]::new()
     $catalogs = @(
-        @{ Directory = 'Templates/Builtin'; Filter = 'Builtin.*.nvproj'; Count = 8 },
+        @{ Directory = 'Templates/Builtin'; Filter = 'Builtin.*.nvproj'; Count = 12 },
         @{ Directory = 'NodeGroups/Builtin'; Filter = 'Builtin.*.json'; Count = 8 },
         @{ Directory = 'Presets/Transitions'; Filter = '*.nvgraph'; Count = 30; Kind = 3 },
         @{ Directory = 'Presets/Vfx'; Filter = '*.nvgraph'; Count = 3; Kind = 5 }

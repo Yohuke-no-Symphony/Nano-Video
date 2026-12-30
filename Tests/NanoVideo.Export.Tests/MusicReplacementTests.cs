@@ -13,6 +13,21 @@ public sealed class MusicReplacementTests
     private readonly BeatMap beats = BeatMap.Manual(96, 0, 100);
 
     [Fact]
+    public void ReplacingAClipLeavesDirectInputsAloneUnlessSelected()
+    {
+        var document = Project();
+        var clip = document.Sequence.Tracks[0].Clips[0];
+        var plan = new MusicReplacementPlan(document, clip.Id);
+        Assert.Contains(plan.Inputs, input => input.Route == MusicInputRoute.Direct);
+        var edited = plan.Replace(new(after.Id, 60, 84), 100, beats, new HashSet<MusicReplacementInput>());
+        Assert.Equal(after.Id, edited.Sequence.Tracks[0].Clips[0].AssetId);
+        Assert.Same(document.Sequence.Tracks[1], edited.Sequence.Tracks[1]);
+        var controller = Assert.Single(edited.Sequence.Controllers);
+        Assert.Same(document.Sequence.Controllers[0], controller);
+        Assert.Equal(before.Id, controller.AssetId);
+    }
+
+    [Fact]
     public void OnlyCurrentTimelineAndItsFollowingInputsChangeThenUndoTogether()
     {
         var document = Project();
@@ -21,11 +36,10 @@ public sealed class MusicReplacementTests
         var active = document.TimelineId;
         var other = document.Timelines[1];
         var plan = new MusicReplacementPlan(document, clip.Id);
-        Assert.True(plan.SuggestedMaster);
+        Assert.Equal(before.Id, plan.PreviousId);
         Assert.Single(plan.Bakes);
         var request = new SourceSelection(after.Id, 60, 84);
-        var edited = plan.Replace(request, 100, beats, true, Follow(plan));
-        Assert.Equal(after.Id, edited.MasterId);
+        var edited = plan.Replace(request, 100, beats, Follow(plan));
         Assert.Same(document.Sequence.Markers, edited.Sequence.Markers);
         Assert.Same(document.Sequence.Tracks[1], edited.Sequence.Tracks[1]);
         Assert.Equal(clip with { AssetId = after.Id, SourceIn = 60, SourceDuration = 100 },
@@ -41,16 +55,15 @@ public sealed class MusicReplacementTests
         var history = new ProjectHistory();
         history.Record(document);
         var alternate = TimelineFiles.Select(edited, other.Id);
-        Assert.Equal(before.Id, alternate.MasterId);
+        Assert.Equal(before.Id, alternate.Sequence.Tracks[0].Clips[0].AssetId);
         Assert.Same(other.Sequence, alternate.Sequence);
         var back = TimelineFiles.Select(alternate, active);
-        Assert.Equal(after.Id, back.MasterId);
+        Assert.Equal(after.Id, back.Sequence.Tracks[0].Clips[0].AssetId);
         history.Rebase(back);
         var restored = history.Undo(back);
-        Assert.Equal(before.Id, restored.MasterId);
         Assert.Equal(original, Assert.Single(restored.Sequence.Controllers));
         Assert.Equal(clip, restored.Sequence.Tracks[0].Clips[0]);
-        Assert.Equal(after.Id, history.Redo(restored).MasterId);
+        Assert.Equal(edited.Sequence.Tracks[0].Clips[0], history.Redo(restored).Sequence.Tracks[0].Clips[0]);
     }
 
     [Fact]
@@ -87,11 +100,12 @@ public sealed class MusicReplacementTests
         var plan = new MusicReplacementPlan(document, audio.Clips[0].Id);
         Assert.Single(plan.Inputs, item => item.Route == MusicInputRoute.Nested);
         var selected = plan.Inputs.Where(item => item.OwnerId == input.Id || item.OwnerId == effect.Id).ToHashSet();
-        var edited = plan.Replace(new(after.Id, 0, 24), 24, beats, false, selected);
+        var edited = plan.Replace(new(after.Id, 0, 24), 24, beats, selected);
         var isolated = edited.Sequence.Controllers[1];
         Assert.Same(controller, edited.Sequence.Controllers[0]);
         Assert.Equal(audio.Id, isolated.TrackId);
-        Assert.Equal(before.Id, edited.MasterId);
+        Assert.Equal(after.Id, edited.Sequence.Tracks[0].Clips[0].AssetId);
+        Assert.Equal(before.Id, edited.Sequence.Controllers[0].AssetId);
         Assert.Same(alternate, edited.Timelines[1]);
         Assert.Same(graph, edited.Graphs[0]);
         var changed = edited.Sequence.Tracks[1];
@@ -99,7 +113,7 @@ public sealed class MusicReplacementTests
         Assert.Equal(controller.Id, changed.Clips[0].Drivers["Opacity"][0].ControllerId);
         Assert.Equal([audio.Clips[0].Id], SourceResolver.Resolve(changed.Effects[0], node));
         Assert.Equal([before.Id], SourceResolver.Resolve(changed.Effects[1], node));
-        Assert.Equal(isolated.Id, plan.Replace(new(after.Id, 0, 24), 24, beats, false, selected).Sequence.Controllers[1].Id);
+        Assert.Equal(isolated.Id, plan.Replace(new(after.Id, 0, 24), 24, beats, selected).Sequence.Controllers[1].Id);
     }
 
     [Fact]
@@ -117,11 +131,11 @@ public sealed class MusicReplacementTests
         var plan = new MusicReplacementPlan(document, clip.Id);
         Assert.Null(plan.ExistingBeats(after.Id));
         var error = Assert.Throws<InvalidOperationException>(() =>
-            plan.Replace(new(after.Id, 10, 56), 80, null, true, Follow(plan)));
+            plan.Replace(new(after.Id, 10, 56), 80, null, Follow(plan)));
         Assert.Contains("1", error.Message);
-        Assert.Equal(before.Id, document.MasterId);
+        Assert.Same(clip, document.Sequence.Tracks[0].Clips[0]);
         Assert.Equal(before.Id, clip.AssetId);
-        var changed = plan.Replace(new(after.Id, 10, 58), 80, null, true, Follow(plan));
+        var changed = plan.Replace(new(after.Id, 10, 58), 80, null, Follow(plan));
         Assert.Equal(14, changed.Sequence.Tracks[0].Clips[0].SourceTime(2));
         Assert.Empty(changed.Sequence.Controllers[0].BeatsFor(after.Id)!.Points);
         Assert.Equal(120, changed.Sequence.Controllers[0].BeatsFor(before.Id)!.Bpm);
@@ -137,7 +151,7 @@ public sealed class MusicReplacementTests
 
     private ProjectDocument Project()
     {
-        var controller = new MusicController(Guid.NewGuid(), "Master")
+        var controller = new MusicController(Guid.NewGuid(), "Pulse")
         {
             AssetId = before.Id, Beats = BeatMap.Manual(120, 0, 60)
         };
@@ -161,7 +175,7 @@ public sealed class MusicReplacementTests
         };
         var first = new TimelineDocument(Guid.NewGuid(), "First", "first.nvtimeline", 64, 48, new(60))
         {
-            MasterId = before.Id, Sequence = sequence
+            Sequence = sequence
         };
         var second = first with { Id = Guid.NewGuid(), Name = "Second", Path = "second.nvtimeline" };
         return new("Music", 64, 48, new(60))
@@ -169,7 +183,6 @@ public sealed class MusicReplacementTests
             Assets = [before, after],
             TimelineId = first.Id,
             TimelineName = first.Name,
-            MasterId = first.MasterId,
             Sequence = sequence,
             Timelines = [first, second]
         };

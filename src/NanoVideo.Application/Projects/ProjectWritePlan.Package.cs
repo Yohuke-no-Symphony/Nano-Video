@@ -17,24 +17,41 @@ public sealed partial class ProjectWritePlan
             ? item.Source : null;
 
     internal static ProjectWritePlan PreparePackage(AssetImportReview review, IReadOnlyDictionary<Guid, Guid> imported,
-        Func<ProjectWritePlan, ProjectDocument> project, Action<Guid, Stream> copy, CancellationToken token)
+        Func<ProjectWritePlan, ProjectDocument> project, Action<Guid, Stream> copy, CancellationToken token) =>
+        PrepareImport(review.Target, imported, project, (id, temp) =>
+        {
+            using var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            copy(id, stream);
+            stream.Flush(true);
+        }, token, review);
+
+    internal static ProjectWritePlan PrepareTemplate(ProjectFile file, IReadOnlyDictionary<Guid, Guid> imported,
+        IReadOnlyDictionary<Guid, string> sources) =>
+        PrepareImport(file, imported, _ => file.Document, (id, temp) => AssetCopy.Create(sources[id], temp), default);
+
+    private static ProjectWritePlan PrepareImport(ProjectFile target, IReadOnlyDictionary<Guid, Guid> imported,
+        Func<ProjectWritePlan, ProjectDocument> project, Action<Guid, string> copy, CancellationToken token,
+        AssetImportReview? review = null)
     {
-        var plan = new ProjectWritePlan(review.Target, token) { ImportedAssets = imported };
+        var plan = new ProjectWritePlan(target, token) { ImportedAssets = imported };
         try
         {
             plan.GuardManifest();
-            foreach (var (path, digest) in review.Revisions)
+            if (review is not null)
             {
-                if (plan.Watch(path) != digest)
+                foreach (var (path, digest) in review.Revisions)
                 {
-                    throw plan.Changed(path);
+                    if (plan.Watch(path) != digest)
+                    {
+                        throw plan.Changed(path);
+                    }
                 }
             }
             var document = project(plan);
-            var file = review.Target with { Document = document };
+            var file = target with { Document = document };
             AssetDatabase.ValidateIndex(file);
             var ids = imported.Values.ToHashSet();
-            var payloads = review.Package.Manifest.Files.ToDictionary(item => item.Id);
+            var payloads = review?.Package.Manifest.Files.ToDictionary(item => item.Id);
             var paths = document.Assets.Select(item => (item.Id, item.Path))
                 .Concat(document.Resources.Where(item => !item.IsText).Select(item => (item.Id, item.Path)));
             foreach (var (id, relative) in paths.Where(item => ids.Contains(item.Id)))
@@ -42,21 +59,17 @@ public sealed partial class ProjectWritePlan
                 token.ThrowIfCancellationRequested();
                 var path = AssetDisk.Resolve(file.DirectoryPath, relative);
                 var previous = plan.Watch(path);
-                if (!review.Revisions.ContainsKey(path) && (previous is not null || plan.Exists(path + ".meta")))
+                if (review?.Revisions.ContainsKey(path) != true && (previous is not null || plan.Exists(path + ".meta")))
                 {
                     throw plan.Changed(path);
                 }
                 // An alias or named range can change independently of the media bytes.
-                if (previous != null && payloads.GetValueOrDefault(id)?.Digest == previous)
+                if (previous != null && payloads?.GetValueOrDefault(id)?.Digest == previous)
                 {
                     continue;
                 }
                 var temp = plan.StageName();
-                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    copy(id, stream);
-                    stream.Flush(true);
-                }
+                copy(id, temp);
                 plan.Add(temp, path, previous, false, media: true);
             }
             plan.Result = ProjectStore.Stage(file, plan);

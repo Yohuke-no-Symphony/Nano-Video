@@ -62,7 +62,7 @@ macOS 使用 VideoToolbox 并核实系统的硬件加速属性。Windows 优先�
 
 ```sh
 dotnet test Tests/NanoVideo.Media.Tests -c Release
-dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~MasterTrackTests
+dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AudioMixExportTests
 ```
 
 常规测试生成 WAV、FLAC、变帧率视频、10 位 HEVC 和透明素材。可控设备用于验证未播放的队列、设备断开、定位和末尾排空。启用下列环境变量可进一步检查真实硬件。

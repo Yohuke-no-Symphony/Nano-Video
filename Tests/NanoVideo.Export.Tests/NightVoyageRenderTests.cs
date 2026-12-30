@@ -23,7 +23,7 @@ public sealed class NightVoyageRenderTests : IDisposable
         Assert.Equal((960, 540), (image.Width, image.Height));
         Assert.True(image.GetPixel(680, 156).Red > 220);
         var library = new LibraryCatalog(root.FullName);
-        Assert.Equal(8, library.ListTemplates().Count(item => item.BuiltIn));
+        Assert.Equal(8, library.ListTemplates().Count(item => item.TemplateCategory == "MusicVisualization"));
         var groups = library.ListGroups().Where(item => item.BuiltIn).ToArray();
         Assert.Equal(8, groups.Length);
         foreach (var group in groups)
@@ -40,10 +40,16 @@ public sealed class NightVoyageRenderTests : IDisposable
     {
         var file = await NightVoyage.CreateAsync(root.FullName);
         Assert.Empty(ScriptSources.Enumerate(file.Document));
-        foreach (var timeline in file.Document.Timelines.Where(t => t.MasterId.HasValue))
+        var scenes = file.Document.Timelines.Where(t => t.Sequence.Tracks
+            .SelectMany(track => track.Clips).Any(clip => clip.Kind == ClipKind.Audio)).ToArray();
+        Assert.Equal(3, scenes.Length);
+        foreach (var timeline in scenes)
         {
             var active = ProjectStore.Open(Path.Combine(file.DirectoryPath, timeline.Path));
+            var audio = Assert.Single(active.Document.Sequence.Tracks.SelectMany(t => t.Clips), c => c.Kind == ClipKind.Audio);
+            Assert.Equal(audio.AssetId, Assert.Single(active.Document.Sequence.Controllers).AssetId);
             using var pipeline = await FramePipeline.LoadAsync(active, default);
+            Assert.True(pipeline.Mix.HasAudio);
             Assert.Equal(24, pipeline.Duration);
             using var first = await FrameAsync(active.Document, pipeline, 0);
             using var later = await FrameAsync(active.Document, pipeline, 270);

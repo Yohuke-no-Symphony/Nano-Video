@@ -172,12 +172,19 @@ public sealed class AssetApiTests
     }
 
     [AvaloniaFact]
-    public async Task UnsavedGraphsAndActiveMasterUseTheSameDependenciesInTreeAndMcp()
+    public async Task UnsavedGraphsAndAudioClipsUseTheSameDependenciesInTreeAndMcp()
     {
         var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/offline.wav");
         await using var app = new McpStudioFixture(ProjectDocument.CreateDefault("References") with
         {
-            Assets = [audio], MasterId = audio.Id
+            Assets = [audio],
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "FX", TrackKind.Standard)
+                {
+                    Clips = [new(Guid.NewGuid(), "Sound", ClipKind.Audio, 0, 2) { AssetId = audio.Id }]
+                }]
+            }
         });
         var tree = Tree(app);
         var timeline = app.Studio.Document.TimelineId;
@@ -185,7 +192,15 @@ public sealed class AssetApiTests
         var deps = await app.InvokeAsync("list_dependencies", new { assetId = timeline });
         Assert.Contains(deps.GetProperty("dependencies").EnumerateArray(), item => item.GetProperty("assetId").GetGuid() == audio.Id);
         var refs = await app.InvokeAsync("list_references", new { assetId = audio.Id });
-        Assert.Contains(refs.GetProperty("references").EnumerateArray(), item => item.GetProperty("property").GetString() == "master");
+        var usage = Assert.Single(refs.GetProperty("references").EnumerateArray());
+        Assert.Equal("asset", usage.GetProperty("property").GetString());
+        Assert.Equal(app.Studio.Document.Sequence.Tracks[0].Clips[0].Id, usage.GetProperty("clipId").GetGuid());
+        var project = await app.InvokeAsync("get_project", new { });
+        var list = await app.InvokeAsync("list_timelines", new { });
+        var active = await app.InvokeAsync("get_timeline", new { timelineId = timeline });
+        Assert.False(project.TryGetProperty("masterId", out _));
+        Assert.False(Assert.Single(list.GetProperty("timelines").EnumerateArray()).TryGetProperty("masterId", out _));
+        Assert.False(active.TryGetProperty("masterId", out _));
         app.Studio.CreateSubgraph("Draft");
         var graph = Assert.Single(app.Studio.Document.Graphs);
         var info = await app.InvokeAsync("get_asset", new { path = graph.Path });

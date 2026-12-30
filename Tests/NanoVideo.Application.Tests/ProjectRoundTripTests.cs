@@ -45,8 +45,7 @@ public sealed class ProjectRoundTripTests : IDisposable
         File.WriteAllText(midi, "midi");
         file = AssetCatalog.Import(AssetCatalog.Import(file, audio), midi);
         Assert.All(file.Document.Assets, media => Assert.StartsWith("Assets/", media.Path));
-        file = file with { Document = file.Document with { MasterId = file.Document.Assets[0].Id } };
-        var id = file.Document.MasterId;
+        var ids = file.Document.Assets.Select(asset => asset.Id).ToArray();
         ProjectStore.Save(file);
         var copy = ProjectCreationService.Create(root.FullName, file.Document with { Name = "副本" }, file);
         Assert.Equal("初稿", ProjectStore.Open(file.Path).Document.Name);
@@ -54,7 +53,7 @@ public sealed class ProjectRoundTripTests : IDisposable
         File.Delete(midi);
         Directory.Delete(file.DirectoryPath, true);
         var reopened = ProjectStore.Open(copy.Path);
-        Assert.Equal(id, reopened.Document.MasterId);
+        Assert.Equal(ids, reopened.Document.Assets.Select(asset => asset.Id));
         Assert.All(reopened.Document.Assets, asset => Assert.True(File.Exists(AssetCatalog.Resolve(reopened, asset))));
     }
 

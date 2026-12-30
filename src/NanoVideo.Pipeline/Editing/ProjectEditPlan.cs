@@ -202,7 +202,7 @@ internal sealed class ProjectEditPlan
         var timeline = input with
         {
             Width = candidate.Width, Height = candidate.Height, FrameRate = candidate.FrameRate,
-            Range = candidate.Range, MasterId = candidate.MasterId, Sequence = candidate.Sequence, Export = candidate.Export
+            Range = candidate.Range, Sequence = candidate.Sequence, Export = candidate.Export
         };
         if (timelineId.HasValue ? timeline != candidate : timeline != input ||
             input.Timelines != candidate.Timelines || input.TimelineId != candidate.TimelineId)

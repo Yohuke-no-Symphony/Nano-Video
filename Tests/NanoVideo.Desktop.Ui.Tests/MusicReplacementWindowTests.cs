@@ -82,7 +82,7 @@ public sealed class MusicReplacementWindowTests : IDisposable
         Assert.Null(replacement.Result);
         Assert.Equal(2, replacement.Moves.Length);
         replacement.UseSongOnly();
-        Assert.Equal(selection.AssetId, replacement.Result!.MasterId);
+        Assert.Equal(selection.AssetId, replacement.Result!.Sequence.Tracks[0].Clips[0].AssetId);
         Assert.Same(document.Sequence.Markers, replacement.Result.Sequence.Markers);
         Assert.Same(picture, replacement.Result.Sequence.Tracks[1]);
         using var approved = new MusicReplacementViewModel(file, clip.Id, selection, editor.BeatTargets);
@@ -117,7 +117,7 @@ public sealed class MusicReplacementWindowTests : IDisposable
             Assert.True(sources.Bounds.Width > 200);
             Assert.True(accept.IsEnabled, model.Status);
             Assert.Equal(1, model.Result!.Sequence.Tracks[0].Clips[0].SourceIn);
-            Assert.Equal(selection.AssetId, model.Result.MasterId);
+            Assert.Equal(selection.AssetId, model.Result.Sequence.Tracks[0].Clips[0].AssetId);
             sources.SelectedIndex = 1;
             await model.Pending;
             Dispatcher.UIThread.RunJobs();
@@ -132,7 +132,7 @@ public sealed class MusicReplacementWindowTests : IDisposable
             Assert.Same(selection, model.Selected!.Range);
             Assert.Equal(1, model.Result!.Sequence.Tracks[0].Clips[0].SourceIn);
             var item = Assert.Single(model.Toggles);
-            item.Follow = false;
+            Assert.False(item.Follow);
             Assert.Equal(clip.AssetId, model.Result.Sequence.Controllers[0].AssetId);
             item.Follow = true;
             Assert.Equal(file.Document.Sequence.Tracks[0].Id, model.Result.Sequence.Controllers[0].TrackId);
@@ -167,7 +167,6 @@ public sealed class MusicReplacementWindowTests : IDisposable
         var document = ProjectDocument.CreateDefault("换曲") with
         {
             Assets = [old, next],
-            MasterId = old.Id,
             Subclips = [new(Guid.NewGuid(), "短选段", new(next.Id, 1, 3))],
             Sequence = new()
             {

@@ -17,7 +17,7 @@
   <a href="#run-from-source">Run from source</a>
 </p>
 
-Animate titles, images and paths directly on the canvas. Each track can hold text, graphics, video with sound, audio, MIDI and nested compositions. Start with an empty timeline and open the graph editor for custom effects or data-driven animation.
+Animate titles, images and paths directly on the canvas. Each track can hold text, graphics, video with sound, audio, MIDI and nested compositions. Start with an empty timeline or replace shots in an [opener or transition template](#templates). Open the graph editor for custom effects or data-driven animation.
 
 **Try an editable opening sequence.** Choose [夜航 · Night Voyage](Templates/NightVoyage/README.md) in the new project window. Change one title and compare the landscape, portrait and second film. The [creator guide](docs/creator-workflow.md) follows the same design from source selection to export.
 
@@ -40,13 +40,13 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 
 ## Quickstart
 
-1. Choose **New project** and start with a blank project. Pick a song now or drag audio onto the timeline later.
+1. Select **New project → Blank project**. Set the project name, folder, canvas size and frame rate.
 2. Drag two images from your file manager into the **Project** panel. Place them end to end on the same track. You can also drag files straight onto the timeline to import and place them in one step.
 3. Drag **Cross dissolve** from **Built-in presets** onto the cut. Select the transition and set its duration to 2 seconds in the Inspector. Two 5-second images now overlap for 2 seconds, giving you 8 seconds of visuals. Press **Space** to preview.
-4. To add an overlay that continues across the cut, choose **Create → Node graph → New generator** in the Project panel, drag it to the start of a separate track above the images and extend the effect clip to the end of the song.
+4. To keep an overlay visible across the cut, choose **Create → Node graph → New generator** in Project. Drag the graph to the start of a track above the images and extend the effect clip to eight seconds.
 5. Save with **Cmd/Ctrl + S**, then choose **File → Export video** to preview and configure the output.
 
-Importing audio into the Project panel alone leaves it out of playback. Preview and export mix the audible tracks on the timeline. The transition changes only the visual track, so a longer song will keep playing. Extend the last image or set an export range to match the visuals.
+You can preview and export the whole sequence without sound. To add sound, drag audio onto a timeline track. Importing it into Project alone leaves playback unchanged. Preview and export mix audible clips. Select a sampling source separately for audio-driven effects.
 
 ### Preview and inspect a shot
 
@@ -60,13 +60,24 @@ To work with a local client, open **Preferences → MCP** in the welcome window 
 
 ## Templates
 
-The Night Voyage sample includes original artwork and test audio. Enable the programming option to add a C# component, an editor tool and an HLSL material. All eight bundled templates use format v1. Choose a template in the welcome screen or add it to an existing project from the library.
+Expand **Video effects** in **New project** and choose a [cinematic opener, snowfall opener, ribbon transition or vertical speed cut](Templates/README.md). Import your footage, select **Shot A** or another sample shot and change its source under **Content**. Animation curves and transitions stay in place.
+
+| Cinematic opener | Snowfall opener | Ribbon transition | Vertical speed cuts |
+| :---: | :---: | :---: | :---: |
+| ![Cinematic opener](docs/assets/cinematic-opener.png) | ![Snowfall opener](docs/assets/snowfall-opener.png) | ![Ribbon transition](docs/assets/ribbon-transition.png) | ![Vertical speed cuts](docs/assets/vertical-cuts.png) |
+
+The Night Voyage sample includes original artwork and test audio. Enable the programming option to add a C# component, an editor tool and an HLSL material. Expand **Music visualization** to see eight more templates. The section starts collapsed.
+
+<details>
+<summary>Show music visualization examples</summary>
 
 | Neon Sunset · 霓虹落日 | Orbital Eclipse · 星轨日蚀 | Ink Mountains · 水墨远山 |
 | :---: | :---: | :---: |
 | ![Pink spectrum bars reflected below a sunset](docs/assets/neon-sunset.png) | ![Waveforms orbiting an eclipse](docs/assets/orbital-eclipse.png) | ![A spectrum over a lake beneath misty mountains](docs/assets/ink-mountains.png) |
 
-For examples of music-driven layers, see [note grouping](docs/note-groups.md) and [music effects](docs/music-effects.md). Drag a [node group](NodeGroups/README.md) into an editable graph and connect its layer to the graph output or a compositor. [Save a personal template](docs/library.md) to reuse a complete arrangement. Applying a template to an open project creates a new timeline with your existing audio, MIDI, markers and range. Assign sampling sources to the imported effects in Properties.
+</details>
+
+For examples of music-driven layers, see [note grouping](docs/note-groups.md) and [music effects](docs/music-effects.md). Drag a [node group](NodeGroups/README.md) into an editable graph and connect its layer to the graph output or a compositor. [Save a personal template or install one in a custom category](docs/library.md) to reuse a complete arrangement. Applying a template to an open project creates an independent copy of the template’s active timeline, including its clips, markers, range and sampling bindings.
 
 ## Make a vertical cut
 

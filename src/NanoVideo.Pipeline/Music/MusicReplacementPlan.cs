@@ -24,8 +24,6 @@ public sealed partial class MusicReplacementPlan
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidMedia"));
         }
         PreviousId = id;
-        SuggestedMaster = document.MasterId == id &&
-            document.Sequence.Tracks.Sum(track => track.Clips.Count(clip => clip.AssetId == id)) == 1;
         trackIds = document.Sequence.Hierarchy(Track).Select(parent => parent.Id).ToHashSet();
         Inputs = DiscoverInputs();
         Bakes = DriverBake.Enumerate(document.Sequence).Select(item => LanguageCatalog.Format("ReplaceMusicBaked",
@@ -37,7 +35,6 @@ public sealed partial class MusicReplacementPlan
     public Track Track { get; }
     public Clip Target { get; }
     public Guid PreviousId { get; }
-    public bool SuggestedMaster { get; }
     public MusicReplacementInput[] Inputs { get; }
     public string[] Bakes { get; }
 
@@ -54,7 +51,7 @@ public sealed partial class MusicReplacementPlan
             ?? (assetId == PreviousId ? onTrack.Select(item => item.Beats).FirstOrDefault(map => map != null) : null);
     }
 
-    public ProjectDocument Replace(SourceSelection source, double duration, BeatMap? beats, bool setMaster,
+    public ProjectDocument Replace(SourceSelection source, double duration, BeatMap? beats,
         IReadOnlySet<MusicReplacementInput> follow)
     {
         var asset = Original.Assets.FirstOrDefault(item => item.Id == source.AssetId);
@@ -63,10 +60,6 @@ public sealed partial class MusicReplacementPlan
             follow.Any(input => input.Route != MusicInputRoute.Direct || !Inputs.Contains(input)))
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidMedia"));
-        }
-        if (setMaster && asset.Kind != AssetKind.Audio)
-        {
-            throw new InvalidOperationException(LanguageCatalog.Get("ReplaceMusicAudioMaster"));
         }
         var shortage = Target.Duration - Available(source);
         if (shortage > 1e-8)
@@ -83,7 +76,7 @@ public sealed partial class MusicReplacementPlan
         };
         var sequence = TimelineProperties.ChangeClip(Original.Sequence, Target.Id, _ => updated);
         sequence = Route(sequence, asset.Id, beats, follow);
-        return Validate(Original with { Sequence = sequence, MasterId = setMaster ? asset.Id : Original.MasterId });
+        return Validate(Original with { Sequence = sequence });
     }
 
     public ProjectDocument Follow(ProjectDocument replacement, BeatFollowTargets targets, BeatMap? oldBeats,

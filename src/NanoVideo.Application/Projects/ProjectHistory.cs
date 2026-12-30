@@ -34,8 +34,7 @@ public sealed class ProjectHistory
             .Concat(ResourceReferences.TimelineResources(stored.Sequence))
             .Concat(ProjectReferences.Effects(stored.Sequence).Select(e => e.GraphId)
                 .Where(id => stored.Graphs.Any(g => g.Id == id)));
-        return (!stored.MasterId.HasValue || available.Contains(stored.MasterId.Value)) &&
-            required.All(id => id == Guid.Empty || available.Contains(id));
+        return required.All(id => id == Guid.Empty || available.Contains(id));
     }
 
     private TimelineHistoryEntry? Peek(bool isUndo) =>

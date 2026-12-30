@@ -109,7 +109,7 @@ internal sealed partial class StudioController
 
     private static bool IsResourceEdit(ProjectDocument before, ProjectDocument next) =>
         before.Sequence == next.Sequence && before.TimelineId == next.TimelineId &&
-        before.MasterId == next.MasterId && before.Width == next.Width && before.Height == next.Height &&
+        before.Width == next.Width && before.Height == next.Height &&
         before.FrameRate == next.FrameRate && before.Range == next.Range && before.Export == next.Export &&
         (before.Assets != next.Assets || before.Subclips != next.Subclips || before.Scripts != next.Scripts || before.Resources != next.Resources ||
          before.Graphs != next.Graphs || before.Folders != next.Folders || before.Graph != next.Graph ||

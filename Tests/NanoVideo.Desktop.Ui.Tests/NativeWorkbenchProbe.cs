@@ -1498,7 +1498,7 @@ internal static class NativeWorkbenchProbe
         };
         var signal = Path.Combine(folder, "测试信号.wav");
         WriteSignal(signal);
-        return ProjectCreationService.Create(folder, new ProjectDocument("夜航", 1280, 720, new(24))
+        return SourceTestAudio.CreateProject(folder, new ProjectDocument("夜航", 1280, 720, new(24))
         {
             TimelineName = "片头标题", Range = new(0, 4),
             Sequence = new()
@@ -1509,7 +1509,7 @@ internal static class NativeWorkbenchProbe
                     new(Guid.NewGuid(), "底板", TrackKind.Standard) { Clips = [plate] }
                 ]
             }
-        }, masterAudio: signal, masterDuration: 16);
+        }, signal, 16);
     }
 
     private static async Task CaptureOutput(StudioController studio, string output, CancellationToken token)
@@ -1728,7 +1728,64 @@ internal static class NativeWorkbenchProbe
                     {
                         throw new InvalidOperationException($"Missing localization in {pack.LanguageID}");
                     }
+                    var videoSection = setup.Section("VideoEffects");
+                    var musicSection = setup.Section("MusicVisualization");
+                    var videos = setup.ChoiceList("VideoEffects");
+                    var visualizers = setup.ChoiceList("MusicVisualization");
+                    if (setup.Sections.Values.Any(section => section.IsExpanded || section.BodyHost.IsVisible))
+                    {
+                        throw new InvalidOperationException("Template categories should start collapsed.");
+                    }
                     Save(setup, output, $"new-project-{pack.LanguageID}.png");
+                    videoSection.InspectorSectionToggle.Focus(NavigationMethod.Directional);
+                    videoSection.InspectorSectionToggle.RaiseEvent(new KeyEventArgs
+                    {
+                        RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right
+                    });
+                    Assert.True(videoSection.IsExpanded);
+                    var video = videos.Items.OfType<ProjectChoice>()
+                        .Single(item => item.Name == pack.Strings["VideoSnow"]);
+                    videos.SelectedItem = video;
+                    while (setup.Thumbnail.Source is null)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        await Task.Delay(25, token);
+                    }
+                    Save(setup, output, $"new-video-{pack.LanguageID}.png");
+                    var size = setup.ClientSize;
+                    setup.Width = setup.MinWidth;
+                    setup.Height = setup.MinHeight;
+                    await Task.Delay(150, token);
+                    Assert.True(musicSection.InspectorSectionToggle.Focus(NavigationMethod.Directional));
+                    Assert.False(musicSection.IsExpanded);
+                    Assert.Same(video, videos.SelectedItem);
+                    Assert.True(setup.PreviewBox.IsEffectivelyVisible && setup.Submit.IsEnabled);
+                    var viewport = setup.PreviewDetails.FindAncestorOfType<ScrollViewer>()!;
+                    var bottom = setup.PreviewDetails.TranslatePoint(new(0, setup.PreviewDetails.Bounds.Height), viewport);
+                    Assert.True(bottom?.Y <= viewport.Bounds.Height, $"Clipped preview in {pack.LanguageID}.");
+                    Save(setup, output, $"new-video-narrow-{pack.LanguageID}.png");
+                    videoSection.IsExpanded = false;
+                    musicSection.InspectorSectionToggle.RaiseEvent(new KeyEventArgs
+                    {
+                        RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right
+                    });
+                    Assert.True(musicSection.IsExpanded);
+                    setup.Width = size.Width;
+                    setup.Height = size.Height;
+                    visualizers.SelectedItem = visualizers.Items.OfType<ProjectChoice>()
+                        .Single(item => item.Name == pack.Strings["NodeBackdropAurora"]);
+                    while (setup.Thumbnail.Source is null)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        await Task.Delay(25, token);
+                    }
+                    await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+                    if (!visualizers.IsEffectivelyVisible || !setup.PreviewBox.IsEffectivelyVisible ||
+                        !setup.Submit.IsEnabled || setup.Templates.SelectedItem is not null || videos.SelectedItem is not null)
+                    {
+                        throw new InvalidOperationException($"Template selection failed in {pack.LanguageID}.");
+                    }
+                    Save(setup, output, $"new-template-{pack.LanguageID}.png");
                     if (pack.LanguageID != "zh-CN")
                     {
                         Save(window, output, $"workbench-{pack.LanguageID}.png");

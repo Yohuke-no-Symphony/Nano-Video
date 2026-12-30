@@ -65,7 +65,7 @@ public sealed class TimelineFilesTests : IDisposable
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("精选"));
         var original = file.Document.TimelineId;
         file = file with { Document = TimelineFiles.Create(file.Document, "第二版") with { Range = new(4, 16, true) } };
-        foreach (var name in new[] { "master.wav", "score.mid", "event.json", "image.jpg", "movie.mp4" })
+        foreach (var name in new[] { "sound.wav", "score.mid", "event.json", "image.jpg", "movie.mp4" })
         {
             var path = Path.Combine(root.FullName, name);
             File.WriteAllText(path, Path.GetExtension(path) == ".json"
@@ -78,11 +78,7 @@ public sealed class TimelineFilesTests : IDisposable
         Assert.Equal(new VideoRange(4, 16, true), reopened.Range);
         Assert.Equal([AssetKind.Audio, AssetKind.Midi, AssetKind.Midi, AssetKind.Image, AssetKind.Video],
             reopened.Assets.Select(a => a.Kind));
-        Assert.All(reopened.Timelines, t =>
-        {
-            Assert.Null(t.MasterId);
-            Assert.Empty(t.Sequence.Tracks);
-        });
+        Assert.All(reopened.Timelines, t => Assert.Empty(t.Sequence.Tracks));
         Assert.Equal(new VideoRange(), TimelineFiles.Select(reopened, original).Range);
     }
 
@@ -236,7 +232,6 @@ public sealed class TimelineFilesTests : IDisposable
         Assert.Equal(cut.FrameRate, back.FrameRate);
         Assert.Throws<ArgumentException>(() => TimelineFiles.Create(source, "../目录"));
         var empty = TimelineFiles.Create(source, "空白");
-        Assert.Null(empty.MasterId);
         Assert.Empty(empty.Sequence.Tracks);
         Assert.Single(empty.Assets);
     }

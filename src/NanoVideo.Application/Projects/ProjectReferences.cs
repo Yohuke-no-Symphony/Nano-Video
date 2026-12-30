@@ -233,7 +233,6 @@ public static partial class ProjectReferences
 
     public static bool UsesAsset(ProjectDocument document, Guid id) =>
         document.Subclips.Any(item => item.Selection.AssetId == id) || ResourceReferences.IsReferenced(document, id) ||
-        document.MasterId == id || document.Timelines.Any(t => t.Id != document.TimelineId && t.MasterId == id) ||
         Sequences(document).Any(s => Media(s).Contains(id)) || Nodes(document).Any(n => n.AssetId == id);
 
     public static bool UsesGraph(ProjectDocument document, Guid id) =>

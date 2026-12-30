@@ -343,8 +343,8 @@ public sealed class WorkbenchPreferencesTests
                 UiLanguage.Use(language);
                 Render(window);
                 var labels = properties.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
-                Assert.Contains(UiLanguage.Get("Master"), labels);
-                Assert.Contains(UiLanguage.Get("SequenceUnbound"), labels);
+                Assert.Contains(UiLanguage.Get("InspectorVisualAssets"), labels);
+                Assert.Contains(UiLanguage.Get("InspectorAudioMidi"), labels);
                 Assert.Equal("保存", StudioUi.Label("保存").Text);
                 Assert.Equal("取消", StudioUi.Button("取消", () => { }).Content);
                 Assert.Equal("Save", StudioUi.Label("Save").Text);

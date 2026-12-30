@@ -58,7 +58,7 @@ internal sealed partial class McpDesktopAutomation
             return new
             {
                 file.Path, document.Name, document.Width, document.Height, document.FrameRate, document.TimelineId, document.TimelineName,
-                document.MasterId, document.FormatVersion, hasExternalChanges = external || studio.HasPendingRefresh,
+                document.FormatVersion, hasExternalChanges = external || studio.HasPendingRefresh,
                 assetCount = document.Assets.Length, resourceCount = document.Resources.Length, scriptCount = document.Scripts.Length,
                 timelineCount = document.Timelines.Length, graphCount = document.Graphs.Length,
                 folders = AssetFolders.All(document).Select(f => new { folderId = f.Id, f.ParentId, f.Name })
@@ -102,7 +102,7 @@ internal sealed partial class McpDesktopAutomation
                 return call.Page(document.Timelines.Select(item => new
                 {
                     timelineId = item.Id, item.Name, item.Path, active = item.Id == document.TimelineId, item.Width, item.Height,
-                    item.FrameRate, item.MasterId, children = children[item.Id],
+                    item.FrameRate, children = children[item.Id],
                     parents = children.Where(pair => pair.Value.Contains(item.Id)).Select(pair => pair.Key).ToArray(),
                     variantSourceId = item.Variant?.SourceId, baseVersion = item.Variant?.BaseVersion,
                     variants = document.Timelines.Where(row => row.Variant?.SourceId == item.Id).Select(row => row.Id).ToArray()
@@ -118,7 +118,7 @@ internal sealed partial class McpDesktopAutomation
             return new
             {
                 timelineId = timeline.Id, timeline.Name, timeline.Path, timeline.Width, timeline.Height, timeline.FrameRate,
-                timeline.Range, timeline.MasterId, timeline.Export, sequence.Markers, sequence.Parameters,
+                timeline.Range, timeline.Export, sequence.Markers, sequence.Parameters,
                 active = document.TimelineId == id, variantSourceId = timeline.Variant?.SourceId,
                 tracks = sequence.Tracks.Select(track => new
                 {

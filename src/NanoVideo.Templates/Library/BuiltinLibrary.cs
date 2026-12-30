@@ -9,14 +9,8 @@ internal static class BuiltinLibrary
 {
     private const string PREFIX = "Builtin.";
 
-    public static LibraryEntry Entry(string path, bool template)
-    {
-        var name = Path.GetFileNameWithoutExtension(path);
-        return new(name, path, true, template)
-        {
-            NameId = name.StartsWith(PREFIX, StringComparison.Ordinal) ? name[PREFIX.Length..] : null
-        };
-    }
+    public static string? NameId(string name) =>
+        name.StartsWith(PREFIX, StringComparison.Ordinal) ? name[PREFIX.Length..] : null;
 
     public static ProjectDocument Template(ProjectDocument document)
     {
@@ -29,7 +23,7 @@ internal static class BuiltinLibrary
                 Tracks = timeline.Sequence.Tracks.Select(track => track with
                 {
                     Name = LanguageCatalog.Get(track.Name),
-                    Clips = track.Clips.Select(clip => clip with { Name = LanguageCatalog.Get(clip.Name) }).ToArray()
+                    Clips = track.Clips.Select(LocalizeClip).ToArray()
                 }).ToArray()
             }
         }).ToArray();
@@ -43,6 +37,14 @@ internal static class BuiltinLibrary
         {
             Name = LanguageCatalog.Get(document.Name), Timelines = timelines, Graphs = graphs
         }, document.TimelineId);
+    }
+
+    private static Clip LocalizeClip(Clip clip)
+    {
+        var named = clip with { Name = LanguageCatalog.Get(clip.Name) };
+        return clip.Text is { } text
+            ? named with { Text = text with { Content = LanguageCatalog.Get(text.Content) } }
+            : named;
     }
 
     public static NodeGraph Graph(NodeGraph graph) => graph with

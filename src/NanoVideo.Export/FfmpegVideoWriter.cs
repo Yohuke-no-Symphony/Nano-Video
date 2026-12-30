@@ -62,7 +62,7 @@ public static class FfmpegVideoWriter
             output.Refresh();
             if (source != null && (!source.Exists || (source.Length, source.LastWriteTimeUtc) != sourceVersion))
             {
-                throw new IOException(LanguageCatalog.Get("ExportMasterChanged"));
+                throw new IOException(LanguageCatalog.Get("ExportSourceAudioChanged"));
             }
             if (output.LinkTarget != null || output.Exists != existed ||
                 existed && (output.Length, output.LastWriteTimeUtc) != previous)
@@ -133,7 +133,7 @@ public static class FfmpegVideoWriter
     {
         if (source is { Exists: false })
         {
-            throw new FileNotFoundException(LanguageCatalog.Get("ExportMasterMissing"), source.FullName);
+            throw new FileNotFoundException(LanguageCatalog.Get("ExportSourceAudioMissing"), source.FullName);
         }
         if (!Enum.IsDefined(options.Codec) || !Enum.IsDefined(options.EncodeMode))
         {

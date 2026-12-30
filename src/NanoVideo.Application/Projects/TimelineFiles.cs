@@ -38,7 +38,6 @@ public static class TimelineFiles
             Width = document.Width,
             Height = document.Height,
             FrameRate = document.FrameRate,
-            MasterId = document.MasterId,
             Range = document.Range,
             Export = document.Export
         };
@@ -88,7 +87,7 @@ public static class TimelineFiles
         {
             TimelineId = timeline.Id, TimelineName = timeline.Name,
             Sequence = timeline.Sequence,
-            MasterId = timeline.MasterId, Export = timeline.Export,
+            Export = timeline.Export,
             Width = timeline.Width, Height = timeline.Height, FrameRate = timeline.FrameRate, Range = timeline.Range,
         };
     }

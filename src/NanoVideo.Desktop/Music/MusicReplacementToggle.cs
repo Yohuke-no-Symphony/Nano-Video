@@ -3,9 +3,9 @@ using NanoVideo.Pipeline;
 
 namespace NanoVideo.Desktop.Music;
 
-internal sealed class MusicReplacementToggle(MusicReplacementInput input, bool follow, Action changed) : ObservableObject
+internal sealed class MusicReplacementToggle(MusicReplacementInput input, Action changed) : ObservableObject
 {
-    private bool enabled = follow;
+    private bool enabled;
 
     public MusicReplacementInput Input => input;
     public string Label => input.Label;

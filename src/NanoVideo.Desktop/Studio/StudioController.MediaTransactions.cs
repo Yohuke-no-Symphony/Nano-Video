@@ -37,7 +37,7 @@ internal sealed partial class StudioController
             .Select(asset => AssetCatalog.Resolve(plan.Result, asset)).ToArray();
         var beforePlacement = plan.Result.Document;
         var final = placement is null ? beforePlacement : ProjectEditPlan.Complete(beforePlacement,
-            beforePlacement with { Sequence = placement.Sequence, MasterId = placement.MasterId });
+            beforePlacement with { Sequence = placement.Sequence });
         bindings.CheckSources();
         token.ThrowIfCancellationRequested();
         enterCommit();

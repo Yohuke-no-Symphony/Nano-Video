@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Media;
 
@@ -7,6 +8,19 @@ namespace NanoVideo.Export.Tests;
 
 internal static class ExportTools
 {
+    internal static ProjectFile AddAudioClip(ProjectFile file, string path, double duration)
+    {
+        var imported = AssetCatalog.Import(file, path, out var asset, null, default);
+        var clip = new Clip(Guid.NewGuid(), asset.Name, ClipKind.Audio, 0, duration)
+        {
+            AssetId = asset.Id, SourceDuration = duration
+        };
+        var track = new Track(Guid.NewGuid(), asset.Name, TrackKind.Standard) { Clips = [clip] };
+        var sequence = imported.Document.Sequence;
+        var document = imported.Document with { Sequence = sequence with { Tracks = [.. sequence.Tracks, track] } };
+        return ProjectStore.Persist(imported with { Document = document });
+    }
+
     internal static Task EncodeAsync(string audio, string destination, double duration, VideoExportOptions? options = null,
         IProgress<double>? progress = null, Action<long>? onFrame = null, FrameRate? frameRate = null)
     {

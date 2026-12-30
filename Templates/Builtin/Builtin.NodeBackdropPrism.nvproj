@@ -1,5 +1,6 @@
 {
   "FormatVersion": 1,
+  "TemplateCategory": "MusicVisualization",
   "Name": "NodeBackdropPrism",
   "Width": 1920,
   "Height": 1080,
@@ -54,7 +55,7 @@
           {
             "Id": "64d7dd90-e7b3-4f8b-b02f-c84092f18317",
             "Kind": "Audio",
-            "Label": "LibraryMainAudio",
+            "Label": "NodeKindAudio",
             "X": 36,
             "Y": 126,
             "AssetId": null,

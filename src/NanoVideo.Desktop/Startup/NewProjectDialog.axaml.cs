@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using NanoVideo.Application.Library;
@@ -17,6 +20,7 @@ public sealed partial class NewProjectDialog : Window
     {
         InitializeComponent();
         WindowHeader.Attach(this);
+        TemplateRegion.AddHandler(KeyDownEvent, OnTemplateKey, RoutingStrategies.Tunnel);
         Opened += (_, _) =>
         {
             UiLanguage.Changed += Model.RefreshLabels;
@@ -24,7 +28,8 @@ public sealed partial class NewProjectDialog : Window
             ProjectName.SelectAll();
             if (!Model.Copy && Model.Selected is { } choice)
             {
-                Templates.ScrollIntoView(choice);
+                BuildGroups();
+                RevealChoice(choice);
                 Model.PropertyChanged += OnModelChanged;
                 _ = UpdateThumbnailAsync();
             }
@@ -47,10 +52,155 @@ public sealed partial class NewProjectDialog : Window
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(NewProjectViewModel.PreviewSource))
+        if (e.PropertyName == nameof(NewProjectViewModel.Selected) && Model.Selected is { } choice)
+        {
+            RevealChoice(choice);
+        }
+        else if (e.PropertyName == nameof(NewProjectViewModel.PreviewSource))
         {
             _ = UpdateThumbnailAsync();
         }
+    }
+
+    private readonly Dictionary<string, InspectorSection> sections = [];
+    private readonly Dictionary<string, ListBox> lists = [];
+    internal IReadOnlyDictionary<string, InspectorSection> Sections => sections;
+    internal InspectorSection Section(string path) => sections[path];
+    internal ListBox ChoiceList(string path) => path.Length == 0 ? Templates : lists[path];
+
+    private void BuildGroups()
+    {
+        foreach (var group in Model.Templates.Children)
+        {
+            TemplateGroups.Children.Add(BuildSection(group));
+        }
+    }
+
+    private InspectorSection BuildSection(ProjectTemplateGroup group)
+    {
+        var path = group.Path;
+        var resource = "TemplateCategory." + path.Replace('/', '.');
+        UiLabel title = UiLanguage.Packs[0].Strings.ContainsKey(resource)
+            ? UiLanguage.Resource(resource) : path[(path.LastIndexOf('/') + 1)..];
+        var body = new StackPanel { Spacing = 4, Margin = new Thickness(8, 0, 0, 0) };
+        var section = new InspectorSection(title, body);
+        sections.Add(path, section);
+        if (group.Choices.Length > 0)
+        {
+            var list = new ListBox { ItemsSource = group.Choices };
+            title.Bind(list, AutomationProperties.NameProperty);
+            list.SelectionChanged += OnChoiceSelected;
+            body.Children.Add(list);
+            lists.Add(path, list);
+        }
+        foreach (var child in group.Children)
+        {
+            body.Children.Add(BuildSection(child));
+        }
+        return section;
+    }
+
+    private void OnChoiceSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: ProjectChoice choice })
+        {
+            Model.Selected = choice;
+        }
+    }
+
+    private void RevealChoice(ProjectChoice choice)
+    {
+        var path = choice.Category;
+        for (var i = 0; i < path.Length;)
+        {
+            var slash = path.IndexOf('/', i);
+            Section(slash < 0 ? path : path[..slash]).IsExpanded = true;
+            i = slash < 0 ? path.Length : slash + 1;
+        }
+        var list = ChoiceList(path);
+        foreach (var other in lists.Values.Prepend(Templates))
+        {
+            if (other != list)
+            {
+                other.SelectedItem = null;
+            }
+        }
+        list.SelectedItem = choice;
+        list.ScrollIntoView(choice);
+        list.ContainerFromItem(choice)?.BringIntoView();
+    }
+
+    private IEnumerable<Control> Navigation(ProjectTemplateGroup group)
+    {
+        if (group.Path.Length > 0)
+        {
+            var section = Section(group.Path);
+            yield return section.InspectorSectionToggle;
+            if (!section.IsExpanded)
+            {
+                yield break;
+            }
+        }
+        if (group.Choices.Length > 0)
+        {
+            yield return ChoiceList(group.Path);
+        }
+        foreach (var child in group.Children)
+        {
+            foreach (var row in Navigation(child))
+            {
+                yield return row;
+            }
+        }
+    }
+
+    private void OnTemplateKey(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Up or Key.Down or Key.Left))
+        {
+            return;
+        }
+        var rows = Navigation(Model.Templates).ToArray();
+        var index = Array.FindIndex(rows, row => row.IsKeyboardFocusWithin);
+        if (index < 0)
+        {
+            return;
+        }
+        if (e.Key == Key.Left)
+        {
+            if (rows[index] is ListBox list && list != Templates)
+            {
+                var section = Section(((ProjectChoice)list.Items[0]!).Category);
+                section.InspectorSectionToggle.Focus(NavigationMethod.Directional);
+                section.IsExpanded = false;
+                e.Handled = true;
+            }
+            return;
+        }
+        var down = e.Key == Key.Down;
+        var next = index + (down ? 1 : -1);
+        if (next < 0 || next >= rows.Length || rows[index] is ListBox current &&
+            current.SelectedIndex != (down ? current.ItemCount - 1 : 0))
+        {
+            return;
+        }
+        if (rows[next] is ListBox target)
+        {
+            SelectAndFocus(target, down ? 0 : target.ItemCount - 1);
+        }
+        else
+        {
+            rows[next].Focus(NavigationMethod.Directional);
+        }
+        e.Handled = true;
+    }
+
+    private static void SelectAndFocus(ListBox list, int index)
+    {
+        list.SelectedIndex = index;
+        list.ScrollIntoView(index);
+        list.UpdateLayout();
+        list.ContainerFromIndex(index)?.Focus(NavigationMethod.Directional);
     }
 
     private void ClearThumbnail()
@@ -128,17 +278,6 @@ public sealed partial class NewProjectDialog : Window
         }
     }
 
-    private async void OnPickAudio(object? sender, RoutedEventArgs e)
-    {
-        var files = await Pick(this, UiLanguage.Get("SelectMasterAudio"), false,
-            "*.wav", "*.flac", "*.mp3", "*.m4a", "*.aac", "*.ogg", "*.aiff", "*.opus");
-        if (files.FirstOrDefault() is { } path)
-        {
-            Model.Audio = path;
-        }
-    }
-
-    private void OnClearAudio(object? sender, RoutedEventArgs e) => Model.Audio = null;
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();
 
     private async void OnSubmit(object? sender, RoutedEventArgs e)

@@ -87,7 +87,6 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public bool CanRemove => Selected is { Editable: true } row && RemovalBlock([row]) is null;
     public bool SelectedScript => SelectionCount <= 1 && Selected is { Script: true, CanInsert: true };
     public bool CanRelink => Selected?.Asset is not null;
-    public bool CanSetMaster => Selected is { Asset.Kind: AssetKind.Audio, Master: false, Missing: false };
     public AssetTreeRow? CurrentDirectory => folders.GetValueOrDefault(location);
     public AssetTreeRow? DetailRow => SelectionCount > 1 ? null : Selected ?? CurrentDirectory;
     public string? SelectionTitle => SelectionCount > 1
@@ -152,18 +151,17 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             var parent = AssetFolders.FolderOf(current, asset);
             var path = file is null ? asset.Path : AssetCatalog.Resolve(file, asset);
             var missing = !File.Exists(path);
-            var master = asset.Id == current.MasterId;
             var kind = asset.Kind switch
             {
                 AssetKind.Image => UiLanguage.Get("AssetImages"),
                 AssetKind.Video => UiLanguage.Get("AssetVideos"),
                 AssetKind.Midi => Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase)
                     ? UiLanguage.Get("AssetEvents") : "MIDI",
-                _ => UiLanguage.Get(master ? "Master" : "AssetAudio")
+                _ => UiLanguage.Get("AssetAudio")
             };
             folders[parent].Children.Add(new(asset.Id, asset.Name, parent)
             {
-                Asset = asset, Master = master, Missing = missing, FilePath = path,
+                Asset = asset, Missing = missing, FilePath = path,
                 Preview = !missing && asset.Kind is AssetKind.Audio or AssetKind.Image or AssetKind.Video
                     ? (size, token) => Previews.ReadMediaAsync(path, asset, PreviewDecodeMode, size, token) : null,
                 Details = $"{kind}\n{path}"
@@ -671,18 +669,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             Assets = document.Assets.Where(item => !ids.Contains(item.Id)).ToArray(),
             Graphs = document.Graphs.Where(item => !ids.Contains(item.Id)).ToArray(),
             Timelines = document.Timelines.Where(item => !ids.Contains(item.Id)).ToArray(),
-            Resources = document.Resources.Where(item => !ids.Contains(item.Id)).ToArray(),
-            MasterId = document.MasterId is { } master && ids.Contains(master) ? null : document.MasterId
+            Resources = document.Resources.Where(item => !ids.Contains(item.Id)).ToArray()
         };
         AssetRelations.CheckRemoval(document, next);
         return AssetFolders.Prune(next);
-    }
-
-    public void SetMaster()
-    {
-        if (CanSetMaster)
-        {
-            EditRequested?.Invoke(document with { MasterId = Selected!.Id });
-        }
     }
 }

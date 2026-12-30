@@ -32,19 +32,22 @@ public static class ProjectStore
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nameof(ProjectDocument.FormatVersion), out var value)
             && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var version) ? version : 0;
 
-    internal static bool IsSupported(string path) => StoredVersion(path) == ProjectDocument.CURRENT_VERSION;
-
-    private static int StoredVersion(string path)
+    internal static bool IsSupported(string path, Action<JsonElement>? inspect = null)
     {
         try
         {
             using var stream = File.OpenRead(path);
             using var json = JsonDocument.Parse(stream);
-            return Version(json.RootElement);
+            if (Version(json.RootElement) != ProjectDocument.CURRENT_VERSION)
+            {
+                return false;
+            }
+            inspect?.Invoke(json.RootElement);
+            return true;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return 0;
+            return false;
         }
     }
 
@@ -100,11 +103,6 @@ public static class ProjectStore
         }
 
         ProjectSubclips.Validate(file.Document);
-        if (file.Document.MasterId is { } master && !assets.Any(a => a.Id == master && a.Kind == AssetKind.Audio))
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("ProjectMasterMissing"));
-        }
-
         foreach (var asset in assets)
         {
             _ = AssetCatalog.Resolve(file, asset);

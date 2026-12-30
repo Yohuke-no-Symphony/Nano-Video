@@ -37,7 +37,7 @@ First [connect and register a local client](mcp.md). This version has 47 tools a
 | `list_jobs` | Current client's jobs, filtered by `projectId`, `requestId` or `state`. Specify `instanceId` to disambiguate desktops |
 | `get_job` | Pass `jobId` for stage, progress, cancellation eligibility, success result or structured error |
 | `cancel_job` | Pass `jobId` and fresh `requestId`. Check `accepted` and poll through completion |
-| `project_create` | Pass `instanceId`, `mode`, `parentDirectory` and `name`. Optional template and master audio. Creates a new project folder under the parent |
+| `project_create` | Pass `instanceId`, `mode`, `parentDirectory` and `name`. Optional `template` accepts a library name or registered path. Creates a new project folder under the parent |
 | `project_open` | Pass `instanceId`, `mode` and `path` for project or standalone timeline. Check missing media first and pass `openWithoutMedia=true` only after confirming offline opening |
 | `project_activate` | Activate an existing workbench with `projectId`. Focus leaves other requests' targets unchanged |
 | `timeline_activate` | Switch productions with `timelineId`. Other queries and edits can address inactive timelines directly |
@@ -45,6 +45,7 @@ First [connect and register a local client](mcp.md). This version has 47 tools a
 | `project_save_as` | Pass `parentDirectory` and `name`. The copy takes over the window. Rediscover the session and content IDs |
 | `project_close` | Close the project, returning to welcome after the last. The old session stops accepting new edits |
 
+- Remove `masterAudio` from old `project_create` requests. Passing it returns `invalid_arguments` before any files are created. Queries omit `masterId`. To add sound, call `import_media` and then `apply_edits` with `clip_insert`, using `track_add` first if necessary.
 - `mode=new` opens another window. For `mode=current` specify `windowId`. Replacing a workbench also requires the old project's `projectId` and `expectedRevision`. For closing and replacement, `unsavedChanges` defaults to `cancel`. Choose `save` or `discard` only with confirmed user intent.
 - Use a new UUID as `requestId` for changes, preflight, output and cancellation. Writes and output on open projects require the latest `expectedRevision`. Project activation and job cancellation require no project revision. Retry the same request with its original ID and complete original arguments.
 - Long job receipts give `jobId`. States can progress through `queued`, `running` and `committing` to `succeeded`, `failed` or `cancelled`. Disconnects leave accepted jobs running. Once committing, check actual results. Even after successful `get_job`, inspect the job's own `state` and `error`.

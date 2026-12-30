@@ -109,7 +109,7 @@ public sealed class AssetListInteractionTests
     }
 
     [AvaloniaFact]
-    public void MasterAudioRetainsItsDetailsButUsesTheSameForegroundAsOtherAudio()
+    public void AudioAssetsShowTheirDetailsAndUseTheSameForegroundInBothLayouts()
     {
         var tree = new AssetTreeView();
         var path = typeof(AssetListInteractionTests).Assembly.Location;
@@ -123,18 +123,15 @@ public sealed class AssetListInteractionTests
             foreach (var twoColumns in new[] { false, true })
             {
                 tree.Model.TwoColumns = twoColumns;
-                foreach (var master in new[] { first, second })
-                {
-                    tree.Model.SetContext(document with { MasterId = master.Id }, null);
-                    tree.Model.Search = "t:Audio";
-                    Render(window);
-                    var audio = tree.Model.Visible.Where(row => row.Asset is not null).ToArray();
-                    Assert.Equal(2, audio.Length);
-                    Assert.Contains(UiLanguage.Get("Master"), audio.Single(row => row.Master).Summary);
-                    var cells = audio.Select(row => tree.Tree.ContainerFromItem(row)!.GetVisualDescendants().ToArray()).ToArray();
-                    Assert.Single(cells.Select(cell => cell.OfType<TextBlock>().Single(text => text.IsEffectivelyVisible).Foreground).Distinct());
-                    Assert.Single(cells.Select(cell => cell.OfType<WorkbenchIcon>().Single(icon => icon.Kind == "Audio").Foreground).Distinct());
-                }
+                tree.Model.SetContext(document, null);
+                tree.Model.Search = "t:Audio";
+                Render(window);
+                var audio = tree.Model.Visible.Where(row => row.Asset is not null).ToArray();
+                Assert.Equal(2, audio.Length);
+                Assert.All(audio, row => Assert.Equal($"{UiLanguage.Get("AssetAudio")}\n{path}", row.Summary));
+                var cells = audio.Select(row => tree.Tree.ContainerFromItem(row)!.GetVisualDescendants().ToArray()).ToArray();
+                Assert.Single(cells.Select(cell => cell.OfType<TextBlock>().Single(text => text.IsEffectivelyVisible).Foreground).Distinct());
+                Assert.Single(cells.Select(cell => cell.OfType<WorkbenchIcon>().Single(icon => icon.Kind == "Audio").Foreground).Distinct());
             }
         }
         finally

@@ -8,10 +8,6 @@ public static partial class AssetDatabase
     /// <summary>All timeline reference points, including local objects for tracking components and nested compositions per instance.</summary>
     public static IEnumerable<AssetUsage> TimelineUsages(TimelineDocument timeline)
     {
-        if (timeline.MasterId is { } master)
-        {
-            yield return new(timeline.Id, timeline.Id, "master", master);
-        }
         if (timeline.Variant is { } variant)
         {
             yield return new(timeline.Id, timeline.Id, "variantSource", variant.SourceId);

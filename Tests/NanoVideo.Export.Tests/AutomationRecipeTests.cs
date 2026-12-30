@@ -9,25 +9,31 @@ using NanoVideo.Media.Tests;
 
 namespace NanoVideo.Export.Tests;
 
-public sealed class AutomationRecipeTests
+public sealed class AutomationRecipeTests : IDisposable
 {
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-automation-");
     private const int WIDTH = 640;
     private const int HEIGHT = 360;
     private static readonly SKColor teal = new(42, 216, 192);
     private static readonly SKColor orange = new(255, 152, 66);
 
-    [Fact]
-    public async Task SilentCliExportMatchesSeekingAndExpectedPositionsColorsAndOpacity()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SilentCliExportMatchesSeekingAndExpectedPositionsColorsAndOpacity(bool includeSilentAudio)
     {
-        using var fixture = new AudioFixture(3, silent: true);
-        var directory = fixture.DirectoryPath;
-        var master = Path.Combine(directory, "静音.wav");
-        File.Move(fixture.Path, master);
-        var file = ProjectCreationService.Create(directory, new("运动控制", WIDTH, HEIGHT, new(30)),
-            masterAudio: master, masterDuration: 3);
-        file = AssetCatalog.Import(file, Tile(directory, "青块", teal));
-        file = AssetCatalog.Import(file, Tile(directory, "橙块", orange));
-        var graph = BuildGraph(file.Document.Assets[1].Id, file.Document.Assets[2].Id);
+        var directory = root.FullName;
+        var file = ProjectCreationService.Create(directory, new("运动控制", WIDTH, HEIGHT, new(30)));
+        if (includeSilentAudio)
+        {
+            using var fixture = new AudioFixture(3, silent: true);
+            var silentAudio = Path.Combine(directory, "静音.wav");
+            File.Move(fixture.Path, silentAudio);
+            file = ExportTools.AddAudioClip(file, silentAudio, 3);
+        }
+        file = AssetCatalog.Import(file, Tile(directory, "青块", teal), out var first, null, default);
+        file = AssetCatalog.Import(file, Tile(directory, "橙块", orange), out var second, null, default);
+        var graph = BuildGraph(first.Id, second.Id);
         Assert.Empty(ScriptSources.Enumerate(graph));
         var generator = new GraphAsset(Guid.NewGuid(), "运动", graph) { Kind = GraphKind.Generator };
         var visual = new Track(Guid.NewGuid(), "运动轨", TrackKind.Standard)
@@ -46,7 +52,15 @@ public sealed class AutomationRecipeTests
         Assert.Equal(HEIGHT, video.GetProperty("height").GetInt32());
         Assert.Equal("30/1", video.GetProperty("avg_frame_rate").GetString());
         Assert.Equal("90", video.GetProperty("nb_frames").GetString());
-        Assert.Single(streams, stream => stream.GetProperty("codec_type").GetString() == "audio");
+        var audio = streams.Where(stream => stream.GetProperty("codec_type").GetString() == "audio");
+        if (includeSilentAudio)
+        {
+            Assert.Single(audio);
+        }
+        else
+        {
+            Assert.Empty(audio);
+        }
 
         int[] samples = [0, 6, 12, 18, 24, 30, 44, 45, 60, 89];
         var select = string.Join("+", samples.Select(n => $"eq(n\\,{n})"));
@@ -71,7 +85,7 @@ public sealed class AutomationRecipeTests
                 return new(frames[p + 2], frames[p + 1], frames[p]);
             }, 12);
         }
-        if (!string.IsNullOrWhiteSpace(delivery))
+        if (includeSilentAudio && !string.IsNullOrWhiteSpace(delivery))
         {
             var render = await pipeline.EvaluateAsync(new(45, file.Document.FrameRate), default);
             render(canvas);
@@ -171,4 +185,6 @@ public sealed class AutomationRecipeTests
         await process.WaitForExitAsync();
         Assert.True(process.ExitCode == 0, await errors);
     }
+
+    public void Dispose() => root.Delete(true);
 }

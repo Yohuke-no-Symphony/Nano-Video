@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
@@ -16,6 +17,92 @@ public sealed class LibraryRoundTripTests : IDisposable
     }
 
     [Fact]
+    public void InstalledAndBundledTemplatesReadTheSameCategoryMetadataWithoutSharingTrust()
+    {
+        const string NAME = "Builtin.LibraryRingAndBars";
+        var project = ProjectCreationService.Create(Path.Combine(root.FullName, "Library", "Templates"),
+            ProjectDocument.CreateDefault(NAME));
+        var manifest = JsonNode.Parse(File.ReadAllText(project.Path))!.AsObject();
+        manifest["TemplateCategory"] = new JsonArray(" 视觉 ", "", " / ", "包装", " 片头 ");
+        manifest["TemplateOrder"] = -10;
+        manifest["TemplateHint"] = "  自定义文字  ";
+        manifest["PreviewSeconds"] = 0;
+        manifest["BuiltIn"] = true;
+        JsonFile.Write(project.Path, manifest);
+        var builtin = Path.Combine(root.FullName, "app", "Templates", "Builtin", "Title.nvproj");
+        manifest["TemplateCategory"] = " /视觉 / 包装// 片头 /";
+        manifest["TemplateHint"] = "VideoReplaceHint";
+        JsonFile.Write(builtin, manifest);
+
+        var entries = catalog.ListTemplates();
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(entries, catalog.ListTemplates());
+        Assert.All(entries, entry =>
+        {
+            Assert.Equal("视觉/包装/片头", entry.TemplateCategory);
+            Assert.Equal(-10, entry.TemplateOrder);
+            Assert.Equal(0, entry.PreviewSeconds);
+        });
+        var personal = entries.Single(entry => !entry.BuiltIn);
+        Assert.Equal(NAME, personal.Name);
+        Assert.Equal("自定义文字", personal.TemplateHint);
+        Assert.Equal("VideoReplaceHint", entries.Single(entry => entry.BuiltIn).TemplateHint);
+        Assert.Throws<InvalidDataException>(() => catalog.OpenTemplate(personal with { BuiltIn = true }));
+        var created = catalog.CreateProject(personal, root.FullName, "新工程");
+        Assert.Equal("新工程", ProjectStore.Open(created.Path).Document.Name);
+    }
+
+    [Fact]
+    public void InvalidOptionalMetadataFallsBackWithoutHidingValidProjectsOrAffectingGroups()
+    {
+        var path = catalog.TargetPath("已安装", true);
+        var group = catalog.TargetPath("节点组", false);
+        JsonFile.Write(path, new
+        {
+            FormatVersion = ProjectDocument.CURRENT_VERSION, TemplateCategory = 42, TemplateOrder = double.MaxValue,
+            TemplateHint = "   ", PreviewSeconds = -1
+        });
+        JsonFile.Write(group, new
+        {
+            FormatVersion = ProjectDocument.CURRENT_VERSION, TemplateCategory = "无效/分组", TemplateOrder = 1,
+            TemplateHint = "不适用", PreviewSeconds = 2
+        });
+        JsonFile.Write(catalog.TargetPath("旧版本", true), new { FormatVersion = -1 });
+        var broken = catalog.TargetPath("损坏", true);
+        Directory.CreateDirectory(Path.GetDirectoryName(broken)!);
+        File.WriteAllText(broken, "{");
+        Assert.Equal(new LibraryEntry("已安装", path, false, true), Assert.Single(catalog.ListTemplates()));
+        Assert.Equal(new LibraryEntry("节点组", group, false, false), Assert.Single(catalog.ListGroups()));
+    }
+
+    [Fact]
+    public void InstalledTemplateLinksCannotRedirectListingOpeningOrDeletion()
+    {
+        var original = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("外部"));
+        var path = catalog.TargetPath("外部", true);
+        var folder = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        try
+        {
+            Directory.CreateSymbolicLink(folder, original.DirectoryPath);
+        }
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+        {
+            // Symlink creation requires an explicit privilege on Windows without Developer Mode.
+            return;
+        }
+        Assert.Empty(catalog.ListTemplates());
+        Directory.Delete(folder);
+        Directory.CreateDirectory(folder);
+        File.CreateSymbolicLink(path, original.Path);
+        Assert.Empty(catalog.ListTemplates());
+        var entry = new LibraryEntry("外部", path, false, true);
+        Assert.Throws<InvalidDataException>(() => catalog.OpenTemplate(entry));
+        Assert.Throws<InvalidDataException>(() => catalog.Delete(entry));
+        Assert.True(File.Exists(original.Path));
+    }
+
+    [Fact]
     public void PersonalTemplateRemainsPortableAfterDeletingTheSourceDirectoryAndLibraryCopy()
     {
         var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原工程"));
@@ -23,9 +110,11 @@ public sealed class LibraryRoundTripTests : IDisposable
         File.WriteAllBytes(wave, [1, 2, 3]);
         project = AssetCatalog.Import(project, wave);
         var chapter = new TimelineMarker(Guid.NewGuid(), "章节", 4.5, MarkerKind.Chapter);
+        var sound = new Clip(Guid.NewGuid(), "环境声", ClipKind.Audio, 0, 5) { AssetId = project.Document.Assets[0].Id };
+        var track = new Track(Guid.NewGuid(), "声音", TrackKind.Standard) { Clips = [sound] };
         project = project with
         {
-            Document = project.Document with { Sequence = new() { Markers = [chapter] }, MasterId = project.Document.Assets[0].Id, Export = new(Hevc: true) }
+            Document = project.Document with { Sequence = new() { Tracks = [track], Markers = [chapter] }, Export = new(Hevc: true) }
         };
         var template = catalog.SaveTemplate("个人舞台", project);
         Assert.StartsWith("Assets/", Assert.Single(project.Document.Assets).Path);
@@ -39,7 +128,7 @@ public sealed class LibraryRoundTripTests : IDisposable
         Assert.True(opened.Document.Export.Hevc);
         var audio = Assert.Single(opened.Document.Assets);
         Assert.StartsWith("Assets/", audio.Path);
-        Assert.Equal(audio.Id, opened.Document.MasterId);
+        Assert.Equal(audio.Id, Assert.Single(Assert.Single(opened.Document.Sequence.Tracks).Clips).AssetId);
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(opened, audio)));
         Assert.Empty(catalog.ListTemplates());
     }
@@ -72,7 +161,7 @@ public sealed class LibraryRoundTripTests : IDisposable
         Directory.Delete(file.DirectoryPath, true);
         var target = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("目标"));
         var first = catalog.InsertGroup(entry, target, new([], []), 400, 200);
-        Assert.Null(first.MasterId);
+        Assert.Empty(first.Sequence.Tracks);
         Assert.Single(first.Assets);
         Assert.NotEqual(asset.Id, first.Assets[0].Id);
         var source = first.Graph!.Nodes[0];

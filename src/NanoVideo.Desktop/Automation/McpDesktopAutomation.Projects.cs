@@ -7,7 +7,6 @@ using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Tasks;
 using NanoVideo.Mcp.Protocol;
-using NanoVideo.Media;
 using static NanoVideo.Desktop.Automation.McpInputs;
 
 namespace NanoVideo.Desktop.Automation;
@@ -38,8 +37,7 @@ internal sealed partial class McpDesktopAutomation
               "name":{"type":"string"},
               "mode":{"enum":["current","new"]},
               "unsavedChanges":{"enum":["cancel","save","discard"],"default":"cancel"},
-              "template":{"type":"string"},
-              "masterAudio":{"type":"string"}
+              "template":{"type":"string"}
             }
             """, "instanceId", "mode", "parentDirectory", "name"), ProjectCommandAsync);
         Register("project_activate", McpAccess.Lifecycle, "Focus the selected project without changing its content.",
@@ -202,8 +200,8 @@ internal sealed partial class McpDesktopAutomation
                     missing = inspected.Missing.Select(asset => new
                     {
                         assetId = asset.Id, asset.Name, asset.Kind, path = AssetCatalog.Resolve(inspected.File, asset),
-                        timelineIds = inspected.File.Document.Timelines.Where(t => t.MasterId == asset.Id ||
-                            t.Sequence.Tracks.Any(track => track.Clips.Any(clip => clip.AssetId == asset.Id))).Select(t => t.Id)
+                        timelineIds = McpProjectReferences.Find(inspected.File.Document, asset.Id, call.Token)
+                            .Select(reference => reference.TimelineId).OfType<Guid>().Distinct()
                     })
                 });
         }
@@ -237,11 +235,6 @@ internal sealed partial class McpDesktopAutomation
             throw new McpFailure("output_exists", "Choose an unused project directory.", new { path = destination });
         }
         var template = copy ? null : OptionalText(call.Args, "template");
-        var master = !copy && call.Args.TryGetProperty("masterAudio", out _) ? LocalPath(call.Args, "masterAudio") : null;
-        if (!copy && call.Args.TryGetProperty("linkAudio", out _))
-        {
-            throw Invalid("linkAudio");
-        }
         var scope = call.Target?.Operations ?? new StudioTaskScope(host.Tasks, () => name);
         var source = copy ? call.Studio.File : null;
         return await scope.RunAsync(copy ? "Tasks.SaveProjectCopy" : "Tasks.CreateProject", async context =>
@@ -260,15 +253,6 @@ internal sealed partial class McpDesktopAutomation
                     return catalog.OpenTemplate(matches[0]);
                 }, context.CancellationToken);
             }
-            if (master is not null && (!File.Exists(master) || AssetCatalog.CandidateKind(master) != AssetKind.Audio))
-            {
-                throw Invalid("masterAudio");
-            }
-            var info = master is null ? null : await MediaProbe.ReadAsync(master, context.CancellationToken);
-            if (info is { HasAudio: false })
-            {
-                throw Invalid("masterAudio");
-            }
             var document = source is null ? ProjectDocument.CreateDefault(name) : source.Document with { Name = name };
             if (copy && source is not null && await Task.Run(() => TimelineFiles.HasExternalChanges(source), context.CancellationToken))
             {
@@ -277,7 +261,7 @@ internal sealed partial class McpDesktopAutomation
             check();
             context.EnterCommit();
             call.EnterCommit();
-            return await Task.Run(() => ProjectCreationService.Create(parent, document, source, master, info?.DurationSeconds));
+            return await Task.Run(() => ProjectCreationService.Create(parent, document, source));
         }, canCancel: true, resource: path, cancellationToken: call.Token);
     }
 

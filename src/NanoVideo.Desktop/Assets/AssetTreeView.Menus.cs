@@ -256,10 +256,6 @@ public sealed partial class AssetTreeView
                     }
                 }
             }
-            if (row.Asset?.Kind == AssetKind.Audio)
-            {
-                ActionItem("Star", "SetMaster", Model.SetMaster, Model.CanSetMaster);
-            }
             if (row.Asset is not null && Model.Subclips(row.Id).Any())
             {
                 ActionItem("Cut", "SourceSubclips", () => SubclipsRequested?.Invoke(row.Asset));

@@ -38,7 +38,7 @@ public sealed class MusicReplacementRangeTests
             var picture = new Track(Guid.NewGuid(), "Picture", TrackKind.Standard) { Clips = [card] };
             var project = FixtureMedia.Create(root.FullName, new ProjectDocument("Range", 64, 48, new(24))
             {
-                MasterId = prior.Id, Assets = [prior, next],
+                Assets = [prior, next],
                 Sequence = new()
                 {
                     Controllers = [controller],
@@ -48,7 +48,7 @@ public sealed class MusicReplacementRangeTests
                 }
             });
             var plan = new MusicReplacementPlan(project.Document, clip.Id);
-            var selected = plan.Replace(new(next.Id, 60, 84), 85, null, true, plan.Inputs.ToHashSet());
+            var selected = plan.Replace(new(next.Id, 60, 84), 85, null, plan.Inputs.ToHashSet());
             using var old = await FramePipeline.LoadAsync(project, default);
             Assert.False(old.TryUpdateVisuals(selected));
             ProjectStore.Save(project with { Document = selected });

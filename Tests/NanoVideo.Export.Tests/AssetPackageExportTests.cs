@@ -34,7 +34,8 @@ public sealed class AssetPackageExportTests : IDisposable
         var before = target.Document;
         var primary = before.TimelineId;
         var portrait = before.Timelines.Single(item => item.Variant != null);
-        var second = before.Timelines.Single(item => item.MasterId.HasValue && item.Id != primary && item.Variant == null);
+        var second = before.Timelines.Single(item => item.Id != primary && item.Variant == null &&
+            item.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.Kind == ClipKind.Audio));
         var clip = Title(before.Sequence);
         var intro = before.Timelines.Single(item => item.Id == clip.CompositionId);
         var unchanged = JsonSerializer.Serialize(intro);

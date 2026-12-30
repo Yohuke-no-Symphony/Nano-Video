@@ -6,15 +6,15 @@ using NanoVideo.Media.Tests;
 
 namespace NanoVideo.Export.Tests;
 
-public sealed class MasterTrackTests
+public sealed class AudioMixExportTests
 {
     [Fact]
-    public async Task SoloingAnAnalysisTrackDoesNotChangeTheExportedAudio()
+    public async Task AuditioningAnAssetDoesNotChangeTheExportedAudio()
     {
         using var audio = new AudioFixture(1);
         using var silent = new AudioFixture(2, silent: true);
-        var file = ProjectCreationService.Create(audio.DirectoryPath, new("多轨", 320, 180, new(24)),
-            masterAudio: audio.Path, masterDuration: 1);
+        var file = ProjectCreationService.Create(audio.DirectoryPath, new("多轨", 320, 180, new(24)));
+        file = ExportTools.AddAudioClip(file, audio.Path, 1);
         file = AssetCatalog.Import(file, silent.Path);
         var output = Path.Combine(audio.DirectoryPath, "out.mp4");
         using var device = new ControlledAudioOutput();
@@ -36,7 +36,7 @@ public sealed class MasterTrackTests
     }
 
     [Fact]
-    public async Task TwoTracksExportTheAudibleMixWithNoMasterAndPreserveOffsets()
+    public async Task TwoTracksExportTheAudibleMixAndPreserveOffsets()
     {
         using var audio = new AudioFixture(1);
         var file = AssetCatalog.Import(ProjectCreationService.Create(audio.DirectoryPath, new("混音", 160, 90, new(24))), audio.Path);
@@ -47,7 +47,6 @@ public sealed class MasterTrackTests
         {
             Document = file.Document with
             {
-                MasterId = null,
                 Sequence = new()
                 {
                     Tracks =

@@ -48,7 +48,7 @@ public sealed class ProjectSelectionCopy
         var timeline = timelines[original];
         return timeline with
         {
-            Id = files[original], Name = name, Path = path, Variant = null, MasterId = Map(timeline.MasterId),
+            Id = files[original], Name = name, Path = path, Variant = null,
             Sequence = SequenceCopy.Duplicate(timeline.Sequence, files, files, sources: objects, links: links)
         };
     }

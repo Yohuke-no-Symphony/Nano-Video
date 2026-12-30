@@ -11,16 +11,16 @@ public sealed class AudioTrackTests
         var loads = await Task.WhenAll(cache.LoadAsync(input.Path), cache.LoadAsync(input.Path));
         using var first = loads[0];
         using var second = loads[1];
-        var master = new AudioTrack(Guid.NewGuid(), first);
-        var drums = new AudioTrack(Guid.NewGuid(), second, 1);
+        var unshifted = new AudioTrack(Guid.NewGuid(), first);
+        var shiftedTrack = new AudioTrack(Guid.NewGuid(), second, 1);
         Assert.Single(Directory.GetFiles(root, "*.f32"));
-        Assert.True(master.Analyze(0.5).Energy > 0);
-        Assert.Equal(0, drums.Analyze(0.5).Energy);
-        Assert.Equal(0, master.Analyze(1.5).Energy);
-        Assert.Equal(master.Analyze(0.5).Energy, drums.Analyze(1.5).Energy);
+        Assert.True(unshifted.Analyze(0.5).Energy > 0);
+        Assert.Equal(0, shiftedTrack.Analyze(0.5).Energy);
+        Assert.Equal(0, unshifted.Analyze(1.5).Energy);
+        Assert.Equal(unshifted.Analyze(0.5).Energy, shiftedTrack.Analyze(1.5).Energy);
         first.Dispose();
-        Assert.True(drums.Analyze(1.5).Energy > 0);
-        Assert.Equal(0.5, (drums with { OffsetSeconds = -0.5 }).ToSourceTime(0));
+        Assert.True(shiftedTrack.Analyze(1.5).Energy > 0);
+        Assert.Equal(0.5, (shiftedTrack with { OffsetSeconds = -0.5 }).ToSourceTime(0));
     }
 
     [Fact]

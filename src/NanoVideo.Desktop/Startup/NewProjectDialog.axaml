@@ -6,6 +6,15 @@
         x:DataType="local:NewProjectViewModel"
         Title="{Binding Title}" WindowStartupLocation="CenterOwner"
         Width="850" Height="514" MinWidth="732" MinHeight="390">
+  <Window.Resources>
+    <DataTemplate x:Key="TemplateChoice" x:DataType="local:ProjectChoice">
+      <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8" ToolTip.Tip="{Binding Name}">
+        <wb:WorkbenchIcon Kind="{Binding Icon}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12" />
+        <TextBlock Grid.Column="2" Text="{Binding Origin}" FontSize="10" Foreground="{DynamicResource WorkbenchMuted}" />
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
   <Window.Styles>
     <Style Selector="TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -13,6 +22,12 @@
     <Style Selector="TextBlock.field">
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
       <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="ItemTemplate" Value="{StaticResource TemplateChoice}" />
     </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="MinHeight" Value="32" />
@@ -33,24 +48,18 @@
             BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,0,1,0" Padding="10,18,10,12">
       <Grid RowDefinitions="Auto,*" RowSpacing="14">
         <TextBlock Margin="8,0" Text="{DynamicResource NV.ProjectTemplate}" FontWeight="SemiBold" FontSize="15" />
-        <ListBox Grid.Row="1" x:Name="Templates" ItemsSource="{Binding Choices}" Background="Transparent"
-                 BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 SelectedItem="{Binding Selected, Mode=TwoWay}">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="local:ProjectChoice">
-              <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8" ToolTip.Tip="{Binding Name}">
-                <wb:WorkbenchIcon Kind="{Binding Icon}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12" />
-                <TextBlock Grid.Column="2" Text="{Binding Origin}" FontSize="10" Foreground="{DynamicResource WorkbenchMuted}" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        <ScrollViewer Grid.Row="1" x:Name="TemplateRegion" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="TemplateGroups" Spacing="4">
+            <ListBox x:Name="Templates" ItemsSource="{Binding GeneralChoices}"
+                     AutomationProperties.Name="{DynamicResource NV.ProjectTemplate}"
+                     MaxHeight="{Binding #TemplateRegion.Bounds.Height}" SelectionChanged="OnChoiceSelected" />
+          </StackPanel>
+        </ScrollViewer>
       </Grid>
     </Border>
     <Grid Grid.Column="1" RowDefinitions="*,Auto">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="24,18,24,14" Spacing="17">
+        <StackPanel Margin="24,18,24,10" Spacing="12">
           <TextBlock FontWeight="SemiBold" Text="{DynamicResource NV.ProjectSettingsTitle}" FontSize="15" />
           <Grid ColumnDefinitions="100,*,34" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="13">
             <TextBlock Classes="field" Text="{DynamicResource NV.ProjectName}" />
@@ -78,26 +87,10 @@
             </Grid>
             <TextBlock Grid.Column="1" IsVisible="{Binding !CanEditFormat}" Text="{Binding FormatSummary}" />
           </Grid>
-          <Grid x:Name="AudioEditor" IsVisible="{Binding CanChooseAudio}" ColumnDefinitions="100,*,34" ColumnSpacing="12">
-            <TextBlock Classes="field" Text="{DynamicResource NV.Master}" />
-            <TextBox x:Name="AudioPath" Grid.Column="1" Text="{Binding Audio, Mode=TwoWay}"
-                     PlaceholderText="{DynamicResource NV.OptionalMasterAudio}" ToolTip.Tip="{Binding Audio}">
-              <TextBox.InnerRightContent>
-                <Button Classes="tool" Click="OnClearAudio" IsVisible="{Binding HasAudio}"
-                        ToolTip.Tip="{DynamicResource NV.ClearAudio}" AutomationProperties.Name="{DynamicResource NV.ClearAudio}">
-                  <wb:WorkbenchIcon Kind="Close" Width="14" Height="14" />
-                </Button>
-              </TextBox.InnerRightContent>
-            </TextBox>
-            <Button Grid.Column="2" Click="OnPickAudio" Width="34" Height="31" Padding="0"
-                    ToolTip.Tip="{DynamicResource NV.ChooseAudio}" AutomationProperties.Name="{DynamicResource NV.ChooseAudio}">
-              <wb:WorkbenchIcon Kind="Audio" />
-            </Button>
-          </Grid>
           <CheckBox x:Name="IncludeCode" IsVisible="{Binding IsExample}" IsChecked="{Binding IncludeCode, Mode=TwoWay}">
             <TextBlock Text="{DynamicResource NV.NightAdvanced}" TextWrapping="Wrap"/>
           </CheckBox>
-          <Grid IsVisible="{Binding !Copy}" ColumnDefinitions="Auto,*">
+          <Grid x:Name="PreviewDetails" IsVisible="{Binding ShowPreviewDetails}" ColumnDefinitions="Auto,*">
             <Border x:Name="PreviewBox" Width="192" Height="108" Background="#101214" Margin="0,0,16,0"
                     ClipToBounds="True" CornerRadius="6" IsVisible="False" ToolTip.Tip="{Binding PreviewTip}">
               <Grid>
@@ -106,9 +99,11 @@
                 <Image x:Name="Thumbnail" Stretch="Uniform" />
               </Grid>
             </Border>
-            <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{Binding Selected.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
               <TextBlock Text="{Binding InputSummary}" TextWrapping="Wrap" Classes="field" LineHeight="20" />
+              <TextBlock IsVisible="{Binding HasTemplateHint}" Text="{Binding TemplateHint}"
+                         Classes="field" TextWrapping="Wrap" />
               <TextBlock IsVisible="{Binding IsExample}" Text="{DynamicResource NV.NightSignal}" Classes="field" TextWrapping="Wrap"/>
               <TextBlock Text="{Binding PreviewCaption}" IsVisible="{Binding #PreviewBox.IsVisible}"
                          FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" />

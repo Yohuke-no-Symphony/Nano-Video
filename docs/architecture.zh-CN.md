@@ -62,7 +62,7 @@
 
 服务通过 `tools/list` 汇总在线实例登记的能力，通过 `list_projects` 返回各实例可用工具、欢迎窗口和打开的工程。工程工具在桌面的 UI 线程选定目标，后台读取工作副本并核对修订，再将结果送回调用方。变更请求通过 `requestId` 和参数摘要识别重试。工程关闭后仍能按原请求号查阅保留期内的结果。原进程退出且结果未知时需检查磁盘和工作台。耗时任务共用任务中心、文件资源锁、取消和提交语义。
 
-`ProjectDocument.Sequence` 是当前时间线的工作副本。`TimelineFiles.Capture` 把轨道、片段、特效实例、转场和标记组成的 `TimelineSequence` 连同画布、帧率、主音频素材标识、选段和导出设置写回 `TimelineDocument`。`Select` 先保存当前状态，再由 `Activate` 载入目标时间线。普通复制为嵌套合成、图与脚本分配新标识，重映射绑定和公开字段，共用原始媒体。主动关联的实例保留共享设计引用。
+`ProjectDocument.Sequence` 是当前时间线的工作副本。`TimelineFiles.Capture` 把轨道、片段、特效实例、转场和标记组成的 `TimelineSequence` 连同画布、帧率、选段和导出设置写回 `TimelineDocument`。`Select` 先保存当前状态，再由 `Activate` 载入目标时间线。普通复制为嵌套合成、图与脚本分配新标识，重映射绑定和公开字段，共用原始媒体。主动关联的实例保留共享设计引用。
 
 `ProjectStore.Persist` 分别写入时间线、图、脚本和文本资源，再由 `ProjectManifest.Capture` 生成 v1 的 `.nvproj` 清单。清单记录资源标识、路径和当前时间线。打开和恢复均检查版本。工程及[模板](library.zh-CN.md)使用 v1 格式，案例直接修正清单，程序不提供旧格式升级路径。详见[工程文件](timelines.zh-CN.md)。节点组使用独立的 `NodeGraph` 格式。媒体层的 `EventScore` 只描述谱面。图节点和实例持有[轨道分组](note-groups.zh-CN.md)，`ScorePerformance` 按来源与方案缓存分配，按需构建横条和光轨的布局。
 
