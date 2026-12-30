@@ -124,7 +124,7 @@ internal sealed partial class McpSettingsView : UserControl
         }
     }
 
-    private static void OnMore(object? sender, RoutedEventArgs e)
+    private void OnMore(object? sender, RoutedEventArgs e)
     {
         var button = (Button)sender!;
         var row = (McpHarnessRow)button.DataContext!;
