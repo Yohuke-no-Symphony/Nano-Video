@@ -7,9 +7,6 @@
         Width="990" Height="674" MinWidth="810" MinHeight="478">
   <Window.Styles>
     <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml"/>
-    <Style Selector="Expander">
-      <Setter Property="Padding" Value="10,8"/>
-    </Style>
     <Style Selector="TextBlock.spec">
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="VerticalAlignment" Value="Center"/>

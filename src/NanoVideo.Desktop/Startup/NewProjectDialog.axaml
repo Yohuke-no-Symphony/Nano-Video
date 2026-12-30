@@ -68,15 +68,13 @@
           <Grid ColumnDefinitions="100,*" ColumnSpacing="12">
             <TextBlock Classes="field" Text="{DynamicResource NV.FirstTimeline}" IsVisible="{Binding CanEditFormat}" />
             <TextBlock Classes="field" Text="{DynamicResource NV.CanvasSize}" IsVisible="{Binding !CanEditFormat}" />
-            <Grid x:Name="FormatEditor" Grid.Column="1" ColumnDefinitions="*,Auto,*,Auto,1.35*,Auto"
+            <Grid x:Name="FormatEditor" Grid.Column="1" ColumnDefinitions="2*,Auto,1.35*,Auto"
                   IsVisible="{Binding CanEditFormat}" ColumnSpacing="8">
-              <TextBox Text="{Binding Width, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasWidth}" />
-              <TextBlock Grid.Column="1" Classes="field" Text="×" />
-              <TextBox Grid.Column="2" Text="{Binding Height, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasHeight}" />
-              <TextBlock Grid.Column="3" Classes="field" Text="{DynamicResource NV.FrameRateLabel}" Margin="10,0,0,0" />
-              <TextBox x:Name="FrameRateInput" Grid.Column="4" Text="{Binding Rate, Mode=TwoWay}"
+              <wb:CanvasSizeEditor PixelWidth="{Binding Width, Mode=TwoWay}" PixelHeight="{Binding Height, Mode=TwoWay}" />
+              <TextBlock Grid.Column="1" Classes="field" Text="{DynamicResource NV.FrameRateLabel}" Margin="10,0,0,0" />
+              <TextBox x:Name="FrameRateInput" Grid.Column="2" Text="{Binding Rate, Mode=TwoWay}"
                        ToolTip.Tip="{DynamicResource NV.FrameRateTip}" AutomationProperties.Name="{DynamicResource NV.FrameRateLabel}" />
-              <TextBlock Grid.Column="5" Classes="field" Text="fps" />
+              <TextBlock Grid.Column="3" Classes="field" Text="fps" />
             </Grid>
             <TextBlock Grid.Column="1" IsVisible="{Binding !CanEditFormat}" Text="{Binding FormatSummary}" />
           </Grid>

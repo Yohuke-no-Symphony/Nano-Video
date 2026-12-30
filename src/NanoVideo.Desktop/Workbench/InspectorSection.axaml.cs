@@ -1,31 +1,19 @@
-using Avalonia.Automation;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Metadata;
 
 namespace NanoVideo.Desktop.Workbench;
 
 internal sealed partial class InspectorSection : UserControl
 {
-    public InspectorSection(UiLabel title, Control body, UiLabel? summary = null, bool expanded = false,
-        Control? action = null)
+    public static readonly StyledProperty<string> TitleProperty =
+        AvaloniaProperty.Register<InspectorSection, string>(nameof(Title), "");
+
+    public InspectorSection()
     {
         InitializeComponent();
-        title.Bind(Caption, TextBlock.TextProperty);
-        title.Bind(InspectorSectionToggle, AutomationProperties.NameProperty);
-        summary?.Bind(InspectorSectionSummary, TextBlock.TextProperty);
-        InspectorSectionSummary.IsVisible = summary.HasValue;
-        if (action is not null)
-        {
-            Grid.SetColumn(action, 1);
-            Header.Children.Add(action);
-            Grid.SetColumn(InspectorSectionSummary, 1);
-            Grid.SetRow(InspectorSectionSummary, 1);
-            InspectorSectionSummary.FontSize = 11;
-            title.Bind(Caption, ToolTip.TipProperty);
-            summary?.Bind(InspectorSectionSummary, ToolTip.TipProperty);
-        }
-        Body.Content = body;
         InspectorSectionToggle.IsCheckedChanged += (_, _) =>
         {
             Refresh();
@@ -39,8 +27,40 @@ internal sealed partial class InspectorSection : UserControl
                 e.Handled = true;
             }
         };
-        IsExpanded = expanded;
         Refresh();
+    }
+
+    public InspectorSection(UiLabel title, Control body, UiLabel? summary = null, bool expanded = false,
+        Control? action = null) : this()
+    {
+        title.Bind(this, TitleProperty);
+        summary?.Bind(InspectorSectionSummary, TextBlock.TextProperty);
+        InspectorSectionSummary.IsVisible = summary.HasValue;
+        if (action is not null)
+        {
+            Grid.SetColumn(action, 1);
+            Header.Children.Add(action);
+            Grid.SetColumn(InspectorSectionSummary, 1);
+            Grid.SetRow(InspectorSectionSummary, 1);
+            InspectorSectionSummary.FontSize = 11;
+            title.Bind(Caption, ToolTip.TipProperty);
+            summary?.Bind(InspectorSectionSummary, ToolTip.TipProperty);
+        }
+        Body = body;
+        IsExpanded = expanded;
+    }
+
+    public string Title
+    {
+        get => GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
+
+    [Content]
+    public Control? Body
+    {
+        get => (Control?)BodyHost.Content;
+        set => BodyHost.Content = value;
     }
 
     public bool IsExpanded
@@ -54,6 +74,6 @@ internal sealed partial class InspectorSection : UserControl
     private void Refresh()
     {
         Arrow.RenderTransform = new RotateTransform(IsExpanded ? 90 : 0);
-        Body.IsVisible = IsExpanded;
+        BodyHost.IsVisible = IsExpanded;
     }
 }

@@ -1,6 +1,10 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
@@ -14,6 +18,62 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class ExportOptionsTests
 {
+    [AvaloniaFact]
+    public void ExportSectionsFoldIndependentlyAndKeepTheSizeDraft()
+    {
+        var model = new ExportOptionsViewModel(Source(), ".");
+        var view = new ExportOptionsView { DataContext = model };
+        var window = new Window { Content = view, Width = 410, Height = 900 };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Assert.Empty(view.GetVisualDescendants().OfType<Expander>());
+            var sections = view.GetVisualDescendants().OfType<InspectorSection>().ToArray();
+            Assert.Equal(3, sections.Length);
+            Assert.All(sections, section => Assert.True(section.IsExpanded));
+            var headers = sections.Select(section => section.GetVisualDescendants().OfType<ToggleButton>()
+                .Single(button => button.Name == "InspectorSectionToggle")).ToArray();
+            Assert.Equal(new[] { "Output.Picture", "Output.Video", "Output.Sound" }.Select(UiLanguage.Get),
+                headers.Select(AutomationProperties.GetName));
+            var size = Assert.Single(sections[0].GetVisualDescendants().OfType<VectorEditor>());
+            Assert.Equal(("X", "Y"), (size.XLabel.Text, size.YLabel.Text));
+            var x = size.XLabel.Input;
+            var y = size.YLabel.Input;
+            Assert.Equal(UiLanguage.Get("CanvasWidth"), AutomationProperties.GetName(x));
+            Assert.Equal(UiLanguage.Get("CanvasHeight"), AutomationProperties.GetName(y));
+            var start = size.XLabel.TranslatePoint(new Point(4, 5), window)!.Value;
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(start.WithX(start.X + 16));
+            window.MouseUp(start.WithX(start.X + 16), MouseButton.Left);
+            Assert.Equal(("1952", "1098"), (model.Width, model.Height));
+            view.AspectLock.IsChecked = false;
+            y.Text = "720";
+            Assert.Equal(new VideoExportGeometry(1952, 720), model.Settings!.Geometry);
+
+            var click = headers[0].TranslatePoint(new Point(headers[0].Bounds.Width - 6, 10), window)!.Value;
+            window.MouseDown(click, MouseButton.Left);
+            window.MouseUp(click, MouseButton.Left);
+            window.UpdateLayout();
+            Assert.False(x.IsEffectivelyVisible);
+            Assert.True(view.CodecField.IsEffectivelyVisible && view.AudioField.IsEffectivelyVisible);
+            Assert.True(headers[1].Focus());
+            window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+            Assert.False(view.CodecField.IsEffectivelyVisible);
+            Assert.True(view.AudioField.IsEffectivelyVisible);
+            Assert.True(headers[0].Focus());
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            Assert.True(x.IsEffectivelyVisible);
+            Assert.False(view.CodecField.IsEffectivelyVisible);
+            Assert.Equal(("1952", "720"), (x.Text, y.Text));
+            Assert.False(view.AspectLock.IsChecked);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [Fact]
     public void AspectRangeCodecAndBitratesAreValidatedPerTask()
     {
@@ -87,8 +147,8 @@ public sealed class ExportOptionsTests
             Assert.Equal(VideoExportSettings.From(original), dialog.Settings);
             view.ScaleField.Text = "50";
             view.RateField.Text = "60";
-            Assert.Equal("960", view.WidthField.Text);
-            Assert.Equal("540", view.HeightField.Text);
+            Assert.Equal("960", view.SizeFields.WidthField.Text);
+            Assert.Equal("540", view.SizeFields.HeightField.Text);
             Assert.Equal(new FrameRate(60), dialog.Settings!.FrameRate);
             view.PresetField.SelectedItem = "ProRes 4444 · Alpha";
             Assert.True(view.AlphaField.IsChecked);

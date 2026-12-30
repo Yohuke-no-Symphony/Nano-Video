@@ -57,6 +57,7 @@ internal sealed class NumericDragLabel : TextBlock
     public Func<double?>? Fallback { get; set; }
     public double Minimum { get; set; } = double.MinValue;
     public double Maximum { get; set; } = double.MaxValue;
+    public bool SnapToStep { get; set; }
     public CultureInfo Culture { get; set; } = CultureInfo.CurrentCulture;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -99,7 +100,12 @@ internal sealed class NumericDragLabel : TextBlock
             return;
         }
         var delta = e.GetPosition(root).X - origin;
-        var value = Math.Clamp(initial + delta * step, Minimum, Maximum);
+        var value = initial + delta * step;
+        if (SnapToStep && delta != 0)
+        {
+            value = Math.Round(value / step) * step;
+        }
+        value = Math.Clamp(value, Minimum, Maximum);
         if (value != current)
         {
             current = value;

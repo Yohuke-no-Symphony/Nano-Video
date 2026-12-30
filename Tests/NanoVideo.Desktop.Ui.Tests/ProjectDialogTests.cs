@@ -53,6 +53,11 @@ public sealed class ProjectDialogTests : IDisposable
                         label => label.IsVisible && label.Text == pack.Strings["FirstTimeline"]);
                     Assert.Equal(pack.Strings["UntitledProject"], draft.Name);
                     Assert.Equal(pack.Strings["CreateProject"], setup.Submit.Content);
+                    var size = Assert.Single(setup.FormatEditor.GetVisualDescendants().OfType<VectorEditor>());
+                    Assert.Equal(("X", "Y"), (size.XLabel.Text, size.YLabel.Text));
+                    size.XLabel.Input.Text = "1280";
+                    size.YLabel.Input.Text = "720";
+                    Assert.Equal(("1280", "720"), (draft.Width, draft.Height));
                     draft.Rate = "1/0";
                     Assert.Equal(pack.Strings["InvalidFrameRate"], draft.Error);
                     var copy = new NewProjectViewModel(host, file.Document, file, true);

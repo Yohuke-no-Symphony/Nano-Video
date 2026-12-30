@@ -18,24 +18,13 @@
     </Style>
   </UserControl.Styles>
   <StackPanel Spacing="6">
-    <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="4">
-      <TextBox x:Name="WidthField" Text="{Binding Width, Mode=TwoWay}"
-               AutomationProperties.Name="{DynamicResource NV.CanvasWidth}" ToolTip.Tip="{DynamicResource NV.CanvasWidth}">
-        <TextBox.InnerLeftContent>
-          <TextBlock Classes="field" Text="{DynamicResource NV.VectorWidth}" Margin="6,0,0,0"/>
-        </TextBox.InnerLeftContent>
-      </TextBox>
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+      <wb:CanvasSizeEditor x:Name="SizeFields" PixelWidth="{Binding Width, Mode=TwoWay}" PixelHeight="{Binding Height, Mode=TwoWay}"/>
       <Button Grid.Column="1" x:Name="SwapButton" Classes="tool" Command="{Binding SwapSizeCommand}"
               AutomationProperties.Name="{DynamicResource NV.TimelineSwapSize}" ToolTip.Tip="{DynamicResource NV.TimelineSwapSize}">
         <wb:WorkbenchIcon Kind="ClipTransform" Width="16" Height="16"/>
       </Button>
-      <TextBox Grid.Column="2" x:Name="HeightField" Text="{Binding Height, Mode=TwoWay}"
-               AutomationProperties.Name="{DynamicResource NV.CanvasHeight}" ToolTip.Tip="{DynamicResource NV.CanvasHeight}">
-        <TextBox.InnerLeftContent>
-          <TextBlock Classes="field" Text="{DynamicResource NV.VectorHeight}" Margin="6,0,0,0"/>
-        </TextBox.InnerLeftContent>
-      </TextBox>
-      <Button Grid.Column="3" x:Name="SizePresets" Classes="tool" AutomationProperties.Name="{DynamicResource NV.TimelineSizePresets}"
+      <Button Grid.Column="2" x:Name="SizePresets" Classes="tool" AutomationProperties.Name="{DynamicResource NV.TimelineSizePresets}"
               ToolTip.Tip="{DynamicResource NV.TimelineSizePresets}">
         <wb:WorkbenchIcon Kind="ChevronDown" Width="15" Height="15"/>
       </Button>

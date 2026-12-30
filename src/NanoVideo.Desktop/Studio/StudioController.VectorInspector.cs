@@ -58,12 +58,8 @@ internal sealed partial class StudioController
         SequenceChannels(title, value, v => set(v.Vector), property,
             key is null ? null : v => key(v.Vector), panel, sample is null ? null : () => sample());
 
-    private static string AxisName(NumericLayout layout, int axis) => layout.Axes[axis] switch
-    {
-        "width" => "VectorWidth",
-        "height" => "VectorHeight",
-        var name => "VectorAxis" + name.ToUpperInvariant()
-    };
+    private static string AxisName(NumericLayout layout, int axis) =>
+        "VectorAxis" + (layout == NumericLayout.Size ? NumericLayout.XY : layout).Axes[axis].ToUpperInvariant();
 
     private Grid SequenceChannels(UiLabel title, PropertyValue value, Action<PropertyValue> set, string property,
         Action<PropertyValue>? key = null, Panel? panel = null, Func<PropertyValue>? sample = null, NumericLayout? layout = null)

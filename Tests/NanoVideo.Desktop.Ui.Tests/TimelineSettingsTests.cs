@@ -82,10 +82,12 @@ public sealed class TimelineSettingsTests
             editor.ClearSelection();
             Render();
             var settings = Fields(panel);
-            Assert.True(settings.WidthField.Bounds.Width > 0);
-            settings.WidthField.Text = "1600";
+            var size = Assert.Single(settings.GetVisualDescendants().OfType<VectorEditor>());
+            Assert.Equal(("X", "Y"), (size.XLabel.Text, size.YLabel.Text));
+            Assert.True(settings.SizeFields.WidthField.Bounds.Width > 0);
+            settings.SizeFields.WidthField.Text = "1600";
             settings.RevertButton.Command!.Execute(null);
-            Assert.Equal("1920", settings.WidthField.Text);
+            Assert.Equal("1920", settings.SizeFields.WidthField.Text);
             Assert.False(studio.Modified);
 
             window.Workbench.Hide(WorkbenchPanel.Properties);
@@ -103,7 +105,7 @@ public sealed class TimelineSettingsTests
             settings.SwapButton.Command!.Execute(null);
             Choose(settings.RatePresets, "30000/1001 fps");
             Assert.Equal(("720", "1280", "30000/1001"),
-                (settings.WidthField.Text, settings.HeightField.Text, settings.RateField.Text));
+                (settings.SizeFields.WidthField.Text, settings.SizeFields.HeightField.Text, settings.RateField.Text));
             settings.StartField.Text = "2";
             settings.EndField.Text = "6";
             settings.Restart.IsChecked = true;
@@ -131,7 +133,7 @@ public sealed class TimelineSettingsTests
             Render();
             var pin = Assert.Single(window.Workbench.Inspectors);
             var stale = Fields(pin.Body);
-            stale.WidthField.Text = "1440";
+            stale.SizeFields.WidthField.Text = "1440";
             tree.SelectResource(first.Document.TimelineId);
             Render();
             Assert.Equal(timeline, studio.Document.TimelineId);
@@ -139,17 +141,17 @@ public sealed class TimelineSettingsTests
             Click(panel, "TimelineOpenEdit");
             Render();
             Assert.Equal(first.Document.TimelineId, studio.Document.TimelineId);
-            Assert.Equal("1920", Fields(panel).WidthField.Text);
+            Assert.Equal("1920", Fields(panel).SizeFields.WidthField.Text);
             Assert.Empty(pin.Body.GetVisualDescendants().OfType<TimelineSettingsView>());
             Assert.IsType<TimelineSettingsViewModel>(stale.DataContext).ApplyCommand.Execute(null);
             Assert.Equal(1920, studio.Document.Width);
             Click(pin.Body, "TimelineOpenEdit");
             Render();
             Assert.Equal(timeline, studio.Document.TimelineId);
-            Assert.Equal("720", Fields(pin.Body).WidthField.Text);
+            Assert.Equal("720", Fields(pin.Body).SizeFields.WidthField.Text);
             studio.Edit(studio.Document with { Name = "Changed name" });
             Render();
-            Assert.True(Fields(pin.Body).WidthField.Focus());
+            Assert.True(Fields(pin.Body).SizeFields.WidthField.Focus());
             await Execute("Undo");
             Assert.Equal(1920, studio.Document.Width);
             Assert.Equal("Changed name", studio.Document.Name);

@@ -4,19 +4,17 @@
              x:Class="NanoVideo.Desktop.Workbench.ExportOptionsView"
              x:DataType="wb:ExportOptionsViewModel">
   <StackPanel Spacing="8">
-      <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
-        <TextBlock Classes="field" Text="{DynamicResource NV.Output.Preset}"/>
-        <ComboBox Grid.Column="1" x:Name="PresetField" SelectedIndex="{Binding Preset, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Preset}" ItemsSource="{Binding Presets}"/>
-      </Grid>
-    <Expander Header="{DynamicResource NV.Output.Picture}" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+    <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
+      <TextBlock Classes="field" Text="{DynamicResource NV.Output.Preset}"/>
+      <ComboBox Grid.Column="1" x:Name="PresetField" SelectedIndex="{Binding Preset, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.Preset}" ItemsSource="{Binding Presets}"/>
+    </Grid>
+    <wb:InspectorSection Title="{DynamicResource NV.Output.Picture}" IsExpanded="True">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
           <TextBlock Classes="field" Text="{DynamicResource NV.Output.Size}"/>
-          <Grid Grid.Column="1" ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="4">
-            <TextBox x:Name="WidthField" Text="{Binding Width, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasWidth}"/>
-            <TextBlock Grid.Column="1" Classes="field" Text="×"/>
-            <TextBox x:Name="HeightField" Text="{Binding Height, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.CanvasHeight}" Grid.Column="2"/>
-            <ToggleButton Grid.Column="3" x:Name="AspectLock" IsChecked="{Binding Locked, Mode=TwoWay}" Padding="6,3"
+          <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+            <wb:CanvasSizeEditor x:Name="SizeFields" PixelWidth="{Binding Width, Mode=TwoWay}" PixelHeight="{Binding Height, Mode=TwoWay}"/>
+            <ToggleButton Grid.Column="1" x:Name="AspectLock" IsChecked="{Binding Locked, Mode=TwoWay}" Padding="6,3"
                           ToolTip.Tip="{DynamicResource NV.Output.Lock}" AutomationProperties.Name="{DynamicResource NV.Output.Lock}">
               <wb:WorkbenchIcon Kind="Link"/>
             </ToggleButton>
@@ -60,8 +58,8 @@
           <TextBlock Grid.Column="4" Classes="field" Text="s"/>
         </Grid>
       </StackPanel>
-    </Expander>
-    <Expander Header="{DynamicResource NV.Output.Video}" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+    </wb:InspectorSection>
+    <wb:InspectorSection Title="{DynamicResource NV.Output.Video}" IsExpanded="True">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
           <TextBlock Classes="field" Text="{DynamicResource NV.VideoCodec}"/>
@@ -100,8 +98,8 @@
           <TextBox x:Name="VideoBitrateField" Text="{Binding VideoBitrate, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.VideoBitrate}" Grid.Column="1" ToolTip.Tip="0.1 – 200 Mbps"/>
         </Grid>
       </StackPanel>
-    </Expander>
-    <Expander Header="{DynamicResource NV.Output.Sound}" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+    </wb:InspectorSection>
+    <wb:InspectorSection Title="{DynamicResource NV.Output.Sound}" IsExpanded="True">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="134,*" ColumnSpacing="10">
           <TextBlock Classes="field" Text="{DynamicResource NV.Output.AudioMode}"/>
@@ -112,6 +110,6 @@
           <TextBox x:Name="AudioBitrateField" Text="{Binding AudioBitrate, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Output.AudioBitrate}" Grid.Column="1" ToolTip.Tip="32 – 512 kbps"/>
         </Grid>
       </StackPanel>
-    </Expander>
+    </wb:InspectorSection>
   </StackPanel>
 </UserControl>

@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="NanoVideo.Desktop.Workbench.InspectorSection">
+             x:Class="NanoVideo.Desktop.Workbench.InspectorSection" x:Name="Section">
   <UserControl.Styles>
     <Style Selector="ToggleButton#InspectorSectionToggle">
       <Setter Property="Template">
@@ -22,19 +22,22 @@
       <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
     </Style>
   </UserControl.Styles>
-  <StackPanel Spacing="4">
-    <Grid Name="Header" ColumnDefinitions="*,Auto">
-      <ToggleButton Name="InspectorSectionToggle" HorizontalAlignment="Stretch" MinHeight="29">
-        <Grid ColumnDefinitions="16,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="4">
-          <PathIcon Name="Arrow" Grid.RowSpan="2" Width="8" Height="8" VerticalAlignment="Center" Foreground="#AEB6BC"
-                    Data="M2,0 L7,5 L2,10 L0,8 L3,5 L0,2 Z"/>
-          <TextBlock Name="Caption" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                     FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource WorkbenchText}"/>
-          <TextBlock Name="InspectorSectionSummary" Grid.Column="2" VerticalAlignment="Center" FontSize="12"
-                     TextTrimming="CharacterEllipsis" Foreground="#AEB6BC"/>
-        </Grid>
-      </ToggleButton>
-    </Grid>
-    <ContentControl Name="Body" HorizontalContentAlignment="Stretch"/>
-  </StackPanel>
+  <UserControl.Content>
+    <StackPanel Spacing="4">
+      <Grid Name="Header" ColumnDefinitions="*,Auto">
+        <ToggleButton Name="InspectorSectionToggle" HorizontalAlignment="Stretch" MinHeight="29"
+                      AutomationProperties.Name="{Binding #Section.Title}">
+          <Grid ColumnDefinitions="16,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="4">
+            <PathIcon Name="Arrow" Grid.RowSpan="2" Width="8" Height="8" VerticalAlignment="Center" Foreground="#AEB6BC"
+                      Data="M2,0 L7,5 L2,10 L0,8 L3,5 L0,2 Z"/>
+            <TextBlock Name="Caption" Grid.Column="1" Text="{Binding #Section.Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource WorkbenchText}"/>
+            <TextBlock Name="InspectorSectionSummary" Grid.Column="2" VerticalAlignment="Center" FontSize="12" IsVisible="False"
+                       TextTrimming="CharacterEllipsis" Foreground="#AEB6BC"/>
+          </Grid>
+        </ToggleButton>
+      </Grid>
+      <ContentControl Name="BodyHost" HorizontalContentAlignment="Stretch"/>
+    </StackPanel>
+  </UserControl.Content>
 </UserControl>

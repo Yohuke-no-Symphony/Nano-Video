@@ -511,7 +511,7 @@ internal static class NativeWorkbenchProbe
             var size = Card("Content").GetVisualDescendants().OfType<VectorEditor>().First();
             inspector.Offset = default;
             await Task.Delay(150, token);
-            CheckAxisLayout(size);
+            CheckSizeAxes(size);
             Save(inspectorTool.DockHost, output, $"stack-content-{locale}.png");
         }
         var picker = Card("Content").GetVisualDescendants().OfType<AssetReferencePicker>()
@@ -743,6 +743,15 @@ internal static class NativeWorkbenchProbe
             {
                 throw new InvalidOperationException($"The inspector did not follow {slot}.");
             }
+        }
+    }
+
+    private static void CheckSizeAxes(VectorEditor editor)
+    {
+        CheckAxisLayout(editor);
+        if (editor.XLabel.Text != "X" || editor.YLabel.Text != "Y")
+        {
+            throw new InvalidOperationException($"Unexpected size axes: {editor.XLabel.Text}, {editor.YLabel.Text}");
         }
     }
 
@@ -1365,8 +1374,9 @@ internal static class NativeWorkbenchProbe
         await Execute("TimelineSettings");
         await Task.Delay(150, token);
         Save(window, output, "timeline.png");
-        Save(window.GetVisualDescendants().OfType<TimelineSettingsView>().Single(v => v.IsEffectivelyVisible),
-            output, "inspector.png");
+        var inspector = window.GetVisualDescendants().OfType<TimelineSettingsView>().Single(v => v.IsEffectivelyVisible);
+        CheckSizeAxes(inspector.GetVisualDescendants().OfType<VectorEditor>().Single());
+        Save(inspector, output, "inspector.png");
         var menu = (MenuFlyout)assets.CreateButton.Flyout!;
         menu.ShowAt(assets.CreateButton);
         try
@@ -1399,7 +1409,18 @@ internal static class NativeWorkbenchProbe
             {
                 throw new InvalidDataException($"Export preview failed · {dialog.PreviewMessage.Text}");
             }
+            CheckSizeAxes(fields.GetVisualDescendants().OfType<VectorEditor>().Single());
             Save(dialog, output, $"export-{pack.LanguageID}.png");
+            var picture = fields.GetVisualDescendants().OfType<InspectorSection>().First();
+            picture.IsExpanded = false;
+            await Task.Delay(120, token);
+            if (fields.SizeFields.IsEffectivelyVisible || !fields.CodecField.IsEffectivelyVisible || !fields.AudioField.IsEffectivelyVisible)
+            {
+                throw new InvalidOperationException("Export sections did not fold independently.");
+            }
+            Save(dialog, output, $"folded-{pack.LanguageID}.png");
+            picture.IsExpanded = true;
+            dialog.UpdateLayout();
             dialog.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Content is ExportOptionsView).ScrollToEnd();
             await Task.Delay(120, token);
             Save(dialog, output, $"encoding-{pack.LanguageID}.png");
@@ -1547,6 +1568,7 @@ internal static class NativeWorkbenchProbe
                 {
                     setup.Show(window);
                     await Task.Delay(160, token);
+                    CheckSizeAxes(setup.FormatEditor.GetVisualDescendants().OfType<VectorEditor>().Single());
                     if (setup.Title != pack.Strings["NewProjectTitle"] ||
                         !Equals(setup.Submit.Content, pack.Strings["CreateProject"]) ||
                         !window.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text == pack.Strings["PortMotion"]) ||
