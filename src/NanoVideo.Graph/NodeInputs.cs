@@ -54,11 +54,28 @@ public static class NodeInputs
 
     public static VisualNode WithVariableType(VisualNode node, string type)
     {
-        if (node.Kind is not ("GetVariable" or "SetVariable") || type is not ("Number" or "Vector2"))
+        if (node.Kind is not ("GetVariable" or "SetVariable") || !LogicGraphs.Types.Contains(type))
         {
             throw new ArgumentException(LanguageCatalog.Get("GraphInvalidInterface"));
         }
-        return node with { Ports = node.Ports.Select(port => port with { Type = type }).ToArray() };
+        if (node.Ports.All(port => port.Type == type))
+        {
+            return node;
+        }
+        var settings = new Dictionary<string, string>(node.Settings);
+        settings.Remove("value");
+        settings.Remove("value.X");
+        settings.Remove("value.Y");
+        return node with
+        {
+            Settings = settings,
+            Ports = node.Ports.Select(port => port with
+            {
+                Type = type,
+                ExtendedDefaultValue = !port.IsOutput && type is "Vector3" or "Vector4"
+                    ? new PropertyValue(0, 0, 0, 0, LogicGraphs.Width(type)) : null
+            }).ToArray()
+        };
     }
 
     public static Vector2 Vector(VisualNode node, string portId, Vector2 fallback = default)
@@ -75,6 +92,10 @@ public static class NodeInputs
         return new(node.Settings.TryGetValue(x, out var a) ? Parse(node, x, a) : fallback.X,
             node.Settings.TryGetValue(y, out var b) ? Parse(node, y, b) : fallback.Y);
     }
+
+    public static bool SupportsChannels(VisualNode node, NodePort port) =>
+        !port.IsOutput && (port.Type is "Vector3" or "Vector4" && node.Kind is "Shader" or "Subgraph" or "SetVariable" ||
+            port.Type == "Vector3" && node.Kind is "Code" or "Draw" or "SplitVector3");
 
     public static PropertyValue Channels(VisualNode node, NodePort port)
     {
@@ -105,7 +126,8 @@ public static class NodeInputs
         {
             settings.Remove(portId);
         }
-        else if (GraphInputDefaults.TryParse(text, LogicGraphs.Width(port.Type), out var value))
+        else if (GraphInputDefaults.TryParse(text, LogicGraphs.Width(port.Type), out var value) &&
+            !Enumerable.Range(0, value.Count).Any(i => value[i] < port.Minimum || value[i] > port.Maximum))
         {
             settings[portId] = GraphInputDefaults.Format(value);
         }

@@ -66,8 +66,19 @@ internal sealed class TransportBar : UserControl
         {
             var width = Bounds.Width;
             first.IsVisible = last.IsVisible = !preview && width >= 365;
-            previous.IsVisible = next.IsVisible = width >= (preview ? 215 : 285);
-            clock.IsVisible = width >= (preview ? 309 : 365) || !preview && width is >= 162 and < 216;
+            if (preview)
+            {
+                // Keep both preview selectors reachable as their localized captions and rates change.
+                var available = width - panel.Margin.Left - panel.Margin.Right - tools.DesiredSize.Width;
+                previous.IsVisible = next.IsVisible = available >= 90;
+                clock.IsVisible = available >= 178;
+                info.IsVisible = available >= 282;
+            }
+            else
+            {
+                previous.IsVisible = next.IsVisible = width >= 285;
+                clock.IsVisible = width >= 365 || width is >= 162 and < 216;
+            }
             length.IsVisible = !preview && width >= 506;
             if (source is not null)
             {
@@ -102,6 +113,10 @@ internal sealed class TransportBar : UserControl
             Layout();
         }
         SizeChanged += (_, _) => Layout();
+        if (preview)
+        {
+            tools.SizeChanged += (_, _) => Layout();
+        }
         model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(model.Position))

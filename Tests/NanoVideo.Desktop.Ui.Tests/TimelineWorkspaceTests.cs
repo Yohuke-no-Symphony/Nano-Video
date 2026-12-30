@@ -202,15 +202,26 @@ public sealed class TimelineWorkspaceTests
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
             var properties = Assert.IsType<StackPanel>(Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]).Content);
             editor.Select(new(track.Id, b.Id));
+            window.ShowPanel(WorkbenchPanel.Properties);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
             var input = properties.GetLogicalDescendants().OfType<TextBox>().Single(box => box.Text == "原始标题");
             input.Text = "新标题";
             input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
             var clips = studio.Document.Sequence.Tracks[0].Clips;
             Assert.Empty(clips[0].TextOverrides);
             Assert.Equal("新标题", clips[1].TextOverrides[title.Id]);
-            var enter = properties.GetLogicalDescendants().OfType<Button>()
-                .Single(button => Equals(button.Content, UiLanguage.Get("CompositionOpen")));
-            enter.Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var trigger = properties.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorMenu");
+            Assert.True(trigger.IsEffectivelyVisible && trigger.IsEffectivelyEnabled);
+            var menu = Assert.IsType<MenuFlyout>(trigger.Flyout).Items.OfType<MenuItem>().ToArray();
+            foreach (var key in new[] { "CompositionOpen", "CompositionDetach", "CompositionReset" })
+            {
+                Assert.DoesNotContain(properties.GetLogicalDescendants().OfType<Button>(), button => Equals(button.Content, UiLanguage.Get(key)));
+                Assert.True(Assert.Single(menu, item => item.Name == key).IsEnabled);
+            }
+            menu.Single(item => item.Name == "CompositionOpen").Command!.Execute(null);
             Assert.Equal(child, studio.Document.TimelineId);
             Assert.Equal("原始标题", studio.Document.Sequence.Tracks[0].Clips[0].Text!.Content);
             window.Commands.Single(c => c.Id == "ParentComposition").Command.Execute(null);

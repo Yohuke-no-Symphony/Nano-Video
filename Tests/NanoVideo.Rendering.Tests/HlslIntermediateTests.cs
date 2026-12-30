@@ -6,6 +6,33 @@ namespace NanoVideo.Rendering.Tests;
 public sealed class HlslIntermediateTests
 {
     [Fact]
+    public void RecordedImageSurvivesSubsequentWritesResizeAndRendererDisposal()
+    {
+        const string SOURCE = """
+            float time;
+            float4 PSMain(float4 p : SV_Position) : SV_Target
+            {
+                return time == 0 ? float4(1, 0, 0, 1) : float4(0, 0, 1, 1);
+            }
+            """;
+        using var recorder = new SKPictureRecorder();
+        using var result = new SKBitmap(8, 8);
+        using var canvas = new SKCanvas(result);
+        using (var pass = new RuntimeEffectPass(SOURCE, backend: ShaderBackend.Cpu))
+        {
+            var target = recorder.BeginRecording(SKRect.Create(8, 8));
+            pass.Draw(target, new(8, 8), new(0, new(60)), 0);
+            pass.Draw(canvas, new(8, 8), new(1, new(60)), 0);
+            pass.Draw(canvas, new(4, 4), new(2, new(60)), 0);
+            Assert.Equal(SKColors.Blue, result.GetPixel(2, 2));
+        }
+        using var picture = recorder.EndRecording();
+        canvas.DrawPicture(picture);
+        Assert.Equal(SKColors.Red, result.GetPixel(2, 2));
+        Assert.Equal(SKColors.Red, result.GetPixel(6, 6));
+    }
+
+    [Fact]
     public void SwiftShaderPreservesFloatPixelTargetThroughSkia()
     {
         CheckIntermediate(ShaderBackend.Cpu);

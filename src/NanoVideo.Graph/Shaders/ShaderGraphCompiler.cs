@@ -63,10 +63,8 @@ internal sealed partial class ShaderGraphCompiler
             }
             if (node.Kind == "GraphInput")
             {
-                var name = ShaderGraphs.UniformName(node);
-                if (!ShaderGraphs.Identifier(name) || name.StartsWith("previous_", StringComparison.Ordinal) ||
-                    name.StartsWith("nv_", StringComparison.Ordinal) && name != $"nv_p_{node.Id:N}" ||
-                    reserved.Contains(name) || !uniforms.TryAdd(name, node.Id))
+                var name = ShaderGraphs.ValidatePropertyName(node);
+                if (!uniforms.TryAdd(name, node.Id))
                 {
                     throw ShaderGraphs.Error(node, "ShaderGraphProperty", name);
                 }
@@ -128,13 +126,6 @@ internal sealed partial class ShaderGraphCompiler
         return new(material, sources.AsReadOnly(), uniforms.AsReadOnly());
     }
 
-    private static readonly HashSet<string> reserved =
-    [
-        "inputLayer", "inputLayerB", "outputLayer", "resolution", "time", "clipTime", "sourceTime", "energy",
-        "motion", "bandCount", "anchor", "chapter", "chapterTime", "chapterProgress", "progress", "score", "spectrum",
-        "tint", "elementCount", "input", "inputB", "layer", "series", "VSMain", "PSMain", "CSMain", "linearSampler"
-    ];
-
     private void BeginPass()
     {
         functions.Clear();
@@ -173,15 +164,7 @@ internal sealed partial class ShaderGraphCompiler
         return name;
     }
 
-    private string ResourceName(VisualNode node)
-    {
-        var name = node.Settings.GetValueOrDefault("Resource", $"nv_state_{node.Id:N}");
-        if (!ShaderGraphs.Identifier(name) || reserved.Contains(name) || name.StartsWith("previous_", StringComparison.Ordinal))
-        {
-            throw ShaderGraphs.Error(node, "ShaderGraphProperty", name);
-        }
-        return name;
-    }
+    private static string ResourceName(VisualNode node) => ShaderGraphs.ValidatePropertyName(node);
 
     private int Dimension(VisualNode node, string port)
     {

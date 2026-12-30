@@ -41,14 +41,14 @@ public sealed class ProjectDropTests
             var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
-            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
             var assets = Assert.IsType<AssetTreeView>(tools[WorkbenchPanel.Assets]);
             var track = studio.Document.Sequence.Tracks.Single();
             var layer = track.Clips.Single();
             var component = layer.Components.Single();
             var style = file.Document.Resources.Single().Id;
             editor.Select(new(track.Id, layer.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             void Render()
             {
                 Dispatcher.UIThread.RunJobs();
@@ -74,7 +74,7 @@ public sealed class ProjectDropTests
             Group().IsExpanded = false;
             editor.Select(new(track.Id));
             editor.Select(new(track.Id, layer.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             Render();
             Assert.False(Group().IsExpanded);
             var debug = effects.GetVisualDescendants().OfType<InspectorSection>().Single(section => section.Name == "ComponentDebug");
@@ -133,10 +133,10 @@ public sealed class ProjectDropTests
             var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
-            var panel = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Effects]);
+            var panel = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
             var assets = Assert.IsType<AssetTreeView>(tools[WorkbenchPanel.Assets]);
             editor.Select(new(track.Id, layer.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             using var frame = window.CaptureRenderedFrame();
             var picker = panel.GetVisualDescendants().OfType<AssetReferencePicker>().Single(item => item.Picker.Name == "ComponentScript");
             var original = studio.Document;
@@ -207,7 +207,7 @@ public sealed class ProjectDropTests
             window.Show();
             var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var primary = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
-            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
             var assets = Assert.IsType<AssetTreeView>(tools[WorkbenchPanel.Assets]);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
@@ -242,7 +242,7 @@ public sealed class ProjectDropTests
             Assert.True(Describe().IsInherited);
             var sharedSource = studio.Document.Resources.Single(r => r.Id == material.Id).Source;
             editor.Select(new(track.Id, clip.Id, effect.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             var inherited = Texture(effects);
             Assert.Equal(0, inherited.Picker.SelectedIndex);
             Assert.Equal(DragDropEffects.Copy, Drop(inherited, Row(image.Id), default));

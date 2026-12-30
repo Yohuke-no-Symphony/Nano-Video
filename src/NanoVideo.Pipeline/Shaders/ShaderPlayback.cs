@@ -5,11 +5,9 @@ using SkiaSharp;
 
 namespace NanoVideo.Pipeline;
 
-internal sealed class ShaderPlayback : IDisposable
+internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderCheckpoint> checkpoints) : IDisposable
 {
-    private const long CHECKPOINT_BYTES = 64L * 1024 * 1024;
     private readonly Dictionary<ShaderCall, ShaderHistory> histories = [];
-    private readonly ComponentHistory<ShaderPlayback, ShaderCheckpoint> checkpoints = new(CHECKPOINT_BYTES);
     private readonly Dictionary<ShaderCall, int> invocations = [];
     private readonly List<Action> pending = [];
     private long? last;
@@ -20,6 +18,7 @@ internal sealed class ShaderPlayback : IDisposable
 
     internal FrameContext? Context { get; private set; }
     internal Action<SKCanvas>? Picture { get; private set; }
+    internal SKPicture? Recorded { get; private set; }
     internal CompositionFrameResults? Results { get; private set; }
 
     public void Prepare(FramePreview? snapshot, FrameContext mapped, bool reduced)
@@ -37,6 +36,19 @@ internal sealed class ShaderPlayback : IDisposable
     }
 
     public long Seek(long target)
+    {
+        if (last == target - 1)
+        {
+            return target;
+        }
+        // Find 返回借用的快照，整个还原期间不能被另一个预合成逐出。
+        lock (checkpoints)
+        {
+            return Restore(target);
+        }
+    }
+
+    private long Restore(long target)
     {
         var saved = checkpoints.Find(this, target - 1);
         var checkpoint = saved?.Tick ?? -1;
@@ -105,16 +117,24 @@ internal sealed class ShaderPlayback : IDisposable
         }
         last = index;
         var interval = (long)Math.Ceiling((double)rate!.Numerator / rate.Denominator);
-        if (histories.Count == 0 || index % interval != 0 || checkpoints.Contains(this, index))
+        if (histories.Count == 0 || index % interval != 0)
         {
             return;
         }
-        var checkpoint = new ShaderCheckpoint(histories);
-        checkpoints.Remember(this, index, checkpoint, checkpoint.ByteCount);
+        lock (checkpoints)
+        {
+            if (!checkpoints.Contains(this, index))
+            {
+                var checkpoint = new ShaderCheckpoint(histories);
+                checkpoints.Remember(this, index, checkpoint, checkpoint.ByteCount);
+            }
+        }
     }
 
-    public void Publish(FrameContext context, Action<SKCanvas> picture, CompositionFrameResults? results)
+    public void Publish(FrameContext context, Action<SKCanvas> picture, CompositionFrameResults? results, SKPicture? recorded = null)
     {
+        Recorded?.Dispose();
+        Recorded = recorded;
         Context = context;
         Picture = picture;
         Results = results;
@@ -132,13 +152,18 @@ internal sealed class ShaderPlayback : IDisposable
         Context = null;
         Results = null;
         Picture = null;
+        Recorded?.Dispose();
+        Recorded = null;
         last = null;
     }
 
     private void Clear()
     {
         DiscardLive();
-        checkpoints.Clear();
+        lock (checkpoints)
+        {
+            checkpoints.Clear(this);
+        }
     }
 
     public void Dispose() => Clear();

@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chrome="using:Avalonia.Controls.Chrome"
+             x:Class="NanoVideo.Desktop.Workbench.WindowHeader">
+  <Border x:Name="HeaderBar" Height="38" Background="{DynamicResource WorkbenchSurface}"
+          BorderThickness="0,0,0,1" BorderBrush="{DynamicResource WorkbenchBorder}"
+          chrome:WindowDecorationProperties.ElementRole="TitleBar">
+    <Grid x:Name="TitleBar">
+      <TextBlock x:Name="Caption" FontWeight="SemiBold" FontSize="13"
+                 Foreground="{DynamicResource WorkbenchText}" IsHitTestVisible="False"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+    </Grid>
+  </Border>
+</UserControl>

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Music;
 
@@ -9,6 +10,7 @@ internal sealed partial class MusicEditorWindow : Window
     public MusicEditorWindow(MusicEditorViewModel model)
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         DataContext = model;
         model.ScopeChanged += UpdateScope;
         model.CursorChanged += UpdateCursor;

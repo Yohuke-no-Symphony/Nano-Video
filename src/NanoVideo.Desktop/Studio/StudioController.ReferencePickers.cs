@@ -11,7 +11,7 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private AssetReferencePicker ReferencePicker(AssetReferenceField target, (Guid? Id, string Name)[] options,
-        Guid? selected, string name, Action<Guid?>? assign = null, bool mixed = false)
+        Guid? selected, string name, Action<Guid?>? assign = null, bool mixed = false, bool thumbnail = true)
     {
         var index = mixed ? -1 : Array.FindIndex(options, item => item.Id == selected);
         var picker = new ComboBox
@@ -20,11 +20,11 @@ internal sealed partial class StudioController
             SelectedIndex = index, HorizontalAlignment = HorizontalAlignment.Stretch,
             PlaceholderText = index < 0 ? UiLanguage.Get(mixed ? "VectorMixed" : "Missing") : null
         };
-        return ReferencePicker(target, picker, options.Select(item => item.Id).ToArray(), assign);
+        return ReferencePicker(target, picker, options.Select(item => item.Id).ToArray(), assign, thumbnail: thumbnail);
     }
 
     private AssetReferencePicker ReferencePicker(AssetReferenceField target, ComboBox picker, Guid?[] options,
-        Action<Guid?>? assign = null, bool draft = false)
+        Action<Guid?>? assign = null, bool draft = false, bool thumbnail = true)
     {
         var original = Document;
         var path = File?.Path;
@@ -133,6 +133,17 @@ internal sealed partial class StudioController
                 selected = index;
             }
         };
+        if (thumbnail && target.AcceptedTypes.Any(typeName => typeName is "Material" or "Image" or "Video"))
+        {
+            control.EnablePreview(index =>
+            {
+                var id = index >= 0 && index < options.Length ? options[index] : null;
+                var label = index < 0 ? picker.PlaceholderText ?? "" :
+                    picker.Items[index] is ComboBoxItem item ? item.Content?.ToString() : picker.Items[index]?.ToString();
+                var inherited = index >= 0 && id is null && target.IsInherited;
+                return DescribeChoice(target, index, inherited ? target.AssetId : id, label ?? "", inherited);
+            }, () => ReferenceEquals(original, Document) && path == File?.Path && picker.IsAttachedToVisualTree());
+        }
         if (target.AssetId is { } value && assets.Model.Find(value) is { } current)
         {
             ToolTip.SetTip(control, current.FilePath ?? current.Name);

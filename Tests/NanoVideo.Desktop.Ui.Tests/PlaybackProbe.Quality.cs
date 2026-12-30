@@ -23,7 +23,7 @@ internal static partial class PlaybackProbe
         }
         """;
 
-    private static ProjectDocument QualityProject(ProjectDocument template, int passes)
+    private static ProjectDocument QualityProject(ProjectDocument template, int passes, int? duration = null)
     {
         var generator = new ScriptAsset(Guid.NewGuid(), "Shader", "Gradient", SHADER, []) { Path = "Assets/Gradient.hlsl" };
         var filter = new ScriptAsset(Guid.NewGuid(), "Shader", "Filter", FILTER, []) { Path = "Assets/Filter.hlsl" };
@@ -31,7 +31,7 @@ internal static partial class PlaybackProbe
         {
             Passes = Enumerable.Range(0, passes).Select(i => new MaterialPass(i == 0 ? generator.Id : filter.Id)).ToArray()
         };
-        var background = new Clip(Guid.NewGuid(), "Gradient", ClipKind.Shape, 0, 1)
+        var background = new Clip(Guid.NewGuid(), "Gradient", ClipKind.Shape, 0, duration ?? 1)
         {
             Shape = new(),
             Effects = [new(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) }]
@@ -52,7 +52,7 @@ internal static partial class PlaybackProbe
                     new(Guid.NewGuid(), "Material", TrackKind.Standard) { Clips = [background] }
                 ]
             },
-            Range = new(0, CHECK_FRAMES / (double)FPS),
+            Range = duration.HasValue ? new() : new(0, CHECK_FRAMES / (double)FPS),
             Export = new(EncodeMode: HardwareMode.Cpu, DecodeMode: HardwareMode.Cpu)
         };
     }

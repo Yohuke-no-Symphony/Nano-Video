@@ -13,6 +13,7 @@ internal sealed partial class ProjectSettingsWindow : Window
     {
         this.current = current;
         InitializeComponent();
+        WindowHeader.Attach(this);
         DataContext = model = new(current());
     }
 

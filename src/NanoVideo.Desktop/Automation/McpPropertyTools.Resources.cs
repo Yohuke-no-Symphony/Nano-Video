@@ -15,7 +15,7 @@ internal static partial class McpPropertyTools
         if (target.Component is { } component)
         {
             yield return nameof(ScriptComponent.ScriptId);
-            foreach (var port in studio.ComponentDescriptor(component.ScriptId).Inputs.Where(p => p.Type == "Object"))
+            foreach (var port in studio.ComponentDescriptor(component.ScriptId).ExpandInputs(component).Where(p => p.Type == "Object"))
             {
                 yield return "Objects." + port.Id;
             }

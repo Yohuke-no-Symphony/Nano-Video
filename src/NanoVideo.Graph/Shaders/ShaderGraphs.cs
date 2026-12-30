@@ -56,6 +56,31 @@ public static partial class ShaderGraphs
     public static string UniformName(VisualNode input) => input.Settings.TryGetValue("Name", out var name)
         && !string.IsNullOrWhiteSpace(name) ? name : $"nv_p_{input.Id:N}";
 
+    public static string ResourceName(VisualNode node) => node.Settings.GetValueOrDefault("Resource", $"nv_state_{node.Id:N}");
+
+    private static readonly HashSet<string> reserved =
+    [
+        "inputLayer", "inputLayerB", "outputLayer", "resolution", "time", "clipTime", "sourceTime", "energy",
+        "motion", "bandCount", "anchor", "chapter", "chapterTime", "chapterProgress", "progress", "score", "spectrum",
+        "tint", "elementCount", "input", "inputB", "layer", "series", "VSMain", "PSMain", "CSMain", "linearSampler"
+    ];
+
+    public static string ValidatePropertyName(VisualNode node)
+    {
+        var name = node.Kind switch
+        {
+            "GraphInput" => UniformName(node),
+            "ShaderCompute" or "ShaderComputeBuffer" => ResourceName(node),
+            _ => throw Error(node, "GraphInvalidInterface")
+        };
+        if (!Identifier(name) || reserved.Contains(name) || name.StartsWith("previous_", StringComparison.Ordinal) ||
+            node.Kind == "GraphInput" && name.StartsWith("nv_", StringComparison.Ordinal) && name != $"nv_p_{node.Id:N}")
+        {
+            throw Error(node, "ShaderGraphProperty", name);
+        }
+        return name;
+    }
+
     public static VisualNode Function(VisualNode node, string source, string entry)
     {
         if (node.Kind != "ShaderFunction" || !Identifier(entry))

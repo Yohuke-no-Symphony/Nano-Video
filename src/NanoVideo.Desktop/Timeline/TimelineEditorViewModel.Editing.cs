@@ -557,7 +557,7 @@ internal sealed partial class TimelineEditorViewModel
         }
         if (VectorChannel(row) is { } vector)
         {
-            SetVectorKey(row, local, row.Curve?.EvaluateVector(local) ?? vector);
+            SetVectorKey(row, local, row.Curve?.EvaluateValue(local) ?? vector);
             return;
         }
         EditKey(row, local, new(local, row.Curve?.Evaluate(local) ?? ChannelValue(row)));

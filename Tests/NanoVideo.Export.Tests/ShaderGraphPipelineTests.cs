@@ -176,6 +176,174 @@ public sealed class ShaderGraphPipelineTests
             var restored = Pixel(await pipeline.EvaluateAsync(new(5, doc.FrameRate), default));
             using var fresh = await FramePipeline.LoadAsync(file, default, true);
             Assert.Equal(restored, Pixel(await fresh.EvaluateAsync(new(5, doc.FrameRate), default)));
+
+            using var recording = await pipeline.RecordPreviewAsync(new(4, doc.FrameRate), default, new());
+            var cached = await pipeline.EvaluateAsync(new(4, doc.FrameRate), default);
+            using var repeatedRecording = await pipeline.RecordPreviewAsync(new(4, doc.FrameRate), default, new());
+            using var after = await pipeline.RecordPreviewAsync(new(5, doc.FrameRate), default, new());
+            Assert.Equal(four, Pixel(canvas => canvas.DrawPicture(recording)));
+            Assert.Equal(four, Pixel(canvas => canvas.DrawPicture(repeatedRecording)));
+            Assert.Equal(four, Pixel(cached));
+            Assert.Equal(restored, Pixel(canvas => canvas.DrawPicture(after)));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task RecordedSeekOnlyOmitsIndependentLayersWhileWarmingHistory()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-seek-layers-");
+        try
+        {
+            var doc = Document(true);
+            var sibling = new Track(Guid.NewGuid(), "Backing", TrackKind.Standard)
+            {
+                Clips = [new Clip(Guid.NewGuid(), "Backing", ClipKind.Shape, 0, 3)
+                {
+                    Shape = new() { Fill = 0xFFAA3366 }
+                }]
+            };
+            doc = doc with { Sequence = doc.Sequence with { Tracks = [.. doc.Sequence.Tracks, sibling] } };
+            var file = ProjectCreationService.Create(directory.FullName, doc);
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+            var profile = new PreviewRender();
+            using var picture = await pipeline.RecordPreviewAsync(new(5, doc.FrameRate), default, profile);
+            Assert.Equal(5, profile.ReplayedFrames);
+            Assert.Equal(5, profile.OmittedHistoryLayers);
+            using var reference = await FramePipeline.LoadAsync(file, default, true);
+            var expected = await reference.EvaluateAsync(new(5, doc.FrameRate), default);
+            Assert.Equal(Pixel(expected), Pixel(canvas => canvas.DrawPicture(picture)));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(30, true)]
+    [InlineData(24, false)]
+    [InlineData(15, true)]
+    public async Task SparsePreviewRetainsOnlyDisplayedComponentFramesAndMatchesSequentialHistory(int previewRate, bool linked)
+    {
+        const string SCRIPT = """
+            using System;
+            using NanoVideo.Core.Frames;
+            using NanoVideo.Core.Scripting;
+            using NanoVideo.Scripting;
+
+            [AddComponentMenu("Motion/FramePulse")]
+            [SimulationRate(60)]
+            public sealed class FramePulse : IStatefulComponent
+            {
+                private int tick;
+
+                [Output("visible", "Visible")]
+                public double Visible { get; private set; }
+
+                public void Initialize(FrameContext frame, ComponentInputs inputs) => tick = 0;
+                public void Advance(FrameContext frame, ComponentInputs inputs, double deltaSeconds) => tick++;
+                public byte[] CaptureState() => BitConverter.GetBytes(tick);
+                public void RestoreState(ReadOnlySpan<byte> state) => tick = BitConverter.ToInt32(state);
+
+                public void Evaluate(FrameContext frame, ComponentInputs inputs)
+                {
+                    if (frame.FrameRate.Numerator != 60 || frame.FrameRate.Denominator != 1 || frame.FrameIndex != tick)
+                    {
+                        throw new InvalidOperationException("Unexpected source frame or simulation step.");
+                    }
+                    Visible = tick % 5 == 3 ? 0 : 1;
+                    Debug.Log(tick);
+                }
+            }
+            """;
+        var token = CancellationToken.None;
+        var directory = Directory.CreateTempSubdirectory("nv-sparse-history-");
+        try
+        {
+            var script = new ScriptAsset(Guid.NewGuid(), "Code", "FramePulse", SCRIPT, []) { Path = "Assets/FramePulse.cs" };
+            var component = new ScriptComponent(Guid.NewGuid(), script.Id);
+            var document = Document(linked);
+            var clip = document.Sequence.Tracks.Single().Clips.Single();
+            document = document with
+            {
+                FrameRate = new(60),
+                Scripts = [script],
+                Sequence = TimelineProperties.ChangeClip(document.Sequence, clip.Id, original => original with
+                {
+                    Components = [component],
+                    Drivers = new()
+                    {
+                        [nameof(ClipTransform.Opacity)] = [new(Guid.NewGuid(), DriverOperation.Replace)
+                        {
+                            ControllerId = component.Id, Output = "visible"
+                        }]
+                    }
+                })
+            };
+            var file = ProjectCreationService.Create(directory.FullName, document);
+            var rate = file.Document.FrameRate;
+            // 24 fps 在 60 fps 工程中交替跨 2、3 帧。越过一秒的检查点后再回拖。
+            var targets = Enumerable.Range(0, previewRate + 4).Select(i => i * rate.Numerator / previewRate).ToArray();
+            static byte[] Pixels(Action<SKCanvas> draw)
+            {
+                using var bitmap = new SKBitmap(16, 16);
+                using var canvas = new SKCanvas(bitmap);
+                draw(canvas);
+                return bitmap.GetPixelSpan().ToArray();
+            }
+            var expected = new List<byte[]>();
+            using (var reference = await FramePipeline.LoadAsync(file, token, true))
+            {
+                for (var index = 0; index <= targets[^1]; index++)
+                {
+                    expected.Add(Pixels(await reference.EvaluateAsync(new(index, rate), token)));
+                }
+            }
+            using var pipeline = await FramePipeline.LoadAsync(file, token, true);
+            var inputs = pipeline.PropertyInputs(file.Document);
+            var evaluated = new List<long>();
+            pipeline.ScriptLogged += log =>
+            {
+                if (log.ComponentId == component.Id)
+                {
+                    evaluated.Add(log.FrameIndex);
+                }
+            };
+            for (var slot = 0; slot < targets.Length; slot++)
+            {
+                var index = targets[slot];
+                var profile = new PreviewRender();
+                using var picture = await pipeline.RecordPreviewAsync(new(index, rate), token, profile);
+                Assert.Equal(expected[index], Pixels(canvas => canvas.DrawPicture(picture)));
+                Assert.Equal(slot == 0 ? 0 : index - targets[slot - 1] - 1, profile.ReplayedFrames);
+                Assert.Equal(index, inputs.LatestEvaluation!.FrameIndex);
+                if (slot > 0)
+                {
+                    Assert.Null(inputs.EvaluationAt((index - 1) / 60d));
+                }
+                for (var i = Math.Max(0, slot - FramePipeline.PREVIEW_LEAD); i <= slot; i++)
+                {
+                    var visible = targets[i];
+                    var time = visible / 60d;
+                    Assert.Equal(visible, Assert.IsType<ComponentFrame>(inputs.EvaluationAt(time)).FrameIndex);
+                    Assert.Equal(visible % 5 == 3 ? 0d : 1d, inputs.At(time).Transform(clip.Id).Opacity);
+                }
+            }
+            Assert.Null(inputs.EvaluationAt(0));
+            Assert.Equal(Enumerable.Range(0, targets[^1] + 1).Select(i => (long)i), evaluated);
+            foreach (var index in new[] { targets[^1], 7, 59, 60, 61, targets[^1], 0 })
+            {
+                using var picture = await pipeline.RecordPreviewAsync(new(index, rate), token, new());
+                Assert.Equal(expected[index], Pixels(canvas => canvas.DrawPicture(picture)));
+                Assert.Equal(index, inputs.LatestEvaluation!.FrameIndex);
+            }
+            Assert.Equal(expected[13], Pixels(await pipeline.EvaluatePreviewAsync(new(13, rate), token, null)));
+            Assert.Null(inputs.EvaluationAt(0));
+            Assert.Equal(expected[9], Pixels(await pipeline.EvaluateAsync(new(9, rate), token)));
         }
         finally
         {

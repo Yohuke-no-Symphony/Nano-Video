@@ -172,12 +172,13 @@ internal sealed class McpPropertyTarget
             return studio.CompositionFields(Document, objectId: ObjectId);
         }
         var schema = studio.ComponentDescriptor(component.ScriptId);
-        return schema.Inputs.Where(p => p.ComponentDefault.HasValue).Select(port =>
+        return schema.ExpandInputs(component).Where(p => p.ComponentDefault.HasValue).Select(port =>
         {
             var value = component.Parameters.GetValueOrDefault(port.Id, port.ComponentDefault!.Value);
             return new CompositionField(new(new(ObjectId, port.Id)), schema.TypeName)
             {
-                Value = value, Label = port.Name, Animatable = value.Count <= 2,
+                Value = value, Label = port.Name, Animatable = NumericLayout.For(value.Count).CanAnimate,
+                Layout = port.Type == "Color" ? NumericLayout.Color : NumericLayout.For(value.Count),
                 Keys = component.Curves.FirstOrDefault(c => c.Property == port.Id)?.Keys ?? []
             };
         });

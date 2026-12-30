@@ -9,7 +9,7 @@ using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Scripting;
 
-internal sealed class ScriptCompilation
+internal sealed partial class ScriptCompilation
 {
     private const string HEADER = """
         using System;
@@ -121,9 +121,6 @@ internal sealed class ScriptCompilation
         {
             return new([], errors.ToArray(), true);
         }
-        var ports = new List<ScriptPort>();
-        var identities = new HashSet<string>(StringComparer.Ordinal);
-        var vectorType = Compilation.GetTypeByMetadataName(typeof(Vector2).FullName!);
         var hierarchy = new List<INamedTypeSymbol>();
         for (var type = definition; type is not null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
         {
@@ -160,7 +157,39 @@ internal sealed class ScriptCompilation
                 errors.Add(DiagnosticAt(target, "VM2012", "ScriptComponentState", true));
             }
         }
-        foreach (var symbol in hierarchy.SelectMany(type => type.GetMembers().OfType<IPropertySymbol>()).DistinctBy(p => p.Name))
+        var ports = ReadPorts(hierarchy, isComponent, errors,
+            new HashSet<ITypeSymbol>(hierarchy.Take(1), SymbolEqualityComparer.Default), token);
+        if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsVoid: true,
+                DeclaredAccessibility: Accessibility.Public } method] ||
+            method.Parameters.Length != (isComponent ? 2 : 1) ||
+            method.Parameters.Any(parameter => parameter.RefKind != RefKind.None) ||
+            !Matches<FrameContext>(method.Parameters[0].Type) ||
+            isComponent && !Matches<ComponentInputs>(method.Parameters[1].Type))
+        {
+            errors.Add(ClassError("VM2002", isComponent ? "ScriptComponentEvaluate" : "ScriptEvaluateRequired"));
+        }
+        if (!ports.Any(port => port.IsOutput))
+        {
+            errors.Add(ClassError("VM2003", "ScriptOutputRequired"));
+        }
+        var metadata = isComponent ? ReadComponent(hierarchy, errors, ClassError) : null;
+        if (metadata is not null)
+        {
+            metadata = metadata with { Buttons = ReadButtons(hierarchy, errors) };
+        }
+        return new(ports, errors.ToArray(), false) { Component = metadata };
+    }
+
+    private ScriptPort[] ReadPorts(List<INamedTypeSymbol> hierarchy, bool isComponent, List<ScriptDiagnostic> errors,
+        HashSet<ITypeSymbol> parents, CancellationToken token)
+    {
+        var ports = new List<ScriptPort>();
+        var identities = new HashSet<string>(StringComparer.Ordinal);
+        var vectorType = Compilation.GetTypeByMetadataName(typeof(Vector2).FullName!);
+        var tripleType = Compilation.GetTypeByMetadataName(typeof(Vector3).FullName!);
+        var symbols = hierarchy.SelectMany(type => type.GetMembers().OfType<IPropertySymbol>())
+            .DistinctBy(p => p.Name).ToDictionary(p => p.Name, StringComparer.Ordinal);
+        foreach (var symbol in symbols.Values)
         {
             token.ThrowIfCancellationRequested();
             var attributes = symbol.GetAttributes();
@@ -168,7 +197,7 @@ internal sealed class ScriptCompilation
             var output = Find<OutputAttribute>(attributes);
             var range = Find<RangeAttribute>(attributes);
             var declaration = input ?? output;
-            if (declaration is null && range is null)
+            if (declaration is null && range is null && !attributes.Any(IsInspectorAttribute))
             {
                 continue;
             }
@@ -180,7 +209,7 @@ internal sealed class ScriptCompilation
                 errors.Add(DiagnosticAt(target, "VM2001", messageId, true));
             }
 
-            if (declaration is null || input is not null && output is not null)
+            if (declaration is null || output is not null && (input is not null || parents.Count > 1))
             {
                 Error("ScriptPortDeclaration");
                 continue;
@@ -210,8 +239,10 @@ internal sealed class ScriptCompilation
             var isLayer = !isComponent && output is not null && symbol.Type is IArrayTypeSymbol { Rank: 1 } array &&
                 array.ElementType.ToDisplayString() == typeof(DrawCommand).FullName;
             var isObject = isComponent && symbol.Type.ToDisplayString() == typeof(Guid).FullName;
-            var isVector = SymbolEqualityComparer.Default.Equals(symbol.Type, vectorType);
+            var isTriple = SymbolEqualityComparer.Default.Equals(symbol.Type, tripleType);
+            var isVector = isTriple || SymbolEqualityComparer.Default.Equals(symbol.Type, vectorType);
             if (options.ContainsKey(nameof(InputAttribute.ObjectKind)) && (!isObject || !Enum.IsDefined(objectKind)) ||
+                options.ContainsKey(nameof(InputAttribute.Thumbnail)) && !isObject ||
                 options.ContainsKey(nameof(InputAttribute.Unit)) &&
                 (string.IsNullOrWhiteSpace(unit) || !isVector && symbol.Type.SpecialType != SpecialType.System_Double) ||
                 options.ContainsKey(nameof(InputAttribute.Group)) && string.IsNullOrWhiteSpace(group))
@@ -229,13 +260,35 @@ internal sealed class ScriptCompilation
                 }
                 ports.Add(new(id, name, isObject ? "Object" : "Series", false, symbol.Name)
                 {
-                    Group = group, Order = order, ObjectKind = objectKind
+                    Group = group, Order = order, ObjectKind = objectKind,
+                    Thumbnail = options.GetValueOrDefault(nameof(InputAttribute.Thumbnail)) is not false
                 });
+                continue;
+            }
+            if (isComponent && input is not null && !isVector &&
+                symbol.Type.SpecialType is not (SpecialType.System_Double or SpecialType.System_UInt32))
+            {
+                var custom = ReadField(symbol.Type, id, name, symbol.Name, parents, errors, token);
+                if (custom is null || range is not null)
+                {
+                    Error("ScriptComponentPorts");
+                    continue;
+                }
+                if (argumentCount > 2)
+                {
+                    if (values.Length != 3 || Literal(symbol.Type, values[2]) is not { } value)
+                    {
+                        Error("ScriptInputDefault");
+                        continue;
+                    }
+                    custom = custom with { LiteralDefault = value.Value };
+                }
+                ports.Add(custom with { Order = order, Group = group });
                 continue;
             }
             var isColor = isComponent && symbol.Type.SpecialType == SpecialType.System_UInt32;
             if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer && !isVector && !isColor ||
-                !isVector && values.Length == 4)
+                !isVector && values.Length > 3 || argumentCount > 2 && isVector && argumentCount != (isTriple ? 5 : 4))
             {
                 Error(isComponent ? "ScriptComponentPorts" : "ScriptPortTypes");
                 continue;
@@ -243,14 +296,15 @@ internal sealed class ScriptCompilation
             if (isVector && !isComponent)
             {
                 var (componentX, componentY) = VectorPorts.Components("Code", id);
-                if (!identities.Add(componentX) || !identities.Add(componentY))
+                if (!identities.Add(componentX) || !identities.Add(componentY) || isTriple && !identities.Add(id + ".Z"))
                 {
                     Error("ScriptPortIdentity");
                     continue;
                 }
             }
             var initial = values.Length > 2 && values[2].Value is double number ? number : 0;
-            var y = values.Length == 4 && values[3].Value is double second ? second : 0;
+            var y = values.Length >= 4 && values[3].Value is double second ? second : 0;
+            var z = values.Length == 5 && values[4].Value is double third ? third : 0;
             double? minimum = null;
             double? maximum = null;
             if (range is not null)
@@ -267,33 +321,26 @@ internal sealed class ScriptCompilation
             }
             if (!double.IsFinite(initial) || initial < minimum || initial > maximum ||
                 isColor && (initial < 0 || initial > uint.MaxValue || !double.IsInteger(initial)) ||
-                isVector && (!double.IsFinite(y) || y < minimum || y > maximum || argumentCount == 3))
+                isVector && (!double.IsFinite(y) || y < minimum || y > maximum || argumentCount == 3) ||
+                isTriple && (!double.IsFinite(z) || z < minimum || z > maximum) ||
+                values.Length > 2 && values[2].Value is not double)
             {
                 Error("ScriptInputDefault");
                 continue;
             }
-            var portType = isLayer ? "Layer" : isVector ? "Vector2" : isColor ? "Color" : "Number";
+            var portType = isLayer ? "Layer" : isTriple ? "Vector3" : isVector ? "Vector2" : isColor ? "Color" : "Number";
             ports.Add(new(id, name, portType, output is not null, symbol.Name, isVector ? 0 : initial, minimum, maximum)
             {
                 Group = group, Unit = unit, Order = order,
-                VectorDefaultValue = isVector && input is not null ? new(initial, y) : null
+                VectorDefaultValue = isVector && !isTriple && input is not null ? new(initial, y) : null,
+                ExtendedDefaultValue = isTriple && input is not null ? new(initial, y, z) : null
             });
         }
-        if (methods is not [{ IsStatic: false, IsGenericMethod: false, IsAsync: false, ReturnsVoid: true,
-                DeclaredAccessibility: Accessibility.Public } method] ||
-            method.Parameters.Length != (isComponent ? 2 : 1) ||
-            method.Parameters.Any(parameter => parameter.RefKind != RefKind.None) ||
-            !Matches<FrameContext>(method.Parameters[0].Type) ||
-            isComponent && !Matches<ComponentInputs>(method.Parameters[1].Type))
+        if (isComponent)
         {
-            errors.Add(ClassError("VM2002", isComponent ? "ScriptComponentEvaluate" : "ScriptEvaluateRequired"));
+            Decorate(ports, symbols, errors);
         }
-        if (!ports.Any(port => port.IsOutput))
-        {
-            errors.Add(ClassError("VM2003", "ScriptOutputRequired"));
-        }
-        var metadata = isComponent ? ReadComponent(hierarchy, errors, ClassError) : null;
-        return new(ports.ToArray(), errors.ToArray(), false) { Component = metadata };
+        return [.. ports];
     }
 
     private static ComponentMetadata ReadComponent(List<INamedTypeSymbol> hierarchy, List<ScriptDiagnostic> errors,

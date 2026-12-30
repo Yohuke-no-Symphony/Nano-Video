@@ -21,7 +21,7 @@ internal static class NativeVariantProbe
     [STAThread]
     public static int Main(string[] args)
     {
-        var inspectors = args is [_, "--inspectors"];
+        var inspectors = args is [_, "--inspectors" or "--inspector-api"];
         if (args.Length != 1 && !inspectors)
         {
             Console.Error.WriteLine("Specify the screenshot directory.");
@@ -41,7 +41,7 @@ internal static class NativeVariantProbe
                 {
                     if (inspectors)
                     {
-                        await CaptureInspectors(root.FullName, output, stop.Token);
+                        await CaptureInspectors(root.FullName, output, stop.Token, args[1] == "--inspector-api");
                         exit = 0;
                         return;
                     }
@@ -76,7 +76,7 @@ internal static class NativeVariantProbe
         }
     }
 
-    private static async Task CaptureInspectors(string root, string output, CancellationToken token)
+    private static async Task CaptureInspectors(string root, string output, CancellationToken token, bool apiOnly)
     {
         var window = App.CreateMainWindow();
         window.Width = 1600;
@@ -96,6 +96,11 @@ internal static class NativeVariantProbe
             var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
             var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
             var primary = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+            if (apiOnly)
+            {
+                await NativeInspectorExample.VerifyAsync(studio, host, editor, primary, SaveView, token);
+                return;
+            }
             var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
             editor.InsertLayer(ClipKind.Text);
             editor.ChangeText(editor.Selection.ClipId!.Value, "Autumn");
@@ -153,11 +158,11 @@ internal static class NativeVariantProbe
             UiLanguage.Use("zh-CN");
             studio.Attach(components);
             await host.Tasks.DrainAsync(token);
-            var effects = (ScrollViewer)tools[WorkbenchPanel.Effects]!;
+            var effects = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
             var track = components.Document.Sequence.Tracks.Single();
             var clip = track.Clips.Single();
             editor.Select(new(track.Id, clip.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             effects.Width = 320;
             effects.Background = Avalonia.Media.Brush.Parse("#1B1E20");
             var component = clip.Components.Single();

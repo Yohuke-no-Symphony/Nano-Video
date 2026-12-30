@@ -17,11 +17,22 @@ internal sealed partial class StudioController
         {
             var input = GraphBlackboard.Inputs(GraphData).Single(n => n.Id == id);
             var port = input.Ports[0];
-            var changed = axis < 0 ? port with { DefaultValue = value } : port with
+            VisualNode updated;
+            if (port.Type == "Vector3" && GraphInputDefaults.TryGet(input, out var triple))
             {
-                VectorDefaultValue = (port.VectorDefaultValue ?? default).WithComponent(axis, value)
-            };
-            var updated = input with { Ports = [changed] };
+                updated = input with
+                {
+                    Settings = new(input.Settings) { ["Default"] = GraphInputDefaults.Format(triple.WithComponent(axis, value)) }
+                };
+            }
+            else
+            {
+                var changed = axis < 0 ? port with { DefaultValue = value } : port with
+                {
+                    VectorDefaultValue = (port.VectorDefaultValue ?? default).WithComponent(axis, value)
+                };
+                updated = input with { Ports = [changed] };
+            }
             if (preview)
             {
                 PreviewGraph(WithNode(updated));
@@ -45,7 +56,12 @@ internal sealed partial class StudioController
             var port = type == "Vector2"
                 ? Subgraphs.Port(true, label, type, input.X, input.Y, input.Ports[0].VectorDefaultValue ?? default)
                 : GraphModes.Input(label, type, input.X, input.Y, value ?? 0);
-            ReplaceNode(input with { Label = label, Ports = port.Ports });
+            var settings = new Dictionary<string, string>(input.Settings);
+            if (input.Ports[0].Type != type)
+            {
+                settings.Remove("Default");
+            }
+            ReplaceNode(input with { Label = label, Ports = port.Ports, Settings = settings });
             return Task.CompletedTask;
         });
         editor.CanRemoveInput = input =>

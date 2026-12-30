@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Variants;
 
@@ -11,6 +12,7 @@ internal sealed partial class VariantUpdateWindow : Window
     internal VariantUpdateWindow(ProjectFile file, CompositionUpdate update, double seconds, bool trusted)
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         Model = new(file, update, seconds, trusted);
         DataContext = Model;
         Opened += (_, _) => Model.StartPreview();

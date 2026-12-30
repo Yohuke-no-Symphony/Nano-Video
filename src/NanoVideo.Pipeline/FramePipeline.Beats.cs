@@ -21,7 +21,8 @@ internal sealed partial class FramePipeline
             return null;
         }
 
-        var sample = (preview?.Engine ?? engine).At(timelineSeconds);
+        // 节拍显示只读取时间映射。播放头更新早于视觉组件求值，此处不能要求其输出已经存在。
+        var sample = (preview?.Engine ?? engine).At(timelineSeconds, properties: null);
         (Guid Id, double Seconds, double Speed)? active = null;
         var ambiguous = false;
         foreach (var track in sample.Tracks)

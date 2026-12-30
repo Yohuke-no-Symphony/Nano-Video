@@ -188,8 +188,13 @@ public sealed class FlowProgram<TLayer> where TLayer : class
                 case "Number":
                 case "SetVariable":
                 case "GetVariable":
-                    step.Set("value", node.Ports.Any(p => p.IsOutput && p.Type == "Vector2")
-                        ? step.Vector("value") : step.Number("value"));
+                    var valuePort = node.Ports[0];
+                    step.Set("value", valuePort.Type switch
+                    {
+                        "Vector2" => (object)step.Vector("value"),
+                        "Vector3" or "Vector4" => step.Channels(valuePort),
+                        _ => step.Number("value")
+                    });
                     break;
                 case "Map":
                     step.Set("value", step.Number("energy") * node.Gain);

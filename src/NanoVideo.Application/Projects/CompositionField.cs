@@ -13,6 +13,11 @@ public sealed record CompositionField(CompositionAddress Address, string Owner)
     public Guid? AssetId { get; init; }
     public bool ProjectFont { get; init; }
     public bool Color { get; init; }
+    public NumericLayout? Layout
+    {
+        get => field ?? (Color ? NumericLayout.PackedColor : Value is { IsValid: true } number ? NumericLayout.For(number.Count) : null);
+        init;
+    }
     public bool Toggle { get; init; }
     public bool Animatable { get; init; }
     public bool Drivable { get; init; }

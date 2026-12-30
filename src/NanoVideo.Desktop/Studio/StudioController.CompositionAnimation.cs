@@ -25,7 +25,7 @@ internal sealed partial class StudioController
         }
         if (field.Animatable)
         {
-            InstanceCurve(panel, clip, address, local, manual, keys, clock);
+            InstanceCurve(panel, clip, address, local, manual, keys, clock, field.Layout!);
         }
         if (!field.Drivable)
         {
@@ -77,18 +77,13 @@ internal sealed partial class StudioController
                 Commit(step is null ? [.. drivers, next] : drivers.Select(d => d.Id == next.Id ? next : d).ToArray(), false));
             await dialog.ShowDialog(Window);
         });
-        var actions = new Grid { ColumnDefinitions = new("*") };
         if (drivers.Length == 0)
         {
-            actions.Children.Add(Button(UiLanguage.Resource("DriverAddStep"), () => Open(null)));
+            AddInstanceButton(grid, "Plus", "DriverAddStep", () => Open(null));
         }
         if (local.HasDrivers)
         {
-            AddRestore(actions, "CompositionResetDrivers", () => Edit(p => p.InheritDrivers()));
-        }
-        if (actions.Children.Count != 0)
-        {
-            panel.Children.Add(actions);
+            AddRestore(grid, "CompositionResetDrivers", () => Edit(p => p.InheritDrivers()));
         }
         if (drivers.Length == 0)
         {
@@ -128,7 +123,7 @@ internal sealed partial class StudioController
     }
 
     private void InstanceCurve(Panel panel, Clip clip, CompositionAddress address, CompositionOverride local,
-        PropertyValue manual, Keyframe[] keys, CompositionClock clock)
+        PropertyValue manual, Keyframe[] keys, CompositionClock clock, NumericLayout layout)
     {
         void Save(Keyframe[]? updated) => ChangeInstance(clip, address, p => p with { Keys = updated });
         var title = InspectorRow.Description(UiLanguage.Resource("CompositionCurve", keys.Length));
@@ -141,13 +136,12 @@ internal sealed partial class StudioController
             {
                 return;
             }
-            if (manual.Count == 2 && keys.Length > 0)
+            if (manual.Count > 1 && keys.Length > 0)
             {
                 Save(curve.InsertVectorKey(time).Keys);
                 return;
             }
-            var key = manual.Count == 2 ? new Keyframe(time, manual.Vector)
-                : new Keyframe(time, keys.Length == 0 ? manual.X : curve.Evaluate(time));
+            var key = Keyframe.FromValue(time, keys.Length == 0 ? manual : curve.EvaluateValue(time));
             Save(keys.Append(key).OrderBy(k => k.Time).ToArray());
         });
         add.Name = "CompositionAddKey";
@@ -185,16 +179,20 @@ internal sealed partial class StudioController
             body.Children.Clear();
             SequenceNumber(UiLanguage.Resource("SequenceLocal"), item.Time, time => Update(item with { Time = time }), panel: body);
             InstanceNumber(body, UiLanguage.Resource("SequenceValue"), address.Target.Property,
-                item.IsVector ? new PropertyValue(item.Vector) : new PropertyValue(item.Value),
-                value => Update(item.IsVector ? item with { Vector = value.Vector } : item with { Value = value.X }));
+                item.NumericValue, value => Update(item.WithValue(value)), layout);
             var options = Enum.GetValues<InterpolationKind>();
             var names = options.Select(value => UiLanguage.Get("Interpolation" + value)).ToArray();
-            SelectOption(body, UiLanguage.Resource("SequenceInterpolation"), names, Array.IndexOf(options, item.Interpolation),
-                index => Update(item with { Interpolation = options[index] }));
-            if (item.IsVector)
+            for (var i = 0; i < item.Channels; i++)
             {
-                SelectOption(body, UiLanguage.Get("SequenceInterpolation") + " Y", names, Array.IndexOf(options, item.InterpolationY),
-                    index => Update(item with { InterpolationY = options[index] }));
+                var axis = i;
+                var label = UiLanguage.Get("SequenceInterpolation");
+                if (item.IsVector)
+                {
+                    label += " " + UiLanguage.Get(AxisName(layout, axis));
+                }
+                var component = item.Component(axis);
+                SelectOption(body, label, names, Array.IndexOf(options, component.Interpolation),
+                    index => Update(item.WithComponent(axis, component with { Interpolation = options[index] })));
             }
         }
         picker.SelectionChanged += (_, _) => Select();

@@ -6,6 +6,7 @@
     <ShaderRoot>$(MSBuildThisFileDirectory)../../artifacts/native/$(ShaderRid)/$(Configuration)/</ShaderRoot>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="NanoVideo.Rendering.Tests" />
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.HarfBuzz" />

@@ -170,8 +170,23 @@ internal sealed partial class StudioController
         instancePath = path;
         RefreshGraph();
         RestoreView(restoreSelection);
+        if (restoreSelection && selectedNode is null)
+        {
+            InspectOpenGraph();
+        }
         GraphNavigated?.Invoke();
         Window.ShowPanel(WorkbenchPanel.Graph);
+    }
+
+    private bool InspectOpenGraph()
+    {
+        if (CurrentDefinition is not { } graph || !GraphModes.IsShader(graph.Kind) && graph.Kind != GraphKind.Vfx ||
+            assets.Model.Find(graph.Id) is not { } row)
+        {
+            return false;
+        }
+        InspectProjectItems([row], false);
+        return true;
     }
 
     private void RememberView() => graphViews[ViewKey] = (editor.Canvas.Viewport, editor.SelectedIds.ToArray());

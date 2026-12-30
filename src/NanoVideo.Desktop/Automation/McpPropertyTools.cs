@@ -3,6 +3,7 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Pipeline;
+using NanoVideo.Scripting;
 using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Automation.McpPropertyRules;
 
@@ -67,11 +68,14 @@ internal static partial class McpPropertyTools
         return new
         {
             timeDomain, time, position = target.Position(key.Time),
-            value = key.IsVector ? (object)new[] { key.Vector.X, key.Vector.Y } : key.Value,
+            value = Channels(key.NumericValue),
             key.Interpolation, key.InTangent, key.OutTangent,
             interpolationY = key.IsVector ? key.InterpolationY : (InterpolationKind?)null,
             inTangentY = key.IsVector ? key.InTangentY : (double?)null,
-            outTangentY = key.IsVector ? key.OutTangentY : (double?)null
+            outTangentY = key.IsVector ? key.OutTangentY : (double?)null,
+            interpolationZ = key.Channels == 3 ? key.InterpolationZ : (InterpolationKind?)null,
+            inTangentZ = key.Channels == 3 ? key.InTangentZ : (double?)null,
+            outTangentZ = key.Channels == 3 ? key.OutTangentZ : (double?)null
         };
     }
 
@@ -82,6 +86,33 @@ internal static partial class McpPropertyTools
         var frame = new FramePropertySet(target.Document).At(local + target.Start);
         var seen = new HashSet<string>();
         var schema = target.Component is { } item ? studio.ComponentDescriptor(item.ScriptId) : null;
+        if (target.Component is { } script && schema is not null)
+        {
+            foreach (var port in ComponentValues.Expand(schema.Inputs, script.Fields, includeGroups: true)
+                .Where(input => input.Type is "Boolean" or "String" or "Enum" or "Series" or "List"))
+            {
+                if (filter is not null && filter != port.Id || !seen.Add(port.Id))
+                {
+                    continue;
+                }
+                var reason = LockedReason(target);
+                var overridden = script.Fields?.Values.ContainsKey(port.Id) == true ||
+                    script.Fields?.Lists.ContainsKey(port.Id) == true || script.Series.ContainsKey(port.Id);
+                object manual = port.Type switch
+                {
+                    "List" => ComponentValues.Items(script.Fields, port.Id),
+                    "Series" => script.Series.GetValueOrDefault(port.Id) ?? Array.Empty<float>(),
+                    "Boolean" => ComponentValues.Read(script.Fields, port).Value == "true",
+                    _ => ComponentValues.Read(script.Fields, port).Value
+                };
+                yield return new
+                {
+                    objectId = id, target.InstancePath, field = port.Id, label = port.Name, type = port.Type.ToLowerInvariant(),
+                    manual, port.Choices, isOverride = overridden, isInherited = !overridden, inheritedFrom = script.ScriptId,
+                    writable = reason is null, readOnlyReason = reason, animatable = false, drivable = false
+                };
+            }
+        }
         var material = target.Effect?.Material;
         var parameters = material is null ? null : StudioController.MaterialFields(document, material.MaterialId).Fields;
         foreach (var field in target.Fields(studio))
@@ -122,7 +153,7 @@ internal static partial class McpPropertyTools
                 minimum = shader.Minimum;
                 maximum = shader.Maximum;
             }
-            if (schema?.Inputs.FirstOrDefault(p => p.Id == key) is { } port)
+            if (schema?.ExpandInputs(target.Component!).FirstOrDefault(p => p.Id == key) is { } port)
             {
                 (minimum, maximum, unit) = (port.Minimum, port.Maximum, port.Unit);
             }
@@ -132,6 +163,7 @@ internal static partial class McpPropertyTools
             yield return new
             {
                 objectId = id, target.InstancePath, field = key, field.Label, type = TypeName(field), minimum, maximum, unit,
+                semantic = field.Layout?.Semantic, axes = field.Layout?.Axes,
                 manual = field.Value is { } value ? Channels(value) : field.Text, writable = reason is null, readOnlyReason = reason,
                 inheritedFrom = source, isOverride = overridden, isInherited = source.HasValue && !overridden,
                 canOverride = source.HasValue && reason is null, field.Animatable, field.Drivable, keyCount = field.Keys.Length,
@@ -195,8 +227,7 @@ internal static partial class McpPropertyTools
         if (target.Component is not null || !field.Animatable && !field.Drivable)
         {
             var curve = new AnimationCurve(field.Address.Target.Property, field.Keys);
-            var number = field.Keys.Length == 0 ? manual : curve.IsVector ? new PropertyValue(curve.EvaluateVector(local))
-                : new PropertyValue(curve.Evaluate(local));
+            var number = field.Keys.Length == 0 ? manual : curve.EvaluateValue(local);
             return new { time, value = Channels(number), source = field.Keys.Length == 0 ? "manual" : "animation" };
         }
         if (!frame.TryEvaluate(field.Address.Target, out var result, out var error, manual))

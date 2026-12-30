@@ -19,6 +19,7 @@ namespace nv
         raii::Pipeline pipeline{nullptr};
         std::unique_ptr<Grid> grid;
         std::unique_ptr<Texture> target;
+        std::shared_ptr<ReadbackPool> outputs;
         raii::Framebuffer framebuffer{nullptr};
         std::vector<Resource> resources;
 
@@ -272,6 +273,7 @@ namespace nv
                 framebuffer = nullptr;
                 // A failed resize must leave no cached framebuffer or texture with inconsistent dimensions.
                 target.reset();
+                outputs.reset();
                 auto next = std::make_unique<Texture>(*gpu, width, height, targetFormat,
                     vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled |
                     (compute ? vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferDst :
@@ -358,13 +360,13 @@ namespace nv
                     readback ? vk::AccessFlagBits::eTransferRead : vk::AccessFlagBits::eShaderRead);
                 if (readback)
                 {
-                    if (!target->staging)
+                    if (!outputs)
                     {
-                        target->staging = std::make_unique<Buffer>(*gpu, target->size, vk::BufferUsageFlagBits::eTransferDst);
+                        outputs = std::make_shared<ReadbackPool>();
                     }
+                    batch.readback = outputs->acquire(gpu, target->size);
                     cmd.copyImageToBuffer(*target->image, vk::ImageLayout::eTransferSrcOptimal,
-                        *target->staging->buffer, target->region());
-                    batch.readback = target.get();
+                        *batch.readback->pixels.buffer, target->region());
                     target->barrier(cmd, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
                         vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eAllCommands,
                         vk::AccessFlagBits::eTransferRead, vk::AccessFlagBits::eShaderRead);
@@ -418,6 +420,31 @@ NV_API int nv_hlsl_draw(nv::Effect* effect, PFN_vkGetInstanceProcAddr proc, uint
 NV_API nv::History* nv_hlsl_history_create()
 {
     return new(std::nothrow) nv::History;
+}
+
+NV_API int nv_hlsl_draw_image(nv::Effect* effect, PFN_vkGetInstanceProcAddr proc, uint32_t width, uint32_t height,
+    void** lease)
+{
+    if (!lease) { return 0; }
+    *lease = nullptr;
+    if (!effect) { return 0; }
+    return nv::checked(effect, [&]
+    {
+        nv::History history;
+        nv::Batch batch(history, 0);
+        record(*effect, batch, proc, width, height, 0, true);
+        batch.commit(nullptr, lease);
+    });
+}
+
+NV_API void* nv_hlsl_image_pixels(const nv::ImageLease* lease, size_t bytes)
+{
+    return lease && *lease && (*lease)->pixels.capacity == bytes ? (*lease)->pixels.mapped : nullptr;
+}
+
+NV_API void nv_hlsl_image_release(nv::ImageLease* lease)
+{
+    delete lease;
 }
 
 NV_API nv::History* nv_hlsl_history_clone(const nv::History* source)
@@ -485,6 +512,23 @@ NV_API int nv_hlsl_submit(nv::Batch* batch, void* output)
 NV_API void nv_hlsl_end_frame(nv::Batch* batch)
 {
     delete batch;
+}
+
+NV_API int nv_hlsl_submit_image(nv::Batch* batch, void** lease)
+{
+    if (!lease) { return 0; }
+    *lease = nullptr;
+    if (!batch) { return 0; }
+    try
+    {
+        batch->commit(nullptr, lease);
+        return 1;
+    }
+    catch (const std::exception& error)
+    {
+        batch->history.error = error.what();
+        return 0;
+    }
 }
 
 NV_API void nv_hlsl_reset(nv::Effect* effect)

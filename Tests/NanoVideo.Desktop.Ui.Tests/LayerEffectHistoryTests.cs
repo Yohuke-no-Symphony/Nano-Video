@@ -110,10 +110,10 @@ public sealed class LayerEffectHistoryTests
             var timeline = Assert.IsType<TimelinePanel>(panels[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
             editor.Select(new(track.Id, source.Id, plan.Instance.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            var inspector = Assert.IsType<ScrollViewer>(panels[WorkbenchPanel.Effects]);
+            var inspector = Assert.IsType<ScrollViewer>(panels[WorkbenchPanel.Properties]);
             var picker = inspector.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "LayerEffectSource");
             Assert.Collection(picker.Items, value => Assert.Contains(peer.Name, Assert.IsType<string>(value)),
                 value => Assert.Contains(loop.Name, Assert.IsType<string>(value)));

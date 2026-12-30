@@ -77,6 +77,35 @@ public sealed class ComponentPipelineTests
     }
 
     [Fact]
+    public async Task BeatDisplayDoesNotRequireAVisualComponentEvaluation()
+    {
+        var folder = Directory.CreateTempSubdirectory("nv-beat-display-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "clock.json");
+            File.WriteAllText(path, """
+                {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,"offset":0,"tracks":[{"name":"Clock","notes":[]}]}
+                """);
+            var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path, true);
+            var clip = new Clip(Guid.NewGuid(), "Clock", ClipKind.Midi, 0, 2) { AssetId = score.Id };
+            var track = new Track(Guid.NewGuid(), "Clock", TrackKind.Standard) { Clips = [clip] };
+            var source = Document();
+            var document = source with
+            {
+                Assets = [score], Sequence = source.Sequence with { Tracks = [.. source.Sequence.Tracks, track] }
+            };
+            using var pipeline = await FramePipeline.LoadAsync(new(Path.Combine(folder.FullName, "Test.nvproj"),
+                document), default, true);
+            Assert.Equal(120, pipeline.BeatAt(.5)!.Bpm);
+            Assert.Null(pipeline.PropertyInputs(document).LatestEvaluation);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task TwoClipsSharingOneCompiledTimelineKeepIndependentLogLocations()
     {
         var directory = Directory.CreateTempSubdirectory("nv-nested-component-");
@@ -166,6 +195,17 @@ public sealed class ComponentPipelineTests
             await renderer.EvaluatePreviewAsync(new(30, parent.FrameRate), default, null);
             Assert.Equal(.5, Read(b, rotation)!.Value.Scalar, 8);
             Assert.Equal(6, logs.Count);
+            for (var index = 30; index <= 30 + FramePipeline.PREVIEW_LEAD; index++)
+            {
+                using var buffered = await renderer.RecordPreviewAsync(new(index, parent.FrameRate), default, null);
+            }
+            // 预取末帧再次命中时，正在显示的首帧及其两个实例仍须保留。
+            using var repeated = await renderer.RecordPreviewAsync(new(30 + FramePipeline.PREVIEW_LEAD, parent.FrameRate),
+                default, null);
+            Assert.Equal(.25, Read(a, rotation)!.Value.Scalar, 8);
+            Assert.Equal(.5, Read(b, rotation)!.Value.Scalar, 8);
+            Assert.True(renderer.TryUpdateVisuals(parent));
+            Assert.Null(Read(a, rotation));
         }
         finally
         {
@@ -223,6 +263,24 @@ public sealed class ComponentPipelineTests
             Assert.Equal(bright, await Sample(30));
             Assert.Equal(dark, await Sample(21));
             Assert.Equal(4, logs.Count);
+            for (var index = 30; index <= 30 + FramePipeline.PREVIEW_LEAD; index++)
+            {
+                using var buffered = await pipeline.RecordPreviewAsync(new(index, project.FrameRate), default, null);
+            }
+            var original = Assert.IsType<ComponentFrame>(inputs.EvaluationAt(31d / 60));
+            using var repeated = await pipeline.RecordPreviewAsync(new(31, project.FrameRate), default, null);
+            var replacement = Assert.IsType<ComponentFrame>(inputs.LatestEvaluation);
+            Assert.NotSame(original, replacement);
+            Assert.Equal(30, inputs.EvaluationAt(.5)!.FrameIndex);
+            Assert.Equal(.25, inputs.At(.5).Transform(clip.Id).Rotation, 8);
+            for (var i = 1; i <= 2; i++)
+            {
+                using var next = await pipeline.RecordPreviewAsync(new(30 + FramePipeline.PREVIEW_LEAD + i, project.FrameRate),
+                    default, null);
+            }
+            Assert.Null(inputs.EvaluationAt(.5));
+            Assert.Same(replacement, inputs.EvaluationAt(31d / 60));
+            Assert.Equal(8 + FramePipeline.PREVIEW_LEAD, logs.Count);
             var baked = await pipeline.BakeAsync(new(clip.Id, "Opacity"), clip.Start, .2, .3, 60, default);
             Assert.Equal(.8, baked.Tracks[0].Clips[0].Bakes["Opacity"].Single().Evaluate(.25).X, 8);
             var paused = TimelineProperties.ChangeClip(project.Sequence, clip.Id, c =>

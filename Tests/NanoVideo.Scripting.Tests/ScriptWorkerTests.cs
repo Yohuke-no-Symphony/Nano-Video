@@ -33,6 +33,29 @@ public sealed class ScriptWorkerTests
     }
 
     [Fact]
+    public async Task WorkerPreservesSimpleAndStyledCommandsInTheSameLayer()
+    {
+        await using var worker = new ScriptWorkerClient();
+        var result = await worker.ExecuteAsync("""
+            return new DrawCommand[] {
+                new(-1.25f, 0.01f, 12, 4, 0xF0123456) {
+                    Shape = ShapeKind.Line, StrokeWidth = 0.125f, Rotation = 37.1f, Radius = 2, Additive = true },
+                new(5, 6, 7, 8, 0xFF327654) { Shape = ShapeKind.Text, Content = "星云" }
+            };
+            """, frame, timeout);
+        Assert.True(result.Success, string.Join(", ", result.Diagnostics.Select(d => d.Message)));
+        Assert.Equal(new DrawCommand(-1.25f, .01f, 12, 4, 0xF0123456)
+        {
+            Shape = ShapeKind.Line, StrokeWidth = .125f, Rotation = 37.1f, Radius = 2, Additive = true
+        }, result.Commands[0]);
+        Assert.Equal(new DrawCommand(5, 6, 7, 8, 0xFF327654)
+        {
+            Shape = ShapeKind.Text, Content = "星云"
+        }, result.Commands[1]);
+        Assert.Same(result.Commands, result.Layers["layer"]);
+    }
+
+    [Fact]
     public async Task DiagnosticsUseOneBasedPositionsInOriginalSource()
     {
         await using var worker = new ScriptWorkerClient();

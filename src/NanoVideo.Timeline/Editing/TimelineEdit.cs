@@ -341,7 +341,8 @@ public static partial class TimelineEdit
                 Keys = curve.Keys.Select(k => k with
                 {
                     Time = (k.Time - shift) * factor, InTangent = k.InTangent / factor, OutTangent = k.OutTangent / factor,
-                    InTangentY = k.InTangentY / factor, OutTangentY = k.OutTangentY / factor
+                    InTangentY = k.InTangentY / factor, OutTangentY = k.OutTangentY / factor,
+                    InTangentZ = k.InTangentZ / factor, OutTangentZ = k.OutTangentZ / factor
                 }).ToArray()
             }).ToArray();
         EffectInstance Adjust(EffectInstance e)

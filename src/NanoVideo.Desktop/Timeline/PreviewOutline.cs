@@ -51,11 +51,23 @@ internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip
         var time = editor.Now - (clip?.Start ?? 0);
         var target = Transform(clip?.Id ?? track.Id, clip?.Transform ?? track.Transform, clip?.Curves ?? track.Curves, time);
         var area = new Rect(0, 0, document.Width, document.Height);
-        if (clip is not null && editor.Pipeline?.ContentBounds(clip) is { } bounds)
+        var layer = clip;
+        if (clip is not null && LayerChannels.HasLayout(clip))
+        {
+            const string key = LayerChannels.LAYOUT_SIZE;
+            var sizeAtTime = AnimationCurve.SampleVector(clip.Curves, key, time, LayerChannels.VectorValue(clip, key, document));
+            if (properties is not null && (clip.Drivers.ContainsKey(key) || clip.Bakes.ContainsKey(key)) &&
+                properties.TryRead(clip.Id, key, out var driven, out _, sizeAtTime))
+            {
+                sizeAtTime = driven.Vector;
+            }
+            layer = LayerChannels.With(clip, key, sizeAtTime);
+        }
+        if (layer is not null && editor.Pipeline?.ContentBounds(layer) is { } bounds)
         {
             area = new(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
         }
-        else if (clip?.Box is { } box)
+        else if (layer?.Box is { } box)
         {
             area = new((document.Width - box.Width) / 2, (document.Height - box.Height) / 2, box.Width, box.Height);
         }

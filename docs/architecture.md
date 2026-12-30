@@ -36,7 +36,7 @@
 
 `Program.Main` 默认启动 Avalonia。`App.StartDesktop` 创建 `StudioHost` 与 `DesktopStartupCoordinator`。无工程时只显示欢迎页。启动参数、欢迎页、文件菜单及 MCP 共用 `StudioHost.OpenAsync`，先由 `ProjectOpenPlan` 检查清单、时间线和离线媒体，再交接窗口。关闭最后一个工程后回到欢迎页，退出应用时先确认所有窗口的未保存状态。窗口、桌面实例和工程会话各有独立标识，替换及另存会发布新会话。
 
-`StudioController` 连接[工作台面板](workbench.md)、菜单和撤销历史。Studio 默认布局上方左侧为项目与模板库，中间为预览、节点图和代码标签，右侧为属性、特效与样式。底部可切换时间线和控制台。用户布局与工程文件分开存放。
+`StudioController` 连接[工作台面板](workbench.md)、菜单和撤销历史。Studio 默认布局上方左侧为项目与模板库，中间为预览、节点图和代码标签，右侧为检查器与样式。底部可切换时间线和控制台。用户布局与工程文件分开存放。
 
 工程清单读入时，`ProjectFile.ManifestRevision` 记录所读字节的摘要。保存先核对这份基线，`ProjectWritePlan` 在暂存、发布和回滚时逐文件核对。成功后用已发布内容更新基线。会话的内存修订号另由桌面端维护，切换焦点不增加修订号。
 
@@ -54,7 +54,7 @@
 
 `ProjectStore.Persist` 分别写入时间线、图、脚本和文本资源，再由 `ProjectManifest.Capture` 生成 v1 的 `.nvproj` 清单。清单记录资源标识、路径和当前时间线。打开和恢复均检查版本。工程及[模板](library.md)使用 v1 格式，旧实验工程须先在副本上转换。详见[工程文件](timelines.md)。节点组使用独立的 `NodeGraph` 格式。媒体层的 `EventScore` 只描述谱面。图节点和实例持有[轨道分组](note-groups.md)，`ScorePerformance` 按来源与方案缓存分配，按需构建横条和光轨的布局。
 
-`NanoVideo.Core.Projects.Vector2` 保存两个双精度分量。端口的 `VectorDefaultValue`、实例的 `VectorParameters` 和关键帧的向量值都使用同一类型。两个分量共用关键帧时间，分别保存插值与切线。导出工作进程协议为 2，工程快照为 v1。桌面端与工作进程应来自同一构建。
+`NanoVideo.Core.Projects.Vector2` 和 `Vector3` 分别保存两个、三个双精度分量。`NumericLayout` 描述通道数、语义、轴名和动画能力，`PropertyValue` 传递一至四个数值。旧二维端口、实例与键仍用 `VectorDefaultValue`、`VectorParameters` 和 `Vector`。三维端口与实例用 `ExtendedDefaultValue`、`ExtendedParameters`，三维键增加可选的 `Vector3` 和 Z 插值、切线。各轴共享时间点。插入单轴键时，曲线分段保留其他轴的轨迹。导出工作进程协议为 3，工程快照为 v1。桌面端与工作进程应来自同一构建。
 
 `ProjectFile` 提供工程位置。`AssetFolders.Root` 对应单一 `Assets/` 根目录。`AssetDatabase` 使用同名 `.meta` 的 GUID 识别文件和子目录。`AssetOperations` 同步更新物理文件和引用，移动源码时重写相对 include。时间线、脚本和文本资源在覆盖前检查文件摘要。文件引用和两种动画时间模式见[时间线与特效图](timelines.md)。
 
@@ -64,6 +64,7 @@
 
 - `Clip`、`Track`、`Transition` 实现 `IComponentHost`。`ClipComponentStack` 的固定槽和有序数组保存具体组件。`Clip.Kind` 由主内容推导，v1 字段直接投影到对应槽，工程里每份数据只写一次。
 - `ComponentCatalog` 描述角色、空间、互斥和依赖。时间线编辑由 `ClipComponents`、`ComponentLifecycle` 和脚本声明规则约束。桌面与 MCP 调用同一组操作。主内容替换、依赖停用和挂起数据属于同一次可撤销编辑。
+- [Inspector API](inspector-api.md) 让内置和工程组件共用卡片、字段操作和可撤销的编辑命令。声明信息随脚本编译缓存，授权后由工作进程求值自定义界面，桌面负责实际控件、焦点与引用选择。组件实例和渲染会话的生命周期独立于面板折叠和固定状态。
 - `GraphModes` 约束节点和接口。`FlowProgram` 负责按需求值，`LogicProgram` 处理属性与事件，`VfxProgram` 编排模拟参数和力场，`ShaderGraphs` 编译着色器阶段。各实例通过稳定 ID 读取共享图的参数。参阅[组件与图](components.md)。
 - `IFrameSession` 定义精确求值。`IPreviewSession` 接收交互渲染请求，`IExportSession` 另提供混音与并行能力。`FrameSessionLifetime` 管理取消与最后一次释放。`ComponentHistory` 管理可回收的模拟快照，粒子、着色器和脚本分别负责自己的状态格式与重放。
 
@@ -72,6 +73,12 @@
 - `SourcePreviewViewModel` 和 `SourcePlayer` 拥有独立的素材选择、播放时钟、解码器和播放头。`SourceViewState` 在本机按工程路径与素材 ID 保存浏览状态。命名选段写入工程。放入时间线时将范围和所选音画通道转换为片段，剪辑不依赖选段日后的改名或删除。
 - `PropertyFrame` 计算一个时刻的手动值、动画、驱动列表与结果键。管线提供 `MusicSignals` 和可信脚本的输出。嵌套合成每次按片段路径收集已求出的值。`CompositionFrameResults` 供检查器只读查询，不在 UI 刷新时重跑脚本。实时组件和编辑工具分别通过帧求值和显式命令进入工作进程。`EditorToolPlan` 检查版本、选区和引用，再将预览过的修改提交为一次历史操作。
 - `CompositionVariants` 按上次来源、当前变体和新来源合并，`ProjectVersions` 管理基线与输出所需的内容。`VersionScope` 限定当前作品的依赖。Application 使用 `Microsoft.CodeAnalysis.CSharp` 对活动 Draw 脚本做静态资源分析，不加载或调用工程程序集。Pipeline 在准备当前输出时解析有效 Pass 与实例纹理，检查脚本授权和编译结果。
+- `PlaybackTicker` 负责唤醒工作台。音频设备给出播放时间，`PreviewCadence` 把时间划分为显示时窗，再按有理数帧率从绝对窗号求源帧号。60 fps 时间线以 24 fps 预览时依次取第 0、2、5、7 帧。检查器与预览共用这条映射。暂停、定位和导出直接用时间线帧率，选段末帧由 `FrameRate.CountFrames` 确定。
+- `PreviewScheduler` 决定预取、丢弃过期的待办请求和追帧位置。`PlaybackFrames` 在合成回调中按音频时钟选择画面，镜像和主视图共享不可变的 `SKPicture`。切换帧率或定位后旧队列失效。在途回调借用的画面保留到绘制完成。
+- `FramePipeline.RecordPreviewAsync` 保持子合成的逻辑尺寸和混合边界。`PreviewRecording` 区分待显示的帧与历史热身，后者仍按原始帧率演进，临时组件结果不会挤掉 `PreviewResults` 中的显示帧。反馈快照由整棵合成树按字节共用预算，实例按路径独立恢复。
+- [视频读取](../src/NanoVideo.Pipeline/FramePipeline.Video.cs)按真实 PTS 读取全分辨率视频。顺播预读相邻帧，限帧时可按下一个源帧、片段入点和速度预读。共享解码器有多处取样或中间帧仍需视频输入时，放弃跨帧预读。
+- `VideoFrameStorage` 让解码缓存、录制任务和 Skia 图像分别持有像素。最后一次释放后，原解码器可复用一个同尺寸 BGRA 缓冲。交给公开 API 的快照永久退出复用。着色器最后一遍输出使用由 Skia 释放的原生映射缓冲。图像存活期间禁止复写，尺寸改变后旧图像仍有效。
+- 同一源帧内，相邻且输入独立的无状态脚本组件可以共用一次工作进程请求。每项仍独立构造实例、按序执行和记录结果。遇到首个错误停止后续执行，遇到日志先返回宿主处理。模拟、依赖对象和发布绑定保留单项求值。
 - `AdaptivePreview` 决定交互帧的缩放比例。「简化预览」是独立开关，只在播放与拖动时生效，暂停后补绘精确帧。`PreviewVideoFrames` 按解码源、后端、分辨率和显示时间区间在内存中缓存缩小的原视频帧。新来源拥有独立缓存。停止交互和导出使用原帧。波形、频谱等磁盘分析缓存可以重建，变体和输出依赖所在的 `versions/` 需要随工程保存。
 
 ## 桌面异步任务

@@ -375,10 +375,10 @@ internal sealed partial class TimelineBoard
             {
                 moved = moved with { Value = key.Value + value };
             }
-            else if (editor.CurveAxis is 0 or 1)
+            else if (editor.CurveAxis >= 0 && editor.CurveAxis < key.Channels)
             {
                 var axis = editor.CurveAxis;
-                moved = moved with { Vector = key.Vector.WithComponent(axis, key.Vector.Component(axis) + value) };
+                moved = moved.WithValue(key.NumericValue.WithComponent(axis, key.NumericValue[axis] + value));
             }
         }
         var next = editor.MoveSelectedKeys(baseline, source, delta, moved, preview);

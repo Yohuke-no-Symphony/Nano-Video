@@ -62,9 +62,9 @@ internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? eff
         foreach (var curve in Curves)
         {
             if (curve.Property == property && curve.Keys.Length > 0 && curve.AppliesAt(LocalTime) &&
-                (!channels.HasValue || (curve.IsVector ? 2 : 1) == channels))
+                (!channels.HasValue || curve.Channels == channels))
             {
-                return curve.IsVector ? new(curve.EvaluateVector(LocalTime)) : new(curve.Evaluate(LocalTime));
+                return curve.EvaluateValue(LocalTime);
             }
         }
         if (effect is null)

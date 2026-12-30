@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Compositions;
 
@@ -9,6 +10,7 @@ internal sealed partial class CompositionResourceWindow : Window
     internal CompositionResourceWindow(CompositionResourceViewModel model)
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         DataContext = Model = model;
         Opened += (_, _) =>
         {

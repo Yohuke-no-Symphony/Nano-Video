@@ -54,9 +54,10 @@ public sealed class VectorBlackboardTests
             var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
             var playback = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]).DataContext);
             var editor = playback.Editor;
-            var panel = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            var panel = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
             EffectInstance Instance(int index) => studio.Document.Sequence.Tracks[0].Clips[index].Generator!;
-            VectorEditor Fields() => panel.GetVisualDescendants().OfType<VectorEditor>().Single();
+            VectorEditor Fields() => panel.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Id == first.Id)
+                .GetVisualDescendants().OfType<VectorEditor>().Single();
             Button Reset() => panel.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BlackboardReset");
             void Render()
             {
@@ -66,7 +67,7 @@ public sealed class VectorBlackboardTests
             }
 
             editor.Select(new(track.Id, clip.Id, first.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             Render();
             playback.SetPosition(1.5);
             Render();
@@ -80,6 +81,7 @@ public sealed class VectorBlackboardTests
             Assert.Equal("3", label.Input.Text);
             var start = label.TranslatePoint(new Rect(label.Bounds.Size).Center, window)!.Value;
             var end = start.WithX(start.X + 50);
+            Assert.Same(label, window.InputHitTest(start));
             window.MouseDown(start, MouseButton.Left);
             window.MouseMove(end);
             Assert.Equal("3.5", label.Input.Text);
@@ -152,8 +154,19 @@ public sealed class VectorBlackboardTests
             Render();
             Click("BlackboardAdd");
             var first = Assert.Single(Inputs()).Id;
+            Field<ComboBox>("BlackboardType").SelectedItem = "Vector3";
+            Render();
+            Assert.True(Field<TextBox>("BlackboardZ").IsEffectivelyVisible);
+            Edit("BlackboardX", "9");
+            Edit("BlackboardY", "-4");
+            Edit("BlackboardZ", "7.25");
+            Edit("BlackboardName", "方向");
+            Edit("BlackboardZ", "1", Key.Escape);
+            Assert.True(GraphInputDefaults.TryGet(Inputs()[0], out var triple));
+            Assert.Equal(new PropertyValue(9, -4, 7.25), triple);
             Field<ComboBox>("BlackboardType").SelectedItem = "Vector2";
             Render();
+            Assert.False(Field<TextBox>("BlackboardZ").IsEffectivelyVisible);
             Vector2? Value() => Inputs()[0].Ports[0].VectorDefaultValue;
             Assert.Equal(new Vector2(), Value());
             Edit("BlackboardY", "12.5");

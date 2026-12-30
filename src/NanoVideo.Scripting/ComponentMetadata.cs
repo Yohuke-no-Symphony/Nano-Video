@@ -6,4 +6,5 @@ internal sealed record ComponentMetadata(string[] BaseTypes, string? Multiplicit
     string[] RequiredTypes, FrameRate? SimulationRate)
 {
     public string? CustomEditorType { get; init; }
+    public InspectorButton[] Buttons { get; init; } = [];
 }

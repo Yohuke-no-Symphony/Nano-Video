@@ -12,7 +12,8 @@ internal sealed partial class WorkbenchController : IDisposable
     private readonly Action<Window>? register;
     private readonly WorkbenchFactory factory;
     private readonly Dictionary<WorkbenchPanel, WorkbenchTool> tools =
-        Enum.GetValues<WorkbenchPanel>().ToDictionary(panel => panel, panel => new WorkbenchTool(panel));
+        Enum.GetValues<WorkbenchPanel>().Where(panel => panel != WorkbenchPanel.Effects)
+            .ToDictionary(panel => panel, panel => new WorkbenchTool(panel));
     private readonly List<FloatingWorkbenchWindow> floating = [];
     private readonly Dictionary<WorkbenchPanel, IToolDock> originalTabs = [];
     private IRootDock root = null!;
@@ -22,6 +23,13 @@ internal sealed partial class WorkbenchController : IDisposable
         this.owner = owner;
         this.register = register;
         factory = new(tools, CreateWindow);
+        factory.ActiveDockableChanged += (_, e) =>
+        {
+            if (e.HostWindow is FloatingWorkbenchWindow host && e.Dockable is WorkbenchTool active)
+            {
+                host.ShowTitle(active);
+            }
+        };
         factory.DockableHidden += (_, e) => ToolClosed(e.Dockable);
         factory.DockableClosed += (_, e) => ToolClosed(e.Dockable);
         Host = factory.CreateHost();
@@ -41,22 +49,18 @@ internal sealed partial class WorkbenchController : IDisposable
         }
         foreach (var window in floating)
         {
-            if (window.Window?.Layout is { } layout &&
-                WorkbenchFactory.All(layout).OfType<WorkbenchTool>().FirstOrDefault() is { } tool)
-            {
-                window.Title = window.Window.Title = tool.Title;
-            }
+            window.ShowTitle();
         }
     }
 
     public bool IsVisible(WorkbenchPanel panel)
     {
-        return WorkbenchFactory.All(root).Contains(tools[panel]) || IsFloating(panel);
+        return tools.ContainsKey(panel) && (WorkbenchFactory.All(root).Contains(tools[panel]) || IsFloating(panel));
     }
 
     public bool IsFloating(WorkbenchPanel panel)
     {
-        return FloatingRoot(panel) is not null;
+        return tools.ContainsKey(panel) && FloatingRoot(panel) is not null;
     }
 
     public void SetPanel(WorkbenchPanel panel, Control content)
@@ -102,7 +106,7 @@ internal sealed partial class WorkbenchController : IDisposable
         {
             windowHost.Activate();
         }
-        if (adding && panel is WorkbenchPanel.Effects or WorkbenchPanel.Styles)
+        if (adding && panel is WorkbenchPanel.Styles or WorkbenchPanel.Properties)
         {
             InspectorLayoutChanged?.Invoke();
         }
@@ -123,7 +127,7 @@ internal sealed partial class WorkbenchController : IDisposable
     {
         var tool = tools[panel];
         if (tool.Owner is IToolDock { ActiveDockable: WorkbenchTool active } tabs &&
-            active.Panel is WorkbenchPanel.Properties or WorkbenchPanel.Effects or WorkbenchPanel.Styles &&
+            active.Panel is WorkbenchPanel.Properties or WorkbenchPanel.Styles &&
             active != tool && tabs.VisibleDockables?.Contains(tool) == true)
         {
             factory.SetActiveDockable(tool);
@@ -163,6 +167,7 @@ internal sealed partial class WorkbenchController : IDisposable
             throw new InvalidDataException(UiLanguage.Get("InvalidLayoutPanels"));
         }
 
+        layout = layout.MigrateInspector();
         var pinned = inspectors.ToArray();
         inspectors.Clear();
         ReleaseLayout();
@@ -225,7 +230,6 @@ internal sealed partial class WorkbenchController : IDisposable
 
     private void ReleaseLayout()
     {
-        ReleaseInline(WorkbenchPanel.Effects);
         ReleaseInline(WorkbenchPanel.Styles);
         Host.Layout = null;
         foreach (var host in floating.ToArray())
@@ -260,8 +264,8 @@ internal sealed partial class WorkbenchController : IDisposable
         {
             WorkbenchPanel.Console => WorkbenchPanel.Timeline,
             WorkbenchPanel.Source => WorkbenchPanel.Preview,
-            WorkbenchPanel.Styles or WorkbenchPanel.Effects => WorkbenchPanel.Properties,
-            WorkbenchPanel.Properties => WorkbenchPanel.Effects,
+            WorkbenchPanel.Styles => WorkbenchPanel.Properties,
+            WorkbenchPanel.Properties => WorkbenchPanel.Styles,
             _ => WorkbenchPanel.Graph
         };
         var target = tabs.FirstOrDefault(group => group.VisibleDockables?.Contains(tools[companion]) == true)
@@ -336,7 +340,7 @@ internal sealed partial class WorkbenchController : IDisposable
         {
             foreach (var tool in WorkbenchFactory.All(layout).OfType<WorkbenchTool>().ToArray())
             {
-                inspectorChanged |= tool.Panel is WorkbenchPanel.Styles or WorkbenchPanel.Effects;
+                inspectorChanged |= tool.Panel == WorkbenchPanel.Styles;
                 if (tool.Owner is IDock dock)
                 {
                     dock.VisibleDockables?.Remove(tool);

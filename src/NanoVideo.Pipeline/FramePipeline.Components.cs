@@ -12,6 +12,7 @@ internal sealed partial class FramePipeline
 {
     private ScriptWorkerClient? componentWorker;
     private IReadOnlyDictionary<Guid, ComponentSchema>? componentSchemas;
+    internal long ComponentRequestCount => componentWorker?.ComponentRequestCount ?? 0;
 
     private FrameContext Describe(FrameContext frame, TimelineEngine current) => frame with
     {
@@ -56,7 +57,7 @@ internal sealed partial class FramePipeline
             {
                 throw new InvalidDataException(LanguageCatalog.Get("ScriptComponentMissing"));
             }
-            foreach (var port in schema.Inputs.Where(port => port.ObjectKind != ComponentObjectKind.Any))
+            foreach (var port in schema.ExpandInputs(component).Where(port => port.ObjectKind != ComponentObjectKind.Any))
             {
                 if (component.Objects.TryGetValue(port.Id, out var id) && !ComponentObjects.Accepts(port.ObjectKind, file.Document, id))
                 {
@@ -78,7 +79,11 @@ internal sealed partial class FramePipeline
         {
             return inputs.At(frame.SourceSeconds, context: frame, token: token, eventWindow: eventWindow);
         }
+        var recording = previewRecording.Value;
+        var publishResult = publish && recording is not { IsWarmup: true };
         var values = new ComponentFrame(frame.SourceSeconds, frame.FrameIndex);
+        var pending = new List<ComponentCall>();
+        Guid? reportedFailure = null;
         foreach (var track in inputs.Sequence.Tracks)
         {
             foreach (var component in track.Components)
@@ -93,7 +98,14 @@ internal sealed partial class FramePipeline
                 }
             }
         }
-        return publish ? inputs.Publish(values, frame, token) : inputs.Read(values, frame, token, eventWindow);
+        await Flush().ConfigureAwait(false);
+        if (publish && recording is { IsWarmup: true })
+        {
+            // 同一步的粒子模拟仍要读到已求值的组件，不重复执行脚本或占用检查器的显示帧缓存。
+            recording.WarmupComponents = values;
+        }
+        return publishResult ? inputs.Publish(values, frame, token, recording is not null)
+            : inputs.Read(values, frame, token, eventWindow);
 
         async ValueTask Evaluate(ScriptComponent component, Guid owner, Clip? clip)
         {
@@ -102,51 +114,104 @@ internal sealed partial class FramePipeline
             if (!component.Enabled || clip is not null && (local < 0 || time >= clip.End) ||
                 component.EffectDuration is { } length && local >= length)
             {
+                await Flush().ConfigureAwait(false);
                 values.Skip(component.Id);
                 return;
             }
             token.ThrowIfCancellationRequested();
             var schema = componentSchemas[component.ScriptId];
+            // 只提前解析不依赖其它对象的手动参数。外部绑定和逐步模拟始终按原顺序取值。
+            var independent = !schema.IsStateful && schema.RequiredTypes.Length == 0 &&
+                component is { MissingDependency: false, Fields: null, Objects.Count: 0, Music.Count: 0,
+                    Series.Count: 0, Curves.Length: 0, PublishedInputs: null };
+            if (!independent)
+            {
+                await Flush().ConfigureAwait(false);
+            }
             var context = frame with
             {
                 ClipSeconds = local + (clip?.LocalOffset ?? 0),
                 ClipSourceSeconds = clip?.SourceTime(time) ?? time
             };
-            var data = ResolveInputs(schema, component, owner, time, local, inputs);
-            var reportedFailure = false;
-            void Log(ScriptLog log)
-            {
-                reportedFailure |= log.Level == "Error";
-                ScriptLogged?.Invoke(log with
-                {
-                    ScriptId = log.ScriptId ?? component.ScriptId, ComponentId = component.Id, ObjectId = owner,
-                    TimelineId = file.Document.TimelineId, FrameIndex = context.FrameIndex
-                });
-            }
-
-            renderRequest.Value?.BeginScript();
-            ScriptResult result;
+            ComponentInputs data;
             try
             {
+                data = ResolveInputs(schema, component, owner, time, local, inputs);
+            }
+            catch (InvalidDataException) when (pending.Count != 0)
+            {
+                // 后续组件输入不合法时，前缀仍应执行，且前缀错误优先。
+                await Flush().ConfigureAwait(false);
+                throw;
+            }
+            pending.Add(new(component.ScriptId, context, data));
+            if (!independent)
+            {
                 var simulation = schema.IsStateful ? ScriptSimulation(schema, component, owner, clip, inputs) : null;
-                result = await componentWorker!.ExecuteComponentAsync(component.ScriptId, context, data,
-                    TimeSpan.FromSeconds(10), true, token, Log, simulation).ConfigureAwait(false);
+                await Flush(simulation).ConfigureAwait(false);
+            }
+        }
+
+        async ValueTask Flush(ComponentSimulation? simulation = null)
+        {
+            if (pending.Count == 0)
+            {
+                return;
+            }
+            token.ThrowIfCancellationRequested();
+            var timeout = TimeSpan.FromSeconds(10);
+            renderRequest.Value?.BeginScript();
+            try
+            {
+                if (pending.Count == 1)
+                {
+                    var item = pending[0];
+                    var result = await componentWorker!.ExecuteComponentAsync(item.ScriptId, item.Frame, item.Inputs,
+                        timeout, true, token, Log, simulation).ConfigureAwait(false);
+                    Record(item, result);
+                }
+                else
+                {
+                    var results = await componentWorker!.ExecuteComponentsAsync(pending, timeout, true, token, Log)
+                        .ConfigureAwait(false);
+                    for (var index = 0; index < results.Count; index++)
+                    {
+                        Record(pending[index], results[index]);
+                    }
+                }
+                pending.Clear();
             }
             finally
             {
                 renderRequest.Value?.EndScript();
             }
+        }
+
+        void Log(ScriptLog log)
+        {
+            if (log.Level == "Error")
+            {
+                reportedFailure = log.ComponentId;
+            }
+            ScriptLogged?.Invoke(log with { TimelineId = file.Document.TimelineId, FrameIndex = frame.FrameIndex });
+        }
+
+        void Record(ComponentCall item, ScriptResult result)
+        {
             token.ThrowIfCancellationRequested();
-            values.Record(data, result);
+            values.Record(item.Inputs, result);
             if (!result.Success)
             {
-                if (publish)
+                if (publishResult)
                 {
-                    inputs.RecordFailure(values);
+                    inputs.RecordEvaluation(values, recording is not null);
                 }
-                foreach (var error in result.Diagnostics.Where(d => d.IsError && (!reportedFailure || d.Id != "VM1000")))
+                var schema = componentSchemas[item.ScriptId];
+                var reported = reportedFailure == item.Inputs.InstanceId;
+                foreach (var error in result.Diagnostics.Where(d => d.IsError && (!reported || d.Id != "VM1000")))
                 {
-                    Log(new("Error", error.Message, error.FilePath ?? schema.Path, error.Line, error.Column, "", error.ScriptId ?? component.ScriptId)
+                    Log(new("Error", error.Message, error.FilePath ?? schema.Path, error.Line, error.Column, "",
+                        error.ScriptId ?? item.ScriptId, ComponentId: item.Inputs.InstanceId, ObjectId: item.Inputs.ObjectId)
                     {
                         Compilation = result.Compilation, WorkerProcessId = result.WorkerProcessId
                     });
@@ -163,7 +228,7 @@ internal sealed partial class FramePipeline
         Dictionary<string, PropertyValue> parameters = [];
         Dictionary<string, double> musicInputs = [];
         PropertyFrame? published = null;
-        foreach (var port in schema.Inputs)
+        foreach (var port in schema.ExpandInputs(component))
         {
             if (port.ComponentDefault is not { } initial)
             {
@@ -177,7 +242,7 @@ internal sealed partial class FramePipeline
             }
             if (component.Curves.FirstOrDefault(c => c.Property == port.Id && c.Keys.Length > 0) is { } curve)
             {
-                value = curve.IsVector ? new(curve.EvaluateVector(local)) : new(curve.Evaluate(local));
+                value = curve.EvaluateValue(local);
             }
             if (component.Music.GetValueOrDefault(port.Id) is { Enabled: true } driver)
             {
@@ -195,7 +260,8 @@ internal sealed partial class FramePipeline
         return new(component.Id, owner)
         {
             InstancePath = instancePath.Value,
-            Parameters = parameters, Objects = component.Objects, Series = component.Series, Music = musicInputs
+            Parameters = parameters, Objects = component.Objects, Series = component.Series, Music = musicInputs,
+            Fields = component.Fields
         };
     }
 }

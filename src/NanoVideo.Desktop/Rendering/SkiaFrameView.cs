@@ -15,6 +15,11 @@ internal sealed class SkiaFrameView : Control
     {
         size = dimensions;
         renderFrame = draw;
+        RefreshFrame();
+    }
+
+    internal void RefreshFrame()
+    {
         InvalidateVisual();
         presented?.Invoke();
     }

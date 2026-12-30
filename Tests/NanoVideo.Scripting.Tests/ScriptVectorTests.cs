@@ -87,6 +87,47 @@ public sealed class ScriptVectorTests
             worker.ExecuteAsync(SOURCE, frame, timeout, scriptId: scriptId, vectors: inputs));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ThreeAxisPortsKeepDefaultsLimitsIdentityAndSnapshotAllChannels(bool project)
+    {
+        var source = SOURCE.Replace("Vector2", "Vector3").Replace("3, -1", "3, -1, 2");
+        var analysis = ScriptLanguage.Analyze(source);
+        Assert.True(analysis.Success, string.Join(", ", analysis.Diagnostics.Select(d => d.Message)));
+        var input = analysis.Ports[0];
+        Assert.True(input.IsVectorInput);
+        Assert.Equal(new PropertyValue(3, -1, 2), input.ToNodePort().ExtendedDefaultValue);
+        var changed = input with { Name = "原点", ExtendedDefaultValue = new(1, 2, -3) };
+        source = ScriptLanguage.ChangePort(source, changed);
+        Assert.Equal(changed, ScriptLanguage.Analyze(source).Ports[0]);
+        Assert.False(ScriptLanguage.Analyze(source.Replace("1, 2, -3", "1, 2, 9")).Success);
+        var extra = ScriptLanguage.AddPort(source, true, vector: true, vectorDimensions: 3);
+        Assert.Contains(ScriptLanguage.Analyze(extra).Ports, p => p.IsOutput && p.Type == "Vector3" && p.Id != "result");
+
+        await using var worker = new ScriptWorkerClient();
+        Guid? scriptId = null;
+        if (project)
+        {
+            scriptId = Guid.NewGuid();
+            worker.SetProject([new(scriptId.Value, "Code", "Move", source, [])]);
+        }
+        var inputs = new Dictionary<string, Vector3> { ["offset"] = new(.5, -4, 10) };
+        var pending = worker.ExecuteAsync(source, frame, timeout, scriptId: scriptId, vectors3: inputs);
+        inputs.Clear();
+        var result = await pending;
+        Assert.True(result.Success, string.Join(", ", result.Diagnostics.Select(d => d.Message)));
+        Assert.Equal(new Vector3(1.5, -2, 7), result.Vectors3["result"]);
+        var defaults = await worker.ExecuteAsync(source, frame, timeout, scriptId: scriptId);
+        Assert.Equal(new Vector3(1, 2, -3), defaults.Vectors3["result"]);
+        inputs["position"] = new(0, 0, 5);
+        var invalid = await worker.ExecuteAsync(source, frame, timeout, scriptId: scriptId, vectors3: inputs);
+        Assert.Contains(invalid.Diagnostics, d => d.Id == "VM1004");
+        inputs["position"] = new(0, 0, double.NaN);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            worker.ExecuteAsync(source, frame, timeout, scriptId: scriptId, vectors3: inputs));
+    }
+
     [Fact]
     public async Task ScriptCanUseFrameAnchorAsAVectorWithoutCastingLegacyFloatCoordinates()
     {

@@ -21,7 +21,7 @@ internal sealed partial class StudioController
 {
     private readonly GraphEditorView editor = new();
     private readonly StackPanel mainProperties = new() { Margin = new Thickness(12), Spacing = 6 };
-    private StackPanel properties => buildingInspector?.Fields ?? mainProperties;
+    private StackPanel properties => cardFields ?? buildingInspector?.Fields ?? mainProperties;
     private Guid? selectedNode;
     private Guid? committingNodeField;
 
@@ -36,8 +36,7 @@ internal sealed partial class StudioController
         InitializeSubgraphs();
         InitializeBlackboard();
         Window.SetPanel(WorkbenchPanel.Graph, editor);
-        Window.SetPanel(WorkbenchPanel.Properties, new ScrollViewer { Content = properties });
-        Window.SetPanel(WorkbenchPanel.Effects, new ScrollViewer { Content = effects });
+        Window.SetPanel(WorkbenchPanel.Properties, InspectorScroll(mainProperties, null));
         editor.NumberFallback = NumberFallback;
         editor.NumberDragStarted += BeginNumberDrag;
         editor.PreviewRequested += PreviewGraph;
@@ -72,13 +71,18 @@ internal sealed partial class StudioController
             {
                 inspectedAssets = [];
             }
+            else if (inspectedAssets.Length != 0 || SequenceEditor.Selection == default && InspectOpenGraph())
+            {
+                return;
+            }
             InspectSelection();
             if (id.HasValue)
             {
                 Window.Workbench.SelectInspector(WorkbenchPanel.Properties);
             }
         };
-        Changed += RefreshGraph;
+        // SequenceEditor.Show refreshes the inspector once the new timeline data is bound.
+        Changed += () => RefreshGraph(false);
         UiLanguage.Changed += RefreshGraphLanguage;
         Window.Closed += (_, _) => UiLanguage.Changed -= RefreshGraphLanguage;
         RefreshGraph();
@@ -96,7 +100,7 @@ internal sealed partial class StudioController
         }
     }
 
-    private void RefreshGraph()
+    private void RefreshGraph(bool inspect = true)
     {
         var switched = SwitchGraphContext();
         RefreshNavigation();
@@ -106,7 +110,10 @@ internal sealed partial class StudioController
         {
             RestoreView();
         }
-        InspectSelection();
+        if (inspect)
+        {
+            InspectSelection();
+        }
     }
 
     private void ChangeGraph(NodeGraph graph)
@@ -163,6 +170,38 @@ internal sealed partial class StudioController
         return [];
     }
 
+    private InspectorHeader NodeHeader(GraphAsset graph, VisualNode node)
+    {
+        var header = new InspectorHeader("Graph", graph.Name, graph.Path);
+        if (node.Kind == "Subgraph" && Document.Graphs.Any(child => child.Id == node.GraphId))
+        {
+            header.AddMenu("Open", "OpenGraph", () => EnterSubgraph(node.Id));
+        }
+        if (node.Kind is "Code" or "Draw" or "Shader")
+        {
+            header.AddMenu("Code", "Editor", () => _ = RunAsync(() => OpenCodeAsync(node.Id)));
+        }
+        else if (node.Kind == "ShaderFunction" && node.ScriptId is { } linked &&
+            Document.Scripts.Any(script => script.Id == linked && script.Kind == "Shader" && !script.Missing))
+        {
+            header.AddMenu("Code", "Editor", () => _ = RunAsync(() => OpenCodeAsync(linked)));
+        }
+        if (graph.Kind == GraphKind.Shader && node.Kind is "ShaderTexture" or "ShaderTextureB" &&
+            assets.Model.Find(graph.Id) is not { ReadOnly: true })
+        {
+            header.AddMenu("SourceGrid", "ShaderExposeTexture", () => _ = RunAsync(() =>
+            {
+                if (!closing && !Operations.IsEditingRestricted && selectedNode == node.Id &&
+                    ReferenceEquals(CurrentDefinition, graph))
+                {
+                    Edit(ShaderNodeEdits.Replace(Document, graph, node, ShaderNodeEdits.ExposeTexture(graph, node)));
+                }
+                return Task.CompletedTask;
+            }));
+        }
+        return header;
+    }
+
     private void InspectPrimaryProperties()
     {
         if (committingNodeField.HasValue && selectedNode == committingNodeField)
@@ -175,20 +214,35 @@ internal sealed partial class StudioController
         {
             return;
         }
-        if (selectedNode.HasValue && CurrentDefinition is { } selectedGraph)
-        {
-            properties.Children.Add(new InspectorHeader("Graph", selectedGraph.Name, selectedGraph.Path));
-        }
         if (CurrentDefinition is { } preset && GraphPresets.NameId(preset) is { } presetId)
         {
-            Section("Graph", UiLanguage.Resource(presetId));
-            properties.Children.Add(Button(UiLanguage.Resource("GraphCopyEdit"), () => _ = RunAsync(() => CopyGraphAsync(preset.Id))));
+            var header = new InspectorHeader("Graph", UiLanguage.Get(presetId), preset.Path);
+            AddGraphCopyAction(header, preset.Id);
+            properties.Children.Add(header);
+            if (preset.Kind == GraphKind.Vfx && GraphData.Nodes.FirstOrDefault(item => item.Id == selectedNode) is { } selected)
+            {
+                InspectVfxNode(preset, selected);
+            }
             return;
         }
         var node = GraphData.Nodes.FirstOrDefault(item => item.Id == selectedNode);
         if (node is null)
         {
             ProjectOverview();
+            return;
+        }
+        if (CurrentDefinition is { } selectedGraph)
+        {
+            properties.Children.Add(NodeHeader(selectedGraph, node));
+        }
+
+        if (CurrentDefinition is { } shaderGraph && GraphModes.IsShader(shaderGraph.Kind))
+        {
+            InspectShaderNode(shaderGraph, node);
+            return;
+        }
+        if (CurrentDefinition is { Kind: GraphKind.Vfx } vfxGraph && InspectVfxNode(vfxGraph, node))
+        {
             return;
         }
 
@@ -240,7 +294,7 @@ internal sealed partial class StudioController
         var initialY = new TextBox { Text = defaultVector.Y.ToString("R", CultureInfo.InvariantCulture) };
         if (node.Kind is "SetVariable" or "GetVariable")
         {
-            interfaceType.ItemsSource = new[] { "Number", "Vector2" };
+            interfaceType.ItemsSource = editor.InputTypes.Where(LogicGraphs.Types.Contains).ToArray();
             interfaceType.SelectedItem = node.Ports[0].Type;
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphPortType"), interfaceType));
         }
@@ -311,15 +365,10 @@ internal sealed partial class StudioController
         }
         if (node.Kind == "Subgraph")
         {
-            var file = Document.Graphs.FirstOrDefault(graph => graph.Id == node.GraphId);
             var children = Document.Graphs.Where(g => g.Kind == GraphModes.ChildKind(editor.Canvas.Mode) && g.Id != currentGraphId && CanReference(g));
             var subgraph = References("InspectorSubgraph", children.Select(g => (g.Id, g.Name)), node.GraphId);
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphSubgraphFile"),
                 DraftPicker(subgraph, nameof(VisualNode.GraphId))));
-            if (file is not null)
-            {
-                properties.Children.Add(Button(UiLanguage.Resource("OpenGraph"), () => EnterSubgraph(node.Id)));
-            }
         }
         ComboBox? material = null;
         AutoCompleteBox? parameterName = null;
@@ -499,10 +548,9 @@ internal sealed partial class StudioController
                 properties.Children.Add(new InspectorRow(UiLanguage.Resource("AssetScripts"),
                     DraftPicker(script, nameof(VisualNode.ScriptId))));
             }
-            properties.Children.Add(Button(UiLanguage.Resource("Editor"), () => _ = RunAsync(() => OpenCodeAsync(node.Id))));
         }
         var ports = node.Ports.Where(p => !p.IsOutput && p.Widget != "hide" &&
-            (p.Type is "Number" or "Vector2" || node.Kind is "Shader" or "Subgraph" && p.Type is "Vector3" or "Vector4")).ToArray();
+            (p.Type is "Number" or "Vector2" || NodeInputs.SupportsChannels(node, p))).ToArray();
         var channels = new Dictionary<string, TextBox>();
         var editors = new Dictionary<string, TextBox>();
         if (ports.Length > 0)
@@ -583,8 +631,7 @@ internal sealed partial class StudioController
                 }
             }
         }
-        var shaderSettings = GraphModes.IsShader(editor.Canvas.Mode) ||
-            node.Kind == "GraphInput" && (editor.Canvas.Mode is GraphKind.Property or GraphKind.Script ||
+        var shaderSettings = node.Kind == "GraphInput" && (editor.Canvas.Mode is GraphKind.Property or GraphKind.Script ||
                 node.Ports[0].Type is "Vector3" or "Vector4")
             ? ShaderNodeFields(node) : null;
         VisualNode ReadProperties()

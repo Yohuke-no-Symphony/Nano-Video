@@ -8,6 +8,8 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
+    internal const int PREVIEW_LEAD = 3;
+    private readonly PreviewResults<CompositionFrameResults> recordedInstances = new(frame => frame.Seconds);
     private FramePreview? preview;
     private FramePropertySet? propertySet;
     private readonly AsyncLocal<FramePreview?> evaluating = new();
@@ -20,6 +22,14 @@ internal sealed partial class FramePipeline
     {
         if (!lifetime.IsClosing && ReferenceEquals(preview, frame.Preview))
         {
+            if (RecordingPreview)
+            {
+                recordedInstances.Remember(frame);
+            }
+            else
+            {
+                recordedInstances.Clear();
+            }
             completed = frame;
         }
     }
@@ -27,6 +37,10 @@ internal sealed partial class FramePipeline
     internal PropertyResult? InstanceResult(TimelineSequence sequence, double seconds, Guid clipId, CompositionAddress address)
     {
         var frame = completed;
+        if (frame is not null && Math.Abs(frame.Seconds - seconds) > 1e-8)
+        {
+            frame = recordedInstances.Find(seconds);
+        }
         if (lifetime.IsClosing || frame is null || !ReferenceEquals(frame.Preview, preview) ||
             !ReferenceEquals((preview?.Authored ?? authored).Sequence, sequence) || Math.Abs(frame.Seconds - seconds) > 1e-8)
         {
@@ -51,6 +65,7 @@ internal sealed partial class FramePipeline
             }
             preview = snapshot;
             completed = null;
+            recordedInstances.Clear();
             return true;
         }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException)
@@ -203,7 +218,11 @@ internal sealed partial class FramePipeline
 
     private static bool SameComponents(ScriptComponent[] a, ScriptComponent[] b) =>
         a == b || a.Length == b.Length && a.Zip(b).All(p =>
-            p.First with { Parameters = p.Second.Parameters, Curves = p.Second.Curves } == p.Second);
+            p.First with
+            {
+                Parameters = p.Second.Parameters, Curves = p.Second.Curves,
+                Fields = p.Second.Fields, Series = p.Second.Series
+            } == p.Second);
 
     private static bool CanReuseTrack(Track original, Track next, bool draft)
     {

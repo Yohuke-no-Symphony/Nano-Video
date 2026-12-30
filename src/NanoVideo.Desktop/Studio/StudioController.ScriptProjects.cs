@@ -23,7 +23,6 @@ internal sealed partial class StudioController
         assets.IsEditorTool = id => currentVersion?.Build.EditorTools.ContainsKey(id) == true;
         assets.CanRunTool = () => !ToolBusy;
         Changed += () => projectRevision++;
-        Opened += () => collapsedComponents.Clear();
         assets.ImportScriptRequested += () => _ = RunAsync(ImportScriptAsync);
         assets.ExportScriptRequested += id => _ = RunAsync(() => ExportScriptAsync(id));
         assets.OpenProjectRequested += () => _ = RunAsync(() => LaunchEditorAsync());
@@ -46,12 +45,14 @@ internal sealed partial class StudioController
         Menu("Code", "Revoke", () =>
         {
             workingVersion = null;
+            previewFailure = null;
             pipeline?.Dispose();
             pipeline = null;
             // 编译失败时重载会在创建新管线前返回，先撤下旧帧及上次成功版本的检查器。
             tracks.Clear();
             trust.Revoke();
-            RefreshEffects();
+            ReleaseInspectorWorker();
+            InspectSelection();
             RefreshPinnedInspectors();
             return ReloadAsync();
         });

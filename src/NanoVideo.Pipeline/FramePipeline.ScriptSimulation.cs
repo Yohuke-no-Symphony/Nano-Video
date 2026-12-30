@@ -78,7 +78,8 @@ internal sealed partial class FramePipeline
 
         ValueTask<PropertyFrame> Sample(double source, double window)
         {
-            if (inputs.Latest is { } current && Math.Abs(source - current.Time) < 1e-10)
+            if ((previewRecording.Value?.WarmupComponents ?? inputs.Latest) is { } current &&
+                Math.Abs(source - current.Time) < 1e-10)
             {
                 return ValueTask.FromResult(inputs.Read(current, ScriptFrame(source), token, window));
             }

@@ -28,7 +28,8 @@ internal sealed partial class FramePipeline
                 compositions.Add(clip.Id, existing);
                 continue;
             }
-            var pipeline = await LoadAsync(file with { Document = child }, token, trusted, spectrumProgress, decodeMode, decoderSelected)
+            var pipeline = await LoadAsync(file with { Document = child }, token, trusted, spectrumProgress, decodeMode,
+                    decoderSelected, shaderCheckpoints)
                 .ConfigureAwait(false);
             compositions.Add(clip.Id, pipeline);
             if (defaults)
@@ -43,6 +44,8 @@ internal sealed partial class FramePipeline
     {
         var child = compositions[clip.Clip.Id];
         child.EnterInstance(clip.Clip.Id, instancePath.Value);
+        var recording = previewRecording.Value;
+        child.previewRecording.Value = recording?.ForChild();
         var seconds = clip.SourceSeconds;
         var rate = child.file.Document.FrameRate;
         if (clip.Clip.ExtendSource && seconds >= child.Duration && child.Duration > 0)
@@ -60,6 +63,19 @@ internal sealed partial class FramePipeline
             instances is null ? null : result => instances[clip.Clip.Id] = result).ConfigureAwait(false);
         box ??= new(Size.Width, Size.Height);
         var placement = LayerLayout.Place(Size, box, child.Size);
+        if (recording is not null)
+        {
+            // 子合成必须先在自身分辨率隔离混合。保留完整的绘制指令，交给实际目标后端栅格化，
+            // 这样多级嵌套不必逐层读回 CPU 位图再上传给下一层。
+            return canvas =>
+            {
+                using var recorder = new SKPictureRecorder();
+                draw(recorder.BeginRecording(SKRect.Create(child.Size.Width, child.Size.Height)));
+                using var source = recorder.EndRecording();
+                using var image = SKImage.FromPicture(source, child.Size);
+                DrawPlacedImage(canvas, image, placement, box.Fit == ImageFit.Cover);
+            };
+        }
         return canvas => child.surfaces.WithInput(draw, image =>
         {
             if (image is not null)

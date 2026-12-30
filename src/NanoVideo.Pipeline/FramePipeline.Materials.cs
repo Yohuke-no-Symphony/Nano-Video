@@ -99,19 +99,11 @@ internal sealed partial class FramePipeline
             foreach (var curve in effect.Curves.Where(c => c.Keys.Length > 0))
             {
                 var name = Parameter(curve.Property);
-                if (!program.AcceptsNumeric(name, curve.IsVector ? 2 : 1))
+                if (!program.AcceptsNumeric(name, curve.Channels))
                 {
                     continue;
                 }
-                if (curve.IsVector)
-                {
-                    var v = curve.EvaluateVector(seconds);
-                    values[name] = [(float)v.X, (float)v.Y];
-                }
-                else
-                {
-                    values[name] = [(float)curve.Evaluate(seconds)];
-                }
+                values[name] = curve.EvaluateValue(seconds).ToFloats();
             }
             if (properties is not null)
             {
@@ -154,8 +146,7 @@ internal sealed partial class FramePipeline
                     .ConfigureAwait(false);
                 decoded[name] = canvas =>
                 {
-                    using var pixels = SKImage.FromPixelCopy(new SKImageInfo(picture.Width, picture.Height,
-                        SKColorType.Bgra8888, SKAlphaType.Unpremul), picture.Bgra);
+                    using var pixels = VideoPixels.Borrow(picture);
                     DrawImage(canvas, pixels, new(video.Width, video.Height));
                 };
             }
@@ -164,8 +155,28 @@ internal sealed partial class FramePipeline
                 throw new InvalidDataException($"Texture2D {name}: {id}");
             }
         }
+        if (previewRecording.Value?.Work is { Available: true } work && program.UsesInput && !program.UsesInputB &&
+            !program.UsesHistory && input.Target is ImageLayer or VideoLayer && decoded.Count == 0 && pictures.Count == 0)
+        {
+            // 独立的输入不读取其他图层。计时也按任务隔离，避免覆盖主线程上另一个 pass 的起点。
+            var timing = request is null ? null : new PreviewRender(request.Divisor);
+            var ready = work.Record(target => Apply(target, null, timing));
+            var counted = false;
+            return canvas =>
+            {
+                ready(canvas);
+                if (!counted && timing is not null)
+                {
+                    request!.IncludeMaterial(timing);
+                    counted = true;
+                }
+            };
+        }
         return ScheduleShader(new(owner, nodeId, instance.MaterialId), frame.FrameIndex, program.UsesHistory,
-            (canvas, history) => surfaces.WithInput(program.UsesInput ? input : null,
+            (canvas, history) => Apply(canvas, history, request));
+
+        void Apply(SKCanvas? canvas, ShaderHistory? history, PreviewRender? profile) =>
+            surfaces.WithInput(program.UsesInput ? input : null,
                 layer => surfaces.WithInput(program.UsesInputB ? second : null, other =>
         {
             var bindings = new Dictionary<string, SKImage>(pictures);
@@ -173,7 +184,7 @@ internal sealed partial class FramePipeline
             {
                 if (index == decoded.Count)
                 {
-                    request?.BeginShader();
+                    profile?.BeginShader();
                     if (canvas is null)
                     {
                         program.Advance(raster, frame, layer, other, values, bindings, history!, progress, energy, motion,
@@ -184,7 +195,7 @@ internal sealed partial class FramePipeline
                         program.Draw(canvas, raster, frame, layer, other, values, bindings, progress, energy, motion, tint,
                             bands, Size, instance, owner, history);
                     }
-                    request?.EndShader(program.Backend);
+                    profile?.EndShader(program.Backend);
                     return;
                 }
                 var (name, render) = decoded.ElementAt(index);
@@ -192,10 +203,10 @@ internal sealed partial class FramePipeline
                 {
                     bindings[name] = image!;
                     Draw(index + 1);
-                }, raster);
+                }, raster, profile);
             }
             Draw(0);
-        }, raster), raster));
+        }, raster, profile), raster, profile);
     }
 
     private async ValueTask<Action<SKCanvas>> DrawCommands(DrawCommand[] commands, FrameContext frame, CancellationToken token,

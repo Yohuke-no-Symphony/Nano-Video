@@ -93,6 +93,7 @@ internal sealed partial class GraphBlackboardView : UserControl
     {
         "BlackboardX" => 0,
         "BlackboardY" => 1,
+        "BlackboardZ" => 2,
         _ => -1
     };
 
@@ -139,17 +140,18 @@ internal sealed partial class GraphBlackboardView : UserControl
         var axis = Component(field);
         if (axis >= 0)
         {
-            var parsed = BlackboardInputViewModel.TryNumber(field.Text, out var component);
+            var parsed = BlackboardInputViewModel.TryNumber(field.Text, out var component) &&
+                (!row.IsTriple || float.IsFinite((float)component));
             var error = !parsed && key == Key.Enter;
             field.Classes.Set("invalid", error);
             ToolTip.SetIsOpen(field, error);
             if (!error)
             {
-                if (parsed && row.IsVector && key != Key.Escape && component != row.Vector.Component(axis))
+                if (parsed && row.IsVector && key != Key.Escape && axis < row.Vector.Count && component != row.Vector[axis])
                 {
                     LiteralChanged?.Invoke(row.Id, axis, component, false);
                 }
-                field.SetCurrentValue(TextBox.TextProperty, axis == 0 ? row.X : row.Y);
+                field.SetCurrentValue(TextBox.TextProperty, axis switch { 0 => row.X, 1 => row.Y, _ => row.Z });
             }
             return;
         }

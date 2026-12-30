@@ -143,11 +143,11 @@ public sealed class MaterialTableTests
             var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
-            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
             editor.InsertLayer(ClipKind.Shape);
             await studio.ResourceCommandAsync("Apply", shared.Id);
             var id = editor.Selection.EffectId!.Value;
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             MaterialInstance Current() => ProjectReferences.Effects(studio.Document.Sequence).Single(e => e.Id == id).Material!;
             T Find<T>(string name, string? key = null) where T : Control
             {

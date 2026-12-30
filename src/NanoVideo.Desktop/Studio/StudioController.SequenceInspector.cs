@@ -39,28 +39,36 @@ internal sealed partial class StudioController
         var locked = TimelineProperties.IsLocked(Document.Sequence, track);
         var clip = track.Clips.FirstOrDefault(c => c.Id == selection.ClipId);
         var first = properties.Children.Count;
-        if (selection.KeyTime is { } time && SequenceEditor.Channel(selection) is { } row &&
+        if (!editingEffectInput && selection.KeyTime is { } time && SequenceEditor.Channel(selection) is { } row &&
             row.Curve?.KeyAt(time) is { } key)
         {
             InspectKey(row, key);
         }
-        else if (clip is not null)
-        {
-            InspectClip(track, clip);
-        }
         else
         {
-            InspectTrack(track);
+            if (clip is not null)
+            {
+                InspectClip(track, clip);
+            }
+            else
+            {
+                InspectTrack(track);
+            }
+            InspectHostComponents(track, clip);
         }
         if (locked)
         {
             foreach (var child in properties.Children.Skip(first))
             {
-                child.IsEnabled = false;
+                if (child is InspectorCard card)
+                {
+                    card.LockFields();
+                }
+                else
+                {
+                    child.IsEnabled = false;
+                }
             }
-            var owner = Document.Sequence.Hierarchy(track).Last(t => t.Locked);
-            properties.Children.Add(Button(UiLanguage.Resource("SequenceUnlock"), () => SequenceEditor.Commit(s =>
-                TimelineProperties.ChangeTrack(s, owner.Id, t => t with { Locked = false }))));
         }
         return true;
     }
@@ -92,25 +100,13 @@ internal sealed partial class StudioController
         SequenceFlag(UiLanguage.Resource("SequenceVisible"), track.Visible, value => Update(track with { Visible = value }));
         SequenceFlag(UiLanguage.Resource("SequenceMute"), track.Muted, value => Update(track with { Muted = value }));
         SequenceFlag(UiLanguage.Resource("SequenceSolo"), track.Solo, value => Update(track with { Solo = value }));
-        InspectQueue(track, null);
         InspectChannel(new(track, 0, 0, false, Property: nameof(Track.Volume)), UiLanguage.Resource("ChannelVolume"));
-        if (track.Kind == TrackKind.Group)
-        {
-            InspectTransform(track, null);
-        }
     }
 
     private void InspectClip(Track track, Clip clip)
     {
         void Update(Clip changed) => SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, _ => changed));
         Section("Timeline", UiLanguage.Resource("SequenceClip"), DeleteSelection("SequenceDeleteClip"));
-        InspectPrimaryContent(track, clip);
-        InspectLayer(track, clip);
-        if (clip.HasPicture)
-        {
-            InspectQueue(track, clip);
-        }
-        InspectComposition(track, clip);
         SequenceText(UiLanguage.Resource("SequenceName"), clip.Name, value => Update(clip with { Name = value }));
         SequenceNumber(UiLanguage.Resource("SequenceStart"), clip.Start, value => SequenceEditor.Commit(s =>
             TimelineEdit.Move(s, clip.Id, track.Id, value, SequenceEditor.Ripple, SequenceEditor.Overwrite)));
@@ -129,29 +125,24 @@ internal sealed partial class StudioController
             SequenceNumber(UiLanguage.Resource("SequenceFadeOut"), clip.FadeOut, value => Update(clip with { FadeOut = value }));
             InspectChannel(new(track, 0, 0, false, clip, Property: nameof(Clip.Volume)), UiLanguage.Resource("ChannelVolume"));
         }
-        if (clip.Kind == ClipKind.Video && clip.IncludeAudio)
-        {
-            properties.Children.Add(Button(UiLanguage.Resource("SequenceExtract"), () => SequenceEditor.Extract(clip.Id)));
-        }
         if (clip.Kind is ClipKind.Image or ClipKind.Video)
         {
             SequenceVector(UiLanguage.Resource("SequenceFocus"), clip.Focus,
                 v => Update(clip with { Focus = new(Math.Clamp(v.X, 0, 1), Math.Clamp(v.Y, 0, 1)) }), "SequenceFocus");
         }
-        if (clip.HasPicture || clip.Kind == ClipKind.Empty)
-        {
-            InspectTransform(track, clip);
-        }
     }
 
     private void InspectTransform(Track track, Clip? clip)
     {
-        Section("Screen", UiLanguage.Resource("SequenceTransform"), WorkbenchIcon.Button("Plus", "SequenceAddTransform",
-            () => SequenceEditor.AddTransform(clip?.Id ?? track.Id)));
-        foreach (var property in TransformChannels.Properties)
+        void RenderField(Panel panel, string property, UiLabel label) =>
+            InspectChannel(new(track, 0, 0, false, clip, Property: property), label, panel);
+        InspectBuiltinEditor(properties, track, clip, null, nameof(ClipTransform), RenderField, () =>
         {
-            InspectChannel(new(track, 0, 0, false, clip, Property: property), UiLanguage.Resource("Channel" + property));
-        }
+            foreach (var property in TransformChannels.Properties)
+            {
+                RenderField(properties, property, UiLanguage.Resource("Channel" + property));
+            }
+        });
         var transform = clip?.Transform ?? track.Transform;
         SequenceChoice(UiLanguage.Resource("SequenceBlend"), transform.BlendMode, "Blend", mode => SequenceEditor.Commit(s =>
             clip is null ? TimelineProperties.ChangeTrack(s, track.Id, t => t with { Transform = transform with { BlendMode = mode } })
@@ -194,7 +185,6 @@ internal sealed partial class StudioController
                 SequenceNumber(UiLanguage.Resource("SequenceOutTangent"), key.OutTangent, value => Update(key with { OutTangent = value }));
             }
         }
-        properties.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () => SequenceEditor.Select(new(row.Track.Id, row.Clip?.Id))));
     }
 
     private Grid InspectChannel(TimelineRow row, UiLabel title, Panel? panel = null)
@@ -217,9 +207,10 @@ internal sealed partial class StudioController
         Grid grid;
         if (SequenceEditor.VectorChannel(row) is { } fallback)
         {
-            Vector2 Sample() => AnimationCurve.SampleVector(row.Curves, row.Property!, Time(), fallback);
-            grid = SequenceVector(title, Sample(), v => Write(v, false, SequenceEditor.SetVectorChannel), row.Property!,
-                v => Write(v, true, SequenceEditor.SetVectorChannel), panel, row.Curve is null ? null : Sample);
+            PropertyValue Sample() => row.Curve is { Keys.Length: > 0 } curve ? curve.EvaluateValue(Time()) : fallback;
+            grid = SequenceChannels(title, Sample(), v => Write(v, false, SequenceEditor.SetVectorChannel), row.Property!,
+                v => Write(v, true, SequenceEditor.SetVectorChannel), panel, row.Curve is null ? null : Sample,
+                row.Layout(fallback.Count));
         }
         else
         {

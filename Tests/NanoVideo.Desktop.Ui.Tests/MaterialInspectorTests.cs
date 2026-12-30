@@ -217,7 +217,7 @@ public sealed class MaterialInspectorTests
             var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var panel = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(panel.DataContext).Editor;
-            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
             var properties = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
             editor.InsertLayer(ClipKind.Text);
             await studio.ResourceCommandAsync("Apply", material.Id);
@@ -237,7 +237,7 @@ public sealed class MaterialInspectorTests
                 return owner.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "MaterialReset" && Equals(b.Tag, key));
             }
 
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             var original = Instance();
             Reset(effects, "amount").Command!.Execute(null);
             Assert.DoesNotContain("amount", Instance().Parameters.Keys);

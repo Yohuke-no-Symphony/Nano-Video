@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SkiaSharp;
 using NanoVideo.Localization;
 
@@ -11,7 +12,7 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
 
     private static long Bytes(SKSizeI size) => size.Width * (long)size.Height * 4;
 
-    public void WithInput(Action<SKCanvas>? layer, Action<SKImage?> use, SKSizeI? raster = null)
+    public void WithInput(Action<SKCanvas>? layer, Action<SKImage?> use, SKSizeI? raster = null, PreviewRender? profile = null)
     {
         if (layer is null)
         {
@@ -19,6 +20,18 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
             return;
         }
         var size = raster ?? logical;
+        if (layer.Target is VideoLayer video && video.Size == size)
+        {
+            if (profile is not null)
+            {
+                profile.DirectVideoInputs++;
+            }
+            using var input = video.Borrow();
+            use(input);
+            return;
+        }
+        var started = profile is null ? 0 : Stopwatch.GetTimestamp();
+        var nested = profile?.RasterInput ?? default;
         SKSurface? surface = null;
         lock (available)
         {
@@ -33,7 +46,8 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
                 }
             }
         }
-        surface ??= SKSurface.Create(new SKImageInfo(size.Width, size.Height))
+        // 与材质采样器的上传格式一致，避免逐帧创建交换红蓝通道的临时位图。
+        surface ??= SKSurface.Create(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul))
             ?? throw new InvalidOperationException(LanguageCatalog.Get("PipelineShaderInput"));
         try
         {
@@ -44,9 +58,16 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
                 {
                     surface.Canvas.Scale(size.Width / (float)logical.Width, size.Height / (float)logical.Height);
                 }
-                layer(surface.Canvas);
+                if (size != logical || layer.Target is not ImageLayer image || !image.TryRasterize(surface, size))
+                {
+                    layer(surface.Canvas);
+                }
             }
             using var snapshot = surface.Snapshot();
+            if (profile is not null)
+            {
+                profile.RasterInput = nested + Stopwatch.GetElapsedTime(started);
+            }
             use(snapshot);
         }
         finally

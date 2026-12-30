@@ -10,7 +10,9 @@ internal sealed partial class McpEditBatch
     private ProjectDocument EditKey(McpPropertyTarget target, McpEditArguments input, string op, string key)
     {
         var field = target.Field(call.Studio, key);
-        if (!field.Animatable || field.Value is not { } value || value.Count > 2)
+        if (!field.Animatable || field.Value is not { } value || field.Layout is not { CanAnimate: true } layout ||
+            value.Count != layout.Count ||
+            field.Keys.Any(k => k.Channels != value.Count))
         {
             throw McpInputs.Invalid("field");
         }
@@ -37,9 +39,21 @@ internal sealed partial class McpEditBatch
         else if (op == "key_set")
         {
             var component = input.Optional("component");
-            if (component is not (null or "x" or "y") || component is not null && value.Count != 2 ||
-                (component is not null || value.Count == 1) && (input.Has("interpolationY") ||
-                    input.Has("inTangentY") || input.Has("outTangentY")))
+            var axis = component switch
+            {
+                null => -1,
+                "x" => 0,
+                "y" => 1,
+                "z" => 2,
+                "width" when layout == NumericLayout.Size => 0,
+                "height" when layout == NumericLayout.Size => 1,
+                _ => layout.Count
+            };
+            if (axis >= value.Count || component is not null && value.Count == 1 ||
+                (component is not null || value.Count < 2) && (input.Has("interpolationY") ||
+                    input.Has("inTangentY") || input.Has("outTangentY")) ||
+                (component is not null || value.Count < 3) && (input.Has("interpolationZ") ||
+                    input.Has("inTangentZ") || input.Has("outTangentZ")))
             {
                 throw McpInputs.Invalid("component");
             }
@@ -55,11 +69,10 @@ internal sealed partial class McpEditBatch
                     curve = curve.InsertVectorKey(time);
                     previous = curve.KeyAt(time);
                 }
-                var vector = previous ?? new Keyframe(time, value.Vector);
-                var axis = component == "y" ? 1 : 0;
+                var vector = previous ?? Keyframe.FromValue(time, value);
                 var scalar = UpdateTangents(input, vector.Component(axis) with { Value = number.X });
                 next = vector.WithComponent(axis, scalar) with { Time = time };
-                number = next.Vector;
+                number = next.NumericValue;
             }
             else
             {
@@ -67,10 +80,8 @@ internal sealed partial class McpEditBatch
                 {
                     throw McpInputs.Invalid("value");
                 }
-                var basis = previous ?? new Keyframe(time, 0);
-                next = UpdateTangents(input, number.Count == 1
-                    ? basis with { Time = time, Value = number.X }
-                    : basis with { Time = time, Vector = number.Vector });
+                var basis = previous?.WithValue(number) ?? Keyframe.FromValue(time, number);
+                next = UpdateTangents(input, basis with { Time = time });
             }
             McpPropertyRules.CheckValue(field, number);
             if (target.Component is not null)
@@ -125,6 +136,9 @@ internal sealed partial class McpEditBatch
         OutTangent = input.Has("outTangent") ? input.Number("outTangent") : key.OutTangent,
         InterpolationY = input.Has("interpolationY") ? input.Kind<InterpolationKind>("interpolationY") : key.InterpolationY,
         InTangentY = input.Has("inTangentY") ? input.Number("inTangentY") : key.InTangentY,
-        OutTangentY = input.Has("outTangentY") ? input.Number("outTangentY") : key.OutTangentY
+        OutTangentY = input.Has("outTangentY") ? input.Number("outTangentY") : key.OutTangentY,
+        InterpolationZ = input.Has("interpolationZ") ? input.Kind<InterpolationKind>("interpolationZ") : key.InterpolationZ,
+        InTangentZ = input.Has("inTangentZ") ? input.Number("inTangentZ") : key.InTangentZ,
+        OutTangentZ = input.Has("outTangentZ") ? input.Number("outTangentZ") : key.OutTangentZ
     };
 }

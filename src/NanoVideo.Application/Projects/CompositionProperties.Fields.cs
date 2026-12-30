@@ -113,6 +113,7 @@ public static partial class CompositionProperties
         CompositionField Number(string name, PropertyValue value, bool drivers = true) => Field(name) with
         {
             Value = value, Drivable = drivers, Animatable = true,
+            Layout = name == LayerChannels.LAYOUT_SIZE ? NumericLayout.Size : NumericLayout.For(value.Count),
             Keys = (clip?.Curves ?? track.Curves).FirstOrDefault(c => c.Property == name)?.Keys ?? [],
             Drivers = (clip?.Drivers ?? track.Drivers).GetValueOrDefault(name, [])
         };
@@ -176,8 +177,8 @@ public static partial class CompositionProperties
         }
         foreach (var key in LayerChannels.Properties(clip))
         {
-            yield return Number(key, key is "ShadowOffset" or "MaskOffset"
-                ? new PropertyValue(LayerChannels.VectorValue(clip, key)) : new PropertyValue(LayerChannels.Value(clip, key)));
+            yield return Number(key, LayerChannels.IsVector(key)
+                ? new PropertyValue(LayerChannels.VectorValue(clip, key, document)) : new PropertyValue(LayerChannels.Value(clip, key)));
         }
     }
 
@@ -193,7 +194,7 @@ public static partial class CompositionProperties
         CompositionField Field(string key, string label) => new(new(new(effect.Id, key), path), title) { Label = label };
         CompositionField Number(string key, string label, PropertyValue value) => Field(key, label) with
         {
-            Value = value, Animatable = value.Count <= 2, Drivable = true,
+            Value = value, Animatable = NumericLayout.For(value.Count).CanAnimate, Drivable = true,
             Keys = effect.Curves.FirstOrDefault(c => c.Property == key)?.Keys ?? [],
             Drivers = effect.Drivers.GetValueOrDefault(key, [])
         };
@@ -261,6 +262,13 @@ public static partial class CompositionProperties
                     fields[key] = (fields.GetValueOrDefault(key).Label ?? key, value, null);
                 }
             }
+            foreach (var (key, value) in effect.ExtendedParameters ?? [])
+            {
+                if (Accepts(key, value.Count))
+                {
+                    fields[key] = (fields.GetValueOrDefault(key).Label ?? key, value, null);
+                }
+            }
             foreach (var (key, property) in fields)
             {
                 known.Add(key);
@@ -294,7 +302,11 @@ public static partial class CompositionProperties
                     2 => effect.VectorParameters.GetValueOrDefault(key, fallback.Vector),
                     _ => effect.ExtendedParameters?.GetValueOrDefault(key, fallback) ?? fallback
                 };
-                yield return Number(key, node.Label, value);
+                yield return Number(key, node.Label, value) with
+                {
+                    Layout = value.Count == 4 && node.Settings.GetValueOrDefault("Widget") == "color"
+                        ? NumericLayout.Color : NumericLayout.For(value.Count)
+                };
             }
         }
         foreach (var (key, value) in effect.Parameters.Where(p => !known.Contains(p.Key)))

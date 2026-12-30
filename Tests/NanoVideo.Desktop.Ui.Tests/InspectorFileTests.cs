@@ -54,8 +54,6 @@ public sealed class InspectorFileTests
         var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
         var panel = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
         var editor = ((PlaybackViewModel)((TimelinePanel)tools[WorkbenchPanel.Timeline]!).DataContext!).Editor;
-        window.Workbench.Hide(WorkbenchPanel.Effects);
-        ((ScrollViewer)tools[WorkbenchPanel.Effects]!).Width = double.NaN;
         window.ShowPanel(WorkbenchPanel.Assets);
         window.ShowPanel(WorkbenchPanel.Properties);
         var project = studio.Document;

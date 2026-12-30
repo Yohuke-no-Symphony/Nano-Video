@@ -80,7 +80,7 @@ internal sealed partial class WorkbenchController
             {
                 ForgetInspector(tool);
             }
-            else if (tool.Panel is WorkbenchPanel.Effects or WorkbenchPanel.Styles)
+            else if (tool.Panel is WorkbenchPanel.Styles or WorkbenchPanel.Properties)
             {
                 InspectorLayoutChanged?.Invoke();
             }
@@ -98,6 +98,7 @@ internal sealed partial class WorkbenchController
         {
             window.Layout?.HiddenDockables?.Remove(tool);
         }
+        tool.Footer.Content = null;
         tool.Body.Content = null;
         InspectorClosed?.Invoke(tool);
     }

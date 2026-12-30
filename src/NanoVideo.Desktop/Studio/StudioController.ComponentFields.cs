@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -14,42 +15,64 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private readonly Dictionary<(Guid Component, string Key), bool> componentSections = [];
+    private readonly ConditionalWeakTable<PinnedInspector, Dictionary<(Guid Component, string Key), bool>> pinnedSections = new();
+    private Dictionary<(Guid Component, string Key), bool> Sections =>
+        buildingInspector is { } pin ? pinnedSections.GetOrCreateValue(pin) : componentSections;
 
-    private Panel ComponentGroup(Panel parent, Guid id, string key, UiLabel title, bool expanded = true)
+    private void ComponentGroup(Panel parent, Guid id, string key, UiLabel title, Action<Panel> populate)
     {
         var body = Column();
         body.Spacing = 5;
-        var group = new InspectorSection(title, body, expanded: componentSections.GetValueOrDefault((id, key), expanded));
-        group.ExpansionChanged += open => componentSections[(id, key)] = open;
+        var pin = buildingInspector;
+        var sections = Sections;
+        var group = new InspectorSection(title, body, expanded: sections.GetValueOrDefault((id, key), true));
+        group.ExpansionChanged += Show;
+        Show(group.IsExpanded);
         parent.Children.Add(group);
-        return body;
+
+        void Show(bool open)
+        {
+            sections[(id, key)] = open;
+            body.Children.Clear();
+            if (!open)
+            {
+                return;
+            }
+            var previous = buildingInspector;
+            buildingInspector = pin;
+            try
+            {
+                populate(body);
+            }
+            finally
+            {
+                buildingInspector = previous;
+            }
+        }
     }
 
     private void InspectComponentFields(Panel panel, Clip? clip, ScriptComponent component, ComponentSchema schema,
         Action<Func<ScriptComponent, ScriptComponent>> change)
     {
-        var known = schema.Inputs.Select(port => port.Id).ToHashSet();
-        if (component.Parameters.Keys.Concat(component.Music.Keys).Concat(component.Series.Keys).Concat(component.Objects.Keys)
-            .Concat(component.Curves.Select(c => c.Property)).Any(id => !known.Contains(id)))
+        var owner = clip?.Id ?? Document.Sequence.Tracks.First(track => track.Components.Any(c => c.Id == component.Id)).Id;
+        var binding = InspectorBinding.ForScript(schema, component, owner);
+        if (binding.HasIncompatibleInputs(component))
         {
             panel.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentSchemaChanged")));
         }
-        foreach (var group in schema.InspectorInputs.GroupBy(port => port.Group))
-        {
-            var fields = group.Key is { Length: > 0 } name ? ComponentGroup(panel, component.Id, "in/" + name, name) : panel;
-            foreach (var port in group)
-            {
-                ComponentInput(fields, clip, component, port, change);
-            }
-        }
+        InspectBoundFields(panel, binding, component, schema.Buttons,
+            (target, field, layout) => RenderScriptField(target, clip, component, field, change, layout),
+            (request, result) => change(current => binding.Apply(current, request, result, Document)));
         foreach (var group in schema.InspectorOutputs.GroupBy(port => port.Group))
         {
-            var fields = ComponentGroup(panel, component.Id, "out/" + group.Key,
-                group.Key is { Length: > 0 } name ? name : UiLanguage.Resource("ComponentOutputs"));
-            foreach (var output in group)
-            {
-                fields.Children.Add(new InspectorRow(output.DisplayName, LiveValue(component.Id, output.Id, false)));
-            }
+            ComponentGroup(panel, component.Id, "out/" + group.Key,
+                group.Key is { Length: > 0 } name ? name : UiLanguage.Resource("ComponentOutputs"), fields =>
+                {
+                    foreach (var output in group)
+                    {
+                        fields.Children.Add(new InspectorRow(output.DisplayName, LiveValue(component.Id, output.Id, false)));
+                    }
+                });
         }
         InspectComponentTrace(panel, component, schema);
     }
@@ -60,8 +83,9 @@ internal sealed partial class StudioController
             _ = RunAsync(() => OpenCodeAsync(issue.ScriptId ?? component.ScriptId, issue.Line, issue.Column)));
         var view = new ComponentTraceView { DataContext = model };
         var key = (component.Id, "trace");
+        var sections = Sections;
         var section = new InspectorSection(UiLanguage.Resource("ComponentDebug"), view,
-            expanded: componentSections.GetValueOrDefault(key)) { Name = "ComponentDebug" };
+            expanded: sections.GetValueOrDefault(key)) { Name = "ComponentDebug" };
         void Read()
         {
             if (!section.IsExpanded)
@@ -74,7 +98,7 @@ internal sealed partial class StudioController
         }
         section.ExpansionChanged += expanded =>
         {
-            componentSections[key] = expanded;
+            sections[key] = expanded;
             Read();
         };
         FollowPlayhead(section, Read);
@@ -134,18 +158,15 @@ internal sealed partial class StudioController
         var initial = component.Parameters.GetValueOrDefault(port.Id, fallback);
         if (initial.Count != fallback.Count)
         {
-            panel.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentSchemaChanged")));
             initial = fallback;
         }
         var curve = component.Curves.FirstOrDefault(c => c.Property == port.Id && c.Keys.Length > 0);
-        if (curve is not null && (initial.Count > 2 || curve.IsVector != (initial.Count == 2)))
+        if (curve is not null && curve.Channels != initial.Count)
         {
-            panel.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentSchemaChanged")));
             curve = null;
         }
         double Time() => Math.Clamp(SequenceEditor.Now - (clip?.Start ?? 0), 0, clip?.Duration ?? SequenceEditor.End);
-        PropertyValue Sample() => curve is null ? initial :
-            curve.IsVector ? new(curve.EvaluateVector(Time())) : new(curve.Evaluate(Time()));
+        PropertyValue Sample() => curve?.EvaluateValue(Time()) ?? initial;
         void Set(PropertyValue value, bool key)
         {
             for (var i = 0; i < value.Count; i++)
@@ -159,7 +180,12 @@ internal sealed partial class StudioController
                 key || curve is not null ? Time() : null));
         }
         Grid grid;
-        if (port.Type == "Vector2")
+        if (port.Type == "Vector3")
+        {
+            grid = SequenceChannels(port.DisplayName, Sample(), v => Set(v, false), port.Id,
+                v => Set(v, true), panel, Sample);
+        }
+        else if (port.Type == "Vector2")
         {
             grid = SequenceVector(port.DisplayName, Sample().Vector, v => Set(v, false), port.Id,
                 v => Set(v, true), panel, () => Sample().Vector);
@@ -265,7 +291,7 @@ internal sealed partial class StudioController
         {
             choices.Add((target.AssetId, UiLanguage.Get("MusicMissing")));
         }
-        var picker = ReferencePicker(target, [.. choices], target.AssetId, "ComponentObject");
+        var picker = ReferencePicker(target, [.. choices], target.AssetId, "ComponentObject", thumbnail: port.Thumbnail);
         AutomationProperties.SetAutomationId(picker, $"ComponentInput-{port.Id}");
         panel.Children.Add(new InspectorRow(port.Name, picker));
     }

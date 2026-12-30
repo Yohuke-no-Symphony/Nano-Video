@@ -19,6 +19,7 @@ internal sealed partial class PreferencesWindow : Window
     {
         this.host = host;
         InitializeComponent();
+        WindowHeader.Attach(this);
         Mcp = new(mcpService ?? host.Automation, host.DirectoryPath);
         McpView.Initialize(Mcp, this);
         Closing += OnClosing;

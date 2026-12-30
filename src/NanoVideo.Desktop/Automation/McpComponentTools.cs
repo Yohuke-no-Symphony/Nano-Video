@@ -74,9 +74,7 @@ internal static class McpComponentTools
             }
             foreach (var descriptor in ComponentCatalog.All)
             {
-                var available = clip is null ? track is null ||
-                    track.Kind == TrackKind.Group && descriptor.Role is EffectRole.Graph or EffectRole.MaterialEffect :
-                    descriptor.CanAttach(clip);
+                var available = clip is not null ? descriptor.CanAttach(clip) : track is null || descriptor.CanAttach(track);
                 yield return new
                 {
                     type = descriptor.Role.ToString(), name = UiLanguage.Get(descriptor.LabelId), operation = "component_attach",

@@ -6,6 +6,39 @@ namespace NanoVideo.Core.Tests;
 public sealed class VectorCurveTests
 {
     [Fact]
+    public void ThreeAxesShareTimeAndPreserveUntouchedSegmentsAfterRoundTrip()
+    {
+        var original = new AnimationCurve("direction",
+        [
+            new(0, new Vector3(1, 2, -1.123456789012345))
+            {
+                Interpolation = InterpolationKind.Smooth, InterpolationY = InterpolationKind.Step,
+                InterpolationZ = InterpolationKind.Cubic, OutTangentZ = 4.125
+            },
+            new(2, new Vector3(5, 8, 3)) { InTangentZ = -.25 }
+        ]);
+        var curve = original.InsertVectorKey(1.25).InsertVectorKey(.5).InsertVectorKey(-1).InsertVectorKey(4);
+        var key = curve.Keys.Single(k => k.Time == .5);
+        var edited = key.WithComponent(1, new(6, 25) { Interpolation = InterpolationKind.Step });
+        curve = curve with { Keys = curve.Keys.Select(k => k == key ? edited : k).ToArray() };
+        var restored = JsonSerializer.Deserialize<AnimationCurve>(JsonSerializer.Serialize(curve))!;
+        Assert.Equal(3, restored.Channels);
+        Assert.Equal(25, restored.EvaluateValue(1).Y);
+        Assert.Equal(.5, edited.Time);
+        Assert.Equal(edited, restored.KeyAt(.5));
+        Assert.Throws<InvalidOperationException>(() => restored.EvaluateVector(1));
+        Assert.Throws<ArgumentException>(() => key.WithValue(new Vector2(3, 4)));
+        for (var i = -60; i <= 240; i++)
+        {
+            var t = i / 60d;
+            var expected = original.EvaluateVector3(t);
+            var result = restored.EvaluateValue(t);
+            Assert.Equal(expected.X, result.X, 10);
+            Assert.Equal(expected.Z, result.Z, 10);
+        }
+    }
+
+    [Fact]
     public void VectorDefaultsAndSerializationKeepBothComponentsAndNoAxisAliases()
     {
         var clip = new Clip(Guid.NewGuid(), "位置", ClipKind.Image, 0, 2);

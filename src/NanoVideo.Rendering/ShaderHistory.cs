@@ -56,7 +56,7 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
         }
     }
 
-    internal SKImage? Execute(long index, bool retain, ShaderBackend backend, Func<nint, ShaderBackend, SKBitmap?> record)
+    internal SKImage? Execute(long index, bool retain, ShaderBackend backend, Func<nint, ShaderBackend, SKImageInfo?> record)
     {
         lock (gate)
         {
@@ -88,19 +88,20 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
             }
             try
             {
-                using var target = record(batch, selected);
-                if (ShaderNative.Submit(batch, target?.GetPixels() ?? 0) == 0)
+                var target = record(batch, selected);
+                if (ShaderNative.Submit(batch, out var image) == 0)
                 {
+                    image.Dispose();
                     throw new InvalidOperationException($"{selected} HLSL: {ShaderNative.Error(storage)}");
                 }
                 frame = retain ? index : null;
                 Backend = selected;
-                if (target is null)
+                if (target is not { } info)
                 {
+                    image.Dispose();
                     return null;
                 }
-                target.SetImmutable();
-                return SKImage.FromBitmap(target) ?? throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));
+                return image.Take(info);
             }
             finally
             {

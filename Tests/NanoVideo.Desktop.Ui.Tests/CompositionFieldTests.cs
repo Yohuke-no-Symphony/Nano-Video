@@ -176,12 +176,23 @@ public sealed class CompositionFieldTests
             textures.SelectedItem = video.Name;
             Render(window);
             Assert.Equal(video.Id, Layer().Effects[0].Material!.Textures["backdrop"]);
-            Click(primary, "CompositionFields");
+            var content = primary.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Slot == "Content");
+            content.IsExpanded = false;
+            Menu(primary, "CompositionFields").Command!.Execute(null);
             Render(window);
+            Assert.True(primary.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Slot == "Content").IsExpanded);
             var properties = Find<ComboBox>(primary, "CompositionProperty");
             Assert.Contains("backdrop", properties.Items.Cast<string>());
             Assert.Contains("strength", properties.Items.Cast<string>());
             Assert.DoesNotContain("blade", properties.Items.Cast<string>());
+            Menu(primary, "CompositionParameters").Command!.Execute(null);
+            Render(window);
+            Assert.DoesNotContain(primary.GetVisualDescendants().OfType<ComboBox>(), box => box.Name == "CompositionProperty");
+            Menu(primary, "CompositionReset").Command!.Execute(null);
+            Render(window);
+            Assert.Empty(Current().PropertyOverrides);
+            Assert.DoesNotContain(Assert.IsType<MenuFlyout>(Find<Button>(primary, "InspectorMenu").Flyout).Items.OfType<MenuItem>(),
+                item => item.Name == "CompositionReset");
         }
         finally
         {
@@ -418,6 +429,10 @@ public sealed class CompositionFieldTests
         host.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
 
     private static void Click(Control host, string name) => Find<Button>(host, name).Command!.Execute(null);
+
+    private static MenuItem Menu(Control host, string key) =>
+        Assert.IsType<MenuFlyout>(Find<Button>(host, "InspectorMenu").Flyout).Items.OfType<MenuItem>()
+            .Single(item => item.Name == key && item.IsEnabled);
 
     private static void OpenPublishMenu(Control host)
     {

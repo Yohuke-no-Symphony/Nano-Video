@@ -104,8 +104,8 @@ public static class KeyframeBatch
                     throw Invalid();
                 }
                 var added = updates.Values.OfType<Keyframe>().ToArray();
-                var vector = previous.FirstOrDefault()?.IsVector ?? added.FirstOrDefault()?.IsVector;
-                if (added.Any(key => !key.IsValid || key.IsVector != vector || key.Time < 0 ||
+                var channels = previous.FirstOrDefault()?.Channels ?? added.FirstOrDefault()?.Channels;
+                if (added.Any(key => !key.IsValid || key.Channels != channels || key.Time < 0 ||
                     key.Time > owner.Duration || owner.Start + key.Time > end + TOLERANCE))
                 {
                     throw Invalid();

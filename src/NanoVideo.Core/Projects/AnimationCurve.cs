@@ -9,6 +9,9 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
     public bool IsVector => Keys.Length > 0 && Keys[0].IsVector;
 
     [JsonIgnore]
+    public int Channels => Keys.Length > 0 ? Keys[0].Channels : 0;
+
+    [JsonIgnore]
     public DriverInterval? RuntimeInterval { get; init; }
 
     public bool AppliesAt(double time) => RuntimeInterval?.Contains(time) ?? true;
@@ -32,6 +35,22 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
             if (curve.Property == property && curve.Keys.Length > 0 && curve.AppliesAt(time))
             {
                 return curve.EvaluateVector(time);
+            }
+        }
+        return fallback;
+    }
+
+    public static PropertyValue SampleValue(AnimationCurve[] curves, string property, double time, PropertyValue fallback)
+    {
+        foreach (var curve in curves)
+        {
+            if (curve.Property == property && curve.Keys.Length > 0 && curve.AppliesAt(time))
+            {
+                if (curve.Channels != fallback.Count)
+                {
+                    throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
+                }
+                return curve.EvaluateValue(time);
             }
         }
         return fallback;
@@ -69,6 +88,32 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
             Interpolate(a.Vector.Y, b.Vector.Y, a.InterpolationY, a.OutTangentY, b.InTangentY, dt, span));
     }
 
+    public PropertyValue EvaluateValue(double time) => Channels switch
+    {
+        3 => new(EvaluateVector3(time)),
+        2 => new(EvaluateVector(time)),
+        _ => new(Evaluate(time))
+    };
+
+    public Vector3 EvaluateVector3(double time)
+    {
+        var index = Lower(time);
+        var a = Keys[index];
+        var from = a.NumericValue.Vector3;
+        if (time <= a.Time || index == Keys.Length - 1)
+        {
+            return from;
+        }
+        var b = Keys[index + 1];
+        var to = b.NumericValue.Vector3;
+        var dt = time - a.Time;
+        var span = b.Time - a.Time;
+        return new(
+            Interpolate(from.X, to.X, a.Interpolation, a.OutTangent, b.InTangent, dt, span),
+            Interpolate(from.Y, to.Y, a.InterpolationY, a.OutTangentY, b.InTangentY, dt, span),
+            Interpolate(from.Z, to.Z, a.InterpolationZ, a.OutTangentZ, b.InTangentZ, dt, span));
+    }
+
     public AnimationCurve Component(int axis) => new(Property, Keys.Select(k => k.Component(axis)).ToArray());
 
     /// <summary>按编辑容差选择最近的键，保留旧分量轨道合并后的相邻时间点。</summary>
@@ -86,7 +131,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return Math.Abs(Keys[index].Time - time) <= 1e-7 ? Keys[index] : null;
     }
 
-    /// <summary>插入同一时刻的两个分量，不改变任一分量在该点前后的轨迹。</summary>
+    /// <summary>在同一时刻插入各分量，不改变任一分量在该点前后的轨迹。</summary>
     public AnimationCurve InsertVectorKey(double time)
     {
         if (!double.IsFinite(time) || !IsVector)
@@ -101,16 +146,20 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         }
         if (time < Keys[0].Time)
         {
-            return new(Property, [new(time, Keys[0].Vector), .. Keys]);
+            return new(Property, [Keyframe.FromValue(time, Keys[0].NumericValue), .. Keys]);
         }
         if (index == Keys.Length - 1)
         {
-            var last = Keys[index] with { Interpolation = InterpolationKind.Linear, InterpolationY = InterpolationKind.Linear };
-            return new(Property, [.. Keys.AsSpan(0, index), last, new(time, last.Vector)]);
+            var last = Keys[index] with
+            {
+                Interpolation = InterpolationKind.Linear, InterpolationY = InterpolationKind.Linear,
+                InterpolationZ = InterpolationKind.Linear
+            };
+            return new(Property, [.. Keys.AsSpan(0, index), last, Keyframe.FromValue(time, last.NumericValue)]);
         }
         var segment = new AnimationCurve(Property, [Keys[index], Keys[index + 1]]);
-        var split = Combine(Property, segment.Component(0), segment.Component(1), default,
-            [Keys[index].Time, time, Keys[index + 1].Time]);
+        var split = Combine(Property, Enumerable.Range(0, Channels).Select(segment.Component).ToArray(),
+            Keys[index].NumericValue, [Keys[index].Time, time, Keys[index + 1].Time]);
         return new(Property, [.. Keys.AsSpan(0, index), .. split.Keys, .. Keys.AsSpan(index + 2)]);
     }
 
@@ -132,27 +181,23 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         Check(x);
         Check(y);
         var times = (x?.Keys ?? []).Concat(y?.Keys ?? []).Select(k => k.Time).Distinct().Order().ToArray();
-        return Combine(property, x, y, fallback, times);
+        return Combine(property, [x, y], fallback, times);
     }
 
-    private static AnimationCurve Combine(string property, AnimationCurve? x, AnimationCurve? y, Vector2 fallback, double[] times)
+    private static AnimationCurve Combine(string property, AnimationCurve?[] components, PropertyValue fallback, double[] times)
     {
-        var xs = Split(x?.Keys ?? [], times, fallback.X);
-        var ys = Split(y?.Keys ?? [], times, fallback.Y);
-        var keys = new Keyframe[times.Length];
-        for (var i = 0; i < times.Length; i++)
+        var keys = times.Select(time => Keyframe.FromValue(time, fallback)).ToArray();
+        for (var axis = 0; axis < components.Length; axis++)
         {
-            var a = xs[i];
-            var b = ys[i];
-            keys[i] = new(times[i], new Vector2(a.Value, b.Value))
+            var split = Split(components[axis]?.Keys ?? [], times, fallback[axis]);
+            for (var i = 0; i < times.Length; i++)
             {
-                Interpolation = a.Interpolation, InTangent = a.InTangent, OutTangent = a.OutTangent,
-                InterpolationY = b.Interpolation, InTangentY = b.InTangent, OutTangentY = b.OutTangent
-            };
-            if (!keys[i].IsValid)
-            {
-                throw new InvalidDataException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
+                keys[i] = keys[i].WithComponent(axis, split[i]);
             }
+        }
+        if (keys.Any(key => !key.IsValid))
+        {
+            throw new InvalidDataException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
         }
         return new(property, keys);
     }

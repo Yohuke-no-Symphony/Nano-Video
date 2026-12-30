@@ -51,7 +51,7 @@ public static partial class CompositionProperties
                     effect = effect with { Parameters = new(effect.Parameters) { [key] = scalar.X } };
                 }
                 else if (edit.Value is { Count: 3 or 4 } extended &&
-                    effect.Role is EffectRole.ShaderGraph or EffectRole.PropertyGraph or EffectRole.ScriptMachine)
+                    (effect.UsesGraph || effect.ExtendedParameters?.ContainsKey(key) == true))
                 {
                     effect = effect with { ExtendedParameters = new(effect.ExtendedParameters ?? []) { [key] = extended } };
                 }
@@ -225,7 +225,7 @@ public static partial class CompositionProperties
         }
         if (LayerChannels.Properties(clip).Contains(name))
         {
-            return name is "ShadowOffset" or "MaskOffset"
+            return LayerChannels.IsVector(name)
                 ? LayerChannels.With(clip, name, value.Vector) : LayerChannels.With(clip, name, value.Scalar);
         }
         return name switch

@@ -157,6 +157,7 @@ internal static class NativeNavigationProbe
         await Task.Delay(250, token);
         window.UpdateLayout();
         Assert.True(window.IsVisible);
+        WindowHeaderAssertions.Check(window);
         using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.Bounds.Size, 1), new(96, 96));
         bitmap.Render(window);
         bitmap.Save(Path.Combine(directory, file + ".png"), PngBitmapEncoderOptions.Default);

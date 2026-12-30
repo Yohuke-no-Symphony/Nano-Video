@@ -35,33 +35,51 @@ internal sealed partial class TimelineEditorViewModel
         }
     }
 
-    public Vector2? VectorChannel(TimelineRow row)
+    public PropertyValue? VectorChannel(TimelineRow row)
     {
         if (row.Effect is { } effect)
         {
-            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out _))
+            var property = row.Property!;
+            if (!effect.UsesGraph || !Guid.TryParseExact(property, "N", out _))
             {
-                if (effect.VectorParameters.TryGetValue(row.Property!, out var actual))
+                if (effect.VectorParameters.TryGetValue(property, out var actual))
                 {
                     return actual;
                 }
-                return row.DefaultVector ?? (row.Curve?.IsVector == true ? default(Vector2) : null);
+                if (effect.ExtendedParameters?.GetValueOrDefault(property) is { Count: 3 } extended)
+                {
+                    return extended;
+                }
+                return row.DefaultVector ?? (row.Curve?.IsVector == true ? row.Curve.Keys[0].NumericValue : null);
             }
-            var port = Graph(effect.GraphId) is { } asset ? Parameters(asset).FirstOrDefault(p => p.Id == row.Property) : null;
-            return port?.Type == "Vector2"
-                ? effect.VectorParameters.GetValueOrDefault(row.Property!, port.VectorDefaultValue ?? default) : null;
+            var port = Graph(effect.GraphId) is { } asset ? Parameters(asset).FirstOrDefault(p => p.Id == property) : null;
+            return port?.Type switch
+            {
+                "Vector2" => new PropertyValue(effect.VectorParameters.GetValueOrDefault(property, port.VectorDefaultValue ?? default)),
+                "Vector3" when port.ExtendedDefaultValue is { Count: 3 } initial =>
+                    effect.ExtendedParameters?.GetValueOrDefault(property, initial) ?? initial,
+                _ => null
+            };
         }
-        if (row.Property is "MaskOffset" or "ShadowOffset" && row.Clip is { } clip)
+        if (LayerChannels.IsVector(row.Property) && row.Clip is { } clip)
         {
-            return LayerChannels.VectorValue(clip, row.Property);
+            return LayerChannels.VectorValue(clip, row.Property!, Document);
         }
         return TransformChannels.IsVector(row.Property)
-            ? TransformChannels.VectorValue(row.Clip?.Transform ?? row.Track.Transform, row.Property!) : null;
+            ? new PropertyValue(TransformChannels.VectorValue(row.Clip?.Transform ?? row.Track.Transform, row.Property!)) : null;
     }
 
-    public void SetVectorChannel(TimelineRow row, Vector2 value, bool insert)
+    public void SetVectorChannel(TimelineRow row, PropertyValue value, bool insert)
     {
         var property = row.Property!;
+        if (!value.IsValid || VectorChannel(row)?.Count != value.Count)
+        {
+            throw new ArgumentException(nameof(value));
+        }
+        if (row.Effect is null && property == LayerChannels.LAYOUT_SIZE)
+        {
+            value = new(Math.Max(1, value.X), Math.Max(1, value.Y));
+        }
         var time = Math.Clamp(Now - row.Start, 0, row.Duration(End));
         if (insert || row.Curve is not null)
         {
@@ -73,31 +91,31 @@ internal sealed partial class TimelineEditorViewModel
         }
         else if (row.Effect is { } effect)
         {
-            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out _))
+            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out var inputId))
             {
-                Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e =>
-                    e with { VectorParameters = new(e.VectorParameters) { [property] = value } }));
+                Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e => value.Count == 2
+                    ? e with { VectorParameters = new(e.VectorParameters) { [property] = value.Vector } }
+                    : e with { ExtendedParameters = new(e.ExtendedParameters ?? []) { [property] = value } }));
                 return;
             }
-            CommitProject(project => EffectInputs.SetVector(project, effect.Id, Guid.ParseExact(property, "N"),
-                value, GraphPresets.All));
+            CommitProject(project => EffectInputs.SetValue(project, effect.Id, inputId, value, GraphPresets.All));
         }
         else if (row.Clip is { } clip)
         {
-            Commit(s => TimelineProperties.ChangeClip(s, clip.Id, c => property is "MaskOffset" or "ShadowOffset"
-                ? LayerChannels.With(c, property, value)
-                : c with { Transform = TransformChannels.With(c.Transform, property, value) }));
+            Commit(s => TimelineProperties.ChangeClip(s, clip.Id, c => LayerChannels.IsVector(property)
+                ? LayerChannels.With(c, property, value.Vector)
+                : c with { Transform = TransformChannels.With(c.Transform, property, value.Vector) }));
         }
         else
         {
             Commit(s => TimelineProperties.ChangeTrack(s, row.Track.Id, t => t with
             {
-                Transform = TransformChannels.With(t.Transform, property, value)
+                Transform = TransformChannels.With(t.Transform, property, value.Vector)
             }));
         }
     }
 
-    private void SetVectorKey(TimelineRow row, double time, Vector2 value)
+    private void SetVectorKey(TimelineRow row, double time, PropertyValue value)
     {
         AnimationCurve[] Update(AnimationCurve[] curves) => WithVectorKey(curves, row.Property!, time, value);
         Commit(s => row.Effect is { } effect
@@ -111,15 +129,6 @@ internal sealed partial class TimelineEditorViewModel
         }
     }
 
-    private static AnimationCurve[] WithVectorKey(AnimationCurve[] curves, string property, double time, Vector2 value)
-    {
-        if (curves.FirstOrDefault(c => c.Property == property) is not { IsVector: true } original)
-        {
-            return TimelineProperties.SetKey(curves, property, time, new(time, value));
-        }
-        var split = original.InsertVectorKey(time);
-        var key = split.KeyAt(time)!;
-        var next = curves.Select(c => c == original ? split : c).ToArray();
-        return TimelineProperties.SetKey(next, property, key.Time, key with { Vector = value });
-    }
+    private static AnimationCurve[] WithVectorKey(AnimationCurve[] curves, string property, double time, PropertyValue value) =>
+        TimelineProperties.SetNumericKey(curves, property, time, value);
 }

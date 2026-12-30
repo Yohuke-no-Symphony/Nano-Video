@@ -17,17 +17,17 @@ internal static partial class PlaybackProbe
         string directory, CancellationToken token)
     {
         Directory.CreateDirectory(directory);
-        var panel = window.GetVisualDescendants().OfType<PreviewPanel>().Single();
+        var panel = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
         var model = (PlaybackViewModel)panel.DataContext!;
         var button = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PreviewQuality");
         var flyout = (MenuFlyout)button.Flyout!;
-        if (model.Quality != PreviewQuality.Full)
+        if (model.Quality != PreviewQuality.Full || model.PreviewFrameRate != 0)
         {
-            throw new InvalidOperationException("Fresh preferences should start at full resolution.");
+            throw new InvalidOperationException("Fresh preferences should start at full resolution and timeline fps.");
         }
-        foreach (var (language, quality) in new[]
+        foreach (var (language, quality, fps) in new[]
         {
-            ("zh-CN", PreviewQuality.Half), ("en-US", PreviewQuality.Quarter), ("ja-JP", PreviewQuality.Full)
+            ("zh-CN", PreviewQuality.Half, 30), ("en-US", PreviewQuality.Quarter, 24), ("ja-JP", PreviewQuality.Full, 0)
         })
         {
             UiLanguage.Use(language);
@@ -42,21 +42,69 @@ internal static partial class PlaybackProbe
             {
                 throw new InvalidOperationException("Preview quality choices are not visible.");
             }
-            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(popup.Bounds.Size, 2), new(192, 192));
-            bitmap.Render(popup);
-            using (var output = File.Open(Path.Combine(directory, $"quality-{language}.png"), FileMode.CreateNew))
-            {
-                bitmap.Save(output, PngBitmapEncoderOptions.Default);
-            }
-            entry.Focus(NavigationMethod.Directional);
-            entry.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            CaptureVisual(popup, Path.Combine(directory, $"quality-{language}.png"));
+            ConfirmChoice(entry);
             await Task.Delay(110, token);
             if (model.Quality != quality || flyout.IsOpen || studio.SourceMonitor.Quality != quality ||
                 new StudioHost(host.DirectoryPath).Settings.PreviewQuality != quality.ToString())
             {
                 throw new InvalidOperationException($"Preview quality selection did not persist: {quality}");
             }
-            Console.WriteLine($"{language} {panel.Bounds.Width} {quality} {button.Content}");
+            await SelectFrameRateAsync(panel, fps, token, Path.Combine(directory, $"fps-{language}.png"));
+            CaptureVisual(panel.GetVisualDescendants().OfType<TransportBar>().Single(),
+                Path.Combine(directory, $"toolbar-{language}.png"));
+            var settings = new StudioHost(host.DirectoryPath).Settings;
+            if (settings.PreviewFrameRate != fps || settings.PreviewQuality != quality.ToString() || model.Quality != quality)
+            {
+                throw new InvalidOperationException($"Preview preferences did not persist independently: {quality}, {fps}.");
+            }
+            Console.WriteLine($"{language} {panel.Bounds.Width} {quality} {button.Content} fps={fps}");
         }
+    }
+
+    private static async Task SelectFrameRateAsync(PreviewPanel panel, int fps, CancellationToken token,
+        string? image = null, Action? beforeSelection = null)
+    {
+        var model = (PlaybackViewModel)panel.DataContext!;
+        var button = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PreviewFrameRate");
+        if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled || button.Bounds.Width <= 0 ||
+            button.Flyout is not MenuFlyout flyout)
+        {
+            throw new InvalidOperationException("The preview frame rate button is unavailable.");
+        }
+        flyout.ShowAt(button);
+        await Task.Delay(200, token);
+        var rows = flyout.Items.OfType<MenuItem>().ToArray();
+        if (!flyout.IsOpen || !rows.Select(row => row.Tag).SequenceEqual(PREVIEW_RATES.Cast<object>()) ||
+            rows.Any(row => !row.IsEffectivelyVisible || row.Bounds.Width < 30 || row.Bounds.Height < 10))
+        {
+            throw new InvalidOperationException("Preview frame rate choices are missing or hidden.");
+        }
+        var entry = rows.Single(row => Equals(row.Tag, fps));
+        if (image is not null)
+        {
+            CaptureVisual(TopLevel.GetTopLevel(entry) ?? throw new InvalidOperationException("Missing frame rate popup."), image);
+        }
+        beforeSelection?.Invoke();
+        ConfirmChoice(entry);
+        await Task.Delay(110, token);
+        if (model.PreviewFrameRate != fps || flyout.IsOpen)
+        {
+            throw new InvalidOperationException($"Selecting {fps} fps left {model.PreviewFrameRate} fps active.");
+        }
+    }
+
+    private static void ConfirmChoice(MenuItem entry)
+    {
+        entry.Focus(NavigationMethod.Directional);
+        entry.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+    }
+
+    private static void CaptureVisual(Visual visual, string path)
+    {
+        using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(visual.Bounds.Size, 2), new(192, 192));
+        bitmap.Render(visual);
+        using var output = File.Open(path, FileMode.CreateNew);
+        bitmap.Save(output, PngBitmapEncoderOptions.Default);
     }
 }

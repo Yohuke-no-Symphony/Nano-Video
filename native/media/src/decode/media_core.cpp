@@ -352,6 +352,13 @@ FramePointer DecoderSession::ReadFrame()
 {
     return ReadOutput(AV_NOPTS_VALUE);
 }
+FramePointer DecoderSession::ReadForward(int64_t timestamp, bool &skipped)
+{
+    if (timestamp == AV_NOPTS_VALUE)
+    { throw CoreError(ErrorCode::InvalidArgument, "Missing forward timestamp."); }
+    skipped = false;
+    return ReadOutput(timestamp, std::nullopt, &skipped);
+}
 FramePointer DecoderSession::ReadFrameForSeek(int64_t timestamp)
 {
     if (timestamp == AV_NOPTS_VALUE)
@@ -366,8 +373,9 @@ FramePointer DecoderSession::ReadFrameForSeek(int64_t timestamp, uint64_t epoch)
     }
     return ReadOutput(timestamp, epoch);
 }
-FramePointer DecoderSession::ReadSelected(int64_t timestamp, std::optional<uint64_t> epoch)
+FramePointer DecoderSession::ReadSelected(int64_t timestamp, std::optional<uint64_t> epoch, bool *skipped)
 {
+    if (skipped) { *skipped = false; }
     CheckSeekEpoch(epoch);
     const auto hadPending = pendingFrame_ != nullptr;
     auto frame = hadPending ? std::move(pendingFrame_) : ReadInternal();
@@ -378,10 +386,11 @@ FramePointer DecoderSession::ReadSelected(int64_t timestamp, std::optional<uint6
     if (timestamp == AV_NOPTS_VALUE || !frame) { return frame; }
     if (timing.value == AV_NOPTS_VALUE)
     { throw CoreError(ErrorCode::DisplayTimingUnavailable, "Seek frame has no usable display timing evidence."); }
-    if (av_compare_ts(timing.value, timing.timeBase, timestamp, timeBase_) > 0) { return frame; }
     colorContext_.hdrEvidence |= HasHdrEvidence(frame.get());
     while (true)
     {
+        // Only the last image at the same PTS owns a non-empty display interval.
+        // Retain the first later image for the next request without converting it.
         CheckSeekEpoch(epoch);
         auto next = ReadInternal();
         CheckSeekEpoch(epoch);
@@ -389,9 +398,10 @@ FramePointer DecoderSession::ReadSelected(int64_t timestamp, std::optional<uint6
         const auto nextTiming = latestDisplayTiming_;
         if (nextTiming.value == AV_NOPTS_VALUE)
         { throw CoreError(ErrorCode::DisplayTimingUnavailable, "Seek frame has no usable display timing evidence."); }
-        if (av_compare_ts(nextTiming.value, nextTiming.timeBase, timing.value, timing.timeBase) < 0)
+        const auto order = av_compare_ts(nextTiming.value, nextTiming.timeBase, timing.value, timing.timeBase);
+        if (order < 0)
         { throw CoreError(ErrorCode::Decode, "Seek frames have decreasing display times."); }
-        if (av_compare_ts(nextTiming.value, nextTiming.timeBase, timestamp, timeBase_) > 0)
+        if (order > 0 && av_compare_ts(nextTiming.value, nextTiming.timeBase, timestamp, timeBase_) > 0)
         {
             pendingFrame_ = std::move(next);
             pendingDisplayTiming_ = nextTiming;
@@ -399,11 +409,12 @@ FramePointer DecoderSession::ReadSelected(int64_t timestamp, std::optional<uint6
             return frame;
         }
         colorContext_.hdrEvidence |= HasHdrEvidence(next.get());
+        if (skipped && order > 0) { *skipped = true; }
         frame = std::move(next);
         timing = nextTiming;
     }
 }
-FramePointer DecoderSession::ReadOutput(int64_t timestamp, std::optional<uint64_t> epoch)
+FramePointer DecoderSession::ReadOutput(int64_t timestamp, std::optional<uint64_t> epoch, bool *skipped)
 {
     CheckReady();
     if (requiresSeek_)
@@ -417,7 +428,7 @@ FramePointer DecoderSession::ReadOutput(int64_t timestamp, std::optional<uint64_
         FramePointer frame;
         try
         {
-            frame = ReadSelected(timestamp, epoch);
+            frame = ReadSelected(timestamp, epoch, skipped);
             CheckSeekEpoch(epoch);
             if (frame && hardwareAttempt_) { frame = Download(std::move(frame)); }
         }
@@ -425,7 +436,7 @@ FramePointer DecoderSession::ReadOutput(int64_t timestamp, std::optional<uint64_
         {
             if (hardwareAttempt_ && options_.mode == DecodeMode::Auto && info_.deliveredFrames == 0 &&
                 failure.IsHardwareFailure())
-            { Fallback(failure.what()); frame = ReadSelected(timestamp, epoch); }
+            { Fallback(failure.what()); frame = ReadSelected(timestamp, epoch, skipped); }
             else { throw; }
         }
         CheckSeekEpoch(epoch);

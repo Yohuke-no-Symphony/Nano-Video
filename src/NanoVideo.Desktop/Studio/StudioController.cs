@@ -95,6 +95,7 @@ internal sealed partial class StudioController
     private void ApplySettings()
     {
         transport.Quality = PreviewQualitySettings.Parse(host.Settings.PreviewQuality);
+        transport.PreviewFrameRate = host.Settings.PreviewFrameRate;
         Window.SetShortcuts(host.Settings.Shortcuts);
         UpdateHistoryLabels();
         assets.Model.OpenScriptsExternally = host.Settings.OpenScriptsExternally;
@@ -122,10 +123,10 @@ internal sealed partial class StudioController
 
     private void RestrictEditing(bool restricted)
     {
-        // Tools retain their body when detached into floating windows.
-        foreach (var tool in Window.Workbench.Tools)
+        // The sticky add button is a sibling of the body. Pins are separate tools, even when docked.
+        foreach (var tool in Window.Workbench.Tools.Concat(Window.Workbench.Inspectors))
         {
-            tool.Body.IsEnabled = !restricted && !closing;
+            tool.Body.IsEnabled = tool.Footer.IsEnabled = !restricted && !closing;
         }
         foreach (var action in Window.Commands)
         {

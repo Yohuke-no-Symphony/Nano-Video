@@ -35,7 +35,7 @@ internal sealed partial class StudioController
                     case WorkbenchPanel.Assets or WorkbenchPanel.Graph or WorkbenchPanel.Code or WorkbenchPanel.Source:
                         projectScope = true;
                         break;
-                    case WorkbenchPanel.Preview or WorkbenchPanel.Timeline or WorkbenchPanel.Effects:
+                    case WorkbenchPanel.Preview or WorkbenchPanel.Timeline:
                         projectScope = false;
                         break;
                     case WorkbenchPanel.Properties:

@@ -9,6 +9,8 @@ public sealed record ScriptComponent(Guid Id, Guid ScriptId) : ClipComponent
     public Dictionary<string, PropertyValue> Parameters { get; init; } = [];
     public Dictionary<string, Guid> Objects { get; init; } = [];
     public Dictionary<string, float[]> Series { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ComponentFields? Fields { get; init; }
     public Dictionary<string, PropertyDriver> Music { get; init; } = [];
     public AnimationCurve[] Curves { get; init; } = [];
 
@@ -25,6 +27,7 @@ public sealed record ScriptComponent(Guid Id, Guid ScriptId) : ClipComponent
         {
             Id = resolve(Id), ScriptId = resolve(ScriptId),
             Parameters = new(Parameters),
+            Fields = Fields?.Copy(),
             Objects = Objects.ToDictionary(pair => pair.Key, pair => resolve(pair.Value)),
             Series = Series.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray()),
             Curves = Curves.Select(curve => curve with { Keys = [.. curve.Keys] }).ToArray(),

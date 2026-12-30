@@ -14,6 +14,7 @@ namespace NanoVideo.Desktop.Workbench;
 internal sealed class AssetReferencePicker : UserControl
 {
     private readonly Border highlight;
+    private readonly Button browse;
     private readonly TextBlock hint;
     private readonly Func<AssetTreeRow, string?> rejection;
     private readonly Func<AssetTreeRow, bool> assign;
@@ -31,7 +32,7 @@ internal sealed class AssetReferencePicker : UserControl
             picker.ItemTemplate = new FuncDataTemplate<string>((label, _) =>
                 new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis });
         }
-        var browse = new Button
+        browse = new Button
         {
             Name = "BrowseAsset", Classes = { "tool" }, MinWidth = 0, Width = 22, Height = 24, Padding = new(2),
             Content = new PathIcon { Width = 14, Height = 14, Data = StreamGeometry.Parse(
@@ -39,11 +40,7 @@ internal sealed class AssetReferencePicker : UserControl
         };
         UiLanguage.Bind(browse, ToolTip.TipProperty, "InspectorSelectAsset");
         UiLanguage.Bind(browse, AutomationProperties.NameProperty, "InspectorSelectAsset");
-        browse.Click += (_, _) =>
-        {
-            picker.Focus();
-            picker.IsDropDownOpen = true;
-        };
+        browse.Click += OpenList;
         Grid.SetColumn(browse, 1);
         hint = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         highlight = new Border
@@ -61,6 +58,77 @@ internal sealed class AssetReferencePicker : UserControl
     }
 
     internal ComboBox Picker { get; }
+
+    private void OpenList(object? sender, RoutedEventArgs e)
+    {
+        Picker.Focus();
+        Picker.IsDropDownOpen = true;
+    }
+
+    internal void EnablePreview(Func<int, AssetChoice> describe, Func<bool> current)
+    {
+        var thumbnail = new AssetThumbnail { Stretch = Stretch.Uniform, DecodeWidth = 96 };
+        var icon = new WorkbenchIcon { Width = 20, Height = 20, Opacity = .65 };
+        var label = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        var preview = new Border
+        {
+            Width = 40, Height = 34, CornerRadius = new(3), Background = Brush.Parse("#141719"),
+            ClipToBounds = true, Child = new Panel { Children = { icon, thumbnail } }
+        };
+        Grid.SetColumn(label, 1);
+        var field = new Button
+        {
+            Name = "AssetPreviewField", Padding = new(4, 3, 8, 3), MinWidth = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 8, Children = { preview, label } }
+        };
+        // Preserve the same selector for graph drafts and for inherited, cleared and mixed choices.
+        Picker.IsVisible = false;
+        ((Grid)Content!).Children.Insert(1, field);
+        browse.Click -= OpenList;
+        browse.Click += Open;
+        field.Click += Open;
+        Picker.SelectionChanged += (_, _) => Refresh();
+        Picker.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ComboBox.PlaceholderTextProperty)
+            {
+                Refresh();
+            }
+        };
+        Refresh();
+
+        void Refresh()
+        {
+            var item = describe(Picker.SelectedIndex);
+            thumbnail.DataContext = item;
+            icon.Kind = item.Icon;
+            AutomationProperties.SetName(field, item.Name);
+            label.Text = item.Name;
+            label.Opacity = item.Index < 0 ? .65 : 1;
+            ToolTip.SetTip(field, item.HasDetail ? item.Detail : item.Name);
+        }
+
+        async void Open(object? sender, RoutedEventArgs e)
+        {
+            if (!IsEffectivelyEnabled || !current() || TopLevel.GetTopLevel(this) is not Window owner)
+            {
+                return;
+            }
+            var original = Picker.SelectedIndex;
+            var choices = Enumerable.Range(0, Picker.ItemCount).Select(describe).ToArray();
+            var dialog = new AssetSelectionWindow(new(choices, original));
+            var selected = await dialog.ShowDialog<AssetChoice?>(owner);
+            if (selected is { Available: true } && current() && IsEffectivelyEnabled &&
+                Picker.SelectedIndex == original && selected.Index < Picker.ItemCount)
+            {
+                Picker.SelectedIndex = selected.Index;
+            }
+        }
+    }
 
     private void OnDrag(object? sender, DragEventArgs e)
     {

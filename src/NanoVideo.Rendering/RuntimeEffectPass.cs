@@ -12,6 +12,9 @@ public sealed class RuntimeEffectPass : IDisposable
     private readonly bool automatic;
     private readonly ShaderResources resources = new();
     private ShaderHistory? scratch;
+    private const long INPUT_CACHE_BYTES = 32L * 1024 * 1024;
+    private SKImageInfo? lastConversion;
+    private SKBitmap? inputStaging;
     private readonly int elementCount;
     private int instances = 1;
     private readonly Lock gate = new();
@@ -161,7 +164,7 @@ public sealed class RuntimeEffectPass : IDisposable
         }
     }
 
-    internal SKBitmap CreateTarget(SKSizeI size) => new(size.Width, size.Height,
+    internal SKImageInfo CreateTarget(SKSizeI size) => new(size.Width, size.Height,
         HighPrecision ? SKColorType.RgbaF32 : SKColorType.Rgba8888, SKAlphaType.Premul);
 
     public void Advance(SKSizeI size, FrameContext frame, float energy, ShaderHistory history,
@@ -210,6 +213,7 @@ public sealed class RuntimeEffectPass : IDisposable
                 instances = instanceCount;
             }
             List<(SKImage? Source, IDisposable Storage)> images = [];
+            SKImageInfo? conversion = null;
             try
             {
                 foreach (var (name, type) in Uniforms)
@@ -238,7 +242,7 @@ public sealed class RuntimeEffectPass : IDisposable
                             "score" => score ?? throw new ArgumentNullException(nameof(score)),
                             _ => textures?.GetValueOrDefault(name)
                         };
-                        BindTexture(name, image, images);
+                        BindTexture(name, image, images, ref conversion);
                     }
                     else if (type.StartsWith("StructuredBuffer<", StringComparison.Ordinal))
                     {
@@ -297,13 +301,21 @@ public sealed class RuntimeEffectPass : IDisposable
                     Backend = recording.Backend;
                     return null;
                 }
-                using var output = CreateTarget(size);
-                Render(output);
-                output.SetImmutable();
-                return SKImage.FromBitmap(output) ?? throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));
+                return Render(CreateTarget(size));
+            }
+            catch
+            {
+                conversion = null;
+                throw;
             }
             finally
             {
+                if (conversion is null || conversion != lastConversion)
+                {
+                    inputStaging?.Dispose();
+                    inputStaging = null;
+                }
+                lastConversion = conversion;
                 foreach (var image in images)
                 {
                     image.Storage.Dispose();
@@ -325,15 +337,15 @@ public sealed class RuntimeEffectPass : IDisposable
         ShaderNative.SetValue(effect, name, values, values.Length);
     }
 
-    private void Render(SKBitmap output)
+    private SKImage Render(SKImageInfo output)
     {
         if (automatic && Backend != ShaderBackend.Cpu)
         {
             try
             {
-                RenderOn(ShaderBackend.Gpu, output);
+                var image = RenderOn(ShaderBackend.Gpu, output);
                 Backend = ShaderBackend.Gpu;
-                return;
+                return image;
             }
             catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
             {
@@ -342,18 +354,21 @@ public sealed class RuntimeEffectPass : IDisposable
                 Backend = ShaderBackend.Cpu;
             }
         }
-        RenderOn(Backend, output);
+        return RenderOn(Backend, output);
     }
 
-    private void RenderOn(ShaderBackend backend, SKBitmap output)
+    private SKImage RenderOn(ShaderBackend backend, SKImageInfo output)
     {
-        if (ShaderNative.Draw(effect, ShaderNative.Driver(backend), output.Width, output.Height, output.GetPixels()) == 0)
+        if (ShaderNative.Draw(effect, ShaderNative.Driver(backend), output.Width, output.Height, out var image) == 0)
         {
+            image.Dispose();
             throw new InvalidOperationException($"{backend} HLSL: {ShaderNative.Error(effect)}");
         }
+        return image.Take(output);
     }
 
-    private void BindTexture(string name, SKImage? image, List<(SKImage? Source, IDisposable Storage)> images)
+    private void BindTexture(string name, SKImage? image, List<(SKImage? Source, IDisposable Storage)> images,
+        ref SKImageInfo? conversion)
     {
         if (image is null)
         {
@@ -375,8 +390,24 @@ public sealed class RuntimeEffectPass : IDisposable
             }
             pixels.Dispose();
         }
-        var bitmap = new SKBitmap(image.Width, image.Height, type, alpha);
-        images.Add((null, bitmap));
+        var info = new SKImageInfo(image.Width, image.Height, type, alpha);
+        // Record 在返回前已将像素复制到 Vulkan 自己的缓冲。只复用连续两帧都需转换的主输入，
+        // 其他槽、一次性大图及超预算的输入仍按本次调用释放。
+        SKBitmap bitmap;
+        var reusable = name == "inputLayer" && (long)info.RowBytes * info.Height <= INPUT_CACHE_BYTES;
+        if (reusable)
+        {
+            conversion = info;
+        }
+        if (reusable && info == lastConversion)
+        {
+            bitmap = inputStaging ??= new(info);
+        }
+        else
+        {
+            bitmap = new(info);
+            images.Add((null, bitmap));
+        }
         if (!image.ReadPixels(bitmap.Info, bitmap.GetPixels(), bitmap.RowBytes, 0, 0))
         {
             throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));
@@ -401,6 +432,9 @@ public sealed class RuntimeEffectPass : IDisposable
         lock (gate)
         {
             scratch?.Dispose();
+            inputStaging?.Dispose();
+            inputStaging = null;
+            lastConversion = null;
             effect.Dispose();
         }
     }

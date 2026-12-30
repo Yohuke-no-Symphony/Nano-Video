@@ -80,7 +80,7 @@ internal sealed class CodeDocument
             return WithEditorModelAsync(model => model.Complete(caret, token), token);
         }
         var prefix = source[WordStart(source, caret)..caret];
-        return Task.FromResult(shaderKeywords.Concat(Node!.Ports.Where(port => port.Type == "Vector2").Select(port => port.Id))
+        return Task.FromResult(shaderKeywords.Concat(Node!.Ports.Where(port => port.Type is "Vector2" or "Vector3" or "Vector4").Select(port => port.Id))
             .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
             .Select(name => new ScriptCompletion(name, "HLSL")).ToArray());
     }

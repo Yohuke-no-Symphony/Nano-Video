@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.ColorEditing;
 
@@ -9,6 +10,7 @@ internal sealed partial class ColorDialog : Window
     public ColorDialog()
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         Palette.ItemsSource = new[]
         {
             "#FFFFFF", "#ABB4B9", "#242629", "#000000", "#FF615D", "#FFAA62", "#FFDA75", "#BBEC6D",

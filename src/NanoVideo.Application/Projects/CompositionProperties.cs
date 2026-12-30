@@ -119,7 +119,7 @@ public static partial class CompositionProperties
             // 旧字典中的 Local 只是临时视图。内部属性首次编辑时转为当前地址格式，保留同一 ID 的其他失效字段。
             local = clip.PropertyOverrides.FirstOrDefault(p => p.Address == address);
         }
-        if (next.Keys is { } keys && (keys.Any(k => !k.IsValid || k.Time < 0 || k.IsVector != keys[0].IsVector) ||
+        if (next.Keys is { } keys && (keys.Any(k => !k.IsValid || k.Time < 0 || k.Channels != keys[0].Channels) ||
             keys.Zip(keys.Skip(1)).Any(pair => pair.First.Time >= pair.Second.Time)))
         {
             throw new InvalidDataException(LanguageCatalog.Get("SequenceInvalidKeyframe"));

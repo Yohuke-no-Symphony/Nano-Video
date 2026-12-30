@@ -53,8 +53,10 @@ internal static class NativeWorkbenchProbe
         var output = Path.GetFullPath(args[0]);
         Directory.CreateDirectory(output);
         var folder = Directory.CreateTempSubdirectory("NanoVideo-native-");
-        using var quit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        // 完整巡检还会跨语言保存多组原生截图。单项检查和交互自身的超时保持独立。
+        var budget = TimeSpan.FromSeconds(args.Length == 1 ? 150 : 60);
+        using var quit = new CancellationTokenSource(budget + TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(budget);
         try
         {
             var project = stackOnly ? PrepareStack(folder.FullName) :
@@ -227,9 +229,42 @@ internal static class NativeWorkbenchProbe
         {
             Shape = new() { Fill = 0xFF13192C, GradientEnd = 0xFF364B7C }
         };
+        var assets = new[] { "暮色", "晨曦" }.Select((name, index) =>
+        {
+            var path = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, name)).FullName, "Sky.png");
+            using var picture = SKSurface.Create(new SKImageInfo(720, 420));
+            var sky = index == 0 ? new SKColor(45, 54, 100) : new SKColor(169, 89, 104);
+            using var shader = SKShader.CreateLinearGradient(new(0, 0), new(0, 420),
+                [sky, new SKColor(237, 176, 135)], null, SKShaderTileMode.Clamp);
+            using var paint = new SKPaint { IsAntialias = true, Shader = shader };
+            var canvas = picture.Canvas;
+            canvas.DrawPaint(paint);
+            paint.Shader = null;
+            paint.Color = new(255, 227, 189);
+            canvas.DrawCircle(500 - index * 290, 170, 73, paint);
+            for (var layer = 0; layer < 3; layer++)
+            {
+                using var mountain = new SKPath();
+                mountain.MoveTo(0, 420);
+                for (var x = 0; x <= 720; x += 15)
+                {
+                    mountain.LineTo(x, (float)(235 + layer * 53 + 39 * Math.Sin(x * .015 + layer * 4) + 8 * Math.Cos(x * .05)));
+                }
+                mountain.LineTo(720, 420);
+                mountain.Close();
+                paint.Color = new((byte)(105 - layer * 35), (byte)(88 - layer * 23), (byte)(122 - layer * 26));
+                canvas.DrawPath(mountain, paint);
+            }
+            using var image = picture.Snapshot();
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(path, data.ToArray());
+            return new ProjectAsset(Guid.NewGuid(), AssetKind.Image, path, true);
+        }).ToArray();
         return ProjectCreationService.Create(folder, new ProjectDocument("组件与粒子", 1280, 720, new(30))
         {
-            Graphs = [ShaderGraphs.Create("星光材质"), LogicGraphs.Create(GraphKind.Property, "标题透明度")],
+            Assets = assets,
+            Graphs = [ShaderGraphs.Create("星光材质"), LogicGraphs.Create(GraphKind.Property, "标题透明度"),
+                VfxGraphs.Create("星尘发射器")],
             Sequence = new()
             {
                 Tracks =
@@ -253,15 +288,60 @@ internal static class NativeWorkbenchProbe
         var clip = track.Clips.Single();
         await WaitForPreview(timeline, token);
         editor.Select(new(track.Id, clip.Id));
-        window.ShowPanel(WorkbenchPanel.Effects);
+        window.ShowPanel(WorkbenchPanel.Properties);
 
+        var inspector = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+        var inspectorTool = window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Properties);
+        inspectorTool.DockHost.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        InspectorCard Card(string slot) => inspector.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Slot == slot);
+        foreach (var locale in new[] { "ja-JP", "en-US", "zh-CN" })
+        {
+            UiLanguage.Use(locale);
+            editor.Select(new(track.Id, clip.Id));
+            await Task.Delay(200, token);
+            Card("Transform").IsExpanded = false;
+            var size = Card("Content").GetVisualDescendants().OfType<VectorEditor>().First();
+            inspector.Offset = default;
+            await Task.Delay(150, token);
+            CheckAxisLayout(size);
+            Save(inspectorTool.DockHost, output, $"stack-content-{locale}.png");
+        }
+        var picker = Card("Content").GetVisualDescendants().OfType<AssetReferencePicker>()
+            .Single(item => item.Picker.Name == "ContentSource");
+        var browse = picker.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "AssetPreviewField");
+        browse.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(350, token);
+        var dialog = window.OwnedWindows.OfType<AssetSelectionWindow>().Single();
+        var preview = dialog.FindControl<AssetThumbnail>("LargePreview")!;
+        for (var i = 0; i < 30 && preview.Source == null; i++)
+        {
+            await Task.Delay(60, token);
+        }
+        if (preview.Source == null || !dialog.ExtendClientAreaToDecorationsHint)
+        {
+            throw new InvalidOperationException("Missing asset preview or window header.");
+        }
+        WindowHeaderAssertions.Check(dialog);
+        Save(dialog, output, "stack-asset-picker.png");
+        dialog.Close();
+        await Task.Delay(120, token);
+        var add = (Button)inspectorTool.Footer.Content!;
+        var flyout = (Flyout)add.Flyout!;
+        flyout.ShowAt(add);
+        await Task.Delay(220, token);
+        var choices = (ComponentBrowser)flyout.Content!;
+        Save(choices, output, "stack-component-menu.png");
+        flyout.Hide();
+        await Task.Delay(120, token);
+        Card("Content").IsExpanded = false;
         async Task<EffectInstance> Add(EffectRole role)
         {
             await Task.Delay(120, token);
             var button = window.GetVisualDescendants().OfType<Button>()
                 .First(item => item.Name == "ComponentAdd" && item.IsEffectivelyVisible);
-            var item = ((MenuFlyout)button.Flyout!).Items.OfType<MenuItem>().Single(entry => entry.Name == "Add" + role);
-            item.Command!.Execute(null);
+            var browser = (ComponentBrowser)((Flyout)button.Flyout!).Content!;
+            browser.Open();
+            browser.Activate(browser.Choices.Single(entry => entry.Id == "Add" + role));
             await Task.Delay(120, token);
             var instance = studio.Document.Sequence.Tracks[0].Clips[0].Effects.Single(e => e.Role == role);
             if (editor.Selection.EffectId != instance.Id)
@@ -281,6 +361,13 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("Expected a new empty graph slot.");
         }
         Save(window, output, "stack-empty-slot.png");
+        foreach (var card in inspector.GetVisualDescendants().OfType<InspectorCard>().ToArray())
+        {
+            card.IsExpanded = false;
+        }
+        await Task.Delay(180, token);
+        Save(inspectorTool.DockHost, output, "stack-components-folded.png");
+        Card("Transform").IsExpanded = true;
         var snow = VfxPresets.All[0];
         var bound = studio.SetReference(studio.Document, slot.Id, nameof(EffectInstance.GraphId), snow.Id);
         editor.Commit(_ => bound.Sequence);
@@ -309,6 +396,29 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("A built-in graph must be read-only.");
         }
         Save(window, output, "stack-vfx.png");
+        var tree = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
+        tree.SelectResource(snow.Id);
+        await CheckCard(snow.Id, "VfxAsset");
+        Save(inspectorTool.DockHost, output, "stack-vfx-preset-asset.png");
+        await CheckMenu("GraphCopyEdit", "stack-vfx-preset-menu.png");
+        var emission = snow.Graph.Nodes.First(item => item.Kind == "VfxEmit");
+        var details = inspector.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Id == emission.Id)
+            .GetVisualDescendants().OfType<Button>().Single(button => button.Name == "VfxOpenNode");
+        if (!details.IsEffectivelyEnabled || !details.IsEffectivelyVisible)
+        {
+            throw new InvalidOperationException("The preset node inspection action is unavailable.");
+        }
+        details.Command!.Execute(null);
+        await CheckCard(emission.Id, emission.Kind);
+        if (view.IsEnabled || inspector.GetVisualDescendants().OfType<TextBox>().Any(box => box.IsEffectivelyEnabled && !box.IsReadOnly))
+        {
+            throw new InvalidOperationException("Preset node fields must remain read-only.");
+        }
+        Save(inspectorTool.DockHost, output, "stack-vfx-preset.png");
+        await CheckMenu("GraphCopyEdit", "stack-vfx-node-menu.png");
+        Card(emission.Kind).GetVisualDescendants().OfType<Button>().Single(button => button.Name == "VfxCloseNode")
+            .Command!.Execute(null);
+        await CheckCard(snow.Id, "VfxAsset");
         studio.OpenGraphFile(studio.Document.Graphs.Single(g => g.Kind == GraphKind.Shader).Id);
         await Task.Delay(250, token);
         var stages = view.GetVisualDescendants().OfType<ComboBox>().Single(item => item.Name == "ShaderStageFilter");
@@ -318,12 +428,133 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("Shader stage selection failed.");
         }
         Save(window, output, "stack-shader.png");
+        stages.SelectedIndex = 0;
+        foreach (var (kind, target, assetSlot, nodeSlot, name) in new[]
+                 {
+                     (GraphKind.Shader, "ShaderTexture", "ShaderStages", "ShaderNode", "shader"),
+                     (GraphKind.Vfx, "VfxEmit", "VfxAsset", "VfxEmit", "vfx")
+                 })
+        {
+            var graph = studio.Document.Graphs.Single(item => item.Kind == kind);
+            studio.OpenGraphFile(graph.Id);
+            var node = graph.Graph.Nodes.Single(item => item.Kind == target);
+            view.SelectNode(node.Id);
+            await CheckCard(node.Id, nodeSlot);
+            tree.SelectResource(graph.Id);
+            await CheckCard(graph.Id, assetSlot);
+            Save(inspectorTool.DockHost, output, $"stack-{name}-asset.png");
+            view.SelectNode(node.Id);
+            await CheckCard(node.Id, nodeSlot);
+            if (inspector.GetVisualDescendants().OfType<InspectorCard>().Any(card => card.Id == graph.Id))
+            {
+                throw new InvalidOperationException($"The {kind} file inspector is still visible after reselecting a node.");
+            }
+            Save(inspectorTool.DockHost, output, $"stack-{name}-node.png");
+
+            if (kind == GraphKind.Shader)
+            {
+                var expose = await CheckMenu("ShaderExposeTexture", "stack-shader-input-menu.png");
+                expose.Command!.Execute(null);
+                await CheckCard(node.Id, "ShaderInput");
+            }
+            else
+            {
+                var draw = graph.Graph.Nodes.Single(item => item.Kind == "VfxDraw");
+                view.SelectNode(draw.Id);
+                await CheckCard(draw.Id, draw.Kind);
+            }
+            var field = kind == GraphKind.Shader ? "ShaderInputTexture" : "Vfx_texture";
+            AssetReferencePicker Texture() => inspector.GetVisualDescendants().OfType<AssetReferencePicker>()
+                .Single(item => item.Picker.Name == field);
+            Texture().BringIntoView();
+            await Task.Delay(100, token);
+            var image = studio.Document.Assets.First(item => item.Kind == AssetKind.Image);
+            using var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(AssetTreeView.RowFormat, tree.Model.Find(image.Id)!));
+            var drop = new DragEventArgs(DragDrop.DropEvent, data, Texture(), default, KeyModifiers.None);
+            Texture().RaiseEvent(drop);
+            await Task.Delay(200, token);
+            var edited = studio.Document.Graphs.Single(item => item.Id == graph.Id);
+            var textureId = kind == GraphKind.Shader
+                ? ShaderGraphs.Compile(edited).Material.Textures[ShaderGraphs.UniformName(edited.Graph.Nodes.Single(item => item.Id == node.Id))]
+                : VfxGraphs.Compile(edited, []).Evaluate(0).TextureId;
+            if (drop.DragEffects != DragDropEffects.Copy || textureId != image.Id ||
+                Texture().Tag is not AssetReferenceField reference || reference.AssetId != image.Id)
+            {
+                throw new InvalidOperationException($"Dropping the texture failed for {kind}.");
+            }
+            Texture().BringIntoView();
+            var thumbnail = Texture().GetVisualDescendants().OfType<AssetThumbnail>().Single();
+            for (var i = 0; i < 30 && thumbnail.Source is null; i++)
+            {
+                await Task.Delay(60, token);
+            }
+            if (thumbnail.Source is null)
+            {
+                throw new InvalidOperationException($"The {kind} texture field did not load its thumbnail.");
+            }
+            await Task.Delay(100, token);
+            Save(inspectorTool.DockHost, output, $"stack-{name}-texture.png");
+        }
+
+        async Task<MenuItem> CheckMenu(string key, string fileName)
+        {
+            var trigger = inspector.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorMenu");
+            if (!trigger.IsEffectivelyVisible || !trigger.IsEffectivelyEnabled ||
+                inspector.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, UiLanguage.Get(key))))
+            {
+                throw new InvalidOperationException($"Expected {key} only in the inspector menu.");
+            }
+            var menu = (MenuFlyout)trigger.Flyout!;
+            menu.ShowAt(trigger);
+            try
+            {
+                await Task.Delay(180, token);
+                var item = menu.Items.OfType<MenuItem>().Single(entry => entry.Name == key);
+                if (!item.IsEffectivelyVisible || !item.IsEffectivelyEnabled || !Equals(item.Header, UiLanguage.Get(key)))
+                {
+                    throw new InvalidOperationException($"Menu command {key} is unavailable.");
+                }
+                item.Focus(NavigationMethod.Directional);
+                await Task.Delay(90, token);
+                Save(item.GetVisualAncestors().OfType<MenuFlyoutPresenter>().Single(), output, fileName);
+                return item;
+            }
+            finally
+            {
+                menu.Hide();
+            }
+        }
+
+        async Task CheckCard(Guid id, string slot)
+        {
+            await Task.Delay(200, token);
+            inspector.Offset = default;
+            window.UpdateLayout();
+            if (!inspector.IsEffectivelyVisible || Card(slot).Id != id)
+            {
+                throw new InvalidOperationException($"The inspector did not follow {slot}.");
+            }
+        }
+    }
+
+    private static void CheckAxisLayout(VectorEditor editor)
+    {
+        foreach (var axis in editor.Labels)
+        {
+            if (axis.Bounds.Width < 1 || axis.Bounds.Right > axis.Input.Bounds.Left || axis.Input.Bounds.Right > editor.Bounds.Right - editor.Bounds.Left + 1)
+            {
+                throw new InvalidOperationException($"Axis {axis.Text}: {axis.Bounds}, {axis.Input.Bounds}, {editor.Bounds}");
+            }
+        }
     }
 
     private static ProjectFile PrepareComponents(string folder)
     {
         var id = Guid.NewGuid();
         var source = ScriptLanguage.CreateClass("Component", "Pulse", id)
+            .Replace("public double Energy { get; set; }",
+                "public double Energy { get; set; }\n[Input(\"direction\", \"方向\", 1, 2, 3)] public Vector3 Direction { get; set; }")
             .Replace("\"Gain\"", "\"强度\"").Replace("\"Energy\"", "\"节拍\"").Replace("\"Scale\"", "\"标题缩放\"");
         var script = new ScriptAsset(id, "Code", "Pulse", source, []) { Path = "Assets/夜航/Pulse.cs" };
         var toolId = Guid.NewGuid();
@@ -399,6 +630,10 @@ internal static class NativeWorkbenchProbe
         {
             throw new InvalidDataException("No live component output.");
         }
+        var direction = inspector.GetVisualDescendants().OfType<VectorEditor>().Single(vector => vector.Labels.Count == 3);
+        inspector.ScrollToEnd();
+        await Task.Delay(180, token);
+        CheckAxisLayout(direction);
         Save(window, output, "component-studio.png");
         Save(inspector, output, "component-inputs.png");
         var tool = studio.Document.Scripts.Single(s => s.Label == "Chapters");
@@ -468,8 +703,6 @@ internal static class NativeWorkbenchProbe
         await WaitForPreview(timeline, token);
         await Task.Delay(300, token);
         void Action(string name) => inspector.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name).Command!.Execute(null);
-        Action("InspectorStyles");
-        await Task.Delay(180, token);
         Action("InspectorPin");
         await Task.Delay(210, token);
         var pin = window.Workbench.Inspectors.Single();
@@ -479,9 +712,11 @@ internal static class NativeWorkbenchProbe
         text.SelectionEnd = 1;
         await Task.Delay(120, token);
         pin.Body.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        var floating = (Window)TopLevel.GetTopLevel(pin.Body)!;
+        WindowHeaderAssertions.Check(floating);
+        Assert.Equal(pin.Title, floating.Title);
+        Save(floating, output, "inspector-floating.png");
         Save(pin.Body, output, "inspector-typography.png");
-        Action("InspectorProperties");
-        await Task.Delay(160, token);
         DriverStackView Stack() => inspector.GetVisualDescendants().OfType<DriverStackView>().Single();
         DriverStackViewModel State() => (DriverStackViewModel)Stack().DataContext!;
         State().Expand.Execute(null);
@@ -502,6 +737,7 @@ internal static class NativeWorkbenchProbe
         State().Steps[0].Edit.Execute(null);
         await Task.Delay(210, token);
         var dialog = window.OwnedWindows.Single(w => w.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "DriverApply"));
+        WindowHeaderAssertions.Check(dialog);
         Save(dialog, output, "inspector-input.png");
         dialog.Close();
         State().Bake!.Execute(null);
@@ -509,7 +745,8 @@ internal static class NativeWorkbenchProbe
         var bake = window.OwnedWindows.Single(w => w.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "BakeApply"));
         Save(bake, output, "inspector-bake.png");
         bake.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BakeApply").Command!.Execute(null);
-        while (!State().IsBaked)
+        while (inspector.GetVisualDescendants().OfType<DriverStackView>().SingleOrDefault()?.DataContext
+            is not DriverStackViewModel { IsBaked: true })
         {
             if (window.OwnedWindows.Any(w => w.Title == UiLanguage.Get("ActionFailed")))
             {
@@ -634,7 +871,7 @@ internal static class NativeWorkbenchProbe
                 {
                     var pending = dialog.ShowDialog<NoteGroupScheme?>(owner);
                     await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
-                    var view = (TrackGroupView)dialog.Content!;
+                    var view = dialog.GetVisualDescendants().OfType<TrackGroupView>().Single();
                     var selector = view.Tracks.GetVisualDescendants().OfType<ComboBox>()
                         .Single(box => box.DataContext is TrackGroupRow row && row.Number == "06");
                     selector.SelectedIndex = 3;
@@ -698,14 +935,16 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("双击生成片段后未同时显示节点图、片段选中框和片段属性。");
         }
         Save(window, output, "native-clip-graph.png");
-        await CheckVectorInspector(window, editor, output, token);
-        window.ShowPanel(WorkbenchPanel.Effects);
+        await CheckVectorInspector(studio, editor, output, token);
+        window.ShowPanel(WorkbenchPanel.Properties);
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
-        var effects = (ScrollViewer)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Effects).Body.Content!;
+        var effects = (ScrollViewer)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties).Body.Content!;
         if (!effects.IsEffectivelyVisible || !effects.GetVisualDescendants().OfType<Button>()
-                .Any(button => Equals(button.Content, UiLanguage.Get("SequenceEditEffect"))))
+                .Where(button => button.Name == "InspectorCardMenu" && button.IsEffectivelyVisible)
+                .Select(button => button.Flyout).OfType<MenuFlyout>()
+                .Any(menu => menu.Items.OfType<MenuItem>().Any(item => item.Name == "SequenceEditEffect")))
         {
-            throw new InvalidOperationException("特效面板未显示当前片段的生成图。");
+            throw new InvalidOperationException("检查器的组件菜单未显示当前片段的生成图编辑命令。");
         }
         Save(window, output, "native-effects.png");
         var graph = window.GetVisualDescendants().OfType<GraphEditorView>().Single();
@@ -723,11 +962,13 @@ internal static class NativeWorkbenchProbe
         window.ShowPanel(WorkbenchPanel.Properties);
     }
 
-    private static async Task CheckVectorInspector(MainWindow window, TimelineEditorViewModel editor,
+    private static async Task CheckVectorInspector(StudioController studio, TimelineEditorViewModel editor,
         string output, CancellationToken token)
     {
+        var window = studio.Window;
         var panel = (ScrollViewer)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties).Body.Content!;
-        var axes = panel.GetVisualDescendants().OfType<VectorEditor>().ToArray();
+        var axes = panel.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Slot == "Transform")
+            .GetVisualDescendants().OfType<VectorEditor>().ToArray();
         if (axes.Length != 3 || axes.Any(pair => pair.XLabel.Bounds.Width < 12 || pair.YLabel.Bounds.Width < 12))
         {
             throw new InvalidOperationException("变换面板未显示位置、缩放和锚点的分量标签。");
@@ -779,28 +1020,50 @@ internal static class NativeWorkbenchProbe
         var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
         label.RaiseEvent(new PointerPressedEventArgs(label, pointer, window, start, 0, down, KeyModifiers.None, 1));
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        label.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, label, pointer, window,
-            start.WithX(start.X + 96), 1, down, KeyModifiers.None));
+        await AwaitPreview(() => label.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, label, pointer,
+            window, start.WithX(start.X + 96), 1, down, KeyModifiers.None)));
         if (editor.Document != before || box.Text == original)
         {
             throw new InvalidOperationException("拖动位置标签时未生成独立预览草稿。");
         }
-        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Render, token);
         if (Pixels().SequenceEqual(source))
         {
             throw new InvalidOperationException("位置拖动期间的预览像素未改变。");
         }
         Console.WriteLine($"Vector drag to captured frame including PNG round trip · {watch.Elapsed.TotalMilliseconds:F1} ms");
         Save(window, output, "vector-drag.png");
-        pointer.Capture(null);
-        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Render, token);
+        await AwaitPreview(() => pointer.Capture(null));
         if (editor.Document != before || box.Text != original || pipeline != editor.Pipeline || !Pixels().SequenceEqual(source))
         {
-            throw new InvalidOperationException("失去指针捕获后位置未恢复。");
+            throw new InvalidOperationException($"失去指针捕获后位置未恢复。Document={editor.Document == before}, " +
+                $"input={box.Text == original}, pipeline={pipeline == editor.Pipeline}, pixels={Pixels().SequenceEqual(source)}");
         }
         window.ShowPanel(WorkbenchPanel.Graph);
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
         Console.WriteLine($"Vector inspector · {panel.Bounds.Size} · drag and cancel passed");
+
+        async Task AwaitPreview(Action change)
+        {
+            // 拖动会合并同一轮的输入。先等对应的合成提交，再读取像素，避免把已失效的空帧当作草稿。
+            PreviewSample? latest = null;
+            void Observe(PreviewSample sample) => latest = sample;
+            studio.PreviewRequested += Observe;
+            try
+            {
+                change();
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                limit.CancelAfter(TimeSpan.FromSeconds(5));
+                while (latest is null || latest.Submitted == 0)
+                {
+                    await Task.Delay(5, limit.Token);
+                }
+                await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Render, limit.Token);
+            }
+            finally
+            {
+                studio.PreviewRequested -= Observe;
+            }
+        }
     }
 
     private static async Task VerifyChrome(MainWindow window, StudioHost host, string output, CancellationToken token)

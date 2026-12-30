@@ -120,7 +120,7 @@ public sealed class SubgraphEditorTests
     }
 
     [AvaloniaFact]
-    public void EffectsPanelWritesBlackboardValuesAndResetsOnlyTheSelectedInput()
+    public void EffectCardWritesBlackboardValuesAndResetsOnlyTheSelectedInput()
     {
         var raw = NodeCatalog.Default();
         var audio = Subgraphs.Port(true, "外部声音", "Audio", 0, 0);
@@ -131,7 +131,7 @@ public sealed class SubgraphEditorTests
         {
             var tools = studio.Window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var editor = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]).DataContext).Editor;
-            var panel = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            var panel = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
             var track = Assert.Single(editor.Sequence.Tracks);
             var clip = Assert.Single(track.Clips);
             var instance = clip.Generator!;
@@ -174,7 +174,8 @@ public sealed class SubgraphEditorTests
             Assert.Equal(2, Current().Parameters[speedKey]);
             Assert.Equal(.25, GraphBlackboard.Inputs(studio.CurrentGraph).Last().Ports.Single().DefaultValue);
             Assert.True(Reset().IsEnabled);
-            var insert = panel.GetVisualDescendants().OfType<Button>()
+            var insert = panel.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Id == instance.Id)
+                .GetVisualDescendants().OfType<Button>()
                 .Single(b => AutomationProperties.GetName(b) == UiLanguage.Get("SequenceAddKey"));
             insert.Command!.Execute(null);
             Render(studio.Window);
@@ -186,7 +187,7 @@ public sealed class SubgraphEditorTests
             editor.Select(keySelection);
             Render(studio.Window);
             Assert.True(Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]).IsEffectivelyVisible);
-            studio.Window.ShowPanel(WorkbenchPanel.Effects);
+            editor.Select(new(track.Id, clip.Id, instance.Id));
             Render(studio.Window);
             Reset().Command!.Execute(null);
             Render(studio.Window);
@@ -214,7 +215,7 @@ public sealed class SubgraphEditorTests
             var tools = studio.Window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
-            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
             var track = Assert.Single(editor.Sequence.Tracks);
             var clip = Assert.Single(track.Clips);
             var effect = clip.Generator!;
@@ -222,12 +223,22 @@ public sealed class SubgraphEditorTests
             graph.SelectNode(studio.CurrentGraph.Nodes[0].Id);
             editor.Select(instance);
             Assert.Empty(graph.SelectedIds);
-            Button Action(string key) => effects.GetVisualDescendants().OfType<Button>()
-                .Single(button => Equals(button.Content, UiLanguage.Get(key)));
+            MenuItem Action(string key)
+            {
+                var card = effects.GetVisualDescendants().OfType<InspectorCard>().Single(c => c.Id == effect.Id);
+                Assert.DoesNotContain(card.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, UiLanguage.Get(key)));
+                card.IsExpanded = false;
+                var trigger = card.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorCardMenu");
+                Assert.True(trigger.IsEffectivelyEnabled && trigger.IsEffectivelyVisible);
+                var items = Assert.IsType<MenuFlyout>(trigger.Flyout).Items.OfType<MenuItem>().ToArray();
+                Assert.DoesNotContain(items, item => item.Name == "SequenceRemoveEffect");
+                return Assert.Single(items, item => item.Name == key);
+            }
 
             Render(studio.Window);
             Assert.True(effects.IsEffectivelyVisible);
-            studio.Window.Workbench.Float(WorkbenchPanel.Effects);
+            effects.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorPin").Command!.Execute(null);
+            effects = Assert.IsType<ScrollViewer>(Assert.Single(studio.Window.Workbench.Inspectors).Body.Content);
             Render(studio.Window);
             graph.SelectNode(studio.CurrentGraph.Nodes[0].Id);
             Render(studio.Window);
@@ -242,7 +253,9 @@ public sealed class SubgraphEditorTests
             Assert.NotEqual(effect.GraphId, copy.GraphId);
             Assert.Equal(editor.Graph(copy.GraphId)!.Graph.Nodes, studio.CurrentGraph.Nodes);
             Render(studio.Window);
-            Action("SequenceReturn").Command!.Execute(null);
+            editor.Select(new(track.Id, clip.Id));
+            Render(studio.Window);
+            Assert.Equal(copy.Id, Assert.Single(effects.GetVisualDescendants().OfType<InspectorCard>(), card => card.Slot == "Effect").Id);
             Assert.Equal(new TimelineSelection(track.Id, clip.Id), editor.Selection);
         });
     }

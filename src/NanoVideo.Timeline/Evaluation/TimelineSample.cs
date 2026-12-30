@@ -8,8 +8,9 @@ public sealed record TimelineSample(double Seconds, TrackSample[] Tracks, Chapte
 
     public Clip Layer(Clip source, double localSeconds)
     {
+        var properties = Properties;
         var clip = LayerChannels.At(source, localSeconds);
-        if (Properties is null || clip.Drivers.Count == 0 && clip.Bakes.Count == 0)
+        if (properties is null || clip.Drivers.Count == 0 && clip.Bakes.Count == 0)
         {
             return clip;
         }
@@ -18,14 +19,14 @@ public sealed record TimelineSample(double Seconds, TrackSample[] Tracks, Chapte
         {
             if (property == nameof(Clip.Focus))
             {
-                clip = clip with { Focus = Properties.Read(clip.Id, property).Vector };
+                clip = clip with { Focus = properties.Read(clip.Id, property).Vector };
             }
             else if (LayerChannels.Supports(property))
             {
-                var vector = property is "ShadowOffset" or "MaskOffset";
-                PropertyValue fallback = vector ? new(LayerChannels.VectorValue(clip, property)) :
-                    new(LayerChannels.Value(clip, property));
-                var value = Properties.Read(clip.Id, property, fallback);
+                var vector = LayerChannels.IsVector(property);
+                PropertyValue? fallback = property == LayerChannels.LAYOUT_SIZE && clip.Box is null ? null :
+                    vector ? new PropertyValue(LayerChannels.VectorValue(clip, property)) : new PropertyValue(LayerChannels.Value(clip, property));
+                var value = properties.Read(clip.Id, property, fallback);
                 clip = vector ? LayerChannels.With(clip, property, value.Vector)
                     : LayerChannels.With(clip, property, value.Scalar);
             }

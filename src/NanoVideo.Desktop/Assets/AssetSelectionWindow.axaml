@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:a="using:NanoVideo.Desktop.Assets"
+        xmlns:w="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Assets.AssetSelectionWindow"
+        x:DataType="a:AssetSelectionViewModel" Title="{DynamicResource NV.InspectorSelectAsset}"
+        Width="760" Height="460" MinWidth="544" MinHeight="320" ShowInTaskbar="False"
+        Background="{DynamicResource WorkbenchBackground}" WindowStartupLocation="CenterOwner">
+  <Grid Margin="14" RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,1.12*" RowSpacing="12" ColumnSpacing="12">
+    <TextBox x:Name="Search" Grid.ColumnSpan="2" Text="{Binding Query, Mode=TwoWay}"
+             PlaceholderText="{DynamicResource NV.InspectorFindAsset}" />
+    <ListBox x:Name="Options" Grid.Row="1" ItemsSource="{Binding Matches}"
+             SelectedItem="{Binding Selected, Mode=TwoWay}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             DoubleTapped="ChooseItem" Background="{DynamicResource WorkbenchSurface}">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Setter Property="Padding" Value="6,5" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
+          <Setter Property="Background" Value="#284945" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="a:AssetChoice">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" ToolTip.Tip="{Binding Detail}">
+            <Border Width="44" Height="40" ClipToBounds="True" Background="#141719" CornerRadius="4">
+              <Panel>
+                <w:WorkbenchIcon Kind="{Binding Icon}" Width="21" Height="21" Opacity=".55" />
+                <a:AssetThumbnail Stretch="Uniform" />
+              </Panel>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding ShortDetail}" IsVisible="{Binding HasDetail}" FontSize="11"
+                         TextTrimming="CharacterEllipsis" Opacity=".68"/>
+            </StackPanel>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Grid.Row="1" IsVisible="{Binding Empty}" Text="{DynamicResource NV.InspectorNoMatches}"
+               VerticalAlignment="Center" HorizontalAlignment="Center" Opacity=".7" />
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="*,Auto,Auto" RowSpacing="6">
+      <Border CornerRadius="7" ClipToBounds="True" Background="#131517">
+        <Panel>
+          <w:WorkbenchIcon Kind="{Binding Selected.Icon}" Width="56" Height="56" Opacity=".38" />
+          <a:AssetThumbnail x:Name="LargePreview" DataContext="{Binding Selected}" DecodeWidth="850" Stretch="Uniform" />
+        </Panel>
+      </Border>
+      <TextBlock Grid.Row="1" Text="{Binding Selected.Name}" TextTrimming="CharacterEllipsis"
+                 FontWeight="SemiBold" />
+      <TextBlock Grid.Row="2" Text="{Binding Selected.ShortDetail}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                 ToolTip.Tip="{Binding Selected.Detail}" MaxLines="3" FontSize="12" Opacity=".7" />
+    </Grid>
+    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="{DynamicResource NV.Cancel}" IsCancel="True" Click="Cancel" />
+      <Button x:Name="Confirm" Content="{DynamicResource NV.Ok}" IsDefault="True" Classes="primary"
+              IsEnabled="{Binding CanChoose}" Click="Choose" />
+    </StackPanel>
+  </Grid>
+</Window>

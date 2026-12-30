@@ -71,6 +71,7 @@ public:
     DecoderSession &operator=(const DecoderSession &) = delete;
     void Open(const char *path, int32_t streamIndex);
     FramePointer ReadFrame();
+    FramePointer ReadForward(int64_t timestamp, bool &skipped);
     FramePointer ReadFrameForSeek(int64_t timestamp);
     FramePointer ReadFrameForSeek(int64_t timestamp, uint64_t epoch);
     void SetSeekEpoch(uint64_t epoch) noexcept;
@@ -91,8 +92,8 @@ private:
     void OpenAttempt(bool hardware);
     void CloseAttempt() noexcept;
     FramePointer ReadInternal();
-    FramePointer ReadOutput(int64_t timestamp, std::optional<uint64_t> epoch = std::nullopt);
-    FramePointer ReadSelected(int64_t timestamp, std::optional<uint64_t> epoch);
+    FramePointer ReadOutput(int64_t timestamp, std::optional<uint64_t> epoch = std::nullopt, bool *skipped = nullptr);
+    FramePointer ReadSelected(int64_t timestamp, std::optional<uint64_t> epoch, bool *skipped);
     FramePointer Download(FramePointer frame);
     void Fallback(const std::string &reason);
     DecodeOptions options_;

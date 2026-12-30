@@ -219,7 +219,6 @@ public sealed partial class MainWindow : Window
                 WorkbenchPanel.Source => "Video",
                 WorkbenchPanel.Styles => "TextLayer",
                 WorkbenchPanel.Console => "Code",
-                WorkbenchPanel.Effects => "Effect",
                 _ => panel.ToString()
             };
             var show = MenuEntry(key, icon, () => ShowPanel(panel));

@@ -121,42 +121,43 @@ internal sealed partial class StudioController
         }
     }
 
+    private void ShowInstanceFields(Clip clip, PinnedInspector? pin, CompositionAddress? field)
+    {
+        var state = pin?.Fields ?? mainProperties;
+        if (field is null)
+        {
+            instanceFields.Remove(state);
+        }
+        else
+        {
+            instanceFields.AddOrUpdate(state, field with { InstancePath = [clip.Id, .. field.InstancePath] });
+        }
+        if (pin is null)
+        {
+            InspectSelection();
+        }
+        else
+        {
+            RefreshPinned(pin);
+        }
+        RevealCard(state, clip.Id, "Content");
+    }
+
     private void InspectInstanceFields(Clip clip, TimelineDocument child)
     {
         var host = properties;
         var pin = buildingInspector;
+        // A card is rebuilt on edits. Keep the field path on the owning inspector instead.
+        var state = pin?.Fields ?? mainProperties;
         var source = CompositionGraph.Resolve(Document, clip with { TextOverrides = [], ImageOverrides = [], PropertyOverrides = [] });
         var parameters = CompositionProperties.Published(child.Sequence).ToArray();
-        var advanced = instanceFields.TryGetValue(host, out var selection) && selection.InstancePath.FirstOrDefault() == clip.Id;
+        var advanced = instanceFields.TryGetValue(state, out var selection) && selection.InstancePath.FirstOrDefault() == clip.Id;
         var local = CompositionProperties.LocalAddresses(clip).ToArray();
         var requested = parameters.Select(p => p.Address).Concat(local).Distinct().ToArray();
         var fields = CompositionFields(source, advanced ? null : requested);
         var indexed = fields.ToDictionary(f => f.Address);
         void Remember(CompositionAddress address) =>
-            instanceFields.AddOrUpdate(host, address with { InstancePath = [clip.Id, .. address.InstancePath] });
-        void ShowFields(CompositionAddress? field)
-        {
-            if (field is null)
-            {
-                instanceFields.Remove(host);
-            }
-            else
-            {
-                Remember(field);
-            }
-            if (pin is null)
-            {
-                InspectSelection();
-            }
-            else
-            {
-                RefreshPinned(pin);
-            }
-        }
-        var toggle = Button(UiLanguage.Resource(advanced ? "CompositionParameters" : "CompositionFields"),
-            () => ShowFields(advanced ? null : local.FirstOrDefault(indexed.ContainsKey) ??
-                parameters.FirstOrDefault(p => indexed.ContainsKey(p.Address))?.Address ?? new(new(Guid.Empty, ""))));
-        toggle.Name = "CompositionFields";
+            instanceFields.AddOrUpdate(state, address with { InstancePath = [clip.Id, .. address.InstancePath] });
         if (!advanced && parameters.Length > 0)
         {
             Section("Properties", UiLanguage.Resource("CompositionParameters"));
@@ -165,7 +166,7 @@ internal sealed partial class StudioController
                 if (indexed.TryGetValue(parameter.Address, out var field))
                 {
                     InstanceValue(host, clip, field, parameter.Name, parameter.Id == parameter.Address.Target.ObjectId,
-                        () => ShowFields(field.Address));
+                        () => ShowInstanceFields(clip, pin, field.Address));
                 }
             }
         }
@@ -178,7 +179,6 @@ internal sealed partial class StudioController
             reset.IsVisible = CompositionProperties.Local(clip, address) is not null;
             host.Children.Add(new InspectorRow(title, Row(row, reset)));
         }
-        host.Children.Add(toggle);
         if (!advanced)
         {
             return;
@@ -190,6 +190,11 @@ internal sealed partial class StudioController
         }
         var body = new StackPanel { Name = "CompositionFieldEditor", Spacing = 5 };
         var preferred = selection! with { InstancePath = selection!.InstancePath[1..] };
+        if (preferred.Target.ObjectId == Guid.Empty)
+        {
+            preferred = local.FirstOrDefault(indexed.ContainsKey) ??
+                parameters.FirstOrDefault(p => indexed.ContainsKey(p.Address))?.Address ?? fields[0].Address;
+        }
         var picker = new CompositionFieldPicker(fields, preferred, field =>
         {
             Remember(field.Address);
@@ -279,7 +284,7 @@ internal sealed partial class StudioController
             }
             else
             {
-                grid = InstanceNumber(panel, title, address.Target.Property, value, Set);
+                grid = InstanceNumber(panel, title, address.Target.Property, value, Set, field.Layout);
             }
         }
         else
@@ -299,15 +304,16 @@ internal sealed partial class StudioController
         }
     }
 
-    private Grid InstanceNumber(Panel panel, UiLabel title, string channel, PropertyValue value, Action<PropertyValue> set)
+    private Grid InstanceNumber(Panel panel, UiLabel title, string channel, PropertyValue value, Action<PropertyValue> set,
+        NumericLayout? layout = null)
     {
         if (value.Count == 1)
         {
             return SequenceNumber(title, value.X, v => set(v), panel: panel);
         }
-        if (value.Count == 2)
+        if (value.Count is 2 or 3)
         {
-            return SequenceVector(title, value.Vector, v => set(v), channel, panel: panel);
+            return SequenceChannels(title, value, set, channel, panel: panel, layout: layout);
         }
         var fields = new DriverValueEditor(title.ToString(), value.Count, value);
         var apply = WorkbenchIcon.Button("Check", "Apply", () => _ = RunAsync(() =>

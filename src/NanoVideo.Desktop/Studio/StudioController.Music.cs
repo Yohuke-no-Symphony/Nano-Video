@@ -11,12 +11,9 @@ internal sealed partial class StudioController
             return;
         }
         SourceMonitor.Pause();
-        if (player.IsPlaying)
+        if (player.IsPlaying || priming)
         {
-            player.Pause();
-            playbackTimer.Stop();
-            transport.Playing = false;
-            UpdatePosition(player.PositionSeconds - Document.Range.Start);
+            PauseTimeline();
         }
         using var editor = new MusicEditorViewModel(file, id);
         var dialog = new MusicEditorWindow(editor);

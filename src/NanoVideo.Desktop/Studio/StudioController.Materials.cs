@@ -7,6 +7,7 @@ using Avalonia.Media;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Rendering;
@@ -20,7 +21,7 @@ internal sealed partial class StudioController
 {
     private void InspectMaterial(ProjectResource resource) => InspectSharedResource(resource);
 
-    private void BuildMaterial(ProjectResource resource)
+    private void BuildMaterial(ProjectResource resource, InspectorHeader header)
     {
         var asset = ReadMaterial(resource);
         void Save(MaterialAsset next)
@@ -32,24 +33,50 @@ internal sealed partial class StudioController
             SaveInspectorResource(resource, JsonSerializer.Serialize(next, resourceJson));
         }
         properties.Children.Clear();
-        properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", assets.Model.Find(asset.Id)?.References ?? 0)));
+        var row = assets.Model.Find(asset.Id);
+        properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", row?.References ?? 0)));
         var shaders = Document.Scripts.Where(s => s.Kind == "Shader" && !s.Missing).ToArray();
         var names = shaders.Select(s => s.Path ?? s.Label).ToArray();
         var graphs = Document.Graphs.Where(g => g.Kind == GraphKind.Shader && asset.Passes.Length == 0).ToArray();
         var sourceGraph = graphs.FirstOrDefault(g => g.Id == asset.ShaderId);
+        var path = File?.Path;
+        void AddMaterialAction(string icon, string key, Action action)
+        {
+            header.AddMenu(icon, key, () =>
+            {
+                if (closing || Operations.IsEditingRestricted || dragDocument is not null ||
+                    File?.Path != path || !Document.Resources.Contains(resource))
+                {
+                    return;
+                }
+                action();
+            });
+        }
+
+        if (sourceGraph is not null)
+        {
+            AddMaterialAction("Graph", "OpenGraph", () =>
+            {
+                if (Definition(sourceGraph.Id)?.Kind == GraphKind.Shader)
+                {
+                    OpenGraphFile(sourceGraph.Id);
+                }
+            });
+        }
+        else if (row is { ReadOnly: false, Missing: false, ParentId: { } folder })
+        {
+            if (shaders.Length == 0 && graphs.Length == 0)
+            {
+                // A pinned material still owns its folder when another asset is selected.
+                AddMaterialAction("Shader", "ProjectShader", () => _ = RunAsync(() => CreateScriptAsync("Shader", folder)));
+            }
+            AddMaterialAction("Plus", "MaterialAddPass", () => Save(asset with { Passes = [.. asset.Passes, new(Guid.Empty)] }));
+        }
+
         var mainShader = DescribeReference(Document, asset.Id, nameof(MaterialAsset.ShaderId));
         properties.Children.Add(new InspectorRow("Shader", ReferencePicker(mainShader,
             [.. shaders.Select((shader, i) => ((Guid?)shader.Id, names[i])),
                 .. graphs.Select(g => ((Guid?)g.Id, g.Name))], asset.ShaderId, "MaterialShader")));
-        if (sourceGraph is not null)
-        {
-            properties.Children.Add(Button(UiLanguage.Resource("OpenGraph"), () => OpenGraphFile(sourceGraph.Id)));
-        }
-        if (shaders.Length == 0 && graphs.Length == 0)
-        {
-            properties.Children.Add(Button(UiLanguage.Resource("ProjectShader"),
-                () => _ = RunAsync(() => CreateScriptAsync("Shader", assets.Model.CurrentFolder))));
-        }
         IReadOnlyList<string>[]? passSlots = null;
         HashSet<string> hidden = [];
         try
@@ -63,15 +90,7 @@ internal sealed partial class StudioController
             }
             else
             {
-                try
-                {
-                    ShowMaterialSample(asset, program);
-                }
-                catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or InvalidOperationException)
-                {
-                    // A missing texture must not hide the picker needed to replace it.
-                    properties.Children.Add(new TextBlock { Text = error.Message, TextWrapping = TextWrapping.Wrap });
-                }
+                ShowMaterialSample(resource);
             }
             MaterialFields(asset, program, properties, (_, next) => Save(next), property => Save(MaterialEdits.RestoreDefault(asset, property)),
                 (setting, target) => Save(setting.Change(asset, target)));
@@ -79,11 +98,6 @@ internal sealed partial class StudioController
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or IOException)
         {
             properties.Children.Add(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap });
-        }
-        if (sourceGraph is null)
-        {
-            Section("Layers", "Pass", Button(UiLanguage.Resource("MaterialAddPass"), () =>
-                Save(asset with { Passes = [.. asset.Passes, new(Guid.Empty)] })));
         }
         for (var i = 0; i < asset.Passes.Length; i++)
         {
@@ -184,39 +198,45 @@ internal sealed partial class StudioController
             Save(asset with { RenderQueue = v == "" ? null : int.Parse(v) }), input: queue);
     }
 
-    private void ShowMaterialSample(MaterialAsset asset, MaterialProgram program)
+    private void ShowMaterialSample(ProjectResource resource)
     {
         properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("MaterialSample")));
-        properties.Children.Add(PreviewImage((canvas, size) =>
+        if (!trust.Allows(Document))
         {
-            using var source = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
-            source.Canvas.Clear(new SKColor(27, 29, 35));
-            using var paint = new SKPaint { Color = new(75, 191, 182), IsAntialias = true };
-            source.Canvas.DrawCircle(192, 90, 66, paint);
-            paint.Color = new(221, 151, 85);
-            source.Canvas.DrawRoundRect(245, 47, 86, 86, 12, 12, paint);
-            using var input = source.Snapshot();
-            Dictionary<string, SKImage> textures = [];
-            try
+            properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("InspectorPreviewUntrusted")));
+            return;
+        }
+        if (File is { } file && assets.Model.Find(resource.Id) is { } row)
+        {
+            properties.Children.Add(new AssetThumbnail
             {
-                foreach (var (key, id) in program.TextureBindings())
-                {
-                    if (File is { } file && Document.Assets.FirstOrDefault(a => a.Id == id && a.Kind == AssetKind.Image) is { } item &&
-                        SKImage.FromEncodedData(AssetCatalog.Resolve(file, item)) is { } texture)
-                    {
-                        textures[key] = texture;
-                    }
-                }
-                program.Draw(canvas, size, new(0, Document.FrameRate), input, input, new Dictionary<string, float[]>(), textures, .5f);
-            }
-            finally
-            {
-                foreach (var image in textures.Values)
-                {
-                    image.Dispose();
-                }
-            }
-        }));
+                Name = "MaterialSample", DecodeWidth = 480, Height = 146, Stretch = Stretch.Uniform,
+                DataContext = new AssetChoice(0, resource.Id, resource.Name, resource.Path, row.Icon,
+                    Preview: MaterialPreview(file, resource, row, 180))
+            });
+        }
+    }
+
+    private static byte[] DrawMaterialSample(ProjectDocument document, MaterialProgram program,
+        Dictionary<string, SKImage> textures, SKSizeI size)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
+        surface.Canvas.Clear(new SKColor(29, 32, 38));
+        using var source = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
+        source.Canvas.Clear(new SKColor(27, 29, 35));
+        var radius = Math.Min(size.Width, size.Height) * .405f;
+        var center = new SKPoint(size.Width / 2f, size.Height / 2f);
+        using var light = SKShader.CreateRadialGradient(
+            new(center.X - radius * .4f, center.Y - radius * .42f), radius * 1.5f,
+            [new SKColor(238, 248, 249), new SKColor(112, 177, 179), new SKColor(31, 57, 66)],
+            [0f, .45f, 1f], SKShaderTileMode.Clamp);
+        using var paint = new SKPaint { Shader = light, IsAntialias = true };
+        source.Canvas.DrawCircle(center, radius, paint);
+        using var input = source.Snapshot();
+        program.Draw(surface.Canvas, size, new(0, document.FrameRate), input, input, new Dictionary<string, float[]>(), textures, .5f);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
     }
 
     private void PassSwitch(MaterialAsset asset, int index, Action<bool> toggle)
@@ -272,14 +292,9 @@ internal sealed partial class StudioController
                     material.MaterialId, "InspectorMaterial")));
         }
         effects.Children.Add(new MaterialCompositionView(preview, transport));
-        SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, v => Update(e => e with { Enabled = v }), effects);
         SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, v => Update(e => e with { Start = v }), panel: effects);
         SequenceNumber(UiLanguage.Resource("SequenceDuration"), effect.Duration ?? (clip?.Duration ?? SequenceEditor.End) - effect.Start,
             v => Update(e => e with { Duration = v }), panel: effects);
-        if (effect.Duration.HasValue)
-        {
-            effects.Children.Add(Button(UiLanguage.Resource("SequenceExtend"), () => Update(e => e with { Duration = null })));
-        }
         if (Document.Resources.FirstOrDefault(r => !r.Missing && r.Id == material.MaterialId) is not { } item)
         {
             effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceMissing")));
@@ -506,16 +521,16 @@ internal sealed partial class StudioController
                             () => $"{title} · {UiLanguage.Get("MaterialAnimated")} · {UiLanguage.Get("SequenceAddKey")}");
                     }
                 }
-                if (data.Length == 2)
+                if (data.Length is 2 or 3)
                 {
-                    var value = new Vector2(Number(0), Number(1));
+                    var value = PropertyValue.From(data);
                     if (row is not null && !conflict)
                     {
                         AddChannel(row with { Property = name, DefaultVector = value });
                     }
                     else
                     {
-                        SequenceVector(title, value, v => Write((float)v.X, (float)v.Y), name, panel: panel);
+                        SequenceChannels(title, value, v => Write(v.ToFloats()), name, panel: panel);
                     }
                 }
                 else if (data.Length == 1)
@@ -571,7 +586,7 @@ internal sealed partial class StudioController
                         }, panel: panel);
                     }
                 }
-                if (row is not null && !conflict && data.Length is 3 or 4 && property.IsNumeric)
+                if (row is not null && !conflict && data.Length == 4 && property.IsNumeric)
                 {
                     // 一个颜色或纹理变换共用一条驱动栈，保留各分量和原有的专用编辑器。
                     AttachDrivers(row with { Property = name }, title, fieldRow.Actions, target, PropertyValue.From(data));

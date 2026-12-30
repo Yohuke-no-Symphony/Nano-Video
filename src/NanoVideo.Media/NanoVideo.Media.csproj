@@ -4,5 +4,6 @@
     <ProjectReference Include="../NanoVideo.Media.Interop/NanoVideo.Media.Interop.csproj" />
     <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
     <InternalsVisibleTo Include="NanoVideo.Media.Tests" />
+    <InternalsVisibleTo Include="NanoVideo.Pipeline" />
   </ItemGroup>
 </Project>

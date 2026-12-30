@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.InspectorCard">
+  <UserControl.Styles>
+    <Style Selector="ToggleButton#Fold">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="Hit" Background="Transparent" CornerRadius="4">
+            <ContentPresenter Name="Label" Content="{TemplateBinding Content}"
+                              VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton#Fold:pointerover /template/ Border#Hit">
+      <Setter Property="Background" Value="#12FFFFFF"/>
+    </Style>
+    <Style Selector="ToggleButton#Fold:focus-visible /template/ Border#Hit">
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+  </UserControl.Styles>
+  <Border x:Name="Frame" CornerRadius="7" ClipToBounds="True" Background="#202528" BorderBrush="#353D40" BorderThickness="1">
+    <StackPanel>
+      <Grid x:Name="Bar" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3" MinHeight="32" Margin="0">
+        <ToggleButton x:Name="Fold" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+          <Grid ColumnDefinitions="11,16,*,Auto" Margin="8,4,4,4" ColumnSpacing="5">
+            <PathIcon x:Name="Arrow" Width="8" Height="8" VerticalAlignment="Center" Foreground="#BFCDD0"
+                      Data="M2,0 L7,5 L2,10 L0,8 L3,5 L0,2 Z"/>
+            <w:WorkbenchIcon Grid.Column="1" x:Name="Glyph" Width="15" Height="15" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" x:Name="Caption" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                       Foreground="#EFF3F4" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="3" x:Name="Summary" FontSize="11" TextTrimming="CharacterEllipsis"
+                       Foreground="#BCCACF" VerticalAlignment="Center"/>
+          </Grid>
+        </ToggleButton>
+        <StackPanel Grid.Column="1" x:Name="Actions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"/>
+        <Border Grid.Column="2" x:Name="Grip" Padding="0,6,5,6" Background="Transparent" Cursor="SizeAll"
+                IsVisible="False" ToolTip.Tip="{DynamicResource NV.InspectorReorder}">
+          <w:WorkbenchIcon Kind="MoveRange" Width="15" Height="16" Foreground="#A8BABC"/>
+        </Border>
+      </Grid>
+      <StackPanel x:Name="Fields" Spacing="6" Margin="9,7,9,9"/>
+    </StackPanel>
+  </Border>
+</UserControl>

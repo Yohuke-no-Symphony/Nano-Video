@@ -9,6 +9,35 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class McpComponentStackTests
 {
     [AvaloniaFact]
+    public async Task TrackAndGroupOfferTheSameFiltersAndUndoAsOneEdit()
+    {
+        var group = new Track(Guid.NewGuid(), "Group", TrackKind.Group);
+        var track = new Track(Guid.NewGuid(), "Layer", TrackKind.Standard) { ParentId = group.Id };
+        var doc = new ProjectDocument("Track components", 128, 72, new(30))
+        {
+            Sequence = new() { Tracks = [group, track] }
+        };
+        await using var app = new McpStudioFixture(doc);
+        foreach (var host in new[] { track, group })
+        {
+            var menu = await app.InvokeAsync("list_component_types",
+                new { timelineId = app.Studio.Document.TimelineId, hostId = host.Id });
+            var types = menu.GetProperty("types").EnumerateArray().ToDictionary(row => row.GetProperty("type").GetString()!);
+            Assert.True(types["Graph"].GetProperty("canAttach").GetBoolean());
+            Assert.True(types["MaterialEffect"].GetProperty("canAttach").GetBoolean());
+            Assert.False(types["TextMotion"].GetProperty("canAttach").GetBoolean());
+            var edit = await app.ApplyAsync([
+                new { op = "component_attach", hostId = host.Id, type = "Graph" },
+                new { op = "component_attach", hostId = host.Id, type = "MaterialEffect" }
+            ]);
+            Track Current() => app.Studio.Document.Sequence.Tracks.Single(t => t.Id == host.Id);
+            Assert.Equal([EffectRole.Graph, EffectRole.MaterialEffect], Current().Effects.Select(e => e.Role));
+            await app.InvokeAsync("undo", new { scope = app.Scope, expectedEditId = edit.GetProperty("editId").GetGuid() });
+            Assert.Empty(Current().Effects);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task RequiredTransformExclusiveContentAndMaskUseTheirDedicatedOperations()
     {
         var clip = new Clip(Guid.NewGuid(), "Card", ClipKind.Text, 0, 2)

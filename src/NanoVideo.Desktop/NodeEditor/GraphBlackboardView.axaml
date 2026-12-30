@@ -31,7 +31,7 @@
     <Style Selector="TextBox#BlackboardNumber">
       <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.GraphDefaultNumber}" />
     </Style>
-    <Style Selector="TextBox#BlackboardNumber.invalid, TextBox#BlackboardX.invalid, TextBox#BlackboardY.invalid">
+    <Style Selector="TextBox#BlackboardNumber.invalid, TextBox#BlackboardX.invalid, TextBox#BlackboardY.invalid, TextBox#BlackboardZ.invalid">
       <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.PortInvalidDefault}" />
     </Style>
   </UserControl.Styles>
@@ -81,15 +81,23 @@
                            KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
                 </Grid>
               </Grid>
-              <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto,*"
-                    ColumnSpacing="3" IsVisible="{Binding IsVector}">
-                <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisX}" Input="{Binding #BlackboardX}" Loaded="OnLabelLoaded" Foreground="#F19B91" />
-                <TextBox Grid.Column="1" x:Name="BlackboardX" Text="{Binding X, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisX}"
-                         KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
-                <wb:NumericDragLabel Grid.Column="2" Text="{DynamicResource NV.VectorAxisY}" Input="{Binding #BlackboardY}" Loaded="OnLabelLoaded" Foreground="#8AD5BF" />
-                <TextBox Grid.Column="3" x:Name="BlackboardY" Text="{Binding Y, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisY}"
-                         KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
-              </Grid>
+              <UniformGrid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Rows="1" IsVisible="{Binding IsVector}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="3" Margin="0,0,3,0">
+                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisX}" Input="{Binding #BlackboardX}" Loaded="OnLabelLoaded" Foreground="#F19B91" />
+                  <TextBox Grid.Column="1" x:Name="BlackboardX" Text="{Binding X, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisX}"
+                           KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="3" Margin="0,0,3,0">
+                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisY}" Input="{Binding #BlackboardY}" Loaded="OnLabelLoaded" Foreground="#8AD5BF" />
+                  <TextBox Grid.Column="1" x:Name="BlackboardY" Text="{Binding Y, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisY}"
+                           KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="3" Margin="0,0,3,0" IsVisible="{Binding IsTriple}">
+                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisZ}" Input="{Binding #BlackboardZ}" Loaded="OnLabelLoaded" Foreground="#91B8F5" />
+                  <TextBox Grid.Column="1" x:Name="BlackboardZ" Text="{Binding Z, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisZ}"
+                           KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
+                </Grid>
+              </UniformGrid>
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>

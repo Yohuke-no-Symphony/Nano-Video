@@ -8,6 +8,23 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 internal static partial class PlaybackProbe
 {
+    private static ProjectFile CopyReviewedCase(string root, int seconds)
+    {
+        var path = Environment.GetEnvironmentVariable("NANOVIDEO_TRUSTED_CASE");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new InvalidOperationException("Set NANOVIDEO_TRUSTED_CASE only for a project whose scripts you trust.");
+        }
+        var original = ProjectStore.Open(path);
+        var document = original.Document;
+        var end = document.Sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty().Max();
+        if (document.FrameRate != new FrameRate(FPS) || document.Range.Duration(end) < Math.Max(32, seconds + 2))
+        {
+            throw new InvalidDataException("Playback probes require a 60 fps timeline covering the entire measurement.");
+        }
+        return ProjectCreationService.Create(root, document, original);
+    }
+
     private const string COMPONENT = """
         using NanoVideo.Core.Frames;
         using NanoVideo.Core.Scripting;
@@ -38,12 +55,12 @@ internal static partial class PlaybackProbe
         }
         """;
 
-    private static ProjectFile Prepare(string root, int passes = 0)
+    private static ProjectFile Prepare(string root, int passes = 0, int? continuous = null)
     {
-        const int DURATION = 32;
+        var duration = continuous ?? 32;
         var code = new ScriptAsset(Guid.NewGuid(), "Code", "Motion", COMPONENT, []) { Path = "Assets/Motion.cs" };
         var component = new ScriptComponent(Guid.NewGuid(), code.Id);
-        var foreground = new Clip(Guid.NewGuid(), "Motion", ClipKind.Shape, 0, DURATION)
+        var foreground = new Clip(Guid.NewGuid(), "Motion", ClipKind.Shape, 0, duration)
         {
             Shape = new() { Fill = 0xFF8FF3D8 },
             Transform = new() { Scale = new(.3, .09) },
@@ -57,7 +74,7 @@ internal static partial class PlaybackProbe
         var output = Subgraphs.Port(false, "Output", "Layer", 320, 0);
         var graph = new GraphAsset(Guid.NewGuid(), "Gradient",
             new([shader, output], [new(shader.Id, "layer", output.Id, "value")])) { Kind = GraphKind.Generator };
-        var background = new Clip(Guid.NewGuid(), "Gradient", ClipKind.Effect, 0, DURATION)
+        var background = new Clip(Guid.NewGuid(), "Gradient", ClipKind.Effect, 0, duration)
         {
             Generator = new(Guid.NewGuid(), graph.Id)
         };
@@ -76,10 +93,14 @@ internal static partial class PlaybackProbe
         };
         if (passes > 0)
         {
-            return ProjectCreationService.Create(root, QualityProject(document, passes));
+            document = QualityProject(document, passes, continuous);
+            if (continuous is null)
+            {
+                return ProjectCreationService.Create(root, document);
+            }
         }
         var path = Path.Combine(root, "clock.wav");
-        SourceTestAudio.Write(path, DURATION * AudioMix.SAMPLE_RATE, _ => (0, 0));
-        return ProjectCreationService.Create(root, document, masterAudio: path, masterDuration: DURATION);
+        SourceTestAudio.Write(path, duration * AudioMix.SAMPLE_RATE, _ => (0, 0));
+        return ProjectCreationService.Create(root, document, masterAudio: path, masterDuration: duration);
     }
 }

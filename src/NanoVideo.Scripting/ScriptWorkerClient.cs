@@ -20,8 +20,10 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
     private SimulationHistory history = new();
     private long revision;
     private long sentRevision = -1;
+    private long componentRequestCount;
 
     public event Action<ScriptLog>? ScriptLogged;
+    public long ComponentRequestCount => Interlocked.Read(ref componentRequestCount);
 
     public void SetProject(IEnumerable<ScriptAsset> scripts) => SetProject(ProjectScripts.Compile(scripts));
 
@@ -118,22 +120,26 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         }
         return Located(result);
 
-        ScriptResult Located(ScriptResult result) => result.Diagnostics.Length == 0 ? result : result with
+        ScriptResult Located(ScriptResult result) => Locate(result, scriptId, entry, request.Component);
+    }
+
+    private static ScriptResult Locate(ScriptResult result, Guid scriptId, ScriptEntry? entry, ComponentInputs? component) =>
+        result.Diagnostics.Length == 0 ? result : result with
         {
             Diagnostics = result.Diagnostics.Select(issue => issue with
             {
                 ScriptId = issue.ScriptId ?? scriptId,
                 FilePath = issue.FilePath ?? entry?.Path,
-                ComponentId = request.Component?.InstanceId,
-                ObjectId = request.Component?.ObjectId
+                ComponentId = component?.InstanceId,
+                ObjectId = component?.ObjectId
             }).ToArray()
         };
-    }
 
     private static ComponentInputs SnapshotComponent(ComponentInputs inputs)
     {
         var snapshot = inputs with
         {
+            Fields = inputs.Fields?.Copy(),
             Parameters = new Dictionary<string, PropertyValue>(inputs.Parameters),
             Objects = new Dictionary<string, Guid>(inputs.Objects),
             Music = new Dictionary<string, double>(inputs.Music),
@@ -149,22 +155,25 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, TimeSpan timeout,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
-        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null)
+        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null,
+        IReadOnlyDictionary<string, Vector3>? vectors3 = null)
     {
-        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series, scriptId, vectors, onLog);
+        return ExecuteAsync(source, frame, new Dictionary<string, double>(), timeout, cancellationToken, series, scriptId, vectors, onLog, vectors3);
     }
 
     public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, double energy, TimeSpan timeout,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
-        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null)
+        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null,
+        IReadOnlyDictionary<string, Vector3>? vectors3 = null)
     {
         return ExecuteAsync(source, frame, new Dictionary<string, double> { ["energy"] = energy }, timeout,
-            cancellationToken, series, scriptId, vectors, onLog);
+            cancellationToken, series, scriptId, vectors, onLog, vectors3);
     }
 
     public async Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, IReadOnlyDictionary<string, double> inputs, TimeSpan timeout,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
-        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null)
+        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null,
+        IReadOnlyDictionary<string, Vector3>? vectors3 = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(frame);
@@ -180,6 +189,11 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(vectors));
         }
+        var triples = vectors3 is { Count: > 0 } ? new Dictionary<string, Vector3>(vectors3) : null;
+        if (triples?.Values.Any(value => !value.IsFinite) == true)
+        {
+            throw new ArgumentOutOfRangeException(nameof(vectors3));
+        }
         var samples = SnapshotSeries(series);
         ScriptRequest message;
         lock (projectGate)
@@ -194,7 +208,8 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
                 return ScriptResult.Failure("VM2022", LanguageCatalog.Get("ScriptEditorToolMissing"));
             }
             message = new ScriptRequest(entry is null ? source : "", frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
-                entry is null ? null : project, entry is null ? null : scriptId, revision, LanguageCatalog.Current, vectorSnapshot);
+                entry is null ? null : project, entry is null ? null : scriptId, revision, LanguageCatalog.Current, vectorSnapshot,
+                Vectors3: triples);
         }
         return await SendAsync(message, timeout, cancellationToken, onLog).ConfigureAwait(false);
     }
@@ -222,7 +237,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
     }
 
     private async Task<ScriptResult> SendAsync(ScriptRequest message, TimeSpan timeout,
-        CancellationToken cancellationToken, Action<ScriptLog>? onLog)
+        CancellationToken cancellationToken, Action<ScriptLog>? onLog, List<ScriptResult>? completed = null)
     {
         ObjectDisposedException.ThrowIf(lifetime.IsCancellationRequested, this);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
@@ -232,7 +247,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             request.CancelAfter(timeout);
             // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
             var token = request.Token;
-            return await Task.Run(() => ExchangeAsync(message, onLog, token), token)
+            return await Task.Run(() => ExchangeAsync(message, onLog, request, timeout, completed), token)
                 .ConfigureAwait(false);
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or JsonException or Win32Exception)
@@ -245,6 +260,12 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
                 throw new TimeoutException(LanguageCatalog.Get("ScriptWorkerTimeout"), error);
             }
             return ScriptResult.Failure("VM1002", LanguageCatalog.Format("ScriptWorkerUnavailable", error.Message));
+        }
+        catch when (message.Component is not null)
+        {
+            // 日志订阅者抛错时，管道中可能仍有上一个组件的结果。下一次求值不能接收这条旧消息。
+            await StopAsync().ConfigureAwait(false);
+            throw;
         }
         finally
         {
@@ -266,8 +287,10 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         }
     }
 
-    private async Task<ScriptResult> ExchangeAsync(ScriptRequest request, Action<ScriptLog>? onLog, CancellationToken cancellationToken)
+    private async Task<ScriptResult> ExchangeAsync(ScriptRequest request, Action<ScriptLog>? onLog,
+        CancellationTokenSource deadline, TimeSpan timeout, List<ScriptResult>? completed)
     {
+        var cancellationToken = deadline.Token;
         if (worker is null || worker.HasExited)
         {
             worker?.Dispose();
@@ -285,7 +308,11 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         }
         var json = JsonSerializer.Serialize(request);
         await worker.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
-        // 每批日志共用同一个请求截止时间，只有 Result 能结束这一帧。
+        if (request.Component is not null)
+        {
+            Interlocked.Increment(ref componentRequestCount);
+        }
+        // 每个组件独占一次超时预算。日志不能为脚本续期。
         while (true)
         {
             var response = await worker.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
@@ -294,10 +321,13 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             {
                 throw new EndOfStreamException(LanguageCatalog.Get("ScriptWorkerExited"));
             }
-            var message = JsonSerializer.Deserialize<ScriptResponse>(response);
-            if (message is { Result: null, Log: { } log })
+            var message = ScriptResponse.Deserialize(response);
+            if (message is { Result: null, Log: { } log, NextComponent: null })
             {
-                if (log.WorkerProcessId != worker.Id || log.Compilation != compilation)
+                var owner = completed is { Count: > 0 } ? request.Following![completed.Count - 1].Inputs : request.Component;
+                if (log.WorkerProcessId != worker.Id || log.Compilation != compilation ||
+                    owner is not null && (log.ComponentId != owner.InstanceId || log.ObjectId != owner.ObjectId ||
+                        log.FrameIndex != request.Frame.FrameIndex))
                 {
                     throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
                 }
@@ -312,6 +342,17 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             if (result.Success && (result.WorkerProcessId != worker.Id || result.Compilation != compilation))
             {
                 throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+            }
+            if (message.NextComponent is { } next)
+            {
+                if (!result.Success || completed is null || request.Following is not { } following ||
+                    next != completed.Count + 1 || next > following.Length)
+                {
+                    throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+                }
+                completed.Add(result);
+                deadline.CancelAfter(timeout);
+                continue;
             }
             if (request.ScriptId.HasValue)
             {

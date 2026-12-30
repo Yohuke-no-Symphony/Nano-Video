@@ -54,29 +54,7 @@ internal static class Program
                         current?.Dispose();
                         current = next;
                     }
-                    using var logs = new ScriptLogSession(request, request.ScriptId.HasValue ? project?.Build : null,
-                        request.ScriptId.HasValue ? 0 : current!.PrefixLines, output);
-                    try
-                    {
-                        result = request.ScriptId is { } id ? project!.Execute(id, request) : current!.Execute(request);
-                    }
-                    catch (Exception exception)
-                    {
-                        var failure = exception.GetBaseException();
-                        var log = logs.Write("Error", failure.Message, new System.Diagnostics.StackTrace(failure, true));
-                        result = new(null, [],
-                        [
-                            new("VM1000", failure.Message, log.Line, log.Column, true)
-                            {
-                                ScriptId = log.ScriptId, FilePath = log.Path, ComponentId = log.ComponentId, ObjectId = log.ObjectId
-                            }
-                        ]);
-                    }
-                    result = result with
-                    {
-                        Compilation = request.ScriptId.HasValue ? project?.Build.Key : null,
-                        WorkerProcessId = Environment.ProcessId
-                    };
+                    result = Execute(request, project, current, output);
                 }
                 catch (Exception exception)
                 {
@@ -85,7 +63,7 @@ internal static class Program
                 string response;
                 try
                 {
-                    response = JsonSerializer.Serialize(new ScriptResponse(Result: result));
+                    response = ScriptResponse.Serialize(result);
                 }
                 catch (Exception error) when (result.Changes is not null && error is ArgumentException or JsonException)
                 {
@@ -101,6 +79,65 @@ internal static class Program
         {
             current?.Dispose();
             project?.Dispose();
+        }
+    }
+
+    private static ScriptResult Execute(ScriptRequest request, CompiledProject? project, CompiledScript? current,
+        TextWriter output)
+    {
+        var following = request.Following;
+        if (following is { Length: > 0 })
+        {
+            if (request.ScriptId is not { } script || request.Component is not { } inputs || project is null ||
+                request.Simulation is not null || request.Editor is not null || request.Inspector is not null)
+            {
+                throw new InvalidDataException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+            }
+            var first = new ComponentCall(script, request.Frame, inputs);
+            if (!first.CanShareRequest(first, project.Build) ||
+                following.Any(call => !call.CanShareRequest(first, project.Build)))
+            {
+                throw new InvalidDataException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+            }
+        }
+        for (var index = 0;; index++)
+        {
+            var logs = new ScriptLogSession(request, request.ScriptId.HasValue ? project?.Build : null,
+                request.ScriptId.HasValue ? 0 : current!.PrefixLines, output);
+            ScriptResult result;
+            using (logs)
+            {
+                try
+                {
+                    result = request.ScriptId is { } id ? project!.Execute(id, request) : current!.Execute(request);
+                }
+                catch (Exception exception)
+                {
+                    var failure = exception.GetBaseException();
+                    var log = logs.Write("Error", failure.Message, new System.Diagnostics.StackTrace(failure, true));
+                    result = new(null, [],
+                    [
+                        new("VM1000", failure.Message, log.Line, log.Column, true)
+                        {
+                            ScriptId = log.ScriptId, FilePath = log.Path, ComponentId = log.ComponentId, ObjectId = log.ObjectId
+                        }
+                    ]);
+                }
+            }
+            result = result with
+            {
+                Compilation = request.ScriptId.HasValue ? project?.Build.Key : null,
+                WorkerProcessId = Environment.ProcessId
+            };
+            // 日志回调可取消求值。让宿主处理完事件后再决定是否继续发送剩余组件。
+            if (following is null || index >= following.Length || !result.Success || logs.HasOutput)
+            {
+                return result;
+            }
+            // 逐项标记已完成的前缀，使进程崩溃和超时仍能归到准确的实例。
+            output.WriteLine(ScriptResponse.Serialize(result, index + 1));
+            var next = following[index];
+            request = request with { ScriptId = next.ScriptId, Frame = next.Frame, Component = next.Inputs };
         }
     }
 }

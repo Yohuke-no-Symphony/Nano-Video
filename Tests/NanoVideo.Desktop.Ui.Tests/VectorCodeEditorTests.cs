@@ -155,6 +155,20 @@ public sealed class VectorCodeEditorTests
             Click(editor, "AddVectorOutput");
             Assert.True(await editor.ApplyAsync());
             Assert.Single(applied.Ports, p => p.IsOutput && p.Type == "Vector2");
+            Click(editor, "AddVector3Input");
+            Assert.True(await editor.ApplyAsync());
+            window.UpdateLayout();
+            var triple = Assert.Single(applied.Ports, p => p.Type == "Vector3");
+            Field<TextBox>(editor, "PortDefaultZ").Text = "8";
+            Field<TextBox>(editor, "PortMinimum").Text = "-3";
+            Field<TextBox>(editor, "PortMaximum").Text = "7";
+            Assert.False(await editor.ApplyAsync());
+            Field<TextBox>(editor, "PortDefaultZ").Text = "3.5";
+            Assert.True(await editor.ApplyAsync());
+            Assert.Equal(new PropertyValue(0, 0, 3.5), Assert.Single(applied.Ports, p => p.Id == triple.Id).ExtendedDefaultValue);
+            Click(editor, "AddVector3Output");
+            Assert.True(await editor.ApplyAsync());
+            Assert.Single(applied.Ports, p => p.IsOutput && p.Type == "Vector3");
         }
         finally
         {

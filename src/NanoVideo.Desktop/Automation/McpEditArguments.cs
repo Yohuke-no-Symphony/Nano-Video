@@ -37,10 +37,16 @@ internal sealed class McpEditArguments(JsonElement data, IReadOnlyDictionary<str
         {
             return new(Number(key));
         }
-        if (field.ValueKind == JsonValueKind.Object && field.EnumerateObject().Count() == 2)
+        if (field.ValueKind == JsonValueKind.Object)
         {
             var vector = Object(key);
-            return new(vector.Number("x"), vector.Number("y"));
+            return field.EnumerateObject().Count() switch
+            {
+                2 => new(vector.Number("x"), vector.Number("y")),
+                3 => new(vector.Number("x"), vector.Number("y"), vector.Number("z")),
+                4 => new(vector.Number("x"), vector.Number("y"), vector.Number("z"), vector.Number("w")),
+                _ => throw McpInputs.Invalid(key)
+            };
         }
         if (field.ValueKind != JsonValueKind.Array || field.GetArrayLength() is < 1 or > 4)
         {

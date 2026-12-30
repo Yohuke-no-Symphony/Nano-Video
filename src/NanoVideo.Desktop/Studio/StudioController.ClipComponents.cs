@@ -13,35 +13,6 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private void AddBuiltInComponents(MenuFlyout menu, Track track, Clip clip)
-    {
-        var pin = buildingInspector;
-        foreach (var descriptor in ComponentCatalog.All)
-        {
-            var enabled = descriptor.CanAttach(clip);
-            var item = WorkbenchMenu.Item("Effect", UiLanguage.Get(descriptor.LabelId), () =>
-            {
-                var instance = descriptor.Create(Guid.NewGuid());
-                SequenceEditor.Commit(sequence => ClipComponents.Attach(sequence, clip.Id, instance));
-                if (Document.Sequence.Tracks.Any(t => TimelineProperties.Instances(t).Any(e => e.Id == instance.Id)))
-                {
-                    if (pin is null)
-                    {
-                        SequenceEditor.Select(new(track.Id, clip.Id, instance.Id));
-                        ShowComponent(instance.Id);
-                    }
-                    else
-                    {
-                        pin.Selection = new(track.Id, clip.Id, instance.Id);
-                        RefreshPinned(pin);
-                    }
-                }
-            }, enabled);
-            item.Name = "Add" + descriptor.Role;
-            menu.Items.Add(item);
-        }
-    }
-
     private static MaterialInstance? SelectMaterial(ProjectDocument document, MaterialInstance? current, Guid? id)
     {
         if (!id.HasValue)
@@ -134,14 +105,11 @@ internal sealed partial class StudioController
         action.Name = "ReplaceContent";
         action.IsEnabled = !locked;
         action.Flyout = replace;
-        Section("Layers", UiLanguage.Resource("ClipPrimaryContent"), action);
-        if (clip.Kind != ClipKind.Empty)
-        {
-            SequenceFlag(UiLanguage.Resource("ComponentSourceEnabled"), !clip.ContentDisabled, value =>
-                SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, c => c with { ContentDisabled = !value })));
-        }
-        properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSource"),
-            PrimarySourcePicker(document, clip, locked, Replace)));
+        var source = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 3 };
+        source.Children.Add(PrimarySourcePicker(document, clip, locked, Replace));
+        Grid.SetColumn(action, 1);
+        source.Children.Add(action);
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSource"), source));
         if (clip.ExtendSource)
         {
             properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentShortSource")));
@@ -149,26 +117,9 @@ internal sealed partial class StudioController
         properties.Children.Add(preserveSound);
         InspectSuspendedGenerators(clip, locked, source => Replace(source));
         InspectSuspendedOverrides(clip, locked);
-        if (ComponentCatalog.Get(EffectRole.ContentMaterial).Compatible(clip.Kind))
+        if (clip.ContentMaterial is null && ComponentCatalog.Get(EffectRole.ContentMaterial).Compatible(clip.Kind))
         {
             MaterialSlot(properties, clip.Id, nameof(Clip.ContentMaterial), "ContentMaterial");
-            if (clip.ContentMaterial is { } material)
-            {
-                var pin = buildingInspector;
-                properties.Children.Add(Button(UiLanguage.Resource("ComponentInspect"), () =>
-                {
-                    if (pin is null)
-                    {
-                        SequenceEditor.Select(new(track.Id, clip.Id, material.Id));
-                        ShowComponent(material.Id);
-                    }
-                    else
-                    {
-                        pin.Selection = new(track.Id, clip.Id, material.Id);
-                        RefreshPinned(pin);
-                    }
-                }));
-            }
         }
     }
 
@@ -271,7 +222,6 @@ internal sealed partial class StudioController
         }
         effects.Children.Add(new InspectorRow(UiLanguage.Resource("Panel.Graph"),
             ReferencePicker(target, [.. choices], target.AssetId, "EffectGraph")));
-        var actions = new WrapPanel();
         if (graph is null)
         {
             if (effect.GraphId != Guid.Empty)
@@ -281,20 +231,20 @@ internal sealed partial class StudioController
             var create = Button(UiLanguage.Resource("ComponentCreateGraph"),
                 () => _ = RunAsync(() => CreateGraphAsync(false, kind, effect.Id)));
             create.Name = "CreateComponentGraph";
-            actions.Children.Add(create);
+            effects.Children.Add(create);
         }
-        else
+    }
+
+    private void ComponentGraphActions(InspectorCard card, EffectInstance effect, GraphAsset graph, bool editable)
+    {
+        AddInspectorMenu(card, "Open", "SequenceEditEffect", () => SequenceEditor.Open(graph.Id), editable);
+        AddInspectorMenu(card, "Copy", "SequenceDuplicate", () => _ = RunAsync(() =>
         {
-            actions.Children.Add(Button(UiLanguage.Resource("SequenceEditEffect"), () => SequenceEditor.Open(graph.Id)));
-            actions.Children.Add(Button(UiLanguage.Resource("SequenceDuplicate"), () => _ = RunAsync(() =>
-            {
-                var next = DuplicateGraph(Document, graph.Id, out var copy);
-                var sequence = TimelineProperties.ChangeEffect(next.Sequence, effect.Id, e => e with { GraphId = copy });
-                Edit(next with { Sequence = sequence });
-                SequenceEditor.Open(copy);
-                return Task.CompletedTask;
-            })));
-        }
-        effects.Children.Add(actions);
+            var next = DuplicateGraph(Document, graph.Id, out var copy);
+            var sequence = TimelineProperties.ChangeEffect(next.Sequence, effect.Id, e => e with { GraphId = copy });
+            Edit(next with { Sequence = sequence });
+            SequenceEditor.Open(copy);
+            return Task.CompletedTask;
+        }), editable);
     }
 }

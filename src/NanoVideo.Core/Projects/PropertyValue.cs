@@ -14,6 +14,10 @@ public readonly record struct PropertyValue(double X, double Y, double Z, double
     {
     }
 
+    public PropertyValue(Vector3 vector) : this(vector.X, vector.Y, vector.Z)
+    {
+    }
+
     public PropertyValue(double x, double y) : this(x, y, 0, 0, 2)
     {
     }
@@ -33,6 +37,9 @@ public readonly record struct PropertyValue(double X, double Y, double Z, double
     public Vector2 Vector => Count == 2 ? new(X, Y) : throw new InvalidOperationException(nameof(Vector));
 
     [JsonIgnore]
+    public Vector3 Vector3 => Count == 3 ? new(X, Y, Z) : throw new InvalidOperationException(nameof(Vector3));
+
+    [JsonIgnore]
     public bool IsValid => Count is >= 1 and <= 4 && double.IsFinite(X) && double.IsFinite(Y) &&
         double.IsFinite(Z) && double.IsFinite(W);
 
@@ -47,6 +54,16 @@ public readonly record struct PropertyValue(double X, double Y, double Z, double
 
     public static implicit operator PropertyValue(double value) => new(value);
     public static implicit operator PropertyValue(Vector2 value) => new(value);
+    public static implicit operator PropertyValue(Vector3 value) => new(value);
+
+    public PropertyValue WithComponent(int axis, double value) => axis switch
+    {
+        0 when Count >= 1 => this with { X = value },
+        1 when Count >= 2 => this with { Y = value },
+        2 when Count >= 3 => this with { Z = value },
+        3 when Count >= 4 => this with { W = value },
+        _ => throw new ArgumentOutOfRangeException(nameof(axis))
+    };
 
     public static PropertyValue From(float[] values) => values.Length switch
     {

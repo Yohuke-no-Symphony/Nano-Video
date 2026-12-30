@@ -117,6 +117,77 @@ public sealed class McpPropertyTests
     }
 
     [AvaloniaFact]
+    public async Task Vector3AndLayoutSizeRoundTripWithoutDroppingAxesOrChangingSharedTime()
+    {
+        var input = GraphModes.Input("Direction", "Vector3", 0, 0);
+        var output = GraphModes.Output("Result", "Vector3", 300, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), "Direction", new([input, output],
+            [new(input.Id, "value", output.Id, "value")])) { Kind = GraphKind.Property };
+        var effect = new EffectInstance(Guid.NewGuid(), graph.Id) { Role = EffectRole.PropertyGraph };
+        var clip = new Clip(Guid.NewGuid(), "Shape", ClipKind.Shape, 0, 3) { Shape = new(), Effects = [effect] };
+        await using var app = new McpStudioFixture(Title(clip) with { Graphs = [graph] });
+        var field = input.Id.ToString("N");
+        var objectId = effect.Id;
+        var timelineId = app.Studio.Document.TimelineId;
+        var time = new { localSeconds = 0 };
+        var end = new { localSeconds = 2 };
+        await app.ApplyAsync([
+            new { op = "property_set", objectId = clip.Id, field = "LayoutSize", value = new { x = 320, y = 160 } },
+            new { op = "key_set", objectId = clip.Id, field = "LayoutSize", time, value = new[] { 80, 40 } },
+            new { op = "key_set", objectId = clip.Id, field = "LayoutSize", time = end, value = new[] { 160, 80 } },
+            new { op = "key_set", objectId, field, time, value = new { x = 1, y = 3, z = -1 },
+                interpolation = "cubic", outTangent = -2, interpolationY = "smooth", interpolationZ = "cubic", outTangentZ = 4 },
+            new { op = "key_set", objectId, field, time = end, value = new[] { 3, 5, 1 }, inTangentZ = 2 }
+        ]);
+        static AnimationCurve Curve(ProjectDocument project) => Assert.Single(project.Sequence.Tracks[0].Clips[0].Effects[0].Curves);
+        var before = Curve(app.Studio.Document);
+        var keys = await app.InvokeAsync("list_keyframes", new { timelineId, objectId, field });
+        Assert.Equal(4, keys.GetProperty("keyframes")[0].GetProperty("outTangentZ").GetDouble());
+        Assert.Equal("cubic", keys.GetProperty("keyframes")[0].GetProperty("interpolationZ").GetString());
+        var middle = new { localSeconds = 1 };
+        await app.ApplyAsync([new { op = "key_set", objectId, field, time = middle, component = "z",
+            value = 42, interpolation = "step" }]);
+        var observed = await app.InvokeAsync("get_properties", new { timelineId, objectId, field, time = middle });
+        var direction = observed.GetProperty("properties")[0];
+        Assert.Equal("vector", direction.GetProperty("semantic").GetString());
+        Assert.Equal("z", direction.GetProperty("axes")[2].GetString());
+        Assert.Equal(42, direction.GetProperty("sample").GetProperty("value")[2].GetDouble());
+        var metadata = await app.InvokeAsync("get_properties", new { timelineId, objectId = clip.Id, field = "LayoutSize" });
+        var layout = metadata.GetProperty("properties")[0];
+        Assert.Equal("size", layout.GetProperty("semantic").GetString());
+        Assert.Equal("width", layout.GetProperty("axes")[0].GetString());
+        Assert.Equal("height", layout.GetProperty("axes")[1].GetString());
+        var revision = app.Studio.Revision;
+        foreach (var invalid in new object[]
+        {
+            new { op = "key_set", objectId, field, time = middle, oldTime = middle, value = new[] { 1, 2 } },
+            new { op = "key_set", objectId = clip.Id, field = "LayoutSize", time = middle, component = "z", value = 10 },
+            new { op = "key_set", objectId = clip.Id, field = "LayoutSize", time = middle, value = new[] { 0, 1 } }
+        })
+        {
+            await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([invalid]));
+            Assert.Equal(revision, app.Studio.Revision);
+        }
+        await app.ApplyAsync([new { op = "key_set", objectId = clip.Id, field = "LayoutSize", time = middle,
+            component = "width", value = 112 }]);
+        await app.Studio.SaveProjectAsync();
+        var reopened = ProjectStore.Open(app.Studio.File!.Path).Document;
+        var layer = reopened.Sequence.Tracks[0].Clips[0];
+        Assert.Equal(320, layer.Box!.Width);
+        Assert.Equal(new Vector2(112, 60), Assert.Single(layer.Curves).EvaluateVector(1));
+        var after = Curve(reopened);
+        Assert.Equal(3, after.Keys.Length);
+        Assert.Equal(42, after.EvaluateVector3(1.5).Z);
+        for (var i = 0; i <= 24; i++)
+        {
+            var expected = before.EvaluateVector3(i / 12d);
+            var actual = after.EvaluateVector3(i / 12d);
+            Assert.Equal(expected.X, actual.X, 8);
+            Assert.Equal(expected.Y, actual.Y, 8);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task FourChannelGraphValuesPersistOnOnlyTheSelectedCompositionInstance()
     {
         var sourcePort = GraphModes.Input("Channels", "Vector4", 0, 0);

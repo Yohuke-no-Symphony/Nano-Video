@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Effects;
 
@@ -9,6 +10,7 @@ internal sealed partial class EffectImportWindow : Window
     public EffectImportWindow(EffectImportViewModel model)
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         DataContext = model;
     }
 

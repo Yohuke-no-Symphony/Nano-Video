@@ -30,7 +30,6 @@ internal sealed partial class StudioController
         SequenceEditor.SettingsRequested += () => _ = RunAsync(TimelineSettingsAsync);
         SequenceEditor.SelectionChanged += () =>
         {
-            RefreshEffects();
             var selection = SequenceEditor.Selection;
             FollowTimelineSelection(selection);
             if (selectedNode.HasValue && SequenceEditor.Selection != default)
@@ -39,7 +38,7 @@ internal sealed partial class StudioController
             }
             else
             {
-                InspectSelection();
+                InspectTimelineSelection(selection);
             }
         };
         SequenceEditor.OpenGraph += id => OpenGraphFile(id, fromTimeline: true);
@@ -70,10 +69,8 @@ internal sealed partial class StudioController
         {
             SequenceEditor.Show(Document);
             InspectSelection();
-            RefreshEffects();
         };
         SequenceEditor.Show(Document);
-        RefreshEffects();
     }
 
     private void ShowTracks(FramePipeline current)

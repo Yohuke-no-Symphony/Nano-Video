@@ -85,15 +85,15 @@ public sealed class LevelMeter
 }
 ```
 
-- `Input` 和 `Output` 的首个参数是脚本内唯一的端口 ID，第二个参数为显示名称。修改显示名称或 C# 成员名时保留 ID。输入属性需要公开的 `get` 和 `set`。至少声明一个输出，类型可以是 `double`、`Vector2` 或 `DrawCommand[]`。
+- `Input` 和 `Output` 的首个参数是脚本内唯一的端口 ID，第二个参数为显示名称。修改显示名称或 C# 成员名时保留 ID。输入属性需要公开的 `get` 和 `set`。至少声明一个输出，类型可以是 `double`、`Vector2`、`Vector3` 或 `DrawCommand[]`。
 - 数值输入使用 `double`，可以指定默认值与 `Range`。序列输入使用 `float[]`，可接频谱或波形。未连接时获得空数组，读取下标前先检查 `Length`。序列不接受数值默认值和 `Range`。
 - 端口面板可以增加数值和向量的输入输出、序列输入或图层输出。用「写入代码」更新声明。修改继承的属性时，请在声明它的基类文件里编辑。
 - 编辑器会自动保存并编译。Ctrl / ⌘ + Enter 可以立即触发检查。底部诊断显示文件名和行列，当前文件内的错误带有红色波浪线与行末说明。编译失败时保留旧端口及连线，修复后更新所有引用。
-- `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，通过 `series` 接收 `IReadOnlyDictionary<string, float[]>`。向量输入通过 `vectors` 传入，结果在 `ScriptResult.Vectors` 中。各字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
+- `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，通过 `series` 接收 `IReadOnlyDictionary<string, float[]>`。二维、三维向量分别通过 `vectors`、`vectors3` 传入，结果在 `ScriptResult.Vectors`、`ScriptResult.Vectors3` 中。各字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
 
 ### 位置加偏移
 
-使用 `NanoVideo.Core.Projects.Vector2`。输入的两个默认值依次对应 X、Y，省略时为零。`Range` 对两个分量分别检查。向量支持加减、逐分量乘除以及标量缩放。
+使用 `NanoVideo.Core.Projects.Vector2`。输入的两个默认值依次对应 X、Y，省略时为零。`Range` 对每个分量分别检查。向量支持加减、逐分量乘除以及标量缩放。需要第三个通道时使用 `NanoVideo.Core.Projects.Vector3`，例如 `[Input("point", "位置和半径", 80, 45, 12)] public Vector3 Point { get; set; }`。把 `Vector3` 输出接到 HLSL 的 `float3` 输入即可使用所有通道。
 
 ```csharp
 using NanoVideo.Core.Frames;

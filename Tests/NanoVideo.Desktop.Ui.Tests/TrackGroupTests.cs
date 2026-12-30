@@ -115,9 +115,9 @@ public sealed class TrackGroupTests
             var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
             var playback = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]).DataContext);
             playback.Editor.Select(new(track.Id, clip.Id, first.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             Render(window);
-            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
             await Edit(effects, "当前实例");
             var key = groups.Id.ToString("N");
             EffectInstance Instance(int index) => studio.Document.Sequence.Tracks[0].Clips[index].Generator!;
@@ -142,7 +142,7 @@ public sealed class TrackGroupTests
                     await Task.Delay(10, timeout.Token);
                 }
                 Assert.Equal("目标", Assert.Single(model.Visible).Name);
-                var view = Assert.IsType<TrackGroupView>(dialog.Content);
+                var view = Assert.Single(dialog.GetVisualDescendants().OfType<TrackGroupView>());
                 Render(dialog);
                 view.SchemeNameBox.Text = name;
                 if (model.Groups.Count == 0)
@@ -256,7 +256,7 @@ public sealed class TrackGroupTests
         try
         {
             var task = dialog.ShowDialog<NoteGroupScheme?>(owner);
-            var view = Assert.IsType<TrackGroupView>(dialog.Content);
+            var view = Assert.Single(dialog.GetVisualDescendants().OfType<TrackGroupView>());
             Render(dialog);
             Assert.Equal("B", Selector(view, "01").SelectedItem);
             Assert.Equal("自动 · A", Selector(view, "02").SelectedItem);
@@ -312,7 +312,7 @@ public sealed class TrackGroupTests
                 var model = new TrackGroupViewModel(original, [asset], (_, _) => Task.FromResult((tracks, Array.Empty<string>())));
                 var dialog = new TrackGroupWindow(model);
                 var task = dialog.ShowDialog<NoteGroupScheme?>(owner);
-                var view = Assert.IsType<TrackGroupView>(dialog.Content);
+                var view = Assert.Single(dialog.GetVisualDescendants().OfType<TrackGroupView>());
                 Render(dialog);
                 Assert.Equal("未命名轨道", model.Visible[0].Name);
                 view.SearchBox.Text = "琴";

@@ -7,12 +7,20 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed class VectorEditor : Grid
 {
-    public VectorEditor(TextBox x, TextBox y, double step = 1)
+    public VectorEditor(TextBox x, TextBox y, double step = 1) : this([x, y], step, ["X", "Y"])
     {
-        ColumnDefinitions = new("Auto,*,Auto,*");
+    }
+
+    public VectorEditor(IReadOnlyList<TextBox> inputs, double step, IReadOnlyList<string> axes)
+    {
+        if (inputs.Count is < 2 or > 4 || inputs.Count != axes.Count)
+        {
+            throw new ArgumentException(nameof(axes));
+        }
+        ColumnDefinitions = new(string.Join(",", Enumerable.Repeat("Auto,*", inputs.Count)));
         ColumnSpacing = 3;
-        XLabel = Axis(x, "X", 0, "#F19B91");
-        YLabel = Axis(y, "Y", 2, "#8AD5BF");
+        string[] colors = ["#F19B91", "#8AD5BF", "#91B8F5", "#C5A1FF"];
+        Labels = inputs.Select((input, index) => Axis(input, axes[index], index * 2, colors[index])).ToArray();
 
         NumericDragLabel Axis(TextBox input, string axis, int column, string color)
         {
@@ -33,6 +41,7 @@ internal sealed class VectorEditor : Grid
         }
     }
 
-    public NumericDragLabel XLabel { get; }
-    public NumericDragLabel YLabel { get; }
+    public IReadOnlyList<NumericDragLabel> Labels { get; }
+    public NumericDragLabel XLabel => Labels[0];
+    public NumericDragLabel YLabel => Labels[1];
 }

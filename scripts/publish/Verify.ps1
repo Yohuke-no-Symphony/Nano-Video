@@ -159,17 +159,20 @@ function Test-NanoVideoManagedPayload
 function Test-NanoVideoShaderRuntime
 {
     param([string] $Payload, [Collections.IDictionary] $Manifest)
+    $decoding = @('nv_decode_create','nv_decode_open','nv_decode_read','nv_decode_forward','nv_decode_cancel','nv_decode_destroy')
     $rendering = @(
         'nv_hlsl_create','nv_hlsl_destroy','nv_hlsl_error','nv_hlsl_fields','nv_hlsl_compile','nv_hlsl_spirv',
         'nv_hlsl_enable_high_precision','nv_hlsl_configure','nv_hlsl_set_instances','nv_hlsl_set_buffer',
         'nv_hlsl_set_value','nv_hlsl_set_image','nv_hlsl_set_sampler','nv_hlsl_bind_resource','nv_hlsl_draw',
         'nv_hlsl_reset','nv_hlsl_history_create','nv_hlsl_history_clone','nv_hlsl_history_destroy',
         'nv_hlsl_history_bytes','nv_hlsl_history_error','nv_hlsl_begin_frame','nv_hlsl_record','nv_hlsl_submit',
+        'nv_hlsl_draw_image','nv_hlsl_submit_image','nv_hlsl_image_pixels','nv_hlsl_image_release',
         'nv_hlsl_end_frame'
     )
     $libraries = if ($IsMacOS)
     {
         @{
+            'libnanovideo_media.dylib' = $decoding
             'libnanovideo_rendering.dylib' = $rendering
             'libMoltenVK.dylib' = @('vkGetInstanceProcAddr')
             'libvk_swiftshader.dylib' = @('vkGetInstanceProcAddr')
@@ -179,6 +182,7 @@ function Test-NanoVideoShaderRuntime
     else
     {
         @{
+            'nanovideo_media.dll' = $decoding
             'nanovideo_rendering.dll' = $rendering
             'vk_swiftshader.dll' = @('vkGetInstanceProcAddr')
             'dxcompiler.dll' = @('DxcCreateInstance')

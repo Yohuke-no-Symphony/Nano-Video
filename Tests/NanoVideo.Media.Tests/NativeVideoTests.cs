@@ -1,10 +1,128 @@
 using System.Diagnostics;
 using NanoVideo.Core.Projects;
+using NanoVideo.Media.Interop;
 
 namespace NanoVideo.Media.Tests;
 
 public sealed class NativeVideoTests
 {
+    [Fact]
+    public async Task EqualTimestampsUseLastImageForPlaybackSeekAndPrefetchedWindows()
+    {
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "equal-pts.mkv");
+        await EncodeAsync("-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10:duration=1",
+            "-vf", "setpts=floor(N/2)", "-fps_mode", "passthrough", "-c:v", "ffv1", "-g", "10", path);
+        using var source = await VideoSource.OpenAsync(path, mode: HardwareMode.Cpu);
+        using var raw = new NativeVideoDecoder(path, (int)HardwareMode.Cpu);
+        raw.Open(source.Info.VideoStreamIndex, 0);
+        var pixels = new byte[source.Width * source.Height * 4];
+        var pairs = new List<VideoFrame>();
+        while (raw.Read(pixels, source.Width, source.Height, null) is { } time)
+        {
+            pairs.Add(new(source.Width, source.Height, time, pixels.ToArray()));
+        }
+        Assert.Equal(10, pairs.Count);
+        for (var i = 0; i < pairs.Count; i += 2)
+        {
+            Assert.Equal(pairs[i].Seconds, pairs[i + 1].Seconds);
+            Assert.NotEqual(pairs[i].Bgra, pairs[i + 1].Bgra);
+        }
+        using var forward = new NativeVideoDecoder(path, (int)HardwareMode.Cpu);
+        forward.Open(source.Info.VideoStreamIndex, 0);
+        Assert.Equal(.1, forward.ReadForward(pixels, source.Width, source.Height, .1, out var skipped));
+        Assert.True(skipped);
+        Assert.Equal(pairs[3].Bgra, pixels);
+        Assert.Equal(.2, forward.ReadForward(pixels, source.Width, source.Height, .15, out skipped));
+        Assert.False(skipped);
+        Assert.Equal(pairs[5].Bgra, pixels);
+        Assert.Equal(pairs[1].Bgra, (await source.GetFrameAsync(0)).Bgra);
+        var window = await source.GetFrameWindowAsync(0);
+        Assert.Equal(.1, window.EndSeconds);
+        Assert.Equal(pairs[3].Bgra, (await source.GetFrameAsync(.1)).Bgra);
+        Assert.Equal(pairs[7].Bgra, (await source.GetFrameAsync(.3)).Bgra);
+        Assert.Equal(pairs[3].Bgra, (await source.GetFrameAsync(.1)).Bgra);
+    }
+
+    [Fact]
+    public async Task ForwardSelectionMatchesSequentialPixelsAndDoesNotFillSkippedIntervals()
+    {
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "forward.mkv");
+        await EncodeAsync("-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10:duration=4",
+            "-vf", @"setpts=if(lt(N\,10)\,N\,N+7)", "-fps_mode", "passthrough", "-c:v", "ffv1", "-g", "20", path);
+        using var source = await VideoSource.OpenAsync(path, mode: HardwareMode.Cpu);
+        using var sequential = new NativeVideoDecoder(path, (int)HardwareMode.Cpu);
+        using var forward = new NativeVideoDecoder(path, (int)HardwareMode.Cpu);
+        sequential.Open(source.Info.VideoStreamIndex, 0);
+        forward.Open(source.Info.VideoStreamIndex, 0);
+        var expected = new List<VideoFrame>();
+        var width = source.Width;
+        var height = source.Height;
+        var pixels = new byte[width * height * 4];
+        while (sequential.Read(pixels, width, height, null) is { } time)
+        {
+            expected.Add(new(width, height, time, pixels.ToArray()));
+        }
+        Assert.Equal(40, expected.Count);
+        (double At, int Index, bool Gap)[] targets =
+        [
+            (0, 0, false), (.1, 1, false), (Math.BitDecrement(.7), 6, true), (.75, 7, false), (1.25, 9, true),
+            (1.5, 10, false), (2.7, 20, true), (2.8, 21, false), (4.69, 39, true)
+        ];
+        foreach (var (at, index, gap) in targets)
+        {
+            var pts = forward.ReadForward(pixels, width, height, at, out var skipped);
+            Assert.Equal(expected[index].Seconds, pts);
+            Assert.Equal(gap, skipped);
+            Assert.Equal(expected[index].Bgra, pixels);
+        }
+        Assert.Null(forward.ReadForward(pixels, width, height, 4.69, out _));
+        var beforeCut = Math.BitDecrement(.7) - VideoSource.PTS_ROUNDING_SECONDS;
+        foreach (var at in new[] { 0d, beforeCut, .7, .2, .8, 1.4, 1.69, 1.7, 3.5, 2.4, 4.3, 4.69 })
+        {
+            var index = expected.FindLastIndex(frame => frame.Seconds <= at);
+            var window = await source.GetFrameWindowAsync(at);
+            Assert.Equal(expected[index].Seconds, window.Frame.Seconds);
+            Assert.Equal(expected[index].Bgra, window.Frame.Bgra);
+            Assert.Equal(index + 1 < expected.Count ? expected[index + 1].Seconds : source.DurationSeconds, window.EndSeconds);
+            Assert.True(window.Contains(at));
+        }
+        Assert.Equal(3.5, await source.StepAsync(3.6, -1), 8);
+    }
+
+    [Theory]
+    [InlineData("yuv420p")]
+    [InlineData("yuv420p10le")]
+    public async Task ParallelColorConversionMatchesEveryPixelOfSingleThreadTiles(string format)
+    {
+        using var input = new AudioFixture();
+        var source = $"testsrc=size=64x48:rate=25:duration=0.04,format={format},pad=96:80:16:16:color=gray";
+        // 单块走单线程。灰色边缘隔离色度采样，尺寸对齐 Bayer 周期，拼接后每块都应产生相同的 BGRA。
+        async Task<VideoFrame> Decode(string name, string filters)
+        {
+            var path = Path.Combine(input.DirectoryPath, name + ".mkv");
+            await EncodeAsync("-f", "lavfi", "-i", source + filters, "-frames:v", "1", "-colorspace", "bt709",
+                "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-c:v", "ffv1", path);
+            using var reader = await VideoSource.OpenAsync(path, mode: HardwareMode.Cpu);
+            return await reader.GetFrameAsync(0);
+        }
+        var tile = await Decode("tile", "");
+        var large = await Decode("tiles", ",loop=loop=279:size=1:start=0,tile=20x14:nb_frames=280");
+        Assert.Equal(20 * tile.Width, large.Width);
+        Assert.Equal(14 * tile.Height, large.Height);
+        var stride = tile.Width * 4;
+        for (var y = 0; y < large.Height; y++)
+        {
+            var expected = tile.Bgra.AsSpan(y % tile.Height * stride, stride);
+            for (var x = 0; x < large.Width; x += tile.Width)
+            {
+                var actual = large.Bgra.AsSpan((y * large.Width + x) * 4, stride);
+                Assert.True(actual.SequenceEqual(expected), $"BGRA mismatch at tile x={x}, row={y}");
+            }
+        }
+    }
+
     [Fact]
     public async Task UnsupportedHardwareFallsBackBeforeDeliveryAndPreservesStraightAlpha()
     {

@@ -13,6 +13,43 @@ public sealed class PreviewQualityTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-preview-quality-");
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(16.375)]
+    public void ParallelImageInputKeepsAllPixelsAcrossStripBoundaries(double angle)
+    {
+        var size = new SKSizeI(1923, 1081);
+        using var picture = new SKBitmap(91, 87);
+        for (var y = 0; y < picture.Height; y++)
+        {
+            for (var x = 0; x < picture.Width; x++)
+            {
+                picture.SetPixel(x, y, new SKColor((byte)(x * 77), (byte)(y * 41), (byte)(x + y), (byte)(x * 3 + y)));
+            }
+        }
+        picture.SetImmutable();
+        using var source = SKImage.FromBitmap(picture);
+        var layer = new ImageLayer(canvas => canvas.DrawImage(source, SKRect.Create(-7, -3, 1930, 1086),
+            new SKSamplingOptions(SKFilterMode.Linear)));
+        var draw = layer.Transform(new ClipTransform
+        {
+            Position = new(-1.713, 2.817), Scale = new(1.003, .992), Rotation = angle
+        }, size);
+        using var pool = new LayerSurfacePool(size);
+        byte[] Read(Action<SKCanvas> action)
+        {
+            byte[] data = [];
+            pool.WithInput(action, image =>
+            {
+                using var pixels = image!.PeekPixels();
+                data = pixels.GetPixelSpan().ToArray();
+            });
+            return data;
+        }
+        var reference = Read(canvas => draw(canvas));
+        Assert.True(reference.AsSpan().SequenceEqual(Read(draw)));
+    }
+
+    [Theory]
     [InlineData(1, 2, 2, 128)]
     [InlineData(1, 4, 4, 64)]
     [InlineData(2, 4, 1, 253)]
@@ -108,6 +145,41 @@ public sealed class PreviewQualityTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => proxies.ReadAsync(source, .4, sample, new(true)));
         proxies.Clear();
         Assert.NotSame(proxy, await proxies.ReadAsync(source, .4, sample, token));
+
+        using var start = await pipeline.RecordPreviewAsync(new(0, file.Document.FrameRate), token, null);
+        using var cut = await pipeline.RecordPreviewAsync(new(3, file.Document.FrameRate), token, null);
+        using var back = await pipeline.RecordPreviewAsync(new(2, file.Document.FrameRate), token, new(2));
+        Assert.True(Draw(canvas => canvas.DrawPicture(start)).Red > 220);
+        Assert.True(Draw(canvas => canvas.DrawPicture(cut)).Blue > 220);
+        Assert.True(Draw(canvas => canvas.DrawPicture(back)).Red > 220);
+
+        // 有选段入点、变速和可变 PTS 时，限帧预读也不能污染暂停、回拖或导出的帧。
+        var trimmed = file with { Document = file.Document with { Range = new(.1, .9) } };
+        using var limited = await FramePipeline.LoadAsync(trimmed, token, decodeMode: HardwareMode.Cpu);
+        using var exact = await FramePipeline.LoadAsync(trimmed, token, decodeMode: HardwareMode.Cpu);
+        foreach (var (index, next) in new[] { (0, 2), (2, 5), (5, 7), (1, 3), (0, 3), (3, 6) })
+        {
+            var frame = new FrameContext(index, file.Document.FrameRate);
+            using var recorded = await limited.RecordPreviewAsync(frame, token, null, next);
+            var expected = Draw(await exact.EvaluateAsync(frame, token));
+            Assert.Equal(expected, Draw(canvas => canvas.DrawPicture(recorded)));
+            Assert.Equal(expected, Draw(await limited.EvaluateAsync(frame, token)));
+        }
+        var recording = new PreviewRecording(nextSeconds: .2);
+        recording.TrackVideo(source, .9);
+        Assert.Equal(.9, recording.VideoTargets![source]);
+        recording.TrackVideo(source, 1.2);
+        Assert.Null(recording.VideoTargets[source]);
+        for (var repeat = 0; repeat < 3; repeat++)
+        {
+            for (var index = 0; index < 10; index++)
+            {
+                using var later = await pipeline.RecordPreviewAsync(new(index, file.Document.FrameRate), token, null);
+            }
+        }
+        pipeline.Dispose();
+        Assert.True(Draw(canvas => canvas.DrawPicture(start)).Red > 220);
+        Assert.True(Draw(canvas => canvas.DrawPicture(cut)).Blue > 220);
     }
 
     private ProjectFile Create(ProjectDocument document) => new(Path.Combine(root.FullName, "Preview.nvproj"), document);

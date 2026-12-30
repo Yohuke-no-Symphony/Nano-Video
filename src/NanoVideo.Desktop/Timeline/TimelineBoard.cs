@@ -327,27 +327,21 @@ internal sealed partial class TimelineBoard : Control
         }
         var (min, span) = TimelineDrawing.ValueRange(curve);
         double Y(double value) => y + 45 - 36 * (value - min) / span;
-        Point? last = null;
-        Point? lastY = null;
+        Span<Point> previous = stackalloc Point[3];
         for (var x = start; x <= finish; x += 2)
         {
             var time = (x - Pixel(row.Start)) * Units;
-            var vector = curve.IsVector ? curve.EvaluateVector(time) : default;
-            var next = new Point(x, Y(curve.IsVector ? vector.X : curve.Evaluate(time)));
-            if (last is { } previous)
+            var value = curve.EvaluateValue(time);
+            for (var axis = 0; axis < value.Count; axis++)
             {
-                context.DrawLine(TimelinePaint.Active, previous, next);
-            }
-            if (curve.IsVector)
-            {
-                var other = new Point(x, Y(vector.Y));
-                if (lastY is { } prior)
+                var next = new Point(x, Y(value[axis]));
+                if (x > start)
                 {
-                    context.DrawLine(TimelinePaint.VectorY, prior, other);
+                    var pen = axis switch { 1 => TimelinePaint.VectorY, 2 => TimelinePaint.VectorZ, _ => TimelinePaint.Active };
+                    context.DrawLine(pen, previous[axis], next);
                 }
-                lastY = other;
+                previous[axis] = next;
             }
-            last = next;
         }
         foreach (var key in curve.Keys)
         {

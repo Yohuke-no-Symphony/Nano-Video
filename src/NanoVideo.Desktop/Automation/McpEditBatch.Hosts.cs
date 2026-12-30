@@ -40,9 +40,7 @@ internal sealed partial class McpEditBatch
             else
             {
                 var effect = NewEffect(document, input, id, track, clip, legacy);
-                sequence = clip is null
-                    ? TimelineProperties.ChangeEffects(sequence, host, list => [.. list, effect])
-                    : ClipComponents.Attach(sequence, host, effect);
+                sequence = ClipComponents.Attach(sequence, host, effect);
             }
         }
         else if (!legacy && scripts.Any(script => script.Id == id))
@@ -115,9 +113,10 @@ internal sealed partial class McpEditBatch
         }
         var role = input.Has("type") ? input.Kind<EffectRole>("type") :
             graph is not null ? ComponentCatalog.RoleFor(graph.Kind) :
-            legacy ? EffectRole.MaterialEffect : input.Has("materialId") ? EffectRole.ContentMaterial : throw McpInputs.Invalid("type");
+            !input.Has("materialId") ? throw McpInputs.Invalid("type") :
+            legacy || clip is null ? EffectRole.MaterialEffect : EffectRole.ContentMaterial;
         var descriptor = ComponentCatalog.Get(role);
-        if (clip is null && (track.Kind != TrackKind.Group || role is not (EffectRole.Graph or EffectRole.MaterialEffect)) ||
+        if (clip is null && !descriptor.CanAttach(track) ||
             clip is { HasPicture: false } && legacy && role is EffectRole.Graph or EffectRole.MaterialEffect ||
             graph?.Definition is not null && (clip is null || !clip.HasPicture || clip.EffectsLink.HasValue))
         {

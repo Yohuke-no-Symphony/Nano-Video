@@ -51,12 +51,12 @@ internal static class StudioUi
     }
 
     public static Window Dialog(string title, Control body, double width = 490) =>
-        new()
+        WindowHeader.Attach(new Window()
         {
             Title = title, Content = new Border { Padding = new(20), Child = body },
             CanResize = false, SizeToContent = SizeToContent.Height, Width = width,
             Background = Brush.Parse("#1B1D20"), WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        });
 
     public static async Task<int> Choose(Window owner, string title, string message, params string[] labels)
     {

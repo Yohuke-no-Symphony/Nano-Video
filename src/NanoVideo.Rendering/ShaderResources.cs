@@ -7,6 +7,8 @@ internal sealed class ShaderResources
 
     public bool Any => formats.Count > 0;
 
+    internal static bool IsPrevious(string name) => name.StartsWith(PREVIOUS, StringComparison.Ordinal);
+
     public void Add(IReadOnlyDictionary<string, string> uniforms)
     {
         foreach (var (name, type) in uniforms)
@@ -15,7 +17,7 @@ internal sealed class ShaderResources
             {
                 continue;
             }
-            if (name.StartsWith(PREVIOUS, StringComparison.Ordinal) ||
+            if (IsPrevious(name) ||
                 formats.TryGetValue(name, out var expected) && type[2..] != expected)
             {
                 throw new InvalidDataException($"HLSL {type} {name}");
@@ -26,7 +28,7 @@ internal sealed class ShaderResources
 
     public int? Source(string name, string type)
     {
-        var previous = name.StartsWith(PREVIOUS, StringComparison.Ordinal);
+        var previous = IsPrevious(name);
         if (!formats.TryGetValue(previous ? name[PREVIOUS.Length..] : name, out var format))
         {
             return null;

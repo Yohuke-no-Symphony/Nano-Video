@@ -70,13 +70,7 @@ public static class FfmpegVideoWriter
         }
     }
 
-    public static long FrameCount(double start, double duration, FrameRate rate)
-    {
-        var end = start + duration;
-        var rounding = start > 0 ? Math.BitIncrement(end) - end : 0;
-        var frames = (duration - rounding) * rate.Numerator / rate.Denominator;
-        return Math.Max(1, checked((long)Math.Ceiling(Math.BitDecrement(frames))));
-    }
+    public static long FrameCount(double start, double duration, FrameRate rate) => rate.CountFrames(start, duration);
 
     private static async Task EncodeAsync(string folder, string temporary, string? audio, ProjectDocument document,
         long count, VideoExportOptions options, ChapterMetadata[] chapters,

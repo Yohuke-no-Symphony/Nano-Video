@@ -22,6 +22,7 @@ internal static class McpPropertyRules
         {
             "Opacity" or "Reveal" or "StrokeEnd" or "Match" => (0, 1, "ratio"),
             "FontSize" => (1, 8192, "px"),
+            LayerChannels.LAYOUT_SIZE when field.Layout == NumericLayout.Size => (1, null, "px"),
             "LineHeight" => (.5, 5, "ratio"),
             "Tracking" => (-1024, 4096, "px"),
             "FillBlur" or "OutlineBlur" or "OutlineWidth" or "ShadowBlur" or "StrokeWidth" => (0, 2048, "px"),
@@ -97,7 +98,8 @@ internal static class McpPropertyRules
                 {
                     if (effect.Material is { } material && material.MaterialId == resource.Id &&
                         !material.Values.ContainsKey(key) && !material.Textures.ContainsKey(key) &&
-                        !effect.Parameters.ContainsKey(key) && !effect.VectorParameters.ContainsKey(key))
+                        !effect.Parameters.ContainsKey(key) && !effect.VectorParameters.ContainsKey(key) &&
+                        effect.ExtendedParameters?.ContainsKey(key) != true)
                     {
                         yield return effect.Id;
                     }

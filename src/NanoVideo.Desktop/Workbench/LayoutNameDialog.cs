@@ -58,6 +58,7 @@ internal sealed class LayoutNameDialog : Window
             }
         };
 
+        WindowHeader.Attach(this);
         Opened += (_, _) =>
         {
             if (!confirm)

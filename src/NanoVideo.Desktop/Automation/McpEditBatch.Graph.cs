@@ -279,7 +279,16 @@ internal sealed partial class McpEditBatch
             throw new McpFailure("invalid_reference", "Only built-in nodes and existing project definitions can be used.",
                 new { kind });
         }
-        return NodeCatalog.Create(kind, x, y);
+        var builtIn = NodeCatalog.Create(kind, x, y);
+        if (kind is "SetVariable" or "GetVariable" && input.Optional("portType") is { } variableType)
+        {
+            if (!LogicGraphs.Types.Contains(variableType) || !GraphModes.InputTypes(owner.Kind).Contains(variableType))
+            {
+                throw McpInputs.Invalid("portType");
+            }
+            return NodeInputs.WithVariableType(builtIn, variableType);
+        }
+        return builtIn;
     }
 
     private static VisualNode EditNode(McpEditArguments input, NodeGraph graph, VisualNode node)
@@ -356,7 +365,7 @@ internal sealed partial class McpEditBatch
                     ("Number", 1) when !(value.X < port.Minimum || value.X > port.Maximum) =>
                         NodeInputs.WithValue(node, entry.Name, value.X.ToString("R", CultureInfo.InvariantCulture)),
                     ("Vector2", 2) => NodeInputs.WithVector(node, entry.Name, value.Vector),
-                    ("Vector3", 3) or ("Vector4", 4) when node.Kind is "Shader" or "Subgraph" =>
+                    ("Vector3", 3) or ("Vector4", 4) when NodeInputs.SupportsChannels(node, port) =>
                         NodeInputs.WithChannels(node, entry.Name, GraphInputDefaults.Format(value)),
                     _ => throw McpInputs.Invalid(entry.Name)
                 };

@@ -92,6 +92,18 @@ public sealed class VfxPreviewInteractionTests
 
             Assert.True(model.CanPlay, model.Status);
             Assert.False(model.SimplifiedPreview);
+            var samples = new List<PreviewSample>();
+            studio.PreviewRequested += samples.Add;
+            var released = await Presented(false, () =>
+            {
+                model.BeginScrub();
+                model.Seek(.25);
+                model.Seek(.5);
+                model.EndScrub();
+            });
+            studio.PreviewRequested -= samples.Add;
+            Assert.Equal(released.Index, samples.Last().Index);
+            Assert.All(samples.SkipLast(1), sample => Assert.Equal(0, sample.Submitted));
             var baseline = await Presented(false, () => model.Seek(2));
             var click = toggle.TranslatePoint(new Rect(toggle.Bounds.Size).Center, window)!.Value;
             window.MouseMove(click);

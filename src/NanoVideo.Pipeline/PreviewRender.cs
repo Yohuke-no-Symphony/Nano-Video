@@ -22,11 +22,26 @@ internal sealed class PreviewRender
     internal int Divisor { get; private set; }
     internal int ProxyHits { get; set; }
     internal int ProxyMisses { get; set; }
+    internal long ReplayedFrames { get; set; }
+    internal long OmittedHistoryLayers { get; set; }
+    internal long CheckpointBytes { get; set; }
+    internal TimeSpan Video { get; set; }
+    internal TimeSpan RasterInput { get; set; }
+    internal int DirectVideoInputs { get; set; }
+    internal string? Decoder { get; set; }
     internal TimeSpan Script { get; private set; }
     internal TimeSpan Shader { get; private set; }
     internal ShaderBackend? Backend { get; private set; }
 
     internal void UseOriginal() => Divisor = 1;
+
+    internal void IncludeMaterial(PreviewRender other)
+    {
+        Shader += other.Shader;
+        Backend ??= other.Backend;
+        RasterInput += other.RasterInput;
+        DirectVideoInputs += other.DirectVideoInputs;
+    }
 
     internal SKSizeI RasterSize(SKSizeI size) =>
         new((size.Width - 1) / Divisor + 1, (size.Height - 1) / Divisor + 1);

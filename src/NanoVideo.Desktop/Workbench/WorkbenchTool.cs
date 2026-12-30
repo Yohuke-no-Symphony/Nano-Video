@@ -15,12 +15,24 @@ internal sealed class WorkbenchTool : Tool, IDeferredContentPresentation
         CanPin = false;
         CanFloat = true;
         CanDockAsDocument = false;
-        DockHost.Child = Body;
+        if (panel == WorkbenchPanel.Properties)
+        {
+            Grid.SetRow(Footer, 1);
+            DockHost.Child = new Grid { RowDefinitions = new("*,Auto"), Children = { Body, Footer } };
+        }
+        else
+        {
+            DockHost.Child = Body;
+        }
     }
 
     public WorkbenchPanel Panel { get; }
     public bool IsPinnedInspector { get; init; }
     public bool DeferContentPresentation => false;
+    internal ContentControl Footer { get; } = new()
+    {
+        HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
+    };
     public Border DockHost { get; } = new();
     public ContentControl Body { get; } = new()
     {

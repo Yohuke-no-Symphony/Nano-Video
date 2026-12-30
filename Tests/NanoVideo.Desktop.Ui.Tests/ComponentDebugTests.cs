@@ -75,12 +75,12 @@ public sealed class ComponentDebugTests
             var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
-            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
             var track = studio.Document.Sequence.Tracks.Single();
             var clip = track.Clips.Single();
             var id = clip.Components.Single().Id;
             editor.Select(new(track.Id, clip.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
             while (editor.CurrentComponentFrame(id) is null)

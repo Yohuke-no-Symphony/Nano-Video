@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using NanoVideo.Desktop.ViewModels;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Views;
 
@@ -9,6 +10,7 @@ internal sealed partial class AboutWindow : Window
     public AboutWindow()
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         DataContext = new AboutViewModel();
     }
 

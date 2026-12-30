@@ -17,5 +17,6 @@ internal sealed class TrackGroupWindow : Window
         Closed += (_, _) => model.StopReading();
         DataContext = model;
         Content = new TrackGroupView();
+        WindowHeader.Attach(this);
     }
 }

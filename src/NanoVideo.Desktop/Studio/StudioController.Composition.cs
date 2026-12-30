@@ -85,50 +85,37 @@ internal sealed partial class StudioController
             field.ContextMenu ??= new();
             field.ContextMenu.Items.Add(expose);
         }
+        if (clip is { HasPicture: true, CompositionId: { } id } && Document.Timelines.Any(t => t.Id == id))
+        {
+            AddInspectorMenu(header, "Open", "CompositionOpen", () => _ = RunAsync(() => EnterCompositionAsync(id)), !locked);
+            AddInspectorMenu(header, "Copy", "CompositionDetach", () => _ = RunAsync(() => DetachCompositionAsync(clip.Id)), !locked);
+            var pin = buildingInspector;
+            var advanced = instanceFields.TryGetValue(host, out var path) && path.InstancePath.FirstOrDefault() == clip.Id;
+            AddInspectorMenu(header, "Properties", advanced ? "CompositionParameters" : "CompositionFields",
+                () => ShowInstanceFields(clip, pin, advanced ? null : new(new(Guid.Empty, ""))), !locked);
+            if (clip.TextOverrides.Count + clip.ImageOverrides.Count + clip.PropertyOverrides.Length > 0)
+            {
+                AddInspectorMenu(header, "Refresh", "CompositionReset", () => SequenceEditor.Commit(sequence =>
+                    TimelineProperties.ChangeClip(sequence, clip.Id, current => current with
+                    {
+                        TextOverrides = [], ImageOverrides = [], PropertyOverrides = []
+                    })), !locked);
+            }
+        }
         if (clip is null ? SequenceEditor.CanExtractTrack(track) : clip.Kind != ClipKind.Midi)
         {
-            header.AddMenu("Layers", "CompositionExtract", () =>
-                SequenceEditor.ExtractComposition(track.Id, clip is null ? [] : [clip.Id])).IsEnabled = !locked;
+            AddInspectorMenu(header, "Layers", "CompositionExtract", () =>
+                SequenceEditor.ExtractComposition(track.Id, clip is null ? [] : [clip.Id]), !locked);
         }
         if (clip is { HasPicture: true })
         {
-            header.AddMenu("Effect", "LayerEffectExtract", () => SequenceEditor.ExtractLayerEffect(clip.Id)).IsEnabled =
-                !locked && TimelineEditorViewModel.CanExtractLayerEffect(clip);
+            AddInspectorMenu(header, "Effect", "LayerEffectExtract", () => SequenceEditor.ExtractLayerEffect(clip.Id),
+                !locked && TimelineEditorViewModel.CanExtractLayerEffect(clip));
             var linked = clip.AnimationLink.HasValue || clip.EffectsLink.HasValue || clip.StyleLink.HasValue;
             if (linked || Document.Timelines.Length > 1 || track.Clips.Length > 1 || Document.Sequence.Tracks.Length > 1)
             {
-                header.AddMenu("Link", linked ? "CompositionLinks" : "CompositionLinkProperties",
-                    () => _ = RunAsync(() => LinkClipAsync(clip))).IsEnabled = !locked;
-            }
-        }
-    }
-
-    private void InspectComposition(Track track, Clip clip)
-    {
-        if (!clip.HasPicture)
-        {
-            return;
-        }
-        void Update(Func<Clip, Clip> apply) =>
-            SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, apply));
-
-        if (clip.CompositionId is { } id && Document.Timelines.FirstOrDefault(t => t.Id == id) is { } child)
-        {
-            properties.Children.Add(new WrapPanel
-            {
-                Children =
-                {
-                    Button(UiLanguage.Resource("CompositionOpen"), () => _ = RunAsync(() => EnterCompositionAsync(id))),
-                    Button(UiLanguage.Resource("CompositionDetach"), () => _ = RunAsync(() => DetachCompositionAsync(clip.Id)))
-                }
-            });
-            InspectInstanceFields(clip, child);
-            if (clip.TextOverrides.Count + clip.ImageOverrides.Count + clip.PropertyOverrides.Length > 0)
-            {
-                properties.Children.Add(Button(UiLanguage.Resource("CompositionReset"), () => Update(c => c with
-                {
-                    TextOverrides = [], ImageOverrides = [], PropertyOverrides = []
-                })));
+                AddInspectorMenu(header, "Link", linked ? "CompositionLinks" : "CompositionLinkProperties",
+                    () => _ = RunAsync(() => LinkClipAsync(clip)), !locked);
             }
         }
     }

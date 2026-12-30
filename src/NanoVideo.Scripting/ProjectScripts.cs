@@ -10,7 +10,7 @@ using NanoVideo.Core.Projects;
 namespace NanoVideo.Scripting;
 
 /// <summary>一个工程的一次静态编译结果。只有工作进程会加载生成的程序集。</summary>
-public sealed class ProjectScripts
+public sealed partial class ProjectScripts
 {
     private readonly Dictionary<Guid, ScriptAnalysis> analyses = [];
     private readonly Dictionary<Guid, ComponentSchema> components = [];
@@ -102,6 +102,7 @@ public sealed class ProjectScripts
         if (Success && ScriptCache.Read(key) is { } cached)
         {
             Artifact = cached;
+            Inspectors = new(cached.Build.Inspectors);
             FromCache = true;
             diagnostics.AddRange(cached.Build.Diagnostics);
             for (var i = 0; i < Scripts.Length; i++)
@@ -135,7 +136,6 @@ public sealed class ProjectScripts
         }
 
         var scriptIds = files.ToDictionary(pair => pair.Value, pair => pair.Key);
-        var inspectors = new Dictionary<string, (string Editor, bool Inherit)>(StringComparer.Ordinal);
         using var image = new MemoryStream();
         using var symbols = new MemoryStream();
         var emitted = compilation.Emit(image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb),
@@ -170,25 +170,10 @@ public sealed class ProjectScripts
                 }
                 var markers = symbol.GetAttributes().Where(ScriptCompilation.IsEntry).ToArray();
                 foreach (var editor in symbol.GetAttributes().Where(attribute =>
-                    ScriptCompilation.Matches<CustomEditorAttribute>(attribute.AttributeClass)))
+                    ScriptCompilation.Matches<CustomEditorAttribute>(attribute.AttributeClass) ||
+                    ScriptCompilation.Matches<PropertyDrawerAttribute>(attribute.AttributeClass)))
                 {
-                    if (editor.ApplicationSyntaxReference is not { } location ||
-                        location.SyntaxTree != tree || !declaration.Span.Contains(location.Span))
-                    {
-                        continue;
-                    }
-                    if (symbol.IsGenericType || symbol.IsAbstract || symbol.ContainingType is not null ||
-                        symbol.IsFileLocal || editor.ConstructorArguments is not
-                            [{ Value: INamedTypeSymbol { TypeKind: TypeKind.Class } target }, { Value: bool inherit }] ||
-                        !inspectors.TryAdd(target.ToDisplayString(), (symbol.ToDisplayString(), inherit)))
-                    {
-                        var position = declaration.Identifier.GetLocation().GetLineSpan().StartLinePosition;
-                        diagnostics.Add(ScriptDiagnostic.Localized("VM2016", "ScriptCustomEditor",
-                            position.Line + 1, position.Character + 1, true) with
-                        {
-                            ScriptId = asset.Id, FilePath = tree.FilePath, Length = declaration.Identifier.Span.Length
-                        });
-                    }
+                    RegisterInspector(asset, tree, declaration, symbol, editor);
                 }
                 if (markers.FirstOrDefault() is not { ApplicationSyntaxReference: { } syntax } marker ||
                     syntax.SyntaxTree != tree || !declaration.Span.Contains(syntax.Span))
@@ -241,19 +226,16 @@ public sealed class ProjectScripts
             Scripts[index] = asset with { MenuPath = menu, TypeName = typeName, Ports = ports };
         }
         // 编辑器可以在另一个文件中声明。先收集整个工程，再从具体类型向基类查找。
+        Inspectors = new(registrations);
         foreach (var schema in components.Values.ToArray())
         {
-            foreach (var type in schema.BaseTypes.Prepend(schema.TypeName))
+            if (Inspectors.Editor(schema.TypeName, schema.BaseTypes) is not { } editor)
             {
-                if (!inspectors.TryGetValue(type, out var editor) || type != schema.TypeName && !editor.Inherit)
-                {
-                    continue;
-                }
-                var metadata = schema.Metadata! with { CustomEditorType = editor.Editor };
-                components[schema.ScriptId] = schema with { Metadata = metadata };
-                analyses[schema.ScriptId] = analyses[schema.ScriptId] with { Component = metadata };
-                break;
+                continue;
             }
+            var metadata = schema.Metadata! with { CustomEditorType = editor.Editor };
+            components[schema.ScriptId] = schema with { Metadata = metadata };
+            analyses[schema.ScriptId] = analyses[schema.ScriptId] with { Component = metadata };
         }
         var entries = new Dictionary<Guid, ScriptEntry>();
         for (var index = 0; index < scripts.Length; index++)
@@ -269,7 +251,7 @@ public sealed class ProjectScripts
                     editorTools.GetValueOrDefault(asset.Id)?.MenuPath));
             }
         }
-        Artifact = new(new(key, entries, Diagnostics), image.ToArray(), symbols.ToArray());
+        Artifact = new(new(key, entries, Diagnostics) { Inspectors = [.. registrations] }, image.ToArray(), symbols.ToArray());
         if (Success)
         {
             ScriptCache.Store(Artifact);

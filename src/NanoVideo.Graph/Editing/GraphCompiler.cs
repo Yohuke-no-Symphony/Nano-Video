@@ -156,7 +156,7 @@ public static class GraphCompiler
             var reader = nodes[binding.To];
             var write = ports.GetValueOrDefault((writer.Id, "value", true));
             var read = ports.GetValueOrDefault((reader.Id, "value", true));
-            if (write is null || read is null || write.Type != read.Type || write.Type is not ("Number" or "Vector2") ||
+            if (write is null || read is null || write.Type != read.Type || !LogicGraphs.Types.Contains(write.Type) ||
                 ports.GetValueOrDefault((writer.Id, "value", false))?.Type != write.Type)
             {
                 invalidNodes.Add(writer.Id);

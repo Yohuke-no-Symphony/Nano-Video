@@ -15,6 +15,10 @@ internal static unsafe partial class NativeMethods
     internal static partial int DecodeRead(NativeVideoDecoder session, double seekSeconds, byte* pixels, uint length,
         int width, int height, out double seconds, out int backend, byte* message, uint capacity);
 
+    [LibraryImport(LIBRARY, EntryPoint = "nv_decode_forward")]
+    internal static partial int DecodeForward(NativeVideoDecoder session, double targetSeconds, byte* pixels, uint length,
+        int width, int height, out double seconds, out int backend, out int skipped, byte* message, uint capacity);
+
     [LibraryImport(LIBRARY, EntryPoint = "nv_decode_cancel")]
     internal static partial void DecodeCancel(NativeVideoDecoder session);
 

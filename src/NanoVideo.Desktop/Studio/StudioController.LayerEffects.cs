@@ -66,7 +66,7 @@ internal sealed partial class StudioController
         {
             var owner = Document.Sequence.Tracks.Single(track => track.Clips.Any(clip => clip.Id == plan.Source.Id));
             SequenceEditor.Select(new TimelineSelection(owner.Id, plan.Source.Id, plan.Instance.Id));
-            Window.ShowPanel(WorkbenchPanel.Effects);
+            Window.ShowPanel(WorkbenchPanel.Properties);
         }
         else if (source == null)
         {

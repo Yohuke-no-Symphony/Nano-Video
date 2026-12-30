@@ -1,4 +1,5 @@
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Pipeline;
 using NanoVideo.Timeline;
@@ -49,8 +50,9 @@ internal sealed partial class TimelineEditorViewModel
             propertyDefaults = Pipeline?.PropertyInputs(context) ?? new(context);
         }
         var rate = Document.FrameRate;
-        var index = Math.Floor(Math.BitIncrement(playback.Position * rate.Numerator / rate.Denominator));
-        var time = Origin + index * rate.Denominator / rate.Numerator;
+        var cadence = PreviewCadence.Create(rate, playback.Playing ? playback.PreviewFrameRate : 0, Origin, playback.Range.Duration);
+        var index = cadence.SourceFrame(cadence.SlotAt(playback.Position));
+        var time = Origin + index * (double)rate.Denominator / rate.Numerator;
         if (evaluatedFrame?.Time != time)
         {
             evaluatedFrame = propertyDefaults.At(time);
@@ -67,8 +69,7 @@ internal sealed partial class TimelineEditorViewModel
     internal ComponentFrame? CurrentComponentFrame(Guid id)
     {
         var frame = Properties(true);
-        if (propertyDefaults?.LatestEvaluation is { } ready && frame is not null &&
-            Math.Abs(ready.Time - frame.Time) < 1e-8 && ready.Inputs(id) is not null)
+        if (frame is not null && propertyDefaults?.EvaluationAt(frame.Time) is { } ready && ready.Inputs(id) is not null)
         {
             return ready;
         }
@@ -79,8 +80,7 @@ internal sealed partial class TimelineEditorViewModel
     {
         var key = row.Property!;
         var frame = Properties(true)!;
-        var fallback = materialValue ?? (VectorChannel(row) is { } vector
-            ? new PropertyValue(vector) : new PropertyValue(ChannelValue(row)));
+        var fallback = materialValue ?? VectorChannel(row) ?? new PropertyValue(ChannelValue(row));
         frame.TryEvaluate(new(row.Effect?.Id ?? row.HostId, key), out var value, out error, fallback);
         return value;
     }

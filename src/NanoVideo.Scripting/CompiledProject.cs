@@ -4,7 +4,7 @@ using System.Runtime.Loader;
 namespace NanoVideo.Scripting;
 
 // 仅在工作进程中使用。同一版工程的各个节点共用一次发射和一次程序集加载。
-internal sealed class CompiledProject(ScriptArtifact artifact) : IDisposable
+internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDisposable
 {
     private readonly AssemblyLoadContext context = new(null, isCollectible: true);
     private readonly Dictionary<Guid, CompiledScript> nodes = [];
@@ -15,6 +15,10 @@ internal sealed class CompiledProject(ScriptArtifact artifact) : IDisposable
         if (artifact.Build.Diagnostics.Any(d => d.IsError))
         {
             return new(null, [], artifact.Build.Diagnostics);
+        }
+        if (request.Inspector is { } inspector && artifact.Build.Files.ContainsKey(id))
+        {
+            return Inspect(id, inspector);
         }
         if (!artifact.Build.Files.TryGetValue(id, out var entry) ||
             (entry.ComponentMenu is not null) != (request.Component is not null))

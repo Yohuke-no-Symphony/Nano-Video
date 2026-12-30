@@ -12,7 +12,7 @@ internal sealed partial class StudioController
 {
     private static double Increment(string property) => property switch
     {
-        "Position" or "MaskOffset" or "ChannelFontSize" or "LayerContentWidth" or "LayerContentHeight"
+        LayerChannels.LAYOUT_SIZE or "Position" or "MaskOffset" or "ChannelFontSize" or "LayerContentWidth" or "LayerContentHeight"
             or "ChannelMaskWidth" or "ChannelMaskHeight" or "ChannelRotation" or "ChannelRise" => 1,
         "Anchor" or "SequenceFocus" => .005,
         _ => .01
@@ -54,52 +54,93 @@ internal sealed partial class StudioController
     }
 
     private Grid SequenceVector(UiLabel title, Vector2 value, Action<Vector2> set, string property,
-        Action<Vector2>? key = null, Panel? panel = null, Func<Vector2>? sample = null)
+        Action<Vector2>? key = null, Panel? panel = null, Func<Vector2>? sample = null) =>
+        SequenceChannels(title, value, v => set(v.Vector), property,
+            key is null ? null : v => key(v.Vector), panel, sample is null ? null : () => sample());
+
+    private static string AxisName(NumericLayout layout, int axis) => layout.Axes[axis] switch
     {
-        var originalX = value.X.ToString("R");
-        var originalY = value.Y.ToString("R");
-        var x = new TextBox { Text = originalX };
-        var y = new TextBox { Text = originalY };
-        var vector = new VectorEditor(x, y, Increment(property));
-        Vector2 Current() => sample?.Invoke() ?? value;
+        "width" => "VectorWidth",
+        "height" => "VectorHeight",
+        var name => "VectorAxis" + name.ToUpperInvariant()
+    };
+
+    private Grid SequenceChannels(UiLabel title, PropertyValue value, Action<PropertyValue> set, string property,
+        Action<PropertyValue>? key = null, Panel? panel = null, Func<PropertyValue>? sample = null, NumericLayout? layout = null)
+    {
+        layout ??= NumericLayout.For(value.Count);
+        var axes = Enumerable.Range(0, layout.Count).Select(i => UiLanguage.Get(AxisName(layout, i))).ToArray();
+        var originals = Enumerable.Range(0, value.Count).Select(i => value[i].ToString("R")).ToArray();
+        var inputs = originals.Select(initial => new TextBox { Text = initial }).ToArray();
+        var vector = new VectorEditor(inputs, Increment(property), axes);
+        PropertyValue Current() => sample?.Invoke() ?? value;
+        bool IsEdited()
+        {
+            for (var i = 0; i < inputs.Length; i++)
+            {
+                if (inputs[i].Text != originals[i])
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
         if (sample is not null)
         {
             FollowPlayhead(vector, () =>
             {
-                if (x.Text == originalX && y.Text == originalY)
+                if (IsEdited())
                 {
-                    var atTime = sample();
-                    x.Text = originalX = atTime.X.ToString("R");
-                    y.Text = originalY = atTime.Y.ToString("R");
+                    return;
+                }
+                var atTime = sample();
+                for (var i = 0; i < inputs.Length; i++)
+                {
+                    inputs[i].Text = originals[i] = atTime[i].ToString("R");
                 }
             });
         }
-        BindSequenceDrag(vector.XLabel, number => set(Current() with { X = number }));
-        BindSequenceDrag(vector.YLabel, number => set(Current() with { Y = number }));
-        if (property == "SequenceFocus")
+        for (var i = 0; i < inputs.Length; i++)
         {
-            vector.XLabel.Minimum = vector.YLabel.Minimum = 0;
-            vector.XLabel.Maximum = vector.YLabel.Maximum = 1;
-        }
-        if (property == "MaskOffset")
-        {
-            vector.XLabel.Minimum = vector.YLabel.Minimum = -32768;
-            vector.XLabel.Maximum = vector.YLabel.Maximum = 32768;
+            var axis = i;
+            var label = vector.Labels[i];
+            BindSequenceDrag(label, number => set(Current().WithComponent(axis, number)));
+            if (property == "SequenceFocus")
+            {
+                label.Minimum = 0;
+                label.Maximum = 1;
+            }
+            else if (property == "MaskOffset")
+            {
+                label.Minimum = -32768;
+                label.Maximum = 32768;
+            }
+            else if (layout == NumericLayout.Size)
+            {
+                label.Minimum = 1;
+            }
         }
 
-        void Submit(Action<Vector2> change) => _ = RunAsync(() =>
+        void Submit(Action<PropertyValue> change) => _ = RunAsync(() =>
         {
-            var initial = Current();
-            change(new(x.Text == originalX ? initial.X : ReadNumericProperty(x.Text, "X", false),
-                y.Text == originalY ? initial.Y : ReadNumericProperty(y.Text, "Y", false)));
+            var next = Current();
+            for (var i = 0; i < inputs.Length; i++)
+            {
+                if (inputs[i].Text != originals[i])
+                {
+                    var numeric = ReadNumericProperty(inputs[i].Text, axes[i], false);
+                    next = next.WithComponent(i, layout == NumericLayout.Size ? Math.Max(1, numeric) : numeric);
+                }
+            }
+            change(next);
             return Task.CompletedTask;
         });
 
         var apply = WorkbenchIcon.Button("Check", "Apply", () => Submit(set));
         apply.IsVisible = false;
-        foreach (var input in new[] { x, y })
+        foreach (var input in inputs)
         {
-            input.TextChanged += (_, _) => apply.IsVisible = dragDocument is null && (x.Text != originalX || y.Text != originalY);
+            input.TextChanged += (_, _) => apply.IsVisible = dragDocument is null && IsEdited();
             input.KeyDown += (_, e) =>
             {
                 if (e.Key == Key.Enter)
@@ -109,8 +150,10 @@ internal sealed partial class StudioController
                 }
                 else if (e.Key == Key.Escape)
                 {
-                    x.Text = originalX;
-                    y.Text = originalY;
+                    for (var i = 0; i < inputs.Length; i++)
+                    {
+                        inputs[i].Text = originals[i];
+                    }
                     e.Handled = true;
                 }
             };
@@ -123,18 +166,20 @@ internal sealed partial class StudioController
             Grid.SetColumn(add, 2);
             grid.Children.Add(add);
         }
-        (panel ?? properties).Children.Add(new InspectorRow(title, grid, vector: true));
+        (panel ?? properties).Children.Add(new InspectorRow(title, grid, vector: true, vectorWidth: value.Count));
         return grid;
     }
 
     private void InspectVectorKey(TimelineRow row, Keyframe key, Action<Keyframe> update)
     {
-        SequenceVector(UiLanguage.Resource("SequenceValue"), key.Vector,
-            value => update(key with { Vector = value }), row.Property!);
-        var axis = SequenceEditor.CurveAxis;
+        var layout = row.Layout(key.Channels);
+        SequenceChannels(UiLanguage.Resource("SequenceValue"), key.NumericValue,
+            value => update(key.WithValue(value)), row.Property!, layout: layout);
+        var axis = SequenceEditor.CurveAxis < key.Channels ? SequenceEditor.CurveAxis : -1;
         var selector = new ComboBox
         {
-            ItemsSource = new[] { Choice("VectorAll"), Choice("VectorAxisX"), Choice("VectorAxisY") },
+            ItemsSource = Enumerable.Range(0, key.Channels).Select(i => Choice(AxisName(layout, i)))
+                .Prepend(Choice("VectorAll")).ToArray(),
             SelectedIndex = axis + 1, HorizontalAlignment = HorizontalAlignment.Stretch
         };
         selector.SelectionChanged += (_, _) =>
@@ -148,7 +193,8 @@ internal sealed partial class StudioController
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("VectorComponent"), selector));
         var component = key.Component(Math.Max(0, axis));
         var modes = Enum.GetValues<InterpolationKind>();
-        var mixed = axis < 0 && key.Interpolation != key.InterpolationY;
+        var mixed = axis < 0 && Enumerable.Range(1, key.Channels - 1)
+            .Any(i => key.Component(i).Interpolation != key.Interpolation);
         var interpolation = new ComboBox
         {
             ItemsSource = modes.Select(mode => Choice("Interpolation" + mode)).ToArray(),
@@ -160,8 +206,15 @@ internal sealed partial class StudioController
             if (interpolation.SelectedIndex >= 0)
             {
                 var mode = modes[interpolation.SelectedIndex];
-                update(axis < 0 ? key with { Interpolation = mode, InterpolationY = mode }
-                    : key.WithComponent(axis, component with { Interpolation = mode }));
+                var next = key;
+                for (var i = 0; i < key.Channels; i++)
+                {
+                    if (axis < 0 || axis == i)
+                    {
+                        next = next.WithComponent(i, key.Component(i) with { Interpolation = mode });
+                    }
+                }
+                update(next);
             }
         };
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceInterpolation"), interpolation));
@@ -171,10 +224,27 @@ internal sealed partial class StudioController
         }
         if (axis < 0)
         {
-            SequenceVector(UiLanguage.Resource("SequenceInTangent"), new(key.InTangent, key.InTangentY),
-                v => update(key with { InTangent = v.X, InTangentY = v.Y }), "Tangent");
-            SequenceVector(UiLanguage.Resource("SequenceOutTangent"), new(key.OutTangent, key.OutTangentY),
-                v => update(key with { OutTangent = v.X, OutTangentY = v.Y }), "Tangent");
+            void Tangent(bool incoming)
+            {
+                var values = key.NumericValue;
+                for (var i = 0; i < key.Channels; i++)
+                {
+                    var part = key.Component(i);
+                    values = values.WithComponent(i, incoming ? part.InTangent : part.OutTangent);
+                }
+                SequenceChannels(UiLanguage.Resource(incoming ? "SequenceInTangent" : "SequenceOutTangent"), values, v =>
+                {
+                    var next = key;
+                    for (var i = 0; i < key.Channels; i++)
+                    {
+                        var part = key.Component(i);
+                        next = next.WithComponent(i, incoming ? part with { InTangent = v[i] } : part with { OutTangent = v[i] });
+                    }
+                    update(next);
+                }, "Tangent");
+            }
+            Tangent(true);
+            Tangent(false);
         }
         else
         {

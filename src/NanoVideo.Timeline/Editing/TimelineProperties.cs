@@ -25,7 +25,7 @@ public static class TimelineProperties
     public static TimelineSequence RemoveTrack(TimelineSequence sequence, Guid id)
     {
         var track = GetTrack(sequence, id);
-        if (IsLocked(sequence, track) || track.Clips.Length != 0 || track.Effects.Length != 0 ||
+        if (IsLocked(sequence, track) || track.Clips.Length != 0 || track.Effects.Length != 0 || track.Components.Length != 0 ||
             sequence.Tracks.Any(t => t.ParentId == id || Instances(t).Any(e => e.BindingSources().Contains(id))))
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceCannotRemoveTrack"));
@@ -182,11 +182,31 @@ public static class TimelineProperties
         });
     }
 
+    public static AnimationCurve[] SetNumericKey(AnimationCurve[] curves, string property, double time, PropertyValue value)
+    {
+        var curve = curves.FirstOrDefault(c => c.Property == property && c.Keys.Length > 0);
+        if (!value.IsValid || !NumericLayout.For(value.Count).CanAnimate || curve is not null && value.Count != curve.Channels)
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
+        }
+        if (curve is { IsVector: true })
+        {
+            var split = curve.InsertVectorKey(time);
+            if (split != curve)
+            {
+                curves = curves.Select(c => c == curve ? split : c).ToArray();
+                curve = split;
+            }
+        }
+        var next = curve?.KeyAt(time)?.WithValue(value) ?? Keyframe.FromValue(time, value);
+        return SetKey(curves, property, next.Time, next);
+    }
+
     public static AnimationCurve[] SetKey(AnimationCurve[] curves, string property, double oldTime, Keyframe? next)
     {
         var curve = curves.FirstOrDefault(c => c.Property == property);
         if (next is not null && (next.Time < 0 || !next.IsValid ||
-            curve is { Keys.Length: > 0 } && curve.IsVector != next.IsVector))
+            curve is { Keys.Length: > 0 } && curve.Channels != next.Channels))
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
         }

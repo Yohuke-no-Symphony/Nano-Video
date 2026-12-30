@@ -14,7 +14,7 @@ public sealed class VideoSource : IDisposable
     private readonly HardwareMode mode;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
-    private readonly LinkedList<VideoFrame> cache = [];
+    private readonly LinkedList<VideoFrameStorage> cache = [];
     private VideoDecoder? decoder;
     private bool ended;
     private int disposed;
@@ -56,13 +56,28 @@ public sealed class VideoSource : IDisposable
 
     /// <summary>按显示时间戳取帧。允许时间线减去片段起点产生的亚纳秒舍入误差，区间仍为左闭右开。</summary>
     public async Task<VideoFrame> GetFrameAsync(double seconds, CancellationToken token = default) =>
+        (await AcquireFrameAsync(seconds, token).ConfigureAwait(false)).Publish();
+
+    internal async Task<VideoFrameStorage> AcquireFrameAsync(double seconds, CancellationToken token) =>
         (await ReadFrameAsync(seconds, false, token).ConfigureAwait(false)).Current;
+
+    internal async Task<(VideoFrameStorage Current, double End)> AcquireWindowAsync(double seconds, CancellationToken token)
+    {
+        var (frame, next) = await ReadFrameAsync(seconds, true, token).ConfigureAwait(false);
+        return (frame, next ?? DurationSeconds);
+    }
+
+    internal async Task PrefetchAsync(double seconds, bool adjacent, CancellationToken token)
+    {
+        var (frame, _) = await ReadFrameAsync(seconds, adjacent, token).ConfigureAwait(false);
+        frame.Release();
+    }
 
     /// <summary>读取当前帧以及下一显示时间戳，供预览代理按源帧真实区间复用。</summary>
     public async Task<VideoFrameWindow> GetFrameWindowAsync(double seconds, CancellationToken token = default)
     {
-        var (current, next) = await ReadFrameAsync(seconds, true, token).ConfigureAwait(false);
-        return new(current, next?.Seconds ?? DurationSeconds);
+        var (current, end) = await AcquireWindowAsync(seconds, token).ConfigureAwait(false);
+        return new(current.Publish(), end);
     }
 
     /// <summary>按相邻显示时间戳步进，适用于可变帧率。最后一帧的下一个边界为源结束时间。</summary>
@@ -92,7 +107,7 @@ public sealed class VideoSource : IDisposable
         return previous.Seconds;
     }
 
-    private async Task<(VideoFrame Current, VideoFrame? Next)> ReadFrameAsync(double seconds, bool next, CancellationToken token)
+    private async Task<(VideoFrameStorage Current, double? Next)> ReadFrameAsync(double seconds, bool next, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (!double.IsFinite(seconds) || seconds < 0 || seconds >= DurationSeconds)
@@ -109,7 +124,7 @@ public sealed class VideoSource : IDisposable
             if (cache.First is null || cache.First.Value.Seconds > upperBound ||
                 !ended && cache.Last!.Value.Seconds + 2 < seconds)
             {
-                cache.Clear();
+                ClearCache();
                 ended = false;
                 seek = seconds;
                 decoder ??= new(path, info, Backend switch
@@ -123,7 +138,8 @@ public sealed class VideoSource : IDisposable
                 ? cache.Last.Value.Seconds <= upperBound
                 : cache.Last.Value.Seconds < seconds - PTS_ROUNDING_SECONDS)))
             {
-                var frame = await decoder!.NextAsync(seek, stop.Token).ConfigureAwait(false);
+                // 预读相邻显示区间也要合并相同 PTS 的图像，避免缓存命中零时长的帧。
+                var (frame, skipped) = await decoder!.NextAsync(seek, upperBound, stop.Token).ConfigureAwait(false);
                 if (seek is > 0 && (frame == null || frame.Seconds > upperBound))
                 {
                     seek = Math.Max(0, seek.Value - Math.Max(.25, 2 * (seconds - seek.Value)));
@@ -137,9 +153,15 @@ public sealed class VideoSource : IDisposable
                 Backend ??= decoder.Backend;
                 FallbackReason ??= decoder.FallbackReason;
                 seek = null;
-                cache.AddLast(frame);
+                if (skipped)
+                {
+                    // 缓存只表示连续的显示区间，不能让跳帧前的旧画面覆盖中间被略过的时间。
+                    ClearCache();
+                }
+                cache.AddLast(new VideoFrameStorage(frame, decoder!.Recycle));
                 while (CachedBytes > budget)
                 {
+                    cache.First!.Value.Release();
                     cache.RemoveFirst();
                 }
             }
@@ -147,11 +169,11 @@ public sealed class VideoSource : IDisposable
             {
                 if (node.Value.Seconds <= upperBound)
                 {
-                    return (node.Value, node.Next?.Value);
+                    return (node.Value.Retain(), node.Next?.Value.Seconds);
                 }
             }
             var first = cache.First?.Value ?? throw new InvalidDataException(LanguageCatalog.Get("MediaNoFrames"));
-            return (first, first);
+            return (first.Retain(), first.Seconds);
         }
         catch
         {
@@ -165,11 +187,20 @@ public sealed class VideoSource : IDisposable
         }
     }
 
+    private void ClearCache()
+    {
+        foreach (var frame in cache)
+        {
+            frame.Release();
+        }
+        cache.Clear();
+    }
+
     private void Reset()
     {
+        ClearCache();
         decoder?.Dispose();
         decoder = null;
-        cache.Clear();
         ended = false;
     }
 

@@ -8,7 +8,8 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed class InspectorRow : UserControl
 {
-    public InspectorRow(UiLabel title, Control value, UiLabel? tip = null, NumericDragLabel? drag = null, bool vector = false)
+    public InspectorRow(UiLabel title, Control value, UiLabel? tip = null, NumericDragLabel? drag = null, bool vector = false,
+        int vectorWidth = 2)
     {
         var caption = drag ?? new TextBlock();
         caption.FontSize = 12;
@@ -28,13 +29,33 @@ internal sealed class InspectorRow : UserControl
         if (vector || value is VectorEditor or AssetReferencePicker)
         {
             grid.RowDefinitions = new("Auto,Auto");
+            var fields = value as Grid;
+            var axes = fields?.Children.FirstOrDefault() as VectorEditor;
+            if (axes is not null)
+            {
+                fields!.RowDefinitions = new("Auto,Auto");
+            }
             grid.SizeChanged += (_, e) =>
             {
-                var stack = e.NewSize.Width < (value is AssetReferencePicker ? 250 : 230);
+                var dimensions = value is VectorEditor editor ? editor.Labels.Count : vectorWidth;
+                var actions = axes is null ? 0 : fields!.Children.Where(child => child != axes && child.IsVisible)
+                    .Sum(child => child.DesiredSize.Width);
+                // 让关键帧、绑定、重置等按钮在窄检查器中移到标题行，避免输入框盖住可拖拽轴名。
+                var minimum = dimensions * 62 + actions;
+                var stack = value is AssetReferencePicker ? e.NewSize.Width < 250 :
+                    (e.NewSize.Width - grid.ColumnSpacing) * .64 < minimum;
+                var separate = axes is not null && actions > 0 && e.NewSize.Width < minimum;
+                if (axes is not null)
+                {
+                    Grid.SetRow(axes, separate ? 1 : 0);
+                    Grid.SetColumnSpan(axes, separate ? fields!.ColumnDefinitions.Count : 1);
+                }
+                caption.VerticalAlignment = separate ? VerticalAlignment.Top : VerticalAlignment.Center;
+                caption.Margin = separate ? new Thickness(0, 5, actions + 6, 0) : default;
                 Grid.SetColumnSpan(caption, stack ? 2 : 1);
                 Grid.SetColumn(value, stack ? 0 : 1);
                 Grid.SetColumnSpan(value, stack ? 2 : 1);
-                Grid.SetRow(value, stack ? 1 : 0);
+                Grid.SetRow(value, stack && !separate ? 1 : 0);
             };
         }
     }

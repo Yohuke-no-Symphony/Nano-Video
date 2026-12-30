@@ -26,12 +26,9 @@ internal sealed partial class StudioController
         Window.SetPanel(WorkbenchPanel.Source, sourceView);
         SourceMonitor.Starting += () =>
         {
-            if (player.IsPlaying)
+            if (player.IsPlaying || priming)
             {
-                player.Pause();
-                playbackTimer.Stop();
-                transport.Playing = false;
-                UpdatePosition(player.PositionSeconds - Document.Range.Start);
+                PauseTimeline();
             }
         };
         sourceView.PlacementRequested += mode => _ = RunAsync(() => PlaceSourceAsync(mode));

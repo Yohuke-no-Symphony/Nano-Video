@@ -15,6 +15,75 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class ClipComponentInspectorTests
 {
     [AvaloniaFact]
+    public async Task LockedAndRetiredMenusCannotEditAndCollapsedEffectsKeepTheirOwnCommands()
+    {
+        var motion = ComponentCatalog.Get(EffectRole.PositionMotion);
+        var first = motion.Create(Guid.NewGuid()) with { Duration = 1 };
+        var second = motion.Create(Guid.NewGuid()) with { Duration = 2 };
+        var clip = new Clip(Guid.NewGuid(), "Card", ClipKind.Shape, 0, 3)
+        {
+            Shape = new(), Effects = [first, second],
+            Curves = [new("Opacity", [new(0, .75)])]
+        };
+        var group = new Track(Guid.NewGuid(), "Locked group", TrackKind.Group) { Locked = true };
+        var track = new Track(Guid.NewGuid(), "Picture", TrackKind.Standard) { ParentId = group.Id, Clips = [clip] };
+        await using var app = new McpStudioFixture(new ProjectDocument("Actions", 320, 180, new(30))
+        {
+            Sequence = new() { Tracks = [group, track] }
+        });
+        var studio = app.Studio;
+        var tools = studio.Window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+        var editor = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]).DataContext).Editor;
+        var inspector = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+        var selection = new TimelineSelection(track.Id, clip.Id);
+        studio.Window.ShowPanel(WorkbenchPanel.Properties);
+        editor.Select(selection);
+        void Render()
+        {
+            Dispatcher.UIThread.RunJobs();
+            studio.Window.UpdateLayout();
+        }
+        static MenuItem[] Items(Button trigger) => Assert.IsType<MenuFlyout>(trigger.Flyout).Items.OfType<MenuItem>().ToArray();
+        MenuItem Header(string name) => Items(inspector.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Name == "InspectorMenu")).Single(item => item.Name == name);
+        InspectorCard Card() => inspector.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Id == first.Id);
+        Button Trigger() => Card().GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorCardMenu");
+        EffectInstance[] Effects() => ClipComponents.GetClip(studio.Document.Sequence, clip.Id).Effects;
+        Render();
+        var locked = studio.Document;
+        Assert.False(Trigger().IsEffectivelyEnabled);
+        var remove = Items(Trigger()).Single(item => item.Name == "SequenceRemoveEffect");
+        Assert.False(remove.IsEnabled);
+        remove.Command!.Execute(null);
+        Assert.Same(locked, studio.Document);
+        Header("SequenceUnlock").Command!.Execute(null);
+        Render();
+        Assert.False(studio.Document.Sequence.Tracks.Single(item => item.Id == group.Id).Locked);
+        Assert.True(Trigger().IsEffectivelyEnabled);
+        var stale = Items(Trigger()).Single(item => item.Name == "SequenceRemoveEffect");
+        var before = studio.Document;
+        editor.Select(selection with { Property = nameof(ClipTransform.Opacity), KeyTime = 0 });
+        Render();
+        stale.Command!.Execute(null);
+        Assert.Same(before, studio.Document);
+        Header("SequenceReturn").Command!.Execute(null);
+        Render();
+        Assert.Equal(selection, editor.Selection);
+        Assert.DoesNotContain(inspector.GetVisualDescendants().OfType<Button>(),
+            button => Equals(button.Content, UiLanguage.Get("SequenceExtend")));
+        Card().IsExpanded = false;
+        Items(Trigger()).Single(item => item.Name == "SequenceExtend").Command!.Execute(null);
+        Render();
+        Assert.False(Card().IsExpanded);
+        Assert.Null(Effects().Single(item => item.Id == first.Id).Duration);
+        Assert.Equal(2, Effects().Single(item => item.Id == second.Id).Duration);
+        Assert.DoesNotContain(Items(Trigger()), item => item.Name == "SequenceExtend");
+        Items(Trigger()).Single(item => item.Name == "SequenceRemoveEffect").Command!.Execute(null);
+        Render();
+        Assert.Equal(second.Id, Assert.Single(Effects()).Id);
+    }
+
+    [AvaloniaFact]
     public async Task BuiltInSlotsAndMotionUseTheSameTimelineAndAssetReferences()
     {
         var root = Directory.CreateTempSubdirectory("nv-builtins-");
@@ -32,26 +101,27 @@ public sealed class ClipComponentInspectorTests
             var panel = Assert.IsType<TimelinePanel>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Timeline).Body.Content);
             var editor = Assert.IsType<PlaybackViewModel>(panel.DataContext).Editor;
             editor.Select(new(track.Id, clip.Id));
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             void Refresh()
             {
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
             }
             Clip Current() => ClipComponents.GetClip(studio.Document.Sequence, clip.Id);
-            MenuItem Item(EffectRole role)
+            ComponentChoice Item(EffectRole role)
             {
                 Refresh();
                 var button = window.GetVisualDescendants().OfType<Button>()
                     .First(b => b.Name == "ComponentAdd" && b.IsEffectivelyVisible);
-                return Assert.IsType<MenuFlyout>(button.Flyout).Items.OfType<MenuItem>()
-                    .Single(item => item.Name == "Add" + role);
+                var browser = Assert.IsType<ComponentBrowser>(Assert.IsType<Flyout>(button.Flyout).Content);
+                browser.Open();
+                return browser.Choices.Single(item => item.Id == "Add" + role);
             }
-            Item(EffectRole.PositionMotion).Command!.Execute(null);
+            Item(EffectRole.PositionMotion).Attach!.Invoke();
             var motion = Assert.Single(Current().Effects);
             Assert.Equal(EffectRole.PositionMotion, motion.Role);
-            Item(EffectRole.TextMotion).Command!.Execute(null);
-            Item(EffectRole.VisualEffect).Command!.Execute(null);
+            Item(EffectRole.TextMotion).Attach!.Invoke();
+            Item(EffectRole.VisualEffect).Attach!.Invoke();
             Refresh();
             var slot = Current().Effects.Single(e => e.Role == EffectRole.VisualEffect);
             Assert.Equal(Guid.Empty, slot.GraphId);
@@ -67,8 +137,8 @@ public sealed class ClipComponentInspectorTests
             var clear = studio.SetReference(studio.Document, slot.Id, nameof(EffectInstance.GraphId), null);
             editor.Commit(_ => clear.Sequence);
             Assert.False(Current().Effects.Single(e => e.Id == slot.Id).UsesGraph);
-            Item(EffectRole.ContentMaterial).Command!.Execute(null);
-            Assert.False(Item(EffectRole.ContentMaterial).IsEnabled);
+            Item(EffectRole.ContentMaterial).Attach!.Invoke();
+            Assert.False(Item(EffectRole.ContentMaterial).Available);
             var selection = new TimelineSelection(track.Id, clip.Id, motion.Id, Property: "Offset");
             var row = new TimelineRow(track, 0, 0, false, Current(), motion, "Offset");
             editor.RevealChannel(row);

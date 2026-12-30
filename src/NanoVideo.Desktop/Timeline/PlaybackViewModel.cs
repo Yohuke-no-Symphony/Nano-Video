@@ -21,10 +21,44 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public event Action? RetryPreviewRequested;
     public event Action? BeatSourceChanged;
     public event Action<double>? SeekRequested;
+    public event Action<double>? PauseAtFrameRequested;
     public event Action? ScrubStarted;
     public event Action? ScrubFinished;
     public event Action? QualityChanged;
     public event Action<PreviewQuality>? QualityRequested;
+    public event Action<int>? PreviewFrameRateRequested;
+    public event Action? PreviewFrameRateChanged;
+
+    private int previewFrameRate;
+
+    public int PreviewFrameRate
+    {
+        get => previewFrameRate;
+        set
+        {
+            if (SetProperty(ref previewFrameRate, PreviewFrameRates.Normalize(value)))
+            {
+                PreviewFrameRateChanged?.Invoke();
+            }
+        }
+    }
+
+    public void SelectPreviewFrameRate(int value)
+    {
+        var rate = PreviewFrameRates.Normalize(value);
+        if (rate == PreviewFrameRate)
+        {
+            return;
+        }
+        if (PreviewFrameRateRequested is { } request)
+        {
+            request(rate);
+        }
+        else
+        {
+            PreviewFrameRate = rate;
+        }
+    }
 
     [ObservableProperty]
     private PreviewQuality quality = PreviewQuality.Full;
@@ -158,7 +192,14 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     [ObservableProperty]
     private bool hasTimeline;
 
-    public FrameRate Rate { get; private set; } = new(60);
+    private FrameRate rate = new(60);
+
+    public FrameRate Rate
+    {
+        get => rate;
+        private set => SetProperty(ref rate, value);
+    }
+
     public double AspectRatio { get; private set; } = 16d / 9;
     public int CanvasWidth { get; private set; } = 1920;
     public int CanvasHeight { get; private set; } = 1080;
@@ -179,7 +220,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
         CanvasWidth = document.Width;
         CanvasHeight = document.Height;
         AspectRatio = (double)document.Width / document.Height;
-        Dimensions = $"{document.Width} × {document.Height}   {(double)Rate.Numerator / Rate.Denominator:0.##} fps";
+        Dimensions = $"{document.Width} × {document.Height}";
         CanPlay = !reset && duration > 0;
         var contentDuration = duration;
         if (!document.Range.End.HasValue)
@@ -213,6 +254,15 @@ internal sealed partial class PlaybackViewModel : ObservableObject
 
     public void Step(int direction)
     {
+        if (Playing && PauseAtFrameRequested is { } pause)
+        {
+            // 从当前预览时窗的源帧步进一次，不能被下一次播放时钟回调吸回限帧位置。
+            var cadence = PreviewCadence.Create(Rate, PreviewFrameRate, Editor.Origin, Range.Duration);
+            var visible = cadence.SourceFrame(cadence.SlotAt(Position));
+            var target = (visible + direction) * (double)Rate.Denominator / Rate.Numerator;
+            pause(Math.Clamp(target, 0, Range.Duration));
+            return;
+        }
         var fps = (double)Rate.Numerator / Rate.Denominator;
         var frame = Math.Floor(Math.BitIncrement(Position * fps));
         Seek((frame + direction) / fps);

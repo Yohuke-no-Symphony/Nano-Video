@@ -60,15 +60,18 @@ public sealed class AdaptivePreviewTests
         }
     }
 
-    [AvaloniaFact]
+    [Fact]
     public void PlaybackAndPauseCannotOvershootTheFinalSourceFrame()
     {
-        var ticker = new PlaybackTicker();
-        Assert.Equal(59, ticker.FrameAt(.999, 1, new(60), true));
-        Assert.Equal(59, ticker.FrameAt(1, 1, new(60), false));
-        Assert.Equal(60, ticker.FrameAt(1.001, 1.001, new(60), false));
-        Assert.Equal(0, ticker.FrameAt(0, 0, new(60), false));
-        Assert.Equal(15, ticker.FrameAt(15 * 1001d / 30000, 1, new(30000, 1001), false));
+        var cadence = PreviewCadence.Create(new(60), 0, 0, 1);
+        Assert.Equal(59, cadence.Horizon(.999));
+        Assert.Equal(59, cadence.SlotAt(1));
+        Assert.Equal(60, (cadence with { Duration = 1.001 }).SlotAt(1.001));
+        Assert.Equal(0, (cadence with { Duration = 0 }).SlotAt(0));
+        var trimmed = cadence with { Start = .7, Duration = 1 - .7 };
+        Assert.Equal(17, trimmed.SlotAt(1 - .7));
+        Assert.Equal(17, trimmed.Horizon(.29));
+        Assert.Equal(15, PreviewCadence.Create(new(30000, 1001), 0, 0, 1).SlotAt(15 * 1001d / 30000));
     }
 
     [Fact]

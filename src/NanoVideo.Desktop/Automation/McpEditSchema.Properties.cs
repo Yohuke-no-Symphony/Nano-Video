@@ -14,7 +14,8 @@ internal static partial class McpEditSchema
         commands.Add("component_remove", (["hostId", "componentId"], []));
         commands.Add("property_set", (["objectId", "field"], ["instancePath", "value", "text", "assetId", "mode", "graphId"]));
         commands.Add("key_set", (["objectId", "field", "time", "value"], ["instancePath", "oldTime", "component",
-            "interpolation", "interpolationY", "inTangent", "outTangent", "inTangentY", "outTangentY"]));
+            "interpolation", "interpolationY", "interpolationZ", "inTangent", "outTangent", "inTangentY", "outTangentY",
+            "inTangentZ", "outTangentZ"]));
         commands.Add("key_move", (["objectId", "field", "oldTime", "time"], ["instancePath"]));
         commands.Add("key_remove", (["objectId", "field", "time"], ["instancePath"]));
         commands.Add("binding_set", (["objectId", "field"], ["instancePath", "bindingId", "tempId", "source",

@@ -208,9 +208,10 @@ public static class ScriptLanguage
             """;
     }
 
-    public static string AddPort(string source, bool isOutput, bool layer = false, bool series = false, bool vector = false)
+    public static string AddPort(string source, bool isOutput, bool layer = false, bool series = false, bool vector = false,
+        int vectorDimensions = 2)
     {
-        if (vector && (layer || series))
+        if (vector && (layer || series || vectorDimensions is not (2 or 3)))
         {
             throw new ArgumentException(LanguageCatalog.Get("ScriptPortTypes"), nameof(vector));
         }
@@ -222,7 +223,7 @@ public static class ScriptLanguage
         var names = script.Properties.Select(property => property.Identifier.ValueText).ToHashSet();
         var (stem, type) = (series, layer, isOutput) switch
         {
-            _ when vector => (isOutput ? "VectorOutput" : "VectorInput", "Vector2"),
+            _ when vector => (isOutput ? "VectorOutput" : "VectorInput", vectorDimensions == 3 ? "Vector3" : "Vector2"),
             (true, _, _) => ("Series", "float[]"),
             (_, true, _) => ("Drawing", "DrawCommand[]"),
             (_, _, true) => ("Output", "double"),
@@ -231,7 +232,8 @@ public static class ScriptLanguage
         if (vector && script.ClassStart is { } position)
         {
             // 用户的完整源文件可能没有导入向量命名空间，或者同名类型来自 System.Numerics。
-            type = script.Compilation.GetTypeByMetadataName(typeof(Vector2).FullName!)!
+            var vectorType = vectorDimensions == 3 ? typeof(Vector3) : typeof(Vector2);
+            type = script.Compilation.GetTypeByMetadataName(vectorType.FullName!)!
                 .ToMinimalDisplayString(script.Model, position);
         }
         var number = 1;
@@ -294,9 +296,9 @@ public static class ScriptLanguage
             if (name == typeof(InputAttribute).FullName || name == typeof(OutputAttribute).FullName)
             {
                 var args = port.IsNumericInput ? ", " + Number(port.DefaultValue) : "";
-                if (port.IsVectorInput && port.VectorDefaultValue is { } vector)
+                if (port.IsVectorInput && port.ComponentDefault is { } vector)
                 {
-                    args = $", {Number(vector.X)}, {Number(vector.Y)}";
+                    args = ", " + string.Join(", ", Enumerable.Range(0, vector.Count).Select(axis => Number(vector[axis])));
                 }
                 if (!port.IsOutput && port.Type == "Color")
                 {

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Effects;
 
@@ -11,6 +12,7 @@ internal sealed partial class LayerEffectEditorWindow : Window
     {
         this.model = model;
         InitializeComponent();
+        WindowHeader.Attach(this);
         DataContext = model;
         Opened += (_, _) =>
         {

@@ -19,6 +19,7 @@ internal sealed class CompiledScript : IDisposable
     private readonly MethodInfo? evaluate;
     private readonly MethodInfo? plan;
     private readonly Dictionary<string, PropertyInfo> properties = [];
+    private readonly Dictionary<string, CompiledComponentField> structured = [];
     private readonly Dictionary<(Guid Instance, Guid Owner, string? Path), IDisposable> prepared = [];
     private readonly Guid scriptId;
     private readonly string? version;
@@ -47,6 +48,10 @@ internal sealed class CompiledScript : IDisposable
         foreach (var port in analysis.Ports)
         {
             properties.Add(port.Id, node.GetProperty(port.Member)!);
+            if (!port.IsOutput && port.Type is "Boolean" or "String" or "Enum" or "Composite" or "List")
+            {
+                structured.Add(port.Id, new(node, port));
+            }
         }
     }
 
@@ -121,6 +126,7 @@ internal sealed class CompiledScript : IDisposable
         }
         var numbers = new Dictionary<string, double>();
         var vectors = new Dictionary<string, Vector2>();
+        var triples = new Dictionary<string, Vector3>();
         var layers = new Dictionary<string, DrawCommand[]>();
         if (legacy is not null)
         {
@@ -148,6 +154,17 @@ internal sealed class CompiledScript : IDisposable
                 if (port.Type == "Series")
                 {
                     properties[port.Id].SetValue(instance, request.Series?.GetValueOrDefault(port.Id) ?? []);
+                    continue;
+                }
+                if (port.Type == "Vector3")
+                {
+                    var triple = request.Vectors3?.GetValueOrDefault(port.Id,
+                        port.ExtendedDefaultValue?.Vector3 ?? default) ?? port.ExtendedDefaultValue?.Vector3 ?? default;
+                    if (!triple.IsFinite || !WithinRange(new(triple), port))
+                    {
+                        return ScriptResult.Failure("VM1004", LanguageCatalog.Format("ScriptInputOutsideRange", port.Name));
+                    }
+                    properties[port.Id].SetValue(instance, triple);
                     continue;
                 }
                 if (port.IsVectorInput)
@@ -182,6 +199,10 @@ internal sealed class CompiledScript : IDisposable
                 {
                     vectors[port.Id] = vector;
                 }
+                else if (value is Vector3 triple)
+                {
+                    triples[port.Id] = triple;
+                }
                 else if (value is DrawCommand[] commands)
                 {
                     layers[port.Id] = commands;
@@ -192,7 +213,8 @@ internal sealed class CompiledScript : IDisposable
                 }
             }
         }
-        if (vectors.Values.Any(value => !value.IsFinite) || numbers.Values.Any(value => !double.IsFinite(value)) ||
+        if (triples.Values.Any(value => !value.IsFinite) || vectors.Values.Any(value => !value.IsFinite) ||
+            numbers.Values.Any(value => !double.IsFinite(value)) ||
             layers.Values.SelectMany(layer => layer)
             .Any(command => command is null || !float.IsFinite(command.X) || !float.IsFinite(command.Y)
                 || !float.IsFinite(command.Width) || !float.IsFinite(command.Height)))
@@ -203,6 +225,7 @@ internal sealed class CompiledScript : IDisposable
         {
             Outputs = numbers,
             Vectors = vectors,
+            Vectors3 = triples,
             Layers = layers
         };
     }
@@ -270,6 +293,7 @@ internal sealed class CompiledScript : IDisposable
             {
                 double number => new PropertyValue(number),
                 Vector2 vector => new PropertyValue(vector),
+                Vector3 triple => new PropertyValue(triple),
                 uint color => ComponentColor.Unpack(color),
                 _ => default
             };
@@ -282,7 +306,25 @@ internal sealed class CompiledScript : IDisposable
         return new(null, [], analysis.Diagnostics) { ComponentOutputs = outputs, Simulation = snapshot };
     }
 
-    private ScriptResult? BindInputs(object instance, ComponentInputs inputs, out ComponentInputs preparedInputs)
+    internal ScriptResult Click(InspectorRequest request)
+    {
+        var instance = Activator.CreateInstance(node!)!;
+        if (BindInputs(instance, request.Inputs, out _, prepare: false) is { } error)
+        {
+            return error;
+        }
+        node!.GetMethod(request.Action!, Type.EmptyTypes)!.Invoke(instance, null);
+        var changes = new Dictionary<string, InspectorValue>();
+        foreach (var port in analysis.Ports.Where(port => !port.IsOutput))
+        {
+            var field = structured.GetValueOrDefault(port.Id) ?? new CompiledComponentField(node, port);
+            field.Collect(instance, request, changes);
+        }
+        return new(null, [], analysis.Diagnostics) { Inspector = new([], changes) };
+    }
+
+    private ScriptResult? BindInputs(object instance, ComponentInputs inputs, out ComponentInputs preparedInputs,
+        bool prepare = true)
     {
         preparedInputs = inputs;
         var parameters = new Dictionary<string, PropertyValue>(inputs.Parameters);
@@ -300,15 +342,21 @@ internal sealed class CompiledScript : IDisposable
             }
             parameters[port.Id] = value;
         }
-        var resources = Resources(inputs);
+        var resources = prepare ? Resources(inputs) : null;
         foreach (var port in analysis.Ports.Where(port => !port.IsOutput))
         {
+            if (structured.TryGetValue(port.Id, out var field))
+            {
+                field.Assign(instance, inputs, parameters);
+                continue;
+            }
             object argument = port.Type switch
             {
                 "Series" => inputs.Series.GetValueOrDefault(port.Id) ?? [],
                 "Object" => inputs.Objects.GetValueOrDefault(port.Id),
                 "Color" => ComponentColor.Pack(parameters[port.Id]),
                 "Vector2" => parameters[port.Id].Vector,
+                "Vector3" => parameters[port.Id].Vector3,
                 _ => parameters[port.Id].Scalar
             };
             properties[port.Id].SetValue(instance, argument);
@@ -334,7 +382,7 @@ internal sealed class CompiledScript : IDisposable
         return resources;
     }
 
-    private static bool WithinRange(PropertyValue value, ScriptPort port)
+    internal static bool WithinRange(PropertyValue value, ScriptPort port)
     {
         for (var i = 0; i < value.Count; i++)
         {

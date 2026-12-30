@@ -15,6 +15,7 @@ internal sealed class FramePropertySet
     private readonly HashSet<Guid> reflectedMaterials = [];
     private readonly Func<DriverSignal, PropertyValue?>? music;
     private volatile ComponentFrame? latest;
+    private readonly PreviewResults<ComponentFrame> recorded = new(frame => frame.Time);
     private readonly Dictionary<Guid, LogicBinding> logic;
 
     public FramePropertySet(ProjectDocument document, IReadOnlyDictionary<Guid, MaterialAsset>? materials = null,
@@ -26,15 +27,15 @@ internal sealed class FramePropertySet
         logic = LogicBinding.Compile(document, timeline);
         foreach (var clip in Sequence.Tracks.SelectMany(t => t.Clips))
         {
-            if (clip.Text is null && clip.Shape is null && clip.Mask is null)
+            if (!LayerChannels.HasLayout(clip) && clip.Mask is null)
             {
                 continue;
             }
             var resolved = clip.Text is { } text ? clip with { Text = TextStyles.Resolve(text, document.Resources) } : clip;
             foreach (var key in LayerChannels.Properties(resolved))
             {
-                values[new(clip.Id, key)] = key is "ShadowOffset" or "MaskOffset"
-                    ? new(LayerChannels.VectorValue(resolved, key)) : new(LayerChannels.Value(resolved, key));
+                values[new(clip.Id, key)] = LayerChannels.IsVector(key)
+                    ? new(LayerChannels.VectorValue(resolved, key, document)) : new(LayerChannels.Value(resolved, key));
             }
         }
         foreach (var effect in ProjectReferences.Effects(Sequence))
@@ -74,6 +75,10 @@ internal sealed class FramePropertySet
                     foreach (var (key, vector) in effect.VectorParameters)
                     {
                         values[new(effect.Id, key)] = vector;
+                    }
+                    foreach (var (key, value) in effect.ExtendedParameters ?? [])
+                    {
+                        values[new(effect.Id, key)] = value;
                     }
                 }
                 if (!effect.UsesGraph)
@@ -130,23 +135,37 @@ internal sealed class FramePropertySet
     public ComponentFrame? Latest => latest is { Error: null } ready ? ready : null;
     public ComponentFrame? LatestEvaluation => latest;
 
-    internal void RecordFailure(ComponentFrame frame) => latest = frame;
+    internal ComponentFrame? EvaluationAt(double seconds) =>
+        latest is { } frame && Math.Abs(frame.Time - seconds) < 1e-8 ? frame : recorded.Find(seconds);
+
+    internal void RecordEvaluation(ComponentFrame frame, bool recording)
+    {
+        if (recording)
+        {
+            recorded.Remember(frame);
+        }
+        else
+        {
+            recorded.Clear();
+        }
+        latest = frame;
+    }
 
     public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null,
         FrameContext? context = null, CancellationToken token = default, double? eventWindow = null)
     {
-        var ready = Latest;
-        if (signals is null && ready is not null && Math.Abs(seconds - ready.Time) < 1e-8)
+        if (signals is null && EvaluationAt(seconds) is { Error: null } ready)
         {
             return Read(ready, context, token, eventWindow);
         }
         return CreateFrame(seconds, signals ?? music, null, context, token, eventWindow);
     }
 
-    internal PropertyFrame Publish(ComponentFrame frame, FrameContext? context = null, CancellationToken token = default)
+    internal PropertyFrame Publish(ComponentFrame frame, FrameContext? context = null, CancellationToken token = default,
+        bool recording = false)
     {
         token.ThrowIfCancellationRequested();
-        latest = frame;
+        RecordEvaluation(frame, recording);
         return Read(frame, context, token);
     }
 

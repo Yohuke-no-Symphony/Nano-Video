@@ -7,7 +7,7 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed class TitleBarChrome
 {
-    private const double MINIMUM_HEIGHT = 38;
+    internal const double MINIMUM_HEIGHT = 38;
     private readonly Window window;
     private readonly Border header;
     private readonly Grid surface;
@@ -18,6 +18,7 @@ internal sealed class TitleBarChrome
     public TitleBarChrome(Window window, Border header, Grid surface)
     {
         this.window = window;
+        window.ExtendClientAreaToDecorationsHint = true;
         this.header = header;
         this.surface = surface;
         window.Opened += Schedule;

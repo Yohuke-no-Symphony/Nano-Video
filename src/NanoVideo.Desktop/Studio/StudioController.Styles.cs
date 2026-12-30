@@ -37,6 +37,7 @@ internal sealed partial class StudioController
             RefreshStyles();
         };
         Changed += RefreshStyles;
+        Window.Workbench.InspectorLayoutChanged += RefreshStyles;
         Opened += () => editingStyle = null;
         RefreshStyles();
         InitializeInspectors();
@@ -125,7 +126,16 @@ internal sealed partial class StudioController
 
     private void EditStyleResource(ProjectResource item) => InspectSharedResource(item);
 
-    private void RefreshStyles() => BuildStyles(null, styles, editingStyle);
+    private void RefreshStyles()
+    {
+        if (!Window.Workbench.IsVisible(WorkbenchPanel.Styles) && !editingStyle.HasValue &&
+            (SequenceEditor.SelectedClips.Count <= 1 || textSelection.Clips.Length != SequenceEditor.SelectedClips.Count))
+        {
+            styles.Children.Clear();
+            return;
+        }
+        BuildStyles(null, styles, editingStyle);
+    }
 
     private void BuildStyles(PinnedInspector? pin, StackPanel styles, Guid? resource)
     {

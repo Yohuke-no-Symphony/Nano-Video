@@ -24,7 +24,8 @@ internal readonly record struct MaterialSetting(string Name, MaterialSettingKind
         var values = instance.Values.Select(pair => new MaterialSetting(pair.Key, MaterialSettingKind.Value, pair.Value.Length))
             .Concat(effect.Parameters.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Value, 1)))
             .Concat(effect.VectorParameters.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Value, 2)))
-            .Concat(effect.Curves.Select(c => new MaterialSetting(c.Property, MaterialSettingKind.Value, c.IsVector ? 2 : 1)))
+            .Concat(effect.ExtendedParameters?.Select(p => new MaterialSetting(p.Key, MaterialSettingKind.Value, p.Value.Count)) ?? [])
+            .Concat(effect.Curves.Select(c => new MaterialSetting(c.Property, MaterialSettingKind.Value, c.Channels)))
             .Concat(effect.Bakes.Select(pair => new MaterialSetting(pair.Key, MaterialSettingKind.Value,
                 pair.Value.FirstOrDefault()?.Channels.Length))).Distinct().ToArray();
         return
@@ -100,13 +101,13 @@ internal readonly record struct MaterialSetting(string Name, MaterialSettingKind
         var name = Name;
         var count = Components;
         var keys = effect.Curves.FirstOrDefault(c => c.Property == name);
-        var moveCurve = keys is not null && count == (keys.IsVector ? 2 : 1);
+        var moveCurve = keys is not null && count == keys.Channels;
         var moveValue = instance.Values.TryGetValue(name, out var value) && value.Length == count;
         var moveBake = effect.Bakes.TryGetValue(name, out var layers) && layers.FirstOrDefault()?.Channels.Length == count;
         // 若同名新旧值位于不同字典，驱动只随实际生效的基础值移动。
         var moveDrivers = layers is not null ? moveBake : keys is not null ? moveCurve :
             effect.VectorParameters.ContainsKey(name) ? count == 2 : effect.Parameters.ContainsKey(name) ? count == 1 :
-            moveValue || count is null;
+            effect.ExtendedParameters?.TryGetValue(name, out var extended) == true ? count == extended.Count : moveValue || count is null;
         var bakes = moveBake ? Move(effect.Bakes, target) : effect.Bakes;
         if (moveBake && target is not null)
         {
@@ -117,6 +118,8 @@ internal readonly record struct MaterialSetting(string Name, MaterialSettingKind
             Material = moveValue ? instance with { Values = Move(instance.Values, target) } : instance,
             Parameters = count == 1 ? Move(effect.Parameters, target) : effect.Parameters,
             VectorParameters = count == 2 ? Move(effect.VectorParameters, target) : effect.VectorParameters,
+            ExtendedParameters = effect.ExtendedParameters?.GetValueOrDefault(name).Count == count
+                ? MoveOptional(effect.ExtendedParameters, target) : effect.ExtendedParameters,
             Curves = !moveCurve ? effect.Curves : target is null ? effect.Curves.Where(c => c.Property != name).ToArray() :
                 effect.Curves.Select(c => c.Property == name ? c with { Property = target } : c).ToArray(),
             Drivers = moveDrivers ? Move(effect.Drivers, target) : effect.Drivers,

@@ -106,6 +106,19 @@ public sealed class ComponentHistory<TKey, TState> : IDisposable where TKey : no
         (entry.State as IDisposable)?.Dispose();
     }
 
+    public void Clear(TKey key)
+    {
+        if (streams.Remove(key, out var stream))
+        {
+            foreach (var node in stream.Values)
+            {
+                recent.Remove(node);
+                RetainedBytes -= node.Value.Bytes;
+                (node.Value.State as IDisposable)?.Dispose();
+            }
+        }
+    }
+
     public void Clear()
     {
         foreach (var item in recent)

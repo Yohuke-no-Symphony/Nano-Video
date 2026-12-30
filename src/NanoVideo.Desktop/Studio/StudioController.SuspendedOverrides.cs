@@ -178,7 +178,7 @@ internal sealed partial class StudioController
         }
         return field.Value is { } value && (edit.Value is null || edit.Value.Value.Count == value.Count) &&
             (edit.Offset is null || field.Drivable && edit.Offset.Value.Count == value.Count) &&
-            (edit.Keys is null || field.Animatable && edit.Keys.All(key => key.IsVector == (value.Count == 2))) &&
+            (edit.Keys is null || field.Animatable && edit.Keys.All(key => key.Channels == value.Count)) &&
             (!edit.HasDrivers || field.Drivable &&
                 edit.EditedDrivers.Select(driver => driver.Id).Concat(edit.RemovedDrivers)
                     .All(id => field.Drivers.Any(driver => driver.Id == id)));

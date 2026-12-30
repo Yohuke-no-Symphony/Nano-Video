@@ -16,6 +16,18 @@ internal sealed class FloatingWorkbenchWindow : HostWindow
         MinWidth = 240;
         MinHeight = 160;
         Content = surface = factory.CreateHost();
+        WindowHeader.Attach(this);
+        Opened += (_, _) => ShowTitle();
+    }
+
+    internal void ShowTitle(WorkbenchTool? active = null)
+    {
+        if (Window?.Layout is { } layout)
+        {
+            var current = active ?? layout.FocusedDockable as WorkbenchTool ??
+                WorkbenchFactory.All(layout).OfType<WorkbenchTool>().FirstOrDefault();
+            Title = Window.Title = current?.Title ?? "NanoVideo";
+        }
     }
 
     protected override Type StyleKeyOverride => typeof(Window);

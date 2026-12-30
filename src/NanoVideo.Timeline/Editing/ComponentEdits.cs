@@ -94,21 +94,16 @@ public static class ComponentEdits
         {
             throw new InvalidDataException(LanguageCatalog.Format("ComponentInvalid", port));
         }
-        var curve = component.Curves.FirstOrDefault(c => c.Property == port);
         if (!time.HasValue)
         {
             var parameters = new Dictionary<string, PropertyValue>(component.Parameters) { [port] = value };
             return component with { Parameters = parameters };
         }
-        var at = time.Value;
-        var key = curve?.KeyAt(at) ?? new Keyframe(at, 0);
-        var updated = value.Count switch
+        if (!NumericLayout.For(value.Count).CanAnimate)
         {
-            1 => key with { Value = value.Scalar, VectorValue = null },
-            2 => key with { Value = 0, Vector = value.Vector },
-            _ => throw new InvalidDataException(LanguageCatalog.Format("ComponentInvalid", port))
-        };
-        return component with { Curves = TimelineProperties.SetKey(component.Curves, port, at, updated) };
+            throw new InvalidDataException(LanguageCatalog.Format("ComponentInvalid", port));
+        }
+        return component with { Curves = TimelineProperties.SetNumericKey(component.Curves, port, time.Value, value) };
     }
 
     private static TimelineSequence Edit(TimelineSequence sequence, Guid owner, Func<ScriptComponent[], ScriptComponent[]> edit) =>

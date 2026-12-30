@@ -51,6 +51,31 @@ public sealed class VectorGraphTests
     }
 
     [Fact]
+    public async Task TripleVariablesAndScriptLiteralsKeepZAndRejectMismatches()
+    {
+        var write = NodeInputs.WithVariableType(NodeCatalog.Create("SetVariable", 0, 0), "Vector3");
+        var read = NodeInputs.WithVariableType(NodeCatalog.Create("GetVariable", 0, 0), "Vector3");
+        var split = NodeCatalog.Create("SplitVector3", 0, 0);
+        write = NodeInputs.WithChannels(write, "value", "2,-1,6.25");
+        var graph = new NodeGraph([write, read, split], [new(read.Id, "value", split.Id, "value")]);
+        Assert.Empty(GraphCompiler.Validate(graph));
+        Assert.Equal(6.25, await Evaluate(graph, split, "z"));
+        Assert.Equal(new PropertyValue(2, -1, 6.25), await Evaluate(graph, read));
+        Assert.NotEmpty(GraphCompiler.Validate(new([write, NodeInputs.WithVariableType(read, "Vector2")], [])));
+        var port = new NodePort("point", "Point", "Vector3", false)
+        {
+            ExtendedDefaultValue = new(1, 2, 3), Minimum = -2, Maximum = 5
+        };
+        var script = NodeCatalog.Create("Code", 0, 0) with { Ports = [port] };
+        Assert.True(NodeInputs.SupportsChannels(script, port));
+        Assert.Equal(new PropertyValue(1, 2, 3), NodeInputs.Channels(script, port));
+        Assert.Throws<InvalidDataException>(() => NodeInputs.WithChannels(script, port.Id, "1,2"));
+        Assert.Throws<InvalidDataException>(() => NodeInputs.WithChannels(script, port.Id, "1,2,6"));
+        var literal = NodeInputs.WithChannels(script, port.Id, "-1.25,2,4");
+        Assert.Equal(new PropertyValue(-1.25, 2, 4), NodeInputs.Channels(literal, port));
+    }
+
+    [Fact]
     public async Task ConnectingOneAxisPreservesOtherLiteralAndForbidsDuplicateWrites()
     {
         var make = NodeCatalog.Create("CombineVector2", 0, 0) with { Settings = new() { ["x"] = "22" } };

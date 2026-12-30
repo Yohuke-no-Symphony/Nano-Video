@@ -12,6 +12,7 @@ internal sealed class ScriptLogSession : IDisposable
     private readonly int prefix;
     private readonly Lock gate = new();
     private TextWriter? writer;
+    internal bool HasOutput { get; private set; }
 
     internal ScriptLogSession(ScriptRequest request, ScriptBuild? build, int prefix, TextWriter writer)
     {
@@ -43,7 +44,11 @@ internal sealed class ScriptLogSession : IDisposable
         };
         lock (gate)
         {
-            writer?.WriteLine(JsonSerializer.Serialize(new ScriptResponse(Log: log)));
+            if (writer is not null)
+            {
+                writer.WriteLine(JsonSerializer.Serialize(new ScriptResponse(Log: log)));
+                HasOutput = true;
+            }
         }
         return log;
 

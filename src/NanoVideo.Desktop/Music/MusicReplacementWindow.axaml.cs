@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Music;
 
@@ -8,6 +9,7 @@ internal sealed partial class MusicReplacementWindow : Window
     public MusicReplacementWindow(MusicReplacementViewModel model)
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         DataContext = model;
         Closed += (_, _) => model.Dispose();
     }

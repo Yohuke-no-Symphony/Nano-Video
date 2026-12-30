@@ -294,9 +294,16 @@ internal sealed partial class StudioController
             var items = Document.Resources.Where(r => clip.Effects.Any(e => e.Material?.MaterialId == r.Id)).ToArray();
             if (items.Length > 0)
             {
-                SelectOption(panel, UiLanguage.Resource("QueueSource"), [UiLanguage.Get("QueueTrack"), .. items.Select(i => i.Name)],
-                    Array.FindIndex(items, i => i.Id == clip.QueueSourceId) + 1, index => SequenceEditor.Commit(s =>
-                        TimelineProperties.ChangeClip(s, clip.Id, c => c with { QueueSourceId = index == 0 ? null : items[index - 1].Id })));
+                var target = new AssetReferenceField(clip.Id, nameof(Clip.QueueSourceId),
+                    ["Material"], clip.QueueSourceId, true)
+                {
+                    Locked = TimelineProperties.IsLocked(Document.Sequence, track)
+                };
+                var picker = ReferencePicker(target, [(null, UiLanguage.Get("QueueTrack")),
+                    .. items.Select(item => ((Guid?)item.Id, item.Name))], clip.QueueSourceId, "QueueSource",
+                    selected => SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id,
+                        current => current with { QueueSourceId = selected })));
+                panel.Children.Add(new InspectorRow(UiLanguage.Resource("QueueSource"), picker));
             }
         }
     }

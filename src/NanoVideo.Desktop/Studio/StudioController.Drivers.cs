@@ -28,7 +28,7 @@ internal sealed partial class StudioController
 
         void Edit(PropertyDriver? driver) => _ = RunAsync(async () =>
         {
-            var count = materialValue?.Count ?? (SequenceEditor.VectorChannel(row) is not null ? 2 : 1);
+            var count = materialValue?.Count ?? SequenceEditor.VectorChannel(row)?.Count ?? 1;
             DriverSource[] Choices() => DriverSources().Where(s => s.Address != address).ToArray();
             async Task<DriverSource[]> Manage(Window owner, Guid? id)
             {
@@ -132,7 +132,7 @@ internal sealed partial class StudioController
                 : TransformChannels.Properties.Concat(LayerChannels.Properties(clip));
             foreach (var key in keys)
             {
-                var vector = TransformChannels.IsVector(key) || key is "ShadowOffset" or "MaskOffset";
+                var vector = TransformChannels.IsVector(key) || LayerChannels.IsVector(key);
                 yield return new($"{owner} · {UiLanguage.Get("Channel" + key)}", vector ? 2 : 1, new(id, key));
             }
         }
@@ -153,15 +153,15 @@ internal sealed partial class StudioController
             }
             else if (SequenceEditor.Graph(effect.GraphId) is { } graph)
             {
-                foreach (var input in GraphBlackboard.Inputs(graph.Graph).Where(n => n.Ports[0].Type is "Vector3" or "Vector4"))
+                foreach (var input in GraphBlackboard.Inputs(graph.Graph).Where(n => n.Ports[0].Type == "Vector4"))
                 {
-                    yield return new($"{name} · {input.Label}", input.Ports[0].Type == "Vector3" ? 3 : 4,
+                    yield return new($"{name} · {input.Label}", 4,
                         new(effect.Id, input.Id.ToString("N")));
                 }
                 foreach (var port in TimelineEditorViewModel.Parameters(graph))
                 {
                     var label = TimelineEditorViewModel.ParameterLabel(graph, port);
-                    yield return new($"{name} · {label}", port.Type == "Vector2" ? 2 : 1, new(effect.Id, port.Id));
+                    yield return new($"{name} · {label}", LogicGraphs.Width(port.Type), new(effect.Id, port.Id));
                 }
             }
         }

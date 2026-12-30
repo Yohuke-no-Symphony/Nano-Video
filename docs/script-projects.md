@@ -29,7 +29,7 @@ public Guid Style { get; set; }
 public double Position { get; private set; }
 ```
 
-`Group` 相同的输入会放进同一折叠区，输出单独分组。`Order` 越小越靠前，相同顺序按声明排列。`Unit` 只改变显示，`Range` 约束输入数值。颜色用 `uint`，二维向量用 `NanoVideo.Core.Projects.Vector2`。修改显示名、分组或顺序时保留第一个参数中的 ID，以便已有工程继续关联。
+`Group` 相同的输入会放进同一折叠区，输出单独分组。`Order` 越小越靠前，相同顺序按声明排列。`Unit` 只改变显示，`Range` 约束输入数值。颜色用 `uint`，二维、三维向量分别用 `NanoVideo.Core.Projects.Vector2` 和 `NanoVideo.Core.Projects.Vector3`。修改显示名、分组或顺序时保留第一个参数中的 ID，以便已有工程继续关联。
 
 `Guid` 输入可以通过 [ComponentObjectKind](../src/NanoVideo.Scripting/ComponentObjectKind.cs) 限定引用类型。把工程内的 `.nvstyle` 拖到上例的「标题样式」即可关联，图片和材质会被拒绝。未指定类型时使用 `Any`。检查器和逐帧求值都会校验引用类型。声明出错时从控制台跳转到成员。查看本帧输入、输出和附加调试器的方法见[运行日志](scripting.md#运行日志)。
 
@@ -38,7 +38,7 @@ public double Position { get; private set; }
 - `[DisallowMultipleComponent]` 让同一宿主只能保留一个该类型的实例。标在基类上时，所有派生组件共享一个名额。停用组件仍会占用名额。
 - `[RequireComponent(typeof(Title))]` 会在挂载时一并添加所需的同工程组件。`[RequireComponent("TextMotion")]` 要求文字动态组件，在空片段上会同时创建文字内容。已有其他内容、依赖环或重复挂载会使整次操作失败。移除组件前请先解除引用。
 - 更换内容会停用失去依赖的组件并保留参数。恢复原内容后，按依赖顺序重新启用各组件。
-- `[CustomEditor(typeof(Title), true)]` 在编译时登记检查器类型，第二个参数允许派生类继承这项声明。`ComponentSchema.CustomEditorType` 可供查询。工作台按声明的输入输出绘制表单，不会在工作台进程中执行自定义检查器代码。
+- `[CustomEditor(typeof(Title), true)]` 在编译时登记检查器类型，第二个参数允许派生类继承这项声明。`ComponentSchema.CustomEditorType` 可供查询。获授权后，独立工作进程执行 `IInspectorEditor.Build`，工作台校验返回的字段布局和按钮修改。布尔值、列表、显隐条件、预设和内置组件绘制器的完整示例见 [Inspector API](inspector-api.md)。
 
 ## 恢复跨帧状态
 
@@ -153,7 +153,7 @@ public sealed class Glow
 ## 用 Rider 或其他 IDE 编辑
 
 1. 新建或打开工程时，工作台在 `.nvproj` 旁维护同名的 `.sln` 与 `.csproj`。双击脚本默认打开外部 IDE，选择「代码 → 在 IDE 中打开脚本工程」可打开解决方案。在「编辑 → 偏好设置 → 外部工具」中设置编辑器或改用内置编辑器。若外部编辑器无法启动，工作台会提示原因并尝试在内部打开。
-2. 直接编辑 `Assets/` 下任意目录中的 `.cs`、`.hlsl` 或 `.hlsli`。默认自动刷新，切回窗口时也会检查。编译成功后，编辑器、节点端口和预览同步更新。内置编辑器有未保存草稿时会暂缓自动刷新。
+2. 直接编辑 `Assets/` 下任意目录中的 `.cs`、`.hlsl` 或 `.hlsli`。默认自动刷新，切回窗口时也会检查。编译成功后更新编辑器和节点端口。获授权的 C# 组件或节点候选版本还须通过当前预览帧的准备和求值，才会替换上次可用版本。内置编辑器有未保存草稿时会暂缓自动刷新。
 3. 在「项目」面板移动脚本会保留标识，并调整 HLSL 的相对 `#include` 路径。在外部移动时请连同旁边的 `.meta` 一起移动，并自行更新相对路径。缺少 `.meta` 时，只有新旧路径能唯一匹配源码摘要，才可据此找回脚本标识。
 4. 要手动控制刷新，在「编辑 → 偏好设置 → 常规」中将「资产刷新」设为「手动刷新」。按 Ctrl+R（macOS 用 ⌘R）、选择「素材 → 刷新资产」或点击「项目」面板刷新按钮即可读取改动。
 

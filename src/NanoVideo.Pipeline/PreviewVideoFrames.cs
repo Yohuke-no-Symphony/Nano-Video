@@ -32,15 +32,29 @@ internal sealed class PreviewVideoFrames
             }
         }
         request.ProxyMisses++;
-        var window = await source.GetFrameWindowAsync(seconds, token).ConfigureAwait(false);
         var size = request.RasterSize(new(source.Width, source.Height));
-        var frame = await Task.Run(() => Scale(window.Frame, size), token).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-        if (!ReferenceEquals(frame, window.Frame) && frame.Bgra.LongLength <= CACHE_BYTES)
+        var (original, end) = await source.AcquireWindowAsync(seconds, token).ConfigureAwait(false);
+        VideoFrame frame;
+        try
+        {
+            frame = await Task.Run(() => Scale(original.Frame, size), token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            original.Release();
+            throw;
+        }
+        if (ReferenceEquals(frame, original.Frame))
+        {
+            return original.Publish();
+        }
+        original.Release();
+        if (frame.Bgra.LongLength <= CACHE_BYTES)
         {
             lock (recent)
             {
-                recent.AddFirst((source, source.Backend, request.Divisor, window with { Frame = frame }));
+                recent.AddFirst((source, source.Backend, request.Divisor, new(frame, end)));
                 bytes += frame.Bgra.LongLength;
                 while (bytes > CACHE_BYTES || recent.Count > CACHE_FRAMES)
                 {

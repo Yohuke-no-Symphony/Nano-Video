@@ -133,6 +133,54 @@ namespace nv
             }
         };
 
+        // The Skia image may outlive a frame, a resize or even the shader that produced it.
+        // Keep the device alive until the mapped buffer is destroyed.
+        struct Readback
+        {
+            std::shared_ptr<Device> device;
+            Buffer pixels;
+
+            Readback(const std::shared_ptr<Device>& gpu, size_t bytes)
+                : device(gpu), pixels(*gpu, bytes, vk::BufferUsageFlagBits::eTransferDst)
+            {
+            }
+        };
+
+        using ImageLease = std::shared_ptr<Readback>;
+
+        // Skia releases its last reference on an arbitrary thread. Keep at most one idle
+        // buffer per output, even if playback stops while several frames are still in flight.
+        struct ReadbackPool : std::enable_shared_from_this<ReadbackPool>
+        {
+            std::mutex gate;
+            std::unique_ptr<Readback> idle;
+
+            ImageLease acquire(const std::shared_ptr<Device>& gpu, size_t bytes)
+            {
+                std::unique_ptr<Readback> next;
+                {
+                    std::lock_guard guard(gate);
+                    next = std::move(idle);
+                }
+                if (!next)
+                {
+                    next = std::make_unique<Readback>(gpu, bytes);
+                }
+                return ImageLease(next.release(), [owner = weak_from_this()](Readback* raw)
+                {
+                    std::unique_ptr<Readback> image(raw);
+                    if (auto cache = owner.lock())
+                    {
+                        std::lock_guard guard(cache->gate);
+                        if (!cache->idle)
+                        {
+                            cache->idle = std::move(image);
+                        }
+                    }
+                });
+            }
+        };
+
         struct Batch
         {
             History& history;
@@ -144,7 +192,7 @@ namespace nv
             std::vector<std::shared_ptr<Pipeline>> programs;
             std::vector<vk::CommandBuffer> commands;
             std::map<int, Texture*> outputs;
-            Texture* readback = nullptr;
+            ImageLease readback;
 
             Batch(History& owner, int mode) : history(owner), retain(mode != 0),
                 prior(mode == 0 ? Resources{} : mode == 1 ? owner.current : owner.previous),
@@ -203,16 +251,21 @@ namespace nv
                 return *original;
             }
 
-            void commit(void* pixels)
+            void commit(void* pixels, void** lease = nullptr)
             {
-                if (commands.empty() || (pixels != nullptr) != (readback != nullptr))
+                if (commands.empty() || (!lease && (pixels != nullptr) != (readback != nullptr)))
                 {
                     throw std::invalid_argument("Incomplete Vulkan frame.");
                 }
+                auto owner = lease && readback ? std::make_unique<ImageLease>(readback) : nullptr;
                 submit(*device, commands);
-                if (readback)
+                if (lease)
                 {
-                    std::memcpy(pixels, readback->staging->mapped, readback->size);
+                    *lease = owner.release();
+                }
+                else if (readback)
+                {
+                    std::memcpy(pixels, readback->pixels.mapped, readback->pixels.capacity);
                 }
                 history.previous = retain ? std::move(prior) : Resources{};
                 history.current = std::move(next);

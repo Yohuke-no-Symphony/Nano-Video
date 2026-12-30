@@ -131,11 +131,16 @@ public sealed class ScriptComponentRules(IEnumerable<IComponentDeclaration> decl
                 sequence = ComponentEdits.Attach(sequence, owner, new(Guid.NewGuid(), required.ScriptId));
                 continue;
             }
+            var effect = ComponentCatalog.All.FirstOrDefault(item => item.Role.ToString() == name);
+            if (host is Track track && effect?.CanAttach(track) == true)
+            {
+                sequence = ClipComponents.Attach(sequence, owner, effect.Create(Guid.NewGuid()));
+                continue;
+            }
             if (host is not Clip clip)
             {
                 throw Missing(declaration.TypeName, name);
             }
-            var effect = ComponentCatalog.All.FirstOrDefault(item => item.Role.ToString() == name);
             if (clip.Kind == ClipKind.Empty)
             {
                 var kind = name == typeof(TextContent).FullName || name == "Text" ? ClipKind.Text :

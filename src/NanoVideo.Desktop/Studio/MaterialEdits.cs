@@ -14,6 +14,7 @@ internal static class MaterialEdits
             Material = effect.Material!.Copy(),
             Parameters = new(effect.Parameters),
             VectorParameters = new(effect.VectorParameters),
+            ExtendedParameters = effect.ExtendedParameters is null ? null : new(effect.ExtendedParameters),
             Curves = effect.Curves.Select(c => c with { Keys = [.. c.Keys] }).ToArray(),
             Bakes = PropertyBake.Copy(effect.Bakes),
             Drivers = PropertyDriver.Remap(effect.Drivers, new Dictionary<Guid, Guid> { [effect.Id] = id })
@@ -43,6 +44,13 @@ internal static class MaterialEdits
             if (program?.AcceptsNumeric(key, 2) != false)
             {
                 values[key] = [(float)value.X, (float)value.Y];
+            }
+        }
+        foreach (var (key, value) in effect.ExtendedParameters ?? [])
+        {
+            if (program?.AcceptsNumeric(key, value.Count) != false)
+            {
+                values[key] = value.ToFloats();
             }
         }
         return shared with
@@ -99,7 +107,7 @@ internal static class MaterialEdits
         bool Has<T>(Dictionary<string, T>? entries) =>
             entries is { Count: > 0 } && (name is null || entries.ContainsKey(name));
         return Has(material.Values) || Has(material.Textures) || Has(material.Gradients) || Has(material.Curves) ||
-            Has(material.Samplers) || Has(effect.Parameters) || Has(effect.VectorParameters);
+            Has(material.Samplers) || Has(effect.Parameters) || Has(effect.VectorParameters) || Has(effect.ExtendedParameters);
     }
 
     public static EffectInstance FollowShared(EffectInstance effect, string? name = null)
@@ -115,7 +123,8 @@ internal static class MaterialEdits
                 Curves = WithoutOptional(material.Curves, name)
             },
             Parameters = Without(effect.Parameters, name),
-            VectorParameters = Without(effect.VectorParameters, name)
+            VectorParameters = Without(effect.VectorParameters, name),
+            ExtendedParameters = WithoutOptional(effect.ExtendedParameters, name)
         };
     }
 

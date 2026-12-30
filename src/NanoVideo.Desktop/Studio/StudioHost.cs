@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia.Controls;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
+using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Automation;
 using NanoVideo.Desktop.Views;
@@ -48,6 +49,7 @@ internal sealed partial class StudioHost
     {
         EditorPreferenceVersion = 1,
         PreviewQuality = PreviewQualitySettings.Parse(settings.PreviewQuality).ToString(),
+        PreviewFrameRate = PreviewFrameRates.Normalize(settings.PreviewFrameRate),
         MaximumConcurrentTasks = Math.Clamp(settings.MaximumConcurrentTasks, 1, StudioTaskService.MAX_CONCURRENCY)
     };
 
@@ -55,7 +57,8 @@ internal sealed partial class StudioHost
     {
         settings = Normalize(settings);
         var languageChanged = Settings.Language != settings.Language;
-        var preferencesChanged = Settings.PreviewQuality != settings.PreviewQuality || Settings.PreviewDecodeMode != settings.PreviewDecodeMode ||
+        var preferencesChanged = Settings.PreviewFrameRate != settings.PreviewFrameRate ||
+            Settings.PreviewQuality != settings.PreviewQuality || Settings.PreviewDecodeMode != settings.PreviewDecodeMode ||
             Settings.Shortcuts != settings.Shortcuts || Settings.AutoRefreshAssets != settings.AutoRefreshAssets ||
             Settings.ExternalEditor != settings.ExternalEditor || Settings.OpenScriptsExternally != settings.OpenScriptsExternally;
         JsonFile.Write(settingsPath, settings);

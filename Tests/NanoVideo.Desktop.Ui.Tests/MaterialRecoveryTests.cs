@@ -112,7 +112,7 @@ public sealed class MaterialRecoveryTests
             var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
-            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
             var shared = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
             editor.InsertLayer(ClipKind.Shape);
             await studio.ResourceCommandAsync("Apply", asset.Id);
@@ -132,7 +132,7 @@ public sealed class MaterialRecoveryTests
             Task Command(string command) => Assert.IsAssignableFrom<IAsyncRelayCommand>(
                 window.Commands.Single(item => item.Id == command).Command).ExecuteAsync(null);
 
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             var options = Find<ComboBox>(effects, "MaterialRebindTarget", "gain");
             Assert.Equal("amount", Assert.Single(options.Items));
             var old = Find<Button>(effects, "MaterialReset", "gain").GetVisualAncestors().OfType<MaterialParameterRow>().Single();

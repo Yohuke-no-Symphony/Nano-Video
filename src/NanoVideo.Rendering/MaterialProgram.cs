@@ -12,6 +12,7 @@ public sealed class MaterialProgram : IDisposable
     private readonly ShaderResources resources = new();
     private ShaderHistory? scratch;
     private readonly int lastImage = -1;
+    private readonly int historyPassCount;
     private bool disposed;
     private readonly List<(int Index, MaterialPass Pass, RuntimeEffectPass Shader)> passes = [];
     private readonly Dictionary<string, MaterialLookup> tables = [];
@@ -25,7 +26,8 @@ public sealed class MaterialProgram : IDisposable
     public bool UsesInput { get; }
     public bool UsesInputB { get; }
     public bool CanScalePreview => passes.Count == 1 && passes[0].Pass.Scale == 1 && !passes[0].Shader.HighPrecision;
-    public ShaderBackend? Backend => passes.Count > 0 ? passes[^1].Shader.Backend : null;
+    public ShaderBackend? Backend => passes.Count > 0 ? passes[0].Shader.Backend : null;
+    internal int LastPassCount { get; private set; }
 
     public MaterialProgram(MaterialAsset asset, Func<Guid, string> source, ShaderBackend backend = ShaderBackend.Auto)
     {
@@ -54,6 +56,11 @@ public sealed class MaterialProgram : IDisposable
                 passes.Add((i, pass, shader));
                 resources.Add(shader.Uniforms);
                 UsesHistory |= shader.UsesHistory && !pass.TransientStorage;
+                // 保留所有写入及之前的整段依赖。首次读取 previous_* 也会在原生快照中创建存储。
+                if (shader.UsesHistory || shader.Uniforms.Keys.Any(ShaderResources.IsPrevious))
+                {
+                    historyPassCount = passes.Count;
+                }
                 UsesInput |= shader.UsesInput && lastImage == -1 && !pass.Inputs.ContainsKey("inputLayer");
                 UsesInputB |= shader.UsesInputB && !pass.Inputs.ContainsKey("inputLayerB");
                 if (shader.ProducesImage)
@@ -233,6 +240,10 @@ public sealed class MaterialProgram : IDisposable
                 DrawStages(null, size, frame, input, second, parameters, images, progress, energy, motion, tint, bands,
                     size, instance, owner, history);
             }
+            else
+            {
+                LastPassCount = 0;
+            }
         }
     }
 
@@ -257,7 +268,11 @@ public sealed class MaterialProgram : IDisposable
                 values[pair.Key] = pair.Value;
             }
         }
+        // 自动后端仅能在首次提交时回退，因此首帧也要验证显示链。热身之后只省略无下游的只读尾部。
+        var passCount = canvas is null && (requested != ShaderBackend.Auto || history?.Backend is not null)
+            ? historyPassCount : passes.Count;
         using var image = Render();
+        LastPassCount = passCount;
         if (canvas is not null && (image ?? input) is { } source)
         {
             LayerPass.Apply(canvas, destination, new() { BlendMode = asset.Blend, Opacity = asset.Opacity }, target =>
@@ -285,14 +300,15 @@ public sealed class MaterialProgram : IDisposable
         SKSizeI Target(MaterialPass pass) => new(Math.Max(1, checked((int)Math.Round(size.Width * pass.Scale))),
             Math.Max(1, checked((int)Math.Round(size.Height * pass.Scale))));
 
-        SKBitmap? Record(nint batch, ShaderBackend backend)
+        SKImageInfo? Record(nint batch, ShaderBackend backend)
         {
             var sourceIndex = -1;
             var readback = canvas is not null ? lastImage : -1;
             RuntimeEffectPass? final = null;
             SKSizeI finalSize = default;
-            foreach (var (index, pass, shader) in passes)
+            for (var position = 0; position < passCount; position++)
             {
+                var (index, pass, shader) = passes[position];
                 var target = Target(pass);
                 var sources = new Dictionary<string, int>();
                 var bindings = pass.Inputs.Count == 0 ? textures : new Dictionary<string, SKImage>(textures);

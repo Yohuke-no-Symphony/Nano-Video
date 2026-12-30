@@ -21,6 +21,24 @@ public sealed class VideoSourceTests
         await encode.WaitForExitAsync();
         Assert.Equal(0, encode.ExitCode);
         using var source = await VideoSource.OpenAsync(path, cacheBytes: 48 * 24 * 4 * 3);
+        var first = await source.AcquireFrameAsync(0, default);
+        var original = first.Frame.Bgra.ToArray();
+        var published = await source.GetFrameAsync(1 / 60d);
+        var snapshot = published.Bgra.ToArray();
+        var buffers = new HashSet<byte[]>();
+        for (var i = 2; i < 60; i++)
+        {
+            await source.PrefetchAsync(i / 60d, true, default);
+            var frame = await source.AcquireFrameAsync(i / 60d, default);
+            Assert.NotSame(first.Frame.Bgra, frame.Frame.Bgra);
+            Assert.NotSame(published.Bgra, frame.Frame.Bgra);
+            buffers.Add(frame.Frame.Bgra);
+            frame.Release();
+        }
+        Assert.InRange(buffers.Count, 3, 4);
+        Assert.Equal(snapshot, published.Bgra);
+        Assert.Equal(original, first.Frame.Bgra);
+        first.Release();
         foreach (var index in new[] { 0, 1, 2, 3, 4, 201, 239, 90, 91, 42, 5 })
         {
             var seconds = index / 60d;

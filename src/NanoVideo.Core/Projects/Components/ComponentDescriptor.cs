@@ -7,6 +7,11 @@ public sealed record ComponentDescriptor(EffectRole Role, string LabelId, Compon
 {
     public ComponentParameter[] Parameters { get; init; } = [];
 
+    public bool CanAttach(Track track) =>
+        track.Kind is TrackKind.Standard or TrackKind.Group &&
+        Role is EffectRole.Graph or EffectRole.MaterialEffect &&
+        (!DisallowMultiple || track.Effects.All(effect => effect.Role != Role));
+
     public bool CanAttach(Clip clip) => Compatible(clip.Kind) &&
         (!DisallowMultiple || clip.Effects.All(effect => effect.Role != Role)) &&
         (Stage != ComponentStage.Transition || clip.HasPicture);

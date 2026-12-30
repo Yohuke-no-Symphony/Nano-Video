@@ -26,7 +26,7 @@ internal sealed partial class StudioController
             {
                 throw new InvalidOperationException(UiLanguage.Get("InspectorPortsMismatch"));
             }
-            foreach (var port in next.Inputs.Where(port => port.ComponentDefault.HasValue))
+            foreach (var port in next.ExpandInputs(component).Where(port => port.ComponentDefault.HasValue))
             {
                 if (component.Parameters.TryGetValue(port.Id, out var parameter))
                 {
@@ -34,7 +34,7 @@ internal sealed partial class StudioController
                 }
                 foreach (var key in component.Curves.Where(curve => curve.Property == port.Id).SelectMany(curve => curve.Keys))
                 {
-                    ValidateValue(port, key.IsVector ? new(key.Vector) : new(key.Value));
+                    ValidateValue(port, key.NumericValue);
                 }
             }
             return document with
@@ -48,7 +48,10 @@ internal sealed partial class StudioController
     private static bool CompatiblePorts(ScriptPort[] previous, ScriptPort[] next) =>
         previous.Length == next.Length && previous.All(port =>
             next.Any(candidate => candidate.Id == port.Id && candidate.IsOutput == port.IsOutput &&
-                candidate.Type == port.Type && candidate.ObjectKind == port.ObjectKind));
+                candidate.Type == port.Type && candidate.ObjectKind == port.ObjectKind &&
+                (candidate.Type != "Enum" || port.Choices!.All(candidate.Choices!.Contains)) &&
+                (candidate.Children is null ? port.Children is null :
+                    port.Children is not null && CompatiblePorts(port.Children, candidate.Children))));
 
     private static AssetReferenceField ComponentObjectField(ScriptComponent component, ScriptPort port, bool locked)
     {
@@ -69,7 +72,7 @@ internal sealed partial class StudioController
         ScriptComponent component, string field)
     {
         var schema = ComponentDescriptor(component.ScriptId);
-        var port = schema.Inputs.SingleOrDefault(input => input.Type == "Object" && field == "Objects." + input.Id)
+        var port = schema.ExpandInputs(component).SingleOrDefault(input => input.Type == "Object" && field == "Objects." + input.Id)
             ?? throw ReferenceChanged();
         var target = ComponentObjectField(component, port, TimelineProperties.IsLocked(document.Sequence, track));
         return new(target, value =>

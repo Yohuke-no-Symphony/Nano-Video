@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Variants;
 
@@ -9,6 +10,7 @@ internal sealed partial class OutputVersionWindow : Window
     internal OutputVersionWindow(OutputVersionViewModel model)
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         DataContext = model;
     }
 

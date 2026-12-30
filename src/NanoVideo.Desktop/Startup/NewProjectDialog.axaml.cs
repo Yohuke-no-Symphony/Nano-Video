@@ -16,6 +16,7 @@ public sealed partial class NewProjectDialog : Window
     public NewProjectDialog()
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         Opened += (_, _) =>
         {
             UiLanguage.Changed += Model.RefreshLabels;

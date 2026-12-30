@@ -2,9 +2,11 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Media;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -30,6 +32,10 @@ internal sealed partial class StudioController
     private void AddAssetActions(InspectorHeader header, AssetTreeRow item, PinnedInspector? pin)
     {
         var id = item.Id;
+        if (item is { Graph: true, Missing: false, ReadOnly: true } && Definition(id) is not null)
+        {
+            AddGraphCopyAction(header, id);
+        }
         if (!item.Missing && item.Type is "TextStyle" or "Material")
         {
             header.AddMenu("SaveAs", "SaveAs", () => _ = RunAsync(() =>
@@ -92,6 +98,11 @@ internal sealed partial class StudioController
         }
     }
 
+    private void AddGraphCopyAction(InspectorHeader header, Guid id)
+    {
+        header.AddMenu("Copy", "GraphCopyEdit", () => _ = RunAsync(() => CopyGraphAsync(id)));
+    }
+
     private void LocateAsset(Guid id)
     {
         Window.ShowPanel(WorkbenchPanel.Assets);
@@ -108,7 +119,8 @@ internal sealed partial class StudioController
             properties.Children.Add(InspectorRow.Description(row.FilePath ?? row.Details));
             return;
         }
-        if (row.IsFolder || row.ReadOnly)
+        var graph = row.Graph ? Definition(row.Id) : null;
+        if (row.IsFolder || row.ReadOnly && graph is null)
         {
             properties.Children.Add(InspectorRow.Description(row.Summary));
             return;
@@ -141,12 +153,23 @@ internal sealed partial class StudioController
                 Field("InspectorInputName", input.Name);
             }
         }
-        else if (row.Graph && Document.Graphs.FirstOrDefault(g => g.Id == row.Id) is { } graph)
+        else if (graph is not null)
         {
             Field("InspectorGraphStats", $"{graph.Graph.Nodes.Length} / {graph.Graph.Connections.Length}");
-            foreach (var input in graph.Graph.Nodes.Where(node => node.Kind is "GraphInput" or "EffectInput"))
+            if (GraphModes.IsShader(graph.Kind))
             {
-                Field("InspectorInputName", input.Label);
+                InspectShaderAsset(graph, row.ReadOnly);
+            }
+            else if (graph.Kind == GraphKind.Vfx)
+            {
+                InspectVfxAsset(row.ReadOnly ? GraphPresets.Localize(graph) : graph, row.ReadOnly);
+            }
+            else
+            {
+                foreach (var input in graph.Graph.Nodes.Where(node => node.Kind is "GraphInput" or "EffectInput"))
+                {
+                    Field("InspectorInputName", input.Label);
+                }
             }
         }
         else if (row.Script || row.Type == "Include")

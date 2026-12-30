@@ -40,8 +40,17 @@ internal static class TimelineDrawing
 
     public static (double Min, double Span) ValueRange(AnimationCurve curve)
     {
-        var min = curve.Keys.Min(k => k.IsVector ? Math.Min(k.Vector.X, k.Vector.Y) : k.Value);
-        var max = curve.Keys.Max(k => k.IsVector ? Math.Max(k.Vector.X, k.Vector.Y) : k.Value);
+        var min = double.PositiveInfinity;
+        var max = double.NegativeInfinity;
+        foreach (var key in curve.Keys)
+        {
+            var value = key.NumericValue;
+            for (var axis = 0; axis < value.Count; axis++)
+            {
+                min = Math.Min(min, value[axis]);
+                max = Math.Max(max, value[axis]);
+            }
+        }
         return min == max ? (min - .5, 1) : (min, max - min);
     }
 

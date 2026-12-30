@@ -25,10 +25,6 @@ internal sealed partial class StudioController
             SequenceText(title, field.Text!, value => set(Color.Parse(value).ToUInt32()), input: field);
         }
         var box = clip.Box ?? new LayerBox(Document.Width, Document.Height, ImageFit.Cover);
-        if (clip.Text is { } text)
-        {
-            SequenceText(UiLanguage.Resource("LayerContent"), text.Content, value => SequenceEditor.ChangeText(clip.Id, value));
-        }
         if (clip.Shape is { } shape)
         {
             void Shape(ShapeLayer value) => Change(c => c with { Shape = value });
@@ -57,11 +53,21 @@ internal sealed partial class StudioController
         {
             SequenceChoice(UiLanguage.Resource("LayerImageFit"), box.Fit, "ImageFit", fit => Change(c => c with { Box = box with { Fit = fit } }));
         }
-        if (clip.Kind is ClipKind.Image or ClipKind.Video or ClipKind.Text or ClipKind.Shape)
+        foreach (var key in LayerChannels.Properties(clip))
         {
-            SequenceNumber(UiLanguage.Resource("LayerContentWidth"), box.Width, value => Change(c => c with { Box = box with { Width = Math.Max(1, value) } }));
-            SequenceNumber(UiLanguage.Resource("LayerContentHeight"), box.Height, value => Change(c => c with { Box = box with { Height = Math.Max(1, value) } }));
+            if (key.StartsWith("Mask", StringComparison.Ordinal) ||
+                clip.Text is not null && key is not ("Reveal" or "Rise" or LayerChannels.LAYOUT_SIZE))
+            {
+                continue;
+            }
+            InspectChannel(new(track, 0, 0, false, clip, Property: key), UiLanguage.Resource("Channel" + key));
         }
+    }
+
+    private void InspectMask(Track track, Clip clip)
+    {
+        void Change(Func<Clip, Clip> edit) => SequenceEditor.Commit(sequence =>
+            TimelineProperties.ChangeClip(sequence, clip.Id, edit));
         SequenceFlag(UiLanguage.Resource("LayerMaskOn"), clip.Mask is not null,
             enabled => Change(c => LayerClips.SetMask(Document, c, enabled)));
         if (clip.Mask is { } mask)
@@ -75,12 +81,8 @@ internal sealed partial class StudioController
                 PointControls(clip, true, mask.Points, mask.Width, mask.Height);
             }
         }
-        foreach (var key in LayerChannels.Properties(clip))
+        foreach (var key in LayerChannels.Properties(clip).Where(k => k.StartsWith("Mask", StringComparison.Ordinal)))
         {
-            if (clip.Text is not null && key is not ("Reveal" or "Rise") && !key.StartsWith("Mask", StringComparison.Ordinal))
-            {
-                continue;
-            }
             InspectChannel(new(track, 0, 0, false, clip, Property: key), UiLanguage.Resource("Channel" + key));
         }
     }

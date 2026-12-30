@@ -19,6 +19,7 @@ public sealed partial class WelcomeWindow : Window
     public WelcomeWindow()
     {
         InitializeComponent();
+        WindowHeader.Attach(this);
         Closed += (_, _) =>
         {
             lifetime.Cancel();

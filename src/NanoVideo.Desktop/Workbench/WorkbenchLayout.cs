@@ -21,6 +21,49 @@ internal sealed record WorkbenchLayout(LayoutNode Main, DetachedLayout[] Floatin
     public static WorkbenchLayout Screening => new(
         Split(1, true, Group(.78, Preview), Group(.22, WorkbenchPanel.Timeline, WorkbenchPanel.Console, WorkbenchPanel.Assets, Properties, WorkbenchPanel.Graph, Code, WorkbenchPanel.Library)), []);
 
+    public WorkbenchLayout MigrateInspector()
+    {
+        // Preserve the active tab. When both pages were active, prefer the existing Inspector dock.
+        var nodes = Nodes(Main).Concat(Floating.SelectMany(item => Nodes(item.Content))).ToArray();
+        if (!nodes.Any(node => node.Tabs.Contains(WorkbenchPanel.Effects)))
+        {
+            return this;
+        }
+        var keepProperties = nodes.Any(node => node.Tabs.Contains(Properties)) &&
+            (!nodes.Any(node => node.Selected == WorkbenchPanel.Effects) || nodes.Any(node => node.Selected == Properties));
+        var removed = keepProperties ? WorkbenchPanel.Effects : Properties;
+        LayoutNode? Migrate(LayoutNode node)
+        {
+            if (node.Tabs.Length > 0)
+            {
+                var tabs = node.Tabs.Where(tab => tab != removed)
+                    .Select(tab => tab == WorkbenchPanel.Effects ? Properties : tab).ToArray();
+                if (tabs.Length == 0)
+                {
+                    return null;
+                }
+                var selected = node.Selected == WorkbenchPanel.Effects
+                    ? tabs.Contains(Properties) ? Properties : tabs[0]
+                    : node.Selected;
+                return node with { Tabs = tabs, Selected = selected };
+            }
+            var children = node.Children.Select(Migrate).OfType<LayoutNode>().ToArray();
+            return children.Length switch
+            {
+                0 => null,
+                1 => children[0] with { Share = node.Share },
+                _ => node with { Children = children }
+            };
+        }
+
+        var detached = Floating.Select(item =>
+            Migrate(item.Content) is { } content ? item with { Content = content } : null).OfType<DetachedLayout>();
+        return new(Migrate(Main) ?? new(), detached.ToArray());
+
+        static IEnumerable<LayoutNode> Nodes(LayoutNode node) =>
+            node.Children.SelectMany(Nodes).Prepend(node);
+    }
+
     public bool IsValid()
     {
         var seen = new HashSet<WorkbenchPanel>();

@@ -470,6 +470,7 @@ internal sealed partial class TimelineEditorViewModel
                 if (effect.Material is not null && !effect.UsesGraph)
                 {
                     foreach (var key in effect.Parameters.Keys.Union(effect.VectorParameters.Keys)
+                        .Union(effect.ExtendedParameters?.Where(p => p.Value.Count == 3).Select(p => p.Key) ?? [])
                         .Union(effect.Curves.Select(c => c.Property)).Union(effect.Drivers.Keys).Union(effect.Bakes.Keys))
                     {
                         Add(t, depth + 1, locked, clip, effect, key, key, transition);
@@ -573,7 +574,7 @@ internal sealed partial class TimelineEditorViewModel
     }
 
     public static IEnumerable<NodePort> Parameters(GraphAsset graph) =>
-        Subgraphs.Ports(graph).Where(p => !p.IsOutput && p.Type is "Number" or "Vector2")
+        Subgraphs.Ports(graph).Where(p => !p.IsOutput && p.Type is "Number" or "Vector2" or "Vector3")
             .Where(p => !graph.Graph.Nodes.Any(n => n.Id.ToString("N") == p.Id &&
                 n.Settings.GetValueOrDefault("Role") == "Progress"));
 

@@ -13,10 +13,16 @@ public sealed record ComponentSchema(Guid ScriptId, string TypeName, string Menu
     public bool DisallowMultiple => MultiplicityGroup is not null;
     public string[] RequiredTypes => Metadata?.RequiredTypes ?? [];
     public string? CustomEditorType => Metadata?.CustomEditorType;
+    public InspectorButton[] Buttons => Metadata?.Buttons ?? [];
     public FrameRate? SimulationRate => Metadata?.SimulationRate;
     public bool IsStateful => SimulationRate is not null;
     public IEnumerable<ScriptPort> Inputs => Ports.Where(port => !port.IsOutput);
     public IEnumerable<ScriptPort> Outputs => Ports.Where(port => port.IsOutput);
     public IEnumerable<ScriptPort> InspectorInputs => Inputs.OrderBy(port => port.Order);
     public IEnumerable<ScriptPort> InspectorOutputs => Outputs.OrderBy(port => port.Order);
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScriptComponent, ScriptPort[]> expanded = new();
+
+    public ScriptPort[] ExpandInputs(ScriptComponent component) => expanded.GetValue(component,
+        current => ComponentValues.Expand(Inputs, current.Fields).ToArray());
 }

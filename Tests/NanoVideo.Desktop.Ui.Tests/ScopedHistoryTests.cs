@@ -26,7 +26,7 @@ public sealed class ScopedHistoryTests
             var window = studio.Window;
             var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
             var primary = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
-            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Effects]);
+            var effects = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
             var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
             var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
             var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 4)
@@ -48,7 +48,7 @@ public sealed class ScopedHistoryTests
 
             studio.Edit(studio.Document with { Name = "Renamed" });
             AssertHistoryScope(window, true);
-            window.ShowPanel(WorkbenchPanel.Effects);
+            window.ShowPanel(WorkbenchPanel.Properties);
             Render(window);
             Assert.True(effects.GetVisualDescendants().OfType<CheckBox>().First().Focus());
             AssertHistoryScope(window, false);

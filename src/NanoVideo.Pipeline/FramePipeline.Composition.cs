@@ -1,6 +1,5 @@
 using SkiaSharp;
 using NanoVideo.Core.Frames;
-using NanoVideo.Media;
 using NanoVideo.Core.Projects;
 using NanoVideo.Rendering;
 using NanoVideo.Timeline;
@@ -11,6 +10,8 @@ internal sealed partial class FramePipeline
 {
     private static readonly Action<SKCanvas> emptyLayer = _ => { };
     private readonly AsyncLocal<PreviewRender?> renderRequest = new();
+    private readonly AsyncLocal<PreviewRecording?> previewRecording = new();
+    private bool RecordingPreview => previewRecording.Value is not null;
     internal bool SimplifiedPreview => renderRequest.Value?.Simplified == true;
 
     public Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token) =>
@@ -26,8 +27,33 @@ internal sealed partial class FramePipeline
         return EvaluateAsync(frame, token, false, preview, request, compositions.Count == 0 ? null : PublishInstances);
     }
 
+    internal async Task<SKPicture> RecordPreviewAsync(FrameContext frame, CancellationToken token, PreviewRender? request,
+        long? nextSourceFrame = null)
+    {
+        using var lease = lifetime.Enter(token);
+        // 先等待所有并行绘制任务退出，再归还尚未被 Skia 持有的源像素。
+        using var videoLease = new PreviewVideoLease();
+        await using var work = new PreviewWork(Size, lease.Token);
+        var rate = frame.FrameRate;
+        double? next = nextSourceFrame is { } index && index > frame.FrameIndex
+            ? file.Document.Range.Start + index * (double)rate.Denominator / rate.Numerator : null;
+        previewRecording.Value = new(work, nextSeconds: next, videoLease: videoLease);
+        if (!CanScalePreview)
+        {
+            request?.UseOriginal();
+        }
+        using var recorder = new SKPictureRecorder();
+        var canvas = recorder.BeginRecording(SKRect.Create(Size.Width, Size.Height));
+        var render = await EvaluateAsync(frame, token, false, preview, request,
+            compositions.Count == 0 ? null : PublishInstances, canvas).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        render(canvas);
+        return recorder.EndRecording();
+    }
+
     private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent,
-        FramePreview? snapshot, PreviewRender? request = null, Action<CompositionFrameResults>? capture = null)
+        FramePreview? snapshot, PreviewRender? request = null, Action<CompositionFrameResults>? capture = null,
+        SKCanvas? recording = null)
     {
         using var lease = lifetime.Enter(token);
         if (!HasShaderHistory)
@@ -48,15 +74,23 @@ internal sealed partial class FramePipeline
             }
             request?.UseOriginal();
         }
-        var picture = await ReplayShadersAsync(frame, lease.Token, transparent, snapshot, request, capture).ConfigureAwait(false);
+        var picture = await ReplayShadersAsync(frame, lease.Token, transparent, snapshot, request, capture, recording)
+            .ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         return picture;
     }
 
     private async Task<Action<SKCanvas>> ComposeFrameAsync(FrameContext frame, CancellationToken token, bool transparent,
-        FramePreview? snapshot, PreviewRender? request, Action<CompositionFrameResults>? capture)
+        FramePreview? snapshot, PreviewRender? request, Action<CompositionFrameResults>? capture,
+        PreviewVideoLease? warmup = null)
     {
         token.ThrowIfCancellationRequested();
+        // 仅根录制的中间帧可以裁掉独立图层。嵌套合成也要隔离热身结果，仍按各自的源时钟求值。
+        var historyOnly = warmup is not null && previewRecording.Value?.Work is not null;
+        if (warmup is not null)
+        {
+            previewRecording.Value = new(isWarmup: true, videoLease: warmup);
+        }
         frame = file.Document.Range.Map(frame, SourceDuration);
         evaluating.Value = snapshot;
         renderRequest.Value = request;
@@ -66,7 +100,11 @@ internal sealed partial class FramePipeline
         var properties = inputs is null ? null : await EvaluatePropertiesAsync(inputs, frame, token).ConfigureAwait(false);
         var sample = current.At(frame.SourceSeconds, properties);
         Dictionary<Guid, CompositionFrameResults>? children = capture is not null && compositions.Count > 0 ? [] : null;
-        var result = await ComposeTracks(frame, sample, token, children).ConfigureAwait(false);
+        var result = await ComposeTracks(frame, sample, token, children, historyOnly).ConfigureAwait(false);
+        if (previewRecording.Value?.VideoTargets is { } targets)
+        {
+            PrefetchVideos(targets);
+        }
         if (capture is not null)
         {
             token.ThrowIfCancellationRequested();
@@ -95,33 +133,28 @@ internal sealed partial class FramePipeline
         };
     }
 
-    private async Task<VideoFrame> ReadFrameAsync(Guid id, VideoSource video, double seconds, CancellationToken token,
-        bool allowScale = true)
-    {
-        var previous = video.Backend;
-        var frame = allowScale && renderRequest.Value is { Divisor: > 1 } request
-            ? await proxies.ReadAsync(video, seconds, request, token).ConfigureAwait(false)
-            : await video.GetFrameAsync(seconds, token).ConfigureAwait(false);
-        if (decoderSelected is not null && video.Backend is { } backend && backend != previous)
-        {
-            var asset = file.Document.Assets.First(item => item.Id == id);
-            decoderSelected(asset.Name, backend, video.FallbackReason);
-        }
-        return frame;
-    }
-
     private ValueTask<Action<SKCanvas>> ComposeTracks(FrameContext frame, TimelineSample sample, CancellationToken token,
-        Dictionary<Guid, CompositionFrameResults>? instances = null)
+        Dictionary<Guid, CompositionFrameResults>? instances = null, bool historyOnly = false)
     {
         var layers = sample.Tracks.Where(t => t.PictureVisible &&
                 (t.Track.Kind == TrackKind.Group || t.Clips.Length > 0 && t.Clips[0].Clip.HasPicture))
             .Reverse().OrderBy(order.Resolve).ToLookup(t => t.Track.ParentId);
+        // 调整层会读取同组下方所有画面，无法单独裁掉兄弟层。图的显式取图仍使用完整 sample。
+        var independent = historyOnly && !layers[null].Any(t => t.Clips.Any(c => c.Clip.Kind == ClipKind.Adjustment));
         async ValueTask<Action<SKCanvas>> Group(Guid? parent)
         {
             List<Action<SKCanvas>> children = [];
             foreach (var track in layers[parent])
             {
                 token.ThrowIfCancellationRequested();
+                if (independent && parent is null && CanOmitHistoryLayer(track))
+                {
+                    if (renderRequest.Value is { } profile)
+                    {
+                        profile.OmittedHistoryLayers++;
+                    }
+                    continue;
+                }
                 Action<SKCanvas> picture;
                 if (track.Track.Kind == TrackKind.Group)
                 {
@@ -152,7 +185,7 @@ internal sealed partial class FramePipeline
                     .ConfigureAwait(false);
                 children.Add(picture);
             }
-            return Compose(children);
+            return children.Count == 1 ? children[0] : Compose(children);
         }
 
         return Group(null);
@@ -252,18 +285,30 @@ internal sealed partial class FramePipeline
             {
                 var placement = Placement(layer, image);
                 draw = canvas => DrawPlacedImage(canvas, image, placement, layer.Box?.Fit == ImageFit.Cover);
+                if (RecordingPreview)
+                {
+                    draw = new ImageLayer(draw).Draw;
+                }
             }
             else if (videos.TryGetValue(id, out var video))
             {
                 var time = layer.ExtendSource ? Math.Min(clip.SourceSeconds, Math.BitDecrement(video.DurationSeconds)) : clip.SourceSeconds;
-                var decoded = await ReadFrameAsync(id, video, time, token).ConfigureAwait(false);
-                draw = canvas =>
+                var next = NextVideoTime(clip, sample, video);
+                var decoded = await ReadFrameAsync(id, video, time, token, next: next).ConfigureAwait(false);
+                if (RecordingPreview && layer.Box is null && decoded.Frame.Width == Size.Width &&
+                    decoded.Frame.Height == Size.Height)
                 {
-                    using var pixels = SKImage.FromPixelCopy(new SKImageInfo(decoded.Width, decoded.Height,
-                        SKColorType.Bgra8888, SKAlphaType.Unpremul), decoded.Bgra);
-                    DrawPlacedImage(canvas, pixels, LayerLayout.Place(Size, layer.Box, new(video.Width, video.Height)),
-                        layer.Box?.Fit == ImageFit.Cover);
-                };
+                    draw = new VideoLayer(decoded).Draw;
+                }
+                else
+                {
+                    draw = canvas =>
+                    {
+                        using var pixels = VideoPixels.Borrow(decoded);
+                        DrawPlacedImage(canvas, pixels, LayerLayout.Place(Size, layer.Box, new(video.Width, video.Height)),
+                            layer.Box?.Fit == ImageFit.Cover);
+                    };
+                }
             }
         }
         var plan = ComponentRenderPlan.For(layer.Effects);
@@ -317,10 +362,19 @@ internal sealed partial class FramePipeline
     {
         if (effects.Length == 0)
         {
+            if (source.Target is ImageLayer image && transform.Opacity == 1 && transform.BlendMode == BlendMode.Normal)
+            {
+                return image.Transform(transform, Size);
+            }
             return canvas => LayerPass.Apply(canvas, Size, transform, source);
         }
         var geometry = transform with { Opacity = 1, BlendMode = BlendMode.Normal };
-        Action<SKCanvas> result = canvas => LayerPass.Apply(canvas, Size, geometry, source);
+        Action<SKCanvas> result = source.Target switch
+        {
+            VideoLayer when LayerPass.Matrix(geometry, Size).IsIdentity => source,
+            ImageLayer imageLayer => imageLayer.Transform(geometry, Size),
+            _ => canvas => LayerPass.Apply(canvas, Size, geometry, source)
+        };
         result = await ApplyEffects(result, effects, frame, sample, local, token).ConfigureAwait(false);
         if (transform.Opacity == 1 && transform.BlendMode == BlendMode.Normal)
         {

@@ -3,6 +3,7 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Graph;
+using NanoVideo.Scripting;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Automation;
@@ -87,6 +88,12 @@ internal sealed partial class McpEditBatch
                 throw McpInputs.Invalid("assetId");
             }
             return EditReference(document, input, op, raw, target);
+        }
+        if (op == "property_set" && target.Component is { } script &&
+            ComponentValues.Expand(call.Studio.ComponentDescriptor(script.ScriptId).Inputs, script.Fields, true)
+                .FirstOrDefault(port => port.Id == key) is { Type: "String" or "Enum" or "Boolean" or "List" or "Series" } extra)
+        {
+            return SetScriptField(target, extra, input, inherit);
         }
         var field = target.Field(call.Studio, key);
         var edit = inherit ? new CompositionOverride(field.Address) : ValueEdit(field, input);
@@ -224,7 +231,8 @@ internal sealed partial class McpEditBatch
 
     private void CheckComponentValue(McpPropertyTarget target, string key, PropertyValue value)
     {
-        var port = call.Studio.ComponentDescriptor(target.Component!.ScriptId).Inputs.Single(port => port.Id == key);
+        var port = call.Studio.ComponentDescriptor(target.Component!.ScriptId).ExpandInputs(target.Component)
+            .Single(port => port.Id == key);
         if (value.Count != port.ComponentDefault?.Count || Enumerable.Range(0, value.Count).Any(i =>
             value[i] < port.Minimum || value[i] > port.Maximum || port.Type == "Color" && value[i] is < 0 or > 1))
         {

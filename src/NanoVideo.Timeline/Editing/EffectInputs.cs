@@ -63,6 +63,10 @@ public static class EffectInputs
         return instance with { VectorParameters = new(instance.VectorParameters) { [inputId.ToString("N")] = value } };
     }
 
+    public static ProjectDocument SetValue(ProjectDocument project, Guid effectId, Guid inputId, PropertyValue value,
+        IReadOnlyList<GraphAsset>? presets = null) =>
+        Change(project, effectId, presets, (graph, instance) => SetValue(graph, instance, inputId, value));
+
     public static ProjectDocument SetVector(ProjectDocument project, Guid effectId, Guid inputId, Vector2 value,
         IReadOnlyList<GraphAsset>? presets = null) =>
         Change(project, effectId, presets, (graph, instance) => SetVector(graph, instance, inputId, value));

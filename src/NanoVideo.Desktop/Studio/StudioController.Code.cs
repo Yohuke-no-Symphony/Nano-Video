@@ -18,22 +18,29 @@ internal sealed partial class StudioController
     private ScriptVersion? currentVersion;
     private ScriptVersion? workingVersion;
 
-    private bool HasBlockingError => currentVersion?.Blocks(Document) == true;
+    private bool HasBlockingError => currentVersion?.Blocks(Document) == true || previewFailure is not null;
     internal bool KeepRunningVersion => HasBlockingError && workingVersion is not null && trust.IsTrusted;
-    internal string? CompilationStatus => HasBlockingError
+    internal string? CompilationStatus => previewFailure is { } failure
+        ? UiLanguage.Format(KeepRunningVersion ? "PreviewFailedFallback" : "PreviewFailedPaused", failure.Error)
+        : HasBlockingError
         ? UiLanguage.Get(KeepRunningVersion ? "CompileFailedFallback" : "CompileFailedPaused")
         : null;
 
     private void InitializeCode()
     {
+        Window.Closed += (_, _) => ReleaseInspectorWorker();
         Window.SetPanel(WorkbenchPanel.Code, code);
         code.GraphRequested += () => Window.ShowPanel(WorkbenchPanel.Graph);
         code.ProjectCheck = SaveAndCheckAsync;
         code.DiagnosticRequested += item => _ = RunAsync(() => LocateDiagnosticAsync(item));
         Opened += () =>
         {
+            ReleaseInspectorWorker();
+            defaultForms.Clear();
+            pinnedForms.Clear();
+            pinnedSections.Clear();
             currentVersion = workingVersion = null;
-            collapsedComponents.Clear();
+            previewFailure = null;
             componentSections.Clear();
             trust.Open(host.DirectoryPath, File!.Path);
             editing = null;
@@ -62,16 +69,21 @@ internal sealed partial class StudioController
         {
             currentVersion = ScriptVersion.Compile(Document.Scripts, resources: Document.Resources, graphs: Document.Graphs);
         }
+        if (previewFailure is { } failure && (!ReferenceEquals(failure.Version, currentVersion) ||
+            failure.Timeline != Document.TimelineId))
+        {
+            previewFailure = null;
+        }
         if (HasBlockingError && workingVersion is null && trust.IsTrusted && File is { } opened)
         {
             workingVersion = LastScriptBuild.Load(host.DirectoryPath, opened);
         }
         if (currentVersion is { } version && !HasBlockingError)
         {
-            if (trust.IsTrusted && version.Success && workingVersion != version && File is { } project)
+            if (trust.IsTrusted && version.Success && workingVersion != version && File is { } project &&
+                !RequiresFirstFrame(version, Document))
             {
-                workingVersion = version;
-                LastScriptBuild.Save(host.DirectoryPath, project, version);
+                RememberVersion(project, version);
             }
             var scripts = Document.Scripts.Select(script =>
             {
@@ -94,6 +106,10 @@ internal sealed partial class StudioController
             }
         }
         code.Project = currentVersion?.Build;
+        if (inspectorBuild != InspectorVersion?.Build.CacheKey)
+        {
+            ReleaseInspectorWorker();
+        }
         if (editing is { } id && !code.HasUnappliedChanges)
         {
             if (EditableScript(id) is { } updated)
@@ -132,7 +148,8 @@ internal sealed partial class StudioController
     {
         Scripts = workingVersion!.Scripts,
         Graphs = ScriptVersion.RestoreFunctions(document.Graphs, workingVersion.InlineFunctions()),
-        Resources = [.. document.Resources.Where(r => r.Extension != ".hlsli"), .. workingVersion.Includes]
+        Resources = document.Resources.Where(r => r.Extension == ".hlsli").SequenceEqual(workingVersion.Includes)
+            ? document.Resources : [.. document.Resources.Where(r => r.Extension != ".hlsli"), .. workingVersion.Includes]
     });
 
     internal async Task RequestProjectTrustAsync()

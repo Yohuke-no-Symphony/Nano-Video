@@ -10,6 +10,14 @@ public static class ClipComponents
 {
     public static TimelineSequence Attach(TimelineSequence sequence, Guid hostId, EffectInstance component)
     {
+        if (sequence.Tracks.FirstOrDefault(item => item.Id == hostId) is { } track)
+        {
+            if (!Enum.IsDefined(component.Role) || !ComponentCatalog.Get(component.Role).CanAttach(track))
+            {
+                throw Invalid();
+            }
+            return TimelineProperties.ChangeEffects(sequence, hostId, effects => [.. effects, component]);
+        }
         return TimelineProperties.ChangeClip(sequence, hostId, clip =>
             clip with { Effects = [.. clip.Effects, ComponentLifecycle.OnAttach(clip, component)] });
     }
@@ -276,6 +284,15 @@ public static class ClipComponents
 
     public static TimelineSequence Rebind(TimelineSequence sequence, Guid hostId, Guid id)
     {
+        if (sequence.Tracks.FirstOrDefault(item => item.Id == hostId) is { } track)
+        {
+            var attached = track.Effects.SingleOrDefault(item => item.Id == id);
+            if (attached is null || !ComponentCatalog.Get(attached.Role).CanAttach(track))
+            {
+                throw Invalid();
+            }
+            return TimelineProperties.ChangeEffect(sequence, id, item => item with { MissingDependency = false, Enabled = true });
+        }
         var clip = GetClip(sequence, hostId);
         var effect = clip.Effects.SingleOrDefault(e => e.Id == id);
         if (effect is null || !ComponentCatalog.Get(effect.Role).Compatible(clip.Kind))

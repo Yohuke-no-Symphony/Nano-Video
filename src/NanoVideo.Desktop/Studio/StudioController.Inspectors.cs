@@ -15,7 +15,9 @@ internal sealed partial class StudioController
 {
     private readonly List<PinnedInspector> pinnedInspectors = [];
     private PinnedInspector? buildingInspector;
-    private WorkbenchPanel inspectorSection = WorkbenchPanel.Properties;
+    private readonly HashSet<(Guid Id, string Slot)> collapsedCards = [];
+    private Guid? focusedEffect;
+    private (TimelineSelection Selection, long Revision, long Generation)? displayedHost;
     private Guid[] inspectedAssets = [];
     private string inspectedTitle = "";
     private bool inspectorsReady;
@@ -23,12 +25,15 @@ internal sealed partial class StudioController
     private void InitializeInspectors()
     {
         inspectorsReady = true;
+        ConnectInspector(MainInspector, null);
         Window.Workbench.InspectorLayoutChanged += InspectSelection;
         Window.Workbench.InspectorClosed += tool => pinnedInspectors.RemoveAll(pin => pin.Tool == tool);
         assets.InspectionRequested += rows => InspectProjectItems(rows, false);
         Opened += () =>
         {
             inspectedAssets = [];
+            collapsedCards.Clear();
+            focusedEffect = null;
             foreach (var pin in pinnedInspectors.ToArray())
             {
                 Window.Workbench.CloseInspector(pin.Tool);
@@ -43,25 +48,26 @@ internal sealed partial class StudioController
     private void FollowTimelineSelection(TimelineSelection selection)
     {
         inspectedAssets = [];
-        inspectorSection = selection.EffectId.HasValue && (!selection.KeyTime.HasValue || editingEffectInput)
-            ? WorkbenchPanel.Effects
-            : selection.Property is null && selection.ClipId is { } id &&
-                Document.Sequence.Tracks.SelectMany(track => track.Clips).Any(clip => clip.Id == id && clip.Text is not null)
-                ? WorkbenchPanel.Styles : WorkbenchPanel.Properties;
-        if (SequenceEditor.SelectedKeys.Count > 1 || SequenceEditor.SelectedClips.Count > 1 &&
-            textSelection.Clips.Length != SequenceEditor.SelectedClips.Count)
+        if (selection.EffectId is { } id && (!selection.KeyTime.HasValue || editingEffectInput))
         {
-            inspectorSection = WorkbenchPanel.Properties;
-        }
-        var workbench = Window.Workbench;
-        var panel = workbench.IsVisible(inspectorSection) ? inspectorSection : WorkbenchPanel.Properties;
-        if (selection.EffectId.HasValue && !workbench.IsVisible(panel))
-        {
-            workbench.Show(panel);
+            focusedEffect = id;
+            collapsedCards.Remove((id, "Effect"));
         }
         else
         {
-            workbench.SelectInspector(panel);
+            focusedEffect = null;
+        }
+        if (focusedEffect.HasValue && !Window.Workbench.IsVisible(WorkbenchPanel.Properties))
+        {
+            Window.Workbench.Show(WorkbenchPanel.Properties);
+        }
+        else
+        {
+            var text = !selection.EffectId.HasValue && selection.Property is null &&
+                selection.ClipId.HasValue && SequenceEditor.SelectedKeys.Count <= 1 &&
+                textSelection.Clips.Length > 0 && textSelection.Clips.Length == SequenceEditor.SelectedClips.Count;
+            Window.Workbench.SelectInspector(text && Window.Workbench.IsVisible(WorkbenchPanel.Styles)
+                ? WorkbenchPanel.Styles : WorkbenchPanel.Properties);
         }
     }
 
@@ -80,6 +86,11 @@ internal sealed partial class StudioController
             rows = [folder];
         }
         inspectedAssets = rows.Select(item => item.Id).ToArray();
+        if (rows.Length != 0 && selectedNode.HasValue)
+        {
+            // 项目文件接管检查器，下一次点击同一节点仍须重新发出选择事件。
+            editor.ClearSelection();
+        }
         inspectedTitle = rows.Length == 1 ? rows[0].Name : UiLanguage.Format("ProjectSelectionCount", rows.Length);
         var next = rows is [{ Resource: { Missing: false, Extension: ".nvstyle" } resource }] ? resource.Id : (Guid?)null;
         if (editingStyle != next)
@@ -98,11 +109,28 @@ internal sealed partial class StudioController
         }
     }
 
+    private void InspectTimelineSelection(TimelineSelection selection)
+    {
+        if (displayedHost == (selection, projectRevision, trust.Generation) && !textSelection.Local &&
+            SequenceEditor.SelectedClips.Count <= 1 && SequenceEditor.SelectedKeys.Count == 0)
+        {
+            RevealFocusedEffect();
+            return;
+        }
+        InspectSelection();
+    }
+
     private void InspectSelection()
     {
+        displayedHost = null;
         if (!inspectorsReady)
         {
             InspectPrimaryProperties();
+            return;
+        }
+        if (!Window.Workbench.IsVisible(WorkbenchPanel.Properties))
+        {
+            mainProperties.Children.Clear();
             return;
         }
         if (inspectedAssets.Length > 1)
@@ -136,18 +164,23 @@ internal sealed partial class StudioController
             return;
         }
         var selection = SequenceEditor.Selection;
-        var inline = inspectorSection != WorkbenchPanel.Properties && !Window.Workbench.IsVisible(inspectorSection);
-        if (inline)
+        InspectPrimaryProperties();
+        mainProperties.Children.Insert(0, SelectionHeader(selection, null));
+        if (selection.TrackId.HasValue && selection.Property is null && !selection.KeyTime.HasValue &&
+            !selection.TransitionId.HasValue && !selection.MarkerId.HasValue)
         {
-            mainProperties.Children.Clear();
-            Window.Workbench.ShowInline(inspectorSection, mainProperties);
+            displayedHost = (selection, projectRevision, trust.Generation);
         }
-        else
+        RevealFocusedEffect();
+    }
+
+    private void RevealFocusedEffect()
+    {
+        if (focusedEffect is { } id)
         {
-            InspectPrimaryProperties();
+            focusedEffect = null;
+            RevealCard(mainProperties, id);
         }
-        var section = inline ? inspectorSection : WorkbenchPanel.Properties;
-        mainProperties.Children.Insert(0, SelectionHeader(selection, section, null));
     }
 
     private InspectorHeader? MultipleSelectionHeader()
@@ -161,7 +194,7 @@ internal sealed partial class StudioController
             : null;
     }
 
-    private InspectorHeader SelectionHeader(TimelineSelection selection, WorkbenchPanel section, PinnedInspector? pin)
+    private InspectorHeader SelectionHeader(TimelineSelection selection, PinnedInspector? pin)
     {
         var track = Document.Sequence.Tracks.FirstOrDefault(t => t.Id == selection.TrackId);
         var clip = track?.Clips.FirstOrDefault(c => c.Id == selection.ClipId);
@@ -194,6 +227,10 @@ internal sealed partial class StudioController
         var header = new InspectorHeader(icon, title, path);
         if (clip?.Text is { } titleLayer)
         {
+            if (pin is null)
+            {
+                header.AddAction("OpenWindow", "InspectorDetached", () => Window.Workbench.Float(WorkbenchPanel.Styles));
+            }
             header.AddMenu("SaveAs", "SaveAs", () => _ = RunAsync(() =>
             {
                 var style = TextStyles.Snapshot(TextStyles.Resolve(titleLayer, Document.Resources));
@@ -207,42 +244,29 @@ internal sealed partial class StudioController
                 header.AddMenu("Edit", "StyleManage", () => _ = RunAsync(() => ResourceCommandAsync("Open", styleId)));
             }
         }
-        if (track is not null && !selection.KeyTime.HasValue && (pin is not null || SequenceEditor.SelectedClips.Count <= 1))
+        if (track is not null && (pin is not null || SequenceEditor.SelectedClips.Count <= 1))
         {
-            CompositionActions(header, track, clip);
-        }
-        void Select(WorkbenchPanel next)
-        {
-            if (pin is not null)
+            var locked = TimelineProperties.IsLocked(Document.Sequence, track);
+            if (locked)
             {
-                pin.Section = next;
-                RefreshPinned(pin);
+                var owner = Document.Sequence.Hierarchy(track).Last(t => t.Locked);
+                AddInspectorMenu(header, "Unlock", "SequenceUnlock", () => SequenceEditor.Commit(s =>
+                    TimelineProperties.ChangeTrack(s, owner.Id, t => t with { Locked = false })));
             }
-            else if (next != WorkbenchPanel.Properties && Window.Workbench.IsVisible(next))
+            if (!editingEffectInput && selection.KeyTime.HasValue)
             {
-                Window.ShowPanel(next);
+                AddInspectorMenu(header, "Undo", "SequenceReturn", () => SequenceEditor.Select(new(track.Id, clip?.Id)), !locked);
             }
             else
             {
-                inspectorSection = next;
-                InspectSelection();
+                if (clip is { Kind: ClipKind.Video, IncludeAudio: true })
+                {
+                    AddInspectorMenu(header, "Audio", "SequenceExtract", () => SequenceEditor.Extract(clip.Id), !locked);
+                }
+                CompositionActions(header, track, clip);
             }
         }
-        if (track is not null && !selection.KeyTime.HasValue)
-        {
-            void Tab(WorkbenchPanel panel, string label) => header.AddSection(panel, label, panel == section, () => Select(panel));
-            Tab(WorkbenchPanel.Properties, "InspectorGeneral");
-            if (clip?.Text is not null)
-            {
-                Tab(WorkbenchPanel.Styles, "InspectorTypography");
-            }
-            Tab(WorkbenchPanel.Effects, "Panel.Effects");
-        }
-        if (pin is null && section != WorkbenchPanel.Properties)
-        {
-            header.AddAction("OpenWindow", "InspectorDetached", () => Window.Workbench.Float(section));
-        }
-        AddPinActions(header, title, selection, null, section, pin);
+        AddPinActions(header, title, selection, null, pin);
         return header;
     }
 
@@ -256,7 +280,7 @@ internal sealed partial class StudioController
         }
         var header = new InspectorHeader(item.Icon, item.Name, item.FilePath ?? "");
         var isStyle = item is { Missing: false, Type: "TextStyle" };
-        AddPinActions(header, item.Name, default, id, isStyle ? WorkbenchPanel.Styles : WorkbenchPanel.Properties, pin);
+        AddPinActions(header, item.Name, default, id, pin);
         AddAssetActions(header, item, pin);
         try
         {
@@ -273,7 +297,7 @@ internal sealed partial class StudioController
             }
             else if (item is { Type: "Material", Resource: { Missing: false } material })
             {
-                BuildMaterial(material);
+                BuildMaterial(material, header);
             }
             else
             {
@@ -288,41 +312,34 @@ internal sealed partial class StudioController
     }
 
     private void AddPinActions(InspectorHeader header, string title, TimelineSelection selection, Guid? resource,
-        WorkbenchPanel section, PinnedInspector? pin)
+        PinnedInspector? pin)
     {
         if (pin is not null)
         {
             pin.Title = title;
             pin.Tool.Title = UiLanguage.Format("InspectorPinnedTitle", title);
+            if (TopLevel.GetTopLevel(pin.Tool.Body) is FloatingWorkbenchWindow floating)
+            {
+                floating.ShowTitle();
+            }
             header.AddAction("Reveal", "InspectorLocate", () => _ = RunAsync(() => LocatePinnedAsync(pin)));
             header.AddAction("Lock", "InspectorUnpin", () => Window.Workbench.CloseInspector(pin.Tool));
         }
         else if (resource.HasValue || SequenceEditor.SelectedClips.Count <= 1)
         {
-            header.AddAction("Pin", "InspectorPin", () => PinInspector(selection, resource, section, title));
+            header.AddAction("Pin", "InspectorPin", () => PinInspector(selection, resource, title));
         }
     }
 
-    private void PinInspector(TimelineSelection selection, Guid? resource, WorkbenchPanel section, string title)
+    private void PinInspector(TimelineSelection selection, Guid? resource, string title)
     {
-        if (section == WorkbenchPanel.Effects && !selection.EffectId.HasValue &&
-            Document.Sequence.Tracks.FirstOrDefault(t => t.Id == selection.TrackId) is { } track)
-        {
-            var clip = track.Clips.FirstOrDefault(c => c.Id == selection.ClipId);
-            var active = clip?.Generator ?? InspectorEffects(track, clip).FirstOrDefault();
-            var transition = clip is null ? null : SequenceEditor.TransitionInto(clip.Id);
-            selection = selection with
-            {
-                EffectId = active?.Id, TransitionId = transition?.Effect.Id == active?.Id ? transition?.Id : null
-            };
-        }
-        var pin = new PinnedInspector(SequenceEditor, selection, resource, section, title);
-        if (section == WorkbenchPanel.Styles && !resource.HasValue)
+        var pin = new PinnedInspector(SequenceEditor, selection, resource, title);
+        if (!resource.HasValue && selection.ClipId.HasValue)
         {
             pin.Text.Start = textSelection.Start;
             pin.Text.End = textSelection.End;
         }
-        var scroll = new ScrollViewer { Content = pin.Fields };
+        var scroll = InspectorScroll(pin.Fields, pin);
         void Focus()
         {
             projectScope = pin.ResourceId.HasValue;
@@ -331,6 +348,7 @@ internal sealed partial class StudioController
         scroll.AddHandler(InputElement.PointerPressedEvent, (_, _) => Focus(), RoutingStrategies.Tunnel, true);
         scroll.GotFocus += (_, _) => Focus();
         pin.Tool = Window.Workbench.PinInspector(UiLanguage.Format("InspectorPinnedTitle", title), scroll);
+        ConnectInspector(pin.Tool, pin);
         pinnedInspectors.Add(pin);
         RefreshPinned(pin);
     }
@@ -368,9 +386,13 @@ internal sealed partial class StudioController
         var track = Document.Sequence.Tracks.FirstOrDefault(t => selection.ClipId is { } id
             ? t.Clips.Any(c => c.Id == id) : t.Id == selection.TrackId);
         var clip = track?.Clips.FirstOrDefault(c => c.Id == selection.ClipId);
-        if (track is null || selection.EffectId is { } effect && !InspectorEffects(track, clip).Any(e => e.Id == effect))
+        if (track is null)
         {
             return false;
+        }
+        if (selection.EffectId is { } effect && !InspectorEffects(track, clip).Any(e => e.Id == effect))
+        {
+            selection = new(track.Id, clip?.Id);
         }
         pin.Selection = selection with { TrackId = track.Id };
         return selection.KeyTime is not { } time || SequenceEditor.Channel(pin.Selection)?.Curve?.KeyAt(time) is not null;
@@ -417,20 +439,9 @@ internal sealed partial class StudioController
                 InspectorMissing(pin, pin.TimelineId != Document.TimelineId && Document.Timelines.Any(t => t.Id == pin.TimelineId));
                 return;
             }
-            if (pin.Section == WorkbenchPanel.Styles)
-            {
-                BuildStyles(pin, pin.Fields, null);
-            }
-            else if (pin.Section == WorkbenchPanel.Effects)
-            {
-                RefreshEffects(pin.Selection);
-            }
-            else
-            {
-                pin.Fields.Children.Clear();
-                ShowSequenceProperties(pin.Selection);
-            }
-            pin.Fields.Children.Insert(0, SelectionHeader(pin.Selection, pin.Section, pin));
+            pin.Fields.Children.Clear();
+            ShowSequenceProperties(pin.Selection);
+            pin.Fields.Children.Insert(0, SelectionHeader(pin.Selection, pin));
         }
         finally
         {

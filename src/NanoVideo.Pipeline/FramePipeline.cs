@@ -34,8 +34,9 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private readonly FrameSessionLifetime lifetime;
     private Action<string, string, string?>? decoderSelected;
 
-    private FramePipeline(ProjectFile file, ProjectDocument authored)
+    private FramePipeline(ProjectFile file, ProjectDocument authored, ComponentHistory<ShaderPlayback, ShaderCheckpoint> checkpoints)
     {
+        shaderCheckpoints = checkpoints;
         lifetime = new(ReleaseResources);
         this.file = file;
         this.authored = authored;
@@ -72,7 +73,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
 
     public static async Task<FramePipeline> LoadAsync(ProjectFile file, CancellationToken token, bool trusted = false,
         IProgress<SpectrumProgress>? spectrumProgress = null, HardwareMode decodeMode = HardwareMode.Auto,
-        Action<string, string, string?>? decoderSelected = null)
+        Action<string, string, string?>? decoderSelected = null,
+        ComponentHistory<ShaderPlayback, ShaderCheckpoint>? shaderCache = null)
     {
         var authored = file.Document;
         var document = LayerEffectRuntime.Expand(authored);
@@ -82,7 +84,9 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             throw new InvalidOperationException(LanguageCatalog.Get("PipelineScriptTrust"));
         }
         CompositionGraph.Validate(document);
-        var pipeline = new FramePipeline(file, authored) { decoderSelected = decoderSelected };
+        // 一张 4K RGBA32F 历史纹理约 127 MiB。整棵合成树共享预算，避免每个实例各自占满缓存。
+        shaderCache ??= new(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 64);
+        var pipeline = new FramePipeline(file, authored, shaderCache) { decoderSelected = decoderSelected };
         var cache = new AudioSourceCache(Path.Combine(file.DirectoryPath, "caches", "audio"));
         try
         {
@@ -262,7 +266,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                         "Vector3" or "Vector4" when GraphInputDefaults.TryGet(node, out var defaults) =>
                             (effect.Drivers.ContainsKey(key) || effect.Bakes.ContainsKey(key)) && sample.Properties is { } channelInputs
                                 ? channelInputs.Read(effect.Id, key, defaults)
-                                : effect.ExtendedParameters?.GetValueOrDefault(key, defaults) ?? defaults,
+                                : AnimationCurve.SampleValue(effect.Curves, key, local - effect.Start,
+                                    effect.ExtendedParameters?.GetValueOrDefault(key, defaults) ?? defaults),
                         "Audio" or "Notes" => Source(sample, effect, node, input.Type == "Audio"),
                         _ => throw new InvalidDataException(LanguageCatalog.Format("PipelineInvalidInterface", NodeLabels.Title(node)))
                     });
@@ -282,6 +287,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                         }
                     }
                     Dictionary<string, Vector2>? inputVectors = null;
+                    Dictionary<string, Vector3>? inputVectors3 = null;
                     Dictionary<string, float[]>? inputSeries = null;
                     foreach (var port in node.Ports)
                     {
@@ -289,6 +295,11 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                         {
                             inputVectors ??= [];
                             inputVectors[port.Id] = step.Vector(port.Id);
+                        }
+                        if (!port.IsOutput && port.Type == "Vector3" && (step.Connected(port.Id) || node.Settings.ContainsKey(port.Id)))
+                        {
+                            inputVectors3 ??= [];
+                            inputVectors3[port.Id] = step.Channels(port).Vector3;
                         }
                         if (!port.IsOutput && port.Type == "Series" && step.Connected(port.Id))
                         {
@@ -299,6 +310,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     renderRequest.Value?.BeginScript();
                     var result = await workers[(effect.GraphId, node.Id)].ExecuteAsync(node.Source, frame, inputs,
                         TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId, vectors: inputVectors,
+                        vectors3: inputVectors3,
                         onLog: log => ScriptLogged?.Invoke(log with
                         {
                             GraphId = effect.GraphId, NodeId = node.Id, EffectId = effect.Id, TimelineId = file.Document.TimelineId
@@ -317,6 +329,10 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     foreach (var pair in result.Vectors)
                     {
                         step.Set(pair.Key, pair.Value * node.Gain);
+                    }
+                    foreach (var pair in result.Vectors3)
+                    {
+                        step.Set(pair.Key, new PropertyValue(pair.Value * node.Gain));
                     }
                     foreach (var pair in result.Layers)
                     {

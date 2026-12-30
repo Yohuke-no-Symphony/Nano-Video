@@ -7,6 +7,7 @@
 
 extern "C"
 {
+#include <libavutil/cpu.h>
 #include <libswscale/swscale.h>
 }
 
@@ -52,14 +53,29 @@ struct VideoReader
     SwsContext *scaler = nullptr;
     FramePointer converted;
 
-    FramePointer read(double seconds)
+    FramePointer read(double seconds, int *skipped)
     {
         if (seconds == -1) { return session.ReadFrame(); }
         const auto base = session.StreamTimeBase();
-        const auto ticks = std::floor(seconds * base.den / base.num + 1e-9);
+        auto ticks = std::floor(seconds * base.den / base.num + 1e-9);
+        if (skipped)
+        {
+            // The caller already supplied its inclusive PTS bound. Compare in
+            // the same units as the output so that even one ULP before a cut
+            // cannot discard the frame that still covers the requested time.
+            if (ticks * base.num / base.den > seconds) { --ticks; }
+            else if ((ticks + 1) * base.num / base.den <= seconds) { ++ticks; }
+        }
         require(ticks < static_cast<double>(INT64_MAX) && origin <= INT64_MAX - static_cast<int64_t>(ticks),
             "Seek position exceeds the video time base");
         const auto timestamp = origin + static_cast<int64_t>(ticks);
+        if (skipped)
+        {
+            bool gap = false;
+            auto frame = session.ReadForward(timestamp, gap);
+            *skipped = gap ? 1 : 0;
+            return frame;
+        }
         session.Seek(timestamp);
         return session.ReadFrameForSeek(timestamp);
     }
@@ -78,6 +94,11 @@ struct VideoReader
             scaler = sws_alloc_context();
             converted.reset(av_frame_alloc());
             if (!scaler || !converted) { throw std::bad_alloc(); }
+            // Keep the bit-exact conversion graph intact. Let swscale schedule its own
+            // slices, limiting workers on small frames where dispatch dominates.
+            constexpr int64_t PIXELS_PER_WORKER = 128 * 128;
+            const auto workers = 1 + (static_cast<int64_t>(inputWidth) * inputHeight - 1) / PIXELS_PER_WORKER;
+            scaler->threads = workers < av_cpu_count() ? static_cast<int>(workers) : 0;
             scaler->backends = SWS_BACKEND_LEGACY;
             scaler->intent = SWS_INTENT_PERCEPTUAL;
             scaler->flags = SWS_ACCURATE_RND | SWS_BITEXACT;
@@ -155,16 +176,16 @@ int nv_decode_open(void *session, const char *path, int stream, int rotation, ch
     });
 }
 
-int nv_decode_read(void *session, double seek_seconds, uint8_t *pixels, uint32_t length,
-    int width, int height, double *seconds, int *backend, char *message, uint32_t capacity)
+static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint32_t length,
+    int width, int height, double *seconds, int *backend, int *skipped, char *message, uint32_t capacity)
 {
     return boundary(message, capacity, session ? &static_cast<VideoReader *>(session)->session.Info() : nullptr, [&]
     {
         require(session && pixels && seconds && backend && width > 0 && height > 0 &&
             static_cast<uint64_t>(width) * height * 4 <= length && std::isfinite(seek_seconds) &&
-            (seek_seconds == -1 || seek_seconds >= 0), "Invalid read arguments or undersized BGRA buffer");
+            ((!skipped && seek_seconds == -1) || seek_seconds >= 0), "Invalid read arguments or undersized BGRA buffer");
         auto &reader = *static_cast<VideoReader *>(session);
-        auto frame = reader.read(seek_seconds);
+        auto frame = reader.read(seek_seconds, skipped);
         if (!frame) { return NV_DECODE_EOF; }
         const auto timing = reader.session.OutputDisplayTiming();
         if (timing.value == AV_NOPTS_VALUE || timing.timeBase.den <= 0)
@@ -178,6 +199,24 @@ int nv_decode_read(void *session, double seek_seconds, uint8_t *pixels, uint32_t
         if (!info.fallbackReason.empty()) { report(message, capacity, info.fallbackReason.c_str()); }
         return NV_DECODE_OK;
     });
+}
+
+int nv_decode_read(void *session, double seek_seconds, uint8_t *pixels, uint32_t length,
+    int width, int height, double *seconds, int *backend, char *message, uint32_t capacity)
+{
+    return read_frame(session, seek_seconds, pixels, length, width, height, seconds, backend, nullptr, message, capacity);
+}
+
+int nv_decode_forward(void *session, double target_seconds, uint8_t *pixels, uint32_t length,
+    int width, int height, double *seconds, int *backend, int *skipped, char *message, uint32_t capacity)
+{
+    if (!skipped)
+    {
+        report(message, capacity, "Missing skipped-frame flag");
+        return NV_DECODE_INVALID;
+    }
+    *skipped = 0;
+    return read_frame(session, target_seconds, pixels, length, width, height, seconds, backend, skipped, message, capacity);
 }
 
 void nv_decode_cancel(void *session)

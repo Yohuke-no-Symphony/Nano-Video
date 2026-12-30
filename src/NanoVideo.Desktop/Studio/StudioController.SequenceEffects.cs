@@ -13,11 +13,14 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private readonly StackPanel mainEffects = new() { Margin = new Thickness(12), Spacing = 6 };
-    private StackPanel effects => buildingInspector?.Fields ?? mainEffects;
+    private StackPanel effects => properties;
 
     private IEnumerable<EffectInstance> InspectorEffects(Track track, Clip? clip)
     {
+        if (clip is not null && SequenceEditor.TransitionInto(clip.Id) is { } transition)
+        {
+            yield return transition.Effect;
+        }
         foreach (var instance in (clip?.Effects ?? track.Effects).Reverse())
         {
             yield return instance;
@@ -26,104 +29,79 @@ internal sealed partial class StudioController
         {
             yield return generator;
         }
-        if (clip is not null && SequenceEditor.TransitionInto(clip.Id) is { } transition)
-        {
-            yield return transition.Effect;
-        }
     }
 
-    private void RefreshEffects(TimelineSelection? target = null)
+    private void InspectEffectCards(Track track, Clip? clip)
     {
-        effects.Children.Clear();
-        var pin = buildingInspector;
-        if (pin is null && MultipleSelectionHeader() is { } header)
+        var owner = clip?.Id ?? track.Id;
+        var cut = clip is null ? null : SequenceEditor.TransitionInto(clip.Id);
+        var list = clip?.Effects ?? track.Effects;
+        var editable = !TimelineProperties.IsLocked(Document.Sequence, track);
+        foreach (var effect in InspectorEffects(track, clip))
         {
-            effects.Children.Add(header);
-            return;
-        }
-        var selection = target ?? SequenceEditor.Selection;
-        var track = Document.Sequence.Tracks.FirstOrDefault(item => item.Id == selection.TrackId);
-        if (track is null)
-        {
-            effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceSelectEffectOwner")));
-            return;
-        }
-
-        var clip = track.Clips.FirstOrDefault(item => item.Id == selection.ClipId);
-        var transition = clip is null ? null : SequenceEditor.TransitionInto(clip.Id);
-        var instances = InspectorEffects(track, clip).ToList();
-        InspectComponents(track, clip);
-        if (instances.Count == 0)
-        {
-            if (effects.Children.Count == 0)
+            var transition = cut?.Effect.Id == effect.Id ? cut : null;
+            var graph = SequenceEditor.Graph(effect.GraphId);
+            var descriptor = ComponentCatalog.Get(effect.Role);
+            var icon = transition is not null || effect.Stage == ComponentStage.Transition
+                ? "Transition" : effect.Material is not null ? "SourceGrid" : "Effect";
+            var summary = effect.MissingDependency ? UiLanguage.Get("ComponentNeedContent")
+                : effect.Parameters.Count > 0 ? $"{effect.Parameters.First().Value:0.###}"
+                : TimelineRange.Format(transition?.Duration ?? effect.Duration ?? (clip?.Duration ?? SequenceEditor.End) - effect.Start);
+            var card = AddCard(effect.Id, "Effect", icon, SequenceEditor.EffectLabel(effect), summary,
+                () => InspectEffect(track, clip, effect, transition, graph));
+            if (!effect.MissingDependency)
             {
-                effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceNoEffects")));
+                ToggleCard(card, effect.Enabled, value => SequenceEditor.Commit(sequence =>
+                    TimelineProperties.ChangeEffect(sequence, effect.Id, item => item with { Enabled = value })), "EffectEnabled");
             }
-            return;
-        }
-
-        var active = instances.FirstOrDefault(effect => effect.Id == selection.EffectId) ?? clip?.Generator ?? instances[0];
-        if (instances.Count > 1)
-        {
-            var picker = new ComboBox
+            var generator = clip?.Generator?.Id == effect.Id;
+            if (clip is not null && effect.MissingDependency)
             {
-                Name = "EffectPicker", HorizontalAlignment = HorizontalAlignment.Stretch,
-                ItemsSource = instances.Select(effect => SequenceEditor.EffectTitle(effect)).ToArray(),
-                SelectedIndex = instances.IndexOf(active)
-            };
-            picker.SelectionChanged += (_, _) =>
+                AddInspectorMenu(card, "Relink", "MaterialRebind", () =>
+                    SequenceEditor.Commit(s => ClipComponents.Rebind(s, clip.Id, effect.Id)),
+                    editable && descriptor.Compatible(clip.Kind));
+            }
+            else
             {
-                if (picker.SelectedIndex < 0 || instances[picker.SelectedIndex].Id == active.Id)
+                if (descriptor.Graph.HasValue && graph is not null && !UsesMaterialEditor(effect))
                 {
-                    return;
+                    ComponentGraphActions(card, effect, graph, editable);
                 }
-                var id = instances[picker.SelectedIndex].Id;
-                TimelineSelection next = new(track.Id, clip?.Id, id, transition?.Effect.Id == id ? transition.Id : null);
-                if (pin is null)
+                if (effect.Duration.HasValue && (UsesMaterialEditor(effect) ||
+                    !generator && transition is null && effect.Role is not (EffectRole.Entrance or EffectRole.Exit)))
                 {
-                    SequenceEditor.Select(next);
+                    AddInspectorMenu(card, "Timeline", "SequenceExtend", () => SequenceEditor.Commit(s =>
+                        TimelineProperties.ChangeEffect(s, effect.Id, item => item with { Duration = null })), editable);
                 }
-                else
-                {
-                    pin.Selection = next;
-                    RefreshPinned(pin);
-                }
-            };
-            effects.Children.Add(picker);
-        }
-
-        var first = effects.Children.Count;
-        InspectEffect(track, clip, active, transition?.Effect.Id == active.Id ? transition : null);
-        if (TimelineProperties.IsLocked(Document.Sequence, track))
-        {
-            foreach (var child in effects.Children.Skip(first))
+            }
+            if (generator)
             {
-                child.IsEnabled = false;
+                continue;
+            }
+            AddInspectorMenu(card, "Trash", "SequenceRemoveEffect", () => _ = RunAsync(() =>
+            {
+                SequenceEditor.Commit(s => transition is null ? ClipComponents.Remove(s, owner, effect.Id, ScriptRules)
+                    : TimelineEdit.SetTransition(s, transition.LeftId, transition.RightId, 0, transition.Effect, SequenceEditor.Ripple));
+                return Task.CompletedTask;
+            }), editable);
+            if (transition is null && list.Count(item => item.Stage == effect.Stage) > 1)
+            {
+                SortCard(card, owner, effect, list);
             }
         }
     }
 
-    private void InspectEffect(Track track, Clip? clip, EffectInstance effect, Transition? transition)
+    private static bool UsesMaterialEditor(EffectInstance effect) =>
+        effect.Material is not null && effect.Role != EffectRole.VisualEffect;
+
+    private void InspectEffect(Track track, Clip? clip, EffectInstance effect, Transition? transition, GraphAsset? graph)
     {
-        var graph = SequenceEditor.Graph(effect.GraphId);
-        var name = SequenceEditor.EffectLabel(effect);
-        var remove = clip?.Generator?.Id == effect.Id ? null : WorkbenchIcon.Button("Trash", "SequenceRemoveEffect", () =>
-        {
-            SequenceEditor.Select(new(track.Id, clip?.Id, effect.Id, transition?.Id));
-            SequenceEditor.Delete();
-        });
-        Section("Effect", name, remove, effects);
         void Update(Func<EffectInstance, EffectInstance> change) =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, change));
         var descriptor = ComponentCatalog.Get(effect.Role);
         if (clip is not null && effect.MissingDependency)
         {
             effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentNeedContent")));
-            var rebind = Button(UiLanguage.Resource("MaterialRebind"), () =>
-                SequenceEditor.Commit(s => ClipComponents.Rebind(s, clip.Id, effect.Id)));
-            rebind.Name = "RebindComponent";
-            rebind.IsEnabled = descriptor.Compatible(clip.Kind);
-            effects.Children.Add(rebind);
             return;
         }
         if (clip is not null && clip.Generator?.Id != effect.Id && transition is null && descriptor.CanChangeSpace)
@@ -131,9 +109,10 @@ internal sealed partial class StudioController
             SequenceFlag(UiLanguage.Resource("LocalEffect"), effect.Local, value =>
                 SequenceEditor.Commit(s => ClipComponents.SetSpace(s, effect.Id, value)), effects);
         }
-        if (effect.Material is { } material && effect.Role != EffectRole.VisualEffect)
+        if (UsesMaterialEditor(effect))
         {
-            InspectMaterialInstance(track, clip, effect, material);
+            InspectMaterialInstance(track, clip, effect, effect.Material!);
+            InspectDeclaredFields();
             return;
         }
         if (effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect or EffectRole.VisualEffect)
@@ -144,7 +123,6 @@ internal sealed partial class StudioController
         {
             InspectComponentGraph(effect, graph, graph?.Kind ?? kind);
         }
-        SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, value => Update(current => current with { Enabled = value }), effects);
         if (transition is not null)
         {
             SequenceNumber(UiLanguage.Resource("SequenceTransitionDuration"), transition.Duration, value => SequenceEditor.Commit(s =>
@@ -160,15 +138,25 @@ internal sealed partial class StudioController
             SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, value => Update(current => current with { Start = value }), panel: effects);
             var duration = effect.Duration ?? Math.Max(0, (clip?.Duration ?? SequenceEditor.End) - effect.Start);
             SequenceNumber(UiLanguage.Resource("SequenceDuration"), duration, value => Update(current => current with { Duration = value }), panel: effects);
-            if (effect.Duration.HasValue)
-            {
-                effects.Children.Add(Button(UiLanguage.Resource("SequenceExtend"), () => Update(current => current with { Duration = null })));
-            }
         }
-        foreach (var parameter in descriptor.Parameters)
+        InspectDeclaredFields();
+
+        void InspectDeclaredFields()
         {
-            InspectChannel(new(track, 0, 0, false, clip, effect, parameter.Key, UiLanguage.Get(parameter.LabelId)),
-                UiLanguage.Resource(parameter.LabelId), effects);
+            // Even without numeric parameters, a role editor can expose actions for this instance.
+            if (descriptor.Parameters.Length == 0 && InspectorVersion?.Build.Inspectors.HasRegistrations != true)
+            {
+                return;
+            }
+            void RenderField(Panel panel, string property, UiLabel label) =>
+                InspectChannel(new(track, 0, 0, false, clip, effect, property, label.ToString()), label, panel);
+            InspectBuiltinEditor(effects, track, clip, effect, effect.Role.ToString(), RenderField, () =>
+            {
+                foreach (var parameter in descriptor.Parameters)
+                {
+                    RenderField(effects, parameter.Key, UiLanguage.Resource(parameter.LabelId));
+                }
+            });
         }
         if (graph is null)
         {
@@ -200,7 +188,8 @@ internal sealed partial class StudioController
                 var menu = new MenuFlyout();
                 menu.Items.Add(WorkbenchMenu.Item("Refresh", UiLanguage.Get("EffectInputRestore"),
                     () => Update(item => EffectInputs.RestoreDefault(graph, item, input.Id)),
-                    effect.Parameters.ContainsKey(key) || effect.VectorParameters.ContainsKey(key)));
+                    effect.Parameters.ContainsKey(key) || effect.VectorParameters.ContainsKey(key) ||
+                    effect.ExtendedParameters?.ContainsKey(key) == true));
                 menu.Items.Add(WorkbenchMenu.Item("Link", UiLanguage.Get("EffectInputUnbind"),
                     () => Update(item => EffectInputs.ClearBinding(graph, item, input.Id)), effect.Drivers.ContainsKey(key)));
                 menu.Items.Add(WorkbenchMenu.Item("Keyframe", UiLanguage.Get("EffectInputRemoveAnimation"),
@@ -218,7 +207,7 @@ internal sealed partial class StudioController
                 fields.Children.Add(reset);
                 continue;
             }
-            if (input.Ports[0].Type is "Vector3" or "Vector4" && GraphInputDefaults.TryGet(input, out var initial))
+            if (input.Ports[0].Type == "Vector4" && GraphInputDefaults.TryGet(input, out var initial))
             {
                 InspectShaderVector(track, clip, graph, input, effect, initial);
                 continue;
@@ -279,14 +268,6 @@ internal sealed partial class StudioController
         if (graph.Kind is GraphKind.Generator or GraphKind.Filter)
         {
             InspectBinding(effect, UiLanguage.Resource("SequenceAnchor"), "Anchor", BindingChoices(AssetKind.Image, false));
-        }
-        if (buildingInspector is null && SequenceEditor.Selection.EffectId.HasValue)
-        {
-            effects.Children.Add(Button(UiLanguage.Resource("SequenceReturn"), () =>
-            {
-                SequenceEditor.Select(new(track.Id, clip?.Id));
-                Window.ShowPanel(WorkbenchPanel.Properties);
-            }));
         }
     }
 

@@ -5,6 +5,23 @@ namespace NanoVideo.Core.Tests;
 public sealed class ComponentHistoryTests
 {
     [Fact]
+    public void ChangingOneCompositionReleasesOnlyItsCheckpoints()
+    {
+        using var history = new ComponentHistory<string, MemoryStream>(12);
+        var a = new MemoryStream();
+        var b = new MemoryStream();
+        history.Remember("A", 1, a, 7);
+        history.Remember("B", 1, b, 5);
+        history.Clear("A");
+        history.Clear("A");
+        Assert.False(a.CanRead);
+        Assert.True(b.CanRead);
+        Assert.Equal(5, history.RetainedBytes);
+        Assert.Equal(1, history.Count);
+        Assert.Same(b, history.Find("B", 1)!.Value.State);
+    }
+
+    [Fact]
     public void LocatePreviousCompletedStepOnTheSameInstanceOnly()
     {
         using var history = new ComponentHistory<string, string>(100);

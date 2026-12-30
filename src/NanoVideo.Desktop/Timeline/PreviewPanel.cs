@@ -80,30 +80,11 @@ internal sealed class PreviewPanel : UserControl
         var shape = Button("ShapeLayer", "NewShapeLayer", () => model.Editor.InsertLayer(ClipKind.Shape));
         text.Name = "AddTextLayer";
         shape.Name = "AddShapeLayer";
-        var quality = new Button
-        {
-            Name = "PreviewQuality", Classes = { "flat" }, Height = 28, MinWidth = 0, FontSize = 12,
-            Padding = new(5, 0), HorizontalContentAlignment = HorizontalAlignment.Center
-        };
-        UiLanguage.Bind(quality, Avalonia.Automation.AutomationProperties.NameProperty, "PreviewQuality");
         var qualities = new MenuFlyout();
-        quality.Flyout = qualities;
-        // MenuFlyout 首次创建 presenter 时就会绑定列表，必须在打开前放入项目。
-        foreach (var level in new[] { PreviewQuality.Full, PreviewQuality.Half, PreviewQuality.Quarter, PreviewQuality.Auto })
-        {
-            var item = WorkbenchMenu.Item("Check", "", () => model.SelectQuality(level));
-            item.Tag = level;
-            item.KeyDown += (_, e) =>
-            {
-                if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
-                {
-                    model.SelectQuality(level);
-                    qualities.Hide();
-                    e.Handled = true;
-                }
-            };
-            qualities.Items.Add(item);
-        }
+        var quality = Selector("PreviewQuality", qualities,
+            new[] { PreviewQuality.Full, PreviewQuality.Half, PreviewQuality.Quarter, PreviewQuality.Auto }, model.SelectQuality);
+        var rates = new MenuFlyout();
+        var frameRate = Selector("PreviewFrameRate", rates, PreviewFrameRates.Choices, model.SelectPreviewFrameRate);
         var simplify = new ToggleButton
         {
             Name = "SimplifiedPreview", IsChecked = model.SimplifiedPreview, Classes = { "tool" },
@@ -125,7 +106,7 @@ internal sealed class PreviewPanel : UserControl
         var tools = new StackPanel
         {
             Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 1,
-            Children = { text, shape, quality, simplify, minus, scale, plus, fit }
+            Children = { frameRate, text, shape, quality, simplify, minus, scale, plus, fit }
         };
         var bar = new TransportBar(model, true, tools);
         Grid.SetRow(bar, 1);
@@ -148,6 +129,29 @@ internal sealed class PreviewPanel : UserControl
             RefreshHint();
             RefreshScale();
             RefreshQuality();
+            RefreshFrameRate();
+        }
+        void RefreshFrameRate()
+        {
+            var timeline = (double)model.Rate.Numerator / model.Rate.Denominator;
+            var selected = model.PreviewFrameRate;
+            var effective = selected == 0 ? timeline : Math.Min(timeline, selected);
+            var timelineLabel = timeline.ToString("0.###");
+            var previewLabel = effective.ToString("0.###");
+            foreach (var item in rates.Items.OfType<MenuItem>())
+            {
+                var value = (int)item.Tag!;
+                item.Header = value == 0 ? UiLanguage.Format("PreviewFrameRateFollow", timelineLabel)
+                    : value > timeline ? UiLanguage.Format("PreviewFrameRateCapped", value, timelineLabel)
+                    : $"{value} fps";
+                ((WorkbenchIcon)item.Icon!).Opacity = value == selected ? 1 : 0;
+            }
+            var width = viewport.Bounds.Width;
+            frameRate.Content = width < 280 ? $"{previewLabel} ▾"
+                : width >= 475 && effective < timeline ? $"{previewLabel} / {timelineLabel} fps ▾" : $"{previewLabel} fps ▾";
+            var description = UiLanguage.Format("PreviewFrameRateTip", previewLabel, timelineLabel);
+            ToolTip.SetTip(frameRate, description);
+            Avalonia.Automation.AutomationProperties.SetHelpText(frameRate, description);
         }
         void RefreshQuality()
         {
@@ -194,6 +198,10 @@ internal sealed class PreviewPanel : UserControl
             {
                 RefreshHint();
             }
+            if (e.PropertyName is nameof(model.PreviewFrameRate) or nameof(model.Rate))
+            {
+                RefreshFrameRate();
+            }
             if (e.PropertyName == nameof(model.Dimensions))
             {
                 Reset();
@@ -211,6 +219,8 @@ internal sealed class PreviewPanel : UserControl
             text.IsVisible = shape.IsVisible = width >= 475;
             minus.IsVisible = plus.IsVisible = width >= 385;
             scale.IsVisible = width >= 555;
+            simplify.IsVisible = width >= 215;
+            RefreshFrameRate();
             Apply();
         };
         viewport.PointerWheelChanged += (_, e) =>
@@ -253,6 +263,33 @@ internal sealed class PreviewPanel : UserControl
             }
         };
         viewport.PointerCaptureLost += (_, _) => dragStart = null;
+    }
+
+    private static Button Selector<T>(string name, MenuFlyout menu, IEnumerable<T> values, Action<T> select)
+    {
+        var button = new Button
+        {
+            Name = name, Classes = { "flat" }, Height = 28, MinWidth = 0, FontSize = 12, Flyout = menu,
+            Padding = new(5, 0), HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        UiLanguage.Bind(button, Avalonia.Automation.AutomationProperties.NameProperty, name);
+        // Populate before MenuFlyout creates its first presenter, including keyboard activation.
+        foreach (var value in values)
+        {
+            var item = WorkbenchMenu.Item("Check", "", () => select(value));
+            item.Tag = value;
+            item.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+                {
+                    select(value);
+                    menu.Hide();
+                    e.Handled = true;
+                }
+            };
+            menu.Items.Add(item);
+        }
+        return button;
     }
 
     private double FitScale => Math.Min(viewport.Bounds.Width, viewport.Bounds.Height * model.AspectRatio) / model.CanvasWidth;

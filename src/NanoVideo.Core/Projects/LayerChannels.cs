@@ -3,8 +3,19 @@ namespace NanoVideo.Core.Projects;
 /// <summary>求值片段的文字、形状和遮罩动画属性。</summary>
 public static class LayerChannels
 {
+    public const string LAYOUT_SIZE = "LayoutSize";
+
+    public static bool HasLayout(Clip clip) => clip.Kind is ClipKind.Image or ClipKind.Video or
+        ClipKind.Text or ClipKind.Shape or ClipKind.Composition;
+
+    public static bool IsVector(string? property) => property is LAYOUT_SIZE or "MaskOffset" or "ShadowOffset";
+
     public static IEnumerable<string> Properties(Clip clip)
     {
+        if (HasLayout(clip))
+        {
+            yield return LAYOUT_SIZE;
+        }
         if (clip.Text is not null)
         {
             yield return "FontSize";
@@ -35,12 +46,14 @@ public static class LayerChannels
     }
 
     public static bool Supports(string property) =>
-        property is "LineHeight" or "FillBlur" or "OutlineWidth" or "OutlineBlur" or "ShadowBlur" or "ShadowOffset"
+        property is LAYOUT_SIZE or "LineHeight" or "FillBlur" or "OutlineWidth" or "OutlineBlur" or "ShadowBlur" or "ShadowOffset"
             or "FontSize" or "Tracking" or "Reveal" or "Rise" or "StrokeWidth" or "StrokeEnd" or "Radius"
             or "Glow" or "MaskOffset" or "MaskOffsetX" or "MaskOffsetY" or "MaskWidth" or "MaskHeight" or "MaskFeather";
 
-    public static Vector2 VectorValue(Clip clip, string property) => property switch
+    public static Vector2 VectorValue(Clip clip, string property, ProjectDocument? document = null) => property switch
     {
+        LAYOUT_SIZE when clip.Box is { } box => new(box.Width, box.Height),
+        LAYOUT_SIZE when document is not null => new(document.Width, document.Height),
         "ShadowOffset" => clip.Text?.ShadowOffset ?? default,
         "MaskOffset" => clip.Mask?.Offset ?? default,
         _ => throw new ArgumentOutOfRangeException(nameof(property))
@@ -48,6 +61,10 @@ public static class LayerChannels
 
     public static Clip With(Clip clip, string property, Vector2 value) => property switch
     {
+        LAYOUT_SIZE when HasLayout(clip) => clip with
+        {
+            Box = new(Math.Max(1, value.X), Math.Max(1, value.Y), clip.Box?.Fit ?? ImageFit.Cover)
+        },
         "ShadowOffset" when clip.Text is { } text => clip with { Text = TextStyles.Change(text, text with { ShadowOffset = value }, [property]) },
         "MaskOffset" when clip.Mask is { } mask => clip with
         {

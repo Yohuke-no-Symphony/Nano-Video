@@ -114,7 +114,8 @@ public sealed class UnifiedInspectorTests
             Assert.Equal("Beta", Content(b.Body).Text);
             Assert.True(workbench.Capture().IsValid());
             var alpha = Content(a.Body);
-            var channels = a.Body.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "PropertyDrivers").ToArray();
+            var typography = a.Body.GetVisualDescendants().OfType<StackPanel>().Single(panel => panel.Name == "InspectorTypography");
+            var channels = typography.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "PropertyDrivers").ToArray();
             Assert.Equal(8, channels.Length);
             Assert.All(channels, b => Assert.True(b.IsVisible));
             Assert.True(alpha.Focus());
@@ -251,7 +252,8 @@ public sealed class UnifiedInspectorTests
             window.ShowPanel(WorkbenchPanel.Styles);
             Render(window);
             Assert.Equal("Original", Content(styles).Text);
-            Assert.True(workbench.IsVisible(WorkbenchPanel.Effects));
+            Assert.False(workbench.IsVisible(WorkbenchPanel.Effects));
+            Assert.DoesNotContain(workbench.Tools, tool => tool.Panel == WorkbenchPanel.Effects);
             Assert.Same(pin, Assert.Single(workbench.Inspectors));
             Assert.Equal("Original", Content(pin.Body).Text);
             workbench.Apply(WorkbenchLayout.Studio);

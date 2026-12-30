@@ -203,6 +203,13 @@ public sealed class PrimaryContentInspectorTests
                 menu.Items.OfType<MenuItem>().Single(item => item.Name == "Content" + kind).Command!.Execute(null);
                 Assert.Equal(kind, Current().Kind);
             }
+            bool CanExtract()
+            {
+                var buttons = primary.GetVisualDescendants().OfType<Button>().ToArray();
+                Assert.DoesNotContain(buttons, button => Equals(button.Content, UiLanguage.Get("SequenceExtract")));
+                var menu = Assert.IsType<MenuFlyout>(buttons.Single(button => button.Name == "InspectorMenu").Flyout);
+                return menu.Items.OfType<MenuItem>().Any(item => item.Name == "SequenceExtract" && item.IsEnabled);
+            }
             async Task Assign(Guid id, ClipKind kind)
             {
                 var picker = Source();
@@ -263,11 +270,13 @@ public sealed class PrimaryContentInspectorTests
                 text.Text == UiLanguage.Get("ComponentShortSource"));
             Assert.False(Current().IncludeAudio);
             Assert.False(Preserve().IsVisible);
+            Assert.False(CanExtract());
             await Assign(sound.Id, ClipKind.Video);
             Assert.Equal(3, Current().SourceDuration);
             Assert.False(Current().ExtendSource);
             Assert.True(Current().HasSound);
             Assert.True(Preserve().IsVisible);
+            Assert.True(CanExtract());
             Preserve().IsChecked = true;
             Replace(ClipKind.Empty);
             var audio = Assert.Single(studio.Document.Sequence.Tracks.SelectMany(t => t.Clips), c => c.Kind == ClipKind.Audio);

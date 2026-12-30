@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using NanoVideo.Pipeline;
 using Avalonia;
 using Avalonia.Controls;
@@ -7,6 +6,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
+using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
@@ -28,16 +28,15 @@ internal sealed partial class StudioController
     private readonly PlaybackViewModel transport = new();
     private readonly AudioPlayer player = new();
     private readonly PlaybackTicker playbackTimer = new();
-    private readonly AdaptivePreview adaptivePreview = new();
+    private readonly PlaybackFrames playbackFrames = new();
+    private readonly PreviewScheduler scheduler = new();
+    private bool priming;
     private FramePipeline? pipeline;
     private CancellationTokenSource? frameLifetime;
     private StudioTaskHandle? loading;
     private StudioTaskHandle? exporting;
     private double position;
-    private long lastFrame = -1;
-    private int lastDivisor = 1;
     private bool scrubbing;
-    private bool lastSimplified;
     private CancellationTokenSource? seeking;
     private readonly DispatcherTimer seekHint = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private bool resume;
@@ -55,23 +54,25 @@ internal sealed partial class StudioController
         transport.Configure(Document, 0, true);
         transport.ToggleRequested += () => _ = RunAsync(TogglePlayback);
         transport.ImportRequested += () => _ = RunAsync(ImportAsync);
-        transport.RetryPreviewRequested += () => _ = ReloadAsync();
+        transport.RetryPreviewRequested += () =>
+        {
+            previewFailure = null;
+            _ = ReloadAsync();
+        };
         transport.SeekRequested += Seek;
+        transport.PauseAtFrameRequested += time => PauseTimeline(time);
         transport.QualityRequested += value => _ = RunAsync(() =>
         {
             host.Configure(host.Settings with { PreviewQuality = value.ToString() });
             return Task.CompletedTask;
         });
-        transport.QualityChanged += () =>
+        transport.PreviewFrameRateRequested += value => _ = RunAsync(() =>
         {
-            adaptivePreview.Reset();
-            if (frameLifetime is not null && (transport.Playing || scrubbing))
-            {
-                previewGeneration++;
-                lastFrame = -1;
-                UpdatePosition(position, transport.Playing);
-            }
-        };
+            host.Configure(host.Settings with { PreviewFrameRate = value });
+            return Task.CompletedTask;
+        });
+        transport.QualityChanged += RefreshPreviewSettings;
+        transport.PreviewFrameRateChanged += RefreshPreviewSettings;
         transport.BeatSourceChanged += UpdateBeat;
         Window.SetPanel(WorkbenchPanel.Preview, display);
         Window.SetPanel(WorkbenchPanel.Timeline, tracks);
@@ -87,8 +88,9 @@ internal sealed partial class StudioController
         {
             scrubbing = true;
             previewGeneration++;
-            lastFrame = -1;
-            resume = player.IsPlaying;
+            scheduler.Invalidate();
+            resume = player.IsPlaying || priming;
+            priming = false;
             player.Pause();
             playbackTimer.Stop();
             transport.Playing = false;
@@ -101,7 +103,7 @@ internal sealed partial class StudioController
             {
                 _ = RunAsync(TogglePlayback);
             }
-            else if (frameLifetime is not null && (lastSimplified || lastDivisor != 1 || lastFrame < 0))
+            else if (frameLifetime is not null && scheduler.NeedsFullFrame)
             {
                 UpdatePosition(position);
             }
@@ -167,12 +169,13 @@ internal sealed partial class StudioController
         {
             return false;
         }
+        preparedPreview = null;
         if (dragDocument is null)
         {
             previewGeneration++;
         }
-        lastFrame = -1;
-        UpdatePosition(position);
+        scheduler.Invalidate();
+        UpdatePosition(position, transport.Playing);
         return true;
     }
 
@@ -182,9 +185,11 @@ internal sealed partial class StudioController
         frameLifetime?.Cancel();
         frameLifetime?.Dispose();
         frameLifetime = null;
-        pendingFrame = null;
+        scheduler.Reset();
+        preparedPreview = null;
+        playbackFrames.Clear();
+        priming = false;
         scrubbing = false;
-        adaptivePreview.Reset();
         transport.PreviewDivisor = 1;
         loading?.RequestCancel();
         loading = null;
@@ -194,12 +199,14 @@ internal sealed partial class StudioController
 
     private async Task ReloadAsync()
     {
-        if (KeepRunningVersion && pipeline is not null && playbackTimeline == Document.TimelineId)
+        // A load in progress owns the next pipeline, even while the previous frame remains visible.
+        if (KeepRunningVersion && pipeline is not null && playbackTimeline == Document.TimelineId &&
+            loading is not { Completion.IsCompleted: false })
         {
             transport.Status = CompilationStatus ?? UiLanguage.Get("UsingLastBuild");
             return;
         }
-        var wasPlaying = player.IsPlaying && playbackTimeline == Document.TimelineId;
+        var wasPlaying = (player.IsPlaying || priming) && playbackTimeline == Document.TimelineId;
         CancelPreview();
         player.Stop();
         resume = false;
@@ -278,29 +285,74 @@ internal sealed partial class StudioController
         var mode = previewDecodeMode;
         var progress = new MediaTaskProgress(context);
         var previewBackends = new Dictionary<string, string>();
+        var candidate = trust.IsTrusted && !HasBlockingError && currentVersion is { Success: true } version &&
+            !ReferenceEquals(workingVersion, version) && RequiresFirstFrame(version, playback.Document) ? version : null;
         context.ReportProgress(new("Analyzing"));
-        var loaded = await Task.Run(() => FramePipeline.LoadAsync(playback, token, trusted, progress, mode,
-            (source, backend, reason) => Dispatcher.UIThread.Post(() =>
-            {
-                if (!lifetime.IsCancellationRequested)
-                {
-                    previewBackends[source] = MediaTaskProgress.BackendText(UiLanguage.Get("DecoderBackend"), backend, source, reason);
-                    ToolTip.SetTip(preview, string.Join(Environment.NewLine, previewBackends.Values));
-                }
-            })), token);
+        FramePipeline? loaded = null;
         try
         {
+            loaded = await Task.Run(() => FramePipeline.LoadAsync(playback, token, trusted, progress, mode,
+                (source, backend, reason) => Dispatcher.UIThread.Post(() =>
+                {
+                    if (!lifetime.IsCancellationRequested)
+                    {
+                        previewBackends[source] = MediaTaskProgress.BackendText(UiLanguage.Get("DecoderBackend"), backend, source, reason);
+                        ToolTip.SetTip(preview, string.Join(Environment.NewLine, previewBackends.Values));
+                    }
+                })), token);
             lifetime.ThrowIfCancellationRequested();
+            loaded.ScriptLogged += LogSink("Preview");
+            if (candidate is not null && loaded.Duration > 0)
+            {
+                var fps = playback.Document.FrameRate;
+                var cadence = PreviewCadence.Create(fps, wasPlaying ? transport.PreviewFrameRate : 0,
+                    playback.Document.Range.Start, loaded.Duration);
+                var frame = new FrameContext(cadence.SourceFrame(cadence.SlotAt(position)), fps);
+                var render = await loaded.EvaluatePreviewAsync(frame, token, null);
+                lifetime.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
+                if (!wasPlaying)
+                {
+                    preparedPreview = (loaded, frame, render);
+                }
+            }
             context.EnterCommit();
         }
-        catch
+        catch (Exception failure)
         {
-            loaded.Dispose();
-            throw;
+            loaded?.Dispose();
+            if (candidate is null || failure is OperationCanceledException || lifetime.IsCancellationRequested ||
+                token.IsCancellationRequested || !RejectCandidate(playback, candidate, failure))
+            {
+                throw;
+            }
+            if (pipeline is null || playbackTimeline != Document.TimelineId)
+            {
+                await LoadPreviewAsync(playback with { Document = FallbackDocument(playback.Document) },
+                    wasPlaying, lifetime, context);
+                return;
+            }
+            context.EnterCommit();
+            transport.CanPlay = pipeline.Duration > 0;
+            transport.CanRetryPreview = true;
+            scheduler.Invalidate();
+            if (wasPlaying)
+            {
+                await TogglePlayback();
+            }
+            else
+            {
+                UpdatePosition(position);
+            }
+            transport.Status = CompilationStatus ?? failure.Message;
+            return;
         }
         var previous = pipeline;
-        loaded.ScriptLogged += LogSink("Preview");
         pipeline = loaded;
+        if (candidate is not null && trust.IsTrusted && ReferenceEquals(currentVersion, candidate))
+        {
+            RememberVersion(playback, candidate);
+        }
         ToolTip.SetTip(preview, null);
         playbackTimeline = Document.TimelineId;
         previous?.Dispose();
@@ -317,12 +369,15 @@ internal sealed partial class StudioController
         waitingForFirstFrame &= !empty;
         transport.SetAnalysis(null);
         transport.SetPreviewHint(empty ? "ImportForPreview" : waitingForFirstFrame ? "PreparingFrame" : null);
-        lastFrame = -1;
+        scheduler.Invalidate();
         transport.Status = "";
-        UpdatePosition(position);
-        if (wasPlaying)
+        if (wasPlaying && transport.CanPlay)
         {
             await TogglePlayback();
+        }
+        else
+        {
+            UpdatePosition(position);
         }
         if (CompilationStatus is { Length: > 0 } detail)
         {
@@ -336,200 +391,50 @@ internal sealed partial class StudioController
         {
             return Task.CompletedTask;
         }
-        if (player.IsPlaying)
+        if (player.IsPlaying || priming)
         {
-            player.Pause();
-            playbackTimer.Stop();
-            transport.Playing = false;
-            UpdatePosition(player.PositionSeconds - Document.Range.Start);
+            PauseTimeline();
         }
         else
         {
-            if (position >= pipeline.Duration)
-            {
-                UpdatePosition(0);
-            }
             SourceMonitor.Pause();
             transport.Status = "";
-            player.Play(pipeline.Mix, position + Document.Range.Start, Document.Range.Start + pipeline.Duration);
+            // 先准备一个短窗口再启动设备时钟，避免首次解码和管线初始化的延迟贯穿整个播放。
+            priming = true;
             transport.Playing = true;
-            if (transport.SimplifiedPreview && !lastSimplified)
-            {
-                UpdatePosition(position);
-            }
-            playbackTimer.Start(TopLevel.GetTopLevel(preview) ?? Window);
+            UpdatePosition(position >= pipeline.Duration ? 0 : position, true);
         }
         return Task.CompletedTask;
     }
 
+    private void PauseTimeline(double? target = null)
+    {
+        player.Pause();
+        playbackTimer.Stop();
+        var stopped = target ?? (priming ? position : player.PositionSeconds - Document.Range.Start);
+        priming = false;
+        transport.Playing = false;
+        UpdatePosition(stopped);
+    }
+
     private void Seek(double time)
     {
-        if (player.IsPlaying)
+        if (player.IsPlaying || priming)
         {
-            player.Seek(Math.Max(0, time + Document.Range.Start));
+            if (!priming)
+            {
+                player.Seek(Math.Max(0, time + Document.Range.Start));
+            }
             previewGeneration++;
-            lastFrame = -1;
+            scheduler.Invalidate();
         }
-        UpdatePosition(time);
+        UpdatePosition(time, transport.Playing);
     }
 
     private void UpdateBeat()
     {
         transport.Beat = pipeline?.BeatAt(position + Document.Range.Start, transport.BeatTrackId) is { } beat
             ? $"{beat.Bar}.{beat.Beat}    {beat.Numerator}/{beat.Denominator}    {beat.Bpm:0.##} BPM" : "";
-    }
-
-    private void UpdatePosition(double time, bool predict = false)
-    {
-        if (pipeline is not { } current)
-        {
-            return;
-        }
-        position = Math.Clamp(time, 0, current.Duration);
-        var fps = Document.FrameRate;
-        transport.SetPosition(position);
-        var index = playbackTimer.FrameAt(position, current.Duration, fps, predict);
-        var divisor = adaptivePreview.Select(transport.Quality, transport.Playing, scrubbing, current.CanScalePreview);
-        var simplify = transport.ShouldSimplify(scrubbing);
-        if (index == lastFrame && divisor == lastDivisor && simplify == lastSimplified)
-        {
-            return;
-        }
-        if (simplify != lastSimplified || lastDivisor != divisor && divisor == 1 && !transport.Playing && !scrubbing)
-        {
-            previewGeneration++;
-        }
-        // 仅放弃已被新定位替代的计算。连续播放不取消在途帧，否则慢效果会一直没有输出。
-        if (scrubbing || lastSimplified != simplify || !transport.Playing)
-        {
-            seeking?.Cancel();
-        }
-        lastFrame = index;
-        lastDivisor = divisor;
-        lastSimplified = simplify;
-        UpdateBeat();
-        PreviewSample? sample = null;
-        var profile = divisor == 1 && !simplify ? null : new PreviewRender(divisor) { Simplified = simplify };
-        if (PreviewRequested is { } observe)
-        {
-            sample = new(index, profile ??= new());
-            observe(sample);
-        }
-        pendingFrame = new(current, new(index, fps), frameLifetime?.Token ?? default, previewGeneration, profile, sample,
-            predict ? Stopwatch.GetTimestamp() : 0, current.CanScalePreview && transport.Quality == PreviewQuality.Auto);
-        if (!presenting)
-        {
-            _ = PresentAsync();
-        }
-    }
-
-    internal event Action<PreviewSample>? PreviewRequested;
-    private PreviewRequest? pendingFrame;
-    private bool presenting;
-
-    private async Task PresentAsync()
-    {
-        presenting = true;
-        while (pendingFrame is { } request)
-        {
-            pendingFrame = null;
-            var token = request.Token;
-            using var seek = !transport.Playing ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
-            seeking = seek;
-            if (seek is not null && !waitingForFirstFrame && !seekHint.IsEnabled)
-            {
-                seekHint.Start();
-            }
-            try
-            {
-                var render = await request.Pipeline.EvaluatePreviewAsync(request.Frame, seek?.Token ?? token, request.Profile);
-                if (seek?.IsCancellationRequested == true)
-                {
-                    continue;
-                }
-                // 暂停时同一帧也可能已有更新的拖动位置在等待。
-                if (!token.IsCancellationRequested && request.Generation == previewGeneration &&
-                    (player.IsPlaying || dragDocument is not null || pendingFrame is null))
-                {
-                    SequenceEditor.FrameReady(request.Pipeline);
-                    if (waitingForFirstFrame)
-                    {
-                        waitingForFirstFrame = false;
-                        transport.EmptyPreview = "";
-                    }
-                    var divisor = request.Profile?.Divisor ?? 1;
-                    transport.PreviewDivisor = divisor;
-                    transport.ShowingSimplified = request.Profile?.Simplified == true;
-                    transport.RebuildingFrame = false;
-                    seekHint.Stop();
-                    request.Sample?.Submit();
-                    var offset = Document.Range.Start;
-                    var requested = request.Requested;
-                    var work = requested == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(requested);
-                    preview.Present(request.Pipeline.Size, (canvas, context) =>
-                    {
-                        if (token.IsCancellationRequested || request.Generation != Volatile.Read(ref previewGeneration))
-                        {
-                            return;
-                        }
-                        try
-                        {
-                            var begin = Stopwatch.GetTimestamp();
-                            render(canvas);
-                            request.Sample?.Complete(context, render, () => player.PositionSeconds - offset);
-                            var first = Interlocked.Exchange(ref requested, 0L);
-                            if (first != 0)
-                            {
-                                playbackTimer.Observe(first);
-                                if (request.Adaptive)
-                                {
-                                    var fps = request.Frame.FrameRate;
-                                    adaptivePreview.Observe(divisor, (work + Stopwatch.GetElapsedTime(begin)).TotalSeconds,
-                                        (double)fps.Denominator / fps.Numerator);
-                                }
-                            }
-                        }
-                        catch (Exception error)
-                        {
-                            Dispatcher.UIThread.Post(() => ShowError(token, error, request.Generation));
-                        }
-                    });
-                }
-            }
-            catch (OperationCanceledException) when (seek?.IsCancellationRequested == true || token.IsCancellationRequested)
-            {
-                // 下一次定位请求会复用已经完成的模拟步。
-            }
-            catch (Exception ex)
-            {
-                if (!token.IsCancellationRequested && request.Generation == previewGeneration && pendingFrame is null)
-                {
-                    SequenceEditor.FrameReady(request.Pipeline);
-                }
-                ShowError(token, ex, request.Generation);
-            }
-            finally
-            {
-                seeking = null;
-            }
-        }
-        seekHint.Stop();
-        transport.RebuildingFrame = false;
-        presenting = false;
-
-        void ShowError(CancellationToken token, Exception error, long generation)
-        {
-            if (token.IsCancellationRequested || generation != previewGeneration)
-            {
-                return;
-            }
-            ReportFailure("Preview", error, Document.TimelineId);
-            transport.Status = error.Message;
-            if (waitingForFirstFrame)
-            {
-                transport.EmptyPreview = error.Message;
-            }
-        }
     }
 
     private async Task ExportAsync()

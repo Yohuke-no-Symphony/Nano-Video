@@ -131,7 +131,7 @@
 
 同一时间对象只给一个坐标。`{"frame":30}` 代表作品第 30 帧，以 0 为起点。`{"seconds":1.001}` 表示作品秒数。支持片段坐标的操作可用 `localSeconds`，已知源范围和速率时可用 `sourceSeconds`。以 30000/1001 fps 为例，第 30 帧与 1.001 秒是同一个点。导出单帧的索引另以导出区间为起点。
 
-`instancePath` 从外到内排列合成片段 ID。`objectId` 指向里面要改的对象。向量的两个分量共用时间键、独立保存曲线。下面是单个操作，精修已有键的 X 分量时会保留 Y，目标位置被其他键占用时返回 `key_conflict`。
+`instancePath` 从外到内排列合成片段 ID。`objectId` 指向里面要改的对象。二维和三维向量的分量共用时间键、独立保存曲线。下面是单个操作，精修已有键的 X 分量时会保留 Y，目标位置被其他键占用时返回 `key_conflict`。
 
 ```json
 {
@@ -144,6 +144,10 @@
   "value": 15
 }
 ```
+
+用 `get_properties` 读取 `semantic`、`axes` 和 `animatable`。三维值可传 `[1, 2, 3]` 或 `{"x":1,"y":2,"z":3}`。整组写入时，Z 分量可用 `interpolationZ`、`inTangentZ`、`outTangentZ`。仅改一轴时传 `component="z"`、标量 `value` 和无后缀的插值与切线字段。插入单轴键会保留其他轴的轨迹。通道数不符时整批拒绝，不会丢弃 Z。
+
+`field="LayoutSize"` 接受宽高两个像素值，各自至少为 1。单独编辑宽高可用 `component="width"` 或 `component="height"`，也可沿用 `x`、`y`。四通道向量和颜色可写静态值，是否可绑定由 `drivable` 指明。
 
 ### 同一个贴图槽
 

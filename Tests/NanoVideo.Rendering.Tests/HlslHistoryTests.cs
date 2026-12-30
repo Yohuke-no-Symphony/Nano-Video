@@ -51,6 +51,7 @@ public sealed class HlslHistoryTests
     {
         CheckHistory(ShaderBackend.Cpu);
         CheckBranches(ShaderBackend.Cpu);
+        CheckWarmupChain(ShaderBackend.Cpu);
     }
 
     [MetalFact]
@@ -58,6 +59,51 @@ public sealed class HlslHistoryTests
     {
         CheckHistory(ShaderBackend.Gpu);
         CheckBranches(ShaderBackend.Gpu);
+        CheckWarmupChain(ShaderBackend.Gpu);
+    }
+
+    [Fact]
+    public void WarmupChecksAutomaticBackendAndPreservesLazyPreviousStorage()
+    {
+        var write = Guid.NewGuid();
+        var previous = Guid.NewGuid();
+        var display = Guid.NewGuid();
+        var asset = new MaterialAsset(Guid.NewGuid(), display)
+        {
+            Passes = [new(write), new(previous), new(display)]
+        };
+        string Source(Guid id) => id == write
+            ? """
+              RWTexture2D<float4> trail;
+              [numthreads(1,1,1)]
+              void CSMain(uint3 id : SV_DispatchThreadID)
+              {
+                  trail[id.xy] = float4(1, 0, 0, 1);
+              }
+              """
+            : id == previous
+                ? "Texture2D<float4> previous_trail; float4 PSMain() : SV_Target { return previous_trail.Load(int3(0,0,0)); }"
+                : "Texture2D<float4> inputLayer; float4 PSMain() : SV_Target { return inputLayer.Load(int3(0,0,0)); }";
+        var values = new Dictionary<string, float[]>();
+        var textures = new Dictionary<string, SKImage>();
+        var size = new SKSizeI(3, 2);
+        foreach (var backend in new[] { ShaderBackend.Cpu, ShaderBackend.Auto })
+        {
+            using var program = new MaterialProgram(asset, Source, backend);
+            using var history = new ShaderHistory();
+            program.Advance(size, new(0, new(60)), null, null, values, textures, history);
+            Assert.Equal(backend == ShaderBackend.Auto ? 3 : 2, program.LastPassCount);
+            Assert.Equal(history.Backend, program.Backend);
+            using var first = history.Capture();
+            Assert.Equal(2L * size.Width * size.Height * 4 * sizeof(float), first.ByteCount);
+            program.Advance(size, new(1, new(60)), null, null, values, textures, history);
+            Assert.Equal(2, program.LastPassCount);
+            using var bitmap = new SKBitmap(size.Width, size.Height);
+            using var canvas = new SKCanvas(bitmap);
+            program.Draw(canvas, size, new(2, new(60)), null, null, values, textures, history: history);
+            Assert.Equal(3, program.LastPassCount);
+            Assert.All(bitmap.Pixels, pixel => Assert.Equal(SKColors.Red, pixel));
+        }
     }
 
     private static void CheckHistory(ShaderBackend backend)
@@ -104,8 +150,10 @@ public sealed class HlslHistoryTests
         Check(null, 5, 1);
         Check(null, 6, 1);
         program.Advance(new(7, 3), At(6), null, null, values, textures, a);
+        Assert.Equal(2, program.LastPassCount);
         Assert.Equal(6, a.FrameIndex);
         Check(a, 6, 3);
+        Assert.Equal(3, program.LastPassCount);
         Check(a, 7, 4);
         Assert.Throws<InvalidOperationException>(() => Check(a, 9, 5));
         Assert.Throws<InvalidOperationException>(() => Check(a, 5, 2));
@@ -119,6 +167,89 @@ public sealed class HlslHistoryTests
         b.Restore(saved);
         saved.Dispose();
         Check(b, 6, 3);
+    }
+
+    private static void CheckWarmupChain(ShaderBackend backend)
+    {
+        // 两个只读图像 Pass 先后把历史传给下一处写入。只有末尾的显示和调色可以裁掉。
+        var update = Guid.NewGuid();
+        var trail = Guid.NewGuid();
+        var display = Guid.NewGuid();
+        var bridge = Guid.NewGuid();
+        var accumulate = Guid.NewGuid();
+        var present = Guid.NewGuid();
+        var sources = new Dictionary<Guid, string>
+        {
+            [update] = UPDATE,
+            [trail] = TRAIL,
+            [display] = DISPLAY,
+            [bridge] = """
+                Texture2D<float4> inputLayer;
+                float4 PSMain(float4 p : SV_Position) : SV_Target
+                {
+                    return inputLayer.Load(int3(p.xy, 0)) * float4(.5, 1, 1, 1);
+                }
+                """,
+            [accumulate] = """
+                Texture2D<float4> branch;
+                RWTexture2D<float4> echo;
+                Texture2D<float4> previous_echo;
+                [numthreads(1,1,1)]
+                void CSMain(uint3 id : SV_DispatchThreadID)
+                {
+                    float4 v = branch.Load(int3(id.xy, 0));
+                    echo[id.xy] = float4(previous_echo.Load(int3(id.xy, 0)).x + v.x, v.y, 0, 1);
+                }
+                """,
+            [present] = """
+                Texture2D<float4> echo;
+                float4 PSMain(float4 p : SV_Position) : SV_Target
+                {
+                    return echo.Load(int3(p.xy, 0));
+                }
+                """
+        };
+        var asset = new MaterialAsset(Guid.NewGuid(), present)
+        {
+            Passes =
+            [
+                new(update) { ElementCount = 19 }, new(display) { Enabled = false }, new(trail), new(display),
+                new(bridge), new(accumulate) { Inputs = new() { ["branch"] = 4 } }, new(present), new(bridge)
+            ]
+        };
+        using var program = new MaterialProgram(asset, id => sources[id], backend);
+        using var sequential = new ShaderHistory();
+        using var sparse = new ShaderHistory();
+        using var bitmap = new SKBitmap(7, 3);
+        using var canvas = new SKCanvas(bitmap);
+        var values = new Dictionary<string, float[]>();
+        var textures = new Dictionary<string, SKImage>();
+        var size = new SKSizeI(bitmap.Width, bitmap.Height);
+        SKColor[] Draw(ShaderHistory history, int index)
+        {
+            canvas.Clear(SKColors.Black);
+            program.Draw(canvas, size, new(index, new(60)), null, null, values, textures, history: history);
+            Assert.Equal(7, program.LastPassCount);
+            return bitmap.Pixels;
+        }
+
+        for (var index = 0; index < 3; index++)
+        {
+            Draw(sequential, index);
+            program.Advance(size, new(index, new(60)), null, null, values, textures, sparse);
+            Assert.Equal(5, program.LastPassCount);
+            using var reference = sequential.Capture();
+            using var actual = sparse.Capture();
+            Assert.Equal(reference.ByteCount, actual.ByteCount);
+            Assert.Equal(reference.FrameIndex, actual.FrameIndex);
+        }
+        var expected = Draw(sequential, 3);
+        Assert.All(expected, color =>
+        {
+            Assert.InRange((int)color.Red, 79, 80);
+            Assert.InRange((int)color.Green, 127, 128);
+        });
+        Assert.Equal(expected, Draw(sparse, 3));
     }
 
     private static void CheckBranches(ShaderBackend backend)

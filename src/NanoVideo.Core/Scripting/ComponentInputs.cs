@@ -7,6 +7,8 @@ namespace NanoVideo.Core.Scripting;
 public sealed record ComponentInputs(Guid InstanceId, Guid ObjectId)
 {
     public string? InstancePath { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ComponentFields? Fields { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public IDisposable? Resources { get; init; }
     public IReadOnlyDictionary<string, PropertyValue> Parameters { get; init; } =

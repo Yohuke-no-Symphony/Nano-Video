@@ -102,8 +102,8 @@ internal static partial class ShaderNative
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_record")]
     internal static partial int Record(ShaderHandle handle, nint batch, nint driver, int width, int height, int index, int readback);
 
-    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_submit")]
-    internal static partial int Submit(nint batch, nint output);
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_submit_image")]
+    internal static partial int Submit(nint batch, out ShaderImage output);
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_end_frame")]
     internal static partial void EndFrame(nint batch);
@@ -117,8 +117,14 @@ internal static partial class ShaderNative
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_set_sampler", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial void SetSampler(ShaderHandle handle, string name, int sampler);
 
-    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_draw")]
-    internal static partial int Draw(ShaderHandle handle, nint driver, int width, int height, nint output);
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_draw_image")]
+    internal static partial int Draw(ShaderHandle handle, nint driver, int width, int height, out ShaderImage output);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_image_pixels")]
+    internal static partial nint ImagePixels(ShaderImage image, nuint size);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_image_release")]
+    internal static partial void ReleaseImage(nint image);
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_reset")]
     internal static partial void Reset(ShaderHandle handle);

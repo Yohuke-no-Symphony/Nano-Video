@@ -5,6 +5,49 @@ namespace NanoVideo.Rendering.Tests;
 public sealed class RuntimeEffectPassTests
 {
     [Fact]
+    public void ConvertedVideoInputsRefreshEveryFrameAndRemainIndependentAcrossSlots() =>
+        CheckVideoInputs(ShaderBackend.Cpu);
+
+    [MetalFact]
+    public void MoltenVkRefreshesConvertedVideoInputsAcrossSlots() => CheckVideoInputs(ShaderBackend.Gpu);
+
+    private static void CheckVideoInputs(ShaderBackend backend)
+    {
+        const string SOURCE = """
+            Texture2D<float4> inputLayer;
+            Texture2D<float4> inputLayerB;
+            float4 PSMain(float4 p : SV_Position) : SV_Target {
+                float4 a = inputLayer.Load(int3(p.xy, 0));
+                float4 b = inputLayerB.Load(int3(p.xy, 0));
+                return float4(a.r, b.g, a.b, 1);
+            }
+            """;
+        using var pass = new RuntimeEffectPass(SOURCE, backend: backend);
+        using var output = new SKBitmap(2, 2);
+        using var canvas = new SKCanvas(output);
+        using var second = new SKBitmap(2, 2, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+        second.Erase(SKColors.Lime);
+        using var other = SKImage.FromBitmap(second);
+        void Check(int index, SKColor color, SKColor expected, int width = 2, bool direct = false)
+        {
+            using var bitmap = direct ? new SKBitmap(width, 2, SKColorType.Rgba8888, SKAlphaType.Premul)
+                : new SKBitmap(width, 2, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+            bitmap.Erase(color);
+            using var input = SKImage.FromBitmap(bitmap);
+            pass.Draw(canvas, new(2, 2), new(index, new(60)), 0, input, inputB: other);
+            Assert.All(output.Pixels, pixel => Assert.Equal(expected, pixel));
+        }
+        Check(0, SKColors.Red, SKColors.Yellow);
+        Check(1, SKColors.Blue, SKColors.Cyan);
+        Check(2, new(255, 0, 0, 128), new(128, 255, 0));
+        Check(3, SKColors.Blue, SKColors.Cyan, 4);
+        Check(4, SKColors.Black, SKColors.Lime, 4);
+        Check(5, SKColors.Red, SKColors.Yellow, direct: true);
+        pass.Draw(canvas, new(2, 2), new(6, new(60)), 0, inputB: other);
+        Assert.All(output.Pixels, pixel => Assert.Equal(SKColors.Lime, pixel));
+    }
+
+    [Fact]
     public void BindsOnlyCustomFloat2UniformsAndResetsMissingValues()
     {
         const string SOURCE = """

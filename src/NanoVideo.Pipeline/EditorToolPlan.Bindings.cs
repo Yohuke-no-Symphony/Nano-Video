@@ -33,7 +33,7 @@ internal sealed partial class EditorToolPlan
             var previous = double.NegativeInfinity;
             foreach (var key in curve.Keys)
             {
-                if (key.IsVector != (value.Count == 2) || key.Time < 0 || key.Time <= previous)
+                if (key.Channels != value.Count || key.Time < 0 || key.Time <= previous)
                 {
                     throw new InvalidDataException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
                 }
