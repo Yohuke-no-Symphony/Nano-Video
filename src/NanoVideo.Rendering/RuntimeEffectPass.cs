@@ -114,6 +114,7 @@ public sealed class RuntimeEffectPass : IDisposable
     public bool HighPrecision { get; }
     public ShaderBackend Backend { get; private set; }
     public string? FallbackReason { get; private set; }
+    internal long LastMappedInputBytes { get; private set; }
     public IReadOnlyDictionary<string, string> Uniforms { get; }
     public IReadOnlyList<string> VectorUniforms { get; }
 
@@ -214,6 +215,10 @@ public sealed class RuntimeEffectPass : IDisposable
             }
             List<(SKImage? Source, IDisposable Storage)> images = [];
             SKImageInfo? conversion = null;
+            LastMappedInputBytes = 0;
+            // Single-pass fallback can destroy the pipeline without rebinding. Keep independent input storage.
+            var driver = recording is not null ? ShaderNative.Driver(recording.Backend) :
+                automatic ? 0 : ShaderNative.Driver(Backend);
             try
             {
                 foreach (var (name, type) in Uniforms)
@@ -242,7 +247,7 @@ public sealed class RuntimeEffectPass : IDisposable
                             "score" => score ?? throw new ArgumentNullException(nameof(score)),
                             _ => textures?.GetValueOrDefault(name)
                         };
-                        BindTexture(name, image, images, ref conversion);
+                        BindTexture(name, image, images, driver, ref conversion);
                     }
                     else if (type.StartsWith("StructuredBuffer<", StringComparison.Ordinal))
                     {
@@ -292,7 +297,6 @@ public sealed class RuntimeEffectPass : IDisposable
                 }
                 if (recording is not null)
                 {
-                    var driver = ShaderNative.Driver(recording.Backend);
                     if (ShaderNative.Record(effect, recording.Batch, driver, size.Width, size.Height, recording.Index,
                         recording.Readback ? 1 : 0) == 0)
                     {
@@ -368,7 +372,7 @@ public sealed class RuntimeEffectPass : IDisposable
     }
 
     private void BindTexture(string name, SKImage? image, List<(SKImage? Source, IDisposable Storage)> images,
-        ref SKImageInfo? conversion)
+        nint driver, ref SKImageInfo? conversion)
     {
         if (image is null)
         {
@@ -391,6 +395,22 @@ public sealed class RuntimeEffectPass : IDisposable
             pixels.Dispose();
         }
         var info = new SKImageInfo(image.Width, image.Height, type, alpha);
+        // The pass lock spans binding and recording. The previous batch has finished using this staging buffer.
+        if (driver != 0 && ShaderNative.HasInputStaging)
+        {
+            var staging = ShaderNative.InputStaging(effect, driver, name, info.Width, info.Height, floating ? 1 : 0,
+                checked((nuint)info.RowBytes * (nuint)info.Height));
+            if (staging != 0)
+            {
+                if (!image.ReadPixels(info, staging, info.RowBytes, 0, 0))
+                {
+                    throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));
+                }
+                ShaderNative.SetImage(effect, name, staging, info.Width, info.Height, floating ? 1 : 0);
+                LastMappedInputBytes += (long)info.RowBytes * info.Height;
+                return;
+            }
+        }
         // Record copies pixels into Vulkan buffers before returning. Reuse the primary input only after two conversions in a row.
         // Release other slots, one-off large images and over-budget inputs after each call.
         SKBitmap bitmap;

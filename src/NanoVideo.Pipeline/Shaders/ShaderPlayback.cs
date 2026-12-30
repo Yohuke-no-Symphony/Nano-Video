@@ -15,6 +15,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     private FrameRate? rate;
     private double phase;
     private bool simplified;
+    private long checkpointBytes;
 
     internal FrameContext? Context { get; private set; }
     internal Action<SKCanvas>? Picture { get; private set; }
@@ -99,7 +100,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         };
     }
 
-    public void Complete(long index, CancellationToken token)
+    public void Complete(long index, CancellationToken token, long? scrubTarget = null)
     {
         // Read inputs only when a downstream stage needs pixels. Traverse in reverse to avoid advancing upstream stages already drawn.
         for (var i = pending.Count - 1; i >= 0; --i)
@@ -117,7 +118,9 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         }
         last = index;
         var interval = (long)Math.Ceiling((double)rate!.Numerator / rate.Denominator);
-        if (histories.Count == 0 || index % interval != 0)
+        var nearTarget = scrubTarget is { } target && target - index < interval &&
+            index % interval % ScrubStride(interval, checkpointBytes, checkpoints.ByteBudget) == 0;
+        if (histories.Count == 0 || index % interval != 0 && !nearTarget)
         {
             return;
         }
@@ -126,9 +129,18 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
             if (!checkpoints.Contains(this, index))
             {
                 var checkpoint = new ShaderCheckpoint(histories);
+                checkpointBytes = checkpoint.ByteCount;
                 checkpoints.Remember(this, index, checkpoint, checkpoint.ByteCount);
             }
         }
+    }
+
+    internal static long ScrubStride(long interval, long bytes, long budget)
+    {
+        // Use at most half the budget per second so a direction reversal can cross a second boundary.
+        // Large feedback buffers need wider spacing than small ones under the same tree-wide budget.
+        var count = bytes > 0 ? Math.Clamp(budget / bytes / 2, 1, 10) : 1;
+        return (interval + count - 1) / count;
     }
 
     public void Publish(FrameContext context, Action<SKCanvas> picture, CompositionFrameResults? results, SKPicture? recorded = null)
@@ -160,6 +172,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     private void Clear()
     {
         DiscardLive();
+        checkpointBytes = 0;
         lock (checkpoints)
         {
             checkpoints.Clear(this);

@@ -5,14 +5,14 @@ public sealed class ComponentHistory<TKey, TState> : IDisposable where TKey : no
 {
     private readonly Dictionary<TKey, SortedList<long, LinkedListNode<ComponentCheckpoint<TKey, TState>>>> streams = [];
     private readonly LinkedList<ComponentCheckpoint<TKey, TState>> recent = [];
-    private readonly long budget;
 
     public ComponentHistory(long byteBudget)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(byteBudget);
-        budget = byteBudget;
+        ByteBudget = byteBudget;
     }
 
+    public long ByteBudget { get; }
     public long RetainedBytes { get; private set; }
     public int Count => recent.Count;
 
@@ -55,7 +55,7 @@ public sealed class ComponentHistory<TKey, TState> : IDisposable where TKey : no
     public void Capture(TKey key, long tick, IComponentState<TState> source, long bytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
-        if (bytes <= budget && !Contains(key, tick))
+        if (bytes <= ByteBudget && !Contains(key, tick))
         {
             Remember(key, tick, source.Capture(), bytes);
         }
@@ -74,12 +74,12 @@ public sealed class ComponentHistory<TKey, TState> : IDisposable where TKey : no
             }
             return;
         }
-        if (bytes > budget)
+        if (bytes > ByteBudget)
         {
             (state as IDisposable)?.Dispose();
             return;
         }
-        while (RetainedBytes > budget - bytes && recent.First is { } first)
+        while (RetainedBytes > ByteBudget - bytes && recent.First is { } first)
         {
             Release(first.Value);
         }

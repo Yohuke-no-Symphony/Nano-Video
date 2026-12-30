@@ -5,6 +5,9 @@ namespace NanoVideo.Rendering;
 internal static partial class ShaderNative
 {
     private const string LIBRARY = "nanovideo_rendering";
+    private const string INPUT_STAGING = "nv_hlsl_input_staging";
+    private static readonly Lazy<nint> rendering = new(() => Open(LIBRARY));
+    private static readonly Lazy<bool> hasStaging = new(() => NativeLibrary.TryGetExport(rendering.Value, INPUT_STAGING, out _));
     private static readonly Lazy<nint> compiler = new(() => Load("dxcompiler", "DxcCreateInstance"));
     private static readonly Lazy<nint> cpu = new(() => Load("vk_swiftshader", "vkGetInstanceProcAddr"));
     private static readonly Lazy<nint> gpu = new(() => Load(OperatingSystem.IsMacOS() ? "MoltenVK" : "vulkan-1",
@@ -12,12 +15,12 @@ internal static partial class ShaderNative
 
     static ShaderNative()
     {
-        var rendering = new Lazy<nint>(() => Open(LIBRARY));
         NativeLibrary.SetDllImportResolver(typeof(ShaderNative).Assembly, (name, _, _) =>
             name == LIBRARY ? rendering.Value : 0);
     }
 
     internal static nint Compiler => compiler.Value;
+    internal static bool HasInputStaging => hasStaging.Value;
     internal static nint Driver(ShaderBackend backend) => backend == ShaderBackend.Cpu ? cpu.Value : gpu.Value;
 
     private static nint Load(string name, string entry, bool system = false)
@@ -113,6 +116,10 @@ internal static partial class ShaderNative
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_set_image", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial void SetImage(ShaderHandle handle, string name, nint pixels, int width, int height, int floating);
+
+    [LibraryImport(LIBRARY, EntryPoint = INPUT_STAGING, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial nint InputStaging(ShaderHandle handle, nint driver, string name, int width, int height,
+        int floating, nuint bytes);
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_set_sampler", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial void SetSampler(ShaderHandle handle, string name, int sampler);

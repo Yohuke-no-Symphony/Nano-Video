@@ -8,7 +8,9 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
-    internal const int PREVIEW_LEAD = 3;
+    internal const int PREVIEW_BATCH = 3;
+    // Prime one batch. Retain the current inspector results plus both batches during full playback.
+    internal const int PREVIEW_LEAD = 2 * PREVIEW_BATCH;
     private readonly PreviewResults<CompositionFrameResults> recordedInstances = new(frame => frame.Seconds);
     private FramePreview? preview;
     private FramePropertySet? propertySet;

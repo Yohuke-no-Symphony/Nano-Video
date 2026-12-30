@@ -11,7 +11,9 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
     internal PreviewRequest Request { get; } = request;
     internal SKPicture Picture { get; } = picture;
     internal bool Drawn { get; set; }
-    internal bool CanPrecompose => Request.Profile is null or { Divisor: 1, Simplified: false };
+    internal bool HasComposite => Volatile.Read(ref composite) is not null;
+    internal bool CanPrecompose => !Request.InteractiveSeek && Request.Profile is null or { Divisor: 1, Simplified: false };
+    internal bool CanQueueAt(double position) => CanPrecompose && Request.Slot.Seconds > position;
     // The queue holds a reference. Skip precomposition once a frame is displayed or evicted.
     internal bool AwaitingDisplay => !drawing && Volatile.Read(ref references) > 1;
 
@@ -23,7 +25,7 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
     // Lend a frame only while the queue holds it. The window and mirror can draw it in concurrent callbacks.
     internal void Retain() => Interlocked.Increment(ref references);
 
-    internal bool Precompose(GRContext context, nint device)
+    internal bool Precompose(GRContext context, MetalTexturePool textures)
     {
         var size = Request.Pipeline.Size;
         var limit = Math.Min(context.MaxRenderTargetSize, context.MaxTextureSize);
@@ -31,7 +33,7 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
         {
             return false;
         }
-        var texture = new MetalTexture(device, size);
+        var texture = textures.Rent(size, out var reused);
         try
         {
             if (texture.IsInvalid)
@@ -47,6 +49,10 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
             surface.Canvas.Clear();
             surface.Canvas.DrawPicture(Picture);
             context.Flush(submit: true, synchronous: true);
+            if (Request.Sample is { } sample)
+            {
+                sample.ReusedTexture = reused;
+            }
             Volatile.Write(ref composite, texture);
             return true;
         }
@@ -54,7 +60,7 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
         {
             if (composite != texture)
             {
-                texture.Dispose();
+                texture.ReleaseReference();
             }
         }
     }
@@ -80,7 +86,7 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
     {
         if (Interlocked.Decrement(ref references) == 0)
         {
-            composite?.Dispose();
+            composite?.ReleaseReference();
             Picture.Dispose();
         }
     }

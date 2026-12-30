@@ -7,6 +7,7 @@ namespace NanoVideo.Media;
 public sealed class VideoSource : IDisposable
 {
     private const long DEFAULT_CACHE_BYTES = 64 * 1024 * 1024;
+    internal const int WINDOW_FRAMES = 2;
     internal const double PTS_ROUNDING_SECONDS = 1e-10;
     private readonly string path;
     private readonly MediaInfo info;
@@ -24,7 +25,7 @@ public sealed class VideoSource : IDisposable
         this.path = path;
         this.info = info;
         this.mode = mode;
-        budget = Math.Max(cacheBytes, checked(info.Width * info.Height * 4L * 2));
+        budget = Math.Max(cacheBytes, checked(info.Width * info.Height * 4L * WINDOW_FRAMES));
     }
 
     public string? Backend { get; private set; }

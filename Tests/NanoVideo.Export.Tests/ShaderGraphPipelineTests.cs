@@ -192,8 +192,22 @@ public sealed class ShaderGraphPipelineTests
         }
     }
 
-    [Fact]
-    public async Task RecordedSeekOnlyOmitsIndependentLayersWhileWarmingHistory()
+    [Theory]
+    [InlineData(60, 1, 8, 15)]
+    [InlineData(60, 8, 8, 60)]
+    [InlineData(60, 8, 0, 60)]
+    [InlineData(60, 0, 32, 60)]
+    [InlineData(25, 1, 32, 3)]
+    [InlineData(4, 1, 32, 1)]
+    public void ScrubCheckpointsAllowRoomForReversePlayback(long interval, long bytes, long budget, long stride)
+    {
+        Assert.Equal(stride, ShaderPlayback.ScrubStride(interval, bytes, budget));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecordedSeekOnlyOmitsIndependentLayersWhileWarmingHistory(bool interactive)
     {
         var directory = Directory.CreateTempSubdirectory("nv-seek-layers-");
         try
@@ -210,12 +224,32 @@ public sealed class ShaderGraphPipelineTests
             var file = ProjectCreationService.Create(directory.FullName, doc);
             using var pipeline = await FramePipeline.LoadAsync(file, default, true);
             var profile = new PreviewRender();
-            using var picture = await pipeline.RecordPreviewAsync(new(5, doc.FrameRate), default, profile);
+            using var superseded = new CancellationTokenSource();
+            using var picture = await pipeline.RecordPreviewAsync(new(5, doc.FrameRate), default, profile,
+                seek: interactive ? superseded.Token : null);
             Assert.Equal(5, profile.ReplayedFrames);
             Assert.Equal(5, profile.OmittedHistoryLayers);
             using var reference = await FramePipeline.LoadAsync(file, default, true);
             var expected = await reference.EvaluateAsync(new(5, doc.FrameRate), default);
             Assert.Equal(Pixel(expected), Pixel(canvas => canvas.DrawPicture(picture)));
+            superseded.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                using var cancelled = await pipeline.RecordPreviewAsync(new(10, doc.FrameRate), default, new(),
+                    seek: superseded.Token);
+            });
+            var resumed = new PreviewRender();
+            using var next = await pipeline.RecordPreviewAsync(new(6, doc.FrameRate), default, resumed);
+            Assert.Equal(0, resumed.ReplayedFrames);
+            Assert.Equal(Pixel(await reference.EvaluateAsync(new(6, doc.FrameRate), default)),
+                Pixel(canvas => canvas.DrawPicture(next)));
+            var reverse = new PreviewRender();
+            using var previous = await pipeline.RecordPreviewAsync(new(4, doc.FrameRate), default, reverse,
+                seek: CancellationToken.None);
+            Assert.Equal(interactive ? 0 : 3, reverse.ReplayedFrames);
+            using var fresh = await FramePipeline.LoadAsync(file, default, true);
+            Assert.Equal(Pixel(await fresh.EvaluateAsync(new(4, doc.FrameRate), default)),
+                Pixel(canvas => canvas.DrawPicture(previous)));
         }
         finally
         {

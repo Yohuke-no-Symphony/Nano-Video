@@ -6,7 +6,9 @@ namespace NanoVideo.Media;
 internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mode) : IDisposable
 {
     private NativeVideoDecoder? native;
-    private byte[]? spare;
+    private readonly Lock gate = new();
+    private readonly Stack<byte[]> spare = new(VideoSource.WINDOW_FRAMES);
+    private bool disposed;
 
     internal string? Backend => native?.Backend;
     internal string? FallbackReason => native?.FallbackReason;
@@ -26,8 +28,7 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
                     seek = null;
                 }
             }
-            var pixels = Interlocked.Exchange(ref spare, null) ??
-                GC.AllocateUninitializedArray<byte>(checked(info.Width * info.Height * 4));
+            var pixels = RentPixels();
             var skipped = false;
             var seconds = seek is null
                 ? native.ReadForward(pixels, info.Width, info.Height, upperBound, out skipped)
@@ -37,12 +38,37 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
         }, token);
     }
 
-    // Decoder dimensions stay fixed. Retain just one released buffer so history cannot pin extra frames.
-    internal void Recycle(byte[] pixels) => Interlocked.CompareExchange(ref spare, pixels, null);
+    private byte[] RentPixels()
+    {
+        lock (gate)
+        {
+            if (spare.TryPop(out var pixels))
+            {
+                return pixels;
+            }
+        }
+        return GC.AllocateUninitializedArray<byte>(checked(info.Width * info.Height * 4));
+    }
+
+    // Catching up can evict both ends of a presentation window. Only the last reader returns each buffer.
+    internal void Recycle(byte[] pixels)
+    {
+        lock (gate)
+        {
+            if (!disposed && spare.Count < VideoSource.WINDOW_FRAMES)
+            {
+                spare.Push(pixels);
+            }
+        }
+    }
 
     public void Dispose()
     {
+        lock (gate)
+        {
+            disposed = true;
+            spare.Clear();
+        }
         native?.Dispose();
-        Interlocked.Exchange(ref spare, null);
     }
 }

@@ -10,8 +10,13 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     private long completed;
     public long Index { get; } = index;
     public long Requested { get; } = Stopwatch.GetTimestamp();
+    internal TimeSpan PausedAtRequest { get; } = GC.GetTotalPauseDuration();
+    internal int CollectionsAtRequest { get; } = GC.CollectionCount(GC.MaxGeneration);
     public long Submitted { get; private set; }
     public long DrawStarted { get; private set; }
+    internal long LastDrawStarted { get; private set; }
+    internal double? FirstSelectionSeconds { get; private set; }
+    internal double? LastSelectionSeconds { get; private set; }
     public long DrawFinished { get; private set; }
     internal bool WaitForGpu { get; set; } = true;
     public PreviewRender Render { get; } = render;
@@ -21,6 +26,7 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     public long Completed => Volatile.Read(ref completed);
     public int Draws => Volatile.Read(ref draws);
     internal bool PreparedTextureUsed { get; set; }
+    internal bool ReusedTexture { get; set; }
     internal double CompositeMilliseconds { get; set; }
     internal long CompositeCacheBytes { get; set; }
     internal long CompositeReady { get; set; }
@@ -28,11 +34,15 @@ internal sealed class PreviewSample(long index, PreviewRender render)
 
     internal void Submit() => Submitted = Stopwatch.GetTimestamp();
 
-    internal void BeginDraw()
+    internal void BeginDraw(double? selectionSeconds = null)
     {
+        // Track the last redraw to separate gaps in frame selection from late GPU completion.
+        LastDrawStarted = Stopwatch.GetTimestamp();
+        LastSelectionSeconds = selectionSeconds;
         if (DrawStarted == 0)
         {
-            DrawStarted = Stopwatch.GetTimestamp();
+            DrawStarted = LastDrawStarted;
+            FirstSelectionSeconds = selectionSeconds;
         }
     }
 

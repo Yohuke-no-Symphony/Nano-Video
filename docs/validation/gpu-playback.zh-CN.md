@@ -2,6 +2,8 @@
 
 [English](gpu-playback.md) · 简体中文
 
+后续的原生库 ABI 2 复测见[4K60 播放与 GPU 资源复用](gpu-playback-reuse.zh-CN.md)。
+
 2026-12-30，Apple M5 Max，128 GiB，macOS 27.3 arm64，.NET SDK 10.0.404，Release。工作台使用 Avalonia 和 Skia Metal，材质使用 Vulkan / MoltenVK，4K 视频由 VideoToolbox 解码。对照基线见[组件检查器与播放验收](component-inspector-playback.zh-CN.md)。
 
 ## 瓶颈与处理

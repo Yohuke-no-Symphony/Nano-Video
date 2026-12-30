@@ -45,7 +45,7 @@ internal sealed class PlaybackFrames
             // An obscured window receives no draw callbacks. Release expired images and native buffers here too.
             var entry = new PlaybackFrame(request, picture);
             pending.Enqueue(entry);
-            compositor?.Submit(entry);
+            compositor?.Submit(entry, position);
             retired = Advance(position);
         }
         retired?.Release();
@@ -101,7 +101,7 @@ internal sealed class PlaybackFrames
                         compositor = new(device, budget);
                         foreach (var entry in pending)
                         {
-                            compositor.Submit(entry);
+                            compositor.Submit(entry, position);
                         }
                     }
                     else
@@ -113,7 +113,7 @@ internal sealed class PlaybackFrames
             var request = borrowed.Request;
             var start = Stopwatch.GetTimestamp();
             var sample = request.Sample;
-            sample?.BeginDraw();
+            sample?.BeginDraw(position);
             var prepared = borrowed.Draw(canvas, context);
             if (sample is { Draws: 0 })
             {

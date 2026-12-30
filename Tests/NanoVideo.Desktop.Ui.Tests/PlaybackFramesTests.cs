@@ -22,7 +22,7 @@ public sealed class PlaybackFramesTests : IDisposable
         using var bitmap = new SKBitmap(8, 8);
         using var canvas = new SKCanvas(bitmap);
         var count = 0;
-        void Add(int index, long generation, SKColor color, PreviewSlot? slot = null)
+        PreviewSample Add(int index, long generation, SKColor color, PreviewSlot? slot = null)
         {
             var profile = new PreviewRender();
             var sample = new PreviewSample(index, profile) { Presented = _ => count++ };
@@ -34,6 +34,7 @@ public sealed class PlaybackFramesTests : IDisposable
             using var recorder = new SKPictureRecorder();
             recorder.BeginRecording(SKRect.Create(8, 8)).Clear(color);
             frames.Enqueue(request, recorder.EndRecording(), 0);
+            return sample;
         }
         SKColor At(double seconds, long generation = 1)
         {
@@ -43,11 +44,16 @@ public sealed class PlaybackFramesTests : IDisposable
         }
         try
         {
-            Add(0, 1, SKColors.Red);
+            var first = Add(0, 1, SKColors.Red);
             Add(3, 1, SKColors.Blue);
             Assert.Equal(SKColors.Red, At(0));
             Assert.Equal(SKColors.Red, At(.035));
             Assert.Equal(1, count);
+            Assert.Equal(0d, first.FirstSelectionSeconds);
+            Assert.Equal(.035, first.LastSelectionSeconds);
+            Assert.Equal(0d, first.AudioSeconds);
+            Assert.True(first.LastDrawStarted >= first.Completed);
+            Assert.Equal(2, first.Draws);
             Assert.Equal(SKColors.Blue, At(.05));
             Add(1, 2, SKColors.Green);
             Assert.Equal(0, At(.06).Alpha);
@@ -86,16 +92,23 @@ public sealed class PlaybackFramesTests : IDisposable
     {
         using var bitmap = new SKBitmap(8, 8);
         using var canvas = new SKCanvas(bitmap);
-        (PreviewRender? Profile, bool Expected)[] profiles =
-            [(null, true), (new(), true), (new(2), false), (new() { Simplified = true }, false)];
-        foreach (var (profile, expected) in profiles)
+        (PreviewRender? Profile, bool Scrubbing, bool Expected)[] profiles =
+            [(null, false, true), (new(), false, true), (new(2), false, false), (new() { Simplified = true }, false, false),
+             (null, true, false), (new(), true, false)];
+        foreach (var (profile, scrubbing, expected) in profiles)
         {
             using var recorder = new SKPictureRecorder();
             recorder.BeginRecording(SKRect.Create(8, 8)).Clear(SKColors.Blue);
-            var frame = new PlaybackFrame(default(PreviewRequest) with { Profile = profile }, recorder.EndRecording());
+            var slot = new PreviewSlot(2, new(60));
+            var frame = new PlaybackFrame(default(PreviewRequest) with
+                { Profile = profile, InteractiveSeek = scrubbing, Slot = slot },
+                recorder.EndRecording());
             try
             {
                 Assert.Equal(expected, frame.CanPrecompose);
+                Assert.Equal(expected, frame.CanQueueAt(Math.BitDecrement(slot.Seconds)));
+                Assert.False(frame.CanQueueAt(slot.Seconds));
+                Assert.False(frame.CanQueueAt(slot.Seconds + slot.Interval));
                 Assert.False(frame.AwaitingDisplay);
                 frame.Retain();
                 try

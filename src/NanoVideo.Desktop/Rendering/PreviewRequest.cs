@@ -8,4 +8,5 @@ internal readonly record struct PreviewRequest(FramePipeline Pipeline, FrameCont
 {
     internal PreviewSlot Slot { get; init; } = new(Frame.FrameIndex, Frame.FrameRate);
     internal long? NextSourceFrame { get; init; }
+    internal bool InteractiveSeek { get; init; }
 }

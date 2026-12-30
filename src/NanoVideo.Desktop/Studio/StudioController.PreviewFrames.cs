@@ -10,6 +10,7 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private bool presenting;
+    private long? activeScrubGeneration;
     private long presentedGeneration = -1;
     internal event Action<PreviewSample>? PreviewRequested;
 
@@ -46,7 +47,7 @@ internal sealed partial class StudioController
             playbackFrames.Clear();
         }
         var next = scheduler.Select(position, transport.Quality, scrubbing, transport.ShouldSimplify(scrubbing),
-            current.CanScalePreview, recoverySeconds, out var dueChanged);
+            current.CanScalePreview, recoverySeconds, out var dueChanged, priming);
         if (predict && playbackFrames.NeedsRefresh(position, scheduler.Limited))
         {
             preview.RefreshFrame();
@@ -63,7 +64,10 @@ internal sealed partial class StudioController
         {
             previewGeneration++;
         }
-        if (plan.CancelSeek)
+        var interactive = scrubbing && !predict && dragDocument is null && preparedPreview is null &&
+            plan.Divisor == 1 && !plan.Simplified;
+        // Coalesce pending targets within a drag so the current frame can reach the screen.
+        if (plan.CancelSeek && (!interactive || activeScrubGeneration != previewGeneration))
         {
             seeking?.Cancel();
         }
@@ -82,6 +86,7 @@ internal sealed partial class StudioController
             previewGeneration, profile, sample, predict ? Stopwatch.GetTimestamp() : 0, plan.Adaptive)
         {
             Slot = plan.Slot,
+            InteractiveSeek = interactive,
             NextSourceFrame = cadence.NextSourceFrame(plan.Slot.Index)
         };
         if (presenting)
@@ -108,18 +113,22 @@ internal sealed partial class StudioController
             var token = request.Token;
             using var seek = !transport.Playing ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
             seeking = seek;
+            activeScrubGeneration = request.InteractiveSeek ? request.Generation : null;
             if (seek is not null && !waitingForFirstFrame && !seekHint.IsEnabled)
             {
                 seekHint.Start();
             }
             try
             {
-                var started = request.Requested != 0 ? Stopwatch.GetTimestamp() : 0;
-                var picture = request.Requested != 0
-                    ? await Task.Run(() => PlaybackFrames.PrepareAsync(request), token) : null;
+                var playback = request.Requested != 0;
+                var started = playback ? Stopwatch.GetTimestamp() : 0;
+                var picture = request.InteractiveSeek
+                    ? await Task.Run(() => request.Pipeline.RecordPreviewAsync(request.Frame, token, request.Profile,
+                        seek: seek?.Token ?? token), token)
+                    : playback ? await Task.Run(() => PlaybackFrames.PrepareAsync(request), token) : null;
                 var render = picture is null ? await EvaluatePreviewAsync(request, seek?.Token ?? token) : null;
                 if (request.Generation != previewGeneration || token.IsCancellationRequested ||
-                    seek?.IsCancellationRequested == true || picture is not null && !player.IsPlaying && !priming)
+                    seek?.IsCancellationRequested == true || playback && !player.IsPlaying && !priming)
                 {
                     picture?.Dispose();
                     continue;
@@ -129,7 +138,7 @@ internal sealed partial class StudioController
                     continue;
                 }
                 PublishFrame(request, picture, render);
-                if (picture is not null && request.Generation == previewGeneration)
+                if (playback && request.Generation == previewGeneration)
                 {
                     RefillPreview(request, started);
                 }
@@ -148,6 +157,7 @@ internal sealed partial class StudioController
             }
             finally
             {
+                activeScrubGeneration = null;
                 seeking = null;
             }
         }
@@ -158,10 +168,18 @@ internal sealed partial class StudioController
 
     private void PublishFrame(PreviewRequest request, SKPicture? picture, Action<SKCanvas>? render)
     {
+        var offset = Document.Range.Start;
+        double Time() => request.InteractiveSeek ? request.Slot.Seconds :
+            Volatile.Read(ref priming) ? Volatile.Read(ref position) : player.PositionSeconds - offset;
         request.Sample?.Submit();
         if (picture is not null)
         {
-            playbackFrames.Enqueue(request, picture, position);
+            // Evaluate eligibility against the clock at submission, even if the UI ticker stalled during preparation.
+            playbackFrames.Enqueue(request, picture, Time());
+        }
+        else
+        {
+            playbackFrames.Clear();
         }
         if (picture is null || request.Slot.Index == scheduler.Due)
         {
@@ -188,8 +206,6 @@ internal sealed partial class StudioController
             return;
         }
         presentedGeneration = request.Generation;
-        var offset = Document.Range.Start;
-        double Time() => Volatile.Read(ref priming) ? Volatile.Read(ref position) : player.PositionSeconds - offset;
         preview.Present(request.Pipeline.Size, (canvas, context) =>
         {
             if (request.Token.IsCancellationRequested || request.Generation != Volatile.Read(ref previewGeneration))

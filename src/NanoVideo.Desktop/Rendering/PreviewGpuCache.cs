@@ -6,8 +6,8 @@ namespace NanoVideo.Desktop.Rendering;
 
 internal sealed class PreviewGpuCache(long initialLimit)
 {
-    // Full-size precomposition peaks at about 45 BGRA canvases. Reserve one prefetch queue for the next uploads.
-    private const int CANVAS_COUNT = 45 + FramePipeline.PREVIEW_LEAD;
+    // Two batches peaked at 61 BGRA canvases. Allow one more batch of uploads.
+    private const int CANVAS_COUNT = 61 + FramePipeline.PREVIEW_BATCH;
     private const int BYTES_PER_PIXEL = CANVAS_COUNT * 4;
     private const long MIB = 1024 * 1024;
     private static readonly long available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;

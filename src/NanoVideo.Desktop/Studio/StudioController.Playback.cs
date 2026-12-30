@@ -99,6 +99,11 @@ internal sealed partial class StudioController
         transport.ScrubFinished += () =>
         {
             scrubbing = false;
+            if (activeScrubGeneration.HasValue && (resume || scheduler.Pending is not null))
+            {
+                // Prioritize the release target and preserve completed simulation steps.
+                seeking?.Cancel();
+            }
             // After scrubbing, fetch original media and clear in-flight proxies even when the frame number stays the same.
             if (resume)
             {

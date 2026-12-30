@@ -406,6 +406,33 @@ namespace
     }
 }
 
+// Borrow only an existing, exact match while the caller holds the pass lock. Recording
+// on another driver or resizing a binding can replace the buffer and must use a fresh input.
+NV_API void* nv_hlsl_input_staging(nv::Effect* effect, PFN_vkGetInstanceProcAddr proc, const char* name,
+    uint32_t width, uint32_t height, int floating, size_t bytes)
+{
+    if (!effect || !effect->pipeline || effect->pipeline->driver != proc || !name)
+    {
+        return nullptr;
+    }
+    const auto& resources = effect->pipeline->resources;
+    for (size_t i = 0; i < effect->bindings.size() && i < resources.size(); ++i)
+    {
+        const auto& binding = effect->bindings[i];
+        if (binding.kind != VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE || binding.name != name)
+        {
+            continue;
+        }
+        const auto& texture = resources[i].texture;
+        if (texture && texture->staging && texture->extent.width == width && texture->extent.height == height &&
+            texture->format == (floating ? nv::rgba32 : nv::rgba8) && texture->size == bytes)
+        {
+            return texture->staging->mapped;
+        }
+    }
+    return nullptr;
+}
+
 NV_API int nv_hlsl_draw(nv::Effect* effect, PFN_vkGetInstanceProcAddr proc, uint32_t width, uint32_t height, void* output)
 {
     return nv::checked(effect, [&]

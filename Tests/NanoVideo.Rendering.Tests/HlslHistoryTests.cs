@@ -50,6 +50,7 @@ public sealed class HlslHistoryTests
     public void SwiftShaderReplaysIndependentBufferAndTextureHistory()
     {
         CheckHistory(ShaderBackend.Cpu);
+        CheckCheckpointEviction(ShaderBackend.Cpu);
         CheckBranches(ShaderBackend.Cpu);
         CheckWarmupChain(ShaderBackend.Cpu);
     }
@@ -58,6 +59,7 @@ public sealed class HlslHistoryTests
     public void MoltenVkReplaysIndependentBufferAndTextureHistory()
     {
         CheckHistory(ShaderBackend.Gpu);
+        CheckCheckpointEviction(ShaderBackend.Gpu);
         CheckBranches(ShaderBackend.Gpu);
         CheckWarmupChain(ShaderBackend.Gpu);
     }
@@ -167,6 +169,59 @@ public sealed class HlslHistoryTests
         b.Restore(saved);
         saved.Dispose();
         Check(b, 6, 3);
+    }
+
+    private static void CheckCheckpointEviction(ShaderBackend backend)
+    {
+        var update = Guid.NewGuid();
+        var display = Guid.NewGuid();
+        var asset = new MaterialAsset(Guid.NewGuid(), display) { Passes = [new(update), new(display)] };
+        string Source(Guid id) => id == update
+            ? """
+              RWTexture2D<float4> trail;
+              Texture2D<float4> previous_trail;
+              [numthreads(1,1,1)]
+              void CSMain(uint3 id : SV_DispatchThreadID)
+              {
+                  float prior = previous_trail.Load(int3(id.xy, 0)).x;
+                  trail[id.xy] = float4(trail[id.xy].x + 0.03125, prior, 0, 1);
+              }
+              """
+            : "Texture2D<float4> trail; float4 PSMain(float4 p : SV_Position) : SV_Target { return trail.Load(int3(p.xy,0)); }";
+        using var program = new MaterialProgram(asset, Source, backend);
+        using var live = new ShaderHistory();
+        using var fork = new ShaderHistory();
+        using var bitmap = new SKBitmap(7, 3);
+        using var canvas = new SKCanvas(bitmap);
+        var values = new Dictionary<string, float[]>();
+        var textures = new Dictionary<string, SKImage>();
+        void Check(ShaderHistory history, int index)
+        {
+            canvas.Clear();
+            program.Draw(canvas, bitmap.Info.Size, new(index, new(60)), null, null, values, textures, history: history);
+            Assert.All(bitmap.Pixels, pixel =>
+            {
+                Assert.InRange(Math.Abs(pixel.Red - (index + 1) * 255d / 32), 0, 1);
+                Assert.InRange(Math.Abs(pixel.Green - index * 255d / 32), 0, 1);
+            });
+        }
+
+        Check(live, 0);
+        Check(live, 1);
+        using var pinned = live.Capture();
+        Check(live, 2);
+        Check(live, 3);
+        for (var index = 4; index < 20; index += 2)
+        {
+            // Snapshots pin both sides. Reuse only released storage and initialize both sides from live history.
+            using var evicted = live.Capture();
+            Check(live, index);
+            Check(live, index + 1);
+        }
+        live.Reset();
+        fork.Restore(pinned);
+        Check(fork, 1);
+        Check(fork, 2);
     }
 
     private static void CheckWarmupChain(ShaderBackend backend)

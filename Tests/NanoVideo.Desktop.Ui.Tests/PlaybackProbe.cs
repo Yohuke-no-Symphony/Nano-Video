@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia;
@@ -24,13 +25,13 @@ internal static partial class PlaybackProbe
     private static int Main(string[] args)
     {
         var previewFps = 0;
-        if (args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
+        if (args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache" or "--scrub"]) &&
             (!TryReadFrameRate(args, out previewFps) ||
                 args.Any(arg => !arg.StartsWith("--fps=", StringComparison.Ordinal) && arg is not ("--quick" or
                     "--export" or "--half" or "--quarter" or "--full" or "--auto" or "--uhd" or "--long" or
                     "--no-wait" or "--trusted-case" or "--sequential"))))
         {
-            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache] | --quality-check | --quality-menu <directory>");
+            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub] | --quality-check | --quality-menu <directory>");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -68,6 +69,12 @@ internal static partial class PlaybackProbe
             var window = App.CreateMainWindow();
             window.Width = 1512;
             window.Height = 920;
+            if (args.Contains("--sequential") || args.Contains("--scrub"))
+            {
+                // Keep focus with the active app so shortcuts cannot pause a long run.
+                window.ShowActivated = false;
+                window.CanResize = false;
+            }
             var studio = new StudioController(window, host);
             var result = 1;
             window.Opened += async (_, _) =>
@@ -83,6 +90,10 @@ internal static partial class PlaybackProbe
                     else if (args is ["--trusted-case", "--compare-cache"])
                     {
                         await CompareCacheAsync(window, project, timeout.Token);
+                    }
+                    else if (args is ["--trusted-case", "--scrub"])
+                    {
+                        await MeasureScrubbingAsync(window, studio, project, timeout.Token);
                     }
                     else
                     {
@@ -125,6 +136,12 @@ internal static partial class PlaybackProbe
         var panel = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
         var transport = (PlaybackViewModel)panel.DataContext!;
         var cadence = previewFps == 0 ? FPS : previewFps;
+        if (sequential && previewFps == 0)
+        {
+            // Ignore accidental ruler seeks in this automated window. Keep the title bar and close button active.
+            window.Title = $"NanoVideo · Automated playback benchmark · {playSeconds} s";
+            window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Timeline).Body.IsHitTestVisible = false;
+        }
         if (selected is { } level)
         {
             transport.SelectQuality(level);
@@ -262,6 +279,7 @@ internal static partial class PlaybackProbe
             var playing = Stopwatch.GetTimestamp();
             transport.Toggle();
             var duration = phase == "cold" ? Math.Min(playSeconds, 30) : playSeconds;
+            var evidence = Environment.GetEnvironmentVariable("NANOVIDEO_PLAYBACK_EVIDENCE");
             while (transport.Position < 1 + duration + .15)
             {
                 if (transport.Position >= 1 + workingSet.Count * MEMORY_INTERVAL_SECONDS)
@@ -270,9 +288,23 @@ internal static partial class PlaybackProbe
                 }
                 if (!transport.Playing || Stopwatch.GetElapsedTime(playing).TotalSeconds > duration + 15)
                 {
-                    throw new InvalidOperationException($"Playback stopped at {transport.Position:F3}. {transport.Status}");
+                    break;
                 }
                 await Task.Delay(35, token);
+            }
+            var elapsed = Stopwatch.GetElapsedTime(playing).TotalSeconds;
+            var reached = transport.Position;
+            if (!transport.Playing || !PlaybackWindow.CompletedRun(duration, elapsed, reached))
+            {
+                var covered = (int)Math.Floor(Math.Min(elapsed, reached)) - 1;
+                if (evidence is { Length: > 0 } && covered > 0)
+                {
+                    WriteFrameEvidence(evidence, quality, phase + "-partial", frames.ToArray(),
+                        Math.Min(covered, duration), playing, cadence);
+                }
+                throw new InvalidOperationException(
+                    $"Incomplete {phase} playback. Target {duration}s after warmup, position {reached:F3}s, " +
+                    $"elapsed {elapsed:F3}s, playing {transport.Playing}. {transport.Status}");
             }
             var playbackRequests = frames.Count;
             var allocatedBytes = GC.GetTotalAllocatedBytes() - allocated;
@@ -294,12 +326,15 @@ internal static partial class PlaybackProbe
             }
             var offsets = rendered.Select(frame => OffsetMs(frame, cadence)).ToArray();
             var statuses = rendered.Select(frame => WindowStatus(frame, cadence)).ToArray();
+            var onTimeCount = statuses.Count(status => status == "on-time");
+            var frameGaps = rendered.Zip(rendered.Skip(1),
+                (a, b) => (b.Completed - a.Completed) * 1000d / Stopwatch.Frequency).ToArray();
             var onTime = rendered.Where((_, i) => statuses[i] == "on-time")
                 .Select(sample => SlotOf(sample.Index, cadence)).Order().Prepend(cadence - 1L).Append(cadence * (1L + duration)).ToArray();
             var peak = memory.Report();
-            if (Environment.GetEnvironmentVariable("NANOVIDEO_PLAYBACK_EVIDENCE") is { Length: > 0 } directory)
+            if (evidence is { Length: > 0 })
             {
-                WriteFrameEvidence(directory, quality, phase, measured, duration, playing, cadence);
+                WriteFrameEvidence(evidence, quality, phase, measured, duration, playing, cadence);
             }
             var controls = previewFps == 0 ? null : await VerifyFrameRateControlsAsync(panel, studio, file, frames,
                 playbackRequests, stopped, previewFps, originalDuration, quality, WaitForFrame, token);
@@ -321,6 +356,7 @@ internal static partial class PlaybackProbe
                 backend,
                 shaderBackend = rendered.FirstOrDefault()?.Render.Backend?.ToString(),
                 canvas = $"{file.Document.Width}x{file.Document.Height}",
+                tracks = file.Document.Sequence.Tracks.Length,
                 waitForGpu,
                 cacheLimitBytes = cacheLimit,
                 sampledCachePeakBytes = cachePeak,
@@ -334,6 +370,7 @@ internal static partial class PlaybackProbe
                 viewportPixels = new[] { Math.Round(viewport.Width * window.RenderScaling),
                     Math.Round(viewport.Height * window.RenderScaling) },
                 quality = quality.ToString(),
+                simplifiedFrames = measured.Count(frame => frame.Render.Simplified),
                 previewScale = rendered.GroupBy(frame => 1d / frame.Render.Divisor)
                     .ToDictionary(group => group.Key, group => group.Count()),
                 proxyHits = rendered.Sum(frame => frame.Render.ProxyHits),
@@ -346,18 +383,25 @@ internal static partial class PlaybackProbe
                 {
                     startSeconds = 1,
                     playSeconds = duration,
+                    wallSecondsIncludingStartup = elapsed,
+                    endPositionSeconds = reached,
                     allocatedBytes,
                     fullCollections = collections,
                     componentRequests,
                     workingSetBytes = workingSet,
                     workingSetIntervalSeconds = MEMORY_INTERVAL_SECONDS,
+                    timelineFps = FPS,
+                    previewFps = cadence,
                     expected = cadence * duration,
+                    missedDeadlines = cadence * duration - onTimeCount,
                     mostConsecutiveMisses = onTime.Zip(onTime.Skip(1), (a, b) => b - a - 1).Max(),
                     preparedTextures = rendered.Count(frame => frame.PreparedTextureUsed),
+                    reusedTextures = measured.Count(frame => frame.ReusedTexture),
                     compositeMs = Distribution(measured.Where(frame => frame.CompositeReady > 0)
                         .Select(frame => frame.CompositeMilliseconds)),
                     sampledCompositeCachePeakBytes = measured.Select(frame => frame.CompositeCacheBytes).DefaultIfEmpty().Max(),
-                    frameGapMs = Distribution(rendered.Zip(rendered.Skip(1), (a, b) => Milliseconds(a.Completed, b.Completed))),
+                    frameGapMs = Distribution(frameGaps),
+                    gapsOverOneAndHalfFrames = frameGaps.Count(gap => PlaybackWindow.IsLongGap(gap, cadence)),
                     submitToCallbackMs = Distribution(rendered.Select(frame => Milliseconds(frame.Submitted, frame.DrawStarted))),
                     renderMs = Distribution(rendered.Select(frame => Milliseconds(frame.DrawStarted, frame.DrawFinished))),
                     drawToCompleteMs = Distribution(rendered.Select(frame => Milliseconds(frame.DrawStarted, frame.Completed))),
@@ -368,7 +412,7 @@ internal static partial class PlaybackProbe
                     redraws = rendered.Sum(frame => frame.Draws - 1),
                     early = statuses.Count(status => status == "early"),
                     late = statuses.Count(status => status == "late"),
-                    onTime = statuses.Count(status => status == "on-time"),
+                    onTime = onTimeCount,
                     audioMinusFrameMs = Distribution(offsets),
                     firstSecondOffsetMs = Distribution(offsets.Take(cadence)),
                     lastSecondOffsetMs = Distribution(offsets.TakeLast(cadence)),
@@ -396,13 +440,10 @@ internal static partial class PlaybackProbe
             {
                 var details = JsonSerializer.SerializeToNode(report)!.AsObject();
                 var playback = details["playback"]!.AsObject();
-                playback["timelineFps"] = FPS;
-                playback["previewFps"] = cadence;
                 playback["missed"] = report.playback.expected - rendered.Length;
                 var requests = measured.DistinctBy(sample => sample.Index).Count();
                 playback["notRequested"] = report.playback.expected - requests;
                 playback["undrawn"] = requests - rendered.Length;
-                playback["missedDeadlines"] = report.playback.expected - report.playback.onTime;
                 playback["audioSeconds"] = rendered[^1].AudioSeconds - rendered[0].AudioSeconds;
                 playback["elapsedSeconds"] = Stopwatch.GetElapsedTime(rendered[0].Completed, rendered[^1].Completed).TotalSeconds;
                 details["frameRateControls"] = JsonSerializer.SerializeToNode(controls);
@@ -418,23 +459,34 @@ internal static partial class PlaybackProbe
         var byFrame = samples.ToLookup(sample => sample.Index);
         var prefix = cadence == FPS ? $"{quality}" : $"{quality}-{cadence}fps";
         using var file = new StreamWriter(Path.Combine(directory, $"{prefix}-{phase}.csv"));
-        file.WriteLine("index,status,divisor,requestedMs,submittedMs,drawMs,completedMs,audioOffsetMs,draws,videoMs,scriptMs,shaderMs,replay,compositeReadyMs,compositeMs,preparedTextureUsed");
+        const string HEADER = "index,status,divisor,requestedMs,submittedMs,drawMs,completedMs,audioOffsetMs,draws," +
+            "videoMs,scriptMs,shaderMs,replay,compositeReadyMs,compositeMs,preparedTextureUsed,drawFinishedMs," +
+            "totalGcPauseMsAtRequest,fullGcCountAtRequest,lastDrawMs,firstSelectionOffsetMs,lastSelectionOffsetMs";
+        file.WriteLine(HEADER);
+        var emptyFields = new string(',', HEADER.Count(c => c == ',') - 1);
         for (var slot = cadence; slot < cadence * (1 + seconds); slot++)
         {
             var i = SourceAt(slot, cadence);
             var sample = byFrame[i].FirstOrDefault(s => s.Completed != 0) ?? byFrame[i].FirstOrDefault();
             if (sample is null)
             {
-                file.WriteLine($"{i},missed,,,,,,,,,,,,,,");
+                file.WriteLine($"{i},missed{emptyFields}");
                 continue;
             }
             var offset = OffsetMs(sample, cadence);
             var status = WindowStatus(sample, cadence);
             var render = sample.Render;
             double? At(long ticks) => ticks == 0 ? null : Milliseconds(start, ticks);
+            double? SelectionOffset(double? position) => (position - slot / (double)cadence) * 1000;
             double? delta = sample.Completed == 0 ? null : offset;
-            file.WriteLine(FormattableString.Invariant(
-                $"{i},{status},{render.Divisor},{At(sample.Requested)},{At(sample.Submitted)},{At(sample.DrawStarted)},{At(sample.Completed)},{delta:F4},{sample.Draws},{render.Video.TotalMilliseconds:F4},{render.Script.TotalMilliseconds:F4},{render.Shader.TotalMilliseconds:F4},{render.ReplayedFrames},{At(sample.CompositeReady)},{sample.CompositeMilliseconds:F4},{sample.PreparedTextureUsed}"));
+            file.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{i},{status},{render.Divisor},{At(sample.Requested)},{At(sample.Submitted)}," +
+                $"{At(sample.DrawStarted)},{At(sample.Completed)},{delta:F4},{sample.Draws}," +
+                $"{render.Video.TotalMilliseconds:F4},{render.Script.TotalMilliseconds:F4}," +
+                $"{render.Shader.TotalMilliseconds:F4},{render.ReplayedFrames},{At(sample.CompositeReady)}," +
+                $"{sample.CompositeMilliseconds:F4},{sample.PreparedTextureUsed},{At(sample.DrawFinished)}," +
+                $"{sample.PausedAtRequest.TotalMilliseconds:F4},{sample.CollectionsAtRequest},{At(sample.LastDrawStarted)}," +
+                $"{SelectionOffset(sample.FirstSelectionSeconds):F4},{SelectionOffset(sample.LastSelectionSeconds):F4}"));
         }
     }
 
@@ -459,6 +511,6 @@ internal static partial class PlaybackProbe
     {
         var values = source.Order().ToArray();
         double? At(double fraction) => values.Length == 0 ? null : Math.Round(values[(int)Math.Ceiling(fraction * values.Length) - 1], 3);
-        return new { count = values.Length, p05 = At(.05), p50 = At(.5), p95 = At(.95), max = At(1) };
+        return new { count = values.Length, p05 = At(.05), p50 = At(.5), p95 = At(.95), p99 = At(.99), max = At(1) };
     }
 }

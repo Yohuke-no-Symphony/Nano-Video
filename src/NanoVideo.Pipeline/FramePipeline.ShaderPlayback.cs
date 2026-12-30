@@ -88,6 +88,7 @@ internal sealed partial class FramePipeline
             try
             {
                 var index = playback.Seek(mapped.FrameIndex);
+                long? scrubTarget = previewRecording.Value?.Seek is null ? null : mapped.FrameIndex;
                 if (request is not null)
                 {
                     request.ReplayedFrames += mapped.FrameIndex - index;
@@ -109,7 +110,13 @@ internal sealed partial class FramePipeline
                     using var warmup = RecordingPreview ? new PreviewVideoLease() : null;
                     await ComposeFrameAsync(earlier, token, transparent, snapshot, request, null, warmup)
                         .ConfigureAwait(false);
-                    playback.Complete(index, token);
+                    playback.Complete(index, token, scrubTarget);
+                    // Honor supersession only after a full root step. Closing still discards partial history.
+                    if (recording is not null &&
+                        previewRecording.Value is { Work: not null, Seek.Token.IsCancellationRequested: true })
+                    {
+                        return emptyLayer;
+                    }
                 }
                 requestedPings.Value = pings;
                 CompositionFrameResults? completedFrame = null;
@@ -121,7 +128,7 @@ internal sealed partial class FramePipeline
                     // Record root drawing commands directly and finish feedback within this frame to avoid compositing all tracks into a CPU bitmap first.
                     using var recorder = new SKPictureRecorder();
                     draw(recorder.BeginRecording(SKRect.Create(Size.Width, Size.Height)));
-                    playback.Complete(index, token);
+                    playback.Complete(index, token, scrubTarget);
                     var recorded = recorder.EndRecording();
                     playback.Publish(frame, canvas => canvas.DrawPicture(recorded), completedFrame, recorded);
                     recording.DrawPicture(recorded);
@@ -136,7 +143,7 @@ internal sealed partial class FramePipeline
                     ?? throw new InvalidOperationException(NanoVideo.Localization.LanguageCatalog.Get("PipelineShaderInput"));
                 surface.Canvas.Clear(SKColors.Transparent);
                 draw(surface.Canvas);
-                playback.Complete(index, token);
+                playback.Complete(index, token, scrubTarget);
                 var image = surface.Snapshot();
                 void Picture(SKCanvas canvas)
                 {

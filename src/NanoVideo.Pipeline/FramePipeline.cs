@@ -30,6 +30,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private readonly RenderOrder order;
     private readonly LayerSurfacePool surfaces;
     private readonly PreviewVideoFrames proxies = new();
+    private readonly PreviewVideoFrames scrubFrames = new(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 64);
     private bool requiresOriginal;
     internal bool CanScalePreview { get; private set; }
     private readonly Dictionary<Guid, FlowProgram<Action<SKCanvas>>> programs = [];
@@ -618,6 +619,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             }
             surfaces.Dispose();
             proxies.Clear();
+            scrubFrames.Clear();
             Mix.Dispose();
             foreach (var resource in tracks.Values.Cast<IDisposable>().Concat(images.Values).Concat(passes.Values).Concat(videos.Values))
             {

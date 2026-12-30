@@ -4,10 +4,8 @@ namespace NanoVideo.Media.Tests;
 
 public sealed class VideoSourceTests
 {
-    [Fact]
-    public async Task FractionalPresentationTimesSelectTheExactFrameAtSixtyFps()
+    private static async Task<string> CreateSixtyFpsVideoAsync(AudioFixture input)
     {
-        using var input = new AudioFixture();
         var path = Path.Combine(input.DirectoryPath, "sixty.mp4");
         using var encode = Process.Start(new ProcessStartInfo(MediaTools.Resolve("ffmpeg"))
         {
@@ -20,6 +18,39 @@ public sealed class VideoSourceTests
         })!;
         await encode.WaitForExitAsync();
         Assert.Equal(0, encode.ExitCode);
+        return path;
+    }
+
+    [Fact]
+    public async Task CatchingUpRecyclesBothSidesOfThePreviousPresentationWindow()
+    {
+        using var input = new AudioFixture();
+        var path = await CreateSixtyFpsVideoAsync(input);
+        using var source = await VideoSource.OpenAsync(path, cacheBytes: 0);
+        var buffers = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        // After each jump the two cached frames and the decoder need three buffers in total.
+        for (var i = 0; i < 120; i += 4)
+        {
+            var (current, end) = await source.AcquireWindowAsync(i / 60d, default);
+            try
+            {
+                Assert.Equal(i / 60d, current.Seconds, 10);
+                Assert.Equal((i + 1) / 60d, end, 10);
+                buffers.Add(current.Frame.Bgra);
+            }
+            finally
+            {
+                current.Release();
+            }
+        }
+        Assert.InRange(buffers.Count, 1, 3);
+    }
+
+    [Fact]
+    public async Task FractionalPresentationTimesSelectTheExactFrameAtSixtyFps()
+    {
+        using var input = new AudioFixture();
+        var path = await CreateSixtyFpsVideoAsync(input);
         using var source = await VideoSource.OpenAsync(path, cacheBytes: 48 * 24 * 4 * 3);
         Assert.Equal(60, source.Info.FrameRate);
         var first = await source.AcquireFrameAsync(0, default);

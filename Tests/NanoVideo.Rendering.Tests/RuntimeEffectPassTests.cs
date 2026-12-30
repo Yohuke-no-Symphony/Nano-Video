@@ -38,12 +38,19 @@ public sealed class RuntimeEffectPassTests
             Assert.All(output.Pixels, pixel => Assert.Equal(expected, pixel));
         }
         Check(0, SKColors.Red, SKColors.Yellow);
+        Assert.Equal(0, pass.LastMappedInputBytes);
         Check(1, SKColors.Blue, SKColors.Cyan);
+        Assert.Equal(32, pass.LastMappedInputBytes);
         Check(2, new(255, 0, 0, 128), new(128, 255, 0));
+        Assert.Equal(32, pass.LastMappedInputBytes);
         Check(3, SKColors.Blue, SKColors.Cyan, 4);
+        Assert.Equal(16, pass.LastMappedInputBytes);
         Check(4, SKColors.Black, SKColors.Lime, 4);
+        Assert.Equal(48, pass.LastMappedInputBytes);
         Check(5, SKColors.Red, SKColors.Yellow, direct: true);
+        Assert.Equal(16, pass.LastMappedInputBytes);
         pass.Draw(canvas, new(2, 2), new(6, new(60)), 0, inputB: other);
+        Assert.Equal(16, pass.LastMappedInputBytes);
         Assert.All(output.Pixels, pixel => Assert.Equal(SKColors.Lime, pixel));
     }
 

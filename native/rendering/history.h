@@ -1,5 +1,6 @@
 #pragma once
 #include "vulkan_resources.h"
+#include <array>
 
 namespace nv
 {
@@ -113,11 +114,63 @@ namespace nv
 
         using Resources = std::map<std::string, std::shared_ptr<Storage>>;
 
+        // A checkpoint can pin both sides of the ping-pong pair. Its last reader may
+        // disappear on another thread, or after the live history has been discarded.
+        struct StoragePool : std::enable_shared_from_this<StoragePool>
+        {
+            std::mutex gate;
+            std::array<std::unique_ptr<Storage>, 2> idle;
+
+            std::shared_ptr<Storage> acquire(const std::shared_ptr<Device>& device, Shape shape)
+            {
+                std::unique_ptr<Storage> next;
+                {
+                    std::lock_guard guard(gate);
+                    for (auto& slot : idle)
+                    {
+                        if (slot && slot->device == device && slot->shape == shape)
+                        {
+                            next = std::move(slot);
+                            break;
+                        }
+                    }
+                }
+                if (!next)
+                {
+                    next = std::make_unique<Storage>(device, shape);
+                }
+                return std::shared_ptr<Storage>(next.release(), [owner = weak_from_this()](Storage* raw)
+                {
+                    std::unique_ptr<Storage> resource(raw);
+                    if (auto pool = owner.lock())
+                    {
+                        std::lock_guard guard(pool->gate);
+                        for (auto& slot : pool->idle)
+                        {
+                            if (!slot)
+                            {
+                                slot = std::move(resource);
+                                break;
+                            }
+                        }
+                    }
+                });
+            }
+        };
+
         struct History
         {
             Resources current;
             Resources previous;
             std::string error;
+            std::shared_ptr<StoragePool> pool;
+
+            History() = default;
+
+            // Copies retain exactly the captured state, never the live session's idle storage.
+            History(const History& source) : current(source.current), previous(source.previous), error(source.error)
+            {
+            }
 
             uint64_t bytes() const
             {
@@ -220,6 +273,14 @@ namespace nv
                     cached->second->device == device && cached->second->shape == shape)
                 {
                     resource = cached->second;
+                }
+                else if (retain)
+                {
+                    if (!history.pool)
+                    {
+                        history.pool = std::make_shared<StoragePool>();
+                    }
+                    resource = history.pool->acquire(device, shape);
                 }
                 else
                 {

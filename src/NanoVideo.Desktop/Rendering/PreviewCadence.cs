@@ -21,11 +21,12 @@ internal readonly record struct PreviewCadence(FrameRate Timeline, FrameRate Dis
 
     internal long SlotAt(double position) => Display.FrameAt(position, Start, Duration);
 
-    internal long Horizon(double position)
+    internal long Horizon(double position, bool fullPlayback = false)
     {
-        // With a frame cap, advance skipped source frames between displays. Prefetch up to three display windows.
-        var lead = Limited ? .100 : .050;
-        return Math.Min(SlotAt(position + lead), SlotAt(position) + FramePipeline.PREVIEW_LEAD);
+        // Prime one batch. Capped playback also stays at one batch because it must replay intermediate steps.
+        var lead = Limited || fullPlayback ? .100 : .050;
+        var limit = fullPlayback && !Limited ? FramePipeline.PREVIEW_LEAD : FramePipeline.PREVIEW_BATCH;
+        return Math.Min(SlotAt(position + lead), SlotAt(position) + limit);
     }
 
     internal long? NextSourceFrame(long slot) =>

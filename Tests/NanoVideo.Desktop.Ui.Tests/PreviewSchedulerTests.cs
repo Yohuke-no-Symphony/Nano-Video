@@ -57,6 +57,50 @@ public sealed class PreviewSchedulerTests
     }
 
     [Fact]
+    public void FullPlaybackCanAbsorbAFrameTakingLongerThanTheInitialQueue()
+    {
+        var scheduler = new PreviewScheduler();
+        scheduler.Configure(PreviewCadence.Create(new(60), 0, 0, 1), true);
+        for (var index = 0; index <= 6; index++)
+        {
+            var plan = scheduler.Select(0, PreviewQuality.Full, false, false, true, 0, out _, priming: index <= 3);
+            Assert.Equal(index, plan?.SourceFrame);
+            if (index == 3)
+            {
+                Assert.False(scheduler.NeedsRefill(0));
+            }
+        }
+        Assert.False(scheduler.NeedsRefill(0));
+        Assert.Null(scheduler.Select(0, PreviewQuality.Full, false, false, true, 0, out _));
+        // A 65 ms stall fits within the lead. Continue without skipping any history.
+        Assert.True(scheduler.NeedsRefill(.065));
+        Assert.Equal(7, scheduler.Select(.065, PreviewQuality.Full, false, false, true, 0, out _)?.SourceFrame);
+        scheduler.Invalidate();
+        Assert.Equal(58, scheduler.Select(.97, PreviewQuality.Full, false, false, true, 0, out _)?.SourceFrame);
+        Assert.Equal(59, scheduler.Select(.97, PreviewQuality.Full, false, false, true, 0, out _)?.SourceFrame);
+        Assert.False(scheduler.NeedsRefill(.97));
+    }
+
+    [Theory]
+    [InlineData(0, false, false, false)]
+    [InlineData(0, true, false, true)]
+    [InlineData(0, false, true, true)]
+    [InlineData(30, false, false, true)]
+    public void ReducedScrubSimplifiedAndLimitedPlaybackKeepOneBatch(int limit, bool scrub, bool simplified, bool full)
+    {
+        var scheduler = new PreviewScheduler();
+        scheduler.Configure(PreviewCadence.Create(new(60), limit, 0, 2), true);
+        var quality = full ? PreviewQuality.Full : PreviewQuality.Half;
+        for (var index = 0; index <= 3; index++)
+        {
+            var plan = scheduler.Select(0, quality, scrub, simplified, true, 0, out _);
+            Assert.Equal(index, plan?.Slot.Index);
+        }
+        Assert.False(scheduler.NeedsRefill(0));
+        Assert.Null(scheduler.Select(0, quality, scrub, simplified, true, 0, out _));
+    }
+
+    [Fact]
     public void SwitchingCadenceNeverChangesTimelineTimeOrPrecisePausedFrame()
     {
         var scheduler = new PreviewScheduler();

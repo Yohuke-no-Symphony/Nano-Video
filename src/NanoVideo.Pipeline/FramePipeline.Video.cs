@@ -18,9 +18,11 @@ internal sealed partial class FramePipeline
         {
             frame = new(await proxies.ReadAsync(video, seconds, request, token).ConfigureAwait(false));
         }
-        else if (previewRecording.Value?.VideoLease is { } lease)
+        else if (previewRecording.Value is { VideoLease: { } lease } preview)
         {
-            frame = await video.AcquireFrameAsync(seconds, token).ConfigureAwait(false);
+            frame = preview.Seek is { } seek
+                ? await seek.Frames.AcquireOriginalAsync(video, seconds, profile, token).ConfigureAwait(false)
+                : await video.AcquireFrameAsync(seconds, token).ConfigureAwait(false);
             lease.Hold(frame);
         }
         else
@@ -33,7 +35,7 @@ internal sealed partial class FramePipeline
             profile.Video += Stopwatch.GetElapsedTime(started);
             profile.Decoder = video.Backend;
         }
-        if (previewRecording.Value is { } recording && profile is not { Divisor: > 1 })
+        if (previewRecording.Value is { Seek: null } recording && profile is not { Divisor: > 1 })
         {
             if (recording.NextSeconds.HasValue)
             {

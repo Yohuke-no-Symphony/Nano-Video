@@ -13,7 +13,7 @@ public sealed class PreviewGpuCacheTests
         var initial = 29_491_200L;
         var full = PreviewGpuCache.Limit(new(3840, 2160), initial, 64 * GIB);
         var small = PreviewGpuCache.Limit(new(1920, 1080), initial, 64 * GIB);
-        Assert.InRange(full, 1409L << 20, 1536L << 20);
+        Assert.InRange(full, 1918L << 20, 2048L << 20);
         Assert.Equal(512L << 20, PreviewGpuCache.Limit(new(3840, 2160), initial, 16 * GIB));
         Assert.Equal(full, small * 4);
         Assert.Equal(full, PreviewGpuCache.Limit(new(1920, 1080), full, 64 * GIB));

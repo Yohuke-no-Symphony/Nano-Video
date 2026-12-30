@@ -36,7 +36,7 @@ internal sealed partial class FramePipeline
     }
 
     internal async Task<SKPicture> RecordPreviewAsync(FrameContext frame, CancellationToken token, PreviewRender? request,
-        long? nextSourceFrame = null)
+        long? nextSourceFrame = null, CancellationToken? seek = null)
     {
         using var lease = lifetime.Enter(token);
         // Wait for all parallel draws to finish before returning source pixels that Skia has yet to retain.
@@ -45,7 +45,9 @@ internal sealed partial class FramePipeline
         var rate = frame.FrameRate;
         double? next = nextSourceFrame is { } index && index > frame.FrameIndex
             ? file.Document.Range.Start + index * (double)rate.Denominator / rate.Numerator : null;
-        previewRecording.Value = new(work, nextSeconds: next, videoLease: videoLease);
+        seek?.ThrowIfCancellationRequested();
+        previewRecording.Value = new(work, nextSeconds: next, videoLease: videoLease,
+            seek: seek is { } superseded ? (superseded, scrubFrames) : null);
         requestedPings.Value = AssetPingRequested is null ? null : [];
         if (!CanScalePreview)
         {
@@ -56,6 +58,7 @@ internal sealed partial class FramePipeline
         var render = await EvaluateAsync(frame, token, false, preview, request,
             compositions.Count == 0 ? null : PublishInstances, canvas).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        seek?.ThrowIfCancellationRequested();
         render(canvas);
         var picture = recorder.EndRecording();
         PublishPings();
@@ -100,7 +103,7 @@ internal sealed partial class FramePipeline
         var historyOnly = warmup is not null && previewRecording.Value?.Work is not null;
         if (warmup is not null)
         {
-            previewRecording.Value = new(isWarmup: true, videoLease: warmup);
+            previewRecording.Value = new(isWarmup: true, videoLease: warmup, seek: previewRecording.Value?.Seek);
         }
         frame = file.Document.Range.Map(frame, SourceDuration);
         evaluating.Value = snapshot;

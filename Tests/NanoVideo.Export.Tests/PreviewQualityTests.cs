@@ -103,10 +103,7 @@ public sealed class PreviewQualityTests : IDisposable
     [Fact]
     public async Task VariableRateProxyUsesSourceTimeAfterTrimmingAndRetimingAndKeepsFullFramesSeparate()
     {
-        var path = Path.Combine(root.FullName, "vfr.mkv");
-        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
-            "color=red:size=128x64:duration=2:rate=10,drawbox=color=blue:t=fill:enable='gte(n,4)'",
-            "-vf", "setpts=if(lt(N\\,4)\\,N\\,N+5)", "-fps_mode", "passthrough", "-c:v", "ffv1", path);
+        var path = await CreateVariableRateVideoAsync();
         var asset = FixtureMedia.Import(root.FullName, path);
         var clip = new Clip(Guid.NewGuid(), "Cut", ClipKind.Video, 0, 1)
         {
@@ -153,6 +150,17 @@ public sealed class PreviewQualityTests : IDisposable
         Assert.True(Draw(canvas => canvas.DrawPicture(cut)).Blue > 220);
         Assert.True(Draw(canvas => canvas.DrawPicture(back)).Red > 220);
 
+        foreach (var (index, hits, blue) in new[] { (0, 0, false), (3, 0, true), (2, 1, false), (3, 1, true) })
+        {
+            var profile = new PreviewRender();
+            using var picture = await pipeline.RecordPreviewAsync(new(index, file.Document.FrameRate), token, profile,
+                seek: token);
+            var color = Draw(canvas => canvas.DrawPicture(picture));
+            Assert.True(blue ? color.Blue > 220 : color.Red > 220);
+            Assert.Equal(hits, profile.ScrubHits);
+            Assert.Equal(0, profile.ProxyHits + profile.ProxyMisses);
+        }
+
         // Capped prefetch must preserve pause, reverse seeks and export frames with source offsets, retiming and variable PTS.
         var trimmed = file with { Document = file.Document with { Range = new(.1, .9) } };
         using var limited = await FramePipeline.LoadAsync(trimmed, token, decodeMode: HardwareMode.Cpu);
@@ -180,6 +188,44 @@ public sealed class PreviewQualityTests : IDisposable
         pipeline.Dispose();
         Assert.True(Draw(canvas => canvas.DrawPicture(start)).Red > 220);
         Assert.True(Draw(canvas => canvas.DrawPicture(cut)).Blue > 220);
+    }
+
+    [Fact]
+    public async Task OriginalScrubFramesRespectPresentationWindowsVersionsAndOutstandingReaders()
+    {
+        var path = await CreateVariableRateVideoAsync();
+        var token = CancellationToken.None;
+        using var source = await VideoSource.OpenAsync(path, token, 0, HardwareMode.Cpu);
+        using var nextVersion = await VideoSource.OpenAsync(path, token, 0, HardwareMode.Cpu);
+        var originals = new PreviewVideoFrames(128 * 64 * 4);
+        using var held = new PreviewVideoLease();
+        async Task<VideoFrame> ReadOriginalAsync(VideoSource input, double time, int hits)
+        {
+            var profile = new PreviewRender();
+            var storage = await originals.AcquireOriginalAsync(input, time, profile, token);
+            held.Hold(storage);
+            Assert.Equal(hits, profile.ScrubHits);
+            return storage.Frame;
+        }
+        var original = await ReadOriginalAsync(source, .3, 0);
+        var bytes = original.Bgra.ToArray();
+        Assert.Same(original, await ReadOriginalAsync(source, .89, 1));
+        Assert.NotSame(original, await ReadOriginalAsync(source, .9, 0));
+        await ReadOriginalAsync(source, .89, 0);
+        await ReadOriginalAsync(nextVersion, .89, 0);
+        originals.Clear();
+        await ReadOriginalAsync(nextVersion, .89, 0);
+        originals.Clear();
+        Assert.Equal(bytes, original.Bgra);
+    }
+
+    private async Task<string> CreateVariableRateVideoAsync()
+    {
+        var path = Path.Combine(root.FullName, "vfr.mkv");
+        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+            "color=red:size=128x64:duration=2:rate=10,drawbox=color=blue:t=fill:enable='gte(n,4)'",
+            "-vf", "setpts=if(lt(N\\,4)\\,N\\,N+5)", "-fps_mode", "passthrough", "-c:v", "ffv1", path);
+        return path;
     }
 
     private ProjectFile Create(ProjectDocument document) => new(Path.Combine(root.FullName, "Preview.nvproj"), document);

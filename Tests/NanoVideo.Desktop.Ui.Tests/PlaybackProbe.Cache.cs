@@ -24,10 +24,34 @@ internal static partial class PlaybackProbe
         using var actual = new SKBitmap(info);
         long? initial = new SkiaOptions().MaxGpuResourceSizeBytes;
         var baseline = initial ?? throw new InvalidOperationException("No default Skia cache budget.");
-        foreach (var index in new[] { 0, 60, 61, 89, 60 })
+        await OnWindowGpu(VerifyTextureLifetime);
+        MetalPlaybackCompositor? worker = null;
+        var reused = 0;
+        try
+        {
+            foreach (var index in new[] { 0, 60, 61, 62, 89 })
+            {
+                await CompareFrameAsync(index, false);
+            }
+            await CompareFrameAsync(60, true);
+            if (reused == 0)
+            {
+                throw new InvalidOperationException("No 4K texture was reused during the comparison.");
+            }
+        }
+        finally
+        {
+            if (worker is not null)
+            {
+                await worker.FinishAsync();
+            }
+        }
+
+        async Task CompareFrameAsync(int index, bool stop)
         {
             var profile = new PreviewRender();
-            var request = new PreviewRequest(pipeline, new(index, file.Document.FrameRate), token, 0, profile, null, 0, false);
+            var sample = new PreviewSample(index, profile);
+            var request = new PreviewRequest(pipeline, new(index, file.Document.FrameRate), token, 0, profile, sample, 0, false);
             var frame = new PlaybackFrame(request, await PlaybackFrames.PrepareAsync(request));
             try
             {
@@ -36,7 +60,6 @@ internal static partial class PlaybackProbe
                     throw new InvalidOperationException("Expected full resolution and all effects.");
                 }
                 long configured = 0;
-                Task? preparation = null;
                 await OnWindowGpu(context =>
                 {
                     var device = PreviewGpuCache.GetDevice(context);
@@ -54,12 +77,24 @@ internal static partial class PlaybackProbe
                     {
                         context.SetResourceCacheLimit(configured);
                     }
-                    var worker = new MetalPlaybackCompositor(device, configured);
-                    worker.Submit(frame);
-                    preparation = worker.FinishAsync();
+                    worker ??= new MetalPlaybackCompositor(device, configured);
+                    worker.Submit(frame, request.Slot.Seconds - request.Slot.Interval);
                 });
-                // Read back on the window context after destroying the producer. Direct drawing would mask failures.
-                await preparation!.WaitAsync(token);
+                // Reuse the queue, then read the reverse seek after destroying the producer context.
+                if (stop)
+                {
+                    await worker!.FinishAsync().WaitAsync(token);
+                }
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                while (!frame.HasComposite)
+                {
+                    await Task.Delay(2, timeout.Token);
+                }
+                if (sample.ReusedTexture)
+                {
+                    reused++;
+                }
                 await OnWindowGpu(context => Draw(context, actual, true));
                 var reference = expected.GetPixelSpan();
                 var result = actual.GetPixelSpan();
@@ -93,7 +128,8 @@ internal static partial class PlaybackProbe
                 }
                 Console.WriteLine(JsonSerializer.Serialize(new
                 {
-                    index, size.Width, size.Height, baseline, configured, comparedBytes = info.BytesSize
+                    index, size.Width, size.Height, baseline, configured, sample.ReusedTexture, comparedBytes = info.BytesSize,
+                    sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(result))
                 }));
             }
             finally
@@ -142,6 +178,45 @@ internal static partial class PlaybackProbe
                 }
             });
             return finished.Task;
+        }
+    }
+
+    private static void VerifyTextureLifetime(GRContext context)
+    {
+        var device = PreviewGpuCache.GetDevice(context);
+        if (device == 0)
+        {
+            throw new InvalidOperationException("Texture sharing requires one Metal device.");
+        }
+        using var pool = new MetalTexturePool(device);
+        var size = new SKSizeI(16, 9);
+        var first = pool.Rent(size, out _);
+        using var window = first.Borrow(context) ?? throw new InvalidOperationException("Window import failed.");
+        using var mirror = first.Borrow(context) ?? throw new InvalidOperationException("Mirror import failed.");
+        first.ReleaseReference();
+        window.Dispose();
+        var second = pool.Rent(size, out var busy);
+        if (busy || ReferenceEquals(first, second) || first.IsClosed)
+        {
+            throw new InvalidOperationException("A mirror still owns the first texture.");
+        }
+        second.ReleaseReference();
+        var third = pool.Rent(size, out var reused);
+        if (!reused || !ReferenceEquals(second, third))
+        {
+            throw new InvalidOperationException("An idle texture was not reused.");
+        }
+        third.ReleaseReference();
+        var resized = pool.Rent(new(9, 16), out var wrongShape);
+        if (wrongShape || !third.IsClosed)
+        {
+            throw new InvalidOperationException("The previous canvas survived a size change.");
+        }
+        pool.Dispose();
+        resized.ReleaseReference();
+        if (!resized.IsClosed || first.IsClosed)
+        {
+            throw new InvalidOperationException("Stopping must release idle textures and preserve active readers.");
         }
     }
 }

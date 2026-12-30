@@ -2,6 +2,8 @@
 
 English · [简体中文](gpu-playback.zh-CN.md)
 
+See [4K60 playback and GPU resource reuse](gpu-playback-reuse.md) for the subsequent native ABI 2 retest.
+
 The Release run on 2026-12-30 used an Apple M5 Max, 128 GiB, macOS 27.3 arm64 and .NET SDK 10.0.404. The workbench used Avalonia and Skia Metal, materials ran through Vulkan / MoltenVK and VideoToolbox decoded 4K video. The baseline appears in [component inspector and playback verification](component-inspector-playback.md).
 
 ## Bottlenecks and changes

@@ -22,6 +22,7 @@ internal sealed class PreviewRender
     internal int Divisor { get; private set; }
     internal int ProxyHits { get; set; }
     internal int ProxyMisses { get; set; }
+    internal int ScrubHits { get; set; }
     internal long ReplayedFrames { get; set; }
     internal long OmittedHistoryLayers { get; set; }
     internal long CheckpointBytes { get; set; }

@@ -12,31 +12,44 @@ internal sealed class MetalTexture : SafeHandleZeroOrMinusOneIsInvalid
     private const nuint SHADER_READ = 1;
     private const nuint RENDER_TARGET = 4;
     private const nuint PRIVATE_STORAGE = 2;
-    private readonly SKSizeI size;
+    private readonly MetalTexturePool pool;
+    private int references = 1;
     internal const GRSurfaceOrigin ORIGIN = GRSurfaceOrigin.BottomLeft;
 
-    internal MetalTexture(nint device, SKSizeI size) : base(true)
+    internal MetalTexture(MetalTexturePool pool, SKSizeI size) : base(true)
     {
-        this.size = size;
-        Device = device;
+        this.pool = pool;
+        Size = size;
         var descriptor = Describe(Class("MTLTextureDescriptor"),
             Selector("texture2DDescriptorWithPixelFormat:width:height:mipmapped:"),
             BGRA8_UNORM, (nuint)size.Width, (nuint)size.Height, false);
         Set(descriptor, Selector("setUsage:"), SHADER_READ | RENDER_TARGET);
         Set(descriptor, Selector("setStorageMode:"), PRIVATE_STORAGE);
-        SetHandle(Send(device, Selector("newTextureWithDescriptor:"), descriptor));
+        SetHandle(Send(Device, Selector("newTextureWithDescriptor:"), descriptor));
     }
 
-    internal nint Device { get; }
+    internal nint Device => pool.Device;
+    internal SKSizeI Size { get; }
 
-    internal GRBackendTexture Backend() => new(size.Width, size.Height, false, new GRMtlTextureInfo(handle));
+    internal GRBackendTexture Backend() => new(Size.Width, Size.Height, false, new GRMtlTextureInfo(handle));
+
+    internal void RetainReference() => Interlocked.Increment(ref references);
+
+    internal void ReleaseReference()
+    {
+        if (Interlocked.Decrement(ref references) == 0)
+        {
+            pool.Return(this);
+        }
+    }
 
     internal SKImage? Borrow(GRContext context)
     {
         using var backend = Backend();
-        var retained = Retain(handle);
+        // GPU reads can outlive SKImage.Dispose. Each import owns a reference until Skia releases it.
+        RetainReference();
         return SKImage.FromTexture(context, backend, ORIGIN, SKColorType.Bgra8888, SKAlphaType.Premul,
-            null, static state => Release((nint)state), retained);
+            null, static state => ((MetalTexture)state).ReleaseReference(), this);
     }
 
     protected override bool ReleaseHandle()

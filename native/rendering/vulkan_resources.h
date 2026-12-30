@@ -211,13 +211,13 @@ namespace nv
 
             void upload(const raii::CommandBuffer& cmd, const void* data)
             {
-                if (data)
-                {
-                    std::memcpy(staging->mapped, data, size);
-                }
-                else
+                if (!data)
                 {
                     std::memset(staging->mapped, 0, size);
+                }
+                else if (data != staging->mapped)
+                {
+                    std::memcpy(staging->mapped, data, size);
                 }
                 barrier(cmd, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal,
                     vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eTransfer, {},

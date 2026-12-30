@@ -34,14 +34,7 @@ internal static partial class PlaybackProbe
         {
             return "undrawn";
         }
-        if (fps == FPS)
-        {
-            var offset = OffsetMs(sample, fps);
-            return offset < 0 ? "early" : offset >= 1000d / FPS ? "late" : "on-time";
-        }
-        var slot = SlotOf(sample.Index, fps);
-        return sample.AudioSeconds < slot / (double)fps ? "early" :
-            sample.AudioSeconds >= (slot + 1) / (double)fps ? "late" : "on-time";
+        return PlaybackWindow.Status(SlotOf(sample.Index, fps), fps, sample.AudioSeconds);
     }
 
     private static void VerifyTimeline(StudioController studio, PlaybackViewModel model, ProjectFile file,

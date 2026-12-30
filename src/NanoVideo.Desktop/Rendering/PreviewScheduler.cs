@@ -8,6 +8,7 @@ internal sealed class PreviewScheduler
     private long last = -1;
     private int lastDivisor = 1;
     private bool lastSimplified;
+    private bool fullPlayback;
 
     internal bool Buffered { get; private set; }
     internal bool Limited => Buffered && cadence.Limited;
@@ -30,6 +31,7 @@ internal sealed class PreviewScheduler
     internal void Invalidate()
     {
         last = Due = -1;
+        fullPlayback = false;
         Pending = null;
     }
 
@@ -45,12 +47,13 @@ internal sealed class PreviewScheduler
     internal void ResetQuality() => adaptive.Reset();
 
     internal PreviewPlan? Select(double position, PreviewQuality quality, bool scrubbing, bool simplified,
-        bool scalable, double recovery, out bool dueChanged)
+        bool scalable, double recovery, out bool dueChanged, bool priming = false)
     {
         var due = cadence.SlotAt(position);
         dueChanged = Buffered && due != Due;
         Due = due;
         var next = due;
+        fullPlayback = Buffered && !priming && !scrubbing && !simplified && quality == PreviewQuality.Full;
         if (Buffered)
         {
             if (Pending is { } waiting && waiting.Slot.Index >= due)
@@ -58,7 +61,7 @@ internal sealed class PreviewScheduler
                 return null;
             }
             var earliest = recovery > 0 ? cadence.SlotAt(position + recovery) : due;
-            next = Math.Min(cadence.Horizon(position), Math.Max(earliest, last + 1));
+            next = Math.Min(cadence.Horizon(position, fullPlayback), Math.Max(earliest, last + 1));
         }
         var divisor = adaptive.Select(quality, Buffered, scrubbing, scalable);
         if (next == last && divisor == lastDivisor && simplified == lastSimplified)
@@ -94,5 +97,6 @@ internal sealed class PreviewScheduler
         return true;
     }
 
-    internal bool NeedsRefill(double position) => Buffered && Pending is null && last < cadence.Horizon(position);
+    internal bool NeedsRefill(double position) =>
+        Buffered && Pending is null && last < cadence.Horizon(position, fullPlayback);
 }

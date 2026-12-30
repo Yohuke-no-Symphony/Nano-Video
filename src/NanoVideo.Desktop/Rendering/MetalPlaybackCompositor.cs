@@ -25,9 +25,10 @@ internal sealed class MetalPlaybackCompositor
 
     internal void SetBudget(long bytes) => Volatile.Write(ref budget, bytes);
 
-    internal void Submit(PlaybackFrame frame)
+    internal void Submit(PlaybackFrame frame, double position)
     {
-        if (!frame.CanPrecompose)
+        // Once a frame is due, the window will replay it immediately. A second render competes with recovery.
+        if (!frame.CanQueueAt(position))
         {
             return;
         }
@@ -88,6 +89,7 @@ internal sealed class MetalPlaybackCompositor
             {
                 return;
             }
+            using var textures = new MetalTexturePool(Device);
             foreach (var frame in pending.GetConsumingEnumerable())
             {
                 var inner = MetalTexture.PushPool();
@@ -108,7 +110,7 @@ internal sealed class MetalPlaybackCompositor
                     }
                     var sample = frame.Request.Sample;
                     var start = sample is null ? 0 : Stopwatch.GetTimestamp();
-                    if (!frame.Precompose(context, Device))
+                    if (!frame.Precompose(context, textures))
                     {
                         return;
                     }

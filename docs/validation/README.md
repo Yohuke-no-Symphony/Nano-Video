@@ -4,6 +4,8 @@ English · [简体中文](README.zh-CN.md)
 
 ## 2026-12-30 · Rendering pipeline
 
+[4K60 playback and GPU resource reuse](gpu-playback-reuse.md) records frame-by-frame retests of three-pass video and a 15-track project, scrubbing back and forth on the timeline, texture lifetime, material uploads and history checkpoint costs.
+
 [Metal composition and full-quality playback](gpu-playback.md) covers the GPU texture cache, pixel comparisons across contexts and native playback measurements for three-pass 4K video and a mixed 15-track project.
 
 ## 2026-12-30 · Component inspector and full-quality playback
