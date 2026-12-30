@@ -7,7 +7,7 @@ namespace NanoVideo.Scripting;
 
 public sealed partial class ScriptWorkerClient
 {
-    // 只控制单条 IPC 消息的调度粒度。长距离跳转继续分批重放，取消时仅保留已完成的批次。
+    // Limit only the work scheduled per IPC message. Replay long seeks in batches and retain only completed batches after cancellation.
     private const int STEPS_PER_BATCH = 64;
 
     private async Task<ScriptResult> SimulateAsync(ScriptRequest message, FrameRate rate, ComponentSimulation? simulation,
@@ -21,7 +21,7 @@ public sealed partial class ScriptWorkerClient
         {
             return ScriptResult.Failure("VM2017", LanguageCatalog.Get("ScriptSimulationState"));
         }
-        // 直接调用时输入视为常量。工程管线提供不可变时间线的版本，曲线每步独立采样。
+        // Treat direct inputs as constants. The project pipeline supplies an immutable timeline revision and samples curves at each step.
         var inputVersion = simulation is null
             ? Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {

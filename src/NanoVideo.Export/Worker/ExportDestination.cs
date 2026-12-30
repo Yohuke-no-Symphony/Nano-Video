@@ -20,7 +20,7 @@ internal sealed class ExportDestination : IDisposable
         destination = target;
         var comparer = ExportTarget.Comparer;
         inputs = assets.Select(Path.GetFullPath).Distinct(comparer).ToDictionary(p => p, FileVersion.Capture, comparer);
-        // 原工程文件允许在队列等待期间继续编辑，但输出不能写回原素材路径。
+        // Source projects may change while queued. Never write output over the original media.
         protectedPaths = inputs.Keys.Concat(protectedInputs?.Select(Path.GetFullPath) ?? []).ToHashSet(comparer);
         CheckDestination();
         if (destination.Exists && !overwrite)

@@ -191,8 +191,8 @@ public sealed class LayerEffectInstanceTests : IDisposable
         var filter = EffectGraphs.Create(GraphKind.Filter, "Echo");
         var input = Subgraphs.Port(true, "Audio", "Audio", 0, 160);
         filter = filter with { Graph = filter.Graph with { Nodes = [.. filter.Graph.Nodes, input] } };
-        var sound = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Scene.wav", false);
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Cover.png", false);
+        var sound = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/Scene.wav");
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Cover.png");
         var effect = new EffectInstance(Guid.NewGuid(), filter.Id).Bind(input.Id.ToString("N"), sound.Id);
         var source = new Clip(Guid.NewGuid(), "Picture", ClipKind.Shape, 0, 3) { Shape = new(), Effects = [effect] };
         var target = source with { Id = Guid.NewGuid(), Effects = [], Start = 3 };

@@ -88,7 +88,7 @@ internal sealed partial class StudioController
         inspectedAssets = rows.Select(item => item.Id).ToArray();
         if (rows.Length != 0 && selectedNode.HasValue)
         {
-            // 项目文件接管检查器，下一次点击同一节点仍须重新发出选择事件。
+            // The project file takes over the inspector. Clicking the same node again must reissue the selection event.
             editor.ClearSelection();
         }
         inspectedTitle = rows.Length == 1 ? rows[0].Name : UiLanguage.Format("ProjectSelectionCount", rows.Length);

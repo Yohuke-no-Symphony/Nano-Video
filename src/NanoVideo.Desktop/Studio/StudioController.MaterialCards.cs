@@ -125,7 +125,7 @@ internal sealed partial class StudioController
         }
         ((MenuFlyout)menu.Trigger.Flyout!).Opening += (_, _) =>
         {
-            // 折叠状态下打开菜单也可以恢复覆盖，无须提前创建编辑器或订阅预览。
+            // Allow restoring overrides from a collapsed menu without creating an editor or subscribing to preview updates.
             if (overrides is null && editable && ReferenceEquals(document, Document))
             {
                 Populate(null);

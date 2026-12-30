@@ -130,7 +130,7 @@ public sealed class VfxInspectorTests
         var token = TestContext.Current.CancellationToken;
         try
         {
-            var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(root.FullName, "sprite.png"), true);
+            var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(root.FullName, "sprite.png"));
             using var bitmap = new SKBitmap(24, 24);
             bitmap.Erase(SKColors.Aquamarine);
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);

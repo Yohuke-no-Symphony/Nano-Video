@@ -1,8 +1,8 @@
 namespace NanoVideo.Scripting;
 
-/// <summary>以声明式控件组合组件或字段检查器。仅在授权工作进程执行。</summary>
+/// <summary>Composes a component or field inspector from declarative controls. Runs only in an authorized worker.</summary>
 public interface IInspectorEditor
 {
-    /// <summary>声明控件和按钮响应。未触发按钮时禁止提交修改。</summary>
+    /// <summary>Declares controls and button actions. Only button clicks can submit edits.</summary>
     void Build(InspectorContext inspector);
 }

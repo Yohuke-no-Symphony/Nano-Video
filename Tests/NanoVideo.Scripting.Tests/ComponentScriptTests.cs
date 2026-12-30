@@ -176,7 +176,7 @@ public sealed class ComponentScriptTests
         Task<ScriptResult>? queued = null;
         var first = await worker.ExecuteComponentAsync(pulse.Id, frame, Inputs(), timeout, true, onLog: _ =>
         {
-            // 收到日志时第一帧仍占用工作进程，第二帧已入队，尚未序列化。
+            // When the log arrives the worker is processing frame one. Frame two is queued and has yet to be serialized.
             queued = worker.ExecuteComponentAsync(pulse.Id, frame, inputs, timeout, true);
             gain["gain"] = 6;
             signals["energy"] = 10;

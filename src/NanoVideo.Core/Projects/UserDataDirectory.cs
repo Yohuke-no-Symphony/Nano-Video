@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>桌面、工作进程和脚本编译缓存共用的本机数据目录。独立配置须使用绝对路径。</summary>
+/// <summary>Local data directory shared by the desktop, worker and script compilation cache. Explicit overrides require absolute paths.</summary>
 public static class UserDataDirectory
 {
     public const string VARIABLE = "NANOVIDEO_PREFERENCES_DIRECTORY";

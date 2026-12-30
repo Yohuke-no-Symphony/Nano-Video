@@ -6,8 +6,8 @@ namespace NanoVideo.Desktop.Workbench;
 internal sealed record WorkbenchCommand(string Group, string Id, ICommand Command, KeyGesture? Default)
     : WorkbenchAction(Group, Id, Default)
 {
-    public bool StartsSection => Id is "Save" or "Export" or "ProjectSettings" or "Collect" or "ImportScript"
-        or "Trust" or "NewTimeline" or "EffectPackageImport";
+    public bool StartsSection => Id is "Save" or "Export" or "ProjectSettings" or "ImportScript"
+        or "Trust" or "NewTimeline" or "AssetPackageImport";
 
     public string? Icon => Id switch
     {
@@ -15,7 +15,7 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
         "CloseProject" => "Close",
         "UndoProject" => "Undo",
         "RedoProject" => "Redo",
-        "New" or "Save" or "SaveAs" or "Import" or "Collect" or "Refresh" or "Restore" or "Settings"
+        "New" or "Save" or "SaveAs" or "Import" or "Refresh" or "Restore" or "Settings"
             or "Undo" or "Redo" or "Export" or "Play" or "ToStart" or "Scenes" or "NewTimeline"
             or "OpenWindow" or "OpenIde" or "Trust" or "Revoke" or "About" => Id,
         "EditNode" => "Code",
@@ -26,8 +26,8 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
         "VariantReview" => "Refresh",
         "Open" => "FolderOpen",
         "RegenerateIde" => "Refresh",
-        "ImportScript" or "EffectPackageImport" => "Import",
-        "ExportScript" or "EffectPackageExport" => "Export",
+        "ImportScript" or "AssetPackageImport" => "Import",
+        "ExportScript" or "AssetPackageExport" => "Export",
         "DuplicateTimeline" => "Copy",
         "InsertComposition" => "Layers",
         "ParentComposition" or "TimelineSettings" or "CompositionExtract" => "Timeline",

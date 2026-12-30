@@ -113,7 +113,7 @@ function Copy-WindowsMediaRuntime
 function Test-NanoVideoAbi
 {
     param([string] $Library)
-    # 两个入口都无参数并返回 32 位整数。直接调用可避免 Add-Type 依赖宿主的 C# 引用程序集。
+    # Both entry points take no arguments and return 32-bit integers. Direct calls avoid Add-Type dependencies on host reference assemblies.
     $probe = [Reflection.Emit.DynamicMethod]::new('NanoVideoAbiProbe', [int], [type[]]@([IntPtr]))
     $il = $probe.GetILGenerator()
     $il.Emit([Reflection.Emit.OpCodes]::Ldarg_0)

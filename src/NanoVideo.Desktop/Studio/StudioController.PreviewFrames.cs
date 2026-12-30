@@ -17,7 +17,7 @@ internal sealed partial class StudioController
     {
         if (frameLifetime is null || !transport.Playing && !scrubbing)
         {
-            // 暂停时保留尚未绘制的精确定位请求。
+            // Keep pending precise seeks when pausing.
             scheduler.ResetQuality();
             return;
         }
@@ -91,7 +91,7 @@ internal sealed partial class StudioController
         presenting = true;
         if (scrubbing)
         {
-            // 合并同一轮输入。反复取消已经开始的脚本调用会导致工作进程重启。
+            // Coalesce input from the same dispatch cycle. Repeatedly canceling active script calls would restart the worker.
             Dispatcher.UIThread.Post(() => _ = PresentAsync(), DispatcherPriority.Background);
         }
         else
@@ -136,7 +136,7 @@ internal sealed partial class StudioController
             }
             catch (OperationCanceledException) when (seek?.IsCancellationRequested == true || token.IsCancellationRequested)
             {
-                // 下一次定位请求会复用已经完成的模拟步。
+                // The next seek can reuse completed simulation steps.
             }
             catch (Exception error)
             {
@@ -181,7 +181,7 @@ internal sealed partial class StudioController
         {
             scheduler.Observe(request, divisor, Stopwatch.GetElapsedTime(request.Requested).TotalSeconds);
         }
-        // 限帧时预取只入队。由到期的显示时窗触发刷新，避免按屏幕刷新率反复合成同一张画面。
+        // When capped, prefetch only queues frames. Invalidate on presentation deadlines to avoid redrawing at the display rate.
         if (picture is not null && scheduler.Limited && request.Generation == presentedGeneration &&
             request.Slot.Index > scheduler.Due)
         {

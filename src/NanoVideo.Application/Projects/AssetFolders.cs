@@ -5,7 +5,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>工程资产的目录结构及稳定标识。</summary>
+/// <summary>Directory structure and stable IDs of project assets.</summary>
 public static class AssetFolders
 {
     public static Guid Root { get; } = new("00000000-0000-0000-0000-000000000001");
@@ -169,7 +169,7 @@ public static class AssetFolders
         return ScriptAssets.Update(document, script with { Label = name });
     }
 
-    /// <summary>清理素材或脚本删除后不再有效的分配。空目录保持不变。</summary>
+    /// <summary>Removes assignments invalidated by asset or script deletion. Empty folders stay in place.</summary>
     public static ProjectDocument Prune(ProjectDocument document)
     {
         document = ScriptAssets.Normalize(document);
@@ -224,7 +224,7 @@ public static class AssetFolders
         return document with { Folders = folders };
     }
 
-    // 按父节点遍历扁平目录表，未从根抵达的目录只能是孤立目录或循环。
+    // Traverse the flat directory table by parent. Unreachable directories are orphaned or part of a cycle.
     private static Dictionary<Guid, Guid> RootIndex(AssetFolder[] folders)
     {
         var names = new HashSet<(Guid, string)>();

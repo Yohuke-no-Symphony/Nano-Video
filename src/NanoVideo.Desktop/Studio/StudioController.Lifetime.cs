@@ -39,7 +39,7 @@ internal sealed partial class StudioController
             {
                 throw new InvalidOperationException(UiLanguage.Get("OpenProjectChanged"));
             }
-            // SaveAsync 已核对同步变体后的修订，调用方仍需校验这次保存的输入修订。
+            // SaveAsync checked the revision after variant sync. The caller must still check the original input revision.
             beforeCommit?.Invoke(baseRevision);
             published = Revision;
         }, token: token);

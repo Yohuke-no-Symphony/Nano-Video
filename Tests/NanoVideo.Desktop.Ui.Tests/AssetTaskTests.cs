@@ -25,7 +25,7 @@ public sealed class AssetTaskTests
             try
             {
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                    studio.ImportMediaAsync(paths, true, link: false));
+                    studio.ImportMediaAsync(paths, true));
             }
             finally
             {
@@ -75,7 +75,6 @@ public sealed class AssetTaskTests
     public Task UndoAfterExternalTimelineDropKeepsTheImportedFileAndCanRedoThePlacement() =>
         WithProjectAsync(async (studio, host, root) =>
         {
-            host.Configure(host.Settings with { LinkOther = false });
             var path = Path.Combine(root, "import.png");
             using var image = new RenderTargetBitmap(new(4, 4));
             image.Save(path, PngBitmapEncoderOptions.Default);

@@ -1,6 +1,6 @@
 namespace NanoVideo.Scripting;
 
-/// <summary>组件 Guid 输入可以引用的对象。Any 兼容旧工程的轨道、片段、媒体和工程资源。</summary>
+/// <summary>Objects that a component Guid input can reference. Any supports tracks, clips, media and resources in older projects.</summary>
 public enum ComponentObjectKind
 {
     Any,

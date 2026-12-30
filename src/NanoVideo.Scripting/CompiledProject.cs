@@ -3,7 +3,7 @@ using System.Runtime.Loader;
 
 namespace NanoVideo.Scripting;
 
-// 仅在工作进程中使用。同一版工程的各个节点共用一次发射和一次程序集加载。
+// Worker only. All nodes in one project revision share a single assembly emission and load.
 internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDisposable
 {
     private readonly AssemblyLoadContext context = new(null, isCollectible: true);

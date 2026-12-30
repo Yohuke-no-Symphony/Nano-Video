@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>源媒体时间，左闭右开。片段创建时复制该区间，不依赖后续浏览状态。</summary>
+/// <summary>A half-open interval in source media time. Clips copy the range on creation independently of later browser state.</summary>
 public sealed record SourceSelection(Guid AssetId, double In, double Out, SourceStreams Streams = SourceStreams.All)
 {
     [JsonIgnore]

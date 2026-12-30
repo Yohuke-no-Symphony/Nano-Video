@@ -15,7 +15,7 @@ public sealed class VersionExportTests : IDisposable
     [Fact]
     public async Task TwoQueuedDesignsRenderDifferentOriginalPixelsEvenAfterRemovalAndCollection()
     {
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Mixed/Poster.png", false);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Mixed/Poster.png");
         var path = Path.Combine(root.FullName, image.Path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         WriteImage(path, SKColors.Red);
@@ -39,7 +39,7 @@ public sealed class VersionExportTests : IDisposable
     [Fact]
     public async Task WaitingWorkerExportsTheCapturedPixelsAndCancellingItsNeighbourDoesNotLeakFiles()
     {
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Mixed/Poster.png", false);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Mixed/Poster.png");
         var path = Path.Combine(root.FullName, image.Path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         WriteImage(path, SKColors.Red);
@@ -91,7 +91,7 @@ public sealed class VersionExportTests : IDisposable
     public async Task FrozenOutputCannotReplaceProjectMediaAndDamagedJobsLeaveExistingOutputsAlone()
     {
         var clip = new Clip(Guid.NewGuid(), "Background", ClipKind.Shape, 0, 1) { Shape = new() };
-        var unused = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/Mixed/Recorded.mp4", false);
+        var unused = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/Mixed/Recorded.mp4");
         var file = Project(ProjectDocument.CreateDefault("Show") with { Assets = [unused] }, clip);
         var target = Path.Combine(root.FullName, unused.Path);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);

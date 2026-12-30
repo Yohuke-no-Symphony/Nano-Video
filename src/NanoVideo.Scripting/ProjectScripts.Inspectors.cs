@@ -43,7 +43,7 @@ public sealed partial class ProjectScripts
             }
             else if (drawer && field is not null)
             {
-                // nameof 和原始稳定键指向同一字段。先归一再检查重复注册。
+                // nameof and the original stable key identify the same field. Normalize them before checking for duplicate registrations.
                 var candidates = new HashSet<string>();
                 for (var owner = targetType; owner is not null; owner = owner.BaseType)
                 {

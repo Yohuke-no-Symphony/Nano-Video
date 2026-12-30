@@ -15,7 +15,7 @@ public sealed class SuspendedCompositionTests
         var directory = Directory.CreateTempSubdirectory("nv-generator-");
         try
         {
-            var picture = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(directory.FullName, "saved.png"), true);
+            var picture = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/saved.png");
             var input = Subgraphs.Port(true, "Picture", "Layer", 40, 240);
             var gain = Subgraphs.Port(true, "Gain", "Number", 40, 320);
             var source = EffectGraphs.Create(GraphKind.Generator, "Overlay");
@@ -113,8 +113,8 @@ public sealed class SuspendedCompositionTests
         var directory = Directory.CreateTempSubdirectory("nv-archived-");
         try
         {
-            var original = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(directory.FullName, "source.png"), true);
-            var picture = original with { Id = Guid.NewGuid(), Path = Path.Combine(directory.FullName, "override.png") };
+            var original = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/source.png");
+            var picture = original with { Id = Guid.NewGuid(), Path = "Assets/override.png" };
             var text = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 2) { Text = new("Default"), FieldName = "Title" };
             var leaf = Timeline("Leaf", text);
             var nested = new Clip(Guid.NewGuid(), "Nested", ClipKind.Composition, 0, 2) { CompositionId = leaf.Id };

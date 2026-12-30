@@ -33,7 +33,7 @@ public static partial class CompositionVariants
         return targets;
     }
 
-    /// <summary>将保存的本地差异还原到原位置，或只把修改过的字段移植到指定的兼容目标。</summary>
+    /// <summary>Restores saved local changes in place or transfers only edited fields to a compatible target.</summary>
     public static ProjectDocument Recover(ProjectDocument document, Guid variantId, Guid editId, Guid? targetId = null)
     {
         document = TimelineFiles.Capture(document);

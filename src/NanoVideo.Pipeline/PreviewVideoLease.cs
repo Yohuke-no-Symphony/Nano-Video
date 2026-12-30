@@ -2,7 +2,7 @@ using NanoVideo.Media;
 
 namespace NanoVideo.Pipeline;
 
-// 接管 AcquireFrameAsync 返回的引用。录制完成后，已写入 SKPicture 的图像另有自己的像素引用。
+// Takes ownership of the reference returned by AcquireFrameAsync. Images recorded in SKPicture hold their own pixel references after recording.
 internal sealed class PreviewVideoLease : IDisposable
 {
     private List<VideoFrameStorage>? decoded;

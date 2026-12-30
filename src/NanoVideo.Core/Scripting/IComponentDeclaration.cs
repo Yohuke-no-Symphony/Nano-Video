@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Scripting;
 
-/// <summary>编辑命令用于校验依赖和互斥的静态类型信息，查询时无需运行工程代码。</summary>
+/// <summary>Static type information for edit commands to validate dependencies and exclusions without running project code.</summary>
 public interface IComponentDeclaration
 {
     Guid ScriptId { get; }

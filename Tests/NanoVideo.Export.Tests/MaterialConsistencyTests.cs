@@ -58,7 +58,7 @@ public sealed class MaterialConsistencyTests
         {
             var first = Guid.NewGuid();
             var second = Guid.NewGuid();
-            var absent = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(directory.FullName, "retired.mp4"), true);
+            var absent = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/retired.mp4");
             var material = new MaterialAsset(Guid.NewGuid(), first)
             {
                 Passes = [new(first), new(second) { Inputs = new() { ["detail"] = input } }],

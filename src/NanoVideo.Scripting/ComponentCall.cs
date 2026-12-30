@@ -3,7 +3,7 @@ using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>一个源帧内的组件调用。每项保留独立的片段局部时钟、对象和实例标识。</summary>
+/// <summary>Component calls for one source frame. Each item retains its local clip clock, object ID and instance ID.</summary>
 public readonly record struct ComponentCall(Guid ScriptId, FrameContext Frame, ComponentInputs Inputs)
 {
     internal bool CanShareRequest(ComponentCall first, ScriptBuild build) =>

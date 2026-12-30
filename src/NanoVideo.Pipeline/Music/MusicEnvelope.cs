@@ -2,7 +2,7 @@ using NanoVideo.Media;
 
 namespace NanoVideo.Pipeline;
 
-// 按音轨源采样网格保存包络检查点。任意位置都从同一个检查点求值，倒放和跳转不依赖前一帧。
+// Stores envelope checkpoints on the source audio sample grid. Each position uses a consistent checkpoint so reverse playback and seeks are independent of the previous frame.
 internal sealed class MusicEnvelope
 {
     private const int STRIDE = 64;

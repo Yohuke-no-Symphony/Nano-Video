@@ -60,7 +60,7 @@ public static class AssetCatalog
         {
             foreach (var key in effect.Bindings.Keys)
             {
-                // 非媒体绑定（标记、画面焦点等）只需检查引用是否仍在时间线中。
+                // For non-media bindings such as markers and visual focus, check only that the timeline still contains the target.
                 if (Guid.TryParse(key, out var nodeId) &&
                     (mediaInputs.Contains((effect.Id, nodeId)) ||
                      compiledNodes is not null && effect.UsesGraph && compiledNodes(effect.GraphId).All(n => n.Id != nodeId)))
@@ -93,12 +93,12 @@ public static class AssetCatalog
         }
         catch (JsonException)
         {
-            // 资产刷新可能恰逢其他程序正在写入 JSON 文件，等待下次刷新再识别。
+            // Another program may be writing JSON during asset refresh. Retry on the next refresh.
         }
         throw new NotSupportedException(LanguageCatalog.Format("AssetImportUnsupported", Path.GetFileName(path)));
     }
 
-    /// <summary>拖动预览只判断可能的类型，导入和重新链接时再实际识别内容。</summary>
+    /// <summary>Drag previews infer possible types. Import and relink operations inspect the file contents.</summary>
     public static AssetKind CandidateKind(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".mid" or ".midi" or ".json" => AssetKind.Midi,
@@ -108,15 +108,8 @@ public static class AssetCatalog
         _ => throw new NotSupportedException(LanguageCatalog.Format("AssetImportUnsupported", Path.GetFileName(path)))
     };
 
-    public static string Resolve(ProjectFile file, ProjectAsset asset)
-    {
-        if (asset.Linked)
-        {
-            return asset.Path;
-        }
-
-        return AssetDisk.Resolve(file.DirectoryPath, asset.Path);
-    }
+    public static string Resolve(ProjectFile file, ProjectAsset asset) =>
+        AssetDisk.Resolve(file.DirectoryPath, asset.Path);
 
     public static bool IsProjectPath(ProjectFile file, string path)
     {
@@ -124,10 +117,10 @@ public static class AssetCatalog
         return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar);
     }
 
-    public static ProjectFile Import(ProjectFile file, string source, bool? link = null, Guid? preferredFolder = null) =>
-        Import(file, source, out _, link, preferredFolder, default);
+    public static ProjectFile Import(ProjectFile file, string source, Guid? preferredFolder = null) =>
+        Import(file, source, out _, preferredFolder, default);
 
-    public static ProjectFile Import(ProjectFile file, string source, out ProjectAsset imported, bool? link,
+    public static ProjectFile Import(ProjectFile file, string source, out ProjectAsset imported,
         Guid? preferredFolder, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -135,26 +128,26 @@ public static class AssetCatalog
         var kind = CandidateKind(source);
         if (IsProjectPath(file, source))
         {
-            // Finder 已经复制到项目中的文件保留实际位置，随行的 .meta 仍由同一轮扫描验证。
+            // Keep files copied into the project by Finder in place and validate their .meta files in the same scan.
             var relative = AssetDisk.Relative(file, source);
             _ = AssetDisk.Resolve(file.DirectoryPath, relative);
             _ = Classify(source);
             var registered = AssetDatabase.Refresh(file, reloadDocuments: false);
             imported = registered.Document.Assets.FirstOrDefault(asset =>
-                !asset.Linked && asset.Path.Equals(relative, StringComparison.OrdinalIgnoreCase))
+                asset.Path.Equals(relative, StringComparison.OrdinalIgnoreCase))
                 ?? throw AssetMetadata.Invalid(relative);
             return registered;
         }
-        var asset = new ProjectAsset(Guid.NewGuid(), kind, source, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), kind, source);
         var document = file.Document;
         var root = AssetFolders.Root;
         var folderId = preferredFolder is { } id && AssetFolders.RootOf(document, id) == root ? id : root;
-        imported = Bind(file.DirectoryPath, asset, source, link ?? false, AssetFolders.RelativePath(document, folderId), token);
+        imported = Bind(file.DirectoryPath, asset, source, AssetFolders.RelativePath(document, folderId), token);
         document = document with { Assets = [.. document.Assets, imported] };
         return file with { Document = folderId == root ? document : AssetFolders.MoveAsset(document, imported.Id, folderId) };
     }
 
-    public static ProjectAsset Bind(string directory, ProjectAsset asset, string source, bool link, string? folder = null,
+    public static ProjectAsset Bind(string directory, ProjectAsset asset, string source, string? folder = null,
         CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -166,11 +159,6 @@ public static class AssetCatalog
         {
             throw new InvalidDataException(LanguageCatalog.Get("AssetRelinkTypeMismatch"));
         }
-        if (link)
-        {
-            return asset with { Path = Path.GetFullPath(source), Linked = true };
-        }
-
         var parent = folder ?? "Assets";
         var relative = AssetDisk.AvailablePath(directory, parent, Path.GetFileName(source));
         var destination = AssetDisk.Resolve(directory, relative);
@@ -180,7 +168,7 @@ public static class AssetCatalog
         {
             var fingerprint = AssetDisk.Stamp(destination);
             AssetMetadata.Ensure(directory, destination, asset.Id, "Media");
-            return asset with { Path = relative, Linked = false, Fingerprint = fingerprint };
+            return asset with { Path = relative, Fingerprint = fingerprint };
         }
         catch
         {
@@ -191,56 +179,11 @@ public static class AssetCatalog
 
     public static void VerifyBinding(ProjectFile file, ProjectAsset asset)
     {
-        if (asset.Linked)
-        {
-            return;
-        }
         var path = Resolve(file, asset);
         AssetMetadata.Check(file.DirectoryPath, path, asset.Id, "Media");
         if (File.Exists(path) && asset.Fingerprint is { } stamp && AssetDisk.Stamp(path) != stamp)
         {
             throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", asset.Name));
-        }
-    }
-
-    public static ProjectFile Collect(ProjectFile file, CancellationToken token = default)
-    {
-        var linked = file.Document.Assets.Where(asset => asset.Linked).ToArray();
-        foreach (var asset in linked)
-        {
-            if (!File.Exists(asset.Path))
-            {
-                throw new FileNotFoundException(LanguageCatalog.Format("AssetRelinkBeforeCollect",
-                    asset.Name), asset.Path);
-            }
-        }
-        var assets = file.Document.Assets.ToArray();
-        var created = new List<ProjectAsset>();
-        try
-        {
-            for (var i = 0; i < assets.Length; i++)
-            {
-                var asset = assets[i];
-                if (!asset.Linked)
-                {
-                    continue;
-                }
-                var folder = AssetFolders.RelativePath(file.Document, AssetFolders.FolderOf(file.Document, asset));
-                assets[i] = Bind(file.DirectoryPath, asset, asset.Path, false, folder, token);
-                created.Add(assets[i]);
-            }
-            token.ThrowIfCancellationRequested();
-            return file with { Document = file.Document with { Assets = assets } };
-        }
-        catch
-        {
-            foreach (var asset in created)
-            {
-                var path = Resolve(file, asset);
-                File.Delete(path + ".meta");
-                File.Delete(path);
-            }
-            throw;
         }
     }
 }

@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>同一个实例模型保留参数、曲线、绑定及资源引用，角色决定输入与执行阶段。</summary>
+/// <summary>Instances share one model for parameters, curves, bindings and resource references. The role determines inputs and execution stage.</summary>
 public enum EffectRole
 {
     Graph,

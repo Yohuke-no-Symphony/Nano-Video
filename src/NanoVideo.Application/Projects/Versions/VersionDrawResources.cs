@@ -10,7 +10,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-// 编辑引用和冻结使用同一套语法和符号规则。不会发射程序集、加载用户类型或调用脚本。
+// Reference editing and freezing share syntax and symbol rules. Neither emits assemblies, loads user types or runs scripts.
 internal sealed class VersionDrawResources(CSharpCompilation compilation, CancellationToken token,
     ScriptResourceChanges? changes = null)
 {
@@ -18,7 +18,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         .Split(Path.PathSeparator)
         .Where(path => Path.GetFileName(path) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or
             "System.Collections.dll" or "System.Linq.dll" or "netstandard.dll")
-        .Append(typeof(FrameContext).Assembly.Location).Distinct()
+        .Append(typeof(FrameContext).Assembly.Location).Append(typeof(ComponentCatalog).Assembly.Location).Distinct()
         .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
 
     private readonly Dictionary<SyntaxTree, SemanticModel> models = [];
@@ -74,7 +74,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
             {
                 continue;
             }
-            // 共享编译单元，逐脚本追踪调用，避免把经由同一辅助方法传入的不同素材混在一起。
+            // Share the compilation but track calls per script to distinguish assets passed through the same helper.
             var analysis = new VersionDrawResources(compilation, token, changes);
             analysis.ReadRoot(trees[i].GetRoot(token), strict: false);
             analysis.FindInputs();
@@ -308,7 +308,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         usage.Searches.Add((filter, [.. folders], false, type is null ? null : typeof(AssetReader).Assembly.GetType(type)));
     }
 
-    // 从明确的资源 API 反向跟随赋值、局部常量和辅助方法，普通 GUID 文本与注释不会成为强依赖。
+    // Trace assignments, local constants and helpers back from known resource APIs. Ignore ordinary GUID strings and comments.
     private void FollowValues()
     {
         FollowValues(inputs, false);
@@ -350,7 +350,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                         changes?.RecordPath(path.SyntaxTree, path.Span, value);
                     }
                 }
-                // const 引用的值来自声明，保留引用处的标识符，仅改写确实被复制的声明。
+                // A const gets its value from its declaration. Rewrite only copied declarations and preserve identifiers at use sites.
                 if (changes is null || expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax
                     or ParenthesizedExpressionSyntax or CastExpressionSyntax))
                 {
@@ -423,7 +423,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 }
                 continue;
             }
-            // 同一辅助函数可能还被用于读取普通标识符。这里只追踪流入资源属性的调用点。
+            // The same helper may read ordinary identifiers. Track only calls that feed resource properties.
             if (symbol is IMethodSymbol call && returnedParameters.Count > 0)
             {
                 foreach (var parameter in call.OriginalDefinition.Parameters.Where(returnedParameters.Contains))

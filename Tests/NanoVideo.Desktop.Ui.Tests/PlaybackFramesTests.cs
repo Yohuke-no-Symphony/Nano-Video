@@ -56,7 +56,7 @@ public sealed class PlaybackFramesTests : IDisposable
             Assert.Equal(3, count);
             Add(0, 3, SKColors.Red, new(0, new(24)));
             Add(2, 3, SKColors.Blue, new(1, new(24)));
-            // 源帧 2 在 33.3 ms 就已存在，但第二个显示时窗到 41.7 ms 才开始。
+            // Source frame 2 exists at 33.3 ms but the second presentation window starts at 41.7 ms.
             Assert.True(frames.NeedsRefresh(.038, false));
             Assert.True(frames.NeedsRefresh(.038, true));
             Assert.Equal(SKColors.Red, At(.038, 3));

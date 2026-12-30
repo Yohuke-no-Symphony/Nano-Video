@@ -1,17 +1,16 @@
 using System.Text;
 using System.Security;
 using NanoVideo.Application.Projects;
-using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.ScriptProjects;
 
-/// <summary>为工程创建可独立构建的脚本工作区，读取修改时不执行用户代码。</summary>
+/// <summary>Creates a standalone script workspace and reads edits without executing user code.</summary>
 public static class ScriptWorkspace
 {
-    // 无文件的代码片段可以独立导出，已保存工程直接引用 Assets 内的源文件。
+    // Export in-memory snippets independently. Saved projects reference source files directly under Assets.
     private static bool Legacy(ProjectFile file) => file.Document.Scripts.All(s => s.Path is null) &&
         file.Document.Scripts.Any(s => s.Kind != "Shader" && !ScriptAsset.IsFullSource(s.Source));
 
@@ -47,7 +46,7 @@ public static class ScriptWorkspace
         return Path.Combine(Path.GetDirectoryName(ProjectPath(file))!, Name(script));
     }
 
-    /// <summary>为命令行和旧式片段保留显式导出入口。</summary>
+    /// <summary>Keep an explicit export entry point for command-line use and existing snippets.</summary>
     public static string Export(ProjectFile file)
     {
         return Legacy(file) ? WriteProject(file, false) : UpdateProject(ScriptFiles.Save(file));
@@ -103,8 +102,13 @@ public static class ScriptWorkspace
                 .Replace("@", "%40").Replace(";", "%3B").Replace("*", "%2A").Replace("?", "%3F"));
             entries.AppendLine($"    <None Include=\"{path}\" />");
         }
-        sync.AddReference(typeof(FrameContext).Assembly);
-        sync.AddReference(typeof(ScriptLanguage).Assembly);
+        var references = new StringBuilder();
+        foreach (var assembly in ScriptLanguage.ReferenceAssemblies)
+        {
+            sync.AddReference(assembly);
+            var name = SecurityElement.Escape(assembly.GetName().Name);
+            references.AppendLine($"    <Reference Include=\"{name}\" HintPath=\"lib/{name}.dll\" />");
+        }
         sync.AddProject($$"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
@@ -117,9 +121,7 @@ public static class ScriptWorkspace
                 <Nullable>disable</Nullable>
               </PropertyGroup>
               <ItemGroup>
-                <Reference Include="NanoVideo.Core" HintPath="lib/NanoVideo.Core.dll" />
-                <Reference Include="NanoVideo.Scripting" HintPath="lib/NanoVideo.Scripting.dll" />
-            {{entries}}  </ItemGroup>
+            {{references}}{{entries}}  </ItemGroup>
             </Project>
             """);
         var solutionName = Path.GetFileNameWithoutExtension(project);
@@ -146,7 +148,7 @@ public static class ScriptWorkspace
         return project;
     }
 
-    /// <summary>仅读取外部改动。调用方将返回值应用到工程后再 Export，确认新的同步基线。</summary>
+    /// <summary>Read external changes only. The caller applies the result and then exports to establish the next sync baseline.</summary>
     public static ScriptAsset[] ReadChanges(ProjectFile file)
     {
         if (!Legacy(file))

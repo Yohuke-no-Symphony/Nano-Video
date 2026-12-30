@@ -15,7 +15,7 @@ internal sealed record ScriptResponse(ScriptResult? Result = null, ScriptLog? Lo
 
     internal static string Serialize(ScriptResult result, int? nextComponent = null)
     {
-        // Commands 为兼容单输出脚本保留。多端口节点的主图层只跨进程传一次。
+        // Keep Commands for single-output scripts. Send the primary layer only once for nodes with multiple ports.
         if (result.Commands.Length > 0)
         {
             foreach (var (key, layer) in result.Layers)

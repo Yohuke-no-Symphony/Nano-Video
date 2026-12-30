@@ -39,7 +39,6 @@ internal sealed partial class StudioController
                     continue;
                 }
                 CheckVariantFile(file);
-                var copyLinked = review.CopyLinked;
                 await Operations.RunAsync("Tasks.RetainOutput", context => Task.Run(async () =>
                 {
                     var token = context.CancellationToken;
@@ -50,7 +49,7 @@ internal sealed partial class StudioController
                         throw new VariantStaleException();
                     }
                     var versions = new ProjectVersions(target with { Document = result.Document });
-                    await versions.SaveAsync(ProjectVersions.OutputReference(id), copyLinked, token);
+                    await versions.SaveAsync(ProjectVersions.OutputReference(id), token);
                 }, context.CancellationToken), canCancel: true);
                 continue;
             }

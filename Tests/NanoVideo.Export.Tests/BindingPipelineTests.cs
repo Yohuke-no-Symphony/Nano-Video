@@ -15,7 +15,7 @@ public sealed class BindingPipelineTests : IDisposable
     [Fact]
     public async Task OverlappingMutedClipSourcesCancelBeforeEnergyAnalysisAndAssetsIgnoreCuts()
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, fixture.Path, true);
+        var asset = FixtureMedia.Import(fixture.DirectoryPath, fixture.Path);
         var left = new Clip(Guid.NewGuid(), "前段", ClipKind.Audio, .25, .5) { AssetId = asset.Id, Muted = true };
         var right = left with { Id = Guid.NewGuid(), Start = .5, SourceIn = .258 };
         var top = Row(left);
@@ -112,7 +112,7 @@ public sealed class BindingPipelineTests : IDisposable
         await File.WriteAllTextAsync(path, """
             {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"test","notes":[[0,0.5,48,80],[1,1.5,72,80]]}]}
             """);
-        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path, true);
+        var score = FixtureMedia.Import(fixture.DirectoryPath, path);
         var a = new Clip(Guid.NewGuid(), "a", ClipKind.Midi, 0, .5) { AssetId = score.Id };
         var b = a with { Id = Guid.NewGuid(), SourceIn = 1 };
         var source = NodeCatalog.Create("Midi", 0, 0);
@@ -135,7 +135,7 @@ public sealed class BindingPipelineTests : IDisposable
         image.Erase(color);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         File.WriteAllBytes(path, data.ToArray());
-        return new(Guid.NewGuid(), AssetKind.Image, path, true);
+        return FixtureMedia.Import(fixture.DirectoryPath, path);
     }
 
     private static Track Row(Clip clip) => new(Guid.NewGuid(), clip.Name, TrackKind.Standard) { Clips = [clip] };

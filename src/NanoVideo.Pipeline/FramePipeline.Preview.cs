@@ -59,7 +59,7 @@ internal sealed partial class FramePipeline
         try
         {
             using var lease = lifetime.Enter(default);
-            // 脚本可以读取未保存的时间线、图与引用关系。旧工作进程和模拟历史绑定到整份目录。
+            // Scripts can read unsaved timelines, graphs and references. Existing workers and simulation history belong to the entire catalog.
             if (scriptUsesDirectory && (authored.Sequence != next.Sequence ||
                 !authored.Timelines.SequenceEqual(next.Timelines) || !authored.Graphs.SequenceEqual(next.Graphs)))
             {
@@ -107,7 +107,7 @@ internal sealed partial class FramePipeline
             resolved = new(programs);
             foreach (var asset in next.Graphs.Where(g => programs.ContainsKey(g.Id)))
             {
-                resolved[asset.Id] = EffectProgramCache.Resolve(asset, next.Graphs);
+                resolved[asset.Id] = EffectProgramCache.Resolve(modules, asset, next.Graphs);
             }
         }
         Dictionary<FramePipeline, FramePreview>? children = null;
@@ -151,7 +151,7 @@ internal sealed partial class FramePipeline
 
     private static bool SameResources(ProjectDocument loaded, ProjectDocument next)
     {
-        // 保存会重新生成索引。预合成使用其实际引用的时间线逐层核对。
+        // Saving regenerates the index. Check each precomposition against the timeline it references.
         var indexed = loaded with
         {
             Sequence = next.Sequence, Timelines = next.Timelines, TimelineFiles = next.TimelineFiles,
@@ -179,7 +179,7 @@ internal sealed partial class FramePipeline
             }
             if (GraphModes.IsShader(original[i].Kind))
             {
-                // 更新端口默认值也会改变生成的 HLSL，须与 Pass 和历史共同换版。
+                // Port defaults also affect generated HLSL. Update their revision together with passes and history.
                 return false;
             }
             var a = original[i].Graph;

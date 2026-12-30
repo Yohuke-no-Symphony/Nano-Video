@@ -107,7 +107,7 @@ public sealed class StudioTaskService : IStudioTaskService
                 }
 
                 handle.Update(handle.Snapshot with { State = StudioTaskState.Cancelling, CanCancel = false });
-                // CancelAsync 同步标记令牌，回调在锁外异步执行。进入提交与接受取消互斥。
+                // CancelAsync marks the token synchronously and runs callbacks outside the lock. Starting a commit and accepting cancellation are mutually exclusive.
                 handle.CancellationCallbacks = handle.Cancellation.CancelAsync();
             }
             ready = ScheduleUnderLock();
@@ -233,7 +233,7 @@ public sealed class StudioTaskService : IStudioTaskService
                 ready.Add(entry);
                 available--;
             }
-            // 等待中的任务也预留全部资源。无关任务可越过它，后来的同资源任务不能插队。
+            // Waiting tasks reserve all their resources. Unrelated tasks may pass them, while later tasks needing the same resources must wait.
             reserved.UnionWith(entry.Resources);
         }
         return ready;
@@ -251,7 +251,7 @@ public sealed class StudioTaskService : IStudioTaskService
     private async Task ExecuteAsync<T>(StudioTaskEntry entry, Func<StudioTaskContext, Task<T>> execute,
         TaskCompletionSource<T> completion)
     {
-        // 已就绪的任务直接执行，排队任务由 await 在提交方上下文恢复。
+        // Run ready tasks immediately. Await resumes queued tasks in the submitter's context.
         var submitter = SynchronizationContext.Current;
         if (!await entry.Ready.Task)
         {
@@ -283,7 +283,7 @@ public sealed class StudioTaskService : IStudioTaskService
         {
             error = ex;
         }
-        // 取消仅是请求，已成功返回的结果不能因迟到的请求而丢失。
+        // Cancellation is a request. Keep a successful result even if cancellation arrives late.
         var state = error switch
         {
             null => StudioTaskState.Succeeded,
@@ -315,7 +315,7 @@ public sealed class StudioTaskService : IStudioTaskService
     private static async Task<T> InvokeAsync<T>(SynchronizationContext? submitter,
         Func<StudioTaskContext, Task<T>> execute, StudioTaskContext context)
     {
-        // 一些 Post 实现只负责调度，不会设置 Current。隔离委托对调用方环境的修改。
+        // Some Post implementations only schedule work. Isolate changes to Current from the caller's environment.
         var previous = SynchronizationContext.Current;
         Task<T> operation;
         try
@@ -354,14 +354,14 @@ public sealed class StudioTaskService : IStudioTaskService
         }
         catch (Exception)
         {
-            // 外部异常可重写 Message，读取失败也必须让任务结束。
+            // External exceptions can override Message. Finish the task even if reading that property throws.
             return error.GetType().Name;
         }
     }
 
     private static async Task WaitForCleanupAsync(Task[] completions)
     {
-        // 业务异常由各自的句柄传递，不影响窗口等待资源清理。
+        // Individual handles carry task errors so the window can still wait for resource cleanup.
         await Task.WhenAll(completions).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
@@ -375,7 +375,7 @@ public sealed class StudioTaskService : IStudioTaskService
             }
             catch (Exception)
             {
-                // 一个窗口的订阅者异常不能中断任务或其他窗口的刷新。
+                // An exception in one window's subscriber must allow tasks and other windows to keep updating.
             }
         }
     }

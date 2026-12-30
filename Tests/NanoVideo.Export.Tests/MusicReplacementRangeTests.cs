@@ -20,9 +20,9 @@ public sealed class MusicReplacementRangeTests
             var path = Path.Combine(root.FullName, "calibration.wav");
             await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
                 "aevalsrc=if(between(t\\,60.25\\,60.28)+between(t\\,62\\,62.01)\\,0.75\\,0):d=85:s=48000", path);
-            var prior = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, Path.Combine(root.FullName, "old.wav"), true);
+            var prior = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, Path.Combine(root.FullName, "old.wav"));
             await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:d=24", prior.Path);
-            var next = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, path, true);
+            var next = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, path);
             var controller = new MusicController(Guid.NewGuid(), "Track") { AssetId = prior.Id };
             var driver = new PropertyDriver(Guid.NewGuid(), DriverOperation.Replace)
             {
@@ -36,7 +36,7 @@ public sealed class MusicReplacementRangeTests
                 Drivers = new() { ["Opacity"] = [driver] }
             };
             var picture = new Track(Guid.NewGuid(), "Picture", TrackKind.Standard) { Clips = [card] };
-            var project = ProjectCreationService.Create(root.FullName, new ProjectDocument("Range", 64, 48, new(24))
+            var project = FixtureMedia.Create(root.FullName, new ProjectDocument("Range", 64, 48, new(24))
             {
                 MasterId = prior.Id, Assets = [prior, next],
                 Sequence = new()

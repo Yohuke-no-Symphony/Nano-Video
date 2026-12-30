@@ -10,7 +10,7 @@ namespace NanoVideo.Media;
 
 public sealed partial class DualWindowSpectrum
 {
-    // 改动窗函数、滤波器、归一化规则或存储布局时递增。
+    // Increment when the window, filter, normalization or storage layout changes.
     private const int ALGORITHM_VERSION = 2;
     private const int FRAME_BYTES = STRIDE * sizeof(float);
     private const int BLOCK_FRAMES = 512;
@@ -24,11 +24,11 @@ public sealed partial class DualWindowSpectrum
         table = values;
     }
 
-    /// <summary>按音频内容、帧率和算法版本复用全曲分析。损坏的频谱在重新分析完成后原子替换。</summary>
+    /// <summary>Reuse analysis by audio content, frame rate and algorithm version. Atomically replace corrupt spectra after recomputation.</summary>
     public static Task<DualWindowSpectrum> LoadCachedAsync(string path, FrameRate frameRate, string directory,
         CancellationToken token = default) => LoadCachedAsync(path, frameRate, directory, null, token);
 
-    /// <summary>读取或构建完整频谱，并报告缓存及计算进度。</summary>
+    /// <summary>Read or build the complete spectrum and report cache and computation progress.</summary>
     public static Task<DualWindowSpectrum> LoadCachedAsync(string path, FrameRate frameRate, string directory,
         IProgress<SpectrumProgress>? progress, CancellationToken token)
     {
@@ -65,7 +65,7 @@ public sealed partial class DualWindowSpectrum
             {
                 break;
             }
-            // 发起方取消或失败时，仍在等待的调用方可以接手。
+            // Another waiting caller can take over if the initiator cancels or fails.
             progress?.Report(new(SpectrumStage.Waiting));
             if (await owner.Task.WaitAsync(token).ConfigureAwait(false) is { } shared)
             {
@@ -160,7 +160,7 @@ public sealed partial class DualWindowSpectrum
     private static byte[] Transfer(FileStream file, Span<float> values, ReadOnlySpan<byte> header, string key,
         CancellationToken token)
     {
-        // 校验范围包含文件名中的键，不能将另一首歌或另一算法版本的完整缓存直接改名替代。
+        // Include the filename key in validation so renaming a cache cannot substitute another track or algorithm version.
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(Encoding.ASCII.GetBytes(key));
         hash.AppendData(header);

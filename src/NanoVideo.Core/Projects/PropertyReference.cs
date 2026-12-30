@@ -1,4 +1,4 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>合成实例内的属性地址。效果使用实例标识，属性使用稳定键名。</summary>
+/// <summary>Property address inside a composition instance. Effects use instance IDs and properties use stable keys.</summary>
 public readonly record struct PropertyReference(Guid ObjectId, string Property);

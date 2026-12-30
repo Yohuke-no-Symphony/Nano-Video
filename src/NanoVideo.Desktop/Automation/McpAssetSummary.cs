@@ -9,6 +9,6 @@ internal sealed record McpAssetSummary(Guid AssetId, string Kind, string Name, s
 {
     internal static McpAssetSummary From(AssetInfo item) => new(item.Id,
         JsonNamingPolicy.CamelCase.ConvertName(item.Type.ToString()), item.Name, item.Path, item.FolderId, item.Folder,
-        item.Linked ? "linked" : string.IsNullOrEmpty(item.Path) ? "embedded" : "project",
+        string.IsNullOrEmpty(item.Path) ? "embedded" : "project",
         item.Missing, item.MissingReference, item.GraphKind);
 }

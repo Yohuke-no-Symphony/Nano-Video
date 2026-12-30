@@ -209,7 +209,7 @@ internal sealed partial class SourcePreviewViewModel
         }
     }
 
-    // 拖动时合并请求，永远只保留当前素材的最后一次定位。播放中允许完成的帧按顺序显示。
+    // During scrubbing keep only the last seek for the current asset. During playback present completed frames in order.
     private async Task RenderAsync(SourcePlayer source, CancellationToken token)
     {
         try
@@ -219,7 +219,7 @@ internal sealed partial class SourcePreviewViewModel
             {
                 number = requested;
                 var start = Stopwatch.GetTimestamp();
-                // 放大查看或逐帧定位时保留源像素。适应窗口时允许使用同一 PTS 区间的缩小帧。
+                // Keep source pixels for zooming and frame stepping. Fit mode may reuse reduced frames from the same PTS interval.
                 var divisor = adaptive.Select(quality, Playing, scrubbing, Scale == 0 && IsVideo);
                 var frame = await source.GetFrameAsync(Position, token, divisor > 1 ? new PreviewRender(divisor) : null);
                 if (token.IsCancellationRequested)

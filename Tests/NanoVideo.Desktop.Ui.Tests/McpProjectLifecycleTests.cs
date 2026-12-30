@@ -30,6 +30,21 @@ public sealed class McpProjectLifecycleTests
     }
 
     [AvaloniaFact]
+    public async Task CreatingProjectsRejectsTheRemovedLinkAudioOption()
+    {
+        await using var fixture = new McpStudioFixture();
+        var create = Command("project_create", new
+        {
+            fixture.Host.InstanceId, mode = "new", parentDirectory = fixture.Root,
+            name = "External", requestId = Guid.NewGuid(), linkAudio = true
+        });
+        var failure = await Assert.ThrowsAsync<McpFailure>(() => fixture.Automation.InvokeAsync(create));
+        Assert.Equal("invalid_arguments", failure.Code);
+        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "External")));
+        Assert.Same(fixture.Studio, Assert.Single(fixture.Host.Sessions));
+    }
+
+    [AvaloniaFact]
     public async Task CloseReturnsToWelcomeAndNewSessionReplaysOnlyTheOriginalReceipt()
     {
         await using var fixture = new McpStudioFixture();
@@ -203,7 +218,7 @@ public sealed class McpProjectLifecycleTests
     {
         await using var fixture = new McpStudioFixture();
         var studio = fixture.Studio;
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(fixture.Root, "missing.png"), true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/missing.png");
         var file = ProjectCreationService.Create(fixture.Root, ProjectDocument.CreateDefault("Offline") with { Assets = [asset] });
         Task<JsonElement> Open(bool allow) => fixture.InvokeAsync("project_open",
             new { fixture.Host.InstanceId, studio.WindowId, file.Path, mode = "current", openWithoutMedia = allow });

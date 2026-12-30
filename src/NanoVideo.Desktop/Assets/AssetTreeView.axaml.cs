@@ -27,7 +27,6 @@ public sealed partial class AssetTreeView : UserControl
     internal event Action<Guid>? InsertGraphRequested;
     internal Func<Guid, string?> GraphInsertionError { get; set; } = _ => UiLanguage.Get("GraphOpenFromAssets");
     internal event Action? RefreshRequested;
-    internal event Action? CollectRequested;
     internal event Action? RelinkRequested;
     internal event Action<string, Guid>? CreateScriptRequested;
     internal event Action<Guid>? InsertScriptRequested;
@@ -565,9 +564,8 @@ public sealed partial class AssetTreeView : UserControl
             return;
         }
         var all = rows.SelectMany(row => row.DescendantsAndSelf()).ToArray();
-        var hint = promote ? UiLanguage.Get("AssetRemoveFolderHint") : all.All(row => row.Linked)
-            ? UiLanguage.Get("AssetUnlinkHint") : UiLanguage.Format("ProjectDeleteImpact",
-                all.Count(row => !row.Linked && !row.IsFolder), all.Count(row => row.IsFolder), all.Count(row => row.Linked));
+        var hint = promote ? UiLanguage.Get("AssetRemoveFolderHint") :
+            UiLanguage.Format("ProjectDeleteImpact", all.Count(row => !row.IsFolder), all.Count(row => row.IsFolder));
         var message = UiLanguage.Format("AssetConfirmRemove", SelectionName(rows), hint);
         if (await Choose(Owner, UiLanguage.Get("RemoveAsset"), message, UiLanguage.Get("Remove"), UiLanguage.Get("Cancel")) == 1)
         {

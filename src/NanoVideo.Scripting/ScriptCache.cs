@@ -6,7 +6,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
 
-// 不从工程目录加载预生成的二进制内容。预览和导出只共享当前用户自行生成的缓存。
+// Never load prebuilt binaries from project folders. Preview and export share only caches generated locally by the current user.
 internal static class ScriptCache
 {
     internal static string? DirectoryPath
@@ -22,8 +22,11 @@ internal static class ScriptCache
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8);
-        writer.Write(typeof(ScriptCache).Module.ModuleVersionId.ToByteArray());
-        writer.Write(typeof(ScriptAsset).Module.ModuleVersionId.ToByteArray());
+        foreach (var reference in ScriptLanguage.ReferenceAssemblies)
+        {
+            writer.Write(reference.ManifestModule.ModuleVersionId.ToByteArray());
+        }
+        writer.Write(typeof(NanoVideo.Compiler.ManagedCompiler).Module.ModuleVersionId.ToByteArray());
         writer.Write(typeof(CSharpCompilation).Module.ModuleVersionId.ToByteArray());
         writer.Write(typeof(object).Module.ModuleVersionId.ToByteArray());
         for (var i = 0; i < scripts.Length; i++)
@@ -90,7 +93,7 @@ internal static class ScriptCache
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // 用户数据目录不可写时仍可使用本次编译的内存产物。
+            // Keep this compilation's in-memory output available when the user data directory is read-only.
         }
     }
 

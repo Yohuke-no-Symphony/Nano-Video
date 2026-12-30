@@ -134,7 +134,7 @@ internal sealed partial class SourcePlayer : IDisposable
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (!playback.IsPlaying)
         {
-            // 上一次选段的出点不应限制暂停后的自由定位。
+            // The previous selection's out point must not restrict seeking after pause.
             playback.Stop();
         }
         playback.Seek(Math.Clamp(seconds, 0, DurationSeconds));

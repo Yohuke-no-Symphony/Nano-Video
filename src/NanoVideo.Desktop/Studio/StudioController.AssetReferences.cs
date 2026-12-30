@@ -62,7 +62,7 @@ internal sealed partial class StudioController
 
         ProjectDocument Apply()
         {
-            // 显式选择与来源相同的值也会建立实例覆盖。重复选择已存值则不产生历史。
+            // Explicitly choosing the source value creates an override. Repeating a stored choice creates no history entry.
             var unchanged = descriptor.IsInherited ? assetId is null : descriptor.AssetId == assetId;
             return unchanged ? document : binding.Write(assetId);
         }
@@ -120,14 +120,13 @@ internal sealed partial class StudioController
         {
             return WrongAsset(field.AcceptedTypes).Message;
         }
-        // 新图在第一次保存工程时才落盘。已有文件的图仍需核对磁盘状态。
+        // New graphs reach disk on first save. Check the disk state of existing graphs.
         if (!inspectContents || item.Type == ProjectAssetType.Graph && document.GraphFiles.All(reference => reference.Id != item.Id) ||
             item.Type == ProjectAssetType.Timeline && document.TimelineFiles.All(reference => reference.Id != item.Id))
         {
             return null;
         }
-        var location = item.Linked ? document.Assets.FirstOrDefault(asset => asset.Id == item.Id)?.Path :
-            File is { } file && item.Path is { } relative ? AssetDisk.Resolve(file.DirectoryPath, relative) : item.Path;
+        var location = File is { } file && item.Path is { } relative ? AssetDisk.Resolve(file.DirectoryPath, relative) : item.Path;
         if (location is { Length: > 0 } path)
         {
             if (!System.IO.File.Exists(path))

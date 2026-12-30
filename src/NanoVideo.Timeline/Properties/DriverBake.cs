@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>以属性宿主的局部秒数编辑独立的结果曲线。原始动画与驱动始终保留。</summary>
+/// <summary>Edits an independent result curve in seconds local to the property host. Preserves original animation and drivers.</summary>
 public static class DriverBake
 {
     public static IReadOnlyList<PropertyBake> Get(TimelineSequence sequence, PropertyReference address)
@@ -38,7 +38,7 @@ public static class DriverBake
     public static TimelineSequence Restore(TimelineSequence sequence, PropertyReference address) =>
         CanRestore(sequence, address) ? Set(sequence, address, Editable(sequence, address), []) : sequence;
 
-    /// <summary>在左闭右开区间内使用采样结果，额外采样终点作为最后一段的插值锚点。</summary>
+    /// <summary>Uses sampled results over a half-open interval and samples the endpoint as the final interpolation anchor.</summary>
     public static TimelineSequence Apply(TimelineSequence sequence, PropertyReference address, double localStart,
         double localEnd, double samplesPerSecond, Func<double, PropertyValue> sampleAtLocalSeconds)
     {
@@ -172,7 +172,7 @@ public static class DriverBake
 
     private static PropertyBake Slice(PropertyBake original, double start, double end)
     {
-        // 用已有曲线拆分算法补齐截点处的导数，避免重叠转换改变选区外的缓动。
+        // Use curve splitting to restore derivatives at cut points so overlapping conversions preserve easing outside the selection.
         var bounds = new AnimationCurve(string.Empty, [new(start, 0), new(end, 0)]);
         var channels = original.Channels.Select(curve =>
         {

@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace NanoVideo.Media;
 
-/// <summary>单个 Hann 窗及其对数三角滤波器组。构造后可供任意帧并发使用。</summary>
+/// <summary>A Hann window and logarithmic triangular filter bank, safe for concurrent frames after construction.</summary>
 internal sealed class SpectrumFilterBank : IDisposable
 {
     private readonly AccelerateFft? accelerated;
@@ -42,7 +42,7 @@ internal sealed class SpectrumFilterBank : IDisposable
                 .Select(bin => norm * Math.Max(0, 1 - Math.Abs(bin * scale - center) / width)).ToArray();
         }
 
-        // 独立积分得到低、中、高、全频能量，重叠的三角频带不能直接相加。
+        // Integrate bass, midrange, treble and broadband power separately because the triangular bands overlap.
         (int Low, double High)[] ranges = [(30, 180), (180, 2200), (2200, 16000), (20, sampleRate / 2d)];
         for (var i = 0; i < ranges.Length; i++)
         {
@@ -73,7 +73,7 @@ internal sealed class SpectrumFilterBank : IDisposable
         {
             Transform(real, imaginary);
         }
-        // 左声道作实部、右声道作虚部。正负频点的模平方之和为两路总功率的两倍。
+        // Pack left and right into the real and imaginary parts. The squared magnitudes of both frequency signs sum to twice the total stereo power.
         for (var bin = 0; bin <= length / 2; bin++)
         {
             var mirror = bin == 0 ? 0 : length - bin;
@@ -120,6 +120,6 @@ internal sealed class SpectrumFilterBank : IDisposable
         }
     }
 
-    /// <summary>释放当前窗口使用的原生变换计划。</summary>
+    /// <summary>Release the native transform plan for this window.</summary>
     public void Dispose() => accelerated?.Dispose();
 }

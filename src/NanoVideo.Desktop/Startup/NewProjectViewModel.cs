@@ -33,7 +33,6 @@ internal sealed partial class NewProjectViewModel : ObservableObject
             ? UiLanguage.Format("ProjectCopyName", document.Name)
             : UiLanguage.Get("UntitledProject"));
         parent = host.Settings.Workspace;
-        linkAudio = host.Settings.LinkAudio;
         width = document.Width.ToString();
         height = document.Height.ToString();
         rate = VideoFormats.FormatRate(document.FrameRate);
@@ -94,9 +93,6 @@ internal sealed partial class NewProjectViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAudio))]
     private string? audio;
-
-    [ObservableProperty]
-    private bool linkAudio;
 
     [ObservableProperty]
     private string target = "";
@@ -318,7 +314,6 @@ internal sealed partial class NewProjectViewModel : ObservableObject
                 document = new(Name, format.Width, format.Height, format.Rate);
             }
             var master = !Copy && HasAudio ? Audio : null;
-            var link = LinkAudio;
             return await operations.RunAsync(Copy ? "Tasks.SaveProjectCopy" : "Tasks.CreateProject", async context =>
             {
                 context.ReportProgress(new(Detail: document.Name));
@@ -328,7 +323,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
                     throw new InvalidDataException(UiLanguage.Get("MasterAudioNoStream"));
                 }
                 context.EnterCommit();
-                return await Task.Run(() => ProjectCreationService.Create(directory, document, source, master, link,
+                return await Task.Run(() => ProjectCreationService.Create(directory, document, source, master,
                     info?.DurationSeconds));
             }, canCancel: master is not null, resource: Target);
         }

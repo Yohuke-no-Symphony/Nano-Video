@@ -1,113 +1,125 @@
-# 项目结构与引用方向
+# Project structure and dependencies
 
-`NanoVideo.sln` 用 `src` 和 `Tests` 两个解决方案文件夹区分产品与测试。十五个产品项目面向 .NET 10。`Desktop` 组装各模块，桌面与命令行共用工程读写、求值和导出代码。
+English · [简体中文](architecture.zh-CN.md)
 
-| 项目 | 直接引用的产品项目 | 职责 |
+`NanoVideo.sln` separates the product from tests in the `src` and `Tests` solution folders. Nineteen product projects target .NET 10. `Pipeline` composes the runtime shared by the hosts. The desktop and command line share project I/O, evaluation and export code.
+
+| Project | Direct product references | Responsibilities |
 | --- | --- | --- |
-| Localization | 无 | 共享语言包、按 ID 查找文案和格式化消息 |
-| Core | Localization | 工程、素材目录、轨道、片段、标记、动画曲线、节点与端口模型，有理数帧率、帧上下文和绘图命令 |
-| Timeline | Core | 剪辑、同步插入和转场，活动片段、采样位置、变换、动画与属性驱动求值 |
-| Application | Core | 资源数据库、工程读写、合成实例、变体合并、依赖版本、模板和节点组复用 |
-| Media.Interop | Localization | 原生音视频接口、句柄和错误转换 |
-| Media | Core、Media.Interop | 音视频解码、立体声混音、播放时钟、分析缓存，MIDI 速度图、拍号和事件查询 |
-| Graph | Core | 节点目录、特效图编译、转场预设、端口和连线校验、变量依赖、分支与循环求值。通过回调处理具体图层类型 |
-| Scripting | Core | Roslyn 分析、补全和编译，独立 C# 工作进程及通信 |
-| Rendering | Core | SkiaSharp 绘图命令、HarfBuzz 文字排版、图层合成与 HLSL 材质 |
-| Export | Core、Media.Interop | 导出客户端、进程协议、帧排序、音轨与章节、原生编码封装及目标文件保护 |
-| Pipeline | Core、Application、Timeline、Graph、Rendering、Media、Scripting | 按帧调度音乐信号、组件、图层和预合成，验证编辑工具结果并冻结导出依赖 |
-| Export.Worker | Core、Application、Media、Pipeline、Export、Rendering | 在独立进程中渲染和编码 |
-| Mcp.Protocol | 无 | 本机管道消息、桌面窗口及能力描述、客户端和服务设置协议 |
-| Mcp | Mcp.Protocol | 独立的本机 MCP 服务，负责 Streamable HTTP、认证、实例路由与注册管理 |
-| Desktop | Core、Application、Timeline、Graph、Rendering、Media、Pipeline、Export、Scripting、Mcp.Protocol | Avalonia 工作台、脚本授权、播放、工程会话、桌面自动化及命令行入口。构建时另生成 Export.Worker 和 Mcp，均为独立进程 |
+| Localization | None | Shared language packs, lookup by ID and message formatting |
+| Core | Localization | Projects, asset directories, tracks, clips, markers, animation curves, nodes and ports, rational frame rates, frame contexts and drawing commands |
+| Compiler | None | Roslyn compilation over explicit assembly references and system libraries, diagnostics, assembly output and portable PDBs |
+| Builtins | Core | Component definitions, graph attachment rules, music node descriptors, transition and VFX presets, particle simulation |
+| Effects | Builtins, Rendering, Media | Built-in layers, score sampling, note layout, particle and VFX rendering |
+| Templates | Application | Built-in and personal templates, node group catalog, timeline instantiation and Night Voyage project generation |
+| Timeline | Core, Builtins | Editing, synchronized insertion, transitions and evaluation of active clips, sample positions, transforms, animation and property drivers |
+| Application | Core, Builtins | Asset database, project I/O, composition instances, variant merging, dependency versions, asset packages and resource copying |
+| Media.Interop | Localization | Native audio and video bindings, handles and error conversion |
+| Media | Core, Media.Interop | Decoding, stereo mixing, playback clock, analysis caches, MIDI tempo maps, time signatures and event queries |
+| Graph | Core, Builtins | Node catalog, effect graph compilation, port and connection validation, variable dependencies, branch and loop evaluation. Callbacks handle specific layer types |
+| Scripting | Core, Builtins, Compiler | Roslyn analysis, completion and compilation, standalone C# worker and communication |
+| Rendering | Core | SkiaSharp drawing commands, HarfBuzz text layout, layer compositing and HLSL materials |
+| Export | Core, Media.Interop | Export client, process protocol, frame ordering, audio tracks and chapters, native encoding and muxing, destination protection |
+| Pipeline | Core, Application, Timeline, Graph, Rendering, Media, Scripting, Effects | Scheduling music signals, components, layers and precompositions per frame, checking editor tool results and freezing export dependencies |
+| Export.Worker | Core, Application, Media, Pipeline, Export, Rendering | Rendering and encoding in a separate process |
+| Mcp.Protocol | None | Local pipe messages, desktop window and capability descriptions, client and server configuration protocol |
+| Mcp | Mcp.Protocol | Standalone local MCP service for Streamable HTTP, authentication, instance routing and registration |
+| Desktop | Core, Application, Timeline, Graph, Rendering, Media, Pipeline, Export, Scripting, Mcp.Protocol, Templates | Avalonia workbench, script authorization, playback, project sessions, desktop automation and command-line entry point. The build also produces Export.Worker and Mcp as separate processes |
 
-## 本地化
+## Engine and precompiled modules
 
-[Localization](../src/NanoVideo.Localization) 将三份语言包复制到输出目录的 `i18n`。各模块通过 `LanguageCatalog` 按 ID 读取文案，桌面端通过 `UiLanguage` 更新 Avalonia 资源，脚本和导出进程接收调用方的语言 ID。添加文案时同步维护三份 JSON，并保持格式参数一致。
+`Core` supplies shared data and scheduling. `Compiler` compiles code. `Rendering` supplies drawing primitives and frame lifecycle APIs. Media codecs and output services can also run independently of the bundled effects. The upper projects implement product behavior. [EngineModules](../src/NanoVideo.Pipeline/EngineModules.cs) composes the runtime on startup. The desktop reads templates and node groups through `LibraryCatalog` on demand. Project definitions take precedence over presets with the same stable ID. Output snapshots pin the VFX and transition graphs in use.
 
-内置模板和节点组使用 `Builtin.<ID>` 文件名，资源库在打开时解析其中的文案。保存后的工程和个人资源保留用户命名。内置节点和端口在序列化时保留兼容旧工程的默认名称，显示时由 `NodeLabels` 根据类型和端口标识解析文案。
+See the [developer guide](development.md) for extension steps and [asset packages](asset-packages.md) for cross-project dependencies and variant baselines. Import all media into `Assets/`. Shared project references, linked timeline copies and variants remain available.
 
-## 原生媒体边界
+## Localization
 
-[native/media](../native/media) 通过 [C 接口](../native/media/include) 传递时间戳、像素、采样和错误。只有 [Media.Interop](../src/NanoVideo.Media.Interop) 绑定这些入口。工程文件、时间线、图、脚本授权和界面均留在上层。原生库负责解码、系统音频输出、视频编码和 MP4、MKV、WebM、MOV 封装。随包工具负责探测和导出音轨准备，详见[媒体](media.md)和[导出](export.md)。
+[Localization](../src/NanoVideo.Localization) copies three language packs to `i18n` in the output directory. Modules read text by ID through `LanguageCatalog`. The desktop updates Avalonia resources through `UiLanguage`. Script and export processes receive the caller's language ID. Update all three JSON files together and keep format arguments consistent.
 
-当前保留仓内模块，允许同一变更同时升级 ABI、托管绑定和测试。AegiNext 与 NanoVideo 的字幕合成、图层渲染和任务协议各自演进。等两个产品实际采用同一套接口、版本策略和跨平台测试后，再评估独立仓库。优先考察设备探测、帧传输、音频输出和 SDK 构建，保留各产品的工程模型与发布入口。
+Built-in templates and node groups use `Builtin.<ID>` filenames. The library resolves labels when it opens. Saved projects and personal assets keep user names. Built-in nodes and ports serialize default names for compatibility with older projects. `NodeLabels` resolves display text by type and port identifier.
 
-## 工程与工作台
+## Native media boundary
 
-`Program.Main` 默认启动 Avalonia。`App.StartDesktop` 创建 `StudioHost` 与 `DesktopStartupCoordinator`。无工程时只显示欢迎页。启动参数、欢迎页、文件菜单及 MCP 共用 `StudioHost.OpenAsync`，先由 `ProjectOpenPlan` 检查清单、时间线和离线媒体，再交接窗口。关闭最后一个工程后回到欢迎页，退出应用时先确认所有窗口的未保存状态。窗口、桌面实例和工程会话各有独立标识，替换及另存会发布新会话。
+[native/media](../native/media) passes timestamps, pixels, samples and errors through a [C interface](../native/media/include). Only [Media.Interop](../src/NanoVideo.Media.Interop) binds these entry points. Project files, timelines, graphs, script authorization and UI stay in higher layers. The native library decodes media, sends audio to the system, encodes video and muxes MP4, MKV, WebM and MOV files. Bundled tools probe media and prepare export audio tracks. See [Media](media.md) and [Export](export.md).
 
-`StudioController` 连接[工作台面板](workbench.md)、菜单和撤销历史。Studio 默认布局上方左侧为项目与模板库，中间为预览、节点图和代码标签，右侧为检查器与样式。底部可切换时间线和控制台。用户布局与工程文件分开存放。
+Keeping this module in the repository lets a single change update the ABI, managed bindings and tests together. AegiNext and NanoVideo evolve their subtitle compositing, layer rendering and task protocols independently. Reassess a separate repository once both products use common interfaces, version policies and cross-platform tests. Candidates for sharing include device detection, frame transfer, audio output and SDK builds. Each product should retain its project model and release entry points.
 
-工程清单读入时，`ProjectFile.ManifestRevision` 记录所读字节的摘要。保存先核对这份基线，`ProjectWritePlan` 在暂存、发布和回滚时逐文件核对。成功后用已发布内容更新基线。会话的内存修订号另由桌面端维护，切换焦点不增加修订号。
+## Projects and the workbench
 
-## 本机 MCP 服务
+`Program.Main` starts Avalonia by default. `App.StartDesktop` creates `StudioHost` and `DesktopStartupCoordinator`. With no project open, only the welcome page appears. Launch arguments, the welcome page, the File menu and MCP all use `StudioHost.OpenAsync`. `ProjectOpenPlan` checks the manifest, timelines and offline media before the window handoff. Closing the last project returns to the welcome page. Quitting checks for unsaved changes in all windows first. Windows, desktop instances and project sessions have distinct identifiers. Replacing a project or using Save As publishes a new session.
 
-客户端注册、权限与多窗口操作见[本机 MCP 使用指南](mcp.md)。各工具的参数和示例见[工具调用指南](mcp-tools.md)。
+`StudioController` connects [workbench panels](workbench.md), menus and undo history. The default Studio layout puts Project and the template library at the upper left, Preview, Graph and Code tabs in the center and Inspector and Styles on the right. The lower area switches between Timeline and Console. Layouts are stored separately from project files.
 
-常规桌面入口启动 `McpDesktopAutomation`。同一偏好目录下的桌面通过仅限当前用户的命名管道登记到一个 `NanoVideo.Mcp` 进程。命令行、预览探针和导出工作进程不会自动启动服务。最后一个桌面断开后，服务短暂等待重连，随后释放端口。关闭 HTTP 监听仍保留本机管理通道与注册记录。
+When reading a project manifest, `ProjectFile.ManifestRevision` records a digest of the bytes read. Saving checks this baseline first. `ProjectWritePlan` checks each file during staging, publication and rollback. On success, published content becomes the baseline. The desktop separately tracks the in-memory session revision. Focus changes leave it unchanged.
 
-服务只在 `127.0.0.1` 的 `/mcp` 接受 Streamable HTTP，校验 Host、Origin 和每个客户端的 Bearer 凭据。默认启用监听，初始没有获授权的客户端。偏好设置的 MCP 页维护 `mcp-settings.json` 中的端口、服务开关与全局创作要求。客户端配置只写 NanoVideo 自有的条目，随包的 [nanovideo-mcp Skill](../src/NanoVideo.Desktop/Automation/Skills/nanovideo-mcp/SKILL.md) 独立安装。每次成功调用工具后更新客户端连接状态。
+## Local MCP service
 
-服务通过 `tools/list` 汇总在线实例登记的能力，通过 `list_projects` 返回各实例可用工具、欢迎窗口和打开的工程。工程工具在桌面的 UI 线程选定目标，后台读取工作副本并核对修订，再将结果送回调用方。变更请求通过 `requestId` 和参数摘要识别重试。工程关闭后仍能按原请求号查阅保留期内的结果。原进程退出且结果未知时需检查磁盘和工作台。耗时任务共用任务中心、文件资源锁、取消和提交语义。
+See the [local MCP guide](mcp.md) for client registration, permissions and multi-window operation, and the [tool guide](mcp-tools.md) for parameters and examples.
 
-`ProjectDocument.Sequence` 是当前时间线的工作副本。`TimelineFiles.Capture` 把轨道、片段、特效实例、转场和标记组成的 `TimelineSequence` 连同画布、帧率、主音频素材标识、选段和导出设置写回 `TimelineDocument`。`Select` 先保存当前状态，再由 `Activate` 载入目标时间线。普通复制为嵌套合成、图与脚本分配新标识，重映射绑定和公开字段，共用原始媒体。主动关联的实例保留共享设计引用。
+The regular desktop entry point starts `McpDesktopAutomation`. Desktops sharing a preferences directory register with one `NanoVideo.Mcp` process over a named pipe restricted to the current user. Command-line commands, preview probes and export workers leave the server stopped. After the last desktop disconnects, the server waits briefly for reconnections before releasing the port. Disabling the HTTP listener preserves the local management channel and registration records.
 
-`ProjectStore.Persist` 分别写入时间线、图、脚本和文本资源，再由 `ProjectManifest.Capture` 生成 v1 的 `.nvproj` 清单。清单记录资源标识、路径和当前时间线。打开和恢复均检查版本。工程及[模板](library.md)使用 v1 格式，旧实验工程须先在副本上转换。详见[工程文件](timelines.md)。节点组使用独立的 `NodeGraph` 格式。媒体层的 `EventScore` 只描述谱面。图节点和实例持有[轨道分组](note-groups.md)，`ScorePerformance` 按来源与方案缓存分配，按需构建横条和光轨的布局。
+The service accepts Streamable HTTP only at `/mcp` on `127.0.0.1`, validating Host, Origin and each client's Bearer credential. Listening is on by default and no clients have initial authorization. The MCP preferences page maintains the port, service switch and global creative requirements in `mcp-settings.json`. Registration only writes NanoVideo's own entries to client configuration. Install the bundled [nanovideo-mcp Skill](../src/NanoVideo.Desktop/Automation/Skills/nanovideo-mcp/SKILL.md) separately. Successful tool calls update client connection status.
 
-`NanoVideo.Core.Projects.Vector2` 和 `Vector3` 分别保存两个、三个双精度分量。`NumericLayout` 描述通道数、语义、轴名和动画能力，`PropertyValue` 传递一至四个数值。旧二维端口、实例与键仍用 `VectorDefaultValue`、`VectorParameters` 和 `Vector`。三维端口与实例用 `ExtendedDefaultValue`、`ExtendedParameters`，三维键增加可选的 `Vector3` 和 Z 插值、切线。各轴共享时间点。插入单轴键时，曲线分段保留其他轴的轨迹。导出工作进程协议为 3，工程快照为 v1。桌面端与工作进程应来自同一构建。
+`tools/list` combines capabilities registered by online instances. `list_projects` returns available tools for each instance, welcome windows and open projects. Project tools resolve targets on the desktop UI thread, read a working copy and check its revision in the background, then return results. Mutations use `requestId` and an argument digest to recognize retries. A request ID can retrieve results during retention even after project closure. Check disk and workbench state if the original process exits with an unknown outcome. Long-running operations share the task center, file resource locks, cancellation and commit semantics.
 
-`ProjectFile` 提供工程位置。`AssetFolders.Root` 对应单一 `Assets/` 根目录。`AssetDatabase` 使用同名 `.meta` 的 GUID 识别文件和子目录。应用层通过 `AssetDatabase.Open` 构建只读目录，脚本工作进程按 GUID 向宿主读取内容。编辑器操作和运行时快照的边界见[资源数据库 API](asset-database.md)。`AssetOperations` 同步更新物理文件和引用，移动源码时重写相对 include。时间线、脚本和文本资源在覆盖前检查文件摘要。文件引用和两种动画时间模式见[时间线与特效图](timelines.md)。
+`ProjectDocument.Sequence` is the current timeline's working copy. `TimelineFiles.Capture` writes a `TimelineSequence` containing tracks, clips, effect instances, transitions and markers to `TimelineDocument` along with canvas, frame rate, master audio asset ID, range and export settings. `Select` saves current state before `Activate` loads the target timeline. Ordinary copies assign fresh IDs to nested compositions, graphs and scripts, remap bindings and published fields, and share original media. Explicitly linked instances keep shared design references.
 
-`ScriptAssets.Normalize` 按 `ScriptId` 关联节点和工程脚本。工作台扫描外部更改，切回窗口时也会核对源码。`ScriptWorkspace` 同步[解决方案与脚本项目](script-projects.md)。`ProjectScripts` 按源码与引用缓存 C# 程序集、Portable PDB 和分析结果。工作进程执行工程代码并回传日志。可信工程的源码编译失败时，预览可以使用上次成功版本，磁盘保留待修正的源码。HLSL 及其 include 由 `ScriptVersion` 诊断，按材质使用的入口和关键字编译，播放只检查启用的依赖。
+`ProjectStore.Persist` writes timelines, graphs, scripts and text assets separately. `ProjectManifest.Capture` then produces the v1 `.nvproj` manifest recording asset IDs, paths and the current timeline. Opening and recovery both check versions. Projects and [templates](library.md) use v1. Update example manifests directly. The application has no legacy format upgrade path. See [Project files](timelines.md). Node groups use an independent `NodeGraph` format. The media layer's `EventScore` describes only the score. Graph nodes and instances hold [track groupings](note-groups.md). `ScorePerformance` caches assignments by source and scheme and builds bar and light-trail layouts on demand.
 
-## 组件与图的开发边界
+`NanoVideo.Core.Projects.Vector2` and `Vector3` store two and three double-precision components respectively. `NumericLayout` describes channels, semantics, axis names and animation support. `PropertyValue` carries one to four numbers. Existing 2D ports, instances and keys still use `VectorDefaultValue`, `VectorParameters` and `Vector`. 3D ports and instances use `ExtendedDefaultValue` and `ExtendedParameters`. 3D keys add optional `Vector3`, Z interpolation and tangents. Axes share timestamps. Adding a key on one axis splits the curve while preserving the others' paths. The export worker uses protocol 3 and project snapshots use v1. Use the same build for desktop and worker.
 
-- `Clip`、`Track`、`Transition` 实现 `IComponentHost`。`ClipComponentStack` 的固定槽和有序数组保存具体组件。`Clip.Kind` 由主内容推导，v1 字段直接投影到对应槽，工程里每份数据只写一次。
-- `ComponentCatalog` 描述角色、空间、互斥和依赖。时间线编辑由 `ClipComponents`、`ComponentLifecycle` 和脚本声明规则约束。桌面与 MCP 调用同一组操作。主内容替换、依赖停用和挂起数据属于同一次可撤销编辑。
-- [Inspector API](inspector-api.md) 让内置和工程组件共用卡片、字段操作和可撤销的编辑命令。声明信息随脚本编译缓存，授权后由工作进程求值自定义界面，桌面负责实际控件、焦点与引用选择。组件实例和渲染会话的生命周期独立于面板折叠和固定状态。
-- `GraphModes` 约束节点和接口。`FlowProgram` 负责按需求值，`LogicProgram` 处理属性与事件，`VfxProgram` 编排模拟参数和力场，`ShaderGraphs` 编译着色器阶段。各实例通过稳定 ID 读取共享图的参数。参阅[组件与图](components.md)。
-- `IFrameSession` 定义精确求值。`IPreviewSession` 接收交互渲染请求，`IExportSession` 另提供混音与并行能力。`FrameSessionLifetime` 管理取消与最后一次释放。`ComponentHistory` 管理可回收的模拟快照，粒子、着色器和脚本分别负责自己的状态格式与重放。
+`ProjectFile` supplies the project location. `AssetFolders.Root` maps to the single `Assets/` root. `AssetDatabase` identifies files and subdirectories by GUIDs in matching `.meta` files. The application builds a read-only catalog with `AssetDatabase.Open`. Script workers ask the host for content by GUID. See the [asset database API](asset-database.md) for editor operations and runtime snapshots. `AssetOperations` updates physical files and references together and rewrites relative includes when moving source. Timelines, scripts and text assets check file digests before overwriting. See [Timelines and effect graphs](timelines.md) for file references and both animation time modes.
 
-## 从创作界面到帧求值
+`ScriptAssets.Normalize` associates nodes with project scripts by `ScriptId`. The workbench scans for external changes and checks source again on window activation. `ScriptWorkspace` synchronizes [solutions and script projects](script-projects.md). `ProjectScripts` caches C# assemblies, Portable PDBs and analysis results by source and references. The worker executes project code and returns logs. When compilation fails in a trusted project, preview can use the last successful build while source on disk awaits correction. `ScriptVersion` diagnoses HLSL and includes. Compilation uses material entry points and keywords. Playback checks enabled dependencies only.
 
-- `SourcePreviewViewModel` 和 `SourcePlayer` 拥有独立的素材选择、播放时钟、解码器和播放头。`SourceViewState` 在本机按工程路径与素材 ID 保存浏览状态。命名选段写入工程。放入时间线时将范围和所选音画通道转换为片段，剪辑不依赖选段日后的改名或删除。
-- `PropertyFrame` 计算一个时刻的手动值、动画、驱动列表与结果键。管线提供 `MusicSignals` 和可信脚本的输出。嵌套合成每次按片段路径收集已求出的值。`CompositionFrameResults` 供检查器只读查询，不在 UI 刷新时重跑脚本。实时组件和编辑工具分别通过帧求值和显式命令进入工作进程。`EditorToolPlan` 检查版本、选区和引用，再将预览过的修改提交为一次历史操作。
-- `CompositionVariants` 按上次来源、当前变体和新来源合并，`ProjectVersions` 管理基线与输出所需的内容。`VersionScope` 限定当前作品的依赖。Application 使用 `Microsoft.CodeAnalysis.CSharp` 对活动 Draw 脚本做静态资源分析，不加载或调用工程程序集。Pipeline 在准备当前输出时解析有效 Pass 与实例纹理，检查脚本授权和编译结果。
-- `PlaybackTicker` 负责唤醒工作台。音频设备给出播放时间，`PreviewCadence` 把时间划分为显示时窗，再按有理数帧率从绝对窗号求源帧号。60 fps 时间线以 24 fps 预览时依次取第 0、2、5、7 帧。检查器与预览共用这条映射。暂停和定位用时间线帧率。导出按任务指定的帧率求值，选段末帧由 `FrameRate.CountFrames` 确定。
-- `PreviewScheduler` 决定预取、丢弃过期的待办请求和追帧位置。`PlaybackFrames` 在合成回调中按音频时钟选择画面，镜像和主视图共享不可变的 `SKPicture`。切换帧率或定位后旧队列失效。在途回调借用的画面保留到绘制完成。
-- 在单一 Metal 设备上，`MetalPlaybackCompositor` 用独立的 Skia 上下文在后台按画布原尺寸预合成全清画面。GPU 完成后才发布纹理，窗口只借用已就绪的纹理。放大查看、纹理未就绪、设备不匹配或资源分配失败时，窗口直接重放原绘制指令。结束播放时关闭入队，后台线程回收在途帧。暂停、精确定位和导出保持原有绘制路径。
-- `PreviewGpuCache` 在 Skia 租约内设置每个上下文的资源缓存上限。Metal 自动模式按 48 张 BGRA 画布估算，增长受进程可用内存的 1/32 限制，保留共享上下文已有的较高预算。自定义上限允许调低，恢复自动时排除手动值。详见[渲染管线验收](validation/gpu-playback.md)。
-- `FramePipeline.RecordPreviewAsync` 保持子合成的逻辑尺寸和混合边界。`PreviewRecording` 区分待显示的帧与历史热身，后者仍按原始帧率演进，临时组件结果不会挤掉 `PreviewResults` 中的显示帧。反馈快照由整棵合成树按字节共用预算，实例按路径独立恢复。
-- [视频读取](../src/NanoVideo.Pipeline/FramePipeline.Video.cs)按真实 PTS 读取全分辨率视频。顺播预读相邻帧，限帧时可按下一个源帧、片段入点和速度预读。共享解码器有多处取样或中间帧仍需视频输入时，放弃跨帧预读。
-- `VideoFrameStorage` 让解码缓存、录制任务和 Skia 图像分别持有像素。最后一次释放后，原解码器可复用一个同尺寸 BGRA 缓冲。交给公开 API 的快照永久退出复用。着色器最后一遍输出使用由 Skia 释放的原生映射缓冲。图像存活期间禁止复写，尺寸改变后旧图像仍有效。
-- 同一源帧内，相邻且输入独立的无状态脚本组件可以共用一次工作进程请求。每项仍独立构造实例、按序执行和记录结果。遇到首个错误停止后续执行，遇到日志先返回宿主处理。模拟、依赖对象和发布绑定保留单项求值。
-- `AdaptivePreview` 决定交互帧的缩放比例。「简化预览」是独立开关，只在播放与拖动时生效，暂停后补绘精确帧。`PreviewVideoFrames` 按解码源、后端、分辨率和显示时间区间在内存中缓存缩小的原视频帧。新来源拥有独立缓存。停止交互和导出使用原帧。波形、频谱等磁盘分析缓存可以重建，变体和输出依赖所在的 `versions/` 需要随工程保存。
+## Component and graph boundaries
 
-## 桌面异步任务
+- `Clip`, `Track` and `Transition` implement `IComponentHost`. Fixed slots and ordered arrays in `ClipComponentStack` hold concrete components. Primary content determines `Clip.Kind`. v1 fields project directly onto corresponding slots so each datum is written once.
+- `ComponentCatalog` describes roles, spaces, exclusions and dependencies. `ClipComponents`, `ComponentLifecycle` and script declarations constrain timeline editing. Desktop and MCP call the same operations. Replacing primary content, disabling dependents and suspending data form one undoable edit.
+- The [Inspector API](inspector-api.md) shares cards, field actions and undoable commands across built-in and project components. Declarations are cached with script compilation. Once authorized, the worker evaluates custom UI while the desktop handles controls, focus and reference selection. Component and render session lifetimes are independent of panel collapse and pinning.
+- `GraphModes` constrains nodes and interfaces. `FlowProgram` evaluates on demand, `LogicProgram` handles properties and events, `VfxProgram` coordinates simulation parameters and force fields, and `ShaderGraphs` compiles shader stages. Each instance accesses shared graph parameters by stable ID. See [Components and graphs](components.md).
+- `IFrameSession` defines exact evaluation. `IPreviewSession` receives interactive requests. `IExportSession` adds mixing and parallelism. `FrameSessionLifetime` manages cancellation and final release. `ComponentHistory` manages reclaimable simulation snapshots. Particles, shaders and scripts own their state formats and replay.
 
-同一 `StudioHost` 的各窗口共享 [IStudioTaskService](../src/NanoVideo.Application/Tasks/IStudioTaskService.cs)。`Submit` 接受 `StudioTask` 或 `StudioTask<T>`。调度器遵守 `MaximumConcurrentTasks` 上限，共用资源的任务按提交顺序执行。无冲突的任务可以先启动。排队结束后仍在提交方的同步上下文开始执行，任务自行将耗时计算放到后台，通过显式传入的 `StudioTaskContext` 报告阶段和实际工作量。
+## From authoring to frame evaluation
 
-每个工作台有独立的 [StudioTaskScope](../src/NanoVideo.Desktop/Tasks/StudioTaskScope.cs)。写入任务声明窗口、工程及目标路径，排队期间即限制窗口内的编辑命令和所有工具面板，包括浮窗。预览、导出及脚本草稿编译基于快照运行。多个步骤共用一次提交，后续独立任务在前一任务释放执行名额后再等待，保证并发数设为 1 时也能完成。
+- `SourcePreviewViewModel` and `SourcePlayer` own a separate source selection, playback clock, decoder and playhead. `SourceViewState` saves local browsing state by project path and asset ID. Named subclips are stored in the project. Inserting a range and its selected audio and video channels creates clips independent of subsequent subclip renaming or deletion.
+- `PropertyFrame` calculates manual values, animation, driver lists and result keys at an instant. The pipeline supplies `MusicSignals` and trusted script outputs. Nested compositions collect evaluated values by clip path each time. `CompositionFrameResults` provides read-only Inspector queries without rerunning scripts on UI refresh. Live components enter the worker through frame evaluation, editor tools through explicit commands. `EditorToolPlan` checks version, selection and references before committing previewed changes as one history operation.
+- `CompositionVariants` merges the previous source, current variant and new source. `ProjectVersions` manages baseline and output content. `VersionScope` limits dependencies to the current work. Application uses `Microsoft.CodeAnalysis.CSharp` to analyze active Draw scripts for asset dependencies statically, without loading or invoking project assemblies. Pipeline resolves effective passes and instance textures and checks authorization and compilation when preparing output.
+- `PlaybackTicker` wakes the workbench. The audio device supplies playback time. `PreviewCadence` splits it into display windows and calculates source frame numbers from absolute window numbers using rational frame rates. A 60 fps timeline previewed at 24 fps samples frames 0, 2, 5, 7 and so on. Inspector and preview share this mapping. Pause and seek use timeline frame rate. Export evaluates at the job rate, with `FrameRate.CountFrames` determining the last range frame.
+- `PreviewScheduler` decides prefetch, stale request eviction and catch-up position. `PlaybackFrames` selects frames by audio clock in the composition callback. Mirror and main view share immutable `SKPicture` objects. Rate changes and seeks invalidate old queues. Borrowed frames remain valid until in-flight callbacks finish drawing.
+- On a single Metal device, `MetalPlaybackCompositor` uses a separate Skia context to precompose full-quality frames at canvas size in the background. It publishes textures after GPU completion. Windows borrow ready textures only. Zooming in, unavailable textures, device mismatches or allocation failures trigger direct command replay. Stopping playback closes the queue and a background thread recycles in-flight frames. Pause, accurate seeking and export keep their existing drawing paths.
+- `PreviewGpuCache` sets each context's resource cache limit within the Skia lease. Automatic Metal mode estimates 48 BGRA canvases, limits growth to 1/32 of available process memory and preserves larger existing shared-context budgets. A custom limit can reduce the budget. Restoring automatic mode excludes the manual setting. See [rendering validation](validation/gpu-playback.md).
+- `FramePipeline.RecordPreviewAsync` preserves child composition logical dimensions and blending boundaries. `PreviewRecording` distinguishes display frames from history warm-up, which advances at the original frame rate. Temporary results cannot displace display frames in `PreviewResults`. Feedback snapshots share a byte budget across the composition tree. Instances restore independently by path.
+- The [video reader](../src/NanoVideo.Pipeline/FramePipeline.Video.cs) reads full-resolution video at actual PTS. Sequential playback prefetches adjacent frames. Rate-limited playback can use the next source frame, clip in point and speed for prefetch. Multiple samples from a shared decoder or intermediate frames requiring video disable cross-frame prefetch.
+- `VideoFrameStorage` gives separate pixel ownership to the decode cache, recording tasks and Skia images. After final release, the original decoder can reuse one BGRA buffer of the same size. Public API snapshots permanently leave reuse. The final shader pass outputs to a native mapped buffer released by Skia. Live images forbid overwrites and remain valid after size changes.
+- Adjacent stateless script components with independent inputs in one source frame can share a worker request. Each item still creates a separate instance, executes in order and records results. Processing stops at the first error and returns logs to the host before continuing. Simulation, object dependencies and published bindings retain individual evaluation.
+- `AdaptivePreview` chooses interactive frame scale. Simplified preview is a separate switch for playback and dragging. Pausing redraws an exact frame. `PreviewVideoFrames` caches downscaled source frames in memory by decoder source, backend, resolution and presentation interval. New sources get separate caches. Ending interaction and exporting use original frames. Waveform and spectrum disk caches are rebuildable. Preserve `versions/` containing variant and output dependencies with the project.
 
-句柄的 `WaitAsync` 可单独取消等待，`RequestCancel` 才请求中止任务。关闭窗口时先用 `FinishEditsAsync` 取消可中止的编辑并等待写入完成，再确认未保存内容。确认关闭后只取消和等待该窗口的任务。任务清理后服务只保存轻量的状态快照。逐帧播放、文件轮询和同步编辑事件沿用自身生命周期，实际的素材刷新和脚本编译由任务服务调度。
+## Asynchronous desktop tasks
 
-每个窗口的 `TaskCenterViewModel` 在 UI 线程合并后台通知，按任务标识更新列表。预览区复用相同的任务行和进度控件。`MediaTaskProgress` 将频谱分析和导出进程的进度映射为本地化阶段、完成量和总量。预览准备切换管线时、导出校验完目标准备替换文件时调用 `EnterCommit`。已接受的取消会阻止提交，提交开始后取消请求会被拒绝。载入完成后逐帧绘制使用独立的取消令牌，切换时间线或关闭窗口时失效。
+Windows in one `StudioHost` share [IStudioTaskService](../src/NanoVideo.Application/Tasks/IStudioTaskService.cs). `Submit` accepts `StudioTask` or `StudioTask<T>`. The scheduler respects `MaximumConcurrentTasks` and runs tasks sharing resources in submission order. Unrelated tasks may start earlier. Once dequeued, execution begins on the submitter's synchronization context. Tasks move expensive calculations to the background themselves and report stages and actual work through an explicitly passed `StudioTaskContext`.
 
-## 从时间线到一帧画面
+Each workbench owns a [StudioTaskScope](../src/NanoVideo.Desktop/Tasks/StudioTaskScope.cs). Write tasks declare window, project and destination paths. Even while queued, they restrict editing commands and all tool panels in that window, including floating panels. Preview, export and script draft compilation run on snapshots. Multiple steps share a submission. Wait for subsequent independent tasks only after the preceding task releases its slot, so concurrency 1 still works.
 
-1. `FramePipeline.LoadAsync` 检查脚本授权和素材绑定。`ProjectReferences` 汇总当前时间线的实例与媒体引用。`EffectProgramCache.Resolve` 按图和子图依赖复用程序，`EffectGraphs.Compile` 处理图输入和唯一的图层输出，展开子图。工程图与只读转场预设走同一条求值路径。桌面端加载所需图像、视频、音频缓存、谱面、脚本工作进程和 [HLSL 管线](hlsl.md)，并为可听片段创建 [AudioMix](tracks.md)。
-2. 播放器使用完整时间线上的绝对位置。桌面端减去选段入点后计算预览帧号。`FramePipeline.EvaluateAsync` 通过 `VideoRange.Map` 把选段帧号映射为动画时间和源时间。`TimelineEngine.At` 以源时间查找活动片段、转场和章节。构造给脚本的 [FrameContext](scripting.md) 时再补充片段时间、采样位置、画布和绑定的画面焦点。
-3. 画面来源包括文字、矢量形状、图片、视频、预合成和生成图。`ComponentRenderPlan` 按固定阶段划分效果。文字排版后应用逐字动画，再处理内容材质、局部效果、蒙版、片段基础变换、画布效果、不透明度、单边过渡、同轨双画面转场和轨道变换与效果，再按各组独立的 RenderQueue 递归合成。调整层以上一步的下方合成结果为输入，见[材质与样式](materials-and-styles.md)。组变换与处理图作用于整组结果。`FlowProgram<Action<SKCanvas>>` 决定图中分支、循环和变量的求值顺序，由帧管线回调读取媒体、执行脚本或产生图层。详见[图与转场](visual-programming.md)和[合成顺序](rendering.md)。
-4. 预览将绘制逻辑交给窗口画布。桌面在任务入队前、命令行在导出前调用 `VersionExport.FreezeAsync` 固定当前设计及其依赖，或打开明确选择的保留版。本次脚本授权独立传递。`ExportClient` 用带版本和任务标识的逐行 JSON 将快照传给 Worker。工程字体复制到任务目录并按摘要验证。Worker 复用帧管线，在 CPU 离屏画布生成 BGRA 帧，按选段截取混音和具名章节，交给 `FfmpegVideoWriter` 有序写入。父进程收到完成消息并确认正常退出后才提交文件。
+A handle's `WaitAsync` can cancel just the wait. `RequestCancel` requests task cancellation. Closing a window calls `FinishEditsAsync` to cancel interruptible edits and wait for writes before confirming unsaved changes. Once closure is confirmed, only that window's tasks are cancelled and awaited. After cleanup, the service keeps lightweight status snapshots. Frame playback, file polling and synchronous editing events retain their own lifetimes. The service schedules actual asset refreshes and script compilation.
 
-## 验证范围
+Each window's `TaskCenterViewModel` coalesces background notifications on the UI thread and updates rows by task ID. Preview reuses those rows and progress controls. `MediaTaskProgress` maps spectrum analysis and export process progress to localized stages, completed units and totals. Preview calls `EnterCommit` before switching pipelines. Export calls it after destination validation, before replacing the file. Accepted cancellation prevents commit. Once commit begins cancellation is rejected. Per-frame rendering after load uses a separate token invalidated by timeline change or window closure.
 
-`NanoVideo.Architecture.Tests` 核对解决方案成员和项目文件直接声明的依赖。Core 与 Timeline 不应声明外部依赖，Graph 不得直接引入 Avalonia、SkiaSharp 和 Roslyn。它不展开 MSBuild 导入或传递包依赖。
+## From timeline to rendered frame
 
-各模块测试分别覆盖工程持久化、剪辑和转场边界、混音与分轨分析、图求值、脚本和离屏绘制。`NanoVideo.Export.Tests` 包含实际生成并解码多种容器和透明 ProRes 的用例。`NanoVideo.Desktop.Ui.Tests` 通过 Avalonia Headless 加载工作台和控件。原生窗口管理、实际播放性能和系统 GPU 后端需要另行验证。构建和测试命令见 [README](../README.md)。
+1. `FramePipeline.LoadAsync` checks script authorization and asset bindings. `ProjectReferences` gathers instances and media references for the current timeline. `EffectProgramCache.Resolve` reuses programs by graph and subgraph dependencies. `EffectGraphs.Compile` handles graph inputs, the single layer output and subgraph expansion. Project graphs and read-only transition presets use one evaluation path. The desktop loads required images, videos, audio caches, scores, script workers and [HLSL pipelines](hlsl.md) and creates an [AudioMix](tracks.md) for audible clips.
+2. Playback uses absolute timeline positions. The desktop subtracts the range in point to compute preview frame numbers. `FramePipeline.EvaluateAsync` uses `VideoRange.Map` to map them to animation and source times. `TimelineEngine.At` finds active clips, transitions and chapters at source time. Script [FrameContext](scripting.md) construction adds clip time, sample position, canvas and bound visual focus.
+3. Sources include text, vector shapes, images, video, precompositions and generator graphs. `ComponentRenderPlan` divides effects into fixed stages. Text layout precedes per-character animation. Then come content materials, local effects, masks, base clip transforms, canvas effects, opacity, single-sided transitions, same-track two-image transitions and track transforms and effects. Groups compose recursively with independent RenderQueues. Adjustment layers take the preceding composite below them as input. See [Materials and styles](materials-and-styles.md). Group transforms and processing graphs affect the whole group. `FlowProgram<Action<SKCanvas>>` determines branch, loop and variable evaluation order. Frame pipeline callbacks read media, run scripts or produce layers. See [Graphs and transitions](visual-programming.md) and [composition order](rendering.md).
+4. Preview draws on the window canvas. Before desktop queueing or command-line export, `VersionExport.FreezeAsync` freezes the current design and dependencies or opens an explicitly selected retained version. Script authorization travels separately for this run. `ExportClient` sends snapshots to the worker using line-delimited JSON with version and task IDs. Project fonts are copied to the task directory and verified by digest. The worker reuses the frame pipeline, draws BGRA frames on an offscreen CPU canvas, trims the mix and named chapters to the range and writes them in order through `FfmpegVideoWriter`. The parent commits the file only after a completion message and normal exit.
 
-## 时间轴音频分析的边界
+## Verification coverage
 
-`FramePipeline` 向桌面端提供素材内容摘要和视频原声偏移。`TimelineAnalysisStore` 在媒体层按摘要独立打开工程双声道 PCM，按源采样帧读取分析块。块写入按源、算法和位置互斥，临时文件回读校验后原子发布。波形和频谱不参与预览首帧、脚本分析和导出路径。
+`NanoVideo.Architecture.Tests` checks solution membership and dependencies declared directly in project files. Core and Timeline should declare no external dependencies. Graph must avoid direct Avalonia, SkiaSharp and Roslyn dependencies. These checks do not expand MSBuild imports or transitive package dependencies.
 
-`StudioHost` 的 `TimelineAudioLibrary` 在各窗口间共享同一工程同一素材的分析会话。分析块和绘制图块各有 64 MiB 的 LRU 预算。每个会话通过任务中心分批工作，在批次之间重新选择可见区和播放头附近的请求。绘制只查询内存、提交需求并按片段换算坐标。最后一个窗口解除订阅时取消任务，释放读取句柄和图块。轨道偏好由 `TimelineViewStore` 单独保存在本机的 `TimelineViews/` 下。
+Module tests cover persistence, edit and transition boundaries, mixing and stem analysis, graph evaluation, scripts and offscreen drawing. `NanoVideo.Export.Tests` generates and decodes multiple containers and alpha ProRes. `NanoVideo.Desktop.Ui.Tests` loads workbench and controls with Avalonia Headless. Native window management, actual playback performance and system GPU backends require separate verification. See the [README](../README.md) for build and test commands.
+
+## Timeline audio analysis boundaries
+
+`FramePipeline` supplies asset digests and video soundtrack offsets to the desktop. The media layer's `TimelineAnalysisStore` independently opens project stereo PCM by digest and reads analysis blocks by source sample frame. Writes are mutually exclusive by source, algorithm and position. Temporary files are reread and checked before atomic publication. Waveform and spectrum data stay outside first-frame preview, script analysis and export.
+
+`StudioHost` shares analysis sessions for the same project and asset across windows through `TimelineAudioLibrary`. Analysis blocks and drawing tiles each have a 64 MiB LRU budget. Each session works in batches through the task center, reassessing requests near the viewport and playhead between batches. Drawing only queries memory, submits requests and maps coordinates per clip. When the last window unsubscribes, tasks are cancelled and read handles and tiles released. `TimelineViewStore` saves track preferences separately under local `TimelineViews/`.

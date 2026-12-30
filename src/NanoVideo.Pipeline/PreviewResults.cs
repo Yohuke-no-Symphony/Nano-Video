@@ -1,6 +1,6 @@
 namespace NanoVideo.Pipeline;
 
-// 画面与检查器共享同一段预取窗口。只保留已求值的数据，读取时不运行脚本。
+// Frames and the inspector share a prefetch window. Only evaluated data is stored and reads never run scripts.
 internal sealed class PreviewResults<T>(Func<T, double> time) where T : class
 {
     private readonly T?[] frames = new T?[FramePipeline.PREVIEW_LEAD + 1];
@@ -10,7 +10,7 @@ internal sealed class PreviewResults<T>(Func<T, double> time) where T : class
     {
         lock (gate)
         {
-            // 同一时刻的重录只更新结果和顺序，不能挤掉仍在显示的另一帧。
+            // Rerecording at the same time updates only the result and order. Preserve the other frame still on display.
             var index = FindIndex(time(frame));
             var move = index < 0 ? frames.Length - 1 : index;
             if (move > 0)

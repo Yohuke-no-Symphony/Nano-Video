@@ -98,7 +98,7 @@ public sealed class NativeVideoTests
     {
         using var input = new AudioFixture();
         var source = $"testsrc=size=64x48:rate=25:duration=0.04,format={format},pad=96:80:16:16:color=gray";
-        // 单块走单线程。灰色边缘隔离色度采样，尺寸对齐 Bayer 周期，拼接后每块都应产生相同的 BGRA。
+        // Use one thread for a single tile. Gray edges isolate chroma samples and Bayer-aligned tiles should produce identical BGRA values.
         async Task<VideoFrame> Decode(string name, string filters)
         {
             var path = Path.Combine(input.DirectoryPath, name + ".mkv");

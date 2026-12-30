@@ -78,8 +78,7 @@
             </Grid>
             <TextBlock Grid.Column="1" IsVisible="{Binding !CanEditFormat}" Text="{Binding FormatSummary}" />
           </Grid>
-          <Grid x:Name="AudioEditor" IsVisible="{Binding CanChooseAudio}" ColumnDefinitions="100,*,34" ColumnSpacing="12"
-                RowDefinitions="Auto,Auto" RowSpacing="5">
+          <Grid x:Name="AudioEditor" IsVisible="{Binding CanChooseAudio}" ColumnDefinitions="100,*,34" ColumnSpacing="12">
             <TextBlock Classes="field" Text="{DynamicResource NV.Master}" />
             <TextBox x:Name="AudioPath" Grid.Column="1" Text="{Binding Audio, Mode=TwoWay}"
                      PlaceholderText="{DynamicResource NV.OptionalMasterAudio}" ToolTip.Tip="{Binding Audio}">
@@ -94,8 +93,6 @@
                     ToolTip.Tip="{DynamicResource NV.ChooseAudio}" AutomationProperties.Name="{DynamicResource NV.ChooseAudio}">
               <wb:WorkbenchIcon Kind="Audio" />
             </Button>
-            <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" FontSize="12" MinHeight="25" IsEnabled="{Binding HasAudio}"
-                      IsChecked="{Binding LinkAudio, Mode=TwoWay}" Content="{DynamicResource NV.LinkOriginalAudio}" />
           </Grid>
           <CheckBox x:Name="IncludeCode" IsVisible="{Binding IsExample}" IsChecked="{Binding IncludeCode, Mode=TwoWay}">
             <TextBlock Text="{DynamicResource NV.NightAdvanced}" TextWrapping="Wrap"/>

@@ -1,184 +1,188 @@
-# 工作台
+# Workbench
 
-工作台使用 Dock.Avalonia。主窗口和浮窗共用顶部标题栏，保留系统窗口按钮。通过「视图」打开项目、模板与节点组、节点图、检查器、样式、预览、素材预览、时间线、控制台和代码编辑器。旧布局中的特效面板会合并到检查器。
+English · [简体中文](workbench.zh-CN.md)
 
-选中一个片段后，在同一页查看基础变换、主内容、蒙版、特效和脚本。点击组件标题单独展开或收起，点击启用开关控制组件是否参与求值。点时间线上的特效会展开对应实例。需要同时看图节点和实例时，先固定实例的检查器，再进入节点图。
+The workbench uses Dock.Avalonia. Main and floating windows share a top title bar design and retain system window buttons. Open Project, Templates and Node Groups, Node Graph, Inspector, Styles, Preview, Source Preview, Timeline, Console and Code Editor from View. Effects panels in older layouts merge into Inspector.
 
-对象标题右侧的「…」只列当前对象能用的操作。例如，选中内置预设可「复制到工程并编辑」，选中材质可打开它的图或「添加处理步骤」，选中带音频的视频片段可「分离音频」。预合成的进入、独立副本和恢复字段默认值也在这里。
+Select a clip for base transform, primary content, mask, effects and scripts on one page. Click component titles to expand or collapse independently. Enable switches control evaluation. Clicking a timeline effect expands its instance. To compare a graph node and an instance, pin the instance Inspector before entering the graph.
 
-操作单个组件时，用它自己卡片上的「…」。例如，同一图层上有两个特效，打开第二个的菜单可编辑其图、延伸至末尾或移除该组件。切换默认表单与自定义表单时先展开目标卡片。脚本作者提供的操作按钮仍显示在表单中。
+The object title's “…” menu lists available actions for that object. Copy a built-in preset to the project for editing, open a material graph or add a pass, or detach audio from a video clip with sound. Enter precompositions, make independent copies or restore field defaults here too.
 
-点击底部「添加组件」按分类查找、搜索名称，或把项目内的组件脚本拖入检查器。普通轨和组轨支持兼容的处理图、材质和脚本。对于必需的依赖，添加和撤销都只占一步。脚本字段和自定义编辑器的用法见 [Inspector API](inspector-api.md)。
+Use the “…” menu on a component's own card for component actions. For example, with two effects on a layer, open the second menu to edit its graph, extend to the end or remove that component. Expand the target card before switching between default and custom forms. Script-defined action buttons remain in the form.
 
-在「项目」中单击文件或目录，检查器会切换到对应对象。单击脚本只查看信息，双击才打开编辑器。从文件开始拖动时，检查器会保留之前的目标。多选时先看标题里的数量。标题栏显示当前名称，可从「…」菜单查看文件位置或执行对应操作。点「固定到新检查器」可同时查看多个对象。固定对象被移除后面板暂时停用，撤销删除后可以继续编辑。切到别的合成时可通过定位按钮返回。可以从[《夜航》创作指南](creator-workflow.md)试一次实例、变体和独立副本。
+Click Add Component at the bottom to browse categories or search names, or drop a project component script into Inspector. General and group tracks accept compatible filter graphs, materials and scripts. Adding required dependencies and undoing each take one step. See [Inspector API](inspector-api.md) for script fields and custom editors.
 
-## 选择文字、材质和画面顺序
+Click a file or folder in Project to inspect it. A single click on a script shows information and a double-click opens its editor. Starting a file drag preserves the previous Inspector target. Check the count in the header for multiple selections. The header shows the current name and “…” offers file location and relevant actions. Pin to New Inspector to view several objects. Removing the pinned object temporarily disables the panel. Undo deletion to resume editing. Return from another composition with the locate button. Try instances, variants and independent copies with the [Night Voyage creator guide](creator-workflow.md).
 
-在「项目」中用上下方向键切换文件，按 Enter 打开选中项。需要从检查器反查引用时，右键单击已赋值的字段，选择「定位对象」。折叠区标题获得键盘焦点后，按 → 展开、← 收起。布局尺寸可在一行调整宽高，两个分量共享关键帧时刻并可分别调曲线。默认按轨道叠放画面。展开组件列表末尾的「渲染顺序」可查看实际顺序、改值或恢复自动。
+## Choose text, materials and picture order
 
-选中文字片段后打开「样式」，选中正文中的一段可单独设置字体和颜色。把样式文件拖到检查器里的「文字样式」字段可建立关联，拖到时间线上的文字片段则复制外观。单击材质文件调整共享参数，选中片段后在对应材质卡片调整实例。
+Use Up and Down to switch files in Project and Enter to open the selection. To trace a reference from Inspector, right-click an assigned field and choose Locate Object. On a focused section header, Right expands and Left collapses. Layout dimensions share a row and key times with separate curves. Pictures stack by track by default. Expand Render Order at the end of the component list to see actual order, set a value or restore automatic order.
 
-点击引用字段里的资产名称或缩略图，「项目」面板会滚到该资产并短暂高亮，检查器仍显示当前对象。若筛选条件隐藏了目标，定位时会清除筛选。空字段点击后不执行操作。要更换引用，点击字段右侧的圆形按钮，或从「项目」拖入兼容的文件。在贴图选择窗中可以按名称和路径查找、核对缩略图，再确认替换。取消会保留原引用。素材、效果、预合成与组件的兼容文件见[引用字段表](materials-and-styles.md#从项目拖入引用)。
+Select a text clip and open Styles. Highlight text in the body to assign its font and color independently. Drag a style to the Text Style field in Inspector to link it, or onto a timeline text clip to copy appearance. Click a material file to adjust shared parameters. Select the clip and use its material card for an instance.
 
-## 音乐与属性驱动
+Clicking an asset name or thumbnail in a reference field scrolls Project to the asset and briefly highlights it while Inspector keeps the current object. Hidden targets clear the filter on navigation. Empty fields do nothing. To replace a reference use the round button on the right or drop a compatible file from Project. The texture picker searches by name and path and shows thumbnails before confirmation. Cancel preserves the original reference. See the [reference field table](materials-and-styles.md#drag-references-from-project) for compatible media, effects, precompositions and components.
 
-选择「播放 → 音乐来源」。手动节拍可指定 BPM 和首拍，音频可自动估拍、试听和校正。MIDI 可按轨道、通道、音高与力度筛选。事件谱 JSON 没有 MIDI 通道，通道选项自动停用。轨道含多份素材时，可以按素材分别调整拍点。删除来源前先解除引用，包括其他合成里对当前合成实例的绑定。
+## Music and property drivers
 
-展开具体属性的驱动按钮，可以分别启用、调整和换序。向量可分量驱动。手动值和本帧结果独立显示。嵌套实例会显示这次预览计算的数值，等待画面时可能暂时显示「—」。选择「转为关键帧」可指定区间和采样频率，转换后编辑结果键，随时可恢复实时计算。
+Choose Playback → Music Sources. For manual beats set BPM and first beat. For audio, estimate beats automatically, audition and correct them. Filter MIDI by track, channel, pitch and velocity. JSON event scores lack MIDI channels so channel controls are disabled. Adjust beats per asset on multi-asset tracks. Before deleting a source remove references, including bindings from other compositions to instances of this composition.
 
-## 从控制台定位问题
+Expand a property's driver controls to enable, adjust and reorder drivers individually. Drive vector components separately. Manual and current-frame results display independently. Nested instances show computed preview values and may display “—” while waiting for a frame. Convert to Keyframes lets you select a range and sample frequency, edit result keys and restore live calculation at any time.
 
-「视图 → 控制台」中，「当前问题」随工程与源码更新，修复后对应问题会消失。「运行记录」保留本次工程中预览和导出的最近 10,000 条记录，包括[脚本主动输出](scripting.md)。可以按错误、警告和普通消息筛选，限定当前时间线，搜索文件、消息或调用栈，或合并重复项。清空运行记录不影响当前问题。
+## Locate problems from Console
 
-选择一条记录查看详情。根据记录中实际存在的引用，可以定位到源文件、项目资源、节点图或时间线。时间线定位会切换到所属时间线、展开父组并选择片段或实例。带有帧号的记录还会移动播放头。编译错误可打开对应脚本或 Include 的行列，见[外部编辑器](script-projects.md)。定位后用「返回定位前的画面」恢复之前的合成、选区和播放位置。
+In View → Console, Current Issues tracks project and source changes, removing resolved problems. Runtime Logs keeps the latest 10,000 preview and export messages for this project session including [script output](scripting.md). Filter by errors, warnings and information, restrict to the current timeline, search files, messages or stacks, or collapse duplicates. Clearing logs preserves current issues.
 
-## 任务中心
+Select a record for details. Available references enable navigation to source, project asset, graph or timeline. Timeline navigation switches to the owner, expands parent groups and selects the clip or instance. Records with frame numbers also move the playhead. Open compilation errors at script or include line and column. See [External editors](script-projects.md). Use Return to Previous View after navigation to restore composition, selection and playhead.
 
-点击标题栏右侧的列表图标，可以查看所有窗口的工程读写、素材处理、脚本编译与同步、模板和节点组操作、预览分析及视频导出。图标旁的数字包含排队中的任务。开始导出时面板会自动展开，收起面板后导出继续运行。
+## Task center
 
-「偏好设置 → 常规」可调整最大并发任务数，默认为 4，允许设置为 1 到 32。读写同一目标文件的任务会依次执行。工程写入任务从排队起暂时禁用该窗口的编辑操作，其他窗口和任务中心仍然可用。
+Click the list icon on the title bar's right for all windows' project I/O, asset processing, script compilation and sync, template and node group operations, preview analysis and video export. The count includes queued tasks. Starting export opens the panel automatically. Collapsing it leaves export running.
 
-任务行显示工程、时间线或导出文件名。预览区在等待首帧时也会显示分析进度。双窗频谱的百分比按已变换的帧数计算，达到 100% 后还需要归一化和保存缓存。没有可计数总量的阶段显示等待动画。
+Preferences → General sets maximum concurrent tasks from 1 to 32, default 4. Tasks accessing the same target file run sequentially. Project writes temporarily disable editing in that window from queueing onward. Other windows and the task center remain available.
 
-支持取消的任务会显示 ×。取消导入后将清理本次已复制的素材，取消预览后可在画面中央重新载入。关闭发起导出的工作台窗口会请求取消该窗口的导出，并等待进程清理完毕。进入最终文件替换阶段后无法取消。
+Task rows show project, timeline or export filename. Preview shows analysis progress while waiting for the first frame. Dual-window spectrum percentages count transformed frames. Normalization and cache saving follow 100%. Stages without countable totals show an indeterminate indicator.
 
-历史记录最多保留最近 50 项，清空记录不会停止正在运行的任务。自动保存、备份、编辑时触发的预览刷新和草稿编译只在任务失败时计入历史。
+Cancellable tasks show ×. Cancelling import cleans up files copied by that operation. After cancelling preview use the center of the picture to reload. Closing the initiating workbench requests cancellation of its exports and waits for process cleanup. Final file replacement cannot be cancelled.
 
-## 项目文件与可复用资源
+History retains up to 50 recent items. Clearing history leaves active tasks running. Autosave, backup, edit-triggered preview refresh and draft compilation enter history only on failure.
 
-### 给两张曲绘做渐变
+## Project files and reusable assets
 
-1. 在「文件 → 新建工程」选择空白工程。可选一首音频作为主音轨，工作台会为它创建音频片段。
-2. 从系统文件管理器把两张图片拖到「项目」面板，再把它们依次拖到时间线的同一条视觉轨道上，让首尾相接。单张图片默认显示 5 秒，可拖动边缘调整长度。
-3. 展开「项目」面板的「内置预设 → 基础剪辑」，把「交叉溶解」拖到两张图的接缝。选中转场，在「检查器」调整时长。两张图各 5 秒，转场 2 秒时，画面共占 8 秒。音频轨道与章节标记仍保留原位置。
-4. 想让频谱跨越两张图时，可选择「创建 → 节点图 → 新建生成图」，拖到上方的独立视觉轨道。让这个特效片段覆盖两张曲绘，再在「检查器」中指定采样的音频轨道。调换曲绘或移动转场不会截断这一层。
+### Dissolve between two artworks
 
-### 项目面板
+1. Choose a blank project from File → New Project. Optionally select master audio and let the workbench create an audio clip.
+2. Drag two images from the system file manager to Project, then place them end to end on one visual track. Each image defaults to five seconds. Drag edges to adjust.
+3. Expand Built-in Presets → Basic Editing in Project and drop Cross Dissolve on the join. Select it and adjust duration in Inspector. Two five-second images with a two-second transition occupy eight seconds. Audio tracks and chapter markers retain their positions.
+4. For a spectrum across both images choose Create → Node Graph → New Generator Graph and drag it to a separate visual track above. Extend the effect over both artworks and select the audio sampling track in Inspector. Swapping images or moving the transition leaves this layer intact.
 
-工程内的文件都可以放在 `Assets/` 或其任意子目录。用工具栏的布局按钮切换单树或双栏。双栏左侧为目录，右侧显示当前目录内容，拖动底部滑块可以调整缩略图。搜索框支持文件名和类型组合，例如 `glow t:Shader`、`t:Material`、`t:TextStyle`、`t:Timeline`。点击筛选按钮可以直接选择类型。目录树、列表和缩略图里以图标和名称为主，保留需要修复的异常标记。选中后在底部查看项目数量或引用信息，点引用按钮可定位相关资源。
+### Project panel
 
-新用户导入文件（含音频）默认复制。可在偏好中更改默认行为，也可在本次导入中选择链接。直接将文件放进 `Assets/` 后原位登记，避免重复复制。已有外链保持原状。同卷 APFS 和支持块克隆的 ReFS 尽量共享数据块，不支持时普通复制。副本具有独立的文件身份，修改任一方不影响另一方。
+Store project assets in `Assets/` or any subdirectory. The toolbar layout button switches between a single tree and two columns. Two-column mode shows folders on the left and current contents on the right. Adjust thumbnails with the bottom slider. Search by combined filenames and types such as `glow t:Shader`, `t:Material`, `t:TextStyle` and `t:Timeline`. The filter button picks types directly. Tree, list and thumbnail views emphasize icons and names and mark problems needing repair. Selection shows counts or references below. Use the reference button to locate related assets.
 
-| 位置 | 常用操作 |
+External imports including audio are copied into `Assets/`. Files placed directly there register in place to avoid duplication. Same-volume APFS and block-cloning ReFS share data blocks where possible, otherwise files are copied normally. Each copy has a separate file identity. Editing one leaves the other unchanged.
+
+| Location | Common actions |
 | --- | --- |
-| 空白处与目录 | 「创建」包含文件夹、时间轴、节点图、材质、文字样式、HLSL 着色器和 C# 脚本。还可以导入文件、导入整个目录、粘贴或刷新。 |
-| 时间轴 | 双击、按 Enter 或用右键菜单打开。预览标签和时间线标题显示当前合成。可复制时间轴，也可把另一条时间轴拖入当前画面作为预合成。 |
-| 媒体 | 预览、添加到时间轴、重新定位或收集链接素材。音频可设为主音轨。 |
-| 节点图 | 生成图可拖到视觉轨道，处理图拖到片段或组，转场图拖到接缝处。图的公开端口和所用节点与目标兼容时，可以直接拖入另一张图。 |
-| 脚本与着色器 | 双击默认打开外部 IDE。右键选择「打开方式」可改用内置编辑器。「添加到节点图」创建实例，删除实例后源文件仍保留。详见[脚本开发](script-projects.md)。 |
-| 材质与文字样式 | 双击可编辑，拖到相应片段可应用。文字样式支持链接到所选文字，也能用所选文字更新样式。 |
-| 工程文件 | 可查看引用、查看依赖、复制路径和打开所在目录。选择引用条目可定位目标。 |
+| Empty space and folders | Create folders, timelines, graphs, materials, text styles, HLSL shaders and C# scripts. Import files or entire folders, paste or refresh |
+| Timeline | Double-click, press Enter or use the context menu to open. Preview and timeline headers show the current composition. Duplicate a timeline or drop another into the current one as a precomposition |
+| Media | Preview, add to timeline or locate and reimport. Audio can become master audio |
+| Graph | Drop generators onto visual tracks, filters onto clips or groups and transitions onto joins. Drop graphs into another graph when published ports and nodes are compatible |
+| Scripts and shaders | Double-click opens the external IDE by default. Right-click Open With for the built-in editor. Add to Node Graph creates an instance. Removing it preserves source. See [Script development](script-projects.md) |
+| Materials and text styles | Double-click to edit or drop on corresponding clips to apply. Link styles to selected text or update a style from it |
+| Project files | View references and dependencies, copy paths and open containing folders. Select a reference to navigate |
 
-按 Ctrl 或 ⌘ 点选多个条目，按 Shift 连选，也可从空白区域拖动框选。用 F2 重命名，拖动或选择「移动到目录」更改位置。剪切、复制、粘贴和创建副本对应 Ctrl 或 ⌘ 加 X、C、V、D。移除目录时可将内容移至上一级，也可以将整个目录移至废纸篓。解除外部链接会保留外部原件。删除前应先处理其他资源对所选文件的引用。
+Ctrl/⌘-click for multiple selections, Shift for ranges or drag a rectangle from empty space. F2 renames. Drag or use Move to Folder to relocate. Ctrl/⌘ with X, C, V or D cuts, copies, pastes or duplicates. Removing a directory can move its contents up one level or trash the entire directory. Resolve references from other assets before deletion.
 
-复制一组文件时，选中的合成、脚本和素材各自获得新标识。以《夜航》为例，只选《雨停以前》复制再粘贴，会沿用原来的共享片头。一起复制「潮汐来信」目录，两部作品的副本会共用新片头，各自的标题和动画仍然独立。按素材调整的拍点跟着复制的音频走。复制粘贴变体会把当前设计保存为独立合成。右键「复制时间轴」可以选择是否关联嵌套合成与特效。需要继续接收源更新时，使用「创建变体」或另存整个工程。
+When copying files together, selected compositions, scripts and media receive new IDs. In Night Voyage, copying and pasting only 雨停以前 keeps the original shared opening. Copying the entire 潮汐来信 folder gives both copied productions a new shared opening while their titles and animations remain independent. Asset-specific beat adjustments follow copied audio. Copying and pasting a variant saves the current design as an independent composition. Right-click Duplicate Timeline to choose whether to link nested compositions and effects. Use Create Variant or Save As for the whole project to continue receiving source updates.
 
-选择一张贴图，点「查看引用」可以找到使用它的绘制脚本，再从脚本跳到节点图。即使节点暂时没有接入画面，能从脚本识别的引用也会阻止单独删除贴图或撤销导入。脚本在运行时才决定用哪张贴图时，需[声明可能用到的资源](materials-and-styles.md#节点图与脚本)。
+Select a texture and use View References to find drawing scripts using it, then navigate to graphs. Recognized script references block isolated texture deletion or import undo even for nodes temporarily disconnected from picture output. For runtime texture selection, [declare possible assets](materials-and-styles.md#graphs-and-scripts).
 
-画布、时间线和实例参数的撤销只影响所属合成。项目面板和共享资源使用项目历史，也可以直接选择「编辑 → 撤销项目操作」。编辑文字时快捷键先交给输入框。举例来说，改标题后把外部视频拖入画面，在时间线连续撤销两次会移除视频片段、恢复标题，视频仍留在项目里。
+Canvas, timeline and instance parameter undo affects the owning composition only. Project and shared assets use project history, available directly under Edit → Undo Project Operation. Text fields take priority for shortcuts while editing. For example, after changing a title and dragging external video into the picture, undo twice in Timeline to remove the clip and restore the title. The imported video remains in Project.
 
-文件移动、重命名及相应的 `.meta` 和 HLSL 引用可以一起恢复。显式撤销导入时只移动本次实际创建且未被改动、未被引用的副本，原文件和外链的目标保留。撤回的副本暂存于工程 `backup/undo-*`，本次会话可重做。未重做的备份在关闭工程后仍可手工取回。若发生引用冲突、目标路径被占用或文件被外部修改，先解决冲突再重试。直接移入废纸篓的资源请从系统恢复，同时还原同名 `.meta`。
+Moves, renames, matching `.meta` and HLSL references can be restored together. Explicit import undo moves only unmodified, unreferenced copies created by that import. Originals stay. Reverted copies go to project `backup/undo-*` and support redo in this session. Backups left there can be recovered manually after closing. Resolve reference conflicts, occupied paths or external file changes before retrying. Restore trashed assets through the system together with matching `.meta` files.
 
-从系统拖进「项目」面板只登记素材。即使导入首个音频，轨道、主音轨、采样和选段也保持不变。从系统直接拖到时间线时，同时导入并放置片段。已经在库中的素材可以重复拖入，片段各自保存裁剪、位置和特效。新用户默认把音频、视频、图片和 MIDI 复制到工程，已有导入偏好保持不变。已经放到 `Assets/` 的文件直接原位登记。用「素材 → 导入素材」可临时选择全部链接或复制。
+Dragging external files to Project copies and registers them without creating clips. Even the first audio import leaves tracks, master audio, sampling and range unchanged. Drag directly from the system onto the timeline to import and place together. Reuse library assets repeatedly with independent clip trims, positions and effects. Audio, video, images and MIDI are copied into the project. Files already under `Assets/` register in place.
 
-「内置预设」区带有锁标记。三组共 30 个转场可以直接使用。需要定制时，右击预设选择「复制到工程…」，或选中切点的转场，在「检查器」中点「复制并替换」让这个切点使用独立副本。
+To share across projects, select files or folders in Project and use File → Export Asset Package to save a `.nvpackage`. In the destination project use File → Import Asset Package and review dependencies and matching GUIDs. See [Asset packages](asset-packages.md) for update, skip, independent copies and preserving variant relationships.
 
-在「模板与节点组」中可按内置或个人来源筛选。双击版本匹配的个人模板可为当前曲目新建时间线。打开可编辑图后，双击[节点组](../NodeGroups/README.md)可将其插入当前图。要套用整个工程，请从「文件 → 新建工程」选择模板。详见[资源复用](library.md)和[多时间线与子图](timelines.md)。
+Built-in Presets shows a lock. All 30 transitions in three groups are ready to use. To customize, right-click and choose Copy to Project or select a cut's transition and choose Duplicate and Replace in Inspector for an independent copy at that cut.
 
-## 从素材中选取一段
+Filter Templates and Node Groups by built-in or personal origin. Double-click a compatible personal template to make a timeline for the current track. With an editable graph open, double-click a [node group](../NodeGroups/README.md) to insert it. For whole-project templates use File → New Project. See [Asset reuse](library.md) and [Multiple timelines and subgraphs](timelines.md).
 
-在「项目」单击只选中，双击视频、音频、图片或 MIDI 会打开「素材预览」。素材和成片各有时间指针。中央区域够宽时第一次打开会并排显示，窄窗口共用标签，也可单独拖出。打开素材时保持暂停。焦点在素材面板时，空格播放或暂停，左右方向键逐帧移动。视频按源时间戳前后定位，音频每步一个采样帧。播放其中一个面板会暂停另一端。
+## Select part of a source
 
-把素材指针移到需要的位置按 I 和 O。入点包含在内，出点不包含在内。可拖动下方条带两端的标记微调，也可以按选段播放按钮试听。音频、带原声的视频可切换波形和频谱，在波形上滚轮缩放。图片可切换透明网格、适应窗口或原始像素。MIDI 卷帘显示拍位、音高与力度。
+Click to select in Project. Double-click video, audio, images or MIDI to open Source Preview. Source and program have separate playheads. On first open, wide center areas show both side by side. Narrow windows use tabs. You can also float the panel. Sources open paused. With source focus, Space toggles playback and arrows step frames. Video steps by source timestamp and audio by one sample frame. Playing one panel pauses the other.
 
-「+」把当前范围保存为命名选段。点素材名称可切回完整素材或其他选段，选中命名选段后可以改名、复制、移除。「项目」里右键该素材也可选取命名选段。选段只记录原素材标识、时间范围和音画选择。上次浏览位置、未保存的入出点、缩放和频谱开关只保存在本机，按工程和素材分别记录。
+Move the source playhead and press I and O for inclusive in and exclusive out. Drag markers at the ends of the strip below to refine or use range playback to audition. Audio and video with sound offer waveform and spectrum switching and wheel zoom on the waveform. Images offer transparency grid, fit and actual pixels. MIDI piano roll shows beat position, pitch and velocity.
 
-从「项目」拖出原文件使用完整内容。从素材画面、拖动手柄或音画按钮拖出使用选段，视频可选择仅画面或仅声音。已经放下的片段仍有原素材的修剪余量，改名或删除选段不会影响剪辑。也可在成片指针处执行以下操作。
+Use + to save the range as a named subclip. Click the source name to return to the full source or another range. Rename, copy or remove selected named ranges. Right-click the asset in Project to choose a named subclip. Subclips record original asset ID, range and audio/video selection only. Last browsing position, unsaved in and out points, zoom and spectrum switch persist locally per project and asset.
 
-| 动作 | 对已有片段的影响 |
+Drag the original file from Project for full content. Drag from the source picture, drag handle or audio/video buttons for the range, optionally picture-only or sound-only. Placed clips retain original trim handles. Renaming or deleting the subclip leaves edits unaffected. At the program playhead you also have these actions.
+
+| Action | Effect on existing clips |
 | --- | --- |
-| 新建图层 | 从新轨道开始播放，不移走底下的片段。 |
-| 插入 | 先选中目标轨。插入点在片段内部时先切开，再将右侧内容推后。轨道头打开「参与同步插入」的其他轨道一起推后。 |
-| 覆盖 | 只替换目标轨道的选段时长，区间外保持原位置。 |
+| New layer | Play on a new track and leave underlying clips in place |
+| Insert | Select a target track first. Split at an internal insertion point and push right-hand content later. Other tracks participating in synchronized insertion move too |
+| Overwrite | Replace only the selected duration on the target track. Positions outside stay unchanged |
 
-插入时未加入同步的音乐、字幕和 MIDI 保持不动，章节、全局标记保持原位。若被引用的片段从中间切开，同步后移的标题、效果和组件会继续读取切口右侧的动画。遇到锁定轨或不能安全切开的转场时，整次编辑取消。一次撤销可还原整次放置。
+Unsynchronized music, subtitles and MIDI remain in place during insertion, as do chapters and global markers. When splitting a referenced clip, synchronized titles, effects and components shifted later continue sampling animation on the right side. Locked tracks or transitions that cannot split safely cancel the whole edit. Undo once to restore placement.
 
-覆盖、修剪或移除片段可能让某个效果或转场一起消失。如果其他属性或组件仍在读取这个对象，时间线会保留原状。先更换驱动来源或解除对应绑定，再重试。
+Overwriting, trimming or removing clips may also remove an effect or transition. If other properties or components still read that object, the timeline stays intact. Change the driver source or remove the binding before retrying.
 
-在成片预览工具栏选择「预览质量」。首次使用为全清，本机所有工程窗口共用上次选择，重启后保留。全清、1/2 和 1/4 档固定播放和拖动时的画质。1920 × 1080 的画面选择 1/2 时按 960 × 540 处理。只有手动选择「自动」才会随负载调整。复杂画面固定全清可能掉帧。将鼠标移到按钮上可查看实际尺寸。
+Select Preview Quality in the program toolbar. Initial quality is full. All local project windows share the last choice across restarts. Full, 1/2 and 1/4 fix quality for playback and scrubbing. At 1/2 a 1920 × 1080 picture processes at 960 × 540. Only selecting Automatic adapts quality to load. Complex pictures at fixed full quality may drop frames. Hover for actual dimensions.
 
-点击同一工具栏的 **fps** 可在播放中调整「预览帧率」。默认「跟随时间线」，也可把上限设为 15、24、25、30、50 或 60 fps。帧率与画质分别记忆，所有工程窗口同步，重启后保留。60 fps 时间线选 30 fps 时，工具栏在空间充足时显示「30 / 60 fps」，全清画面仍按原尺寸处理。实际速度取决于机器和画面负载。低于上限的时间线照原帧率播放。
+Click **fps** in the same toolbar to adjust preview rate during playback. Follow Timeline is default. Caps include 15, 24, 25, 30, 50 and 60 fps. Rate and quality persist independently across windows and restarts. With 30 fps selected on a 60 fps timeline, the toolbar shows “30 / 60 fps” when space permits and full quality retains original dimensions. Actual speed depends on hardware and workload. Timelines below the cap play at their own rate.
 
-限帧只改变成片播放时选取哪些画面。音乐、时间线速度、关键帧、素材监视器和导出均不变。暂停、拖动时间刻度和逐帧操作仍能定位到每一个原始帧。带历史的材质和粒子仍需计算中间状态，选择 30 fps 后计算量可能超过 60 fps 的一半。
+Rate limiting only changes picture selection during program playback. Music, timeline speed, keys, source monitor and export remain unchanged. Pause, ruler scrubbing and stepping can reach every original frame. Materials and particles with history still need intermediate states, so 30 fps may require more than half the computation of 60 fps.
 
-暂停或逐帧时恢复原精度，继续播放仍使用所选档位。无法安全缩放的效果始终使用原精度。素材预览在适应窗口时沿用播放档位，指定缩放比例后读取原帧。素材的拖动条或波形按原片显示时间戳定位。代理帧仅在内存中复用，关闭素材后释放。预览档位不会改变画布尺寸或导出文件。
+Pause and stepping restore original precision. Resume uses the selected setting. Effects unsafe to scale always use original precision. Source Preview follows playback quality when fitting the window and reads original frames at explicit zoom. Source strips and waveforms seek using original presentation timestamps. Proxy frames are reused only in memory and released on source closure. Preview quality never changes canvas size or export files.
 
-## 节点图与数值编辑
+## Graphs and numeric editing
 
-先在「项目」面板打开一张特效图或子图，再点「添加节点」或右击画布空白处打开节点库。逐级展开或输入关键词查找节点。按 F 居中显示全部节点，按住空格拖动画布平移。轻按空格切换播放和暂停。在文本框和代码编辑器里，空格用于输入。可在偏好设置中调整快捷键、语言和外部编辑器。
+Open an effect graph or subgraph in Project, then use Add Node or right-click empty canvas to open the library. Browse levels or search keywords. F centers all nodes. Hold Space and drag to pan or tap Space to toggle playback. Text and code editors reserve Space for typing. Preferences controls shortcuts, language and external editor.
 
-单击 Shader Graph 或 VFX Graph 文件时，检查器显示整张图。选中画布上的节点可以检查局部参数，清除节点选择可返回文件。固定文件检查器后，可以在另一张图中选节点进行对照。编辑图文件会影响引用它的实例，只想调整当前片段时请选中时间线上的片段。
+Clicking a Shader Graph or VFX Graph file shows the whole graph in Inspector. Select a node for local parameters and clear selection to return to the file. Pin the file Inspector to compare nodes in another graph. Graph edits affect referencing instances. For one clip select it on the timeline.
 
-- **Shader Graph** 按顶点、像素和计算阶段列出输出，可从连接跳到相邻节点。图层输入纹理来自合成上下文。需要指定工程贴图时，选择纹理节点，点标题右侧的「… → 转为纹理属性」，再设置引用。着色器子图的纹理输入由父图连接。
-- **VFX Graph** 分组显示公开输入、发射、初始化、模拟和输出参数。已连线的端口显示输入来源。贴图和碰撞蒙版读取静态图片，普通材质的纹理槽还可使用视频。要编辑内置预设，先复制到工程。
+- **Shader Graph** lists vertex, pixel and compute outputs. Follow connections to neighboring nodes. Layer input textures come from composition context. For a project texture, select the texture node, choose “…” → Convert to Texture Property in the header, then set a reference. Parent graphs supply shader subgraph texture connections.
+- **VFX Graph** groups public inputs, emission, initialization, simulation and output parameters. Connected ports show input sources. Textures and collision masks use still images. Regular material texture slots also accept video. Copy built-in presets to the project before editing.
 
-| 类别 | 常用路径 |
+| Category | Common paths |
 | --- | --- |
-| 输入与分析 | 素材 → 音频输入、MIDI 输入、曲绘。分析 → 频谱分析、音量包络 |
-| 时间与数值 | 时间、数值、数学运算 → 相乘、区间映射 → 三次平滑 |
-| 逻辑与流程 | 比较、条件分支 → 图层分支、循环 → 循环输入与 For 循环 |
-| 变量 | 写入变量、读取变量 |
-| 图形与特效 | 频谱、音符、分章舞台、粒子、动态背景 |
-| 图层与输出 | 图层变换、透明度遮罩、图层合成、画面输出 |
-| 脚本 | C# 计算、C# 绘制、HLSL 着色器 |
+| Input and Analysis | Assets → Audio Input, MIDI Input, Artwork. Analysis → Spectrum Analysis, Volume Envelope |
+| Time and Numbers | Time, Number, Math → Multiply, Range Mapping → Cubic Smooth |
+| Logic and Flow | Compare, Conditional → Layer Branch, Loop → Loop Input and For Loop |
+| Variables | Write Variable, Read Variable |
+| Graphics and Effects | Spectrum, Notes, Chapter Stage, Particles, Dynamic Background |
+| Layers and Output | Layer Transform, Alpha Mask, Layer Composite, Picture Output |
+| Scripts | C# Compute, C# Drawing, HLSL Shader |
 
-从右侧输出拖到同类型的左侧输入。重接输入会替换旧线，右击输入端口可断开。单击未接线的数值框进行内联编辑，Enter 确认，Esc 取消，清空可恢复默认值。已接线时取上游数值。可在卡片上切换运算，变量与循环通过卡片顶部的名称配对。用[三个连线示例](visual-programming.md)练习按帧位移、条件切换和循环复制。
+Drag right outputs onto matching left inputs. Reconnecting replaces an old wire. Right-click inputs to disconnect. Click unconnected numbers to edit inline. Enter confirms, Esc cancels and clearing restores defaults. Connected fields use upstream values. Switch operations on cards. Pair variables and loops by names atop cards. Practice frame-based movement, branching and loop copies in [three wiring examples](visual-programming.md).
 
-## 节点颜色
+## Node colors
 
-点击属性中颜色框左侧的色块，使用色轮调整色相与饱和度，右侧滑杆调整明度。支持透明度的主色可拖动不透明度滑杆，或直接填写 0 至 255 的 RGBA 通道值。主色八位十六进制按 `#AARRGGBB` 排列，六位 `#RRGGBB` 视为不透明。动态背景副色使用 RGB。
+Click the swatch left of a color field in properties. Adjust hue and saturation with the wheel and brightness with the right slider. For primary colors supporting alpha, drag opacity or enter RGBA channels from 0 to 255. Eight-digit primary colors use `#AARRGGBB`. Six-digit `#RRGGBB` is opaque. Dynamic Background's secondary color uses RGB.
 
-对比原色与新颜色后确认。回到属性面板，点击「应用属性」写入工程。取消取色保留打开前的输入。
+Compare old and new colors and confirm. Back in properties choose Apply Properties to write the project. Cancelling the picker preserves previous input.
 
-## 常用菜单
+## Common menus
 
-| 入口 | 用途 |
+| Entry | Purpose |
 | --- | --- |
-| 文件 | 欢迎页与最近工程、新建、打开、保存、另存、从备份恢复和导出视频 |
-| 编辑 | 撤销、重做、工程设置和偏好设置 |
-| 素材 | 导入素材、刷新资产（Windows 用 Ctrl+R，macOS 用 ⌘R）、收集项目素材 |
-| 播放 | 播放 / 暂停、回到起点 |
-| 画面 | 新建或复制时间线，修改画布、帧率与选段。选中片段后可在属性中设置镜头变换 |
-| 代码 | 编辑所选节点、[在 IDE 中打开脚本工程](script-projects.md)、导入或导出单个脚本。审阅外部源码后可「允许本次运行」，也可「停止并撤销授权」。详见 [C# 节点](scripting.md)和 [HLSL](hlsl.md) |
-| 帮助 → 关于 | 查看 NanoVideo 的版本、版权和许可信息。也可以从欢迎页左侧的「关于」打开 |
+| File | Welcome and recent projects, new, open, save, save as, restore from backup, [import and export asset packages](asset-packages.md) and export video |
+| Edit | Undo, redo, project settings and preferences |
+| Assets | Import media, refresh assets (Ctrl+R on Windows, ⌘R on macOS) |
+| Playback | Play/pause and return to start |
+| Picture | Create or duplicate timelines and adjust canvas, rate and range. Select a clip to edit shot transforms in properties |
+| Code | Edit selected nodes, [open script project in IDE](script-projects.md), import or export individual scripts. After reviewing external source allow this run or stop and revoke authorization. See [C# nodes](scripting.md) and [HLSL](hlsl.md) |
+| Help → About | Show NanoVideo version, copyright and license details. Also available on the welcome page's left |
 
-## 工程设置与偏好设置
+## Project settings and preferences
 
-- 「编辑 → 工程设置」修改工程显示名称和[新建 C# 脚本的默认命名空间](script-projects.md)。应用后可以撤销或重做，保存工程会写入 `.nvproj`。修改显示名称会保留原文件名和目录。
-- 清空时间轴选择，或点「画面 → 时间轴设置与选段」，可在属性检查器修改画布宽高、帧率及选段。帧率可以填写 `60` 或 `30000/1001`。单击项目面板里的其他时间轴可查看参数，点「打开并编辑」后可修改。每条时间轴独立保存设置和撤销历史。
-- 「编辑 → 偏好设置」管理语言、快捷键、外部编辑器、自动保存和资产刷新等本机选项，切换工程后仍然生效。
-- 「快捷键」按菜单分组，可搜索操作名、分组或按键。选中操作后，底部会显示当前组合键。点「录制快捷键」后按下新组合键，按 Esc 可取消录制。点「应用」保存更改。
+- Edit → Project Settings changes project display name and [default namespace for new C# scripts](script-projects.md). Applied changes support undo and redo. Saving writes `.nvproj`. Changing the display name preserves filename and directory.
+- Clear timeline selection or choose Picture → Timeline Settings and Range to edit width, height, rate and range in Inspector. Enter rates such as `60` or `30000/1001`. Click another timeline in Project to inspect its settings. Choose Open and Edit to change them. Timelines save independent settings and undo history.
+- Edit → Preferences manages local language, shortcuts, external editor, autosave and asset refresh across projects.
+- Shortcuts group by menu. Search action names, groups or keys. Select an action to see its binding below. Click Record Shortcut and press the new combination, or Esc to cancel recording. Apply saves changes.
 
-### 预览和导出的编解码设置
+### Preview and export codec settings
 
-在「偏好设置 → 渲染管线」选择预览解码、预览质量、预览帧率和 GPU 纹理缓存。质量与帧率和预览工具栏同步。这些设置保存在本机，应用后各工程窗口共用，重启后保留。
+Choose preview decoding, quality, frame rate and GPU texture cache under Preferences → Rendering Pipeline. Quality and rate synchronize with the preview toolbar. Applied settings persist locally across project windows and restarts.
 
-GPU 纹理缓存默认使用「自动」。Metal 按画布大小和可用内存调整，其他后端使用原有默认值。选择「自定义」可用 MiB 指定每个 GPU 上下文的缓存上限，应用后在下一次绘制时生效。可填 1 到设置页显示的本机最大值。该值取自运行时报告的可用容量，和此刻的空闲内存会有差别。
+GPU texture cache defaults to Automatic. Metal adapts to canvas size and available memory. Other backends keep existing defaults. Custom sets a per-context limit in MiB effective on the next draw after applying. Enter 1 through the local maximum shown, based on runtime-reported capacity which may differ from current free memory.
 
-全清合成和窗口可能各有一个上下文，两者各自按需分配。视频解码、正在使用的帧、着色器和其他应用也会使用内存。缓存过小容易重复上传纹理，继续增大已能容纳工作集的缓存未必能提速。切回「自动」会撤销手动上限。
+Full-quality compositing and windows may each have a context allocating on demand. Video decoding, active frames, shaders and other applications also consume memory. Small caches may require repeated uploads. Increasing a cache already holding its working set may yield no speedup. Returning to Automatic clears the manual cap.
 
-在「文件 → 导出视频」中选择导出解码、编码器、封装格式和音频模式。可按比例缩放，或单独指定目标画幅、帧率和选段。需要透明通道时选择 ProRes 4444 或 4444 XQ，并勾选 RGB + Alpha。以上选项只影响本次任务。
+File → Export Video selects export decoder, encoder, container and audio mode. Scale proportionally or specify output dimensions, rate and range individually. Choose ProRes 4444 or 4444 XQ and enable RGB + Alpha for transparency. These options affect one job only.
 
-预览解码、导出解码和支持硬件的编码器提供自动、CPU 和 GPU。自动模式逐份素材选择解码器，编码器独立选择。强制 GPU 遇到不支持的素材或设备时会报告原因。预览和导出可查看实际后端，具体行为见[媒体取帧](media.md)和[导出设置](export.md)。
+Preview decoding, export decoding and hardware-capable encoders offer Automatic, CPU and GPU. Automatic selects decoders per asset and the encoder independently. Forced GPU reports unsupported assets or devices. Inspect actual backends in preview and export. See [Media sampling](media.md) and [Export settings](export.md).
 
-## 停靠与布局
+## Docking and layouts
 
-拖动面板标题栏或标签可停靠和分组，拖动分隔条调整比例。「视图」可找回关闭的面板，用「浮动面板」移到独立窗口。「停靠到主窗口」会放回原分组，原分组已折叠时放入节点图所在分组或首个可用分组。
+Drag panel headers or tabs to dock and group. Drag splitters to resize. Recover closed panels from View or use Float Panel for a separate window. Dock to Main Window restores the original group. If collapsed, it uses the graph group or first available group.
 
-「布局」提供创作、编程、预览三种内置方案。通过「另存布局」记录当前分栏及浮窗。「个人布局」支持应用、更新、重命名和删除。正常关闭时在系统本地应用数据目录下的 `NanoVideo/Layouts/` 保存会话。主窗口按可用序号分别保存 `session-N.json`，个人布局在 `layouts.json` 中共享。恢复时按当前显示器工作区和缩放比校正浮窗位置。
+Layout offers creation, programming and preview presets. Save Layout As records current splits and floating windows. Personal layouts support apply, update, rename and delete. Normal closure saves sessions under `NanoVideo/Layouts/` in local application data. Main windows use available indices in separate `session-N.json` files and share personal layouts in `layouts.json`. Restore adjusts floating positions to current monitor work areas and scaling.
 
-## 接入与测试
+## Integration and tests
 
-桌面组合入口用 `MainWindow.SetPanel` 填充停靠面板，用 `AddMenuCommand` 注册命令和快捷键。切换布局复用原控件和上下文。配色资源位于 `src/NanoVideo.Desktop/Workbench/WorkbenchTheme.axaml`。
+The desktop composition entry uses `MainWindow.SetPanel` for docked panels and `AddMenuCommand` for commands and shortcuts. Layout changes reuse controls and contexts. Theme resources live in `src/NanoVideo.Desktop/Workbench/WorkbenchTheme.axaml`.
 
-运行 `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~WorkbenchLayoutTests`，检查快捷键、浮动、重新停靠、隐藏、控件保留、个人布局及跨屏校正。真实多显示器拖动和各系统原生窗口按钮需在相应设备上另行验收。
+Run `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~WorkbenchLayoutTests` for shortcuts, floating, redocking, hiding, retained controls, personal layouts and cross-display correction. Verify real multi-monitor dragging and native window buttons on each system separately.

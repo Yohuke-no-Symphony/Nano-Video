@@ -214,7 +214,7 @@ internal static class NativeVariantProbe
         var track = document.Sequence.Tracks[0];
         var instance = track.Clips[0];
         var graph = new GraphAsset(Guid.NewGuid(), "色彩校正", new([], [])) { Kind = GraphKind.Filter, Path = "Assets/色彩校正.nvgraph" };
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/巡演标志.png", false);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/巡演标志.png");
         var layer = new Clip(Guid.NewGuid(), "标志", ClipKind.Image, 0, 8)
         {
             AssetId = asset.Id, Effects = [new(Guid.NewGuid(), graph.Id)]

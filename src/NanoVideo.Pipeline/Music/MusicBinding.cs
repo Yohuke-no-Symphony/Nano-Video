@@ -22,7 +22,7 @@ internal sealed class MusicBinding(MusicController controller, MusicRequest[] re
             var source = Sources.GetValueOrDefault(controller.AssetId ?? Guid.Empty);
             return source?.Sample(request, time);
         }
-        // 转场重叠时由后进入的片段控制，空洞不沿用上一次取样。
+        // The incoming clip takes control during transition overlap. Leave gaps empty instead of reusing the previous sample.
         var left = 0;
         var right = clips.Length;
         while (left < right)

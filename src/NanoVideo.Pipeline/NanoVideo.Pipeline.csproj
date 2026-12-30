@@ -7,6 +7,7 @@
     <InternalsVisibleTo Include="NanoVideo.Export.Worker" />
     <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
     <InternalsVisibleTo Include="NanoVideo.Desktop.Ui.Tests" />
+    <ProjectReference Include="../NanoVideo.Effects/NanoVideo.Effects.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />

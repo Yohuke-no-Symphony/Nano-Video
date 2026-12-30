@@ -7,12 +7,13 @@ namespace NanoVideo.Pipeline;
 
 internal sealed class EffectProgramCache
 {
-    private static readonly ConditionalWeakTable<GraphAsset, EffectProgramCache> programs = new();
+    private static readonly ConditionalWeakTable<EngineModules, ConditionalWeakTable<GraphAsset, EffectProgramCache>> catalogs = new();
     private GraphAsset[] dependencies = [];
     private FlowProgram<Action<SKCanvas>>? program;
 
-    public static FlowProgram<Action<SKCanvas>> Resolve(GraphAsset graph, GraphAsset[] definitions)
+    public static FlowProgram<Action<SKCanvas>> Resolve(EngineModules modules, GraphAsset graph, GraphAsset[] definitions)
     {
+        var programs = catalogs.GetValue(modules, _ => new());
         var cache = programs.GetValue(graph, _ => new());
         lock (cache)
         {

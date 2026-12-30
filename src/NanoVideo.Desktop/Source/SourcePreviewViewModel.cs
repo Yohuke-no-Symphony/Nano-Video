@@ -106,7 +106,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     [ObservableProperty]
     private bool canInsert;
 
-    // 外链可以在磁盘上被替换而不改变工程内的素材记录。
+    // The file in Assets can change on disk without changing the asset record.
     private static (long Size, long Modified) Revision(ProjectFile file, ProjectAsset asset)
     {
         var info = new FileInfo(AssetCatalog.Resolve(file, asset));

@@ -171,7 +171,7 @@ public sealed class HlslHistoryTests
 
     private static void CheckWarmupChain(ShaderBackend backend)
     {
-        // 两个只读图像 Pass 先后把历史传给下一处写入。只有末尾的显示和调色可以裁掉。
+        // Two read-only image passes forward history to the next writer. Only trailing presentation and grading may be pruned.
         var update = Guid.NewGuid();
         var trail = Guid.NewGuid();
         var display = Guid.NewGuid();

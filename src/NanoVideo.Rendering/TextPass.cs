@@ -3,10 +3,10 @@ using SkiaSharp;
 
 namespace NanoVideo.Rendering;
 
-/// <summary>在指定框内排版并按字素簇显示文字。</summary>
+/// <summary>Lays text out inside the specified box and reveals it by grapheme cluster.</summary>
 public static class TextPass
 {
-    /// <summary>按 Unicode 文本元素切分，保留组合字符。</summary>
+    /// <summary>Splits Unicode text into text elements, keeping combining characters together.</summary>
     public static string[] Elements(string value)
     {
         var elements = System.Globalization.StringInfo.GetTextElementEnumerator(value.ReplaceLineEndings("\n"));
@@ -18,7 +18,7 @@ public static class TextPass
         return [.. result];
     }
 
-    /// <summary>先排版整个段落，逐字改变可见度时保持其余文字的位置。</summary>
+    /// <summary>Lay out the full paragraph before changing individual glyph visibility so the remaining text stays in place.</summary>
     public static void Draw(SKCanvas canvas, SKRect box, TextLayer text, Func<Guid, string?>? fontPath = null,
         SKSize? frameSize = null, Func<int, GlyphTransform>? motion = null)
     {
@@ -103,7 +103,7 @@ public static class TextPass
         var filters = new Dictionary<float, SKMaskFilter>();
         try
         {
-            // 先统一绘制阴影和轮廓，以免后一字的描边盖住前一字的填充。
+            // Draw all shadows and outlines first so later strokes cannot obscure earlier glyph fills.
             foreach (var (glyph, x, y, opacity, pose) in positions)
             {
                 var style = glyph.Style;

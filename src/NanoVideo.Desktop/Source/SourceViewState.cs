@@ -37,7 +37,7 @@ internal sealed record SourceViewState(SourceSelection Selection, double Positio
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             {
-                // 无法读取本机上次的浏览记录不应影响媒体本身。
+                // Failure to load local browsing history must leave the media accessible.
             }
         }
         return new(new(source.Asset.Id, 0, duration), 0, 0, duration, false, 0);
@@ -51,7 +51,7 @@ internal sealed record SourceViewState(SourceSelection Selection, double Positio
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // 本机只读时仍可在工程内保存命名选段。
+            // Named ranges can still be saved in the project if local settings are read-only.
         }
     }
 }

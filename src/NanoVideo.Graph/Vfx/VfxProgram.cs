@@ -6,7 +6,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
-/// <summary>编译一次的粒子图。公共参数和普通节点按时间求值，仅自定义力场分支逐粒子执行。</summary>
+/// <summary>A particle graph compiled once. Public parameters and regular nodes evaluate by time. Only custom force field branches run per particle.</summary>
 public sealed class VfxProgram
 {
     private readonly FlowProgram<VfxSettings> main;
@@ -34,7 +34,7 @@ public sealed class VfxProgram
     public VisualNode[] Nodes { get; }
     public bool UsesContentMask { get; }
 
-    /// <summary>绑定当前快照。仅当图和全部实例输入均不随时间变化时，复用同一组参数。</summary>
+    /// <summary>Binds the current snapshot. Reuses parameters only when both the graph and all instance inputs are time-invariant.</summary>
     public Func<double, VfxSettings> Bind(VfxInputs inputs)
     {
         if (timeDependent || inputs.Value is not null || inputs.Instance?.Curves.Length > 0)

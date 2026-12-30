@@ -59,7 +59,7 @@ internal static class LibraryResources
         {
             return target;
         }
-        // 含 #include 的源码及头文件要一起改父目录，使所有相对引用原样有效。
+        // Move source files containing #include and their headers under the same parent to preserve relative paths.
         var root = "Assets";
         var paths = package.Resources.Select(r => r.Path).Concat(package.Scripts
             .Where(s => s.Kind == "Shader" && s.Path is not null).Select(s => s.Path!)).ToArray();

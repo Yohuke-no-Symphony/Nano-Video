@@ -34,7 +34,7 @@ internal sealed partial class StudioController
         {
             return false;
         }
-        // 再次打开失败草稿时，只考虑同工程中已经通过首帧检查的缓存。
+        // When reopening a failed draft, consider only entries from this project that passed first-frame validation.
         var previous = workingVersion ?? LastScriptBuild.Load(host.DirectoryPath, project);
         if (previous?.Matches(version.Scripts, project.Document.Resources, project.Document.Graphs) == true)
         {
@@ -60,7 +60,7 @@ internal sealed partial class StudioController
         if (ready is { } first && first.Pipeline == request.Pipeline && first.Frame == request.Frame &&
             (request.Profile is null || request.Profile is { Divisor: 1, Simplified: false }))
         {
-            // 候选帧已求值。重复执行会让首帧产生两次日志、事件或脚本状态推进。
+            // The candidate was already evaluated. Repeating it could duplicate logs, events or state changes on the first frame.
             token.ThrowIfCancellationRequested();
             return Task.FromResult(first.Render);
         }

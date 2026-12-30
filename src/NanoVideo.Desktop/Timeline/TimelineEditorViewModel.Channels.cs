@@ -12,7 +12,7 @@ internal sealed partial class TimelineEditorViewModel
         {
             return false;
         }
-        // 粒子图和实例材质共用参数字典。合法的 HLSL 名称也可能是 32 位十六进制字符串。
+        // Particle graphs and material instances share a parameter dictionary. A valid HLSL name may be 32 hex digits.
         if (effect.Material is null)
         {
             return true;

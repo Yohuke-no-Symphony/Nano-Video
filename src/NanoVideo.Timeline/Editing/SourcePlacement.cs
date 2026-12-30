@@ -1,6 +1,6 @@
 namespace NanoVideo.Timeline;
 
-/// <summary>素材选段的放置方式，独立于普通剪辑的波纹开关。</summary>
+/// <summary>Placement mode for a media selection, independent of the ripple toggle for ordinary clip edits.</summary>
 public enum SourcePlacement
 {
     Place,

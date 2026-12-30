@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace NanoVideo.Media;
 
-/// <summary>源采样网格上的不可变分析块；相邻四列逐层取极值，直至整块只有一列。</summary>
+/// <summary>Immutable block on the source sample grid. Reduce groups of four columns to extrema until one column remains.</summary>
 public sealed class TimelineAudioBlock
 {
     public const int HOP = 256;
@@ -51,7 +51,7 @@ public sealed class TimelineAudioBlock
         return 20 * Math.Pow(1000, bin / (BINS - 1d));
     }
 
-    /// <summary>在源采样区间 [first, end) 内按行取峰值。行由低至高，0 到 255 对应 −96 至 0 dB。</summary>
+    /// <summary>Read row peaks over source samples [first, end), ordered by increasing frequency. Values 0–255 represent −96 to 0 dB.</summary>
     public void Accumulate(long first, long end, Span<byte> maxima)
     {
         if (!IsSpectrum || maxima.Length != BINS)
@@ -66,7 +66,7 @@ public sealed class TimelineAudioBlock
         }
     }
 
-    /// <summary>合并与 [first, end) 相交的基础列的左右声道联合极值。精细边界可直接取源样本。</summary>
+    /// <summary>Combine stereo extrema from base columns intersecting [first, end). Use source samples for exact edges.</summary>
     public void Accumulate(long first, long end, ref float minimum, ref float maximum)
     {
         if (IsSpectrum)
@@ -94,7 +94,7 @@ public sealed class TimelineAudioBlock
         return ((int)(start - FirstSample) / HOP, ((int)(finish - FirstSample) + HOP - 1) / HOP);
     }
 
-    // 只选完整覆盖的父列，左右边界逐层回落到基础列。
+    // Use parent columns only when fully covered. Descend to base columns at both edges.
     private int Next(ref int index, int end, int stride)
     {
         var level = 0;

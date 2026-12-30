@@ -4,7 +4,7 @@ using NanoVideo.Rendering;
 
 namespace NanoVideo.Desktop.Studio;
 
-// 旧格式没有记录着色器类型名。按实际保存的分量数及资源种类匹配，不改动 .nvmat 和合成的格式。
+// Older files omit shader type names. Match stored component counts and resource kinds without changing material or composition formats.
 internal readonly record struct MaterialSetting(string Name, MaterialSettingKind Kind, int? Components = null)
 {
     public static MaterialSetting[] Saved(MaterialAsset shared, EffectInstance? effect, Func<string, bool>? graphInput = null)
@@ -106,7 +106,7 @@ internal readonly record struct MaterialSetting(string Name, MaterialSettingKind
         var moveCurve = keys is not null && count == keys.Channels;
         var moveValue = instance.Values.TryGetValue(name, out var value) && value.Length == count;
         var moveBake = effect.Bakes.TryGetValue(name, out var layers) && layers.FirstOrDefault()?.Channels.Length == count;
-        // 若同名新旧值位于不同字典，驱动只随实际生效的基础值移动。
+        // When dictionaries share a name, move drivers only with the active base value.
         var moveDrivers = layers is not null ? moveBake : keys is not null ? moveCurve :
             effect.VectorParameters.ContainsKey(name) ? count == 2 : effect.Parameters.ContainsKey(name) ? count == 1 :
             effect.ExtendedParameters?.TryGetValue(name, out var extended) == true ? count == extended.Count : moveValue || count is null;

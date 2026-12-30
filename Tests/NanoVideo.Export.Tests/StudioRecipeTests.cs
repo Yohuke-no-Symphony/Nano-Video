@@ -21,7 +21,7 @@ public sealed class StudioRecipeTests : IDisposable
         var library = new LibraryCatalog(root.FullName);
         var file = ProjectCreationService.Create(root.FullName, new("工作稿", 480, 270, new(24)));
         var master = await SignalAsync("粉红噪声", "anoisesrc=color=pink:seed=7:amplitude=0.08");
-        file = AssetCatalog.Import(file, master, link: false);
+        file = AssetCatalog.Import(file, master);
         var masterId = file.Document.Assets.Single().Id;
         file = file with { Document = file.Document with { MasterId = masterId } };
         var mirror = Assert.Single(library.ListGroups(), item => item.BuiltIn && item.Name == "镜像频谱");
@@ -50,7 +50,7 @@ public sealed class StudioRecipeTests : IDisposable
         }
         var imageId = file.Document.Assets.Single(a => a.Kind == AssetKind.Image).Id;
         graph = Customize(graph, file.Document, reflection.GroupId);
-        file = AssetCatalog.Collect(Arrange(file, graph, masterId));
+        file = Arrange(file, graph, masterId);
         var organized = AssetFolders.Create(file.Document, AssetFolders.Root, "舞台");
         var stageFolder = organized.Folders[^1].Id;
         organized = AssetFolders.Create(organized, stageFolder, "光效");
@@ -75,7 +75,7 @@ public sealed class StudioRecipeTests : IDisposable
         Assert.NotEqual(imageId, copiedImage.Id);
         Assert.Equal("星潮", Assert.Single(personal.Document.Sequence.Markers).Name);
         var audio = personal.Document.Assets.Single(a => a.Id == personal.Document.MasterId);
-        target = AssetCatalog.Import(target with { Document = copy }, AssetCatalog.Resolve(personal, audio), link: false);
+        target = AssetCatalog.Import(target with { Document = copy }, AssetCatalog.Resolve(personal, audio));
         target = Arrange(target, copy.Graph!, target.Document.Assets.Last().Id);
         ProjectStore.Save(target);
         await VerifyAsync(ProjectStore.Open(target.Path), keep ? delivery : null);
@@ -173,7 +173,7 @@ public sealed class StudioRecipeTests : IDisposable
         Assert.Equal("光效", effects.Name);
         Assert.Equal("舞台", folders[effects.ParentId!.Value].Name);
         Assert.Single(file.Document.AssetFolderIds);
-        Assert.All(file.Document.Assets, a => Assert.False(a.Linked));
+        Assert.All(file.Document.Assets, a => Assert.StartsWith("Assets/", a.Path));
         Assert.False(new ScriptTrust().Allows(file.Document));
         using var pipeline = await FramePipeline.LoadAsync(file, default, trusted: true);
         var midi = Assert.Single(file.Document.Assets, asset => asset.Kind == AssetKind.Midi);

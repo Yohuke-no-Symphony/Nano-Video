@@ -148,7 +148,7 @@ internal sealed class EditorAssetPlan
             {
                 resource = resource with { Source = text! };
             }
-            // 同一资源移动以及不需重写 ID 的副本保留磁盘编码和 BOM。
+            // Keep the original encoding and BOM on moves and copies that need no ID changes.
             if (source is not null && text == source.Source && edit.Operation is EditorAssetOperation.Move or EditorAssetOperation.Copy)
             {
                 text = null;
@@ -175,7 +175,7 @@ internal sealed class EditorAssetPlan
         {
             relocated = ShaderIncludes.Relocate(original.Document, relocated, copies);
         }
-        // 由项目面板迁移会联动改写着色器的文件。脚本提案不允许隐式更改其他源码。
+        // Move files that require shader rewrites in the project panel. Script proposals cannot implicitly edit other sources.
         if (document.Scripts.Zip(relocated.Scripts).Any(pair => pair.First.Source != pair.Second.Source) ||
             document.Resources.Zip(relocated.Resources).Any(pair => pair.First.Source != pair.Second.Source))
         {

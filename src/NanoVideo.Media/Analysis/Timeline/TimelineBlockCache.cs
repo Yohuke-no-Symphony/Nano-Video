@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
-/// <summary>每块包含独立的层索引、数据和校验。任意跳读只依赖这一个文件。</summary>
+/// <summary>Each block contains its own level index, data and checksum for self-contained random access.</summary>
 internal sealed class TimelineBlockCache(string root, string key, long samples)
 {
     private const string WAVE_RECIPE = "wave-v1-minmax";
@@ -30,7 +30,7 @@ internal sealed class TimelineBlockCache(string root, string key, long samples)
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        // 进程间按数据种类与块协调。等待者可独立取消，获得写权后重新检查已发布的结果。
+        // Coordinate writers across processes by data type and block. Waiters cancel independently and recheck published data after acquiring the lock.
         await using var lease = await ClaimAsync(path + ".lock", token).ConfigureAwait(false);
         if (TryRead(path, header, cached))
         {
@@ -96,7 +96,7 @@ internal sealed class TimelineBlockCache(string root, string key, long samples)
             {
                 return false;
             }
-            // 使用期望索引逐字节核对，文件内的数量或偏移不参与分配与寻址。
+            // Compare the expected index byte for byte. Only the expected layout controls allocations and offsets.
             Span<byte> prefix = stackalloc byte[header.Length];
             input.ReadExactly(prefix);
             if (!prefix.SequenceEqual(header))

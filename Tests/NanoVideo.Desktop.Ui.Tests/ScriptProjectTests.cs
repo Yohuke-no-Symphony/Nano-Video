@@ -44,6 +44,8 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Contains("振幅/混合/C# 绘制.cs", links);
         Assert.EndsWith(".hlsl", (string)Assert.Single(project.Descendants("None")).Attribute("Include")!);
         Assert.True(File.Exists(Path.Combine(root, "lib", "NanoVideo.Core.dll")));
+        Assert.True(File.Exists(Path.Combine(root, "lib", "NanoVideo.Builtins.dll")));
+        Assert.Contains(project.Descendants("Reference"), item => (string?)item.Attribute("Include") == "NanoVideo.Builtins");
         Assert.True(File.Exists(Path.Combine(root, "lib", "NanoVideo.Scripting.dll")));
         Assert.Empty(ScriptWorkspace.ReadChanges(file));
         File.WriteAllText(Path.Combine(root, "other.cs"), "this file is deliberately not in the project");
@@ -61,7 +63,14 @@ public sealed class ScriptProjectTests : IDisposable
             ProjectDocument.CreateDefault("脚本工程") with { Scripts = [script] });
         var directory = Directory.CreateDirectory(Path.Combine(file.DirectoryPath, "Assets", "Scripts", "共享"));
         var helper = Path.Combine(directory.FullName, "Formula.cs");
-        File.WriteAllText(helper, "namespace Common; public static class Formula { public static double Factor => 4; }");
+        File.WriteAllText(helper, """
+            using NanoVideo.Core.Projects;
+            namespace Common;
+            public static class Formula
+            {
+                public static double Factor => ComponentCatalog.All.Count;
+            }
+            """);
         file = ScriptFiles.Refresh(file);
         var build = ProjectScripts.Compile(file.Document.Scripts, TestContext.Current.CancellationToken);
         Assert.True(build.Success, build.Message);
@@ -82,6 +91,23 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.False(ProjectScripts.Compile(file.Document.Scripts, TestContext.Current.CancellationToken).Success);
         _ = ProjectStore.Persist(file);
         Assert.False(File.Exists(moved));
+    }
+
+    [Fact]
+    public async Task ScriptProjectCommandBuildsScriptsUsingDefaultComponents()
+    {
+        var id = Guid.NewGuid();
+        var source = ScriptLanguage.CreateClass("Code", "DefaultComponents", id)
+            .Replace("Energy * Energy", "ComponentCatalog.All.Count");
+        Assert.Contains("ComponentCatalog.All", source);
+        var script = new ScriptAsset(id, "Code", "DefaultComponents", source, NodeCatalog.Create("Code", 0, 0).Ports);
+        var file = ProjectCreationService.Create(folder.FullName,
+            ProjectDocument.CreateDefault("Command Line") with { Scripts = [script] });
+        await RunDotnetAsync(file.DirectoryPath, typeof(ScriptWorkspace).Assembly.Location, "--script-project", file.Path);
+
+        var project = ScriptWorkspace.ProjectPath(file);
+        Assert.True(File.Exists(Path.Combine(file.DirectoryPath, "lib", "NanoVideo.Builtins.dll")));
+        await BuildAsync(project);
     }
 
     [Fact]
@@ -277,17 +303,22 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Null(LastScriptBuild.Load(folder.FullName, project with { Document = project.Document with { Scripts = [] } }));
     }
 
-    private static async Task BuildAsync(string path)
+    private static Task BuildAsync(string path) =>
+        RunDotnetAsync(Path.GetDirectoryName(path)!, "build", path, "-c", "Release", "--disable-build-servers", "--nologo", "-p:NuGetAudit=false");
+
+    private static async Task RunDotnetAsync(string root, params string[] arguments)
     {
-        var root = Path.GetDirectoryName(path)!;
         var start = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = root,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false,
-            ArgumentList = { "build", path, "-c", "Release", "--disable-build-servers", "--nologo", "-p:NuGetAudit=false" }
+            UseShellExecute = false
         };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
         using var process = Process.Start(start)!;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(2));

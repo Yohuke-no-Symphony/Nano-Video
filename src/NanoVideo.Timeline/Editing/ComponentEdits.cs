@@ -30,7 +30,7 @@ public static class ComponentEdits
         return Edit(sequence, owner, list => [.. list, component]);
     }
 
-    /// <summary>调用方校验新脚本的端口后切换来源，保留组件标识及所有实例数据。</summary>
+    /// <summary>Switches sources after the caller checks the new script's ports. Preserves component identity and all instance data.</summary>
     public static TimelineSequence RebindScript(TimelineSequence sequence, Guid owner, Guid componentId,
         Guid currentScriptId, Guid scriptId)
     {

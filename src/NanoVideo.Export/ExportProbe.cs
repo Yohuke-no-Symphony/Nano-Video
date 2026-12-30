@@ -50,7 +50,7 @@ internal static class ExportProbe
                 }
             }
         }
-        // 解码缓存可能包含最后一包的编码填充。按容器里的有效播放区间封装，保留开头的预滚。
+        // The decode cache may include padding from the last packet. Mux the container's valid playback interval and retain leading preroll.
         var padding = (duration - length) * rate;
         return codec == "aac" && container != VideoContainer.WebM && source?.Split(',').Contains("mp4") == true &&
             Text(stream, "codec_tag_string") == "mp4a" && padding is >= -1 and <= 1024
@@ -115,7 +115,7 @@ internal static class ExportProbe
             var actual = markers[i];
             var start = TimeMatches(actual, "start_time", chapter.Start / 1000d, .001);
             var end = TimeMatches(actual, "end_time", chapter.End / 1000d, .001);
-            // ffprobe 优先读取 QuickTime 章节轨。首章可能从零显示，单章时长度仍为原区间长度。
+            // ffprobe prefers QuickTime chapter tracks. The first chapter may appear to start at zero, but a single chapter retains its original duration.
             if (i == 0 && chapter.Start > 0 && TimeMatches(actual, "start_time", 0, .001))
             {
                 start = true;

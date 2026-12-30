@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>以图层中心为基准的局部透明蒙版。</summary>
+/// <summary>A local alpha mask relative to the layer center.</summary>
 [NanoVideo.Core.Scripting.DisallowMultipleComponent]
 public sealed record LayerMask : ClipComponent
 {

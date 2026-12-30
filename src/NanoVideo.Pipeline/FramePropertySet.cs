@@ -8,7 +8,7 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
 
-// 从同一版本的图、共享样式和材质生成缺省值。帧求值不再解析文件或编译着色器。
+// Builds defaults from the same revision of graphs, shared styles and materials. Frame evaluation requires no file parsing or shader compilation.
 internal sealed class FramePropertySet
 {
     private readonly Dictionary<PropertyReference, PropertyValue> values = [];
@@ -67,7 +67,7 @@ internal sealed class FramePropertySet
                 }
                 if (program is null)
                 {
-                    // 离线或尚未编译时仍允许访问已有参数。编译后仅反射出的类型可以作为新驱动的来源。
+                    // Keep existing parameters accessible while offline or before compilation. After compilation, only reflected types can supply new drivers.
                     foreach (var (key, scalar) in effect.Parameters)
                     {
                         values[new(effect.Id, key)] = scalar;

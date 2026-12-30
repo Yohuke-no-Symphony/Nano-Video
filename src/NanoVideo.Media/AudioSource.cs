@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
-/// <summary>可按任意时间并发读取的单声道分析缓存，使用结束后释放文件句柄。</summary>
+/// <summary>Mono analysis cache supporting concurrent random reads. Dispose it to close the file handle.</summary>
 public sealed class AudioSource : IDisposable
 {
     private readonly FileStream pcm;
@@ -91,7 +91,7 @@ public sealed class AudioSource : IDisposable
 
     private void Read(long start, Span<float> samples)
     {
-        // 独立文件偏移保证预览跳转与逐帧导出不会争用流位置。
+        // Independent file offsets let preview seeks and frame-by-frame export read concurrently.
         var bytes = MemoryMarshal.AsBytes(samples);
         var offset = start * sizeof(float);
         while (!bytes.IsEmpty)

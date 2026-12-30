@@ -156,7 +156,7 @@ internal sealed class CompositionResourceViewModel : ObservableObject, IDisposab
     {
         var rows = new List<CompositionResourceRow>();
         var files = AssetIcons.ProjectFiles(plan.Document).ToLookup(file => file.Path, file => file.Icon);
-        // 合成清单的媒体项使用显示名，别名可能没有扩展名，甚至可能重名。
+        // The composition manifest uses display names. Aliases can lack extensions or share the same name.
         var media = plan.Document.Assets.ToLookup(asset => asset.Name, asset => AssetIcons.Media(asset));
         void Group(string label, string[] names, ILookup<string, string> icons, bool created = false)
         {

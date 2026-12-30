@@ -3,13 +3,13 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>片段和轨道的可移动卡片。变换始终由检查器固定在首位。</summary>
+/// <summary>Movable cards for clips and tracks. The inspector keeps the transform first.</summary>
 public static class ComponentOrder
 {
     public static ComponentOrderKey[] List(Track track, Clip? clip) =>
         List(track, clip, clip is null ? null : track.Transitions.FirstOrDefault(item => item.RightId == clip.Id));
 
-    // 结构变更后固定新增项的位置，避免以后删除同组相邻项时重新寻找插入点。
+    // Anchor new items after structural edits so removing adjacent items in the same group cannot change their insertion point.
     internal static bool StructureChanged(EffectInstance[] before, EffectInstance[] after,
         ScriptComponent[] scripts, ScriptComponent[] updated)
     {
@@ -110,7 +110,7 @@ public static class ComponentOrder
             return [.. defaults];
         }
 
-        // 已移除的组件和重复键不占位置。切点与生成器只参与展示，不进入任何效果组。
+        // Ignore removed components and duplicate keys. Cuts and generators are for display only and belong to no effect group.
         var missing = defaults.ToHashSet();
         var order = saved.Where(missing.Remove).ToList();
         if (clip is not null)
@@ -147,7 +147,7 @@ public static class ComponentOrder
         Project(scripts.Select(item => new ComponentOrderKey("Script", item.Id)).ToArray(), false);
         return [.. order];
 
-        // 保存的键只决定不同组的穿插位置。MCP 排序、切换空间和关联传播后仍以实际数组为准。
+        // Saved keys control how groups interleave. Use the actual arrays after MCP sorting, space changes and linked updates.
         void Project(ComponentOrderKey[] group, bool prepend)
         {
             if (group.Length == 0)
@@ -197,7 +197,7 @@ public static class ComponentOrder
         var scripts = clip?.Components ?? track.Components;
         if (sourceKey.Slot == "Effect" && effects.FirstOrDefault(item => item.Id == sourceKey.Id) is { } moved)
         {
-            // 只改同一阶段占用的数组位置，避免跨过其他阶段时隐式改变求值顺序。
+            // Reorder only array positions occupied by this stage to preserve evaluation order across stages.
             var peers = effects.Where(item => item.Stage == moved.Stage).ToDictionary(item => item.Id);
             var queue = new Queue<EffectInstance>(order.AsEnumerable().Reverse()
                 .Where(key => key.Slot == "Effect" && peers.ContainsKey(key.Id)).Select(key => peers[key.Id]));

@@ -2,7 +2,7 @@ using NanoVideo.Core.Frames;
 
 namespace NanoVideo.Scripting;
 
-// 工作进程只计算完整的时间步。宿主保存已提交的状态，工作进程重启不会丢失定位依据。
+// The worker computes only full time steps. Keep committed state in the host so seeking survives worker restarts.
 internal sealed class SimulationHistory
 {
     private readonly ComponentHistory<SimulationKey, SimulationSnapshot> history =

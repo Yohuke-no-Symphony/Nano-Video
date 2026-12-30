@@ -359,7 +359,7 @@ internal sealed partial class StudioController
             {
                 var name = property.Name;
                 var title = property.Title;
-                // 同一名称在旧格式里只能保存一组数值。先处理旧值，再开放新字段，避免覆盖。
+                // Older files store one value per name. Resolve the old value before exposing a new field to avoid overwriting it.
                 var conflict = parameters.Reserved.Contains(name);
                 var modified = !conflict && (effect is null ? MaterialEdits.HasValue(asset, property) : parameters.Overrides.Contains(name));
                 var fieldRow = new MaterialParameterRow(property, effect is not null, modified, () => reset(property))
@@ -509,7 +509,7 @@ internal sealed partial class StudioController
                 }
                 if (row is not null && !conflict && data.Length == 4 && property.IsNumeric)
                 {
-                    // 一个颜色或纹理变换共用一条驱动栈，保留各分量和原有的专用编辑器。
+                    // Share a driver stack across color or texture transform channels while keeping their specialized editors.
                     AttachDrivers(row with { Property = name }, title, fieldRow.Actions, target, PropertyValue.From(data));
                 }
             }

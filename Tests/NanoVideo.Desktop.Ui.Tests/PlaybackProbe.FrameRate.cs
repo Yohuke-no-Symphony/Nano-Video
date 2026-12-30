@@ -21,7 +21,7 @@ internal static partial class PlaybackProbe
             PREVIEW_RATES.Contains(fps);
     }
 
-    // 独立于生产调度。24 fps 的第 25 个时间窗从 25/24 秒开始，但要画的是第 62 帧。
+    // Compute independently of the production scheduler. At 24 fps, window 25 starts at 25/24 seconds and presents frame 62.
     private static long SourceAt(long slot, int fps) => slot * FPS / fps;
     private static long SlotOf(long source, int fps) => (source * fps + FPS - 1) / FPS;
 
@@ -75,7 +75,7 @@ internal static partial class PlaybackProbe
         deadline.CancelAfter(TimeSpan.FromSeconds(90));
         var pausedFrame = await VerifyPauseAsync(playbackRequests, stopped);
         var start = Segment("start", 0, playbackRequests, fps, 0);
-        // 单独验证暂停定位，不污染计时区间。59 不在任何低于 60 fps 的候选集合内。
+        // Verify paused seeks outside the timing interval. No candidate set below 60 fps contains frame 59.
         const long EXACT_FRAME = FPS - 1;
         const double EXACT_TIME = (EXACT_FRAME + .25) / FPS;
         var exact = await waitForFrame(EXACT_FRAME, () => model.Seek(EXACT_TIME));
@@ -91,7 +91,7 @@ internal static partial class PlaybackProbe
             throw new InvalidOperationException("Playback did not resume at the source position.");
         }
         await AdvanceAsync(EXACT_TIME, fps);
-        // 直接定位发生在设备时钟仍在运行时，不经过时间尺的暂停、拖动、恢复流程。
+        // Seek with the device clock running to bypass the ruler's pause, drag and resume sequence.
         var seekAt = frames.Count;
         model.Seek(EXACT_TIME);
         if (!model.Playing || model.Position != EXACT_TIME)
@@ -112,7 +112,7 @@ internal static partial class PlaybackProbe
         var switched = Segment("switch", change.From, restore.From, alternate);
         var restored = Segment("restore", restore.From, end, fps);
 
-        // 在同一轮输入中拖至结尾并重播，避免先为长时间线重建整段反馈历史。
+        // Seek to the end and replay in a single input cycle to avoid rebuilding the entire feedback history first.
         model.BeginScrub();
         model.Seek(duration);
         model.EndScrub();
@@ -214,7 +214,7 @@ internal static partial class PlaybackProbe
         {
             var requests = frames.GetRange(from, to - from);
             VerifySchedule(requests, rate, name);
-            // 定位或切档后才完成的在途回调不能证明上一段已成功显示。
+            // Callbacks that finish after a seek or quality switch cannot establish that the preceding segment was presented.
             var cutoff = frames[to].Requested;
             var drawn = requests.Where(sample => sample.Completed > 0 && sample.Completed < cutoff)
                 .DistinctBy(sample => sample.Index).OrderBy(sample => sample.Completed).ToArray();

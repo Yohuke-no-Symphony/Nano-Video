@@ -125,7 +125,7 @@ public static partial class ShaderGraphs
         if (graph.Graph.Nodes.Any(n => n.Kind == "GraphOutput"))
         {
             ValidateSubgraph(graph, source, available);
-            // 函数独有的参数（例如 StructuredBuffer）不应成为根材质的 uniform。
+            // Function-specific parameters such as StructuredBuffer must stay out of the root material's uniforms.
             var stages = graph.Graph.Nodes.Where(node => node.Kind is
                 "ShaderVertex" or "ShaderPixel" or "ShaderCompute" or "ShaderComputeBuffer");
             graph = graph with { Graph = Upstream(graph.Graph, stages) };

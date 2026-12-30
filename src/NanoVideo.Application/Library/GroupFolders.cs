@@ -37,7 +37,7 @@ internal static class GroupFolders
             return target;
         }
 
-        // 多次插入同一节点组时，按上级目录和名称合并，避免复制另一套目录。
+        // Merge by parent folder and name to reuse folders when inserting the same node group repeatedly.
         var children = group.Folders.ToLookup(folder => folder.ParentId!.Value);
         var folders = target.Folders.ToList();
         var paths = folders.ToDictionary(folder => (folder.ParentId!.Value, folder.Name.Normalize().ToUpperInvariant()),

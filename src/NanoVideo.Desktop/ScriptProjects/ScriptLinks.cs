@@ -35,7 +35,7 @@ internal sealed class ScriptLinks(ProjectDocument document)
 
     private static string SafeName(string name)
     {
-        // Link 是 MSBuild 表达式，不能只转义 XML。路径分隔符与属性、项、元数据展开符都不进入工程文件。
+        // Link is an MSBuild expression. Exclude path separators and property, item and metadata expansions even after XML escaping.
         var label = new string(name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '_' or '-' or '#' or '.'
             ? c : '_').ToArray()).Trim(' ', '.');
         return label.Length == 0 ? "Script" : label;

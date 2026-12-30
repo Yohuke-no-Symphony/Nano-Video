@@ -5,7 +5,7 @@ using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Assets;
 
-// 撤销只移动本次导入实际写入的副本和元数据。重做从保留的副本取回原字节，绝不重新读取外部原件。
+// Undo moves only the new copies and metadata. Redo restores the retained bytes without reading the external source.
 internal sealed class ImportedFiles
 {
     private readonly string backup;
@@ -17,9 +17,9 @@ internal sealed class ImportedFiles
     private readonly bool persistOnRestore;
 
     public ImportedFiles(ProjectFile file, IEnumerable<string> createdFiles, IEnumerable<string> createdDirectories,
-        bool generatedDocuments = false, bool persistOnRestore = false)
+        bool generatedDocuments = false)
     {
-        this.persistOnRestore = generatedDocuments || persistOnRestore;
+        persistOnRestore = generatedDocuments;
         backup = Path.Combine(file.DirectoryPath, "backup", $"undo-{Guid.NewGuid():N}");
         folders = createdDirectories.Select(Path.GetFullPath).OrderBy(path => path.Length).ToArray();
         RecordCopies(file, createdFiles, generatedDocuments);
@@ -40,7 +40,7 @@ internal sealed class ImportedFiles
                 files[path + ".meta"] = ReadStamp(path + ".meta");
             }
         }
-        // 工程保存会重写同一份合成。生成的文档按内容校验，媒体导入仍只读文件属性。
+        // Saving rewrites composition files. Verify generated documents by content and imported media by file attributes.
         if (generatedDocuments)
         {
             foreach (var path in files.Keys)
@@ -50,12 +50,25 @@ internal sealed class ImportedFiles
         }
     }
 
+    internal void PreserveUpdates(ProjectFile file, ProjectWritePlan plan)
+    {
+        // The write plan owns its staging area until the publish callback returns.
+        foreach (var path in plan.ReplacedAssets)
+        {
+            var previous = plan.GetBackupPath(path) ?? throw new IOException(path);
+            var stored = Path.Combine(backup, "previous", Path.GetRelativePath(file.DirectoryPath, path));
+            AssetDisk.CheckPath(file.DirectoryPath, stored);
+            Directory.CreateDirectory(Path.GetDirectoryName(stored)!);
+            File.Copy(previous, stored);
+            originalDigests.Add(path, Digest(stored));
+            replaced.Add(path, ReadStamp(stored));
+            generated.Add(path, Digest(path));
+            files.Add(path, ReadStamp(path));
+        }
+    }
+
     public void PreservePrevious(ProjectFile file, ProjectAsset previous, AssetFileEdit transaction)
     {
-        if (previous.Linked)
-        {
-            return;
-        }
         AssetCatalog.VerifyBinding(file, previous);
         var path = AssetCatalog.Resolve(file, previous);
         PreserveOriginals(file, [path], transaction);
@@ -135,6 +148,25 @@ internal sealed class ImportedFiles
         }
         if (persistOnRestore)
         {
+            // File references describe the outgoing version. Advance only the files verified and restored by this transaction.
+            if (originalDigests.Count > 0)
+            {
+                var document = project.Document;
+                FileReference RestoreRevision(FileReference reference)
+                {
+                    var path = AssetDisk.Resolve(directory, reference.Path);
+                    return originalDigests.ContainsKey(path) && (undo ? originalDigests : generated).TryGetValue(path, out var hash)
+                        ? reference with { Revision = Convert.ToHexString(hash) } : reference;
+                }
+                project = project with
+                {
+                    Document = document with
+                    {
+                        GraphFiles = document.GraphFiles.Select(RestoreRevision).ToArray(),
+                        TimelineFiles = document.TimelineFiles.Select(RestoreRevision).ToArray()
+                    }
+                };
+            }
             project = ProjectStore.Persist(project);
         }
         else

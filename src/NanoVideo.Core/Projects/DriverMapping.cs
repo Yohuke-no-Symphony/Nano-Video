@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>目标独享的输入映射。控制器按源时间取起音和衰减包络，之后在归一化区间内计算曲线。</summary>
+/// <summary>Input mapping owned by the target. Controllers sample attack and decay envelopes in source time and then evaluate curves over the normalized interval.</summary>
 public sealed record DriverMapping
 {
     public double InputMin { get; init; }

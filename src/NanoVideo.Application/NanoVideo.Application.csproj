@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="NanoVideo.Templates" />
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
-    <EmbeddedResource Include="../../Templates/NightVoyage/Assets/*" LogicalName="NightVoyage/%(Filename)%(Extension)" />
+    <ProjectReference Include="../NanoVideo.Builtins/NanoVideo.Builtins.csproj" />
   </ItemGroup>
 </Project>

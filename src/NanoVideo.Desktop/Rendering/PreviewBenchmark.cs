@@ -43,7 +43,7 @@ internal static class PreviewBenchmark
                 var latencies = new double[SEEK_COUNT];
                 for (var i = 0; i < SEEK_COUNT; i++)
                 {
-                    // 用与样本数互质的步长交替向前、向后跳转，覆盖全曲。
+                    // Alternate seeks in both directions with a stride coprime to the sample count to cover the entire track.
                     var fraction = ((17 * i) % SEEK_COUNT + .5) / SEEK_COUNT;
                     var index = (long)(fraction * sampler.FrameCount);
                     var requested = Stopwatch.GetTimestamp();

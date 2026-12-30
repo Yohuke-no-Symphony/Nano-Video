@@ -14,7 +14,7 @@ public sealed class DrawReferenceTests
     [AvaloniaFact]
     public void DrawDependenciesProtectOnlyTheirInputsAndLeadBackToTheOwningScripts()
     {
-        var texture = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/surface.png", false);
+        var texture = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/surface.png");
         var other = texture with { Id = Guid.NewGuid(), Path = "Assets/other.png" };
         var grade = new ProjectResource(Guid.NewGuid(), "Assets/Grade.nvmat", "{}");
         var style = new ProjectResource(Guid.NewGuid(), "Assets/Caption.nvstyle", "{}");
@@ -61,7 +61,7 @@ public sealed class DrawReferenceTests
     [AvaloniaFact]
     public void TheFileMenuLocatesTheDrawScriptAndReturnsToItsDeclaredAsset()
     {
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Backdrop.png", false);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Backdrop.png");
         var script = new ScriptAsset(Guid.NewGuid(), "Draw", "Title",
             $"// @resource {image.Id}\nreturn new DrawCommand(0, 0, 10, 10, 1);", []);
         var project = ProjectDocument.CreateDefault("Poster") with { Scripts = [script], Assets = [image] };
@@ -101,7 +101,7 @@ public sealed class DrawReferenceTests
     public void ATemporarySyntaxErrorKeepsDeclaredDependenciesAndNeverBlocksUnrelatedAssets()
     {
         var missing = Guid.NewGuid();
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/unused.png", false);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/unused.png");
         var broken = new ScriptAsset(Guid.NewGuid(), "Draw", "WIP",
             $"// @resource invalid\n// @resource {missing}\nreturn new DrawCommand(", []);
         var document = ProjectDocument.CreateDefault("Editing") with { Scripts = [broken], Assets = [image] };

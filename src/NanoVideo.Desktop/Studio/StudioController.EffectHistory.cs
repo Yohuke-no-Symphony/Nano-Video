@@ -13,7 +13,7 @@ internal sealed partial class StudioController
         {
             return;
         }
-        // 工程撤销栈随打开工程重置。重做栈里的效果当前不存在，不能接管同路径的其他文件。
+        // Opening a project resets history. An absent effect on the redo stack cannot claim another file at the same path.
         foreach (var item in projectUndo)
         {
             item.RecordFirstSave(file);
@@ -36,7 +36,7 @@ internal sealed partial class StudioController
             return CommitStructureAsync(checkedProject, action);
         }
 
-        // 已有草稿时让这次结构修改与编辑器一起留在内存，不能顺带发布未保存的其他文档。
+        // Keep structural edits in memory alongside drafts so unrelated unsaved documents stay unpublished.
         ApplyStructure(TimelineFiles.Capture(before), TimelineFiles.Capture(checkedProject), action);
         return Task.CompletedTask;
     }

@@ -2,7 +2,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>在工程目录内暂存变更，发布前复核基线，失败时仅还原仍属于本次写入的文件。</summary>
+/// <summary>Stages changes inside the project, rechecks the baseline before publishing and rolls back only files still owned by this write.</summary>
 public sealed partial class ProjectWritePlan : IDisposable
 {
     private readonly string root;

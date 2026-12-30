@@ -47,6 +47,25 @@ public sealed class ProjectCompilationTests
         """;
 
     [Fact]
+    public async Task BuiltInComponentsAreAvailableToCompletionCompilationAndWorkerExecution()
+    {
+        const string DRAFT = "using NanoVideo.Core.Projects; class Test { int Run() => ComponentCatalog.Al";
+        var completions = ScriptEditorModel.Create(DRAFT).Complete(DRAFT.Length);
+        Assert.Contains(completions, item => item.Name == nameof(ComponentCatalog.All));
+
+        const string SOURCE = "return ComponentCatalog.All.Count;";
+        var node = Asset("Catalog", SOURCE) with { Path = null };
+        var project = ProjectScripts.Compile([node]);
+        Assert.True(project.Success, project.Message);
+        await using var worker = new ScriptWorkerClient();
+        worker.SetProject(project.Scripts);
+        var result = await worker.ExecuteAsync(SOURCE, new FrameContext(0, new(60)),
+            TimeSpan.FromSeconds(20), scriptId: node.Id);
+        Assert.True(result.Success, string.Join(" ", result.Diagnostics.Select(item => item.Message)));
+        Assert.Equal(ComponentCatalog.All.Count, result.Value);
+    }
+
+    [Fact]
     public async Task CompilesAcrossFilesWithInheritanceAndSwapsHelperVersion()
     {
         var node = Asset("效果", EFFECT);

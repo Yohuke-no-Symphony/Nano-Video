@@ -5,7 +5,7 @@ namespace NanoVideo.Timeline;
 
 public static partial class TimelineEdit
 {
-    /// <summary>在时间线坐标切分片段。前段保留标识，两段均继承原有绑定。</summary>
+    /// <summary>Splits a clip in timeline coordinates. The first segment keeps its ID and both inherit the original bindings.</summary>
     public static TimelineSequence Split(TimelineSequence sequence, Guid clipId, double time)
     {
         var track = Find(sequence, clipId);
@@ -20,7 +20,7 @@ public static partial class TimelineEdit
         return UpdateBindings(Commit(sequence, edited), splits, removed);
     }
 
-    /// <summary>分离视频原声，同时保留同组时序、混音参数与素材引用。</summary>
+    /// <summary>Detaches the original video audio while preserving group timing, mix settings and asset references.</summary>
     public static TimelineSequence DetachAudio(TimelineSequence sequence, Guid clipId)
     {
         var source = Find(sequence, clipId);
@@ -126,7 +126,7 @@ public static partial class TimelineEdit
                     return;
                 }
                 var part = Retime(clip, start, end - start, false);
-                // 切分保留原来的外侧边缘，避免在新切点额外插入两次淡变。
+                // Preserve the outer edges on split to avoid adding two fades at the new cut.
                 if (part.Effects.Any(e => e.Stage == ComponentStage.Transition))
                 {
                     part = part with
@@ -154,7 +154,7 @@ public static partial class TimelineEdit
                     }
                     EffectInstance CopyEffect(EffectInstance effect)
                     {
-                        // 只出现在后段的效果仍是原实例，保留已有的外部引用。
+                        // Effects present only in the second segment retain their original instances and external references.
                         var id = retainedEffects.Add(effect.Id) ? effect.Id : Guid.NewGuid();
                         objects.Add(effect.Id, id);
                         return effect with { Id = id };

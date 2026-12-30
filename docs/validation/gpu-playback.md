@@ -1,14 +1,16 @@
-# 渲染管线与 4K 预览
+# Rendering pipeline and 4K preview
 
-2026-12-30，Apple M5 Max，128 GiB，macOS 27.3 arm64，.NET SDK 10.0.404，Release。工作台使用 Avalonia 和 Skia Metal，材质使用 Vulkan / MoltenVK，4K 视频由 VideoToolbox 解码。对照基线见[组件检查器与播放验收](component-inspector-playback.md)。
+English · [简体中文](gpu-playback.zh-CN.md)
 
-## 瓶颈与处理
+The Release run on 2026-12-30 used an Apple M5 Max, 128 GiB, macOS 27.3 arm64 and .NET SDK 10.0.404. The workbench used Avalonia and Skia Metal, materials ran through Vulkan / MoltenVK and VideoToolbox decoded 4K video. The baseline appears in [component inspector and playback verification](component-inspector-playback.md).
 
-旧窗口的 Skia 资源缓存上限为 28.125 MiB。一张 3840 × 2160 BGRA 图像需要约 31.64 MiB。15 轨工程在窗口回调中重放完整画面，热播 10 分钟首次绘制至 GPU 完成的中位数为 20.19 ms，超过 60 fps 的单帧预算 16.67 ms。视频三遍的中位数为 4.65 ms，但原长测第 35,223 帧起有 5 帧连续错过音频时窗。窗口开始绘制时已经消耗了部分单帧预算。
+## Bottlenecks and changes
 
-先单独调整缓存，在同一 15 轨工程短测。下表每档热播 3 秒，绘制与等待分别取中位数，只用于定位瓶颈。
+The previous window's Skia resource cache was capped at 28.125 MiB. One 3840 × 2160 BGRA image takes about 31.64 MiB. The 15-track project replayed a full image in the window callback. Over 10 minutes of warm playback, median time from first draw to GPU completion was 20.19 ms, exceeding the 16.67 ms frame budget for 60 fps. Three-pass video had a median of 4.65 ms but missed 5 consecutive audio windows starting at frame 35,223 of the original long run. Part of each frame budget had elapsed before the window began drawing.
 
-| 每上下文上限 MiB | 按时帧 / 180 | 窗口绘制 ms | 等待 GPU ms |
+A short test on the same 15-track project varied only the cache. Each row covers 3 seconds of warm playback. Separate medians for drawing and waiting helped locate bottlenecks.
+
+| Limit per context, MiB | On time / 180 | Window draw, ms | GPU wait, ms |
 | ---: | ---: | ---: | ---: |
 | 128 | 137 | 6.39 | 10.32 |
 | 256 | 165 | 4.60 | 9.38 |
@@ -17,75 +19,75 @@
 | 768 | 180 | 2.49 | 4.23 |
 | 1,024 | 178 | 2.91 | 4.16 |
 
-仅调整至 768 MiB 后，30 秒热播按时 1,765 帧，窗口仍有 32 帧晚到、3 帧早到。
+Raising only the limit to 768 MiB produced 1,765 on-time frames in 30 seconds of warm playback. The window still showed 32 late and 3 early frames.
 
-单一 Metal 设备上的全清播放现在用独立队列预合成。后台完成原尺寸绘制和 GPU 同步后发布纹理，窗口按音频时钟选择帧。队列与原有预取深度相同。已完成的纹理无需提前选帧，重绘和镜像可以继续借用。缩放放大、纹理未完成、设备无法确认或创建失败时，窗口仍可重放原始指令。后台与窗口各自计时，两个阶段的耗时存在重叠。
+Full-quality playback on one Metal device now precomposites on a separate queue. The background task publishes the texture after drawing at native size and synchronizing with the GPU. The window selects a frame by the audio clock. Queue depth matched the existing prefetch depth. Completed textures require no early frame selection and remain available for redraws and mirrors. The window can still replay original commands when zooming in, when a texture is unfinished, when the device cannot be confirmed or if creation fails. Background and window timings are separate and overlap.
 
-## 后台合成的缓存预算
+## Background composition cache budget
 
-开始时按窗口工作集预留 24 张画布，即 759.375 MiB。视频三遍 10 分钟按时 35,993 帧，15 轨按时 35,961 帧。后者有 34 帧迟到、5 帧未画，最长连续失约 1 帧。后台缓存采样峰值约 754 MiB，接近上限。全清后台绘制需要比缩放后的窗口更多的临时纹理，故独立比较较高的自定义上限。
+Initially the window working set reserved 24 canvases, or 759.375 MiB. Over 10 minutes, three-pass video had 35,993 on-time frames and the 15-track case had 35,961. The latter saw 34 late and 5 undrawn frames with a maximum streak of 1 miss. Background cache samples peaked near the limit at about 754 MiB. Full-quality background drawing requires more temporary textures than the scaled window, so higher custom limits were compared separately.
 
-| 15 轨热播 30 秒 | 按时帧 / 1,800 | 后台合成 P50 / P95 ms |
+| Warm 15-track playback for 30 s | On time / 1,800 | Background composition P50 / P95, ms |
 | --- | ---: | ---: |
 | 759.375 MiB | 1,800 | 11.86 / 14.74 |
 | 1,024 MiB | 1,799 | 11.90 / 15.71 |
 | 1,536 MiB | 1,800 | 8.57 / 12.61 |
 
-在 1,536 MiB 下，后台每秒抽样的缓存用量峰值约 1,409 MiB，折合 45 张画布。自动模式加上 3 张预取余量，4K 得到 1,518.75 MiB。自动增长受进程可用内存的 1/32 限制，例如 16 GiB 下最多增长到 512 MiB。共享上下文已有的较高预算保持不变。
+With a 1,536 MiB limit, the background cache sampled once per second peaked at about 1,409 MiB, equivalent to 45 canvases. Automatic mode added 3 canvases of prefetch headroom, yielding 1,518.75 MiB for 4K. Automatic growth is limited to 1/32 of the memory available to the process. For example, 16 GiB allows growth to 512 MiB. Existing higher budgets on shared contexts remain unchanged.
 
-自定义范围为 1 MiB 到运行时报告的可用内存容量，取整到 MiB。这个值取自 `GCMemoryInfo.TotalAvailableMemoryBytes`，与系统瞬时空闲内存会有差别。手动模式不按比例折减。窗口与后台上下文各自按需分配，缓存上限不包含全部在途纹理、编解码缓冲或驱动内存。操作见[偏好设置的渲染管线页](../workbench.md)。
+The custom range runs from 1 MiB to the runtime's reported available memory, rounded to MiB. The value comes from `GCMemoryInfo.TotalAvailableMemoryBytes` and can differ from instantaneous free system memory. Manual mode applies no proportional reduction. The window and background contexts allocate separately on demand. The cache limit excludes some in-flight textures, codec buffers and driver allocations. See the [rendering pipeline page in Preferences](../workbench.md).
 
-## 画质与计时
+## Quality and timing
 
-两个场景分别比较第 0、60、61、89 帧并回跳到第 60 帧。将同一份录制指令分别在窗口原缓存配置下直接绘制，以及在独立 Metal 上下文中绘制、销毁生产上下文后由窗口导入纹理。强制检查实际使用的纹理，按 3840 × 2160 BGRA 逐字节比较。对齐 Skia 的纹理方向和 Avalonia 的路径栅格化选项后，10 张画面共 82,944,000 个像素完全相同。
+Each scenario compared frames 0, 60, 61 and 89, then sought back to frame 60. The same recorded commands drew directly in the window with its previous cache settings and separately in a dedicated Metal context. After the producer context was destroyed, the window imported the texture. The test required the actual texture in use and compared 3840 × 2160 BGRA byte for byte. After aligning Skia texture orientation and Avalonia path rasterization options, all 82,944,000 pixels across 10 frames matched exactly.
 
-性能测试独立运行，画布为 3840 × 2160，窗口预览区域为 1790 × 832 物理像素。选择全清、跟随 60 fps 时间线，关闭简化，保留所有遍次。每组冷开再重开，略过起播首秒，以首次窗口绘制并等待 GPU 完成时的音频位置判定。第 n 帧须落在 `[n / 60, (n + 1) / 60)`。请求、提交、重复重绘和错过时窗的帧均不计为按时完成。此口径无法直接测量物理屏幕扫描输出。
+Performance tests ran independently on a 3840 × 2160 canvas with a 1790 × 832 physical-pixel preview area. They selected full quality, followed the 60 fps timeline, disabled simplification and kept every pass. Each group opened cold and reopened warm, skipping the first second. Timing used audio position when the first window draw finished waiting for the GPU. Frame n had to land in `[n / 60, (n + 1) / 60)`. Requests, submissions, repeated redraws and frames outside the window did not count as on-time completions. This method does not directly measure physical display scanout.
 
-沿用原目标，30 秒至少 1,799 / 1,800，10 分钟至少 35,964 / 36,000，连续失约至多 1 帧，音画偏差无累积。
+The original targets remained at least 1,799 / 1,800 on time in 30 seconds and 35,964 / 36,000 in 10 minutes, at most 1 consecutive miss and no accumulating audiovisual drift.
 
-## 自动模式长测
+## Long runs in automatic mode
 
-每组使用独立的已审核副本，先冷播 30 秒，再热播 10 分钟。视频三遍保留同一 4K 源视频、三遍材质、MIDI 和音轨。综合场景另包含反馈、嵌套合成、文字、脚本及频谱等共 15 轨。
+Each scenario used a separate reviewed copy and ran cold for 30 seconds followed by 10 minutes warm. The three-pass video case retained the same 4K video source, three-pass material, MIDI and audio. The mixed scenario added feedback, nested compositions, text, scripts and a spectrum for 15 tracks in total.
 
-| 场景 | 冷播 30 秒 | 热播前 30 秒 | 原版 10 分钟 | 本轮 10 分钟 | 最长连续失约，原版 → 本轮 |
+| Scenario | Cold 30 s | First 30 s warm | Original 10 min | This run 10 min | Longest miss streak, original → this run |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 4K 视频三遍 | 1,800 | 1,800 | 35,985 | 35,995 | 5 → 1 |
-| 4K 15 轨 | 1,800 | 1,800 | 20,575 | 35,995 | 24 → 1 |
+| Three-pass 4K video | 1,800 | 1,800 | 35,985 | 35,995 | 5 → 1 |
+| 4K, 15 tracks | 1,800 | 1,800 | 20,575 | 35,995 | 24 → 1 |
 
-| 热播场景 | 后台合成 P50 / P95 ms | 窗口绘制至 GPU 完成 P50 / P95 ms | 相邻帧间隔 P95 ms | 逐分钟音画偏差中位数范围 ms | 进程工作集峰值 MiB |
+| Warm scenario | Background composition P50 / P95, ms | Window draw to GPU completion P50 / P95, ms | Frame interval P95, ms | Range of median audiovisual offsets per minute, ms | Peak process working set, MiB |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 4K 视频三遍 | 2.28 / 4.25 | 0.97 / 1.88 | 23.12 | 7.29–7.99 | 1,409 |
-| 4K 15 轨 | 8.70 / 12.38 | 0.80 / 1.73 | 21.12 | 4.06–5.73 | 2,447 |
+| Three-pass 4K video | 2.28 / 4.25 | 0.97 / 1.88 | 23.12 | 7.29–7.99 | 1,409 |
+| 4K, 15 tracks | 8.70 / 12.38 | 0.80 / 1.73 | 21.12 | 4.06–5.73 | 2,447 |
 
-视频三遍有 4 帧晚到、1 帧未画，15 轨有 3 帧晚到、2 帧未画。两组均提交 36,000 帧，无早到、无连续失约、未发现音画偏差随时间累积。视频三遍的后台与窗口缓存采样峰值分别为 238 和 107 MiB，15 轨分别为 1,416 和 95 MiB。工作集每 100 ms 采样，口径与显存不同。两组均达到本轮目标，仍有单帧抖动。这是同一台机器上每个场景一轮自动预算长测，未覆盖其他芯片、其他刷新率、多 GPU 或整屏 4K 输出。
+Three-pass video had 4 late and 1 undrawn frame. The 15-track case had 3 late and 2 undrawn frames. Each submitted 36,000 frames with no early frames, consecutive misses or observed accumulation of audiovisual drift. Peak sampled background and window cache sizes were 238 and 107 MiB for three-pass video and 1,416 and 95 MiB for 15 tracks. Working set was sampled every 100 ms and measures a different quantity from GPU memory. Both groups met this run's targets with occasional single-frame jitter. Each scenario had one automatic-budget long run on one machine. Other chips, refresh rates, multiple GPUs and full-screen 4K output were outside its scope.
 
-## 放宽手动缓存后的对照
+## Comparing higher manual cache limits
 
-在 15 轨场景单独设置 2 GiB 和 4 GiB。并行开发期间有重编译与索引活动，追加每 2 秒一次的相关进程 CPU 采样。下表列出所有复测的冷、热播按时帧数，每段 30 秒共 1,800 帧。最后一列是两段播放期间编译、索引及测试相关进程的合计采样峰值，100% 对应一个逻辑核心。
+The 15-track case ran separately at 2 GiB and 4 GiB. Concurrent development involved rebuilding and indexing, so additional samples recorded CPU use by related processes every 2 seconds. The table lists on-time counts for all cold and warm reruns of 30 seconds and 1,800 frames each. The last column is the peak combined CPU sample for compilation, indexing and test processes during both runs. One logical core corresponds to 100%.
 
-| 手动上限 | 冷播 | 热播 | 后台合成热播 P50 ms | 其他进程 CPU 峰值 |
+| Manual limit | Cold | Warm | Warm background composition P50, ms | Peak CPU of other processes |
 | --- | ---: | ---: | ---: | ---: |
-| 2 GiB | 1,748 | 1,799 | 8.47 | 未采样 |
-| 4 GiB | 1,642 | 850 | 9.57 | 未采样 |
+| 2 GiB | 1,748 | 1,799 | 8.47 | Unsampled |
+| 4 GiB | 1,642 | 850 | 9.57 | Unsampled |
 | 2 GiB | 1,440 | 1,422 | 9.13 | 1,570% |
 | 4 GiB | 1,800 | 1,474 | 9.25 | 1,547% |
 | 2 GiB | 1,748 | 1,800 | 9.02 | 289% |
 | 4 GiB | 1,798 | 1,800 | 8.30 | 22% |
 | 2 GiB | 1,799 | 1,608 | 9.69 | 1,033% |
 
-两档都出现过 1,800 帧全部按时的热播，相关两段的后台缓存采样峰值分别约 1,361 和 1,297 MiB。高并发时仍会出现连续卡顿，不能据这些波动判断扩大上限必然提速或变慢。自动模式保留通过长测的预算和 3 个显示时窗的预取深度。
+Both limits yielded warm runs with all 1,800 frames on time. The corresponding background cache samples peaked at about 1,361 and 1,297 MiB. High concurrency still caused stutters in succession. The variation does not establish a consistent speedup or slowdown from raising the limit. At this stage, automatic mode retained the budget that passed the long run and a prefetch depth of 3 display windows.
 
-## 完整性与设置
+## Integrity and settings
 
-在 `a12df7d` 上单独应用本轮改动，使用 ABI 1 原生库。Release 构建 0 警告、0 错误，11 个托管项目通过 1,633 项，失败和跳过均为 0。其中桌面 UI 通过 602 项。原生 CTest 通过 5 项。频谱对照使用独立生成的双精度 FFT 参考表和 24 秒立体声扫频、噪声及静音段。
+This change was applied in isolation to `a12df7d` with native ABI 1. The Release build recorded 0 warnings and 0 errors. Across 11 managed projects, 1,633 tests passed with 0 failures and 0 skips, including 602 desktop UI tests. Native CTest passed 5 cases. The spectrum comparison used an independently generated double-precision FFT reference table and 24 seconds of stereo sweeps, noise and silence.
 
-离屏检查比较 1080p 单遍和 4K 三遍。预览前后原尺寸画面、两次 H.264 导出的解码结果都逐像素相同。15 轨工程顺播后回跳 60、61、89 帧，核对历史状态和独立绘制。原工程保持只读，在验收后复核 78 个原始文件的 SHA-256。
+Offscreen checks compared single-pass 1080p and three-pass 4K. The full-size frames before and after preview and decoded results from two H.264 exports matched pixel for pixel. After forward playback, the 15-track project sought back to frames 60, 61 and 89 to compare history state and independent drawing. Original projects remained read-only. SHA-256 hashes of 78 original files were rechecked after verification.
 
-原生窗口验证中文、英文、日文，分别应用 2,048 MiB、本机可设置的最大值 131,072 MiB 和自动模式。Skia 读回上限分别为 2,147,483,648、137,438,953,472 和 1,592,524,800 字节。最大值测试只检查设置传递与持久化，没有分配等量内存。无界面回归另检查双窗口同步、关闭不保存、语言切换、边界输入、恢复自动、旧帧回收和放大回退。
+Native windows in Chinese, English and Japanese applied 2,048 MiB, the machine's maximum of 131,072 MiB and automatic mode respectively. Skia reported limits of 2,147,483,648, 137,438,953,472 and 1,592,524,800 bytes. The maximum test checked setting propagation and persistence without allocating that amount. Headless regressions also covered two-window synchronization, closing without saving, changing language, boundary inputs, restoring automatic mode, reclaiming old frames and zoom fallback.
 
-## 复测
+## Rerunning the checks
 
-先按 [README](../../README.md) 构建原生库和还原依赖。用已审核的本地工程副本执行脚本。每个场景单独运行，避开编译和其他占用 GPU 的任务。将 `NANOVIDEO_TRUSTED_CASE` 设为相应工程清单的绝对路径，`out` 指向同一场景独立的输出目录。
+Follow the [README](../../README.md) to build native libraries and restore dependencies. Run the script with reviewed local project copies. Run each scenario separately, avoiding compilation and competing GPU tasks. Set `NANOVIDEO_TRUSTED_CASE` to the absolute path of the project manifest and `out` to a separate output directory for that scenario.
 
 ```sh
 dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
@@ -98,4 +100,4 @@ NANOVIDEO_PLAYBACK_EVIDENCE="$out/auto" "$probe" --trusted-case --sequential --l
 NANOVIDEO_TEST_PREVIEW_CACHE_MIB=2048 NANOVIDEO_PLAYBACK_EVIDENCE="$out/manual" "$probe" --trusted-case --sequential
 ```
 
-`--compare-cache` 要求单一 Metal 设备和自动缓存。探针将逐帧数据写入 CSV，`compositeReadyMs` 为合成结束时刻，`compositeMs` 为后台绘制和同步总耗时，`preparedTextureUsed` 表示首次窗口绘制实际使用了后台纹理。用 `status` 核对每个时窗的结果，未画出的帧同样进入分母。
+`--compare-cache` requires one Metal device and automatic caching. The probe writes frame data to CSV. `compositeReadyMs` is the completion time of composition, `compositeMs` the total duration of background drawing and synchronization, and `preparedTextureUsed` records whether the first window draw used the background texture. Check `status` for every display window. Undrawn frames remain in the denominator.

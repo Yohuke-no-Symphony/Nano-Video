@@ -22,6 +22,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private readonly Dictionary<(Guid Graph, Guid Node), RuntimeEffectPass> passes = [];
     private readonly Dictionary<(Guid Graph, Guid Node), ScriptWorkerClient> workers = [];
     private MusicSignals? music;
+    private readonly EngineModules modules;
     private readonly ProjectFile file;
     private readonly ProjectDocument authored;
     private readonly bool scriptUsesDirectory;
@@ -34,10 +35,13 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private readonly Dictionary<Guid, FlowProgram<Action<SKCanvas>>> programs = [];
     private readonly ReaderWriterLockSlim gate = new();
     private readonly FrameSessionLifetime lifetime;
+    private readonly Dictionary<Guid, ScorePerformance> scores = [];
     private Action<string, string, string?>? decoderSelected;
 
-    private FramePipeline(ProjectFile file, ProjectDocument authored, ComponentHistory<ShaderPlayback, ShaderCheckpoint> checkpoints)
+    private FramePipeline(ProjectFile file, ProjectDocument authored, ComponentHistory<ShaderPlayback, ShaderCheckpoint> checkpoints,
+        EngineModules modules)
     {
+        this.modules = modules;
         shaderCheckpoints = checkpoints;
         lifetime = new(ReleaseResources);
         this.file = file;
@@ -51,10 +55,9 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             .Where(e => e.Enabled && e.UsesGraph && e.Role is EffectRole.Graph or EffectRole.Entrance or EffectRole.Exit)
             .Select(e => e.GraphId).Distinct())
         {
-            var asset = document.Graphs.FirstOrDefault(g => g.Id == id)
-                ?? TransitionPresets.All.FirstOrDefault(g => g.Id == id)
+            var asset = modules.Resolve(document, id)
                 ?? throw new InvalidDataException(LanguageCatalog.Format("PipelineMissingEffect", id));
-            programs.Add(id, EffectProgramCache.Resolve(asset, document.Graphs));
+            programs.Add(id, EffectProgramCache.Resolve(modules, asset, document.Graphs));
         }
         LoadVfx();
     }
@@ -102,12 +105,12 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         IProgress<SpectrumProgress>? spectrumProgress = null, HardwareMode decodeMode = HardwareMode.Auto,
         Action<string, string, string?>? decoderSelected = null,
         ComponentHistory<ShaderPlayback, ShaderCheckpoint>? shaderCache = null,
-        Lazy<AssetReader>? scriptAssets = null)
+        Lazy<AssetReader>? scriptAssets = null, EngineModules? modules = null)
     {
         var authored = file.Document;
         if (scriptAssets is null)
         {
-            // 所有子合成共用展开、裁剪之前的逻辑目录。没有脚本 Worker 的工程无需建索引。
+            // Nested compositions share the logical catalog from before expansion and trimming. Projects without a script worker need no index.
             var root = file;
             scriptAssets = new(() => ScriptAssetsSession.Create(root, token));
         }
@@ -118,9 +121,9 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             throw new InvalidOperationException(LanguageCatalog.Get("PipelineScriptTrust"));
         }
         CompositionGraph.Validate(document);
-        // 一张 4K RGBA32F 历史纹理约 127 MiB。整棵合成树共享预算，避免每个实例各自占满缓存。
+        // A 4K RGBA32F history texture takes about 127 MiB. Share one budget across the composition tree to bound total cache use.
         shaderCache ??= new(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 64);
-        var pipeline = new FramePipeline(file, authored, shaderCache) { decoderSelected = decoderSelected };
+        var pipeline = new FramePipeline(file, authored, shaderCache, modules ?? EngineModules.LoadDefaults()) { decoderSelected = decoderSelected };
         var cache = new AudioSourceCache(Path.Combine(file.DirectoryPath, "caches", "audio"));
         try
         {
@@ -229,7 +232,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 child.ScriptLogged += log => pipeline.ScriptLogged?.Invoke(child.AtInstance(log));
             }
             _ = pipeline.Duration;
-            // 多 Pass、中间高精度或计算着色器可能依赖整数像素位置和相邻纹素，子合成同样适用。
+            // Multiple passes, high-precision intermediates and compute shaders may depend on integer pixel positions and adjacent texels, including in nested compositions.
             pipeline.requiresOriginal = pipeline.passes.Values.Any(shader => shader.HighPrecision) ||
                 pipeline.materialPasses.Values.Any(material => !material.CanScalePreview) ||
                 pipeline.compositions.Values.Any(child => child.requiresOriginal);
@@ -277,6 +280,14 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             var energy = node.Kind is "Bars" or "Shader" or "Particles" or "Backdrop" ? (float)step.Number("energy") : 1f;
             Action<SKCanvas> empty = _ => { };
             void Layer(Action<SKCanvas> draw) => step.Set("layer", draw);
+            if (modules.Music.TryGet(node.Kind, out var renderer))
+            {
+                var score = step.Input("notes", default(SampledSource));
+                Layer(renderer.Evaluate(Size, node, NodeLabels.Title(node),
+                    score == default ? frame : frame with { AnimationSeconds = score.Seconds }, score.Notes, score.Scheme,
+                    step.Input("series", Array.Empty<float>()), (float)step.Number("arc")));
+                return;
+            }
             switch (node.Kind)
             {
                 case "EffectInput":
@@ -314,7 +325,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     var inputs = new Dictionary<string, double>();
                     foreach (var port in NodeInputs.Numbers(node))
                     {
-                        // 缺省端口由脚本属性或方法体自身处理。
+                        // Script properties or method bodies supply defaults for omitted ports.
                         if (step.Connected(port.Id) || node.Settings.ContainsKey(port.Id))
                         {
                             inputs[port.Id] = step.Number(port.Id);
@@ -394,16 +405,6 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     }
                     step.Set("series", bands);
                     break;
-                case "Stage":
-                case "Lanes":
-                case "MirrorSpectrum":
-                case "Ring":
-                case "GroupedBars":
-                    var score = step.Input("notes", default(SampledSource));
-                    Layer(Effect(node, score == default ? frame : frame with { AnimationSeconds = score.Seconds },
-                        score.Notes, score.Scheme,
-                        step.Input("series", Array.Empty<float>()), (float)step.Number("arc")));
-                    break;
                 case "Notes":
                     var notes = step.Input("notes", default(SampledSource));
                     var midiData = notes.Notes;
@@ -446,7 +447,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     break;
                 case "Particles":
                     Layer(canvas =>
-                        LayerPass.Particles(canvas, frame, Size, node.Color, energy * gain, node.Id.GetHashCode()));
+                        ParticlePass.Draw(canvas, frame, Size, node.Color, energy * gain, node.Id.GetHashCode()));
                     break;
                 case "Mask":
                     var sourceLayer = step.Input("input", empty);
@@ -509,7 +510,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                         break;
                     }
                     var pass = passes[(effect.GraphId, node.Id)];
-                    // 绘制回调可能晚于当前节点求值，先捕获本帧的参数。
+                    // Drawing callbacks may run after this node finishes evaluating. Capture this frame's parameters now.
                     var vectors = pass.VectorUniforms.Count == 0 ? null :
                         pass.VectorUniforms.ToDictionary(name => name, name => step.Vector(name));
                     var request = renderRequest.Value;

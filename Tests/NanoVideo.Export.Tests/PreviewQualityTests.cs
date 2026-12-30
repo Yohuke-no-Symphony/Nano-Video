@@ -107,7 +107,7 @@ public sealed class PreviewQualityTests : IDisposable
         await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
             "color=red:size=128x64:duration=2:rate=10,drawbox=color=blue:t=fill:enable='gte(n,4)'",
             "-vf", "setpts=if(lt(N\\,4)\\,N\\,N+5)", "-fps_mode", "passthrough", "-c:v", "ffv1", path);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path, true);
+        var asset = FixtureMedia.Import(root.FullName, path);
         var clip = new Clip(Guid.NewGuid(), "Cut", ClipKind.Video, 0, 1)
         {
             AssetId = asset.Id, SourceIn = .3, Speed = 2, IncludeAudio = false
@@ -153,7 +153,7 @@ public sealed class PreviewQualityTests : IDisposable
         Assert.True(Draw(canvas => canvas.DrawPicture(cut)).Blue > 220);
         Assert.True(Draw(canvas => canvas.DrawPicture(back)).Red > 220);
 
-        // 有选段入点、变速和可变 PTS 时，限帧预读也不能污染暂停、回拖或导出的帧。
+        // Capped prefetch must preserve pause, reverse seeks and export frames with source offsets, retiming and variable PTS.
         var trimmed = file with { Document = file.Document with { Range = new(.1, .9) } };
         using var limited = await FramePipeline.LoadAsync(trimmed, token, decodeMode: HardwareMode.Cpu);
         using var exact = await FramePipeline.LoadAsync(trimmed, token, decodeMode: HardwareMode.Cpu);

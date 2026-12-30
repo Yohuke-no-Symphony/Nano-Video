@@ -5,7 +5,7 @@ using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Scripting;
 
-// 绑定表随编译版本建立一次。工程类型和反射句柄只存在于脚本进程，不进入描述缓存。
+// Build the binding table once per compiled version. Keep project types and reflection handles in the script process and out of the descriptor cache.
 internal sealed class CompiledComponentField
 {
     private readonly Type type;

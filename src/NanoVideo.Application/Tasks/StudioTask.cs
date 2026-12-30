@@ -1,6 +1,6 @@
 namespace NanoVideo.Application.Tasks;
 
-/// <summary>在提交方的同步上下文启动。后台计算由任务本身安排。</summary>
+/// <summary>Starts in the submitter's synchronization context. Each task schedules its own background work.</summary>
 public class StudioTask(string name, Func<StudioTaskContext, Task> execute, string? scopeDisplayName = null,
     bool canCancel = true, bool keepHistory = true)
 {

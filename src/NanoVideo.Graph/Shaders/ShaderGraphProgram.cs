@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Graph;
 
-/// <summary>可由编辑器和播放管线共同使用的编译结果。生成的入口只存在于内存中。</summary>
+/// <summary>Compilation result shared by the editor and playback pipeline. Generated entry points exist only in memory.</summary>
 public sealed record ShaderGraphProgram(MaterialAsset Material, IReadOnlyDictionary<Guid, string> Sources,
     IReadOnlyDictionary<string, Guid> Uniforms)
 {

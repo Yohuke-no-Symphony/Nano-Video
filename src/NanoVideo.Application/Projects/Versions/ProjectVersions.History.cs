@@ -4,11 +4,11 @@ namespace NanoVideo.Application.Projects;
 
 public sealed partial class ProjectVersions
 {
-    /// <summary>在替换有效引用前获取当前设计及撤销、重做记录需要保留的全部直接版本。</summary>
+    /// <summary>Collects all direct versions needed by the current design, undo and redo before replacing active references.</summary>
     public string[] ProtectedVersions(IEnumerable<ProjectDocument>? history = null) =>
         [.. ProtectedVersions((history ?? []).Prepend(project.Document), References())];
 
-    /// <summary>仅清除当前工程和全部历史都不再需要的自动引用。用户命名的版本仍需显式释放。</summary>
+    /// <summary>Removes only automatic references unused by the current project and its history. Named versions require explicit release.</summary>
     public VersionCleanup CollectHistory(IEnumerable<ProjectDocument> history, IEnumerable<string>? retainedVersions = null)
     {
         ArgumentNullException.ThrowIfNull(history);
@@ -50,7 +50,7 @@ public sealed partial class ProjectVersions
                 references.Remove(key);
             }
         }
-        // 人工审阅和其他窗口可能在后台刷新期间推进基线。整组检查通过后才切换引用。
+        // Manual reviews and other windows may advance the baseline during refresh. Switch references only after validating the whole group.
         if (accepted.Any(pair => references.GetValueOrDefault(CompositionVariants.BaseReference(pair.Key)) != pair.Value.Expected))
         {
             JsonFile.Write(IndexPath, references);

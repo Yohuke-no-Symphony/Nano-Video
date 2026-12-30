@@ -5,7 +5,7 @@ namespace NanoVideo.Application.Projects;
 
 internal static class VersionDrawNodes
 {
-    // 只从活动效果的输出向上游走。嵌套节点以实际连接的输出端口为根，未接线的试验代码不引入资源。
+    // Walk upstream only from active effect outputs. Start at connected output ports in nested nodes so unconnected experiments add no dependencies.
     internal static IEnumerable<VisualNode> Reachable(GraphAsset[] graphs, TimelineSequence[] sequences, bool includeCode)
     {
         var definitions = graphs.ToDictionary(g => g.Id);
@@ -16,7 +16,7 @@ internal static class VersionDrawNodes
         {
             if (definitions.TryGetValue(id, out var graph))
             {
-                // 时间轴只消费画面出口。旧文件的 Output 和缺少端口说明的 GraphOutput 仍然保留。
+                // The timeline consumes only visual outputs. Preserve legacy Output nodes and GraphOutput nodes without port metadata.
                 foreach (var output in graph.Graph.Nodes.Where(n => n.Kind == "Output" ||
                              n.Kind == "GraphOutput" && n.Ports is [] or [{ Type: "Layer" }]))
                 {

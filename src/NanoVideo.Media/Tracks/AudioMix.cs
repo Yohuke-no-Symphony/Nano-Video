@@ -5,7 +5,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
 
-/// <summary>时间线立体声混音。预览和导出按相同的绝对采样位置读取，分析仍直接使用各素材的单声道缓存。</summary>
+/// <summary>Stereo timeline mix. Preview and export read the same absolute sample positions. Analysis uses each asset's mono cache.</summary>
 public sealed class AudioMix : IDisposable
 {
     public const int SAMPLE_RATE = AudioDecoder.SAMPLE_RATE;
@@ -24,7 +24,7 @@ public sealed class AudioMix : IDisposable
     public static AudioMix Silent { get; } = new([], []);
     public bool HasAudio => voices.Length > 0;
 
-    /// <summary>仅解码可听的音频片段。同一素材的多个片段共享一份可随机读取的 PCM。</summary>
+    /// <summary>Decode only audible clips. Clips from the same source share random-access PCM.</summary>
     public static async Task<AudioMix> LoadAsync(ProjectDocument document, Func<ProjectAsset, string> resolve,
         CancellationToken token = default, AudioSourceCache? cache = null,
         IReadOnlyDictionary<Guid, MediaInfo>? metadata = null)
@@ -86,13 +86,13 @@ public sealed class AudioMix : IDisposable
         }
     }
 
-    /// <summary>仅在单一原始音轨全长且未经编辑的情况下允许导出器尝试无损复制。</summary>
+    /// <summary>Allow stream copying only for one complete, unedited source track.</summary>
     public string? DirectSource(double start, double duration)
     {
         return start == 0 && voices.Length == 1 ? voices[0].DirectSource(duration) : null;
     }
 
-    /// <summary>先叠加各段的时域采样，再计算能量、波形和频谱，保留相位抵消。</summary>
+    /// <summary>Mix samples in the time domain before computing energy, waveform and spectrum to preserve phase cancellation.</summary>
     public AudioAnalysis Analyze(double seconds, int bands)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bands);
@@ -117,7 +117,7 @@ public sealed class AudioMix : IDisposable
         return AudioAnalyzer.Analyze(samples, bands);
     }
 
-    /// <summary>从指定的立体声采样帧开始写入交错的左右声道，片段之外填零。</summary>
+    /// <summary>Write interleaved stereo from the requested sample frame and fill positions outside clips with silence.</summary>
     public void Read(long firstSample, Span<float> stereo)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(firstSample);
@@ -152,7 +152,7 @@ public sealed class AudioMix : IDisposable
         }
     }
 
-    /// <summary>分块输出限定时间范围的 48 kHz 双声道浮点 PCM，不占用整段混音的内存。</summary>
+    /// <summary>Stream the requested range as blocks of 48 kHz stereo float PCM without buffering the whole mix.</summary>
     public async Task WriteAsync(Stream stream, double start, double duration, CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(start);
@@ -179,7 +179,7 @@ public sealed class AudioMix : IDisposable
         }
     }
 
-    /// <summary>关闭混音缓存句柄，其他时间线的分析和混音不受影响。</summary>
+    /// <summary>Close this mix's cache handles without disturbing other timelines.</summary>
     public void Dispose()
     {
         if (this == Silent)

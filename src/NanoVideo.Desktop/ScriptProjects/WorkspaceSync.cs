@@ -101,7 +101,7 @@ internal sealed class WorkspaceSync
                         ? new IOException(UiLanguage.Format("ScriptReadChanges", script.Label, path))
                         : Conflict(script.Label, path);
                 }
-                // IDE 可能重排 using 或调整文件头，保留已经同步的外部文件原样。
+                // Preserve synchronized files exactly, including headers and using directives reordered by an IDE.
                 baseline[name] = new(hash, sourceHash);
                 return;
             }
@@ -148,7 +148,7 @@ internal sealed class WorkspaceSync
 
     internal void Commit()
     {
-        // 先验证全部源码和引用，最后写同步记录。只处理明确列出的路径，保留旧源码和 IDE 目录。
+        // Validate all sources and references before recording sync state. Touch only listed paths and preserve old sources and IDE folders.
         var data = JsonSerializer.SerializeToUtf8Bytes(baseline);
         if (WorkspaceFile.Hash(data) != previousHash)
         {

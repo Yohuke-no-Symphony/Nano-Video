@@ -205,12 +205,12 @@ public sealed class SourceMonitorTests
         });
 
     [AvaloniaFact]
-    public Task MissingLinkRangesCanBeManagedWithoutTouchingOtherMarksMediaOrPlacedClips() =>
+    public Task MissingMediaRangesCanBeManagedWithoutTouchingOtherMarksMediaOrPlacedClips() =>
         WithStudio(1590, async (studio, _, image, _) =>
         {
-            var path = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "linked.wav");
+            var path = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "subclips.wav");
             SourceTestAudio.Write(path, AudioMix.SAMPLE_RATE * 2, _ => (0, 0));
-            var audio = Assert.Single(await studio.ImportMediaAsync([path], true, link: true));
+            var audio = Assert.Single(await studio.ImportMediaAsync([path], true));
             var a = new NamedSubclip(Guid.NewGuid(), "Same", new(audio.Id, 0, .5));
             var b = new NamedSubclip(Guid.NewGuid(), "Same", new(audio.Id, .75, 1.5));
             studio.Edit(studio.Document with { Subclips = [a, b] });
@@ -219,7 +219,8 @@ public sealed class SourceMonitorTests
             source.MarkIn(.75);
             source.MarkOut(1.25);
             var temporary = source.Selection;
-            var moved = path + ".moved";
+            path = AssetCatalog.Resolve(studio.File!, audio);
+            var moved = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "moved.wav");
             File.Move(path, moved);
             await studio.RefreshAssetsAsync();
             var tree = Tool<AssetTreeView>(studio, WorkbenchPanel.Assets);
@@ -254,18 +255,10 @@ public sealed class SourceMonitorTests
             Assert.True(File.Exists(moved));
         });
 
-    [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public Task AssetRefreshRevalidatesACachedPlayerWhenTheSameFileIsReplacedAndRemoved(bool linked) =>
+    [AvaloniaFact]
+    public Task AssetRefreshRevalidatesACachedPlayerWhenTheSameFileIsReplacedAndRemoved() =>
         WithStudio(1590, async (studio, _, _, audio) =>
         {
-            if (linked)
-            {
-                var original = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "external.wav");
-                SourceTestAudio.Write(original, AudioMix.SAMPLE_RATE * 3, _ => (0, 0));
-                audio = Assert.Single(await studio.ImportMediaAsync([original], true, link: true));
-            }
             var path = AssetCatalog.Resolve(studio.File!, audio);
             await studio.OpenSourceAsync(audio);
             var model = studio.SourceMonitor;
@@ -302,7 +295,7 @@ public sealed class SourceMonitorTests
             var shorter = Path.Combine(root, "shorter.mkv");
             await MakeVideo(original, true);
             await MakeVideo(shorter, false);
-            var video = Assert.Single(await studio.ImportMediaAsync([original], true, link: true));
+            var video = Assert.Single(await studio.ImportMediaAsync([original], true));
             await studio.OpenSourceAsync(video);
             var source = studio.SourceMonitor;
             source.Streams(SourceStreams.AudioOnly);

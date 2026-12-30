@@ -19,7 +19,6 @@ internal sealed class OutputVersionViewModel
         Affected = string.Join("  ·  ", output.Conflicts.SelectMany(c => c.AffectedTimelineIds).Distinct().Select(Target));
         CanResolve = output.Conflicts.Length > 0;
         TargetId = output.Conflicts.FirstOrDefault()?.VariantId ?? output.Failures.FirstOrDefault()?.VariantId;
-        CanCopyLinked = document.Assets.Any(item => item.Linked);
         VersionId = version?.Id;
         Description = problem is not null ? UiLanguage.Format("VersionUnavailable", problem) : UiLanguage.Get("VersionEmpty");
         if (version is not null && stored is not null)
@@ -27,8 +26,7 @@ internal sealed class OutputVersionViewModel
             Format = $"{stored.TimelineName}   ·   {stored.Width} × {stored.Height}    " +
                 $"{stored.FrameRate.Numerator / (double)stored.FrameRate.Denominator:0.###} fps   ·   " +
                 (stored.Export.Hevc ? "HEVC" : "H.264");
-            var bytes = version.Dependencies.Where(item => item.Stored).DistinctBy(item => item.Hash).Sum(item => item.Length);
-            var linked = version.Dependencies.Count(item => !item.Stored);
+            var bytes = version.Dependencies.DistinctBy(item => item.Hash).Sum(item => item.Length);
             var icons = AssetIcons.ProjectFiles(stored).ToDictionary(file => file.Id, file => file.Icon);
             foreach (var asset in stored.Assets)
             {
@@ -40,7 +38,6 @@ internal sealed class OutputVersionViewModel
                 Description = UiLanguage.Format("VersionVerified", Dependencies.Length, references, OutputDependency.FormatSize(bytes));
                 CanExport = exporting;
             }
-            LinkNote = linked > 0 ? UiLanguage.Format("VersionLinkNote", linked) : "";
         }
 
         string Target(Guid id) => document.Timelines.FirstOrDefault(t => t.Id == id)?.Name ?? document.TimelineName;
@@ -53,7 +50,6 @@ internal sealed class OutputVersionViewModel
     public string ShortId => VersionId is null ? "" : VersionId[..12];
     public string Description { get; }
     public string Format { get; } = "";
-    public string LinkNote { get; } = "";
     public string Affected { get; }
     public VariantTarget[] Issues { get; }
     public OutputDependency[] Dependencies { get; } = [];
@@ -61,10 +57,7 @@ internal sealed class OutputVersionViewModel
     public bool HasIssues => Issues.Length != 0;
     public bool HasAffected => Affected.Length != 0;
     public bool HasVersion => VersionId is not null;
-    public bool ShowWarning => LinkNote.Length > 0;
     public bool CanRetain => !Exporting && !HasIssues;
-    public bool CanCopyLinked { get; }
-    public bool CopyLinked { get; set; }
     public bool CanExport { get; }
     public bool CanResolve { get; }
     public bool CanRepair => HasIssues && !CanResolve || Exporting && !CanExport;

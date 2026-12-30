@@ -1,6 +1,6 @@
 namespace NanoVideo.Media;
 
-/// <summary>按源显示时间戳定义的左闭右开区间，末帧截止于素材结束。</summary>
+/// <summary>Half-open source presentation interval. The last frame ends at the end of the asset.</summary>
 public readonly record struct VideoFrameWindow(VideoFrame Frame, double EndSeconds)
 {
     public bool Contains(double seconds)

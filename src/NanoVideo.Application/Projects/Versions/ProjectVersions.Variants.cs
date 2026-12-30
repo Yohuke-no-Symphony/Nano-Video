@@ -4,7 +4,7 @@ namespace NanoVideo.Application.Projects;
 
 public sealed partial class ProjectVersions
 {
-    // 审阅只比较源版本。使用和正式保留相同的清单及内容编码，避免取消后占用版本库。
+    // Review only compares source versions. Use the same manifest and content encoding as retention without storing canceled reviews.
     internal async Task<string> InspectSourceAsync(CancellationToken token)
     {
         var document = VersionScope.Capture(project, token: token).Document;
@@ -29,7 +29,7 @@ public sealed partial class ProjectVersions
                 }
                 (hash, length) = await InspectAsync(path, token).ConfigureAwait(false);
             }
-            dependencies.Add(new(item.Id, item.Kind, item.Path, hash, length, item.Linked, !item.Linked));
+            dependencies.Add(new(item.Id, item.Kind, item.Path, hash, length));
         }
         token.ThrowIfCancellationRequested();
         var manifest = new VersionManifest(document, document.Graph, [.. dependencies]);
@@ -39,7 +39,7 @@ public sealed partial class ProjectVersions
     internal Task<ProjectVersion> AcceptUpdateAsync(CompositionUpdate update, CancellationToken token)
     {
         var document = VersionScope.Capture(project, token: token).Document;
-        return SaveDesignAsync(CompositionVariants.BaseReference(update.VariantId), document, false, null, token, update);
+        return SaveDesignAsync(CompositionVariants.BaseReference(update.VariantId), document, null, token, update);
     }
 
     private void ValidateUpdate(CompositionUpdate update, Dictionary<string, string> references, string sourceVersion)

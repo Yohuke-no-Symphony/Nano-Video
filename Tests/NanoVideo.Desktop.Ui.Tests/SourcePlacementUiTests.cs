@@ -16,10 +16,8 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class SourcePlacementUiTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ProjectPanelCopiesNamedRangesAndBlocksRemovalUntilReferencesAreCleared(bool linked)
+    [Fact]
+    public void ProjectPanelCopiesNamedRangesAndBlocksRemovalUntilReferencesAreCleared()
     {
         var directory = Directory.CreateTempSubdirectory("nv-subclip-transfer-");
         try
@@ -27,7 +25,7 @@ public sealed class SourcePlacementUiTests
             var file = ProjectCreationService.Create(directory.FullName, ProjectDocument.CreateDefault("选段复制"));
             var path = Path.Combine(directory.FullName, "对白.wav");
             File.WriteAllBytes(path, [1, 2, 3]);
-            file = AssetCatalog.Import(file, path, linked);
+            file = AssetCatalog.Import(file, path);
             var asset = Assert.Single(file.Document.Assets);
             var item = new NamedSubclip(Guid.NewGuid(), "开场", new(asset.Id, 1, 2, SourceStreams.AudioOnly));
             file = ProjectStore.Persist(file with { Document = ProjectSubclips.Add(file.Document, item) });
@@ -57,7 +55,7 @@ public sealed class SourcePlacementUiTests
     [AvaloniaFact]
     public void SourceDragPreviewsOnlyTheMarkedRangeAndRejectsOverlapEvenInRippleOrOverwriteMode()
     {
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "山谷.mp4", true);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/山谷.mp4");
         var track = new Track(Guid.NewGuid(), "画面", TrackKind.Standard)
         {
             Clips = [Picture(0, 40), new(Guid.NewGuid(), video.Name, ClipKind.Video, 46, 6)
@@ -200,7 +198,7 @@ public sealed class SourcePlacementUiTests
     [AvaloniaFact]
     public void VideoStreamChoicesPreserveSourceHandlesAndDoNotCreateAnAudioMaster()
     {
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "山谷.mp4", true);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/山谷.mp4");
         var document = ProjectDocument.CreateDefault("音画") with { Assets = [video] };
         var editor = new PlaybackViewModel().Editor;
         editor.Show(document);
@@ -232,7 +230,7 @@ public sealed class SourcePlacementUiTests
     [AvaloniaFact]
     public void SourceInsertMovesOnlySynchronizedTracksAndRejectsMismatchedOrInvalidRanges()
     {
-        var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "山谷.wav", true);
+        var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/山谷.wav");
         var target = new Track(Guid.NewGuid(), "同期声", TrackKind.Standard);
         var sync = new Track(Guid.NewGuid(), "同步", TrackKind.Standard) { SyncLock = true, Clips = [Picture(40, 5)] };
         var other = new Track(Guid.NewGuid(), "标题", TrackKind.Standard) { Clips = [Picture(40, 5)] };

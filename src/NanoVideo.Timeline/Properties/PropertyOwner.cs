@@ -21,7 +21,7 @@ internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? eff
         {
             foreach (var layer in layers)
             {
-                // 用合成时间比较边界，避免 2.3 − 2 仍落在 [0.1, 0.3) 内。
+                // Compare boundaries in composition time to keep 2.3 minus 2 from falling inside [0.1, 0.3) through rounding.
                 if ((!channels.HasValue || layer.Channels.Length == channels) &&
                     time >= start + layer.Range.In && time < start + layer.Range.Out)
                 {

@@ -7,7 +7,7 @@ public sealed partial class ProjectWritePlan
 {
     private const string RECOVERY_STATE = "pending.json";
 
-    /// <summary>在核对文件修订之前优先报告中断批次，避免把它误报为普通外部修改。</summary>
+    /// <summary>Reports interrupted batches before checking file revisions so interruptions are distinguishable from ordinary external edits.</summary>
     public static void CheckRecovery(ProjectFile file)
     {
         var document = file.Document;
@@ -20,7 +20,7 @@ public sealed partial class ProjectWritePlan
         CheckRecovery(file.DirectoryPath, paths.Prepend(file.Path));
     }
 
-    /// <summary>只检查未完成批次的写入范围。诊断文件只作比较，不能据此改写或删除用户文件。</summary>
+    /// <summary>Checks only the write scope of incomplete batches. Diagnostic files are for comparison only and cannot authorize edits or deletions.</summary>
     public static void CheckRecovery(string directory, params IEnumerable<string> targets)
     {
         if (!Directory.Exists(directory))
@@ -54,7 +54,7 @@ public sealed partial class ProjectWritePlan
             }
             catch (FileNotFoundException) when (!File.Exists(record))
             {
-                // 另一进程刚刚完成发布。
+                // Another process just finished publishing.
             }
             catch (DirectoryNotFoundException) when (!Directory.Exists(stage))
             {
@@ -118,7 +118,7 @@ public sealed partial class ProjectWritePlan
         }
         catch (Exception journalError) when (journalError is IOException or UnauthorizedAccessException)
         {
-            // 例如磁盘已满，仍保留发布前的清单和全部原件。
+            // Preserve the previous manifest and all originals on failure, including when the disk fills up.
             error = new AggregateException(error, journalError);
         }
         return new ProjectRecoveryException(staging, remaining, error, committed, restored);

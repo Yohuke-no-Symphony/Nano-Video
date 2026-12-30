@@ -113,7 +113,7 @@ internal sealed partial class McpEditBatch
             EffectRole.Exit => current,
             _ => -1
         };
-        // 与时间线拖放一致，已有双片段转场的整个重叠区都可替换。
+        // Match timeline drops by allowing replacement anywhere in an existing two-clip transition.
         if (seconds >= clip.Start && seconds <= clip.End)
         {
             if (current > 0 && seconds <= clips[current - 1].End)

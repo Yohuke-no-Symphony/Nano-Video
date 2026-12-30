@@ -198,7 +198,7 @@ internal sealed partial class PublishedMcpProbe
             Export = new(EncodeMode: HardwareMode.Cpu)
         });
         await VideoExport.RunAsync(source, Path.Combine(root, "replacement.mp4"), token);
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root, "missing.mp4"), true);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/missing.mp4");
         var originals = new[] { "A", "B" }.Select((text, index) => new Clip(Guid.NewGuid(), text, ClipKind.Text, index, 1)
         {
             Text = new(text) { FontSize = 124 }, Box = new(1600, 400)

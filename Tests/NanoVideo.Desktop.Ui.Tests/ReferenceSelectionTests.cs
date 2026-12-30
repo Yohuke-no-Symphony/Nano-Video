@@ -38,13 +38,13 @@ public sealed class ReferenceSelectionTests
             bitmap.Erase(color);
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
             File.WriteAllBytes(path, data.ToArray());
-            return new(Guid.NewGuid(), AssetKind.Image, path, true);
+            return new(Guid.NewGuid(), AssetKind.Image, path);
         }
         try
         {
             var first = Still("One", SKColors.DarkRed);
             var second = Still("Two", SKColors.Aquamarine);
-            var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "movie.mkv"), true);
+            var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "movie.mkv"));
             await InspectorFixtures.MakeVideo(video.Path, false, token);
             var shader = new ScriptAsset(Guid.NewGuid(), "Shader", "Standard", NodeCatalog.Create("Shader", 0, 0).Source!, [])
             {
@@ -53,9 +53,14 @@ public sealed class ReferenceSelectionTests
             var mat = new MaterialAsset(Guid.NewGuid(), shader.Id);
             var clip = new Clip(Guid.NewGuid(), "Artwork", ClipKind.Image, 0, 1) { AssetId = first.Id };
             var track = new Track(Guid.NewGuid(), "Main", TrackKind.Standard) { Clips = [clip] };
-            var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("Preview", 320, 180, new(30))
+            var hierarchy = AssetFolders.Create(ProjectDocument.CreateDefault("Preview"), AssetFolders.Root, "One");
+            hierarchy = AssetFolders.Create(hierarchy, AssetFolders.Root, "Two");
+            hierarchy = AssetFolders.MoveAsset(hierarchy with { Assets = [first, second] }, first.Id, hierarchy.Folders[0].Id);
+            hierarchy = AssetFolders.MoveAsset(hierarchy, second.Id, hierarchy.Folders[1].Id);
+            var file = FixtureMedia.Create(root.FullName, new ProjectDocument("Preview", 320, 180, new(30))
             {
                 Sequence = new() { Tracks = [track] }, Assets = [first, second, video], Scripts = [shader],
+                Folders = hierarchy.Folders, AssetFolderIds = hierarchy.AssetFolderIds,
                 Resources = [new(mat.Id, "Assets/Standard.nvmat", JsonSerializer.Serialize(mat))]
             });
             studio.Attach(file);

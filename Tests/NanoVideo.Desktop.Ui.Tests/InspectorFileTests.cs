@@ -185,7 +185,7 @@ public sealed class InspectorFileTests
 
     private static async Task<ProjectFile> CreateAsync(string root, CancellationToken token)
     {
-        ProjectAsset Asset(AssetKind kind, string name) => new(Guid.NewGuid(), kind, Path.Combine(root, name), true);
+        ProjectAsset Asset(AssetKind kind, string name) => new(Guid.NewGuid(), kind, Path.Combine(root, name));
         var image = Asset(AssetKind.Image, "Card.png");
         var video = Asset(AssetKind.Video, "Motion.mkv");
         var audio = Asset(AssetKind.Audio, "Silence.wav");
@@ -225,7 +225,7 @@ public sealed class InspectorFileTests
             Shape = new(), Effects = [new(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) }]
         };
         var track = new Track(Guid.NewGuid(), "Layer", TrackKind.Standard) { Clips = [layer] };
-        var file = ProjectCreationService.Create(root, new ProjectDocument("InspectorFiles", 320, 180, new(30))
+        var file = FixtureMedia.Create(root, new ProjectDocument("InspectorFiles", 320, 180, new(30))
         {
             Assets = [image, video, audio, midi],
             Graphs = [new(Guid.NewGuid(), "Generator", new([], []))],

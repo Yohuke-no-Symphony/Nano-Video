@@ -148,8 +148,8 @@ public sealed class MusicReplacementWindowTests : IDisposable
 
     internal static (ProjectFile File, Clip Clip, SourceSelection Range) Project(DirectoryInfo root)
     {
-        var old = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, Path.Combine(root.FullName, "原曲.wav"), true);
-        var next = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, Path.Combine(root.FullName, "新曲.wav"), true);
+        var old = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/原曲.wav");
+        var next = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, Path.Combine(root.FullName, "新曲.wav"));
         SourceTestAudio.Write(next.Path, 8 * AudioMix.SAMPLE_RATE, _ => (0, 0));
         var original = new MusicController(Guid.NewGuid(), "配乐") { Beats = BeatMap.Manual(120, 0, 8), AssetId = old.Id };
         var replacement = new MusicController(Guid.NewGuid(), "校正") { Beats = BeatMap.Manual(96, 0, 8), AssetId = next.Id };
@@ -177,7 +177,7 @@ public sealed class MusicReplacementWindowTests : IDisposable
                     new(Guid.NewGuid(), "画面", TrackKind.Standard) { Clips = [picture] }]
             }
         };
-        return (new(Path.Combine(root.FullName, "test.nvproj"), document), clip, new(next.Id, 1, 5));
+        return (FixtureMedia.Stage(new(Path.Combine(root.FullName, "test.nvproj"), document)), clip, new(next.Id, 1, 5));
     }
 
     public void Dispose() => root.Delete(true);

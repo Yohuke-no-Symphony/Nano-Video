@@ -54,7 +54,7 @@ internal sealed class MusicSignals : IDisposable
                 {
                     continue;
                 }
-                // 分析和监听独立。轨道、组、片段的 mute/solo 不参与音乐驱动求值。
+                // Analysis runs independently of monitoring. Track, group and clip mute or solo settings have no effect on music drivers.
                 clips = sequence.Tracks.Where(t => sequence.Hierarchy(t).Any(parent => parent.Id == id))
                     .SelectMany(t => t.Clips)
                     .Where(c => c.AssetId.HasValue && c.Kind is ClipKind.Audio or ClipKind.Video or ClipKind.Midi)

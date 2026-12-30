@@ -13,7 +13,7 @@ internal sealed record DetachedLayout(LayoutNode Content, double X, double Y, do
 
     public DetachedLayout Fit(IEnumerable<(PixelRect Area, double Scale)> screens)
     {
-        // 屏幕边界和窗体位置使用物理像素，内容宽高使用设备无关单位。
+        // Screen bounds and window positions use physical pixels. Content dimensions use device-independent units.
         var original = new Rect(X, Y, Width * Scale, Height * Scale);
         var best = screens.Select(screen => (Bounds: screen.Area.ToRect(1), screen.Scale))
             .OrderByDescending(screen =>

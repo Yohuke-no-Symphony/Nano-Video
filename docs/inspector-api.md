@@ -1,10 +1,12 @@
-# 用 Inspector API 编辑工程组件和内置组件
+# Edit project and built-in components through the Inspector API
 
-在工程的 `Assets/` 下按下文文件名保存每段 C#，再通过「添加组件」选择「动画 / 脉冲」。组件挂在片段、轨道或组上，每个实例各自保存输入。把 `energy` 关联到音乐输出，用 `light` 驱动画面。查看普通字段和使用预设无需运行脚本。自定义布局、按钮和画面求值需要信任当前工程。
+English · [简体中文](inspector-api.zh-CN.md)
 
-## 从字段声明开始
+Save each C# example under `Assets/` with the indicated filename, then select 动画 / 脉冲 (Animation / Pulse) in Add Component. Attach components to clips, tracks or groups. Each instance stores its own inputs. Link `energy` to a music output and drive the picture with `light`. Viewing ordinary fields and using presets requires no script execution. Custom layouts, buttons and picture evaluation require trusting the current project.
 
-在 `PulseMode.cs` 定义枚举。枚举以成员名称保存，调整顺序不会改变已有选择。
+## Start with field declarations
+
+Define the enum in `PulseMode.cs`. Members persist by name, preserving existing selections after reordering.
 
 ```csharp
 public enum PulseMode
@@ -14,7 +16,7 @@ public enum PulseMode
 }
 ```
 
-在 `PulsePart.cs` 定义可重复使用的一组输入。只保存声明为 `[Input]` 的属性。可序列化类型需有公开的无参构造器，不能递归包含自身。
+Define reusable inputs in `PulsePart.cs`. Only properties declared with `[Input]` persist. Serializable types require a public parameterless constructor and cannot recursively contain themselves.
 
 ```csharp
 using System;
@@ -31,7 +33,7 @@ public sealed class PulsePart
 }
 ```
 
-将实时组件保存到 `PulseSignal.cs`。起伏幅度默认是 0.36。修改为 0.38 后，点击旁边的重置图标可清除手动覆盖，保持曲线和音乐关联。预设为手动值赋值，已有动画或音乐驱动仍会影响最终输出。
+Save the live component as `PulseSignal.cs`. Pulse amplitude defaults to 0.36. Change it to 0.38 and click the adjacent reset icon to clear the manual override while keeping curves and music links. Presets set manual values. Existing animation or music drivers still affect final output.
 
 ```csharp
 using System;
@@ -84,24 +86,24 @@ public sealed class PulseSignal
 }
 ```
 
-| 声明 | 字段行为 |
+| Declaration | Field behavior |
 | --- | --- |
-| `double`、`Vector2`、`Vector3`、`uint` | 输入和输出均可用。向量来自 `NanoVideo.Core.Projects`。颜色用 ARGB 的 `uint`，如 `0xff336699u`。数值与向量可设置关键帧，向量各分量共享时间。 |
-| `Guid`、`float[]` | 分别表示对象引用和采样序列。`ObjectKind` 限定可接收的轨道、片段或资源。兼容图片、视频和材质的选择器默认显示缩略图，可设 `Thumbnail = false`。 |
-| `bool`、枚举、`string` | 显示复选框、选项或文本输入。通过 `[Input]` 第三个参数给出默认值。无显式值时分别使用 `false`、枚举的首个成员或空字符串。 |
-| `[Serializable]` 类或结构、`List<T>`、一维数组 | 支持嵌套。用检查器的添加、上移、下移和移除按钮管理列表结构。只有删除元素才移除这个元素的绑定与关键帧。 |
-| `Group`、`Order`、`HorizontalGroup` | 同组字段放入一个折叠区，按 `Order` 升序排列。同一折叠区内同名的水平组共用一行。 |
-| `Range`、`Unit` | 每个数值分量分别校验范围，单位只改变显示。 |
-| `ShowIf`、`EnableIf` | 条件读取同层的手动输入或默认值，支持布尔、枚举、字符串或数值。布尔条件省略第二个参数表示比较 `true`。编译时解析 `nameof` 指定的成员并检查依赖环。 |
-| `Preset`、`Button` | 预设支持数值、布尔、枚举和文本。按钮方法必须是公开、无参数、非静态的同步 `void` 方法。按钮处理已有元素的值，增删和重排请使用列表控件。 |
+| `double`, `Vector2`, `Vector3`, `uint` | Inputs and outputs. Vectors come from `NanoVideo.Core.Projects`. Colors use ARGB `uint` such as `0xff336699u`. Numbers and vectors support keys. Vector components share time |
+| `Guid`, `float[]` | Object references and sample sequences respectively. `ObjectKind` restricts tracks, clips or assets. Image, video and material selectors show thumbnails by default. Set `Thumbnail = false` to hide |
+| `bool`, enums, `string` | Checkbox, options or text. Pass defaults as the third `[Input]` argument. Otherwise use `false`, the first member or an empty string respectively |
+| `[Serializable]` classes or structs, `List<T>`, one-dimensional arrays | Nesting supported. Add, move up, move down or remove in Inspector. Only deletion removes an element's bindings and keys |
+| `Group`, `Order`, `HorizontalGroup` | Group fields into collapsible sections sorted by ascending `Order`. Matching horizontal groups share a row within a section |
+| `Range`, `Unit` | Check each numeric component separately. Units affect display only |
+| `ShowIf`, `EnableIf` | Read same-level manual inputs or defaults of Boolean, enum, string or numeric types. An omitted Boolean comparison means `true`. Compilation resolves `nameof` members and checks dependency cycles |
+| `Preset`, `Button` | Presets accept numbers, Booleans, enums and text. Button methods must be public synchronous parameterless instance methods returning `void`. Buttons edit existing values. Use list controls for structural changes |
 
-上例的 `ComponentObjectKind.Texture` 接受图片和视频。若贴图只能使用静态图片，把特性改为 `[Input("texture", "贴图", ObjectKind = ComponentObjectKind.Image)]`，属性仍用 `Guid`。选择器会过滤候选，拖入视频也会被拒绝。省略 `ObjectKind` 时默认为 `Any`。完整列表见 [ComponentObjectKind](../src/NanoVideo.Scripting/ComponentObjectKind.cs)。
+`ComponentObjectKind.Texture` accepts images and video. For still images only, use `[Input("texture", "贴图", ObjectKind = ComponentObjectKind.Image)]` and keep the property a `Guid`. The selector filters candidates and rejects dragged videos. Omitted `ObjectKind` defaults to `Any`. See [ComponentObjectKind](../src/NanoVideo.Scripting/ComponentObjectKind.cs).
 
-输入的第一个参数是稳定键。保留它即可调整显示名称或重命名 C# 属性。重排列表时保留每个元素的 GUID，输入路径、关键帧、音乐绑定和对象引用都随它移动。声明不兼容时会提示检查原数据。切换脚本前还会递归核对字段结构。
+The first input argument is its stable key. Preserve it when renaming display labels or C# properties. List reordering preserves element GUIDs, moving input paths, keys, music bindings and references with them. Incompatible declarations prompt review of existing data. Switching scripts also triggers recursive field structure checks.
 
-## 调整当前实例
+## Adjust one instance
 
-将 `PulseInspector.cs` 保存在同一工程。实现 [IInspectorEditor](../src/NanoVideo.Scripting/IInspectorEditor.cs) 后，`Build` 可使用 [InspectorContext](../src/NanoVideo.Scripting/InspectorContext.cs) 排列字段、设置只读状态、读取手动值或声明操作。没有显式排列的输入沿用默认控件。下例点击一次便会同时设置两个字段，只产生一条可撤销记录。
+Save `PulseInspector.cs` in the same project. Implement [IInspectorEditor](../src/NanoVideo.Scripting/IInspectorEditor.cs) to use [InspectorContext](../src/NanoVideo.Scripting/InspectorContext.cs) in `Build` for arranging fields, setting read-only state, reading manual values and declaring actions. Unarranged inputs retain default controls. One click updates both fields in one undoable edit.
 
 ```csharp
 using NanoVideo.Scripting;
@@ -122,14 +124,14 @@ public sealed class PulseInspector : IInspectorEditor
 }
 ```
 
-- `ui.InstanceId` 和 `ui.OwnerId` 分别标识组件及其宿主。`ui.Read(key)` 返回 [InspectorValue](../src/NanoVideo.Scripting/InspectorValue.cs)，数值、向量、颜色读 `Number`，文字、枚举和布尔读 `Literal`，引用读 `Reference`，序列读 `Series`。
-- `ui.Button(id, label)` 在布局时返回 `false`，只有点击对应按钮后重新调用 `Build` 时才返回 `true`。请把 `Set` 写在对应分支内。要改引用或序列，可传 `new InspectorValue(Reference: id)` 或 `new InspectorValue(Series: samples)`。
-- `[CustomEditor(typeof(BaseComponent), true)]` 可用于派生组件。内置效果共用 `EffectInstance`，用 `[CustomEditor(EffectRole.PositionMotion)]` 指定一种角色。内置变换的目标是 `typeof(ClipTransform)`。
-- 只需让当前对象的一组输入联动时使用按钮。跨片段和轨道的批量操作请用 [EditorTool](script-projects.md#先选脚本的用途)。
+- `ui.InstanceId` and `ui.OwnerId` identify component and host. `ui.Read(key)` returns [InspectorValue](../src/NanoVideo.Scripting/InspectorValue.cs). Read `Number` for numbers, vectors and colors, `Literal` for text, enums and Booleans, `Reference` for references and `Series` for sequences.
+- `ui.Button(id, label)` returns `false` during layout and `true` only when `Build` runs again after that button is clicked. Place `Set` in that branch. For references and series pass `new InspectorValue(Reference: id)` or `new InspectorValue(Series: samples)`.
+- `[CustomEditor(typeof(BaseComponent), true)]` covers derived components. Built-in effects share `EffectInstance`. Target one role with `[CustomEditor(EffectRole.PositionMotion)]`. Built-in transforms use `typeof(ClipTransform)`.
+- Use buttons for linked changes within the current object. Use [EditorTool](script-projects.md#choose-the-script-role) for batches across clips or tracks.
 
-## 复用同一字段的绘制方式
+## Reuse a field drawer
 
-将 `UnitIntervalDrawer.cs` 保存到工程。这个绘制器负责片段和轨道变换中的透明度、列表里的每个权重字段，也可以用在有相同值域的内置效果参数上。
+Save `UnitIntervalDrawer.cs` in the project. This drawer handles opacity on clip and track transforms and each list weight. It also works on built-in effect parameters with the same range.
 
 ```csharp
 using NanoVideo.Core.Projects;
@@ -150,11 +152,11 @@ public sealed class UnitIntervalDrawer : IInspectorEditor
 }
 ```
 
-绘制器的 `ui.Property` 是当前字段的完整稳定路径。`ui.Keys` 只包含该字段及其子值。`ui.Default()` 使用标准控件，不会递归调用绘制器。可用 `[PropertyDrawer(EffectRole.PositionMotion, "Frequency")]` 定位内置参数。匹配时先检查指定字段，再检查特性、精确值类型、允许继承的最近基类。例如 `[PropertyDrawer(typeof(RangeAttribute))]` 可统一处理带范围的字段。重复登记同一目标会给出源文件诊断。
+`ui.Property` gives the current field's full stable path. `ui.Keys` contains only that field and its children. `ui.Default()` uses standard controls without recursively invoking the drawer. Target built-in parameters with `[PropertyDrawer(EffectRole.PositionMotion, "Frequency")]`. Matching checks specific fields, attributes, exact value types and then the nearest base class allowing inheritance. For example, `[PropertyDrawer(typeof(RangeAttribute))]` handles fields with range attributes. Duplicate target registrations produce source diagnostics.
 
-## 查看和批量修改
+## Inspect and batch edit
 
-MCP 的 `get_properties` 返回字段路径、手动值、枚举候选和可写状态。列表的 `manual` 是当前顺序的元素 ID。下面是 `apply_edits` 的 `operations` 示例。将 `objectId` 换成当前组件实例的 ID，插入时选择一个未使用的元素 ID。路径中的元素 ID 使用去掉连字符的 32 位格式。
+MCP `get_properties` returns field paths, manual values, enum candidates and writability. A list's `manual` is its ordered element IDs. For this `apply_edits` example, replace `objectId` in `operations` with a component instance ID and choose an unused ID for insertion. Element IDs in paths use 32 digits without hyphens.
 
 ```json
 [
@@ -164,18 +166,18 @@ MCP 的 `get_properties` 返回字段路径、手动值、枚举候选和可写�
 ]
 ```
 
-`move` 要求 `id` 与从零开始的目标 `index`。`remove` 只需要 `id`。列表的 `mode: "inherit"` 会重置现有元素的手动输入，保留顺序、关键帧和绑定。嵌套预合成通过公开参数修改。锁轨、类型错误或无效路径会拒绝整批操作。
+`move` requires `id` and a zero-based target `index`. `remove` needs only `id`. List `mode: "inherit"` resets manual inputs on existing elements while preserving order, keys and bindings. Edit nested precompositions through published parameters. Locked tracks, type errors or invalid paths reject the entire batch.
 
-## 授权、刷新和恢复
+## Authorization, refresh and recovery
 
-- 静态分析只读取声明。控件布局与按钮在专用工作进程执行，与预览和导出分开。工程代码仍拥有当前用户的文件和网络权限，请先审查来源。
-- 只有当前注册、修订、授权和绑定仍匹配时才提交结果。关闭、折叠或切换选择后返回的过期请求会被丢弃。执行异常、超时或建议越界时，标准表单可继续编辑。展开卡片后，在卡片标题的「…」中选择「使用默认表单」或「使用自定义表单」。切换表单不会修改组件数据。
-- `Build` 不参与每帧求值。当前帧调试读取已完成帧。脚本资源、状态快照和释放约定见[脚本运行时](scripting.md#组件的准备和释放)。
-- 脚本热重载时，获授权的预览在候选版本准备并成功求值当前帧后才切换。失败时保留草稿，并在可用时继续显示上次成功版本。当前版本的导出会被阻止，可修复后重新导出或明确选择已冻结的工作版本。
+- Static analysis reads declarations only. Layouts and buttons run in a dedicated worker separate from preview and export. Project code still has the user's file and network privileges. Review its source first.
+- Commit results only when registration, revision, authorization and bindings still match. Discard stale results after closure, collapse or selection change. Standard forms remain usable after exceptions, timeouts or out-of-range proposals. Expand a card and use its header's “…” menu to choose the default or custom form. Switching forms preserves component data.
+- `Build` stays outside per-frame evaluation. Current frame debugging reads completed frames. See [Script runtime](scripting.md#component-preparation-and-disposal) for resources, state snapshots and disposal.
+- Trusted preview switches during hot reload only after a candidate is ready and successfully evaluates the current frame. Failure preserves drafts and, when available, the last successful preview. Current-version export is blocked until fixed. Alternatively select a frozen working version explicitly.
 
-## 校验示例
+## Validate the examples
 
-[文档回归测试](../Tests/NanoVideo.Scripting.Tests/InspectorDocumentationTests.cs)直接编译本页的 C# 片段。[原生窗口探针](../Tests/NanoVideo.Desktop.Ui.Tests/NativeInspectorExample.cs)使用临时工程打开相同示例，分别在内置变换和列表中调用「设为一半」。预期透明度为 0.5，输入音量为 1，呼吸强度为 0.18，首项权重为 0.5，实时亮度输出为 0.09。
+[Documentation regression tests](../Tests/NanoVideo.Scripting.Tests/InspectorDocumentationTests.cs) compile the C# examples on this page directly. A [native window probe](../Tests/NanoVideo.Desktop.Ui.Tests/NativeInspectorExample.cs) opens the same examples in a temporary project and invokes Set Half on a built-in transform and a list. Expect opacity 0.5, input volume 1, breathing amplitude 0.18, first weight 0.5 and live brightness 0.09.
 
 ```sh
 ui=Tests/NanoVideo.Desktop.Ui.Tests

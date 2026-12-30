@@ -10,7 +10,7 @@ public static class ScriptFiles
     private const string ROOT = "Assets";
     internal static readonly UTF8Encoding utf8 = new(false, true);
 
-    // 历史快照里的摘要属于旧版本。重用已知的同步基线，避免把磁盘上的未知修改当成可覆盖版本。
+    // A history snapshot contains older digests. Reuse the known sync baseline to protect unknown disk changes from being overwritten.
     public static ProjectDocument ForRestore(ProjectDocument current, ProjectDocument target)
     {
         var known = current.Scripts.ToDictionary(s => s.Id);
@@ -24,10 +24,10 @@ public static class ScriptFiles
         return target with { Scripts = scripts, Resources = restored };
     }
 
-    /// <summary>保存工程内的全部脚本，校验每个源文件的磁盘版本。</summary>
+    /// <summary>Saves every project script after checking each source file's disk revision.</summary>
     public static ProjectFile Save(ProjectFile file) => Save(file, static _ => true);
 
-    /// <summary>只写入新脚本和当前编辑的文件，其他文件的外部改动留给下一次刷新。</summary>
+    /// <summary>Writes only new scripts and the current file. The next refresh picks up external edits to other files.</summary>
     public static ProjectFile SaveEdits(ProjectFile file, Guid? editedId = null) =>
         Save(file, script => script.Path is null || script.Id == editedId);
 

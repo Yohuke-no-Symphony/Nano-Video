@@ -1,3 +1,4 @@
+using NanoVideo.Compiler;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -24,12 +25,8 @@ internal sealed partial class ScriptCompilation
         """ + "\n";
 
     private const string METHOD = "public static object Evaluate(FrameContext frame, double energy)\n{\n";
-    internal static readonly MetadataReference[] References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator)
-        .Where(path => Path.GetFileName(path) is "mscorlib.dll" or "netstandard.dll" or "Microsoft.CSharp.dll" ||
-            Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal))
-        .Append(typeof(FrameContext).Assembly.Location).Append(typeof(ScriptPort).Assembly.Location)
-        .Distinct().Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+    internal static readonly ManagedCompiler Compiler = new(
+        ScriptLanguage.ReferenceAssemblies.Select(reference => reference.Location).ToArray());
     private readonly bool complete;
     private readonly SourceText text;
     private readonly ClassDeclarationSyntax node;
@@ -57,8 +54,7 @@ internal sealed partial class ScriptCompilation
                 node = tree.GetCompilationUnitRoot(token).Members.OfType<ClassDeclarationSyntax>().First();
             }
         }
-        Compilation = CSharpCompilation.Create("NanoVideo.Node", [tree], References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug));
+        Compilation = Compiler.Create("NanoVideo.Node", [tree]);
         Model = Compilation.GetSemanticModel(tree);
         if (complete)
         {
@@ -412,7 +408,7 @@ internal sealed partial class ScriptCompilation
         Matches<NodeMenuAttribute>(marker.AttributeClass) || IsComponentEntry(marker) ||
         Matches<EditorToolAttribute>(marker.AttributeClass);
 
-    // Roslyn 解析别名和 Attribute 后缀。还需核对程序集，防止工程中的同名类型被识别为宿主契约。
+    // Roslyn resolves aliases and Attribute suffixes. Check the assembly too so project types with matching names cannot be mistaken for host contracts.
     internal static bool Matches<T>(ITypeSymbol? symbol) => symbol is not null &&
         symbol.ToDisplayString() == typeof(T).FullName &&
         symbol.ContainingAssembly?.Identity.Name == typeof(T).Assembly.GetName().Name;

@@ -107,7 +107,7 @@ public sealed class CompositionResourceTests
     [Fact]
     public void SingleClipAudioKeepsMediaTimeAndVolumeAfterNestedMixing()
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/Vocal.wav", false);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/Vocal.wav");
         var audio = new Clip(Guid.NewGuid(), "Vocal", ClipKind.Audio, 4.25, 3.5)
         {
             AssetId = asset.Id, Volume = .8, Speed = 1.5, SourceIn = 2.2,

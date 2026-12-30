@@ -1,0 +1,83 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NanoVideo.Desktop.Assets"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Assets.AssetPackageWindow"
+        x:DataType="local:AssetPackageViewModel"
+        Title="{Binding Title}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Width="800" Height="560" MinWidth="640" MinHeight="430">
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="MinHeight" Value="25"/>
+      <Setter Property="Padding" Value="8,2"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="wb|WorkbenchIcon">
+      <Setter Property="Width" Value="16"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+  </Window.Styles>
+  <Grid Margin="16" RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="10">
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+      <Button x:Name="All" Content="{DynamicResource NV.AssetPackageAll}" Click="OnAll"/>
+      <Button x:Name="None" Grid.Column="1" Content="{DynamicResource NV.AssetPackageNone}" Click="OnNone"/>
+      <TextBlock Grid.Column="3" Text="{Binding Count}" FontWeight="SemiBold"/>
+    </Grid>
+    <Border Grid.Row="1" Background="{DynamicResource WorkbenchSurface}" CornerRadius="5" Padding="4">
+      <ListBox x:Name="Files" ItemsSource="{Binding Rows}" Background="Transparent" BorderThickness="0"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Count}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="local:AssetPackageRow">
+            <Grid ColumnDefinitions="*,64,*,Auto" ColumnSpacing="10" ToolTip.Tip="{Binding Path}">
+              <Grid ColumnDefinitions="20,Auto,Auto,*" ColumnSpacing="4" Margin="{Binding Indent}">
+                <Button Width="20" Padding="0" MinHeight="20" Background="Transparent"
+                        IsVisible="{Binding Branch}" Content="{Binding Arrow}" Click="OnExpand"/>
+                <CheckBox Grid.Column="1" IsChecked="{Binding Checked, Mode=OneWay}" IsEnabled="{Binding Available}"
+                          AutomationProperties.Name="{Binding Name}" MinHeight="24" Padding="0" Click="OnToggle"/>
+                <wb:WorkbenchIcon Grid.Column="2" Classes="asset" Kind="{Binding Icon}"/>
+                <TextBlock Grid.Column="3" Text="{Binding Name}"/>
+              </Grid>
+              <TextBlock Grid.Column="1" HorizontalAlignment="Right" Classes="muted" Text="{Binding Size}"/>
+              <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Detail}" ToolTip.Tip="{Binding Detail}"/>
+              <ComboBox Grid.Column="3" Width="132" MinHeight="26" Padding="7,2" FontSize="12"
+                        IsVisible="{Binding ShowOptions}" ItemsSource="{Binding Options}"
+                        SelectedItem="{Binding Option, Mode=TwoWay}"/>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+    <ListBox Grid.Row="2" MaxHeight="108" IsVisible="{Binding HasReplacements}" ItemsSource="{Binding Replacements}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:AssetReplacement">
+          <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+            <TextBlock Text="{Binding Path}" ToolTip.Tip="{Binding Path}"/>
+            <TextBlock Grid.Column="1" Text="→"/>
+            <ComboBox Grid.Column="2" ItemsSource="{Binding Options}" SelectedIndex="{Binding Index, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch" FontSize="12"/>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <ScrollViewer Grid.Row="3" MaxHeight="90" HorizontalScrollBarVisibility="Disabled">
+      <TextBlock Text="{Binding Notes}" TextWrapping="Wrap" LineHeight="19" Classes="muted"/>
+    </ScrollViewer>
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding Exporting}">
+        <CheckBox Content="{DynamicResource NV.AssetPackageDependencies}" IsChecked="{Binding Dependencies, Mode=TwoWay}"/>
+        <CheckBox Content="{DynamicResource NV.AssetPackageScripts}" IsChecked="{Binding Scripts, Mode=TwoWay}"/>
+      </StackPanel>
+      <Button Grid.Column="1" x:Name="Cancel" Content="{DynamicResource NV.Cancel}" Click="OnCancel"/>
+      <Button Grid.Column="2" x:Name="Confirm" Content="{Binding Title}" IsEnabled="{Binding Ready}" Click="OnConfirm" Classes="primary"/>
+    </Grid>
+  </Grid>
+</Window>

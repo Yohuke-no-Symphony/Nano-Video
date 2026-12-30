@@ -113,26 +113,26 @@ public sealed class AssetReaderTests : IDisposable
     }
 
     [Fact]
-    public void LinkedMediaHasNoAbsolutePathAndProbeIsLazy()
+    public void ImportedMediaHasOnlyAProjectPathAndProbeIsLazy()
     {
         var file = Create();
         var audio = Path.Combine(root.FullName, "Track.wav");
         File.WriteAllText(audio, "source");
-        file = AssetCatalog.Import(file, audio, link: true);
+        file = AssetCatalog.Import(file, audio);
         var id = Assert.Single(file.Document.Assets).Id;
         var segment = new NamedSubclip(Guid.NewGuid(), "Intro", new(id, 0, 3));
         file = file with { Document = file.Document with { Subclips = [segment] } };
         var count = 0;
         var db = AssetDatabase.Open(file, source =>
         {
-            Assert.Equal(audio, source);
+            Assert.Equal(Path.Combine(file.DirectoryPath, "Assets/Track.wav"), source);
             count++;
             return new(7, 0, 0, true, false, SampleRate: 48000, Channels: 2);
         });
-        Assert.Equal(id, Assert.Single(db.FindAssets("t:linked")));
+        Assert.Equal(id, Assert.Single(db.FindAssets("t:audio")));
         Assert.Equal(segment, Assert.Single(db.GetSubclips(id)));
         Assert.DoesNotContain(id, db.FindUnusedAssets());
-        Assert.Null(db.GUIDToAssetPath(id));
+        Assert.Equal("Assets/Track.wav", db.GUIDToAssetPath(id));
         Assert.DoesNotContain(root.FullName, JsonSerializer.Serialize(db.Directory));
         Assert.DoesNotContain(root.FullName, JsonSerializer.Serialize(db.LoadAsset<ProjectAsset>(id)));
         Assert.Throws<NotSupportedException>(() => db.OpenRead(id));
@@ -147,7 +147,7 @@ public sealed class AssetReaderTests : IDisposable
     {
         var file = Create();
         var id = file.Document.TimelineId;
-        var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/offline.wav", false);
+        var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/offline.wav");
         var marker = new TimelineMarker(Guid.NewGuid(), "Start", 0, MarkerKind.Point);
         var clip = new Clip(Guid.NewGuid(), "Sound", ClipKind.Audio, 0, 2) { AssetId = audio.Id };
         var track = new Track(Guid.NewGuid(), "Test", TrackKind.Standard) { Clips = [clip] };

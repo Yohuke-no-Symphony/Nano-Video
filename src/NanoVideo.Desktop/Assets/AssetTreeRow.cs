@@ -54,7 +54,6 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
 
     public bool IsFolder => Folder is not null;
     public bool IsRoot => IsFixed && ParentId is null;
-    public bool Linked => Asset?.Linked == true;
     public bool Script => ScriptKind is not null;
     public string Type => IsFolder ? "Folder" : Timeline ? "Timeline" : Graph ? "Graph" :
         ScriptKind == "Shader" ? "Shader" : Script ? "Script" : Asset?.Kind.ToString() ?? ResourceType(Extension);
@@ -73,8 +72,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         type.Equals(Extension.TrimStart('.'), StringComparison.OrdinalIgnoreCase) ||
         type.Equals(Kind?.ToString(), StringComparison.OrdinalIgnoreCase) ||
         type.Equals("media", StringComparison.OrdinalIgnoreCase) && Asset is not null ||
-        type.Equals("missing", StringComparison.OrdinalIgnoreCase) && HasWarning ||
-        type.Equals("linked", StringComparison.OrdinalIgnoreCase) && Linked;
+        type.Equals("missing", StringComparison.OrdinalIgnoreCase) && HasWarning;
 
     public bool MatchesName(string term)
     {
@@ -132,10 +130,6 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
             if (Master)
             {
                 flags.Add(UiLanguage.Get("Master"));
-            }
-            if (Asset is not null)
-            {
-                flags.Add(UiLanguage.Get(Linked ? "Linked" : "AssetCopy"));
             }
             if (References > 0 || Script)
             {

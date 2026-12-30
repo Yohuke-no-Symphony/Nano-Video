@@ -27,7 +27,7 @@ public sealed class SilentVideoTests
     {
         using var input = new AudioFixture();
         var path = Path.Combine(input.DirectoryPath, "mixed.mp4");
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path);
         var clip = new Clip(Guid.NewGuid(), "A", ClipKind.Audio, 1, 2) { Volume = .5, AssetId = asset.Id };
         var audio = new Track(Guid.NewGuid(), "A", TrackKind.Standard) { Clips = [clip] };
         var document = new ProjectDocument("Range", 64, 36, new(30))

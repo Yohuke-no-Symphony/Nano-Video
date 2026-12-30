@@ -110,7 +110,7 @@ internal sealed class PreviewPanel : UserControl
         };
         var bar = new TransportBar(model, true, tools);
         Grid.SetRow(bar, 1);
-        // 加入控件树前先设置任务上下文，空闲时也不能继承播放器的 DataContext。
+        // Set the task context before attachment so an idle view cannot inherit the player's DataContext.
         RefreshHint();
         Content = new Grid { RowDefinitions = new("*,Auto"), Children = { viewport, bar }, ClipToBounds = true };
         void RefreshHint()

@@ -158,7 +158,7 @@ internal sealed partial class FramePipeline
         if (previewRecording.Value?.Work is { Available: true } work && program.UsesInput && !program.UsesInputB &&
             !program.UsesHistory && input.Target is ImageLayer or VideoLayer && decoded.Count == 0 && pictures.Count == 0)
         {
-            // 独立的输入不读取其他图层。计时也按任务隔离，避免覆盖主线程上另一个 pass 的起点。
+            // Independent inputs read no other layers. Keep timing local to each task to preserve the start time of other passes on the main thread.
             var timing = request is null ? null : new PreviewRender(request.Divisor);
             var ready = work.Record(target => Apply(target, null, timing));
             var counted = false;

@@ -118,7 +118,7 @@ public sealed class LibraryDrawResourcesTests : IDisposable
         var source = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("旧模板"));
         var path = Path.Combine(root.FullName, "Poster.png");
         File.WriteAllText(path, "Poster");
-        source = AssetCatalog.Import(source, path, false);
+        source = AssetCatalog.Import(source, path);
         var poster = Assert.Single(source.Document.Assets);
         var style = new TextStyleAsset(Guid.NewGuid(), new());
         var draw = new ScriptAsset(Guid.NewGuid(), "Draw", "Badge", $$"""
@@ -188,7 +188,7 @@ public sealed class LibraryDrawResourcesTests : IDisposable
         {
             var path = Path.Combine(root.FullName, name + ".png");
             File.WriteAllText(path, name);
-            source = AssetCatalog.Import(source, path, false);
+            source = AssetCatalog.Import(source, path);
         }
         var assets = source.Document.Assets;
         var font = new ProjectResource(Guid.NewGuid(), "Assets/Brand.ttf");

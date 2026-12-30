@@ -5,7 +5,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
-// 标准输入同时承载下一次求值和本次按需读取的回复，只有当前脚本调用可进入请求循环。
+// Standard input carries the next evaluation and replies to on-demand reads. Only the active script invocation may enter the request loop.
 internal sealed class WorkerAssets(TextReader input, TextWriter output)
 {
     private readonly Lock gate = new();
@@ -67,7 +67,7 @@ internal sealed class WorkerAssets(TextReader input, TextWriter output)
 
         void Ping(Guid id)
         {
-            // Ping 不属于渲染依赖。裁剪后的离线快照可能不包含这个对象。
+            // Ping is outside the rendering dependencies. A trimmed offline snapshot may omit this object.
             if (reader.GetAssetInfo(id) is not null)
             {
                 Enqueue(new(EditorActionKind.Ping, id));

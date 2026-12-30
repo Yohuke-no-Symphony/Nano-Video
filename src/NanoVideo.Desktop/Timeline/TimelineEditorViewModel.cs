@@ -497,7 +497,7 @@ internal sealed partial class TimelineEditorViewModel
             EffectInstance? generator = null;
             foreach (var effect in ComponentOrder.Effects(t, clip, incoming))
             {
-                // 默认生成器在变换区下方。手动移到其他效果之前时，让它跟随效果行。
+                // Place the generator below transforms by default. Follow the effect rows when the user reorders it.
                 if (generator is not null)
                 {
                     Instance(generator);

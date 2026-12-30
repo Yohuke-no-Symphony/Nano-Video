@@ -20,10 +20,9 @@ internal sealed partial class FramePipeline
     private VfxBatchRenderer? vfxBatch;
     private bool useSkiaParticles;
 
-    private static VfxProgram CompileVfx(ProjectDocument document, Guid id)
+    private VfxProgram CompileVfx(ProjectDocument document, Guid id)
     {
-        var asset = document.Graphs.FirstOrDefault(g => g.Id == id)
-            ?? VfxPresets.All.FirstOrDefault(g => g.Id == id)
+        var asset = modules.Resolve(document, id)
             ?? throw new InvalidDataException(LanguageCatalog.Format("PipelineMissingEffect", id));
         return VfxGraphs.Compile(asset, document.Graphs);
     }
@@ -62,7 +61,7 @@ internal sealed partial class FramePipeline
         await vfxGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            // 预合成可复用同一条管线，每条实例路径的历史和编辑快照必须彼此独立。
+            // Precompositions can share a pipeline. Keep history and edit snapshots separate for each instance path.
             if (!vfxInstances.TryGetValue(key, out var state) || !ReferenceEquals(state.Revision, revision) ||
                 state.Effect != effect)
             {
@@ -89,7 +88,7 @@ internal sealed partial class FramePipeline
                 {
                     return Math.Abs(time - frame.SourceSeconds) < 1e-10 ? sample.Properties : definitions?.At(time);
                 }
-                // 发射事件按模拟步长采样。首步只取起点，末段仅覆盖上一个完整步之后的时间。
+                // Sample emissions by simulation step. The first step samples only the start and the final partial step covers time since the last full step.
                 var seconds = Math.Max(0, time - origin);
                 var ticks = seconds * VfxSimulation.STEPS_PER_SECOND;
                 var remaining = ticks - Math.Floor(ticks);
@@ -152,7 +151,7 @@ internal sealed partial class FramePipeline
             result = state.Simulation.Seek(target, state.Program.Bind(inputs), token);
             if (result.Settings.Content is not null || result.Settings.Force is not null)
             {
-                // 队列中的绘制结果不应延长脚本重放历史与局部蒙版缓存的生命周期。
+                // Queued draws must allow script replay history and local mask caches to expire.
                 result = result with { Settings = result.Settings with { Content = null, Force = null } };
             }
         }

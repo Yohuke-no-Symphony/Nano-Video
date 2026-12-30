@@ -27,7 +27,7 @@ public sealed class LogicProgram
         {
             throw new InvalidDataException(LanguageCatalog.Format("DriverMissing", output));
         }
-        // 所有节点都在求值线程上运行。属性帧的递归检测要求输入回调同步完成。
+        // All nodes run on the evaluation thread. Property frame recursion checks require synchronous input callbacks.
         var result = program.EvaluateAsync(frame, duration, "value", Visit, token: token, yieldLoops: false)
             .GetAwaiter().GetResult();
         return result switch
@@ -88,7 +88,7 @@ public sealed class LogicProgram
         }
     }
 
-    // 使用半开时间窗，任意跳转、倒放和重复取样都不会消费或重复累加事件。
+    // Use half-open time windows so seeks, reverse playback and repeated sampling neither consume nor double-count events.
     private static void ReadEvents(FlowStep step, FrameContext frame, double[]? events, double? eventWindow)
     {
         var dt = eventWindow ?? (double)frame.FrameRate.Denominator / frame.FrameRate.Numerator;

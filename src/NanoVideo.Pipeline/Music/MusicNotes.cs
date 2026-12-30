@@ -25,7 +25,7 @@ internal sealed class MusicNotes
             edges.Add((note.End, ~i));
         }
         edges.Sort();
-        // 同时发声时选力度最大者，力度相同则取较晚起音。所有输出共享同一音符。
+        // For simultaneous notes, choose the highest velocity and break ties by the latest onset. All outputs use that same note.
         var sounding = new SortedSet<(float Velocity, double Start, int Index)>();
         var changes = new List<double>();
         var indices = new List<int>();

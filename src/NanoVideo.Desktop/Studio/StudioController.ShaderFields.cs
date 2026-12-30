@@ -180,7 +180,7 @@ internal sealed partial class StudioController
             var connected = wired.Contains(port.Id);
             if (port.Type is "Number" or "Vector2")
             {
-                // 这些端口留空时由着色器按像素或顶点取值，显式输入 0 也会改变画面。
+                // Empty ports use per-pixel or per-vertex shader values. Even an explicit zero changes the output.
                 var automatic = (node.Kind, port.Id) switch
                 {
                     ("ShaderSample" or "ShaderVertex", "uv") => "nv_uv",
@@ -286,7 +286,7 @@ internal sealed partial class StudioController
                 }
                 catch (Exception error) when (error is ArgumentException or InvalidDataException or InvalidOperationException)
                 {
-                    // 同组的其它轴可能仍在输入中，提交时再报告错误。
+                    // Other axes may still be incomplete. Report errors on commit.
                 }
             };
             drag.Canceled = () => FinishNumberDrag(null);

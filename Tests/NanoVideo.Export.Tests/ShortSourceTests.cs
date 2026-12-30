@@ -35,7 +35,7 @@ public sealed class ShortSourceTests : IDisposable
         {
             TimelineId = main.Id, TimelineName = main.Name, Timelines = [main, source], Sequence = main.Sequence
         };
-        var file = ProjectCreationService.Create(directory.FullName, document);
+        var file = FixtureMedia.Create(directory.FullName, document);
         using var pipeline = await FramePipeline.LoadAsync(file, default);
         async Task<SKColor> Sample(int index)
         {
@@ -61,7 +61,7 @@ public sealed class ShortSourceTests : IDisposable
         var metadata = await MediaProbe.ReadAsync(source);
         Assert.Equal(.5, metadata.DurationSeconds, 6);
         Assert.True(metadata.HasAudio);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, source, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, source);
         var clip = new Clip(Guid.NewGuid(), "Original", ClipKind.Empty, 0, 1);
         var sequence = new TimelineSequence
         {
@@ -74,7 +74,7 @@ public sealed class ShortSourceTests : IDisposable
             Sequence = replacement, Assets = [asset],
             Export = new(EncodeMode: HardwareMode.Cpu, DecodeMode: HardwareMode.Cpu)
         };
-        var file = ProjectStore.Open(ProjectCreationService.Create(directory.FullName, document).Path);
+        var file = ProjectStore.Open(FixtureMedia.Create(directory.FullName, document).Path);
         var restored = ClipComponents.GetClip(file.Document.Sequence, clip.Id);
         Assert.Equal(.5, restored.SourceDuration);
         Assert.True(restored.ExtendSource);

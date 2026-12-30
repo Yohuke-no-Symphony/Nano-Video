@@ -1,4 +1,6 @@
-# 夜航 · Night Voyage
+# Night Voyage
+
+English · [简体中文](README.zh-CN.md)
 
 ![Opening frame with a sailboat crossing a moonlit harbour](Assets/封面.png)
 
@@ -21,7 +23,7 @@ Each edition creates a local project with four independent timeline files in `As
 - On the 星屑 layer, adjust 星光强度 in the 星轨 filter. Zero removes the glints while leaving the sky and boat intact. The layer's opacity also responds to a shared audio controller. Its attack and release settings shape the response.
 - The exposed 背景画面 image parameter accepts your own artwork when you use the composition as an instance. Track order determines the default layer order.
 
-The two WAV files are filtered noise with different envelopes for checking waveforms, selections and audio response. All artwork is drawn from the [local illustration source](Illustration/Illustration.cs). The sample requires no personal tracks, scores, reference images or external media links.
+The two WAV files are filtered noise with different envelopes for checking waveforms, selections and audio response. All artwork is drawn from the [local illustration source](Illustration/Illustration.cs). The sample requires no personal tracks, scores, or reference images.
 
 ## Explore the programming edition
 

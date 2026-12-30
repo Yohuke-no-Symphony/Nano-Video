@@ -73,7 +73,7 @@ public static class Subgraphs
         return ports.ToArray();
     }
 
-    // 保留失效的连线，让父图可定位并修复，不以同名端口猜测重连。
+    // Keep broken wires visible for repair in the parent graph. Never guess reconnections from port names.
     public static NodeGraph Refresh(NodeGraph graph, IReadOnlyList<GraphAsset> definitions)
     {
         graph = VectorPorts.Upgrade(graph);
@@ -104,7 +104,7 @@ public static class Subgraphs
         }
         catch (InvalidDataException)
         {
-            // 手工编辑的定义无效时仍然允许打开父图并断开或替换引用。
+            // Allow users to open the parent graph and disconnect or replace invalid hand-edited definitions.
             return [];
         }
     }

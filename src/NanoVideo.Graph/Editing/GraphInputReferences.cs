@@ -4,10 +4,10 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
-/// <summary>黑板端口按声明标识关联。删除和改型前先检查编辑中的时间线、其他作品、公开属性和父图。</summary>
+/// <summary>Blackboard ports use declaration IDs. Before deletion or type changes, check the timeline being edited, other works, exposed properties and parent graphs.</summary>
 public static partial class GraphInputReferences
 {
-    /// <summary>列出直接或经子图、可复用效果引用此图的实例。包括仍继承默认值的实例。</summary>
+    /// <summary>Lists instances referencing this graph directly or through subgraphs and reusable effects, including those inheriting defaults.</summary>
     public static string[] InstancePaths(ProjectDocument document, Guid graphId)
     {
         var parents = document.Graphs.SelectMany(graph => graph.Graph.Nodes

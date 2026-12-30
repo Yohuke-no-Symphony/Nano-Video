@@ -93,7 +93,7 @@ public sealed class EffectInputsTests
             Bindings = new() { [key] = Guid.NewGuid() },
             AdditionalBindings = new() { [key] = [Guid.NewGuid()] }
         };
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "video.mp4", false);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/video.mp4");
         var midi = new Clip(Guid.NewGuid(), "音符", ClipKind.Midi, 0, 3);
         var track = new Track(Guid.NewGuid(), "源", TrackKind.Standard) { Clips = [midi] };
         var clip = new Clip(Guid.NewGuid(), "画面", ClipKind.Effect, 0, 3) { Generator = effect };

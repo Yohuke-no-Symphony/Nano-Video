@@ -12,3 +12,10 @@ Communicate with the user in Chinese. Keep API names, commands and error message
 ## Verification
 
 Keep tests in `Tests/`. Run affected tests first, then follow the [README](README.md) build and test steps appropriate to the scope of the change. Verify UI changes in both headless tests and native windows. Report the test environment and any unverified platforms. Close applications started during verification and remove temporary files.
+
+## Engine and project conventions
+
+- Read the [developer guide](docs/development.md) before adding a built-in feature. Keep product definitions, catalogs and drawing policies in precompiled upper modules. Keep engine data, scheduling, compilation, rendering primitives and lifecycle APIs independent of those modules.
+- Register built-ins through the shared host composition path. Preserve stable IDs and ports. Test editor, preview and export behavior and keep per-session state out of registrations.
+- Import media into `Assets/`. Preserve GUIDs and metadata, protect original files and reject external project references. Transfer assets with `.nvpackage`, preserving dependencies and variant baselines. Update examples directly.
+- Write code comments in English. Maintain English `.md` and Simplified Chinese `.zh-CN.md` documents together with reciprocal language links. Keep agent instructions and skill files in English. Preserve localized UI strings and test data.

@@ -2,7 +2,7 @@ using NanoVideo.Core.Frames;
 
 namespace NanoVideo.Media;
 
-/// <summary>使用全曲速度图换算到工程秒数，轨道号保留文件中的零基序号。</summary>
+/// <summary>Convert to project seconds using the full tempo map and preserve zero-based track indices from the file.</summary>
 public sealed class MidiSource
 {
     private readonly double[] latestEnd;
@@ -112,7 +112,7 @@ public sealed class MidiSource
     public static MidiSource Parse(byte[] data, double offsetSeconds = 0) =>
         new(new(data, CancellationToken.None), offsetSeconds);
 
-    /// <summary>返回与半开时间窗口相交的音符，包含早于窗口开始且仍在延续的音符。</summary>
+    /// <summary>Return notes intersecting the half-open window, including notes sustained from before its start.</summary>
     public IReadOnlyList<NoteEvent> Query(double start, double end, int? track = null)
     {
         if (end <= start)
@@ -144,7 +144,7 @@ public sealed class MidiSource
             return new(0, 0, tempo.Bpm, meters[0].Numerator, meters[0].Denominator);
         }
         var tick = tempo.Tick + (seconds - tempo.Time) * division * 1000000d / tempo.MicrosecondsPerQuarter;
-        // 秒数逆算会在整数 tick 边界出现极小舍入误差。
+        // Converting seconds back to ticks can introduce rounding errors at integer boundaries.
         tick = Math.Abs(tick - Math.Round(tick)) < 1e-7 ? Math.Round(tick) : tick;
         var meter = meters[UpperBound(meters, tick, static change => change.Tick) - 1];
         var beats = checked((long)Math.Floor((tick - meter.Tick) / BeatTicks(meter.Denominator)));

@@ -4,7 +4,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rendering;
 
-// 纹理独立于生产和显示的 Skia 上下文。显示端可能在下一次提交时才读完它。
+// The texture outlives both Skia contexts. Presentation may finish reading it on the next submission.
 internal sealed class MetalTexture : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const string OBJC = "/usr/lib/libobjc.A.dylib";

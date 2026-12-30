@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>以片段入点处的拍位为相对零点。音轨偏移与播放时的取样偏移相同。</summary>
+/// <summary>Uses the beat at the clip's in point as zero. Audio track offsets match the sampling offsets used for playback.</summary>
 public sealed class BeatSource(Clip clip, BeatMap? beats, double audioOffset = 0)
 {
     private const double EPSILON = 1e-8;

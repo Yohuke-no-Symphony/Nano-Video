@@ -4,7 +4,7 @@ namespace NanoVideo.Timeline;
 
 public sealed record PropertyResult(PropertyValue Base, PropertyValue Value, DriverStep[] Steps)
 {
-    /// <summary>按显示结果拖动画布时，只修改原始手工值。替换等与手工值无关的步骤保留对应分量。</summary>
+    /// <summary>Adjusts only original manual values when dragging the displayed result on the canvas. Steps independent of those values, such as replacement, preserve the corresponding components.</summary>
     public PropertyValue ManualFor(PropertyValue desired)
     {
         if (desired.Count != Value.Count)

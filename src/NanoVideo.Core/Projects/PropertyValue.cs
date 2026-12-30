@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>一至四个数值通道，二维属性使用工程向量，颜色按材质的 RGBA 顺序。</summary>
+/// <summary>One to four numeric channels. Two-dimensional properties use project vectors and colors follow the material's RGBA order.</summary>
 [method: JsonConstructor]
 public readonly record struct PropertyValue(double X, double Y, double Z, double W, int Count)
 {

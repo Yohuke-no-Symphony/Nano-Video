@@ -2,5 +2,5 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>对象、属性与该属性宿主内的局部秒数唯一确定一个键。向量的所有分量共用此地址。</summary>
+/// <summary>The object, property and seconds local to its host uniquely identify a key. All vector components share this address.</summary>
 public readonly record struct KeyframeAddress(PropertyReference Target, double LocalTime);

@@ -31,7 +31,7 @@ public static partial class CompositionProperties
         return document;
     }
 
-    /// <summary>枚举已有属性。可按公开项筛选，避免为无关的子树和着色器创建预览。</summary>
+    /// <summary>Enumerates existing properties. Filter by exposed items to avoid generating previews for unrelated subtrees and shaders.</summary>
     public static IEnumerable<CompositionField> Fields(ProjectDocument document,
         Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>?>? shader = null,
         IReadOnlyCollection<CompositionAddress>? filter = null, Guid? objectId = null,
@@ -230,7 +230,7 @@ public static partial class CompositionProperties
                     fields[property.Name] = (property.Label, property.Default, null);
                 }
             }
-            // null 表示未能反射，保留离线编辑。反射成功后，空结果同样是有效的参数列表。
+            // A null result means reflection failed, so allow offline edits. A successful empty result is a valid parameter list.
             bool Accepts(string key, int? channels) =>
                 !(effect.Role == EffectRole.VisualEffect && Guid.TryParse(key, out _)) &&
                 (reflected is null || fields.TryGetValue(key, out var field) && field.Value?.Count == channels);

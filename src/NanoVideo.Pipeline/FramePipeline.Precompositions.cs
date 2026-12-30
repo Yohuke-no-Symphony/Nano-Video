@@ -30,7 +30,7 @@ internal sealed partial class FramePipeline
                 continue;
             }
             var pipeline = await LoadAsync(file with { Document = child }, token, trusted, spectrumProgress, decodeMode,
-                    decoderSelected, shaderCheckpoints, scriptAssets)
+                    decoderSelected, shaderCheckpoints, scriptAssets, modules)
                 .ConfigureAwait(false);
             compositions.Add(clip.Id, pipeline);
             if (defaults)
@@ -67,8 +67,8 @@ internal sealed partial class FramePipeline
         var placement = LayerLayout.Place(Size, box, child.Size);
         if (recording is not null)
         {
-            // 子合成必须先在自身分辨率隔离混合。保留完整的绘制指令，交给实际目标后端栅格化，
-            // 这样多级嵌套不必逐层读回 CPU 位图再上传给下一层。
+            // Blend each nested composition in isolation at its own resolution. Retain the complete drawing commands for rasterization by the destination backend.
+            // This avoids reading a CPU bitmap back at each nesting level and uploading it again to the next layer.
             return canvas =>
             {
                 using var recorder = new SKPictureRecorder();

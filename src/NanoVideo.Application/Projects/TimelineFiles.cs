@@ -75,7 +75,7 @@ public static class TimelineFiles
         return Activate(document with { Timelines = [.. document.Timelines, item] }, id);
     }
 
-    internal static ProjectDocument Activate(ProjectDocument document, Guid id)
+    public static ProjectDocument Activate(ProjectDocument document, Guid id)
     {
         var timeline = document.Timelines.SingleOrDefault(item => item.Id == id)
             ?? throw new InvalidDataException(LanguageCatalog.Get("MissingTimeline"));
@@ -133,7 +133,7 @@ public static class TimelineFiles
         };
     }
 
-    /// <summary>按当前资产路径核对已加载的时间线和图文件，忽略未落盘的新资产。</summary>
+    /// <summary>Checks loaded timelines and graphs against current asset paths, skipping new assets that have yet to be saved.</summary>
     public static bool HasExternalChanges(ProjectFile file)
     {
         var document = file.Document;

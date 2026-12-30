@@ -104,7 +104,7 @@ internal sealed partial record ScriptVersion
                 continue;
             }
 
-            // 使用与播放相同的入口、阶段和关键字。单独解析函数签名无法发现函数体中的类型或符号错误。
+            // Check the same entry point, stage and keywords as playback. Signatures alone miss type and symbol errors inside functions.
             var groups = variants.Where(variant => variant.ShaderId == graph.Id)
                 .DefaultIfEmpty(new(graph.Id, graph.Id, "PSMain", null, null, "[]")).GroupBy(variant => variant.Keywords);
             foreach (var group in groups)
@@ -125,7 +125,7 @@ internal sealed partial record ScriptVersion
             }
         }
 
-        // 尚未接入主图的函数库也要检查源文件。为 DXC 提供独立入口，不要求函数文件自带 PSMain。
+        // Check unconnected libraries with a separate DXC entry point so source files need no PSMain.
         foreach (var graph in graphs)
         {
             foreach (var node in graph.Graph.Nodes.Where(node => node.Kind == "ShaderFunction" && !compiled.Contains(node.Id)))

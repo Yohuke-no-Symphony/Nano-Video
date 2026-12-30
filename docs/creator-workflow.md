@@ -1,77 +1,79 @@
-# 从《夜航》开始做第二部作品
+# Make a second production with Night Voyage
 
-打开「文件 → 新建工程」，选择[《夜航》](../Templates/NightVoyage/README.md)。先用普通版就能改标题、剪声音、做动画和导出。需要修改组件或生成章节标题时，再创建可编程版。两个版本的图层和测试音频都保存在工程中。
+English · [简体中文](creator-workflow.zh-CN.md)
 
-[![《夜航》开场画面](../Templates/NightVoyage/Assets/封面.png)](../Templates/NightVoyage/README.md)
+Select [Night Voyage](../Templates/NightVoyage/README.md) in File → New Project. Start with the standard edition to edit titles and sound, animate and export. Create the programmable edition to edit components or generate chapter titles. Both store their layers and test audio in the project.
 
-想确认实际播放表现、复制后的空间占用或发布包中的导出结果，可以看[创作工作流验收](validation/creator-workflow.md)。
+[![Night Voyage opening](../Templates/NightVoyage/Assets/封面.png)](../Templates/NightVoyage/README.md)
 
-## 先在画面里改一处
+See [creator workflow validation](validation/creator-workflow.md) for playback, disk use after copying and export from a release package.
 
-双击 `Assets/潮汐来信/夜航.nvtimeline`，拖动时间线，观察「远帆」的位置和旋转。选中图层后在检查器改数值。拖动数值标签可连续预览，松手后一次撤销。打开另一个合成前，可用「固定到新检查器」保留当前对象，切回时再改。可以把样式面板或固定检查器拖出，并排调整文字和特效。
+## Change one thing on screen
 
-| 要改哪里 | 从哪里开始 | 哪些地方会跟着变 |
+Double-click `Assets/潮汐来信/夜航.nvtimeline` and scrub to watch the distant sail (远帆) move and rotate. Select the layer and change values in Inspector. Drag a numeric label for continuous preview and release for one undo step. Pin the object in a new Inspector before opening another composition so you can return to it. Float Styles or a pinned Inspector for side-by-side text and effect editing.
+
+| Goal | Start here | Scope |
 | --- | --- | --- |
-| 只改第二部作品的标题 | 打开《雨停以前》，选中片头，在「公开参数」里改主标题或英文副题 | 当前片头实例 |
-| 只改一个字 | 打开「共享片头」，选中文字片段，在正文框选中一个字，点字符格式或填充色 | 使用这一段源文字且沿用其设置的实例 |
-| 多处使用同一种字形 | 在「样式」里另存为，再到其他文字片段点「关联」 | 关联的文字跟随共享样式。点「应用」只复制当时的外观 |
-| 调整竖屏内部的图层结构 | 打开「夜航 · 竖屏」，移动流星层，或修改竖屏背景 | 使用这份竖屏变体的作品 |
-| 改变遮挡关系 | 将同组内的轨道上移 | 默认按轨道顺序叠放。加材质会保留原顺序 |
+| Change only the second production's title | Open 雨停以前, select the opening and edit the main title or English subtitle under Published Parameters | This opening instance |
+| Change one character | Open 共享片头, select a text clip, highlight a character in the body and choose formatting or fill | Instances inheriting that source text and formatting |
+| Repeat a type treatment | Use Save As in Styles, then Link on other text clips | Linked text tracks the shared style. Apply copies the current look once |
+| Edit the portrait layer structure | Open 夜航 · 竖屏 and move the meteor layer or change the portrait background | Productions using that portrait variant |
+| Change occlusion | Move a track upward within its group | Default stacking follows track order. Adding a material preserves it |
 
-字符格式的四个按钮对应粗体、斜体、下划线和删除线。选区既有粗体又有常规字时，B 右上角出现短横。九宫格锚点控制整段文字在框内的位置，与字符选区分开。更多细节见[文字、材质和渲染顺序](materials-and-styles.md)。
+The four character buttons toggle bold, italic, underline and strikethrough. Mixed regular and bold text shows a dash at the upper right of B. The nine-point anchor positions all text in its box independently of character selection. See [Text, materials and render order](materials-and-styles.md).
 
-## 听一段，再放进成片
+## Audition a range and insert it
 
-1. 双击项目中的 WAV 文件。成片播放头保持在原处，素材预览有单独的播放头。宽屏可并排，窄屏可用标签页切换。按空格试听，键盘快捷键跟随焦点。
-2. 打开已有的「灯塔亮起」或「雨声渐远」，或在原素材上按 **I** 标入点、**O** 标出点。出点不包含在选段内。波形可放大到采样点，频谱便于找声音变化。示例 WAV 用经过滤波的噪声模拟潮汐和雨声。
-3. 用 **+** 保存命名选段。下一次可按名称搜索。拖出原文件使用全长，拖出当前预览或命名选段使用选好的范围。视频可单独取画面或原声。修改或移除选段会保留已剪好的片段。
-4. 在成片中定位，再选放置方式。一次撤销还原整次放置。锁定轨或无法安全切开的转场会阻止整次插入。
+1. Double-click a WAV file in Project. Source Preview has its own playhead, leaving the program playhead in place. Use side-by-side views on wide screens or tabs on narrow screens. Press Space to listen. Keyboard shortcuts follow focus.
+2. Open 灯塔亮起 or 雨声渐远, or press **I** and **O** on the source for in and exclusive out points. Zoom the waveform to individual samples and use the spectrum to locate sound changes. Filtered noise simulates tides and rain in the sample WAVs.
+3. Use **+** to save a named, searchable range. Drag the original file for its full length, or the current preview or named subclip for just that range. Video can supply picture or original sound independently. Editing or removing a subclip preserves existing cuts.
+4. Position the program playhead and choose placement. Undo reverses the whole operation. Locked tracks or transitions that cannot be split safely block insertion.
 
-假设原镜头位于 40 至 52 秒，成片指针停在 40 秒，取源片第 6 至 12 秒。
+Suppose the original shot spans seconds 40–52, the program playhead is at 40 and the source range is 6–12.
 
-| 放置方式 | 第 40 至 46 秒 | 原镜头 |
+| Placement | Seconds 40–46 | Original shot |
 | --- | --- | --- |
-| 新建图层 | 新镜头位于上轨 | 留在原轨原位 |
-| 插入 | 新镜头在目标轨 | 整段顺延至 46 至 58 秒。只有打开「参与同步插入」的其他轨道一起移动 |
-| 覆盖 | 新镜头替换目标轨上的画面 | 保留后六秒，仍在 46 至 52 秒播放 |
+| New layer | On a higher track | Unchanged |
+| Insert | On the target track | Moves to 46–58. Only other tracks participating in synchronized insertion move with it |
+| Overwrite | Replaces the target picture | Last six seconds still play at 46–52 |
 
-## 让一个信号带动画面
+## Drive the picture with a signal
 
-在《夜航》选「星屑」，展开不透明度的「属性驱动」，比较「手动」和「本帧」。关掉某一步，观察结果。再把「星轨」的「星光强度」调到零，确认天空和船仍在。恢复这一项即可继续调整。
+In 夜航 select 星屑 and expand opacity's property drivers. Compare Manual with This Frame and disable one step. Set 星光强度 on 星轨 to zero and check that sky and boat remain visible. Restore the value to keep adjusting.
 
-- 打开「播放 → 音乐来源」，或从「添加驱动」进入，用波形能量、频段、拍点或 MIDI 控制多个目标。每个目标有自己的范围、响应曲线、起音和衰减。
-- 只有混音时可「自动估拍」，打开节拍器与原音一起试听。拖首拍移动整张拍点网格，拖后面的拍点只改局部。也可以手动设置 BPM 和首拍。估拍结果需要听感校正。
-- 驱动按列表顺序计算。手动缩放为 80% 时，先乘 1.2 再加 10 个百分点得到 106%，先加再乘得到 108%。全关回到 80%。不需要把这些结果手工写回原始动画。
-- 想逐个修改结果时，对一段时间执行「转为关键帧」。该区间只读结果键，区间外仍按实时驱动计算。选择「恢复实时」可移除结果键，原动画和驱动仍在。
+- Open Playback → Music Sources or enter through Add Driver. Waveform energy, frequency bands, beats and MIDI can drive several targets with individual ranges, response curves, attack and release.
+- With only a mix, estimate beats automatically and audition the metronome alongside the original. Drag the first beat to shift the whole grid or later beats for local adjustments. You can set BPM and first beat manually. Correct estimates by ear.
+- Drivers run in list order. Multiplying 80% manual scale by 1.2 then adding 10 percentage points yields 106%. Adding first yields 108%. Disable all to return to 80%. Leave original animation intact.
+- Convert a range to keyframes to edit individual results. Only result keys apply inside, with live drivers outside. Restore Live removes result keys and preserves original animation and drivers.
 
-## 从现有镜头提取设计
+## Extract a design from existing shots
 
-把要复用的片段、连续图层或完整组一起选中，执行「提取为资源」。检查将要创建的文件和保留的共享引用。确认后原位置换成引用新合成的片段。如果选区只包含转场的一侧，或提取会改变遮挡关系，先调整选区。
+Select clips, consecutive layers or a whole group and choose Extract as Asset. Review files to create and shared references to keep. Confirmation replaces the selection in place with a clip referencing the new composition. Adjust the selection if it includes only one side of a transition or extraction would alter occlusion.
 
-| 需要的改动 | 选择 |
+| Goal | Action |
 | --- | --- |
-| 每个视频换字、换图或调不同的强度 | 在源合成「公开属性」，到各实例改参数。也可以在「编辑内部属性」里调整已有属性 |
-| 只改一处的动画 | 用附加偏移、局部关键帧或驱动。可分别恢复数值、动画和驱动。重排继承的驱动后，顺序由本地维护 |
-| 在共享结构内部加图层，同时继续接收更新 | 在项目里右击合成，选择「创建变体」。源合成有更新时，无冲突项自动合并 |
-| 想独立维护 | 创建独立副本，核对仍共享的媒体和效果。按需选择同时复制嵌套合成、效果图和组件脚本 |
+| Different text, images or strength per video | Publish properties in the source composition and change instance parameters. Edit Internal Properties can also adjust existing values |
+| Animate one occurrence | Add offsets, local keyframes or drivers. Reset values, animation and drivers separately. Reordering inherited drivers makes order local |
+| Add internal layers and keep receiving changes | Right-click the composition in Project and create a variant. Nonconflicting source changes merge automatically |
+| Maintain independently | Make an independent copy and check which media and effects remain shared. Optionally duplicate nested compositions, effect graphs and component scripts |
 
-源层被移除或排布发生冲突时，从控制台打开「检查变体更新」。在同一帧比较更新前和更新预览，逐项保留本地、接受来源或重新绑定。多部作品共用同一变体时，一次解决即可。取消审阅保留原设计。
+If a source layer disappears or layout conflicts, open Review Variant Updates in Console. Compare the current and proposed versions at the same frame. Keep local, accept source or rebind each item. Resolve once for all productions sharing the variant. Cancelling preserves the design.
 
-## 把程序交给创作者调节
+## Give creators adjustable controls
 
-新建《夜航》可编程版，先检查脚本再授权。双击 `.cs`、`.hlsl` 或 `.hlsli` 默认打开外部 IDE。可在「偏好设置 → 外部工具」修改，或右键选择内置编辑器。工作台在工程旁维护同名的 `.sln` 和 `.csproj`。陌生工程请先用安全模式查看。
+Create the programmable Night Voyage edition. Inspect scripts before granting trust. Double-click `.cs`, `.hlsl` or `.hlsli` to open the external IDE by default. Change this in Preferences → External Tools or right-click for the built-in editor. The workbench maintains matching `.sln` and `.csproj` files alongside the project. Use safe mode first for unfamiliar projects.
 
-| 文件 | 在哪里试 | 何时运算 |
+| File | Try it | Execution |
 | --- | --- | --- |
-| [Pulse.cs](../Templates/NightVoyage/Assets/Pulse.cs) | 选「星屑」调「起伏幅度」，观察「星光亮度」如何驱动不透明度 | 预览和导出求值时运行。可单独停用组件 |
-| [星光.hlsl](../Templates/NightVoyage/Assets/星光.hlsl) 和工程里的 `星光.nvmat` | 在实例里改 `warmth`，恢复后再双击共享材质对照 | 渲染时按材质的处理步骤执行 |
-| [Chapters.cs](../Templates/NightVoyage/Assets/Chapters.cs) | 在任一成片里打开「代码 → 工程编辑工具」，选择「潮汐来信/生成章节标题」。先取消，再预览并全部应用 | 手动执行。一次应用新增 12 段标题及入场动画，一次撤销可移除整批 |
+| [Pulse.cs](../Templates/NightVoyage/Assets/Pulse.cs) | Select 星屑, adjust 起伏幅度 and observe 星光亮度 driving opacity | During preview and export. Disable the component individually |
+| [星光.hlsl](../Templates/NightVoyage/Assets/星光.hlsl) and project material `星光.nvmat` | Adjust instance `warmth`, reset and double-click the shared material to compare | During rendering in material pass order |
+| [Chapters.cs](../Templates/NightVoyage/Assets/Chapters.cs) | In either production go to Code → Project Editor Tools and choose 潮汐来信/生成章节标题. Cancel once, then preview and apply all | Manual. One application adds 12 titles and entrance animations. One undo removes the batch |
 
-实时组件可挂在片段、轨道或组上。脚本也可以作为节点使用，节点图可直接接入材质。编译出错时，从控制台查看问题和实际使用的版本，分别定位对象或源码。可信工程的预览可继续使用上次成功版本，当前源码保留在磁盘。修复后再导出。详见[脚本与 IDE](script-projects.md)。
+Live components attach to clips, tracks or groups. Scripts also work as nodes and graphs can connect directly to materials. For compilation errors, inspect Console for diagnostics and the version in use, then navigate to the object or source. Trusted preview can use the last successful version while current source remains on disk. Fix errors before exporting. See [Scripts and IDEs](script-projects.md).
 
-## 保存与交付
+## Save and deliver
 
-- 直接复制素材进 `Assets/` 的任意目录即可。新用户从工作台导入默认复制，也能显式链接。用系统文件管理器移动已经登记的文件时，一起移动同名 `.meta`。项目面板右键可以检查引用。
-- 合成编辑与项目文件各有撤销历史。改标题、导入素材并放进时间线后，在时间线上撤销两次会先移除片段、再还原标题，已导入的素材还在。
-- 打开「文件 → 输出版本」，需要时点「保留当前版」。外链文件可能被替换时勾选「一并复制外链文件」。交付工程时带上 `Assets/`、`versions/` 和所需外链。仅复制 `.nvproj` 无法还原创作内容。
-- 用「文件 → 导出视频」输出当前作品。若变体仍有冲突，可明确选择经验证的保留版。版本依赖缺失时先补回原内容。详见[导出与命令行](export.md)。
+- Copy files anywhere under `Assets/`. Workbench import copies external files into the project. Move registered files with their matching `.meta` in the system file manager. Right-click in Project to check references.
+- Composition edits and project files have separate undo histories. After changing a title, importing media and placing it on the timeline, undo twice in Timeline to remove the clip and restore the title. Imported media stays.
+- Use File → Output Versions to retain the current version when needed. Deliver `Assets/` and `versions/` with the project. The `.nvproj` alone cannot restore the work.
+- Use File → Export Video for the current production. If variant conflicts remain, select a verified retained version explicitly. Restore any missing original dependencies first. See [Export and command line](export.md).

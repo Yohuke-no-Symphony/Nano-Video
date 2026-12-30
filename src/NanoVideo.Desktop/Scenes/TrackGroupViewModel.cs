@@ -295,7 +295,7 @@ internal sealed partial class TrackGroupViewModel : ObservableObject
                 return;
             }
         }
-        // 不可唯一匹配的轨道保留原始分配，打开窗口或只改名称不应覆盖旧素材的轨道标识。
+        // Keep ambiguous track assignments. Opening or renaming must preserve the original media's track IDs.
         var retained = original.Assignments.Where(a => review.Contains(a.AssetId) && !changed.Contains(a.AssetId));
         var active = assignments.Values.Where(a => !review.Contains(a.AssetId) || changed.Contains(a.AssetId));
         var valid = definitions.Select(g => g.Id).ToHashSet();

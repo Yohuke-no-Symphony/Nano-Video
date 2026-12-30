@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Content Include="../../Presets/Vfx/*.nvgraph" Link="Presets/Vfx/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../Presets/Transitions/*.nvgraph" Link="Presets/Transitions/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
+  </ItemGroup>
+</Project>

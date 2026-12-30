@@ -5,7 +5,7 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
 
-/// <summary>只在运行快照中展开处理步骤。每个内部标识都由实例和定义中的局部标识共同决定。</summary>
+/// <summary>Expands processing steps only in runtime snapshots. Each internal ID combines the instance ID with a local ID from the definition.</summary>
 public static class LayerEffectRuntime
 {
     public static ProjectDocument Expand(ProjectDocument document)
@@ -113,7 +113,7 @@ public static class LayerEffectRuntime
             components.Add(item);
         }
 
-        var sharedSpace = LayerEffectDefinition.SharedSpace(definition.Effects);
+        var sharedSpace = LayerEffectRules.SharedSpace(definition.Effects);
         foreach (var effect in definition.Effects)
         {
             if (effect.Start >= duration)

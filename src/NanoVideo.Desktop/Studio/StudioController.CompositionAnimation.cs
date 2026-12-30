@@ -101,7 +101,7 @@ internal sealed partial class StudioController
                 model.Update(ready, null);
                 return;
             }
-            // 未显示的帧仍允许编辑手工曲线。信号只读取预览已经发布的结果。
+            // Manual curves remain editable for undisplayed frames. Read signals only from published previews.
             var pending = false;
             var frame = new PropertyFrame(clock.Context.Sequence, clock.Timeline(SequenceEditor.Now),
                 id => defaults.TryGetValue(id, out var value) ? value : null, signal =>

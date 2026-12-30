@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>编辑合成公开接口及预合成片段的局部差异。只在生成实例快照时合并。</summary>
+/// <summary>Edits public composition interfaces and local overrides on precomposition clips. Merges them only when creating an instance snapshot.</summary>
 public static partial class CompositionProperties
 {
     public static IEnumerable<CompositionParameter> Published(TimelineSequence sequence)
@@ -116,7 +116,7 @@ public static partial class CompositionProperties
             {
                 return clip with { PropertyOverrides = clip.PropertyOverrides.Where(p => p.Address != address).ToArray() };
             }
-            // 旧字典中的 Local 只是临时视图。内部属性首次编辑时转为当前地址格式，保留同一 ID 的其他失效字段。
+            // Local in the legacy dictionary is a temporary view. Convert an internal field's address on first edit and preserve other stale fields with the same ID.
             local = clip.PropertyOverrides.FirstOrDefault(p => p.Address == address);
         }
         if (next.Keys is { } keys && (keys.Any(k => !k.IsValid || k.Time < 0 || k.Channels != keys[0].Channels) ||
@@ -134,7 +134,7 @@ public static partial class CompositionProperties
         var family = address.Target.Property == nameof(TextStyle.Family) && next.Text is not null;
         if (family || next.FontAssetId.HasValue)
         {
-            // 换字体时旧字面索引不再适用。切换到系统字体也要移除本实例的工程字体选择。
+            // A font change invalidates the old face index. Switching to a system font also clears this instance's project font selection.
             var face = address with { Target = address.Target with { Property = nameof(TextStyle.FaceIndex) } };
             var font = address with { Target = address.Target with { Property = nameof(TextStyle.FontAssetId) } };
             clip = clip with
@@ -171,7 +171,7 @@ public static partial class CompositionProperties
         return !inherited.SequenceEqual(updated.Take(inherited.Length).Select(d => d.Id));
     }
 
-    /// <summary>修改继承项或追加本地项时保留源顺序。重排继承项必须显式选择本地列表。</summary>
+    /// <summary>Preserves source order when editing inherited items or appending local ones. Reordering inherited items requires explicitly choosing a local list.</summary>
     public static CompositionOverride ChangeDrivers(CompositionOverride edit, PropertyDriver[] source,
         PropertyDriver[] updated, bool localOrder = false)
     {

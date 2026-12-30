@@ -86,7 +86,7 @@ public sealed class ComponentPipelineTests
             File.WriteAllText(path, """
                 {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,"offset":0,"tracks":[{"name":"Clock","notes":[]}]}
                 """);
-            var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path, true);
+            var score = FixtureMedia.Import(folder.FullName, path);
             var clip = new Clip(Guid.NewGuid(), "Clock", ClipKind.Midi, 0, 2) { AssetId = score.Id };
             var track = new Track(Guid.NewGuid(), "Clock", TrackKind.Standard) { Clips = [clip] };
             var source = Document();
@@ -199,7 +199,7 @@ public sealed class ComponentPipelineTests
             {
                 using var buffered = await renderer.RecordPreviewAsync(new(index, parent.FrameRate), default, null);
             }
-            // 预取末帧再次命中时，正在显示的首帧及其两个实例仍须保留。
+            // A second hit on the prefetched last frame must retain the displayed first frame and both of its instances.
             using var repeated = await renderer.RecordPreviewAsync(new(30 + FramePipeline.PREVIEW_LEAD, parent.FrameRate),
                 default, null);
             Assert.Equal(.25, Read(a, rotation)!.Value.Scalar, 8);

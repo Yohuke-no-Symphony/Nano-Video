@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>当前 C# 草稿的只读语义快照。所有位置均相对用户可见的源码。</summary>
+/// <summary>Read-only semantic snapshot of the current C# draft. All positions refer to the source visible to the user.</summary>
 public sealed class ScriptEditorModel
 {
     private readonly SemanticModel model;
@@ -18,7 +18,7 @@ public sealed class ScriptEditorModel
         this.offset = offset;
     }
 
-    /// <summary>为独立文件或旧版节点片段创建编辑器语义快照。</summary>
+    /// <summary>Creates an editor semantic snapshot for a standalone file or legacy node snippet.</summary>
     public static ScriptEditorModel Create(string source, CancellationToken token = default)
     {
         var tree = CSharpSyntaxTree.ParseText(source, new(LanguageVersion.CSharp14), cancellationToken: token);
@@ -26,19 +26,18 @@ public sealed class ScriptEditorModel
         if (unit.Usings.Count > 0 || unit.Members.Any(member => member is BaseTypeDeclarationSyntax
                 or BaseNamespaceDeclarationSyntax or DelegateDeclarationSyntax))
         {
-            var compilation = CSharpCompilation.Create("NanoVideo.Editor", [tree], ScriptCompilation.References,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var compilation = ScriptCompilation.Compiler.Create("NanoVideo.Editor", [tree]);
             return new(compilation.GetSemanticModel(tree), source, 0);
         }
         var script = new ScriptCompilation(source, token);
         return new(script.Model, source, script.PrefixLength);
     }
 
-    /// <summary>按源码顺序返回互不重叠的高亮范围。</summary>
+    /// <summary>Returns nonoverlapping highlight ranges in source order.</summary>
     public ScriptHighlight[] Highlight(CancellationToken token = default) =>
         ScriptHighlighter.Classify(model, offset, source.Length, token);
 
-    /// <summary>根据光标所在的引用、类型或表达式上下文查找可见符号。</summary>
+    /// <summary>Finds visible symbols for the reference, type or expression at the caret.</summary>
     public ScriptCompletion[] Complete(int caret, CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(caret);

@@ -5,7 +5,7 @@ namespace NanoVideo.Timeline;
 
 public static partial class TimelineEdit
 {
-    // 剪辑期间对象可能暂时离开原轨或只存活在切口右侧。只在最终快照检查这次消失的来源。
+    // An object can temporarily leave its track or survive only to the right of a cut. Check lost sources only in the final snapshot.
     private static TimelineSequence ProtectSources(TimelineSequence before, TimelineSequence after)
     {
         static IEnumerable<Guid> Sources(Track track) => track.Clips.Select(c => c.Id)
@@ -57,7 +57,7 @@ public static partial class TimelineEdit
     private static TimelineSequence RemapFragments(TimelineSequence sequence, List<ClipFragment> splits,
         List<Clip>? shiftedClips)
     {
-        // 同一切口的所有同步轨共用一张映射表，避免后半段继续读取另一轨的前半段。
+        // Use one mapping for all sync tracks at this cut so later segments cannot keep reading earlier segments on other tracks.
         var byObject = new Dictionary<Guid, (Dictionary<Guid, Guid> Ids, bool Preserve)>();
         foreach (var group in splits.GroupBy(split => split.Start))
         {
@@ -66,7 +66,7 @@ public static partial class TimelineEdit
             {
                 byObject.Add(copy, (ids, original == copy));
             }
-            // 显式插入只有一个切口。完整顺延的片段仍是原实例，但也要读取切口后的来源。
+            // An explicit insert has one cut. Clips shifted as a whole retain their identity but must read sources after the cut.
             if (shiftedClips is not null)
             {
                 foreach (var clip in shiftedClips)

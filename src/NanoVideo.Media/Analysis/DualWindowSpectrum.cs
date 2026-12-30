@@ -7,7 +7,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
 
-/// <summary>双窗立体声频谱。按原始采样率预分析全曲，任意拖动与顺序播放读取同一帧。</summary>
+/// <summary>Dual-window stereo spectrum computed at source rate. Seeking and sequential playback read the same frames.</summary>
 public sealed partial class DualWindowSpectrum
 {
     public const int BANDS = 96;
@@ -97,11 +97,11 @@ public sealed partial class DualWindowSpectrum
     public int FrameCount { get; }
     public double DurationSeconds { get; }
 
-    /// <summary>以源采样率分析整首立体声音轨，所有频段使用全曲参考电平。</summary>
+    /// <summary>Analyze the whole stereo track at its source sample rate with one reference level across bands.</summary>
     public static Task<DualWindowSpectrum> LoadAsync(string path, FrameRate frameRate, CancellationToken token = default) =>
         LoadCoreAsync(path, frameRate, null, token);
 
-    /// <summary>按时间线的混合声道分析相互重叠的输入，沿用同一套双窗和归一化算法。</summary>
+    /// <summary>Analyze overlapping inputs on the mixed timeline channels with the same dual windows and normalization.</summary>
     public static async Task<DualWindowSpectrum> FromMixAsync(AudioMix mix, double start, double duration,
         FrameRate frameRate, IProgress<SpectrumProgress>? progress, CancellationToken token)
     {
@@ -137,7 +137,7 @@ public sealed partial class DualWindowSpectrum
 
     public float[] SpectrumAt(double seconds) => Slice(seconds, 0, BANDS);
 
-    /// <summary>按低频、中频、高频、全频的顺序返回四路包络。</summary>
+    /// <summary>Return envelopes for bass, midrange, treble and the full band, in that order.</summary>
     public float[] LevelsAt(double seconds) => Slice(seconds, BANDS, 4);
 
     private float[] Slice(double seconds, int first, int count)

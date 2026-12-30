@@ -2,7 +2,7 @@ using System.Text;
 
 namespace NanoVideo.Core.Assets;
 
-/// <summary>项目列表与脚本共享的查询语法。多个正向类型取并集，其他条件同时满足。</summary>
+/// <summary>Query syntax shared by project lists and scripts. Positive type filters form a union and all other conditions must match.</summary>
 public sealed class AssetQuery
 {
     private readonly List<string> names = [];
@@ -75,7 +75,6 @@ public sealed class AssetQuery
          {
              "media" => item.Type is AssetType.Audio or AssetType.Video or AssetType.Image or AssetType.Midi,
              "missing" => item.Missing || item.MissingReference,
-             "linked" => item.Linked,
              "include" => item.Type == AssetType.ShaderInclude,
              "file" => item.Type == AssetType.Resource,
              "object" => true,

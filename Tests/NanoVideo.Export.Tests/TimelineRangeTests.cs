@@ -156,7 +156,7 @@ public sealed class TimelineRangeTests : IDisposable
             TimelineName = "完整画面", Graphs = [wave.Asset, atmosphere.Asset, orbit.Asset, generator],
             Sequence = new() { Tracks = [new(Guid.NewGuid(), "星轨", TrackKind.Standard) { Clips = [clip] }] }
         };
-        var file = ProjectCreationService.Create(folder, document, masterAudio: source, linkAudio: false, masterDuration: 8);
+        var file = ProjectCreationService.Create(folder, document, masterAudio: source, masterDuration: 8);
         var original = file.Document.TimelineId;
         var excerpt = TimelineFiles.Create(file.Document, "原片选段", original, linked: true) with { Range = new(2, 6) };
         var vertical = TimelineFiles.Create(excerpt, "竖屏短版", original, linked: true) with

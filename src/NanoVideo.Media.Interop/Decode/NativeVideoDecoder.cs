@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
-/// <summary>原生解码会话。仅取消可与读帧并发，像素内存由调用方持有。</summary>
+/// <summary>Native decoding session with caller-owned pixel memory. Only cancellation may overlap a frame read.</summary>
 public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const int CAPACITY = 1024;
@@ -22,18 +22,18 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
     public string? Backend { get; private set; }
     public string? FallbackReason { get; private set; }
 
-    /// <summary>打开绝对路径指定的视频流，以逆时针为正方向应用直角旋转。</summary>
+    /// <summary>Open a video stream by absolute path and apply quarter turns with positive angles counterclockwise.</summary>
     public void Open(int stream, int rotation)
     {
         var error = stackalloc byte[CAPACITY];
         Check(NativeMethods.DecodeOpen(this, path, stream, rotation, error, CAPACITY), error);
     }
 
-    /// <summary>顺序读取或跳转至显示区间覆盖目标时刻的帧。流结束时返回空值。</summary>
+    /// <summary>Read sequentially or seek to the frame covering the requested time. Return null at end of stream.</summary>
     public double? Read(Span<byte> bgra, int width, int height, double? seek) =>
         ReadCore(bgra, width, height, seek ?? -1, false, out _);
 
-    /// <summary>连续解码并跳过目标前的中间帧。若下一帧已晚于目标，返回该相邻帧，目标仍由上一帧覆盖。</summary>
+    /// <summary>Decode sequentially past intermediate frames. If the next frame starts after the target, return it as the neighbor while the previous frame still covers the target.</summary>
     public double? ReadForward(Span<byte> bgra, int width, int height, double target, out bool skipped) =>
         ReadCore(bgra, width, height, target, true, out skipped);
 
@@ -70,7 +70,7 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
         }
     }
 
-    /// <summary>打断会话内正在执行的输入输出，后续读取需重新创建会话。</summary>
+    /// <summary>Interrupt pending I/O. Create a new session before further reads.</summary>
     public void Cancel() => NativeMethods.DecodeCancel(this);
 
     protected override bool ReleaseHandle()

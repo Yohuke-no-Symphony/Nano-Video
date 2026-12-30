@@ -195,7 +195,7 @@ internal sealed partial class StudioController
     {
         void Write<T>(T value, bool insert, Action<TimelineRow, T, bool> change)
         {
-            // 在实例面板写关键帧也会选中该帧。保持当前标签，避免打断连续调参。
+            // Writing an instance keyframe also selects it. Keep the active tab so parameter editing can continue.
             editingEffectInput = row.Effect is not null;
             try
             {

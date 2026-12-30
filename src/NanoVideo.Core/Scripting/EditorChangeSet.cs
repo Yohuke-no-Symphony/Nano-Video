@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Core.Scripting;
 
-/// <summary>时间线操作和工程资源操作分别审阅，不能在同一提案中跨越两种历史范围。</summary>
+/// <summary>Review timeline and project resource operations separately. A proposal can affect only one history scope.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EditorChangeSet(long Revision, Guid TimelineId)
 {
@@ -22,7 +22,7 @@ public sealed record EditorChangeSet(long Revision, Guid TimelineId)
     public EditorTextChange[] TextChanges { get; init; } = [];
     public EditorBinding[] Bindings { get; init; } = [];
 
-    /// <summary>验证修改白名单和数据结构。宿主应用时还需核对实时依赖、锁定、冲突和项目约束。</summary>
+    /// <summary>Validates the edit allowlist and data structure. The host must also check live dependencies, locks, conflicts and project constraints before applying edits.</summary>
     public bool IsValidFor(EditorSnapshot snapshot)
     {
         if (Revision != snapshot.Revision || TimelineId != snapshot.TimelineId ||

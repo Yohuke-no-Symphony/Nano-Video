@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Scripting;
 
-/// <summary>记录本次工具或检查器操作的定位请求。宿主校验工程版本后执行。</summary>
+/// <summary>Records a navigation request from the current tool or inspector action. The host acts after checking the project revision.</summary>
 public sealed class EditorCommands
 {
     private readonly Action<EditorAction> enqueue;

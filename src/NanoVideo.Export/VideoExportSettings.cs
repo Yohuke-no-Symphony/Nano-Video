@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Export;
 
-/// <summary>一次导出的完整参数。独立于工程文件和冻结版本。</summary>
+/// <summary>Complete settings for one export, independent of the project file and frozen version.</summary>
 public sealed record VideoExportSettings(VideoExportGeometry Geometry, FrameRate FrameRate, VideoRange Range)
 {
     public VideoCodec Codec { get; init; }

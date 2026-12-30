@@ -8,7 +8,7 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    internal async Task<Guid?> PublishMediaAsync(MediaBindingPlan bindings, bool saveProject, string action,
+    internal async Task<Guid?> PublishMediaAsync(MediaBindingPlan bindings, string action,
         Action enterCommit, CancellationToken token, ProjectDocument? placement = null)
     {
         var file = bindings.Original;
@@ -28,7 +28,7 @@ internal sealed partial class StudioController
         }
         var project = ProjectId;
         var revision = Revision;
-        using var plan = await Task.Run(() => ProjectWritePlan.PrepareMedia(bindings, saveProject, token), token);
+        using var plan = await Task.Run(() => ProjectWritePlan.PrepareMedia(bindings, token), token);
         if (File != file || project != ProjectId || revision != Revision || HasDraft || pendingDocuments || closing)
         {
             throw new InvalidOperationException(UiLanguage.Get("CompositionChanged"));
@@ -45,36 +45,21 @@ internal sealed partial class StudioController
         ImportedFiles? historyFiles = null;
         var result = plan.Commit(afterPublish: updated =>
         {
-            historyFiles = new ImportedFiles(updated, copied, [], persistOnRestore: saveProject);
+            historyFiles = new ImportedFiles(updated, copied, []);
             if (bindings.Previous is { } previous)
             {
                 historyFiles.PreservePrevious(file, previous, transfer);
             }
         });
         transfer.Commit();
-        if (saveProject)
+        RecordProject(file.Document, result.Document, action, historyFiles);
+        if (final != beforePlacement)
         {
-            File = result;
-            saved = result.Document;
-            saveTime = DateTime.UtcNow;
-            ApplyStructure(TimelineFiles.Capture(file.Document), saved, action, historyFiles);
-            Persisted?.Invoke();
+            RecordTimeline(beforePlacement, "HistoryPlace");
         }
-        else
-        {
-            RecordProject(file.Document, result.Document, action, historyFiles);
-            if (final != beforePlacement)
-            {
-                RecordTimeline(beforePlacement, "HistoryPlace");
-            }
-            Apply(final, reusePreview: true);
-        }
+        Apply(final, reusePreview: true);
         var editId = projectUndo.Peek().Id;
         RememberAssetState();
-        if (saveProject)
-        {
-            await SyncScriptProjectAsync(result);
-        }
         return editId;
     }
 }

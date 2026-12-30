@@ -3,10 +3,10 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>解析工程内的预合成依赖和逐实例字段。原始时间线始终保留默认值。</summary>
+/// <summary>Resolves nested composition dependencies and per-instance fields while preserving defaults on the source timeline.</summary>
 public static class CompositionGraph
 {
-    /// <summary>返回可放入活动时间线的合成，排除自身和所有直接或间接引用它的上级合成。</summary>
+    /// <summary>Lists compositions eligible for insertion into the active timeline. Excludes the timeline itself and all direct or indirect parents.</summary>
     public static TimelineDocument[] Candidates(ProjectDocument document)
     {
         var parents = document.Timelines.Where(t => t.Id != document.TimelineId)
@@ -30,7 +30,7 @@ public static class CompositionGraph
         return document.Timelines.Where(t => !ancestors.Contains(t.Id)).ToArray();
     }
 
-    /// <summary>核对引用完整性和循环，包含当前时间线尚未保存的编辑。</summary>
+    /// <summary>Checks reference integrity and cycles, including unsaved edits on the current timeline.</summary>
     public static void Validate(ProjectDocument document)
     {
         var timelines = document.Timelines.ToDictionary(t => t.Id);
@@ -73,7 +73,7 @@ public static class CompositionGraph
         }
     }
 
-    /// <summary>获取当前实例的子合成快照，保留源时间线及同源的其他实例。</summary>
+    /// <summary>Gets a nested composition snapshot for the current instance while preserving its source timeline and sibling instances.</summary>
     public static ProjectDocument Resolve(ProjectDocument document, Clip instance)
     {
         if (instance.Kind != ClipKind.Composition || instance.CompositionId is not { } id)
@@ -87,7 +87,7 @@ public static class CompositionGraph
         }
         Clip Apply(Clip field)
         {
-            // FieldName 只控制公开列表。取消公开后，已有覆盖仍绑定到原片段 ID。
+            // FieldName controls visibility in the public list. Existing overrides stay bound to the original clip ID after hiding the field.
             if (field.Kind == ClipKind.Text && field.Text is { } text && instance.TextOverrides.TryGetValue(field.Id, out var content))
             {
                 return field with { Text = TextStyles.Replace(text, content) };
@@ -113,7 +113,7 @@ public static class CompositionGraph
         return CompositionProperties.Resolve(legacy, instance.PropertyOverrides);
     }
 
-    /// <summary>为刚粘贴的片段生成一份相互独立的可编辑资源集合，保留粘贴位置和片段标识。</summary>
+    /// <summary>Creates independent editable assets for newly pasted clips while preserving clip positions and IDs.</summary>
     public static ProjectDocument CloneAssets(ProjectDocument document, Guid[] clipIds)
     {
         var selected = clipIds.ToHashSet();
@@ -146,7 +146,7 @@ public static class CompositionGraph
         return result;
     }
 
-    /// <summary>折算子合成内有效声音的时钟和音量层级，交给与普通片段相同的混音器。</summary>
+    /// <summary>Maps timing and volume levels for active audio in nested compositions and sends the result to the standard clip mixer.</summary>
     public static ProjectDocument MixDocument(ProjectDocument document)
     {
         if (!document.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.Kind == ClipKind.Composition))

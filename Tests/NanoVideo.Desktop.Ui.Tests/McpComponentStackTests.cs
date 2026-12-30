@@ -114,7 +114,7 @@ public sealed class McpComponentStackTests
         var folder = Directory.CreateTempSubdirectory("nv-mcp-movie-");
         try
         {
-            var movie = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(folder.FullName, "movie.mkv"), true);
+            var movie = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(folder.FullName, "movie.mkv"));
             var shortMovie = movie with { Id = Guid.NewGuid(), Path = Path.Combine(folder.FullName, "silent.mkv") };
             await InspectorFixtures.MakeVideo(movie.Path, true);
             await InspectorFixtures.MakeVideo(shortMovie.Path, false);

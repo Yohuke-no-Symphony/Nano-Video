@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace NanoVideo.Application.Projects;
 
-// winioctl.h 的 DUPLICATE_EXTENTS_DATA。
+// DUPLICATE_EXTENTS_DATA from winioctl.h.
 [StructLayout(LayoutKind.Sequential)]
 internal readonly struct AssetCopyExtent(nint source, long offset, long length)
 {

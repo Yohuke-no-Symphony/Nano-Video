@@ -6,7 +6,7 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
 
-/// <summary>固定换曲前的快照。每次预览都从相同的片段、输入和控制器开始。</summary>
+/// <summary>Captures the snapshot before changing songs. Every preview starts with the same clips, inputs and controllers.</summary>
 public sealed partial class MusicReplacementPlan
 {
     private readonly Dictionary<Guid, Guid> isolatedIds = [];
@@ -45,7 +45,7 @@ public sealed partial class MusicReplacementPlan
 
     public BeatMap? ExistingBeats(Guid assetId)
     {
-        // 旧轨道的兜底拍表不能用来推断另一个文件的节拍。
+        // A previous track's fallback beat map cannot predict the tempo of a different file.
         var controllers = Original.Sequence.Controllers;
         var onTrack = controllers.Where(FollowsTrack).ToArray();
         return onTrack.Select(item => item.AssetBeats.GetValueOrDefault(assetId)).FirstOrDefault(map => map != null)

@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Pipeline;
 
-/// <summary>只缓存不可变实例列表的阶段划分，同阶段沿用用户顺序。动画、事件和文字排版由各自的求值阶段消费。</summary>
+/// <summary>Caches only the stage partition of immutable instance lists. Keeps user order within each stage. Animation, events and text layout run in their own evaluation stages.</summary>
 internal sealed class ComponentRenderPlan
 {
     private static readonly ConditionalWeakTable<EffectInstance[], ComponentRenderPlan> plans = new();

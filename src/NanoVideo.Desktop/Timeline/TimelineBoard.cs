@@ -182,7 +182,7 @@ internal sealed partial class TimelineBoard : Control
         return first;
     }
 
-    // 采样级缩放的长片段可跨越数十亿像素。只裁剪绘图坐标，圆角和描边仍留在视口外。
+    // At sample zoom a clip can span billions of pixels. Clip drawing coordinates while leaving offscreen corners and strokes outside.
     private double DrawingEdge(double x) => Math.Clamp(x, HEADER - 8, Math.Max(HEADER, Bounds.Width) + 8);
 
     private void DrawTrack(DrawingContext context, TimelineRow row)

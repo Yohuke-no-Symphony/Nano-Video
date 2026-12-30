@@ -23,7 +23,7 @@ internal sealed partial class StudioController
             fields.Add(key, box);
             return box;
         }
-        // 属性图与脚本图沿用通用节点表单的草稿提交方式。
+        // Use the standard node form's draft workflow for property and script graphs.
         Field("Group");
         Field("Widget");
         var port = node.Ports[0];

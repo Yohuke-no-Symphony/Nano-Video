@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
-/// <summary>将文件中首条音频流解码为交错存储的单声道或立体声浮点 PCM。</summary>
+/// <summary>Decode the first audio stream to mono or interleaved stereo float PCM.</summary>
 public sealed unsafe class NativeAudioDecoder : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const int CAPACITY = 1024;
@@ -21,7 +21,7 @@ public sealed unsafe class NativeAudioDecoder : SafeHandleZeroOrMinusOneIsInvali
         SetHandle(session);
     }
 
-    /// <summary>以指定输出采样率打开音频并按输出采样帧定位。</summary>
+    /// <summary>Open at the requested output sample rate and seek by output sample frame.</summary>
     public void Open(int rate, long first = 0)
     {
         var error = stackalloc byte[CAPACITY];
@@ -32,7 +32,7 @@ public sealed unsafe class NativeAudioDecoder : SafeHandleZeroOrMinusOneIsInvali
         }
     }
 
-    /// <summary>返回写入的浮点样本数，零表示已完整刷新重采样缓冲。</summary>
+    /// <summary>Return the number of float samples written. Zero means the resampler has drained.</summary>
     public int Read(Span<float> samples)
     {
         var error = stackalloc byte[CAPACITY];
@@ -49,7 +49,7 @@ public sealed unsafe class NativeAudioDecoder : SafeHandleZeroOrMinusOneIsInvali
         }
     }
 
-    /// <summary>取消正在执行的打开、定位或解码操作。</summary>
+    /// <summary>Cancel a pending open, seek or decode operation.</summary>
     public void Cancel() => NativeMethods.AudioDecoderCancel(this);
 
     protected override bool ReleaseHandle()

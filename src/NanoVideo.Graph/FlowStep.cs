@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
-/// <summary>当前节点在一次求值中的输入与输出，端口以稳定 ID 寻址。</summary>
+/// <summary>Inputs and outputs of the current node for one evaluation. Stable IDs identify ports.</summary>
 public sealed class FlowStep
 {
     internal FlowStep(VisualNode node)

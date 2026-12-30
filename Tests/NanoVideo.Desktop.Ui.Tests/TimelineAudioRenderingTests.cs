@@ -21,7 +21,8 @@ public sealed class TimelineAudioRenderingTests : IDisposable
     [AvaloniaFact]
     public async Task SampleAtTileBoundaryAlignsWithPulseAndPositiveEnvelopeStaysAboveZero()
     {
-        var path = Fixture().Document.Assets[0].Path;
+        var audio = Fixture();
+        var path = AssetCatalog.Resolve(audio, audio.Document.Assets[0]);
         using (var writer = new BinaryWriter(File.OpenWrite(path)))
         {
             writer.BaseStream.Position = 44;
@@ -156,7 +157,7 @@ public sealed class TimelineAudioRenderingTests : IDisposable
             ArgumentList =
             {
                 "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "color=size=32x16:rate=20:duration=2",
-                "-itsoffset", "0.375", "-i", asset.Path, "-c:v", "ffv1", "-c:a", "copy", path
+                "-itsoffset", "0.375", "-i", AssetCatalog.Resolve(file, asset), "-c:v", "ffv1", "-c:a", "copy", path
             }
         })!;
         await encode.WaitForExitAsync(TestContext.Current.CancellationToken);
@@ -169,7 +170,7 @@ public sealed class TimelineAudioRenderingTests : IDisposable
         {
             Document = file.Document with
             {
-                Assets = [asset with { Path = path, Kind = AssetKind.Video }],
+                Assets = [AssetCatalog.Bind(directory.FullName, asset with { Kind = AssetKind.Video }, path)],
                 Sequence = new() { Tracks = tracks }
             }
         };
@@ -287,26 +288,28 @@ public sealed class TimelineAudioRenderingTests : IDisposable
     {
         var path = Path.Combine(directory.FullName, "tone.wav");
         const int RATE = 48000;
-        using var writer = new BinaryWriter(File.Create(path));
-        writer.Write("RIFF"u8);
-        writer.Write(36 + RATE * 4);
-        writer.Write("WAVEfmt "u8);
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write((short)2);
-        writer.Write(RATE);
-        writer.Write(RATE * 4);
-        writer.Write((short)4);
-        writer.Write((short)16);
-        writer.Write("data"u8);
-        writer.Write(RATE * 4);
-        for (var i = 0; i < RATE; i++)
+        using (var writer = new BinaryWriter(File.Create(path)))
         {
-            var sample = (short)(Math.Sin(Math.Tau * 440 * i / RATE) * 24576);
-            writer.Write(sample);
-            writer.Write((short)-sample);
+            writer.Write("RIFF"u8);
+            writer.Write(36 + RATE * 4);
+            writer.Write("WAVEfmt "u8);
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)2);
+            writer.Write(RATE);
+            writer.Write(RATE * 4);
+            writer.Write((short)4);
+            writer.Write((short)16);
+            writer.Write("data"u8);
+            writer.Write(RATE * 4);
+            for (var i = 0; i < RATE; i++)
+            {
+                var sample = (short)(Math.Sin(Math.Tau * 440 * i / RATE) * 24576);
+                writer.Write(sample);
+                writer.Write((short)-sample);
+            }
         }
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, path, true);
+        var asset = FixtureMedia.Import(directory.FullName, path);
         var clip = new Clip(Guid.NewGuid(), "Tone", ClipKind.Audio, 0, 1) { AssetId = asset.Id };
         var first = new Track(Guid.NewGuid(), "1x", TrackKind.Standard) { Clips = [clip] };
         var second = new Track(Guid.NewGuid(), "2x", TrackKind.Standard)

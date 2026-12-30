@@ -80,7 +80,7 @@ public sealed class StarterTemplateTests
         Assert.Equal(actual.Id, empty.Document.Sequence.Tracks[0].Clips[0].Generator!.GraphId);
         ProjectFile Bound(string path)
         {
-            var imported = AssetCatalog.Import(empty, path, true);
+            var imported = AssetCatalog.Import(empty, path);
             var audioId = imported.Document.Assets.Single().Id;
             var current = imported.Document.Sequence.Tracks[0].Clips[0];
             var generator = current.Generator! with { Bindings = new() { [input.Id.ToString("N")] = audioId } };
@@ -143,7 +143,7 @@ public sealed class StarterTemplateTests
 
     private static void AddBroadbandSignal(string path)
     {
-        // 单频校准信号只点亮一两个频带。用固定种子的宽带噪声覆盖整条频谱，并改变强弱。
+        // A single tone lights only one or two bands. Vary the level of seeded broadband noise to cover the full spectrum.
         using var file = File.OpenWrite(path);
         using var writer = new BinaryWriter(file);
         file.Position = 44;

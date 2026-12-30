@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>识别事件谱结构，避免把同目录中的 JSON 设置文件注册成谱面。</summary>
+/// <summary>Recognizes event score structure to avoid registering JSON settings in the same folder as scores.</summary>
 public static class EventScoreFormat
 {
     public static bool Matches(JsonElement root)

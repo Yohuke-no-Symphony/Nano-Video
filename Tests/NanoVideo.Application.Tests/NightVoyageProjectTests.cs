@@ -35,7 +35,7 @@ public sealed class NightVoyageProjectTests : IDisposable
         });
         Assert.All(document.Assets, asset =>
         {
-            Assert.False(asset.Linked);
+            Assert.StartsWith("Assets/", asset.Path);
             Assert.Equal(folder.Id, AssetFolders.FolderOf(document, asset));
         });
         Assert.Contains("Assets/潮汐来信/主标题.nvstyle", paths);

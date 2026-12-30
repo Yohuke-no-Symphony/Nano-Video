@@ -66,7 +66,7 @@ internal sealed partial class RenderPreferencesViewModel : ObservableObject
             cache = (int)value;
         }
 
-        // 编辑期间其他窗口可以从预览工具栏修改设置，只提交在本页改动的字段。
+        // Other windows can change settings through the preview toolbar. Commit only fields edited on this page.
         var quality = qualities[QualityIndex].ToString();
         var rate = rates[FrameRateIndex];
         var decode = (HardwareMode)DecodeMode;

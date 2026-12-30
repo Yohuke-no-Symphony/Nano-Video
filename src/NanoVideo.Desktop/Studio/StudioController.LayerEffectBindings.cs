@@ -136,7 +136,7 @@ internal sealed partial class StudioController
                     .SelectMany(items => items).Concat(definition.Components.SelectMany(component => component.Music.Values));
                 if (drivers.FirstOrDefault(driver => driver.Source?.ObjectId == port.Id)?.Source is { } reference)
                 {
-                    // 属性端口沿用创建驱动时的通道集合，避开会直接读取自己的目标。
+                    // Reuse the channels selected when creating the driver and avoid targets that would read themselves directly.
                     var self = port.Target.ObjectId == definition.OwnerId && port.Target.Property == reference.Property;
                     return DriverSources().Where(source => source.Address is { } address &&
                             address.Property == reference.Property && (!self || address.ObjectId != clipId))

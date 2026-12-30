@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>供检查器编辑的源属性快照。Owner 和 Label 只用于显示。</summary>
+/// <summary>Snapshot of source properties for the inspector. Owner and Label are for display only.</summary>
 public sealed record CompositionField(CompositionAddress Address, string Owner)
 {
     public string? Label { get; init; }

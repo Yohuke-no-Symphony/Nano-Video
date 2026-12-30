@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>按编译版本查询注册。相同角色的实例共享描述，不共享绑定、选择或状态。</summary>
+/// <summary>Looks up registrations by compiled version. Instances of the same role share descriptors while keeping bindings, selection and state separate.</summary>
 public sealed class InspectorCatalog
 {
     private readonly Dictionary<(string Target, string? Field), InspectorRegistration> drawers = [];

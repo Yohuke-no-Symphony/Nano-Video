@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Rendering;
 
-/// <summary>绘制局部几何、路径描边与羽化蒙版。</summary>
+/// <summary>Draws local geometry, path strokes and feathered masks.</summary>
 public static class ShapePass
 {
     private static SKPath Path(VectorKind kind, SKRect rect, BezierPoint[] points, bool closed, float radius)
@@ -36,7 +36,7 @@ public static class ShapePass
         return path;
     }
 
-    /// <summary>在局部边界内绘制填充和可动画的描边。</summary>
+    /// <summary>Draws fills and animated strokes inside local bounds.</summary>
     public static void Draw(SKCanvas canvas, SKRect box, ShapeLayer shape)
     {
         using var path = Path(shape.Kind, box, shape.Points, shape.Closed, (float)shape.Radius);
@@ -100,7 +100,7 @@ public static class ShapePass
         return SKShader.CreateRadialGradient(SKPoint.Empty, 1, colors, null, SKShaderTileMode.Clamp, transform);
     }
 
-    /// <summary>用隔离的透明图层限定蒙版作用范围。</summary>
+    /// <summary>Limits the mask's scope to an isolated transparent layer.</summary>
     public static void Mask(SKCanvas canvas, SKRect box, LayerMask mask, Action<SKCanvas> source)
     {
         if (mask.Disabled)

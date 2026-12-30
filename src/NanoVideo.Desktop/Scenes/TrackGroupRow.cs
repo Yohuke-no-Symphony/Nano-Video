@@ -26,7 +26,7 @@ internal sealed class TrackGroupRow : ObservableObject
         get => selectedIndex;
         set
         {
-            // 列表回收行时 ComboBox 会短暂清空选择。
+            // The combo box briefly clears its selection as the list recycles rows.
             if (value >= 0 && value < Choices.Length && SetProperty(ref selectedIndex, value))
             {
                 assign(value);

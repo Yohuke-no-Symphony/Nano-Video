@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace NanoVideo.Media;
 
-/// <summary>每列对齐同一源采样中心，在功率域过渡三种窗，亮度在所有素材间使用固定参考电平。</summary>
+/// <summary>Align each column to the same source sample, blend three windows in the power domain and use a fixed brightness reference across sources.</summary>
 internal sealed class TimelineAudioAnalyzer(bool allowAcceleration) : IDisposable
 {
     private const int LOW = 8192;
@@ -70,7 +70,7 @@ internal sealed class TimelineAudioAnalyzer(bool allowAcceleration) : IDisposabl
             {
                 var lower = double.Lerp(bass[row], middle[row], midBlend[row]);
                 var value = double.Lerp(lower, treble[row], highBlend[row]);
-                // 满幅正弦的均方功率为 0.5；各窗的 Hann 能量已由滤波器组校准。
+                // A full-scale sine has mean power 0.5. Each filter bank already compensates for Hann window energy.
                 var db = 10 * Math.Log10(Math.Max(value * 2, 1e-10));
                 column[row] = (byte)Math.Clamp(Math.Round((db + 96) * (255d / 96)), 0, 255);
             }

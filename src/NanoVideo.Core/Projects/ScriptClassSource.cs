@@ -19,7 +19,7 @@ public static class ScriptClassSource
 
     public static bool IsGenerated(string source) => generatedClass.IsMatch(source);
 
-    /// <summary>为旧片段和导入的模板副本分配独立类型，已保存的源文件始终保持原样。</summary>
+    /// <summary>Assign independent types to legacy snippets and imported template copies. Keep saved source files intact.</summary>
     public static string[] UpgradeForProject(IReadOnlyList<ScriptAsset> scripts)
     {
         var sources = scripts.Select(script => Upgrade(script)).ToArray();
@@ -71,7 +71,7 @@ public static class ScriptClassSource
         return sources;
     }
 
-    /// <summary>将旧版方法体或成员声明封装为完整节点类。</summary>
+    /// <summary>Wraps a legacy method body or member declarations in a complete node class.</summary>
     public static string Upgrade(ScriptAsset script, string scriptNamespace = DEFAULT_NAMESPACE)
     {
         if (script.Kind == "Shader" || script.Path is not null || ScriptAsset.IsFullSource(script.Source))

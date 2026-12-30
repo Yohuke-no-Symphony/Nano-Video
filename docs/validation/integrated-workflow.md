@@ -1,34 +1,38 @@
-# NanoVideo 创作、工程与 MCP 整合验收
+# Integrated verification of authoring, projects and MCP
 
-2026-12-30 在 Apple M5 Max、macOS 27.3 arm64、.NET SDK 10.0.404 上验证 Release。主工程和用户客户端配置均未参与，工程、授权、客户端配置和文件冲突使用隔离目录。本页将桌面交互、SDK 请求、解码结果和本机打包分开记录。阶段编号对应本轮实施计划。
+English · [简体中文](integrated-workflow.zh-CN.md)
 
-## 验收入口
+The Release build was tested on 2026-12-30 with an Apple M5 Max, macOS 27.3 arm64 and .NET SDK 10.0.404. The main project and user client settings were untouched. Tests used separate directories for projects, permissions, client configuration and file conflicts. This page records desktop interaction, SDK requests, decoded output and local packaging separately. Phase IDs correspond to the implementation plan for that run.
 
-| 阶段 | 关键检查 | 复跑依据 |
+> These results describe the 2026-12-30 build. Current projects use `.nvpackage` asset packages and import all media into `Assets/`. The historical effect package format, external media links and the command for collecting linked files have been removed.
+
+## Verification entry points
+
+| Phase | Key checks | Rerun references |
 | --- | --- | --- |
-| C1 | 首次全清、手动切档、跨窗口和跨重启记忆、写入失败后原值不变、全尺寸输出 | [画质用例](../../Tests/NanoVideo.Desktop.Ui.Tests/AdaptivePreviewTests.cs)、下方实测 |
-| C2、C3 | 只有标尺起手定位，空白清选或框选，跨行移键一次提交，独立 X/Y 曲线 | [时间线与动画](creative-editing.md) |
-| C4、C6 | 跟随与固定检查器、无常驻类型标签、折叠区、合法和拒绝悬停、样式关联及复制、视频贴图 | [检查器与拖放](inspector-and-components.md) |
-| C5 | 手工编辑、编辑器工具和 MCP 共用校验，预检副本隔离，会话、修订及两类历史分别核对 | [批次隔离](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchIsolationTests.cs)、[历史](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchHistoryTests.cs) |
-| C7、C8 | 换曲默认保留剪辑，选段、校正拍点、章节、指定跟拍和冲突恢复 | [配乐验收](creative-editing.md) |
-| C9 | 组件声明、编译回退、逐帧诊断、授权撤回、脚本和材质在工作进程内求值 | [组件与授权](inspector-and-components.md) |
-| C10、C11 | 从零创建或提取并原位关联，恢复公开参数默认值，保留覆盖和旧键，比较提取前后的真实画面 | [效果定义与提取](creative-editing.md) |
-| C12 | 跨工程导入、依赖重映射、独立覆盖和横竖版冻结交付 | [效果包用例](../../Tests/NanoVideo.Application.Tests/Library/EffectPackageTests.cs)、[导出用例](../../Tests/NanoVideo.Export.Tests/EffectPackageExportTests.cs) |
-| M1、M2 | 首窗为欢迎页，打开、替换、关闭、取消、并发关窗与退出 | [启动与关窗](../../Tests/NanoVideo.Desktop.Ui.Tests/DesktopStartupTests.cs) |
-| M3、M4、M5 | 本机服务、注册、撤权、跨进程会话发现、查询和过期请求 | [客户端接入](../mcp.md)、[SDK 往返](../../Tests/NanoVideo.Desktop.Ui.Tests/McpDesktopRoundTripTests.cs) |
-| M6、M7 | 批量剪辑、属性、组件、图和关键帧，按历史头撤销，未知参数进入校验 | [调用样例与操作清单](../mcp-tools.md) |
-| M8 | 媒体复制、外链、重连、收集、复制时间线，外部更改、失败恢复和取消 | [文件操作](../../Tests/NanoVideo.Desktop.Ui.Tests/McpFileTests.cs)、[写盘中断](../../Tests/NanoVideo.Application.Tests/ProjectWritePlanTests.cs) |
-| M9、M10 | 原尺寸输出、版本、抢占、撤权、取消、真实发布包与双工程接续 | [输出安全](../../Tests/NanoVideo.Desktop.Ui.Tests/McpOutputSafetyTests.cs)、[《夜航》联验](../../Tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs) |
+| C1 | Full quality on first use, manual quality switching, persistence across windows and restarts, preserving settings on write failure, full-size output | [Quality tests](../../Tests/NanoVideo.Desktop.Ui.Tests/AdaptivePreviewTests.cs), measurements below |
+| C2, C3 | Seeking only from the ruler, clearing or marquee selection on empty space, one commit for moving keys across rows, independent X/Y curves | [Timeline and animation](creative-editing.md) |
+| C4, C6 | Following and pinned inspectors, no persistent type labels, collapsible sections, accepted and rejected hover, style linking and copying, video textures | [Inspector and drag and drop](inspector-and-components.md) |
+| C5 | Shared validation for manual edits, editor tools and MCP, isolated preflight copies, separate checks for sessions, revisions and two kinds of history | [Batch isolation](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchIsolationTests.cs), [history](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchHistoryTests.cs) |
+| C7, C8 | Retaining edits by default when replacing a song, ranges, beat correction, chapters, targeted beat alignment and conflict recovery | [Music workflow](creative-editing.md) |
+| C9 | Component declarations, compilation fallback, per-frame diagnostics, revoking permission, script and material evaluation in a worker | [Components and permission](inspector-and-components.md) |
+| C10, C11 | Creating from scratch or extracting and linking in place, restoring public parameter defaults, preserving overrides and existing keys, comparing rendered images before and after extraction | [Effect definitions and extraction](creative-editing.md) |
+| C12 | Cross-project import, dependency remapping, independent overrides and snapshot exports in landscape and portrait | [Asset package tests](../../Tests/NanoVideo.Application.Tests/Library/AssetPackageTests.cs), [export tests](../../Tests/NanoVideo.Export.Tests/AssetPackageExportTests.cs) |
+| M1, M2 | Welcome page as first window, opening, replacing, closing, cancellation, concurrent window closure and quitting | [Startup and closing](../../Tests/NanoVideo.Desktop.Ui.Tests/DesktopStartupTests.cs) |
+| M3, M4, M5 | Local service, registration, revocation, cross-process session discovery, queries and expired requests | [Client integration](../mcp.md), [SDK round trips](../../Tests/NanoVideo.Desktop.Ui.Tests/McpDesktopRoundTripTests.cs) |
+| M6, M7 | Batch edits of clips, properties, components, graphs and keyframes, undo at the history head, validation of unknown arguments | [Call examples and operation list](../mcp-tools.md) |
+| M8 | Media copying, external linking, relinking, collecting, duplicating timelines, external changes, failure recovery and cancellation | [File operations](../../Tests/NanoVideo.Desktop.Ui.Tests/McpFileTests.cs), [interrupted writes](../../Tests/NanoVideo.Application.Tests/ProjectWritePlanTests.cs) |
+| M9, M10 | Full-size output, versions, races over destination paths, revocation, cancellation, release packaging and handoff between projects | [Output safety](../../Tests/NanoVideo.Desktop.Ui.Tests/McpOutputSafetyTests.cs), [Night Voyage integration](../../Tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs) |
 
-## 从工程到成片
+## From project to final video
 
-- 以改动前的 `56f867a` 构建工程读写模块，生成空工程、含可编程内容的《夜航》、个人模板、节点组和保留版。新版只读打开前后工程文件内容和标识相同。插入旧节点组、以旧模板创建工程、复制作品、改名并重开后，4 条时间线、1 张图、3 份脚本、7 项素材、原有资源 ID 和 18 份 `.meta` 保留。保留版验证通过。将升级前备份还原到原临时路径后，旧程序也能打开和校验原版本，目录逐项比较无差异。
-- 本地完整历史在实施前未命中可达的 `rel/beta/*` 或 `rel/stable/*` 标签。继续写工程格式 v1，效果定义等新数据使用可选字段。该兼容检查验证旧工程可被新版读取。旧程序不能执行新式定义，回退使用原始备份，避免用旧程序覆盖更新后的文件。
-- [《夜航》联验](../../Tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs)在星屑层提取效果，保留桌面设置的纹理和位置键。客户端将效果挂到当前作品的外层标题，绑定控制器和贴图并调整两处幅度。锁定第二目标时整批失败，解锁后预检、提交和撤销均核对现场。撤销后保留手工键、手工贴图及原有关联。换曲、重做、保存重开与两次冻结后，首版回放一致，第二版画面有差异。共享片头、另一作品和工程 B 不受本批影响。
-- 将效果包导入有同名对象的第二工程，移走源工程，再从独立导出进程分别输出 1920 × 1080 和 1080 × 1920 各 6 帧。局部覆盖改变竖版，横版保持原值。用同一快照的 PNG 逐字节核对原始画面，MP4 解码结果与相应版本比较。冻结两次之间替换 HLSL 和贴图，两份任务各自保留输入。
-- [输出测试](../../Tests/NanoVideo.Desktop.Ui.Tests/McpOutputTests.cs)在 30000/1001 fps 下对照全清和 1/4 播放时的 PNG、CPU H.264 首中末帧。原尺寸、帧数、时间和画面一致。排队后抢占路径、撤销授权、关闭或取消 A 不会覆盖已有输出或中断 B。
+- The project I/O module built from `56f867a` produced a blank project, a programmable Night Voyage project, a personal template, a node group and a retained version. Opening them read-only in the newer build preserved file contents and IDs. Inserting the older node group, creating from the earlier template, duplicating the work, renaming and reopening preserved 4 timelines, 1 graph, 3 scripts, 7 media assets, the original resource IDs and 18 `.meta` files. The retained version passed verification. Restoring the pre-upgrade backup to the original temporary location let the earlier program open and verify the original version. An item-by-item directory comparison found no differences.
+- At the time of that change, the full local history had no reachable `rel/beta/*` or `rel/stable/*` tags. The build continued to write project format v1, using optional fields for new data such as effect definitions. The check established that this build could read those older projects. Earlier software could not execute the newer definitions. Rollback used the original backup to avoid overwriting updated files with the old program.
+- The [Night Voyage integration test](../../Tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs) extracted an effect from the stardust layer, retaining the texture and position keys set in the desktop editor. The client attached the effect to the outer title of the active work, bound a controller and texture and adjusted two amplitudes. Locking the second target failed the whole batch. After unlocking, the test checked the actual state at preflight, commit and undo. Undo preserved manual keys, manual textures and existing links. After replacing the soundtrack, redoing, saving, reopening and freezing twice, playback of the first version matched and the second showed visual differences. The shared intro, another work and project B remained unchanged.
+- The test imported an effect package into a second project with matching object names, removed the source project and exported 6 frames each at 1920 × 1080 and 1080 × 1920 through a separate process. A local override changed the portrait result and preserved the landscape value. A PNG from the same snapshot matched the raw frame byte for byte. Decoded MP4 frames were compared with the corresponding version. Replacing HLSL and textures between the two freezes preserved each job's own inputs.
+- [Output tests](../../Tests/NanoVideo.Desktop.Ui.Tests/McpOutputTests.cs) at 30000/1001 fps compared PNG images and first, middle and last frames of CPU H.264 exports at full and 1/4 playback quality. Native dimensions, frame counts, timing and images matched. Claiming the destination after queuing, revoking permission, closing A or cancelling A neither overwrote an existing output nor interrupted B.
 
-## 构建与回归
+## Build and regression tests
 
 ```sh
 NANOVIDEO_TEST_AUDIO_DEVICE=1 NANOVIDEO_TEST_METAL=1 \
@@ -38,55 +42,55 @@ pwsh -NoProfile -File ./scripts/build.ps1 -Configuration Release
 pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
 ```
 
-本轮使用独立 C++ 双精度 FFT 参考，其中 112 点用直接 DFT 抽查。`signal` 为 24 秒、48 kHz、PCM16 立体声校准信号，左右声道分别使用宽带噪声和方向不同的扫频，10 至 10.5 秒静音。`features` 是独立计算的 8192 和 2048 点 Hann 双窗结果，每秒 60 帧，每帧依次写 96 个频带和 4 路包络的小端 float32。1,440 帧共 144,000 项，RMS 误差 `1.30e-8`，最大误差 `5.96e-8`。参考表和音频只在临时目录使用，未提供这两个变量时全曲对照会跳过。
+This run used an independent C++ double-precision FFT reference, spot-checked at 112 points with direct DFT. The `signal` variable pointed to a 24-second, 48 kHz PCM16 stereo calibration signal with broadband noise and opposite sweep directions across channels and silence from 10 to 10.5 seconds. The `features` variable held independently computed 8192- and 2048-point Hann window results at 60 fps, each frame containing 96 bands followed by 4 envelopes in little-endian float32. Across 1,440 frames and 144,000 values, RMS error was `1.30e-8` and maximum error `5.96e-8`. The reference table and audio lived only in a temporary directory. The full-song comparison is skipped without these variables.
 
-首次完整通过时，原生 CTest 5 项通过，托管测试 11 个项目共 1,379 项通过，0 项失败、0 项跳过。构建 0 个警告、0 个错误。各专题所列定向测试与下列结果重叠。
+On the first fully passing run, 5 native CTest cases passed, and 11 managed test projects passed 1,379 cases with 0 failures and 0 skips. The build recorded 0 warnings and 0 errors. Focused tests on individual topic pages overlap with the results below.
 
 | Architecture | Core | Desktop.Ui | Graph | Rendering | Scripting | Application | Media | Export | Timeline | Mcp |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 12 | 25 | 513 | 66 | 81 | 105 | 207 | 74 | 215 | 77 | 4 |
 
-### 保存变体的回归
+### Regression when saving a variant
 
-把《夜航》联验从直接调用改成客户端通过 HTTP 执行 `project_save`，发现自动同步竖版产生的新修订被当作其他写入拒绝。现在保存入口核对客户端提供的起始修订，控制器在准备文件及提交前核对同步后的修订、当前工程、草稿和外部修改。回执使用实际保存的修订。新增[专门用例](../../Tests/NanoVideo.Desktop.Ui.Tests/McpProjectLifecycleTests.cs)验证自动同步只前进一项历史，重开后帧率已同步，重发相同请求返回原回执，新请求沿用旧修订仍会失败。
+Switching the Night Voyage integration check from direct calls to an HTTP client invoking `project_save` revealed a failure. The new revision created by automatically synchronizing the portrait variant was rejected as a competing write. The save entry point checks the client's starting revision. Before staging and committing files, the controller checks the post-sync revision, active project, drafts and external changes. The receipt uses the revision actually saved. A [regression test](../../Tests/NanoVideo.Desktop.Ui.Tests/McpProjectLifecycleTests.cs) checks that synchronization adds one history entry, the synchronized frame rate survives reopening, replaying the same request returns its original receipt and a new request with the old revision still fails.
 
-修复后，Release 解决方案重新构建为 0 警告、0 错误，CTest 5 项和发布脚本测试通过。受限环境设置 `NANOVIDEO_PREFERENCES_DIRECTORY` 指向可写的临时目录，以便脚本缓存和调试符号均可落盘。桌面进程内运行 512 项，其余模块用 xUnit 执行器在进程内通过 852 项。共 1,364 项通过，10 项依赖 Metal 或真实音频设备的测试跳过，6 项需绑定回环端口的测试未计入。另用临时的 MCP SDK 客户端和服务端经双向内存流重跑《夜航》，完整走过保存、重开和三个渲染请求。该轮覆盖请求和响应的序列化，不覆盖 HTTP 监听、客户端注册和授权。下方发布版客户端记录来自单独的原生验收。
+After the fix, the Release solution rebuilt with 0 warnings and 0 errors. All 5 CTest cases and the packaging script tests passed. The restricted environment pointed `NANOVIDEO_PREFERENCES_DIRECTORY` at a writable temporary directory for script caches and debug symbols. The desktop ran 512 cases in process and an in-process xUnit runner passed 852 in the remaining modules. In total, 1,364 passed, 10 requiring Metal or a physical audio device were skipped and 6 requiring loopback ports were excluded. A temporary MCP SDK client and server also reran Night Voyage over bidirectional in-memory streams, including save, reopen and three render requests. That run covered request and response serialization. HTTP listening, client registration and authorization were outside its scope. The release client results below came from a separate native run.
 
-## 播放精度与时间
+## Playback quality and timing
 
-在 2× macOS 原生窗口用 Metal 和静音 PCM 输出设备重放[同机样例](creator-workflow.md)。画质菜单在窄宽窗口及三种语言下均有选项，首次全清。分别锁定全清、1/2 和 1/4 后，播放实际尺寸依次为 1920 × 1080、960 × 540 和 480 × 270。每次暂停均恢复原尺寸。选择自动才启用自适应。偏好写盘失败时，其余窗口和已存值不变。
+The [same-machine sample](creator-workflow.md) ran in a native 2× macOS window with Metal and a silent PCM output device. The quality menu showed all options in narrow and wide windows across three languages and initially selected full quality. Locking full, 1/2 and 1/4 yielded playback at 1920 × 1080, 960 × 540 and 480 × 270 respectively. Pausing always restored the original dimensions. Adaptive behavior required selecting Auto. A preferences write failure left the other windows and saved value unchanged.
 
-[精度检查](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.Quality.cs)在 1080p 和 4K 检查缩放、恢复与多遍渲染。预览前后逐像素核对原始画面，再对照 CPU H.264 解码帧，解码部分合计比较 62,208,000 像素，差异为 0。源时间偏差为 0。1080p 单遍按 1/4 渲染，4K 三遍强制原尺寸。各取 20 帧离屏渲染，P95 分别为 7.80 和 20.62 ms。4K 已超过 60 fps 的单帧预算，这项短测也未覆盖持续播放。
+[Accuracy checks](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.Quality.cs) covered scaling, restoration and multiple passes at 1080p and 4K. The test compared raw frames pixel by pixel before and after preview, then compared decoded CPU H.264 frames. The decoded comparison covered 62,208,000 pixels with 0 differences. Source time error was 0. The 1080p single-pass case rendered at 1/4, while the 4K three-pass case required native dimensions. For 20 offscreen frames each, P95 was 7.80 and 20.62 ms respectively. The 4K result exceeded the frame budget for 60 fps. This short run did not cover sustained playback.
 
-[原生播放探针](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs)在每个进程内重新打开同一工程两次，记为冷、热。每次定位 37 次，再播放 30 秒，目标 1,800 帧。绘制数按 GPU 同步完成的不同帧计，按时要求完成时的音频时钟位于该帧区间，未测显示器实际出光。时差为音频时钟减该帧起点。工作集每 100 ms 采样。导出另计，空栏表示该轮没有导出。时间均以 ms 计，末列以秒计。旧版为 `56f867a`，仅指定探针档位。
+The [native playback probe](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs) opened the same project twice per process for cold and warm measurements. Each run performed 37 seeks followed by 30 seconds of playback targeting 1,800 frames. Drawn counts include distinct frames completed after GPU synchronization. An on-time frame completed while the audio clock was in its interval. Physical display output was not measured. Offset is the audio clock minus the frame start. Working set was sampled every 100 ms. Export timings are separate, with dashes indicating runs without an export. Times are in ms except the last column, which uses seconds. The baseline build used `56f867a` with only the probe quality setting specified.
 
-| 档位与轮次 | 首帧 | 绘制 | 按时 | 定位 P50 / P95 | 时差 P95 | 峰值 MiB | 导出 s |
+| Quality and run | First frame | Drawn | On time | Seek P50 / P95 | Offset P95 | Peak MiB | Export s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 全清 1 冷 | 887.2 | 1797 | 1765 | 19.8 / 28.0 | 13.4 | 548 | 9.62 |
-| 全清 1 热 | 172.5 | 1800 | 1800 | 19.9 / 20.7 | 13.3 | 548 | 8.69 |
-| 全清 2 冷 | 879.6 | 1800 | 1800 | 19.8 / 25.4 | 12.3 | 519 | 8.85 |
-| 全清 2 热 | 181.1 | 1800 | 1800 | 19.9 / 20.7 | 12.0 | 517 | 8.74 |
-| 1/2 ① 冷 | 899.2 | 1800 | 1799 | 19.9 / 26.2 | 12.8 | 471 | — |
-| 1/2 ① 热 | 320.8 | 1776 | 1689 | 19.9 / 20.9 | 13.5 | 486 | — |
-| 1/2 ② 冷 | 1099.4 | 1799 | 1795 | 19.8 / 22.7 | 13.2 | 464 | — |
-| 1/2 ② 热 | 332.9 | 1765 | 1667 | 19.8 / 21.6 | 14.2 | 482 | — |
-| 1/4 ① 冷 | 936.3 | 1741 | 1737 | 19.8 / 21.9 | 12.8 | 461 | — |
-| 1/4 ① 热 | 329.4 | 1800 | 1800 | 19.9 / 21.3 | 13.2 | 473 | — |
-| 1/4 ② 冷 | 1386.0 | 1732 | 1703 | 19.6 / 33.1 | 12.3 | 469 | — |
-| 1/4 ② 热 | 437.5 | 1800 | 1800 | 19.9 / 21.2 | 11.6 | 495 | — |
-| 1/2 带导出 冷 | 975.1 | 1794 | 1777 | 19.7 / 30.0 | 13.0 | 457 | 13.65 |
-| 1/2 带导出 热 | 407.4 | 1702 | 1581 | 210.8 / 249.8 | 14.3 | 494 | 14.37 |
-| 旧版 1/2 冷 | 6226.8 | 1785 | 1735 | 19.7 / 21.0 | 12.1 | 469 | — |
-| 旧版 1/2 热 | 317.2 | 1796 | 1785 | 19.8 / 20.7 | 13.5 | 519 | — |
-| 旧版 1/4 冷 | 1031.1 | 1793 | 1766 | 19.9 / 28.8 | 12.9 | 456 | — |
-| 旧版 1/4 热 | 337.0 | 1764 | 1663 | 19.9 / 21.1 | 13.9 | 476 | — |
+| Full 1 cold | 887.2 | 1797 | 1765 | 19.8 / 28.0 | 13.4 | 548 | 9.62 |
+| Full 1 warm | 172.5 | 1800 | 1800 | 19.9 / 20.7 | 13.3 | 548 | 8.69 |
+| Full 2 cold | 879.6 | 1800 | 1800 | 19.8 / 25.4 | 12.3 | 519 | 8.85 |
+| Full 2 warm | 181.1 | 1800 | 1800 | 19.9 / 20.7 | 12.0 | 517 | 8.74 |
+| 1/2 ① cold | 899.2 | 1800 | 1799 | 19.9 / 26.2 | 12.8 | 471 | — |
+| 1/2 ① warm | 320.8 | 1776 | 1689 | 19.9 / 20.9 | 13.5 | 486 | — |
+| 1/2 ② cold | 1099.4 | 1799 | 1795 | 19.8 / 22.7 | 13.2 | 464 | — |
+| 1/2 ② warm | 332.9 | 1765 | 1667 | 19.8 / 21.6 | 14.2 | 482 | — |
+| 1/4 ① cold | 936.3 | 1741 | 1737 | 19.8 / 21.9 | 12.8 | 461 | — |
+| 1/4 ① warm | 329.4 | 1800 | 1800 | 19.9 / 21.3 | 13.2 | 473 | — |
+| 1/4 ② cold | 1386.0 | 1732 | 1703 | 19.6 / 33.1 | 12.3 | 469 | — |
+| 1/4 ② warm | 437.5 | 1800 | 1800 | 19.9 / 21.2 | 11.6 | 495 | — |
+| 1/2 with export cold | 975.1 | 1794 | 1777 | 19.7 / 30.0 | 13.0 | 457 | 13.65 |
+| 1/2 with export warm | 407.4 | 1702 | 1581 | 210.8 / 249.8 | 14.3 | 494 | 14.37 |
+| Baseline 1/2 cold | 6226.8 | 1785 | 1735 | 19.7 / 21.0 | 12.1 | 469 | — |
+| Baseline 1/2 warm | 317.2 | 1796 | 1785 | 19.8 / 20.7 | 13.5 | 519 | — |
+| Baseline 1/4 cold | 1031.1 | 1793 | 1766 | 19.9 / 28.8 | 12.9 | 456 | — |
+| Baseline 1/4 warm | 337.0 | 1764 | 1663 | 19.9 / 21.1 | 13.9 | 476 | — |
 
-参考[原验收记录](creator-workflow.md)，同机热启动每轮至少 1,782 帧按时，定位 P95 不超过 150 ms。全清与 1/4 的两轮热启动均达到目标，固定档未自动降低精度。1/4 的两轮冷启动均有明显延迟。1/2 的前两轮热启动按时帧分别为 1,689 和 1,667，另一次带导出的热启动只有 1,581 帧按时，定位 P95 为 249.78 ms。该轮结束时主机一分钟平均负载约为 28。旧版 1/4 也出现未达标的情况。单凭这些记录无法分离系统调度、合成回调和渲染各自的影响，未将 1/2 认定为稳定达标。
+The [original verification record](creator-workflow.md) set targets of at least 1,782 on-time frames per warm run and seek P95 at most 150 ms on this machine. Both warm runs at full and 1/4 passed. Fixed quality never dropped automatically. Both cold 1/4 runs showed substantial delays. The first two warm runs at 1/2 achieved 1,689 and 1,667 on-time frames. A warm run with export achieved 1,581 and seek P95 of 249.78 ms. The host's one-minute load average was about 28 at the end of that run. The older build also missed the target at 1/4. These data cannot separate scheduling, compositor callback and rendering costs. The 1/2 setting did not establish a consistent pass.
 
-## 发布包与客户端
+## Release packaging and clients
 
-- 按[打包文档](../publishing.md)在本机生成独立的 macOS arm64 开发包，核对可执行程序、MCP 服务、内置 Skill、第三方声明、签名和压缩包清单。使用临时签名，未进行 Developer ID 签名或公证。
-- [发布版联验](../mcp.md)在独立配置启动原生窗口，按设置入口安装临时 Claude Code 配置与 Skill。使用 Codex CLI 0.180.0 的 `mcp list --json` 检查 HTTP 端点，再经 `app-server` 的 `mcpServerStatus/list` 发现 37 个工具。编辑请求由独立的 .NET MCP SDK 发出。未启动模型回合或真实 Claude 客户端，未写用户的客户端配置。
-- 两个窗口同时打开，聚焦 B，指定 A 修改标题。检查缺失媒体取消、重连、旧修订拒绝、相同请求回执、手工关键帧保留、撤销与重做。保存重开后旧会话不可写。1/4 档输出原尺寸 1920 × 1080 的 PNG 和 60 帧 MP4，解码首尾画面有差异。目标已存在时保留原文件，取消没有残片。关闭最后一项工程后只剩欢迎页，撤权返回 HTTP 401，退出释放监听端口。
-- [长片检查](../../Tests/NanoVideo.Export.Tests/NightVoyageRenderTests.cs)分别调用发布版桌面程序和开发构建。普通版、可编程版《夜航》、竖版保留版与《雨停以前》各 24 秒、30 fps、720 帧，逐项核对尺寸、音轨和 12 个章节。解码音画哈希与相应的开发构建一致。
-- Windows 安装脚本用 NSIS 3.13 编译中文路径的模拟载荷，NanoInstaller 以隔离的 CLI 检查 7 项测试载荷，分别移除 MCP 或 Skill 均报告 NS302。尚未在 Windows x64 原生环境安装、升级、卸载或验收音视频，未测试 Linux 原生窗口。macOS 贴图验证使用真实窗口中投递的 Avalonia 拖放事件，物理鼠标拖放、跨窗以及 Rider 真实断点附加尚未验收。
+- The [packaging guide](../publishing.md) was used to create a standalone macOS arm64 development package locally. Checks covered the executable, MCP service, built-in skill, third-party notices, signature and archive manifest. The build used ad hoc signing and had no Developer ID signature or notarization.
+- The [release integration check](../mcp.md) opened a native window with an isolated configuration and installed temporary Claude Code settings and a skill through the settings UI. Codex CLI 0.180.0 ran `mcp list --json` to inspect the HTTP endpoint, then `mcpServerStatus/list` through `app-server` discovered 37 tools. A separate .NET MCP SDK client sent the editing requests. No model turn or actual Claude client started. User client settings were untouched.
+- With both windows open and B focused, the client targeted A for a title edit. Checks covered cancelling missing-media recovery, relinking, rejecting a stale revision, matching receipts on replay, preserving manual keyframes, undo and redo. After saving and reopening, the old session could no longer write. At 1/4, output included a full-size 1920 × 1080 PNG and a 60-frame MP4 whose decoded first and last frames differed. Existing destinations were preserved and cancellation left no partial files. Closing the last project left only the welcome page. Revocation returned HTTP 401 and exiting released the listening port.
+- The [long video check](../../Tests/NanoVideo.Export.Tests/NightVoyageRenderTests.cs) invoked the release desktop program and the development build separately. Standard and programmable Night Voyage, the retained portrait version and Before the Rain Stops each ran for 24 seconds at 30 fps, totaling 720 frames apiece. The test verified dimensions, audio tracks and 12 chapters for each. Decoded video and audio hashes matched the corresponding development build.
+- The Windows installer script compiled a mock payload with Chinese paths under NSIS 3.13. NanoInstaller checked 7 test payloads with an isolated CLI. Removing either MCP or the skill reported NS302. Native Windows x64 installation, upgrade, uninstallation and audiovisual checks were outstanding, as were Linux native windows. The macOS texture check delivered Avalonia drag events to a real window. Physical mouse dragging, cross-window drops and attaching Rider to a real breakpoint remain unverified.

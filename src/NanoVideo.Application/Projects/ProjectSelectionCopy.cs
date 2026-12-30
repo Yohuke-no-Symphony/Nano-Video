@@ -5,7 +5,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>为同一次复制的时间线、图和资源生成副本。未选中的工程文件继续共享。</summary>
+/// <summary>Duplicates timelines, graphs and resources in the same operation. Unselected project files remain shared.</summary>
 public sealed class ProjectSelectionCopy
 {
     private readonly Dictionary<Guid, Guid> files;
@@ -16,7 +16,7 @@ public sealed class ProjectSelectionCopy
 
     public ProjectSelectionCopy(ProjectDocument document, IReadOnlyDictionary<Guid, Guid> copies)
     {
-        // 音符分组在导出模板时会去掉未打包的分配。工程内的未选媒体则保持原引用。
+        // Template export drops note-group assignments for excluded assets. Within a project, unselected media keep their original references.
         files = new(copies);
         definitions = new(() =>
         {
@@ -36,7 +36,7 @@ public sealed class ProjectSelectionCopy
         {
             timelines[document.TimelineId] = TimelineFiles.Capture(document).Timelines.Single(t => t.Id == document.TimelineId);
         }
-        // 先登记子合成内部的对象和驱动。无论文件遍历顺序如何，外层实例都能指向副本中的同一属性。
+        // Register nested composition objects and drivers first so outer instances find the same copied property regardless of traversal order.
         foreach (var item in timelines.Values)
         {
             SequenceCopy.Register(item.Sequence, objects);
@@ -55,7 +55,7 @@ public sealed class ProjectSelectionCopy
 
     public GraphAsset Graph(GraphAsset original, string name, string path)
     {
-        // 图内的接口节点 ID 同时是公开端口键。只改工程引用，标签、参数和端口保持原意。
+        // Interface node IDs double as public port keys. Rewrite only project references and preserve labels, parameters and ports.
         var nodes = original.Graph.Nodes.Select(node => node with
         {
             AssetId = Map(node.AssetId), MaterialId = Map(node.MaterialId),
@@ -78,7 +78,7 @@ public sealed class ProjectSelectionCopy
         {
             return original.Source;
         }
-        // 保留尚未识别的字段，尤其不要把恰好形似 GUID 的字体名、关键字等用户输入当作引用。
+        // Preserve unknown fields. Treat GUID-shaped font names, keywords and other user input as ordinary data.
         var root = JsonNode.Parse(original.Source)!.AsObject();
         root["Id"] = map(original.Id);
         if (original.Extension == ".nvstyle")

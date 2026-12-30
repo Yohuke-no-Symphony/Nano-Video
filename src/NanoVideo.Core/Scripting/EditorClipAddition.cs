@@ -19,7 +19,7 @@ public sealed record EditorClipAddition(Guid TrackId, Clip Clip)
         {
             return false;
         }
-        // 只投影工具能创建的内容。以后 Clip 新增字段也必须显式加入，避免夹带组件、效果、烘焙或其他绑定。
+        // Project only content this tool can create. Explicitly opt in future Clip fields to exclude components, effects, baked data and unrelated bindings.
         var allowed = new Clip(clip.Id, clip.Name, clip.Kind, clip.Start, clip.Duration)
         {
             RenderQueue = clip.RenderQueue,

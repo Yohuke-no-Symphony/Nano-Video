@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>描述数值字段的通道语义。相同维数可以有不同轴名和编辑约束。</summary>
+/// <summary>Describes numeric channel semantics. Fields with the same dimensions may have different axis names and editing constraints.</summary>
 public sealed class NumericLayout
 {
     private NumericLayout(string semantic, bool animatable, params string[] axes)

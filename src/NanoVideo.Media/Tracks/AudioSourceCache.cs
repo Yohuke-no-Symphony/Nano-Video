@@ -5,7 +5,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
-/// <summary>以源文件内容和解码配置为键，不同轨道可共享 PCM 并独立管理句柄。</summary>
+/// <summary>Key PCM by source content and decoder settings so tracks share data while owning independent handles.</summary>
 public sealed class AudioSourceCache(string cacheDirectory)
 {
     private readonly string directory = Path.GetFullPath(cacheDirectory);

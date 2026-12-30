@@ -256,7 +256,7 @@ public sealed class TimelineAnalysisTests(ITestOutputHelper output)
     public async Task JumpsDirectlyToTheLastBlockOfSparsePcmWithoutScanningEarlierSamples()
     {
         using var input = new AudioFixture(.1, true);
-        // APFS 支持稀疏写。其他文件系统仅验证尾块跳读，避免为测试分配数 GB 样本。
+        // APFS supports sparse writes. On other file systems, test tail seeks without allocating gigabytes of samples.
         long count = OperatingSystem.IsMacOS() ? 2L * 3600 * 48000 : 3L * BLOCK + 77;
         var path = Path.Combine(input.DirectoryPath, $"stereo-48000-v2-sparse.{count * 8}.f32");
         var directory = Path.Combine(input.DirectoryPath, "caches", "timeline-audio");
@@ -342,7 +342,7 @@ public sealed class TimelineAnalysisTests(ITestOutputHelper output)
             var bad = bytes.ToArray();
             if (index == -3)
             {
-                // 保留原块头，移植另一素材带有有效摘要的负载。
+                // Retain the original header and substitute a payload with a valid digest from another asset.
                 var foreign = await File.ReadAllBytesAsync(otherFile);
                 var offset = checked(bytes.Length - (int)original.ByteSize - SHA256.HashSizeInBytes);
                 foreign.AsSpan(offset).CopyTo(bad.AsSpan(offset));

@@ -122,7 +122,7 @@ public sealed class WorkerExportTests : IDisposable
         await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
             "color=red:size=320x180:duration=1:rate=30,drawbox=color=blue:t=fill:enable='gte(t,0.5)'",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", source);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, source, true);
+        var asset = FixtureMedia.Import(root.FullName, source);
         var clip = new Clip(Guid.NewGuid(), "原片", ClipKind.Video, 0, 1) { AssetId = asset.Id, IncludeAudio = false };
         var track = new Track(Guid.NewGuid(), "视频", TrackKind.Standard) { Clips = [clip] };
         var strict = OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("NANOVIDEO_TEST_VIDEOTOOLBOX") == "1";

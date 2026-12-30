@@ -1,51 +1,53 @@
-# 轨道时间、混音和独立采样
+# Track time, mixing and independent sampling
 
-每条[时间线](timelines.md)分别保存轨道、分组、片段、标记与选段。媒体文件可以跨轨、跨时间线复用。把素材拖进「项目」面板只会登记文件。拖到轨道上才会产生片段。
+English · [简体中文](tracks.zh-CN.md)
 
-## 听到的声音和驱动画面的数据
+Each [timeline](timelines.md) stores tracks, groups, clips, markers and a range. Tracks and timelines can share media. Drop a file into **Project** to register it. Drop it onto a track to create a clip.
 
-例如，要听完整歌曲，同时让粒子跟随鼓组，请将歌曲和鼓组放在两条通用轨道。保留歌曲可听，静音鼓组。在特效实例的属性里把音频输入指向鼓组轨。此时调节歌曲音量会改变播放和导出的声音，鼓组仍按原始信号驱动画面。
+## Separate the sound you hear from the data driving the picture
 
-- 建工程时选定主音频会创建音频片段。空白工程首次放入音频时记录其素材标识 `MasterId`。拖进已有轨道时沿用该轨的混音状态。
-- 轨道和祖先组共同决定静音与独听。任一层静音都会排除该轨。存在独听轨或组时，只保留自身或祖先被独听且未静音的轨道。片段还可单独静音。画面显示开关与音频静音分别控制。
-- 带声视频的画面与原声共用一个片段，默认播放原声。可以直接调节音量、静音，或将原声分离至同组下方的新轨道。分离会关闭原视频的声音，保留源入点、速率及混音设置，撤销时一起恢复。
-- 生成图、处理图和转场图的输入可绑定轨道、指定片段或素材，实例绑定优先于图中的默认素材。片段按源入点与速率采样，空隙返回空数据，直接绑定素材则按时间线时间采样。音频分析读取原始信号，静音、独听和混音增益不改变分析结果。多个有效来源的合并规则见[合成与绑定](motion.md)。
+To hear a full song while driving particles with drums, put the song and drums on two standard tracks. Keep the song audible and mute the drums. In the effect instance's properties, bind audio input to the drum track. Changing song volume affects playback and export while the original drum signal drives the visuals.
 
-## 播放、剪辑与采样时间
+- Selecting master audio during project creation adds an audio clip. The first audio placed in a blank project sets its asset `MasterId`. An existing destination track keeps its mix settings.
+- Mute and solo apply across a track and its ancestor groups. Any mute excludes the track. If any track or group is soloed, only unmuted tracks soloed directly or by an ancestor remain. You can mute clips individually. Picture visibility and audio mute are independent.
+- Video with sound uses a single clip with sound on by default. Adjust volume, mute or detach audio onto a new track below in the same group. Detaching disables the video's sound and preserves source in, rate and mix. Undo restores both together.
+- Generator, filter and transition inputs can bind to tracks, selected clips or assets. Instance bindings override defaults. Clip sampling follows source in and speed. Gaps yield empty data. Direct asset bindings use timeline time. Analysis reads raw signals unaffected by mute, solo or mix gain. See [compositing and bindings](motion.md) for multiple active sources.
 
-播放器从「入点 + 选段内播放位置」启动。播放混音时跟随音频时钟，没有可听声音时按单调时钟前进。预览把播放器的绝对位置减去入点，再换算成选段帧号。导出直接按帧号推进。两条路径都经过 `VideoRange.Map` 和 `TimelineEngine.At`。
+## Playback, editing and sampling time
 
-片段覆盖左闭右开区间 `[Start, Start + Duration)`。用完整时间线位置 `t` 计算 `Clip.SourceTime(t) = SourceIn + (t - Start) × Speed`。片段从 0.25 秒开始、源入点为 0、速率为 1 时，时间线第 1 秒对应素材第 0.75 秒。要跳过一段开头，可以裁剪左侧。改变速率会同步改变采样位置。视觉转场只让同轨的两个画面重叠，其他轨道的时间映射照旧。
+Playback starts at the in point plus elapsed range time. The mix uses the audio clock. Silent playback uses a monotonic clock. Preview subtracts the in point from the absolute position and converts to a range frame. Export advances by frame number. Both pass through `VideoRange.Map` and `TimelineEngine.At`.
 
-## 在原位置更换配乐
+Clips cover `[Start, Start + Duration)`. At full timeline position `t`, `Clip.SourceTime(t) = SourceIn + (t - Start) × Speed`. For a clip starting at 0.25 seconds with source in 0 and speed 1, timeline second 1 samples source second 0.75. Trim the left edge to skip the opening. Speed changes sampling position. Visual transitions overlap only the two pictures on that track, leaving other track mappings intact.
 
-右键单击音频片段，选择「更换配乐」。来源可以是项目内的音频、有声视频、已命名的选段，或源监视器里的当前选段。原片段的起点、长度、速率、音量、淡入淡出和标识都会保留。窗口会按原速率检查新素材够不够长。缺少的时长按作品秒数显示，改选更长的选段即可。
+## Replace music in place
 
-「将新曲设为当前作品的主配乐」仅更新当前作品的主音频标识，要求选择音频文件。独立音效通常无需勾选。换曲只改当前片段及其[选定的音乐输入](music-effects.md)，同一文件在其他作品中的引用仍然有效。撤销一次可还原配乐、实时来源及本次选择的时间移动。先前导入的素材继续保留在项目中。
+Right-click an audio clip and choose **Replace music**. Choose project audio, video with sound, a named range or the current source monitor range. Start, length, rate, volume, fades and clip ID stay intact. The dialog checks available duration at the original rate and reports any shortage in timeline seconds. Choose a longer selection if needed.
 
-例如，原速下把源文件的第 60 至 84 秒放到零点，成片第 2 秒读取源第 62 秒。也可以将整首歌从零点放入，再把输出区间设为第 60 至 84 秒。此时采样结果相同。选段在这两处都设置入点会产生两次偏移。
+Setting the new song as master changes only the current timeline's master ID and requires an audio file. Leave this off for sound effects. Replacement affects this clip and its [selected music inputs](music-effects.md). Other timelines keep their references. One undo restores the soundtrack, live sources and chosen timing shifts. Previously imported media remains available.
 
-## 混音与分析缓存
+For example, at normal speed put seconds 60–84 of the file at zero and output second 2 reads source second 62. Alternatively place the whole song at zero and export seconds 60–84 for the same result. Setting both in points applies the offset twice.
 
-`AudioMix` 以 48 kHz 双声道浮点 PCM 为预览和导出提供同一份混音。相同素材的多个可听片段共享可随机读取的 PCM。每个采样点按源位置线性插值，乘以片段音量、淡入淡出、轨道与各级组音量。片段曲线采用局部时间，轨道与组曲线采用完整时间线位置。各声部相加后限幅到 −1 至 1，空隙填零。只有单个未经编辑的完整音频片段与导出区间一致时，导出器才会尝试直接复制兼容的原始音频流。
+## Mixing and analysis caches
 
-频谱、波形和能量分析从 [AudioSource](media.md) 的单声道缓存读取。`AudioSourceCache` 按源文件 SHA-256、声道布局、采样率和解码规则版本复用 PCM。即使路径不同，内容相同的文件也可复用。写入临时文件后再更名，重开时检查文件长度，不完整的缓存会重新生成。每次加载返回独立句柄，使用完成后仍须释放。关闭项目后可删除缓存目录，原始音频需保留。
+`AudioMix` supplies the same 48 kHz stereo floating-point PCM mix to preview and export. Audible clips sharing an asset share random-access PCM. Each sample interpolates linearly at source position and applies clip volume, fades, track gain and every group gain. Clip curves use local time, track and group curves full timeline time. The sum clamps to −1 through 1. Gaps contain zero. Only a single unedited full audio clip matching the export range qualifies for direct copying of a compatible stream.
 
-## MIDI 与事件谱
+Spectrum, waveform and energy analysis read the mono [AudioSource](media.md) cache. `AudioSourceCache` reuses PCM by source SHA-256, channel layout, sample rate and decoder rules version. Identical files at different paths can share it. Writes use a temporary file and rename. Reopening checks length and rebuilds incomplete entries. Each load returns an independent handle to dispose. Delete caches only after closing the project and keep the original audio.
 
-MIDI 和 JSON 事件谱可放在任意通用轨道。它们提供音符和节拍数据，不会自动合成声音或延长成片。桌面帧管线按零偏移加载原始谱面。移动、裁剪或变速由片段负责，查询时只做一次时间映射。绑定同一条含有 MIDI 的轨道的全局特效片段可跨过多个画面切点，长音会继续显示。JSON 事件谱由 `EventScore.Load` 读取，和 MIDI 一起通过 `ScorePerformance` 供效果查询。实例绑定、自动或手动选择节拍来源与分配规则见[轨道分组](note-groups.md)。
+## MIDI and event scores
 
-`MidiSource.LoadAsync` 读取以每四分音符脉冲数计时的标准 MIDI 0、1 文件。格式 2 和 SMPTE 计时会明确报错。没有速度或拍号事件时采用每分钟 120 个四分音符和 4/4 拍。速度图合并所有轨道，跨越速度变化的长音按开始和结束各自所在的速度段换算。解析音符使用 Note On 和 Note Off，力度为零的 Note On 视为结束。当前不延展踏板产生的声学余音。
+Put MIDI or JSON event scores on any standard track. They provide notes and beats without synthesizing audio or extending output. The desktop pipeline loads the score at zero offset. Clips own movement, trim and speed so queries map time once. A global effect bound to a MIDI track can span multiple visual cuts while sustained notes keep showing. `EventScore.Load` reads JSON. Effects query both formats through `ScorePerformance`. See [track groups](note-groups.md) for bindings, automatic and manual beat sources and assignment rules.
 
-- `Tracks` 保留文件中的零基轨号，包括只有速度事件的指挥轨。音符力度归一化到 0 至 1。
-- `Query(start, end, track)` 以谱面秒数查询左闭右开区间，包含早于窗口开始且仍在延续的长音。传入空轨号时查询全部轨道。
-- `PositionAt(seconds)` 返回拍号、速度和从 1 起算的小节及拍序。谱面起点前的小节与拍序均为 0。拍号变化从新小节开始，变速不会中断小节。
-- `Bars` 按需枚举小节线，`Markers` 包含标记与提示点。直接调用 `MidiSource.LoadAsync` 并传入非零偏移时，二者和 `Notes`、`Tempos` 一起平移，`DurationSeconds` 保持素材原长。MIDI 文件标记和时间线上的独立章节标记各自保存。
+`MidiSource.LoadAsync` reads standard MIDI formats 0 and 1 with pulses per quarter note. Format 2 and SMPTE timing report errors. Missing tempo or meter defaults to 120 quarter notes per minute and 4/4. The tempo map merges all tracks. Notes spanning tempo changes use the corresponding tempo segment at each endpoint. Parsing uses Note On and Note Off. Zero-velocity Note On ends a note. Pedal resonance does not lengthen notes.
 
-使用 `dotnet test Tests/NanoVideo.Media.Tests -c Release` 检查视频定位、混音、正负偏移、跨变速长音、变拍号、多轨道、多通道同音高、缓存复用和损坏恢复。
+- `Tracks` preserves zero-based file track numbers including tempo-only conductor tracks. Velocity is normalized to 0–1.
+- `Query(start, end, track)` queries a half-open interval in score seconds, including sustained notes starting earlier. A null track queries all tracks.
+- `PositionAt(seconds)` gives meter, tempo and one-based bar and beat numbers. Both numbers are zero before the score. A meter change starts a new bar. Tempo changes preserve the current bar.
+- `Bars` enumerates bar lines on demand. `Markers` includes markers and cue points. A direct nonzero offset in `MidiSource.LoadAsync` shifts both along with `Notes` and `Tempos`. `DurationSeconds` keeps the original length. MIDI markers and timeline chapter markers are stored separately.
 
-## 时间轴音频与片段对齐
+Run `dotnet test Tests/NanoVideo.Media.Tests -c Release` to check video seeking, mixing, offsets of both signs, sustained notes across tempo changes, meter changes, multiple tracks, same pitch across channels, cache reuse and recovery from corruption.
 
-普通轨上的音频片段和启用原声且含音频流的视频片段可显示[波形和频谱](timelines.md#时间轴音频视图)。纯画面、已关闭原声的视频和预合成外层不计算混合后的频谱。静音、音量和淡入淡出不会改变源素材的分析结果。
+## Align clip audio with the timeline
 
-绘制时由片段起点、源入点和速率换算到源时间，再扣除视频音轨的起始偏移。音轨开始前和结束后留空。移动、裁剪、分割、复制和变速都复用源缓存。频谱随播放速率按对数频率轴平移，例如 440 Hz 在两倍速时显示在 880 Hz 附近。它近似反映变速后的音高，不包含重采样滤波或混音效果。
+Audio clips and videos with enabled sound and an audio stream on standard tracks can show [waveforms and spectra](timelines.md#timeline-audio-views). Silent video, disabled video sound and the outer precomposition do not produce a mixed spectrum. Mute, volume and fades leave source analysis unchanged.
+
+Drawing maps clip start, source in and rate to source time and subtracts the video audio start offset. Before and after the audio, the display stays empty. Moving, trimming, splitting, copying and speed changes reuse source caches. Spectra shift on a logarithmic frequency axis with speed. For example, 440 Hz appears near 880 Hz at double speed. This approximates pitch without resampling filters or mixing effects.

@@ -24,7 +24,7 @@ public sealed class MaterialTexturePreviewTests
         var token = timeout.Token;
         try
         {
-            var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "poster.mkv"), true);
+            var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "poster.mkv"));
             await InspectorFixtures.MakeVideo(video.Path, false, token);
             var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid()) { Textures = new() { ["detail"] = video.Id } };
             var clip = new Clip(Guid.NewGuid(), "Shape", ClipKind.Shape, 0, 1) { Shape = new() };
@@ -71,7 +71,8 @@ public sealed class MaterialTexturePreviewTests
             Assert.Equal((480, 180), (image.Width, image.Height));
             var color = image.GetPixel(240, 90);
             Assert.True(color.Red > 200 && color.Blue < 45 && color.Green < 45, color.ToString());
-            File.SetLastWriteTimeUtc(video.Path, File.GetLastWriteTimeUtc(video.Path).AddSeconds(5));
+            var local = FixtureMedia.Resolve(app.Studio.File!, video);
+            File.SetLastWriteTimeUtc(local, File.GetLastWriteTimeUtc(local).AddSeconds(5));
             Assert.NotSame(bytes, await Task.Run(() => sample.Preview!(480, token), token));
 
             var timeline = Assert.IsType<TimelinePanel>(window.Workbench.Tools.Single(item =>

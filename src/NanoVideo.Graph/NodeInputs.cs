@@ -176,7 +176,7 @@ public static class NodeInputs
         ? text : node.Kind is "Code" or "Draw" || portId is "pivotX" or "pivotY" || UsesClock(node, portId)
             ? "" : Default(node, portId).ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>指定未接线且未填写数值时使用当前动画时间的端口。</summary>
+    /// <summary>Identifies ports that use current animation time in the absence of a wire or explicit value.</summary>
     public static bool UsesClock(VisualNode node, string portId) =>
         (node.Kind, portId) is ("Beat" or "Oscillator", "seconds") or ("Pulse", "phase");
 
@@ -184,7 +184,8 @@ public static class NodeInputs
     {
         ("Transform", "x" or "y" or "pivotX" or "pivotY" or "angle") => 1,
         ("Transform", "opacity") or ("SpectrumBand", "start" or "end") or ("Pulse", "attack" or "width") => .005,
-        ("For", "count") or ("Beat" or "OnBeat", "bpm") or ("Lanes", "arc") => 1,
+        ("For", "count") or ("Beat" or "OnBeat", "bpm") => 1,
+        (_, "arc") when MusicVisual.Catalog.TryGet(node.Kind, out var visual) && visual.Scroll => 1,
         _ => .01
     };
 
@@ -239,7 +240,7 @@ public static class NodeInputs
         _ when node.Kind.StartsWith("Vfx", StringComparison.Ordinal) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
         ("Subgraph" or "CombineColor", _) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
         ("SpectrumBand", "end") or ("Pulse", "width") => .25,
-        ("Lanes" or "MirrorSpectrum", "arc") => 83,
+        (_, "arc") when MusicVisual.Catalog.TryGet(node.Kind, out var visual) && visual.Arc => 83,
         ("Beat" or "OnBeat", "bpm") => 120,
         ("Oscillator", "frequency") => 1,
         _ => Default(id)

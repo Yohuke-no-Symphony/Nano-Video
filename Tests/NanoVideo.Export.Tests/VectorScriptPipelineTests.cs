@@ -26,7 +26,7 @@ public sealed class VectorScriptPipelineTests(ITestOutputHelper output)
             var path = Path.Combine(root.FullName, "vectors.mp4");
             await VideoExport.RunAsync(file, path, default, trusted: true);
             using var decoded = await VideoSource.OpenAsync(path, mode: HardwareMode.Cpu);
-            // 两个实例分别使用动画和静态覆盖，第三个继承黑板默认值。偏移只覆盖 X，Y 从脚本声明取得。
+            // Use animated and static overrides for two instances and the blackboard default for the third. Override X and inherit Y from the script.
             await Check(6, .375, .375);
             await Check(18, .625, .25);
             await Check(30, .25, .625);
@@ -38,7 +38,7 @@ public sealed class VectorScriptPipelineTests(ITestOutputHelper output)
                 var draw = await preview.EvaluateAsync(new(frame, file.Document.FrameRate), default);
                 draw(canvas);
                 var image = await decoded.GetFrameAsync(frame / 24d);
-                // 比较形状边界，避免将 BT.709 编码到 sRGB 解码的中间色转换误当作位移。
+                // Compare shape boundaries to avoid interpreting BT.709 to sRGB midtone conversion as motion.
                 for (var row = 0; row < bitmap.Height; row++)
                 {
                     for (var column = 0; column < bitmap.Width; column++)

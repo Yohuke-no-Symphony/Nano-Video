@@ -43,7 +43,7 @@ public sealed class AssetIconTests
     {
         var tree = new AssetTreeView();
         var media = Enum.GetValues<AssetKind>().Select(kind =>
-            new ProjectAsset(Guid.NewGuid(), kind, $"Assets/{kind}", false)).ToArray();
+            new ProjectAsset(Guid.NewGuid(), kind, $"Assets/{kind}")).ToArray();
         tree.Model.SetContext(ProjectDocument.CreateDefault("Media") with { Assets = media }, null);
         var rows = media.Select(asset => tree.Model.Find(asset.Id)!).ToArray();
         var window = new Window { Width = 500, Height = 500, Content = tree };

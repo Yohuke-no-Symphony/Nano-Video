@@ -6,7 +6,7 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
 
-/// <summary>从零组装和从图层提取生成相同的图文件。只有关联操作会替换原图层的步骤。</summary>
+/// <summary>Building from scratch and extracting from layers produce the same graph file. Only linking replaces the original layer's steps.</summary>
 public sealed record LayerEffectPlan(ProjectDocument Original, GraphAsset Asset, EffectInstance Instance, Clip Source,
     LayerEffectSelection Selection)
 {

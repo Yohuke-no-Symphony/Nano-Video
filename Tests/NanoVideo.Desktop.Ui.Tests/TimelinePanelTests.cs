@@ -72,7 +72,7 @@ public sealed class TimelinePanelTests
     public void DropOnEmptyTimelineCreatesIndependentCopiesAndRespectsLocks()
     {
         var model = new PlaybackViewModel();
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "sky.png", true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/sky.png");
         var document = ProjectDocument.CreateDefault("空白") with { Assets = [asset] };
         var editor = model.Editor;
         editor.Show(document);
@@ -136,10 +136,10 @@ public sealed class TimelinePanelTests
         Assert.False(editor.Overwrite);
         var items = new[]
         {
-            (new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "poster.png", true), 5d),
-            (new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "song.wav", true), 6d),
-            (new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "score.mid", true), 7d),
-            (new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "program.mp4", true), 10d)
+            (new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/poster.png"), 5d),
+            (new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/song.wav"), 6d),
+            (new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/score.mid"), 7d),
+            (new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/program.mp4"), 10d)
         };
         var document = ProjectDocument.CreateDefault("节目") with { Assets = items.Select(i => i.Item1).ToArray() };
         var mixed = editor.PlaceMedia(document, null, 1, items);

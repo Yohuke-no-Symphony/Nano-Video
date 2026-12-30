@@ -5,10 +5,10 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
-/// <summary>获取导入和播放所需的音视频流信息，排除音频封面。</summary>
+/// <summary>Probe audio and video streams for import and playback, excluding embedded cover art.</summary>
 public static class MediaProbe
 {
-    /// <summary>读取首个可播放视频流及音频流信息，优先使用视频自身的时长。</summary>
+    /// <summary>Probe the first playable video and audio streams, preferring the video stream's own duration.</summary>
     public static async Task<MediaInfo> ReadAsync(string path, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();

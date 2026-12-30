@@ -102,7 +102,7 @@ internal sealed partial class FramePipeline
         await Flush().ConfigureAwait(false);
         if (publish && recording is { IsWarmup: true })
         {
-            // 同一步的粒子模拟仍要读到已求值的组件，不重复执行脚本或占用检查器的显示帧缓存。
+            // Particle simulation needs components already evaluated for this step. Reuse their results without rerunning scripts or using the inspector's display frame cache.
             recording.WarmupComponents = values;
         }
         return publishResult ? inputs.Publish(values, frame, token, recording is not null)
@@ -121,7 +121,7 @@ internal sealed partial class FramePipeline
             }
             token.ThrowIfCancellationRequested();
             var schema = componentSchemas[component.ScriptId];
-            // 只提前解析不依赖其它对象的手动参数。外部绑定和逐步模拟始终按原顺序取值。
+            // Resolve independent manual parameters ahead of time. Read external bindings and step simulation inputs in their original order.
             var independent = !schema.IsStateful && schema.RequiredTypes.Length == 0 &&
                 component is { MissingDependency: false, Fields: null, Objects.Count: 0, Music.Count: 0,
                     Series.Count: 0, Curves.Length: 0, PublishedInputs: null };
@@ -141,7 +141,7 @@ internal sealed partial class FramePipeline
             }
             catch (InvalidDataException) when (pending.Count != 0)
             {
-                // 后续组件输入不合法时，前缀仍应执行，且前缀错误优先。
+                // Run the valid prefix even if a later component has invalid inputs. Report errors from the prefix first.
                 await Flush().ConfigureAwait(false);
                 throw;
             }

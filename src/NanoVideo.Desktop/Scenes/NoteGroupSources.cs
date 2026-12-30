@@ -77,7 +77,7 @@ internal static class NoteGroupSources
                 return SourceResolver.Assets(document, effect, scoped);
             }
 
-            // 默认方案可以用于多个时间线实例。保留所有明确绑定的来源，让用户选择。
+            // Multiple timeline instances can use the default scheme. Offer all explicitly bound sources for selection.
             var candidates = SourceResolver.Assets(document, null, producer).AsEnumerable();
             if (path.Count == 0)
             {

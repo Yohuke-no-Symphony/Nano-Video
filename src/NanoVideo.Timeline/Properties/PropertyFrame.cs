@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>单个合成实例、单帧内的属性求值。依赖按需展开，基础曲线与源工程保持不变。</summary>
+/// <summary>Evaluates properties within one composition instance and frame. Resolves dependencies on demand and preserves the base curves and source project.</summary>
 public sealed class PropertyFrame
 {
     private readonly Dictionary<Guid, PropertyOwner> owners = [];
@@ -62,11 +62,11 @@ public sealed class PropertyFrame
 
     public double Time { get; }
 
-    /// <summary>复制本帧已经求值的驱动结果，供预览检查器读取。不会为未渲染的属性触发采样。</summary>
+    /// <summary>Copies driver results evaluated for this frame to the preview inspector without sampling unrendered properties.</summary>
     public IReadOnlyDictionary<PropertyReference, PropertyResult> CaptureDriverResults() =>
         results.Where(pair => pair.Value.Steps.Length != 0).ToDictionary().AsReadOnly();
 
-    /// <summary>只校验驱动结构和依赖路径，不采样控制器，也不加载材质或执行脚本。</summary>
+    /// <summary>Checks driver structure and dependency paths without sampling controllers, loading materials or executing scripts.</summary>
     public static void Validate(TimelineSequence sequence)
     {
         var frame = new PropertyFrame(sequence, 0);
@@ -131,7 +131,7 @@ public sealed class PropertyFrame
         return success;
     }
 
-    /// <summary>编辑器在依赖暂缺时仍可编辑手工值，错误不会使其他属性失效。</summary>
+    /// <summary>Allows manual edits while dependencies are unavailable. Errors stay local to the affected property.</summary>
     public bool TryEvaluate(PropertyReference property, out PropertyResult result, out string? error,
         PropertyValue? fallback = null)
     {
@@ -153,7 +153,7 @@ public sealed class PropertyFrame
                 }
                 catch (InvalidDataException)
                 {
-                    // 没有源对象或默认值时，由调用方提供可编辑的初始值。
+                    // If neither a source object nor a default exists, let the caller supply an editable initial value.
                 }
             }
             result = new(value, value, []);
@@ -228,7 +228,7 @@ public sealed class PropertyFrame
         }
     }
 
-    // 用显式栈处理长引用链。当前路径也覆盖回调发起的同帧读取，防止间接递归。
+    // Traverse long reference chains with an explicit stack. Track same-frame callback reads on the active path to prevent indirect recursion.
     private void Visit(PropertyReference root, PropertyValue? fallback, HashSet<PropertyReference>? checkedProperties)
     {
         var initialDepth = path.Count;
@@ -277,7 +277,7 @@ public sealed class PropertyFrame
                 {
                     throw Invalid(address);
                 }
-                // 转换时段内读取冻结的结果，外部引用仍能读取本属性。结构校验始终覆盖区间外的依赖。
+                // Use frozen values within the converted interval. Other properties can still read this one. Validate dependencies outside the interval as well.
                 if (checkedProperties is null && owner.BakeAt(address.Property, MaterialDefault(address)?.Count) != null)
                 {
                     continue;
@@ -359,7 +359,7 @@ public sealed class PropertyFrame
         return new(manual, value, steps);
     }
 
-    // 反射成功的材质由本次声明决定通道数。未编译的工程仍使用存档中的手工值。
+    // For reflected materials, use channel counts from current declarations. Uncompiled projects still use saved manual values.
     private PropertyValue? MaterialDefault(PropertyReference property) =>
         reflectedMaterials?.Contains(property.ObjectId) == true ? defaults?.Invoke(property) ?? throw Missing(property) : null;
 

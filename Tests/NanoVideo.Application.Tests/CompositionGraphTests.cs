@@ -64,8 +64,8 @@ public sealed class CompositionGraphTests
     public void OverridesStayLocalAcrossRenamingAndProjectRoundTrip()
     {
         var a = Instance();
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "art.png", true);
-        var alternate = image with { Id = Guid.NewGuid(), Path = "alternate.png" };
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/art.png");
+        var alternate = image with { Id = Guid.NewGuid(), Path = "Assets/alternate.png" };
         var original = new Clip(Guid.NewGuid(), "默认", ClipKind.Image, 0, 4)
         {
             AssetId = image.Id, FieldName = "角色", Transform = new() { X = 64 }
@@ -101,7 +101,7 @@ public sealed class CompositionGraphTests
         };
         var node = new VisualNode(Guid.NewGuid(), "Code", "光", 0, 0) { ScriptId = script.Id };
         var graph = new GraphAsset(Guid.NewGuid(), "渲染", new([node], [])) { Kind = GraphKind.Filter };
-        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "image.png", true);
+        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/image.png");
         var art = new Clip(Guid.NewGuid(), "图像", ClipKind.Image, 0, 4)
         {
             FieldName = "角色", AssetId = media.Id, Effects = [new(Guid.NewGuid(), graph.Id)]
@@ -177,7 +177,7 @@ public sealed class CompositionGraphTests
     {
         var graph = new GraphAsset(Guid.NewGuid(), "生成器", new([], [])) { Kind = GraphKind.Generator };
         var filter = new GraphAsset(Guid.NewGuid(), "滤镜", new([], [])) { Kind = GraphKind.Filter };
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "角色.png", true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/角色.png");
         var effect = new EffectInstance(Guid.NewGuid(), graph.Id)
         {
             Parameters = new() { ["gain"] = .5 }, Bindings = new() { ["image"] = asset.Id }

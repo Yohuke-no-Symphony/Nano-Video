@@ -32,8 +32,8 @@ public sealed class ScriptResourceCopyTests
         {
             Scripts = [script, other],
             Resources = [new(material, "Assets/Grade.nvmat"), new(shared, "Assets/Shared.nvstyle")],
-            Assets = [new(texture, AssetKind.Image, "Assets/Pattern.png", false),
-                new(declared, AssetKind.Image, "Assets/Poster.png", false)]
+            Assets = [new(texture, AssetKind.Image, "Assets/Pattern.png"),
+                new(declared, AssetKind.Image, "Assets/Poster.png")]
         };
         var copies = Copies(script.Id, material, texture, declared);
         var edited = ScriptCopy.RemapResources(project, copies);
@@ -107,7 +107,7 @@ public sealed class ScriptResourceCopyTests
         {
             Scripts = [draw, helper],
             Resources = [new(style, "Assets/Title.nvstyle"), new(grade, "Assets/Grade.nvmat")],
-            Assets = [new(texture, AssetKind.Image, "Assets/Mask.png", false)]
+            Assets = [new(texture, AssetKind.Image, "Assets/Mask.png")]
         };
         var copies = Copies(draw.Id, style, texture);
         Assert.Empty(ScriptCopy.RemapResources(document, copies));

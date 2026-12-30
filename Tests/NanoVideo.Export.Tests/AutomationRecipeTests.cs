@@ -24,9 +24,9 @@ public sealed class AutomationRecipeTests
         var master = Path.Combine(directory, "静音.wav");
         File.Move(fixture.Path, master);
         var file = ProjectCreationService.Create(directory, new("运动控制", WIDTH, HEIGHT, new(30)),
-            masterAudio: master, linkAudio: false, masterDuration: 3);
-        file = AssetCatalog.Import(file, Tile(directory, "青块", teal), link: false);
-        file = AssetCatalog.Import(file, Tile(directory, "橙块", orange), link: false);
+            masterAudio: master, masterDuration: 3);
+        file = AssetCatalog.Import(file, Tile(directory, "青块", teal));
+        file = AssetCatalog.Import(file, Tile(directory, "橙块", orange));
         var graph = BuildGraph(file.Document.Assets[1].Id, file.Document.Assets[2].Id);
         Assert.Empty(ScriptSources.Enumerate(graph));
         var generator = new GraphAsset(Guid.NewGuid(), "运动", graph) { Kind = GraphKind.Generator };

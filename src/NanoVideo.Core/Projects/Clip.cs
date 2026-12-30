@@ -4,7 +4,7 @@ namespace NanoVideo.Core.Projects;
 
 public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, double Duration) : IComponentHost
 {
-    // v1 字段是分槽组件的序列化入口。复制和 with 编辑只更改对应的槽。
+    // The v1 fields serialize component slots. Copies and with expressions update only the corresponding slot.
     [JsonIgnore]
     public ClipComponentStack ComponentStack { get; private init; } = new() { Content = ContentComponent.Create(Kind) };
 
@@ -188,7 +188,7 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public double SourceIn { get; init; }
     public double? SourceDuration { get; init; }
 
-    /// <summary>替换为较短的媒体时保留原剪辑区间。超出源范围的画面保持末帧，声音静音。</summary>
+    /// <summary>Keeps the original clip interval when replacing media with a shorter source. Holds the last frame and silences audio beyond the source range.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ExtendSource { get; init; }
 

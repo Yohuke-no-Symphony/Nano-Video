@@ -1,6 +1,6 @@
 namespace NanoVideo.Desktop.Rendering;
 
-// 由 UI 线程驱动。调度器只决定准备哪一帧，不操作设备时钟或 Skia 资源。
+// The UI thread drives frame selection. The scheduler does not manage the device clock or Skia resources.
 internal sealed class PreviewScheduler
 {
     private readonly AdaptivePreview adaptive = new();
@@ -88,7 +88,7 @@ internal sealed class PreviewScheduler
         {
             return false;
         }
-        // 只替换尚未开始的过期请求。状态计算仍由渲染管线按源帧率推进。
+        // Replace only pending requests. The pipeline advances state at the source frame rate.
         Pending = null;
         last = request.Slot.Index;
         return true;

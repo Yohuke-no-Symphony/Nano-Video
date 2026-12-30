@@ -3,7 +3,7 @@ using NanoVideo.Pipeline;
 
 namespace NanoVideo.Desktop.Rendering;
 
-// 音频时间划分显示时窗。工程求值始终使用时间线的帧号和有理数帧率。
+// Audio time sets the presentation window. Evaluate the project at the timeline frame and rational frame rate.
 internal readonly record struct PreviewCadence(FrameRate Timeline, FrameRate Display, double Start, double Duration)
 {
     private static readonly Dictionary<int, FrameRate> rates = PreviewFrameRates.Choices
@@ -23,7 +23,7 @@ internal readonly record struct PreviewCadence(FrameRate Timeline, FrameRate Dis
 
     internal long Horizon(double position)
     {
-        // 限帧时每张画面之间还要推进被略过的源帧。最多预取三个显示时窗。
+        // With a frame cap, advance skipped source frames between displays. Prefetch up to three display windows.
         var lead = Limited ? .100 : .050;
         return Math.Min(SlotAt(position + lead), SlotAt(position) + FramePipeline.PREVIEW_LEAD);
     }
@@ -37,7 +37,7 @@ internal readonly record struct PreviewCadence(FrameRate Timeline, FrameRate Dis
         {
             return slot;
         }
-        // 绝对时钟换算避免自增步长的累积误差。例如 60 → 24 时源帧依次为 0、2、5、7。
+        // Absolute time avoids cumulative step error. At 60 to 24 fps the first source frames are 0, 2, 5 and 7.
         return checked((long)((Int128)slot * Timeline.Numerator * Display.Denominator /
             ((Int128)Display.Numerator * Timeline.Denominator)));
     }

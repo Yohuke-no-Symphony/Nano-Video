@@ -2,7 +2,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Export.Worker;
 
-/// <summary>选择输出时记录目标和当时的文件状态。冻结、排队和提交必须使用同一份记录。</summary>
+/// <summary>Records the destination and its file state at selection time. Freezing, queueing and committing must use the same record.</summary>
 public sealed class ExportTarget
 {
     private readonly FileVersion? original;
@@ -59,7 +59,7 @@ public sealed class ExportTarget
     internal bool Matches(string input) => Comparer.Equals(Key(FullPath), Key(input)) ||
         Comparer.Equals(ResourcePath, Key(ResolvePath(input)));
 
-    // APFS 接收同名的预组和分解形式。只规范化比较键，文件操作仍保留实际路径。
+    // APFS accepts precomposed and decomposed forms of the same name. Normalize comparison keys only and use actual paths for file operations.
     private static string Key(string path) => OperatingSystem.IsMacOS() ? path.Normalize() : path;
 
     private static string ResolvePath(string path)

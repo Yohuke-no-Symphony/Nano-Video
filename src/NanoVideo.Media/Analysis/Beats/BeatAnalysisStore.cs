@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
 
-/// <summary>只缓存指定音轨自动分析的结果。用户修正由工程持有，不写回这里。</summary>
+/// <summary>Cache automatic analysis for the specified track. The project owns user corrections.</summary>
 public sealed class BeatAnalysisStore(string projectDirectory)
 {
     private const int VERSION = 1;
@@ -82,7 +82,7 @@ public sealed class BeatAnalysisStore(string projectDirectory)
         }
         catch (Exception error) when (error is JsonException or IOException)
         {
-            // 清缓存、外部截断或旧版本文件均可由原始 PCM 重建。
+            // Rebuild cleared, truncated or obsolete caches from the source PCM.
         }
         return null;
     }

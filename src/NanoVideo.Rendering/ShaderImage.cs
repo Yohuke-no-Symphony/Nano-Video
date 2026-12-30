@@ -6,7 +6,7 @@ namespace NanoVideo.Rendering;
 
 internal sealed class ShaderImage() : SafeHandleZeroOrMinusOneIsInvalid(true)
 {
-    // Skia 可能延迟读取或持有画面。最后一个图像引用释放后，原生层才能复用这块回读缓冲。
+    // Skia can defer reads or retain frames. Reuse this native readback buffer only after the last image reference is released.
     internal SKImage Take(SKImageInfo info)
     {
         try

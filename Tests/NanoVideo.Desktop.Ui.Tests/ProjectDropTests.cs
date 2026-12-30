@@ -192,21 +192,21 @@ public sealed class ProjectDropTests
         var host = new StudioHost(root.FullName);
         host.Configure(host.Settings with { AutoRefreshAssets = false });
         var studio = new StudioController(window, host);
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(root.FullName, "still.png"), true);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(root.FullName, "still.png"));
         using (var bitmap = new SKBitmap(8, 8))
         {
             bitmap.Erase(SKColors.Green);
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
             File.WriteAllBytes(image.Path, data.ToArray());
         }
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "movie.mkv"), true);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "movie.mkv"));
         await InspectorFixtures.MakeVideo(video.Path, false);
         var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid());
         var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) };
         var clip = new Clip(Guid.NewGuid(), "Layer", ClipKind.Shape, 0, 1) { Effects = [effect], Shape = new() };
         var track = new Track(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] };
         var music = new MusicController(Guid.NewGuid(), "Tempo") { Beats = BeatMap.Manual(120, 0, 1) };
-        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("Texture", 64, 64, new(30))
+        var file = FixtureMedia.Create(root.FullName, new ProjectDocument("Texture", 64, 64, new(30))
         {
             Sequence = new() { Tracks = [track], Controllers = [music] }, Assets = [image, video],
             Scripts = [new(material.ShaderId, "Shader", "Pattern", """

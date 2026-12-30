@@ -256,7 +256,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     {
         if (Playing && PauseAtFrameRequested is { } pause)
         {
-            // 从当前预览时窗的源帧步进一次，不能被下一次播放时钟回调吸回限帧位置。
+            // Step once from the source frame in the active window. The next clock callback must preserve that position.
             var cadence = PreviewCadence.Create(Rate, PreviewFrameRate, Editor.Origin, Range.Duration);
             var visible = cadence.SourceFrame(cadence.SlotAt(Position));
             var target = (visible + direction) * (double)Rate.Denominator / Rate.Numerator;

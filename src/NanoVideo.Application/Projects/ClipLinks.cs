@@ -3,10 +3,10 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>以独立的关联标识同步样式、关键帧或特效，不共享文案、媒体文件引用和时间位置。</summary>
+/// <summary>Synchronizes styles, keyframes or effects through independent link IDs while keeping text, media references and timing separate.</summary>
 public static class ClipLinks
 {
-    /// <summary>返回片段在指定关联范围中的资源标识。</summary>
+    /// <summary>Returns resource IDs for a clip in the specified link scope.</summary>
     public static Guid? Id(Clip clip, ClipLinkKind kind) => kind switch
     {
         ClipLinkKind.Style => clip.StyleLink,
@@ -15,7 +15,7 @@ public static class ClipLinks
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
-    /// <summary>用来源的当前属性建立双向关联，保持目标片段在时间线上的身份。</summary>
+    /// <summary>Establishes a two-way link from current source properties and preserves the target clip's timeline identity.</summary>
     public static ProjectDocument Connect(ProjectDocument document, Guid targetId, Guid sourceId, ClipLinkKind kind,
         bool keepCopiedDrivers = false)
     {
@@ -33,7 +33,7 @@ public static class ClipLinks
             ? Adopt(Assign(target, kind, group), connected, kind, keepCopiedDrivers: keepCopiedDrivers) : clip);
     }
 
-    /// <summary>保留解除关联时的外观，特效定义与脚本一并独立化。</summary>
+    /// <summary>Preserves the appearance when unlinking by creating independent effect definitions and scripts.</summary>
     public static ProjectDocument Disconnect(ProjectDocument document, Guid target, ClipLinkKind kind)
     {
         var active = document.Sequence.Tracks.SelectMany(t => t.Clips).Single(c => c.Id == target);
@@ -62,7 +62,7 @@ public static class ClipLinks
         return Update(document, clip => clip.Id == target ? independent : clip);
     }
 
-    /// <summary>传播一次编辑的属性差异，切分、裁剪和时间线切换不改动其他实例。</summary>
+    /// <summary>Propagates property changes from one edit. Splitting, trimming and switching timelines leave other instances untouched.</summary>
     public static ProjectDocument Propagate(ProjectDocument previous, ProjectDocument current)
     {
         if (previous.TimelineId != current.TimelineId || previous.Sequence == current.Sequence)
@@ -112,7 +112,7 @@ public static class ClipLinks
         {
             foreach (var (key, source) in changes)
             {
-                // 替换主内容只改变当前实例。链接在恢复相同内容类型后继续生效。
+                // Replacing the main content affects only this instance. Links resume when the same content type returns.
                 if (source.Id != clip.Id && clip.Kind == key.Content && Id(clip, key.Kind) == key.Id)
                 {
                     clip = Adopt(clip, source, key.Kind, old[source.Id]);
@@ -226,7 +226,7 @@ public static class ClipLinks
                 {
                     continue;
                 }
-                // 旧快照的顺序给出双向配对。重排后仍沿用目标驱动标识及其本地引用。
+                // The previous snapshot order pairs both sides. After reordering, retain target driver IDs and their local references.
                 var pairs = originals.Zip(targets).ToDictionary(pair => pair.First.Id);
                 for (var i = 0; i < drivers.Length; i++)
                 {

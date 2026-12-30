@@ -7,7 +7,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-// Worker 只传 ID 和范围。解析实体路径必须从宿主持有的工程文件取，冻结后不得回查源工程。
+// The worker passes only IDs and ranges. Resolve paths from the host's project file and never consult the source project after freezing.
 internal sealed class AssetContentReader
 {
     private readonly ProjectFile file;
@@ -34,7 +34,7 @@ internal sealed class AssetContentReader
         {
             if (items.TryGetValue(asset.Id, out var item))
             {
-                objects.Add(asset.Id, new ProjectAsset(asset.Id, asset.Kind, item.Path ?? "", item.Linked, asset.OffsetSeconds)
+                objects.Add(asset.Id, new ProjectAsset(asset.Id, asset.Kind, item.Path ?? "", asset.OffsetSeconds)
                 {
                     Alias = item.Name
                 });
@@ -89,32 +89,17 @@ internal sealed class AssetContentReader
             };
         }
         if (request.Kind == AssetReadKind.Bytes &&
-            (source.Linked || item.Linked || item.Type is AssetType.Audio or AssetType.Video))
+            item.Type is AssetType.Audio or AssetType.Video)
         {
             throw TypeMismatch();
         }
 
-        try
-        {
-            var path = source.Original(file.DirectoryPath)!;
-            if (!source.Linked)
-            {
-                AssetMetadata.Check(file.DirectoryPath, path, id, source.Kind == "Media" ? "Media" : "Resource");
-            }
-            EnsureCurrent(id, path);
-            var result = ReadFile(path, item, request);
-            EnsureCurrent(id, path);
-            return result;
-        }
-        catch (Exception error) when ((source.Linked || item.Linked) && error is IOException or InvalidDataException)
-        {
-            // 外链文件系统异常通常包含绝对路径，脚本与 MCP 只接收工程显示名。
-            throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", item.Name));
-        }
-        catch (UnauthorizedAccessException) when (source.Linked || item.Linked)
-        {
-            throw new UnauthorizedAccessException(item.Name);
-        }
+        var path = source.Original(file.DirectoryPath)!;
+        AssetMetadata.Check(file.DirectoryPath, path, id, source.Kind == "Media" ? "Media" : "Resource");
+        EnsureCurrent(id, path);
+        var result = ReadFile(path, item, request);
+        EnsureCurrent(id, path);
+        return result;
     }
 
     private byte[] Content(VersionSource source, bool typed) =>
@@ -124,7 +109,7 @@ internal sealed class AssetContentReader
             {
                 return JsonSerializer.SerializeToUtf8Bytes(objects.GetValueOrDefault(source.Id) ?? source.Content!);
             }
-            // 与版本冻结复用内容生成规则，保留未保存的设计、未改动文件的原缩进和编码。
+            // Reuse the version snapshot rules to preserve unsaved edits and the indentation and encoding of unchanged files.
             return source.BytesAsync(source.Original(file.DirectoryPath), token).GetAwaiter().GetResult();
         })).Value;
 

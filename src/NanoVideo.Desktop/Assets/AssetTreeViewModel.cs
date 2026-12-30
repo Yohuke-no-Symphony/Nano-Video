@@ -75,9 +75,6 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     private string? search;
 
     [ObservableProperty]
-    private bool canCollect;
-
-    [ObservableProperty]
     private bool hasEditableGraph;
 
     public bool Thumbnails => TwoColumns && ThumbnailSize > LIST_SIZE;
@@ -139,7 +136,6 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     {
         current = ScriptAssets.Normalize(current);
         document = current;
-        CanCollect = current.Assets.Any(asset => asset.Linked);
         folders = AssetFolders.All(document).ToDictionary(folder => folder.Id,
             folder => new AssetTreeRow(folder.Id, folder.Name, folder.ParentId)
             {

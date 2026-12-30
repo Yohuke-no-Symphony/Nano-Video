@@ -110,7 +110,6 @@ public sealed class WorkbenchIcon : TemplatedControl
             "FolderOpen" or "Open" => MaterialIconKind.FolderOpenOutline,
             "FolderAdd" => MaterialIconKind.FolderPlusOutline,
             "Import" => MaterialIconKind.Import,
-            "Collect" => MaterialIconKind.PackageVariantClosed,
             "Relink" => MaterialIconKind.LinkVariant,
             "Remove" => MaterialIconKind.MinusCircleOutline,
             "Plus" or "Add" => MaterialIconKind.Plus,

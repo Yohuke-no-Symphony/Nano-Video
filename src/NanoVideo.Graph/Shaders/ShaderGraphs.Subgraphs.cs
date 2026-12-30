@@ -17,7 +17,7 @@ public static partial class ShaderGraphs
         _ => true
     }).ToArray();
 
-    // 同一文件可以给时间轴提供渲染阶段，给调用方只提供图输出及其依赖。
+    // A file can supply rendering stages to the timeline while exposing only graph outputs and their dependencies to callers.
     internal static NodeGraph FunctionGraph(GraphAsset asset)
     {
         var graph = asset.Graph;

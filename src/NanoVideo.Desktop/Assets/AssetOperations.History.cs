@@ -59,7 +59,7 @@ internal static partial class AssetOperations
         return result;
     }
 
-    // 保留原始相对路径的写法，例如 #include "./Common.hlsli"。
+    // Preserve relative path spelling such as #include "./Common.hlsli".
     private static void RestoreIncludes(ProjectDocument current, ProjectDocument target, AssetFileEdit transaction)
     {
         foreach (var item in target.Scripts.Where(s => s.Kind == "Shader" && s.Path is not null))

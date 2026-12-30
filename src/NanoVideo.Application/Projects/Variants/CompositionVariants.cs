@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>创建独立可编辑的合成变体，按最后一次接受的源版本计算更新。</summary>
+/// <summary>Creates an independently editable composition variant and calculates updates against the last accepted source version.</summary>
 public static partial class CompositionVariants
 {
     public static async Task<ProjectDocument> CreateAsync(ProjectFile file, Guid sourceId, string name,

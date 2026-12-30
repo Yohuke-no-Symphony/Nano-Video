@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>以音轨自身的起始采样为零点。拍点采用秒数，变速或校正后的实际间隔优先于标称速度。</summary>
+/// <summary>Beat times are seconds from the audio track's first sample. Actual intervals after tempo changes or corrections take precedence over nominal tempo.</summary>
 public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
 {
     public static BeatMap Empty => new(0, [], 0);
@@ -66,7 +66,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
         return new(bpm, [.. points]);
     }
 
-    /// <summary>半速保留首拍开始的隔拍。倍速在现有拍点之间插入中点，保留局部节奏变化。</summary>
+    /// <summary>Half speed keeps alternate beats starting at the first. Double speed inserts midpoints between beats to preserve local tempo changes.</summary>
     public BeatMap ScaleTempo(double factor, double durationSeconds)
     {
         ValidateTime(durationSeconds);
@@ -141,7 +141,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
             : this with { Points = [.. Points.AsSpan(0, index), .. Points.AsSpan(index + 1)] };
     }
 
-    /// <summary>首拍为零，在相邻拍点间插值。边缘按最近间隔延伸，空拍表返回零。</summary>
+    /// <summary>Interpolates between beats starting at zero. Extrapolates from the nearest interval at either end and returns zero for an empty beat map.</summary>
     public double BeatAt(double seconds)
     {
         if (!double.IsFinite(seconds))

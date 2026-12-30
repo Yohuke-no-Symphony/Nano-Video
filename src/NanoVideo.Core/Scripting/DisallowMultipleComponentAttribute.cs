@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Scripting;
 
-/// <summary>同一宿主只能挂一个声明此约束的类型或其派生类型，禁用后仍占用名额。</summary>
+/// <summary>A host accepts only one instance of this type or any derived type, even when the instance is disabled.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = true)]
 public sealed class DisallowMultipleComponentAttribute : Attribute
 {

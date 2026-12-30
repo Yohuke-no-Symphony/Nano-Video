@@ -7,10 +7,8 @@ public sealed class ProjectMasterTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("vm-master-");
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void NewMasterReusesTemplateBindingsAndKeepsAnalysisTracks(bool link)
+    [Fact]
+    public void NewMasterReusesTemplateBindingsAndKeepsAnalysisTracks()
     {
         var master = Path.Combine(root.FullName, "原主轨.wav");
         var analysis = Path.Combine(root.FullName, "分轨.wav");
@@ -19,20 +17,20 @@ public sealed class ProjectMasterTests : IDisposable
         File.WriteAllText(analysis, "analysis");
         File.WriteAllText(selected, "selected");
         var template = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("工程模板"));
-        template = AssetCatalog.Import(AssetCatalog.Import(template, master, false), analysis, false);
+        template = AssetCatalog.Import(AssetCatalog.Import(template, master), analysis);
         var initial = template.Document with { MasterId = template.Document.Assets[0].Id };
         var project = initial with
         {
             Name = "新工程",
             Graphs = [new(Guid.NewGuid(), "音频", new([new(Guid.NewGuid(), "Audio", "输入", 0, 0) { AssetId = initial.MasterId }], []))]
         };
-        var copy = ProjectCreationService.Create(root.FullName, project, template, selected, link);
+        var copy = ProjectCreationService.Create(root.FullName, project, template, selected);
         var saved = ProjectStore.Open(copy.Path);
         var savedMaster = saved.Document.Assets[0];
         Assert.Equal(2, saved.Document.Assets.Length);
         Assert.Equal(initial.MasterId, saved.Document.MasterId);
         Assert.Equal(savedMaster.Id, saved.Document.Graphs.Single().Graph.Nodes[0].AssetId);
-        Assert.Equal(link, savedMaster.Linked);
+        File.Delete(selected);
         Assert.Equal("selected", File.ReadAllText(AssetCatalog.Resolve(saved, savedMaster)));
         Assert.Equal("analysis", File.ReadAllText(AssetCatalog.Resolve(saved, saved.Document.Assets[1])));
         Assert.Equal("original", File.ReadAllText(AssetCatalog.Resolve(template, template.Document.Assets[0])));

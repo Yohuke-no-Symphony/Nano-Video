@@ -11,9 +11,9 @@ public sealed class CompositionPropertyTests
     [Fact]
     public void UnpublishingLegacyFieldsKeepsEditsBoundToTheirLayerUntilIndividuallyReset()
     {
-        var original = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "original.png", true);
-        var alternate = original with { Id = Guid.NewGuid(), Path = "alternate.png" };
-        var revised = original with { Id = Guid.NewGuid(), Path = "revised.png" };
+        var original = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/original.png");
+        var alternate = original with { Id = Guid.NewGuid(), Path = "Assets/alternate.png" };
+        var revised = original with { Id = Guid.NewGuid(), Path = "Assets/revised.png" };
         var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 1) { Text = new("Source") };
         var image = new Clip(Guid.NewGuid(), "Artwork", ClipKind.Image, 1, 1) { AssetId = original.Id };
         var text = new CompositionAddress(new(title.Id, nameof(TextLayer.Content)));
@@ -47,9 +47,9 @@ public sealed class CompositionPropertyTests
     [Fact]
     public void EditingAFormerImageAsVideoMigratesOnlyTheMatchingLegacyAddress()
     {
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "old.png", true);
-        var original = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "clip.mp4", true);
-        var replacement = original with { Id = Guid.NewGuid(), Path = "new.mp4" };
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/old.png");
+        var original = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/clip.mp4");
+        var replacement = original with { Id = Guid.NewGuid(), Path = "Assets/new.mp4" };
         var video = new Clip(Guid.NewGuid(), "Poster", ClipKind.Video, 0, 2) { AssetId = original.Id };
         var card = Timeline("Card", video);
         var asset = new CompositionAddress(new(video.Id, nameof(Clip.AssetId)));
@@ -147,8 +147,8 @@ public sealed class CompositionPropertyTests
     [Fact]
     public void MaterialTextureAcceptsVideoAndReflectedFieldsSupersedeObsoleteStoredTypes()
     {
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "cover.png", true);
-        var movie = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "loop.mp4", true);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/cover.png");
+        var movie = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/loop.mp4");
         var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid())
         {
             Textures = new() { ["slope"] = image.Id }, Values = new() { ["still"] = [.5f], ["old"] = [.3f] }

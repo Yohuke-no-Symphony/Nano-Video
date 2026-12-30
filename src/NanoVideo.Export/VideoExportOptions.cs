@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Export;
 
-/// <summary>视频编码、音轨、章节和导出目标策略。</summary>
+/// <summary>Policies for video encoding, audio tracks, chapters and export destinations.</summary>
 public sealed record VideoExportOptions(
     string? FfprobePath = null,
     VideoCodec Codec = VideoCodec.H264,

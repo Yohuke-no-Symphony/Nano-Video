@@ -136,7 +136,7 @@ internal sealed partial class StudioController
         name.Input.Name = "ShaderNodeName";
         void Update(VisualNode target, VisualNode changed, bool previewOnly)
         {
-            // 固定检查器可能属于未打开的图，副本也可能共享节点 ID。只改创建此表单的图版本。
+            // A pinned inspector may refer to a closed graph and copies may share node IDs. Edit only the version that created this form.
             if (readOnly || closing || Operations.IsEditingRestricted || !name.Input.IsAttachedToVisualTree() ||
                 !name.Input.IsEffectivelyEnabled || !ReferenceEquals(Document, original) ||
                 !original.Graphs.Any(item => ReferenceEquals(item, graph)))

@@ -39,7 +39,7 @@ internal sealed class AdaptivePreview
             {
                 return;
             }
-            // 留下约 20% 帧预算给界面和调度。回升一级需要能承担约四倍像素，采用较长窗口避免来回切换。
+            // Reserve about 20% for UI and scheduling. Moving up costs four times the pixels, so use a longer window to avoid oscillation.
             over = workSeconds > frameSeconds * .8 ? over + 1 : 0;
             under = workSeconds < frameSeconds * .2 ? under + 1 : 0;
             if (over >= 3 && divisor < 4)

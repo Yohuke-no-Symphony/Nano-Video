@@ -4,7 +4,7 @@ using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Timeline;
 
-// 订阅和可见区需求在 UI 线程合并，每份源同时只运行一个可取消的批次。
+// Coalesce subscriptions and viewport requests on the UI thread. Run one cancellable batch per source.
 internal sealed class TimelineAudioSession(TimelineAudioLibrary library, IStudioTaskService tasks,
     string directory, string path, string hash)
 {
@@ -161,7 +161,7 @@ internal sealed class TimelineAudioSession(TimelineAudioLibrary library, IStudio
         }
         catch (OperationCanceledException) when (!subscribers.Contains(owner))
         {
-            // 其他窗口仍持有此源时，下一批转交给仍在使用它的窗口。
+            // If another window still holds the source, transfer the next batch to a remaining subscriber.
         }
         catch (Exception error)
         {

@@ -37,7 +37,7 @@ public static class SubgraphExtraction
         List<Connection> inner = [];
         List<Connection> outer = [];
 
-        // 读取的隐式依赖也跨越选区边界。多个读取和同一声明的直接连线共用一个子图输入。
+        // Implicit read dependencies also cross selection boundaries. Reads and direct wires from the same declaration share one subgraph input.
         var byId = graph.Nodes.ToDictionary(node => node.Id);
         Dictionary<Guid, Guid> inputsById = [];
         for (var i = 0; i < members.Count; i++)
@@ -109,7 +109,7 @@ public static class SubgraphExtraction
         }
         if (outputs == 0)
         {
-            // 选区尚未接到下游时，公开末端节点的结果；内部计算仍保留为实现细节。
+            // If the selection has no downstream connections, expose terminal node results and keep internal calculations private.
             foreach (var member in members.Where(node => node.Kind != "GraphInput" &&
                          !graph.Connections.Any(edge => edge.From == node.Id)).ToArray())
             {

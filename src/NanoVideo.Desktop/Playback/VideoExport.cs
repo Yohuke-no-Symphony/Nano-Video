@@ -54,7 +54,7 @@ internal static class VideoExport
         token.ThrowIfCancellationRequested();
         snapshot.Verify();
         var file = snapshot.File;
-        // 每个任务完成都会删除自己的目录，输出也不能放进相邻任务的临时目录。
+        // Each job removes its own directory on completion. Keep output out of every other job's temporary directory too.
         if (output.IsWithin(Path.GetDirectoryName(file.DirectoryPath)!))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidPath"));

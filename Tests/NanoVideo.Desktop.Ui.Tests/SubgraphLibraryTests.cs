@@ -19,7 +19,7 @@ public sealed class SubgraphLibraryTests : IDisposable
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原作"));
         var image = Path.Combine(file.DirectoryPath, "测试.png");
         File.WriteAllBytes(image, [1, 2, 3]);
-        file = AssetCatalog.Import(file, image, true);
+        file = AssetCatalog.Import(file, image);
         var document = AssetFolders.Create(file.Document, AssetFolders.Root, "效果");
         var script = NodeCatalog.Create("Code", 0, 0);
         var code = ScriptLanguage.CreateClass("Code", script.Label, script.Id)
@@ -85,7 +85,7 @@ public sealed class SubgraphLibraryTests : IDisposable
         Assert.DoesNotContain(actual.Graphs, g => file.Document.Graphs.Any(original => original.Id == g.Id));
         Assert.All(actual.Assets, item =>
         {
-            Assert.False(item.Linked);
+            Assert.StartsWith("Assets/", item.Path);
             Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(reopened, item)));
         });
         var flat = Subgraphs.Expand(actual.Graphs.Single(g => g.Id == edited.Id).Graph, actual.Graphs);

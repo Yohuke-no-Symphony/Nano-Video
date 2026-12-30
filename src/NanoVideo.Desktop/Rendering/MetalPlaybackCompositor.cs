@@ -37,7 +37,7 @@ internal sealed class MetalPlaybackCompositor
             {
                 return;
             }
-            // 不能在 UI 线程等待空位。没进队的帧仍保留完整绘制指令。
+            // Never wait for a free slot on the UI thread. Frames outside the queue retain their drawing commands.
             frame.Retain();
             if (!pending.TryAdd(frame))
             {
@@ -82,7 +82,7 @@ internal sealed class MetalPlaybackCompositor
                 return;
             }
             using var backend = new GRMtlBackendContext { DeviceHandle = Device, QueueHandle = queue };
-            // 与工作台的 Avalonia.Skia 使用相同的路径栅格化方式，避免轮廓边缘像素变化。
+            // Use the same path rasterization as Avalonia.Skia to keep contour pixels identical.
             using var context = GRContext.CreateMetal(backend, new GRContextOptions { AvoidStencilBuffers = true });
             if (context is null)
             {

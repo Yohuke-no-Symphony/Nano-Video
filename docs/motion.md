@@ -1,58 +1,60 @@
-# 用图层制作可复用的节目卡
+# Build a reusable program card with layers
 
-## 把素材排到时间线
+English · [简体中文](motion.zh-CN.md)
 
-一条普通轨道同时表示一行剪辑和一层合成顺序。文字、形状、图片、视频、音频、MIDI、特效与预合成都可以放在这一行。要让两张画面同时出现，把它们放在不同的行，靠上的画面覆盖下方。轨道组用于整理层级和统一变换。
+## Arrange media on the timeline
 
-默认可以自由留空。拖动不会吸附、移动后续片段或自动换到另一行。首尾相接允许放置，普通片段相交会取消整次操作。选择「覆盖编辑」后再放置，覆盖区间外的内容保留源时间和关键帧。需要同轨画面重叠时在两个相邻镜头之间设置转场。要切开或覆盖部分转场，请先移除转场。
+A standard track is both an editing row and a layer in compositing order. Text, shapes, images, video, audio, MIDI, effects and precompositions share that row. Put simultaneous pictures on separate rows. Higher pictures cover lower ones. Use track groups for hierarchy and shared transforms.
 
-片段随视频一起播放原声。分离原声会在同组下方创建新的通用轨道，原视频关闭声音。视频、独立配音与音频驱动特效的具体规则见[混音与采样](tracks.md)。
+Leave gaps freely. Dragging does not snap, ripple later clips or switch rows automatically. Clips may touch edge to edge. Overlapping normal clips cancels the whole operation. In overwrite mode, material outside the overwritten interval keeps source timing and keys. For overlap on one track, add a transition between adjacent shots. Remove it before cutting or overwriting part of it.
 
-## 定位、选择和移动关键帧
+Video plays with its sound. Detaching creates a standard track below in the same group and disables the video's sound. See [mixing and sampling](tracks.md) for video, voiceover and audio-driven effects.
 
-用时间数字和刻度线所在的一行定位或拖动播放头。标记行、音频波形、轨道和属性行上的操作保留播放位置。概览只调整视野。例如在第 10 秒暂停，在第 20 秒的空白处单击，然后按 `M`，标记仍落在第 10 秒。
+## Seek, select and move keys
 
-单击普通轨道的空白处可清空选择，并把该轨设为粘贴目标。键盘粘贴从播放头开始，右键菜单的「粘贴到此处」从鼠标位置开始。拖动轨道间隙或末轨下方的空白区域可跨轨框选片段。按住 Ctrl、Command 或 Shift 可以增减选择。
+Click or drag on the ruler with time labels to move the playhead. Marker rows, waveforms, tracks and property rows preserve playback position. The overview only changes the visible area. For example, pause at second 10, click a blank spot at second 20 and press `M`. The marker still lands at second 10.
 
-在展开的属性行从空白处起框可跨行选择关键帧。拖动任一选中的键会平移整组，保持它们在作品中的时间差。复制后粘贴到原来的各个通道，最早的键落在粘贴位置。Delete 只删除所选键。位置和缩放的两个分量共享同一键时刻，可分别设置切线。Esc 或丢失鼠标捕获会取消拖动。锁轨、越界或与未选键冲突时整组保持不变。
+Click an empty part of a standard track to clear the selection and make it the paste target. Keyboard paste starts at the playhead. **Paste here** in the context menu starts at the pointer. Drag from gaps or below the last track to marquee-select clips across tracks. Hold Ctrl, Command or Shift to adjust the selection.
 
-## 制作一张节目卡
+On expanded property rows, start a marquee in an empty area to select keys across rows. Drag any selected key to move the group with relative timeline times intact. Paste back to the original channels with the earliest key at the paste position. Delete removes only selected keys. Position and scale axes share key times and have separate tangents. Esc or losing pointer capture cancels a drag. Locks, bounds and collisions with unselected keys leave the entire group in place.
 
-1. 从空白时间线开始。在上方添加文字或形状，也可以在目标轨道的空白处右击添加。双击画布中的文字进入编辑，Enter 确认，Shift + Enter 换行，Esc 取消。
-2. 将图标和人物图片拖到不同的行。带有大面积透明留白的素材可选「按可见区域适配」。选框、旋转中心和渲染都以适配后的内容为准。若图像本身需要保留留白，可选「完整显示」。
-3. 用形状绘制背景。启用渐变填充后可以选择径向渐变。贝塞尔路径支持移动顶点和控制柄，描边进度从 0 增大到 1 可画出线条。蒙版可反向、羽化和移动。
-4. 展开关键帧通道，为位置、缩放、不透明度、文字显示进度、描边进度和蒙版参数设定时间和值。片段使用局部时间，组使用时间线时间。逐字动画按组合字符分段。
-5. 在需要替换的文字和图片片段上填写「公开字段名」。回到主时间线，把版式时间线从「项目」面板拖入需要的位置，选中预合成片段，即可在属性面板里填写本次节目内容。字段用内部标识匹配，改显示名不会抹掉已填内容。
+## Create a card
 
-## 复用、复制和关联
+1. Start with a blank timeline. Add text or a shape from the toolbar or by right-clicking an empty area of the target track. Double-click text on the canvas to edit. Enter accepts, Shift + Enter starts a new line and Esc cancels.
+2. Drag icons and portraits to different rows. Fit to visible content for images with extensive transparent margins. Bounds, pivot and rendering use that fit. Use full-image fit to keep the margins.
+3. Draw the background with shapes. Enable gradient fill to choose a radial gradient. Edit Bézier vertices and handles. Animate stroke progress from 0 to 1 to draw a line. Invert, feather or move a mask.
+4. Expand keyframe channels to set times and values for position, scale, opacity, text reveal, stroke progress and mask parameters. Clips use local time. Groups use timeline time. Text animation respects grapheme clusters.
+5. Give replaceable text and image clips an exposed field name. In the main timeline drag the layout timeline from **Project** into position. Select the precomposition and fill in this program's content in Properties. Internal field IDs preserve values across display name changes.
 
-- 每次插入同一份合成，都可以独立设置外层时间、位置和字段。进入预合成修改内部版式会影响引用同一份版式的实例。
-- 普通复制粘贴会为嵌套合成、特效图、子图、曲线和脚本创建独立副本。原始媒体仍然共用。希望保持设计同步时使用「关联粘贴」。
-- 在「管理关联」中可分别关联样式、动画或特效。取消关联时保留当前外观。选择预合成的「独立副本」可单独修改其内部设计。
-- 预合成不能通过直接或间接嵌套引用自己。导出主时间线时按外层片段的源入点与速率取样，子合成的透明区域保留下层画面。
+## Reuse, copy and link
 
-## 把处理步骤保存为效果
+- Insert the same composition with independent outer timing, placement and field values. Editing the internal layout affects all instances referencing it.
+- Normal copy and paste creates independent nested compositions, effect graphs, subgraphs, curves and scripts. Source media stays shared. **Linked paste** keeps the design in sync.
+- **Manage links** lets you link style, animation and effects separately. Unlinking preserves the current look. Choose an independent copy of a precomposition to edit its internal design separately.
+- Compositions cannot contain themselves directly or indirectly. Main timeline export samples children with the outer clip's source in point and speed. Transparent areas reveal layers below.
 
-**从图层提取。** 在时间线上右击有画面的片段，选「提取为效果」。以可编程版《夜航》的星光图层为例，保留组件、控制不透明度的驱动、星轨滤镜和星光材质。手工关键帧默认留在原图层，也可以勾选要迁移的属性。预览后用「关联原图层」保存。工程会新增一个 `.nvgraph` 文件，并用一个实例替换原图层中勾选的步骤。画面素材、裁切、蒙版、位置和其他未选内容保留。选「只保存效果」时，原图层继续使用原来的步骤。
+## Save processing steps as an effect
 
-**从零组装。** 在「项目」面板的图菜单或节点编辑器工具栏选「新建可复用效果」。可从图层直通输出开始，加入音乐驱动、已编译的组件、普通滤镜和材质。用测试图层或工程中的图片试调，修改公开参数和预览时间。保存后可在节点编辑器继续连线。试调画面不会成为效果的新素材依赖。组件和材质脚本仍受工程的信任设置约束。
+**Extract from a layer.** Right-click a visual clip and select **Extract as effect**. For the starlight layer in the programming edition of Night Voyage, keep the component, opacity driver, star trail filter and starlight material. Manual keys stay on the layer unless you select properties to move. Preview and save with **Link original layer**. A new `.nvgraph` and one instance replace the selected steps. Media, trimming, masks, position and other unselected items stay. Choose **Save effect only** to keep the original processing steps too.
 
-把效果拖到有画面的目标片段。需要的来源会在放置时确认，只存在一个音乐输入和一个音乐控制器时会自动匹配。选中实例后在检查器的组件卡片里改参数、打关键帧或改驱动。通过实例的开始位置和时长可以只在片段的一部分应用处理。节点编辑器的「查看使用此图的实例」列出相关时间线、轨道和片段，包括经父图使用的实例。
+**Build from scratch.** Choose **New reusable effect** from the Project graph menu or node editor toolbar. Begin with a layer passed straight through. Add music drivers, compiled components, filters and materials. Try a test layer or project image and adjust public parameters and preview time. You can keep wiring in the node editor after saving. The test picture stays out of the dependency list. Project trust still applies to component and material scripts.
 
-- 修改黑板的数值或向量默认值后，未覆盖的实例继承新值。改输入的显示名或顺序仍保留已有实例的设置。在用的输入需要先重绑定到同类型端口，再删除或改型。
-- 实例输入的「输入选项」可单独恢复默认值、解除驱动或移除动画。完整重置会同时清掉该输入的手工值、驱动、关键帧和烘焙区间。右击媒体输入可选择「使用图默认值」或「断开此输入的来源」。后者即使图里设置了默认素材也会保持断开。
-- 图层上已有多段滤镜时，只能一次提取连续且在同一变换阶段的步骤。已封装的可复用效果不能再次当作内部滤镜打包。仍有其他对象直接读取选中步骤时，关联会被阻止。可以保留原图层，改用「只保存效果」。
-- 有未保存的改动时，效果和关联先保留在内存里，保存工程后文件才会落盘。若第二条时间线已经使用该效果，请先撤销第二次放置，再撤销创建效果的工程操作。
+Drag the effect onto a visual clip. Confirm required sources when placing it. One music input and one music controller match automatically. Edit parameters, keys and drivers in the instance's Inspector card. Limit processing to part of a clip with instance start and duration. In the node editor, list graph instances to see timelines, tracks and clips, including uses through parent graphs.
 
-## 需要数据驱动时
+- Unmodified instances inherit new numeric or vector blackboard defaults. Renaming or reordering inputs preserves settings. Before deleting or changing the type of an input in use, rebind to a port of the same type.
+- **Input options** can restore a default, unlink a driver or remove animation separately. A full reset clears the value, driver, keys and baked ranges. Right-click a media input to use its graph default or disconnect the source. A disconnected input stays empty even when the graph has a default asset.
+- Extract only contiguous filter steps at the same transform stage. Reusable effects cannot themselves be packed as inner filters. Direct readers of selected steps prevent linking. Use **Save effect only** to retain the original layer.
+- With unsaved changes, effects and links stay in memory until project save. If a second timeline uses the effect, undo that placement before undoing creation.
 
-在特效实例上选择输入源。绑定轨道跟随该行的活动片段，绑定片段跟随选定的内容，绑定素材按时间线位置读取原文件。切分后已有绑定包含两段，可再改为仅跟随其中一段。普通复制不会把副本自动加到已有输入中。
+## Drive an effect with data
 
-| 同时有效的数据 | 取值方式 |
+Choose an input on the effect instance. Track bindings follow active clips in a row, clip bindings follow selected content and asset bindings read the file at timeline time. A split retains both halves in an existing binding. You can narrow it to one. Normal copies do not join existing inputs automatically.
+
+| Simultaneous inputs | Result |
 | --- | --- |
-| 音频 | 先混合原始信号，再分析波形或频谱 |
-| MIDI | 按时间合并事件 |
-| 图像与遮罩 | 按画面层级合成 |
-| 位置、锚点等图层属性 | 读取上方有效片段 |
+| Audio | Mix raw signals before waveform or spectrum analysis |
+| MIDI | Merge events by time |
+| Images and masks | Composite in layer order |
+| Position, anchor and other layer properties | Use the upper active clip |
 
-在主时间线预览切点，再通过「文件 → 导出视频」输出 MP4。没有可听声部时导出的视频只有画面。工程和命令行用法见[导出说明](export.md)。
+Preview cuts on the main timeline and choose **File → Export video** for MP4. A project with no audible parts produces a video-only file. See [export](export.md) for project and command-line workflows.

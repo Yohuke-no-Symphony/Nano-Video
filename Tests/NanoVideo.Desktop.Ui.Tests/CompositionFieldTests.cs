@@ -91,8 +91,8 @@ public sealed class CompositionFieldTests
     {
         var root = Directory.CreateTempSubdirectory("nv-instance-options-");
         var font = new ProjectResource(Guid.NewGuid(), "Assets/Heading" + extension);
-        var art = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "cover.png", true);
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "motion.mkv"), true);
+        var art = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/cover.png");
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "motion.mkv"));
         await InspectorFixtures.MakeVideo(video.Path, false);
         var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid());
         var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) };
@@ -100,9 +100,9 @@ public sealed class CompositionFieldTests
         var sequence = new TimelineSequence { Tracks = [new(Guid.NewGuid(), "Card", TrackKind.Standard) { Clips = [title] }] };
         sequence = CompositionProperties.Expose(sequence, new(new(title.Id, "FontAssetId")), "Font");
         sequence = CompositionProperties.Expose(sequence, new(new(effect.Id, "backdrop")), "Backdrop");
-        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("Card", 320, 180, new(30))
+        var file = FixtureMedia.Create(root.FullName, new ProjectDocument("Card", 320, 180, new(30))
         {
-            Sequence = sequence, Assets = [art, video, new(Guid.NewGuid(), AssetKind.Audio, "sound.wav", true)],
+            Sequence = sequence, Assets = [art, video, new(Guid.NewGuid(), AssetKind.Audio, "Assets/sound.wav")],
             Scripts = [new(material.ShaderId, "Shader", "Grade", """
                 Texture2D<float4> backdrop;
                 SamplerState blade;

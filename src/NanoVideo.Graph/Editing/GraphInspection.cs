@@ -12,7 +12,7 @@ public sealed record GraphInspection(
     internal HashSet<(Guid Node, string Port, bool Output)> BlockedInputs { get; init; } = [];
     internal Connection[] Dependencies { get; init; } = [];
 
-    /// <summary>返回从指定端口正向或反向连线时，能新建或替换连接且不会形成循环依赖的端口。</summary>
+    /// <summary>Returns ports that allow adding or replacing connections in either direction without creating a dependency cycle.</summary>
     public IReadOnlySet<(Guid Node, string Port, bool Output)> ConnectionTargets((Guid Node, string Port, bool Output) source)
     {
         HashSet<(Guid Node, string Port, bool Output)> targets = [];

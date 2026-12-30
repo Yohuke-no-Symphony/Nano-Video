@@ -14,7 +14,7 @@ internal sealed partial class TimelineBoard
         {
             return null;
         }
-        // 轨道头和空隙指向整轨，片段本体指向片段。挂组件不改变播放头或片段时间。
+        // Headers and gaps target the track. Clip bodies target the clip. Attaching components preserves timing and playhead position.
         var clip = row.Clip ?? (point.X < HEADER ? null : ClipAt(row.Track, time));
         if (editor.CanDropComponent?.Invoke(script, new(row.Track.Id, clip?.Id)) != true)
         {

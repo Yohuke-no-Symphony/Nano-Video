@@ -4,7 +4,7 @@ using NanoVideo.Media.Interop;
 
 namespace NanoVideo.Media;
 
-/// <summary>播放素材或时间线混音，有声时跟随音频设备，无声时使用单调时钟。</summary>
+/// <summary>Play a source or timeline mix on the audio device clock, falling back to a monotonic clock for silent playback.</summary>
 public sealed class AudioPlayer : IDisposable
 {
     private readonly object gate = new();
@@ -63,7 +63,7 @@ public sealed class AudioPlayer : IDisposable
             {
                 if (tick is not { } timestamp)
                 {
-                    // 设备时钟可以在相邻两次填充缓冲之间前进。查询与释放互斥，暂停等待泵结束时不持有此锁。
+                    // The clock can advance between fills. Serialize queries with disposal and release this lock before waiting for the pump to pause.
                     lock (clockGate)
                     {
                         if (activeOutput != null)
@@ -74,7 +74,7 @@ public sealed class AudioPlayer : IDisposable
                             }
                             catch (IOException)
                             {
-                                // 断开设备由播放线程统一报告，当前帧仍用上次成功读取的位置。
+                                // The playback thread reports disconnects. Keep the last known position for this frame.
                             }
                         }
                     }
@@ -88,7 +88,7 @@ public sealed class AudioPlayer : IDisposable
 
     public void Play(string path, double seconds = 0) => Play(path, seconds, double.PositiveInfinity, 0);
 
-    /// <summary>按素材时钟流式播放音轨。音轨前后缺少的采样补静音，至指定结束位置停止。</summary>
+    /// <summary>Stream against the source clock, padding unavailable samples with silence up to the requested end.</summary>
     public void Play(string path, double seconds, double endSeconds, double audioOffsetSeconds)
     {
         ValidatePosition(seconds);
@@ -119,14 +119,14 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
-    /// <summary>从时间线的绝对位置开始播放，直到指定范围结束。</summary>
+    /// <summary>Play from an absolute timeline position to the end of the requested range.</summary>
     public void Play(AudioMix audio, double seconds, double endSeconds)
     {
         ArgumentNullException.ThrowIfNull(audio);
         Play(audio.Read, seconds, endSeconds, !audio.HasAudio);
     }
 
-    /// <summary>按同一个设备时钟流式试听，读取器在后台填充每个采样块。</summary>
+    /// <summary>Stream an audition on the same device clock while the reader fills blocks in the background.</summary>
     public void Play(AudioSampleReader reader, double seconds, double endSeconds) =>
         Play(reader, seconds, endSeconds, false);
 

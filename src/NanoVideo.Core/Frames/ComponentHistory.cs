@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Frames;
 
-/// <summary>每条实例流按时间步查找，按照最近使用顺序在各流之间回收。调用方串行化同一会话的读取和写入。</summary>
+/// <summary>Looks up each instance stream by time step and evicts across streams in least-recently-used order. Callers serialize reads and writes within a session.</summary>
 public sealed class ComponentHistory<TKey, TState> : IDisposable where TKey : notnull where TState : class
 {
     private readonly Dictionary<TKey, SortedList<long, LinkedListNode<ComponentCheckpoint<TKey, TState>>>> streams = [];
@@ -18,7 +18,7 @@ public sealed class ComponentHistory<TKey, TState> : IDisposable where TKey : no
 
     public bool Contains(TKey key, long tick) => streams.TryGetValue(key, out var stream) && stream.ContainsKey(tick);
 
-    /// <summary>返回不晚于指定时间的最近快照。借用的状态在下次写入或清空之前有效。</summary>
+    /// <summary>Returns the latest snapshot at or before the given time. Borrowed state remains valid until the next write or clear.</summary>
     public (long Tick, TState State)? Find(TKey key, long target)
     {
         if (!streams.TryGetValue(key, out var stream))
@@ -61,7 +61,7 @@ public sealed class ComponentHistory<TKey, TState> : IDisposable where TKey : no
         }
     }
 
-    /// <summary>接管一个已完成的快照。预算不足仅跳过缓存，所有权仍由此方法接收。</summary>
+    /// <summary>Takes ownership of a completed snapshot even if the cache budget is too small to store it.</summary>
     public void Remember(TKey key, long tick, TState state, long bytes)
     {
         ArgumentNullException.ThrowIfNull(state);

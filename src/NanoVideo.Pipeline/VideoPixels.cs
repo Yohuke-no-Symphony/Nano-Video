@@ -9,7 +9,7 @@ internal sealed class VideoPixels
     private nint handle;
     private VideoFrameStorage? borrowed;
 
-    // 解码帧为只读快照。SKPicture 可能在解码缓存逐出该帧后重绘，像素必须活到 Skia 释放图像。
+    // Decoded frames are read-only snapshots. SKPicture can redraw after cache eviction, so pixels must remain valid until Skia releases the image.
     internal static SKImage Borrow(VideoFrameStorage storage)
     {
         var frame = storage.Frame;

@@ -31,7 +31,7 @@ public static class ProjectSubclips
         return document with { Subclips = document.Subclips.Where(s => s.Id != id).ToArray() };
     }
 
-    /// <summary>只复制本次生成了新媒体标识的选段，沿用同一份媒体的合成副本共享原选段。</summary>
+    /// <summary>Copies selections only for media assigned new IDs. Copies of compositions sharing media also share the original selections.</summary>
     public static ProjectDocument CopyForAssets(ProjectDocument target, ProjectDocument source,
         IReadOnlyDictionary<Guid, Guid> assetIds)
     {

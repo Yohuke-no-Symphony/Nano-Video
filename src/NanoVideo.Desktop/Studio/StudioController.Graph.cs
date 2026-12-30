@@ -207,7 +207,7 @@ internal sealed partial class StudioController
     {
         if (committingNodeField.HasValue && selectedNode == committingNodeField)
         {
-            // 字段拖动只提交该项，保留其余尚未应用的表单草稿。
+            // Commit only the dragged field and retain other pending form edits.
             return;
         }
         properties.Children.Clear();
@@ -452,7 +452,7 @@ internal sealed partial class StudioController
             properties.Children.Add(row);
         }
 
-        var effect = node.Kind is "Ring" or "GroupedBars" or "Lanes" or "MirrorSpectrum" or "Stage";
+        var effect = MusicVisual.Catalog.TryGet(node.Kind, out var visual);
         if (effect || node.Kind is "Map" or "Spectrum" or "DualSpectrum" or "Energy" or "Waveform" or "Code"
             or "Shader" or "Bars" or "Notes" or "Particles" or "Backdrop")
         {
@@ -508,7 +508,7 @@ internal sealed partial class StudioController
             properties.Children.Add(new InspectorRow(label, input, drag: drag));
         }
 
-        if (effect && node.Kind != "Stage")
+        if (visual is { Anchor: true })
         {
             var x = new TextBox { Text = node.Settings.GetValueOrDefault("AnchorX", "0.5") };
             var y = new TextBox { Text = node.Settings.GetValueOrDefault("AnchorY", "0.5") };
@@ -521,11 +521,11 @@ internal sealed partial class StudioController
                 Drag(drag, (n, v) => n with { Settings = new(n.Settings) { [id] = v.ToString("R", CultureInfo.InvariantCulture) } });
             }
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("ChannelAnchor"), anchor));
-            if (node.Kind is "GroupedBars" or "Lanes")
+            if (visual.Scroll)
             {
                 AddParameter("Speed", UiLanguage.Resource("GraphSpeed"), 300);
             }
-            if (node.Kind == "GroupedBars")
+            if (visual.SwitchLayout)
             {
                 AddParameter("SwitchTime", UiLanguage.Resource("GraphLayoutSwitch"), 0);
             }
@@ -743,7 +743,7 @@ internal sealed partial class StudioController
         {
             AddGroupActions(properties, CurrentDefinition!, node, null, scheme =>
             {
-                // 仅提交分组方案，保留未应用的属性草稿。
+                // Commit only the grouping scheme and keep pending property edits.
                 committingNodeField = node.Id;
                 try
                 {

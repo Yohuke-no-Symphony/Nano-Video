@@ -5,7 +5,7 @@ namespace NanoVideo.Timeline;
 
 public static partial class TimelineEdit
 {
-    /// <summary>将源选段放到目标轨。仅显式插入会在目标轨和同步轨上同时切分并留出选段时长。</summary>
+    /// <summary>Places a source selection on the target track. Only explicit inserts split the target and sync tracks and make room for the full selection.</summary>
     public static TimelineSequence PlaceSource(TimelineSequence sequence, Guid trackId, Clip clip, SourcePlacement mode,
         FrameRate? frameRate = null)
     {
@@ -34,7 +34,7 @@ public static partial class TimelineEdit
                 shiftedClips.Add(existing);
                 return AlignSourceEdges(existing with { Start = existing.Start + clip.Duration }, frameRate);
             }
-            // 同步轨在空隙中没有新片段遮挡前半段，需要同时校正切口左侧的终点。
+            // In gaps on sync tracks, no new clip covers the first segment. Adjust the end on the left side of the cut too.
             return Math.Abs(existing.End - clip.Start) < EPSILON ? AlignSourceEdges(existing, frameRate) : existing;
         }
 
@@ -53,7 +53,7 @@ public static partial class TimelineEdit
                 continue;
             }
 
-            // 零宽切口保留两侧片段和完整转场。所有轨道都按插入前的坐标切分。
+            // A zero-width cut preserves both adjacent clips and the entire transition. Split all tracks in pre-insertion coordinates.
             var divided = Slice(track, [(clip.Start, clip.Start)], splits, removed);
             var shifted = divided.Clips.Select(Shift).ToArray();
             edited = Commit(edited, divided with { Clips = shifted });
@@ -61,7 +61,7 @@ public static partial class TimelineEdit
         return UpdateBindings(Insert(edited, trackId, clip), splits, removed, shiftedClips);
     }
 
-    // 只消除帧边界的浮点误差，保留精确到采样的非整帧选择。
+    // Correct only floating-point drift at frame boundaries. Preserve sample-accurate selections between frames.
     private static Clip AlignSourceEdges(Clip clip, FrameRate? rate)
     {
         if (rate is null)
@@ -81,7 +81,7 @@ public static partial class TimelineEdit
         {
             return clip;
         }
-        // 左闭右开。若相加向上舍入，下一帧会残留本片段。
+        // The interval excludes its end. Rounding the sum upward would leave the clip visible in the next frame.
         var duration = end - start;
         return clip with { Start = start, Duration = start + duration > end ? Math.BitDecrement(duration) : duration };
     }

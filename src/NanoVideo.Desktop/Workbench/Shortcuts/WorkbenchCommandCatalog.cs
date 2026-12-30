@@ -7,9 +7,9 @@ internal static class WorkbenchCommandCatalog
     public static IReadOnlyList<WorkbenchAction> Actions { get; } =
     [
         .. Group("File", "Welcome", "New", "Open", "OpenWindow", "CloseProject", "Save", "SaveAs", "Restore", "VersionManage",
-            "EffectPackageImport", "EffectPackageExport"),
+            "AssetPackageImport", "AssetPackageExport"),
         .. Group("Edit", "Undo", "Redo", "UndoProject", "RedoProject", "ProjectSettings", "Settings"),
-        .. Group("Assets", "Import", "Refresh", "Collect"),
+        .. Group("Assets", "Import", "Refresh"),
         .. Group("Code", "EditNode", "OpenIde", "EditorToolChoose", "RegenerateIde", "ImportScript", "ExportScript", "Trust", "Revoke"),
         .. Group("File", "Export"),
         .. Group("Playback", "Play", "MusicSources", "ToStart"),

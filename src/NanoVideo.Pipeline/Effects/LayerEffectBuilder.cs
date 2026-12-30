@@ -7,7 +7,7 @@ using NanoVideo.Scripting;
 
 namespace NanoVideo.Pipeline;
 
-/// <summary>把处理步骤与目标图层分离。组件、图实例和驱动复制到定义，跨图层引用成为实例输入。</summary>
+/// <summary>Separates processing steps from the target layer. Copies components, graph instances and drivers into the definition and converts cross-layer references into instance inputs.</summary>
 public sealed partial class LayerEffectBuilder
 {
     private readonly ProjectDocument document;
@@ -87,7 +87,7 @@ public sealed partial class LayerEffectBuilder
             {
                 throw new InvalidOperationException(LanguageCatalog.Get("LayerEffectOrder"));
             }
-            instance = instance with { Local = LayerEffectDefinition.SharedSpace(chosenEffects) == true };
+            instance = instance with { Local = LayerEffectRules.SharedSpace(chosenEffects) == true };
         }
         var definition = new LayerEffectDefinition(ids[source.Id])
         {

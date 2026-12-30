@@ -84,24 +84,24 @@ public sealed class AssetApiTests
     }
 
     [AvaloniaFact]
-    public async Task LinkedMediaSupportsMetadataAndNavigationWithoutExposingFileContents()
+    public async Task ImportedMediaSupportsMetadataAndNavigationAfterTheOriginalIsDeleted()
     {
         var project = AssetFolders.Create(ProjectDocument.CreateDefault("Media"), AssetFolders.Root, "Stills");
         await using var app = new McpStudioFixture(project);
         var path = McpFileTests.Image(app, "Outside", SKColors.Red);
         var folders = await app.InvokeAsync("list_asset_folders", new { folder = "Assets" });
         var folderId = Assert.Single(folders.GetProperty("folders").EnumerateArray()).GetProperty("assetId").GetGuid();
-        var result = await app.JobAsync("import_media", new { path, mode = "link", folderId });
+        var result = await app.JobAsync("import_media", new { path, folderId });
+        File.Delete(path);
         var assetId = result.GetProperty("assets")[0].GetProperty("assetId").GetGuid();
-        var unused = await app.InvokeAsync("list_unused_assets", new { query = "t:linked", folderId });
+        var unused = await app.InvokeAsync("list_unused_assets", new { query = "t:image", folderId });
         var asset = Assert.Single(unused.GetProperty("assets").EnumerateArray());
         Assert.Equal(assetId, asset.GetProperty("assetId").GetGuid());
-        Assert.False(asset.TryGetProperty("path", out _));
+        Assert.StartsWith("Assets/Stills/", asset.GetProperty("path").GetString());
         var probe = await app.InvokeAsync("get_media_info", new { assetId });
         Assert.Equal(96, probe.GetProperty("media").GetProperty("width").GetInt32());
-        var unavailable = await Assert.ThrowsAsync<McpFailure>(() =>
-            app.InvokeAsync("read_asset", new { assetId, format = "base64" }));
-        Assert.Equal("asset_unavailable", unavailable.Code);
+        var data = await app.InvokeAsync("read_asset", new { assetId, format = "base64" });
+        Assert.NotEmpty(data.GetProperty("data").GetBytesFromBase64());
         await app.InvokeAsync("open_asset", new { assetId = folderId });
         Assert.Equal(folderId, Tree(app).Model.CurrentDirectory!.Id);
         var prior = app.Studio.Revision;
@@ -174,7 +174,7 @@ public sealed class AssetApiTests
     [AvaloniaFact]
     public async Task UnsavedGraphsAndActiveMasterUseTheSameDependenciesInTreeAndMcp()
     {
-        var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".wav"), true);
+        var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/offline.wav");
         await using var app = new McpStudioFixture(ProjectDocument.CreateDefault("References") with
         {
             Assets = [audio], MasterId = audio.Id

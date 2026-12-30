@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Core.Scripting;
 
-/// <summary>宿主在单帧开始前解析的输入快照。组件只获得本实例的参数、绑定值和对象标识。</summary>
+/// <summary>Input snapshot resolved by the host before each frame. Components receive only their own parameters, bound values and object IDs.</summary>
 public sealed record ComponentInputs(Guid InstanceId, Guid ObjectId)
 {
     public string? InstancePath { get; init; }

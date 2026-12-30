@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>共享音乐来源。素材使用源时钟，轨道根据活动片段换算，未指定来源时使用合成时钟上的拍点。</summary>
+/// <summary>A shared music source. Assets use source time and tracks map through the active clip. Unspecified sources use beats in composition time.</summary>
 public sealed record MusicController(Guid Id, string Name)
 {
     public Guid? AssetId { get; init; }
@@ -25,7 +25,7 @@ public sealed record MusicController(Guid Id, string Name)
         Beats is not { IsValid: false } && AssetBeats is not null &&
         AssetBeats.All(item => item.Key != Guid.Empty && item.Value is { IsValid: true });
 
-    /// <summary>同一轨道中可复用多个素材，每个素材以自身音轨的原始时间记录拍点。</summary>
+    /// <summary>A track can reuse several assets. Each asset records beats in its own audio source time.</summary>
     public BeatMap? BeatsFor(Guid assetId) => TrackId.HasValue && AssetBeats.TryGetValue(assetId, out var map)
         ? map : Beats;
 }

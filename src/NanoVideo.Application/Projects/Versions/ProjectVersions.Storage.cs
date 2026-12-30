@@ -53,7 +53,7 @@ public sealed partial class ProjectVersions
     private string ObjectPath(string hash) =>
         IsDigest(hash) ? Checked(Path.Combine(Folder("objects"), hash + ".blob")) : throw Invalid(hash);
 
-    private string StoredPath(VersionDependency item) => item.Stored ? ObjectPath(item.Hash) : item.Path;
+    private string StoredPath(VersionDependency item) => ObjectPath(item.Hash);
 
     private static bool IsDigest(string value) => value is { Length: 64 } &&
         value.All(character => character is >= '0' and <= '9' or >= 'A' and <= 'F');
@@ -75,48 +75,34 @@ public sealed partial class ProjectVersions
         return (Convert.ToHexString(hash), length);
     }
 
-    private async Task<VersionDependency> CaptureAsync(VersionSource item, bool copyLinked,
+    private async Task<VersionDependency> CaptureAsync(VersionSource item,
         List<string> created, string? frozenDirectory, CancellationToken token)
     {
-        var stored = !item.Linked || copyLinked;
         var directory = frozenDirectory ?? project.DirectoryPath;
-        // 以冻结时的路径和链接方式写清单，以任务实际持有的文件取字节。原工程可能已被修改或移走。
+        // Queued work owns its frozen bytes even when the live project has changed.
         var source = frozenDirectory is not null && item.Path.Length > 0
-            ? item with { Path = item.SnapshotPath, Content = null, Linked = false } : item;
-        var path = stored ? Path.Combine(Folder("objects"), $"{Guid.NewGuid():N}.tmp") : source.Original(directory)!;
+            ? item with { Content = null } : item;
+        var path = Path.Combine(Folder("objects"), $"{Guid.NewGuid():N}.tmp");
         try
         {
-            if (stored)
-            {
-                await source.SaveAsync(directory, path, token).ConfigureAwait(false);
-            }
-            else if (!File.Exists(path))
-            {
-                throw VersionScope.Missing(item.Path);
-            }
+            await source.SaveAsync(directory, path, token).ConfigureAwait(false);
             var (hash, length) = await InspectAsync(path, token).ConfigureAwait(false);
-            var dependency = new VersionDependency(item.Id, item.Kind, item.Path, hash, length, item.Linked, stored);
-            if (stored)
+            var dependency = new VersionDependency(item.Id, item.Kind, item.Path, hash, length);
+            var destination = ObjectPath(hash);
+            if (File.Exists(destination))
             {
-                var destination = ObjectPath(hash);
-                if (File.Exists(destination))
-                {
-                    await CheckAsync(dependency, destination, token).ConfigureAwait(false);
-                }
-                else
-                {
-                    File.Move(path, destination);
-                    created.Add(destination);
-                }
+                await CheckAsync(dependency, destination, token).ConfigureAwait(false);
+            }
+            else
+            {
+                File.Move(path, destination);
+                created.Add(destination);
             }
             return dependency;
         }
         finally
         {
-            if (stored)
-            {
-                File.Delete(path);
-            }
+            File.Delete(path);
         }
     }
 
@@ -125,7 +111,7 @@ public sealed partial class ProjectVersions
         token.ThrowIfCancellationRequested();
         if (!File.Exists(path) || await InspectAsync(path, token).ConfigureAwait(false) != (item.Hash, item.Length))
         {
-            throw new InvalidDataException(LanguageCatalog.Format(item.Stored ? "VersionIntegrity" : "VersionExternalChanged", item.Path));
+            throw new InvalidDataException(LanguageCatalog.Format("VersionIntegrity", item.Path));
         }
     }
 
@@ -178,8 +164,7 @@ public sealed partial class ProjectVersions
             foreach (var item in manifest.Dependencies)
             {
                 if (item is null || item.Id == Guid.Empty || !expected.Remove(item.Id, out var source) ||
-                    item.Kind != source.Kind || item.Path != source.Path || item.Linked != source.Linked ||
-                    !item.Stored && !item.Linked || item.Linked && !Path.IsPathFullyQualified(item.Path) ||
+                    item.Kind != source.Kind || item.Path != source.Path ||
                     item.Length < 0 || !IsDigest(item.Hash))
                 {
                     throw Invalid(id);

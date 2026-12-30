@@ -4,11 +4,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../FixtureMedia.cs" Link="FixtureMedia.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="../../src/NanoVideo.Desktop/NanoVideo.Desktop.csproj" />
     <Compile Include="../NanoVideo.Media.Tests/ControlledAudioOutput.cs" Link="ControlledAudioOutput.cs" />
     <Compile Include="../NanoVideo.Media.Tests/AudioFixture.cs" Link="AudioFixture.cs" />
+    <ProjectReference Include="../../src/NanoVideo.Templates/NanoVideo.Templates.csproj" />
   </ItemGroup>
 </Project>

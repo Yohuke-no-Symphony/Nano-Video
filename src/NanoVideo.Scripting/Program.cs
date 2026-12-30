@@ -15,7 +15,7 @@ internal static class Program
             return 2;
         }
 
-        // 子进程管道只传递协议，节点的 Console 调用不应读取下一帧或覆盖响应。
+        // Reserve child process pipes for the protocol. Console calls from nodes must leave the next frame and response intact.
         using var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
         using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         Console.SetIn(TextReader.Null);
@@ -69,7 +69,7 @@ internal static class Program
                 }
                 catch (Exception error) when (result.Changes is not null && error is ArgumentException or JsonException)
                 {
-                    // 用户构造的嵌套样式中可能有不可序列化的值，不能让它结束后续请求。
+                    // A nested style from user code may contain unserializable values. Keep subsequent requests running.
                     var invalid = ScriptResult.Failure("VM2023", LanguageCatalog.Get("ScriptEditorToolResult"));
                     response = JsonSerializer.Serialize(new ScriptResponse(Result: invalid));
                 }
@@ -131,12 +131,12 @@ internal static class Program
                 Compilation = request.ScriptId.HasValue ? project?.Build.Key : null,
                 WorkerProcessId = Environment.ProcessId
             };
-            // 日志回调可取消求值。让宿主处理完事件后再决定是否继续发送剩余组件。
+            // Log callbacks can cancel evaluation. Let the host process events before sending remaining components.
             if (following is null || index >= following.Length || !result.Success || logs.HasOutput)
             {
                 return result;
             }
-            // 逐项标记已完成的前缀，使进程崩溃和超时仍能归到准确的实例。
+            // Track the completed prefix one item at a time to identify the instance responsible for a crash or timeout.
             output.WriteLine(ScriptResponse.Serialize(result, index + 1));
             var next = following[index];
             request = request with { ScriptId = next.ScriptId, Frame = next.Frame, Component = next.Inputs };

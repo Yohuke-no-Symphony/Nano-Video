@@ -13,19 +13,16 @@ internal sealed partial class McpDesktopAutomation
     partial void RegisterMediaTools()
     {
         Register("import_media", McpAccess.Job,
-            "Add media only. Supply one local path or a paths array, plus mode copy or link. Place clips separately.",
+            "Import one local path or a paths array into Assets. Place clips separately.",
             Schema("""
                 {"paths":{"type":"array","items":{"type":"string"},"minItems":1},"path":{"type":"string"},
-                 "folderId":{"type":"string"},"mode":{"enum":["copy","link"]},"dryRun":{"type":"boolean"}}
-                """, "mode"), ManageFilesAsync);
+                 "folderId":{"type":"string"},"mode":{"enum":["copy"]},"dryRun":{"type":"boolean"}}
+                """), ManageFilesAsync);
         Register("relink_media", McpAccess.Job, "Replace a media source while preserving its ID and existing timeline clips.",
             Schema("""
-                {"assetId":{"type":"string"},"path":{"type":"string"},"mode":{"enum":["copy","link"]},
+                {"assetId":{"type":"string"},"path":{"type":"string"},"mode":{"enum":["copy"]},
                  "dryRun":{"type":"boolean"}}
                 """, "assetId", "path"), ManageFilesAsync);
-        Register("collect_media", McpAccess.Job,
-            "Preview linked media collection using dryRun, then collect and save with confirmSave. Save other edits first.",
-            Schema("""{"dryRun":{"type":"boolean"},"confirmSave":{"type":"boolean"}}"""), ManageFilesAsync);
         Register("timeline_create", McpAccess.Job,
             "Create and save an independent timeline without activating it. Save existing edits first.",
             Schema("""{"name":{"type":"string"},"folderId":{"type":"string"},"dryRun":{"type":"boolean"}}""",
@@ -41,7 +38,7 @@ internal sealed partial class McpDesktopAutomation
     private static async Task<object> ManageFilesAsync(McpCall call)
     {
         var file = call.Studio.File ?? throw new McpFailure("project_not_open", "Select an open project.");
-        var save = call.Name is "collect_media" or "timeline_create" or "timeline_duplicate";
+        var save = call.Name is "timeline_create" or "timeline_duplicate";
         var dryRun = Flag(call.Args, "dryRun");
         if (save && call.Studio.Modified && !dryRun)
         {
@@ -63,7 +60,7 @@ internal sealed partial class McpDesktopAutomation
             call.Report(.05, "preflight");
             return call.Name is "timeline_create" or "timeline_duplicate"
                 ? await WriteTimelineAsync(call, file, folder, dryRun)
-                : await BindMediaAsync(call, file, folder, dryRun, save);
+                : await BindMediaAsync(call, file, folder, dryRun);
         }
         catch (ProjectRecoveryException error)
         {
@@ -125,35 +122,21 @@ internal sealed partial class McpDesktopAutomation
         };
     }
 
-    private static async Task<object> BindMediaAsync(McpCall call, ProjectFile file, Guid folder, bool dryRun, bool save)
+    private static async Task<object> BindMediaAsync(McpCall call, ProjectFile file, Guid folder, bool dryRun)
     {
         var args = call.Args;
         var bindings = new MediaBindingPlan(file);
         var mode = OptionalText(args, "mode");
-        if (mode is not (null or "copy" or "link"))
+        if (mode is not (null or "copy"))
         {
             throw Invalid("mode");
         }
-        if (save)
+        if (call.Name == "import_media")
         {
-            var missing = file.Document.Assets.Where(a => a.Linked && !File.Exists(a.Path))
-                .Select(a => new { assetId = a.Id, a.Path }).ToArray();
-            if (missing.Length != 0)
-            {
-                throw new McpFailure("missing_media", "Relink unavailable sources before collecting.", new { missing });
-            }
-            bindings.Collect();
-        }
-        else if (call.Name == "import_media")
-        {
-            if (mode is null)
-            {
-                throw Invalid("mode");
-            }
             foreach (var source in ImportPaths(args))
             {
                 call.Token.ThrowIfCancellationRequested();
-                bindings.Import(source, mode == "link", folder);
+                bindings.Import(source, folder);
             }
         }
         else
@@ -161,7 +144,7 @@ internal sealed partial class McpDesktopAutomation
             var id = Id(args, "assetId");
             var asset = file.Document.Assets.SingleOrDefault(a => a.Id == id) ??
                 throw new McpFailure("invalid_reference", "Unknown media asset.", new { assetId = id });
-            bindings.Relink(asset, LocalPath(args, "path"), mode is null ? asset.Linked : mode == "link");
+            bindings.Relink(asset, LocalPath(args, "path"));
         }
         var media = bindings.Items.ToArray();
         for (var i = 0; i < media.Length; i++)
@@ -173,7 +156,7 @@ internal sealed partial class McpDesktopAutomation
             }
             call.Report(.1 + .35 * i / media.Length, "validating");
             var path = bindings.Copies.GetValueOrDefault(asset.Id) ?? AssetCatalog.Resolve(file, asset);
-            var info = await SourceMediaInfo.ReadAsync(file, asset with { Linked = true, Path = path }, call.Token);
+            var info = await SourceMediaInfo.ReadAsync(file, asset, call.Token, path);
             if (asset.Kind == AssetKind.Image)
             {
                 await Task.Run(() =>
@@ -202,21 +185,16 @@ internal sealed partial class McpDesktopAutomation
         Guid? editId = null;
         if (!dryRun && bindings.HasChanges)
         {
-            if (save && !Flag(args, "confirmSave"))
-            {
-                throw new McpFailure("confirmation_required", "Review dryRun and set confirmSave to collect and save.",
-                    new { saveScope = "project", manifest = file.Path });
-            }
             call.Report(.5, "staging");
-            editId = await call.Studio.PublishMediaAsync(bindings, save, "HistoryMcp", () => call.EnterCommit(), call.Token);
+            editId = await call.Studio.PublishMediaAsync(bindings, "HistoryMcp", () => call.EnterCommit(), call.Token);
         }
         var createdFiles = media.Where(asset => bindings.Copies.ContainsKey(asset.Id))
             .SelectMany(asset => new[] { asset.Path, asset.Path + ".meta" }).ToArray();
         return new
         {
-            dryRun, editId, scope = new { kind = "project" }, saved = save && editId.HasValue,
-            saveScope = save ? "project" : "media", manifest = file.Path,
-            assets = media.Select(a => new { assetId = a.Id, a.Path, a.Linked, a.Kind, reused = bindings.Reused.Contains(a.Id) }),
+            dryRun, editId, scope = new { kind = "project" }, saved = false,
+            saveScope = "media", manifest = file.Path,
+            assets = media.Select(a => new { assetId = a.Id, a.Path, a.Kind, reused = bindings.Reused.Contains(a.Id) }),
             createdFiles
         };
     }

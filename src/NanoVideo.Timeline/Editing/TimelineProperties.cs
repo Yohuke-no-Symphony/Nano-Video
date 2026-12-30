@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>以不可变快照编辑轨道、附属效果、标记和局部关键帧。</summary>
+/// <summary>Edits tracks, attached effects, markers and local keyframes through immutable snapshots.</summary>
 public static class TimelineProperties
 {
     public static bool IsLocked(TimelineSequence sequence, Track track) => sequence.Hierarchy(track).Any(t => t.Locked);
@@ -222,7 +222,7 @@ public static class TimelineProperties
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
         }
-        // 两条旧轨合并后可能有间隔小于编辑容差的键，只替换最近的那个。
+        // Merged legacy tracks may contain keys closer than the edit tolerance. Replace only the nearest key.
         var keys = curve?.Keys.ToList() ?? [];
         var previous = curve?.KeyAt(oldTime);
         if (previous is not null)

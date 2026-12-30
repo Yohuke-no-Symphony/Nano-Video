@@ -32,6 +32,9 @@ public sealed class McpNightVoyageTests : IDisposable
             ProjectDocument.CreateDefault("B")))));
         other.Window.Show();
         await app.ConnectClientAsync();
+        // The fixture edited the variant source before opening. Finish the initial refresh before planning an edit.
+        await studio.RefreshVariantsAsync();
+        await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
         var otherBefore = other.Document;
         var timelineId = studio.Document.TimelineId;
         var untouched = Neighbors(studio.Document);

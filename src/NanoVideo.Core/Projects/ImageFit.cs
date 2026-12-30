@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>图像按目标框铺满、完整适配或按非透明内容适配。</summary>
+/// <summary>Scales an image to fill the target, fit the full image or fit its nontransparent content.</summary>
 public enum ImageFit
 {
     Cover,

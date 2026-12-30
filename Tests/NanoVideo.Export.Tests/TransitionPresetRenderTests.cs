@@ -21,7 +21,7 @@ public sealed class TransitionPresetRenderTests : IDisposable
         await ExportTools.RunAsync("ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
             "color=red:size=64x36:duration=1:rate=24,drawbox=color=blue:t=fill:enable='gte(t,0.5)'",
             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=1", "-c:v", "ffv1", "-c:a", "pcm_s16le", source);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, source, true);
+        var asset = FixtureMedia.Import(directory.FullName, source);
         var a = new Clip(Guid.NewGuid(), "前", ClipKind.Video, 0, 1) { AssetId = asset.Id, SourceDuration = 1 };
         var b = a with { Id = Guid.NewGuid(), Name = "后", Start = .5 };
         var track = new Track(Guid.NewGuid(), "视频", TrackKind.Standard)
@@ -121,9 +121,11 @@ public sealed class TransitionPresetRenderTests : IDisposable
         {
             bitmap.Erase(second, new SKRectI(width / 2, 0, width, height));
         }
-        using var output = File.Create(path);
-        Assert.True(bitmap.Encode(output, SKEncodedImageFormat.Png, 100));
-        return new(Guid.NewGuid(), AssetKind.Image, path, true);
+        using (var output = File.Create(path))
+        {
+            Assert.True(bitmap.Encode(output, SKEncodedImageFormat.Png, 100));
+        }
+        return FixtureMedia.Import(directory.FullName, path);
     }
 
     private static Clip Still(ProjectAsset asset, double start, double duration) =>

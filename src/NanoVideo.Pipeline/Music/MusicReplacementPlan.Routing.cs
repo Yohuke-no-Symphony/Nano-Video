@@ -19,7 +19,7 @@ public sealed partial class MusicReplacementPlan
             var affected = selected[controller.Id].ToArray();
             if (FollowsTrack(controller))
             {
-                // 按素材保存校正。为新曲显式留下空表，避免回退到旧曲的通用拍表。
+                // Save corrections per asset. Give a new song an explicit empty map so it cannot inherit the previous song's fallback beats.
                 controllers.Add(controller.AssetBeats.ContainsKey(assetId) ? controller :
                     controller with { AssetBeats = new(controller.AssetBeats) { [assetId] = resolved } });
                 continue;

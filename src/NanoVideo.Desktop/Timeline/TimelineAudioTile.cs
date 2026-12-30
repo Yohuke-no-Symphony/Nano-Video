@@ -31,7 +31,7 @@ internal sealed class TimelineAudioTile : IDisposable
         pixels = key.Spectrum ? new uint[BINS * Width] : [];
         if (!key.Spectrum && key.Step > 1)
         {
-            // 单极性信号的包络也必须保留真实上下界。
+            // Preserve both actual bounds of the envelope even for unipolar signals.
             for (var i = 0; i < Width; i++)
             {
                 samples[2 * i] = float.PositiveInfinity;
@@ -143,7 +143,7 @@ internal sealed class TimelineAudioTile : IDisposable
                 data.Free();
             }
         }
-        // 极限缩放时只提交与视口相交的列，避免超大目标矩形损失精度。
+        // At extreme zoom, submit only visible columns to avoid losing precision in oversized destination rectangles.
         var step = rect.Width / Width;
         var start = Math.Max(0, Math.Floor((from - rect.X) / step));
         var end = Math.Min(Width, Math.Ceiling((until - rect.X) / step));

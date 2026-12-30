@@ -19,7 +19,7 @@ public static class GraphEdits
         var graphs = document.Graphs.Select(item => item.Id == graphId ? updated : item).ToArray();
         if (!Subgraphs.Ports(original).SequenceEqual(Subgraphs.Ports(updated)))
         {
-            // 端口按声明 ID 映射，改名和重排不改变实例设置或连线。
+            // Map ports by declaration ID so renaming or reordering leaves instance settings and wires intact.
             graphs = graphs.Select(item => item with { Graph = Subgraphs.Refresh(item.Graph, graphs) }).ToArray();
         }
         return document with { Graphs = graphs };

@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Pipeline;
 
-/// <summary>提取以完整的驱动链为单位。默认保留图层上的手工动画。</summary>
+/// <summary>Extracts whole driver chains. Manual animation stays on the layer by default.</summary>
 public sealed record LayerEffectSelection(Guid[] Components, Guid[] Effects, string[] Drivers, string[] Curves)
 {
     public static LayerEffectSelection From(Clip clip) => new(

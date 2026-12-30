@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>工程独立版本库。清单和对象由内容寻址，具名引用和变体基线会自动保留版本。</summary>
+/// <summary>Per-project version store with content-addressed manifests and objects. Named references and variant baselines retain versions automatically.</summary>
 public sealed partial class ProjectVersions
 {
     private readonly ProjectFile project;
@@ -16,16 +16,16 @@ public sealed partial class ProjectVersions
         root = Path.Combine(this.project.DirectoryPath, "versions");
     }
 
-    /// <summary>保留活动合成和传递依赖。成功写完所有字节后才原子切换引用。</summary>
-    public async Task<ProjectVersion> SaveAsync(string reference, bool copyLinked = false, CancellationToken token = default)
+    /// <summary>Retains the active composition and its transitive dependencies. Switches references atomically after writing all content.</summary>
+    public async Task<ProjectVersion> SaveAsync(string reference, CancellationToken token = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);
         token.ThrowIfCancellationRequested();
         var source = VersionScope.Capture(project, token: token);
-        return await SaveDesignAsync(reference, source.Document, copyLinked, null, token).ConfigureAwait(false);
+        return await SaveDesignAsync(reference, source.Document, null, token).ConfigureAwait(false);
     }
 
-    private async Task<ProjectVersion> SaveDesignAsync(string reference, ProjectDocument document, bool copyLinked,
+    private async Task<ProjectVersion> SaveDesignAsync(string reference, ProjectDocument document,
         string? frozenDirectory, CancellationToken token, CompositionUpdate? update = null)
     {
         using var access = Access(write: true);
@@ -37,7 +37,7 @@ public sealed partial class ProjectVersions
             foreach (var item in VersionSource.Enumerate(document))
             {
                 token.ThrowIfCancellationRequested();
-                var dependency = await CaptureAsync(item, copyLinked, created, frozenDirectory, token).ConfigureAwait(false);
+                var dependency = await CaptureAsync(item, created, frozenDirectory, token).ConfigureAwait(false);
                 dependencies.Add(dependency);
             }
             var manifest = new VersionManifest(document, document.Graph, [.. dependencies]);
@@ -72,7 +72,7 @@ public sealed partial class ProjectVersions
         }
     }
 
-    /// <summary>仅读取保存的设计用于差异计算。路径指向原位置，渲染前使用 OpenAsync 固定字节。</summary>
+    /// <summary>Reads a saved design for comparison. Paths still point to their original locations. Call OpenAsync to freeze the bytes before rendering.</summary>
     public async Task<ProjectDocument> ReadAsync(string versionId, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -132,7 +132,7 @@ public sealed partial class ProjectVersions
         return true;
     }
 
-    /// <summary>显式回收无引用清单和对象。可额外传入撤销历史仍在使用的版本。</summary>
+    /// <summary>Reclaims unreferenced manifests and objects. Optionally supply versions still needed by undo history.</summary>
     public VersionCleanup Collect(IEnumerable<string>? retainedVersions = null)
     {
         using var access = Access(write: true);
@@ -149,9 +149,9 @@ public sealed partial class ProjectVersions
         var pending = new Queue<string>(versions);
         while (pending.TryDequeue(out var id))
         {
-            // 任一被保留清单无法解析时，不能推断其依赖已不再使用。
+            // If a retained manifest cannot be parsed, its dependencies may still be in use.
             var manifest = ReadManifest(id);
-            objects.UnionWith(manifest.Dependencies.Where(item => item.Stored).Select(item => item.Hash));
+            objects.UnionWith(manifest.Dependencies.Select(item => item.Hash));
             foreach (var basis in Bases(manifest.Document).Where(versions.Add))
             {
                 pending.Enqueue(basis);

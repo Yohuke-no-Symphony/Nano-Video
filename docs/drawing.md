@@ -1,6 +1,8 @@
-# 二维绘图与场景
+# 2D drawing and scenes
 
-工程画布以左上角为原点。C# 绘制节点通过 `DrawCommand[]` 返回画布指令。以下代码可替换默认绘制节点的 `Evaluate` 方法。
+English · [简体中文](drawing.zh-CN.md)
+
+The project canvas starts at the top left. A C# drawing node returns canvas instructions in a `DrawCommand[]`. Try replacing the default drawing node's `Evaluate` method with this example.
 
 ```csharp
 public void Evaluate(FrameContext frame)
@@ -22,8 +24,8 @@ public void Evaluate(FrameContext frame)
 }
 ```
 
-`ShapeKind.Path` 的 `Content` 接收 SVG 路径数据，`Image` 接收已导入图片的素材 ID，`Line` 以宽高表示端点相对起点的位移。描边宽度由 `StrokeWidth` 控制，`Rotation` 使用角度，`Radius` 控制矩形圆角。
+For `ShapeKind.Path`, set `Content` to SVG path data. For `Image`, use the asset ID of an imported image. A `Line` uses width and height as the displacement from start to end. Set `StrokeWidth` for the outline, `Rotation` in degrees and `Radius` for rounded rectangle corners.
 
-在节点图中把图层接入「透明度遮罩」的图层输入，再将椭圆等形状接入遮罩输入。粒子根据节点 ID、工程时间和能量计算，反向拖动可回到同一状态。
+In a graph, connect the layer to the layer input of an alpha mask and a shape such as an ellipse to the mask input. Particles depend on the node ID, project time and energy. Scrubbing back to a given time restores the same state.
 
-通过「画面 → 场景与镜头」维护章节、曲绘与锚点。未指定具体图片的曲绘节点跟随当前场景。图层先按画布比例居中裁剪，再应用镜头缩放和平移，锚点使用同一变换。场景起点按工程时间设置，转场秒数控制背景淡入。「变体编号」可由脚本读取。用 `Gradient` 设置径向色标，启用 `Additive` 可以叠加辉光。参见[频谱光晕示例](script-projects.md)。
+Manage chapters, artwork and anchors under **Picture → Scenes and camera**. An artwork node with no assigned image follows the active scene. The layer is center-cropped to the canvas aspect ratio before camera zoom and pan. The anchor undergoes the same transform. Scene start times use project time. Transition duration in seconds controls the background fade-in. Scripts can read the variant number. Use `Gradient` for radial color stops and `Additive` for a glow overlay. See the [spectrum halo example](script-projects.md).

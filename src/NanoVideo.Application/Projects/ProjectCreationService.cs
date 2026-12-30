@@ -19,7 +19,7 @@ public static class ProjectCreationService
     }
 
     public static ProjectFile Create(string parent, ProjectDocument document, ProjectFile? original = null,
-        string? masterAudio = null, bool linkAudio = false, double? masterDuration = null)
+        string? masterAudio = null, double? masterDuration = null)
     {
         document = AssetFolders.Prune(document);
         var path = Target(parent, document.Name);
@@ -40,17 +40,16 @@ public static class ProjectCreationService
             }
             if (original is not null || masterAudio is not null)
             {
-                // 模板节点可能直接引用主轨 ID。替换音频时沿用该 ID，保留其他分析轨的绑定。
+                // Template nodes may reference the main track ID directly. Reuse it when replacing audio and preserve bindings on other analysis tracks.
                 ProjectAsset? master = null;
                 if (masterAudio is not null)
                 {
                     var id = document.MasterId ?? Guid.NewGuid();
-                    master = AssetCatalog.Bind(stage, new(id, AssetKind.Audio, masterAudio, linkAudio),
-                        masterAudio, linkAudio);
+                    master = AssetCatalog.Bind(stage, new(id, AssetKind.Audio, masterAudio), masterAudio);
                 }
                 var copied = document.Assets.Select(asset => asset.Id == master?.Id ? master :
-                    asset.Linked || original is null ? asset :
-                    AssetCatalog.Bind(stage, asset, AssetCatalog.Resolve(original, asset), false,
+                    original is null ? asset :
+                    AssetCatalog.Bind(stage, asset, AssetCatalog.Resolve(original, asset),
                         AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, asset)))).ToList();
                 if (master is not null && document.MasterId is null)
                 {

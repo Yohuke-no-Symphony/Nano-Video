@@ -137,7 +137,7 @@ internal sealed partial class StudioController
         catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or IOException or
             InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
-            // 缺失或损坏的原素材仍允许替换，但不能分离出有效音轨。
+            // Missing or damaged media can be replaced but cannot supply a valid audio track.
             preserveSound.IsVisible = false;
         }
     }

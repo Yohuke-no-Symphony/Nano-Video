@@ -4,7 +4,7 @@ using NanoVideo.Core.Frames;
 
 namespace NanoVideo.Scripting;
 
-// 仅用于脚本进程的响应。大量粒子无需重复传输属性名、空样式及空字符串。
+// Script worker responses only. Omit repeated property names, empty styles and empty strings from large particle batches.
 internal sealed class DrawCommandConverter : JsonConverter<DrawCommand>
 {
     public override void Write(Utf8JsonWriter writer, DrawCommand value, JsonSerializerOptions options)

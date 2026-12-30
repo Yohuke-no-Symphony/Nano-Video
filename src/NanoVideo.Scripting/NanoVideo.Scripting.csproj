@@ -5,5 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <ProjectReference Include="../NanoVideo.Builtins/NanoVideo.Builtins.csproj" />
+    <ProjectReference Include="../NanoVideo.Compiler/NanoVideo.Compiler.csproj" />
   </ItemGroup>
 </Project>

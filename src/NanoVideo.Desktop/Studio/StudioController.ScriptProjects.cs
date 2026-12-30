@@ -48,7 +48,7 @@ internal sealed partial class StudioController
             previewFailure = null;
             pipeline?.Dispose();
             pipeline = null;
-            // 编译失败时重载会在创建新管线前返回，先撤下旧帧及上次成功版本的检查器。
+            // Compilation failure exits before pipeline creation. Clear the old frame and the previous inspector first.
             tracks.Clear();
             trust.Revoke();
             ReleaseInspectorWorker();

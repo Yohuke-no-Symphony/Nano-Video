@@ -71,7 +71,7 @@ public sealed class TimelineFilesTests : IDisposable
             File.WriteAllText(path, Path.GetExtension(path) == ".json"
                 ? """{"duration":1,"bpm":100,"beatsPerBar":4,"bars":1,"tracks":[]}"""
                 : Path.GetFileName(path));
-            file = AssetCatalog.Import(file, path, false);
+            file = AssetCatalog.Import(file, path);
         }
         Assert.DoesNotContain(file.Document.Assets, a => TimelineFiles.IsTrack(file.Document, a));
         var reopened = AssetDisk.Refresh(ProjectStore.Open(ProjectStore.Persist(file).Path)).Document;
@@ -89,8 +89,8 @@ public sealed class TimelineFilesTests : IDisposable
     [Fact]
     public void BindingsAcceptTimelineSourcesAndProtectAssetsUsedOnlyInOtherCuts()
     {
-        var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "song.wav", true);
-        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "data.json", true);
+        var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/song.wav");
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/data.json");
         var sampled = new Clip(Guid.NewGuid(), "谱", ClipKind.Midi, 0, 1) { AssetId = score.Id };
         var marker = new TimelineMarker(Guid.NewGuid(), "段", 0, MarkerKind.Chapter);
         var track = new Track(Guid.NewGuid(), "谱面", TrackKind.Standard) { Clips = [sampled] };
@@ -146,7 +146,7 @@ public sealed class TimelineFilesTests : IDisposable
     {
         var marker = new TimelineMarker(Guid.NewGuid(), "副歌", 9, MarkerKind.Chapter);
         var graph = new GraphAsset(Guid.NewGuid(), "淡入", new([], [])) { Kind = GraphKind.Transition };
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "art.png", true);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/art.png");
         var left = new Clip(Guid.NewGuid(), "A", ClipKind.Image, 0, 10) { AssetId = image.Id };
         var right = left with { Id = Guid.NewGuid(), Start = 8, Name = "B" };
         var group = new Track(Guid.NewGuid(), "合成", TrackKind.Group);
@@ -195,7 +195,7 @@ public sealed class TimelineFilesTests : IDisposable
         var graph = new GraphAsset(Guid.NewGuid(), "星芒", new([], []));
         var input = new VisualNode(Guid.NewGuid(), "Subgraph", "独立实例", 10, 20) { GraphId = graph.Id };
         var effect = new GraphAsset(Guid.NewGuid(), "叠加", new([input], [])) { Kind = GraphKind.Filter };
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "still.png", true);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/still.png");
         var clip = new Clip(Guid.NewGuid(), "片段", ClipKind.Image, 0, 10) { AssetId = image.Id };
         var track = new Track(Guid.NewGuid(), "画面", TrackKind.Standard) { Clips = [clip] };
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("合集") with

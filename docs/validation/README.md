@@ -1,81 +1,83 @@
-# 桌面版验收记录
+# Desktop verification records
 
-## 2026-12-30 · 渲染管线
+English · [简体中文](README.zh-CN.md)
 
-[Metal 合成与全清播放](gpu-playback.md)记录 GPU 纹理缓存、跨上下文像素对照、4K 视频三遍及 15 轨综合工程的原生播放测量。
+## 2026-12-30 · Rendering pipeline
 
-## 2026-12-30 · 组件检查器与全质量播放
+[Metal composition and full-quality playback](gpu-playback.md) covers the GPU texture cache, pixel comparisons across contexts and native playback measurements for three-pass 4K video and a mixed 15-track project.
 
-[检查器与播放验收](component-inspector-playback.md)记录组件卡片、资产引用、编辑器扩展、两条真实时间线的画面和音频对照，以及半清和 4K60 的原生工作台测试。
+## 2026-12-30 · Component inspector and full-quality playback
 
-## 2026-12-30 · Clip 组件、五种编辑模式与跨帧渲染
+[Inspector and playback verification](component-inspector-playback.md) covers component cards, asset references, editor extensions, video and audio comparisons for two real timelines and native workbench tests at half quality and 4K60.
 
-[组件化验收](clip-components.md)覆盖 v1 工程对照、状态恢复、着色器与粒子、MCP 编辑、交互预览和独立导出。
+## 2026-12-30 · Clip components, five editing modes and rendering across frames
 
-## 2026-12-30 · 创作、可复用效果与本机 MCP
+[Component verification](clip-components.md) covers a v1 project comparison, state recovery, shaders and particles, MCP edits, interactive previews and standalone export.
 
-[整合验收](integrated-workflow.md)记录首次全清与手动画质、跨窗口编辑、原尺寸输出、工程兼容及发布包检查。操作细节见[时间线、配乐与效果](creative-editing.md)、[跟随检查器、资产拖放与组件](inspector-and-components.md)。[本机接入](../mcp.md)和[工具调用](../mcp-tools.md)提供复跑步骤及错误处理。
+## 2026-12-30 · Authoring, reusable effects and local MCP
 
-## 2026-12-29 · 从素材到成片
+[Integrated verification](integrated-workflow.md) covers initial full quality and manual selection, editing across windows, full-size output, project compatibility and release package checks. For procedures see [timeline, music and effects](creative-editing.md) and [following inspectors, asset drops and components](inspector-and-components.md). [Local integration](../mcp.md) and [tool calls](../mcp-tools.md) provide rerun steps and error handling.
 
-[创作工作流验收](creator-workflow.md)记录《夜航》普通版与可编程版的复制和交付、三语原生窗口、APFS 独占空间、IDE 光标位置、1080p60 实时预览和 4K 多遍材质计时。
+## 2026-12-29 · From media to finished video
 
-## 2026-12-29 · 统一资源工程 v1
+[Authoring workflow verification](creator-workflow.md) covers duplicating and delivering standard and programmable Night Voyage, native windows in three languages, APFS exclusive storage, IDE cursor positions, real-time 1080p60 previews and timing of multipass 4K materials.
 
-Apple M5 Max、macOS 27.3 arm64、.NET SDK 10.0.404，Release 构建无警告和错误。启用 `NANOVIDEO_TEST_METAL=1` 和 `NANOVIDEO_TEST_AUDIO_DEVICE=1`，10 个托管测试项目通过 809 项，失败 0 项。因缺少 `NANOVIDEO_SPECTRUM_AUDIO` 与 `NANOVIDEO_SPECTRUM_FEATURES`，跳过整曲双窗频谱参考值比较 1 项。原生 CTest 通过 5 项。
+## 2026-12-29 · Unified asset project v1
 
-| 验证对象 | 结果与范围 |
+The Release build on an Apple M5 Max with macOS 27.3 arm64 and .NET SDK 10.0.404 had no warnings or errors. With `NANOVIDEO_TEST_METAL=1` and `NANOVIDEO_TEST_AUDIO_DEVICE=1` enabled, 10 managed test projects passed 809 cases with 0 failures. Missing `NANOVIDEO_SPECTRUM_AUDIO` and `NANOVIDEO_SPECTRUM_FEATURES` skipped 1 full-song two-window spectrum reference comparison. Native CTest passed 5 cases.
+
+| Subject | Result and scope |
 | --- | --- |
-| 项目和 IDE | 空工程、混合目录的 `.sln` 和 `.csproj` 均可构建。用独立测试进程核对 C#、HLSL 与 Include 的自动打开参数、中文和空格路径及启动失败回退。尚未在真实 Rider 窗口核验跳转。 |
-| 脚本缓存 | 在 3 个独立测试进程中各编译 2 个节点与 1 个辅助文件。首次编译中位数 388.545 ms，每轮 20 次命中的中位数为 0.132 至 0.136 ms。工作进程命中同一份 DLL、PDB 与分析结果。此处只测 `ProjectScripts.Compile`。 |
-| 控制台 | 以 360 批共 36,000 条消息验证合并、实例区分、最近 10,000 条历史上限和当前问题保留。此项为批量输入测试。 |
-| 桌面界面 | Avalonia Headless 测试覆盖多选、字符范围、关联与撤销。原生窗口以 `-p:NanoVideoNativeCheck=true` 构建的探针运行 `--native-project`，核对中文、英语和日语的双栏项目、样式、控制台及右键菜单。 |
-| 画面和编码 | 两条本地时间线共 102 个基准帧，另含四处转场首、中、尾帧，去重后比较 110 帧。两条时间线最低 SSIM 分别为 0.999976 和 0.999581。两段各 1 秒的 1080p60 导出分别使用 H.264 和 HEVC，均含 AAC。未编码两部完整作品。 |
-| HLSL 和发布 | 30 个内置转场、计算与图形阶段、GPU 与 CPU 后备及 [1080p 和 4K 多遍处理计时](../hlsl.md#验证和计时)。macOS 发布包离线自检通过。Windows x64 原生库只验证交叉编译和链接，尚未实机验证。 |
+| Project and IDE | The `.sln` and `.csproj` built for both empty projects and mixed folders. A separate test process checked automatic opening arguments for C#, HLSL and includes, Chinese characters and spaces in paths, and fallback on launch failure. Navigation in an actual Rider window remained unverified. |
+| Script cache | Each of 3 separate test processes compiled 2 nodes and 1 helper file. First compilation took a median 388.545 ms. Median times across 20 cache hits per round were 0.132 to 0.136 ms. The worker reused the same DLL, PDB and analysis results. This measured only `ProjectScripts.Compile`. |
+| Console | A batch input test with 36,000 messages across 360 batches checked merging, distinguishing instances, limiting history to the latest 10,000 entries and retaining current issues. |
+| Desktop UI | Avalonia Headless covered multi-selection, character ranges, linking and undo. The native probe built with `-p:NanoVideoNativeCheck=true` ran `--native-project` and checked the two-column project panel, styles, console and context menus in Chinese, English and Japanese. |
+| Picture and encoding | Two local timelines supplied 102 baseline frames plus the first, middle and last frames of four transitions. After deduplication, 110 frames were compared. Minimum SSIM was 0.999976 and 0.999581 respectively. Two 1-second 1080p60 exports used H.264 and HEVC respectively, both with AAC. Neither work was encoded in full. |
+| HLSL and packaging | Checks covered 30 built-in transitions, compute and graphics stages, GPU and CPU fallback and [1080p and 4K multipass timings](../hlsl.md#validation-and-timing). The macOS release package passed its offline self-test. Windows x64 native libraries passed cross-compilation and linking only. Physical-machine testing was outstanding. |
 
-以下小节记录此前各阶段的独立验收结果。
+The following sections record separate verification runs at earlier stages.
 
-## NanoVideo 原生编解码与独立导出
+## NanoVideo native codecs and standalone export
 
-在 Apple M5、macOS 27.3 arm64 上使用 .NET SDK 10.0.405 和随附 FFmpeg 9.1。启用 `NANOVIDEO_TEST_VIDEOTOOLBOX`、`NANOVIDEO_TEST_AUDIO_DEVICE`、`NANOVIDEO_TEST_1080P` 和 `NANOVIDEO_TEST_METAL` 后执行 [Release 构建](../publishing.md)。0 个警告，0 个错误。10 个托管测试项目共通过 507 项，失败 0 项，跳过 3 项。跳过项依赖本地谱面或整曲频谱参考数据。原生 CTest 通过 5 项。
+The Apple M5 run on macOS 27.3 arm64 used .NET SDK 10.0.405 and bundled FFmpeg 9.1. The [Release build](../publishing.md) ran with `NANOVIDEO_TEST_VIDEOTOOLBOX`, `NANOVIDEO_TEST_AUDIO_DEVICE`, `NANOVIDEO_TEST_1080P` and `NANOVIDEO_TEST_METAL` enabled. It had 0 warnings and 0 errors. Across 10 managed projects, 507 passed, 0 failed and 3 skipped for missing local scores or full-song spectrum references. Native CTest passed 5 cases.
 
-| 场景 | 验收结果 |
+| Scenario | Result |
 | --- | --- |
-| 解码和编码 | 实测 VideoToolbox 解码 H.264、10 位 HEVC，硬件编码 H.264 与 HEVC。混合素材使用自动解码时 H.264 走 VideoToolbox，透明 WebM 由 CPU 通过 libvpx 解码，成片使用 h264_videotoolbox。强制 GPU 解码时报出透明平面不受支持及对应文件，未生成成片。 |
-| 播放 | CoreAudio 默认输出设备播放全零采样，验证时钟、暂停恢复、定位和排空。用可控输出模拟设备断开。 |
-| 界面 | 158 项 Avalonia 无头测试通过。在 macOS 实际窗口切换中文工程设置、英文偏好设置和日文导出对话框中的模式。 |
-| 发布包预览 | 从解压后的 ZIP 启动 Metal 预览，320 × 180、24 fps 的 0.75 秒短片循环播放 5 秒，完成 120 帧。37 次跳转的 P95 为 14.448 ms。采样不包含音频输出和完整工作台。 |
-| 独立进程 | 从无关目录运行开发版、解压的 ZIP 及只读挂载的 DMG。未授权时拒绝执行脚本。授权后，带脚本、转场和两条静音音轨的工程输出 H.264 共 18 帧，双声道 AAC 和画面均为 0.75 秒。强制终止开发版的本次 Worker 后父进程报告异常退出，未留下成片或暂存目录。 |
-| 签名与版本 | 用 `rel/beta/1.2.3.1 -Force` 演练发布。临时签名的应用通过签名检查，清单标记为测试包，复核 418 个文件的 SHA-256。发布包使用受限 PATH 和独立的工作目录，未配置外部媒体工具或 .NET 路径。 |
+| Decoding and encoding | VideoToolbox decoded H.264 and 10-bit HEVC and hardware-encoded H.264 and HEVC. With automatic decoding on mixed footage, H.264 used VideoToolbox and the CPU decoded transparent WebM through libvpx. Output used h264_videotoolbox. Forced GPU decoding reported the unsupported alpha plane and file name and produced no video. |
+| Playback | The default CoreAudio output device played zero-valued samples to check the clock, pause and resume, seeking and draining. A controllable output simulated device disconnection. |
+| UI | 158 headless Avalonia tests passed. An actual macOS window switched modes in Chinese project settings, English preferences and a Japanese export dialog. |
+| Release preview | The extracted ZIP launched a Metal preview. A 320 × 180, 24 fps, 0.75-second clip looped for 5 seconds, completing 120 frames. P95 over 37 seeks was 14.448 ms. Sampling excluded audio output and the full workbench. |
+| Separate process | The development build, extracted ZIP and read-only mounted DMG ran from an unrelated directory. Scripts were blocked without authorization. Once approved, a project with scripts, transitions and two silent audio tracks exported 18 H.264 frames with both stereo AAC and video lasting 0.75 seconds. Force-quitting the development worker made the parent report an abnormal exit and left no final video or staging directory. |
+| Signing and versioning | A release rehearsal used `rel/beta/1.2.3.1 -Force`. The ad hoc signed app passed signature verification, the manifest identified a test package and SHA-256 hashes of 418 files were checked. The release used a restricted PATH and separate working directory with no external media tool or .NET paths configured. |
 
-1080p60 横条写帧用例每次写入 600 帧。一次复测中 h264_videotoolbox 用时 2.462 秒，libx264 用时 3.000 秒。另一次隔离测试分别为 3.141 秒和 2.597 秒。结果随运行环境波动，该用例没有复杂图层和脚本，不能据此预测完整工程的提速。
+A 1080p60 horizontal-bar frame-writing case wrote 600 frames per run. In one retest h264_videotoolbox took 2.462 seconds and libx264 took 3.000 seconds. A separate isolated run took 3.141 and 2.597 seconds respectively. Results vary with the runtime environment. The case lacked complex layers and scripts and cannot predict speedups on complete projects.
 
-Windows 部分在 Mac 上检查了 NSIS 3.13 测试安装器的编译和版本资源，以及 Nano Installer 配置语法。尚未实测 Windows 显卡、WASAPI、安装升级及卸载。未验证真实音频设备切换、主观听感、Developer ID 签名和 Apple 公证。
+Windows checks on Mac covered NSIS 3.13 test installer compilation, version resources and Nano Installer configuration syntax. Windows graphics hardware, WASAPI, installation, upgrade and uninstallation remained untested. Switching real audio devices, subjective listening, Developer ID signing and Apple notarization were also unverified.
 
-## 分层时间线与特效图
+## Layered timelines and effect graphs
 
-在 Apple 芯片 Mac 上用 .NET SDK 10.0.405 构建 Release，0 个警告，0 个错误。启用 Metal、VideoToolbox 和 1080p 用例，载入 Example 的事件谱、MIDI 和主混音，使用 `NANOVIDEO_MARCH_VARIANT=Example`。10 个测试项目共通过 408 项，失败 0 项。未提供独立的 `NANOVIDEO_SUITE_FEATURES` 频谱参考文件，跳过逐频段和包络对照 1 项。
+A Release build on an Apple silicon Mac with .NET SDK 10.0.405 had 0 warnings and 0 errors. Tests enabled Metal, VideoToolbox and 1080p, loaded the Example event score, MIDI and master mix, and set `NANOVIDEO_MARCH_VARIANT=Example`. Across 10 test projects, 408 passed and 0 failed. The absence of a separate `NANOVIDEO_SUITE_FEATURES` spectrum reference file skipped 1 per-band and envelope comparison.
 
-- 130 项 Avalonia 无头测试覆盖素材库、轨道展开、特效旁路、关键帧、转场复制和标记拖动等操作。标记横向移动不足 3 个逻辑像素时保持原位。
-- 校验本机发布目录中的 30 张转场图、8 套模板和 8 组节点与源文件逐字节一致。用发布程序直接导出测试工程的第二条时间线，两段各 10 秒的图片重叠 2 秒。ffprobe 读到 18 秒、60 fps、1,080 帧，两个章节在第 9 秒分界。
-- 同一测试工程在 macOS 的 960 × 540 Metal 预览窗口中播放 5 秒，覆盖交叉溶解。窗口内完成 299 帧，平均 59.8 fps，另 1 帧在采样结束后完成。37 次跳转的 P95 为 18.309 ms。采样不包含音频输出或完整工作台。Example 含用户脚本，`--measure-preview` 默认暂停加载，未测其全曲预览性能。
-- 本轮未在 Windows 实机复测，也未人工验收 Finder 拖入与扬声器输出。
+- 130 headless Avalonia tests covered the media library, track expansion, effect bypass, keyframes, copying transitions and dragging markers. Horizontal movements below 3 logical pixels left the marker in place.
+- All 30 transition graphs, 8 templates and 8 node groups in the local release directory matched their sources byte for byte. The release application exported the second timeline of a test project directly. Two 10-second images overlapped for 2 seconds. ffprobe reported 18 seconds, 60 fps, 1,080 frames and two chapters separated at second 9.
+- The same project played through the cross dissolve for 5 seconds in a 960 × 540 Metal preview window on macOS. The measurement window saw 299 completed frames at 59.8 fps on average. One remaining frame finished after sampling ended. P95 over 37 seeks was 18.309 ms. Audio output and the full workbench were excluded. Example contains user scripts and `--measure-preview` paused loading by default, so full-song preview performance was not measured.
+- This run omitted retesting on physical Windows hardware and manual checks of Finder drops and speaker output.
 
-## 多时间轴与脚本工程
+## Multiple timelines and script projects
 
-在 Apple 芯片 Mac 上使用 .NET 10 的 Release 构建。构建 0 警告、0 错误。9 个测试项目通过 277 项，失败 0 项，跳过 5 项。单独启用 Metal 后，两项 GPU 精度测试通过。其余三项依赖参考音频特征、MIDI 和事件谱，本轮未提供对应环境变量。完整 Avalonia 无头测试连续运行两轮，每轮通过 103 项。
+The .NET 10 Release build on an Apple silicon Mac had 0 warnings and 0 errors. Across 9 test projects, 277 passed, 0 failed and 5 skipped. Two GPU accuracy tests passed when Metal was enabled separately. The remaining three depended on reference audio features, MIDI and event scores without corresponding environment variables in this run. The full Avalonia headless suite passed 103 cases in each of two consecutive runs.
 
-- 文件和交互测试覆盖时间轴独立选段、标签顺序、轨道引用、跨层子图导航、外部重命名与冲突、脚本错误回退以及快捷键焦点保护。
-- 使用 macOS 原生窗口探针检查标题区。1600 × 1020 逻辑尺寸下，红绿灯按钮组中心与菜单中心纵向相差 0.5 pt。无头截图不包含系统窗口按钮。
-- macOS 自包含包直接导出两份 `.nvtimeline`。8 秒校准信号取第 2 到第 6 秒。原片截取为 960 × 540，独立短版为 540 × 960。随包 ffprobe 均报告 30 fps、120 帧，H.264 和 AAC 各长 4 秒。另一个 24 fps 用例比较选段与完整画面的对应帧，并解码声音、校验章节和起点。
-- 从 macOS 包导出包含[光晕示例](../script-projects.md)的脚本工程，用 `dotnet build` 验证两个本地程序集引用及源文件，0 警告、0 错误。外部 IDE 的实际窗口定位仍需在对应编辑器中验证。
-- 两个发行压缩包均通过完整性检查，包含三套语言资源、8 套模板、8 组节点和媒体工具。macOS 通过本地代码签名检查及脚本工作进程自检。Windows x64 通过文件、架构和运行时配置检查，未在 Windows 上启动。
+- File and interaction tests covered independent ranges per timeline, tab order, track references, navigation across nested subgraphs, external renames and conflicts, fallback on script errors and protection of shortcut focus.
+- A macOS native window probe inspected the title area. At a logical size of 1600 × 1020, the center of the traffic-light button group differed vertically from the menu center by 0.5 pt. Headless screenshots exclude system window buttons.
+- The self-contained macOS package exported two `.nvtimeline` files directly, taking seconds 2 to 6 of an 8-second calibration signal. The original excerpt was 960 × 540 and the standalone short version 540 × 960. Bundled ffprobe reported 30 fps, 120 frames, and 4 seconds each of H.264 and AAC for both. Another 24 fps case compared the range against corresponding full-video frames, decoded audio and checked chapters and the start point.
+- The macOS package exported a script project containing the [glow example](../script-projects.md). Running `dotnet build` verified two local assembly references and the sources with 0 warnings and 0 errors. Positioning in external IDE windows still required testing in each editor.
+- Both release archives passed integrity checks and contained three language packs, 8 templates, 8 node groups and media tools. macOS passed local code signature checks and the script worker self-test. Windows x64 passed file, architecture and runtime configuration checks without launching on Windows.
 
-## 初版工作台与参考作品
+## First workbench and reference works
 
-初版在 Apple M5 Max、macOS 27.3、.NET SDK 10.0.404 上执行。以下命令从仓库根目录运行。参考作品使用本机已有文件，仓库与发行包只包含通用功能、模板和节点组。
+The first run used an Apple M5 Max, macOS 27.3 and .NET SDK 10.0.404. Commands ran from the repository root. Reference works used existing local files. The repository and release packages contained only general-purpose features, templates and node groups.
 
-## 构建与回归
+## Build and regression tests
 
 ```sh
 dotnet build NanoVideo.sln -c Release
@@ -83,40 +85,40 @@ NANOVIDEO_TEST_METAL=1 NANOVIDEO_TEST_VIDEOTOOLBOX=1 NANOVIDEO_TEST_1080P=1 \
   dotnet test NanoVideo.sln -c Release --no-build
 ```
 
-本轮另行指定了 `NANOVIDEO_MARCH_SCORE`、`NANOVIDEO_SUITE_MIDI`、`NANOVIDEO_SUITE_AUDIO` 和 `NANOVIDEO_SUITE_FEATURES`。缺少本机素材或硬件时，条件测试会跳过。分组横条谱和弧形光轨的当前用法见[音符与频谱效果](../music-effects.md)。
+This run also supplied `NANOVIDEO_MARCH_SCORE`, `NANOVIDEO_SUITE_MIDI`, `NANOVIDEO_SUITE_AUDIO` and `NANOVIDEO_SUITE_FEATURES`. Conditional tests skip without local assets or hardware. See [note and spectrum effects](../music-effects.md) for current usage of grouped horizontal bars and curved light trails.
 
-Release 构建 0 警告、0 错误。9 个测试项目共通过 238 项，0 失败，0 跳过。各项数量为 Architecture 4、Core 9、Application 27、Media 18、Graph 20、Scripting 24、Rendering 25、Export 31、Desktop.Ui 80。Rider 对产品解决方案报告 0 个错误。
+The Release build recorded 0 warnings and 0 errors. Across 9 projects, 238 cases passed, 0 failed and 0 skipped. Counts were Architecture 4, Core 9, Application 27, Media 18, Graph 20, Scripting 24, Rendering 25, Export 31 and Desktop.Ui 80. Rider reported 0 errors in the product solution.
 
-- 无头交互覆盖脚本零引用创建、多实例同步、删除实例后重新打开和复用、外部文件冲突、目录变化、端口修改与撤销。另有独立脚本工程的真实编译测试。
-- 原生工作台检查了 1600 × 1020 窗口中的素材树、停靠面板、层级节点库、脚本创建和添加实例。原生探针使用临时工程和独立布局。
-- 从 macOS 发行包为一个含 4 份 C# 和 1 份 SkSL 的本机工程生成 `NanoVideo.Scripts.csproj`，用 .NET 10 编译成功。SkSL 由应用实际渲染验证。IDE 联动测试直接修改磁盘文件，尚未逐项验收 Rider 在独立脚本工程中的交互。
+- Headless interaction covered creating unreferenced scripts, synchronization across instances, reopening and reusing scripts after deleting instances, external file conflicts, directory changes, port edits and undo. A separate case compiled a real script project.
+- The native workbench check used a 1600 × 1020 window to review the asset tree, docked panels, hierarchical node library, script creation and adding instances. The native probe used a temporary project and an independent layout.
+- The macOS release generated `NanoVideo.Scripts.csproj` for a local project with 4 C# files and 1 SkSL file. It compiled successfully with .NET 10. The application rendered SkSL for verification. IDE integration tests edited files directly on disk. Interaction in a standalone Rider script project still required a full review.
 
 ```sh
 dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release -p:NanoVideoNativeCheck=true
 dotnet Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll "$PWD/artifacts/native"
 ```
 
-## 原生预览
+## Native preview
 
-在自包含 macOS 包中运行 `NanoVideo.Desktop --measure-preview <工程.nvproj>`。两个工程均使用内置节点，测量时未启用用户绘图脚本。1920 × 1080、60 fps 工程在 960 × 540 逻辑尺寸、2 倍缩放的 Metal 预览窗口中各播放 5 秒，再依次跳转 37 次。首次使用新的工程缓存目录，再次运行时复用缓存。操作系统文件缓存保留。首帧从托管入口起算。
+The self-contained macOS package ran `NanoVideo.Desktop --measure-preview <project.nvproj>`. Both projects used built-in nodes with user drawing scripts disabled during measurement. Each 1920 × 1080, 60 fps project played for 5 seconds in a 960 × 540 logical-pixel Metal window at 2× scale, followed by 37 seeks. The first run used a new project cache directory. The next reused it. OS file caches were retained. First-frame timing started at managed entry.
 
-| 工程 | 缓存 | 首帧耗时 | 5 秒内完成 | 帧率 | 跳转 p95 |
+| Project | Cache | First frame | Completed in 5 s | Frame rate | Seek p95 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 环形频谱与横条谱 | 首次 | 2490 ms | 300 / 300 | 60.0 | 11.61 ms |
-| 环形频谱与横条谱 | 复用 | 797 ms | 300 / 300 | 60.0 | 11.78 ms |
-| 弧形光轨舞台 | 首次 | 3361 ms | 300 / 300 | 60.0 | 12.92 ms |
-| 弧形光轨舞台 | 复用 | 1385 ms | 299 / 300 | 59.8 | 12.57 ms |
+| Circular spectrum and horizontal bars | First | 2490 ms | 300 / 300 | 60.0 | 11.61 ms |
+| Circular spectrum and horizontal bars | Reused | 797 ms | 300 / 300 | 60.0 | 11.78 ms |
+| Curved light trail stage | First | 3361 ms | 300 / 300 | 60.0 | 12.92 ms |
+| Curved light trail stage | Reused | 1385 ms | 299 / 300 | 59.8 | 12.57 ms |
 
-最后一项的第 300 帧在计时窗口之后完成。此测试包含求值、Avalonia 调度和 Skia 同步完成，不包含音频设备、鼠标事件或显示器扫描。脚本计算量、分辨率和 GPU 会影响实际帧率。
+In the final row, frame 300 finished after the timing window. This test included evaluation, Avalonia scheduling and Skia synchronization. It excluded audio devices, mouse events and display scanout. Script workload, resolution and GPU affect actual frame rates.
 
-## 画面与音画同步
+## Picture and audiovisual synchronization
 
-- 在迁移作品专属背景动画之前，两个基准工程分别导出 17,460 和 58,502 帧的 1080p60 完整视频，均已解码检查。横条谱每 12 帧移动 60 像素，主音轨的 13,642 个 AAC 包与源文件逐包核对。弧形光轨在五章、六个乐器组共抽查 29 个起音，实测全部命中目标帧。五处频谱最佳相关偏移均为零帧。
-- 作品专属动画迁入工程脚本后，对比迁移前后第 8、203、395、547、927 秒的未压缩画面，RGB SSIM 为 0.999929 至 0.999958。另按同一组起点渲染每段 4 秒的预览，共 1,200 帧，H.264 和 AAC 均完整解码。对各段中部取 2.5 秒单声道样本，与原始音轨相应时段比对，在正负 64 个样本及正负 6 个整帧的候选偏移中，五段最佳偏移均为零。脚本版仅核对上述片段，未重新渲染全长。
-- 通用舞台回归测试在没有标题的条件下变更场景序号及锚点，检查画面逐像素一致。脚本集成测试验证双窗频谱数组、变体编号、画布尺寸、场景时间和锚点传入绘图进程。
+- Before migrating work-specific background animation, the two baseline projects exported full 1080p60 videos with 17,460 and 58,502 frames. Both were decoded for verification. Horizontal bars moved 60 pixels every 12 frames and 13,642 master audio AAC packets were checked against the source packet by packet. The curved light trail case sampled 29 note onsets across five chapters and six instrument groups. All hit their target frames. Peak spectrum correlation had zero-frame offset at all five positions.
+- After work-specific animation moved into project scripts, uncompressed images at seconds 8, 203, 395, 547 and 927 had RGB SSIM of 0.999929 to 0.999958 against their prior versions. The 4-second previews starting at those same positions totaled 1,200 frames. H.264 and AAC decoded in full. A central 2.5-second mono sample from each segment was compared with the matching original audio interval. Candidate shifts spanned ±64 samples and ±6 whole frames. The best offset was zero for all five. Verification of the scripted version covered these segments without rerendering the full work.
+- The general-purpose stage regression changed the scene number and anchor with titles absent and checked pixel equality. Script integration tests confirmed delivery of two-window spectrum arrays, variant number, canvas dimensions, scene time and anchor to the drawing process.
 
-## 发布与边界
+## Release and limitations
 
-两份压缩包各含 8 个工程模板和 8 个独立节点组。macOS arm64 包通过本地临时签名校验，在受限 PATH、无外部 .NET 运行时的环境中完成 Metal 预览和两个示例的命令行导出。未授权的代码被拦截，授权后导出的 180 帧示例及无需授权的 90 帧示例分别与测试成片逐字节一致。
+Each archive contained 8 project templates and 8 standalone node groups. The macOS arm64 package passed local ad hoc signature verification and completed a Metal preview and two command-line example exports under a restricted PATH with no external .NET runtime. Unauthorized code was blocked. The 180-frame authorized export and 90-frame example requiring no authorization both matched their test outputs byte for byte.
 
-Windows x64 包已检查归档、PE 架构、运行时配置和资源。Windows 实机运行、系统音频设备试听、全新机器安装以及 Developer ID 签名和公证尚未验收。构建方法见[桌面应用打包](../publishing.md)。
+The Windows x64 archive, PE architecture, runtime configuration and resources were checked. Testing on a real Windows machine, listening on system audio devices, installing on a clean machine, Developer ID signing and notarization remained outstanding. See [desktop application packaging](../publishing.md) for build instructions.

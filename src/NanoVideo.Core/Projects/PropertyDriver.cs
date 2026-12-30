@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>同一属性下按数组顺序执行。未指定其他属性或控制器时，输入取常数 Value。</summary>
+/// <summary>Drivers on the same property run in array order. The input defaults to the constant Value when no property or controller is specified.</summary>
 public sealed record PropertyDriver(Guid Id, DriverOperation Operation)
 {
     public bool Enabled { get; init; } = true;
@@ -15,7 +15,7 @@ public sealed record PropertyDriver(Guid Id, DriverOperation Operation)
     public DriverMapping? Mapping { get; init; }
     public DriverInterval[] Bypass { get; init; } = [];
 
-    /// <summary>复制驱动并重映射组内属性。图端口按原始地址转换，未复制的对象和外部控制器保留原引用。</summary>
+    /// <summary>Copies drivers and remaps properties within the group. Converts graph ports by original address and preserves references to uncopied objects and external controllers.</summary>
     public static Dictionary<string, PropertyDriver[]> Remap(IReadOnlyDictionary<string, PropertyDriver[]> drivers,
         IReadOnlyDictionary<Guid, Guid>? objectIds = null, bool preserveIds = false, Func<string, string>? propertyKey = null,
         Func<PropertyReference, PropertyReference>? mapSource = null)

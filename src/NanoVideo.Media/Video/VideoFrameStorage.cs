@@ -1,6 +1,6 @@
 namespace NanoVideo.Media;
 
-// 缓存、正在录制的命令和 Skia 图像各持有一次引用。公开快照可能被无限期保留，永远不能回收它的数组。
+// The cache, recording and Skia image each own a reference. Public snapshots may live indefinitely, so never recycle their arrays.
 internal sealed class VideoFrameStorage(VideoFrame frame, Action<byte[]>? recycle = null)
 {
     private int references = 1;

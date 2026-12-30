@@ -23,18 +23,11 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class AssetTreeTests
 {
-    [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ExternalLibraryDropsRespectFolderAndLinkPolicyWithoutAddingPlaybackSources(bool linkAudio)
+    [AvaloniaFact]
+    public async Task ExternalLibraryDropsCopyIntoFolderWithoutAddingPlaybackSources()
     {
         var directory = Directory.CreateTempSubdirectory("vm-library-drop-");
         var host = new StudioHost(directory.FullName);
-        Assert.False(host.Settings.LinkAudio);
-        if (linkAudio)
-        {
-            host.Configure(host.Settings with { LinkAudio = true });
-        }
         var window = App.CreateMainWindow();
         var studio = new StudioController(window, host);
         var document = AssetFolders.Create(ProjectDocument.CreateDefault("混合拖入"), AssetFolders.Root, "配器");
@@ -54,7 +47,7 @@ public sealed class AssetTreeTests
             var folder = document.Folders.Single().Id;
             var imported = await studio.ImportMediaAsync(paths, true, folder);
             Assert.Equal(paths.Length, imported.Length);
-            Assert.Equal([linkAudio, false, false, false, false], imported.Select(a => a.Linked));
+            Assert.All(imported, item => Assert.StartsWith("Assets/配器/", item.Path));
             Assert.Equal([folder, folder, folder, folder, folder],
                 imported.Select(a => AssetFolders.FolderOf(studio.Document, a)));
             Assert.Null(studio.Document.MasterId);
@@ -645,9 +638,9 @@ public sealed class AssetTreeTests
             Graph = new([NodeCatalog.Create("Code", 0, 0), NodeCatalog.Create("Draw", 0, 0),
                 NodeCatalog.Create("Shader", 0, 0)], []),
             Assets = [
-                new(Guid.NewGuid(), AssetKind.Audio, available, true) { Alias = "乐团.wav" },
-                new(Guid.NewGuid(), AssetKind.Midi, available, true) { Alias = "配器.mid" },
-                new(Guid.NewGuid(), AssetKind.Image, "不存在的长文件名_全景插画_第一乐章_夜晚.png", true)
+                new(Guid.NewGuid(), AssetKind.Audio, available) { Alias = "乐团.wav" },
+                new(Guid.NewGuid(), AssetKind.Midi, available) { Alias = "配器.mid" },
+                new(Guid.NewGuid(), AssetKind.Image, "Assets/不存在的长文件名_全景插画_第一乐章_夜晚.png")
             ]
         };
     }

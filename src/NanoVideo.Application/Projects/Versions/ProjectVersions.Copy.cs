@@ -4,7 +4,7 @@ namespace NanoVideo.Application.Projects;
 
 public sealed partial class ProjectVersions
 {
-    // 目标为新工程的暂存目录。只携带仍被合成和输出引用的版本，排队副本、临时检查和锁都属于原工程。
+    // The destination stages a new project. Carry over only versions used by compositions and outputs. Leave queued copies, temporary checks and locks behind.
     internal void CopyRetained(ProjectFile target, bool includeOutputs)
     {
         if (!Directory.Exists(root))
@@ -46,12 +46,12 @@ public sealed partial class ProjectVersions
             var path = ManifestPath(id);
             if (!File.Exists(path))
             {
-                // 原本就缺失的基线仍保留引用，编辑和保存不能丢掉用户的本地改动。
+                // Keep references to missing baselines so edits and saves preserve local changes.
                 continue;
             }
             var manifest = ReadManifest(id);
             AssetCopy.Create(path, destination.ManifestPath(id));
-            foreach (var dependency in manifest.Dependencies.Where(item => item.Stored && copied.Add(item.Hash)))
+            foreach (var dependency in manifest.Dependencies.Where(item => copied.Add(item.Hash)))
             {
                 var blob = ObjectPath(dependency.Hash);
                 if (File.Exists(blob))

@@ -1,6 +1,6 @@
 namespace NanoVideo.Media;
 
-/// <summary>工程级时间轴分析，共用播放所需的双声道 PCM，每个使用方单独持有读取句柄。</summary>
+/// <summary>Project timeline analysis shares stereo playback PCM with an independent read handle per consumer.</summary>
 public sealed class TimelineAnalysisStore(string projectDirectory)
 {
     private readonly string directory = Path.GetFullPath(projectDirectory);
@@ -12,7 +12,7 @@ public sealed class TimelineAnalysisStore(string projectDirectory)
         return new TimelineAudioSource(file, Path.Combine(directory, "caches", "timeline-audio"));
     }
 
-    /// <summary>优先使用当前预览快照已确认的源摘要，缓存缺失时重新校验文件内容。</summary>
+    /// <summary>Prefer the digest confirmed by the preview snapshot. Recheck file content on a cache miss.</summary>
     public async Task<TimelineAudioSource> OpenAsync(string path, string contentHash, CancellationToken token = default)
     {
         var file = await cache.LoadStereoAsync(path, contentHash, token).ConfigureAwait(false);

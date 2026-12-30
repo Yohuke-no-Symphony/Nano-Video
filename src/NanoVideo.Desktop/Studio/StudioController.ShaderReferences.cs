@@ -13,7 +13,7 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    // 与 ShaderProperty.IsTextureSlot 一致，渐变和曲线由材质生成查找表。
+    // Match ShaderProperty.IsTextureSlot. The material builds lookup tables for gradients and curves.
     private static bool IsShaderTextureSlot(VisualNode node) => node.Ports is [{ Type: "Texture2D" }] &&
         node.Settings.GetValueOrDefault("Widget") is not ("gradient" or "curve");
 
@@ -129,7 +129,7 @@ internal sealed partial class StudioController
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectShader"), picker));
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("ShaderFieldFunction"), entry));
         properties.Children.Add(sourceRow);
-        // 文件、函数名和签名必须一起提交。拒绝会破坏现有连线的签名变更。
+        // Commit file, function name and signature together. Reject changes that break existing connections.
         var apply = Button(UiLanguage.Resource("Apply"), Submit);
         apply.Name = "ShaderFunctionApply";
         properties.Children.Add(apply);

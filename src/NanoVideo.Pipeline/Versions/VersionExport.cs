@@ -45,7 +45,7 @@ internal static class VersionExport
         }
     }
 
-    /// <summary>在任务入队时冻结来源。版本库只保存设计数据，不能保存或继承脚本信任。</summary>
+    /// <summary>Freeze sources when queueing a job. The version store retains only design data and can neither store nor inherit script trust.</summary>
     public static async Task<VersionSnapshot> FreezeAsync(ProjectFile project, bool trusted, string? versionId = null,
         CancellationToken token = default)
     {

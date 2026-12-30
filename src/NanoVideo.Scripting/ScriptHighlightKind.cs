@@ -1,6 +1,6 @@
 namespace NanoVideo.Scripting;
 
-/// <summary>脚本编辑器可区分的 C# 源码类别。</summary>
+/// <summary>C# source categories recognized by the script editor.</summary>
 public enum ScriptHighlightKind
 {
     Keyword,

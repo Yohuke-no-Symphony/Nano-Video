@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Core.Graph;
 
-/// <summary>未编译的声明与编译后的效果输入使用相同的标识和默认值。</summary>
+/// <summary>Uncompiled declarations and compiled effect inputs share IDs and defaults.</summary>
 public static class GraphInputDefaults
 {
     public static bool IsDeclaration(VisualNode node) =>

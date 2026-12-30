@@ -138,7 +138,7 @@ public sealed class ComponentBatchPipelineTests : IDisposable
         var file = Create([plain, dependent, state], track);
         using var pipeline = await FramePipeline.LoadAsync(file, default, true);
         await pipeline.EvaluateAsync(new(30, file.Document.FrameRate), default);
-        // 五段普通输入各一次，依赖、曲线、模拟各一次，禁用实例无请求。
+        // Expect one request per ordinary input segment and one each for dependencies, curves and simulation. Disabled instances issue none.
         Assert.Equal(8, pipeline.ComponentRequestCount);
         var trace = Assert.IsType<ComponentFrame>(pipeline.PropertyInputs(file.Document).Latest);
         Assert.Equal(4.5, trace.Read(curve.Id, "value")!.Value.Scalar, 10);
@@ -162,7 +162,7 @@ public sealed class ComponentBatchPipelineTests : IDisposable
         var skipped = Instance(first, 14);
         if (malformedTail)
         {
-            // 即使后续输入已与新声明不兼容，仍须优先报告更早的脚本错误。
+            // Report the earlier script error first even if later inputs no longer match the new declaration.
             skipped = skipped with { Parameters = new() { ["gain"] = new PropertyValue(1, 2) } };
         }
         var track = Layer(0, prefix, error, skipped);

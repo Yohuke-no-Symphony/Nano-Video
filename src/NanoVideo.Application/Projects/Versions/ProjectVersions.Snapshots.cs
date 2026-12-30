@@ -5,7 +5,7 @@ namespace NanoVideo.Application.Projects;
 
 public sealed partial class ProjectVersions
 {
-    /// <summary>验证历史依赖并生成独立的只读设计副本。读取本身不授予执行脚本的权限。</summary>
+    /// <summary>Validates historical dependencies and creates an independent read-only copy of the design. Reading grants no permission to execute scripts.</summary>
     public async Task<VersionSnapshot> OpenAsync(string versionId, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -14,14 +14,14 @@ public sealed partial class ProjectVersions
         return await MaterializeAsync(manifest.Restore(), versionId, manifest.Dependencies, token).ConfigureAwait(false);
     }
 
-    /// <summary>直接冻结当前设计供排队使用，无需建立长期版本或引用。</summary>
+    /// <summary>Freezes the current design for the queue without creating a persistent version or reference.</summary>
     public Task<VersionSnapshot> FreezeAsync(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
         return MaterializeAsync(VersionScope.Capture(project, token: token).Document, null, null, token);
     }
 
-    /// <summary>按渲染器从活动材质变体解析的实际贴图依赖冻结队列快照。</summary>
+    /// <summary>Freezes queue snapshots using the renderer's texture dependencies for active material variants.</summary>
     public Task<VersionSnapshot> FreezeAsync(Func<MaterialAsset, MaterialInstance[], IEnumerable<Guid>> activeTextures,
         CancellationToken token)
     {
@@ -39,7 +39,6 @@ public sealed partial class ProjectVersions
         {
             var inputs = new HashSet<string>(StringComparer.Ordinal) { project.Path };
             inputs.UnionWith(project.Document.Assets.Select(asset => Path.GetFullPath(asset.Path, project.DirectoryPath)));
-            var media = new Dictionary<Guid, string>();
             foreach (var item in VersionSource.Enumerate(document))
             {
                 token.ThrowIfCancellationRequested();
@@ -51,7 +50,7 @@ public sealed partial class ProjectVersions
                     }
                     continue;
                 }
-                var relative = item.SnapshotPath;
+                var relative = item.Path;
                 var destination = AssetDisk.Resolve(directory, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 inputs.Add(Path.GetFullPath(item.Path, project.DirectoryPath));
@@ -66,21 +65,16 @@ public sealed partial class ProjectVersions
                     if (!File.Exists(source))
                     {
                         throw new InvalidDataException(LanguageCatalog.Format(
-                            dependency.Stored ? "VersionIntegrity" : "VersionExternalChanged", item.Path));
+                            "VersionIntegrity", item.Path));
                     }
-                    // 复制后校验任务真正持有的字节，防止检查外链和打开媒体之间发生替换。
+                    // Check the bytes that the queued task actually owns.
                     await Task.Run(() => AssetCopy.Create(source, destination, token), token).ConfigureAwait(false);
                     await CheckAsync(dependency, destination, token).ConfigureAwait(false);
-                }
-                if (item.Kind == "Media")
-                {
-                    media.Add(item.Id, relative);
                 }
             }
             var assets = document.Assets.Select(asset => asset with
             {
-                Path = media[asset.Id], Linked = false, Alias = asset.Linked ? asset.Name : asset.Alias,
-                Fingerprint = AssetDisk.Stamp(AssetDisk.Resolve(directory, media[asset.Id]))
+                Fingerprint = AssetDisk.Stamp(AssetDisk.Resolve(directory, asset.Path))
             }).ToArray();
             var snapshot = new ProjectFile(Path.Combine(directory, "snapshot.nvproj"), document with { Assets = assets });
             AssetDatabase.ValidateIndex(snapshot, checkDisk: false);

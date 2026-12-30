@@ -39,8 +39,7 @@ internal sealed partial class McpDesktopAutomation
               "mode":{"enum":["current","new"]},
               "unsavedChanges":{"enum":["cancel","save","discard"],"default":"cancel"},
               "template":{"type":"string"},
-              "masterAudio":{"type":"string"},
-              "linkAudio":{"type":"boolean","default":false}
+              "masterAudio":{"type":"string"}
             }
             """, "instanceId", "mode", "parentDirectory", "name"), ProjectCommandAsync);
         Register("project_activate", McpAccess.Lifecycle, "Focus the selected project without changing its content.",
@@ -202,7 +201,7 @@ internal sealed partial class McpDesktopAutomation
                     result.Path,
                     missing = inspected.Missing.Select(asset => new
                     {
-                        assetId = asset.Id, asset.Name, asset.Kind, path = AssetCatalog.Resolve(inspected.File, asset), asset.Linked,
+                        assetId = asset.Id, asset.Name, asset.Kind, path = AssetCatalog.Resolve(inspected.File, asset),
                         timelineIds = inspected.File.Document.Timelines.Where(t => t.MasterId == asset.Id ||
                             t.Sequence.Tracks.Any(track => track.Clips.Any(clip => clip.AssetId == asset.Id))).Select(t => t.Id)
                     })
@@ -239,7 +238,10 @@ internal sealed partial class McpDesktopAutomation
         }
         var template = copy ? null : OptionalText(call.Args, "template");
         var master = !copy && call.Args.TryGetProperty("masterAudio", out _) ? LocalPath(call.Args, "masterAudio") : null;
-        var link = !copy && Flag(call.Args, "linkAudio");
+        if (!copy && call.Args.TryGetProperty("linkAudio", out _))
+        {
+            throw Invalid("linkAudio");
+        }
         var scope = call.Target?.Operations ?? new StudioTaskScope(host.Tasks, () => name);
         var source = copy ? call.Studio.File : null;
         return await scope.RunAsync(copy ? "Tasks.SaveProjectCopy" : "Tasks.CreateProject", async context =>
@@ -275,7 +277,7 @@ internal sealed partial class McpDesktopAutomation
             check();
             context.EnterCommit();
             call.EnterCommit();
-            return await Task.Run(() => ProjectCreationService.Create(parent, document, source, master, link, info?.DurationSeconds));
+            return await Task.Run(() => ProjectCreationService.Create(parent, document, source, master, info?.DurationSeconds));
         }, canCancel: true, resource: path, cancellationToken: call.Token);
     }
 

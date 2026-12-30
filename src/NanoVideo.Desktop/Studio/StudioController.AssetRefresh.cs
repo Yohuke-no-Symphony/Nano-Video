@@ -58,11 +58,6 @@ internal sealed partial class StudioController
                 files[path] = info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : (-1, 0);
             }
         }
-        foreach (var asset in file.Document.Assets.Where(a => a.Linked))
-        {
-            var info = new FileInfo(asset.Path);
-            files[info.FullName] = info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : (-1, 0);
-        }
         return files;
     }
 
@@ -84,7 +79,7 @@ internal sealed partial class StudioController
 
     internal async Task InspectAssetsAsync(bool onActivation = false)
     {
-        // 窗口重新激活时，正在运行的扫描可能尚未观察到外部编辑器的最后一次写入。
+        // An active scan may miss the external editor's final write when the window regains focus.
         while (!assetInspection.IsCompleted)
         {
             await assetInspection;
@@ -139,7 +134,7 @@ internal sealed partial class StudioController
                 }
                 catch (OperationCanceledException) when (ReferenceEquals(current, File))
                 {
-                    // 用户取消后等下一次外部修改或重新激活，避免定时器立即重启编译。
+                    // After cancellation wait for another external edit or activation so the timer cannot immediately restart compilation.
                     pendingScripts = false;
                 }
             }
@@ -245,7 +240,7 @@ internal sealed partial class StudioController
                     ProjectStore.Backup(file, backupCount);
                     context.ReportProgress(new());
                 }
-                // 扫描期间新到达的文件仍需在下一轮被发现。
+                // The next scan must discover files that arrived during this scan.
                 var next = inspected ?? Observe(file);
                 var source = file;
                 if (TimelineFiles.ManifestChanged(file))

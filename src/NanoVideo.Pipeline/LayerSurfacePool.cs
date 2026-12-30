@@ -46,7 +46,7 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
                 }
             }
         }
-        // 与材质采样器的上传格式一致，避免逐帧创建交换红蓝通道的临时位图。
+        // Match the material sampler's upload format to avoid allocating a temporary bitmap to swap red and blue each frame.
         surface ??= SKSurface.Create(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul))
             ?? throw new InvalidOperationException(LanguageCatalog.Get("PipelineShaderInput"));
         try
@@ -76,7 +76,7 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
             {
                 if (Bytes(size) <= CACHE_BYTES)
                 {
-                    // 各种质量共用同一预算，旧尺寸逐渐让位给当前尺寸。
+                    // All quality levels share a budget. Buffers for the current size gradually replace older sizes.
                     while (available.Count >= 4 || cachedBytes + Bytes(size) > CACHE_BYTES)
                     {
                         cachedBytes -= Bytes(available[0].Size);

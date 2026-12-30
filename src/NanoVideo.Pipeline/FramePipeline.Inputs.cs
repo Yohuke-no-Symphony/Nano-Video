@@ -42,7 +42,7 @@ internal sealed partial class FramePipeline
                     }
                 }
                 var selected = SourceResolver.Clips(document.Sequence, ids, kind.Value);
-                // 多来源同时含直接素材和时间线片段时，素材按自身时间从零开始参与合并。
+                // When combining direct assets with timeline clips, each asset uses its own clock starting at zero.
                 var direct = ids.Length > 1 ? DirectClips(ids, audio).ToArray() : [];
                 var clips = selected.Concat(direct).OrderBy(clip => clip.Start).ToArray();
                 var combine = direct.Length > 0 || clips.Zip(clips.Skip(1)).Any(pair => pair.First.End > pair.Second.Start);

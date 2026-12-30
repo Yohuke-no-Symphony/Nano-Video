@@ -10,7 +10,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>在独立进程中执行可信工程的节点、组件和编辑工具。每个实例串行处理请求并复用编译结果。</summary>
+/// <summary>Runs trusted project nodes, components and editing tools in a separate process. Each instance serializes requests and reuses compilation results.</summary>
 public sealed partial class ScriptWorkerClient : IAsyncDisposable
 {
     private readonly AssetReader? runtimeAssets;
@@ -22,7 +22,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
     {
     }
 
-    /// <summary>将运行时工作进程绑定到一份不可变的资源快照，预览或导出换版时创建新会话。</summary>
+    /// <summary>Binds the runtime worker to an immutable asset snapshot. Create a new session when preview or export changes versions.</summary>
     public ScriptWorkerClient(AssetReader assets)
     {
         ArgumentNullException.ThrowIfNull(assets);
@@ -54,7 +54,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         }
     }
 
-    /// <summary>仅从已编译的可信工程执行一个组件实例，排队前复制本帧的全部输入。</summary>
+    /// <summary>Runs one component instance from a compiled, trusted project after copying all frame inputs before queueing.</summary>
     public Task<ScriptResult> ExecuteComponentAsync(Guid scriptId, FrameContext frame, ComponentInputs inputs,
         TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null,
         ComponentSimulation? simulation = null)
@@ -65,7 +65,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             cancellationToken, onLog, simulation);
     }
 
-    /// <summary>在已授权的工作进程中计算编辑建议。调用方需在确认后重新校验并应用。</summary>
+    /// <summary>Computes a proposed edit in an authorized worker. The caller must revalidate and apply it after confirmation.</summary>
     public Task<ScriptResult> PlanAsync(Guid scriptId, EditorSnapshot snapshot, EditorSelection selection,
         TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null,
         AssetReader? assets = null)
@@ -240,7 +240,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         Dictionary<string, float[]>? samples = null;
         if (series is { Count: > 0 })
         {
-            // 上游可能在下一帧复用数组，排队和跨进程传输前固化本帧的值。
+            // Upstream code may reuse arrays next frame. Capture current values before queueing or sending them across processes.
             samples = new(series.Count);
             foreach (var (id, sourceValues) in series)
             {
@@ -266,7 +266,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         try
         {
             request.CancelAfter(timeout);
-            // 进程启动和 JSON 编解码也留在后台，避免冷启动阻塞界面。
+            // Keep process startup and JSON serialization off the UI thread to avoid blocking cold starts.
             var token = request.Token;
             return await Task.Run(() => ExchangeAsync(message, onLog, request, timeout, completed), token)
                 .ConfigureAwait(false);
@@ -284,7 +284,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         }
         catch when (message.Component is not null || message.Assets is not null || runtimeAssets is not null)
         {
-            // 回调异常时管道可能正在等待读取回复或仍有上一项的结果，不能将其交给下一次求值。
+            // If a callback fails, the pipe may be waiting for a reply or holding the previous result. Discard it before the next evaluation.
             await StopAsync().ConfigureAwait(false);
             throw;
         }
@@ -322,7 +322,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             assetReadSequence = 0;
         }
 
-        // Windows 上匿名管道的阻塞读取可能要等写端关闭才能结束。
+        // On Windows, a blocking read from an anonymous pipe may wait until the writer closes.
         using var registration = cancellationToken.Register(static value => Terminate((Process)value!), worker);
         var compilation = request.Artifact?.Build.Key;
         if (request.Artifact is not null && sentRevision == request.Revision)
@@ -345,7 +345,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         {
             Interlocked.Increment(ref componentRequestCount);
         }
-        // 每个组件独占一次超时预算。日志不能为脚本续期。
+        // Each component has its own timeout. Logging cannot extend it.
         while (true)
         {
             var response = await worker.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
@@ -453,7 +453,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         }
         catch (InvalidOperationException) when (process.HasExited)
         {
-            // 进程已自行退出。
+            // The process has already exited.
         }
     }
 
@@ -466,7 +466,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             {
                 if (graceful && !process.HasExited)
                 {
-                    // 让工作进程的 finally 释放实例资源。若用户脚本的 Dispose 卡住，仍能结束宿主。
+                    // Let the worker's finally block release instance resources. The host must still be able to exit if a user script hangs in Dispose.
                     try
                     {
                         process.StandardInput.Close();
@@ -476,7 +476,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
                     }
                     catch (Exception error) when (error is OperationCanceledException or IOException)
                     {
-                        // 管道损坏或脚本未在退出期限内返回。
+                        // The pipe broke or the script exceeded the shutdown timeout.
                     }
                 }
                 Terminate(process);

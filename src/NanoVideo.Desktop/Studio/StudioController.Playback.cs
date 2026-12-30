@@ -99,7 +99,7 @@ internal sealed partial class StudioController
         transport.ScrubFinished += () =>
         {
             scrubbing = false;
-            // 结束拖动后即使目标帧号不变，也必须取原始素材并清除在途代理。
+            // After scrubbing, fetch original media and clear in-flight proxies even when the frame number stays the same.
             if (resume)
             {
                 _ = RunAsync(TogglePlayback);
@@ -403,7 +403,7 @@ internal sealed partial class StudioController
         {
             SourceMonitor.Pause();
             transport.Status = "";
-            // 先准备一个短窗口再启动设备时钟，避免首次解码和管线初始化的延迟贯穿整个播放。
+            // Prepare a short window before starting the device clock so startup costs do not delay the entire playback.
             priming = true;
             transport.Playing = true;
             UpdatePosition(position >= pipeline.Duration ? 0 : position, true);

@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Pipeline;
 
-// 没有缩放、裁剪或变换的视频层可以直接提供材质输入。
+// Video layers without scaling, cropping or transforms can supply material inputs directly.
 internal sealed class VideoLayer(VideoFrameStorage frame)
 {
     internal SKSizeI Size => new(frame.Frame.Width, frame.Frame.Height);

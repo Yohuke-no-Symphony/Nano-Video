@@ -6,7 +6,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
-/// <summary>从目标输出按需求值。帧之间不共享变量，只有依赖当前循环输入的节点才逐轮重新计算。</summary>
+/// <summary>Evaluates on demand from the target output. Variables are local to each frame. Only nodes depending on the current loop input rerun per iteration.</summary>
 public sealed class FlowProgram<TLayer> where TLayer : class
 {
     private readonly Guid sink;
@@ -19,18 +19,7 @@ public sealed class FlowProgram<TLayer> where TLayer : class
     {
         sink = target ?? graph.Nodes.FirstOrDefault(n => n.Kind == "Output")?.Id ?? Guid.Empty;
         incoming = graph.Connections.Concat(GraphCompiler.Bindings(graph.Nodes)).ToLookup(edge => edge.To);
-        var used = new HashSet<Guid> { sink };
-        var pending = new Stack<Guid>(used);
-        while (pending.TryPop(out var current))
-        {
-            foreach (var edge in incoming[current])
-            {
-                if (used.Add(edge.From))
-                {
-                    pending.Push(edge.From);
-                }
-            }
-        }
+        var used = GraphSchedule.Reachable(sink, incoming);
         var sorted = GraphCompiler.Order(graph, target is null, used);
         Nodes = sorted.Where(n => used.Contains(n.Id)).ToArray();
         nodes = Nodes.ToDictionary(n => n.Id);
@@ -285,7 +274,7 @@ public sealed class FlowProgram<TLayer> where TLayer : class
             throw new InvalidDataException(LanguageCatalog.Get("GraphMaterialPropertyRequired"));
         }
 
-        // 同一个材质输出可接到多个分支。写入参数时不能改变另一分支或上一帧的状态。
+        // Several branches can share a material output. Parameter writes must leave other branches and earlier frames untouched.
         var next = source.Copy();
         if (step.Node.Kind == "SetMaterialFloat")
         {

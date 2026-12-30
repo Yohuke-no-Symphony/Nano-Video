@@ -8,10 +8,8 @@ public sealed class AssetTransferTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-transfer-");
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DirectoryImportTracksOnlyOwnedFilesAndRollsBackWithoutDeletingOriginals(bool linkAudio)
+    [Fact]
+    public void DirectoryImportTracksOnlyOwnedFilesAndRollsBackWithoutDeletingOriginals()
     {
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("混合导入"));
         var assets = Path.Combine(file.DirectoryPath, "Assets");
@@ -28,15 +26,15 @@ public sealed class AssetTransferTests : IDisposable
         var before = Directory.GetFileSystemEntries(assets, "*", SearchOption.AllDirectories).Order().ToArray();
         using (var transfer = new AssetTransfer(file))
         {
-            var project = transfer.Import([local, external], AssetFolders.Root, new() { LinkAudio = linkAudio },
+            var project = transfer.Import([local, external], AssetFolders.Root,
                 TestContext.Current.CancellationToken);
             var folder = Assert.Single(transfer.CreatedDirectories);
             Assert.Equal(Path.Combine(assets, "镜头 2"), folder);
             Assert.Equal(2, project.Assets.Length);
             var media = Assert.Single(project.Assets, item => item.Name == "音乐.wav");
-            Assert.Equal(linkAudio, media.Linked);
+            Assert.StartsWith("Assets/", media.Path);
             Assert.Equal(localMedia, AssetCatalog.Resolve(file, Assert.Single(project.Assets, item => item.Name == "节奏.wav")));
-            Assert.Equal(linkAudio ? 1 : 2, transfer.CreatedPaths.Count);
+            Assert.Equal(2, transfer.CreatedPaths.Count);
             Assert.All(transfer.CreatedPaths, path => Assert.Equal(folder, Path.GetDirectoryName(path)));
             Assert.All(transfer.CreatedPaths, path => Assert.True(File.Exists(path + ".meta")));
         }

@@ -39,7 +39,7 @@ internal sealed class AccelerateFft : SafeHandleZeroOrMinusOneIsInvalid
         Execute(this, real, imaginary, real, imaginary);
     }
 
-    /// <summary>释放双精度复数变换的只读计划。</summary>
+    /// <summary>Release the read-only double-precision complex transform plan.</summary>
     protected override bool ReleaseHandle()
     {
         Destroy(handle);

@@ -67,7 +67,7 @@ internal sealed class ColorDraft : ObservableObject
             var next = AllowAlpha ? value : new HsvColor(1, value.H, value.S, value.V);
             if (next != hsv)
             {
-                // 保留色轮坐标，灰色和黑色不能通过 RGB 反推出先前的色相。
+                // Retain the wheel position because gray and black RGB values lose the previous hue.
                 Update(next.ToRgb(), next);
             }
         }

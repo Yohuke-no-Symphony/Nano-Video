@@ -108,7 +108,7 @@ public sealed class AssetListInteractionTests
     {
         var tree = new AssetTreeView();
         var path = typeof(AssetListInteractionTests).Assembly.Location;
-        var first = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, path, true);
+        var first = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, path);
         var second = first with { Id = Guid.NewGuid() };
         var document = ProjectDocument.CreateDefault("Audio") with { Assets = [first, second] };
         var window = new Window { Width = 580, Height = 480, Content = tree };
@@ -305,7 +305,7 @@ public sealed class AssetListInteractionTests
         {
             Scripts = [new(shader, "Shader", "Glow", HlslTemplates.FILTER, []) { Path = "Assets/Glow.hlsl" }],
             Resources = [new(material, "Assets/Glow.nvmat", JsonSerializer.Serialize(new MaterialAsset(material, shader)))],
-            Assets = [new(Guid.NewGuid(), AssetKind.Image, "Assets/Offline.png", false)]
+            Assets = [new(Guid.NewGuid(), AssetKind.Image, "Assets/Offline.png")]
         };
         var file = TimelineFiles.Prepare(new(Path.GetFullPath("Night.nvproj"), document));
         var view = new AssetTreeView();

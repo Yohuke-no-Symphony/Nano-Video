@@ -2,7 +2,7 @@ using NanoVideo.Core.Graph;
 
 namespace NanoVideo.Graph;
 
-/// <summary>统一编辑器和自动化入口共享端口与节点范围。</summary>
+/// <summary>Shares the same port and node scope between editor and automation entry points.</summary>
 public static class GraphModes
 {
     private static readonly HashSet<string> shaderChildNodes = [.. ShaderGraphs.ForStage(ShaderGraphStage.Subgraph)];

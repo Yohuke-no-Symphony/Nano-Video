@@ -15,7 +15,7 @@ internal sealed class PreviewVideoFrames
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        // 只复用解码后的原始素材，不缓存剪辑、脚本或合成输出。新版本会加载独立的 VideoSource。
+        // Reuse decoded source frames only. Each version opens a separate VideoSource and evaluates edits, scripts and composites again.
         lock (recent)
         {
             for (var node = recent.First; node is not null; node = node.Next)

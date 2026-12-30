@@ -1,6 +1,6 @@
 namespace NanoVideo.Application.Projects;
 
-/// <summary>跨图层独立关联的设计属性。</summary>
+/// <summary>Design properties linked independently across layers.</summary>
 public enum ClipLinkKind
 {
     Style,

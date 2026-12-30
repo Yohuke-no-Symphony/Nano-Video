@@ -28,7 +28,7 @@ public sealed class EditorToolPlanTests
         Assert.Single(plan.Before.Sequence.Tracks);
         Assert.Equal(12, plan.After.Sequence.Tracks[0].Clips.Length);
 
-        // 外部持有的建议、确认窗口和之前的预览副本都不能改动原工程或即将应用的结果。
+        // Proposals held by callers, confirmation dialogs and earlier previews cannot mutate the original project or pending result.
         changes.AddClips[0].Clip.Curves[0].Keys[0] = new(0, .9);
         plan.After.Sequence.Tracks[0].Clips[0] = Title("Modified", 0);
         plan.Before.Sequence.Tracks[0].Clips[0] = Title("Other", 0);
@@ -182,7 +182,7 @@ public sealed class EditorToolPlanTests
     [Fact]
     public void MediaAndFontReferencesMustExistAndMatchTheRequestedKind()
     {
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/Mixed/Video.mp4", false);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/Mixed/Video.mp4");
         var document = Document() with { Assets = [video] };
         var trackId = document.Sequence.Tracks[0].Id;
         var segment = new Clip(Guid.NewGuid(), "Audio", ClipKind.Audio, 3, 1) { AssetId = video.Id };

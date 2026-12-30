@@ -4,7 +4,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Rendering;
 
-/// <summary>单个效果实例的 GPU 历史。同一程序的多个片段、预合成实例和预览会话应各自持有一份。</summary>
+/// <summary>GPU history for one effect instance. Each clip, precomposition instance and preview session needs its own history even when sharing a program.</summary>
 public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
 {
     private readonly Lock gate = new();
@@ -70,7 +70,7 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
             {
                 return Submit(selected);
             }
-            // 已提交的历史只存在于原设备上。发生设备丢失时，交由时间线从源帧重放。
+            // Committed history lives only on the original device. On device loss, let the timeline replay from source frames.
             catch (Exception ex) when (backend == ShaderBackend.Auto && selected == ShaderBackend.Gpu &&
                 frame is null && ex is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
             {

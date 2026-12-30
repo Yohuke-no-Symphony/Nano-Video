@@ -318,7 +318,7 @@ public sealed class EditorToolTests
     {
         TimelineId = Guid.NewGuid(),
         TimelineName = "Timeline",
-        Assets = [new(Guid.NewGuid(), AssetKind.Video, "/private/media/movie.mp4", true)],
+        Assets = [new(Guid.NewGuid(), AssetKind.Video, "/private/media/movie.mp4")],
         Sequence = new()
         {
             Tracks =

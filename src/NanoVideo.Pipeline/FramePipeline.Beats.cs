@@ -13,7 +13,7 @@ internal sealed partial class FramePipeline
         directScores.Count > 0 && ProjectReferences.Effects(new() { Tracks = [track] })
             .Any(effect => directScores.ContainsKey(effect.Id)));
 
-    /// <summary>自动模式查找所有轨道，指定轨道时仅在该轨道里查找。时间映射有歧义时留空。</summary>
+    /// <summary>Automatic mode searches all tracks. A specified track restricts the search to that track. Leave ambiguous time mappings empty.</summary>
     public MidiPosition? BeatAt(double timelineSeconds, Guid? trackId = null)
     {
         if (scores.Count == 0)
@@ -21,7 +21,7 @@ internal sealed partial class FramePipeline
             return null;
         }
 
-        // 节拍显示只读取时间映射。播放头更新早于视觉组件求值，此处不能要求其输出已经存在。
+        // Beat display reads only the time mapping. Playhead updates precede visual component evaluation, so component outputs may be unavailable.
         var sample = (preview?.Engine ?? engine).At(timelineSeconds, properties: null);
         (Guid Id, double Seconds, double Speed)? active = null;
         var ambiguous = false;

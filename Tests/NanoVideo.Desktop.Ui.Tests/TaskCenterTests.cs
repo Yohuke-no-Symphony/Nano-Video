@@ -235,7 +235,7 @@ public sealed class TaskCenterTests : IDisposable
     public void PreviewProgressNeverInheritsThePlaybackContext()
     {
         var model = new PlaybackViewModel();
-        // 只检查窗口显示后的值会漏掉构造期间的短暂继承。
+        // Checking only after the window opens would miss transient inheritance during construction.
         var contexts = new List<object?>();
         using var subscription = StyledElement.DataContextProperty.Changed.AddClassHandler<TaskProgressView>(
             (view, _) => contexts.Add(view.DataContext));

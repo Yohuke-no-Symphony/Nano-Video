@@ -19,7 +19,7 @@ public sealed class AudioMixTests
                 writer.Write((short)-4096);
             }
         }
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path);
         var first = new Clip(Guid.NewGuid(), "A", ClipKind.Audio, 1, 1)
         {
             AssetId = asset.Id, Volume = .5, FadeIn = .5, FadeOut = .5
@@ -83,7 +83,7 @@ public sealed class AudioMixTests
         await encode.WaitForExitAsync();
         Assert.Equal(0, encode.ExitCode);
         Assert.True((await MediaProbe.ReadAsync(path)).HasAudio);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path);
         var picture = new Clip(Guid.NewGuid(), "画面", ClipKind.Video, 0, 2) { AssetId = asset.Id };
         var track = new Track(Guid.NewGuid(), "V", TrackKind.Standard) { Clips = [picture] };
         var document = ProjectDocument.CreateDefault("video") with { Assets = [asset], Sequence = new() { Tracks = [track] } };
@@ -132,7 +132,7 @@ public sealed class AudioMixTests
         Assert.Equal(0, encode.ExitCode);
         using var video = await VideoSource.OpenAsync(path);
         Assert.Equal(.5, (await video.GetFrameAsync(.501)).Seconds, 6);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path);
         var clip = new Clip(Guid.NewGuid(), "延迟", ClipKind.Video, 1, .7)
         {
             AssetId = asset.Id, SourceIn = .125, Speed = 2, Volume = .5
@@ -158,7 +158,7 @@ public sealed class AudioMixTests
     public async Task UsesAbsoluteTimelineClockForSilentAndMixedPlayback()
     {
         using var input = new AudioFixture(3);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path);
         var track = new Track(Guid.NewGuid(), "A", TrackKind.Standard)
         {
             Clips = [new(Guid.NewGuid(), "A", ClipKind.Audio, 0, 3) { AssetId = asset.Id }]

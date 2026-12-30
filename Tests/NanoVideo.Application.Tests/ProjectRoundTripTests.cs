@@ -36,19 +36,17 @@ public sealed class ProjectRoundTripTests : IDisposable
     }
 
     [Fact]
-    public void CollectSaveAsAndReopenWithoutOriginalDirectory()
+    public void ImportSaveAsAndReopenWithoutOriginalDirectory()
     {
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("初稿"));
         var audio = Path.Combine(root.FullName, "总混.wav");
         var midi = Path.Combine(root.FullName, "旋律.mid");
         File.WriteAllText(audio, "audio");
         File.WriteAllText(midi, "midi");
-        file = AssetCatalog.Import(AssetCatalog.Import(file, audio, link: true), midi);
-        Assert.True(file.Document.Assets[0].Linked);
-        Assert.False(file.Document.Assets[1].Linked);
+        file = AssetCatalog.Import(AssetCatalog.Import(file, audio), midi);
+        Assert.All(file.Document.Assets, media => Assert.StartsWith("Assets/", media.Path));
         file = file with { Document = file.Document with { MasterId = file.Document.Assets[0].Id } };
         var id = file.Document.MasterId;
-        file = AssetCatalog.Collect(file);
         ProjectStore.Save(file);
         var copy = ProjectCreationService.Create(root.FullName, file.Document with { Name = "副本" }, file);
         Assert.Equal("初稿", ProjectStore.Open(file.Path).Document.Name);
@@ -63,7 +61,7 @@ public sealed class ProjectRoundTripTests : IDisposable
     [Fact]
     public void GroupSchemeStaysOnTheGraphAcrossSharedMediaAndTimelines()
     {
-        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "events.json", true);
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/events.json");
         var group = new NoteGroupDefinition(Guid.NewGuid(), "A");
         var scheme = new NoteGroupScheme(Guid.NewGuid(), "分轨")
         {
@@ -90,9 +88,9 @@ public sealed class ProjectRoundTripTests : IDisposable
         Assert.Throws<IOException>(() => ProjectCreationService.Create(root.FullName, file.Document));
         var source = Path.Combine(root.FullName, "x.wav");
         File.WriteAllText(source, "a");
-        file = AssetCatalog.Import(file, source, false);
+        file = AssetCatalog.Import(file, source);
         File.WriteAllText(source, "b");
-        file = AssetCatalog.Import(file, source, false);
+        file = AssetCatalog.Import(file, source);
         Assert.Equal(["a", "b"], file.Document.Assets.Select(asset => File.ReadAllText(AssetCatalog.Resolve(file, asset))));
         Assert.Throws<ArgumentException>(() => ProjectCreationService.Target(root.FullName, "../test"));
     }
@@ -110,16 +108,17 @@ public sealed class ProjectRoundTripTests : IDisposable
     }
 
     [Fact]
-    public void MissingAudioCanBeRelinkedBeforeCollecting()
+    public void MissingAudioIsReplacedByAnIndependentCopy()
     {
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("重定位"));
         var old = Path.Combine(root.FullName, "x.wav");
         var replacement = Path.Combine(root.FullName, "y.wav");
         File.WriteAllText(old, "audio");
-        file = AssetCatalog.Import(file, old, link: true);
+        file = AssetCatalog.Import(file, old);
         File.Move(old, replacement);
-        Assert.Throws<FileNotFoundException>(() => AssetCatalog.Collect(file));
-        var asset = AssetCatalog.Bind(file.DirectoryPath, file.Document.Assets.Single(), replacement, true);
+        File.Delete(AssetCatalog.Resolve(file, Assert.Single(file.Document.Assets)));
+        var asset = AssetCatalog.Bind(file.DirectoryPath, file.Document.Assets.Single(), replacement);
+        File.Delete(replacement);
         Assert.Equal(file.Document.Assets.Single().Id, asset.Id);
         Assert.True(File.Exists(AssetCatalog.Resolve(file, asset)));
     }

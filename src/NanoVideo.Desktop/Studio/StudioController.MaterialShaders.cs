@@ -87,7 +87,7 @@ internal sealed partial class StudioController
             {
                 return choice;
             }
-            // 只为列表当前选中项生成预览，确认前不写入材质或历史。
+            // Preview only the selected item. Apply material changes and record history on confirmation.
             var candidate = WithShader(asset, pass, choice.Id);
             return choice with { Preview = MaterialPreview(file, resource, row, candidate: candidate) };
         }

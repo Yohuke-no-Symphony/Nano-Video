@@ -19,7 +19,7 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, b
             Add(Subgraphs.Refresh(entry.Graph, definitions), entry.Instance);
         }
 
-        // 直接连接实际生产者与消费者，保留音轨身份、条件分支的惰性以及 For 的作用域。
+        // Connect producers directly to consumers to preserve audio track identity, lazy branches and For scope.
         List<Connection> wires = [];
         foreach (var node in nodes)
         {
@@ -30,7 +30,7 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, b
                 {
                     socket = source;
                 }
-                // 未使用的透传端口没有消费者，无需为它提供素材。
+                // An unused pass-through port has no consumer and needs no asset.
                 if (requiredInputs.TryGetValue(socket, out var missing))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("GraphReferenceInputRequired", missing.Instance, missing.Input));
@@ -69,7 +69,7 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, b
                     pending.Enqueue((body, node));
                     break;
                 case "BlackboardRead":
-                    // 读取与声明指向同一输出，保留采样源身份，嵌套实例各自使用本地声明。
+                    // Reads and declarations share an output to preserve the sample source's identity. Nested instances use local declarations.
                     foreach (var endpoint in NodeInputs.Endpoints(node))
                     {
                         links.Add((node.Id, endpoint.Id, true), (Map(original.BlackboardInputId!.Value), endpoint.Id, true));
@@ -90,7 +90,7 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, b
                     if (!links.ContainsKey(external) && node.AssetId.HasValue && !shader &&
                         node.Ports[0].Type is "Layer" or "Audio" or "Notes")
                     {
-                        // 没有外部接线时继续使用图声明上的素材，实例路径隔离它和父图的绑定。
+                        // Use the asset declared on the graph for unwired inputs. The instance path isolates it from parent bindings.
                         nodes.Add(node with { Kind = "EffectInput" });
                     }
                     else if (!links.ContainsKey(external) && !LogicGraphs.Types.Contains(node.Ports[0].Type))
@@ -145,7 +145,7 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, b
         }
     }
 
-    // 子图边界允许一轴接线另一轴手填，也允许从整个向量单独读取一轴。
+    // Subgraph boundaries support one wired and one manual axis, or reading one component from an entire vector.
     private void AddVectorInterface(VisualNode node, VisualNode instance, string key)
     {
         var input = node.Kind == "GraphInput";

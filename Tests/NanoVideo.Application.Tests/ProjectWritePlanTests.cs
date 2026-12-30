@@ -116,7 +116,7 @@ public sealed class ProjectWritePlanTests : IDisposable
         Assert.NotEmpty(blocked.RestoredPaths);
         Assert.Throws<ProjectRecoveryException>(() => ProjectWritePlan.CheckRecovery(root.FullName, remaining));
         ProjectWritePlan.CheckRecovery(root.FullName, Path.Combine(root.FullName, "Assets", "unrelated.txt"));
-        // 操作员保留两份内容、恢复原件并移走恢复目录后才能显式重试。
+        // Retry explicitly only after the operator preserves both versions, restores the original and moves the recovery directory.
         File.Copy(Directory.EnumerateFiles(recovery, "*.old").Single(saved => File.ReadAllText(saved) == "old"), remaining, true);
         Directory.Move(recovery, Path.Combine(root.FullName, "Reviewed"));
         Assert.Equal("new", Assert.Single(ProjectStore.Persist(Proposed(original)).Document.Resources).Source);

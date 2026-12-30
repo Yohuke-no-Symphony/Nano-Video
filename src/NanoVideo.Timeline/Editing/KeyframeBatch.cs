@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>同一时间线的键批量编辑。先按原快照找到全部键，再对每条曲线的最终结果校验。</summary>
+/// <summary>Edits keys in batches on one timeline. Finds all keys in the original snapshot before validating each resulting curve.</summary>
 public static class KeyframeBatch
 {
     private const double TOLERANCE = 1e-7;
@@ -119,7 +119,7 @@ public static class KeyframeBatch
                     }
                     continue;
                 }
-                // 旧向量曲线可能包含极近的键。原样保留未经编辑的一对键。
+                // Older vector curves can have nearly coincident keys. Preserve both when neither was edited.
                 var moved = added.Select(key => key.Time).ToHashSet();
                 for (var i = 1; i < final.Length; i++)
                 {

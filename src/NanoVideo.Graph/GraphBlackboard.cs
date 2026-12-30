@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
-/// <summary>图输入同时是黑板声明。读取节点按标识取值，图接口沿用声明在节点数组中的顺序。</summary>
+/// <summary>Graph inputs double as blackboard declarations. Read nodes look up values by ID. The graph interface follows declaration order in the node array.</summary>
 public static class GraphBlackboard
 {
     public static IEnumerable<VisualNode> Inputs(NodeGraph graph) => graph.Nodes.Where(IsInput);
@@ -20,7 +20,7 @@ public static class GraphBlackboard
         var moved = inputs[current];
         inputs.RemoveAt(current);
         inputs.Insert(targetIndex, moved);
-        // 只替换声明所占的槽位，系统端口和普通节点维持原有顺序。
+        // Replace only slots occupied by declarations. Preserve the order of system ports and regular nodes.
         var index = 0;
         return graph with { Nodes = graph.Nodes.Select(node => IsInput(node) ? inputs[index++] : node).ToArray() };
     }
@@ -86,6 +86,6 @@ public static class GraphBlackboard
         (Subgraphs.Types.Contains(port.Type) || ShaderGraphs.SubgraphTypes.Contains(port.Type) ||
             GraphModes.InputTypes(GraphKind.Vfx).Contains(port.Type));
 
-    // 特效根图在展开子图前已将 GraphInput 编译成 EffectInput，声明标识保持不变。
+    // Effect roots compile GraphInput to EffectInput before expanding subgraphs and preserve declaration IDs.
     internal static bool IsSource(VisualNode node) => GraphInputDefaults.IsDeclaration(node) && HasOutput(node);
 }

@@ -5,7 +5,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>先在目标目录创建独立副本，校验完成后再发布。返回是否有数据块通过克隆共享。</summary>
+/// <summary>Creates an independent copy in the destination directory, verifies it and then publishes it. Returns whether cloning shared any data blocks.</summary>
 public static class AssetCopy
 {
     private const int AT_FDCWD = -2;
@@ -77,8 +77,8 @@ public static class AssetCopy
         }
     }
 
-    // ReFS 的 4 KiB 和 64 KiB 两种簇均按 64 KiB 对齐。卷、完整性流等条件由系统判断。
-    // 单次请求必须小于 4 GiB，未对齐的尾部或不支持克隆的剩余范围直接写入。
+    // Align both 4 KiB and 64 KiB ReFS clusters to 64 KiB. Let the OS check volume and integrity stream requirements.
+    // Each request must be smaller than 4 GiB. Write any unaligned tail or range that cannot be cloned directly.
     private static long CloneExtents(FileStream input, FileStream output, long length, CancellationToken token)
     {
         var aligned = length - length % REFS_ALIGNMENT;

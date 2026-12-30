@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-// 一次扫描先收集可验证的稳定标识，所有文件通过检查后再补写缺少的 .meta。
+// Collect verifiable stable IDs during the scan. Write missing .meta files only after every file passes validation.
 internal sealed class AssetScan
 {
     private readonly ProjectFile file;
@@ -113,8 +113,8 @@ internal sealed class AssetScan
                 var id = Identify(relative, "Media");
                 if (!opening || kinds.ContainsKey(id))
                 {
-                    var asset = assets.GetValueOrDefault(id) ?? new(id, kind, relative, false);
-                    if (asset.Kind != kind || asset.Linked)
+                    var asset = assets.GetValueOrDefault(id) ?? new(id, kind, relative);
+                    if (asset.Kind != kind)
                     {
                         throw AssetMetadata.Invalid(relative);
                     }
@@ -171,7 +171,7 @@ internal sealed class AssetScan
         return file with { Document = document };
     }
 
-    // 没有一起移动 .meta 时，仅在旧路径已消失且新旧两侧都能唯一匹配时恢复标识。
+    // If the .meta file stayed behind, restore the ID only when the original path is gone and both sides match uniquely.
     private void FindMoves()
     {
         var missing = new List<(Guid Id, string Key)>();

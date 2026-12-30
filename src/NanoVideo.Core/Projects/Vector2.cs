@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>工程参数、动画和节点端口共用的双精度二维向量。</summary>
+/// <summary>A double-precision 2D vector shared by project parameters, animation and node ports.</summary>
 public readonly record struct Vector2(double X, double Y)
 {
     [JsonIgnore]

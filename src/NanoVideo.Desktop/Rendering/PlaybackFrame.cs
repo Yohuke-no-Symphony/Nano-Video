@@ -12,15 +12,15 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
     internal SKPicture Picture { get; } = picture;
     internal bool Drawn { get; set; }
     internal bool CanPrecompose => Request.Profile is null or { Divisor: 1, Simplified: false };
-    // 后台队列自己占一个引用。窗口已开始绘制或时间线已淘汰的帧不再需要预合成。
+    // The queue holds a reference. Skip precomposition once a frame is displayed or evicted.
     internal bool AwaitingDisplay => !drawing && Volatile.Read(ref references) > 1;
 
-    // 放大时直接重放矢量指令，保留文字、线条的设备像素精度。
+    // Replay vector commands at high zoom to retain device-pixel precision for text and lines.
     internal static bool FitsCanvas(SKMatrix matrix) =>
         matrix.ScaleX is > 0 and <= 1 && matrix.ScaleY is > 0 and <= 1 &&
         matrix.SkewX == 0 && matrix.SkewY == 0 && matrix.Persp0 == 0 && matrix.Persp1 == 0 && matrix.Persp2 == 1;
 
-    // 只有队列持有该帧时才能借出。窗口和镜像可在不同的合成回调中同时使用它。
+    // Lend a frame only while the queue holds it. The window and mirror can draw it in concurrent callbacks.
     internal void Retain() => Interlocked.Increment(ref references);
 
     internal bool Precompose(GRContext context, nint device)

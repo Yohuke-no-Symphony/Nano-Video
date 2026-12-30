@@ -41,7 +41,7 @@ internal sealed partial class StudioController
         }
         var after = plan.Result.Document;
         var added = after.Timelines.Where(t => before.Timelines.All(old => old.Id != t.Id)).Select(t => t.Path)
-            .Concat(after.Assets.Where(asset => !asset.Linked && before.Assets.All(old => old.Id != asset.Id))
+            .Concat(after.Assets.Where(asset => before.Assets.All(old => old.Id != asset.Id))
                 .Select(asset => asset.Path))
             .Concat(after.Graphs.Where(g => before.Graphs.All(old => old.Id != g.Id)).Select(g => g.Path))
             .Concat(after.Scripts.Where(s => before.Scripts.All(old => old.Id != s.Id)).Select(s => s.Path!))
@@ -55,7 +55,10 @@ internal sealed partial class StudioController
         enterCommit();
         ImportedFiles? files = null;
         var result = plan.Commit(afterPublish: updated =>
-            files = new ImportedFiles(updated, addedFiles, addedFolders, generatedDocuments: true));
+        {
+            files = new ImportedFiles(updated, addedFiles, addedFolders, generatedDocuments: true);
+            files.PreserveUpdates(updated, plan);
+        });
         File = result;
         saved = result.Document;
         saveTime = DateTime.UtcNow;
@@ -104,7 +107,7 @@ internal sealed partial class StudioController
         return target;
     }
 
-    // 更新一个共享合成后，其原来的编辑记录只适用于旧结构。项目撤销时一起交换回来。
+    // Shared composition history belongs to the original structure. Swap it back on project undo.
     private void SwapHistories(AssetHistoryEntry entry)
     {
         foreach (var (id, next) in entry.AlternateHistories)

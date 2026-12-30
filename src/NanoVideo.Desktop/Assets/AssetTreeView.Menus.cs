@@ -9,7 +9,9 @@ namespace NanoVideo.Desktop.Assets;
 
 public sealed partial class AssetTreeView
 {
-    internal event Action<Guid>? ExportEffectPackageRequested;
+    internal event Action<Guid[]>? ExportAssetPackageRequested;
+
+    internal Guid[] PackageSelection() => Rows().Where(row => !row.ReadOnly).Select(row => row.Id).ToArray();
 
     private static MenuItem Submenu(string icon, string text, IEnumerable<MenuItem> children, bool asset = false)
     {
@@ -38,7 +40,6 @@ public sealed partial class AssetTreeView
             ("TextStyle", "TextStyle", "ProjectTextStyle"), ("Font", "Font", "ProjectFont"),
             ("Library", "Media", "ProjectMedia"), ("Audio", "Audio", "AssetAudio"),
             ("Midi", "Midi", "AssetMidi"), ("Image", "Image", "AssetImages"), ("Video", "Video", "AssetVideos"),
-            ("Link", "Linked", "AssetLinked"),
             ("Warning", "Missing", "Missing")
         })
         {
@@ -172,10 +173,6 @@ public sealed partial class AssetTreeView
             Break();
             ActionItem("Refresh", "Refresh", () => RefreshRequested?.Invoke());
             ActionItem("OpenIde", "OpenIde", () => OpenProjectRequested?.Invoke());
-            if (Model.CanCollect)
-            {
-                ActionItem("Collect", "CollectLink", () => CollectRequested?.Invoke());
-            }
         }
         else if (row is { IsFolder: false })
         {
@@ -241,10 +238,6 @@ public sealed partial class AssetTreeView
             {
                 Resource("Effect", "ProjectCreateMaterial", "NewMaterial", !row.Missing);
             }
-            if (row.Kind == GraphKind.Filter && row.IsEffectGraph && !row.ReadOnly)
-            {
-                ActionItem("Export", "EffectPackageExport", () => ExportEffectPackageRequested?.Invoke(row.Id), !row.Missing);
-            }
             if (row.Asset is not null || row.Timeline || row.IsEffectGraph)
             {
                 ActionItem("Timeline", "ProjectPlace", () => PlaceRequested?.Invoke([row]), !row.Missing && !row.ActiveTimeline);
@@ -275,10 +268,6 @@ public sealed partial class AssetTreeView
             {
                 ActionItem("OpenWindow", "ProjectOpenSystem", () => _ = ApplyAsync(() => ShowFile(row.FilePath, false)));
                 ActionItem("Relink", "Relink", () => RelinkRequested?.Invoke());
-                if (row.Linked)
-                {
-                    ActionItem("Collect", "CollectLink", () => CollectRequested?.Invoke());
-                }
             }
             if (row.PresetId is not null)
             {
@@ -326,6 +315,9 @@ public sealed partial class AssetTreeView
             if (referenced.Length > 0)
             {
                 Break();
+                ActionItem("Export", "AssetPackageExport", () =>
+                    ExportAssetPackageRequested?.Invoke(referenced.Select(item => item.Id).ToArray()));
+                Break();
                 if (row is { IsFolder: false })
                 {
                     References("ProjectReferences", row.ReferencedBy);
@@ -360,8 +352,7 @@ public sealed partial class AssetTreeView
                 ActionItem("Remove", "ProjectPromote", () => _ = RemoveAsync(rows, promote: true));
             }
             var block = AssetTreeViewModel.RemovalBlock(rows);
-            var unlink = rows.All(item => item.Linked);
-            ActionItem(unlink ? "Link" : "Trash", unlink ? "ProjectUnlink" : "ProjectDelete",
+            ActionItem("Trash", "ProjectDelete",
                 () => _ = RemoveAsync(rows), block is null, block);
         }
         return menu;

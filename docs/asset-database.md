@@ -1,20 +1,22 @@
-# 在脚本中查找、读取和定位工程资源
+# Finding, reading and locating project assets in scripts
 
-要从时间线上的片段找到源文件，先读 `EditorClip.AssetId`，再用同一个 GUID 查询资源和请求定位。要让脚本参与逐帧渲染，改用帧或组件上下文提供的只读目录。外部自动化客户端可使用 [MCP 工具](mcp-tools.md)中的 `list_assets`、`read_asset` 和 `ping_asset`。
+English · [简体中文](asset-database.zh-CN.md)
 
-## 选择入口
+To find a timeline clip's source, read `EditorClip.AssetId` and use the same GUID for queries and highlighting. Frame rendering uses the read-only catalog in the frame or component context. External automation clients can use `list_assets`, `read_asset` and `ping_asset` in [MCP tools](mcp-tools.md).
 
-| 脚本入口 | 读取 | 与工作台交互 |
+## Choose an entry point
+
+| Script entry | Read access | Workbench interaction |
 | --- | --- | --- |
-| `[EditorTool]` 的 `Plan(snapshot, selection)` | `snapshot.AssetDatabase` | `snapshot.Editor` 可请求定位、选择、打开文件。修改通过返回的 `EditorChangeSet` 审阅 |
-| `IInspectorEditor.Build(ui)` | `ui.AssetDatabase` | `ui.Button(...)` 返回 `true` 后才可使用 `ui.Editor` 或提交字段修改 |
-| 节点、实时组件与模拟 | `frame.AssetDatabase`，组件准备阶段用 `context.AssetDatabase` | `frame.PingObject(id)` 只在交互预览中显示。模拟步、历史预热和导出不改变工作台 |
+| `[EditorTool]` method `Plan(snapshot, selection)` | `snapshot.AssetDatabase` | `snapshot.Editor` requests highlighting, selection or opening. Return an `EditorChangeSet` for review |
+| `IInspectorEditor.Build(ui)` | `ui.AssetDatabase` | Use `ui.Editor` or submit field changes only after `ui.Button(...)` returns `true` |
+| Nodes, live components and simulation | `frame.AssetDatabase` or `context.AssetDatabase` during component preparation | `frame.PingObject(id)` displays only in interactive preview. Simulation steps, history warm-up and export leave the workbench untouched |
 
-三种入口使用同一个 [AssetReader](../src/NanoVideo.Core/Assets/AssetReader.cs) API。目录来自当前工程已应用的工作副本，包括未落盘的设计。内置代码编辑器中尚未应用的草稿不参与。查询不会自动刷新磁盘或补写 `.meta`。外部修改须经过正常的资产刷新流程。
+All three use the same [AssetReader](../src/NanoVideo.Core/Assets/AssetReader.cs) API. The catalog reflects the applied working copy, including unsaved designs. Unapplied drafts in the built-in code editor are excluded. Queries neither refresh files nor create missing `.meta` files. Use the normal asset refresh process for external edits.
 
-## 定位选中片段的素材
+## Locate a selected clip's source
 
-把下面的文件保存为 `Assets/LocateSource.cs`。在时间线上选择一个图片或音视频片段，打开「代码 → 工程编辑工具」，运行「素材/定位源文件」。控制台记录文件名和直接引用它的资源数，项目面板短暂高亮目标，检查器继续显示当前片段。
+Save this file as `Assets/LocateSource.cs`. Select an image, audio or video clip, open Code → Project Editor Tools and run the tool named `素材/定位源文件` (Locate Source). The console reports the filename and direct reference count. Project briefly highlights the asset while Inspector keeps showing the clip.
 
 ```csharp
 using System.Linq;
@@ -39,45 +41,45 @@ public sealed class LocateSource
 }
 ```
 
-`selection.TrackId`、`ClipIds` 和 `Time` 描述时间线选区。`AssetIds`、`ActiveAssetId` 和 `ActiveFolderId` 描述项目面板选区。`snapshot.Assets` 延续原有的媒体列表，查询目录、图、脚本和其他工程文件请使用 `snapshot.AssetDatabase`。
+`selection.TrackId`, `ClipIds` and `Time` describe the timeline selection. `AssetIds`, `ActiveAssetId` and `ActiveFolderId` describe the Project selection. `snapshot.Assets` retains the media list. Use `snapshot.AssetDatabase` for folders, graphs, scripts and other project files.
 
-- `PingObject(id)` 只高亮目标。面板可能展开目录或清除过滤条件，使目标可见。
-- `SelectObject(id)` 和 `SelectObjects(ids)` 主动更改项目选择。多选传入非空集合。
-- `OpenAsset(id)` 在工作台打开目标。脚本和 include 可用 `OpenAsset(id, line)` 跳到从 1 开始的行号。
-- `RevealInFinder(id)` 请求系统文件管理器显示实体文件，需要目标文件存在。
+- `PingObject(id)` only highlights the target. The panel may expand folders or clear filters for visibility.
+- `SelectObject(id)` and `SelectObjects(ids)` change the Project selection. Pass a nonempty collection for multiple selection.
+- `OpenAsset(id)` opens the asset in the workbench. For scripts and includes, `OpenAsset(id, line)` jumps to a one-based line number.
+- `RevealInFinder(id)` requests that the system file manager reveal an existing physical file.
 
-纯查询或定位返回 `EditorChangeSet.Empty(snapshot)`，无需弹出修改预览，也不创建撤销记录。附带修改时，宿主在用户确认且修改成功后才处理定位请求。切换工程、撤销信任或更换脚本版本后，旧请求不能继续应用。
+For a query or highlight alone, return `EditorChangeSet.Empty(snapshot)` to avoid a review dialog and undo entry. If changes accompany the request, the host processes navigation only after confirmation and a successful edit. Switching projects, revoking trust or changing script versions invalidates pending requests.
 
-## 查询目录和引用
+## Query folders and references
 
-以下示例中的 `db` 指任一入口的 `AssetDatabase`。工程逻辑路径以 `Assets/` 开始，用正斜线分隔。外链和内嵌对象可能没有逻辑路径，使用 GUID 查找。项目内移动文件时保留同名 `.meta`，长期引用优先保存 GUID。
+Here `db` means the `AssetDatabase` from any entry point. Logical paths start with `Assets/` and use forward slashes. Embedded objects may have no path, so look them up by GUID. Keep the matching `.meta` when moving a file within a project and store GUIDs for lasting references.
 
-| 目的 | 调用 |
+| Goal | Call |
 | --- | --- |
-| 递归查找目录下的图片和视频 | `db.FindAssets("t:image t:video -t:missing", ["Assets/Intro"])` |
-| 查询单个对象 | `db.GetAssetInfo(id)` 或 `db.GetAssetInfo("Assets/Intro/title.png")` |
-| 路径与 GUID 互查 | `db.AssetPathToGUID(path)` 未命中返回 `Guid.Empty`。`db.GUIDToAssetPath(id)` 和 `db.GetAssetPath(id)` 可返回 `null` |
-| 检查目录和路径 | `IsValidFolder(path)`、`GetSubFolders(path)`、`GetAllAssetPaths()`、`AssetPathExists(path)`、`GetMainAssetTypeAtPath(path)` |
-| 查依赖和反向引用 | `GetDependencies(id)` 默认递归，`GetReferences(id)` 默认只查直接引用。可指定 `recursive`，两者均去重并排除起点 |
-| 查具体引用位置 | `GetUsages(id)` 返回所属文件、对象、属性和可用的轨道、片段等标识。`GetSubclips(id)` 返回源选段 |
-| 排查缺失和未使用项 | `GetMissingDependencies(id)` 沿依赖递归检查。`FindUnusedAssets()` 给出未发现登记引用的候选项，动态脚本仍可能使用它们 |
-| 比较内容变化 | `GetAssetDependencyHash(id)` 计算资源和依赖的内容摘要，可能触发文件读取 |
+| Recursively find images and video under a folder | `db.FindAssets("t:image t:video -t:missing", ["Assets/Intro"])` |
+| Look up one object | `db.GetAssetInfo(id)` or `db.GetAssetInfo("Assets/Intro/title.png")` |
+| Convert paths and GUIDs | `db.AssetPathToGUID(path)` returns `Guid.Empty` on a miss. `db.GUIDToAssetPath(id)` and `db.GetAssetPath(id)` may return `null` |
+| Check folders and paths | `IsValidFolder(path)`, `GetSubFolders(path)`, `GetAllAssetPaths()`, `AssetPathExists(path)`, `GetMainAssetTypeAtPath(path)` |
+| Find dependencies and reverse references | `GetDependencies(id)` defaults to recursive and `GetReferences(id)` to direct. Both accept `recursive`, deduplicate and exclude the starting object |
+| Locate individual uses | `GetUsages(id)` returns file, object, property and available IDs such as track and clip. `GetSubclips(id)` returns source ranges |
+| Diagnose missing or unused assets | `GetMissingDependencies(id)` checks recursively. `FindUnusedAssets()` lists candidates without registered references. Dynamic scripts may still use them |
+| Compare content changes | `GetAssetDependencyHash(id)` hashes the asset and its dependencies and may read files |
 
-`FindAssets` 返回 `Guid[]`。名称匹配忽略大小写，支持双引号短语和上级目录名称。多个正向 `t:` 条件取并集，其他条件同时匹配。可组合 `ext:json`、`path:Assets/Data`、`guid:<GUID>`、`ref:<GUID>`，用 `-` 排除匹配项。`ref:` 查直接依赖指定目标的对象。`t:missing` 包含本体缺失或直接引用缺失，`t:linked` 查外链。`t:audio` 按文件类型筛选，判断视频是否带声音请读取 `HasAudio`。
+`FindAssets` returns `Guid[]`. Name matching ignores case and supports double-quoted phrases and parent directory names. Positive `t:` filters form a union. All other conditions must match. Combine `ext:json`, `path:Assets/Data`, `guid:<GUID>` and `ref:<GUID>`, prefixing exclusions with `-`. `ref:` finds direct dependents. `t:missing` includes missing assets and objects with missing direct references. `t:audio` filters by file type. Check `HasAudio` for video soundtracks.
 
-## 读取内容
+## Read content
 
-- **类型化对象**。用 `db.LoadAsset<MaterialAsset>(id)`、`db.LoadAssetAtPath<TextStyleAsset>(path)` 或 `db.TryLoadAsset<ScriptAsset>(id, out var script)`。可按 `AssetInfo`、`AssetFolder`、`ProjectAsset`、`AssetMediaInfo`、`TimelineDocument`、`GraphAsset`、`ScriptAsset`、`MaterialAsset`、`TextStyleAsset`、`ProjectResource` 读取匹配的对象。修改返回的对象不会写回工程。
-- **类型化引用**。用 `db.GetReference<MaterialAsset>(id)` 取得 `AssetRef<MaterialAsset>`，需要时调用 `reference.Load(db)`。类型不符或未登记时引用的 `Id` 为 `Guid.Empty`。跨快照使用时由目标目录重新解析。
-- **文本与数据**。用 `ReadAllText`、`ReadAllLines`、`ReadJson<T>` 读取文本、行或 JSON。例如 `db.ReadJson<double[]>("Assets/Data/weights.json")`。普通文本文件要从读取接口取内容，`ProjectResource.Source` 只为部分工程格式保留源文本。
-- **按需二进制**。`GetFileSize(id)` 返回字节数。`ReadBytes(id, offset, count)` 从零起算的偏移处读取，遇到结尾可少于请求量。大文件用 `using var stream = db.OpenRead(id);` 分段读取和定位。`ReadAllBytes` 会分配完整数组。外链和音视频不提供原始字节。
-- **媒体**。`GetMediaInfo(id)` 提供 `DurationSeconds`、`Width`、`Height`、`HasAudio`、`HasVideo`、`FrameRate`、`SampleRate` 和 `Channels`。视频使用旋转后的显示尺寸和平均帧率，静态图片提供尺寸，MIDI 或谱面提供时长。不可用的数值字段为零。
+- **Typed objects** use `db.LoadAsset<MaterialAsset>(id)`, `db.LoadAssetAtPath<TextStyleAsset>(path)` or `db.TryLoadAsset<ScriptAsset>(id, out var script)`. Supported types include `AssetInfo`, `AssetFolder`, `ProjectAsset`, `AssetMediaInfo`, `TimelineDocument`, `GraphAsset`, `ScriptAsset`, `MaterialAsset`, `TextStyleAsset` and `ProjectResource`. Mutating returned objects leaves the project unchanged.
+- **Typed references** come from `db.GetReference<MaterialAsset>(id)` as `AssetRef<MaterialAsset>`. Call `reference.Load(db)` as needed. Unregistered or mistyped references have `Id` set to `Guid.Empty`. Across snapshots, resolve again in the target catalog.
+- **Text and data** use `ReadAllText`, `ReadAllLines` or `ReadJson<T>`, for example `db.ReadJson<double[]>("Assets/Data/weights.json")`. Use read methods for plain text. Only some project formats retain source text in `ProjectResource.Source`.
+- **On-demand binary reads** use `GetFileSize(id)` for bytes and `ReadBytes(id, offset, count)` for a zero-based offset. A short read is possible at EOF. For large files, seek and read in chunks with `using var stream = db.OpenRead(id);`. `ReadAllBytes` allocates the whole array. Audio and video raw bytes are unavailable.
+- **Media** queries use `GetMediaInfo(id)` for `DurationSeconds`, `Width`, `Height`, `HasAudio`, `HasVideo`, `FrameRate`, `SampleRate` and `Channels`. Video reports rotated display dimensions and average frame rate. Still images report dimensions and MIDI or scores report duration. Unavailable numeric fields are zero.
 
-逐帧节点每次求值都会创建实例。反复使用同一份配置时，可以在组件准备阶段读取，或用 `ConditionalWeakTable<AssetReader, T>` 按当前目录实例缓存解析结果。切换工程或资源版本后，新的读取器会取得对应的新配置。只用路径或 GUID 作为全局缓存键会把旧内容带到新版本。
+Frame nodes create an instance at each evaluation. Read recurring configuration during component preparation or cache parsed data per reader with `ConditionalWeakTable<AssetReader, T>`. A project or asset version change gives the new reader its own configuration. Global caches keyed by path or GUID alone can reuse stale content.
 
-## 在组件和检查器里复用绑定
+## Share bindings between components and inspectors
 
-下面两段分别保存为 `Assets/ImageWidth.cs` 和 `Assets/ImageWidthInspector.cs`。给组件的「图片」输入绑定工程图片。组件按 GUID 查询尺寸，检查器按钮用同一个 GUID 定位。字段查找使用声明中的 ID `source`。
+Save these files as `Assets/ImageWidth.cs` and `Assets/ImageWidthInspector.cs`. Bind a project image to the image input. The component queries dimensions by GUID and the Inspector button highlights the same GUID. Field lookup uses the declared ID `source`.
 
 ```csharp
 using System;
@@ -121,13 +123,13 @@ public sealed class ImageWidthInspector : IInspectorEditor
 }
 ```
 
-按钮还可以用 `ui.SetReference(key, id)` 和 `ui.ClearReference(key)` 提议更改绑定。宿主验证字段范围、只读状态和对象类型。构建布局时不要发出定位请求。更多约定见 [Inspector API](inspector-api.md)。
+Buttons may also propose binding changes with `ui.SetReference(key, id)` and `ui.ClearReference(key)`. The host validates field scope, read-only state and object type. Avoid navigation during layout construction. See the [Inspector API](inspector-api.md).
 
-读取大表或准备自定义资源时，可实现 [IComponentPreparation](scripting.md#组件的准备和释放)。在 `Prepare(context)` 里用 `context.Objects` 取得绑定，通过 `context.AssetDatabase` 读取和解析，返回可释放的只读对象。求值时通过 `inputs.Resources` 复用。更换绑定或切换资源快照会重新准备。模拟的 `Initialize` 和 `Advance` 也可读取 `frame.AssetDatabase`。
+For large tables or custom resources, implement [IComponentPreparation](scripting.md#component-preparation-and-disposal). In `Prepare(context)`, get bindings from `context.Objects`, read and parse with `context.AssetDatabase` and return a disposable read-only object. Reuse it through `inputs.Resources` during evaluation. Binding or snapshot changes trigger preparation again. Simulation `Initialize` and `Advance` can also read `frame.AssetDatabase`.
 
-## 提议写入并审阅
+## Propose and review writes
 
-将下面的编辑工具保存为 `Assets/MissingReport.cs`，运行「素材/生成缺失项清单」。先用 `GenerateUniqueAssetPath` 从当前目录建议一个空闲路径，再用 `CreateAsset` 返回的 GUID 请求定位。该 GUID 在确认成功后才对应实体文件。
+Save the tool as `Assets/MissingReport.cs` and run `素材/生成缺失项清单` (Generate Missing Asset Report). `GenerateUniqueAssetPath` suggests a free path in the current catalog. Request highlighting with the GUID returned by `CreateAsset`. The physical file only exists at that GUID after successful confirmation.
 
 ```csharp
 using System;
@@ -151,25 +153,25 @@ public sealed class MissingReport
 }
 ```
 
-`changes.Assets` 支持 `CreateFolder(parent, name)`、`CreateAsset(path, text)`、`SaveText(id, text)`、`Move(id, path)`、`Copy(id, path)` 和 `Delete(id)`。可先建目录，再在同一提案中向该目录添加文件。每个现有源对象在同一批提案中只处理一次。资源操作与时间线操作要分开提交。
+`changes.Assets` supports `CreateFolder(parent, name)`, `CreateAsset(path, text)`, `SaveText(id, text)`, `Move(id, path)`, `Copy(id, path)` and `Delete(id)`. A proposal can create a directory and then add files there. Process each existing source object once per batch. Submit asset and timeline operations separately.
 
-现有文件操作限于已登记、可用的 `ProjectResource`。移动和复制须保留扩展名。文本写入支持 `.txt`、`.csv`、`.tsv`、`.json`、`.xml`、`.dat`、`.hlsli`、`.nvmat` 和 `.nvstyle`。字体和 `.bin` 文件只支持移动、复制和删除。JSON 必须有效，不能借此创建谱面。材质和文字样式的内嵌 ID 必须匹配资源 ID。脚本、时间线、图和媒体有各自的编辑流程。
+Existing file operations require available, registered `ProjectResource` objects. Moves and copies must preserve extensions. Text writes support `.txt`, `.csv`, `.tsv`, `.json`, `.xml`, `.dat`, `.hlsli`, `.nvmat` and `.nvstyle`. Fonts and `.bin` files allow only move, copy and delete. JSON must be valid and cannot create scores through this API. Materials and text styles require embedded IDs matching their asset IDs. Scripts, timelines, graphs and media have dedicated editing workflows.
 
-宿主检查目标路径、同名文件、元数据和引用，显示操作清单与拟写文本。仍有引用的文件受删除保护。移动时如果脚本的路径引用或 include 会失效，宿主会拒绝提案。确认前若工作副本或文件发生冲突，需重新运行工具。确认后整批记入工程历史。取消不会应用提案。C# 工作进程拥有当前用户权限，审阅机制只能约束通过此 API 提议的修改，不能撤销脚本自行执行的文件或网络操作。
+The host checks destination paths, naming collisions, metadata and references, then shows the proposed operations and text. Referenced files are protected against deletion. Moves that would break script paths or includes are rejected. Rerun the tool after working copy or disk conflicts before confirmation. Confirmation records one project history entry for the batch. Cancellation discards the proposal. C# workers run with the current user's permissions. Review governs proposals through this API only and cannot reverse file or network actions performed directly by scripts.
 
-## 预览、冻结和错误处理
+## Preview, freezing and errors
 
-运行时脚本需要让导出系统知道会读取哪些内容。冻结时从活动脚本的 `Evaluate`、`Prepare`、`Initialize` 和 `Advance` 等方法追踪可识别的常量 GUID、工程路径、辅助调用及固定搜索条件。根据外部配置拼接路径、动态查表或运行时选择文件时，在入口脚本中用独占一行的注释声明依赖。下面两种写法按需选择，替换为工程中的真实 GUID 或目录。
+Export needs to know what runtime scripts will read. Freezing traces recognizable constant GUIDs, project paths, helper calls and fixed searches from active methods including `Evaluate`, `Prepare`, `Initialize` and `Advance`. For paths assembled from external configuration, dynamic lookups or runtime file selection, declare dependencies on separate comment lines in the entry script. Substitute a real project GUID or folder as needed.
 
 ```csharp
 // @resource b8c16ef0-2aab-454c-b74c-4e1d1e2fca25
 // @resource-folder Assets/Data
 ```
 
-目录声明会递归收集对应目录下的文件。声明越宽，冻结时需要保存的内容越多。冻结版本保留查询使用的逻辑目录，实际文件按依赖收集。**能在目录中找到 GUID，不代表版本中已经包含它的内容。** 版本缺少被动态读取的文件时，读取会失败。补充声明后重新冻结，旧版本不会回到当前工程读取同名文件。
+A folder declaration collects files recursively. Broader declarations increase frozen content. Frozen versions retain the logical query catalog but collect files by dependency. **Finding a GUID in the catalog does not guarantee that the version includes its content.** Dynamic reads of absent files fail. Add a declaration and freeze again. Old versions never fall back to current project files of the same name.
 
-宿主通过 [AssetDatabase.Open](../src/NanoVideo.Application/Projects/AssetDatabase.Index.cs) 创建只读会话。工作台和管线用 [ScriptAssetsSession.Create](../src/NanoVideo.Pipeline/ScriptAssetsSession.cs) 注入媒体探测与冻结目录。独立宿主可向 `new ScriptWorkerClient(reader)` 传入运行时目录，或给 `PlanAsync`、`InspectAsync` 传 `assets: reader`。脚本只需引用 Core 与 Scripting。
+The host creates read-only sessions through [AssetDatabase.Open](../src/NanoVideo.Application/Projects/AssetDatabase.Index.cs). The workbench and pipeline use [ScriptAssetsSession.Create](../src/NanoVideo.Pipeline/ScriptAssetsSession.cs) to inject media probing and frozen catalogs. Standalone hosts can pass a runtime catalog to `new ScriptWorkerClient(reader)` or `assets: reader` to `PlanAsync` and `InspectAsync`. Generated script projects reference Core, Builtins and Scripting.
 
-同一工作进程在切换快照时接收目录。读取内容时按 GUID 和字节范围向宿主请求，每块最多 64 KiB。工作进程在同一快照内缓存媒体信息、长度与内容摘要。不要把旧读取器、打开的流或编辑请求保存到下一次工程会话中。读取和脚本执行共用超时预算。
+The worker receives a catalog when switching snapshots and requests content by GUID and byte range in chunks of up to 64 KiB. It caches media information, lengths and content digests within a snapshot. Never carry readers, open streams or edit requests into another project session. Reads and script execution share a timeout.
 
-`GetAssetInfo` 未命中返回 `null`。`LoadAsset<T>` 对缺失或类型不匹配的对象返回 `null`。处理可选资源可用 `TryLoadAsset<T>`。文件不可用、内容格式错误、快照过期等情况仍需处理异常。工作进程返回失败时先检查 `ScriptResult.Success` 和 `Diagnostics`，结合[控制台日志](scripting.md#运行日志)核对脚本、文件和行号。取消或超时后应丢弃未完成的结果。
+`GetAssetInfo` returns `null` on a miss. `LoadAsset<T>` returns `null` for missing or mistyped objects. Use `TryLoadAsset<T>` for optional assets. Handle exceptions for unavailable files, invalid formats or expired snapshots. For worker failures check `ScriptResult.Success` and `Diagnostics`, then compare script, file and line number with [console logs](scripting.md#runtime-logs). Discard incomplete results after cancellation or timeout.

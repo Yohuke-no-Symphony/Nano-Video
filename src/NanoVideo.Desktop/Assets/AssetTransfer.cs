@@ -35,7 +35,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
         }
     }
 
-    public ProjectDocument Import(string[] paths, Guid destination, UserSettings settings, CancellationToken token)
+    public ProjectDocument Import(string[] paths, Guid destination, CancellationToken token)
     {
         foreach (var source in paths.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal))
         {
@@ -58,7 +58,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             }
             if (AssetCatalog.IsProjectPath(file, source))
             {
-                // 已在 Assets 内的文件随本次刷新原位登记，取消任务不移除原件。
+                // Refresh registers files already under Assets in place. Cancellation must leave those originals intact.
                 return;
             }
             if (Directory.Exists(source))
@@ -82,14 +82,10 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             }
             if (IsMedia(source))
             {
-                var linked = AssetCatalog.CandidateKind(source) == AssetKind.Audio ? settings.LinkAudio : settings.LinkOther;
-                document = AssetCatalog.Import(file with { Document = document }, source, out var item, linked, parent, token).Document;
-                if (!item.Linked)
-                {
-                    var copy = AssetCatalog.Resolve(file, item);
-                    created.Add(copy);
-                    metadata.Add(copy + ".meta");
-                }
+                document = AssetCatalog.Import(file with { Document = document }, source, out var item, parent, token).Document;
+                var copy = AssetCatalog.Resolve(file, item);
+                created.Add(copy);
+                metadata.Add(copy + ".meta");
                 FirstId ??= item.Id;
                 return;
             }
@@ -159,13 +155,9 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             {
                 var mapped = asset with
                 {
-                    Id = id, Alias = asset.Linked ? Path.GetFileName(relative) : null, Path = asset.Linked ? asset.Path : relative
+                    Id = id, Alias = null, Path = relative
                 };
                 document = AssetFolders.MoveAsset(document with { Assets = [.. document.Assets, mapped] }, id, parent);
-                if (asset.Linked)
-                {
-                    continue;
-                }
                 AssetCopy.Create(AssetCatalog.Resolve(file, asset), full, token);
             }
             else if (row.Script)

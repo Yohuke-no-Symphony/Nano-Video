@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>一次源版本检查的稳定快照。预览工程已切到候选变体，应用更新时仍保留用户的活动时间线。</summary>
+/// <summary>Stable snapshot for one source version check. Preview activates the candidate variant, while applying the update preserves the user's active timeline.</summary>
 public sealed class CompositionUpdate
 {
     internal CompositionUpdate(VariantInput input, TimelineDocument candidate, VariantChange[] changes,

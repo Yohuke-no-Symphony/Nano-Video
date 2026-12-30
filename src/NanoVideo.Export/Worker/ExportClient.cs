@@ -6,10 +6,10 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Export.Worker;
 
-/// <summary>提交一次离屏导出，只有匹配任务成功结束后才将临时成片提交到目标路径。</summary>
+/// <summary>Submits an offscreen export and moves the temporary output into place only after the matching job succeeds.</summary>
 public static class ExportClient
 {
-    /// <summary>冻结当前工程和本次脚本授权，运行同目录的导出进程。</summary>
+    /// <summary>Freezes the current project and script permissions and launches the export worker from the same directory.</summary>
     public static Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
         string output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
         Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null, IEnumerable<string>? protectedInputs = null) =>

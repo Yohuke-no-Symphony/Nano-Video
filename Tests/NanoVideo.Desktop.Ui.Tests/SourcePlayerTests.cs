@@ -127,7 +127,7 @@ public sealed class SourcePlayerTests : IDisposable
     [AvaloniaFact]
     public async Task ScrubbingReusesOnlyTheExactPtsIntervalAndSettlesOnTheOriginalFrame()
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, await CreateVfrAsync(), true);
+        var asset = FixtureMedia.Import(root.FullName, await CreateVfrAsync());
         var document = ProjectDocument.CreateDefault("预览") with { Assets = [asset] };
         var file = new ProjectFile(Path.Combine(root.FullName, "test.nvproj"), document);
         using var model = new SourcePreviewViewModel(root.FullName);
@@ -216,7 +216,7 @@ public sealed class SourcePlayerTests : IDisposable
     [AvaloniaFact]
     public async Task BothScrubSurfacesRestoreFullPixelsOnReleaseAndPause()
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, await CreateVfrAsync(), true);
+        var asset = FixtureMedia.Import(root.FullName, await CreateVfrAsync());
         var file = new ProjectFile(Path.Combine(root.FullName, "test.nvproj"),
             ProjectDocument.CreateDefault("预览") with { Assets = [asset] });
         using var view = new SourcePreviewView(new(root.FullName) { Muted = true, Quality = PreviewQuality.Quarter });
@@ -274,7 +274,7 @@ public sealed class SourcePlayerTests : IDisposable
 
     private Task<SourcePlayer> OpenAsync(string path, double offset = 0)
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetCatalog.CandidateKind(path), path, true, offset);
+        var asset = FixtureMedia.Import(root.FullName, path) with { OffsetSeconds = offset };
         var document = ProjectDocument.CreateDefault("预览") with { Assets = [asset] };
         var file = new ProjectFile(Path.Combine(root.FullName, "test.nvproj"), document);
         return SourcePlayer.OpenAsync(file, asset, HardwareMode.Cpu, Token);

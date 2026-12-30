@@ -52,7 +52,7 @@ internal static partial class PlaybackProbe
             var project = external ? CopyReviewedCase(root.FullName, seconds) :
                 Prepare(root.FullName, args.Contains("--uhd") ? 3 : 0, Math.Max(32, seconds + 2));
             var local = Directory.CreateDirectory(Path.Combine(root.FullName, "local")).FullName;
-            // 只在临时配置中授权生成的探针或显式指定的已审核副本，不写入用户的工作台设置。
+            // Grant trust only to generated probes or explicitly reviewed copies in temporary settings. Preserve workbench preferences.
             var trust = new ScriptTrust();
             trust.Open(local, project.Path);
             trust.Grant(true);

@@ -53,14 +53,13 @@ internal sealed partial class StudioController
         Menu("File", "SaveAs", () => CreateAsync(true), Key.S, true);
         Menu("File", "Restore", RecoverAsync);
         Menu("File", "VersionManage", () => ManageOutputAsync(Document.TimelineId));
-        Menu("File", "EffectPackageImport", () => ImportEffectPackageAsync());
-        Menu("File", "EffectPackageExport", () => ExportEffectPackageAsync());
+        Menu("File", "AssetPackageImport", () => ImportAssetPackageAsync());
+        Menu("File", "AssetPackageExport", () => ExportAssetPackageAsync());
         InitializeHistory();
         Menu("Edit", "ProjectSettings", ProjectSettingsAsync);
         Menu("Edit", "Settings", SettingsAsync);
         Menu("Assets", "Import", ImportAsync, Key.I);
         Menu("Assets", "Refresh", RefreshAssetsAsync);
-        Menu("Assets", "Collect", CollectAsync);
         Window.SetPanel(WorkbenchPanel.Assets, CreateAssets());
         InitializeGraph();
         InitializeCode();
@@ -262,7 +261,7 @@ internal sealed partial class StudioController
         var expected = Revision;
         if (await RefreshVariantsAsync())
         {
-            // 应用一次自动变体合并会生成一个独立的工程历史项。
+            // Record each automatic variant merge as one project history entry.
             expected++;
         }
         if (project != ProjectId || expected != Revision || File is null)

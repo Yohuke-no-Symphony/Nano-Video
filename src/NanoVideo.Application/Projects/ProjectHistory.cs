@@ -29,7 +29,7 @@ public sealed class ProjectHistory
 
     private static bool CanResolve(ProjectDocument stored, HashSet<Guid> available)
     {
-        // 组件对象和实例输入可以指向字体、样式或材质，不能仅按媒体表判断快照是否可恢复。
+        // Components and instance inputs can reference fonts, styles and materials. Check those dependencies before restoring a snapshot.
         var required = ProjectReferences.Media(stored.Sequence)
             .Concat(ResourceReferences.TimelineResources(stored.Sequence))
             .Concat(ProjectReferences.Effects(stored.Sequence).Select(e => e.GraphId)
@@ -47,7 +47,7 @@ public sealed class ProjectHistory
         redo.Clear();
     }
 
-    // 切回时间轴时只恢复该视频的历史，避免旧快照把其他视频和共享脚本回滚。
+    // Restore only this video's history when switching timelines so stale snapshots cannot roll back other videos or shared scripts.
     public void Rebase(ProjectDocument current)
     {
         if (undo.Count == 0 && redo.Count == 0)
@@ -77,7 +77,7 @@ public sealed class ProjectHistory
                 }
                 if (!CanResolve(item, references))
                 {
-                    // 工程撤销可能临时移除一个依赖。保留原快照，重做工程操作后再恢复该时间线的历史。
+                    // Undoing a project change can remove a dependency temporarily. Keep the snapshot so redo can restore its timeline history.
                     rebased.Push(entry with { Suspended = true });
                     continue;
                 }

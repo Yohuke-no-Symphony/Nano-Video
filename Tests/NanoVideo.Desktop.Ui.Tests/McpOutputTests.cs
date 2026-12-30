@@ -21,7 +21,7 @@ public sealed class McpOutputTests
         var media = Directory.CreateTempSubdirectory("nv-mcp-output-");
         try
         {
-            var input = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(media.FullName, "test.mkv"), true);
+            var input = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(media.FullName, "test.mkv"));
             await InspectorFixtures.MakeVideo(input.Path, true);
             var clip = new Clip(Guid.NewGuid(), "Video", ClipKind.Video, 0, 3) { AssetId = input.Id };
             var sequence = new TimelineSequence { Tracks = [new(Guid.NewGuid(), "Film", TrackKind.Standard) { Clips = [clip] }] };
@@ -79,7 +79,7 @@ public sealed class McpOutputTests
                 Assert.True(reference.GetPixelSpan().SequenceEqual(decoded.GetPixelSpan()));
             }
             transport.SelectQuality(PreviewQuality.Full);
-            // 两次解码经过相同的 BT.709、4:2:0 和有损编码路径，逐像素比较才只测量预览档位的影响。
+            // Use the same BT.709, 4:2:0 and lossy codec path for both decodes to isolate the effect of preview quality.
             var referenceMovie = Path.Combine(app.Root, "Reference.mp4");
             await app.JobAsync("export_video", new
             {

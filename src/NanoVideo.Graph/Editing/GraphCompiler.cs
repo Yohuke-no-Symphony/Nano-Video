@@ -25,7 +25,7 @@ public static class GraphCompiler
 
     public static GraphInspection Inspect(NodeGraph graph, bool requireOutput = false) => Inspect(graph, requireOutput, null);
 
-    // 展开子图前只检查显式连线。变量的活动范围由展开后真正参与求值的节点决定。
+    // Check only explicit wires before subgraph expansion. Evaluated nodes determine variable scope after expansion.
     internal static IReadOnlyList<string> ValidateStructure(NodeGraph graph) => Inspect(graph, false, new HashSet<Guid>()).Errors;
 
     private static GraphInspection Inspect(NodeGraph graph, bool requireOutput, IReadOnlySet<Guid>? active)
@@ -142,7 +142,7 @@ public static class GraphCompiler
             }
         }
 
-        // 编辑时报告全图的命名问题。执行时只解析目标依赖的变量，仍检查所有实体连线。
+        // Report naming issues across the graph while editing. At runtime resolve only variables needed by the target and still check every physical wire.
         foreach (var duplicate in nodes.Values.Where(n => n.Kind == "SetVariable").GroupBy(NodeInputs.Name)
             .Where(group => group.Count() > 1 && (active is null || group.Any(n => active.Contains(n.Id)))))
         {
@@ -174,7 +174,9 @@ public static class GraphCompiler
             errors.Add(LanguageCatalog.Format("GraphVariableMissingWriter", NodeLabels.Variable(node)));
         }
         var dependencies = graph.Connections.Concat(bindings).Where(edge => !invalidConnections.Contains(edge)).ToArray();
-        var ordered = Sort(nodes, dependencies, invalidConnections, errors);
+        var ordered = GraphSchedule.Order(nodes, dependencies, invalidConnections, edge =>
+            errors.Add(LanguageCatalog.Format("GraphCircularDependency",
+                NodeLabels.Title(nodes[edge.From]), NodeLabels.Title(nodes[edge.To]))));
         foreach (var edge in invalidConnections)
         {
             invalidNodes.Add(edge.From);
@@ -189,64 +191,12 @@ public static class GraphCompiler
         };
     }
 
-    // 按名读取仍然是数据依赖，需要与可见连线一起参与拓扑排序和环检测。
+    // Named reads are data dependencies. Include them alongside visible wires in topological sorting and cycle detection.
     internal static Connection[] Bindings(IEnumerable<VisualNode> nodes)
     {
         var writers = nodes.Where(node => node.Kind == "SetVariable").ToLookup(NodeInputs.Name);
         return nodes.Where(node => node.Kind == "GetVariable")
             .SelectMany(node => writers[NodeInputs.Name(node)].Take(1)
                 .Select(writer => new Connection(writer.Id, "value", node.Id, "value"))).ToArray();
-    }
-
-    private static VisualNode[] Sort(Dictionary<Guid, VisualNode> nodes, Connection[] connections,
-        HashSet<Connection> invalid, List<string> errors)
-    {
-        // 显式栈记录当前依赖路径，避免把依赖环下游的合法连接一起标红。
-        var inputs = connections.ToLookup(edge => edge.To);
-        var dependencies = nodes.Keys.ToDictionary(id => id, id => inputs[id].ToArray());
-        List<VisualNode> order = [];
-        HashSet<Guid> complete = [];
-        Dictionary<Guid, int> visiting = [];
-        List<(Guid Id, int Next)> path = [];
-        foreach (var id in nodes.Keys)
-        {
-            if (complete.Contains(id))
-            {
-                continue;
-            }
-
-            path.Add((id, 0));
-            visiting.Add(id, 0);
-            while (path.Count > 0)
-            {
-                var (current, next) = path[^1];
-                if (next == dependencies[current].Length)
-                {
-                    path.RemoveAt(path.Count - 1);
-                    visiting.Remove(current);
-                    complete.Add(current);
-                    order.Add(nodes[current]);
-                    continue;
-                }
-
-                var edge = dependencies[current][next];
-                path[^1] = (current, next + 1);
-                if (visiting.TryGetValue(edge.From, out var start))
-                {
-                    errors.Add(LanguageCatalog.Format("GraphCircularDependency",
-                        NodeLabels.Title(nodes[edge.From]), NodeLabels.Title(nodes[current])));
-                    for (var i = start; i < path.Count; i++)
-                    {
-                        invalid.Add(dependencies[path[i].Id][path[i].Next - 1]);
-                    }
-                }
-                else if (!complete.Contains(edge.From))
-                {
-                    visiting.Add(edge.From, path.Count);
-                    path.Add((edge.From, 0));
-                }
-            }
-        }
-        return order.ToArray();
     }
 }

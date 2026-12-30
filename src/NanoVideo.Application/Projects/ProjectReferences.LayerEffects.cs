@@ -5,7 +5,7 @@ namespace NanoVideo.Application.Projects;
 
 public static partial class ProjectReferences
 {
-    /// <summary>同一个公开音乐输入只算一次。换曲与删除控制器都按实例端口检查，定义中的占位符不属于时间线。</summary>
+    /// <summary>Count each public music input once. Check instance ports when changing songs or deleting controllers. Definition placeholders lie outside the timeline.</summary>
     public static IEnumerable<PropertyDriver> LayerControllers(GraphAsset graph, EffectInstance instance)
     {
         if (instance.RuntimeExpanded || graph.Definition is not { } definition)
@@ -26,7 +26,7 @@ public static partial class ProjectReferences
         }
     }
 
-    /// <summary>效果定义中的工程级依赖。内部对象与外部端口标识都只在实例化后解析。</summary>
+    /// <summary>Project dependencies of an effect definition. Internal object and external port IDs resolve only after instantiation.</summary>
     public static IEnumerable<Guid> LayerDependencies(GraphAsset graph)
     {
         if (graph.Definition is not { } definition)

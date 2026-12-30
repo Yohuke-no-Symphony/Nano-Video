@@ -42,7 +42,7 @@ internal sealed class PreviewSample(long index, PreviewRender render)
         {
             return;
         }
-        // 仅诊断时等待 GPU，不能把 InvalidateVisual、合并掉的提交或重复重绘当成不同的屏幕帧。
+        // Wait for the GPU only during diagnostics. Invalidations, merged submissions and redraws do not count as distinct frames.
         DrawFinished = Stopwatch.GetTimestamp();
         if (WaitForGpu)
         {

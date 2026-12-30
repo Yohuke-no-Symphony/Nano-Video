@@ -136,7 +136,7 @@ internal static class ShaderNodeEdits
             {
                 throw new InvalidDataException(UiLanguage.Format("ShaderGraphProperty", name));
             }
-            // 上一帧读取按资源名关联。改名和重置必须连同这些读取一起撤销。
+            // Previous-frame reads bind by resource name. Undo them together with resets and renames.
             if (next.Kind is "ShaderCompute" or "ShaderComputeBuffer")
             {
                 var old = ShaderGraphs.ResourceName(before);

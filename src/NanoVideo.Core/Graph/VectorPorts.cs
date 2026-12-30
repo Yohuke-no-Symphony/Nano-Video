@@ -4,7 +4,7 @@ namespace NanoVideo.Core.Graph;
 
 public static class VectorPorts
 {
-    // 已存盘的内置分量 ID 同时用于连线和手填值。脚本和用户自定义端口不按名称配对。
+    // Saved built-in component IDs identify both wires and manual values. Never pair script or user-defined ports by name.
     public static (string X, string Y) Components(string kind, string id) => (kind, id) switch
     {
         ("Transform" or "LayerProperties", "position") => ("x", "y"),

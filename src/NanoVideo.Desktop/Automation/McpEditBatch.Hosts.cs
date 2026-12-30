@@ -106,7 +106,7 @@ internal sealed partial class McpEditBatch
         {
             throw McpInputs.Invalid("graphId");
         }
-        if (graph is { HasTimelineOutput: false } or { Kind: GraphKind.Generator } ||
+        if (graph != null && (!graph.HasTimelineOutput || graph.Kind == GraphKind.Generator) ||
             graph?.Kind == GraphKind.Transition && !input.Has("type"))
         {
             throw McpInputs.Invalid("graphId");

@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <Content Include="../../Presets/Transitions/*.nvgraph" Link="Presets/Transitions/%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
+    <ProjectReference Include="../NanoVideo.Builtins/NanoVideo.Builtins.csproj" />
   </ItemGroup>
 </Project>

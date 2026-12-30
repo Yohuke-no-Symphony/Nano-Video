@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using NanoVideo.Core.Projects;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -10,6 +11,10 @@ namespace NanoVideo.Scripting;
 
 public static class ScriptLanguage
 {
+    // Keep editor completion, worker compilation, cache keys and generated SDK projects on the same API surface.
+    public static IReadOnlyList<Assembly> ReferenceAssemblies { get; } =
+        [typeof(ScriptAsset).Assembly, typeof(ComponentCatalog).Assembly, typeof(ScriptLanguage).Assembly];
+
     private const string INPUT = """
         [Input("energy", "Energy", 1)]
         public double Energy { get; set; }
@@ -23,11 +28,11 @@ public static class ScriptLanguage
         public DrawCommand[] Layer { get; set; } = [];
         """;
 
-    /// <summary>校验可用于文件范围命名空间的点分标识符。</summary>
+    /// <summary>Validates a dotted identifier for use as a file-scoped namespace.</summary>
     public static bool IsValidNamespace(string? value) => !string.IsNullOrWhiteSpace(value) &&
         value.Split('.').All(part => SyntaxFacts.IsValidIdentifier(part) && SyntaxFacts.GetKeywordKind(part) == SyntaxKind.None);
 
-    /// <summary>为新建的脚本选择可同时用作文件名和类名的标识符。</summary>
+    /// <summary>Selects an identifier suitable for both a new script's filename and its class name.</summary>
     public static string NextClassName(string kind, IEnumerable<ScriptAsset> scripts)
     {
         var stem = kind switch
@@ -64,7 +69,7 @@ public static class ScriptLanguage
         return name;
     }
 
-    /// <summary>按工程的命名空间创建可编辑的完整 C# 类。</summary>
+    /// <summary>Creates a complete editable C# class in the project's namespace.</summary>
     public static string CreateClass(string kind, string label, Guid id, string scriptNamespace = ScriptClassSource.DEFAULT_NAMESPACE)
     {
         if (!IsValidNamespace(scriptNamespace))
@@ -184,7 +189,7 @@ public static class ScriptLanguage
         return script.Analyze(script.Compilation.GetDiagnostics(token), token);
     }
 
-    /// <summary>为单个脚本或旧版节点片段提供补全。</summary>
+    /// <summary>Provides completion for a single script or a legacy node snippet.</summary>
     public static ScriptCompletion[] Complete(string source, int caret, CancellationToken token = default) =>
         ScriptEditorModel.Create(source, token).Complete(caret, token);
 
@@ -231,7 +236,7 @@ public static class ScriptLanguage
         };
         if (vector && script.ClassStart is { } position)
         {
-            // 用户的完整源文件可能没有导入向量命名空间，或者同名类型来自 System.Numerics。
+            // Full source files may lack the vector namespace import or use a type with the same name from System.Numerics.
             var vectorType = vectorDimensions == 3 ? typeof(Vector3) : typeof(Vector2);
             type = script.Compilation.GetTypeByMetadataName(vectorType.FullName!)!
                 .ToMinimalDisplayString(script.Model, position);
@@ -281,7 +286,7 @@ public static class ScriptLanguage
                 hasRange = true;
                 if (range.Length == 0 && syntax.Parent is AttributeListSyntax list)
                 {
-                    // 同一括号中的 Input 可能也在改名。只删除 Range 和相邻逗号，避免重叠替换。
+                    // Input in the same attribute list may also be renamed. Remove only Range and the adjacent comma to avoid overlapping replacements.
                     var index = list.Attributes.IndexOf(syntax);
                     var removed = list.Attributes.Count == 1 ? list.Span
                         : index == 0 ? TextSpan.FromBounds(syntax.SpanStart, list.Attributes[1].SpanStart)

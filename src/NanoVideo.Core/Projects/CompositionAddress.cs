@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>从合成根部沿预合成片段 ID 进入嵌套实例，最后按对象 ID 和稳定属性键寻址。</summary>
+/// <summary>Follow precomposition clip IDs from the composition root, then address the property by object ID and stable key.</summary>
 public sealed record CompositionAddress(PropertyReference Target, params Guid[] InstancePath) : IJsonOnDeserialized
 {
     public bool Equals(CompositionAddress? other) => other is not null && Target == other.Target &&

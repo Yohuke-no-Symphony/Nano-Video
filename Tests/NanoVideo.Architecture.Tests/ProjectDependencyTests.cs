@@ -8,7 +8,7 @@ public sealed class ProjectDependencyTests
     private static readonly string[] modules =
     [
         "Localization", "Core", "Timeline", "Application", "Media", "Graph", "Scripting", "Rendering", "Export", "Desktop",
-        "Pipeline", "Media.Interop", "Export.Worker", "Mcp.Protocol", "Mcp"
+        "Pipeline", "Media.Interop", "Export.Worker", "Mcp.Protocol", "Mcp", "Compiler", "Builtins", "Effects", "Templates"
     ];
 
     private static readonly StringComparer pathComparer =
@@ -21,7 +21,7 @@ public sealed class ProjectDependencyTests
         var projects = new HashSet<string>(pathComparer);
         foreach (var line in File.ReadLines(Path.Combine(root, "NanoVideo.sln")))
         {
-            // .sln 第三个引号字段是项目的相对路径。
+            // The third quoted field in a solution project entry holds its relative path.
             if (line.TrimStart().StartsWith("Project(", StringComparison.Ordinal) &&
                 line.Split('"') is [_, _, _, _, _, var path, ..] &&
                 path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
@@ -30,6 +30,9 @@ public sealed class ProjectDependencyTests
             }
         }
 
+        var sources = Directory.EnumerateDirectories(Path.Combine(root, "src"))
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.csproj")).ToHashSet(pathComparer);
+        Assert.True(sources.SetEquals(modules.Select(name => ProjectPath(root, name))));
         foreach (var module in modules)
         {
             var path = ProjectPath(root, module);
@@ -48,11 +51,15 @@ public sealed class ProjectDependencyTests
             var project = XDocument.Load(path);
             string[] allowed = module switch
             {
-                "Localization" or "Mcp.Protocol" => [],
+                "Localization" or "Mcp.Protocol" or "Compiler" => [],
+                "Graph" or "Timeline" or "Application" => ["Core", "Builtins"],
+                "Scripting" => ["Core", "Builtins", "Compiler"],
+                "Effects" => ["Builtins", "Media", "Rendering"],
+                "Templates" => ["Application"],
                 "Mcp" => ["Mcp.Protocol"],
                 "Core" or "Media.Interop" => ["Localization"],
                 "Media" or "Export" => ["Core", "Media.Interop"],
-                "Pipeline" => ["Core", "Application", "Timeline", "Media", "Rendering", "Graph", "Scripting"],
+                "Pipeline" => ["Core", "Application", "Timeline", "Media", "Rendering", "Graph", "Scripting", "Effects"],
                 "Export.Worker" => ["Core", "Application", "Media", "Pipeline", "Export", "Rendering"],
                 "Desktop" => modules.Where(name => name != "Desktop").ToArray(),
                 _ => ["Core"]
@@ -76,6 +83,18 @@ public sealed class ProjectDependencyTests
         var project = XDocument.Load(ProjectPath(FindRoot(), module));
         Assert.DoesNotContain(project.Descendants(), item => item.Attribute("Include") is not null &&
             item.Name.LocalName is "PackageReference" or "FrameworkReference" or "Reference" or "COMReference" or "NativeReference");
+    }
+
+    [Theory]
+    [InlineData("Core")]
+    [InlineData("Compiler")]
+    [InlineData("Rendering")]
+    public void EngineInfrastructureDoesNotShipProductAssets(string module)
+    {
+        var project = XDocument.Load(ProjectPath(FindRoot(), module));
+        var includes = project.Descendants().Attributes("Include").Select(a => a.Value.Replace('\\', '/'));
+        Assert.DoesNotContain(includes, include => include.Split('/').Any(segment =>
+            segment is "Presets" or "Templates" or "NodeGroups"));
     }
 
     [Fact]

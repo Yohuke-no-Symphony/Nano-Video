@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
 
-/// <summary>属性和事件图使用相同的数据流编译器，输出稳定标识供时间线驱动引用。</summary>
+/// <summary>Property and event graphs share a dataflow compiler and expose stable IDs for timeline drivers.</summary>
 public static class LogicGraphs
 {
     public static IReadOnlyList<string> Types { get; } = ["Number", "Vector2", "Vector3", "Vector4"];

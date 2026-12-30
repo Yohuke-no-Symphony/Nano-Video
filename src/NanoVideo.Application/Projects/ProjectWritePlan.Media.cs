@@ -4,7 +4,7 @@ namespace NanoVideo.Application.Projects;
 
 public sealed partial class ProjectWritePlan
 {
-    public static ProjectWritePlan PrepareMedia(MediaBindingPlan bindings, bool saveProject,
+    public static ProjectWritePlan PrepareMedia(MediaBindingPlan bindings,
         CancellationToken token = default)
     {
         var file = bindings.Target;
@@ -27,7 +27,7 @@ public sealed partial class ProjectWritePlan
                 var asset = assets[i];
                 if (!bindings.Copies.TryGetValue(asset.Id, out var source))
                 {
-                    if (!asset.Linked && !prior.Assets.Any(a => a.Id == asset.Id))
+                    if (!prior.Assets.Any(a => a.Id == asset.Id))
                     {
                         AssetMetadata.Ensure(file.DirectoryPath, AssetCatalog.Resolve(file, asset), asset.Id, "Media", plan);
                     }
@@ -45,8 +45,7 @@ public sealed partial class ProjectWritePlan
                 assets[i] = asset with { Fingerprint = AssetDisk.Stamp(temp) };
                 AssetMetadata.Ensure(file.DirectoryPath, path, asset.Id, "Media", plan);
             }
-            var updated = file with { Document = file.Document with { Assets = assets } };
-            plan.Result = saveProject ? ProjectStore.Stage(updated, plan) : updated;
+            plan.Result = file with { Document = file.Document with { Assets = assets } };
             plan.SetManifestRevision();
             plan.PrepareJournal();
             return plan;

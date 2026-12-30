@@ -40,7 +40,7 @@ public sealed class PreviewVideoLeaseTests : IDisposable
             Assert.Equal(index / 20d, frame.Seconds, 9);
             Assert.True(frame.Frame.Bgra[index < 5 ? 2 : 0] > 220);
         }
-        // 解码器缓存两个连续帧，外加一个可复用的读入缓冲。预热长度不应决定数组总数。
+        // Cache two consecutive frames and a reusable read buffer. The number of arrays must be independent of warmup length.
         Assert.InRange(buffers.Count, 3, 4);
         source.Dispose();
         Assert.Equal(first, Draw(canvas => canvas.DrawPicture(retained)));
@@ -65,14 +65,14 @@ public sealed class PreviewVideoLeaseTests : IDisposable
     [Fact]
     public async Task NestedVideoKeepsRecordedAndDelayedFramesAcrossSparsePlaybackAndBackwardSeek()
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, await VideoAsync(), true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, await VideoAsync());
         var child = Timeline("Footage", new(Guid.NewGuid(), "Cut", ClipKind.Video, 0, 2)
         {
             AssetId = asset.Id, IncludeAudio = false
         });
         var middle = Timeline("Card", new(Guid.NewGuid(), "Inner", ClipKind.Composition, 0, 2) { CompositionId = child.Id });
         var main = Timeline("Show", new(Guid.NewGuid(), "Outer", ClipKind.Composition, 0, 2) { CompositionId = middle.Id });
-        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
+        var file = FixtureMedia.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
         {
             TimelineId = main.Id, TimelineName = main.Name, Sequence = main.Sequence,
             Timelines = [main, middle, child], Assets = [asset]

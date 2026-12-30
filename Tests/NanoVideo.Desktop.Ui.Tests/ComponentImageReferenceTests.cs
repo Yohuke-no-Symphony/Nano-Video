@@ -44,8 +44,8 @@ public sealed class ComponentImageReferenceTests
         var root = Directory.CreateTempSubdirectory("nv-image-input-");
         try
         {
-            var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(root.FullName, "cover.png"), true);
-            var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "cover.mkv"), true);
+            var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(root.FullName, "cover.png"));
+            var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, Path.Combine(root.FullName, "cover.mkv"));
             var component = new ScriptComponent(Guid.NewGuid(), script.Id)
             {
                 Objects = previouslyVideo ? new() { ["cover"] = video.Id } : []

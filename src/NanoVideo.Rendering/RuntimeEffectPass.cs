@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Rendering;
 
-/// <summary>将 HLSL 编译为 SPIR-V，在独立的 Vulkan 目标上绘制后合成到 Skia 画布。</summary>
+/// <summary>Compiles HLSL to SPIR-V, renders to an independent Vulkan target and composites the result onto a Skia canvas.</summary>
 public sealed class RuntimeEffectPass : IDisposable
 {
     private readonly ShaderHandle effect;
@@ -391,8 +391,8 @@ public sealed class RuntimeEffectPass : IDisposable
             pixels.Dispose();
         }
         var info = new SKImageInfo(image.Width, image.Height, type, alpha);
-        // Record 在返回前已将像素复制到 Vulkan 自己的缓冲。只复用连续两帧都需转换的主输入，
-        // 其他槽、一次性大图及超预算的输入仍按本次调用释放。
+        // Record copies pixels into Vulkan buffers before returning. Reuse the primary input only after two conversions in a row.
+        // Release other slots, one-off large images and over-budget inputs after each call.
         SKBitmap bitmap;
         var reusable = name == "inputLayer" && (long)info.RowBytes * info.Height <= INPUT_CACHE_BYTES;
         if (reusable)

@@ -42,7 +42,7 @@ public sealed class EffectiveSourcePipelineTests : IDisposable
     [InlineData(true)]
     public async Task ActiveOverrideAvoidsMissingDefaultAndInactiveBindings(bool blackboard)
     {
-        var missing = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "missing.mid"), true);
+        var missing = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/missing.mid");
         var actual = Score("bound", 75);
         var input = (blackboard ? Subgraphs.Port(true, "音符", "Notes", 0, 0) : NodeCatalog.Create("Midi", 0, 0))
             with { AssetId = missing.Id };
@@ -90,7 +90,7 @@ public sealed class EffectiveSourcePipelineTests : IDisposable
         File.WriteAllText(path, $$"""
             {"duration":8,"bpm":{{bpm}},"beatsPerBar":3,"bars":4,"offset":0.25,"tracks":[{"name":"弦","notes":[]}]}
             """);
-        return new(Guid.NewGuid(), AssetKind.Midi, path, true);
+        return FixtureMedia.Import(root.FullName, path);
     }
 
     private static Track Row(Clip clip) => new(Guid.NewGuid(), clip.Name, TrackKind.Standard) { Clips = [clip] };

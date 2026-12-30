@@ -1,3 +1,4 @@
+using NanoVideo.Pipeline;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -20,6 +21,7 @@ internal static class Program
         WorkerProgress? progress = null;
         try
         {
+            EngineModules.LoadDefaults();
             var line = await input.ReadLineAsync().ConfigureAwait(false);
             var request = JsonSerializer.Deserialize<ExportRequest>(line ?? "")
                 ?? throw new InvalidDataException(LanguageCatalog.Get("ExportWorkerEmptyRequest"));

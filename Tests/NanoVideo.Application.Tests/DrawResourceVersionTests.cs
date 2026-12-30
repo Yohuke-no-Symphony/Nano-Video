@@ -117,7 +117,7 @@ public sealed class DrawResourceVersionTests : IDisposable
         ]);
         var version = await new ProjectVersions(project).SaveAsync("named");
         Assert.Contains(version.Dependencies, item => item.Id == style.Id);
-        Assert.Contains(version.Dependencies, item => item.Id == font.Id && item.Stored);
+        Assert.Contains(version.Dependencies, item => item.Id == font.Id && item.Path == font.Path);
         Assert.DoesNotContain(version.Dependencies, item => item.Id == unused.Id);
         Assert.Empty(version.Dependencies.Where(item => item.Kind == "Media").Select(item => item.Id));
     }

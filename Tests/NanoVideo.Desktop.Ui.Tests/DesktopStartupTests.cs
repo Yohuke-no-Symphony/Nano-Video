@@ -88,10 +88,10 @@ public sealed class DesktopStartupTests : IDisposable
         var linked = Path.Combine(root.FullName, "external.png");
         File.WriteAllBytes(image, [1, 2, 3]);
         File.WriteAllBytes(linked, [4, 5, 6]);
-        var file = ProjectStore.Persist(AssetCatalog.Import(AssetCatalog.Import(project, image, false), linked, true));
-        var local = file.Document.Assets.Single(a => !a.Linked);
+        var file = ProjectStore.Persist(AssetCatalog.Import(AssetCatalog.Import(project, image), linked));
+        var local = file.Document.Assets[0];
         File.Delete(AssetCatalog.Resolve(file, local));
-        File.Delete(linked);
+        File.Delete(AssetCatalog.Resolve(file, file.Document.Assets[1]));
         var extra = Path.Combine(file.DirectoryPath, "Assets", "another.png");
         File.WriteAllBytes(extra, [7, 8, 9]);
         var before = Directory.GetFiles(file.DirectoryPath, "*", SearchOption.AllDirectories).Order().ToArray();

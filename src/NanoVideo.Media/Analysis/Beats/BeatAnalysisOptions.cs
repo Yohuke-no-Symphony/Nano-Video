@@ -1,6 +1,6 @@
 namespace NanoVideo.Media;
 
-/// <summary>候选速度范围。相同音源在不同范围下独立缓存，允许收窄到一个已知速度。</summary>
+/// <summary>Candidate tempo range. Each range has its own cache and may specify a single known tempo.</summary>
 public sealed record BeatAnalysisOptions(double MinimumBpm = 55, double MaximumBpm = 210)
 {
     internal void Validate()

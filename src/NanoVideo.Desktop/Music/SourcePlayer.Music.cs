@@ -29,7 +29,7 @@ internal sealed partial class SourcePlayer
         {
             throw new InvalidDataException(UiLanguage.Get("SourceNoAudio"));
         }
-        // 校正窗口的零点始终是音轨的第一个采样。画面相对音轨的延迟只在合成求值时换算。
+        // The calibration window starts at the first audio sample. Apply the picture offset during composition evaluation.
         var pcm = await new TimelineAnalysisStore(file.DirectoryPath).OpenAsync(path, token).ConfigureAwait(false);
         return new(file, asset with { Kind = AssetKind.Audio }, path, pcm.SampleCount / (double)AudioMix.SAMPLE_RATE)
         {

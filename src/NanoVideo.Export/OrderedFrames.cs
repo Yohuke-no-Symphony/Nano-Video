@@ -27,7 +27,7 @@ internal static class OrderedFrames
             for (var i = 0L; i < count; i++)
             {
                 token.ThrowIfCancellationRequested();
-                // 迭代器恢复时上一帧已经写完，此时才可以复用对应位置的像素缓冲。
+                // When the iterator resumes, the last frame has finished writing and its pixel buffer is safe to reuse.
                 if (queue.Count == parallelism)
                 {
                     yield return await queue.Dequeue().ConfigureAwait(false);
@@ -43,7 +43,7 @@ internal static class OrderedFrames
         finally
         {
             stop.Cancel();
-            // 确保在释放曲绘和音轨之前结束在途任务，保留首个失败原因。
+            // Finish pending work before releasing artwork and audio tracks. Preserve the first failure.
             await ((Task)Task.WhenAll(queue)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }

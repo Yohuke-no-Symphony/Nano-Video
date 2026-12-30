@@ -7,8 +7,8 @@ internal static partial class BeatEstimator
     private const int RATE = AudioMix.SAMPLE_RATE;
     private const int WINDOW = RATE / 200;
 
-    // 在 5 ms 分析窗内联合双声道功率和低频起音，最后回到源采样找上升沿。
-    // 两个声道不先求和，避免反相的瞬态在估拍时消失。
+    // Combine stereo power and bass onsets in 5 ms windows, then locate the rising edge in the original samples.
+    // Analyze channels separately to preserve transients with opposite phase during beat detection.
     private static List<BeatOnset> Onsets(TimelineAudioSource source, double minimumPeriod, CancellationToken token)
     {
         var events = new List<BeatOnset>();
@@ -79,7 +79,7 @@ internal static partial class BeatEstimator
         {
             return events;
         }
-        // 以常见强起音归一化，单个超大峰不会吞掉其他拍点。
+        // Normalize against typical strong onsets so an isolated spike cannot hide other beats.
         var strengths = events.Select(onset => onset.Strength).Order().ToArray();
         var reference = strengths[(int)((strengths.Length - 1) * .8)];
         events.RemoveAll(onset => onset.Strength < reference * .04);

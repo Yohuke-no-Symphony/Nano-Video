@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>把时间线选区或现有实例变成可单独编辑的合成，并预告仍然共享的来源。</summary>
+/// <summary>Converts a timeline selection or existing instance into an independently editable composition and reports which sources will remain shared.</summary>
 public static partial class CompositionResources
 {
     public static CompositionResourcePlan Detach(ProjectDocument document, Guid clipId, string name,

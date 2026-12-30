@@ -1,8 +1,10 @@
-# 创作工作流验收
+# Authoring workflow verification
 
-本轮从[《夜航》](../creator-workflow.md)的普通版和可编程版出发，检查素材预览、剪辑、文字、动画、脚本和交付。环境为 Apple M5 Max、macOS 27.3 arm64、.NET SDK 10.0.404，构建配置为 Release。
+English · [简体中文](creator-workflow.zh-CN.md)
 
-## 构建和交互
+This run started with the standard and programmable versions of [Night Voyage](../creator-workflow.md) and covered media previews, editing, text, animation, scripts and delivery. The Release environment used an Apple M5 Max, macOS 27.3 arm64 and .NET SDK 10.0.404.
+
+## Build and interaction
 
 ```sh
 pwsh -NoProfile -File ./build-native.ps1 -Configuration Release
@@ -12,32 +14,32 @@ NANOVIDEO_TEST_AUDIO_DEVICE=1 NANOVIDEO_TEST_METAL=1 NANOVIDEO_TEST_1080P=1 \
   NANOVIDEO_TEST_VIDEOTOOLBOX=1 dotnet test NanoVideo.sln -c Release --no-build -m:3 -nr:false
 ```
 
-Release 构建通过，0 警告，0 错误。原生 CTest 通过 5 项。10 个托管测试项目通过 1,197 项，0 失败，0 跳过。本轮启用 CoreAudio、Metal、1080p 和 VideoToolbox 的条件测试。
+The Release build passed with 0 warnings and 0 errors. Native CTest passed 5 cases. Across 10 managed test projects, 1,197 cases passed with 0 failures and 0 skips. Conditional CoreAudio, Metal, 1080p and VideoToolbox tests were enabled.
 
-整曲对照额外设置了 `NANOVIDEO_SPECTRUM_AUDIO` 与 `NANOVIDEO_SPECTRUM_FEATURES`。将《夜航》的潮声和雨声测试信号分别放在左右声道，10 至 10.5 秒间加入静音，生成 24 秒、48 kHz、16 位立体声 WAV。参考表由本地独立的 C++ 程序按双窗算法生成，双精度分别变换两个声道，每秒取 60 帧，每帧按 96 个频带和 4 路包络写入小端 float32。单测逐个核对 1,440 帧共 144,000 个值，RMS 误差为 `2.64e-8`，最大误差为 `1.19e-7`。这是合成信号对照。外部原曲与参考数据未参与测试，未提供上述两个变量时该项会跳过。
+The full-length comparison additionally set `NANOVIDEO_SPECTRUM_AUDIO` and `NANOVIDEO_SPECTRUM_FEATURES`. The tide and rain test signals from Night Voyage occupied the left and right channels respectively, with silence from 10 to 10.5 seconds, producing a 24-second, 48 kHz, 16-bit stereo WAV. An independent local C++ program generated the reference table with the two-window algorithm, transforming each channel in double precision and writing 96 bands and 4 envelopes per frame as little-endian float32 at 60 fps. The test checked 144,000 values across 1,440 frames individually. RMS error was `2.64e-8` and maximum error `1.19e-7`. This comparison used synthetic signals. No external original song or reference data was involved. The test skips without the two variables.
 
-| 场景 | 验证内容 |
+| Scenario | Verification |
 | --- | --- |
-| 项目 | 默认复制包括音频。同卷 APFS 验证见下文，跨卷回退为普通复制。项目与合成历史分别验证，重做放置不会再生成一份素材。 |
-| 文件菜单 | 从搜索结果中的贴图可以跳到引用它的 Draw 脚本，再返回依赖项。单独删除或撤销导入会保留仍被引用的文件。检查脚本引用时不执行用户代码。 |
-| 素材与剪辑 | 逐帧核对可变帧率源时间，音频选段核对 48 kHz 采样边界。视频、图片、波形、频谱和 MIDI 使用独立的素材位置。同步插入测试验证后移标题继续读取切口右侧的动画，首帧为 60°。保留旧引用失败时整次编辑取消。 |
-| 文字与属性 | 单字、整段、多个片段与共享样式分别检查，混合格式显示短横，九点锚位支持方向键。80% 的手动值在驱动换序后分别为 106% 和 108%，关闭驱动恢复 80%。 |
-| 组件、工具与 IDE | 测试出错时预览保留上一版、安全模式、脚本诊断和行列定位。用独立 VS Code 实例读回实际光标，`Pulse.cs` 第 22 行第 13 列和 `星光.hlsl` 第 6 行第 8 列均匹配。批量生成 12 段章节标题覆盖取消、确认、撤销和重做。 |
-| 合成与导出 | 检查实例隔离、变体三方合并、取消审阅、嵌套依赖、未保留的旧媒体缺失、排队后修改素材和目标文件。按输出作品检查依赖，无关作品保留导出能力。 |
+| Project | Copying included audio by default. Same-volume APFS results appear below. Cross-volume transfers fell back to ordinary copies. Project and composition history were tested separately. Redoing placement did not create another media asset. |
+| File menu | From a texture in search results, navigation opened the Draw script referencing it and returned to dependencies. Deleting an item or undoing an import preserved files still referenced. Checking script references did not execute user code. |
+| Sources and editing | The test checked variable-frame-rate source time per frame and audio ranges at 48 kHz sample boundaries. Video, images, waveforms, spectra and MIDI used independent source positions. After a synchronized insert, the shifted title continued to read animation to the right of the cut, starting at 60°. Failing to preserve an old reference cancelled the entire edit. |
+| Text and properties | Checks covered single characters, paragraphs, multiple clips and shared styles separately. Mixed formats showed a dash and arrow keys controlled the nine-point anchor. A manual 80% value produced 106% and 108% with different driver orders and returned to 80% with drivers off. |
+| Components, tools and IDE | Checks covered preview fallback to the previous version on error, safe mode, script diagnostics and line/column navigation. A separate VS Code instance reported matching cursor positions at line 22, column 13 of `Pulse.cs` and line 6, column 8 of `星光.hlsl`. Batch generation of 12 chapter titles covered cancellation, confirmation, undo and redo. |
+| Composition and export | Checks covered instance isolation, three-way variant merges, cancelling review, nested dependencies, missing unretained media, and changes to sources and destinations after queuing. Dependencies were checked per output work, allowing unrelated works to export. |
 
-原生检查使用独立窗口。以 `-p:NanoVideoNativeCheck=true` 构建 [UI 测试项目](../../Tests/NanoVideo.Desktop.Ui.Tests/NanoVideo.Desktop.Ui.Tests.csproj)，用 `--native-example`、`--native-project`、`--native-components`、`--native-source`、`--native-inspector` 和默认场景运行 [NativeWorkbenchProbe](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeWorkbenchProbe.cs)。以 `-p:NanoVideoVariantProbe=true` 构建并运行 [NativeVariantProbe](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeVariantProbe.cs)。每次运行的首个参数为截图输出目录。两轮各采集 154 张截图，其中字符格式与九点锚位的 12 张三语局部截图逐字节一致。检查中英日三语、右键菜单、停靠与浮窗、固定检查器和变体对比。素材预览另测 240 逻辑像素宽度下的静音和剪辑入口。
+Native checks used separate windows. The [UI test project](../../Tests/NanoVideo.Desktop.Ui.Tests/NanoVideo.Desktop.Ui.Tests.csproj) built with `-p:NanoVideoNativeCheck=true` ran [NativeWorkbenchProbe](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeWorkbenchProbe.cs) with `--native-example`, `--native-project`, `--native-components`, `--native-source`, `--native-inspector` and the default scenario. [NativeVariantProbe](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeVariantProbe.cs) built and ran with `-p:NanoVideoVariantProbe=true`. Each run's first argument was its screenshot output directory. Two rounds produced 154 screenshots each. The 12 crops of character formatting and nine-point anchors in three languages matched byte for byte. Checks covered Chinese, English and Japanese, context menus, docked and floating windows, pinned inspectors and variant comparisons. Source preview also tested mute and editing controls at a width of 240 logical pixels.
 
-### 文件复制
+### File copying
 
-在同一 APFS 卷调用应用的 `AssetCopy.Create`，8,388,625 字节的样本克隆用时 1.33 ms。另用 macOS `getattrlist` 查询 `ATTR_CMNEXT_CLONEID`、`ATTR_CMNEXT_CLONE_REFCNT` 和 `ATTR_CMNEXT_PRIVATESIZE`。克隆前报告原文件有 8,392,704 字节独占空间。克隆后两个文件的克隆标识相同，完整克隆引用数为 2，各自的独占字节数为 0。在副本偏移 131,072 处改一个字节并刷盘后，两个克隆标识不同，各有 16,384 字节独占空间，原文件逐字节比对通过。此值不包含文件系统元数据，取决于卷和写入方式。
+On a single APFS volume, the application's `AssetCopy.Create` cloned an 8,388,625-byte sample in 1.33 ms. macOS `getattrlist` queried `ATTR_CMNEXT_CLONEID`, `ATTR_CMNEXT_CLONE_REFCNT` and `ATTR_CMNEXT_PRIVATESIZE`. Before cloning, the source reported 8,392,704 exclusive bytes. After cloning, both files shared a clone ID and had 2 full clone references and 0 exclusive bytes each. Changing one byte at offset 131,072 in the copy and flushing to disk gave the files different clone IDs and 16,384 exclusive bytes each. The original passed a byte-for-byte comparison. These values exclude filesystem metadata and depend on the volume and write method.
 
-从工作卷向临时卷复制时，应用返回普通复制，目标内容与原件一致。取消复制或目标已有同名内容时，检查未留下半个文件或改写目标。以上测量不能推断其他文件系统的实际空间收益。
+Copying from the work volume to the temporary volume used an ordinary copy. The destination matched the original. Cancellation and an existing file of the same name left no partial file and preserved the destination. These measurements cannot predict space savings on other filesystems.
 
-项目面板复制「潮汐来信」目录后，落盘并重新打开普通版与可编程版。验证两首作品各自保留标题，副本使用新的片头、命名选段、素材、组件和材质。多选复制合成与音频，校正拍点跟随新音频，未选中的片头仍共享。可编程版同时编译原件和副本，得到两个组件和两个编辑工具。复制脚本与样式只改副本中识别出的资源引用，原脚本在磁盘上的字节不变。
+After duplicating the “Letter from the Tide” folder in the project panel, the test saved and reopened the standard and programmable versions. Both works retained their own titles. The copy used a new intro, named ranges, media, components and materials. Duplicating a composition and audio together transferred corrected beats to the new audio while the unselected intro stayed shared. The programmable version compiled the originals and copies together, yielding two components and two editor tools. Copying scripts and styles changed only recognized resource references in the copies. Original script bytes on disk stayed identical.
 
-另在临时工程中复制一个依赖共享辅助类的绘制脚本。只选脚本时保留原绑定，连同辅助类和样式一起复制时改用新资源。保存并重开后移除原绘制脚本，再冻结副本和跨工程插入节点组，编译均通过。共享辅助类同命名空间下的其他无关文件没有随副本一起打包。
+A separate temporary project duplicated a drawing script that depended on a shared helper class. Selecting the script alone kept its original bindings. Including the helper and style switched it to the new resources. After saving, reopening and removing the original drawing script, compilation passed for both the frozen copy and a node group inserted across projects. Unrelated files in the helper's namespace stayed out of the package.
 
-## 实际窗口的播放与拖动
+## Playback and scrubbing in a native window
 
 ```sh
 ui=Tests/NanoVideo.Desktop.Ui.Tests
@@ -48,34 +50,34 @@ dotnet "$probe" --export
 dotnet "$probe" --export
 ```
 
-[探针](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs)创建 32 秒的 1920 × 1080、60 fps 工程。C# 组件控制前景旋转，背景是单遍 HLSL，CoreAudio 输出全零 PCM。窗口为 1512 × 920 逻辑像素、2 倍缩放，使用 Metal 和 GPU 着色器。统计第 1 秒起的 30 秒。以首次打开和同进程重新打开区分冷热，每次测 37 次拖动。自动质量本轮始终全清，生成图层没有视频代理请求。
+The [probe](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs) created a 32-second, 1920 × 1080, 60 fps project. A C# component rotated the foreground, single-pass HLSL drew the background and CoreAudio played zero-valued PCM. The window measured 1512 × 920 logical pixels at 2× scale using Metal and GPU shaders. Sampling covered 30 seconds starting at second 1. Cold and warm refer to the first open and a reopen in the same process, with 37 scrubs each time. Automatic quality remained full throughout. Generated layers requested no video proxies.
 
-每个不同的目标帧在 Skia 绘制和同步 GPU 完成时计一次，此时音频时钟落在该帧区间内才算按时。指标覆盖工作台绘制，不包含物理屏幕扫描和扬声器延迟。拖动时间从松手算到目标原尺寸帧完成。性能复测使用 `0aed4e7`，后续改动为输出路径、剪辑引用和项目依赖保护。
+Each distinct target frame counted once after Skia drawing and GPU synchronization. It counted as on time only when the audio clock fell within that frame's interval at completion. The measurement includes workbench drawing and excludes physical scanout and speaker latency. Scrub time starts at release and ends when the full-size target frame finishes. The performance retest used `0aed4e7`. Later changes protected output paths, clip references and project dependencies.
 
-| 场景 | 首帧 ms | 拖动 P50 / P95 ms | 完成帧 / 按时帧，目标 1,800 | 音频时钟减帧起点 P95 ms | 整片导出 s |
+| Scenario | First frame, ms | Scrub P50 / P95, ms | Completed / on time, target 1,800 | Audio clock minus frame start P95, ms | Full export, s |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 调度改动前热启动 | 192.59 | 19.94 / 20.46 | 1,734 / 29 | 38.65 | 8.57 |
-| 第一次冷启动 | 882.24 | 19.90 / 28.95 | 1,800 / 1,799 | 13.10 | 8.74 |
-| 第一次热启动 | 192.46 | 19.90 / 20.59 | 1,800 / 1,800 | 12.23 | 8.49 |
-| 第二次冷启动 | 853.54 | 19.98 / 24.24 | 1,800 / 1,800 | 13.10 | 8.66 |
-| 第二次热启动 | 199.88 | 19.92 / 20.65 | 1,799 / 1,797 | 12.42 | 8.56 |
+| Warm before scheduling change | 192.59 | 19.94 / 20.46 | 1,734 / 29 | 38.65 | 8.57 |
+| First cold start | 882.24 | 19.90 / 28.95 | 1,800 / 1,799 | 13.10 | 8.74 |
+| First warm start | 192.46 | 19.90 / 20.59 | 1,800 / 1,800 | 12.23 | 8.49 |
+| Second cold start | 853.54 | 19.98 / 24.24 | 1,800 / 1,800 | 13.10 | 8.66 |
+| Second warm start | 199.88 | 19.92 / 20.65 | 1,799 / 1,797 | 12.42 | 8.56 |
 
-两轮热启动均达到按时帧至少 1,782 和拖动 P95 不高于 150 ms 的目标。脚本往返 P95 为 0.258 和 0.350 ms，着色器上传、渲染及复制 P95 为 2.646 和 2.666 ms。另取 5 次 1080p 回读，P95 为 3.309 和 3.078 ms。每 100 ms 采集桌面进程工作集，两轮热启动峰值为 482 和 471 MiB。另用 3 秒短测确认一半、四分之一预览和 CPU 着色器后备，暂停恢复全清。
+Both warm runs met the targets of at least 1,782 on-time frames and scrub P95 at most 150 ms. Script round-trip P95 was 0.258 and 0.350 ms. Shader upload, rendering and copy P95 was 2.646 and 2.666 ms. Five additional 1080p readbacks gave P95 of 3.309 and 3.078 ms. The desktop process working set sampled every 100 ms peaked at 482 and 471 MiB warm. A separate 3-second run verified half- and quarter-size previews, CPU shader fallback and restoration of full quality on pause.
 
-### 缓存和画质
+### Cache and quality
 
-- 用 1080p30 的《夜航》从第 0.4 秒开始取 20 帧。两轮全尺寸首次读取分别耗时 354 和 355 ms。宽高减半首次取 20 帧耗时 405 至 425 ms，四分之一为 381 ms。各自重复五次后，缩小尺寸每轮 100 次查询全部命中，批量取 20 帧耗时 0.003 至 0.194 ms。这里只测 `SourcePlayer.GetFrameAsync`。首次生成缩略帧有额外开销，收益来自回看同一段时复用。
-- 离屏分别测 20 帧。1080p 单遍、宽高各四分之一时 P50 / P95 为 7.43 / 7.55 ms。4K 三遍强制全清时为 19.59 / 21.47 ms，已经超过 60 fps 每帧 16.67 ms 的预算。
-- 两个工程都在预览前后各导出 6 帧 CPU H.264。同一工程前后比较，原尺寸帧一致，解码后合计 62,208,000 个像素差异为零，源时间差为零。另把解码后的中间帧与压缩前画面对比，每通道平均绝对误差分别为 14.34 和 7.42，包含 BT.709 有限范围、色度抽样、有损压缩与颜色转换。
+- The 1080p30 Night Voyage case fetched 20 frames from 0.4 seconds. Full-size first reads took 354 and 355 ms over two runs. With both dimensions halved, the first 20 frames took 405 to 425 ms. Quarter size took 381 ms. After five repeats per size, all 100 reduced-size queries in each run hit the cache and fetching 20 frames took 0.003 to 0.194 ms. This measured only `SourcePlayer.GetFrameAsync`. Generating the first thumbnails adds overhead. Replaying the same range benefits from reuse.
+- Offscreen tests measured 20 frames each. Single-pass 1080p at one quarter of each dimension reached P50 / P95 of 7.43 / 7.55 ms. Three-pass 4K forced to full quality reached 19.59 / 21.47 ms, exceeding the 16.67 ms frame budget for 60 fps.
+- Both projects exported 6 CPU H.264 frames before and after preview. Within each project, full-size frames matched and decoded comparisons found zero differences over 62,208,000 pixels with zero source time error. Comparing decoded middle frames with the corresponding uncompressed images yielded mean absolute error per channel of 14.34 and 7.42, including limited-range BT.709, chroma subsampling, lossy compression and color conversion.
 
-单独测试了个人模板和节点组。把仅在 Draw 中使用的贴图、样式及材质一起导入，移除临时原工程和库条目后重新打开。真实渲染用例中，模板副本的中心像素和原画面一致，独立 Worker 编码的 H.264 经解码检查颜色通道顺序。
+Separate tests imported personal templates and node groups with textures, styles and materials used only by Draw. They removed the temporary original project and library entry before reopening. In the rendering case, the template copy's center pixel matched the original. Decoding H.264 encoded by an independent worker verified color channel order.
 
-## 独立应用和成片
+## Standalone application and final videos
 
-用 `pwsh -NoProfile -File ./scripts/publish.ps1` 生成 macOS arm64 应用和 ZIP。在独立目录解压，运行 `codesign --verify --deep --strict`，检查许可证、原生库和导出进程。另将未打开过的两个案例解压到含中文和空格的路径，核对全部 95 个文件。对可编程版执行 `--script-project` 后编译生成的解决方案。未授权导出时返回失败且不写入视频。
+`pwsh -NoProfile -File ./scripts/publish.ps1` generated a macOS arm64 application and ZIP. The package was extracted into a separate directory for `codesign --verify --deep --strict` and checks of licenses, native libraries and the export worker. Two previously unopened examples were also unpacked to paths containing Chinese characters and spaces. All 95 files were checked. Running `--script-project` on the programmable version produced a solution that compiled. Export without permission failed without writing a video.
 
-用包内应用导出普通版《夜航》《雨停以前》，以 `--version` 指定竖屏保留版，对可编程版显式传入 `--trust-code`。四份成片都是 24 秒、30 fps，每份含 720 帧 H.264 和 1,125 帧 48 kHz AAC。横屏为 1920 × 1080，竖屏为 1080 × 1920。用 `ffprobe` 逐项核对 12 个章节名称及起止时间，解码后的音视频 SHA-256 与对应的开发构建导出结果一致。
+The packaged application exported the standard Night Voyage and Before the Rain Stops, selected the retained portrait version through `--version` and explicitly passed `--trust-code` for the programmable version. All four outputs ran 24 seconds at 30 fps, each containing 720 H.264 frames and 1,125 frames of 48 kHz AAC. Landscape measured 1920 × 1080 and portrait 1080 × 1920. `ffprobe` verified the names and start and end times of all 12 chapters. SHA-256 hashes of decoded audio and video matched corresponding development-build exports.
 
-另以 `pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1` 在临时目录验证平台、SDK、版本、依赖合并、摘要校验及 NSIS 测试安装器编译。
+In a temporary directory, `pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1` verified platform, SDK, versions, dependency merging, digest validation and compilation of a test NSIS installer.
 
-Windows x64 的文件系统、安装包、WASAPI、显卡和导出尚待实机验证。外部 IDE 未在真实 Rider 窗口测行列定位。macOS 开发包使用本机临时签名，未进行 Developer ID 签名和 Apple 公证。
+Windows x64 filesystem behavior, installer, WASAPI, graphics hardware and export still needed physical-machine checks. External IDE line and column navigation was not tested in a real Rider window. The macOS development package used local ad hoc signing without Developer ID signing or Apple notarization.

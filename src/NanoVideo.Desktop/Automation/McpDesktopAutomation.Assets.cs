@@ -184,7 +184,7 @@ internal sealed partial class McpDesktopAutomation
     private static object ReadAsset(JsonElement args, AssetInfo asset, AssetReader reader)
     {
         var assetId = asset.Id;
-        if (asset.Linked || asset.Type is AssetType.Audio or AssetType.Video or AssetType.Folder)
+        if (asset.Type is AssetType.Audio or AssetType.Video or AssetType.Folder)
         {
             throw new McpFailure("asset_unavailable", "Raw contents are unavailable. Use get_asset or get_media_info.", new { assetId });
         }

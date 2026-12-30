@@ -50,7 +50,7 @@ internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copi
         {
             return;
         }
-        // 文件夹声明只在所有复制项落在同一棵目标子树时迁移。
+        // Transfer a folder declaration only when all copied items share one destination subtree.
         var root = path.TrimEnd('/');
         string? destination = null;
         foreach (var (source, target) in paths)
@@ -130,7 +130,7 @@ internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copi
             var firstLine = 0;
             if (!source.ContentEquals(parsed))
             {
-                // 旧版片段会被 ScriptClassSource 临时包装为类并缩进一层，仅将命中位置投回原始片段。
+                // ScriptClassSource wraps legacy snippets in a class and adds one indent level. Map only matches back to the original snippet.
                 var body = script.Source.Replace("\n", "\n    ");
                 origin = parsed.ToString().LastIndexOf(body, StringComparison.Ordinal);
                 if (origin < 0)

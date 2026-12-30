@@ -173,7 +173,7 @@ public sealed class SourceScopeTests : IDisposable
 
     private Task<SourcePlayer> OpenAsync(string path)
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetCatalog.CandidateKind(path), path, true);
+        var asset = FixtureMedia.Import(root.FullName, path);
         var file = new ProjectFile(Path.Combine(root.FullName, "scope.nvproj"), ProjectDocument.CreateDefault("显示"));
         return SourcePlayer.OpenAsync(file, asset, HardwareMode.Cpu, TestContext.Current.CancellationToken);
     }

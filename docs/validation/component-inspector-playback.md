@@ -1,154 +1,156 @@
-# 组件检查器与播放验收
+# Component inspector and playback verification
 
-本文保留组件改造阶段的基线。后续 Metal 预合成、缓存设置和 4K 长测见[渲染管线验收](gpu-playback.md)。
+English · [简体中文](component-inspector-playback.zh-CN.md)
 
-2026-12-30，Apple M5 Max，128 GiB，macOS 27.3 arm64，.NET SDK 10.0.404，Release。工作台使用 Avalonia 和 Skia Metal，HLSL 使用 Vulkan / MoltenVK，4K 视频使用 VideoToolbox。工程格式保留 v1。
+This page preserves the baseline from the component refactor. See [rendering pipeline verification](gpu-playback.md) for later work on Metal precompositing, cache settings and long 4K runs.
 
-## 工作台与组件
+The Release run on 2026-12-30 used an Apple M5 Max, 128 GiB, macOS 27.3 arm64 and .NET SDK 10.0.404. The workbench used Avalonia and Skia Metal, HLSL ran through Vulkan / MoltenVK and 4K video used VideoToolbox. The project format stayed at v1.
 
-- [组件模型](../components.md)按宿主、组件实例和字段键寻址。工作台、脚本拖放和 [MCP](../mcp-tools.md)通过同一组编辑规则检查宿主、依赖和锁定状态。测试覆盖普通轨、组轨、添加失败、还原、重排和旧布局迁移。
-- [Inspector API](../inspector-api.md)的示例随测试编译。显式覆盖、派生类型、绘制器冲突、只读复合字段、列表顺序、脚本撤权、热更新失败和重新打开失败草稿分别有回归测试。原生工作台用同一字段绘制器修改内置变换和工程脚本。内置渲染器及专用文字、形状、图、材质界面保留各自能力。
-- 检查器跟随选中对象，组件各自占用一张分色圆角卡片。固定窗口独立折叠。原生窗口核对中文、英文、日文、添加菜单、资源预览与选择窗、固定检查器和标题栏。17 次 macOS 窗口按钮布局测量的中心偏差在 0.5 pt 内。Windows 原生窗口、多显示器之间不同缩放比的切换待实机检查。
-- Shader Graph 和 VFX Graph 的原生窗口验证分别从节点切到项目文件，再选回同一节点。自动测试检查固定窗口、图副本中同 ID 节点的写入隔离、纹理来源、端口连接、函数签名、向量单轴、模拟参数、撤销和保存重开。固定图层输入需显式转为纹理属性。手动改名后的外部材质使用现有失配恢复操作。
-- 原生工作台通过项目树的拖放数据和字段的 Drop 事件赋值。等待缩略图加载后，检查 Shader Graph 编译得到的材质纹理和 VFX Graph 求值得到的粒子贴图是否与拖入资源 ID 一致。预设节点可以从只读资产卡片打开和返回，两个方向均用鼠标事件验证。未模拟由 Finder 发起的跨进程拖放。
-- 预设的「复制到工程并编辑」、材质操作、预合成操作与自定义表单切换从标题「…」菜单进入。原生窗口核对只读预设与可编辑节点的菜单差异。无界面测试在切换对象、折叠组件及固定窗口后再调用旧菜单，检查命令不会写到其他实例。「添加组件」保留常驻入口。
-- `LayoutSize` 编辑宽、高，沿用 `LayerBox` 保存尺寸与适配方式。二维和三维向量共享关键帧时间，各轴有自己的切线和曲线。测试覆盖脚本、图端口、MCP、编辑、撤销、保存重开和导出。这里验证三轴数据，尚无三维场景或相机。原生窗口在位置拖动提交预览后核对像素改变，失去指针捕获后核对数值、文档、管线和像素恢复。
+## Workbench and components
 
-在同一个 4K 三遍材质、C# 动画和静音音轨工程中，每种检查器状态采集 20 次选择，另播放 8 秒。表内 P95 为从选择到完成布局的毫秒数。最后两列是独立两轮测量，每轮 480 帧。
+- The [component model](../components.md) addresses fields by host, component instance and field key. The workbench, script drag and drop and [MCP](../mcp-tools.md) share the same rules for checking hosts, dependencies and locks. Tests covered standard and group tracks, failed additions, restoration, reordering and migration from the earlier layout.
+- The tests compile the [Inspector API](../inspector-api.md) examples. Regressions cover explicit overrides, derived types, drawer conflicts, read-only composite fields, list order, revoking script permission, failed hot reloads and reopening broken drafts. The native workbench uses the same field drawers to edit built-in transforms and project scripts. Built-in renderers and specialized text, shape, graph and material interfaces retain their individual capabilities.
+- The inspector follows selection. Each component has a rounded, color-coded card. Pinned windows collapse independently. Native windows were checked in Chinese, English and Japanese, including the Add menu, asset preview and picker, pinned inspector and title bar. The center offset across 17 macOS window-button measurements stayed within 0.5 pt. Windows native windows and switching between monitors with different scale factors still required hardware checks.
+- In native Shader Graph and VFX Graph windows, selection moved from a node to a project file and back to the same node. Automated tests checked pinned windows, isolated edits to nodes sharing an ID in graph copies, texture sources, port connections, function signatures, individual vector axes, simulation parameters, undo, save and reopen. A fixed layer input requires explicit conversion to a texture property. An externally renamed material uses the existing mismatch recovery action.
+- The native workbench assigned values through project tree drag data and field Drop events. Once thumbnails loaded, the test checked that Shader Graph's compiled material texture and VFX Graph's evaluated particle texture matched the dropped asset IDs. Mouse events verified opening a preset node from a read-only asset card and returning to the card. Cross-process dragging from Finder was outside this run.
+- The title's “…” menu offers Copy to Project and Edit for presets, material and precomposition actions, and custom form switching. A native window check compared menus for read-only presets and editable nodes. Headless tests invoked an old menu after switching objects, collapsing components and pinning windows to check that commands could not write to another instance. Add Component remained permanently accessible.
+- `LayoutSize` edits width and height. `LayerBox` continues to store dimensions and fitting. Two- and three-dimensional vectors share keyframe times while each axis has its own tangents and curve. Tests covered scripts, graph ports, MCP, edits, undo, saving, reopening and export. The three-axis tests covered data. The build had no 3D scene or camera. A native window check confirmed pixel changes after dragging position to preview and restoration of values, document, pipeline and pixels on loss of pointer capture.
 
-| 状态 | 同一对象重复选择，优化前 | 优化后两轮 | 第一轮按时 | 第二轮按时 |
+The same project with a three-pass 4K material, C# animation and a silent audio track ran 20 selections per inspector state and a separate 8 seconds of playback. P95 is the time from selection to completed layout in milliseconds. The last two columns show separate runs of 480 frames each.
+
+| State | Repeated selection of same object, before | Two runs after | On time, run 1 | On time, run 2 |
 | --- | ---: | ---: | ---: | ---: |
-| 关闭 | 0.035 | 0.075–0.289 | 477 | 480 |
-| 全部折叠 | 9.815 | 0.032–0.039 | 479 | 480 |
-| 展开脚本 | 40.455 | 0.028–0.039 | 480 | 479 |
-| 固定两个窗口 | 68.758 | 0.027–0.029 | 480 | 480 |
+| Closed | 0.035 | 0.075–0.289 | 477 | 480 |
+| All collapsed | 9.815 | 0.032–0.039 | 479 | 480 |
+| Script expanded | 40.455 | 0.028–0.039 | 480 | 479 |
+| Two pinned windows | 68.758 | 0.027–0.029 | 480 | 480 |
 
-展开脚本和固定窗口的首次选择到自定义字段可见 P95 为 49.97–65.50 ms，拖动向量分量到画面更新 P95 为 21.04–27.56 ms。稳定播放期间各状态的新增检查器脚本通信、页面重建和新建卡片均为 0。渲染脚本仍按正常生命周期运行。
+With the script expanded and windows pinned, P95 from first selection to visible custom fields was 49.97–65.50 ms. P95 from dragging a vector component to updating the image was 21.04–27.56 ms. During steady playback every state recorded 0 additional inspector script calls, page rebuilds or new cards. Rendering scripts followed their normal lifecycle.
 
-## 案例与画质
+## Test case and image quality
 
-对本机已审核的工程创建独立基线、组件重构和压力测试副本，保留源素材、时长和已有编辑。工程、素材、授权及逐帧记录仅存本机。两条 1080p60 时间线分别有 5 轨和 11 轨。原有节点算法仍在图中，8 个图层接入可挂载的强度组件，其中 3 个也接入动画速率。默认值保持旧画面。
+A reviewed local project was copied separately for the baseline, component refactor and stress test, preserving source media, duration and prior edits. The project, media, permissions and frame records remained local. Two 1080p60 timelines had 5 and 11 tracks. Existing node algorithms stayed in their graphs. A total of 8 layers received attachable intensity components and 3 of those also used animation rate. Default values preserved the previous image.
 
-`LocalCaseTests` 在临时副本上核对轨道和片段 ID、类型、时间、源入点、速度及主音源。21 个不同采样时刻覆盖开头、8 秒、40 秒、文字中段、4 处转场前中后和末帧，并回拖到已测位置。逐像素比较改造前后和录制预览，逐样本比较对应的 2,048 帧立体声窗口。两条时间线均修改参数、保存、重开、检测差异和恢复，再分别独立导出 6 帧并解码核对尺寸。未进行全片编码。
+`LocalCaseTests` verified track and clip IDs, types, timing, source in-points, speed and master audio in a temporary copy. The 21 distinct sampling times covered the start, 8 seconds, 40 seconds, the middle of text, points before, during and after 4 transitions, and the last frame. Tests scrubbed back to previously sampled positions, compared the original, refactor and recorded preview pixel by pixel, and compared corresponding 2,048-frame stereo windows sample by sample. Both timelines underwent parameter changes, saving, reopening, difference detection and restoration. Each then exported 6 frames separately and decoded them to check dimensions. The full videos were not encoded.
 
-`--quality-check` 在同一版本内比较请求缩放前后原分辨率画面及两段 CPU H.264 导出的解码结果。1080p 单遍与 4K 三遍各 6 帧，分别比较 12,441,600 和 49,766,400 个像素，差异均为 0，源时间误差为 0。单遍测试请求 1/4 确实按 1/4 栅格化。三遍材质保持原尺寸。另用奇数画布、透明纹理、非整数平移和旋转核对分行栅格化。旋转图层必须整幅绘制，以保留斜边覆盖率。
+`--quality-check` compared full-resolution images before and after a scaling request and the decoded output of two CPU H.264 exports within the same version. A total of 6 frames each of single-pass 1080p and three-pass 4K covered 12,441,600 and 49,766,400 pixels respectively. Both had 0 differences and 0 source time error. A 1/4 request actually rasterized at 1/4 in the single-pass case. The three-pass material retained its native size. Additional checks used odd canvas dimensions, transparent textures, fractional translations and rotations to verify rasterization in rows. Rotated layers must draw in full to preserve coverage along diagonal edges.
 
-## 性能定位
+## Performance investigation
 
-旧版基线为 `8ab47ab`，适配测试窗口入口后采样。1080p60 半清热测的材质中位耗时为 0.606 ms，全清为 1.535 ms。半清的 1,800 帧中，13 帧未画、29 帧早到、34 帧迟到，按时 1,724 帧，全清按时 1,800 帧。半清从提交到 GPU 完成的中位耗时为 26.48 ms。旧版按预计呈现时间选帧，界面提交合并、合成回调和实际完成时刻的波动都会改变结果。单次对照无法将全部偏差归因于缩放。
+The baseline used `8ab47ab` with an adapted test window entry point. During warm 1080p60 playback, median material time was 0.606 ms at half quality and 1.535 ms at full quality. Of 1,800 half-quality frames, 13 were undrawn, 29 early, 34 late and 1,724 on time. All 1,800 full-quality frames were on time. At half quality, median time from submission to GPU completion was 26.48 ms. The earlier build chose frames by predicted presentation time. Coalesced UI submissions, composition callbacks and variation in actual completion all affect results. A single comparison cannot attribute all deviation to scaling.
 
-同一基线的 1/4 热测有 1,776 帧按时、8 帧未画、7 帧早到、9 帧迟到。另以 3 秒的短测对照同步等待的影响。半清首次打开时，等待 GPU 完成测得 178 / 180 帧按时，关闭等待测得 171 / 180，后者仍有 4 帧未画。重开后分别为 179 和 180 帧。关闭等待仍能复现漏画，且两个模式的计时终点不同。
+A warm 1/4 run on the same baseline yielded 1,776 frames on time, 8 undrawn, 7 early and 9 late. A 3-second comparison isolated the effect of waiting for synchronization. On first open at half quality, waiting for GPU completion produced 178 / 180 on time. Without the wait, 171 / 180 were on time and 4 remained undrawn. After reopening, the counts were 179 and 180 respectively. Missing draws were reproducible with the wait disabled, and timing ended at different points in the two modes.
 
-新版在后台最多预取三个显示时窗，跟随时间线时最多提前 50 ms，限帧时最多提前 100 ms。在实际绘制时按音频时钟选帧。初次开播先填充短队列。只用同一帧首次绘制的耗时预测。使用均值的对照中，半清热测有 7 帧提前 0.02–0.19 ms。计入绘制耗时的平均绝对偏差后，同档复测的早到和迟到均为 0。连续拖动合并同轮输入，以免反复取消脚本调用并重启工作进程。手动画质保留原选择，未启用简化绘制。反馈和模拟在追帧时继续逐步推进。只有预热过程中明确不写入当前反馈的独立图层可省去。调整层、生成器和图依赖保留原求值路径。
+The updated build prefetched up to three display intervals in the background, up to 50 ms ahead at the timeline rate or 100 ms ahead when capped. It selected frames at draw time using the audio clock, filled a short queue before starting playback and predicted cost from only the first draw of each frame. In the mean-only comparison, 7 frames arrived 0.02–0.19 ms early at half quality in a warm run. Accounting for mean absolute deviation of draw cost reduced early and late counts to 0 in a rerun at that setting. Continuous scrubbing coalesced inputs from the same iteration to avoid repeated script cancellations and worker restarts. Manual quality remained fixed and simplified rendering stayed off. Feedback and simulations advanced step by step during catch-up. Warm-up could skip only independent layers known to contribute nothing to current feedback. Adjustment layers, generators and graph dependencies retained their evaluation paths.
 
-| 测量 | 结果 |
+| Measurement | Result |
 | --- | --- |
-| 4K 视频前进 6 帧 | VideoToolbox 60.42 → 25.67 ms，CPU 51.84 → 18.93 ms。每个后端 52 个目标帧的时间戳与整帧 BGRA 摘要一致。顺播单步的差异在测试波动内 |
-| 独立粒子层 | 省去主图层重复序列化并缩短简单绘图指令后，离屏准备中位耗时 6.74 → 1.80 ms |
-| 15 轨 4K 综合副本 | 逐步加入指令录制、并行颜色转换、嵌套画面复用、独立材质与脚本并行、缓冲复用和脚本合批后，离屏准备中位耗时依次约为 158.4、113.3、47.1、35.5、15.0、11.66 ms。末轮 P95 为 14.17 ms，最大 16.81 ms |
+| Advancing 4K video by 6 frames | VideoToolbox 60.42 → 25.67 ms, CPU 51.84 → 18.93 ms. Timestamps and full-frame BGRA digests matched for 52 targets per backend. Differences in single-step playback were within run-to-run variation. |
+| Independent particle layer | Skipping repeated serialization of the main layer and shortening simple draw commands reduced median offscreen preparation from 6.74 → 1.80 ms. |
+| 15-track mixed 4K copy | Successive changes added command recording, parallel color conversion, reuse of nested images, parallel work for independent materials and scripts, buffer reuse and script batching. Median offscreen preparation measured about 158.4, 113.3, 47.1, 35.5, 15.0 and 11.66 ms respectively. The last run had P95 of 14.17 ms and a maximum of 16.81 ms. |
 
-离屏测量按连续 90 帧去掉前 10 帧统计，在帧号 60、61 和 89 回拖后复核像素，并同另一条不预取的管线比较。末轮 15 轨恢复分别为 262、11 和 194 ms，重放 59、0 和 27 帧。其中两次超过 150 ms。各阶段后台负载有差异，耗时用于定位瓶颈。窗口实际完成时间还包括上传、合成、排队及 GPU 同步。
+The offscreen measurements excluded the first 10 of 90 consecutive frames. After scrubbing back to frames 60, 61 and 89, the test rechecked pixels and compared them with a second pipeline without prefetch. In the final 15-track run, recovery took 262, 11 and 194 ms, replaying 59, 0 and 27 frames respectively. Two exceeded 150 ms. Background load varied across stages, so these timings served to locate bottlenecks. Actual window completion also includes upload, compositing, queuing and GPU synchronization.
 
-## 原生工作台
+## Native workbench
 
-按声卡目标区间计算一帧是否按时。每帧只取第一次完成，重复重绘不计入帧数，未绘制、早到和迟到均计入失约。冷测为同窗口首次打开，热测为重新打开。预热一秒后采样。系统报告两台 5K 外接屏均为 100 Hz，另有内置屏。2 倍缩放下测试视口为 1,790 × 832 物理像素，工程和材质按各自目标尺寸求值。未逐帧采集窗口所在显示器和实际刷新时刻，同步 GPU 完成时间不能代替显示器扫描输出时间。
+A frame counted as on time when it finished in the target audio-device interval. Only the first completion counted. Redraws added no frames. Misses include undrawn, early and late frames. Cold and warm refer to the first open and a reopen in the same window, sampled after one second of warm-up. The system reported two external 5K displays at 100 Hz plus the built-in display. At 2× scaling, the test viewport measured 1,790 × 832 physical pixels, while project and materials evaluated at their own target sizes. The test did not capture the window's display and actual refresh instant per frame. Synchronized GPU completion does not measure display scanout.
 
-4K60 的目标为 30 秒至少 1,799 / 1,800 帧、10 分钟至少 35,964 / 36,000 帧按时，最长连续失约不超过一帧，音画偏差无累积。持续测试不插入定位操作。一次长测与其他构建、测试重叠，三遍材质加 C# 按时 34,996 / 36,000，最长连续失约 35 帧。最终各场景单独运行。
+The 4K60 targets were at least 1,799 / 1,800 frames on time over 30 seconds and 35,964 / 36,000 over 10 minutes, at most one consecutive miss and no accumulating audiovisual drift. Sustained tests included no seeks. One long run overlapped other builds and tests. A three-pass material with C# achieved 34,996 / 36,000 on time with a longest streak of 35 misses. Each final scenario ran separately.
 
-### 1080p60 与回拖
+### 1080p60 and backward scrubbing
 
-| 工作台场景 | 冷测按时 / 1,800 | 热测按时 / 1,800 | 热测最长连续失约 | 热测帧间隔 P95 | 37 次定位热测 P95 |
+| Workbench scenario | Cold on time / 1,800 | Warm on time / 1,800 | Longest warm miss streak | Warm frame interval P95 | Warm P95 for 37 seeks |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 单遍基准，半清 | 1,800 | 1,798 | 1 | 22.18 ms | 24.64 ms |
-| 单遍基准，全清 | 1,793 | 1,797 | 1 | 21.08 ms | 25.77 ms |
-| 组件案例，全清 | 1,800 | 1,800 | 0 | 20.33 ms | 未插入定位 |
-| 组件案例，半清 | 1,788 | 1,800 | 0 | 20.41 ms | 未插入定位 |
+| Single-pass baseline, half | 1,800 | 1,798 | 1 | 22.18 ms | 24.64 ms |
+| Single-pass baseline, full | 1,793 | 1,797 | 1 | 21.08 ms | 25.77 ms |
+| Component case, full | 1,800 | 1,800 | 0 | 20.33 ms | No seeks |
+| Component case, half | 1,788 | 1,800 | 0 | 20.41 ms | No seeks |
 
-旧版半清定位热测 P95 为 200.23 ms。新版半清基准热测中两次漏画相互独立，离 1,799 的建议值差 1 帧。组件案例的半清确实以 0.5 倍栅格化。真实案例首次打开的半清仍出现一次连续 7 帧未按时完成的情况。
+The previous build's warm half-quality seek P95 was 200.23 ms. The updated half-quality baseline had two isolated missing draws in the warm run, 1 frame short of the suggested 1,799. The component case rasterized at 0.5× for half quality. The real case still missed 7 consecutive frames once at half quality on first open.
 
-### 限帧、工作进程与视频缓冲
+### Frame caps, workers and video buffers
 
-在 60 fps 时间线上以画面工具栏选择上限。30 fps 按 0、2、4 帧取样，24 fps 按 0、2、5、7 帧取样，时限按显示时窗计算。在 0.9875 秒，30 fps 播放中跳转请求第 58 帧，暂停定位请求第 59 帧。测试还覆盖播放中切换帧率、回到原档、末尾重播和播放中逐帧。60,000 / 1,001 fps 的单元测试跨 10 小时抽检源帧号与时间窗。选定帧率是上限。
+The viewer toolbar selected a cap on a 60 fps timeline. At 30 fps the samples were frames 0, 2 and 4. At 24 fps they were 0, 2, 5 and 7. Deadlines used display intervals. At 0.9875 seconds, seeking during 30 fps playback requested frame 58 and seeking while paused requested frame 59. Tests also covered switching rates during playback, returning to the original rate, replaying from the end and stepping frames during playback. A 60,000 / 1,001 fps unit test sampled source frame numbers and time windows over 10 hours. The selected rate is an upper bound.
 
-第一次限到 30 fps 时，综合工程仍预读相邻视频帧。30 秒热测中实际使用的视频取帧耗时中位数为 24.01 ms，900 个显示时窗仅 7 个按时。限帧后按下一次显示时刻、入点与变速计算目标 PTS，保留同源多处取样和反馈的例外。取完各图层后再预读，避免移动仍在使用的解码器。
+When first capped at 30 fps, the mixed project still read neighboring video frames ahead. A 30-second warm run had median retrieval time of 24.01 ms for video frames actually used and met only 7 of 900 display windows. With the cap applied, target PTS now derives from the next display time, in-point and speed, with exceptions for multiple samples of one source and feedback. Prefetch starts after all layers finish retrieval to avoid moving a decoder still in use.
 
-下表是两个连续开发阶段的短测。每次统计 3 秒可见时窗。分配量为进程从请求播放到停止计时的累计托管分配，含队列准备及预热，和进程常驻内存含义不同。回收次数为最高代垃圾回收计数变化。
+The short tests below cover two consecutive development stages. Each measured 3 seconds of visible intervals. Allocations are cumulative managed allocations in the process from requesting playback through stopping the timer, including queue preparation and warm-up. They differ from resident memory. Collections are changes in the highest-generation GC count.
 
-| 全清热测 | 复用前按时 | 复用后按时 | 分配量，十进制 MB | 最高代回收次数 |
+| Warm full quality | On time before reuse | On time after reuse | Allocations, decimal MB | Highest-generation collections |
 | --- | ---: | ---: | ---: | ---: |
-| 4K 视频三遍，60 fps | 79 / 180 | 180 / 180 | 6,945 → 113 | 21 → 1 |
-| 4K 综合，30 fps | 74 / 90 | 90 / 90 | 4,427 → 241 | 61 → 0 |
+| Three-pass 4K video, 60 fps | 79 / 180 | 180 / 180 | 6,945 → 113 | 21 → 1 |
+| Mixed 4K, 30 fps | 74 / 90 | 90 / 90 | 4,427 → 241 | 61 → 0 |
 
-一张 3840 × 2160 BGRA 画面占 33,177,600 字节。复用前，每次解码都分配一张新数组。新实现等缓存、录制任务及 Skia 图像全部释放后才复用。公开快照退出复用。验证包括保留旧图像后淘汰缓存、销毁管线再重画、变帧率素材、变速及反向定位。
+A 3840 × 2160 BGRA image occupies 33,177,600 bytes. Previously each decode allocated a fresh array. Reuse now waits for the cache, recording tasks and Skia images to release their references. Public snapshots are excluded from reuse. Tests covered eviction while holding an old image, redrawing after pipeline disposal, variable-frame-rate sources, speed changes and reverse seeks.
 
-综合工程同时启用了相邻独立组件的批处理。九个无状态实例的回归用例只发一个请求，每项仍执行一次。上表综合场景的脚本往返中位总耗时从 12.53 降到 4.50 ms，两项改动共同影响结果。历史预热保留写入、`previous_*` 读取及其上游依赖。CPU 和 Metal 测试中，预热可由 3 遍减至 2 遍或由 7 遍减至 5 遍。正常显示帧执行全部遍次，自动后端的首帧也保留完整验证。
+The mixed project also enabled batching of adjacent independent components. A regression with nine stateless instances sent a single request and still executed each instance once. In the mixed case above, median total script round-trip time fell from 12.53 to 4.50 ms. Both changes contributed. History warm-up retained writes, `previous_*` reads and upstream dependencies. CPU and Metal tests reduced warm-up from 3 passes to 2 or 7 passes to 5. Regular display frames ran all passes. The automatic backend also retained full validation on its first frame.
 
-顺播曾在第一张 PTS 等于目标的图像处返回，遇到同一时刻的两张不同图像时会与回拖结果不一致。用 10 张图像、5 个不同 PTS 的 FFV1 测试文件复现了 BGRA 差异。现在只把同一 PTS 的最后一张图像作为该区间的画面，保留下一时刻的原始帧。重复 PTS 不会清空前一个有效区间的缓存。录制子合成时，源像素保留到根画面完成录制。每个预热步骤在提交反馈后单独归还缓冲。测试在两帧缓存上检查 29 步的数组复用和旧画面的重绘。
+Forward playback previously returned the first image with a PTS equal to the target. With two different images sharing a timestamp, this could disagree with backward seeking. An FFV1 fixture with 10 images and 5 distinct timestamps reproduced the BGRA difference. Only the last image for a PTS now supplies the interval, with the next timestamp's raw frame retained. Duplicate timestamps do not clear the previous valid interval's cache. When recording child compositions, the source pixels remain available until the root recording finishes. Each warm-up step returns buffers separately after committing feedback. A two-frame cache test checked array reuse across 29 steps and redrawing old images.
 
-### 4K60 分项长测
+### Long 4K60 runs by scenario
 
-下表记录开发过程中的独立运行。各场景先冷测 30 秒，再连续热测 10 分钟。热测前 30 秒取自同一段逐帧记录。时间偏差为画面首次完成时音频时间减去目标区间起点的中位数。带视频的两行是改进缓冲复用和脚本通信前的对照。其余场景也在不同阶段运行，不能将各行合并为一次最终版本的通过报告。
+The table records separate development runs. Each scenario started with a 30-second cold run followed by 10 minutes of continuous warm playback. The first warm 30 seconds came from the same frame log. Offset is the median audio time at first frame completion minus the beginning of the target interval. The two rows with video were baselines before improving buffer reuse and script communication. The other scenarios also ran at different stages, so the rows cannot establish a single passing final build.
 
-| 场景 | 冷测按时 / 1,800 | 热前 30 秒按时 / 1,800 | 前 30 秒最长连续失约 | 热测按时 / 36,000 | 最长连续失约 | 首秒 / 末秒偏差 ms | 帧间隔 P95 ms |
+| Scenario | Cold on time / 1,800 | First 30 s warm on time / 1,800 | Longest miss streak in first 30 s | Warm on time / 36,000 | Longest miss streak | First / last second offset, ms | Frame interval P95, ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4K 三遍 + C# | 1800 | 1800 | 0 | 35853 | 62 | 8.07 / 4.24 | 21.934 |
-| 4K 视频 + 三遍 | 1508 | 1501 | 4 | 26755 | 67 | 11.38 / 9.62 | 30.826 |
-| 4K 15 轨综合 | 174 | 70 | 227 | 1320 | 453 | 37.02 / 45.23 | 41.37 |
-| 4K 反馈 | 1800 | 1800 | 0 | 35805 | 5 | 4.90 / 9.12 | 22.873 |
-| 4K 粒子 | 1788 | 1583 | 2 | 35758 | 2 | 5.69 / 5.53 | 20.565 |
-| 4K 两级嵌套 | 1800 | 1800 | 0 | 35926 | 10 | 5.58 / 6.17 | 23.305 |
-| 4K 反馈 + 粒子 | 1800 | 1800 | 0 | 35978 | 4 | 4.55 / 4.69 | 20.404 |
+| 4K three passes + C# | 1800 | 1800 | 0 | 35853 | 62 | 8.07 / 4.24 | 21.934 |
+| 4K video + three passes | 1508 | 1501 | 4 | 26755 | 67 | 11.38 / 9.62 | 30.826 |
+| 4K 15-track mix | 174 | 70 | 227 | 1320 | 453 | 37.02 / 45.23 | 41.37 |
+| 4K feedback | 1800 | 1800 | 0 | 35805 | 5 | 4.90 / 9.12 | 22.873 |
+| 4K particles | 1788 | 1583 | 2 | 35758 | 2 | 5.69 / 5.53 | 20.565 |
+| 4K two nesting levels | 1800 | 1800 | 0 | 35926 | 10 | 5.58 / 6.17 | 23.305 |
+| 4K feedback + particles | 1800 | 1800 | 0 | 35978 | 4 | 4.55 / 4.69 | 20.404 |
 
-反馈叠加粒子的按时率为 99.94%，最长连续失约 4 帧，仍超过 1 帧上限。三遍加 C# 的长测出现两段约一秒的停顿。各组均未同时满足按时率和连续失约要求。上述长测按表中顺序，冷开首帧为 1,090、2,442、4,150、1,879、2,393、2,104、2,146 ms，重开首帧为 392、747、1,702、438、749、810、685 ms。每 100 ms 抽样的进程工作集峰值分别为 942、1,393、2,330、1,078、539、642、884 MiB。工作集不包含设备上全部纹理和驱动分配。
+Feedback with particles achieved 99.94% on time. Its longest streak of 4 misses still exceeded the limit of 1. Three passes with C# showed two pauses of about a second each. None met both the on-time rate and miss-streak requirements. In table order, cold first-frame timings were 1,090, 2,442, 4,150, 1,879, 2,393, 2,104 and 2,146 ms. Reopen timings were 392, 747, 1,702, 438, 749, 810 and 685 ms. Process working set sampled every 100 ms peaked at 942, 1,393, 2,330, 1,078, 539, 642 and 884 MiB respectively. The working set excludes some device textures and driver allocations.
 
-历史缓存按整棵合成树共享可用内存的 1/64。原先的 64 MiB 上限容纳不了一张 4K RGBA32F 纹理。新预算下，反馈场景观察到 2,123,366,400 字节的快照，相当于 16 张全尺寸历史纹理。逐帧记录内的历史帧数是定位时所需重算量，不能据此推断物理显存占用。
+The composition tree shares a history cache budget of 1/64 of available memory. The previous 64 MiB cap could not fit a single 4K RGBA32F texture. With the new budget, the feedback case recorded snapshots totaling 2,123,366,400 bytes, equivalent to 16 full-size history textures. History frame counts in the frame logs measure required recomputation on seeking. They cannot establish physical video memory use.
 
-完成缓冲和脚本合批后，另用 `--no-wait` 对照工作台提交。4K 15 轨冷、热分别为 1,365、1,422 帧按时，视频三遍为 1,798、1,799 帧按时。综合热测中，脚本往返、材质上传渲染回读和窗口绘制 P95 分别为 10.60、14.46、13.57 ms。各时段部分重叠，不能相加作为端到端时延。该对照关闭了诊断用的同步等待，无法确认 GPU 在对应音频区间内完成。
+After buffer reuse and script batching, a separate `--no-wait` comparison measured workbench submissions. The 15-track 4K case achieved 1,365 cold and 1,422 warm frames on time. Three-pass video achieved 1,798 and 1,799. In the warm mixed run, P95 was 10.60 ms for script round trips, 14.46 ms for material upload, rendering and readback, and 13.57 ms for window drawing. These periods overlap and cannot be summed for end-to-end latency. Disabling the diagnostic synchronization wait prevented confirmation of GPU completion in the corresponding audio interval.
 
-### 完成脚本合批和解码缓冲复用后的复测
+### Retest after script batching and decode buffer reuse
 
-每行先冷测 30 秒，再重新打开热测。只有末三行持续热测 10 分钟，其余热测 30 秒。时间偏差和工作集峰值按整段热测统计。除标出 1/2 和 1/4 的行外，均选择全清。24 和 30 fps 为手动上限，时间线均为 60 fps。上限测试单列，不计入 60 fps 成绩。
+Each row began with a 30-second cold run followed by reopening for a warm run. Only the final three rows had 10-minute warm runs. The others ran warm for 30 seconds. Offset and peak working set cover the whole warm run. All rows used full quality except those labeled 1/2 or 1/4. All timelines ran at 60 fps with optional manual caps of 24 or 30 fps. Capped tests are reported separately and excluded from 60 fps results.
 
-| 场景 | fps | 冷测按时 | 热前 30 秒按时 | 前 30 秒最长连续失约 | 热测 10 分钟按时 | 10 分钟最长连续失约 | 帧间隔 P95 ms | 首秒 / 末秒偏差 ms | 工作集峰值 MiB |
+| Scenario | fps | Cold on time | First 30 s warm on time | Longest miss streak in first 30 s | 10 min warm on time | Longest miss streak in 10 min | Frame interval P95, ms | First / last second offset, ms | Peak working set, MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1080p 1/2 | 60 | 1795 / 1800 | 1798 / 1800 | 1 | — | — | 20.97 | 4.68 / 5.31 | 479 |
-| 1080p 全清 | 60 | 1796 / 1800 | 1798 / 1800 | 1 | — | — | 21.00 | 5.32 / 5.31 | 581 |
+| 1080p full | 60 | 1796 / 1800 | 1798 / 1800 | 1 | — | — | 21.00 | 5.32 / 5.31 | 581 |
 | 1080p 1/4 | 60 | 1799 / 1800 | 1796 / 1800 | 1 | — | — | 20.66 | 5.49 / 6.05 | 454 |
 | 1080p 1/2 | 24 | 714 / 720 | 718 / 720 | 1 | — | — | 50.27 | 5.30 / 5.68 | 457 |
-| 1080p 全清 | 30 | 900 / 900 | 900 / 900 | 0 | — | — | 41.05 | 5.68 / 4.39 | 499 |
-| 4K 三遍与 C# | 30 | 900 / 900 | 900 / 900 | 0 | — | — | 42.26 | 5.33 / 6.98 | 907 |
-| 4K 视频三遍 | 30 | 900 / 900 | 899 / 900 | 1 | — | — | 41.88 | 6.95 / 8.23 | 1618 |
-| 4K 综合 | 30 | 900 / 900 | 850 / 900 | 18 | — | — | 41.57 | 9.07 / 7.33 | 2399 |
-| 4K 三遍与 C# | 60 | 1773 / 1800 | 1799 / 1800 | 1 | — | — | 21.65 | 7.05 / 2.84 | 640 |
-| 4K 反馈 | 60 | 1800 / 1800 | 1800 / 1800 | 0 | — | — | 22.36 | 6.55 / 5.68 | 772 |
-| 4K 粒子 | 60 | 1799 / 1800 | 1800 / 1800 | 0 | — | — | 20.51 | 4.79 / 5.69 | 536 |
-| 4K 两级嵌套 | 60 | 1800 / 1800 | 1800 / 1800 | 0 | — | — | 21.99 | 6.02 / 6.40 | 637 |
-| 4K 反馈与粒子 | 60 | 1798 / 1800 | 1800 / 1800 | 0 | — | — | 22.61 | 4.57 / 8.29 | 719 |
-| 4K 视频三遍 | 60 | 1793 / 1800 | 1800 / 1800 | 0 | 35985 / 36000 | 5 | 22.73 | 6.14 / 5.21 | 1398 |
-| 4K 综合 | 60 | 1167 / 1800 | 1047 / 1800 | 9 | 20575 / 36000 | 24 | 25.39 | 10.85 / 11.46 | 2397 |
-| 1080p 组件案例 | 60 | 1800 / 1800 | 1796 / 1800 | 1 | 35975 / 36000 | 1 | 20.57 | 6.76 / 4.05 | 921 |
+| 1080p full | 30 | 900 / 900 | 900 / 900 | 0 | — | — | 41.05 | 5.68 / 4.39 | 499 |
+| 4K three passes and C# | 30 | 900 / 900 | 900 / 900 | 0 | — | — | 42.26 | 5.33 / 6.98 | 907 |
+| 4K three-pass video | 30 | 900 / 900 | 899 / 900 | 1 | — | — | 41.88 | 6.95 / 8.23 | 1618 |
+| 4K mixed | 30 | 900 / 900 | 850 / 900 | 18 | — | — | 41.57 | 9.07 / 7.33 | 2399 |
+| 4K three passes and C# | 60 | 1773 / 1800 | 1799 / 1800 | 1 | — | — | 21.65 | 7.05 / 2.84 | 640 |
+| 4K feedback | 60 | 1800 / 1800 | 1800 / 1800 | 0 | — | — | 22.36 | 6.55 / 5.68 | 772 |
+| 4K particles | 60 | 1799 / 1800 | 1800 / 1800 | 0 | — | — | 20.51 | 4.79 / 5.69 | 536 |
+| 4K two nesting levels | 60 | 1800 / 1800 | 1800 / 1800 | 0 | — | — | 21.99 | 6.02 / 6.40 | 637 |
+| 4K feedback and particles | 60 | 1798 / 1800 | 1800 / 1800 | 0 | — | — | 22.61 | 4.57 / 8.29 | 719 |
+| 4K three-pass video | 60 | 1793 / 1800 | 1800 / 1800 | 0 | 35985 / 36000 | 5 | 22.73 | 6.14 / 5.21 | 1398 |
+| 4K mixed | 60 | 1167 / 1800 | 1047 / 1800 | 9 | 20575 / 36000 | 24 | 25.39 | 10.85 / 11.46 | 2397 |
+| 1080p component case | 60 | 1800 / 1800 | 1796 / 1800 | 1 | 35975 / 36000 | 1 | 20.57 | 6.76 / 4.05 | 921 |
 
-- **1080p 单遍。** 半清和全清热测均提交 1,800 帧，各有两帧未画，已绘制的 1,798 帧全都按时。两档 37 次定位 P95 分别为 21.89 和 21.92 ms。本轮没有复现半清显著落后，仍各差一帧达到 1,799 的目标。不能据一次对照断言所有机器与工程都已消除抖动。
-- **4K 分项。** 三遍与 C#、反馈、粒子、两级嵌套、反馈叠加粒子均满足本轮 30 秒热测的帧数和连续性要求。五个分项沿用上表开发阶段的长测，没有在末轮重跑各自的 10 分钟。
-- **4K 视频三遍。** 10 分钟按时帧数从 26,755 提高到 35,985。未画 4 帧，早到 1 帧，迟到 10 帧。第 35,223 到 35,226 帧连续迟到，下一帧未画，超过连续失约上限。首次绘制到 GPU 完成中位数为 4.65 ms，P95 为 5.90 ms。
-- **4K 综合。** 10 分钟按时帧数从 1,320 提高到 20,575。36,000 帧均提交，8,996 帧未画，6,429 帧迟到。27,004 张实际绘制的画面中，26,950 张从开始绘制到同步完成超过 16.67 ms，中位数为 20.19 ms，P95 为 23.89 ms。每分钟音画偏差中位数在 11.30 到 11.98 ms 之间，未观察到持续增长。冷开与重开首帧为 4,234 与 1,686 ms。30 fps 对照中，最长连续失约 18 帧，最大帧间隔 312.66 ms。
-- **1080p 组件案例。** 全清长测未画 18 帧，早到 2 帧，迟到 5 帧，各分钟音画偏差中位数在 4.00 到 4.79 ms 之间。10 分钟的数量和连续性达到目标，前 30 秒按时 1,796 帧，未达到短测门槛。
+- **Single-pass 1080p.** Warm runs at half and full quality both submitted 1,800 frames. Each had two undrawn frames and all 1,798 drawn frames finished on time. The P95 of 37 seeks was 21.89 and 21.92 ms respectively. This run did not reproduce a substantial half-quality slowdown. Both missed the 1,799 target by one frame. A single comparison cannot establish that all machines and projects are free of jitter.
+- **Individual 4K cases.** Three passes with C#, feedback, particles, two nesting levels and feedback with particles all met the frame count and continuity requirements for this 30-second warm test. For these five cases, long-run measurements are the development results above. The last round did not repeat the individual 10-minute tests.
+- **Three-pass 4K video.** On-time frames over 10 minutes rose from 26,755 to 35,985. There were 4 undrawn frames, 1 early and 10 late. Frames 35,223 through 35,226 were late in sequence, followed by an undrawn frame, exceeding the consecutive miss limit. Median time from first draw to GPU completion was 4.65 ms and P95 was 5.90 ms.
+- **Mixed 4K.** On-time frames over 10 minutes rose from 1,320 to 20,575. All 36,000 frames were submitted, 8,996 were undrawn and 6,429 late. Of the 27,004 drawn frames, 26,950 took longer than 16.67 ms from draw start to synchronous completion. Median time was 20.19 ms and P95 was 23.89 ms. Median audiovisual offset per minute ranged from 11.30 to 11.98 ms with no sustained increase. First frame took 4,234 ms on cold open and 1,686 ms on reopen. The 30 fps comparison saw a longest streak of 18 misses and a maximum frame interval of 312.66 ms.
+- **1080p component case.** The long full-quality run had 18 undrawn frames, 2 early and 5 late. Median audiovisual offset per minute ranged from 4.00 to 4.79 ms. The 10-minute frame count and continuity met the target. The first 30 seconds had 1,796 on-time frames, below the short-run threshold.
 
-**4K60 稳定实时播放仍未达标。** 以上各场景未在同一版本上各做三组 10 分钟冷、热对照。37 次定位数据来自 1080p 单遍，不能外推到全部 4K 场景。下一步优先分别测量综合画面在 Skia 中的纹理上传、合成及等待成本，并对照无同步等待下的实际呈现时刻。仅提高预取量无法抵消持续超过一帧的窗口绘制时间。
+**Consistent real-time 4K60 playback was still below target.** The scenarios above did not each receive three paired 10-minute cold and warm runs on the same build. The 37-seek data came from single-pass 1080p and cannot be extrapolated to all 4K scenarios. Further work should separately measure texture upload, compositing and waiting in Skia for the mixed case, and compare actual presentation times with synchronous waiting disabled. Increasing prefetch alone cannot compensate for window drawing that consistently takes longer than one frame.
 
-## 构建与回归
+## Build and regression tests
 
-Release 构建 0 警告、0 错误。macOS arm64 原生 CTest 通过 5 项。开启 Metal、VideoToolbox、音频设备、1080p 测试、真实工程副本和频谱校准数据后，11 个托管测试项目通过 1,623 项、失败 0 项、跳过 0 项。其中桌面工作台通过 592 项，导出测试通过 278 项。构建脚本测试通过，并在 Release 桌面目录验证媒体、渲染及三个着色器依赖库的导出符号。未生成安装包。
+The Release build reported 0 warnings and 0 errors. Native CTest passed 5 cases on macOS arm64. With Metal, VideoToolbox, audio devices, 1080p tests, a real project copy and spectrum calibration data enabled, 11 managed test projects passed 1,623 cases with 0 failures and 0 skips. These included 592 desktop workbench and 278 export tests. Build script tests passed. Exported symbols of the media, rendering and three shader dependency libraries were verified in the Release desktop directory. This run produced no installer.
 
-内置预设导航使用无界面鼠标点击和原生窗口分别核对。只读字段与自定义编辑器异常恢复的两个用例另连续运行三次，均通过。一次全量测试在 `StylePanelTests` 所在的 Avalonia Headless 会话初始化时出现 `DefaultRenderLoop.Add` 跨线程异常。独立复跑整套测试未复现，尚未确认偶发原因。原生完整巡检通过，输出 65 张截图。整套巡检的超时延长到 150 秒，单项模式仍为 60 秒。
+Built-in preset navigation was checked via headless mouse clicks and native windows. The two cases covering read-only fields and recovery from custom editor exceptions also passed three consecutive reruns. One full run raised a cross-thread exception in `DefaultRenderLoop.Add` during initialization of the Avalonia Headless session containing `StylePanelTests`. A separate full rerun did not reproduce it and the intermittent cause remains unknown. Full native inspection passed and produced 65 screenshots. The full inspection timeout increased to 150 seconds. Individual modes retained 60 seconds.
 
-双窗频谱对照使用独立校准数据。测试信号长 24 秒，48 kHz、16 位立体声，两声道为方向相反的扫频和噪声，10 到 10.5 秒静音。独立 C++ 双精度 FFT 分声道计算参考表。1,440 帧、144,000 项的 RMS 误差为 `1.02e-8`，最大误差为 `5.96e-8`。未使用外部原曲的特征表。
+Independent calibration data served as the reference for the two-window spectrum check. The test signal was 24 seconds at 48 kHz, 16-bit stereo, with opposite-direction sweeps and noise in the two channels and silence from 10 to 10.5 seconds. An independent double-precision C++ FFT calculated a reference table per channel. Over 1,440 frames and 144,000 values, RMS error was `1.02e-8` and maximum error `5.96e-8`. No feature table from an external song was used.
 
-## 复测
+## Rerunning the checks
 
-先按 [README](../../README.md) 编译原生库和还原依赖。在仓库根目录使用选定的 SDK。
+Follow the [README](../../README.md) to build native libraries and restore dependencies first. Use the selected SDK from the repository root.
 
-外部频谱对照需预先设置 `NANOVIDEO_SPECTRUM_AUDIO` 和 `NANOVIDEO_SPECTRUM_FEATURES`。真实案例的变量见本节末尾。缺少对应输入时，相关用例会跳过。
+Set `NANOVIDEO_SPECTRUM_AUDIO` and `NANOVIDEO_SPECTRUM_FEATURES` in advance for external spectrum comparisons. Variables for a real project appear at the end of this section. Tests skip when their inputs are missing.
 
 ```sh
 dotnet build NanoVideo.sln -c Release --no-restore
@@ -168,4 +170,4 @@ dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVid
 Tests/NanoVideo.Desktop.Ui.Tests/bin/InspectorProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/inspector"
 ```
 
-真实工程仅在已审核脚本的环境中启用。用 `NANOVIDEO_TRUSTED_CASE_BASELINE` 和 `NANOVIDEO_TRUSTED_CASE` 分别指定原版与组件版的工程文件，设置 `NANOVIDEO_CASE_EVIDENCE` 后可保存对照 PNG。运行压力副本时单独将 `NANOVIDEO_TRUSTED_CASE` 指向该副本。`--trusted-case --profile` 做离屏录制和回拖对照，`--trusted-case --sequential --long` 连续播放。每次为 `NANOVIDEO_PLAYBACK_EVIDENCE` 选择独立目录。逐帧 CSV 在停止计时后写入，记录未请求、未画、早到、迟到和按时五种状态。`--no-wait` 仅用于定位同步等待开销。
+Enable real projects only in environments with reviewed scripts. Point `NANOVIDEO_TRUSTED_CASE_BASELINE` and `NANOVIDEO_TRUSTED_CASE` to the original and component project files respectively. Set `NANOVIDEO_CASE_EVIDENCE` to retain comparison PNGs. To run the stress copy, point `NANOVIDEO_TRUSTED_CASE` at that copy separately. Use `--trusted-case --profile` for offscreen recording and backward scrubbing comparisons, and `--trusted-case --sequential --long` for continuous playback. Choose a separate `NANOVIDEO_PLAYBACK_EVIDENCE` directory per run. The frame CSV is written after timing ends, recording five states of unrequested, undrawn, early, late and on time. Use `--no-wait` only to investigate synchronous waiting costs.

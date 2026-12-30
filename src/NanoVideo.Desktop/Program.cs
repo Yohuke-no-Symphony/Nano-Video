@@ -1,3 +1,4 @@
+using NanoVideo.Pipeline;
 using Avalonia;
 using NanoVideo.Application.Projects;
 using NanoVideo.Desktop.Playback;
@@ -14,6 +15,7 @@ internal static class Program
     internal static int Main(string[] args)
     {
         EntryTime = System.Diagnostics.Stopwatch.GetTimestamp();
+        EngineModules.LoadDefaults();
         if (args is ["--script-project", ..])
         {
             if (args.Length != 2)

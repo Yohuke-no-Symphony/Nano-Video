@@ -4,7 +4,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>查询全部时间线与共享图的依赖，活动时间线优先读取尚未保存的编辑状态。</summary>
+/// <summary>Queries dependencies across timelines and shared graphs, preferring unsaved edits for the active timeline.</summary>
 public static partial class ProjectReferences
 {
     public static IEnumerable<TimelineSequence> Sequences(ProjectDocument document) =>
@@ -52,7 +52,7 @@ public static partial class ProjectReferences
             .Concat(sequence.Controllers.Select(c => c.Id))
             .Concat(Components(sequence).Select(component => component.Id));
 
-    // 编辑和复制保护待恢复的资源，渲染只收集当前生效的差异。
+    // Editing and copying protect recoverable resources. Rendering collects only active overrides.
     public static IEnumerable<Guid> Media(TimelineSequence sequence) => Media(sequence, true)
         .Concat(Suspended(sequence).Select(item => item.Edit.AssetId).OfType<Guid>())
         .Concat(SuspendedGenerators(sequence).SelectMany(effect => effect.BindingSources()).Except(LocalSources(sequence)));
@@ -174,7 +174,7 @@ public static partial class ProjectReferences
             {
                 foreach (var node in graph.Graph.Nodes)
                 {
-                    // 根实例与图引用可以共享同一文件。父图接线在展开时解析，编辑时保留声明上的默认素材。
+                    // A root instance and a graph reference can share a file. Resolve parent wiring on expansion and retain the declared default asset while editing.
                     if (includeUnassigned || instance is not null || node.Kind != "GraphInput" || node.AssetId.HasValue)
                     {
                         yield return (instance, node);
@@ -188,7 +188,7 @@ public static partial class ProjectReferences
         }
     }
 
-    /// <summary>只为参与求值的实例加载生效的输入。编辑器的依赖保护仍保留所有图默认值。</summary>
+    /// <summary>Loads effective inputs only for evaluated instances. The editor still protects dependencies in all graph defaults.</summary>
     public static HashSet<Guid> PlaybackMedia(ProjectDocument document, Func<Guid, VisualNode[]> compiledNodes)
     {
         var clips = document.Sequence.Tracks.SelectMany(track => track.Clips).ToArray();

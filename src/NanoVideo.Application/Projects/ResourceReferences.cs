@@ -27,7 +27,7 @@ public static class ResourceReferences
             .Concat(document.Graphs.Select(g => g.Id)).Concat(document.Timelines.Select(t => t.Id))
             .Append(document.TimelineId).Distinct().Any(owner => owner != id && Dependencies(document, owner).Contains(id));
 
-    /// <summary>获取绘制脚本的直接素材引用供编辑、删除和撤销保护使用。冻结时仅追踪实际接线的活动节点。</summary>
+    /// <summary>Collects direct asset references from drawing scripts for editing, deletion checks and undo. Freezing follows only connected active nodes.</summary>
     public static IReadOnlyCollection<Guid> DrawDependencies(ProjectDocument document, Guid scriptId) =>
         DrawResourceReferences.Dependencies(document, scriptId);
 

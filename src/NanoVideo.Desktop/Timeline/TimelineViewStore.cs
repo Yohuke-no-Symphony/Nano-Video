@@ -44,7 +44,7 @@ internal sealed class TimelineViewStore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
-            // 本机视图损坏或不可读不应阻止打开工程。
+            // Corrupt or unreadable local view state must not prevent opening the project.
         }
     }
 
@@ -88,7 +88,7 @@ internal sealed class TimelineViewStore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // 仅保留内存中的视图，下次保存时重试。
+            // Keep the view in memory and retry on the next save.
         }
     }
 }

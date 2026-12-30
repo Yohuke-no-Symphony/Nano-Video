@@ -6,7 +6,7 @@ namespace NanoVideo.Desktop.Diagnostics;
 
 internal sealed class ConsoleViewModel : ObservableObject
 {
-    // 只保留最近的运行记录。当前检查结果与历史分开保存，清理历史不影响待修复的问题。
+    // Keep recent runs separately from current findings so clearing history preserves outstanding issues.
     internal const int HISTORY_CAPACITY = 10000;
     private readonly Queue<ConsoleEntry> history = [];
     private ConsoleEntry[] issues = [];

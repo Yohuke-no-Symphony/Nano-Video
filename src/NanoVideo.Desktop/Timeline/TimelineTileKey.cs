@@ -2,7 +2,7 @@ using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Timeline;
 
-// 图块锚定在源采样网格上，移动、变速和视口平移都可以命中同一块。
+// Anchor tiles to the source sample grid so moving, retiming and panning can reuse them.
 internal readonly record struct TimelineTileKey(long Start, long Step, bool Spectrum)
 {
     public int Width => (int)Math.Clamp(4 * TimelineAudioSource.BLOCK_SAMPLES / Step, 1, 256);

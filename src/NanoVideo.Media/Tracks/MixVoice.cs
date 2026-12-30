@@ -13,7 +13,7 @@ internal sealed class MixVoice(Clip clip, Track[] hierarchy, FileStream pcm, str
 
     private static long EndSample(Clip item)
     {
-        // 视频的音轨可长于画面。短源补帧时按源出点截断，不让音轨尾部进入静帧区间。
+        // Audio can outlast the video. Trim it at the source out point before extending a short clip with a still frame.
         var endTime = item.ExtendSource && item.SourceDuration is { } duration
             ? Math.Min(item.End, item.Start + Math.Max(0, duration - item.SourceIn) / item.Speed)
             : item.End;

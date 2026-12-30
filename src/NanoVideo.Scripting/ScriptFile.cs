@@ -5,7 +5,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>在可独立编译的 C# 文件与运行时使用的成员或旧版方法体之间转换。</summary>
+/// <summary>Converts between standalone C# files and runtime members or legacy method bodies.</summary>
 public static class ScriptFile
 {
     public static string Wrap(string source, string kind, Guid id)
@@ -14,7 +14,7 @@ public static class ScriptFile
         {
             throw new ArgumentException(LanguageCatalog.Get("ScriptFileKind"), nameof(kind));
         }
-        // 复用编译器实际使用的 using、类和旧版方法签名。独立命名空间避免多个 Node 重名。
+        // Reuse the compiler's imports, class and legacy method signatures. Separate namespaces avoid collisions between Node types.
         var script = new ScriptCompilation(source);
         var unit = script.Compilation.SyntaxTrees.Single().GetText();
         return $"namespace NanoVideo.Scripts.{kind}_{id:N};\n\n{unit}\n";
@@ -56,7 +56,7 @@ public static class ScriptFile
     private static string Between(string text, SyntaxToken open, SyntaxToken close)
     {
         var source = text.AsSpan(open.Span.End, close.SpanStart - open.Span.End);
-        // 仅去除包装器自带的两处换行，保留用户的空行、缩进及多行字符串。
+        // Remove only the two line breaks added by the wrapper. Preserve user blank lines, indentation and multiline strings.
         if (source.StartsWith("\r\n"))
         {
             source = source[2..];

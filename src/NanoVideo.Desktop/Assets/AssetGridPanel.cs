@@ -85,7 +85,7 @@ internal sealed class AssetGridPanel : VirtualizingPanel
         {
             return cell;
         }
-        // Tree 始终提供 AssetTreeRow，同一 ListBox 内只复用一种容器。
+        // The tree always supplies AssetTreeRow, so each list can recycle a single container type.
         var generator = ItemContainerGenerator!;
         var item = Items[index];
         generator.NeedsContainer(item, index, out var key);

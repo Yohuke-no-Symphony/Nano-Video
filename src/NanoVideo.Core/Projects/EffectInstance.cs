@@ -7,22 +7,12 @@ public sealed record EffectInstance(Guid Id, Guid GraphId) : ClipComponent
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool MissingDependency { get; init; }
 
-    /// <summary>片段入点之前已经模拟的局部秒数，裁剪和拆分时保留。</summary>
+    /// <summary>Local seconds simulated before the clip's in point. Preserved across trims and splits.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public double SimulationOffset { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesGraph => GraphId != Guid.Empty && (Material is null || Role == EffectRole.VisualEffect);
-
-    [System.Text.Json.Serialization.JsonIgnore]
-    public ComponentStage Stage
-    {
-        get
-        {
-            var descriptor = ComponentCatalog.Get(Role);
-            return descriptor.CanChangeSpace ? Local ? ComponentStage.Local : ComponentStage.Canvas : descriptor.Stage;
-        }
-    }
 
     public bool ActiveAt(double local) =>
         Enabled && !MissingDependency && local >= Start && (Duration is null || local < Start + Duration);
@@ -54,7 +44,7 @@ public sealed record EffectInstance(Guid Id, Guid GraphId) : ClipComponent
             Curves.Any(curve => curve.Property == key) || Drivers.ContainsKey(key) || Bakes.ContainsKey(key);
     }
 
-    /// <summary>读取实例覆盖和继承的各段。空标识明确表示源片段已删除，不再回退到图的默认素材。</summary>
+    /// <summary>Reads instance overrides and inherited segments. An empty ID marks a deleted source clip and prevents fallback to the graph's default asset.</summary>
     public Guid[] Sources(string key, Guid? fallback = null)
     {
         var id = Bindings.GetValueOrDefault(key, fallback ?? Guid.Empty);
@@ -65,11 +55,11 @@ public sealed record EffectInstance(Guid Id, Guid GraphId) : ClipComponent
         return AdditionalBindings.TryGetValue(key, out var others) ? [id, .. others] : [id];
     }
 
-    /// <summary>枚举实例本地选定的所有来源，供依赖检查和复制使用。</summary>
+    /// <summary>Enumerates all sources selected locally on an instance for dependency checks and copying.</summary>
     public IEnumerable<Guid> BindingSources() => Bindings.Values.Where(id => id != Guid.Empty)
         .Concat(AdditionalBindings.Values.SelectMany(ids => ids));
 
-    /// <summary>重新指定一个输入时解除该输入继承的其他片段，传入 null 恢复图默认值。</summary>
+    /// <summary>Reassigning an input clears its other inherited clips. Pass null to restore graph defaults.</summary>
     public EffectInstance Bind(string key, Guid? id)
     {
         if (!AdditionalBindings.ContainsKey(key) &&

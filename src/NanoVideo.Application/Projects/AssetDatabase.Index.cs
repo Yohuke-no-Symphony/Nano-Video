@@ -7,7 +7,7 @@ namespace NanoVideo.Application.Projects;
 
 public static partial class AssetDatabase
 {
-    /// <summary>打开工程只读快照。冻结目录仅提供逻辑标识，实际内容只从 file 的已登记输入中加载。</summary>
+    /// <summary>Opens a read-only project snapshot. The frozen directory provides logical IDs only. Load content exclusively from inputs registered in file.</summary>
     public static AssetReader Open(ProjectFile file, Func<string, AssetMediaInfo>? mediaProbe = null,
         CancellationToken token = default, AssetDirectory? directory = null)
     {
@@ -17,7 +17,7 @@ public static partial class AssetDatabase
         return new(directory, new AssetContentReader(file, directory, mediaProbe, token).Read);
     }
 
-    /// <summary>构建目录与引用快照。查询不会刷新工程或补写元数据。</summary>
+    /// <summary>Builds a snapshot of folders and references. Queries leave the project and its metadata untouched.</summary>
     public static AssetDirectory CreateDirectory(ProjectFile file, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -45,9 +45,8 @@ public static partial class AssetDatabase
             {
                 continue;
             }
-            var path = item.Linked ? media[item.Id].Path :
-                item.Path is null ? null : AssetDisk.Resolve(file.DirectoryPath, item.Path);
-            // 新建图和时间线等尚无磁盘基线，在第一次保存前已可以按内存副本读取。
+            var path = item.Path is null ? null : AssetDisk.Resolve(file.DirectoryPath, item.Path);
+            // New graphs and timelines have no disk baseline. Read their in-memory copies until the first save.
             if (item.Missing || path is not null && (media.ContainsKey(item.Id) || files.Contains(item.Id)) && !File.Exists(path))
             {
                 missing.Add(item.Id);
@@ -79,7 +78,7 @@ public static partial class AssetDatabase
     private static ProjectDocument CaptureCurrent(ProjectDocument document) =>
         document.Timelines.Any(item => item.Id == document.TimelineId) ? TimelineFiles.Capture(document) : document;
 
-    /// <summary>只读逻辑文件名和分类。可用于尚未落盘的文档及脚本依赖分析，不查询磁盘和依赖。</summary>
+    /// <summary>Reads logical filenames and categories without querying disk or dependencies. Supports unsaved documents and script dependency analysis.</summary>
     public static AssetInfo[] DescribeAssets(ProjectDocument document)
     {
         var result = new List<AssetInfo>();
@@ -108,9 +107,9 @@ public static partial class AssetDatabase
         }
 
         void Add(Guid id, string name, AssetType type, string? path, Guid? folderId = null,
-            bool linked = false, bool missing = false, GraphKind? graphKind = null)
+            bool missing = false, GraphKind? graphKind = null)
         {
-            if (string.IsNullOrEmpty(path) || linked)
+            if (string.IsNullOrEmpty(path))
             {
                 path = null;
             }
@@ -121,7 +120,7 @@ public static partial class AssetDatabase
             {
                 folder = paths.GetValueOrDefault(parent, "Assets");
             }
-            result.Add(new(id, name, type, path, parent, folder, linked, missing, graphKind));
+            result.Add(new(id, name, type, path, parent, folder, missing, graphKind));
         }
 
         foreach (var item in document.Assets)
@@ -135,7 +134,7 @@ public static partial class AssetDatabase
                 _ => throw AssetMetadata.Invalid(item.Name)
             };
             Add(item.Id, item.Name, type, item.Path, document.AssetFolderIds.TryGetValue(item.Id, out var folder)
-                ? folder : null, item.Linked);
+                ? folder : null);
         }
         foreach (var item in document.Timelines)
         {
@@ -166,7 +165,7 @@ public static partial class AssetDatabase
             StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Id)];
     }
 
-    /// <summary>编辑依赖包含非活动素材和可恢复的覆盖项，渲染依赖仍按活动节点及实例单独收集。</summary>
+    /// <summary>Editing dependencies include inactive media and recoverable overrides. Collect rendering dependencies separately per active node and instance.</summary>
     public static IEnumerable<Guid> Dependencies(ProjectDocument document, Guid id) =>
         Usages(document, id).Select(item => item.AssetId).Distinct();
 
@@ -199,7 +198,7 @@ public static partial class AssetDatabase
             {
                 if (node.AssetId is { } asset && asset != Guid.Empty)
                 {
-                    // 标记节点借用了 AssetId 字段，实际指向时间线内的标记。
+                    // Marker nodes use AssetId to refer to a marker in the timeline.
                     seen.Add(asset);
                     if (node.Kind is not ("Marker" or "OnMarker" or "VfxMarker"))
                     {

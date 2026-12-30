@@ -27,8 +27,8 @@ internal sealed class McpStudioFixture : IAsyncDisposable
         startup = new(Host, _ => { }, () => { });
         Automation = new(Host, startup, connect: false);
         Studio = new(App.CreateMainWindow(), Host);
-        var file = existing ?? ProjectStore.Persist(TimelineFiles.Prepare(
-            new ProjectFile(Path.Combine(dir.FullName, "Studio.nvproj"), project ?? ProjectDocument.CreateDefault("Studio"))));
+        var file = existing ?? ProjectStore.Persist(TimelineFiles.Prepare(FixtureMedia.Stage(
+            new ProjectFile(Path.Combine(dir.FullName, "Studio.nvproj"), project ?? ProjectDocument.CreateDefault("Studio")))));
         if (trustFixture)
         {
             var trust = new ScriptTrust();

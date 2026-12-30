@@ -1,95 +1,97 @@
-# Clip 组件、节点图和渲染会话
+# Clip components, graphs and render sessions
 
-## 先做一个带粒子的动态标题
+English · [简体中文](components.zh-CN.md)
 
-1. 在时间线上创建文字，选中片段。给基础变换的位置打两个关键帧，确定整段文字的运动路径。
-2. 打开「添加组件」，依次添加「整体位移」和「逐字动画」。将整体位移的振幅设为 `(0, -12)`，频率设为 `0.5`。将逐字动画的振幅设为 `(0, -6)`，错开相位 `0.08`。播放时整层沿原路径上下浮动，字簇依次起伏。分别停用两个组件，基础曲线保持不变。
-3. 从项目文件中的内置粒子图把「飘雪」拖到标题上。选中新增的「粒子特效」组件，修改实例的发射速率。将同一张图拖到空白轨道，可得到独立粒子层。两个实例共用定义，分别保存覆盖值。
-4. 也可以先在标题上添加「粒子特效」。空槽保留组件，渲染时跳过该项。再拖入图文件、选择现有图或新建图。图槽检查文件类型。要改内置图的节点，将它复制并粘贴到工程文件夹中，再把副本指定给目标组件。复制遵循普通文件引用规则，其他实例仍指向原图。
-5. 在内容材质槽指定 `.nvmat`，材质只接收文字内容。要给整个合成结果上色，添加「材质效果」并放在画布阶段。用 Inspector 更改实例，编辑共享材质文件会影响所有继承它的实例。
-6. 将转场拖到片段左端、右端或相邻两段的切点，分别得到入场、出场或双画面转场。在时间线上改变时长。单边过渡的另一端是透明画面，调整层则使用下方的原画面。双画面转场由切点持有，两侧视频独立读取素材，音频仍按时间线混音。
+## Animate a title with particles
 
-## 如何选择组件
+1. Create text in the timeline. Select the clip and key its base transform position twice to set a path for the whole title.
+2. In **Add component**, add whole-layer motion and per-character animation. Set the former's amplitude to `(0, -12)` and frequency to `0.5`. Give the latter an amplitude of `(0, -6)` and stagger of `0.08`. The whole layer now floats along its path while clusters rise in sequence. Disable either component to see the original curves remain unchanged.
+3. Drag the built-in snow graph onto the title. Select the new particle effect and edit its instance emission rate. Drop the same graph on an empty track for an independent particle layer. Both instances share a definition and keep their own overrides.
+4. Alternatively, add the particle component first. An empty slot preserves the component and skips rendering. Drop a graph file into the typed slot, choose an existing graph or create one. To edit a built-in graph's nodes, copy and paste it into a project folder and assign the copy. Ordinary file reference rules leave other instances on the original.
+5. Assign a `.nvmat` in the content material slot to shade just the text. To tint the whole result, add a material effect at the canvas stage. Use the Inspector for local changes. Editing the shared material affects every inheriting instance.
+6. Drop a transition on the left edge, right edge or cut between clips for an entrance, exit or two-picture transition. Change duration on the timeline. A single-sided transition uses transparency for its other side, or the original picture below an adjustment layer. A two-picture transition belongs to the cut. The videos sample independently and audio follows the timeline mix.
 
-| 需求 | 组件 | 约束与行为 |
+## Choose a component
+
+| Need | Component | Rules |
 | --- | --- | --- |
-| 整体位置、锚点、缩放、旋转、透明度 | `ClipTransform` | 创建 Clip 时自动存在，唯一且不可移除 |
-| 主内容 | `ContentComponent` | 文字、视频、图片、形状、独立音频、MIDI、生成图、预合成、调整层共享一个名额。停用也占用名额 |
-| 叠加运动 | `PositionMotion`、`TextMotion` | 可多次挂载。逐字动画依赖文字，沿用排版后的字簇，填充、描边、阴影一起变换 |
-| 内容着色 | `ContentMaterial` | 最多一个。支持文字、图片、视频、形状、预合成、生成图 |
-| 局部遮罩 | `LayerMask` | 最多一个。支持矩形、椭圆、贝塞尔路径、反向和羽化 |
-| 可排序的处理 | `Graph`、`MaterialEffect`、`ShaderGraph`、`VisualEffect` | 同一阶段按栈顺序执行。可在局部、画布两种空间间切换 |
-| 输出属性 | `PropertyGraph`、`ScriptMachine`、C# 组件 | 按实例 ID 和输出字段绑定，显式指定写入目标。可保留原始关键帧 |
-| 单边过渡 | `Entrance`、`Exit` | 每端最多一个，自动对齐片头或片尾 |
-| 双边过渡 | `Transition` | 绑定同轨切点及左右片段 ID，持有自己的效果实例 |
+| Position, anchor, scale, rotation and opacity | `ClipTransform` | Exactly one, created with the clip and permanent |
+| Primary content | `ContentComponent` | Text, video, image, shape, standalone audio, MIDI, generator, precomposition and adjustment layer share a single slot, even when disabled |
+| Additional motion | `PositionMotion`, `TextMotion` | Multiple allowed. Text motion uses laid-out text clusters, transforming fill, stroke and shadow together |
+| Shade content | `ContentMaterial` | At most one for text, image, video, shape, precomposition or generator |
+| Local mask | `LayerMask` | At most one. Supports rectangles, ellipses, Bézier paths, inversion and feathering |
+| Reorderable processing | `Graph`, `MaterialEffect`, `ShaderGraph`, `VisualEffect` | Stack order within each stage. Switch between local and canvas space |
+| Output properties | `PropertyGraph`, `ScriptMachine`, C# components | Bind by instance ID and output field. Set the target explicitly. Existing keys can remain |
+| Single-sided transition | `Entrance`, `Exit` | One per edge, automatically aligned |
+| Two-sided transition | `Transition` | Own effect instance bound to a cut and left/right clip IDs on the same track |
 
-Clip 的主类型由主组件推导。`ClipKind.Empty` 表示没有主内容。只有 Transform 的空片段可以选中和编辑，不延长自动输出区间。启用有图的 `VisualEffect` 后可独立输出。视频与预合成都可同时贡献画面和声音。
+The primary component determines clip kind. A `ClipKind.Empty` clip has no primary content. You can select and edit a transform-only clip without extending the automatic output range. An enabled `VisualEffect` with a graph can generate independent output. Video and precomposition can both contribute sound and picture.
 
-### 调整组件顺序
+### Reorder components
 
-点卡片标题展开或折叠，点左侧复选框启用或停用。停用蒙版会保留形状、路径和关键帧，重新勾选即可恢复。要删除蒙版，打开右侧「…」并选择「移除组件」。
+Click card titles to expand or collapse and use the left checkbox to enable or disable. Disabling a mask preserves its shape, path and keys for reactivation. To delete it, choose **Remove component** from **…** on the right.
 
-基础变换始终在最前。按住其他卡片的标题上下拖动，或用「…」里的「上移」「下移」。时间线的效果行与检查器同步，也可以拖动时间线里的效果行标题来调整位置。
+The base transform stays first. Drag other card titles up or down, or use **Move up** and **Move down** in **…**. Timeline effect rows mirror the Inspector. You can drag their headers too.
 
-- 同阶段效果从下往上执行。例如先模糊、再调色时，两个面板里都是调色在上、模糊在下。
-- 脚本之间按检查器从上往下执行。跨越其他处理阶段只调整显示位置。要改变材质在变换前还是变换后处理，使用组件内的处理位置选项。
-- 启停、移除和排序都可以撤销和重做。折叠和展开只影响当前视图。
+- Effects in one stage run bottom to top. For blur followed by grading, place grading above blur in both panels.
+- Scripts execute top to bottom in Inspector order. Moving across stages only changes display order. Use the processing position inside the material component to switch between before and after the transform.
+- Enabling, removal and sorting support undo and redo. Collapsing a card affects only this view.
 
-### 替换内容、复制与拆分
+### Replace, copy and split content
 
-- 使用替换命令保留片段 ID、时间范围、通用曲线和兼容组件。文字换成视频后整体位移继续工作，逐字动画标记缺少依赖，原参数与曲线保留。切回文字后可手动重绑。一次撤销恢复整次替换。
-- 换成更短的视频时，保留剪辑时长。超出媒体范围的画面停在最后一帧，原声静音。替换带原声的视频时可以将原声留在独立片段中。
-- 原预合成的公开字段或已调过参数的生成器无法直接复用时，会保留挂起数据。选择兼容目标恢复，或显式丢弃。名称相同不足以建立引用。
-- 普通复制为本地对象分配新标识并重映射内部引用。共享图、材质和素材仍可被多个实例使用。裁剪或拆分保留源采样时间和已有模拟偏移。清空图槽会旁路该项，丢失的外部文件保留引用以便修复。
+- Replace preserves clip ID, range, common curves and compatible components. Replacing text with video keeps whole-layer motion. Text animation reports a missing dependency and keeps its parameters and curves. Rebind manually after switching back. One undo restores the whole replacement.
+- Shorter video keeps the clip duration. Beyond the end, the last frame holds and audio falls silent. You can keep original sound in a separate clip when replacing video.
+- Incompatible exposed precomposition fields and customized generator settings stay suspended. Restore them on a compatible target or explicitly discard. Matching names alone do not establish references.
+- Normal copies allocate new local IDs and remap internal references. Instances can still share graphs, materials and assets. Trimming and splitting preserve source sampling time and simulation offsets. Clearing a graph slot bypasses it. Missing files keep their references for repair.
 
-## 五种编辑模式
+## Five graph modes
 
-图文件使用统一编辑器。黑板、搜索、端口验证、连线、提取选区、撤销和 MCP 跟随当前图类型。处理图、生成图、转场图同属画面图，共用画面求值器。
+One editor adapts its blackboard, search, port validation, wiring, extraction, undo and MCP operations to the current graph. Filters, generators and transitions share the picture evaluator.
 
-| 模式 | 文件中的 `GraphKind` | 入口与输出 |
+| Mode | Stored `GraphKind` | Inputs and outputs |
 | --- | --- | --- |
-| 属性图 | `Property` | 时间、章节、节拍、数值与向量运算。每个图输出可绑定到兼容属性 |
-| 画面图 | `Generator`、`Filter`、`Transition` | 生成新画面、处理输入、混合 A/B 两张画面。唯一 `Layer` 输出 |
-| 着色器图 | `Shader` | 按顶点、像素、计算阶段筛选节点，支持网格、贴图、结构化缓冲、历史资源和 HLSL 自定义函数 |
-| 粒子图 | `Vfx` | 发射源 → 发射 → 初始化 → 运动、碰撞、拖尾 → 绘制 → 画面输出 |
-| 可视化脚本 | `Script` | 进入片段、节拍、标记、条件、循环、属性值选择和发射计数。输出通过驱动器接到组件 |
+| Property | `Property` | Time, chapters, beats, numeric and vector operations. Bind each output to a compatible property |
+| Picture | `Generator`, `Filter`, `Transition` | Generate, process or blend A/B pictures into a single `Layer` output |
+| Shader | `Shader` | Nodes filtered by vertex, pixel or compute stage. Meshes, textures, structured buffers, history and custom HLSL functions |
+| Particle | `Vfx` | Source → emission → initialization → motion, collision and trails → drawing → picture output |
+| Visual script | `Script` | Clip entry, beats, markers, conditions, loops, property selection and emission counts. Drivers connect outputs to components |
 
-图文件可以嵌套。被引用的图需要公开输出，端口类型和内部节点必须能在父图中求值。着色器函数输出与着色器渲染阶段可以共存。旧工程中的 `Subgraph` 和 `ShaderSubgraph` 仍可打开和引用。图输入和输出按节点 ID 寻址，重命名与重排保留引用。删除或改变已使用的端口前先查看引用，按类型选择重绑目标。图定义负责默认值，实例负责参数、曲线、驱动和烘焙结果。
+Nested graphs need public outputs, compatible port types and nodes that the parent can evaluate. Shader function outputs and rendering stages can coexist. Existing `Subgraph` and `ShaderSubgraph` files can still be opened and referenced. Inputs and outputs use node IDs, so renaming and reordering preserve references. Inspect references before deleting or changing a used port. Choose a compatible type for rebinding. Graphs hold defaults. Instances hold parameters, curves, drivers and baked results.
 
-属性图、画面图和可视化脚本的数值端口支持 `Number`、`Vector2`、`Vector3`、`Vector4`。颜色按 RGBA 排列。用拆分和组合节点连接独立通道。二维、三维关键帧共用时间。选中时间线上的键，可单独调整 X、Y 或 Z 的插值与切线。四通道值保留原有的普通向量或颜色编辑方式。着色器图还提供纹理和缓冲类型。手写 HLSL 的反射参数和材质属性见 [HLSL](hlsl.md)。
+Property, picture and visual script graphs support `Number`, `Vector2`, `Vector3` and `Vector4`. Color uses RGBA. Connect individual channels with split and combine nodes. Two- and three-axis keys share time. Select timeline keys to adjust X, Y and Z interpolation or tangents separately. Four-channel values use regular vector or color controls. Shader graphs also support textures and buffers. See [HLSL](hlsl.md) for reflection and material properties.
 
-图片、视频、文字、形状和嵌套合成的「布局尺寸」是二维像素值。拖动「宽」「高」可单独调整一个分量。用菱形按钮为宽高设置同一时间点的键，或用链接按钮接入属性图、可视化脚本的二维输出。没有布局框的旧片段以工程尺寸为初始值，宽高至少为 1 像素。尺寸变化保留原有适配方式，画布和变换仍使用二维坐标。
+Layout size is a pixel pair for images, video, text, shapes and nested compositions. Drag width or height separately. Key both at one time using the diamond or link a two-axis property graph or visual script output. Clips without an explicit box start at project size. Each dimension is at least one pixel. Resizing keeps the fit mode, canvas and transform in 2D.
 
-### 用标记触发星尘
+### Trigger stardust with markers
 
-1. 在可视化脚本里把 `OnMarker.value` 接到 `Emit.trigger`。设置每次的发射数，把 `Emit.value` 接到一个数值图输出。按需指定标记来源。
-2. 在粒子图公开一个数值输入，接到 `VfxEmit.events`。将持续速率和初始发射数设为 0，`perEvent` 设为 1。
-3. 在同一片段上挂两个图组件。为粒子实例的数值输入添加替换驱动，选择刚才的脚本组件和对应输出。进度条越过标记时触发发射。也可直接使用粒子图的 `VfxMarker`、`VfxBeat` 或 `VfxNote` 节点。
-4. 可视化脚本按请求时间求值。`SetProperty` 选择触发值或回退值，`Emit` 输出发射数量，目标属性通过驱动绑定。重复查看同一帧不会向时间线追加命令或再次消费事件。
+1. In a visual script connect `OnMarker.value` to `Emit.trigger`. Set the count per event, connect `Emit.value` to a numeric graph output and optionally choose a marker source.
+2. Expose a numeric particle graph input and connect it to `VfxEmit.events`. Set continuous rate and initial count to 0 and `perEvent` to 1.
+3. Attach both graph components to one clip. Add a replacement driver on the particle instance's numeric input and choose the script component and output. Passing a marker triggers emission. Alternatively use `VfxMarker`, `VfxBeat` or `VfxNote` directly.
+4. Visual scripts evaluate at the requested time. `SetProperty` selects a triggered or fallback value. `Emit` provides a count. Drivers bind the target. Revisiting a frame neither appends commands nor consumes events again.
 
-### 编辑发射、力场和碰撞
+### Edit emission, fields and collisions
 
-发射源可选点、矩形、圆、文字轮廓或图片遮罩。需要内容的发射源可连接画面输入或使用所在片段的文字、图片。空片段使用这类发射源时要提供输入。初始化节点控制寿命、速度、大小及其离散范围，发射节点控制容量、种子和速率。
+Choose point, rectangle, circle, text outline or image mask. Content-based sources can use a picture input or the clip's text or image. Empty clips require input for these sources. Initialization controls lifetime, speed, size and variation. Emission controls capacity, seed and rate.
 
-把 `VfxParticle` 的位置、速度或年龄接入数值运算，输出二维加速度到 `VfxField`，再连到 `VfxMotion.force`。只有力场分支逐粒子求值。运动还可叠加重力、风、阻力与噪声。`VfxCollision` 检测画布边界和遮罩上的运动路径，可调整反弹系数或碰撞后移除粒子。绘制阶段支持起止颜色、大小、发光、贴图、材质与拖尾。
+Feed `VfxParticle` position, velocity or age into numeric operations. Send two-axis acceleration to `VfxField` and wire it to `VfxMotion.force`. Only that branch evaluates per particle. Add gravity, wind, drag and noise as needed. `VfxCollision` tests paths against canvas bounds and masks, with configurable restitution or removal on contact. Drawing supports start/end color, size, glow, textures, materials and trails.
 
-模拟在 CPU 上按 120 Hz 固定步长推进。整步保存持久状态，帧末不足一步的部分只用于当帧。事件按这一步实际覆盖的时间段计数。绘制可走实例化 GPU 路径，无法使用时回退 Skia。内置图为「飘雪」「萤火虫」「星尘」，同样使用普通图节点。
+CPU simulation advances at a fixed 120 Hz. Full steps persist. A partial final step affects only the current frame. Counts include events in the actual interval. Drawing can use GPU instancing with Skia fallback. Snow, fireflies and stardust use regular graph nodes.
 
-## 生命周期与开发入口
+## Lifecycle and developer entry points
 
-| 阶段 | 主要接口 | 不变量 |
+| Stage | Main interfaces | Invariants |
 | --- | --- | --- |
-| 挂载和校验 | `IComponentHost`、`ClipComponentStack`、`ComponentCatalog`、`ComponentLifecycle` | `OnAttach` 处理可挂载性和初始区间。`OnValidate` 检查互斥、依赖、时间范围和重复 ID。`OnDetach` 检查仍被使用的引用 |
-| 编辑 | `ClipComponents`、`ComponentEdits`、`ScriptComponentRules` | Inspector、拖放和 MCP 共用时间线变更及锁轨检查。工程数据只保存声明、资源引用和实例值 |
-| 准备 | `FramePipeline.LoadAsync`、`IComponentPreparation` | 先核对授权、依赖和编译状态，按需准备素材、程序、脚本资源和子合成 |
-| 求值 | `IFrameSession`、`IPreviewSession`、`IExportSession` | 会话共享帧请求语义。交互质量只通过预览接口传入，导出接口另提供音频和并行能力 |
-| 恢复 | `IComponentState<T>`、`ComponentHistory<TKey,TState>`、`IStatefulComponent` | 按会话、实例、嵌套路径与版本隔离。回拖先找目标之前的有效快照，再推进剩余步数。失效或没有快照时从有效起点重算 |
-| 释放 | `FrameSessionLifetime`、`FrameLease`、`Dispose` | 关闭时取消在途工作，最后的使用者退出后释放资源。已关闭会话的绘制委托不再向目标提交 |
+| Attach and validate | `IComponentHost`, `ClipComponentStack`, `ComponentCatalog`, `ComponentLifecycle` | `OnAttach` checks eligibility and sets an initial range. `OnValidate` checks exclusivity, dependencies, ranges and duplicate IDs. `OnDetach` checks active references |
+| Edit | `ClipComponents`, `ComponentEdits`, `ScriptComponentRules` | Inspector, drops and MCP share timeline changes and track locks. Projects store declarations, asset references and instance values |
+| Prepare | `FramePipeline.LoadAsync`, `IComponentPreparation` | Check trust, dependencies and compilation first. Prepare assets, programs, script resources and subcompositions on demand |
+| Evaluate | `IFrameSession`, `IPreviewSession`, `IExportSession` | Shared frame requests. Preview alone accepts interactive quality. Export adds audio and parallelism |
+| Restore | `IComponentState<T>`, `ComponentHistory<TKey,TState>`, `IStatefulComponent` | Isolate by session, instance, nested path and version. Seek back to a valid earlier snapshot, then advance. If invalid or absent, replay from the effective start |
+| Release | `FrameSessionLifetime`, `FrameLease`, `Dispose` | Cancel work on close. Release after the last user exits. Draw delegates from closed sessions stop submitting |
 
-状态快照属于运行时缓存。GPU 历史纹理和缓冲在同一进程、设备上恢复。独立导出进程从冻结版本重建历史。C# 脚本通过带版本的字节快照跨工作进程恢复，具体实现见[脚本项目](script-projects.md)。未授权的脚本不会因打开工程或查看静态声明而执行。
+Snapshots are runtime caches. GPU history textures and buffers restore on the same device and process. Independent exports rebuild history from the frozen version. C# uses versioned byte snapshots across workers. See [script projects](script-projects.md). Opening a project or inspecting static declarations never runs untrusted scripts.
 
-## 精确与简化预览
+## Exact and simplified preview
 
-初始使用完整精度。「简化预览」与分辨率选项分开，默认关闭。开启后仅在播放和拖动时省去粒子发光、拖尾等绘制成本，模拟保持原步长。停止交互后重绘精确帧。依赖历史的着色器按预览模式隔离缓存。正式视频、指定帧 PNG 和 MCP 导出按精确模式运行。
+Preview starts at full precision. Simplified preview defaults off and is independent of resolution. It reduces particle glow and trail drawing during scrubbing and playback while keeping simulation steps unchanged. Stopping interaction requests an exact frame. Stateful shaders isolate history caches by preview mode. Final video, requested PNG frames and MCP exports use exact evaluation.
 
-参阅[合成顺序](rendering.md)、[验证记录](validation/clip-components.md)和 [MCP 操作](mcp-tools.md)。
+See [compositing order](rendering.md), [validation](validation/clip-components.md) and [MCP operations](mcp-tools.md).

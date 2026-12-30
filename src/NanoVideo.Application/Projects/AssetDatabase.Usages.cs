@@ -5,7 +5,7 @@ namespace NanoVideo.Application.Projects;
 
 public static partial class AssetDatabase
 {
-    /// <summary>时间线所有引用挂点，同时保留本地对象供组件和嵌套合成逐实例追踪。</summary>
+    /// <summary>All timeline reference points, including local objects for tracking components and nested compositions per instance.</summary>
     public static IEnumerable<AssetUsage> TimelineUsages(TimelineDocument timeline)
     {
         if (timeline.MasterId is { } master)

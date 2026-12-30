@@ -9,6 +9,19 @@ internal static class ShortcutMap
     public static Dictionary<string, KeyGesture?> Resolve(IEnumerable<WorkbenchAction> commands,
         IReadOnlyDictionary<string, string>? overrides)
     {
+        if (overrides != null)
+        {
+            // Keep custom bindings from the original package commands.
+            var mapped = new Dictionary<string, string>(overrides);
+            foreach (var suffix in new[] { "Import", "Export" })
+            {
+                if (mapped.TryGetValue("EffectPackage" + suffix, out var binding))
+                {
+                    mapped.TryAdd("AssetPackage" + suffix, binding);
+                }
+            }
+            overrides = mapped;
+        }
         var result = new Dictionary<string, KeyGesture?>();
         HashSet<KeyGesture> taken = [];
         foreach (var command in commands.OrderByDescending(c => overrides?.ContainsKey(c.Id) == true))
@@ -42,7 +55,7 @@ internal static class ShortcutMap
     public static string Display(KeyGesture? gesture) => gesture?.ToString()
         .Replace("Meta+", OperatingSystem.IsMacOS() ? "⌘ " : "Win+").Replace("Control+", "Ctrl+") ?? "";
 
-    /// <summary>按平台显示修饰键与主键，保留原始快捷键用于存储和匹配。</summary>
+    /// <summary>Displays modifiers and keys using platform conventions while retaining the original gesture for storage and matching.</summary>
     public static IReadOnlyList<string> Keycaps(KeyGesture? gesture)
     {
         if (gesture is null)

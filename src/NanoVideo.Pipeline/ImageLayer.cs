@@ -4,7 +4,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Pipeline;
 
-// 只包含对不可变位图的采样和几何变换。蒙版、材质、非普通混合均交回正常的合成路径。
+// Handles only immutable bitmap sampling and geometric transforms. Masks, materials and nonstandard blending use the ordinary composition path.
 internal sealed class ImageLayer(Action<SKCanvas> source)
 {
     private const int PIXELS_PER_STRIP = 512 * 1024;
@@ -18,7 +18,7 @@ internal sealed class ImageLayer(Action<SKCanvas> source)
             return Draw;
         }
         Action<SKCanvas> transformed = canvas => LayerPass.Apply(canvas, size, geometry, source);
-        // 旋转后的斜边在不同裁剪范围内可能得到不同的覆盖率，必须整幅栅格化。
+        // Clipping can change pixel coverage along rotated edges. Rasterize the entire image.
         return geometry.Rotation == 0 ? new ImageLayer(transformed).Draw : transformed;
     }
 
@@ -38,7 +38,7 @@ internal sealed class ImageLayer(Action<SKCanvas> source)
         var info = pixels.Info;
         var address = pixels.GetPixels();
         var stride = pixels.RowBytes;
-        // 每个线程使用独立画布及互斥的整数行。保留原点、整幅尺寸与采样矩阵，避免改变亚像素舍入。
+        // Give each thread its own canvas and disjoint integer rows. Preserve the origin, full dimensions and sampling matrix to keep subpixel rounding consistent.
         Parallel.For(0, count, i =>
         {
             var start = (int)((long)i * size.Height / count);

@@ -4,7 +4,7 @@ namespace NanoVideo.Application.Projects;
 
 public static partial class ProjectReferences
 {
-    /// <summary>查询指向活动合成控制器的显式绑定，含其他作品内的实例差异和暂时停用的绑定。</summary>
+    /// <summary>Finds explicit bindings to active composition controllers, including instance overrides in other works and temporarily disabled bindings.</summary>
     public static IEnumerable<PropertyDriver> ControllerBindings(ProjectDocument document)
     {
         var sequence = document.Sequence;
@@ -22,7 +22,7 @@ public static partial class ProjectReferences
                 yield return driver;
             }
         }
-        // 变体会保留源对象 ID。逐级沿片段路径找到目标合成，不能只按控制器 ID 判断。
+        // Variants retain source object IDs. Follow the clip path to identify the target composition when controller IDs repeat.
         var timelines = document.Timelines.ToDictionary(timeline => timeline.Id, timeline => timeline.Sequence);
         timelines[document.TimelineId] = sequence;
         var children = new Dictionary<Guid, Dictionary<Guid, Guid>>();

@@ -28,7 +28,7 @@ internal sealed class InspectorMenu
     {
         var item = WorkbenchMenu.Item(icon, "", execute is null ? null : () =>
         {
-            // 选择或锁定状态可能在弹出菜单后改变。
+            // Selection and lock state can change after the menu opens.
             if (Trigger.IsAttachedToVisualTree() && Trigger.IsEffectivelyEnabled && Trigger.IsEffectivelyVisible)
             {
                 execute();

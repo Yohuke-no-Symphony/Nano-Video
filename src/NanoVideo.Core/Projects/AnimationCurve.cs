@@ -116,7 +116,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
 
     public AnimationCurve Component(int axis) => new(Property, Keys.Select(k => k.Component(axis)).ToArray());
 
-    /// <summary>按编辑容差选择最近的键，保留旧分量轨道合并后的相邻时间点。</summary>
+    /// <summary>Selects the nearest key within editing tolerance, preserving adjacent times when merging legacy component tracks.</summary>
     public Keyframe? KeyAt(double time)
     {
         if (Keys.Length == 0)
@@ -131,7 +131,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return Math.Abs(Keys[index].Time - time) <= 1e-7 ? Keys[index] : null;
     }
 
-    /// <summary>在同一时刻插入各分量，不改变任一分量在该点前后的轨迹。</summary>
+    /// <summary>Inserts all components at the same time while preserving the curves on both sides.</summary>
     public AnimationCurve InsertVectorKey(double time)
     {
         if (!double.IsFinite(time) || !IsVector)
@@ -163,7 +163,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return new(Property, [.. Keys.AsSpan(0, index), .. split.Keys, .. Keys.AsSpan(index + 2)]);
     }
 
-    /// <summary>用两个旧标量轨道的时间并集建立向量轨。缺少的分量使用静态值。</summary>
+    /// <summary>Builds a vector track from the union of key times on two legacy scalar tracks. Uses static values for missing components.</summary>
     public static AnimationCurve Merge(string property, AnimationCurve? x, AnimationCurve? y, Vector2 fallback)
     {
         static void Check(AnimationCurve? curve)
@@ -229,7 +229,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
             var a = source[next - 1];
             if (next == source.Length)
             {
-                // 原曲线在尾键之后恒定，不能让尾键的出切线延伸到新增键。
+                // The curve is constant after the last key. Keep its outgoing tangent from extending to the new key.
                 keys[i - 1] = keys[i - 1] with { Interpolation = InterpolationKind.Linear };
                 keys[i] = new(time, a.Value);
                 continue;
@@ -243,7 +243,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
                 keys[i] = new(time, value) { Interpolation = a.Interpolation };
                 continue;
             }
-            // 平滑段是首尾导数为零的 Hermite 段。拆分时从原段求导，避免重复拆分累积误差。
+            // Smooth segments use Hermite interpolation with zero endpoint derivatives. Differentiate the original segment to avoid drift across repeated splits.
             var cubic = a.Interpolation == InterpolationKind.Cubic;
             var u = dt / span;
             var slope = 6 * u * (1 - u) * (b.Value - a.Value) / span;

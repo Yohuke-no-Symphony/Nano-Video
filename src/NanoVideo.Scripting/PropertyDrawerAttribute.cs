@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>指定某个字段、特性或值类型的绘制器。内置效果通过角色和字段键精确寻址。</summary>
+/// <summary>Specifies a drawer for a field, attribute or value type. Identifies built-in effect fields by role and field key.</summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public sealed class PropertyDrawerAttribute : Attribute
 {

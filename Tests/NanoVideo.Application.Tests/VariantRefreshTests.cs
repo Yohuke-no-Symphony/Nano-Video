@@ -128,9 +128,9 @@ public sealed class VariantRefreshTests : IDisposable
     [Fact]
     public async Task EmptyCheckDoesNotCopyMissingMediaAndFailedCaptureLeavesOtherBranchesUsable()
     {
-        var path = Path.Combine(root.FullName, "linked.mp4");
+        var path = Path.Combine(root.CreateSubdirectory("Assets").FullName, "video.mp4");
         File.WriteAllText(path, "media");
-        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path, true);
+        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, "Assets/video.mp4");
         var source = Timeline("Source", Text("First"));
         var film = Timeline("Film", new Clip(Guid.NewGuid(), "Video", ClipKind.Video, 0, 1) { AssetId = media.Id });
         var file = Project(source, film);
@@ -216,16 +216,14 @@ public sealed class VariantRefreshTests : IDisposable
         Assert.Equal(update.SourceVersion, (await store.VerifyAsync(update.SourceVersion)).Id);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ChangedMediaInvalidatesReviewWithoutReplacingTheBasisOrRetainingTemporaryObjects(bool linked)
+    [Fact]
+    public async Task ChangedMediaInvalidatesReviewWithoutReplacingTheBasisOrRetainingTemporaryObjects()
     {
-        var path = linked ? Path.Combine(root.FullName, "clip.mp4") : "Assets/clip.mp4";
+        const string path = "Assets/clip.mp4";
         var disk = Path.GetFullPath(path, root.FullName);
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
         File.WriteAllText(disk, "original");
-        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path, linked);
+        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path);
         var source = Timeline("Source", new Clip(Guid.NewGuid(), "Video", ClipKind.Video, 0, 2) { AssetId = media.Id });
         var file = Project(source);
         file = await AddVariantAsync(file with { Document = file.Document with { Assets = [media] } }, source.Id, "Variant");
@@ -244,7 +242,7 @@ public sealed class VariantRefreshTests : IDisposable
         var result = await CompositionVariants.ApplyAsync(edit, next);
         Assert.Equal(next.SourceVersion, result.Timelines.Single(t => t.Id == id).Variant!.BaseVersion);
         var saved = await store.VerifyAsync(next.SourceVersion);
-        Assert.Equal(!linked, saved.Dependencies.Single(d => d.Id == media.Id).Stored);
+        Assert.Equal(path, saved.Dependencies.Single(d => d.Id == media.Id).Path);
     }
 
     [Theory]

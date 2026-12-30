@@ -26,7 +26,7 @@ public sealed class BeatSourceTests
         {
             var path = Path.Combine(directory.FullName, "events.json");
             File.WriteAllText(path, """{"duration":12,"bpm":80,"beatsPerBar":3,"bars":6,"tracks":[]}""");
-            var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path, true);
+            var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path);
             var first = new Clip(Guid.NewGuid(), "A", ClipKind.Midi, 0, 5) { AssetId = score.Id };
             var second = first with { Id = Guid.NewGuid(), Name = "B", Speed = 2 };
             var a = new Track(Guid.NewGuid(), "慢", TrackKind.Standard) { Clips = [first] };
@@ -39,7 +39,7 @@ public sealed class BeatSourceTests
             {
                 Assets = [score], Sequence = new() { Tracks = [visual, a, b] }, Range = new(.5, 4)
             };
-            var file = ProjectCreationService.Create(directory.FullName, project);
+            var file = FixtureMedia.Create(directory.FullName, project);
             var other = file.Document.TimelineId;
             file = file with { Document = TimelineFiles.Create(file.Document, "副本", other) };
             window.Width = 1280;

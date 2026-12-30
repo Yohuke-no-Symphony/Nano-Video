@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>先计算全部目标的作品时间，再批量校验最终轨道、章节和局部关键帧。未选中的对象不参与推移。</summary>
+/// <summary>Computes composition times for all targets before validating final tracks, chapters and local keyframes together. Unselected objects stay in place.</summary>
 public static class BeatFollow
 {
     private const double EPSILON = 1e-8;
@@ -109,7 +109,7 @@ public static class BeatFollow
             return result;
         }
 
-        // 指定键只按原全局时间换算一次。宿主已移动时，扣除其最终起点及效果偏移。
+        // Convert selected keys once from original global time. If the host moved, subtract its final start and effect offset.
         var updated = KeyframeChannel.Index(result, end, owners.Keys);
         var edits = new Dictionary<KeyframeAddress, Keyframe?>();
         foreach (var key in keys)

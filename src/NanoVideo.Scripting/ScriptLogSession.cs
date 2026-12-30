@@ -4,7 +4,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
 
-// 一次求值结束后，即使脚本另起的异步任务仍在执行，也不能把旧日志写到下一帧。
+// After evaluation ends, ignore late logs from asynchronous script tasks so they cannot leak into the next frame.
 internal sealed class ScriptLogSession : IDisposable
 {
     private readonly ScriptRequest request;

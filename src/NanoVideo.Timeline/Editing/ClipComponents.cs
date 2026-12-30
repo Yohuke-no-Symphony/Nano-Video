@@ -5,7 +5,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>所有入口对片段的结构编辑都在一次时间线事务里完成。</summary>
+/// <summary>All entry points perform structural clip edits in a single timeline transaction.</summary>
 public static class ClipComponents
 {
     public static TimelineSequence Attach(TimelineSequence sequence, Guid hostId, EffectInstance component)
@@ -191,7 +191,7 @@ public static class ClipComponents
         effect.Start != 0 || effect.Duration.HasValue || !effect.Enabled ||
         sequence.Parameters.Any(field => field.Address.Target.ObjectId == effect.Id);
 
-    /// <summary>仅当被覆盖的输入仍有相同的稳定标识、方向和类型时，才能直接替换图引用。</summary>
+    /// <summary>Allows direct graph replacement only when every overridden input retains its stable ID, direction and type.</summary>
     public static bool CanRebindOutputs(TimelineSequence sequence, EffectInstance effect, GraphAsset? graph, GraphAsset next)
     {
         if (effect.Role is not (EffectRole.ScriptMachine or EffectRole.PropertyGraph))
@@ -236,7 +236,7 @@ public static class ClipComponents
         return saved.Length == 1 ? null : saved.Where(entry => entry.Id != id).ToArray();
     }
 
-    /// <summary>未指定目标时只恢复到原合成的原地址。手工选择新地址时不得覆盖已有编辑。</summary>
+    /// <summary>Restores to the original composition and address unless a target is specified. A manually selected target must preserve existing edits.</summary>
     public static TimelineSequence RestoreOverride(TimelineSequence sequence, Guid hostId, Guid id,
         CompositionAddress? target = null)
     {

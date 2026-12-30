@@ -24,7 +24,7 @@ public sealed class CrossTemplateTests
              "tracks":[{"name":"校准","notes":[[0,0.375,60,100]]}]}
             """);
         var file = ProjectCreationService.Create(fixture.DirectoryPath, new("混合", 480, 270, new(24)));
-        file = AssetCatalog.Import(AssetCatalog.Import(file, fixture.Path, link: true), events, link: true);
+        file = AssetCatalog.Import(AssetCatalog.Import(file, fixture.Path), events);
         var library = new LibraryCatalog(fixture.DirectoryPath);
         var groups = library.ListGroups();
         var ringGroup = Assert.Single(groups, entry => entry.BuiltIn && entry.Name == "环形频谱");
@@ -73,7 +73,7 @@ public sealed class CrossTemplateTests
 
     private static async Task<ProjectFile> MoveAndReopenAsync(ProjectFile file, AudioFixture fixture, string events)
     {
-        ProjectStore.Save(AssetCatalog.Collect(file));
+        ProjectStore.Save(file);
         File.Delete(fixture.Path);
         File.Delete(events);
         var moved = Path.Combine(fixture.DirectoryPath, "迁移后");
@@ -89,7 +89,7 @@ public sealed class CrossTemplateTests
         Assert.Equal(file.Document.Assets.Select(a => a.Id), reopened.Document.Assets.Select(a => a.Id));
         Assert.All(reopened.Document.Assets, asset =>
         {
-            Assert.False(asset.Linked);
+            Assert.StartsWith("Assets/", asset.Path);
             Assert.False(Path.IsPathRooted(asset.Path));
             Assert.True(File.Exists(AssetCatalog.Resolve(reopened, asset)));
         });
@@ -110,7 +110,7 @@ public sealed class CrossTemplateTests
         Assert.Equal("12", video.GetProperty("nb_frames").GetString());
         Assert.Equal("24/1", video.GetProperty("avg_frame_rate").GetString());
 
-        // 有损压缩后，同一帧应比任意单独图层更接近混合预览。
+        // After lossy encoding, the frame should be closer to the blended preview than to either individual layer.
         var decoded = Path.Combine(file.DirectoryPath, "对照.bgra");
         await ExportTools.RunAsync("ffmpeg", "-v", "error", "-xerror", "-i", destination,
             "-vf", $"select=eq(n\\,{SAMPLE_FRAME})", "-frames:v", "1", "-pix_fmt", "bgra", "-f", "rawvideo", decoded);

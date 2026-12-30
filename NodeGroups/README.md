@@ -1,18 +1,20 @@
-# 独立节点组
+# Standalone node groups
 
-在「模板与节点组」选择「节点组」，双击或将一组节点拖入画布。8 个内置组都不含「画面输出」。将组的图层接到已有的「图层合成」或「画面输出」。空白工程需要先添加「图层与输出 → 画面输出」。
+English · [简体中文](README.zh-CN.md)
 
-选中组后用 Ctrl/⌘ + G 展开或折叠，用 Ctrl/⌘ + Shift + G 解除分组并保留内部连线。选中要复用的节点，点击「保存选区」即可保存个人版本。每次插入都会生成新标识，修改实例不会改动库内原件。
+Choose **Node groups** in **Templates and node groups**, then double-click a group or drag it to the canvas. All eight built-in groups omit the final picture output. Connect their layer to your existing layer compositor or picture output. For an empty project, first add **Layers and output → Picture output**.
 
-| 组 | 主要输入与用途 |
+With a group selected, press Ctrl/⌘ + G to expand or collapse it, or Ctrl/⌘ + Shift + G to ungroup it and keep the internal wires. Select any nodes you want to reuse and click **Save selection** to create a personal version. Each insertion gets new IDs. Editing an instance leaves the library original intact.
+
+| Group | Inputs and use |
 | --- | --- |
-| [环形频谱](Builtin/Builtin.NodeKindRing.json) | 音频驱动环形频谱，谱面提供小节位置 |
-| [分组横条谱](Builtin/Builtin.NodeKindGroupedBars.json) | MIDI 或事件谱驱动横条，默认按源轨道排布 |
-| [分章舞台](Builtin/Builtin.NodeKindStage.json) | 双窗频谱和工程场景驱动舞台与标题。需要底图时另接曲绘与图层合成 |
-| [弧形光轨](Builtin/Builtin.NodeKindLanes.json) | MIDI 或事件谱驱动各轨音符、和弦与长音 |
-| [镜像频谱](Builtin/Builtin.NodeKindMirrorSpectrum.json) | 可由频谱独立驱动，接入音符后按组调整辉光 |
-| [呼吸缩放](Builtin/Builtin.LibraryBreathingZoom.json) | 将已有图层接到组内「图层变换」的图层输入。时间经正弦与区间映射，使缩放在 0.92 至 1.08 间变化 |
-| [声控微粒](Builtin/Builtin.LibraryAudioParticles.json) | 音量与 0.16 比较，分支为粒子选择 1.05 或 0.48 的强度 |
-| [波形倒影](Builtin/Builtin.LibraryWaveMirror.json) | 以 0.45 和 −0.28 的垂直缩放叠加两层波形。非 1080 高度的画布可调整中心 Y 和垂直偏移 |
+| [Circular spectrum](Builtin/Builtin.NodeKindRing.json) | Audio drives the ring. A score provides the position in the bar. |
+| [Grouped note bars](Builtin/Builtin.NodeKindGroupedBars.json) | MIDI or an event score drives bars arranged by source track by default. |
+| [Chapter stage](Builtin/Builtin.NodeKindStage.json) | Dual-window spectrum data and project scenes drive the stage and title. For a background, add artwork and a layer compositor. |
+| [Curved light trails](Builtin/Builtin.NodeKindLanes.json) | MIDI or an event score drives individual notes, chords and sustained notes on each track. |
+| [Mirrored spectrum](Builtin/Builtin.NodeKindMirrorSpectrum.json) | Works from spectrum input alone. With notes connected, glow responds to activity in each group. |
+| [Breathing zoom](Builtin/Builtin.LibraryBreathingZoom.json) | Connect your layer to the layer transform inside the group. A sine wave and range mapping turn time into scale from 0.92 to 1.08. |
+| [Audio-driven particles](Builtin/Builtin.LibraryAudioParticles.json) | A branch compares volume to 0.16 and sets particle strength to 1.05 or 0.48. |
+| [Waveform reflection](Builtin/Builtin.LibraryWaveMirror.json) | Two waveforms overlap with vertical scales of 0.45 and −0.28. Adjust center Y and vertical offset for canvases other than 1080 pixels high. |
 
-完整组合见[工程模板](../Templates/README.md)。从零连线可参考[位移、换色和循环复制](../docs/visual-programming.md)。
+See [project templates](../Templates/README.md) for complete arrangements. To wire a graph from scratch, try [motion, color changes and looped copies](../docs/visual-programming.md).

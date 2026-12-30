@@ -178,7 +178,7 @@ internal sealed class AssetFileEdit(string directory, bool trackMetadata = false
             return;
         }
 
-        // 只撤销本次会话生成且内容未被第三方改动的文件。目录必须为空，绝不递归删除。
+        // Undo only unchanged files created in this session. Remove empty directories only, without recursion.
         var metadata = File.ReadAllBytes(meta);
         if (source is null)
         {

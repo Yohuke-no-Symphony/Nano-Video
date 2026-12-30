@@ -4,7 +4,7 @@ using NanoVideo.Core.Vfx;
 
 namespace NanoVideo.Graph;
 
-/// <summary>图的实例绑定和外部采样。事件区间左开右闭，起点的事件只触发一次。</summary>
+/// <summary>Graph instance bindings and external sampling. Event intervals exclude the start and include the end. Events at the initial position fire once.</summary>
 public sealed record VfxInputs
 {
     public EffectInstance? Instance { get; init; }

@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>统一管理 Assets 下的目录、项目文档、源文件及二进制文件。</summary>
+/// <summary>Manages folders, project documents, source files and binaries under Assets.</summary>
 public static partial class AssetDatabase
 {
     internal static ProjectFile Load(ProjectFile file) => new AssetScan(file).Run(opening: true, reloadDocuments: true);
@@ -65,7 +65,7 @@ public static partial class AssetDatabase
         }
         foreach (var item in document.Assets)
         {
-            Register(item.Linked ? null : item.Path, item.Id, "Media");
+            Register(item.Path, item.Id, "Media");
         }
         foreach (var script in document.Scripts)
         {
@@ -178,7 +178,7 @@ public static partial class AssetDatabase
             }
             catch (JsonException)
             {
-                // 编辑器可继续打开工程并显示资源自身的语法错误。
+                // Let the editor open the project and report syntax errors on the resource.
             }
         }
         return null;

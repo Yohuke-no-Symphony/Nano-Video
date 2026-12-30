@@ -41,7 +41,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         {
             return target;
         }
-        // Find 返回借用的快照，整个还原期间不能被另一个预合成逐出。
+        // Find returns a borrowed snapshot. Prevent other precompositions from evicting it during restoration.
         lock (checkpoints)
         {
             return Restore(target);
@@ -101,7 +101,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
 
     public void Complete(long index, CancellationToken token)
     {
-        // 下游需要真实画面时才读取其输入。反向处理让已经绘制过的上游不用再推进一次。
+        // Read inputs only when a downstream stage needs pixels. Traverse in reverse to avoid advancing upstream stages already drawn.
         for (var i = pending.Count - 1; i >= 0; --i)
         {
             token.ThrowIfCancellationRequested();

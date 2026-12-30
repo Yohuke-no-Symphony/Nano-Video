@@ -14,7 +14,7 @@ public sealed class ScorePrecisionTests(ITestOutputHelper output)
         }
         """;
 
-    // 一枚 RGBA8 纹素承载一个小端有符号定点数。此编码只用于探针的对照组。
+    // Each RGBA8 texel holds one little-endian signed fixed-point number. Only the probe's control uses this encoding.
     private const string PACKED = """
         Texture2D<float4> score;
         float valueAt(float2 p) {

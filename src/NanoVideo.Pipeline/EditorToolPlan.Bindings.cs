@@ -21,7 +21,7 @@ internal sealed partial class EditorToolPlan
         {
             return sequence;
         }
-        // 只暴露当前层中检查器已经识别的动画与驱动属性。未知键不能通过自己声明曲线成为合法目标。
+        // Expose only animated and driven properties recognized by the current layer's inspector. Declaring a curve cannot make an unknown key a valid target.
         var fields = CompositionProperties.Fields(document, filter: requested).ToDictionary(field => field.Address.Target);
         var animated = new HashSet<PropertyReference>();
         foreach (var (target, curve) in curves)

@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
-/// <summary>有序接收完整 BGRA 帧并封装视频。取消操作可由独立线程发起。</summary>
+/// <summary>Encode and mux complete BGRA frames in order. Another thread may request cancellation.</summary>
 public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const int CANCELLED = 4;
@@ -17,12 +17,12 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
     public string Backend { get; private set; } = "";
     public string? FallbackReason { get; private set; }
 
-    /// <summary>根据目标规格初始化编码器，返回实际后端及可选的回退原因。</summary>
+    /// <summary>Initialize the encoder and report the selected backend and any fallback reason.</summary>
     public static VideoEncoderHandle Open(string videoPath, int width, int height, int fpsNumerator,
         int fpsDenominator, bool hevc, int mode) =>
         Open(videoPath, width, height, fpsNumerator, fpsDenominator, hevc ? 1 : 0, mode, 0, 0, 17, 0, 2, false);
 
-    /// <summary>按编码格式、容器和速率控制创建编码会话。启用透明通道时输入非预乘 BGRA。</summary>
+    /// <summary>Create a session for the codec, container and rate control. Alpha input uses straight BGRA.</summary>
     public static unsafe VideoEncoderHandle Open(string path, int width, int height, int fpsNumerator, int fpsDenominator,
         int codec, int mode, int container, int rateControl, int quality, int videoBitrate, int speed, bool alpha)
     {
@@ -52,13 +52,13 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
         }
     }
 
-    /// <summary>加入按输出时间线定位的章节。</summary>
+    /// <summary>Add chapters positioned on the output timeline.</summary>
     public void AddChapter(long startMilliseconds, long endMilliseconds, string title)
     {
         Check(NativeMethods.EncoderChapter(this, startMilliseconds, endMilliseconds, title));
     }
 
-    /// <summary>同步消费一帧。返回后调用方可复用像素缓冲。</summary>
+    /// <summary>Consume one frame synchronously. The caller may reuse the pixel buffer on return.</summary>
     public unsafe void Write(ReadOnlySpan<byte> pixels, int stride, long index)
     {
         fixed (byte* bytes = pixels)
@@ -67,19 +67,19 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
         }
     }
 
-    /// <summary>排空编码队列，附加可选的兼容音轨并写出临时成片。</summary>
+    /// <summary>Drain the encoder, attach a compatible audio track if supplied and finalize the temporary output.</summary>
     public void Complete(string path, string? audioPath)
     {
         Check(NativeMethods.EncoderMux(this, path, audioPath));
     }
 
-    /// <summary>通知编码和封装操作中断。</summary>
+    /// <summary>Signal cancellation to the encoder and muxer.</summary>
     public void Cancel()
     {
         NativeMethods.EncoderCancel(this);
     }
 
-    /// <summary>释放原生会话及打开的媒体文件。</summary>
+    /// <summary>Release the native session and open media files.</summary>
     protected override bool ReleaseHandle()
     {
         NativeMethods.EncoderDestroy(handle);

@@ -29,7 +29,7 @@ internal readonly record struct TimelineRange(double Duration, double Start, dou
         return (this with { Span = next }).MoveTo(anchor - (anchor - Start) * next / Span);
     }
 
-    /// <summary>以另一端为锚点，按手柄在新总长中的比例反算跨度。右端抵达边界后，按剩余宽度缩放。</summary>
+    /// <summary>Anchor the opposite edge and infer the span from the handle ratio. Use the remaining width when the right edge reaches its limit.</summary>
     public TimelineRange ResizeEdge(bool left, double fractionDelta)
     {
         if (ContentDuration <= 0 || fractionDelta == 0)

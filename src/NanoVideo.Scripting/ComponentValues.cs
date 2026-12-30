@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>静态描述和实例值之间的映射。元素路径使用持久 ID，排序不更改任何已有参数、曲线和绑定。</summary>
+/// <summary>Maps static descriptions to instance values. Element paths use persistent IDs so reordering preserves existing parameters, curves and bindings.</summary>
 public static class ComponentValues
 {
     public static string Child(string parent, string id) => parent + "/" +

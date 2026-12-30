@@ -14,7 +14,7 @@ internal sealed class PlaybackTicker
     {
         fallback.Tick += (_, _) =>
         {
-            // 窗口被遮挡或最小化时可能没有合成回调。仍需跟进设备时钟及自然停播。
+            // Obscured or minimized windows may receive no composition callbacks. Track the device clock and natural stops independently.
             if (Stopwatch.GetElapsedTime(lastTick) >= fallback.Interval)
             {
                 Tick?.Invoke();

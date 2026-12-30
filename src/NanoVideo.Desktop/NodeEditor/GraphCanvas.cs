@@ -289,7 +289,7 @@ internal sealed partial class GraphCanvas : Control
                 editor.Select(card.Ids);
                 if (field.CompactPort is { } compact)
                 {
-                    // 打开宽输入框时同时露出对应的分量连线口。
+                    // Expose component ports alongside the expanded input.
                     expandedPorts.Add((card.Members[0].Id, compact, false));
                     Refresh();
                     card = Scene.Cards.First(item => item.Members[0].Id == card.Members[0].Id);

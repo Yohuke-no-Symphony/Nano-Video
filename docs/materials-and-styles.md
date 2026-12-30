@@ -1,59 +1,61 @@
-# 从一个标题开始
+# Start with a title
 
-在「项目」面板新建一个目录，把同一个镜头的时间线、片头文字样式、材质和贴图放在一起。文件类型由扩展名决定。跨目录整理时，直接在面板中移动文件。用系统文件管理器移动时请一并移动同名 `.meta`。跨工程交付前检查链接媒体和字体，详见[工作台](workbench.md)。
+English · [简体中文](materials-and-styles.zh-CN.md)
 
-## 调整文字
+Create a folder in Project and keep a shot's timeline, opening text style, material and textures together. Extensions determine file type. Move files between folders directly in the panel. In the system file manager, move the matching `.meta` too. Check media and fonts before delivery across projects. See [Workbench](workbench.md).
 
-1. 在时间线上添加文字片段，在「视图」中打开「样式」。先选字体与变体，再调字号、字距、行高、填充、描边、阴影和对齐。需要一起交付的字体可放在任意工程目录。使用集合字体时，字体索引从 0 开始。
-2. 在正文框选中一段文字，再改颜色或粗斜体。选区会扩展到完整的组合字符或 Emoji。换行、边距、对齐与参考尺寸始终作用于整段。逐字出现时先排完整段落，已显示的字不会随着后面的字出现而跳行。
-3. 「字符格式」的 **B、I、U、S** 分别切换粗体、斜体、下划线和删除线。亮底表示已开启，角上的短横表示所选文字格式不一。可用左右方向键选按钮，空格切换。不同的数值显示「不同」。批量修改只改变这一个字段，一次撤销即可还原。
-4. 在检查器标题栏的「…」菜单选「另存为」，把当前外观存成 `.nvstyle`。将文件拖到另一个文字片段检查器的「文字样式」字段，或点字段右侧的圆形按钮选择文件，片段就会跟随该样式。要只复制一次外观，可把文件直接拖到时间线上的文字片段。此操作会解除目标片段原有的样式关联。
-5. 在「整段排版」里点九宫格选锚点，或聚焦后按方向键移动。旁边的名称对应文字在排版框中的位置。只选了一个字时，锚点依然作用于整段。多选时如果锚点不一致，九个点保持未选。
-6. 关联后可以单独改一个片段的字号。点该字段旁的回退按钮可重新跟随样式。再次拖入已关联的样式会保留字号等局部覆盖。在「文字样式」中选择「无」可保留当前外观并解除关联。单击项目里的样式文件即可编辑共享外观，修改前留意面板顶部的文件名。
+## Adjust text
 
-文字片段保存正文、局部样式、逐字出现进度和动画。预设保存排版与外观。缺少字体时控制台会提示定位，渲染使用可用的后备字体。预览与导出共用 HarfBuzz 塑形及 Skia 绘制。导出任务会复制工程字体并验证文件摘要。系统字体及后备字形随机器而异。
+1. Add a text clip and open Styles from View. Pick a font and variant, then size, tracking, line height, fill, stroke, shadow and alignment. Store fonts to deliver in any project asset folder. Font collection indices start at 0.
+2. Select text in the body field before changing color, bold or italic. Selection expands to complete combining sequences and emoji. Wrapping, margins, alignment and reference dimensions always affect the paragraph. Character reveal lays out the full paragraph first so visible characters stay on their lines.
+3. **B, I, U, S** toggle bold, italic, underline and strikethrough. A highlighted background indicates on and a corner dash indicates mixed selection. Use Left or Right to choose a button and Space to toggle. Unequal values display as mixed. A batch change edits just that field with one undo.
+4. In Inspector's header “…” menu, use Save As to save the appearance as `.nvstyle`. Drag it to another clip's Text Style field or choose it with the round button on the right to follow the style. Drag directly onto a timeline text clip for a one-time copy of the appearance. This removes any existing style link on the target.
+5. Choose a paragraph anchor on the nine-point grid or focus it and use arrow keys. The adjacent name indicates position in the layout box. Even with one character selected, anchoring affects the paragraph. Mixed anchors in multiple selection leave all nine points unselected.
+6. After linking, change font size on one clip. Use the field reset button to inherit again. Dragging in the same linked style preserves local overrides such as font size. Choosing None in Text Style unlinks while keeping appearance. Click a style file in Project to edit shared appearance. Check the filename atop the panel first.
 
-## 从项目拖入引用
+Clips save body text, local styling, reveal progress and animation. Presets save layout and appearance. Console helps locate missing fonts, and rendering uses available fallbacks. Preview and export share HarfBuzz shaping and Skia drawing. Export copies project fonts and verifies file digests. System fonts and fallback glyphs vary by machine.
 
-先在检查器选好对象，再从「项目」按住一个文件拖到相应字段。悬停时检查器仍显示原对象。确认提示后放开，或移出字段取消。右键点击已赋值的字段，选「定位对象」可在项目中找到文件。需要对照两个对象时，把一个固定到新检查器，再选择另一个。拖入固定窗口的引用只改该窗口对应的对象。
+## Drag references from Project
 
-| 目标字段 | 拖入文件 | 作用 |
+Select an object in Inspector, then drag a file from Project onto a field. Inspector keeps the original object visible while hovering. Release after checking feedback or move out to cancel. Right-click an assigned field and locate the object in Project. To compare objects, pin one in a new Inspector and select another. Dropping into the pinned window changes only its object.
+
+| Field | File | Effect |
 | --- | --- | --- |
-| 片段素材 | 与片段类型匹配的媒体 | 替换当前片段的来源 |
-| 文字样式 | `.nvstyle` | 关联样式文件。只想复制外观时，改拖到时间线上的文字片段 |
-| 特效图、材质实例 | 同用途的 `.nvgraph` 或 `.nvmat` | 替换所选特效的图或材质，保留兼容的输入和覆盖 |
-| 材质的着色器或单个 Pass | 工程内的 `.hlsl` | 修改主着色器或指定 Pass 的着色器。单个 Pass 可恢复继承 |
-| 材质文件的普通贴图 | 图片或视频 | 修改材质，所有沿用该值的实例都会更新。修改前可在材质检查器查看引用数 |
-| 片段特效的普通贴图 | 图片或视频 | 覆盖此实例。即使拖入与来源相同的文件，也会固定为此实例的设置。选第一项可恢复跟随材质 |
-| 工程字体 | 可用字体文件 | 换用文件的第一个字面，集合字体随后可另选索引 |
-| 音乐来源、效果音频输入 | 音频或带音轨的视频 | 只接受完整文件。音乐来源也可接 MIDI，换来源后清除旧的校正拍点 |
-| 节点属性 | 对应的素材、材质、节点脚本或子图 | 先更新属性草稿，确认应用后写入节点 |
-| 预合成来源 | 可引用的 `.nvtimeline` | 将选中的预合成片段关联到另一条时间线 |
-| 预合成实例的公开字段 | 对应媒体或工程字体 | 只覆盖选中的实例。点回退按钮重新继承来源 |
-| 实时组件脚本 | 输入、输出标识和类型兼容的 C# 组件 | 保留实例、参数、关键帧和绑定。换脚本不会授予工程运行权限 |
-| 实时组件对象 | 符合脚本声明的素材、材质、样式或字体 | 关联到对应的 `Guid` 输入。轨道和片段引用从下拉列表选择 |
+| Clip asset | Matching media | Replace this clip's source |
+| Text style | `.nvstyle` | Link a style. Drop on the timeline text clip to copy appearance only |
+| Effect graph or material instance | `.nvgraph` or `.nvmat` with matching purpose | Replace graph or material and retain compatible inputs and overrides |
+| Material shader or individual pass | Project `.hlsl` | Change main or per-pass shader. Individual passes can restore inheritance |
+| Ordinary material file texture | Image or video | Change the material for every inheriting instance. Check reference count in material Inspector first |
+| Ordinary clip effect texture | Image or video | Override this instance, even when dropping the source file again. Choose the first item to follow the material |
+| Project font | Available font file | Use the first face, then choose another index for collections |
+| Music source or effect audio input | Audio or video with sound | Whole files only. Music sources also accept MIDI. Replacement clears corrected beats |
+| Node property | Matching media, material, node script or subgraph | Update the draft, then apply to write the node |
+| Precomposition source | Eligible `.nvtimeline` | Link the selected precomposition clip to another timeline |
+| Published precomposition field | Matching media or project font | Override this instance only. Reset to inherit |
+| Live component script | C# component with compatible input and output IDs and types | Preserve instance, parameters, keys and bindings. Replacement grants no execution permission |
+| Live component object | Declared media, material, style or font | Bind to the `Guid` input. Select tracks and clips from the dropdown |
 
-渐变、曲线和读取前序步骤结果的槽位有各自的编辑方式。需要使用视频的某一段时，先把选段放到时间线上，再从支持片段来源的输入字段选择它。失联文件、锁定对象、跨工程拖入和会造成循环依赖的引用会被拒绝。
+Gradients, curves and slots reading previous steps have dedicated editors. To use part of a video, place the range on the timeline first and select it in a clip-compatible input. Offline files, locked objects, cross-project drops and circular references are rejected.
 
-## 给标题加一层滤镜
+## Add a filter to the title
 
-在标题所在目录创建 HLSL 滤镜，保存后从着色器创建材质，双击 `.nvmat` 预览。将材质应用到标题片段，再到「检查器」里调这个片段的参数。要给整组画面加同一个滤镜，可将材质应用到组，或在希望处理的画面上方放置调整层。
+Create and save an HLSL filter in the title folder, create a material from the shader and double-click `.nvmat` to preview. Apply it to the title clip and adjust instance parameters in Inspector. For a group, apply to the group or place an adjustment layer above the intended picture.
 
-组件内保留材质槽。点槽旁的「定位到材质实例」，可展开组件列表下方对应的材质面板。每个直接使用材质的组件都有独立的实例面板，即使引用同一文件也可分别设置参数。点面板的「…」可编辑共享材质、在项目中定位或让实例参数重新跟随共享值。
+The material slot stays on the component. Locate Material Instance beside it expands the corresponding panel below the component list. Each component using a material directly gets an independent instance panel even when sharing a file. Use “…” to edit or locate the shared material or restore inherited values.
 
-例如，下面的滤镜允许按比例改变原图颜色。启用编译器优化时，只有实际使用的变量参与反射。
+This filter scales source colors. Compiler optimization limits reflection to variables actually used.
 
 ```hlsl
 Texture2D<float4> inputLayer;
 SamplerState linearSampler;
 float2 resolution;
 
-// @group "色调"
-// @range "强度" min=0 max=1 default=0.5
+// @group "Tint"
+// @range "Intensity" min=0 max=1 default=0.5
 float Intensity;
-// @color "颜色" default=#66CCFF
+// @color "Color" default=#66CCFF
 float4 Tone;
-// @vector2 "偏移" default=(0,0)
+// @vector2 "Offset" default=(0,0)
 float2 Offset;
 
 float4 PSMain(float4 pos : SV_Position) : SV_Target
@@ -64,45 +66,45 @@ float4 PSMain(float4 pos : SV_Position) : SV_Target
 }
 ```
 
-| 声明 | 面板与运行方式 |
+| Declaration | UI and runtime |
 | --- | --- |
-| `// @toggle "启用" default=true` | 用复选框切换数值 |
-| `// @enum "模式" options=(柔和,清晰,鲜明) default=1` | 选项序号从 0 开始 |
-| `// @texture "噪声"` 与 `Texture2D<float4> Noise` | 可绑定图片或视频。为采样器选择线性或点采样，以及钳制、重复或镜像 |
-| `float4 Noise_ST` | 面板显示平铺和偏移。着色器用 `uv * Noise_ST.xy + Noise_ST.zw` 取样，默认值为 `(1,1,0,0)` |
-| `// @gradient "渐变"` 或 `// @curve "映射"` 与 `Texture2D<float4>` | 由材质生成 256 × 1 查找表。横坐标取 0 到 1，纵坐标取 0.5。曲线值从红色通道读取 |
-| `// @hide` | 隐藏由代码提供的参数。只读结构化缓冲区默认隐藏 |
+| `// @toggle "Enabled" default=true` | Checkbox toggles a number |
+| `// @enum "Mode" options=(Soft,Clear,Vivid) default=1` | Option indices start at 0 |
+| `// @texture "Noise"` and `Texture2D<float4> Noise` | Image or video. Choose linear or point sampling and clamp, repeat or mirror addressing |
+| `float4 Noise_ST` | Panel exposes tiling and offset. Sample with `uv * Noise_ST.xy + Noise_ST.zw`, default `(1,1,0,0)` |
+| `// @gradient "Gradient"` or `// @curve "Mapping"` with `Texture2D<float4>` | Material generates a 256 × 1 lookup table. Sample X from 0 to 1 and Y at 0.5. Read curves from red |
+| `// @hide` | Hide code-supplied parameters. Read-only structured buffers are hidden by default |
 
-同一个着色器可创建多份材质。编辑材质文件会改变共享参数，编辑时间线中的特效实例只影响当前用法。普通数值和二维向量可插关键帧，向量的两个分量共用关键帧时间，分别设置曲线。播放时先取着色器默认值，再依次应用共享值、实例值和当前帧动画。图中的显式输入及脚本绘制命令也可传入参数。
+One shader can support many materials. Editing a material file changes shared values. Editing a timeline effect instance affects one use. Ordinary numbers and 2D vectors support keyframes. Both axes share key times and have separate curves. Playback starts with shader defaults and applies shared values, instance values and frame animation in sequence. Explicit graph inputs and script drawing commands can also pass parameters.
 
-在实例里可单独替换贴图、采样器、渐变色标或曲线控制点。采样器显示实际继承的模式。点某一项的恢复按钮只清除本地设置。恢复全部参数时仍会保留动画和驱动。渐变和曲线描述纹理上的取值，时间线关键帧描述随时间变化的属性。
+Override individual textures, samplers, gradient stops or curve points per instance. Samplers show the actual inherited mode. Resetting an item clears only local settings. Resetting all parameters preserves animation and drivers. Gradients and curves describe texture values. Timeline keys describe changes over time.
 
-如果修改 HLSL 后出现「未匹配的材质参数」，可将原值重新绑定到兼容的参数，或移除旧设置。不同 Pass 共享同名参数时需保持类型相容，含义不同的参数应在源码里分开命名。
+If unmatched material parameters appear after an HLSL edit, rebind old values to compatible parameters or remove them. Names shared across passes require compatible types. Give parameters with different meanings distinct names in source.
 
-### 更换 Shader
+### Change shaders
 
-材质文件保存共享设置，并引用单独的 HLSL 文件或着色器图。在实例面板的「共享 Shader」或 `.nvmat` 的「Shader」字段中，点击文件名可在「项目」中定位，点击右侧圆形按钮可打开选择窗。可以按名称或路径搜索，有着色器图时也可按类型筛选。窗口左下角显示材质名和引用数。
+A material saves shared settings and references a separate HLSL file or shader graph. In the instance's Shared Shader or the `.nvmat` Shader field, click the filename to locate it in Project or the round button to open the picker. Search by name or path and filter by type when shader graphs exist. The bottom left shows material name and reference count.
 
-在已授权的工程里，选择另一项即可并排比较两个 Shader 在当前共享设置下的样球。下方的参数列表显示沿用值、新默认值和未匹配的旧设置。点击「更换 Shader」后，引用此材质的实例会一起更新。取消不会写入文件。
+In a trusted project select another shader to compare spheres side by side with current shared settings. The parameter list shows reused values, new defaults and unmatched old settings. Change Shader updates all referencing instances. Cancel leaves the file untouched.
 
-切换后保留材质 ID、实例覆盖和动画。内部名称、参数种类与数值分量数相符时自动沿用已有值。例如 `float gain` 改为 `float2 gain` 时，旧标量暂时失配，新向量使用默认值。可在「未匹配的材质参数」中重绑或移除旧设置，保留旧设置时切回原 Shader 可恢复原值。多 Pass 材质的主 Shader 只影响跟随主设置的 Pass。使用着色器图时需要材质没有显式 Pass。
+Switching retains material ID, instance overrides and animation. Matching internal names, parameter kinds and component counts preserve values. Changing `float gain` to `float2 gain` leaves the scalar unmatched and starts the vector at default. Rebind or remove unmatched settings, or retain them to recover values when switching back. In multi-pass materials only inheriting passes follow the main shader. Shader graphs require no explicit passes.
 
-组件材质槽和实例参数使用时间线的撤销、重做。更换 Shader 和修改共享参数使用项目历史，会同步写回 `.nvmat`。切换面板后也可以从「编辑」菜单选择「撤销项目操作」或「重做项目操作」。
+Component slots and instance parameters use timeline undo and redo. Shader replacement and shared parameter changes use project history and write `.nvmat` immediately. After switching panels use Undo Project Operation or Redo Project Operation under Edit.
 
-### 多步处理
+### Multiple passes
 
-只有一个滤镜时直接选着色器即可。需要多遍模糊时，添加两个处理步骤，分别选择水平和垂直滤镜。第二步的输入设为「自动」时读取上一步输出。合成时可在其他纹理槽选择「原始画面」或已启用的前序步骤。一个步骤可以单独设置分辨率比例和启用条件。禁用上游步骤时，应同步调整手动绑定的下游输入。
+Select a shader directly for a single filter. For multi-pass blur add horizontal and vertical filters. Automatic input on the second pass reads the first output. Other texture slots may select the original picture or enabled earlier passes. Set resolution scale and enable conditions per step. Adjust downstream manual inputs when disabling upstream steps.
 
-- `Passes` 为空时运行默认着色器一次。显式添加步骤后，按列表顺序运行启用的步骤。步骤未指定着色器时沿用材质的着色器。
-- `Inputs` 的键是着色器中的纹理名。值 `-1` 表示原始输入，非负整数表示从 0 开始的步骤索引。界面从第 1 步开始计数。
-- 展开「着色器入口与条件」可指定顶点、像素或计算入口。材质的关键字以空格分隔，编译为值为 1 的宏。填写启用条件后，仅在包含该关键字时运行该步骤。
-- 中间结果使用高精度纹理。编译、后备设备和支持的数据类型见 [HLSL](hlsl.md)。
+- Empty `Passes` runs the default shader once. Explicit steps run in list order when enabled. Steps without a shader inherit the material shader.
+- `Inputs` keys are shader texture names. `-1` means original input. Nonnegative values are zero-based pass indices. The UI numbers steps from 1.
+- Expand shader entries and conditions for vertex, pixel or compute entry points. Space-separated material keywords compile to macros with value 1. A conditional pass runs only when its keyword is present.
+- Intermediate textures use high precision. See [HLSL](hlsl.md) for compilation, fallback devices and supported data types.
 
-### 节点图与脚本
+### Graphs and scripts
 
-在节点图中插入材质，会创建 `LoadMaterial` 和 `ApplyMaterial`。把输入画面接到后者，还可在材质连线中插入 `SetMaterialFloat` 或 `SetMaterialVector`。从同一个载入节点分出去的两条支路可分别设置参数。
+Inserting a material into a graph creates `LoadMaterial` and `ApplyMaterial`. Connect input picture to the latter. Insert `SetMaterialFloat` or `SetMaterialVector` on the material connection. Branches from one loader can set parameters independently.
 
-C# 绘制节点可通过工程资源标识构造独立实例。下例假设调用方已提供帧上下文 `context`、资源标识 `materialId`、`styleId` 和标题 `title`。
+C# drawing nodes can create independent instances by project asset ID. This example assumes a frame context `context`, asset IDs `materialId` and `styleId` and a `title`.
 
 ```csharp
 var material = context.Materials.CreateInstance(materialId);
@@ -118,7 +120,7 @@ var command = new DrawCommand(200, 120, 880, 160, 0xFFFFFFFF)
 };
 ```
 
-需要调整查找表时，可在同一个实例上调用 `SetGradient`、`SetCurve` 和 `SetSampler`。下例假设材质已声明对应的渐变、曲线和采样器。
+Call `SetGradient`, `SetCurve` and `SetSampler` on the same instance to adjust lookup tables. Here the material already declares the corresponding gradient, curve and sampler.
 
 ```csharp
 material.SetGradient("Ramp", 0xFF10253C, 0xFF78D7C8, 0xFFFFEBC1);
@@ -126,25 +128,25 @@ material.SetCurve("Falloff", new Keyframe(0, 1), new Keyframe(1, 0));
 material.SetSampler("RampSampler", "Linear Clamp");
 ```
 
-把 `command` 加入绘制节点输出。脚本工作进程只传递参数和资源标识，实际绘制由帧管线完成。双击源码默认打开外部 IDE，偏好设置可切换编辑器。参见[解决方案、热更新与编译诊断](script-projects.md)。
+Add `command` to the drawing node output. The script worker passes parameters and asset IDs. The frame pipeline draws. Double-clicking source opens the external IDE by default. Change editors in Preferences. See [Solutions, hot reload and compilation diagnostics](script-projects.md).
 
-保留版本和排队导出时，NanoVideo 从活动绘制节点的 `Evaluate` 入口静态查找 `CreateInstance`、`new MaterialInstance`、`SetTexture` 和 `DrawCommand.TextStyleId` 使用的资源。直接写入的 GUID、局部常量和可追踪的辅助方法返回值会自动纳入版本。材质引用的着色器、include、共享贴图和样式引用的工程字体也会一起收集。分析过程不执行用户代码。
+When retaining versions or queueing export, NanoVideo statically searches from active drawing nodes' `Evaluate` entry for resources used in `CreateInstance`, `new MaterialInstance`, `SetTexture` and `DrawCommand.TextStyleId`. Literal GUIDs, local constants and traceable helper results are included automatically, alongside material shaders, includes, shared textures and project fonts referenced by styles. Analysis executes no user code.
 
-如果脚本按运行时输入拼接 GUID、查表或从外部数据选择资源，请在**实际使用的绘制节点脚本**里用独立一行的 `// @resource` 声明每个可能用到的资源。下一例的两个 ID 应替换为工程中对应材质与贴图的 `.meta` 文件所记录的 GUID。
+For GUIDs assembled from runtime inputs, table lookups or assets selected from external data, declare each possible resource on a standalone `// @resource` line in the **drawing node script actually used**. Replace these IDs with GUIDs from the material and texture `.meta` files.
 
 ```csharp
 // @resource 71890c1f-3337-4216-b0f0-ddc7925dbef8
 // @resource 475e81b1-83bc-4da7-a219-2ece1ecfe299
 ```
 
-每行只写一个 ID。声明缺失的资源或写错 ID 时，版本检查会报错，请修复引用再导出。字符串里的示例、普通注释和代码行末的注释都不会被视作声明。未连到输出的绘制节点和停用的效果也不会额外带入这些素材。
+Use one ID per line. Missing resources or incorrect IDs cause version check errors. Fix references before export. Examples inside strings, ordinary comments and trailing comments do not count. Disconnected drawing nodes and disabled effects add no extra assets.
 
-在项目面板同时复制绘制脚本和贴图时，副本会更新独占行声明以及资源 API 可以追踪到的 GUID 字面量。如果 GUID 常量写在辅助文件里，选中该文件一起复制。没有选中的文件保持原样。对于运行时拼接、外部配置和动态查表，还要同步检查决定实际取值的数据。可从贴图右键「查看引用」核对结果。
+Copying drawing scripts and textures together in Project updates standalone declarations and GUID literals traceable through asset APIs in the copies. Include helper files containing GUID constants in the selection. Unselected files remain unchanged. For runtime assembly, external configuration and dynamic tables, also check data determining actual values. Right-click a texture and view references to confirm.
 
-## 决定处理位置与叠放顺序
+## Choose processing space and stacking order
 
-- 希望变形跟着片段旋转，勾选「在蒙版与变换前处理」。希望光晕延伸到遮罩外，使用变换后的画布效果。
-- 调整层处理当前位置下方已经合成的画面。上方的标题或角标保持原样。调整层的蒙版和不透明度控制处理结果的覆盖范围。
-- 默认队列按同级轨道从下到上分配 100、200、300 等值。移动轨道会立即改变自动顺序。隐藏轨道和空轨道保留自己的位置，组和预合成在内部独立排序。
-- 需要固定顺序时展开渲染顺序设置。数值大的画面靠前。同值按轨道原顺序决定。优先使用片段的手动值，其次为轨道的手动值，再其次为片段明确指定的材质队列，最后跟随轨道。附加材质默认不改变顺序。
-- 转场两侧的片段队列不同时，转场整体跟随轨道。点「恢复自动」可清除当前对象的手动值，片段还会清除指定的材质来源。轨道本身设有手动值时，片段仍会继承该值。
+- To rotate deformation with a clip, enable processing before masks and transforms. For glow outside a mask, use a post-transform canvas effect.
+- Adjustment layers process the composite below their position. Titles or badges above remain intact. Adjustment masks and opacity limit coverage.
+- Default queues assign sibling tracks 100, 200, 300 and so on from bottom up. Moving tracks updates automatic order immediately. Hidden and empty tracks retain slots. Groups and precompositions sort internally.
+- Expand render order to fix positions. Larger numbers appear in front. Ties follow original track order. Priority is manual clip value, manual track value, an explicitly designated material queue on the clip, then track order. Adding a material preserves order by default.
+- Transitions between clips with different queues follow the track as a whole. Restore Automatic clears the current object's manual value and a clip's designated material source. A manual track value still passes to the clip.

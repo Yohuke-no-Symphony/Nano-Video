@@ -21,14 +21,14 @@ public sealed class LibraryRoundTripTests : IDisposable
         var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原工程"));
         var wave = Path.Combine(project.DirectoryPath, "外部音频.wav");
         File.WriteAllBytes(wave, [1, 2, 3]);
-        project = AssetCatalog.Import(project, wave, link: true);
+        project = AssetCatalog.Import(project, wave);
         var chapter = new TimelineMarker(Guid.NewGuid(), "章节", 4.5, MarkerKind.Chapter);
         project = project with
         {
             Document = project.Document with { Sequence = new() { Markers = [chapter] }, MasterId = project.Document.Assets[0].Id, Export = new(Hevc: true) }
         };
         var template = catalog.SaveTemplate("个人舞台", project);
-        Assert.True(Assert.Single(project.Document.Assets).Linked);
+        Assert.StartsWith("Assets/", Assert.Single(project.Document.Assets).Path);
         Assert.DoesNotContain(root.FullName, File.ReadAllText(template.Path));
         Directory.Delete(project.DirectoryPath, true);
         Assert.Equal(template, Assert.Single(catalog.ListTemplates()));
@@ -38,7 +38,7 @@ public sealed class LibraryRoundTripTests : IDisposable
         Assert.Equal(chapter, Assert.Single(opened.Document.Sequence.Markers));
         Assert.True(opened.Document.Export.Hevc);
         var audio = Assert.Single(opened.Document.Assets);
-        Assert.False(audio.Linked);
+        Assert.StartsWith("Assets/", audio.Path);
         Assert.Equal(audio.Id, opened.Document.MasterId);
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(opened, audio)));
         Assert.Empty(catalog.ListTemplates());
@@ -99,7 +99,7 @@ public sealed class LibraryRoundTripTests : IDisposable
     }
 
     [Fact]
-    public void BuiltInEntriesAreReadOnlyAndLocalAssetLinksAreRejected()
+    public void BuiltInEntriesAreReadOnlyAndExternalPathsAreRejected()
     {
         var folder = Path.Combine(root.FullName, "app", "Templates", "Builtin");
         JsonFile.Write(Path.Combine(folder, "舞台.nvproj"), ProjectDocument.CreateDefault("舞台"));
@@ -111,7 +111,7 @@ public sealed class LibraryRoundTripTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => catalog.Delete(entry));
         Assert.Throws<InvalidDataException>(() => catalog.Delete(entry with { BuiltIn = false }));
         var loaded = catalog.OpenTemplate(entry);
-        ProjectAsset link = new(Guid.NewGuid(), AssetKind.Audio, Path.Combine(root.FullName, "a.wav"), true);
+        ProjectAsset link = new(Guid.NewGuid(), AssetKind.Audio, Path.Combine(root.FullName, "a.wav"));
         JsonFile.Write(entry.Path, loaded.Document with { Assets = [link] });
         Assert.Throws<InvalidDataException>(() => catalog.OpenTemplate(entry));
         Assert.True(File.Exists(entry.Path));
@@ -123,7 +123,7 @@ public sealed class LibraryRoundTripTests : IDisposable
         var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("空工程"));
         var saved = catalog.SaveTemplate("同名", project);
         Assert.Throws<IOException>(() => catalog.SaveTemplate("同名", project));
-        var missing = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "丢失.mid"), true);
+        var missing = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/丢失.mid");
         var broken = project with { Document = project.Document with { Assets = [missing] } };
         Assert.Throws<FileNotFoundException>(() => catalog.SaveTemplate("未完成", broken));
         Assert.Equal(saved, Assert.Single(catalog.ListTemplates()));

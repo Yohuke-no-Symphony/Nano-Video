@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rendering;
 
-/// <summary>预先录制绘制指令，在合成线程真正获得画布时按音频时钟选择画面。</summary>
+/// <summary>Record drawing commands ahead of time and select the frame by audio time when the compositor acquires a canvas.</summary>
 internal sealed class PlaybackFrames
 {
     private readonly Lock gate = new();
@@ -23,7 +23,7 @@ internal sealed class PlaybackFrames
     {
         lock (gate)
         {
-            // 入队也会淘汰过期帧。即使队首是未来帧，也要让窗口先画出已到期的 active。
+            // Enqueueing also evicts expired frames. Present the active frame even if the queue head lies in the future.
             if (active is { Drawn: false } && active.Request.Slot.Seconds <= position)
             {
                 return true;
@@ -42,7 +42,7 @@ internal sealed class PlaybackFrames
                 Clear();
                 generation = request.Generation;
             }
-            // 窗口遮挡时没有绘制回调。仍然回收已过期的图像和原生缓冲。
+            // An obscured window receives no draw callbacks. Release expired images and native buffers here too.
             var entry = new PlaybackFrame(request, picture);
             pending.Enqueue(entry);
             compositor?.Submit(entry);
@@ -54,7 +54,7 @@ internal sealed class PlaybackFrames
     private PlaybackFrame? Advance(double deadline)
     {
         PlaybackFrame? retired = null;
-        // 中间帧尚未到达时保持上一张已到期的画面，避免把队列中的未来帧提前显示。
+        // Hold the last due frame when an intermediate frame is missing to avoid showing a future frame early.
         while (pending.TryPeek(out var next) && next.Request.Slot.Seconds <= deadline)
         {
             if (retired is null)
@@ -63,7 +63,7 @@ internal sealed class PlaybackFrames
             }
             else
             {
-                // 同一次追帧中略过的图片没有进入绘制，及时归还缓冲。
+                // Return buffers immediately for images skipped while catching up.
                 active?.Release();
             }
             active = pending.Dequeue();
@@ -84,7 +84,7 @@ internal sealed class PlaybackFrames
                 {
                     return;
                 }
-                // 以较快的一侧估算完成时间。直接用均值会让低于平均耗时的帧在音频区间之前出现。
+                // Estimate from faster frames. The mean would present faster frames before their audio interval.
                 retired = Advance(position + DrawLead);
                 if (active is null || active.Request.Token.IsCancellationRequested)
                 {
@@ -122,13 +122,13 @@ internal sealed class PlaybackFrames
             sample?.Complete(context, destination => borrowed.Draw(destination, context), clock);
             var elapsed = Stopwatch.GetElapsedTime(start).TotalSeconds;
             var interval = request.Slot.Interval;
-            // 只按第一次合成该帧的实际成本预测。复用已上传纹理的重绘开销通常小得多。
+            // Predict from the first composition cost. Redrawing an uploaded texture is usually much cheaper.
             lock (gate)
             {
                 if (generation == current && !borrowed.Drawn)
                 {
                     borrowed.Drawn = true;
-                    // 纹理已经合成完成。不可把诊断用的 GPU 等待计入下一帧的提前量。
+                    // Composition is complete. Exclude diagnostic GPU waits from the lead time for the next frame.
                     if (prepared)
                     {
                         drawSeconds = 0;
@@ -144,7 +144,7 @@ internal sealed class PlaybackFrames
         finally
         {
             borrowed?.Release();
-            // 最后一次释放可能归还整帧图像或原生材质缓冲。不要阻塞选帧锁或推迟新画面的绘制。
+            // The last release can return a whole image or native material buffer. Keep it outside the selection lock and drawing path.
             retired?.Release();
         }
     }

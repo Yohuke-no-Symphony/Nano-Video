@@ -244,7 +244,7 @@ public sealed class TrackGroupTests
     {
         var tracks = Enumerable.Range(1, 21).Select(number => $"Part {number:D2}").ToArray();
         tracks[20] = "末轨 · Timpani";
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "parts.mid", false);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/parts.mid");
         NoteGroupDefinition one = new(Guid.NewGuid(), "A") { MatchNames = ["Part", "Timpani"] };
         NoteGroupDefinition two = new(Guid.NewGuid(), "B");
         var original = new NoteGroupScheme(Guid.NewGuid(), "方案")
@@ -298,7 +298,7 @@ public sealed class TrackGroupTests
     [AvaloniaFact]
     public async Task ResetIncludesFilteredTracksAndCancelPreservesInput()
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "a.mid", false);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/a.mid");
         var group = new NoteGroupDefinition(Guid.NewGuid(), "合并") { MatchNames = ["琴"] };
         string[] tracks = ["", "琴"];
         var original = new NoteGroupScheme(Guid.NewGuid(), "方案")
@@ -344,8 +344,8 @@ public sealed class TrackGroupTests
     [AvaloniaFact]
     public void MultipleSourcesAreExplicitAndRetainIndependentAssignments()
     {
-        var first = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "first.mid", false);
-        var second = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "second.mid", false);
+        var first = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/first.mid");
+        var second = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/second.mid");
         var model = new TrackGroupViewModel(new(Guid.NewGuid(), "方案"), [first, second], (a, _) => Task.FromResult((new[] { a.Name }, new[] { a.Id.ToString() })));
         Assert.Equal(-1, model.SourceIndex);
         Assert.Empty(model.Visible);
@@ -383,7 +383,7 @@ public sealed class TrackGroupTests
     [AvaloniaFact]
     public void RelinkConflictKeepsOriginalAssignmentUntilTheUserReassigns()
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "score.mid", false);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/score.mid");
         NoteGroupDefinition group = new(Guid.NewGuid(), "A");
         var old = new NoteGroupAssignment(asset.Id, ["A"], [group.Id]) { TrackKeys = ["old"] };
         var original = new NoteGroupScheme(Guid.NewGuid(), "方案") { Groups = [group], Assignments = [old] };
@@ -405,8 +405,8 @@ public sealed class TrackGroupTests
     [Fact]
     public void OnlyUpstreamBindingsAreEligibleAcrossSubgraphsAndBlackboardReads()
     {
-        var unrelated = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "first.mid", false);
-        var target = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "second.mid", false);
+        var unrelated = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/first.mid");
+        var target = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/second.mid");
         var input = Subgraphs.Port(true, "Input", "Notes", 0, 0);
         var read = GraphBlackboard.Read(input, 0, 0);
         var group = NodeCatalog.Create("NoteGroups", 0, 0);

@@ -82,7 +82,7 @@ public sealed class MusicEditorTests : IDisposable
     [AvaloniaFact]
     public async Task EventScoreInitiallyShowsAllTracksEvenWithALegacyChannel()
     {
-        var notes = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "事件谱.json"), true);
+        var notes = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "事件谱.json"));
         await File.WriteAllTextAsync(notes.Path, """
             {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,
              "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60]]}]}
@@ -112,8 +112,8 @@ public sealed class MusicEditorTests : IDisposable
     [AvaloniaFact]
     public async Task SwitchingToAnEventScoreClearsAnIncompatibleChannelAndUndoRestoresTheMidiSource()
     {
-        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.mid"), true);
-        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.json"), true);
+        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.mid"));
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.json"));
         using (var output = File.Create(midi.Path))
         {
             output.Write("MThd"u8);
@@ -254,7 +254,9 @@ public sealed class MusicEditorTests : IDisposable
         var file = FileFor(new() { Controllers = [controller], Tracks = [track] }, a, b);
         using var editor = new MusicEditorViewModel(file);
         var first = editor.Pending;
-        editor.Asset = b;
+        var importedA = editor.Assets.Single(asset => asset.Id == a.Id);
+        var importedB = editor.Assets.Single(asset => asset.Id == b.Id);
+        editor.Asset = importedB;
         await Task.WhenAll(first, editor.Pending);
         Assert.Equal(b.Id, editor.Preview!.Asset.Id);
         Assert.Equal(2, editor.Assets.Length);
@@ -264,7 +266,7 @@ public sealed class MusicEditorTests : IDisposable
         editor.FirstSeconds = .5m;
         editor.Generate();
         Assert.Equal(105, editor.Beats.Bpm);
-        editor.Asset = a;
+        editor.Asset = importedA;
         await editor.Pending;
         Assert.Empty(editor.Beats.Points);
         var running = editor.DetectAsync();
@@ -281,10 +283,10 @@ public sealed class MusicEditorTests : IDisposable
         Assert.Equal(105, editor.Current.AssetBeats[b.Id].Bpm);
         Assert.Null(editor.Current.Beats);
         Assert.Empty(controller.AssetBeats);
-        editor.Asset = b;
+        editor.Asset = importedB;
         await editor.Pending;
         Assert.Equal(105, editor.Beats.Bpm);
-        editor.Asset = a;
+        editor.Asset = importedA;
         await editor.Pending;
         Assert.Equal(.8, editor.Beats.Points[1]);
         Assert.Equal(2, Directory.GetFiles(Path.Combine(root.FullName, "caches", "audio"), "*.f32").Length);
@@ -299,7 +301,7 @@ public sealed class MusicEditorTests : IDisposable
         var previous = UiLanguage.Current;
         UiLanguage.Use(language, initialize: true);
         var audio = Wave("同步鼓点", false);
-        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "音符.json"), true);
+        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "音符.json"));
         await File.WriteAllTextAsync(midi.Path, """
             {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,
              "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60],[1,1.5,67,86],[2,3.25,64,127]]}]}
@@ -371,8 +373,8 @@ public sealed class MusicEditorTests : IDisposable
     }
 
     private ProjectFile FileFor(TimelineSequence sequence, params ProjectAsset[] assets) =>
-        new(Path.Combine(root.FullName, "编辑.nvproj"),
-            ProjectDocument.CreateDefault("节拍校正") with { Assets = assets, Sequence = sequence });
+        FixtureMedia.Stage(new(Path.Combine(root.FullName, "编辑.nvproj"),
+            ProjectDocument.CreateDefault("节拍校正") with { Assets = assets, Sequence = sequence }));
 
     private ProjectAsset Wave(string name, bool silent)
     {
@@ -383,7 +385,7 @@ public sealed class MusicEditorTests : IDisposable
             var value = silent ? 0 : (short)(15000 * Math.Exp(-offset / 800d) * Math.Cos(offset * .14));
             return ((short)value, (short)value);
         });
-        return new(Guid.NewGuid(), AssetKind.Audio, path, true);
+        return new(Guid.NewGuid(), AssetKind.Audio, path);
     }
 
     private static void Click(Window window, string name)

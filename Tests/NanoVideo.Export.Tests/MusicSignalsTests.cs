@@ -14,7 +14,7 @@ public sealed class MusicSignalsTests
     public async Task SilentRoutingDoesNotMuteAnalysisAndSamplingNeverReopensMediaOrUsesTheLastFrame()
     {
         using var input = new AudioFixture();
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path);
         var group = new Track(Guid.NewGuid(), "组", TrackKind.Group) { Muted = true };
         var clip = new Clip(Guid.NewGuid(), "时间映射", ClipKind.Audio, 1, .75)
         {
@@ -64,7 +64,7 @@ public sealed class MusicSignalsTests
         Assert.False(Directory.Exists(Path.Combine(input.DirectoryPath, "caches", "timeline-audio")));
         var times = Enumerable.Range(0, 200).Select(i => i / 100d).ToArray();
         var expected = times.Select(t => At(signals, slow, t)).ToArray();
-        File.Delete(input.Path);
+        File.Delete(FixtureMedia.Resolve(file, asset));
         Directory.Delete(Path.Combine(input.DirectoryPath, "caches"), true);
         Parallel.ForEach(Enumerable.Range(0, times.Length).Reverse(), i =>
         {
@@ -78,7 +78,7 @@ public sealed class MusicSignalsTests
     public async Task IndependentBandPeakAndRmsReuseTheProjectSpectrum()
     {
         using var input = new AudioFixture();
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path);
         var tone = new MusicController(Guid.NewGuid(), "测试频带") { AssetId = asset.Id, LowHz = 850, HighHz = 1100 };
         var bass = tone with { Id = Guid.NewGuid(), LowHz = 20, HighHz = 80 };
         var peak = Driver(tone, MusicOutput.BandPeak);
@@ -103,7 +103,7 @@ public sealed class MusicSignalsTests
         await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=32x16:rate=10:duration=1",
             "-itsoffset", "0.25", "-f", "lavfi", "-i", "aevalsrc=0.25|-0.5:s=48000:d=0.3",
             "-c:v", "ffv1", "-c:a", "pcm_s16le", video);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, video, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, video);
         var track = new Track(Guid.NewGuid(), "延时", TrackKind.Standard)
         {
             Clips = [new(Guid.NewGuid(), "片段", ClipKind.Video, 2, .45) { AssetId = asset.Id, SourceIn = .1, Speed = 2 }]
@@ -132,7 +132,7 @@ public sealed class MusicSignalsTests
             {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,
              "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60]]}]}
             """);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path);
         var legacy = new MusicController(Guid.NewGuid(), "Event score") { AssetId = asset.Id, MidiChannel = 2 };
         var filtered = legacy with { Id = Guid.NewGuid(), Pitch = 65 };
         var file = Project(input, new() { Controllers = [legacy, filtered] }, asset);
@@ -158,7 +158,7 @@ public sealed class MusicSignalsTests
                 96, 0xff, 0x51, 3, 0xf, 0x42, 0x40, 0, 0x91, 67, 64,
                 96, 0x80, 60, 0, 96, 0x81, 67, 0, 96, 0xff, 0x2f, 0]);
         }
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path);
         var all = new MusicController(Guid.NewGuid(), "全部") { AssetId = asset.Id };
         var channel = all with { Id = Guid.NewGuid(), MidiChannel = 2, Pitch = 67, MidiTrack = 0 };
         var filtered = all with { Id = Guid.NewGuid(), MidiChannel = 2, Pitch = 60 };
@@ -213,7 +213,7 @@ public sealed class MusicSignalsTests
     public async Task PerAssetCorrectionsSurviveTrackSplitsAndRepeatedUseAtDifferentSpeeds()
     {
         using var input = new AudioFixture();
-        var first = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path, true);
+        var first = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path);
         var second = first with { Id = Guid.NewGuid() };
         var clip = new Clip(Guid.NewGuid(), "第一段", ClipKind.Audio, 0, 1.5) { AssetId = first.Id };
         var track = new Track(Guid.NewGuid(), "交替", TrackKind.Standard)
@@ -252,8 +252,8 @@ public sealed class MusicSignalsTests
     }
 
     private static ProjectFile Project(AudioFixture input, TimelineSequence sequence, params ProjectAsset[] assets) =>
-        new(Path.Combine(input.DirectoryPath, "分轨.nvproj"),
-            ProjectDocument.CreateDefault("音乐控制器") with { Assets = assets, Sequence = sequence });
+        FixtureMedia.Stage(new(Path.Combine(input.DirectoryPath, "分轨.nvproj"),
+            ProjectDocument.CreateDefault("音乐控制器") with { Assets = assets, Sequence = sequence }));
 
     private static PropertyDriver Driver(MusicController controller, MusicOutput output) =>
         new(Guid.NewGuid(), DriverOperation.Replace) { ControllerId = controller.Id, Output = output.ToString() };

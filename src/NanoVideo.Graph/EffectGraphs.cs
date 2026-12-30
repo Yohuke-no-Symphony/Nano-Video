@@ -84,7 +84,7 @@ public static class EffectGraphs
         return new(Subgraphs.Expand(root, definitions, asset));
     }
 
-    // 额外的数值等公开输出只供图节点使用，不能产生第二个时间轴输出。
+    // Additional public outputs such as numeric values serve graph nodes only. They cannot create another timeline output.
     internal static NodeGraph TimelineBody(NodeGraph graph, Guid sink)
     {
         var others = graph.Nodes.Where(node => node.Kind == "GraphOutput" && node.Id != sink)

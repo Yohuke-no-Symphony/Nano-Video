@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>可编辑矢量图形和蒙版的几何类型。</summary>
+/// <summary>Geometry types for editable vector shapes and masks.</summary>
 public enum VectorKind
 {
     Rectangle,

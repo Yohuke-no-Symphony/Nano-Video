@@ -161,7 +161,6 @@ public sealed class ProjectDialogTests : IDisposable
     public async Task ScrolledTemplateAndOptionalMasterLoadThePlaybackPipeline()
     {
         var host = Host();
-        host.Configure(host.Settings with { LinkAudio = false });
         var catalog = new LibraryCatalog(host.DirectoryPath);
         var project = Create("工程模板");
         LibraryEntry? preset = null;
@@ -193,7 +192,7 @@ public sealed class ProjectDialogTests : IDisposable
             Assert.NotNull(file);
             var audio = Assert.Single(file.Document.Assets);
             Assert.Equal(audio.Id, file.Document.MasterId);
-            Assert.False(audio.Linked);
+            Assert.StartsWith("Assets/", audio.Path);
             var clip = Assert.Single(Assert.Single(file.Document.Sequence.Tracks).Clips);
             Assert.Equal(audio.Id, clip.AssetId);
             Assert.Equal(.1, clip.Duration, 3);

@@ -34,7 +34,7 @@ using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
-/// <summary>原生平台工作台检查。单独以 -p:NanoVideoNativeCheck=true 构建，命令行指定空的截图目录。</summary>
+/// <summary>Build the native workbench probe separately with -p:NanoVideoNativeCheck=true and supply an empty screenshot directory.</summary>
 internal static class NativeWorkbenchProbe
 {
     [STAThread]
@@ -57,7 +57,7 @@ internal static class NativeWorkbenchProbe
         var output = Path.GetFullPath(args[0]);
         Directory.CreateDirectory(output);
         var folder = Directory.CreateTempSubdirectory("NanoVideo-native-");
-        // 完整巡检还会跨语言保存多组原生截图。单项检查和交互自身的超时保持独立。
+        // The full run saves native screenshots in multiple languages. Keep separate deadlines for individual checks and interactions.
         var budget = TimeSpan.FromSeconds(args.Length == 1 ? 150 : 60);
         using var quit = new CancellationTokenSource(budget + TimeSpan.FromSeconds(30));
         using var timeout = new CancellationTokenSource(budget);
@@ -76,7 +76,7 @@ internal static class NativeWorkbenchProbe
                 app.UsePlatformDetect();
             }
             app.SetupWithoutStarting();
-            // 不启用桌面生命周期。MainWindow 使用内存布局，Attach 不触发工作台最近文件记录。
+            // Skip the desktop lifetime. MainWindow uses an in-memory layout and Attach leaves the recent file list untouched.
             var window = App.CreateMainWindow();
             window.Width = 1600;
             window.Height = cardsOnly ? 1100 : 1020;
@@ -466,9 +466,9 @@ internal static class NativeWorkbenchProbe
             using var image = picture.Snapshot();
             using var data = image.Encode(SKEncodedImageFormat.Png, 100);
             File.WriteAllBytes(path, data.ToArray());
-            return new ProjectAsset(Guid.NewGuid(), AssetKind.Image, path, true);
+            return new ProjectAsset(Guid.NewGuid(), AssetKind.Image, path);
         }).ToArray();
-        return ProjectCreationService.Create(folder, new ProjectDocument("组件与粒子", 1280, 720, new(30))
+        return FixtureMedia.Create(folder, new ProjectDocument("组件与粒子", 1280, 720, new(30))
         {
             Assets = assets,
             Graphs = [ShaderGraphs.Create("星光材质"), LogicGraphs.Create(GraphKind.Property, "标题透明度"),
@@ -1070,7 +1070,7 @@ internal static class NativeWorkbenchProbe
 
     private static async Task CheckNoteGroups(MainWindow owner, string output, CancellationToken token)
     {
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Layers.mid", false);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/Layers.mid");
         string[] tracks = ["Lead A", "Lead B", "Harmony 1", "Harmony 2", "Pulse", "Effects", "Texture"];
         NoteGroupDefinition lead = new(Guid.NewGuid(), "Lead") { Color = 0xFF63D5B8, MatchNames = ["Lead"] };
         NoteGroupDefinition harmony = new(Guid.NewGuid(), "Harmony") { MatchNames = ["Harmony"] };
@@ -1261,7 +1261,7 @@ internal static class NativeWorkbenchProbe
 
         async Task AwaitPreview(Action change)
         {
-            // 拖动会合并同一轮的输入。先等对应的合成提交，再读取像素，避免把已失效的空帧当作草稿。
+            // Dragging coalesces inputs. Wait for the matching composition before sampling pixels to avoid reading an invalidated blank frame.
             PreviewSample? latest = null;
             void Observe(PreviewSample sample) => latest = sample;
             studio.PreviewRequested += Observe;
@@ -1463,7 +1463,7 @@ internal static class NativeWorkbenchProbe
         var project = catalog.CreateProject(entry, folder, "极光雪岭");
         var path = Path.Combine(folder, "宽带噪声.wav");
         WriteSignal(path);
-        project = AssetCatalog.Import(project, path, false);
+        project = AssetCatalog.Import(project, path);
         var sequence = project.Document.Sequence;
         var audio = new Track(Guid.NewGuid(), "测试信号", TrackKind.Standard)
         {
@@ -1650,7 +1650,7 @@ internal static class NativeWorkbenchProbe
             {
                 return;
             }
-            // 在下一次上报覆盖当前进度前，等待界面处理这一次的真实帧数。
+            // Let the UI consume the real frame count before the next progress report replaces it.
             Dispatcher.UIThread.Invoke(() =>
             {
                 var preview = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
@@ -1835,7 +1835,7 @@ internal static class NativeWorkbenchProbe
                 {
                     throw new InvalidOperationException($"Style asset inspector missing · {pack.LanguageID}");
                 }
-                // 选中文件先检查样式本身。仅在重新选中片段后对标题正文做字符级编辑。
+                // Selecting a file inspects the style. Reselect the clip before editing individual title characters.
                 editor.Select(default);
                 editor.Select(clip);
                 window.ShowPanel(WorkbenchPanel.Styles);
@@ -1853,7 +1853,7 @@ internal static class NativeWorkbenchProbe
                 }
                 Save(window, output, $"project-styles-{pack.LanguageID}.png");
                 Save(assets, output, $"project-panel-{pack.LanguageID}.png");
-                // 单独渲染滚动区的完整内容时补上它在工作台继承的背景。
+                // Restore the inherited workbench background when rendering the entire scrollable region independently.
                 var fields = (Panel)styles.Content!;
                 var background = fields.Background;
                 try

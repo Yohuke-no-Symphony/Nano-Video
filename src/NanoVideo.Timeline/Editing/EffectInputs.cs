@@ -4,10 +4,10 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>按图输入节点的稳定标识写入特效实例。工程重载只更新当前时间线，内置转场由宿主提供预设。</summary>
+/// <summary>Updates effect instances by stable graph input node ID. Project reload updates only the current timeline. The host supplies built-in transition presets.</summary>
 public static class EffectInputs
 {
-    /// <summary>设置数值的实例基础值。已有关键帧仍优先于基础值。</summary>
+    /// <summary>Sets the instance's numeric base value. Existing keyframes retain priority.</summary>
     public static EffectInstance SetValue(GraphAsset graph, EffectInstance instance, Guid inputId, PropertyValue value)
     {
         if (!value.IsValid)
@@ -49,7 +49,7 @@ public static class EffectInputs
         IReadOnlyList<GraphAsset>? presets = null) =>
         Change(project, effectId, presets, (graph, instance) => SetNumber(graph, instance, inputId, value));
 
-    /// <summary>设置向量的实例基础值，保留该实例已有的分量曲线。</summary>
+    /// <summary>Sets the instance's base vector value and preserves existing component curves.</summary>
     public static EffectInstance SetVector(GraphAsset graph, EffectInstance instance, Guid inputId, Vector2 value)
     {
         if (InputType(graph, instance, inputId) != "Vector2")
@@ -71,7 +71,7 @@ public static class EffectInputs
         IReadOnlyList<GraphAsset>? presets = null) =>
         Change(project, effectId, presets, (graph, instance) => SetVector(graph, instance, inputId, value));
 
-    /// <summary>将音频、音符或图层输入绑定到一个来源。传入 null 恢复默认来源。</summary>
+    /// <summary>Binds an audio, note or layer input to one source. Pass null to restore the default.</summary>
     public static EffectInstance Bind(GraphAsset graph, EffectInstance instance, Guid inputId, Guid? sourceId) =>
         Bind(graph, instance, inputId, sourceId, null);
 
@@ -81,7 +81,7 @@ public static class EffectInputs
 
     public static bool HasOverride(EffectInstance instance, Guid inputId) => instance.OverridesInput(inputId);
 
-    /// <summary>仅恢复基础值或媒体来源的继承，保留关键帧、驱动和烘焙区间。</summary>
+    /// <summary>Restores inheritance only for the base value or media source. Preserves keyframes, drivers and baked intervals.</summary>
     public static EffectInstance RestoreDefault(GraphAsset graph, EffectInstance instance, Guid inputId)
     {
         _ = InputType(graph, instance, inputId);
@@ -99,7 +99,7 @@ public static class EffectInputs
         };
     }
 
-    /// <summary>显式断开媒体输入，或移除数值驱动。保留烘焙数据和原始曲线。</summary>
+    /// <summary>Explicitly disconnects a media input or removes a numeric driver. Keeps baked data and original curves.</summary>
     public static EffectInstance ClearBinding(GraphAsset graph, EffectInstance instance, Guid inputId)
     {
         var key = inputId.ToString("N");
@@ -119,7 +119,7 @@ public static class EffectInputs
         return instance with { Curves = instance.Curves.Where(curve => curve.Property != key).ToArray() };
     }
 
-    /// <summary>完整重置选中的输入，包括来源、关键帧、驱动和烘焙。</summary>
+    /// <summary>Resets the selected input completely, including its source, keyframes, drivers and baked data.</summary>
     public static EffectInstance Reset(GraphAsset graph, EffectInstance instance, Guid inputId)
     {
         var restored = RestoreDefault(graph, instance, inputId);
@@ -197,7 +197,7 @@ public static class EffectInputs
         return instance.Bind(inputId.ToString("N"), sourceId);
     }
 
-    /// <summary>只检查工程声明和当前时间线。视频是否含有音轨由媒体探测器确认。</summary>
+    /// <summary>Checks only project declarations and the current timeline. The media probe determines whether videos contain audio.</summary>
     public static bool Accepts(ProjectDocument project, AssetKind kind, Guid id, bool allowTimeline = true) =>
         id != Guid.Empty && (project.Assets.Any(asset => asset.Id == id && SourceCompatibility.Accepts(kind, asset.Kind)) ||
         allowTimeline && project.Sequence.Tracks.Any(track => track.Kind == TrackKind.Standard &&

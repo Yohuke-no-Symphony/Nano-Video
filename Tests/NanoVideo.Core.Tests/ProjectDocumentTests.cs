@@ -1,9 +1,25 @@
+using System.Text.Json;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Core.Tests;
 
 public sealed class ProjectDocumentTests
 {
+    [Fact]
+    public void MediaCannotSmuggleStorageFlagsThroughExtensionData()
+    {
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Icon.png")
+        {
+            ExtensionData = new() { ["studio"] = JsonSerializer.SerializeToElement(2) }
+        };
+        var json = JsonSerializer.Serialize(asset);
+        Assert.Equal(2, JsonSerializer.Deserialize<ProjectAsset>(json)!.ExtensionData!["studio"].GetInt32());
+        var rejected = json.Replace("\"studio\"", "\"Linked\"");
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ProjectAsset>(rejected));
+        asset.ExtensionData["linked"] = JsonSerializer.SerializeToElement(true);
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(asset));
+    }
+
     [Fact]
     public void DefaultCanvasIsFullHdAtSixtyFramesPerSecond()
     {

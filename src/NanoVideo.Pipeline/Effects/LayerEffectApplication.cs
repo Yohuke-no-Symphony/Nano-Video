@@ -5,14 +5,14 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
 
-/// <summary>添加实例只写入目标图层。不能唯一确定的外部输入必须先由调用方指定。</summary>
+/// <summary>Adds an instance to the target layer only. The caller must first specify any ambiguous external inputs.</summary>
 public static class LayerEffectApplication
 {
     public static EffectInstance Create(ProjectDocument document, GraphAsset asset)
     {
         var result = new EffectInstance(Guid.NewGuid(), asset.Id)
         {
-            Local = asset.Definition != null && LayerEffectDefinition.SharedSpace(asset.Definition.Effects) == true
+            Local = asset.Definition != null && LayerEffectRules.SharedSpace(asset.Definition.Effects) == true
         };
         var music = asset.Definition?.Ports.Where(port => port.Kind == LayerEffectPortKind.Music).ToArray();
         if (music is [var port] && document.Sequence.Controllers is [var source])

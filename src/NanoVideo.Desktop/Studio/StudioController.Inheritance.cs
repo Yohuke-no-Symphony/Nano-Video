@@ -39,7 +39,7 @@ internal sealed partial class StudioController
             var current = TimelineFiles.Capture(Document).Timelines;
             if (restoringStructure)
             {
-                // 撤销后保持选定的基线，直到源设计再变化或用户主动检查。
+                // Keep the selected baseline after undo until the source changes or the user requests a review.
                 checkedTimelines = current;
                 variantConflicts = [];
                 variantFailures = [];
@@ -116,7 +116,7 @@ internal sealed partial class StudioController
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            // 版本库不可读时仍允许编辑、保存以及导出无关合成。
+            // An unreadable version store must allow unrelated compositions to be edited, saved and exported.
             variantFailures = Document.Timelines.Where(t => t.Variant is not null)
                 .Select(t => new VariantRefreshFailure(t.Id, error.Message)).ToArray();
             QueueInspection();

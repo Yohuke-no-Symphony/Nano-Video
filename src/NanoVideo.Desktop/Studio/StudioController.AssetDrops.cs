@@ -28,7 +28,7 @@ internal sealed partial class StudioController
             }
             e.Handled = true;
             e.DragEffects = DragDropEffects.None;
-            // 拖动期间工程可能已刷新。不要接收另一窗口中同 GUID 的旧对象。
+            // The project may refresh during a drag. Reject stale objects from another window even when their GUID matches.
             if (CurrentDefinition is null || IsPreset || rows is not [{ Missing: false } row] ||
                 assets.Model.Find(row.Id) != row ||
                 !(row.CanInsert && row.Script || row.Type == "Material" ||

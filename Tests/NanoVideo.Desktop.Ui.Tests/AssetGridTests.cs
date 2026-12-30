@@ -91,7 +91,7 @@ public sealed class AssetGridTests
         var view = new AssetTreeView();
         var window = new Window { Width = 820, Height = 520, Content = view };
         var token = TestContext.Current.CancellationToken;
-        ProjectAsset Media(string name, AssetKind kind) => new(Guid.NewGuid(), kind, Path.Combine(root.FullName, name), true);
+        ProjectAsset Media(string name, AssetKind kind) => new(Guid.NewGuid(), kind, Path.Combine(root.FullName, name));
         try
         {
             var audio = Media("a.wav", AssetKind.Audio);
@@ -162,7 +162,7 @@ public sealed class AssetGridTests
             bitmap.Erase(SKColors.Teal);
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
             File.WriteAllBytes(path, data.ToArray());
-            return new ProjectAsset(Guid.NewGuid(), AssetKind.Image, path, true);
+            return new ProjectAsset(Guid.NewGuid(), AssetKind.Image, path);
         }
         async Task CheckPreview(ProjectAsset asset, int width)
         {

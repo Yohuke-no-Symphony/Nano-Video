@@ -5,7 +5,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>按资源标识重放项目级更改。未参与操作的合成、素材和其他窗口的后续编辑保持原状。</summary>
+/// <summary>Replays project changes by resource ID. Unaffected compositions, assets and subsequent edits in other windows remain intact.</summary>
 public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After)
 {
     public bool Structural { get; init; }
@@ -127,7 +127,7 @@ public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After
         return [.. items];
     }
 
-    // 刷新或保存可能重新创建等值数组及文件摘要。仅对待撤销的项目资源进行内容比较。
+    // Refresh and save may recreate equal arrays and file digests. Compare content only for assets affected by undo.
     private static bool Same<T>(T? left, T? right) where T : class
     {
         if (Equals(left, right))
@@ -144,7 +144,7 @@ public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After
         }
         if (left is ScriptAsset script && right is ScriptAsset updated)
         {
-            // 编译后补全的类型、菜单和端口不代表用户编辑了源码。
+            // Compilation can populate types, menus and ports without any user edits to the source.
             return script with { MenuPath = updated.MenuPath, TypeName = updated.TypeName,
                 Ports = updated.Ports, SourceHash = updated.SourceHash } == updated;
         }

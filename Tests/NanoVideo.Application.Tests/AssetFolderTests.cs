@@ -24,7 +24,7 @@ public sealed class AssetFolderTests : IDisposable
         });
         foreach (var kind in Enum.GetValues<AssetKind>())
         {
-            var asset = new ProjectAsset(Guid.NewGuid(), kind, "未定位", true);
+            var asset = new ProjectAsset(Guid.NewGuid(), kind, "Assets/未定位");
             Assert.Equal(Root, FolderOf(document, asset));
         }
         document = document with
@@ -61,7 +61,7 @@ public sealed class AssetFolderTests : IDisposable
     public void DeletingAFolderPromotesItsContentsAndOnlyDeletingAssetsPrunesAssignments()
     {
         var script = Node("Code");
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "未定位.wav", true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/未定位.wav");
         var document = ProjectDocument.CreateDefault("清理") with { Graph = new([script], []), Assets = [asset] };
         var parent = Add(ref document, Root, "开场");
         var branch = Add(ref document, parent, "闪光");
@@ -111,21 +111,20 @@ public sealed class AssetFolderTests : IDisposable
     }
 
     [Fact]
-    public void AliasesAndScriptLabelsSurviveCollectBackupSaveAsAndTemplateReuse()
+    public void AliasesAndScriptLabelsSurviveBackupSaveAsAndTemplateReuse()
     {
         var file = Example();
         var original = Assert.Single(file.Document.Assets);
         Assert.Equal("背景", original.Name);
         Assert.Equal("sky.png", Path.GetFileName(original.Path));
-        var collected = AssetCatalog.Collect(file);
-        ProjectStore.Save(collected);
+        var collected = ProjectStore.Persist(file);
         var backup = ProjectStore.Backup(collected, 1);
         Check(ProjectStore.Restore(file, backup));
         var copy = ProjectCreationService.Create(root.FullName, collected.Document with { Name = "副本" }, collected);
         var library = new LibraryCatalog(root.FullName);
         var template = library.SaveTemplate("模板", collected);
         Directory.Delete(file.DirectoryPath, true);
-        File.Delete(original.Path);
+        File.Delete(Path.Combine(root.FullName, "sky.png"));
         var created = library.CreateProject(template, root.FullName, "实例");
         library.Delete(template);
         Check(ProjectStore.Open(copy.Path));
@@ -154,7 +153,7 @@ public sealed class AssetFolderTests : IDisposable
         ProjectStore.Save(target with { Document = second });
         library.Delete(entry);
         Directory.Delete(file.DirectoryPath, true);
-        File.Delete(file.Document.Assets[0].Path);
+        File.Delete(Path.Combine(root.FullName, "sky.png"));
         Check(ProjectStore.Open(target.Path));
     }
 
@@ -163,7 +162,7 @@ public sealed class AssetFolderTests : IDisposable
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("原件"));
         var png = Path.Combine(root.FullName, "sky.png");
         File.WriteAllText(png, "sky");
-        file = AssetCatalog.Import(file, png, link: true);
+        file = AssetCatalog.Import(file, png);
         var asset = file.Document.Assets[0];
         var image = Node("Image") with { AssetId = asset.Id, Source = "" };
         var script = Node("Shader");
@@ -176,7 +175,7 @@ public sealed class AssetFolderTests : IDisposable
         document = MoveScript(RenameScript(document, script.Id, "高光"), script.Id, effect);
         Assert.Equal("Shader", script.Label);
         Assert.Equal("sky.png", asset.Name);
-        Assert.Equal(png, document.Assets[0].Path);
+        Assert.Equal("Assets/sky.png", document.Assets[0].Path);
         return file with { Document = document };
     }
 
@@ -186,7 +185,7 @@ public sealed class AssetFolderTests : IDisposable
         Assert.All(document.Assets, asset =>
         {
             Assert.Equal("背景", DisplayName(document, asset));
-            Assert.False(asset.Linked);
+            Assert.StartsWith("Assets/", asset.Path);
             Assert.Equal("sky", File.ReadAllText(AssetCatalog.Resolve(file, asset)));
             Assert.Equal("场景", document.Folders.Single(f => f.Id == FolderOf(document, asset)).Name);
         });

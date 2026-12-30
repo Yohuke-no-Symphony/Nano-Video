@@ -12,7 +12,7 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 internal static partial class PlaybackProbe
 {
-    // 单独验证像素。两次绘制使用同一份录制指令，读回和比较不参与播放计时。
+    // Verify pixels separately. Replay the same recording twice and exclude readback and comparison from playback timing.
     private static async Task CompareCacheAsync(MainWindow window, ProjectFile file, CancellationToken token)
     {
         var panel = window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body;
@@ -58,7 +58,7 @@ internal static partial class PlaybackProbe
                     worker.Submit(frame);
                     preparation = worker.FinishAsync();
                 });
-                // 销毁生产上下文后，在窗口上下文中读回。禁止退回直接绘制而产生假阳性。
+                // Read back on the window context after destroying the producer. Direct drawing would mask failures.
                 await preparation!.WaitAsync(token);
                 await OnWindowGpu(context => Draw(context, actual, true));
                 var reference = expected.GetPixelSpan();

@@ -223,7 +223,7 @@ public sealed class CompositionResourceWindowTests : IDisposable
     public async Task DeepCopyShowsNewFilesAndSharesOnlyTheActualExistingMedia()
     {
         var graph = new GraphAsset(Guid.NewGuid(), "Tint", new([], [])) { Path = "Assets/Tint.nvgraph", Kind = GraphKind.Filter };
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Lake.png", false);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Lake.png");
         var layer = new Clip(Guid.NewGuid(), "Lake", ClipKind.Image, 0, 1)
         {
             AssetId = asset.Id, Effects = [new(Guid.NewGuid(), graph.Id)]

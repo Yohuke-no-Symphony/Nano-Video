@@ -21,7 +21,7 @@ public sealed class CompositionTextureVersionTests : IDisposable
         await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
             "color=red:size=64x64:duration=1:rate=10,drawbox=color=blue:t=fill:enable='gte(n,5)'",
             "-c:v", "ffv1", path);
-        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path, true);
+        var video = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, path);
         var photo = Image("still", SKColors.Green);
         var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid())
         {
@@ -33,7 +33,7 @@ public sealed class CompositionTextureVersionTests : IDisposable
         };
         var layer = new Clip(Guid.NewGuid(), "Layer", ClipKind.Shape, 0, 1) { Shape = new(), Effects = [effect] };
         var main = Timeline("Show", layer);
-        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
+        var file = FixtureMedia.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
         {
             TimelineId = main.Id, TimelineName = main.Name, Timelines = [main], Sequence = main.Sequence,
             Scripts = [new(material.ShaderId, "Shader", "Pattern", """
@@ -106,7 +106,7 @@ public sealed class CompositionTextureVersionTests : IDisposable
         var removed = new CompositionAddress(new(effect.Id, "retired"), nested.Id);
         second = CompositionProperties.Change(second, removed, value => value with { AssetId = retired.Id });
         var main = inherited ? Timeline("Show", first, second, Instance(2, null)) : Timeline("Show", first, second);
-        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
+        var file = FixtureMedia.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
         {
             TimelineId = main.Id, TimelineName = main.Name, Timelines = [main, middle, child], Sequence = main.Sequence,
             Scripts = [new(material.ShaderId, "Shader", "Pattern", """
@@ -116,22 +116,22 @@ public sealed class CompositionTextureVersionTests : IDisposable
             Assets = [red, blue, original, retired],
             Resources = [new(material.Id, "Assets/Pattern.nvmat", JsonSerializer.Serialize(material))]
         });
-        File.Delete(retired.Path);
+        File.Delete(FixtureMedia.Resolve(file, retired));
         if (!inherited)
         {
-            File.Delete(original.Path);
+            File.Delete(FixtureMedia.Resolve(file, original));
         }
         Assert.True(ProjectReferences.UsesAsset(file.Document, retired.Id));
         await CheckPixels(file, inherited);
         using var frozen = await VersionExport.FreezeAsync(file, true);
         Assert.Equal(inherited ? 3 : 2, frozen.File.Document.Assets.Length);
         Assert.DoesNotContain(frozen.File.Document.Assets, asset => asset.Id == retired.Id);
-        File.Delete(red.Path);
-        File.Delete(blue.Path);
-        File.Delete(original.Path);
+        File.Delete(FixtureMedia.Resolve(file, red));
+        File.Delete(FixtureMedia.Resolve(file, blue));
+        File.Delete(FixtureMedia.Resolve(file, original));
         await CheckPixels(frozen.File, inherited);
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => VersionExport.FreezeAsync(file, true));
-        Assert.Contains(red.Path, error.Message);
+        Assert.Contains(red.Name, error.Message);
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public sealed class CompositionTextureVersionTests : IDisposable
             ]
         };
         var main = Timeline("Show", original, modified);
-        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
+        var file = FixtureMedia.Create(root.FullName, new ProjectDocument(main.Name, 64, 64, main.FrameRate)
         {
             TimelineId = main.Id, TimelineName = main.Name, Timelines = [main, child], Sequence = main.Sequence,
             Scripts =
@@ -178,8 +178,8 @@ public sealed class CompositionTextureVersionTests : IDisposable
         });
         await CheckPixels(file, false);
         using var frozen = await VersionExport.FreezeAsync(file, true);
-        File.Delete(red.Path);
-        File.Delete(blue.Path);
+        File.Delete(FixtureMedia.Resolve(file, red));
+        File.Delete(FixtureMedia.Resolve(file, blue));
         await CheckPixels(frozen.File, false);
     }
 
@@ -216,7 +216,7 @@ public sealed class CompositionTextureVersionTests : IDisposable
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         File.WriteAllBytes(path, data.ToArray());
-        return new(Guid.NewGuid(), AssetKind.Image, path, true);
+        return new(Guid.NewGuid(), AssetKind.Image, path);
     }
 
     public void Dispose() => root.Delete(true);

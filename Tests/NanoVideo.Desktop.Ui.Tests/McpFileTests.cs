@@ -48,6 +48,20 @@ public sealed class McpFileTests
     }
 
     [AvaloniaFact]
+    public async Task MediaJobsRejectExternalLinksBeforeWriting()
+    {
+        await using var app = new McpStudioFixture();
+        var path = Image(app, "external", SKColors.Blue);
+        await app.JobAsync("import_media", new { path, mode = "link" }, "invalid_arguments");
+        Assert.Empty(app.Studio.Document.Assets);
+        await app.JobAsync("import_media", new { path });
+        var asset = Assert.Single(app.Studio.Document.Assets);
+        await app.JobAsync("relink_media", new { assetId = asset.Id, path, mode = "link" }, "invalid_arguments");
+        Assert.Equal(asset, Assert.Single(app.Studio.Document.Assets));
+        Assert.NotEqual(path, AssetCatalog.Resolve(app.Studio.File!, asset));
+    }
+
+    [AvaloniaFact]
     public async Task CopyRelinkUndoAndReopenPreserveTheClipAndOriginals()
     {
         await using var app = new McpStudioFixture();
@@ -88,35 +102,32 @@ public sealed class McpFileTests
     }
 
     [AvaloniaFact]
-    public async Task LinkedCollectionPreflightsSavesAndRestoresBothDiskAndHistory()
+    public async Task ImportedCopiesAreIndependentAndUndoRestoresBothDataAndMetadata()
     {
         await using var app = new McpStudioFixture();
-        var path = Image(app, "linked", SKColors.SkyBlue);
+        var path = Image(app, "original", SKColors.SkyBlue);
         var studio = app.Studio;
-        var import = await app.JobAsync("import_media", new { paths = new[] { path, path }, mode = "link" });
-        var id = import.GetProperty("assets")[0].GetProperty("assetId").GetGuid();
-        var again = await app.JobAsync("import_media", new { path, mode = "link" });
-        Assert.True(again.GetProperty("assets")[0].GetProperty("reused").GetBoolean());
-        Assert.Single(studio.Document.Assets);
-        await app.JobAsync("collect_media", new { confirmSave = true }, "unsaved_changes");
-        await studio.SaveProjectAsync();
-        var preview = await app.JobAsync("collect_media", new { dryRun = true });
+        var preview = await app.JobAsync("import_media", new { paths = new[] { path, path }, dryRun = true });
         var target = Path.Combine(studio.File!.DirectoryPath, preview.GetProperty("createdFiles")[0].GetString()!);
         Assert.False(File.Exists(target));
-        await app.JobAsync("collect_media", new { }, "confirmation_required");
-        var receipt = await app.JobAsync("collect_media", new { confirmSave = true });
-        Assert.True(File.Exists(target));
+        Assert.Empty(studio.Document.Assets);
+        var receipt = await app.JobAsync("import_media", new { paths = new[] { path, path } });
+        var id = receipt.GetProperty("assets")[0].GetProperty("assetId").GetGuid();
+        var again = await app.JobAsync("import_media", new { path = target });
+        Assert.True(again.GetProperty("assets")[0].GetProperty("reused").GetBoolean());
+        Assert.Single(studio.Document.Assets);
         Assert.True(File.Exists(target + ".meta"));
-        Assert.False(studio.Modified);
-        Assert.False(Assert.Single(ProjectStore.Open(studio.File.Path).Document.Assets).Linked);
+        var bytes = File.ReadAllBytes(path);
+        File.Delete(path);
         var undo = new { scope = new { kind = "project" }, expectedEditId = receipt.GetProperty("editId").GetGuid() };
         await app.InvokeAsync("undo", undo);
-        Assert.True(Assert.Single(ProjectStore.Open(studio.File.Path).Document.Assets).Linked);
         Assert.False(File.Exists(target));
-        Assert.True(File.Exists(path));
+        Assert.False(File.Exists(target + ".meta"));
         await app.InvokeAsync("redo", undo);
+        await studio.SaveProjectAsync();
         Assert.Equal(id, Assert.Single(ProjectStore.Open(studio.File.Path).Document.Assets).Id);
-        Assert.True(File.Exists(target));
+        Assert.Equal(bytes, File.ReadAllBytes(target));
+        Assert.True(File.Exists(target + ".meta"));
     }
 
     [AvaloniaFact]

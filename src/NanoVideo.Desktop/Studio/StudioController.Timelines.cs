@@ -166,7 +166,7 @@ internal sealed partial class StudioController
             {
                 position = 0;
             }
-            // 保存可能已重建文件索引。只将面板中编辑的字段合并到当前文档。
+            // A save may rebuild the file index. Merge only fields edited in this panel into the current document.
             Edit(Document with
             {
                 Width = updated.Width, Height = updated.Height, FrameRate = updated.FrameRate, Range = updated.Range

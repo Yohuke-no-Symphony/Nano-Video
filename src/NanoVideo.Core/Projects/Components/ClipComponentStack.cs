@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>不可变的分槽组件集合。必备、互斥和可重复组件由各自的槽持有，旧版工程字段共享同一份数据。</summary>
+/// <summary>Immutable component slots for required, mutually exclusive and repeatable components. Legacy project fields share the same data.</summary>
 public sealed record ClipComponentStack
 {
     public ClipTransform Transform { get; init; } = new();

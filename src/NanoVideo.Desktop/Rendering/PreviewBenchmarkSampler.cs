@@ -52,7 +52,7 @@ internal sealed class PreviewBenchmarkSampler(
             next = index + 1;
         }
 
-        // 同一刷新周期内的多次 Present 可能合并为一次绘制，只等待最后一帧。
+        // Multiple Present calls may coalesce into a single draw per refresh. Wait only for the last frame.
         await submissions[^1].Completion.WaitAsync(TimeSpan.FromSeconds(30), token);
         var latencies = new List<double>(submissions.Count);
         var late = 0;

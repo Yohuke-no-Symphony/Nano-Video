@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>按稳定属性路径保存非数值覆盖和列表顺序。数字、曲线和资源沿用原有参数映射。</summary>
+/// <summary>Stores nonnumeric overrides and list order by stable property path. Numbers, curves and resources retain their existing parameter mappings.</summary>
 public sealed record ComponentFields
 {
     public Dictionary<string, ComponentLiteral> Values { get; init; } = [];

@@ -23,7 +23,7 @@ public sealed record NoteGroupAssignment(Guid AssetId, string[] TrackNames, Guid
             return result;
         }
 
-        // 重链后只迁移能唯一定位的轨道。旧分配无内容指纹时才使用轨名。
+        // After replacing media, migrate only uniquely matched tracks. Fall back to track names only for assignments without content fingerprints.
         var old = from.Select((key, index) => (key, index)).ToLookup(item => item.key);
         var current = to.ToLookup(key => key);
         for (var i = 0; i < to.Length; i++)

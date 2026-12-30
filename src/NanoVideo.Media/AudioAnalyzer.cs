@@ -34,7 +34,7 @@ internal static class AudioAnalyzer
                 envelope[i] = Math.Max(envelope[i], Math.Abs(samples[j]));
             }
 
-            // 对数频带从首个非直流频点到奈奎斯特频率，按 Hann 窗的相干增益修正峰值。
+            // Space bands logarithmically from the first non-DC bin to Nyquist and correct peaks for Hann coherent gain.
             var low = Math.Max(1, (int)Math.Pow(WINDOW_SIZE / 2, (double)i / bands));
             var high = Math.Max(low + 1, (int)Math.Pow(WINDOW_SIZE / 2, (double)(i + 1) / bands));
             for (var bin = low; bin < high; bin++)

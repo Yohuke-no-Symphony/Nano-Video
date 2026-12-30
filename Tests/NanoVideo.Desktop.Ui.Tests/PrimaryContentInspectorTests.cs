@@ -114,7 +114,7 @@ public sealed class PrimaryContentInspectorTests
         var token = TestContext.Current.CancellationToken;
         try
         {
-            ProjectAsset Asset(AssetKind kind, string name) => new(Guid.NewGuid(), kind, Path.Combine(root.FullName, name), true);
+            ProjectAsset Asset(AssetKind kind, string name) => new(Guid.NewGuid(), kind, Path.Combine(root.FullName, name));
             var image = Asset(AssetKind.Image, "still.png");
             var mute = Asset(AssetKind.Video, "no-audio.mkv");
             var sound = Asset(AssetKind.Video, "stereo.mkv");
@@ -158,7 +158,7 @@ public sealed class PrimaryContentInspectorTests
                 Assets = [image, mute, sound, notes, audioSource], Graphs = [generator, alternate, incompatible, filter],
                 Sequence = new() { Tracks = [track] }
             };
-            var file = ProjectCreationService.Create(root.FullName, project);
+            var file = FixtureMedia.Create(root.FullName, project);
             var child = new TimelineDocument(Guid.NewGuid(), "Nested", "Assets/Nested.nvtimeline", 128, 72, new(30))
             {
                 Sequence = new() { Tracks = [new(Guid.NewGuid(), "Child", TrackKind.Standard)

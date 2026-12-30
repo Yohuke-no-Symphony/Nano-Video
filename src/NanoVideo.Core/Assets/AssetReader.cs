@@ -9,7 +9,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Core.Assets;
 
-/// <summary>只在所属工程快照中查询、读取资源。逻辑目录常驻，内容由宿主按需提供。</summary>
+/// <summary>Looks up and reads resources only from the owning project snapshot. The logical catalog stays resident and the host supplies content on demand.</summary>
 public sealed class AssetReader
 {
     internal const int BLOCK_BYTES = 64 * 1024;

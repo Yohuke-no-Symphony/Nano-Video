@@ -5,7 +5,7 @@ namespace NanoVideo.Scripting;
 
 public sealed partial class ScriptWorkerClient
 {
-    /// <summary>按顺序执行同一源帧的独立组件，返回已执行的前缀（包含可能的首个错误）。</summary>
+    /// <summary>Runs independent components for one source frame in order. Returns the executed prefix, including the first failure if any.</summary>
     public async Task<IReadOnlyList<ScriptResult>> ExecuteComponentsAsync(IReadOnlyList<ComponentCall> calls,
         TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null)
     {
@@ -32,7 +32,7 @@ public sealed partial class ScriptWorkerClient
             return [Locate(error, first.ScriptId, artifact?.Build.Files.GetValueOrDefault(first.ScriptId), first.Inputs)];
         }
 
-        // 排队前固定每个实例的输入。各项在工作进程中仍分别构造实例和执行 Evaluate。
+        // Capture each instance's inputs before queueing. The worker still constructs each instance and calls Evaluate separately.
         first = Snapshot(first);
         var following = new ComponentCall[calls.Count - 1];
         var together = first.CanShareRequest(first, artifact.Build);
@@ -65,7 +65,7 @@ public sealed partial class ScriptWorkerClient
         };
         var result = await SendAsync(request, timeout, cancellationToken, onLog, completed).ConfigureAwait(false);
         completed.Add(result);
-        // 有日志时先交还控制权。旧工作进程忽略 Following，只返回首项，同样从尚未执行的下一项继续。
+        // Yield to the host when logs are available. Older workers ignore Following and return only the first result. Resume at the first unexecuted item.
         while (result.Success && completed.Count <= following.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();

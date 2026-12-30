@@ -51,7 +51,7 @@ internal sealed partial class GraphCanvas
             return;
         }
 
-        // 使用屏幕位移，避免画布缩放改变数值拖动速度。
+        // Measure screen displacement so canvas zoom cannot change the drag sensitivity.
         var delta = cursor.X - anchor.X;
         var value = delta == 0 ? numberStart : NodeInputs.ClampDrag(node, field.Key,
             numberStart + delta * NodeInputs.DragStep(node, field.Key));

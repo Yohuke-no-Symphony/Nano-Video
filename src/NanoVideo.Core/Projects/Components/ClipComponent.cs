@@ -1,4 +1,4 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>片段、轨道或切点上一项可编辑的组件数据。运行时资源由渲染会话持有。</summary>
+/// <summary>Editable component data on a clip, track or cut. The render session owns runtime resources.</summary>
 public abstract record ClipComponent;

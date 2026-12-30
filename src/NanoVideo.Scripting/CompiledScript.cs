@@ -234,7 +234,7 @@ internal sealed class CompiledScript : IDisposable
 
     private ScriptResult ExecuteComponent(FrameContext frame, ComponentInputs inputs, SimulationBatch? batch)
     {
-        // 普通组件和每次重放都从新对象开始。只有显式保存的模拟状态能跨越两次请求。
+        // Start ordinary components and replays with fresh objects. Only explicitly saved simulation state survives across requests.
         var instance = Activator.CreateInstance(node!)!;
         SimulationSnapshot? snapshot = null;
         if (batch is not null)
@@ -277,7 +277,7 @@ internal sealed class CompiledScript : IDisposable
             {
                 return ScriptResult.Failure("VM2017", LanguageCatalog.Get("ScriptSimulationState"));
             }
-            // Evaluate 可写输出字段，也可重用脚本自己的 byte[]。先固化模拟结果再读取本帧输出。
+            // Evaluate may write output fields or reuse the script's byte array. Capture simulation state before reading this frame's outputs.
             snapshot = new(batch.Key, index, [.. state]);
             if (!batch.Present)
             {

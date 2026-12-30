@@ -74,7 +74,7 @@ function Copy-NanoVideoLicenses
 {
     param([object] $Environment, [string] $Destination, [string] $ManagedDirectory)
     $notices = [IO.Directory]::CreateDirectory("$Destination/licenses").FullName
-    foreach ($name in 'LICENSE','THIRD-PARTY-NOTICES.md','native/sdk-dependencies.json','native/ffmpeg-toolchain.json')
+    foreach ($name in 'LICENSE','THIRD-PARTY-NOTICES.md','THIRD-PARTY-NOTICES.zh-CN.md','native/sdk-dependencies.json','native/ffmpeg-toolchain.json')
     {
         $source = "$script:RepositoryRoot/$name"
         Copy-Item -LiteralPath $source -Destination $Destination

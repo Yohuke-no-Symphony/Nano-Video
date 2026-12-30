@@ -2,11 +2,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NanoVideo.Core.Projects;
-using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-internal sealed record VersionSource(Guid Id, string Kind, string Path, object? Content = null, bool Linked = false)
+internal sealed record VersionSource(Guid Id, string Kind, string Path, object? Content = null)
 {
     private static readonly JsonSerializerOptions json = new()
     {
@@ -42,21 +41,12 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
         }
         foreach (var asset in document.Assets)
         {
-            yield return new(asset.Id, "Media", asset.Path, Linked: asset.Linked);
+            yield return new(asset.Id, "Media", asset.Path);
         }
     }
 
-    internal string? Original(string directory)
-    {
-        if (Linked)
-        {
-            return System.IO.Path.IsPathFullyQualified(Path) ? Path :
-                throw new InvalidDataException(LanguageCatalog.Format("ProjectInvalidFileLocation", Path));
-        }
-        return Path.Length == 0 && Content is not null ? null : AssetDisk.Resolve(directory, Path);
-    }
-
-    internal string SnapshotPath => Linked ? $"Assets/.linked/{Id:N}{System.IO.Path.GetExtension(Path)}" : Path;
+    internal string? Original(string directory) =>
+        Path.Length == 0 && Content is not null ? null : AssetDisk.Resolve(directory, Path);
 
     internal async Task SaveAsync(string directory, string destination, CancellationToken token)
     {
@@ -76,7 +66,7 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
         await stream.WriteAsync(bytes, token).ConfigureAwait(false);
     }
 
-    // 内存设计可能含有尚未保存的键帧和源码。若磁盘版本与它一致，则连同原编码、BOM 和缩进一起保留。
+    // In-memory designs can include unsaved keyframes and source code. If the disk copy matches, preserve its encoding, BOM and indentation.
     internal async Task<byte[]> BytesAsync(string? path, CancellationToken token)
     {
         var disk = path is not null && File.Exists(path)
@@ -107,7 +97,7 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
             }
             catch (JsonException)
             {
-                // 编辑器仍持有完整的文档快照，损坏的外部编辑不能替换它。
+                // The editor still holds the complete document snapshot. Reject corrupt external edits.
             }
         }
         return bytes;

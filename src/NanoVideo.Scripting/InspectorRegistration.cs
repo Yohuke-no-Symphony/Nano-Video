@@ -1,6 +1,6 @@
 namespace NanoVideo.Scripting;
 
-/// <summary>当前编译版本的编辑器注册。只记录声明，不持有工程的运行时类型。</summary>
+/// <summary>Editor registrations for the compiled version. Stores declarations without retaining project runtime types.</summary>
 public sealed record InspectorRegistration(Guid SourceId, string Editor, string Target,
     bool Drawer, string? Field, bool Inherit, bool Attribute)
 {

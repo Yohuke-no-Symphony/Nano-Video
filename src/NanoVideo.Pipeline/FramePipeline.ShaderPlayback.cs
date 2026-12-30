@@ -18,8 +18,8 @@ internal sealed partial class FramePipeline
 
     private bool CanOmitHistoryLayer(TrackSample track)
     {
-        // 仅跳过预热帧中不可能写入当前合成历史的独立层。子合成根据自己的时钟单独恢复。
-        // 图和生成器可以在运行时返回新的 DrawCommand.Material，必须照常求值。
+        // During warmup, skip only independent layers that cannot write this composition's history. Nested compositions restore on their own clocks.
+        // Graphs and generators may return new DrawCommand.Material values at runtime. Evaluate them normally.
         if (track.Track.Kind != TrackKind.Standard || track.Transition is not null || track.Clips.Length != 1)
         {
             return false;
@@ -66,7 +66,7 @@ internal sealed partial class FramePipeline
                 {
                     return cached;
                 }
-                // 在锁内复制对不可变指令的引用。后续帧释放缓存时，已经交给调用方的画面仍可重绘。
+                // Copy references to immutable commands under the lock so callers can redraw frames after later frames evict the cache.
                 if (recording is not null)
                 {
                     cached(recording);
@@ -94,7 +94,7 @@ internal sealed partial class FramePipeline
                     request.CheckpointBytes = shaderCheckpoints.RetainedBytes;
                 }
                 var rate = frame.FrameRate;
-                // 选段不重启动画时，按原始时钟预热。每个历史帧重采样素材、脚本、驱动、嵌套合成和关键帧。
+                // If the selection retains animation time, warm up on the original clock. Resample media, scripts, drivers, nested compositions and keyframes on every historical frame.
                 var pings = requestedPings.Value;
                 requestedPings.Value = null;
                 for (; index < mapped.FrameIndex; ++index)
@@ -105,7 +105,7 @@ internal sealed partial class FramePipeline
                         FrameIndex = frame.FrameIndex - delta,
                         AnimationSeconds = frame.AnimationSeconds - delta * (double)rate.Denominator / rate.Numerator
                     };
-                    // Complete 仍会读取反馈输入。逐步释放，避免长距离定位同时持有整段视频。
+                    // Complete still reads feedback inputs. Release them one step at a time so long seeks do not retain the entire video.
                     using var warmup = RecordingPreview ? new PreviewVideoLease() : null;
                     await ComposeFrameAsync(earlier, token, transparent, snapshot, request, null, warmup)
                         .ConfigureAwait(false);
@@ -118,7 +118,7 @@ internal sealed partial class FramePipeline
                 token.ThrowIfCancellationRequested();
                 if (recording is not null)
                 {
-                    // 根画面直接记录绘制指令。反馈仍在本帧完成，避免把所有轨道先合成到一张 CPU 位图。
+                    // Record root drawing commands directly and finish feedback within this frame to avoid compositing all tracks into a CPU bitmap first.
                     using var recorder = new SKPictureRecorder();
                     draw(recorder.BeginRecording(SKRect.Create(Size.Width, Size.Height)));
                     playback.Complete(index, token);
@@ -131,7 +131,7 @@ internal sealed partial class FramePipeline
                     }
                     return emptyLayer;
                 }
-                // 延迟绘制的调用方可能在下一帧求值后才使用画面。只捕获最后的不可变像素，重放阶段不创建画布。
+                // Deferred draws can occur after the next frame has evaluated. Capture only the final immutable pixels and skip canvas creation during replay.
                 using var surface = SKSurface.Create(new SKImageInfo(Size.Width, Size.Height))
                     ?? throw new InvalidOperationException(NanoVideo.Localization.LanguageCatalog.Get("PipelineShaderInput"));
                 surface.Canvas.Clear(SKColors.Transparent);

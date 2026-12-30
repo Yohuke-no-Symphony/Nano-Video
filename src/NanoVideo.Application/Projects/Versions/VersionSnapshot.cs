@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>单个预览或排队任务独占的工程目录。任务完成、取消或失败时释放。</summary>
+/// <summary>Project directory reserved for one preview or queued job. Released on completion, cancellation or failure.</summary>
 public sealed class VersionSnapshot : IDisposable
 {
     private readonly string directory;
@@ -29,7 +29,7 @@ public sealed class VersionSnapshot : IDisposable
     public string? VersionId { get; }
     internal ProjectFile Origin { get; }
 
-    /// <summary>检查等待期间的副本与设计，拒绝把已修改的任务作为原版本输出或保留。</summary>
+    /// <summary>Checks queued copies and designs for changes. Rejects altered jobs before exporting or retaining them as the original version.</summary>
     public void Verify()
     {
         ObjectDisposedException.ThrowIf(disposed, this);

@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>检查器中的组件位置。内容和蒙版共享片段标识，按槽位区分。</summary>
+/// <summary>A component's inspector location. Content and masks share a clip ID and use distinct slots.</summary>
 public readonly record struct ComponentOrderKey(string Slot, Guid Id)
 {
     public static ComponentOrderKey[]? Remap(ComponentOrderKey[]? order, IReadOnlyDictionary<Guid, Guid> ids) =>

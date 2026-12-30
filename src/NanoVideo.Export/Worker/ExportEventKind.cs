@@ -1,6 +1,6 @@
 namespace NanoVideo.Export.Worker;
 
-/// <summary>导出进程发送的进度、后端与终态消息。</summary>
+/// <summary>Progress, backend and completion messages from the export worker.</summary>
 public enum ExportEventKind
 {
     Progress,

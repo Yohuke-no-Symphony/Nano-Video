@@ -18,8 +18,8 @@ internal static partial class BeatEstimator
             return BeatMap.Empty;
         }
 
-        // 到达同一起音的不同局部速度分别保留，允许变速。间隔内缺失一到三拍时，
-        // 同时比较“维持速度并补拍”和“改变速度”的证据，不强制把全曲锁在一个 BPM。
+        // Keep alternative local tempos at each onset. For gaps of one to three beats,
+        // weigh interpolated beats against tempo changes so the track can vary in tempo.
         var paths = new List<BeatLink>[events.Count];
         BeatLink? best = null;
         for (var end = 0; end < events.Count; end++)
@@ -29,7 +29,7 @@ internal static partial class BeatEstimator
             var highest = double.NegativeInfinity;
             if (end > 0 && end + 1 < events.Count)
             {
-                // 长停顿后允许重新起拍。保留前一段的已知时间，停顿不计入均速且不凭空补满拍点。
+                // Allow a fresh downbeat after long pauses. Preserve prior timings and exclude the pause from both tempo and beat interpolation.
                 var gap = events[end].Sample - events[end - 1].Sample;
                 foreach (var path in paths[end - 1])
                 {
@@ -77,7 +77,7 @@ internal static partial class BeatEstimator
                     }
                 }
             }
-            // 未来转移的最大代价有上界，低于此分差的路径无法胜出。
+            // A path trailing by more than the maximum future transition cost cannot win.
             candidates.RemoveAll(path => path.Score < highest - MAX_TEMPO_COST);
         }
         return best is null ? BeatMap.Empty : BuildMap(best, events, options);

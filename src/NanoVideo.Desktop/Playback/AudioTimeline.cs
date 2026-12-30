@@ -29,7 +29,7 @@ internal sealed class AudioTimeline(PlaybackViewModel model, float[] peaks, doub
         var right = range.Pixel(offset + length, size.Width);
         context.DrawLine(center, new(Math.Max(left, 0), half), new(Math.Min(right, size.Width), half));
         var step = values.Length / (right - left);
-        // 横向缩小时保留像素覆盖区间的峰值，避免短促击打被跳过。
+        // Preserve peaks within each pixel interval so short transients survive horizontal zooming.
         for (var x = Math.Max(0, Math.Floor(left)); x < Math.Min(size.Width, right); x++)
         {
             var first = Math.Clamp((int)((x - left) * step), 0, values.Length - 1);

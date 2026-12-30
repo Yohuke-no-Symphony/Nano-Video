@@ -55,7 +55,7 @@ public sealed class BlackboardPipelineTests
             Assert.InRange(await Preview(6), 190, 192);
             var path = Path.Combine(folder.FullName, "out.mp4");
             await VideoExport.RunAsync(file, path, default, trusted: true);
-            // 按视频声明的色彩范围直接取灰阶，避免播放器的显示传递函数影响对比。
+            // Read grayscale using the declared video range to avoid the player's display transfer function.
             var decoded = Path.Combine(folder.FullName, "decoded.gray");
             await ExportTools.RunAsync("ffmpeg", "-v", "error", "-i", path, "-pix_fmt", "gray", "-f", "rawvideo", decoded);
             var frames = await File.ReadAllBytesAsync(decoded);

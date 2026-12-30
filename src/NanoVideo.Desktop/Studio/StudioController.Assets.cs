@@ -23,7 +23,7 @@ internal sealed partial class StudioController
     private Control CreateAssets()
     {
         assets.ImportRequested += () => _ = RunAsync(ImportAsync);
-        assets.ExportEffectPackageRequested += id => _ = RunAsync(() => ExportEffectPackageAsync(id));
+        assets.ExportAssetPackageRequested += id => _ = RunAsync(() => ExportAssetPackageAsync(id));
         assets.NewLayerEffectRequested += () => _ = RunAsync(() => ShowLayerEffectAsync());
         assets.Model.TwoColumns = host.Settings.ProjectTwoColumns;
         if (host.Settings.ProjectThumbnailSize > 0)
@@ -55,7 +55,6 @@ internal sealed partial class StudioController
         assets.PlaceRequested += PlaceAsset;
         UiLanguage.Changed += RefreshAssets;
         Window.Closed += (_, _) => UiLanguage.Changed -= RefreshAssets;
-        assets.CollectRequested += () => _ = RunAsync(CollectAsync);
         assets.RelinkRequested += () => _ = RunAsync(RelinkAsync);
         assets.Model.EditRequested += EditAssetTree;
         assets.Model.ScriptRequested += id => _ = RunAsync(() => OpenCodeAsync(id));
@@ -261,31 +260,21 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var destination = assets.Model.CurrentFolder;
-        if (!paths.All(AssetTransfer.IsMedia))
-        {
-            await ImportProjectFilesAsync(paths, destination);
-            return;
-        }
-        var decision = await Choose(Window, UiLanguage.Get("AssetMode"),
-            UiLanguage.Format("ImportAssetDefaults", paths.Length, Mode(host.Settings.LinkAudio), Mode(host.Settings.LinkOther)),
-            UiLanguage.Get("UseDefaults"), UiLanguage.Get("LinkAll"), UiLanguage.Get("CopyAll"), UiLanguage.Get("Cancel"));
-        if (decision is < 1 or > 3)
-        {
-            return;
-        }
         if (file == File)
         {
-            await ImportMediaAsync(paths, true, destination,
-                decision == 1 ? null : decision == 2);
+            await ImportProjectFilesAsync(paths, assets.Model.CurrentFolder);
         }
     }
 
     internal async Task ImportProjectFilesAsync(string[] paths, Guid folder)
     {
-        if (paths is [var path] && path.EndsWith(EffectPackage.EXTENSION, StringComparison.OrdinalIgnoreCase))
+        if (paths.Any(item => item.EndsWith(AssetPackage.EXTENSION, StringComparison.OrdinalIgnoreCase)))
         {
-            await ImportEffectPackageAsync(path);
+            if (paths is not [var path])
+            {
+                throw new InvalidOperationException(UiLanguage.Get("AssetPackageMixed"));
+            }
+            await ImportAssetPackageAsync(path);
             return;
         }
         if (paths.All(AssetTransfer.IsMedia))
@@ -309,9 +298,8 @@ internal sealed partial class StudioController
             {
                 return;
             }
-            var settings = host.Settings;
             using var transfer = new AssetTransfer(file);
-            var next = await Task.Run(() => transfer.Import(paths, folder, settings, context.CancellationToken));
+            var next = await Task.Run(() => transfer.Import(paths, folder, context.CancellationToken));
             if (ReferenceEquals(file, File))
             {
                 context.EnterCommit();
@@ -356,7 +344,7 @@ internal sealed partial class StudioController
     }
 
     internal async Task<ProjectAsset[]> ImportMediaAsync(IReadOnlyList<string> paths, bool toLibraryOnly,
-        Guid? preferredFolder = null, bool? link = null,
+        Guid? preferredFolder = null,
         Func<ProjectFile, ProjectAsset[], StudioTaskContext, IReadOnlyDictionary<Guid, string>?, Task<ProjectDocument>>? place = null)
     {
         if (File is null)
@@ -367,7 +355,6 @@ internal sealed partial class StudioController
         {
             return [];
         }
-        var settings = host.Settings;
         var sources = paths.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToArray();
         return await Operations.RunAsync("Tasks.ImportMedia", ImportFilesAsync, canCancel: true);
 
@@ -388,8 +375,7 @@ internal sealed partial class StudioController
                 {
                     context.ReportProgress(new(Completed: imported.Count, Total: sources.Length, Detail: Path.GetFileName(path)));
                     token.ThrowIfCancellationRequested();
-                    var audio = AssetCatalog.CandidateKind(path) == AssetKind.Audio;
-                    imported.Add(bindings.Import(path, link ?? (audio ? settings.LinkAudio : settings.LinkOther), folder));
+                    imported.Add(bindings.Import(path, folder));
                 }
                 return imported.ToArray();
             }, token);
@@ -403,13 +389,12 @@ internal sealed partial class StudioController
             {
                 return [];
             }
-            await PublishMediaAsync(bindings, false, "Import", context.EnterCommit, token, placement);
+            await PublishMediaAsync(bindings, "Import", context.EnterCommit, token, placement);
             var resolved = Document.Assets.ToDictionary(asset => asset.Id);
             return media.Select(asset => resolved[asset.Id]).ToArray();
         }
     }
 
-    private static string Mode(bool linked) => UiLanguage.Get(linked ? "ImportLink" : "ImportCopy");
 
     private async Task RelinkAsync()
     {
@@ -432,32 +417,7 @@ internal sealed partial class StudioController
             }
             var token = context.CancellationToken;
             var bindings = new MediaBindingPlan(file);
-            await Task.Run(() => bindings.Relink(asset, path, asset.Linked), token);
-            await PublishMediaAsync(bindings, false, "RelinkAsset", context.EnterCommit, token);
+            await Task.Run(() => bindings.Relink(asset, path), token);
+            await PublishMediaAsync(bindings, "RelinkAsset", context.EnterCommit, token);
         }, canCancel: true);
-
-    private async Task CollectAsync()
-    {
-        if (File is null || !Document.Assets.Any(asset => asset.Linked))
-        {
-            return;
-        }
-        await FlushScriptAsync();
-        await RefreshVariantsAsync();
-        if (File is not { } file)
-        {
-            return;
-        }
-        await Operations.RunAsync("Tasks.CollectMedia", async context =>
-        {
-            if (!ReferenceEquals(file, File))
-            {
-                return;
-            }
-            var token = context.CancellationToken;
-            var bindings = new MediaBindingPlan(file);
-            await Task.Run(bindings.Collect, token);
-            await PublishMediaAsync(bindings, true, "Collect", context.EnterCommit, token);
-        }, canCancel: true);
-    }
 }

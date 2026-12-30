@@ -132,7 +132,7 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
         {
             token.ThrowIfCancellationRequested();
             var item = result[index];
-            // 函数库由引用它的图生成调用入口，独立着色器仍需检查 PS / VS / CS。
+            // The referencing graph generates the library entry point. Check PS, VS and CS for standalone shaders.
             if (item.Kind != "Shader" || functions.Contains(item.Id) && variants.All(v => v.ShaderId != item.Id))
             {
                 continue;

@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>图层局部坐标内的形状及其描边、填充和发光参数。</summary>
+/// <summary>Shape geometry in layer coordinates with stroke, fill and glow settings.</summary>
 public sealed record ShapeLayer
 {
     public VectorKind Kind { get; init; }

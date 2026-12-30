@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media.Interop;
 
-/// <summary>系统音频输出。写入和查询均以 48 kHz 双声道 PCM 采样帧计量。</summary>
+/// <summary>System audio output. Writes and queries use 48 kHz stereo sample frames.</summary>
 public sealed unsafe class NativeAudioOutput : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const int CAPACITY = 1024;
@@ -17,7 +17,7 @@ public sealed unsafe class NativeAudioOutput : SafeHandleZeroOrMinusOneIsInvalid
         SetHandle(session);
     }
 
-    /// <summary>查询设备实际消费的媒体帧与队列中尚未播放的帧数。</summary>
+    /// <summary>Query the frame counts already consumed by the device and still queued.</summary>
     public (long Played, int Queued) ReadClock()
     {
         var error = stackalloc byte[CAPACITY];
@@ -25,7 +25,7 @@ public sealed unsafe class NativeAudioOutput : SafeHandleZeroOrMinusOneIsInvalid
         return (played, queued);
     }
 
-    /// <summary>提交交错的双声道采样块。</summary>
+    /// <summary>Submit a block of interleaved stereo samples.</summary>
     public void Write(ReadOnlySpan<float> stereo)
     {
         if (stereo.Length % 2 != 0)
@@ -39,7 +39,7 @@ public sealed unsafe class NativeAudioOutput : SafeHandleZeroOrMinusOneIsInvalid
         }
     }
 
-    /// <summary>暂停或开始系统音频输出。</summary>
+    /// <summary>Pause or start system audio output.</summary>
     public void Pause(bool paused)
     {
         var error = stackalloc byte[CAPACITY];

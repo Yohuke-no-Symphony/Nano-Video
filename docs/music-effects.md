@@ -1,30 +1,32 @@
-# 音符与频谱效果
+# Note and spectrum effects
 
-[内置模板](../Templates/README.md)和[独立节点组](../NodeGroups/README.md)可直接用于新图，选择自己的分析来源即可。媒体输入可以分支，使用[轨道分组](note-groups.md)时只影响该分支的下游。
+English · [简体中文](music-effects.zh-CN.md)
 
-| 节点 | 输入与布局 |
+Start with a [built-in template](../Templates/README.md) or a [standalone node group](../NodeGroups/README.md) and choose your analysis source. Media inputs can branch. [Track grouping](note-groups.md) affects only nodes downstream of its branch.
+
+| Node | Input and layout |
 | --- | --- |
-| 环形频谱 | 频谱控制各段，音符输入可以提供小节脉冲 |
-| 分组横条谱 | 按实际分组和轨道复音排布，无分组时按原轨排列 |
-| 分章舞台 | 读取场景标题、时间和频谱，默认保留完整标题 |
-| 弧形光轨 | 每组按实际复音分列，可以指定最少列数 |
-| 镜像频谱 | 只接频谱也可使用。接入音符后，组内活动影响对应区域的辉光 |
+| Circular spectrum | Spectrum data controls segments. Notes can supply a bar pulse. |
+| Grouped note bars | Layout follows groups and track polyphony, falling back to source track order. |
+| Chapter stage | Uses the scene title, time and spectrum. Keeps the full title by default. |
+| Curved light trails | Columns follow polyphony within each group. You can set a minimum count. |
+| Mirrored spectrum | Works with spectrum alone. Connecting notes makes group activity affect glow in the corresponding area. |
 
-前景按比例居中，背景等比铺满。需要兼容原有非等比画面时可以在图节点的 `Settings` 中指定 `"Viewport": "Stretch"`。默认绘制脚本使用 `FrameContext.CanvasWidth` 和 `CanvasHeight`。
+Foreground layers fit proportionally at the center. Backgrounds fill the frame proportionally. Use `"Viewport": "Stretch"` in node `Settings` to preserve older stretched layouts. The default drawing script reads `FrameContext.CanvasWidth` and `CanvasHeight`.
 
-## 换曲和指定跟拍
+## Replace music and follow beats
 
-在音频片段的右键菜单选择「更换配乐」。已经指向轨道或片段的实时输入会随配乐更新。直接读取旧文件的输入可以逐项勾选。勾选后，音乐控制器会根据配乐轨道的活动片段读信号，图中的音频输入只覆盖当前实例。未勾选的输入继续读取原文件。共用控制器的输入选择不同时，会为跟随者保留独立的轨道来源。窗口列出的烘焙区间仍使用原值。
+Right-click an audio clip and choose **Replace music**. Live inputs pointing at a track or clip follow the change. For inputs reading the old file directly, choose each one to redirect. Selected controllers read the active clips on the soundtrack. Graph audio input changes apply only to the current instance. Unchecked inputs keep reading the original file. When users of a shared controller make different choices, followers get an independent track source. Listed baked ranges keep their original values.
 
-默认保留片段、章节和关键帧的原位置。需要随节拍调整时，先右键选择片段、章节或关键帧的「换曲时跟随节拍」。可以跨行框选多个片段或多个键，再从菜单一次标记。再次选择同一项可取消。标记只用于这一次换曲，关闭窗口后仍可重新选择来源。确认换曲或切换到其他时间线时会清空标记。
+Clips, chapters and keys stay put by default. First right-click one and mark it to follow beats when replacing music. Marquee-select across rows to mark multiple clips or keys in one action. Use the command again to clear a mark. You can close the dialog and choose another source. Marks clear on confirmation or a timeline switch.
 
-换曲窗口显示跟拍前后的作品时间。片段按起点移动，时长不变。单独选中的键会按原来的作品时间换算一次，未选的键留在片段原有的局部时间。比如两曲首拍都在零点，从 120 BPM 换到 96 BPM，原来第 4 秒开始的片段会移至第 5 秒。片段中局部 0.4 秒的键若同时跟拍，就会落在全局 5.5 秒、局部 0.5 秒。
+The dialog compares timeline times before and after beat matching. Clips move by start time and keep their duration. Explicitly selected keys map once from their original timeline time. Unselected keys keep their clip-local time. With first beats at zero, replacing 120 BPM with 96 BPM moves a clip from second 4 to second 5. A marked key at local time 0.4 moves to global 5.5 and local 0.5.
 
-换算使用相邻的实际拍点，计入源入点、音轨偏移和播放速率。入点或目标超出可靠拍点范围，或目标会与其他章节、片段、键或转场冲突时，本次移动会整体取消。可以先校正节拍、留出目标位置，也可选择「只换配乐」。
+Mapping uses adjacent actual beats, source in points, audio offsets and playback rate. The whole move cancels if either point lies outside reliable beat coverage or the destination conflicts with a chapter, clip, key or transition. Correct the beats, make room or choose to replace music only.
 
-## 自定义样式
+## Custom styles
 
-分组横条谱的布局切换时间以秒为单位，默认 0。需要独立的初始布局时，可在高级样式中填写 JSON 对象。清空样式可恢复通用布局。下例设置标题拆分并指定频段数量，各绘制节点只使用与自身相关的字段。
+The layout switch time for grouped bars is in seconds and defaults to 0. Enter a JSON object under advanced style for a separate opening layout, or clear it to restore the generic layout. This example splits the title and sets the band count. Each node reads only its relevant fields.
 
 ```json
 {
@@ -33,16 +35,16 @@
 }
 ```
 
-`NoteStyle` 存为节点设置中的 JSON 字符串。以下字段可选。
+The node stores `NoteStyle` as a JSON string in its settings. All fields are optional.
 
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| `SplitTitlePrefix` | 按标题中的分隔位置独立绘制前缀 |
-| `Bands` | 环形或镜像频谱的绘制段数，默认使用输入频段数 |
-| `HoldSeconds` | 光轨保持时长 |
-| `Groups` | 按布局顺序设置附加颜色 `AdditionalColors`、标签行数 `LabelRows` 与切换时是否隐藏已结束的组 `HideFinished` |
-| `Tracks` | 按源轨道顺序指定排序、颜色序号、时值比例、间距、音高缩放与行高，也可用 `IntroY`、`IntroLift` 等字段设置初始位置 |
-| `IntroLabels` | 切换前的行标。每个对象按零基 `Group`、`ColorIndex` 指向组与颜色，指定 `Y`、`Lift` 和可选文字 `Name` |
-| `Lift`、`LiftStart`、`LiftEnd` | 初始布局的垂直位移及过渡起止秒数 |
+| `SplitTitlePrefix` | Draw the prefix separately at the title separator. |
+| `Bands` | Segment count for circular or mirrored spectra. Defaults to the input band count. |
+| `HoldSeconds` | Trail hold time. |
+| `Groups` | In layout order, set `AdditionalColors`, `LabelRows` and `HideFinished` for groups that end before the switch. |
+| `Tracks` | In source order, set sort order, color index, duration factor, spacing, pitch scale and row height. `IntroY` and `IntroLift` can set initial positions. |
+| `IntroLabels` | Row labels before the switch. Each object has zero-based `Group` and `ColorIndex`, `Y`, `Lift` and an optional `Name`. |
+| `Lift`, `LiftStart`, `LiftEnd` | Vertical offset in the opening layout and transition start/end in seconds. |
 
-高级样式中的序号对应绘制顺序。调整分组顺序或重排源轨后，需要核对按位置指定的高级样式。常规名称、基础颜色和最少列数可直接在分组窗口修改。
+Style indices follow drawing order. Review position-based overrides after reordering groups or source tracks. Edit ordinary names, base colors and minimum column counts in the groups dialog.

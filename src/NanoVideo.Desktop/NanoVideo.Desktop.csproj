@@ -11,8 +11,6 @@
     <Content Include="Automation/Skills/nanovideo-mcp/SKILL.md" Link="Skills/nanovideo-mcp/SKILL.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="NanoVideo.Desktop.Ui.Tests" />
     <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
-    <Content Include="../../Templates/Builtin/**/*.nvproj" Link="Templates/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../NodeGroups/Builtin/**/*.json" Link="NodeGroups/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../NanoVideo.Export.Worker/NanoVideo.Export.Worker.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="ExportWorkerAssembly" />
     <ProjectReference Include="../NanoVideo.Mcp.Protocol/NanoVideo.Mcp.Protocol.csproj" />
     <ProjectReference Include="../NanoVideo.Mcp/NanoVideo.Mcp.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="McpAssembly" />
@@ -37,6 +35,7 @@
     <PackageReference Include="Material.Icons" />
     <PackageReference Include="Tomlyn" />
     <PackageReference Include="YamlDotNet" />
+    <ProjectReference Include="../NanoVideo.Templates/NanoVideo.Templates.csproj" />
   </ItemGroup>
   <Target Name="IncludeMcpBroker" BeforeTargets="GetCopyToOutputDirectoryItems" DependsOnTargets="ResolveProjectReferences" Condition="'$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>

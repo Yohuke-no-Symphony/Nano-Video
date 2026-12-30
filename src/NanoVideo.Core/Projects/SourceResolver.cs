@@ -2,7 +2,7 @@ using NanoVideo.Core.Graph;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>按特效实例解析媒体输入。只有未指定实例来源时才使用节点默认值。</summary>
+/// <summary>Resolves media inputs per effect instance. Uses node defaults only when the instance specifies no source.</summary>
 public static class SourceResolver
 {
     public static AssetKind? InputKind(VisualNode node) => node.Kind switch

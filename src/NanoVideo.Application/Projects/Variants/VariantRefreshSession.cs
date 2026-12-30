@@ -64,7 +64,7 @@ internal sealed class VariantRefreshSession(ProjectFile project, bool persist, C
         }
         if (!timelines.TryGetValue(id, out var current))
         {
-            // 让三方合并报告源已移除，包含无法恢复的本地修改和对应版本。
+            // Let the three-way merge report source removal with any unrecoverable local changes and their versions.
             return true;
         }
         var start = path.IndexOf(id);
@@ -128,7 +128,7 @@ internal sealed class VariantRefreshSession(ProjectFile project, bool persist, C
         {
             if (!captures.TryGetValue(update.SourceId, out var task))
             {
-                // 不为只读检查或没有变化的源复制媒体。共享源的所有变体使用同一份字节和基线。
+                // Skip media copies for read-only checks and unchanged sources. Variants sharing a source reuse the same bytes and baseline.
                 task = CaptureAsync(update.SourceId);
                 captures.Add(update.SourceId, task);
             }

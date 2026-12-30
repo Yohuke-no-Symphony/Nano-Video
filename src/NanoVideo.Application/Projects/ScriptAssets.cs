@@ -6,7 +6,7 @@ namespace NanoVideo.Application.Projects;
 
 public static class ScriptAssets
 {
-    /// <summary>将图文件或剪贴板里的内嵌脚本登记为工程资产，已登记的源码优先于节点快照。</summary>
+    /// <summary>Registers scripts embedded in graph files or clipboard data as project assets. Registered sources take precedence over node snapshots.</summary>
     public static ProjectDocument Normalize(ProjectDocument doc)
     {
         if (doc.Scripts is null)
@@ -34,7 +34,7 @@ public static class ScriptAssets
             {
                 var node = graph.Nodes[i]
                     ?? throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetMissingNode"));
-                // 函数节点按所选 HLSL 函数的签名保存输入输出，文件的入口端口与之无关。
+                // Function nodes store the selected HLSL function's inputs and outputs independently of the file's entry ports.
                 if (node.Kind == "ShaderFunction")
                 {
                     if (node.ScriptId is { } source && scripts.TryGetValue(source, out var shader) && shader.Kind != "Shader")

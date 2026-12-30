@@ -1,7 +1,7 @@
 using System.Text.Json;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
-using NanoVideo.Core.Vfx;
+using NanoVideo.Graph;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
@@ -16,17 +16,16 @@ internal static class VersionScope
         var timelines = document.Timelines.Where(t => t.Id == document.TimelineId || children.Any(child => child.Id == t.Id)).ToArray();
         CompositionGraph.Validate(document with { Timelines = timelines });
         var sequences = timelines.Select(timeline => timeline.Sequence).ToArray();
-        // 工程只保存内置图 ID。排队、历史版本和独立导出进程要使用冻结当时的图定义。
+        // Projects store only built-in graph IDs. Queued jobs, history and export workers need the graph definitions captured at freeze time.
         var reachable = ProjectReferences.Definitions(document, sequences);
         var definitions = reachable.Select(graph => graph.Id).ToHashSet();
         var presets = sequences.SelectMany(ProjectReferences.Effects)
             .Concat(reachable.SelectMany(graph => graph.Definition?.Effects ?? []))
-            .Where(e => e.Role == EffectRole.VisualEffect && e.UsesGraph && !e.MissingDependency)
+            .Where(e => e.UsesGraph && !e.MissingDependency)
             .Select(e => e.GraphId).Except(document.Graphs.Select(g => g.Id)).ToHashSet();
         if (presets.Count > 0)
         {
-            var pinned = BuiltinVfxGraphs.Definitions.Where(g => presets.Contains(g.Id))
-                .Select(g => BuiltinVfxGraphs.Resolve(g, LanguageCatalog.DefaultText)).ToArray();
+            var pinned = GraphPresets.All.Where(g => presets.Contains(g.Id)).ToArray();
             definitions.UnionWith(pinned.Select(graph => graph.Id));
             document = document with { Graphs = [.. document.Graphs, .. pinned] };
         }
@@ -104,7 +103,7 @@ internal static class VersionScope
         {
             Include(id);
         }
-        // C# 工程共享一个编译单元，普通辅助类不一定出现在节点或组件引用表里。
+        // All project C# files share one compilation. Helper classes may be absent from node and component reference tables.
         foreach (var script in document.Scripts.Where(script => script.Kind != "Shader"))
         {
             Include(script.Id);
@@ -121,7 +120,7 @@ internal static class VersionScope
             }
             if (shaderGraphs.TryGetValue(id, out var shaderGraph))
             {
-                // .nvmat 可将整张 Shader 图作为主着色器。保留图和函数依赖，由工作进程重建 GPU 资源。
+                // A .nvmat can use a shader graph as its main shader. Keep graph and function dependencies so the worker can rebuild GPU resources.
                 var dependencies = GraphReferences.Resolve(shaderGraph.Graph, document.Graphs, shaderGraph);
                 foreach (var definition in dependencies.Prepend(shaderGraph).Where(graph => definitions.Add(graph.Id)))
                 {
@@ -154,9 +153,9 @@ internal static class VersionScope
             }
             else if (resource.Extension == ".nvmat")
             {
-                // 普通引用检查需要保留禁用的 Pass。导出只依赖当前关键词实际启用的着色器。
+                // General reference checks include disabled passes. Export depends only on shaders enabled by the current keywords.
                 var material = JsonSerializer.Deserialize<MaterialAsset>(resource.Source) ?? throw Missing(resource.Path);
-                // 仅渲染快照使用反射后的槽位。保存可编辑设计时仍保护所有原始引用。
+                // Only render snapshots use reflected slots. Preserve all original references when saving an editable design.
                 var textures = activeTextures is null ? material.Textures.Values :
                     activeTextures(material with { Id = id }, instances![id].ToArray());
                 foreach (var dependency in material.ActiveShaders().Concat(textures))
@@ -186,7 +185,7 @@ internal static class VersionScope
         return file with { Document = snapshot };
     }
 
-    // 编辑版本保留定义中的旧绑定。渲染时沿实例路径应用纹理差异，避免收集被覆盖的旧图。
+    // Editable versions preserve old bindings. During rendering, apply texture overrides along each instance path to exclude superseded images.
     private static (List<MaterialInstance> Materials, HashSet<Guid> Media) RenderInstances(
         ProjectDocument document, TimelineDocument[] timelines, CancellationToken token)
     {
@@ -208,7 +207,7 @@ internal static class VersionScope
                 if (edits.Length > 0)
                 {
                     var targets = ProjectReferences.Effects(child).Where(e => e.Material is not null).Select(e => e.Id).ToHashSet();
-                    // 图和媒体属性仍按原始引用保留。只有材质槽需要在实例完成覆盖后再检查各 Pass。
+                    // Keep graph and media references intact. Only material slots need a pass check after applying instance overrides.
                     foreach (var edit in edits.Where(edit => edit.Address.InstancePath.Length == 0 &&
                         !targets.Contains(edit.Address.Target.ObjectId)))
                     {

@@ -6,12 +6,14 @@ namespace NanoVideo.Scripting.Tests;
 
 public sealed class InspectorDocumentationTests
 {
-    [Fact]
-    public async Task PublishedExamplesCompileAndAffectTheSameInstance()
+    [Theory]
+    [InlineData("InspectorApi.md")]
+    [InlineData("InspectorApi.zh-CN.md")]
+    public async Task PublishedExamplesCompileAndAffectTheSameInstance(string resource)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = deadline.Token;
-        using var reader = new StreamReader(typeof(InspectorDocumentationTests).Assembly.GetManifestResourceStream("InspectorApi.md")!);
+        using var reader = new StreamReader(typeof(InspectorDocumentationTests).Assembly.GetManifestResourceStream(resource)!);
         var document = await reader.ReadToEndAsync(token);
         var sources = document.Split("```csharp").Skip(1).Select((part, i) =>
             new ScriptAsset(Guid.NewGuid(), "Code", $"Example{i}", part.Split("```")[0].Trim(), [])

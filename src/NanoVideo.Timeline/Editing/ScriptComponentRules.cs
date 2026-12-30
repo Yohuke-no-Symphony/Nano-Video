@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>基于脚本编译元数据完成挂载事务，不实例化用户代码。</summary>
+/// <summary>Uses script compilation metadata to complete attachment transactions without instantiating user code.</summary>
 public sealed class ScriptComponentRules(IEnumerable<IComponentDeclaration> declarations)
 {
     private readonly Dictionary<Guid, IComponentDeclaration> types = declarations.ToDictionary(type => type.ScriptId);
@@ -86,7 +86,7 @@ public sealed class ScriptComponentRules(IEnumerable<IComponentDeclaration> decl
 
     internal Clip DeactivateMissing(Clip clip)
     {
-        // 一个失效的文字组件还可能是另一个组件的输入。传播到所有依赖项，保留参数和引用。
+        // An invalid text component may feed another component. Propagate invalidity through all dependents and retain parameters and references.
         while (true)
         {
             var unavailable = clip.Components.Where(item => !item.MissingDependency &&

@@ -23,7 +23,7 @@ internal static class ScriptBindings
         return false;
     }
 
-    // 显式全局名称可能指向其他副本或原工程中的辅助类。只扩大解析所需的候选范围。
+    // Explicit global names can reference helpers in another copy or the original project. Add only candidates needed for resolution.
     internal static ScriptAsset[] Inputs(ScriptAsset[] scripts, ScriptAsset[] roots, HashSet<Guid>? assigned = null)
     {
         var ids = roots.Select(s => s.Id).ToHashSet();
@@ -49,7 +49,7 @@ internal static class ScriptBindings
         {
             return local;
         }
-        // 跨作用域只打包真实引用的类型及其依赖，不能连带打包其他作品的同级文件。
+        // Across scopes, package only referenced types and their dependencies to avoid including unrelated sibling files.
         var (compilation, trees) = VersionDrawResources.Parse(inputs, token);
         var ids = trees.Select((tree, i) => (tree, inputs[i].Id)).ToDictionary();
         var pending = new Queue<SyntaxTree>(trees.Where(t => local.Contains(ids[t])));
@@ -107,7 +107,7 @@ internal static class ScriptBindings
                     name.Parent is MemberAccessExpressionSyntax access && access.Name == name;
                 if (qualified)
                 {
-                    // 再次复制时，如果原来共享的类也被隔离，显式引用应跟随新副本。
+                    // When duplicating again, redirect explicit references if the shared class now has its own copy.
                     var first = name.Parent!.GetFirstToken();
                     if (first.IsKind(SyntaxKind.GlobalKeyword) && first.Parent is IdentifierNameSyntax
                         { Parent: AliasQualifiedNameSyntax alias } && type.DeclaringSyntaxReferences.All(r =>
@@ -117,7 +117,7 @@ internal static class ScriptBindings
                     }
                     continue;
                 }
-                // 不改写别名、局部变量、部分被复制的分部类或解析不完整的用户输入。
+                // Leave aliases, locals, partially copied partial classes and unresolved user code intact.
                 if (independent && type.DeclaringSyntaxReferences.All(r => !changes.Selected(r.SyntaxTree)) &&
                     !(name is IdentifierNameSyntax id && model.GetAliasInfo(id, token) is not null) &&
                     SymbolEqualityComparer.Default.Equals(ns, model.GetEnclosingSymbol(name.SpanStart, token)?.ContainingNamespace))

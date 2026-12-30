@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>在检查器和离线求值前按组件声明核对对象类型，不加载用户程序集。</summary>
+/// <summary>Checks object types against component declarations before inspection and offline evaluation without loading user assemblies.</summary>
 public static class ComponentObjects
 {
     public static bool Accepts(ComponentObjectKind kind, ProjectAsset asset) => kind switch

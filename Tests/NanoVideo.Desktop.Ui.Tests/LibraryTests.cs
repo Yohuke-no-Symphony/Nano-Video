@@ -352,7 +352,7 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal([1920, 720], reopened.Document.Timelines.Select(t => t.Width));
         var master = Assert.Single(reopened.Document.Assets);
         Assert.All(reopened.Document.Timelines, timeline => Assert.Equal(master.Id, timeline.MasterId));
-        Assert.False(master.Linked);
+        Assert.StartsWith("Assets/", master.Path);
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(AssetCatalog.Resolve(reopened, master)));
     }
 

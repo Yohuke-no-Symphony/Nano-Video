@@ -10,22 +10,23 @@ public sealed class AssetDatabaseTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-assets-");
 
     [Fact]
-    public void NewProjectsAndCatalogImportsOwnIndependentAudioByDefault()
+    public void NewProjectsAndCatalogImportsOwnIndependentAudio()
     {
-        Assert.False(new UserSettings().LinkAudio);
-        Assert.True(JsonSerializer.Deserialize<UserSettings>("""{"LinkAudio":true}""")!.LinkAudio);
+        var settings = JsonSerializer.Deserialize<UserSettings>("""{"LinkAudio":true,"LinkOther":true}""");
+        Assert.DoesNotContain("LinkAudio", JsonSerializer.Serialize(settings));
+        Assert.DoesNotContain("LinkOther", JsonSerializer.Serialize(settings));
         var source = Path.Combine(root.FullName, "原声.wav");
         File.WriteAllText(source, "first");
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("默认复制"), masterAudio: source);
         var master = Assert.Single(file.Document.Assets);
-        Assert.False(master.Linked);
+        Assert.StartsWith("Assets/", master.Path);
         var original = AssetCatalog.Resolve(file, master);
         File.WriteAllText(source, "second");
         Assert.Equal("first", File.ReadAllText(original));
 
         file = AssetCatalog.Import(file, source);
         var duplicate = file.Document.Assets[1];
-        Assert.False(duplicate.Linked);
+        Assert.StartsWith("Assets/", duplicate.Path);
         Assert.NotEqual(master.Id, duplicate.Id);
         Assert.Equal("Assets/原声 2.wav", duplicate.Path);
         File.WriteAllText(AssetCatalog.Resolve(file, duplicate), "project");
@@ -33,6 +34,24 @@ public sealed class AssetDatabaseTests : IDisposable
         File.Delete(source);
         var opened = ProjectStore.Open(ProjectStore.Persist(file).Path);
         Assert.Equal(["first", "project"], opened.Document.Assets.Select(a => File.ReadAllText(AssetCatalog.Resolve(opened, a))));
+    }
+
+    [Fact]
+    public void ProjectMediaRejectsAbsolutePathsAndParentTraversal()
+    {
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Owned"));
+        var source = Path.Combine(root.FullName, "external.wav");
+        File.WriteAllText(source, "original");
+        var manifest = File.ReadAllBytes(file.Path);
+        foreach (var path in new[] { source, "Assets/../../external.wav", "../external.wav" })
+        {
+            var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, path);
+            var invalid = file with { Document = file.Document with { Assets = [asset] } };
+            Assert.Throws<InvalidDataException>(() => AssetCatalog.Resolve(invalid, asset));
+            Assert.Throws<InvalidDataException>(() => ProjectStore.Persist(invalid));
+            Assert.Equal(manifest, File.ReadAllBytes(file.Path));
+        }
+        Assert.Equal("original", File.ReadAllText(source));
     }
 
     [Fact]
@@ -44,7 +63,7 @@ public sealed class AssetDatabaseTests : IDisposable
         File.WriteAllText(source, "data");
         file = AssetCatalog.Import(file, source);
         var audio = Assert.Single(file.Document.Assets);
-        Assert.False(audio.Linked);
+        Assert.StartsWith("Assets/", audio.Path);
         Assert.Equal(source, AssetCatalog.Resolve(file, audio));
         Assert.Equal(Assert.Single(file.Document.Folders).Id, AssetFolders.FolderOf(file.Document, audio));
         file = AssetCatalog.Import(file, source);
@@ -54,22 +73,21 @@ public sealed class AssetDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void FailedCollectRollsBackOnlyNewCopiesAndTheirMetadata()
+    public void InvalidExternalMediaDoesNotWriteCopiesOrOverwriteOrphanMetadata()
     {
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("收集"));
         var source = Path.Combine(root.FullName, "声音.wav");
         var score = Path.Combine(root.FullName, "事件.json");
         File.WriteAllText(source, "first");
         File.WriteAllText(score, """{"duration":1,"bpm":100,"beatsPerBar":4,"bars":1,"tracks":[]}""");
-        file = AssetCatalog.Import(AssetCatalog.Import(file, source, link: true), score, link: true);
         var assets = Path.Combine(file.DirectoryPath, "Assets");
         var orphan = Path.Combine(assets, "声音.wav.meta");
         File.WriteAllText(orphan, "keep");
         var before = Directory.GetFiles(assets).Order().ToArray();
         File.WriteAllText(score, "{}");
-        Assert.Throws<NotSupportedException>(() => AssetCatalog.Collect(file));
+        Assert.Throws<NotSupportedException>(() => AssetCatalog.Import(file, score));
         Assert.Equal(before, Directory.GetFiles(assets).Order().ToArray());
-        Assert.All(file.Document.Assets, a => Assert.True(a.Linked));
+        Assert.Empty(file.Document.Assets);
         Assert.Equal("keep", File.ReadAllText(orphan));
         Assert.Equal("first", File.ReadAllText(source));
     }
@@ -187,7 +205,7 @@ public sealed class AssetDatabaseTests : IDisposable
         File.WriteAllText(Path.Combine(file.DirectoryPath, font.Path), "font data");
         var image = Path.Combine(root.FullName, "sample.png");
         File.WriteAllText(image, "texture data");
-        file = AssetCatalog.Import(file, image, false);
+        file = AssetCatalog.Import(file, image);
         var texture = file.Document.Assets.Single().Id;
         style = style with { Source = JsonSerializer.Serialize(new TextStyleAsset(style.Id, new() { FontAssetId = font.Id })) };
         material = material with { Source = JsonSerializer.Serialize(new MaterialAsset(material.Id, shader.Id)

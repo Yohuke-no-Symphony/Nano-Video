@@ -4,7 +4,7 @@ using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>自定义检查器的只读输入和变更提案。不会接触桌面的控件、工程对象或历史。</summary>
+/// <summary>Read-only inputs and change proposals for a custom inspector. Desktop controls, project objects and history stay outside its scope.</summary>
 public sealed class InspectorContext
 {
     private readonly InspectorRequest request;

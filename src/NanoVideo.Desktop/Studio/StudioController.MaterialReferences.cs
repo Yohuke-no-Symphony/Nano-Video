@@ -56,7 +56,7 @@ internal sealed partial class StudioController
 
     private static MaterialAsset WithShader(MaterialAsset asset, int? pass, Guid? shader)
     {
-        // 保留未匹配的设置，切回原着色器时它们仍能按名称和类型生效。
+        // Keep unmatched settings so the original shader can restore them by name and type.
         if (pass is not { } index)
         {
             return asset with { ShaderId = shader ?? throw ReferenceChanged() };

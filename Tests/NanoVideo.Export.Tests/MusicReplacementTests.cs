@@ -8,8 +8,8 @@ namespace NanoVideo.Export.Tests;
 
 public sealed class MusicReplacementTests
 {
-    private readonly ProjectAsset before = new(Guid.NewGuid(), AssetKind.Audio, "old.wav", true);
-    private readonly ProjectAsset after = new(Guid.NewGuid(), AssetKind.Audio, "new.wav", true);
+    private readonly ProjectAsset before = new(Guid.NewGuid(), AssetKind.Audio, "Assets/old.wav");
+    private readonly ProjectAsset after = new(Guid.NewGuid(), AssetKind.Audio, "Assets/new.wav");
     private readonly BeatMap beats = BeatMap.Manual(96, 0, 100);
 
     [Fact]

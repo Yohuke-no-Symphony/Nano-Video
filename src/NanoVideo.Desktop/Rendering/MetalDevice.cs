@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace NanoVideo.Desktop.Rendering;
 
-// Avalonia 的公共租约不暴露设备标识。只有唯一的 Metal 设备可以安全地与工作台共享纹理。
+// Avalonia's public lease hides the device ID. Texture sharing requires a single Metal device.
 internal sealed class MetalDevice : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const string CORE = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";

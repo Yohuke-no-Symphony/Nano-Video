@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
-/// <summary>48 kHz 双声道素材。块索引和局部读取位置均以源采样帧为单位。</summary>
+/// <summary>Stereo source at 48 kHz. Block indices and local read positions use source sample frames.</summary>
 public sealed class TimelineAudioSource : IDisposable
 {
     public const int BLOCK_SAMPLES = TimelineAudioBlock.HOP * 1024;
@@ -34,7 +34,7 @@ public sealed class TimelineAudioSource : IDisposable
         return Task.Run(() => cache.ReadAsync(this, block, spectrum, token), token);
     }
 
-    /// <summary>从指定帧起读取交错的左右声道，越过源首尾的部分补零。</summary>
+    /// <summary>Read interleaved stereo starting at the requested frame and pad outside the source with silence.</summary>
     public void ReadSamples(long first, Span<float> stereo)
     {
         if (stereo.Length % 2 != 0)

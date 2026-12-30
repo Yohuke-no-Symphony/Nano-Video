@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>一次继承检查的完整结果。依赖问题只阻止相关分支，未变化时返回原始工程对象。</summary>
+/// <summary>Complete result of one inheritance check. Dependency issues block only affected branches. Returns the original project object when unchanged.</summary>
 public sealed record VariantRefresh(ProjectDocument Document, Guid[] Updated, CompositionUpdate[] Conflicts,
     VariantRefreshFailure[] Failures)
 {

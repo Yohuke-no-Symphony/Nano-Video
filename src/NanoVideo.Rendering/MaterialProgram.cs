@@ -56,7 +56,7 @@ public sealed class MaterialProgram : IDisposable
                 passes.Add((i, pass, shader));
                 resources.Add(shader.Uniforms);
                 UsesHistory |= shader.UsesHistory && !pass.TransientStorage;
-                // 保留所有写入及之前的整段依赖。首次读取 previous_* 也会在原生快照中创建存储。
+                // Keep every write and its upstream dependencies. The first read of previous_* also allocates storage in the native snapshot.
                 if (shader.UsesHistory || shader.Uniforms.Keys.Any(ShaderResources.IsPrevious))
                 {
                     historyPassCount = passes.Count;
@@ -110,7 +110,7 @@ public sealed class MaterialProgram : IDisposable
                     }
                 }
                 inputSlots[i] = slots.ToArray();
-                // 保留工程中的旧连线。只读取当前 Pass 实际声明的槽，避免旧纹理覆盖新的查找表。
+                // Keep existing project wires. Read only slots declared by this pass so stale textures cannot override new lookup tables.
                 var inputs = pass.Inputs.Where(pair => slots.Contains(pair.Key)).ToDictionary();
                 UsesInput |= inputs.ContainsValue(-1);
                 if (inputs.Values.Any(index => index != -1 && (index >= i ||
@@ -150,7 +150,7 @@ public sealed class MaterialProgram : IDisposable
     public bool AcceptsNumeric(string name, int channels) =>
         properties.TryGetValue(name, out var property) && property.IsNumeric && property.AcceptsValue(channels);
 
-    /// <summary>只解析仍从实例或共享材质取图的活动纹理槽。工程保留旧数据以备用户恢复。</summary>
+    /// <summary>Resolves only active texture slots still sourced from the instance or shared material. Retains old project data for restoration.</summary>
     public IEnumerable<KeyValuePair<string, Guid>> TextureBindings(MaterialInstance? instance = null)
     {
         foreach (var name in textureSlots)
@@ -185,7 +185,7 @@ public sealed class MaterialProgram : IDisposable
             return tables[name].Image;
         }
 
-        // 保留每个效果和槽的最近一张表。脚本逐帧创建的临时实例共用单个槽，避免缓存持续增长。
+        // Keep the latest table per effect and slot. Temporary script instances created every frame share one slot to bound cache growth.
         var key = (owner, name);
         if (overrides.TryGetValue(key, out var saved) && saved.Matches(colors, keys))
         {
@@ -225,7 +225,7 @@ public sealed class MaterialProgram : IDisposable
         }
     }
 
-    /// <summary>推进历史并保留 Pass 之间的依赖，不把结果复制回 CPU。</summary>
+    /// <summary>Advances history and preserves dependencies between passes without copying results to the CPU.</summary>
     public void Advance(SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images, ShaderHistory history,
         float progress = 0, float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
@@ -268,7 +268,7 @@ public sealed class MaterialProgram : IDisposable
                 values[pair.Key] = pair.Value;
             }
         }
-        // 自动后端仅能在首次提交时回退，因此首帧也要验证显示链。热身之后只省略无下游的只读尾部。
+        // Automatic fallback is available only on first submission, so validate the display chain on the first frame. After warmup, skip only read-only tails without consumers.
         var passCount = canvas is null && (requested != ShaderBackend.Auto || history?.Backend is not null)
             ? historyPassCount : passes.Count;
         using var image = Render();

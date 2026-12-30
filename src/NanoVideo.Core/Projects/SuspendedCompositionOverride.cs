@@ -1,4 +1,4 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>未生效的预合成实例差异。来源、实例路径和属性键共同确定原目标。</summary>
+/// <summary>An inactive precomposition override. The source, instance path and property key identify the original target.</summary>
 public sealed record SuspendedCompositionOverride(Guid CompositionId, CompositionOverride Edit, bool Legacy = false);

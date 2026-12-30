@@ -1,4 +1,4 @@
 namespace NanoVideo.Media;
 
-/// <summary>按显示时间排列的只读帧快照，像素为未预乘的 BGRA8888。</summary>
+/// <summary>Read-only frame snapshot in presentation order with straight-alpha BGRA8888 pixels.</summary>
 public sealed record VideoFrame(int Width, int Height, double Seconds, byte[] Bgra);

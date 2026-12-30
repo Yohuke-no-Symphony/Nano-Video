@@ -63,10 +63,10 @@ public sealed class ProjectSubclipsTests : IDisposable
         Assert.Empty(ProjectReferences.PlaybackMedia(marked, _ => []));
         Assert.Empty(marked.Sequence.Tracks);
         var renamed = AssetFolders.RenameAsset(marked, audio.Id, "旁白.wav");
-        var collected = AssetCatalog.Collect(file with { Document = renamed });
+        var collected = file with { Document = renamed };
         var loaded = ProjectStore.Open(ProjectStore.Persist(collected).Path);
         Assert.Equal(item, Assert.Single(loaded.Document.Subclips));
-        Assert.False(Assert.Single(loaded.Document.Assets).Linked);
+        Assert.StartsWith("Assets/", Assert.Single(loaded.Document.Assets).Path);
         Assert.Single(Directory.GetFiles(loaded.DirectoryPath, "*.wav", SearchOption.AllDirectories));
         var unmarked = ProjectSubclips.Remove(loaded.Document, item.Id);
         Assert.False(ProjectReferences.UsesAsset(unmarked, audio.Id));
@@ -166,7 +166,7 @@ public sealed class ProjectSubclipsTests : IDisposable
     {
         var original = Path.Combine(root.FullName, path);
         File.WriteAllBytes(original, [1, 2, 3]);
-        return AssetCatalog.Import(file, original, out asset, true, null, default);
+        return AssetCatalog.Import(file, original, out asset, null, default);
     }
 
     public void Dispose() => root.Delete(true);

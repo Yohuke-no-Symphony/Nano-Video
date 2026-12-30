@@ -29,7 +29,7 @@ public sealed class ShaderGraphPipelineTests
                 using var image = SKImage.FromBitmap(bitmap);
                 using var data = image.Encode(SKEncodedImageFormat.Png, 100);
                 File.WriteAllBytes(path, data.ToArray());
-                return new(Guid.NewGuid(), AssetKind.Image, path, true);
+                return new(Guid.NewGuid(), AssetKind.Image, path);
             }
             var red = Image("Default", SKColors.Red);
             var green = Image("Override", SKColors.Lime);
@@ -59,11 +59,11 @@ public sealed class ShaderGraphPipelineTests
                 Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }] },
                 Resources = [new(material.Id, "Assets/Linked.nvmat", JsonSerializer.Serialize(material))]
             };
-            var file = ProjectCreationService.Create(directory.FullName, doc);
-            File.Delete(inherit ? green.Path : red.Path);
+            var file = FixtureMedia.Create(directory.FullName, doc);
+            File.Delete(FixtureMedia.Resolve(file, inherit ? green : red));
             using var frozen = await VersionExport.FreezeDesignAsync(file, default);
             Assert.Equal(inherit ? red.Id : green.Id, Assert.Single(frozen.File.Document.Assets).Id);
-            File.Delete(inherit ? red.Path : green.Path);
+            File.Delete(FixtureMedia.Resolve(file, inherit ? red : green));
             using var pipeline = await FramePipeline.LoadAsync(frozen.File, default, true);
             var actual = Pixel(await pipeline.EvaluateAsync(new(0, doc.FrameRate), default));
             Assert.Equal(inherit ? SKColors.Red : SKColors.Lime, actual);
@@ -286,7 +286,7 @@ public sealed class ShaderGraphPipelineTests
             };
             var file = ProjectCreationService.Create(directory.FullName, document);
             var rate = file.Document.FrameRate;
-            // 24 fps 在 60 fps 工程中交替跨 2、3 帧。越过一秒的检查点后再回拖。
+            // At 24 fps in a 60 fps project, alternate strides of two and three. Seek back after crossing the one-second checkpoint.
             var targets = Enumerable.Range(0, previewRate + 4).Select(i => i * rate.Numerator / previewRate).ToArray();
             static byte[] Pixels(Action<SKCanvas> draw)
             {

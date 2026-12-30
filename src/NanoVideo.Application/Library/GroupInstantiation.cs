@@ -60,7 +60,7 @@ internal sealed class GroupInstantiation
         var copied = new Dictionary<Guid, Guid>();
         var scope = $"Copy{Guid.NewGuid():N}";
         var rewritten = ScriptCopy.ForIsolation(package, assetIds.Concat(scriptIds).ToDictionary(), scope, default, independent);
-        // GUID 可能声明在辅助类里。调用者及辅助类须在同一副本内解析，不能复用指向旧素材的类型。
+        // A helper class may declare the GUID. Resolve the caller and helper in the same copy to avoid referencing original assets.
         var isolated = package.Scripts.Where(s => rewritten.ContainsKey(s.Id)).Select(ScriptCopy.Scope).ToHashSet();
         foreach (var script in package.Scripts)
         {
@@ -203,7 +203,7 @@ internal sealed class GroupInstantiation
             copies.Add(graph with
             {
                 Id = graphIds[graph.Id], Name = name, Graph = Clone(graph.Graph, graph.Id, 0, 0), Path = path,
-                Definition = CloneDefinition(graph), PackageOriginId = null
+                Definition = CloneDefinition(graph)
             });
         }
         return copies.ToArray();
@@ -253,7 +253,7 @@ internal sealed class GroupInstantiation
         var groups = source.Nodes.Where(node => node.GroupId.HasValue).Select(node => node.GroupId!.Value)
             .Distinct().ToDictionary(id => id, id => preserveNodes ? id : Guid.NewGuid());
 
-        // 公开端口由目标图里的接口节点标识派生。父图连线和实例覆盖值也必须跟随接口一起重映射。
+        // Public ports derive their IDs from interface nodes in the target graph. Remap parent wires and instance overrides with those nodes.
         string Port(VisualNode node, string key) => node.GraphId is { } child && Guid.TryParseExact(key, "N", out var id)
             && nodeIds[child].TryGetValue(id, out var mapped) ? mapped.ToString("N") : key;
 

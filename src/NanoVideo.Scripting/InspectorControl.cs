@@ -1,5 +1,5 @@
 namespace NanoVideo.Scripting;
 
-/// <summary>宿主绘制的字段或操作。字段引用使用声明 ID，控件的显示名称可以不同。</summary>
+/// <summary>A field or action drawn by the host. Field references use declaration IDs independently of control display names.</summary>
 public sealed record InspectorControl(string Key, string? Label = null, string? Group = null,
     bool ReadOnly = false, bool IsButton = false, string? HorizontalGroup = null);

@@ -7,7 +7,7 @@ using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
-using NanoVideo.Desktop.Effects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Workbench;
@@ -88,9 +88,9 @@ internal static class NativeNavigationProbe
         var clip = source.Document.Sequence.Tracks.SelectMany(track => track.Clips).Single(item => item.Components.Length > 0);
         var entry = EffectGraphs.Create(GraphKind.Filter, "Signal");
         var plan = LayerEffectBuilder.Extract(source.Document, clip.Id, entry, LayerEffectSelection.From(clip));
-        var package = Path.Combine(host.DirectoryPath, "Signal.nveffect");
-        EffectPackage.Export(source with { Document = plan.Apply(false) }, entry.Id, package, token: token);
-        var review = EffectPackage.Open(package, token).Review(source, token: token);
+        var package = Path.Combine(host.DirectoryPath, "Signal.nvpackage");
+        AssetPackage.Export(source with { Document = plan.Apply(false) }, [entry.Id], package, token: token);
+        var review = AssetPackage.Open(package, token).Review(source, token: token);
         Assert.True(review.Package.ContainsCode);
         foreach (var language in UiLanguage.Packs)
         {
@@ -114,10 +114,14 @@ internal static class NativeNavigationProbe
             Assert.Equal(3, settings.Mcp.VisibleClients.Count());
             await SaveAsync(settings, output, $"mcp-{language.LanguageID}", token);
             settings.Close();
-            var preview = new EffectImportWindow(new(review, true));
+            var preview = new AssetPackageWindow(new(review, true));
             preview.Show(home);
-            await SaveAsync(preview, output, $"effect-{language.LanguageID}", token);
+            await SaveAsync(preview, output, $"asset-package-{language.LanguageID}", token);
             preview.Close();
+            var export = new AssetPackageWindow(new(AssetPackage.Browse(source, token), [source.Document.TimelineId]));
+            export.Show(home);
+            await SaveAsync(export, output, $"export-package-{language.LanguageID}", token);
+            export.Close();
         }
         await home.StartAsync(first.Path);
         var a = Assert.Single(host.Sessions);
@@ -127,7 +131,7 @@ internal static class NativeNavigationProbe
         await host.Tasks.DrainAsync(token);
         await SaveAsync(b.Window, output, "second", token);
         var filter = EffectGraphs.Create(GraphKind.Filter, "Imported");
-        EffectPackage.Export(first with { Document = first.Document with { Graphs = [filter] } }, filter.Id,
+        AssetPackage.Export(first with { Document = first.Document with { Graphs = [filter] } }, [filter.Id],
             package, overwrite: true, token: token);
         var importing = b.ImportProjectFilesAsync([package], AssetFolders.Root);
         while (b.Window.OwnedWindows.Count == 0 && !importing.IsCompleted)
@@ -138,10 +142,10 @@ internal static class NativeNavigationProbe
         {
             await importing;
         }
-        var import = Assert.IsType<EffectImportWindow>(Assert.Single(b.Window.OwnedWindows));
-        import.Close(1);
+        var import = Assert.IsType<AssetPackageWindow>(Assert.Single(b.Window.OwnedWindows));
+        import.Close(true);
         await importing;
-        Assert.Equal(filter.Id, Assert.Single(ProjectStore.Open(second.Path).Document.Graphs).PackageOriginId);
+        Assert.Equal(filter.Id, Assert.Single(ProjectStore.Open(second.Path).Document.Graphs).Id);
         a.Window.Close();
         Assert.Same(b, Assert.Single(host.Sessions));
         Assert.Null(startup.Welcome);

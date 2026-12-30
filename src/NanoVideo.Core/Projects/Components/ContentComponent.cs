@@ -2,7 +2,7 @@ using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>主内容互斥作用于整个继承树。空宿主没有主内容。</summary>
+/// <summary>Main content is mutually exclusive throughout the inheritance hierarchy. Empty hosts have no main content.</summary>
 [DisallowMultipleComponent]
 public abstract record ContentComponent : ClipComponent
 {

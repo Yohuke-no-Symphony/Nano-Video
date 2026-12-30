@@ -1,59 +1,61 @@
-# 用特效图生成画面、处理片段和制作转场
+# Generate pictures, process clips and create transitions with graphs
 
-曲绘渐变可以直接在[时间线](timelines.md)上做。将两张图首尾相接，把「内置预设 → 基础剪辑 → 交叉溶解」拖到切点，调整转场时长即可。想让渐变跟随节拍、让音符跨镜头连续下落，或把同一种处理方式反复应用到多个片段时，再打开图文件。
+English · [简体中文](visual-programming.zh-CN.md)
 
-## 选择图的类型
+For a simple artwork dissolve, work directly on the [timeline](timelines.md). Put images end to end, drag Built-in Presets → Basic Editing → Cross Dissolve to the cut and adjust duration. Open a graph for beat-synced fades, notes falling continuously across shots or reusable processing across clips.
 
-| 「项目」面板中的文件 | 放在哪里 | 接线示例 |
+## Choose a graph type
+
+| Project file | Placement | Example wiring |
 | --- | --- | --- |
-| 特效图 → 生成图 | 画面轨空白处，生成一个特效片段 | 「音频输入」→「频谱分析」→「频谱柱」→「画面输出」。或「MIDI 输入」→「音符横条」→「画面输出」。 |
-| 特效图 → 处理图 | 画面片段或组上 | 将默认直连拆开，接成「输入画面」→「图层变换」→「画面输出」。 |
-| 特效图 → 转场图 | 片段起点、终点或同一画面轨的切点 | 用「转场进度」混合「画面 A」和「画面 B」，把结果接到「画面输出」。 |
-| 属性图 | 片段的属性图组件 | 时间与向量运算接到图输出，添加属性驱动时选择输出。 |
-| 着色器图 | 片段的着色器图组件，或作为材质主图 | 纹理采样接像素输出，按需编辑顶点和计算阶段。 |
-| 粒子图 | 片段或空轨道 | 内置「飘雪」直接拖入，单独调节发射量、寿命与风。 |
-| 可视化脚本 | 片段的脚本机 | 将进入片段、标记或节拍接到条件和发射计数，再通过驱动控制粒子。 |
+| Effect Graph → Generator | Empty visual track area, creating an effect clip | Audio Input → Spectrum Analysis → Spectrum Bars → Picture Output, or MIDI Input → Note Bars → Picture Output |
+| Effect Graph → Filter | Visual clip or group | Replace the default connection with Picture Input → Layer Transform → Picture Output |
+| Effect Graph → Transition | Clip start, end or cut on the same visual track | Mix Picture A and Picture B with Transition Progress and connect to Picture Output |
+| Property graph | Clip property graph component | Wire time and vector calculations to graph output. Select the output when adding a driver |
+| Shader graph | Clip shader graph component or main material graph | Texture sample to pixel output. Edit vertex and compute stages as needed |
+| Particle graph | Clip or empty track | Drop built-in Snow and adjust emission, lifetime and wind separately |
+| Visual script | Clip script machine | Connect clip entry, markers or beats to conditions and emission counts, then drive particles |
 
-在「项目 → 创建 → 节点图」中选择起始模板。生成图、处理图和转场图作为时间线效果时需要唯一的 `Layer` 输出，同时可以公开数值等其他输出供节点使用。双击文件编辑共享逻辑。要让多个实例使用不同的音频或 MIDI，节点先选「由特效实例绑定」，再选中时间线上的实例，在「检查器」中指定对应轨道。效果参数可以通过「图接口 → 图输入」公开，设类型为 `Number` 或 `Vector2`，填名称与默认值，再在实例上设置数值或关键帧。
+Choose a starting template in Project → Create → Node Graph. Generator, filter and transition graphs used as timeline effects require a single `Layer` output and can expose additional outputs such as numbers for nodes. Double-click files for shared logic. For separate audio or MIDI per instance, choose Bind by Effect Instance on the node, then select the timeline instance and specify a track in Inspector. Expose parameters through Graph Interface → Graph Input, select `Number` or `Vector2`, enter name and defaults, then set instance values or keys.
 
-参阅[组件与图](components.md)了解端口类型、实例覆盖、内置图复制和粒子力场。
+See [Components and graphs](components.md) for port types, overrides, copying built-ins and particle force fields.
 
-### 把图用作节点
+### Use a graph as a node
 
-打开目标图，直接把另一个工程图文件拖进画布，或从「添加节点 → 可引用的图」选择。也可以右击项目中的图文件，选择「添加到节点图」。双击实例进入共享图，用上方路径返回。同一个文件可以用作时间线效果，也可以在多张图中反复引用。每个节点独立保存输入值。
+Open the destination graph and drag another project graph onto its canvas, choose Add Node → Referencable Graphs or right-click a graph in Project and select Add to Node Graph. Double-click an instance to enter the shared graph. Return via the path above. One file can serve as a timeline effect and appear repeatedly in multiple graphs. Each node stores independent inputs.
 
-例如，将处理图拖进生成图，连接「图片」到处理图的输入画面，再把处理图的画面输出接到父图的画面输出。可再用「图接口 → 图输出」公开额外结果。嵌套转场时，父图提供画面 A、画面 B 和进度。可直接填写数值和向量，或接入父图中的计算结果。没有接线的媒体输入可以使用图中已指定的素材。
+For example, drag a filter graph into a generator, wire Image to the filter picture input and connect its picture output to the parent's. Expose additional results through Graph Interface → Graph Output. For nested transitions the parent supplies pictures A and B and progress. Enter numbers and vectors directly or connect parent calculations. Unwired media inputs can use assets already selected in the graph.
 
-要复用已接好的部分，选中节点并点击「将所选节点提取为图」。编辑器为跨选区的连线生成输入和输出，保留选区外的连线，并把选区替换为图节点。一次撤销即可恢复原图。
+Select connected nodes and choose Extract Selected Nodes as Graph to reuse them. The editor generates inputs and outputs for crossing edges, preserves outside connections and replaces the selection with a graph node. Undo once to restore the original graph.
 
-只有端口与执行环境兼容的图才会出现在候选列表中。例如，属性图可以提供数值给画面图，依赖事件的脚本则需要事件环境。着色器图用「图输出」公开函数结果，引用它时只带入这些结果的依赖。顶点、像素和计算阶段保留在原图中。循环引用会显示引用路径。
+Candidates require compatible ports and execution environments. A property graph may provide numbers to a picture graph. An event-dependent script requires event support. Shader graphs expose function results via Graph Output. References bring in only dependencies of those results. Vertex, pixel and compute stages stay in the original graph. Circular references display a reference path.
 
-### 从检查器调整着色器和粒子
+### Adjust shaders and particles in Inspector
 
-在「项目」中单击图文件可以检查整张图。选中画布中的节点后，检查器切换到该节点。点击卡片右上角的关闭按钮可取消选择。固定检查器后，另一张图里的同名节点不会接收对固定窗口所做的修改。
+Click a graph file in Project to inspect the whole graph. Selecting a canvas node switches Inspector to that node. Use the upper-right close button on its card to deselect. A pinned Inspector keeps edits on its original target even when other graphs have identically named nodes.
 
-- 着色器图的固定图层输入由片段提供。要指定图片，先选中输入节点，在检查器标题栏点「… → 转为纹理属性」，再把图片拖到纹理字段，或点击字段右侧的圆形按钮从选择窗指定资源。已连接的采样节点会继续使用该输入。
-- 粒子图可在各阶段卡片中调节发射、运动、碰撞和绘制。连接了数据来源的通道会显示来源，未连接的轴仍可单独调整。粒子贴图和碰撞蒙版只接收静态图片。
-- 查看内置粒子预设时，点阶段卡片右上角的打开按钮查看只读详情。在资产概览或节点详情的标题右侧点「… → 复制到工程并编辑」，即可修改新副本。
+- A clip supplies the shader graph's fixed layer input. To use an image, select the input node, choose “…” → Convert to Texture Property in Inspector, then drop an image on the texture field or use its round picker button. Existing sampling connections continue using that input.
+- Particle graph stage cards adjust emission, motion, collision and drawing. Connected channels show their sources. Unconnected axes remain individually editable. Particle textures and collision masks accept still images only.
+- On built-in particle presets, use the stage card's upper-right open button for read-only details. Choose “…” → Copy to Project and Edit on the asset overview or node details header to edit a new copy.
 
-## 从黑板公开图输入
+## Publish graph inputs from the blackboard
 
-1. 在节点图打开「黑板」，用 ＋ 添加变量。填写名称，选择类型。数值输入可直接填默认值，按 Enter 或移开焦点提交，Esc 取消。旧图中已有的自定义「图输入」也会出现在这里。
-2. 上下拖动左侧手柄调整顺序。拖到画布上或点「读取黑板变量」可以在不同位置多次取同一个值。也可以从原来的图输入直接接线。修改名称或顺序会保留引用。
-3. 作为节点使用时，在父图的实例上接线或填写数值。作为时间线效果使用时，选中时间线上的片段或轨道，在「检查器」中选择实例。按黑板的顺序设置数值或绑定音频、音符、画面来源。处理图的输入画面、转场图的画面 A、B 和进度由时间线提供。
-4. 图默认值对所有未覆盖它的实例生效。实例数值可以添加关键帧。有关键帧时优先采样曲线。点击数值右侧的恢复按钮会清除该实例该输入的数值和关键帧，可撤销。来源下拉框的第一项可以解除绑定。
+1. Open Blackboard in the graph and use + to add a variable. Enter a name and choose a type. For numeric inputs enter defaults directly. Enter or focus loss commits and Esc cancels. Existing custom Graph Input nodes also appear here.
+2. Drag left handles vertically to reorder. Drag onto the canvas or choose Read Blackboard Variable to use a value in multiple places. You can also wire the original graph input directly. Renaming and reordering preserve references.
+3. For nested nodes, wire or enter values on the parent graph instance. For timeline effects, select the clip or track, then the instance in Inspector. Set values or bind audio, notes and visual sources in blackboard order. The timeline supplies the filter input picture and transition A, B and progress.
+4. Graph defaults affect all instances without overrides. Instance numbers support keys, with curves taking precedence. Reset beside a number clears that instance's value and keys for the input in one undoable edit. Choose the first source dropdown item to unbind.
 
-删除变量也会移除对应的读取节点和连线。改类型前先断开连线。若父图或时间线实例仍有赋值、连线或关键帧，需先解除这些引用才能改类型或删除。删除后重建同名变量会获得新的标识。
+Deleting a variable removes matching reader nodes and wiring. Disconnect before changing type. Remove any parent graph or timeline instance assignments, connections and keys before type changes or deletion. Recreating the same name assigns a new ID.
 
-### 连接向量
+### Connect vectors
 
-以位置为例，在黑板新建 `Vector2` 输入，分别填写 X、Y。把读取节点的输出接到「图层变换」的位置，或展开端口单独为 X 和 Y 接入数值。一个输入使用整条向量线或分量线。连接的分量只读，另一分量仍可手填或拖动标签预览。也可以用 `CombineVector2` 合并两个数值，或用 `SplitVector2` 拆开向量。
+Create a blackboard `Vector2` position input and fill X and Y. Wire the reader output to Layer Transform position or expand the port to connect separate numbers for X and Y. Use either one vector wire or component wires on an input. A connected component is read-only. The other remains editable by typing or label dragging for preview. `CombineVector2` combines numbers and `SplitVector2` separates a vector.
 
-子图输入输出和同帧读写变量均支持向量。同名变量的读取和写入类型须一致。自定义向量端口的分量标识为 `端口ID.X` 和 `端口ID.Y`，内置图层变换等沿用旧分量标识，旧连线和手填值仍然生效。像素轴心留空时取当前画布中心。
+Subgraph inputs and outputs and same-frame variables support vectors. Readers and writers sharing a name must agree on type. Custom vector ports use `portID.X` and `portID.Y`. Built-in layer transforms and similar nodes keep earlier component identifiers, connections and manual values. Empty pixel pivots use canvas center.
 
-### 从 C# 写入当前时间线
+### Write to the current timeline from C#
 
-使用 `NanoVideo.Timeline.EffectInputs`。传入特效实例的 `Id` 和图输入节点的 `Id`。读取节点与输入节点的标识不同。下面的操作都返回新的工程快照，调用方负责应用或保存结果。
+Use `NanoVideo.Timeline.EffectInputs` with the effect instance `Id` and graph input node `Id`. Reader nodes have different IDs. These operations return fresh project snapshots. Callers must apply or save them.
 
 ```csharp
 var speed = GraphBlackboard.Inputs(graph.Graph).Single(node => node.Label == "速度");
@@ -64,124 +66,124 @@ project = EffectInputs.Bind(project, effect.Id, audioInput.Id, audioTrack.Id);
 project = EffectInputs.Reset(project, effect.Id, speed.Id);
 ```
 
-`GraphBlackboard` 位于 `NanoVideo.Graph`。首次定位后可保留输入标识。工程重载会检查轨道锁定状态和来源兼容性，操作内置转场时额外传入 `TransitionPresets.All`。独立处理一个实例时可将前两个参数改为 `GraphAsset` 和 `EffectInstance`，此时由调用方校验来源所属工程与写入权限。
+`GraphBlackboard` lives in `NanoVideo.Graph`. Keep the input ID after first lookup. Project overloads check track locks and source compatibility. Also pass `TransitionPresets.All` for built-in transitions. For a standalone instance, use `GraphAsset` and `EffectInstance` as the first two arguments. Callers then validate source project membership and write access.
 
-## 自定义转场
+## Custom transitions
 
-1. 要改一个现有切点，选中转场并点「复制并替换」。要创建可反复使用的文件，右击只读预设选「复制到工程…」，或新建转场图。新建的转场图已接好交叉溶解。
-2. 在图里找到「画面 A」「画面 B」「转场进度」和「缓动指数」。A 来源于前一个片段，B 来源于后一个片段。两端都已应用各自的片段变换和处理图。转场进度从 0 向 1 推进，独立于选段的动画时间模式。
-3. 试着在「转场进度」与 HLSL 节点的「转场进度」之间插入「区间映射 → 三次平滑」，输入和输出范围都设为 0 到 1。缓动指数保留 1。预览时开头和结尾更慢，中间切换更快。要自己编写像素混合逻辑，见[双输入 HLSL 转场](rendering.md)。
-4. 新建的图可以拖到不同切点。在实例上给「缓动指数」设不同的值，或展开该参数添加关键帧。编辑图文件时所有引用都会更新。审阅复制到工程的脚本后再允许执行。
+1. To change an existing cut, select the transition and choose Duplicate and Replace. For a reusable file, right-click a read-only preset and choose Copy to Project or create a transition graph. New transition graphs already have Cross Dissolve wired.
+2. Find Picture A, Picture B, Transition Progress and Easing Exponent. A is the preceding clip and B the following one. Each already has its own clip transforms and filter graphs. Transition progress advances from 0 toward 1 independently of range animation mode.
+3. Insert Range Mapping → Cubic Smooth between Transition Progress and the HLSL node's matching input. Set input and output ranges to 0–1 and keep easing exponent at 1. Preview should slow at both ends and move faster through the middle. For custom pixel blending see [Two-input HLSL transition](rendering.md).
+4. Drop the graph at different cuts. Vary Easing Exponent per instance or expand the parameter and add keys. Editing the graph updates all references. Review copied scripts before enabling execution.
 
-## 用生成图练习位移、换色和复制
+## Practice movement, color changes and copies with a generator
 
-下面前三个例子依次在同一份生成图中搭建，第四节可单独尝试。整个练习只需连接节点。
+Build the first three examples sequentially in one generator graph. Try the fourth separately if desired. All exercises use node wiring only.
 
-### 准备画布
+### Prepare the canvas
 
-1. 选择「文件 → 新建工程 → 空白工程」，宽 640、高 360、帧率 30。新建一份生成图，把它拖到画面轨的第 0 秒，设置片段时长为 3 秒，让时间线覆盖第 0 至 89 帧。双击图文件，删除默认的粒子节点，保留「画面输出」。
-2. 用「素材 → 导入素材」加入两张 640 × 360 的透明 PNG。示例中的「青块」和「橙块」各有一个 48 × 48 的圆角方块，左上角为 (40, 156)，中心为 (64, 180)。也可用自己的图，保留透明留白，方便观察复制后的各层。
-3. 在节点画布空白处右击打开节点库。沿下列路径添加节点，从右侧输出口拖到左侧同类型输入口。每个输入只接一条线，重新接线会替换旧线。右击输入口可断开。
+1. Choose File → New Project → Blank Project with width 640, height 360 and rate 30. Create a generator graph and drag it to second 0 of a visual track. Set clip duration to three seconds for frames 0–89. Double-click the graph and delete the default particle node, keeping Picture Output.
+2. Use Assets → Import Media for two transparent 640 × 360 PNGs. Cyan and Orange each have a 48 × 48 rounded square with upper left (40, 156) and center (64, 180). Alternatively use your own pictures with transparent padding so copies remain visible.
+3. Right-click blank canvas space to open the node library. Add nodes by the paths below. Drag a right-side output onto a matching left-side input. Each input accepts one connection. Rewiring replaces it. Right-click an input to disconnect.
 
-单击节点上未接线的数值框，输入数字后按 Enter，Esc 取消。清空可恢复默认值。有连线时，数值取自上游。表中的「移动」「淡入」等是便于辨认的自定义名称，可在属性面板修改「名称」并点击「应用属性」。变量和循环的配对名称要填在**节点卡片顶部的名称框**。
+Click an unwired numeric box and enter a value. Enter accepts, Esc cancels and clearing restores defaults. Connected values come from upstream. Names like Move and Fade are custom labels. Edit Name in properties and apply. Enter matching names for variables and loops in the **name box at the top of the node card**.
 
-## 1　让青块在第 6 至 30 帧右移并淡入
+## 1 Move Cyan right and fade in over frames 6–30
 
-添加「输入与分析 → 素材 → 曲绘」，命名为「青块」。在属性中将「绑定素材」设为对应 PNG 并应用。再添加以下节点。
+Add Input and Analysis → Assets → Artwork and name it Cyan. Set Bound Asset to the matching PNG and apply. Then add these nodes.
 
-| 节点库路径 | 名称 | 节点上的设置 |
+| Library path | Name | Settings |
 | --- | --- | --- |
-| 时间与数值 → 时间 | 时间 | 使用「帧」输出 |
-| 时间与数值 → 区间映射 → 三次平滑 | 淡入 | 输入起点 6、终点 30，输出起点 0、终点 1，限制范围 1 |
-| 时间与数值 → 数学运算 → 相乘 × | 位移 | B 填 192 |
-| 图层 → 图层变换 | 移动 | 其余输入保留默认 |
-| 已有的图输出 | 画面输出 | 类型为 `Layer`，全图只保留一个 |
+| Time and Numbers → Time | Time | Use Frame output |
+| Time and Numbers → Range Mapping → Cubic Smooth | Fade | Input 6–30, output 0–1, clamp 1 |
+| Time and Numbers → Math → Multiply × | Offset | B = 192 |
+| Layers → Layer Transform | Move | Other inputs default |
+| Existing graph output | Picture Output | Type `Layer`, only one in graph |
 
-| 输出 | 接到输入 |
+| Output | Connect to input |
 | --- | --- |
-| 时间 · 帧 | 淡入 · 数值 |
-| 淡入 · 结果 | 位移 · A，以及移动 · 不透明度 |
-| 位移 · 结果 | 移动 · 水平偏移 |
-| 青块 · 图层 | 移动 · 图层 |
-| 移动 · 图层 | 图输出节点的「画面输出」端口 |
+| Time · Frame | Fade · Value |
+| Fade · Result | Offset · A and Move · Opacity |
+| Offset · Result | Move · Horizontal Offset |
+| Cyan · Layer | Move · Layer |
+| Move · Layer | Graph output's Picture Output port |
 
-第 6 帧青块完全透明。第 18 帧它的中心移到 (160, 180)，不透明度为 0.5。第 30 帧中心到达 (256, 180)，不透明度为 1。限制范围默认开启，抵达终点后保持位置。把「位移」的 B 改成负数即可向左移。
+Cyan is transparent at frame 6. Its center reaches (160, 180) with opacity 0.5 at frame 18, then (256, 180) with opacity 1 at frame 30. Default clamping holds the end position. Use a negative B on Offset for leftward movement.
 
-## 2　在第 45 帧切换图层
+## 2 Switch layers at frame 45
 
-再添加一个「曲绘」，命名为「橙块」，绑定橙色 PNG。添加「逻辑与流程 → 比较 → 大于等于 ≥」，命名为「换色时刻」，B 填 45。添加「逻辑与流程 → 条件分支 → 图层分支」，命名为「换色」。
+Add another Artwork named Orange bound to the orange PNG. Add Logic and Flow → Compare → Greater Than or Equal ≥ named Switch Time with B = 45. Add Logic and Flow → Conditional → Layer Branch named Switch.
 
-| 输出 | 接到输入 |
+| Output | Connect to input |
 | --- | --- |
-| 时间 · 帧 | 换色时刻 · A |
-| 换色时刻 · 结果 | 换色 · 条件 |
-| 青块 · 图层 | 换色 · 假 |
-| 橙块 · 图层 | 换色 · 真 |
-| 换色 · 图层 | 移动 · 图层，替换青块的直连 |
+| Time · Frame | Switch Time · A |
+| Switch Time · Result | Switch · Condition |
+| Cyan · Layer | Switch · False |
+| Orange · Layer | Switch · True |
+| Switch · Layer | Move · Layer, replacing Cyan's direct connection |
 
-条件为 0 时取「假」，非零时取「真」。在第 44 和 45 帧之间来回跳转，色块应原地换色。选择「大于 >」会晚一帧切换。只想切换两个数字时，可用同一菜单中的「数值分支」。
+Zero selects False and nonzero selects True. Jump between frames 44 and 45 to check that color switches in place. Greater Than > switches one frame later. Use Number Branch in the same menu to switch numbers alone.
 
-## 3　复制四份，让间距逐帧展开
+## 3 Make four copies and increase spacing each frame
 
-保留上一步的「移动」。第 30 至 60 帧，每帧把相邻色块的间距增加 1 像素。用一个同帧变量传递间距，用循环索引计算每份的偏移。
+Keep Move from the previous step. Between frames 30 and 60, increase spacing between adjacent blocks by one pixel per frame. Pass spacing through a same-frame variable and calculate each offset from the loop index.
 
-| 节点库路径 | 名称 | 节点上的设置 |
+| Library path | Name | Settings |
 | --- | --- | --- |
-| 时间与数值 → 区间映射 → 线性 | 展开 | 输入 30 到 60，输出 64 到 94，限制范围 1 |
-| 变量 → 写入变量、读取变量 | 写入间距、读取间距 | 两者的配对名称都填「间距」 |
-| 逻辑与流程 → 循环 → 循环输入、For 循环 | 循环输入、For 循环 | 配对名称都填「队列」。For 的次数填 4，初始值填 1 |
-| 时间与数值 → 数学运算 → 相乘 × | 副本位移 | 两个输入都接线 |
-| 时间与数值 → 数学运算 → 相减 − | 递减不透明度 | B 填 0.15 |
-| 图层 → 图层变换 | 复制 | 其余输入保留默认 |
+| Time and Numbers → Range Mapping → Linear | Expand | Input 30–60, output 64–94, clamp 1 |
+| Variables → Write Variable, Read Variable | Write Spacing, Read Spacing | Pair both with the name Spacing |
+| Logic and Flow → Loop → Loop Input, For Loop | Loop Input, For Loop | Pair both with the name Row. Set For count to 4 and initial value to 1 |
+| Time and Numbers → Math → Multiply × | Copy Offset | Wire both inputs |
+| Time and Numbers → Math → Subtract − | Reduce Opacity | B = 0.15 |
+| Layers → Layer Transform | Copy | Other inputs default |
 
-| 输出 | 接到输入 |
+| Output | Connect to input |
 | --- | --- |
-| 时间 · 帧 | 展开 · 数值 |
-| 展开 · 结果 | 写入间距 · 数值 |
-| 循环输入 · 索引 | 副本位移 · A |
-| 读取间距 · 结果 | 副本位移 · B |
-| 副本位移 · 结果 | 复制 · 水平偏移 |
-| 移动 · 图层 | 复制 · 图层 |
-| 循环输入 · 累加值 | 复制 · 不透明度，以及递减不透明度 · A |
-| 递减不透明度 · 结果 | For 循环 · 下一值 |
-| 复制 · 图层 | For 循环 · 本轮图层 |
-| For 循环 · 图层 | 图输出节点的「画面输出」端口，替换移动的直连 |
+| Time · Frame | Expand · Value |
+| Expand · Result | Write Spacing · Value |
+| Loop Input · Index | Copy Offset · A |
+| Read Spacing · Result | Copy Offset · B |
+| Copy Offset · Result | Copy · Horizontal Offset |
+| Move · Layer | Copy · Layer |
+| Loop Input · Accumulator | Copy · Opacity and Reduce Opacity · A |
+| Reduce Opacity · Result | For Loop · Next Value |
+| Copy · Layer | For Loop · Iteration Layer |
+| For Loop · Layer | Graph output's Picture Output port, replacing Move's direct connection |
 
-四轮的索引依次是 0、1、2、3。每轮绘制后，下一轮的累加值减去 0.15。第 45 帧间距为 79 像素，四个橙块中心的 X 坐标应为 256、335、414、493，不透明度依次为 1、0.85、0.7、0.55。
+Indices are 0, 1, 2 and 3. Each iteration draws and subtracts 0.15 from the next accumulator. At frame 45 spacing is 79 pixels. The four orange centers have X coordinates 256, 335, 414 and 493, with opacities 1, 0.85, 0.7 and 0.55.
 
-## 4　让画面跟着节拍和频谱变化
+## 4 Follow beats and spectrum
 
-选一层想随音乐闪动的前景，在它和「图层合成」之间插入「图层变换」。从「时间与数值」添加「节拍」和「脉冲」，将「节拍 · 相位」接到「脉冲 · 相位」，再将「脉冲 · 包络」接到「图层变换 · 不透明度」。
+Insert Layer Transform between a foreground that should flash with music and Layer Composite. Add Beat and Pulse from Time and Numbers. Connect Beat · Phase to Pulse · Phase and Pulse · Envelope to Layer Transform · Opacity.
 
-把 BPM 设为 120，脉冲宽度设为 0.5，起音保持 0。每拍长 0.5 秒，前景在拍点立即亮起，经过 0.25 秒淡到透明，再等待下一拍。若第一拍在 0.2 秒，把「偏移秒」填成 0.2。想让前景始终可见，可在包络和不透明度之间插入「区间映射」，把输出起点设为 0.4。
+Set BPM to 120 and pulse width to 0.5 with attack 0. Each beat lasts 0.5 seconds. The foreground lights immediately on the beat, fades to transparent over 0.25 seconds and waits for the next beat. For a first beat at 0.2 seconds set Offset Seconds to 0.2. To keep the foreground visible insert Range Mapping before opacity and set output start to 0.4.
 
-| 节点库路径 | 输入与输出 |
+| Library path | Inputs and outputs |
 | --- | --- |
-| 输入与分析 → 分析 → 频段取值 | 接「频谱分析」或「双窗频谱」的「数据」。起点与终点是 0 到 1 的相对位置，默认取前四分之一。均方根按各格与区间重合的比例加权，峰值取区间内最大的绝对值。没有数据或终点不大于起点时，两路均为 0。 |
-| 时间与数值 → 节拍 | 手填正数 BPM 和偏移秒。拍数连续变化，拍序从 0 起向下取整，相位每拍从 0 增长到接近 1。偏移之前拍序为负，节奏向前延伸。 |
-| 时间与数值 → 振荡器 | 频率单位为 Hz，默认每秒 1 周期。相移以周期为单位，0.25 表示提前四分之一周期。正弦、三角波、方波均输出 0 到 1，相位可用作锯齿波。 |
-| 时间与数值 → 脉冲 | 宽度是一个周期中脉冲所占比例，默认 0.25。起音是脉冲中由暗到亮的比例，默认 0，剩余部分线性衰减。开关在脉冲期间为 1，其余时间为 0。 |
+| Input and Analysis → Analysis → Band Value | Connect Data from Spectrum Analysis or Dual-Window Spectrum. Start and end are relative 0–1 positions, defaulting to the first quarter. RMS weights bins by overlap. Peak uses maximum absolute value in range. Both return 0 without data or when end ≤ start |
+| Time and Numbers → Beat | Enter positive BPM and seconds offset. Beat count is continuous. Beat index floors from zero and phase advances from 0 to just below 1 per beat. The rhythm extends backward with negative indices before the offset |
+| Time and Numbers → Oscillator | Frequency in Hz defaults to one cycle per second. Phase shift uses cycles, with 0.25 advancing a quarter cycle. Sine, triangle and square output 0–1. Phase works as a sawtooth |
+| Time and Numbers → Pulse | Width is the pulse's fraction of a cycle, default 0.25. Attack is its rising fraction, default 0. The rest decays linearly. Gate is 1 during the pulse and 0 otherwise |
 
-「节拍」和「振荡器」的秒输入留空时使用动画时间。「脉冲」的相位留空时每秒重复一次。需要短版与原曲保持同步时，把「时间 · 源媒体秒」接到「节拍 · 秒」。要做低频驱动的粒子，可把「频段取值 · 均方根」接到「粒子 · 能量」，按歌曲调整区间和增益。相对位置对应的实际频率由上游分析节点决定。
+Unconnected Beat and Oscillator Seconds inputs use animation time. An unconnected Pulse phase repeats once per second. To sync a short with the original track, connect Time · Source Seconds to Beat · Seconds. For bass-driven particles connect Band Value · RMS to Particles · Energy and adjust range and gain for the song. Upstream analysis determines actual frequencies for relative positions.
 
-## 让标记控制效果
+## Control effects with markers
 
-「当前章节」提供活动章的序号、经过秒、时长、进度和活动状态。要让标题总在每章的前两秒淡入，可以把「经过秒」从 0 至 2 映射到 0 至 1，将结果乘以「活动」再连到不透明度。没有章节时活动为 0。需要指定时间点或区间时，改用「标记与区间」并在实例中选择标记。标记保存在时间线上，移动曲绘不会改变章节位置。
+Current Chapter supplies active chapter index, elapsed seconds, duration, progress and active state. To fade titles in over each chapter's first two seconds, map Elapsed Seconds from 0–2 to 0–1, multiply by Active and connect to opacity. Active is 0 without a chapter. For a specific instant or range use Markers and Ranges and select a marker on the instance. Markers live on the timeline. Moving artwork preserves chapter positions.
 
-## 单位与边界
+## Units and limits
 
-- 「帧」「秒」「进度」遵循[动画时间模式](timelines.md)。「原片截取」沿用完整时间线的位置和时长，「独立短版」从零开始，按选段时长计算进度。进度限制在 0 到 1。没有可用时长时为 0。最后一帧的起始时间通常早于总时长。
-- 图层偏移以画布像素为单位，向右、向下为正。水平和垂直偏移默认 0，缩放默认 1，旋转默认 0 度。中心 X、Y 留空时使用画布中心。不透明度默认 1，0 隐藏，1 完全显示。
-- 变量可一写多读，同一名称只能有一个写入节点。写入和读取之间无需连线。节点顶部的配对名称默认分别为「变量」和「循环」，多个循环建议取不同名字。
-- 循环次数默认 1，使用非负整数。初始值默认 0。「下一值」传给同一帧的下一轮，「结果」输出最终累加值。循环输入只能供同名循环体使用，不能把普通节点首尾相接形成环。每帧重新计算变量和循环，直接跳到第 45 帧与从头播放到该帧结果相同。
+- Frame, Seconds and Progress follow [animation time mode](timelines.md). Source Excerpt uses full timeline position and duration. Standalone Short starts at zero and computes progress over the range. Progress clamps to 0–1 and defaults to 0 without duration. The last frame usually starts before total duration.
+- Layer offsets use canvas pixels, positive right and down. Horizontal and vertical offsets default to 0, scale to 1 and rotation to 0 degrees. Empty center X and Y use canvas center. Opacity defaults to 1. Zero hides and one fully displays.
+- Variables permit one writer per name and multiple readers. No wire is needed between writer and reader. Default pairing names atop nodes are Variable and Loop. Give multiple loops distinct names.
+- Loop count defaults to 1 and must be a nonnegative integer. Initial value defaults to 0. Next Value passes to the next iteration of this frame. Result gives the final accumulator. Loop inputs belong only to a matching loop body. Ordinary node cycles are invalid. Variables and loops recalculate each frame, so jumping straight to frame 45 matches playback from the start.
 
-## 获取可编辑示例
+## Get an editable example
 
-有开发环境时，按 [README](../README.md) 准备 .NET SDK 和媒体工具。在仓库根目录执行以下命令，测试会生成静音 WAV、两张 PNG、完整生成图及其特效片段，再调用桌面程序的 `--export` 导出短片。
+Prepare the .NET SDK and media tools using the [README](../README.md). From the repository root run the following. The test generates a silent WAV, two PNGs, a complete generator graph and effect clip and exports a short through desktop `--export`.
 
 ```sh
 NANOVIDEO_AUTOMATION_DIR="$PWD/artifacts/examples" \
   dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AutomationRecipeTests
 ```
 
-打开 `artifacts/examples/运动控制/运动控制.nvproj`，旁边有成片、预览图和 `sources/`。已有同名目录时请换一个输出位置。省略环境变量只做临时验证。测试会抽取 10 帧，与倒序跳转的预览分别核对位置、颜色和透明度，允许视频有损压缩产生轻微色差。
+Open `artifacts/examples/运动控制/运动控制.nvproj` beside the video, preview images and `sources/`. Choose another output location if that directory exists. Omit the environment variable for temporary verification only. The test samples ten frames and compares position, color and opacity with reverse-seek preview, allowing slight color variation from lossy compression.

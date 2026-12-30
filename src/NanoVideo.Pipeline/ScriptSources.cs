@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Graph;
@@ -6,6 +7,11 @@ namespace NanoVideo.Pipeline;
 
 internal static class ScriptSources
 {
+    // Snapshots pin shipped shaders as graph content. Match exact sources so modified copies still require trust.
+    private static readonly FrozenSet<string> bundledShaders = GraphPresets.All
+        .SelectMany(graph => graph.Graph.Nodes).Where(node => node.Kind == "Shader").Select(node => node.Source)
+        .Append(NodeCatalog.Create("Shader", 0, 0).Source).ToFrozenSet(StringComparer.Ordinal);
+
     internal static IEnumerable<string> Enumerate(NodeGraph? graph)
     {
         if (graph is null)
@@ -15,7 +21,7 @@ internal static class ScriptSources
         foreach (var node in graph.Nodes)
         {
             if (node.Kind is "Code" or "Draw" ||
-                node.Kind == "Shader" && node.Source != NodeCatalog.Create("Shader", 0, 0).Source)
+                node.Kind == "Shader" && !bundledShaders.Contains(node.Source))
             {
                 yield return node.Source;
             }
@@ -24,7 +30,7 @@ internal static class ScriptSources
 
     internal static IEnumerable<string> Enumerate(ProjectDocument document)
     {
-        return document.Scripts.Where(s => s.Kind != "Shader" || s.Source != NodeCatalog.Create("Shader", 0, 0).Source)
+        return document.Scripts.Where(s => s.Kind != "Shader" || !bundledShaders.Contains(s.Source))
             .Select(s => s.Source).Concat(document.Graphs.SelectMany(g => Enumerate(g.Graph)))
             .Concat(Enumerate(document.Graph)).Distinct();
     }

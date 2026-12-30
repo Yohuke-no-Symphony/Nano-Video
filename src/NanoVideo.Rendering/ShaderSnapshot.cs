@@ -1,6 +1,6 @@
 namespace NanoVideo.Rendering;
 
-/// <summary>保留当前帧及重算该帧所需的上一帧。资源常驻原设备，后续写入采用写时复制。</summary>
+/// <summary>Retains the current frame and the previous frame needed to recompute it. Resources remain on the original device and subsequent writes use copy-on-write.</summary>
 public sealed class ShaderSnapshot : IDisposable
 {
     internal ShaderSnapshot(ShaderStorage storage, long? frameIndex, ShaderBackend? backend)

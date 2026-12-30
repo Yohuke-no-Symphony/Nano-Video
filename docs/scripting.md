@@ -1,12 +1,14 @@
-# 脚本接口与 C# 工作进程
+# Script API and C# worker
 
-要新建脚本、接入节点图或在 Rider 中编辑，先看[工作台与 IDE 脚本教程](script-projects.md)。本页介绍脚本端口、逐帧数据、绘图和工作进程。查询和读取工程资源、请求定位或提交文件修改，见[资源数据库 API](asset-database.md)。
+English · [简体中文](scripting.zh-CN.md)
 
-`NanoVideo.Scripting` 使用 Roslyn 编译 C# 脚本。桌面程序随包提供工作进程、编译器和运行时依赖。编译引用来自运行时程序集、`NanoVideo.Core` 和 `NanoVideo.Scripting`。运行脚本无需查找 SDK、调用 `dotnet` 或下载软件包。
+For script creation, graph integration and Rider editing see the [workbench and IDE tutorial](script-projects.md). This page covers ports, per-frame data, drawing and workers. See the [asset database API](asset-database.md) for asset queries, reads, navigation and file edits.
 
-## 调用
+`NanoVideo.Scripting` compiles C# with Roslyn. Desktop packages include the worker, compiler and runtime dependencies. Compilation references runtime assemblies, `NanoVideo.Core`, `NanoVideo.Builtins` and `NanoVideo.Scripting`. Running scripts requires no SDK lookup, `dotnet` invocation or package download.
 
-每个 `ScriptWorkerClient` 首次执行时启动同目录的 `NanoVideo.Scripting --script-worker`。Windows 的文件名带 `.exe`。同一实例串行处理请求。同一版本的工程脚本共用一次程序集生成与加载，各节点每帧创建独立实例。使用完毕后异步释放实例，结束工作进程。
+## Invocation
+
+Each `ScriptWorkerClient` starts the adjacent `NanoVideo.Scripting --script-worker` on first execution. Windows adds `.exe`. One client serializes requests. A project script version shares assembly generation and loading while nodes get independent instances per frame. Dispose of the client asynchronously to stop the worker.
 
 ```csharp
 await using var worker = new ScriptWorkerClient();
@@ -16,47 +18,47 @@ var result = await worker.ExecuteAsync(
     frame, 1.25, TimeSpan.FromSeconds(10), cancellationToken);
 ```
 
-上述方法体调用返回 `Value = 1.75`。代码是 C# 方法体，`frame` 提供工程帧号与时间，`energy` 是调用方提供的有限数值，省略时为零。返回值可以是有限数值、单个 `DrawCommand` 或其序列。绘图使用工程画布坐标和非预乘 ARGB 颜色。
+This method-body invocation returns `Value = 1.75`. Code is a C# method body. `frame` supplies project frame number and time. `energy` is a finite caller-supplied value defaulting to zero. Return a finite number, a `DrawCommand` or a sequence of commands. Drawing uses project canvas coordinates and straight ARGB colors.
 
-使用完整工程时，先通过 `ProjectScripts.Compile(document.Scripts, cancellationToken)` 检查整个工程，确认 `Success` 后使用 `worker.SetProject(build)` 注册编译结果。调用 `ExecuteAsync` 时用命名参数 `scriptId: asset.Id` 选择节点。任一文件改变后，重新编译并更新工作进程的工程版本。工作台生成程序集与调试符号，只有获授权的工作进程加载并执行用户代码。
+For a full project, check all scripts with `ProjectScripts.Compile(document.Scripts, cancellationToken)` and verify `Success` before registering the result with `worker.SetProject(build)`. Select nodes with named argument `scriptId: asset.Id` in `ExecuteAsync`. Recompile and update the worker's project version after any file change. The workbench generates assemblies and debug symbols. Only authorized workers load and execute user code.
 
-## 组件的准备和释放
+## Component preparation and disposal
 
-普通实时组件只需实现 `Evaluate(FrameContext frame, ComponentInputs inputs)`。工作进程每帧创建求值对象，填入该实例的参数和对象引用，再读取输出。反向拖动、跳帧和并行导出都可能改变调用顺序，请根据当前帧计算结果。
+Ordinary live components need only `Evaluate(FrameContext frame, ComponentInputs inputs)`. For each frame the worker creates an evaluation object, fills instance parameters and references and reads outputs. Backward scrubbing, skipping frames and parallel export may alter call order. Compute results from the current frame.
 
-构建查找表或打开只读资源较耗时时，可让组件额外实现 [IComponentPreparation](../src/NanoVideo.Core/Scripting/IComponentPreparation.cs)。首次求值前，工作进程调用独立对象的 `Prepare(ComponentPreparationContext context)`。返回值必须实现 `IDisposable`。在 `Evaluate` 中将 `inputs.Resources` 转回自己的类型读取。准备对象的普通字段不会传给求值对象。
+For expensive lookup tables or read-only resources, also implement [IComponentPreparation](../src/NanoVideo.Core/Scripting/IComponentPreparation.cs). Before first evaluation, the worker calls `Prepare(ComponentPreparationContext context)` on a separate object. Return an `IDisposable`. In `Evaluate` cast `inputs.Resources` back to your type to read it. Ordinary fields on the preparation object never transfer to the evaluation object.
 
-资源按编译版本、脚本、挂载对象、组件实例和预合成实例路径隔离。暂停后重新取帧仍可复用同一份资源，预览和离线导出各自准备。请将资源当作只读数据，避免保存上一帧的计算结果。切换版本和工作进程正常关闭时会释放旧资源，超时强制终止或进程崩溃时无法保证调用 `Dispose`。下一次启动将重新准备。
+Resources are isolated by compiled version, script, host, component instance and precomposition instance path. Sampling again after pause can reuse resources. Preview and offline export prepare separately. Treat resources as read-only and avoid storing previous frame results. Switching versions and normal shutdown dispose of old resources. A forced timeout or crash cannot guarantee `Dispose`. Resources are prepared again on next startup.
 
-## 运行日志
+## Runtime logs
 
-在 `Evaluate` 中调用 `NanoVideo.Scripting.Debug.Log(message)`、`LogWarning(message)` 或 `LogError(message)`。工作台的「控制台 → 运行记录」显示日志，可按级别筛选并检查来源。自建调用方可通过 `ExecuteAsync` 的 `onLog` 参数接收 `ScriptLog`。
+Call `NanoVideo.Scripting.Debug.Log(message)`, `LogWarning(message)` or `LogError(message)` in `Evaluate`. Console → Runtime Logs displays messages with level filters and source details. Custom callers can receive `ScriptLog` through `ExecuteAsync`'s `onLog` argument.
 
-选择挂载组件的片段或轨道，展开检查器中的「当前帧调试」，核对帧号、输入、输出、编译版本和脚本工作进程 PID。这里读取本帧已有的求值结果，展开面板不会触发脚本运行。点击诊断可跳到对应源文件和行列。需要附加调试器时，按 PID 选择进程，点击 `Project.pdb` 复制该版本的符号文件路径。工作进程重启后请重新核对 PID 和版本。
+Select a host clip or track and expand Current Frame Debug in Inspector for frame number, inputs, outputs, compiled version and worker PID. This reads existing results without executing scripts. Click diagnostics for file, line and column. Attach a debugger by PID and click `Project.pdb` to copy that version's symbol file path. Recheck PID and version after worker restart.
 
-## 错误与恢复
+## Errors and recovery
 
-- 调用方先检查 `ScriptResult.Success`。Roslyn 的诊断包含编号、消息和原始源码中从 1 起算的行列。警告不阻止执行。
-- 运行异常、无效返回值和进程不可用分别对应 `VM1000`、`VM1001` 和 `VM1002`，行列为零。进程退出后，下次调用会重新启动。
-- 超时从请求获得执行权时起算，包含启动、编译与运行。超时抛出 `TimeoutException`，主动取消抛出 `OperationCanceledException`。中断正在执行的请求会结束工作进程，取消排队请求不影响当前帧。
+- Check `ScriptResult.Success` first. Roslyn diagnostics include ID, message and one-based original source line and column. Warnings allow execution.
+- Runtime exceptions, invalid return values and unavailable processes map to `VM1000`, `VM1001` and `VM1002` respectively, with zero line and column. After exit the next call restarts the worker.
+- Timeouts begin once execution is granted and include startup, compilation and execution. Timeout throws `TimeoutException` and cancellation throws `OperationCanceledException`. Interrupting active work stops the worker. Cancelling queued work leaves the current frame intact.
 
-**只执行已获信任的代码。** 工作进程用于隔离异常、超时和意外退出，具有与当前用户相同的系统权限。打开外部工程时应由调用方控制是否允许执行。编译引用清单无法限制文件、网络或进程访问。
+**Execute trusted code only.** The worker isolates exceptions, timeouts and unexpected exits and has current user system privileges. Callers should control execution when opening external projects. The compilation reference list cannot restrict file, network or process access.
 
-## 验证
+## Verification
 
-从仓库根目录运行 `dotnet test Tests/NanoVideo.Scripting.Tests -c Release`。测试覆盖独立进程、帧率与能量输入、绘图、错误定位、意外退出、取消、超时和恢复。
+Run `dotnet test Tests/NanoVideo.Scripting.Tests -c Release` from the repository root. Tests cover separate processes, frame rates and energy inputs, drawing, error locations, unexpected exits, cancellation, timeouts and recovery.
 
-验证自包含包时，从实际桌面发布目录启动工作进程，为标准输入写入一行 UTF-8 JSON，再关闭输入。下面的请求应返回 `Value = 1.75` 和 `Success = true`。
+For a self-contained package, start the worker in the actual desktop release directory, write one UTF-8 JSON line to standard input and close input. Expect `Value = 1.75` and `Success = true`.
 
 ```json
 {"Source":"return frame.TimeSeconds + energy;","Frame":{"FrameIndex":30,"FrameRate":{"Numerator":60,"Denominator":1}},"Energy":1.25}
 ```
 
-## 在工作台编辑
+## Edit in the workbench
 
-双击「项目」面板内的脚本默认打开外部 IDE。右击文件选择「打开方式 → 内置编辑器」也可留在工作台编辑。选中 C# 计算、C# 绘制或 HLSL 节点后，可在「代码」菜单选择「编辑所选节点」。点击底部诊断可定位到出错位置。输入点号或按 Ctrl / ⌘ + 空格查看代码提示，按 Enter 接受。HLSL 的入口、参数、采样和执行后端见[着色器说明](hlsl.md)。
+Double-clicking a script in Project opens the external IDE by default. Right-click and choose Open With → Built-in Editor to stay in the workbench. Select a C# compute, C# drawing or HLSL node and use Code → Edit Selected Node. Click bottom diagnostics to navigate to errors. Type a period or press Ctrl/⌘+Space for completion and Enter to accept. See [Shaders](hlsl.md) for HLSL entries, parameters, sampling and backends.
 
-工作台的 C# 编辑器直接编辑完整源文件。下面的类同时输出数值和图层。
+The workbench C# editor edits complete source files. This class outputs both a number and a layer.
 
 ```csharp
 using NanoVideo.Core.Frames;
@@ -85,15 +87,15 @@ public sealed class LevelMeter
 }
 ```
 
-- `Input` 和 `Output` 的首个参数是脚本内唯一的端口 ID，第二个参数为显示名称。修改显示名称或 C# 成员名时保留 ID。输入属性需要公开的 `get` 和 `set`。至少声明一个输出，类型可以是 `double`、`Vector2`、`Vector3` 或 `DrawCommand[]`。
-- 数值输入使用 `double`，可以指定默认值与 `Range`。序列输入使用 `float[]`，可接频谱或波形。未连接时获得空数组，读取下标前先检查 `Length`。序列不接受数值默认值和 `Range`。
-- 端口面板可以增加数值和向量的输入输出、序列输入或图层输出。用「写入代码」更新声明。修改继承的属性时，请在声明它的基类文件里编辑。
-- 编辑器会自动保存并编译。Ctrl / ⌘ + Enter 可以立即触发检查。底部诊断显示文件名和行列，当前文件内的错误带有红色波浪线与行末说明。编译失败时保留旧端口及连线，修复后更新所有引用。
-- `ScriptWorkerClient.ExecuteAsync` 通过 `inputs` 接收数值字典，通过 `series` 接收 `IReadOnlyDictionary<string, float[]>`。二维、三维向量分别通过 `vectors`、`vectors3` 传入，结果在 `ScriptResult.Vectors`、`ScriptResult.Vectors3` 中。各字典都以端口 ID 为键。未提供的数值使用声明默认值，越界返回 `VM1004`。从 `ScriptResult.Outputs` 和 `ScriptResult.Layers` 按 ID 读取结果。
+- The first `Input` or `Output` argument is a port ID unique within the script, the second a display name. Preserve the ID when renaming labels or C# members. Input properties require public `get` and `set`. Declare at least one output of type `double`, `Vector2`, `Vector3` or `DrawCommand[]`.
+- Numeric inputs use `double` with optional defaults and `Range`. Series inputs use `float[]` for spectrum or waveform data. An unconnected series is empty. Check `Length` before indexing. Series reject numeric defaults and `Range`.
+- The port panel can add numeric and vector inputs and outputs, series inputs and layer outputs. Use Write to Code to update declarations. Edit inherited properties in the declaring base class file.
+- The editor saves and compiles automatically. Ctrl/⌘+Enter checks immediately. Bottom diagnostics show file, line and column. Current-file errors have red squiggles and end-of-line notes. Compilation failures preserve previous ports and connections. Fixes update all references.
+- `ScriptWorkerClient.ExecuteAsync` takes numeric dictionaries in `inputs` and `IReadOnlyDictionary<string, float[]>` in `series`. Pass 2D and 3D vectors through `vectors` and `vectors3` and read `ScriptResult.Vectors` and `ScriptResult.Vectors3`. All dictionaries use port IDs. Omitted numbers use declared defaults. Out-of-range values return `VM1004`. Read results by ID from `ScriptResult.Outputs` and `ScriptResult.Layers`.
 
-### 位置加偏移
+### Add a position offset
 
-使用 `NanoVideo.Core.Projects.Vector2`。输入的两个默认值依次对应 X、Y，省略时为零。`Range` 对每个分量分别检查。向量支持加减、逐分量乘除以及标量缩放。需要第三个通道时使用 `NanoVideo.Core.Projects.Vector3`，例如 `[Input("point", "位置和半径", 80, 45, 12)] public Vector3 Point { get; set; }`。把 `Vector3` 输出接到 HLSL 的 `float3` 输入即可使用所有通道。
+Use `NanoVideo.Core.Projects.Vector2`. Input defaults specify X then Y, zero when omitted. `Range` checks each component. Vectors support addition, subtraction, componentwise multiplication and division and scalar scaling. For three channels use `NanoVideo.Core.Projects.Vector3`, for example `[Input("point", "位置和半径", 80, 45, 12)] public Vector3 Point { get; set; }`. Connect `Vector3` to an HLSL `float3` input to use all channels.
 
 ```csharp
 using NanoVideo.Core.Frames;
@@ -118,7 +120,7 @@ public sealed class MovePoint
 }
 ```
 
-把黑板位置接入 `position`。将 `result` 接到图层变换的位置，或接到下面这段 HLSL 的 `offset`。这里使用画布像素，采样坐标减去偏移会让内容向右、向下移动。
+Connect the blackboard position to `position`. Wire `result` to layer transform position or `offset` in this HLSL. Coordinates use canvas pixels. Subtracting the offset from sample coordinates moves content right and down.
 
 ```hlsl
 Texture2D<float4> inputLayer;
@@ -132,32 +134,32 @@ float4 PSMain(float4 position : SV_Position) : SV_Target
 }
 ```
 
-## FrameContext、播放时钟和画布
+## FrameContext, playback clock and canvas
 
-预览有声时跟随音频播放位置，无声时使用单调时钟。导出按有理数帧率逐帧推进。两者都把选段内的帧号交给 `VideoRange.Map`。脚本仅使用传入的 `FrameContext` 就可以重现同一帧，跳转时无需从头累加时间。
+Audible preview follows audio position and silent preview uses a monotonic clock. Export advances frame by frame at a rational rate. Both pass range-relative frame numbers to `VideoRange.Map`. Scripts reproduce a frame from its `FrameContext` without accumulating time from the start on seeks.
 
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| `frame.TimeSeconds`、`frame.FrameIndex` | 动画时间与帧号。「原片截取」沿用原时间，「独立短版」从零开始。 |
-| `frame.TimelineSeconds`、`frame.TimelineProgress` | 自选段起点经过的秒数及其在选段内的进度。 |
-| `frame.SourceSeconds`、`frame.SourceProgress` | 完整时间线上的绝对位置及其归一化进度。绝对位置已经包含入点。 |
-| `frame.ClipSeconds` | 当前画面片段开始后经过的秒数。片段上的生成图和处理图可用此值让每次出现都重新播放动画。 |
-| `frame.ClipSourceSeconds` | 当前片段的源入点加上 `ClipSeconds × Speed`。组和转场没有单一来源，两项片段时间保持默认值。 |
-| `frame.Chapter` | 按完整时间线位置选中的章节。它有 `Index`、`Title`、`ElapsedSeconds`、`DurationSeconds` 和 `Progress`。首章序号为 0，没有活动章节时为 −1。 |
-| `frame.Anchor.X`、`frame.Anchor.Y` | 实例「焦点来源」所指画面轨或片段的归一化焦点。未绑定或目标不在播放时默认为 (0.5, 0.5)。 |
-| `frame.CanvasWidth`、`frame.CanvasHeight` | 当前时间线的画布像素尺寸。 |
+| `frame.TimeSeconds`, `frame.FrameIndex` | Animation time and frame number. Source excerpt preserves original time and standalone short starts at zero |
+| `frame.TimelineSeconds`, `frame.TimelineProgress` | Seconds from range start and progress within it |
+| `frame.SourceSeconds`, `frame.SourceProgress` | Absolute timeline position including the in point and normalized progress |
+| `frame.ClipSeconds` | Seconds since visual clip start. Generator and processing graphs can restart animation on each occurrence |
+| `frame.ClipSourceSeconds` | Source in point plus `ClipSeconds × Speed`. Groups and transitions lack a single source, leaving both clip times at defaults |
+| `frame.Chapter` | Chapter at full timeline position with `Index`, `Title`, `ElapsedSeconds`, `DurationSeconds` and `Progress`. First index 0, inactive −1 |
+| `frame.Anchor.X`, `frame.Anchor.Y` | Normalized focus of the instance's focus source visual track or clip. Defaults to (0.5, 0.5) when unbound or inactive |
+| `frame.CanvasWidth`, `frame.CanvasHeight` | Current timeline canvas size in pixels |
 
-例如，选段从第 20 秒开始，当前播放到选段第 2 秒，`TimelineSeconds` 为 2，`SourceSeconds` 为 22。「独立短版」的 `TimeSeconds` 为 2，「原片截取」为 22。第 15 秒开始的章节若仍有效，`Chapter.ElapsedSeconds` 在两种模式下都为 7。需要对齐分轨时，通过音频或 MIDI 输入绑定到轨道，由帧管线处理对应片段的裁剪和变速。
+Two seconds into a range starting at 20 seconds, `TimelineSeconds` is 2 and `SourceSeconds` is 22. `TimeSeconds` is 2 for a standalone short and 22 for a source excerpt. If a chapter starting at 15 is still active, `Chapter.ElapsedSeconds` is 7 in both modes. For stem alignment, bind audio or MIDI inputs to tracks and let the pipeline apply clip trimming and speed.
 
-章节从本章标记开始，持续到下一章或完整时间线末尾。点标记与区间可在图中用「标记与区间」节点读取，把它的「活动」或「进度」接到脚本数值输入。画面焦点计入素材填充裁剪、片段及轨道层级的基础变换。以整轨作为来源时，转场前半取 A、后半取 B。可直接用 `Vector2 focus = frame.Anchor;` 取得向量。用 `focus * new Vector2(frame.CanvasWidth, frame.CanvasHeight)` 得到像素位置。旧脚本仍可单独读取浮点分量 `frame.Anchor.X`、`frame.Anchor.Y`。
+Chapters run from their marker to the next chapter or full timeline end. Use the Markers and Ranges node for points and intervals and connect Active or Progress to numeric script inputs. Focus includes fill cropping and base transforms through clip and track hierarchy. A whole-track source uses A in the first transition half and B in the second. Read `Vector2 focus = frame.Anchor;` and multiply `focus * new Vector2(frame.CanvasWidth, frame.CanvasHeight)` for pixels. Older scripts can still read `frame.Anchor.X` and `frame.Anchor.Y` separately.
 
-画布原点在左上角，向右和向下为正。绘制光晕时，用 `DrawCommand.Gradient` 设置 `RadialGradient`。中心对应位置 0，沿宽高两个半轴到达边缘时为 1。颜色与位置数组必须等长，至少两项，位置在 0 到 1 之间严格递增，绘图宽高均须大于零。`Additive = true` 对当前画布使用加法混合，适合叠加光点。默认采用普通透明混合。完整示例见[频谱光晕](script-projects.md)，其他形状见[二维绘图](drawing.md)。
+Canvas origin is upper left, positive right and down. For glow set `DrawCommand.Gradient` to a `RadialGradient`. The center is position 0 and the edges along either half-axis are 1. Color and position arrays must have equal lengths of at least two. Positions increase strictly within 0–1. Drawing width and height must be positive. `Additive = true` adds light spots on the current canvas. Default blending uses ordinary alpha. See [Spectrum glow](script-projects.md) and [2D drawing](drawing.md).
 
-## 可重复求值与光效
+## Repeatable evaluation and lighting
 
-`frame.RandomValue(seed, stream)` 对相同帧号和两个整数参数返回同一份随机样本，适合独立粒子或随帧闪烁。使用系统时钟、未指定种子的 `Random` 或可变静态字段时，Roslyn 会就常见用法提示 `VM2004`。它是警告，无法证明任意代码在所有执行顺序下都能重复。
+`frame.RandomValue(seed, stream)` returns the same sample for the same frame number and two integer arguments, useful for independent particles or per-frame flicker. Roslyn warns with `VM2004` for common uses of the system clock, unseeded `Random` and mutable static fields. This warning cannot prove repeatability of arbitrary code across execution orders.
 
-HLSL 节点的输入图层对应 `Texture2D<float4> inputLayer`。转场图还可将画面 B 与转场进度分别接到 `inputLayerB` 和 `progress`，详见[双输入转场与参数表](rendering.md)。下面的滤镜用第一个频带与能量调整色带强度，运动速度由 `motion` 控制。
+The HLSL node's input layer maps to `Texture2D<float4> inputLayer`. Transition graphs can also connect picture B and transition progress to `inputLayerB` and `progress`. See [Two-input transitions and parameters](rendering.md). This filter adjusts color band intensity from the first frequency band and energy. `motion` controls speed.
 
 ```hlsl
 Texture2D<float4> inputLayer;

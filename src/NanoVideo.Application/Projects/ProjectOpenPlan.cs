@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>读取工程并记录需确认的离线素材。确认前不刷新元数据，也不生成脚本工程。</summary>
+/// <summary>Reads the project and records offline media for confirmation. Defers metadata refresh and script project generation until confirmation.</summary>
 public sealed class ProjectOpenPlan
 {
     private ProjectOpenPlan(ProjectFile file)

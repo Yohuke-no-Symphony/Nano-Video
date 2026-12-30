@@ -5,7 +5,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Core.Scripting;
 
-/// <summary>当前时间线和工程资源的只读视图。资源内容按需从当前会话读取。</summary>
+/// <summary>A read-only view of the current timeline and project resources. Reads content on demand from this session.</summary>
 public sealed record EditorSnapshot(long Revision, Guid TimelineId, string TimelineName, int Width, int Height, FrameRate FrameRate)
 {
     public ImmutableArray<TimelineMarker> Markers { get; init; } = [];

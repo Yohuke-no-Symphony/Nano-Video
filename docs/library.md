@@ -1,52 +1,44 @@
-# 模板、节点组和效果包
+# Templates, node groups and asset packages
 
-在工作台的「模板与节点组」中搜索名称，按类型和来源筛选。可点击下方按钮、双击条目或按回车。新建工程默认使用空白时间线。模板列表只显示版本与当前工程格式相符的条目。旧版工程与模板不会自动转换或覆盖。
+English · [简体中文](library.zh-CN.md)
 
-| 入口 | 使用结果 |
+In **Templates and node groups**, search by name and filter by type and source. Use the buttons below the list, double-click an entry or press Enter. New projects default to a blank timeline. Only templates matching the current project format appear. Older projects and templates remain unchanged.
+
+| Entry point | Result |
 | --- | --- |
-| 已打开工程，在「模板与节点组」选模板并点「新建时间轴」 | 当前工程新增一条时间轴，自动保存并切换到新画面。名称取自模板，重名时追加序号。 |
-| 欢迎页或「文件 → 新建工程」选模板 | 创建完整工程，保留模板的全部时间轴、素材、图和脚本。未打开工程时，资源库的「从模板新建」也进入此窗口。 |
-| 选节点组并点「插入节点组」 | 在已打开的特效图或子图中追加节点。也可拖到画布上指定位置。未打开图或当前图是只读预设时，插入命令不可用。 |
+| Select a template and click **New timeline** in an open project | Adds a timeline, saves and switches to it. The template name gains a number if needed. |
+| Choose a template on the welcome page or under **File → New project** | Creates a complete project retaining every timeline, asset, graph and script. With no project open, **New from template** leads here too. |
+| Select a node group and click **Insert node group** | Adds nodes to an open effect graph or subgraph. Drop it at a particular canvas position if preferred. Insertion requires an editable graph. |
 
-### 在同一首歌上试不同画面
+### Compare looks for the same song
 
-例如在「横屏完整版」选好一段副歌，再套用一份个人模板。新时间线沿用当前工程的主音轨、音频和 MIDI 片段、分组、章节标记、选段及动画时间模式。双击「项目」面板里的原文件可继续原来的编辑。
+Select a chorus in a full-length landscape timeline, then apply a personal template. The new timeline keeps the current master audio, audio and MIDI clips, groups, chapter markers, range and animation time mode. Double-click the original file in **Project** to resume editing it.
 
-模板有多条时间线时，只套用保存时选中的一条。新画布、帧率、视觉片段、转场和导出设置来自模板。所需的图片、视频、特效图、子图和脚本会复制到工程，并重新分配标识。原模板的音频和 MIDI 采样绑定会清空。选中相应特效，在属性中指定当前工程的音频或 MIDI 轨道。已信任的工程在导入外部脚本前会请求确认。
+For a multi-timeline template only the timeline selected at save time is applied. The template provides canvas, frame rate, visual clips, transitions and export settings. Required images, videos, effect graphs, subgraphs and scripts get new IDs as they are copied into the project. The original audio and MIDI sampling bindings clear. Select each effect and choose the current project's audio or MIDI tracks in Properties. Trusted projects ask before importing external scripts.
 
-个人模板不会自动执行缩略图预览。内置模板预览仅允许当前版本、不依赖用户素材且不带自定义脚本的项目。
+Personal templates do not generate automatic thumbnail previews. Built-in previews require the current version, no user assets and no custom scripts.
 
-## 保存和复用
+## Save and reuse
 
-- 「保存模板」复制当前工程的全部素材，包括原来链接的外部文件。个人模板保留工程的所有时间线、特效图、共享子图、完整脚本库、主音轨及片段时间，创建工程时复制模板内的素材。
-- 「保存选区」递归收集选中节点引用的子图，保留脚本、参数、端口、分组和内部连线。选区包含 C# 节点时会一起收集普通辅助类。仅通过反射或代码间接使用的其他节点类可能需要另行导入。同一脚本在组内的多次引用共用一份副本，每次插入都会分配新的脚本标识。只收集显式绑定的素材，需要采样时可在特效实例中指定来源。导入时重新分配节点、分组和素材标识，并同步更新按接口节点标识建立的连线与参数。目标工程的主音轨不变。
-- 个人资源保存在用户数据目录的 `Library/Templates` 和 `Library/NodeGroups`。每项资源有独立文件夹和相对素材路径。删除时确认所选资源和库内副本，不影响已创建的工程。
-- 应用目录的 `Templates/Builtin/*.nvproj` 包含八份可直接打开的 v1 工程。`NodeGroups/Builtin/*.json` 使用独立的 `NodeGraph` 格式，可继续插入。转场预设位于 `Presets/Transitions/*.nvgraph`，从「项目」面板的「内置预设」区拖到切点。
+- **Save template** copies all project assets. Personal templates keep every timeline, effect graph, shared subgraph, the complete script library, master audio and clip timing. Projects created from them copy the assets.
+- **Save selection** follows subgraph references recursively, keeping scripts, parameters, ports, groups and internal wiring. Selections with C# nodes bring ordinary helper classes. Other node classes reached indirectly or by reflection may require separate import. References to one script share a copy within the group, with new script IDs per insertion. Only explicitly bound media travels with the group. Set sampling sources on the instance as needed. Insertion remaps node, group and asset IDs along with wires and parameters keyed by interface nodes. The target's master audio stays unchanged.
+- Personal resources live in `Library/Templates` and `Library/NodeGroups` under user data. Each has a folder and relative asset paths. Confirm the selected resource and library copies before deleting. Existing projects are unaffected.
+- The app ships eight v1 projects under `Templates/Builtin/*.nvproj`. `NodeGroups/Builtin/*.json` files use the independent `NodeGraph` format. Drag a transition from **Built-in presets** in **Project** to a cut. Their files live in `Presets/Transitions/*.nvgraph`.
 
-## 把一个效果带到另一份工程
+## Bring an effect into another project
 
-例如你已经为某条图层做好了随音乐变化的光晕，想在另一支视频里沿用它。先从图层提取可复用效果，或在「项目」中创建一个效果。确认需要由接收方指定的贴图、音乐和图层已经作为输入公开。
+To reuse a music-driven glow, extract an effect from a layer or create one in **Project**. Expose the textures, music and layers the recipient should supply.
 
-1. 右击「项目」中的可编辑滤镜图，选择「导出效果包…」。也可以从「文件 → 导出效果包…」选择效果。保存为 `.nveffect`。
-2. 目标工程中选择「文件 → 导入效果包…」，或把单个效果包拖入「项目」。先核对文件、同名资源、同名 C# 类型、公开输入变化和需要重新绑定的项目。**导入时会一起保存当前工程已有的修改。**
-3. 首次使用选择「导入独立副本」。NanoVideo 为新文件分配标识并更新内部引用，保留同名原件。同名 C# 类型会隔离到独立的命名空间。默认复制依赖，勾选「复用内容相同的依赖文件」后，新效果会与工程内相同的依赖共享文件。之后修改共享文件也会影响其他引用。
-4. 在目标图层放置效果，在检查器中为实例指定新作品的贴图、音乐控制器或目标图层。检查多个时间点，再保存工程。移走原工程和传输用的效果包后，导入的文件仍在目标工程中。
+1. Select graphs, other assets or folders under **Project** and choose **Export asset package…**. Check the dependencies to include. For scripts choosing assets dynamically, [declare dependencies](materials-and-styles.md#graphs-and-scripts) and check manually for files reached by reflection or dynamic paths.
+2. In the target project choose **Import asset package…** or drop a `.nvpackage` file. Select entries by folder and review paths, conflicts, scripts and missing dependencies. For matching GUIDs, update, skip or import an independent copy. Updates affect existing references. Project history supports undo and redo for imports and updates.
+3. Apply the effect to a layer. Set textures, music controllers or target layers for the instance in the Inspector. Review several times and save. Imported assets remain in the target when you remove the original project and package.
 
-重新导入来自同一入口的效果时，可选择「更新现有效果」。如果工程中已经有多个副本，先在「项目」中选中要更新的那一个。更新保留目标定义的标识与文件位置，所有关联实例都会使用这份定义。新增公开输入需要重新核对。原有输入被移除、标识改变或类型不兼容时，请导入独立副本。要只试改一处，也可以选择独立副本。导入和更新均可通过工程历史撤销或重做。
+Check media and font permissions before distribution. Inspect source for personal paths or credentials. Packages grant no script execution permissions. Check the sender and code before using C#. See [asset packages](asset-packages.md).
 
-### 包含哪些内容
+## Maintenance and tests
 
-- 效果包以一张滤镜图为入口，递归收集实际引用的图、C# 及可识别的辅助类、着色器及其相对 include、材质、必要的贴图、样式和字体。使用脚本动态选择资源时，应在源码中[声明依赖](materials-and-styles.md#节点图与脚本)。仅靠反射或运行时拼接路径，可能遗漏依赖。
-- 材质必需的贴图会一起复制。要附带公开图片输入的默认值，请勾选「同时打包公开输入的默认图片」。源作品的配乐、MIDI、时间线、实例选择和脚本信任留在原工程。导出前请确认素材和字体可以分发，并检查源码中是否写有私人路径或凭据。
-- 收到含 C# 的包时，先确认来源和代码。受信任工程会在引入外部代码前询问。导入新代码造成编译错误时，工程不会应用这次导入。效果包不授予脚本执行权限。
-- `.nveffect` 是独立版本的 ZIP 文件，`effect.json` 记录入口、能力、输入和各文件的 SHA-256 摘要。导入前会检查版本、重复路径或标识、缺件和内容一致性，提交前还会复核选中的包。摘要可检测内容变化，无法证明发布者身份。
+The [Templates module](../src/NanoVideo.Templates/Library) supplies `BuiltinLibrary`, `LibraryEntry`, `TimelineTemplate` and `LibraryCatalog`. `LibraryCatalog` handles library I/O and dependencies. `LibraryView` refreshes the project and canvas selection with `SetContext` and registers the target canvas with `AttachDropTarget`. Templates use `CreateProject` or `CreateTimeline` depending on project state. The latter checks scripts and imports with the same `TimelineTemplate`. Node groups call `GraphChanged` or `ProjectChanged` according to scope.
 
-导入后，定义和来源标识分别保存在 `.nvgraph` 的 `Definition` 和 `PackageOriginId` 中。工程清单沿用 v1。需要回到不认识这些字段的旧版时，先保留工程副本，避免旧版重新保存时丢失定义。
+Run `dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~Library` for cross-project reuse, dependencies and file protection. Run `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` for template and node group buttons in a headless window.
 
-## 维护与测试
-
-`LibraryCatalog` 负责资源读写和依赖收集。`LibraryView` 通过 `SetContext` 更新工程及画布选区，`AttachDropTarget` 注册目标画布。模板按工程状态分流到 `CreateProject` 或 `CreateTimeline`，后者使用同一份 `TimelineTemplate` 检查脚本并导入。节点组按变更范围调用 `GraphChanged` 或 `ProjectChanged`。
-
-运行 `dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~Library` 验证跨工程复用、素材依赖与文件保护。运行 `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` 验证无头窗口中的工程模板和节点组按钮。
-
-将测试筛选改为 `FullyQualifiedName~EffectPackage`，分别运行 `Tests/NanoVideo.Application.Tests`、`Tests/NanoVideo.Desktop.Ui.Tests` 和 `Tests/NanoVideo.Export.Tests`，可验证效果包依赖、冲突与回滚、窗口交互及[独立输出](export.md#输出从其他工程导入的效果)。
+Use `FullyQualifiedName~AssetPackage` in `Tests/NanoVideo.Application.Tests`, `Tests/NanoVideo.Desktop.Ui.Tests` and `Tests/NanoVideo.Export.Tests` for dependencies, conflicts, rollback, dialogs and [independent rendering](export.md#render-an-imported-effect).

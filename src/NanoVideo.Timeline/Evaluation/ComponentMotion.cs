@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>在指定局部时刻求附加运动。原始 Transform 和排版样式不随求值改变。</summary>
+/// <summary>Evaluates additional motion at the given local time. Preserves the original Transform and layout style.</summary>
 public static class ComponentMotion
 {
     public static ClipTransform Apply(Clip clip, ClipTransform transform, double local, PropertyFrame? frame)

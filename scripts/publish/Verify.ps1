@@ -57,7 +57,8 @@ function Test-NanoVideoResources
     $catalogs = @(
         @{ Directory = 'Templates/Builtin'; Filter = 'Builtin.*.nvproj'; Count = 8 },
         @{ Directory = 'NodeGroups/Builtin'; Filter = 'Builtin.*.json'; Count = 8 },
-        @{ Directory = 'Presets/Transitions'; Filter = '*.nvgraph'; Count = 30 }
+        @{ Directory = 'Presets/Transitions'; Filter = '*.nvgraph'; Count = 30; Kind = 3 },
+        @{ Directory = 'Presets/Vfx'; Filter = '*.nvgraph'; Count = 3; Kind = 5 }
     )
     foreach ($catalog in $catalogs)
     {
@@ -77,7 +78,7 @@ function Test-NanoVideoResources
             if ($item.Extension -eq '.nvgraph')
             {
                 $id = [guid]$resource.Id
-                if ($id -eq [guid]::Empty -or !$ids.Add($id) -or $resource.Kind -ne 3) { throw "无效或重复的转场 $($item.Name)" }
+                if ($id -eq [guid]::Empty -or !$ids.Add($id) -or $resource.Kind -ne $catalog.Kind) { throw "无效或重复的内置图 $($item.Name)" }
             }
         }
     }
@@ -117,7 +118,7 @@ function Test-NanoVideoManagedPayload
     {
         Assert-NonemptyFile "$Payload/$file"
     }
-    foreach ($module in 'Desktop','Scripting','Application','Core','Export','Graph','Media','Rendering','Timeline','Pipeline','Export.Worker','Media.Interop','Localization','Mcp.Protocol','Mcp')
+    foreach ($module in 'Desktop','Builtins','Compiler','Effects','Templates','Scripting','Application','Core','Export','Graph','Media','Rendering','Timeline','Pipeline','Export.Worker','Media.Interop','Localization','Mcp.Protocol','Mcp')
     {
         $path = if ($module -eq 'Mcp') { "$Payload/mcp/NanoVideo.Mcp.dll" } else { "$Payload/NanoVideo.$module.dll" }
         Assert-NonemptyFile $path
@@ -318,7 +319,8 @@ function Test-NanoVideoOfflineExport
         }
         $ffmpeg = "$Payload/tools/ffmpeg$suffix"
         $ffprobe = "$Payload/tools/ffprobe$suffix"
-        $source = "$root/source.mp4"
+        [void][IO.Directory]::CreateDirectory("$root/Assets")
+        $source = "$root/Assets/source.mp4"
         $destination = "$root/export.mp4"
         $asset = [guid]::NewGuid()
         $timeline = [guid]::NewGuid()
@@ -332,9 +334,10 @@ function Test-NanoVideoOfflineExport
         }
         $document = @{
             FormatVersion = 1; Name = 'Smoke'; TimelineId = $timeline; Width = 64; Height = 64; FrameRate = $frameRate
-            Assets = @(@{ Id = $asset; Kind = 'Video'; Path = $source; Linked = $true })
+            Assets = @(@{ Id = $asset; Kind = 'Video'; Path = 'Assets/source.mp4' })
             Timelines = @($sequence)
         }
+        @{ Id = $asset; Kind = 'Media' } | ConvertTo-Json | Set-Content "$source.meta" -Encoding utf8NoBOM
         $document | ConvertTo-Json -Depth 15 | Set-Content "$root/test.nvproj" -Encoding utf8NoBOM
         $inputOptions = @('-v','error','-f','lavfi','-i','color=c=blue:s=64x64:r=12','-f','lavfi','-i',
             'anullsrc=r=48000:cl=stereo','-t','0.25','-pix_fmt','yuv420p','-c:v','libx264','-c:a','aac',$source)

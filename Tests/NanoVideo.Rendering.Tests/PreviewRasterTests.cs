@@ -25,7 +25,7 @@ public sealed class PreviewRasterTests
         Assert.Equal(ShaderBackend.Cpu, cpu.Backend);
         Assert.Equal(logical.Width * logical.Height, low.Length);
         Assert.True(low[^1].Red > 240 && low[^1].Green > 240);
-        // 两个 Vulkan 实现将浮点结果量化到 8 位通道时允许相差一个灰阶。
+        // Allow the Vulkan implementations to differ by one level when quantizing floats to 8-bit channels.
         for (var i = 0; i < low.Length; i++)
         {
             Assert.InRange(Math.Abs((int)low[i].Red - fallback[i].Red), 0, 1);

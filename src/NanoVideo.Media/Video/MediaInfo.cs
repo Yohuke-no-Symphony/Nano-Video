@@ -1,6 +1,6 @@
 namespace NanoVideo.Media;
 
-/// <summary>本地媒体的可播放时长与旋转后的显示尺寸。</summary>
+/// <summary>Playable duration and rotated display dimensions of local media.</summary>
 public sealed record MediaInfo(double DurationSeconds, int Width, int Height, bool HasAudio, int VideoStreamIndex)
 {
     internal int Rotation { get; init; }

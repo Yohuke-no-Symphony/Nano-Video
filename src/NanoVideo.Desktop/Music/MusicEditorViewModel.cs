@@ -143,7 +143,7 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
 
     public int TrackIndex
     {
-        // 曲目载入前 ComboBox 没有任何选项。此时提供 0 会被控件重置为 -1，载入后也不再选中“全部”。
+        // The empty combo box coerces zero to -1 before tracks load, losing the selection for all tracks.
         get => Tracks.Length == 0 ? -1 : Current?.MidiTrack + 1 ?? 0;
         set
         {

@@ -6,10 +6,10 @@ using NanoVideo.Export.Worker;
 
 namespace NanoVideo.Export;
 
-/// <summary>有序提交 BGRA 画面，原生编码封装，再经成片校验提交。</summary>
+/// <summary>Submits BGRA frames in order, encodes and muxes them natively and commits the output after validation.</summary>
 public static class FfmpegVideoWriter
 {
-    /// <summary>导出指定范围。只在成功替换目标后报告完成。</summary>
+    /// <summary>Exports the requested range and reports completion only after successfully replacing the destination.</summary>
     public static Task ExportAsync(string executable, string destination, string? audio,
         ProjectDocument document, double duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
         IProgress<double>? progress = null, CancellationToken token = default, VideoExportOptions? options = null,
@@ -141,8 +141,7 @@ public static class FfmpegVideoWriter
         }
         var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         if (!VideoContainers.IsVideo(output.FullName) ||
-            output.FullName.Equals(source?.FullName, comparison) || output.LinkTarget != null ||
-            document.Assets.Any(asset => asset.Linked && output.FullName.Equals(Path.GetFullPath(asset.Path), comparison)))
+            output.FullName.Equals(source?.FullName, comparison) || output.LinkTarget != null)
         {
             throw new InvalidDataException(LanguageCatalog.Get("ExportSeparateFileRequired"));
         }

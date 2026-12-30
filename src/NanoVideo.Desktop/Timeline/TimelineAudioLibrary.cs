@@ -3,7 +3,7 @@ using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Timeline;
 
-// 同一宿主的窗口共享工作队列和内存预算。不同工程的磁盘缓存互相隔离。
+// Windows in one host share a queue and memory budget. Each project has its own disk cache.
 internal sealed class TimelineAudioLibrary(IStudioTaskService tasks)
 {
     private const long CACHE_BYTES = 64L << 20;

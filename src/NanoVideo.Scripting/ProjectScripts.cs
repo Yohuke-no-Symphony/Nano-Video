@@ -9,7 +9,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>一个工程的一次静态编译结果。只有工作进程会加载生成的程序集。</summary>
+/// <summary>The result of statically compiling one project. Only the worker loads the emitted assembly.</summary>
 public sealed partial class ProjectScripts
 {
     private readonly Dictionary<Guid, ScriptAnalysis> analyses = [];
@@ -48,7 +48,7 @@ public sealed partial class ProjectScripts
     public static ProjectScripts Compile(IEnumerable<ScriptAsset> scripts, CancellationToken token = default) =>
         new(scripts.ToArray(), token);
 
-    /// <summary>用当前草稿替换工程中的对应语法树，不更改已编译的版本。</summary>
+    /// <summary>Replaces the corresponding project syntax tree with the current draft while preserving the compiled version.</summary>
     public ScriptEditorModel GetEditorModel(Guid id, string source, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -91,8 +91,7 @@ public sealed partial class ProjectScripts
                 path, Encoding.UTF8, cancellationToken: token);
             files.Add(asset.Id, tree);
         }
-        compilation = CSharpCompilation.Create("NanoVideo.Project", files.Values, ScriptCompilation.References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug, deterministic: true));
+        compilation = ScriptCompilation.Compiler.Create("NanoVideo.Project", files.Values);
         var key = ScriptCache.Key(scripts, sources);
         if (files.Count == 0)
         {
@@ -138,8 +137,7 @@ public sealed partial class ProjectScripts
         var scriptIds = files.ToDictionary(pair => pair.Value, pair => pair.Key);
         using var image = new MemoryStream();
         using var symbols = new MemoryStream();
-        var emitted = compilation.Emit(image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb),
-            cancellationToken: token);
+        var emitted = NanoVideo.Compiler.ManagedCompiler.Emit(compilation, image, symbols, token);
         foreach (var error in emitted.Diagnostics.Where(item =>
                      item.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error))
         {
@@ -225,7 +223,7 @@ public sealed partial class ProjectScripts
             var ports = NodePorts(analyses.GetValueOrDefault(asset.Id));
             Scripts[index] = asset with { MenuPath = menu, TypeName = typeName, Ports = ports };
         }
-        // 编辑器可以在另一个文件中声明。先收集整个工程，再从具体类型向基类查找。
+        // An editor can be declared in another file. Collect the full project before searching from the concrete type up its base classes.
         Inspectors = new(registrations);
         foreach (var schema in components.Values.ToArray())
         {

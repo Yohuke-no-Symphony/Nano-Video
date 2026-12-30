@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Frames;
 
-/// <summary>画布坐标下的绘图指令。颜色为非预乘 ARGB，线段以宽、高表示向量。</summary>
+/// <summary>A drawing command in canvas coordinates. Colors use straight ARGB and line vectors use width and height.</summary>
 public sealed record DrawCommand(float X, float Y, float Width, float Height, uint Color)
 {
     public Projects.MaterialInstance? Material { get; init; }

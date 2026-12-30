@@ -4,7 +4,7 @@ public sealed partial class ProjectVersions
 {
     public static string OutputReference(Guid timelineId) => $"timeline-{timelineId:N}-valid";
 
-    /// <summary>输出成功后保留任务实际使用的工程和依赖。原文件无需再存在。</summary>
+    /// <summary>Retains the project and dependencies actually used by a successful output job. The original files may be gone.</summary>
     public async Task<ProjectVersion> RetainOutputAsync(VersionSnapshot frozen, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -24,10 +24,10 @@ public sealed partial class ProjectVersions
             JsonFile.Write(IndexPath, references);
             return manifest.Describe(id);
         }
-        return await SaveDesignAsync(reference, document, false, frozen.File.DirectoryPath, token).ConfigureAwait(false);
+        return await SaveDesignAsync(reference, document, frozen.File.DirectoryPath, token).ConfigureAwait(false);
     }
 
-    /// <summary>只返回当前输出时间线自身的完整版本。嵌套变体的有效版本不能替代整个作品。</summary>
+    /// <summary>Returns only complete versions of the output timeline itself. Nested variant versions cannot replace the entire work.</summary>
     public string? ValidVersion()
     {
         var references = References();
@@ -40,7 +40,7 @@ public sealed partial class ProjectVersions
             ? references.GetValueOrDefault(CompositionVariants.ValidReference(id)) : null;
     }
 
-    /// <summary>只读检查当前输出及其嵌套变体。返回值仅用于诊断，应用更新前须重新捕获源版本。</summary>
+    /// <summary>Inspects the current output and nested variants without modifying them. Recapture source versions before applying updates.</summary>
     public async Task<CompositionUpdate[]> ConflictsAsync(CancellationToken token = default)
     {
         var output = await CompositionVariants.RefreshOutputAsync(project, token).ConfigureAwait(false);

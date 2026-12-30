@@ -42,7 +42,7 @@ internal sealed partial class SourcePlayer
         var width = preview.Minimum.Length;
         var firstSample = start * AudioMix.SAMPLE_RATE;
         var samplesPerPixel = (end * AudioMix.SAMPLE_RATE - firstSample) / width;
-        // 先换算绝对采样位置再减去音轨延迟，避免小时间差的舍入误差把边界推到前一个样本。
+        // Convert absolute sample positions before subtracting track delay so rounding cannot shift a boundary back one sample.
         var offsetSample = Math.BitDecrement(offset * AudioMix.SAMPLE_RATE);
         long SampleAt(int x)
         {
@@ -50,7 +50,7 @@ internal sealed partial class SourcePlayer
             return checked((long)Math.Floor(Math.BitIncrement(position) - offsetSample));
         }
 
-        // 缩放至小于一个分析列时直接读可见的原始采样，左右声道分别参与极值计算。
+        // Below one analysis column, compute extrema from visible raw samples in both channels.
         var fine = samplesPerPixel < TimelineAudioBlock.HOP;
         var visibleEnd = Math.Min(audio.SampleCount, Math.Max(SampleAt(width), SampleAt(width - 1) + 1));
         var visibleCount = visibleEnd - Math.Max(0, SampleAt(0));

@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Frames;
 
-/// <summary>渲染会话独占可变状态，快照与运行时相互独立。调用方拥有捕获的快照。</summary>
+/// <summary>A render session owns its mutable state. Snapshots are independent of the runtime and belong to the caller.</summary>
 public interface IComponentState<TSnapshot> where TSnapshot : class
 {
     TSnapshot Capture();

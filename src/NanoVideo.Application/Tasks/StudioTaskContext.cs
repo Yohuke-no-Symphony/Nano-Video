@@ -16,6 +16,6 @@ public sealed class StudioTaskContext
     public CancellationToken CancellationToken { get; }
     public void ReportProgress(StudioTaskProgress progress) => service.ReportProgress(handle, progress);
 
-    /// <summary>若取消已被接受则抛出异常，否则进入不可取消的提交阶段。</summary>
+    /// <summary>Throws if cancellation was accepted. Otherwise, begins the noncancelable commit phase.</summary>
     public void EnterCommit() => service.EnterCommit(handle);
 }

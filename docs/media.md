@@ -1,88 +1,90 @@
-# 媒体、混音与独立采样
+# Media, mixing and independent sampling
 
-## 工具位置
+English · [简体中文](media.zh-CN.md)
 
-从源码运行时，先按照[构建说明](../README.zh-CN.md#从源码运行)准备依赖并编译原生库。`NanoVideo.Media.Interop` 在应用或导出 Worker 所在目录加载 `libnanovideo_media.dylib` 或 `nanovideo_media.dll`，检查 ABI 及所链接 FFmpeg 组件的版本。原生库负责音视频解码、系统音频输出、视频编码和封装。
+## Tool locations
 
-`ffprobe` 用于素材探测、双窗频谱采样率查询和成片检查。`ffmpeg` 用于导出音频准备及测试素材生成。Windows 使用对应的 `.exe`。依次检查环境变量 `NANOVIDEO_FFPROBE` 和 `NANOVIDEO_FFMPEG` 指定的相应工具、应用同目录、应用旁的 `tools/` 和 `PATH`。显式指定的程序不存在时会直接报错。
+For source builds follow the [build instructions](../README.md#run-from-source) to prepare dependencies and native libraries. `NanoVideo.Media.Interop` loads `libnanovideo_media.dylib` or `nanovideo_media.dll` beside the app or export worker and checks ABI and linked FFmpeg component versions. Native code decodes audio and video, outputs system audio, encodes video and muxes containers.
 
-## 导入与视频取帧
+`ffprobe` probes assets, queries dual-window spectrum sample rates and checks output. `ffmpeg` prepares export audio and generates test assets. Windows uses matching `.exe` files. Lookup checks the corresponding `NANOVIDEO_FFPROBE` or `NANOVIDEO_FFMPEG` variable, application directory, adjacent `tools/` and `PATH` in order. Missing explicitly specified executables fail immediately.
 
-从系统拖入「项目」面板只登记素材。拖到通用轨道才会创建片段。视频自带原声默认参与混音，分离原声时自动关闭视频片段的声音。两个片段可引用同一视频文件，各自保留起点和裁切范围。
+## Import and video frame selection
 
-`MediaProbe.ReadAsync` 获取时长、流类型和旋转后的显示尺寸，并排除音频文件的嵌入封面。`VideoSource.GetFrameAsync` 接收片段换算后的源时间，按解码帧的显示时间戳选择当前画面。可变帧率素材在相邻帧之间保持上一帧。连续播放复用解码器，缓存未命中的回跳和远距离跳转从关键帧重新解码。缓存默认 64 MiB，至少容纳两帧，以便确定显示区间。关闭工程时取消在途请求并释放原生会话和缓存。
+Dragging external media to Project copies it into project `Assets/` and registers it. Files already there register in place. Dropping on a general track creates a clip. Video sound joins the mix by default. Detaching audio automatically mutes the video clip. Two clips can reference one video with independent starts and trim ranges.
 
-预览和导出使用相同的取帧接口，分别从本机设置和时间线设置读取解码模式。每份素材独立选择后端。
+`MediaProbe.ReadAsync` reads duration, stream types and rotated display dimensions, excluding embedded covers in audio files. `VideoSource.GetFrameAsync` takes mapped source time and selects decoded frames by presentation timestamp. Variable-rate video holds the preceding frame between timestamps. Sequential playback reuses the decoder. Uncached backward seeks and distant jumps decode again from a keyframe. The default 64 MiB cache holds at least two frames to establish display intervals. Closing cancels in-flight requests and releases native sessions and caches.
 
-| 模式 | 取帧行为 |
+Preview and export share the frame API and get decoder modes from local and timeline settings respectively. Each asset chooses its own backend.
+
+| Mode | Frame behavior |
 | --- | --- |
-| 自动 | 尝试硬件解码。首帧交付前检测到硬件初始化、格式协商或读回失败时，该素材改用 CPU。已交付后发生错误直接报告。 |
-| CPU | 使用 FFmpeg 软件解码器。带透明标记的 WebM 由 libvpx 读取独立的 Alpha 数据。 |
-| GPU | 必须获得真实硬件帧并成功读回。无法保持源位深、色度采样或 Alpha 时，报告素材路径和后端。 |
+| Automatic | Try hardware. Hardware initialization, format negotiation or readback failures before first delivery fall back to CPU for this asset. Report subsequent errors directly |
+| CPU | FFmpeg software decoding. libvpx reads separate alpha data for transparency-tagged WebM |
+| GPU | Require real hardware frames and successful readback. Report asset path and backend when source bit depth, chroma sampling or alpha cannot be preserved |
 
-macOS 使用 VideoToolbox 并核实系统的硬件加速属性。Windows 优先使用 D3D11VA，扩展色度或高位深 HEVC 和 ProRes 4444 / XQ 可使用 Vulkan，实际支持范围取决于显卡、驱动和源格式。`VideoSource.Backend` 在成功取帧后给出实际后端，自动回退时可读取 `FallbackReason`。
+macOS uses VideoToolbox and verifies the system hardware acceleration property. Windows prefers D3D11VA. Extended chroma or high-bit-depth HEVC and ProRes 4444/XQ can use Vulkan. Actual support depends on hardware, driver and source format. `VideoSource.Backend` reports the actual backend after successful sampling. Read `FallbackReason` after automatic fallback.
 
-解码器以视频流起点为时间零点。音频流相对视频流的偏移由混音器应用一次。视频按显示矩阵处理 90° 的整数倍旋转，依据色彩标记和范围转换至 sRGB 的 BGRA8888，保留非预乘透明度。素材具有不兼容的位深、显示角度或辅助色彩元数据时会明确报错。
+The decoder treats video stream start as zero. The mixer applies the relative audio stream offset once. Video rotates in 90° increments by display matrix and converts by color tags and range to sRGB BGRA8888, preserving straight alpha. Unsupported bit depths, display angles or auxiliary color metadata produce explicit errors.
 
-## 时间线混音
+## Timeline mixing
 
-`AudioMix` 把各可听音轨的音频片段混为 48 kHz 双声道浮点 PCM。片段的起止时间、源入点、速度、音量、淡入淡出和音量曲线共同决定输出。片段曲线按片段内时间求值，轨道及上级组的音量曲线按时间线绝对时间求值。静音或独奏会改变混音。片段间的空白填静音，各声道累加完再限幅。
+`AudioMix` mixes audible clips to 48 kHz stereo float PCM. Clip bounds, source in point, speed, gain, fades and volume curves determine output. Clip curves use local time. Track and ancestor group curves use absolute timeline time. Mute and solo change the mix. Gaps use silence. Each channel is limited after summation.
 
-把全曲音符下落或频谱放在独立视觉轨的特效片段上，分别绑定 MIDI 轨和音轨。分析读取所绑定片段对应的源时间，独立于混音的音量、静音和独奏。调整其他视觉轨上的转场不会移动这些采样位置。若移动或裁切采样源本身，特效也会读到对应的新位置。
+Place song-length falling notes or spectrum effects on a separate visual track and bind MIDI or audio tracks respectively. Analysis samples bound clips at mapped source times independently of mix volume, mute and solo. Changing transitions on other visual tracks preserves sample positions. Moving or trimming a sampled source changes corresponding reads.
 
-## 分析
+## Analysis
 
-`AudioSource.LoadAsync(path, token)` 选择首条音轨，以 48 kHz 单声道 32 位浮点格式写入临时缓存。声道混合的总增益限制在 1，避免两个相同声道额外放大电平。每分钟缓存约 11.52 MB。调用方应在预览和导出都不再使用该源后调用 `Dispose()`，释放句柄并删除临时缓存。
+`AudioSource.LoadAsync(path, token)` selects the first audio stream and caches 48 kHz mono 32-bit float samples temporarily. Total downmix gain is capped at 1 to avoid amplification of identical channels. Cache size is about 11.52 MB per minute. Call `Dispose()` when both preview and export finish using the source to release handles and remove temporary data.
 
-- `Analyze(seconds, bands)` 以给定位置为中心读取 2048 个样本，约 42.67 ms。时间在素材范围外时返回静音。窗口跨越首尾时以零补齐。不同线程按文件偏移独立读取，可同时跳转预览和逐帧导出。
-- `Energy` 为线性 RMS。其余三个数组各有 `bands` 个元素。`Spectrum` 采用 Hann 窗、FFT 和对数频带峰值，`Waveform` 为每段中心的有符号采样，`Envelope` 为每段绝对峰值。
-- `GetWaveform(points, token)` 从头扫描缓存，返回整首音频的绝对峰值概览。长文件应在后台生成一次，再由界面复用。
+- `Analyze(seconds, bands)` reads 2048 samples centered at the given position, about 42.67 ms. Positions outside media return silence. Windows overlapping either end use zero padding. Separate threads read by file offset independently for simultaneous preview seeking and frame export.
+- `Energy` is linear RMS. Each of the other three arrays contains `bands` elements. `Spectrum` uses a Hann window, FFT and logarithmic band peaks. `Waveform` takes each segment's signed center sample and `Envelope` its absolute peak.
+- `GetWaveform(points, token)` scans the cache from the start for a whole-track absolute peak overview. Generate once in the background for long files and reuse in the UI.
 
-## 双窗频谱
+## Dual-window spectrum
 
-接入「双窗频谱」节点后，预览和导出都等整曲分析完成。首次打开时，工作台依次显示缓存检查、立体声解码、频谱计算、全曲归一化和缓存保存。百分比只表示已完成双窗变换的帧数占总帧数的比例。带有 C# 绘制节点的工程还会在预览区显示首帧准备状态。
+Connecting the Dual-Window Spectrum node makes preview and export wait for whole-track analysis. On first open, the workbench shows cache check, stereo decoding, spectrum calculation, whole-track normalization and cache saving in sequence. The percentage counts frames with completed dual-window transforms only. Projects with C# drawing nodes also show first-frame preparation in Preview.
 
-`DualWindowSpectrum` 通过 `ffprobe` 获取源采样率，通过原生解码器按源采样率读取立体声。相邻帧共用一块采样数据，按有理帧率定位各帧的 8192 点和 2048 点 Hann 窗。macOS 优先使用 Accelerate 的双精度复数变换，其他平台或无法创建原生变换计划时使用托管 FFT。两条路径都合并左右声道功率，按全曲各频段的 99.6 百分位归一化，最后按时间顺序计算包络。
+`DualWindowSpectrum` queries native sample rate through `ffprobe` and reads stereo at that rate via the native decoder. Adjacent frames share a sample block. Rational frame rate positions each frame's 8192- and 2048-point Hann windows. macOS prefers Accelerate double-precision complex transforms. Other platforms or native plan failures use managed FFT. Both combine left and right channel power, normalize by each band's 99.6th percentile over the track and calculate envelopes in chronological order.
 
-原生解码启用第 2 版 PCM 和频谱缓存键，旧版结果会在下次分析时重新生成。工作台在 `caches/audio/` 中分别保存单声道分析数据和立体声混音源，同一素材的多个片段可复用对应的缓存。完整双窗结果保存在 `caches/spectrum/`。频谱缓存按源文件内容、帧率和算法版本区分，命中后直接校验读取。取消分析不会留下可被误用的半成品。更换音频、改变帧率或校验失败会重新计算。
+Native decoding uses v2 PCM and spectrum cache keys. Older results regenerate on next analysis. `caches/audio/` separately stores mono analysis data and stereo mix sources, reusable across clips of the same asset. Complete dual-window results go in `caches/spectrum/` keyed by content, frame rate and algorithm version. Hits are verified before reading. Cancelling leaves no usable partial result. Changed audio, rate or failed verification triggers recalculation.
 
-## 播放时钟
+## Playback clock
 
-`AudioPlayer.Play(mix, seconds, endSeconds)` 从时间线的绝对位置播放到指定终点。预览按块调用 `AudioMix.Read`，[导出](export.md)通过 `AudioMix.WriteAsync` 使用相同的采样和混音规则。无可听片段时使用单调时钟推进画面。素材试听使用 `AudioPlayer.Play(path, seconds)`，以第一帧音频作为定位起点。
+`AudioPlayer.Play(mix, seconds, endSeconds)` plays from an absolute timeline position to the specified end. Preview calls `AudioMix.Read` in blocks. [Export](export.md) uses `AudioMix.WriteAsync` with identical sampling and mixing. Without audible clips a monotonic clock drives the picture. Source audition uses `AudioPlayer.Play(path, seconds)` relative to the first audio frame.
 
-有声播放时，C# 在后台以最多 4096 帧为一块准备 PCM。系统输出队列上限为 12000 帧，相当于 48 kHz 下的 250 ms。macOS 使用 CoreAudio，Windows 使用 WASAPI。播放器依据设备已播放的媒体采样帧更新 `PositionSeconds`。仍在排队的帧和设备欠载时补入的静音都不会推进时间线。
+With audio, C# prepares PCM in background blocks of up to 4096 frames. System output queues up to 12000 frames, 250 ms at 48 kHz. macOS uses CoreAudio and Windows uses WASAPI. `PositionSeconds` counts media sample frames played by the device. Queued frames and silence inserted for underruns never advance timeline time.
 
-暂停时保存已播放的位置并释放设备队列，继续或跳转时从目标位置建立新队列。尾部排空后 `IsPlaying` 变为假。遇到设备切换或时钟错误时播放停止，可通过 `Error` 获取原因。调用 `Stop()` 清除播放源并归零，关闭工程时释放播放器。
+Pause saves the played position and releases the device queue. Resume or seek creates a new queue at the target. `IsPlaying` becomes false after draining. Device switches or clock errors stop playback and expose `Error`. `Stop()` clears the source and resets position. Release the player on project closure.
 
-## 验证
+## Verification
 
-在仓库根目录运行对应的 Release 构建后执行以下测试。
+Run these tests after the corresponding Release build at the repository root.
 
 ```sh
 dotnet test Tests/NanoVideo.Media.Tests -c Release
 dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~MasterTrackTests
 ```
 
-常规测试生成 WAV、FLAC、变帧率视频、10 位 HEVC 和透明素材。可控设备用于验证未播放的队列、设备断开、定位和末尾排空。启用下列环境变量可进一步检查真实硬件。
+Regular tests generate WAV, FLAC, variable-rate video, 10-bit HEVC and transparent media. A controlled device tests unplayed queues, disconnects, seeking and draining. Enable additional hardware checks with these variables.
 
-| 环境变量 | 检查项目 |
+| Variable | Check |
 | --- | --- |
-| `NANOVIDEO_TEST_AUDIO_DEVICE=1` | 在默认音频设备上播放全零采样，检查时钟递增、暂停、恢复、定位及停止。 |
-| `NANOVIDEO_TEST_VIDEOTOOLBOX=1` | 在 Mac 上要求 H.264 和 10 位 HEVC 实际输出 VideoToolbox 硬件帧。 |
-| `NANOVIDEO_TEST_D3D11VA=1` | 在 Windows 上要求 H.264 实际输出 D3D11VA 硬件帧。 |
-| `NANOVIDEO_TEST_VULKAN=1` | 在支持相应配置的 Windows 设备上要求 ProRes 4444 实际使用 Vulkan 并保留 Alpha。 |
-| `NANOVIDEO_SPECTRUM_AUDIO` 与 `NANOVIDEO_SPECTRUM_FEATURES` | 使用本地音频和参考特征文件核对整曲双窗分析结果。 |
+| `NANOVIDEO_TEST_AUDIO_DEVICE=1` | Play zero samples on the default device and check advancing clock, pause, resume, seek and stop |
+| `NANOVIDEO_TEST_VIDEOTOOLBOX=1` | Require actual VideoToolbox hardware frames for H.264 and 10-bit HEVC on Mac |
+| `NANOVIDEO_TEST_D3D11VA=1` | Require actual D3D11VA hardware frames for H.264 on Windows |
+| `NANOVIDEO_TEST_VULKAN=1` | Require actual Vulkan decoding with preserved alpha for ProRes 4444 on capable Windows devices |
+| `NANOVIDEO_SPECTRUM_AUDIO` and `NANOVIDEO_SPECTRUM_FEATURES` | Compare whole-track dual-window analysis with local audio and reference features |
 
-## 代码来源
+## Code origins
 
-视频会话、颜色解析、硬件读回、音频解码与系统音频设备代码移植自 [AegiNext 的 native 目录](https://github.com/Yohuke-no-Symphony/Aegisub-NEXT/tree/dc09609d4965f10d496a780c859d26b3b7b3d2c0/native)，沿用 GPLv3。各移植文件标注了原相对路径和提交。NanoVideo 适配了独立 C ABI、版本校验、旋转、直通 Alpha、音频相对时间与声道混合，并使用本仓库的 CMake 目标和 SDK。构建不依赖 AegiNext 源码目录。
+Video sessions, color parsing, hardware readback, audio decoding and system audio device code were ported from [AegiNext native](https://github.com/Yohuke-no-Symphony/Aegisub-NEXT/tree/dc09609d4965f10d496a780c859d26b3b7b3d2c0/native) under GPLv3. Each port records original relative path and commit. NanoVideo adapts the independent C ABI, version checks, rotation, straight alpha, relative audio timing and channel mixing using this repository's CMake targets and SDK. Building requires no AegiNext source directory.
 
-## 时间轴音频分析缓存
+## Timeline audio analysis cache
 
-工程目录下的 `caches/audio/` 存放解码后的 PCM，`caches/timeline-audio/` 存放按源内容和解码配置区分的波形与频谱。时间轴在预览管线就绪后自动准备有声片段的波形，首次选择含频谱的模式才生成频谱。首次解码需要先准备整份双声道 PCM。之后优先读取可见区，后台补齐其他区间。相同内容在同一工程内跨片段、时间轴和窗口复用。
+Project `caches/audio/` stores decoded PCM and `caches/timeline-audio/` stores waveform and spectrum data by content and decoder configuration. After preview pipeline readiness, the timeline automatically prepares waveforms for clips with audio. Spectra generate when first selecting a spectrum mode. First decode prepares complete stereo PCM. Later work prioritizes visible ranges and fills other areas in the background. Identical content is shared across clips, timelines and windows in one project.
 
-- 波形在 48 kHz 双声道采样网格上每 256 帧保存联合最小值和最大值。放大后直接读取局部 PCM，从包络过渡到两条采样曲线。
-- 频谱每 256 帧计算一列，约 5.33 ms。低、中、高频分别使用 8192、2048、1024 点 Hann 窗，在 500 Hz 和 3 kHz 附近进行功率混合。左右声道合并功率，保留反相内容。20 Hz 至 20 kHz 采用 256 行对数刻度，亮度范围为 −96 至 0 dB。列间隔和分析窗宽不同。
-- 每块最多 262144 个采样帧，约 5.46 秒。每四列合并一级，缩小时保留瞬态峰值。两类缓存各自按算法版本分目录，块内包含索引和校验值。每小时两类分析数据约 238 MB，另需双声道浮点 PCM 约 1.38 GB。实际占用还取决于文件系统和已有缓存。
+- Waveforms store combined minima and maxima every 256 frames on a 48 kHz stereo grid. Zooming reads local PCM directly, transitioning from an envelope to two sample curves.
+- Spectra compute a column every 256 frames, about 5.33 ms. Low, middle and high frequencies use 8192-, 2048- and 1024-point Hann windows, blending power near 500 Hz and 3 kHz. Combining channel power preserves opposite-phase content. The 256 logarithmic rows cover 20 Hz–20 kHz with brightness from −96 to 0 dB. Column spacing differs from analysis window width.
+- Each block covers up to 262144 sample frames, about 5.46 seconds. Every four columns combine into another level to preserve transient peaks when zoomed out. Each cache has algorithm-version directories and blocks containing indices and checksums. Both analyses together use about 238 MB per hour plus 1.38 GB stereo float PCM, depending on filesystem and existing caches.
 
-取消会保留已完成的块。红色虚线表示分析失败或已取消，可通过轨头的「重试音频分析」继续。读取时自动重建损坏的块。关闭工程后可单独删除 `caches/timeline-audio/` 释放空间，下次按需重建。请保留原始素材。双窗频谱特效仍独立使用 `caches/spectrum/`。
+Cancellation preserves completed blocks. A red dashed line indicates failure or cancellation. Retry audio analysis from the track header. Damaged blocks rebuild on read. After closing, remove `caches/timeline-audio/` separately to free space. It rebuilds on demand. Preserve original media. The dual-window spectrum effect independently uses `caches/spectrum/`.

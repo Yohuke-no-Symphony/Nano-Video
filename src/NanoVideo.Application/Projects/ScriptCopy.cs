@@ -13,7 +13,7 @@ public static class ScriptCopy
 
     internal static string Scope(ScriptAsset script) => copyScope.Match(script.Source).Groups[1].Value;
 
-    /// <summary>只返回副本中需要更新的源码，以原脚本 ID 索引。调用方随后隔离副本的命名空间。</summary>
+    /// <summary>Returns only source files that require updates in the copy, indexed by original script ID. The caller then isolates namespaces.</summary>
     public static IReadOnlyDictionary<Guid, string> RemapResources(ProjectDocument document,
         IReadOnlyDictionary<Guid, Guid> copies) => RemapResources(document, copies, default);
 
@@ -21,7 +21,7 @@ public static class ScriptCopy
         IReadOnlyDictionary<Guid, Guid> copies, CancellationToken token)
         => ForIsolation(document, copies, null, token);
 
-    /// <summary>在同一次语义分析中同步副本的资源 ID 和辅助类型引用，不执行任何脚本。</summary>
+    /// <summary>Updates asset IDs and helper type references in a copy during one semantic analysis without running scripts.</summary>
     public static IReadOnlyDictionary<Guid, string> ForIsolation(ProjectDocument document,
         IReadOnlyDictionary<Guid, Guid> copies, string? scope, CancellationToken token, bool independent = true,
         IReadOnlyDictionary<string, string>? paths = null)
@@ -62,8 +62,8 @@ public static class ScriptCopy
         {
             edits.Add(new(declaration.SemicolonToken.Span, "\n{"));
         }
-        // Copy… 内的 NanoVideo.ProjectScripts 会遮蔽全局 NanoVideo.Core / Scripting。
-        // 只限定宿主 API，保留用户命名空间以便同组复制的辅助类仍能互相引用。
+        // NanoVideo.ProjectScripts inside Copy… shadows the global NanoVideo.Core and NanoVideo.Scripting namespaces.
+        // Qualify only host APIs so copied helpers can still refer to each other through user namespaces.
         foreach (var name in root.DescendantNodes().OfType<QualifiedNameSyntax>())
         {
             if (name.Left is IdentifierNameSyntax { Identifier.ValueText: "NanoVideo" } &&

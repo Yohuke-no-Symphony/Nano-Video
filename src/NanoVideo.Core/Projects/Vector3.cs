@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>用于三分量属性、脚本及图端口的双精度向量。</summary>
+/// <summary>A double-precision vector for three-component properties, scripts and graph ports.</summary>
 public readonly record struct Vector3(double X, double Y, double Z)
 {
     [JsonIgnore]

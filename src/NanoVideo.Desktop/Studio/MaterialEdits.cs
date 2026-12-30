@@ -113,7 +113,7 @@ internal static class MaterialEdits
     public static EffectInstance FollowShared(EffectInstance effect, string? name = null)
     {
         var material = effect.Material!;
-        // MaterialInstance.Curves 是着色器查找表，EffectInstance.Curves 是时间线动画，两者独立恢复。
+        // Restore MaterialInstance.Curves shader lookup tables separately from EffectInstance.Curves timeline animation.
         return effect with
         {
             Material = material with

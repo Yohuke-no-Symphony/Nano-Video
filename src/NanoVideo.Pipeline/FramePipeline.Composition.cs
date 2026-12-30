@@ -39,7 +39,7 @@ internal sealed partial class FramePipeline
         long? nextSourceFrame = null)
     {
         using var lease = lifetime.Enter(token);
-        // 先等待所有并行绘制任务退出，再归还尚未被 Skia 持有的源像素。
+        // Wait for all parallel draws to finish before returning source pixels that Skia has yet to retain.
         using var videoLease = new PreviewVideoLease();
         await using var work = new PreviewWork(Size, lease.Token);
         var rate = frame.FrameRate;
@@ -74,7 +74,7 @@ internal sealed partial class FramePipeline
             var draw = await ComposeFrameAsync(frame, lease.Token, transparent, snapshot, request,
                 capture is null ? null : value => results = value).ConfigureAwait(false);
             lease.Token.ThrowIfCancellationRequested();
-            // DrawCommand 可在脚本求值时才指定反馈材质。首次发现后丢弃尚未绘制的结果，按源时钟重建历史。
+            // A script can assign feedback material to DrawCommand during evaluation. On first discovery, discard pending draws and rebuild history in source time.
             if (count == materialPasses.Count || !HasShaderHistory)
             {
                 if (results is not null)
@@ -96,7 +96,7 @@ internal sealed partial class FramePipeline
         PreviewVideoLease? warmup = null)
     {
         token.ThrowIfCancellationRequested();
-        // 仅根录制的中间帧可以裁掉独立图层。嵌套合成也要隔离热身结果，仍按各自的源时钟求值。
+        // Only intermediate frames in the root recording may omit independent layers. Isolate warmup results for nested compositions and evaluate each on its source clock.
         var historyOnly = warmup is not null && previewRecording.Value?.Work is not null;
         if (warmup is not null)
         {
@@ -150,7 +150,7 @@ internal sealed partial class FramePipeline
         var layers = sample.Tracks.Where(t => t.PictureVisible &&
                 (t.Track.Kind == TrackKind.Group || t.Clips.Length > 0 && t.Clips[0].Clip.HasPicture))
             .Reverse().OrderBy(order.Resolve).ToLookup(t => t.Track.ParentId);
-        // 调整层会读取同组下方所有画面，无法单独裁掉兄弟层。图的显式取图仍使用完整 sample。
+        // An adjustment layer reads all underlying layers in the group, preventing independent sibling culling. Explicit graph reads still use the full sample.
         var independent = historyOnly && !layers[null].Any(t => t.Clips.Any(c => c.Clip.Kind == ClipKind.Adjustment));
         async ValueTask<Action<SKCanvas>> Group(Guid? parent)
         {
@@ -173,7 +173,7 @@ internal sealed partial class FramePipeline
                 }
                 else
                 {
-                    // 调整层两侧都取同一个下方合成结果。与普通片段形成切点时，后者也要保留下方画面。
+                    // Both sides of an adjustment layer use the same underlying composite. At a cut with a regular clip, preserve that composite beneath the clip too.
                     Action<SKCanvas>? backdrop = null;
                     if (Array.Exists(track.Clips, clip => clip.Clip.Kind == ClipKind.Adjustment && !clip.Clip.ContentDisabled))
                     {

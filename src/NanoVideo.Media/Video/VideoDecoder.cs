@@ -37,7 +37,7 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
         }, token);
     }
 
-    // 每个解码器的尺寸固定。只保留一个已释放的缓冲，不为每个历史帧保留内存。
+    // Decoder dimensions stay fixed. Retain just one released buffer so history cannot pin extra frames.
     internal void Recycle(byte[] pixels) => Interlocked.CompareExchange(ref spare, pixels, null);
 
     public void Dispose()

@@ -40,7 +40,7 @@ internal sealed class InspectorRow : UserControl
         minimum = minimumEditorWidth > 0 ? minimumEditorWidth : vector ? vectorWidth * 62 : 0;
     }
 
-    // 可选的重置按钮与其他操作共用编辑区，不能单独挤压标签列。
+    // The optional reset button shares editor space with other actions and must preserve the label column width.
     internal void AddAction(Control action)
     {
         if (editor is not Grid fields || editor is VectorEditor)
@@ -57,7 +57,7 @@ internal sealed class InspectorRow : UserControl
 
     internal static void InsertAction(Grid fields, Control action)
     {
-        // 关键帧按钮保持在最右侧。
+        // Keep the keyframe button at the far right.
         fields.ColumnDefinitions.Insert(1, new(GridLength.Auto));
         foreach (var child in fields.Children)
         {
@@ -82,7 +82,7 @@ internal sealed class InspectorRow : UserControl
             var actions = 0d;
             if (fields is not null && fields != axes)
             {
-                // 操作区也可以是多个按钮组成的 Grid，先测量，包含间距与动态显隐。
+                // Measure the action area first. It may be a grid with multiple buttons, gaps and changing visibility.
                 foreach (var child in fields.Children)
                 {
                     var column = Grid.GetColumn(child);

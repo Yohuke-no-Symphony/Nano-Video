@@ -8,7 +8,7 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
 
-/// <summary>一次工具执行的待确认预览。只有 Apply 返回的快照可进入编辑历史。</summary>
+/// <summary>Preview of a tool operation awaiting confirmation. Only the snapshot returned by Apply can enter edit history.</summary>
 internal sealed partial class EditorToolPlan
 {
     private readonly ProjectEditPlan plan;
@@ -49,7 +49,7 @@ internal sealed partial class EditorToolPlan
             {
                 ParentId = add.ParentId
             }).ToArray();
-            // 与手动新增图层一致。整批新轨放在原轨道上方，保留工具给出的相对顺序和自动队列。
+            // Match manual layer creation. Add the batch above existing tracks and retain the tool's relative order and automatic queue.
             sequence = sequence with { Tracks = [.. tracks, .. sequence.Tracks] };
             foreach (var track in tracks)
             {

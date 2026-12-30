@@ -26,7 +26,7 @@ internal sealed partial class CanvasTextEditor : UserControl
     {
         DataContext = draft;
         IsVisible = true;
-        // 首次显示时，等输入框加入可视树后再聚焦。
+        // On first display, wait for the input to join the visual tree before focusing it.
         Dispatcher.UIThread.Post(() =>
         {
             if (DataContext == draft)
@@ -43,7 +43,7 @@ internal sealed partial class CanvasTextEditor : UserControl
         {
             return;
         }
-        // 隐藏会触发失焦，先解除草稿绑定以免重复提交。
+        // Hiding the editor loses focus. Detach the draft first to avoid a second commit.
         DataContext = null;
         IsVisible = false;
         if (apply)

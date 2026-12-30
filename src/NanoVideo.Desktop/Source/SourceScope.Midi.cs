@@ -103,7 +103,7 @@ internal sealed partial class SourceScope
             {
                 continue;
             }
-            // 小节内也可能变速。用速度图反查拍点，精度以一个显示像素为限。
+            // Tempo can change within a bar. Look up beat positions in the tempo map to within one display pixel.
             for (var beat = 2; beat <= bar.Numerator; beat++)
             {
                 var lo = Math.Max(start, range.Start);

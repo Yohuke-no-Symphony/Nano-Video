@@ -287,7 +287,7 @@
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Padding" Value="7,0" />
   </Style>
-  <!-- 高亮背景内缩后，四角仍需响应点击。 -->
+  <!-- Keep all four corners clickable even with an inset highlight. -->
   <Style Selector="dock|ToolTabStripItem /template/ Panel">
     <Setter Property="Background" Value="Transparent" />
   </Style>

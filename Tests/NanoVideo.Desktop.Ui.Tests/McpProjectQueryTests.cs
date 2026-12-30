@@ -77,14 +77,14 @@ public sealed class McpProjectQueryTests
     public async Task MissingAssetsAndStyleReferencesReportEachNestedUseIndependently()
     {
         var style = new ProjectResource(Guid.NewGuid(), "Assets/Title.nvstyle", "{}");
-        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".png"), true);
+        var media = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/offline.png");
         var child = Child(style.Id) with { Assets = [media], Resources = [style] };
         var parent = Parent(child);
         await using var fixture = new McpStudioFixture(parent);
         var offline = await fixture.InvokeAsync("list_assets", new { missing = true, folder = "Assets", kind = "image" });
         var asset = Assert.Single(offline.GetProperty("assets").EnumerateArray());
         Assert.Equal(media.Id, asset.GetProperty("assetId").GetGuid());
-        Assert.Equal("linked", asset.GetProperty("referenceType").GetString());
+        Assert.Equal("project", asset.GetProperty("referenceType").GetString());
         var project = await fixture.InvokeAsync("list_assets", new { folderId = AssetFolders.Root, kind = "textStyle" });
         Assert.Equal(style.Id, Assert.Single(project.GetProperty("assets").EnumerateArray()).GetProperty("assetId").GetGuid());
         var result = await fixture.InvokeAsync("list_references", new { assetId = style.Id });

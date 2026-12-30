@@ -26,7 +26,7 @@ internal sealed partial class FramePipeline
         var sample = new TimelineSample(seconds, [], null) { Properties = properties };
         var layer = sample.Layer(source, local);
         var motion = ComponentMotion.Text(layer, local, properties);
-        // 只缓存局部轮廓。平移与旋转可直接映射采样点，逐字变形或蒙版变化才重新栅格化。
+        // Cache only local outlines. Map sample points directly for translation and rotation. Rasterize again for glyph deformation or mask changes.
         if (state.ContentMask is null || state.Painted != layer || motion is not null)
         {
             var bounds = ContentBounds(layer);

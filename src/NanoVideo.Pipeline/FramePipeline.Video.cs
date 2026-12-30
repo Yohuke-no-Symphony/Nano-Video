@@ -25,7 +25,7 @@ internal sealed partial class FramePipeline
         }
         else
         {
-            // 延迟绘制没有确定的释放时机，按公开快照处理。
+            // Deferred drawing has no fixed release time. Treat its result as a public snapshot.
             frame = new(await video.GetFrameAsync(seconds, token).ConfigureAwait(false));
         }
         if (profile is not null)
@@ -59,7 +59,7 @@ internal sealed partial class FramePipeline
         {
             return null;
         }
-        // 依赖视频的反馈或调整层仍会取中间帧，不能提前让解码器越过它们。
+        // Video feedback and adjustment layers can still request intermediate frames. Keep the decoder from skipping past them.
         if (HasShaderHistory)
         {
             foreach (var track in sample.Tracks)
@@ -91,12 +91,12 @@ internal sealed partial class FramePipeline
         try
         {
             using var lease = lifetime.Enter(default);
-            // 顺播按相邻 PTS 预读。限帧按目标 PTS 读取，跳过中间帧的下载和颜色转换。
+            // Prefetch adjacent presentation timestamps for sequential playback. With a frame rate cap, request target timestamps directly to skip intermediate downloads and color conversions.
             await video.PrefetchAsync(seconds, window, lease.Token).ConfigureAwait(false);
         }
         catch (Exception error) when (error is InvalidDataException or IOException or OperationCanceledException or ObjectDisposedException)
         {
-            // 预读失败不影响已解码的帧。实际请求会从解码器重试并走正常错误上报路径。
+            // Prefetch errors leave decoded frames intact. An actual request retries the decoder and reports failures through the normal path.
         }
     }
 }

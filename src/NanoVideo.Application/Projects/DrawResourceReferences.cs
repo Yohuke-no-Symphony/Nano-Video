@@ -3,8 +3,8 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-// 时间轴和素材列表重建时通常共享同一张脚本表，编辑源文件或变更脚本集合才会替换它。
-// 弱键只保留每个脚本的引用 ID，释放解析树和语义模型，避免把工程留在全局缓存中。
+// Rebuilding the timeline or asset list usually reuses the script table. Editing source or changing the script set replaces it.
+// Cache only reference IDs per script under weak keys. Release syntax trees and semantic models so the global cache can release the project.
 internal static class DrawResourceReferences
 {
     private static readonly ConditionalWeakTable<ScriptAsset[], Lazy<Dictionary<Guid, ScriptAssetUsage>>> index = new();
@@ -20,7 +20,7 @@ internal static class DrawResourceReferences
 
     private static Dictionary<Guid, ScriptAssetUsage> Build(ScriptAsset[] scripts)
     {
-        // Finder 放入的 .cs 在安全模式下还没有节点和端口。只用标记筛选候选，独占行由语法树确认。
+        // In safe mode, .cs files added via Finder lack node and port metadata. Filter candidates by marker and verify standalone lines in the syntax tree.
         var candidates = scripts.Where(s => !s.Missing && (s.Kind == "Draw" || s.Source.Contains("AssetDatabase", StringComparison.Ordinal) ||
             s.Kind == "Code" && (s.Ports.Any(p => p.IsOutput && p.Type == "Layer") ||
                 s.Source.Contains("@resource", StringComparison.Ordinal)))).ToArray();

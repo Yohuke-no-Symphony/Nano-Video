@@ -7,7 +7,7 @@ namespace NanoVideo.Scripting;
 
 public sealed partial class ScriptWorkerClient
 {
-    /// <summary>运行已登记的检查器或按钮。预览、检查器和编辑工具应使用独立工作会话。</summary>
+    /// <summary>Runs a registered inspector or button action. Preview, inspectors and editing tools should use separate worker sessions.</summary>
     public async Task<ScriptResult> InspectAsync(InspectorRequest request, TimeSpan timeout, bool trusted,
         CancellationToken token = default, Action<ScriptLog>? log = null, AssetReader? assets = null)
     {

@@ -81,10 +81,6 @@ internal static partial class AssetOperations
             }).ToArray(),
             Assets = next.Assets.Select(asset =>
             {
-                if (asset.Linked)
-                {
-                    return asset;
-                }
                 var folder = AssetFolders.RelativePath(next, AssetFolders.FolderOf(next, asset));
                 var rename = old.Assets.FirstOrDefault(item => item.Id == asset.Id)?.Alias != asset.Alias;
                 var name = rename ? asset.Name : Path.GetFileName(asset.Path);
@@ -215,7 +211,7 @@ internal static partial class AssetOperations
         {
             yield return new(item.Id, item.Path!);
         }
-        foreach (var item in document.Assets.Where(asset => !asset.Linked))
+        foreach (var item in document.Assets)
         {
             yield return new(item.Id, item.Path);
         }

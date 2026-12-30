@@ -59,7 +59,7 @@ public sealed class DrawVersionTests : IDisposable
             Generator = new(Guid.NewGuid(), graph.Id),
             Components = [new(Guid.NewGuid(), component.Id) { Parameters = new() { ["gain"] = 2, ["energy"] = .25 } }]
         };
-        var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("Studio", 64, 64, new(30))
+        var file = FixtureMedia.Create(root.FullName, new ProjectDocument("Studio", 64, 64, new(30))
         {
             Range = new(0, .4), Assets = [texture], Scripts = [component, editor, shader], Graphs = [graph],
             Export = new(EncodeMode: HardwareMode.Cpu),
@@ -125,7 +125,7 @@ public sealed class DrawVersionTests : IDisposable
             Kind = GraphKind.Generator
         };
         var clip = new Clip(Guid.NewGuid(), "Card", ClipKind.Effect, 0, .2) { Generator = new(Guid.NewGuid(), graph.Id) };
-        var original = ProjectCreationService.Create(root.FullName, new ProjectDocument("Original", 64, 64, new(30))
+        var original = FixtureMedia.Create(root.FullName, new ProjectDocument("Original", 64, 64, new(30))
         {
             Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }] },
             Assets = [texture], Scripts = [shader], Graphs = [graph],
@@ -136,7 +136,7 @@ public sealed class DrawVersionTests : IDisposable
         Assert.True(expected.Red > expected.Green && expected.Green > expected.Blue, expected.ToString());
         var catalog = new LibraryCatalog(root.FullName);
         var template = catalog.SaveTemplate("Postcard", original);
-        var target = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Reflection"));
+        var target = FixtureMedia.Create(root.FullName, ProjectDocument.CreateDefault("Reflection"));
         var created = catalog.OpenTimelineTemplate(template).CreateTimeline(target);
         catalog.Delete(template);
         Directory.Delete(original.DirectoryPath, true);
@@ -211,7 +211,7 @@ public sealed class DrawVersionTests : IDisposable
             Kind = GraphKind.Generator
         };
         var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Effect, 0, .2) { Generator = new(Guid.NewGuid(), graph.Id) };
-        var project = ProjectCreationService.Create(root.FullName, new ProjectDocument("Draw", 64, 64, new(30))
+        var project = FixtureMedia.Create(root.FullName, new ProjectDocument("Draw", 64, 64, new(30))
         {
             Sequence = new() { Tracks = [new(Guid.NewGuid(), "Layer", TrackKind.Standard) { Clips = [clip] }] },
             Assets = [texture, overlay, unrelated], Scripts = [shader, helper], Graphs = [graph],
@@ -224,7 +224,7 @@ public sealed class DrawVersionTests : IDisposable
                 include
             ]
         });
-        File.Delete(unrelated.Path);
+        File.Delete(FixtureMedia.Resolve(project, unrelated));
         var preview = await Render(project);
         Assert.Equal(new SKColor(204, 128, 64), preview);
         await Assert.ThrowsAsync<InvalidOperationException>(() => VersionExport.FreezeAsync(project, false));
@@ -238,9 +238,9 @@ public sealed class DrawVersionTests : IDisposable
         Assert.Contains(document.Resources, r => r.Id == include.Id);
         Assert.DoesNotContain(document.Resources, r => r.Id == unused.Id);
         var store = new ProjectVersions(project);
-        var saved = await store.SaveAsync("review", copyLinked: true);
-        File.Delete(texture.Path);
-        File.Delete(overlay.Path);
+        var saved = await store.SaveAsync("review");
+        File.Delete(FixtureMedia.Resolve(project, texture));
+        File.Delete(FixtureMedia.Resolve(project, overlay));
         Assert.Equal(preview, await Render(frozen.File));
         using var replay = await VersionExport.FreezeAsync(project, true, saved.Id);
         Assert.Equal(preview, await Render(replay.File));
@@ -249,7 +249,7 @@ public sealed class DrawVersionTests : IDisposable
             var path = Path.Combine(root.FullName, "draw.mp4");
             await VideoExport.RunAsync(project, path, default, trusted: true, versionId: saved.Id);
             var plain = new Clip(Guid.NewGuid(), "Color", ClipKind.Shape, 0, .2) { Shape = new() { Fill = (uint)preview } };
-            var reference = ProjectCreationService.Create(root.FullName, new ProjectDocument("Reference", 64, 64, new(30))
+            var reference = FixtureMedia.Create(root.FullName, new ProjectDocument("Reference", 64, 64, new(30))
             {
                 Sequence = new() { Tracks = [new(Guid.NewGuid(), "Layer", TrackKind.Standard) { Clips = [plain] }] },
                 Export = project.Document.Export
@@ -279,7 +279,7 @@ public sealed class DrawVersionTests : IDisposable
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         File.WriteAllBytes(path, data.ToArray());
-        return new(Guid.NewGuid(), AssetKind.Image, path, true);
+        return new(Guid.NewGuid(), AssetKind.Image, path);
     }
 
     private static async Task<SKColor> Render(ProjectFile file)

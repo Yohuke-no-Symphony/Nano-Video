@@ -16,7 +16,7 @@ public sealed class EffectiveSourceTests
             Ports = [new("value", "谱面", "Notes", true)]
         };
         var graph = new GraphAsset(Guid.NewGuid(), "效果", new([input], [])) { Kind = GraphKind.Generator };
-        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "A.mid", true);
+        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/A.mid");
         var key = input.Id.ToString("N");
         var bound = new EffectInstance(Guid.NewGuid(), graph.Id).Bind(key, midi.Id);
         var unbound = new EffectInstance(Guid.NewGuid(), graph.Id);
@@ -40,9 +40,9 @@ public sealed class EffectiveSourceTests
     [Fact]
     public void ResolvesAllBoundAssetsWithoutChoosingAnUnrelatedOrDeletedSource()
     {
-        var other = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "unrelated.mid", true);
-        var a = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "A.mid", true);
-        var b = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "B.mid", true);
+        var other = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/unrelated.mid");
+        var a = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/A.mid");
+        var b = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/B.mid");
         var first = new Clip(Guid.NewGuid(), "片段", ClipKind.Midi, 0, 1) { AssetId = a.Id };
         var second = first with { Id = Guid.NewGuid(), AssetId = b.Id };
         var track = new Track(Guid.NewGuid(), "轨道", TrackKind.Standard) { Clips = [first] };
@@ -85,7 +85,7 @@ public sealed class EffectiveSourceTests
             var asset = Assert.Single(AssetDisk.Refresh(file).Document.Assets);
             Assert.Equal(AssetKind.Midi, asset.Kind);
             Assert.Equal("notes.JSON", asset.Name);
-            Assert.Throws<NotSupportedException>(() => AssetCatalog.Bind(file.DirectoryPath, asset, config, true));
+            Assert.Throws<NotSupportedException>(() => AssetCatalog.Bind(file.DirectoryPath, asset, config));
         }
         finally
         {

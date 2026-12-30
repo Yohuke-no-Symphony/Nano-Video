@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>所有剪辑命令都生成新快照，原有数组可安全用于撤销。</summary>
+/// <summary>Every editing command produces a new snapshot so undo can safely reuse the original arrays.</summary>
 public static partial class TimelineEdit
 {
     private const double EPSILON = 1e-8;
@@ -43,7 +43,7 @@ public static partial class TimelineEdit
     public static TimelineSequence Insert(TimelineSequence sequence, Guid trackId, Clip clip,
         bool ripple = false, bool overwrite = false) => InsertRange(sequence, trackId, [clip], ripple, overwrite);
 
-    /// <summary>以同一快照插入整批片段，相接的覆盖范围合并后再处理原有转场。</summary>
+    /// <summary>Inserts a batch of clips from one snapshot. Merges adjacent overwrite ranges before processing existing transitions.</summary>
     public static TimelineSequence InsertRange(TimelineSequence sequence, Guid trackId, IReadOnlyList<Clip> clips,
         bool ripple = false, bool overwrite = false)
     {
@@ -156,7 +156,7 @@ public static partial class TimelineEdit
         double start, bool ripple = false, bool overwrite = false) => Paste(sequence, [(targetTrackId, clips.ToArray())],
             sequence.Tracks.SelectMany(t => t.Transitions), start, ripple, overwrite);
 
-    /// <summary>一次粘贴多轨片段和内部转场，保留时间差并重映射片段间的引用。</summary>
+    /// <summary>Pastes clips spanning multiple tracks and their internal transitions in one operation. Preserves timing offsets and remaps references between clips.</summary>
     public static TimelineSequence Paste(TimelineSequence sequence, IEnumerable<(Guid TrackId, Clip[] Clips)> rows,
         IEnumerable<Transition> transitions, double start, bool ripple = false, bool overwrite = false) =>
         Paste(sequence, rows, transitions, start, out _, ripple, overwrite);
@@ -236,7 +236,7 @@ public static partial class TimelineEdit
         return Place(sequence, copies, cuts, ripple, overwrite);
     }
 
-    /// <summary>按片段 ID 匹配目标轨道，整组移动时保留内部转场、特效实例及其引用。</summary>
+    /// <summary>Matches destination tracks by clip ID and preserves internal transitions, effect instances and their references when moving a group.</summary>
     public static TimelineSequence Move(TimelineSequence sequence, IReadOnlyDictionary<Guid, Guid> destinations,
         double delta, bool ripple = false, bool overwrite = false)
     {
@@ -299,7 +299,7 @@ public static partial class TimelineEdit
             });
         }
         var result = UpdateBindings(sequence, splits, removed);
-        // 不覆盖的移动只可能丢失与未选片段之间的转场。整组转场仍会在目标轨上。
+        // A move without overwriting can drop only transitions to unselected clips. Transitions inside the group follow it to the destination track.
         var lostCut = beforeMove is not null && original.Tracks.Sum(t => t.Transitions.Length) >
             result.Tracks.Sum(t => t.Transitions.Length);
         return overwrite || lostCut ? ProtectSources(original, result) : result;
@@ -364,7 +364,7 @@ public static partial class TimelineEdit
                 EffectRole.ScriptMachine or EffectRole.PropertyGraph;
             if (keepPhase && e.SimulationOffset > 0 && from > 0)
             {
-                // 向左恢复剪掉的区间时，先还原预热和对应的关键帧时间，再移动发射起点。
+                // When restoring a trimmed section on the left, restore preroll and keyframe times before moving the emission start.
                 var restored = Math.Min(e.SimulationOffset, from / factor);
                 from -= restored * factor;
                 shift -= restored;

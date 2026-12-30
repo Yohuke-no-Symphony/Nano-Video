@@ -3,7 +3,7 @@ using NanoVideo.Media.Interop;
 
 namespace NanoVideo.Media;
 
-/// <summary>按整段音频的时间范围生成缩略图所需的双声道联合峰值。</summary>
+/// <summary>Generate combined stereo peaks across the full audio duration for thumbnails.</summary>
 public static class AudioOverview
 {
     public static Task<float[]> ReadPeaksAsync(string path, int columns, CancellationToken token = default)
@@ -18,7 +18,7 @@ public static class AudioOverview
         using var interrupt = token.Register(decoder.Cancel);
         decoder.Open(AudioDecoder.SAMPLE_RATE);
         var samples = new float[16384];
-        // 解码前无法保证容器时长精确。缓冲满时合并相邻峰值，保持至少两倍列分辨率。
+        // Container duration may be inaccurate. Merge adjacent peaks when full and retain at least twice the requested column resolution.
         var peaks = new float[checked(columns * 4)];
         var count = 0;
         long framesPerPeak = 1;
@@ -66,7 +66,7 @@ public static class AudioOverview
             throw new InvalidDataException(LanguageCatalog.Format("MediaAudioNoSamples", path));
         }
 
-        // 按实际采样数分配列，末尾未填满的桶也要保留。
+        // Allocate columns by sample count and retain the last partial bucket.
         var result = new float[columns];
         var scale = (double)frames / framesPerPeak / columns;
         for (var x = 0; x < columns; x++)

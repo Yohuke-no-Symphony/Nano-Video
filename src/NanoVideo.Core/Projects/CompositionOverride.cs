@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>实例上的单属性差异。未设置表示继承，空关键帧或驱动数组表示显式移除。</summary>
+/// <summary>A single property override on an instance. Unset fields inherit values, while empty keyframe or driver arrays explicitly remove them.</summary>
 public sealed record CompositionOverride(CompositionAddress Address)
 {
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -10,7 +10,7 @@ public sealed record CompositionOverride(CompositionAddress Address)
     public string? Text { get; init; }
     public Guid? AssetId { get; init; }
 
-    // null 继承上级，Guid.Empty 显式使用系统字体。只有非空 ID 才引用工程资源。
+    // Null inherits the parent font and Guid.Empty selects the system font. Only a nonempty ID references a project resource.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? FontAssetId { get; init; }
 

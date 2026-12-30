@@ -10,7 +10,7 @@ internal static class AssetRelations
     {
         if (ResourceReferences.UsesAssetDirectory(old))
         {
-            // 删除和移动会让旧路径在新目录中消失。检查仍保留原代码的脚本，允许同时删除调用方。
+            // Check scripts that still refer to removed or moved paths, allowing callers to be deleted in the same edit.
             var surviving = next.Scripts.ToDictionary(script => script.Id);
             foreach (var script in old.Scripts.Where(script => script.Kind != "Shader"))
             {

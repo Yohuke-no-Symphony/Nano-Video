@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Assets;
 
-/// <summary>项目目录中的对象类型。媒体仍使用 ProjectAsset.Kind 表达具体播放类别。</summary>
+/// <summary>Object type in the project catalog. ProjectAsset.Kind specifies the playback category for media.</summary>
 public enum AssetType
 {
     Folder,

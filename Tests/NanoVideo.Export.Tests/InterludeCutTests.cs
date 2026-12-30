@@ -17,7 +17,7 @@ public sealed class InterludeCutTests : IDisposable
             "color=red:size=64x36:duration=2:rate=60,drawbox=color=blue:t=fill:enable='gte(t,1)'",
             "-f", "lavfi", "-i", "aevalsrc='if(lt(t,1),0.25,-0.25)|if(lt(t,1),-0.125,0.125)':d=2:s=48000",
             "-c:v", "ffv1", "-c:a", "pcm_s16le", source);
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, source, true);
+        var asset = FixtureMedia.Import(directory.FullName, source);
         var first = new Clip(Guid.NewGuid(), "上半场", ClipKind.Video, 0, 1) { AssetId = asset.Id };
         var interlude = new Clip(Guid.NewGuid(), "过场", ClipKind.Shape, 1, 6)
         {

@@ -11,7 +11,7 @@ public sealed class DualWindowSpectrumTests(ITestOutputHelper output)
     {
         using var fixture = new AudioFixture();
         var wave = await File.ReadAllBytesAsync(fixture.Path);
-        // 两声道相加会抵消。必须在频域合并各自的功率。
+        // Summing the channels cancels the signal. Combine their power in the frequency domain.
         for (var i = 46; i < wave.Length; i += 4)
         {
             var sample = BinaryPrimitives.ReadInt16LittleEndian(wave.AsSpan(i));

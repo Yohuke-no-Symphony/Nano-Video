@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>保存一个局部时间段内属性求值的完整结果。各分量共享键时间，保留原始曲线和驱动供恢复。</summary>
+/// <summary>Stores complete property evaluation results over a local time range. Components share key times and retain original curves and drivers for restoration.</summary>
 public sealed record PropertyBake(DriverInterval Range, AnimationCurve[] Channels)
 {
     [JsonIgnore]

@@ -21,7 +21,7 @@ Confirm the user's intent before discarding unsaved work, opening with missing m
 
 Use `list_assets` with `query` such as `t:image t:video path:Assets/Intro -t:missing`. Use `list_asset_folders` for directories. Resolve one `assetId` or registered project-relative `path` with `get_asset`. Check outgoing dependencies with `list_dependencies`, incoming uses with `list_references` and media metadata with `get_media_info`. Dynamically loaded files can appear in `list_unused_assets`.
 
-Use `read_asset` for text or JSON. For binary data, request `format=base64` and continue with the returned `nextOffset` as `offset` and the same `version`. Restart after a version conflict. Raw linked files and audio or video bytes are unavailable.
+Use `read_asset` for text or JSON. For binary data, request `format=base64` and continue with the returned `nextOffset` as `offset` and the same `version`. Restart after a version conflict. Raw audio and video bytes are unavailable.
 
 Read `get_asset_selection` to see the current selection. Use `ping_asset` to briefly highlight a resource. Use `select_assets` to change the selection or `open_asset` to enter its workbench editor. Send the current revision and a new request ID for these UI commands.
 
@@ -60,7 +60,7 @@ Read `get_asset_selection` to see the current selection. Use `ping_asset` to bri
 - Read `get_clip` with `includeOverrideTargets=true` to find suspended overrides and compatible destinations. Use `override_restore` with the saved `overrideId` for the original destination or pass a listed `objectId`, `field` and `instancePath` to rebind. To restore an entry from `suspendedGenerators`, pass its ID as `generatorId` to `content_replace` with `kind=generator`. Use `override_discard` or `generator_discard` only when the user wants to remove that saved edit.
 - For a nested instance, pass the ordered outer-to-inner clip IDs as `instancePath`. Use `get_properties` to discover fields and writable types. A texture override uses `property_set`, the effect's `objectId`, the exact field name and the project's `assetId`. Restore with `mode=inherit` and no value. Change a shared definition only in a separate project scope using `mode=shared`.
 - Query `list_keyframes` before changing keys. Use `oldTime` to target an existing key. Vector channels share time. Set `component=x` or `component=y` to change one channel. For graph rewiring, check `list_connection_targets`, then pass the exact old endpoints as `expected` with `replace=true`.
-- Keep `import_media`, `relink_media`, `collect_media`, `timeline_create` and `timeline_duplicate` separate from clip edits. Preview disk changes with `dryRun`. Collection and timeline creation or duplication can save the whole project.
+- Keep `import_media`, `relink_media`, `timeline_create` and `timeline_duplicate` separate from clip edits. Preview disk changes with `dryRun`. Import copies external files into Assets. Relinking replaces the project copy and preserves its ID. Timeline creation or duplication can save the whole project.
 - Use `render_frame` with a zero-based index relative to the export range and a fresh absolute PNG path. Use `export_video` for MP4. For an earlier version, select its full `versionId` from `list_output_versions`. Check `verified`, frame count, resolution and warnings. A retention warning after publication does not require a second export.
 
 ## Recover safely

@@ -1,131 +1,133 @@
-# 时间线、片段与可复用特效
+# Timelines, clips and reusable effects
 
-用时间线决定每个镜头出现的时间、构图和转场。用特效图定义画面如何生成或处理。一个工程可以有多条时间线，双击「项目」面板里的文件切换。按 Enter 或用右键菜单也能打开，当前合成名称显示在预览标签和时间线标题。
+English · [简体中文](timelines.zh-CN.md)
 
-## 从两段画面开始
+Use timelines for shot timing, composition and transitions. Effect graphs define how pictures are generated or processed. A project can have several timelines. Switch by double-clicking files in Project, pressing Enter or using the context menu. The preview tab and timeline title show the current composition.
 
-1. 新建空白工程。把图片、视频、音频、MIDI 或 JSON 事件谱拖进「项目」面板。此时仅登记素材。直接从文件管理器拖到时间线可以同时导入并放置片段。
-2. 把两段视频拖到同一条通用轨道，首尾相接。也可以在同一行放入文字、图片、声音或预合成。普通拖放保留空隙，遇到冲突会拒绝整次操作。需要裁掉重叠区时先启用「覆盖编辑」。详见[图层与预合成](motion.md)。
-3. 把「内置预设 → 基础剪辑 → 交叉溶解」拖到切点，也可在接缝处右击选转场。在「检查器」中将「转场时长」设为 2 秒。预设共有基础剪辑、运动与几何、风格化三类，合计 30 种。
-4. 视频默认播放原声，可在片段属性里调节或分离原声。另加配音时将声音拖到另一行。混音和可视化采样可[分开设置](tracks.md)。
-5. 想让音符或频谱贯穿多个镜头，在「特效图」下创建生成图并接好[输入与输出](visual-programming.md)，再拖到上方单独的画面轨。在「检查器」中为实例选定音频或 MIDI 轨。让这个特效片段覆盖整段音乐，背景切换时它会继续运行。
+## Start with two shots
 
-### 转场占用多长时间
+1. Create a blank project. Drag images, video, audio, MIDI or JSON event scores to Project. External files are copied into project `Assets/` and registered. Files already there register in place. This creates no clips. Drag from the file manager directly onto the timeline to import and place clips together.
+2. Place two videos end to end on one general track. The same row can hold text, images, sound or precompositions. Normal drops preserve gaps and reject the entire operation on conflicts. Enable Overwrite Editing to trim overlaps. See [Layers and precompositions](motion.md).
+3. Drag Built-in Presets → Basic Editing → Cross Dissolve onto the cut, or right-click the join and select a transition. Set Transition Duration to two seconds in Inspector. The 30 presets cover basic editing, motion and geometry, and stylization.
+4. Video plays original audio by default. Adjust or detach it in clip properties. Drag narration onto another row. Configure [mixing and visualization sampling separately](tracks.md).
+5. For notes or spectrum across shots, create a generator graph under Effect Graphs, wire its [inputs and outputs](visual-programming.md) and drag it to a separate visual track above. Select the instance's audio or MIDI track in Inspector. Extend the effect clip over the music to keep it running through background changes.
 
-切点上的深色短条表示两段画面重叠的区间。缩小时间线后，转场名称会收起为图标或细线。将鼠标移到切点上可查看完整名称和时长，左右拖动可调整重叠时长。选中的转场显示青绿色描边，已旁路的转场显示为灰色。
+### Transition duration
 
-两段各 10 秒的原速视频，前段 A 在第 0 至 10 秒，后段 B 原本在第 10 至 20 秒。添加 2 秒转场后，B 从第 8 秒开始，画面共 18 秒。第 9 秒同时取 A 的第 9 秒和 B 的第 1 秒，转场进度为 50%。两端的基础变换和附属特效分别作用于各自画面，再交给转场。把预设换成[自定义转场图](visual-programming.md)仍沿用切点原有时长。
+A short dark bar at a cut indicates overlap. Zooming out collapses names to icons or thin lines. Hover over the cut for full name and duration. Drag horizontally to change overlap. Selected transitions have teal outlines and bypassed ones appear gray.
 
-- 只有同轨相邻且无空隙的视觉片段可以加转场。时长不能超出任一片段，也不能使三个片段同时重叠。拖转场或编辑时长可以调整重叠量。
-- 开启波纹编辑时，同轨后续片段一起平移。关闭时仅调整右侧片段，后续位置保留。其他轨道与时间线标记保持原位。选中转场按 Delete 或将时长设为 0 可恢复首尾相接。旁路保留重叠时长，在中点直接切换。
-- 完整时长取可见画面和可听音频片段中最晚的结束位置。MIDI、标记和静音分轨不会单独延长成片。若音乐有 20 秒，画面轨缩至 18 秒后还会播放 2 秒音乐。没有其他可见图层时显示画布底色。可补充画面、延长曲绘或调整选段。
+Take two ten-second videos at normal speed. A spans 0–10 seconds and B originally spans 10–20. A two-second transition starts B at 8 for a total of 18 seconds. At second 9 the transition samples A at 9 and B at 1 with 50% progress. Each side receives its own base transforms and attached effects first. Replacing the preset with a [custom transition graph](visual-programming.md) keeps cut duration.
 
-## 在时间线上导航
+- Only adjacent visual clips without a gap on the same track accept a transition. Its duration cannot exceed either clip or create a three-way overlap. Drag it or edit duration to adjust overlap.
+- Ripple editing shifts subsequent clips on that track. With ripple off only the right clip adjusts. Other tracks and timeline markers keep position. Select the transition and press Delete or set duration to 0 to restore end-to-end placement. Bypass keeps the overlap and cuts directly at midpoint.
+- Total duration uses the latest end among visible picture and audible audio clips. MIDI, markers and muted stems alone never extend output. With 20 seconds of music and 18 seconds of picture, music continues for two seconds over canvas background if no other layers are visible. Add picture, extend artwork or adjust the range.
 
-标尺上方的小地图兼作横向滚动条。彩条对应各轨片段，黄色竖线标出播放位置。拖动青绿色框平移视野，拖动左右手柄缩放，单击框外可将视野移到该处。这些操作会保留播放位置和当前选择。
+## Navigate the timeline
 
-在小地图上滚动，或在轨道区按住 Shift 滚动，均可左右平移。按住 Cmd 或 Ctrl 滚动可缩放。「显示完整时间线」在右侧留出视窗宽度的 10%。向右滚到底，片尾会停在视窗中央，可在右半屏继续放置片段。留白本身不会增加播放或导出时长。
+The minimap above the ruler doubles as a horizontal scrollbar. Colored bars represent track clips and a yellow line marks playback. Drag the teal rectangle to pan, use side handles to zoom or click outside it to reposition. These actions preserve playhead and selection.
 
-## 轨道、特效与关键帧
+Scroll over the minimap or Shift-scroll in the track area to pan. Cmd/Ctrl-scroll zooms. Show Full Timeline reserves 10% of viewport width on the right. At the far right, the end sits at viewport center, leaving room to place more clips. Blank space alone adds no playback or export duration.
 
-| 操作 | 结果 |
+## Tracks, effects and keyframes
+
+| Action | Result |
 | --- | --- |
-| 单击行标题，点击左侧箭头 | 单击标题选中该行，在属性中编辑。箭头单独负责展开或折叠。 |
-| 拖动轨道标题 | 改变层级顺序。拖到组行中部可放进组，轨道组可嵌套。上方画面轨覆盖下方画面轨。 |
-| 点击轨头的显示、筛选或锁定按钮 | 显示控制画面输出，筛选方便单独查看轨道，锁定防止误改。音频轨可静音或独听。 |
-| 拖动片段或边缘 | 移动或裁剪片段。拖动无转场的公共边界可同时调整两侧。按住 Ctrl 拖片段边缘可改变时长和速率。按住 Alt 临时取消吸附。 |
-| 把处理图拖到画面片段或组 | 创建附属特效。横拖特效块或边缘调整局部起止，纵拖同一片段或组下的特效调序。点击行尾眼睛可旁路或恢复效果。 |
-| 点击参数行末尾的菱形 | 播放头在有效区间内时，可在当前位置添加或移除关键帧。也可在参数行双击添加，横拖调整时间，纵拖调整值。 |
+| Click a row header or its left arrow | The header selects for property edits. The arrow only expands or collapses |
+| Drag a track header | Reorder hierarchy. Drop in the middle of a group row to nest. Groups can nest and upper visual tracks cover lower ones |
+| Click visibility, filter or lock on track header | Toggle visual output, isolate a track or prevent edits. Audio tracks offer mute and solo |
+| Drag a clip or edge | Move or trim. Drag a shared boundary without a transition to adjust both sides. Ctrl-drag an edge to change duration and speed. Hold Alt to suspend snapping |
+| Drop a processing graph on a visual clip or group | Create an attached effect. Drag block or edges horizontally to set local bounds. Drag vertically to reorder under the same clip or group. Use the row-end eye to bypass or restore |
+| Click a parameter's end diamond | Within the active range add or remove a key at the playhead. Double-click a parameter row to add. Drag horizontally for time or vertically for value |
 
-基础变换先执行，附属特效按展开列表从下往上执行。需要在两个处理图之间插入变换时，右击片段或组选择「添加变换特效」。组会先合成子画面，再对整体应用变换和效果。详见[合成顺序](rendering.md)。
+Base transforms run first, followed by attached effects from bottom to top in expanded order. Right-click a clip or group and choose Add Transform Effect to insert a transform between two processing graphs. Groups composite children before transforming and processing the whole. See [Composition order](rendering.md).
 
-片段的关键帧使用片段局部时间，特效参数使用特效开始后的时间。移动片段会带走附属效果，裁剪会限缩有效区间，伸缩时会按比例调整曲线。参数支持保持、线性、平滑和三次曲线。选中三次曲线的关键帧，可在属性里调整入切线与出切线。
+Clip keys use clip-local time. Effect parameters use time since effect start. Moving a clip carries attached effects, trimming narrows their active interval and stretching scales curves proportionally. Parameters support hold, linear, smooth and cubic interpolation. Select a cubic key to adjust incoming and outgoing tangents in properties.
 
-### 拖动数值和编辑向量
+### Drag values and edit vectors
 
-位置、缩放、锚点和蒙版偏移各用一行 X、Y 和一个菱形。位置和偏移按像素计，缩放的原始大小为 (1, 1)，锚点和素材焦点的中心为 (0.5, 0.5)。焦点保持静态。画布宽高、蒙版宽高、旋转和不透明度仍各自编辑。
+Position, scale, anchor and mask offset each use one row with X, Y and a diamond. Position and offset use pixels. Original scale is (1, 1). Anchor and asset focus center at (0.5, 0.5). Focus remains static. Edit canvas width and height, mask width and height, rotation and opacity individually.
 
-左右拖动数值标签或 X、Y，画面在松手前更新。松手提交一次，按 Esc 或丢失指针捕获会放弃本次改动。也可以输入数值后按 Enter。窄栏会将向量名称移到输入框上方。
+Drag a number label or X or Y horizontally for live updates before release. Release commits once. Esc or loss of pointer capture cancels. Alternatively type a value and press Enter. Narrow panels place vector names above inputs.
 
-向量的两个分量共用关键帧时间。横拖菱形会一起移动两轴。选中关键帧后，在「全部」下设置共同的插值方式，或选 X、Y 单独调整插值和切线。纵拖调值需先选定分量。只改 X 时，Y 继续沿原曲线运动。
+Both vector components share key times. Dragging a diamond horizontally moves both axes. Select a key and choose All for shared interpolation or X or Y for independent interpolation and tangents. Select a component before dragging vertically. Editing X alone preserves the Y curve.
 
-## 标记与章节
+## Markers and chapters
 
-在标记栏右击选择类型，双击空白位置可添加点标记。标记独立于片段，可以单独移动，区间还能拖动两端。特效已引用的标记需要先解除绑定才能删除。
+Right-click the marker lane to choose a type or double-click empty space to add a point. Markers move independently of clips. Range endpoints are draggable. Remove effect bindings before deleting referenced markers.
 
-| 类型 | 用途 |
+| Type | Purpose |
 | --- | --- |
-| 点标记 | 指定单个时刻。「标记与区间」节点在起点后一个帧间隔内激活。 |
-| 区间标记 | 指定开始和时长，可读取激活状态、经过秒和进度。 |
-| 章节标记 | 从起点持续至下一章或时间线末尾。「当前章节」节点和脚本直接读取当前章。 |
+| Point | One instant. Markers and Ranges activates for one frame interval from the start |
+| Range | Start and duration. Read active state, elapsed seconds and progress |
+| Chapter | From start to the next chapter or timeline end. Current Chapter and scripts can read it directly |
 
-导出只采用有名称的章节标记。出点及之后的章节不写入。入点之前已有章节时，在成片第 0 秒保留最近的有效章名，其余章节时间扣除入点。选段内的脚本仍按原章起点计算进度。
+Export includes named chapters only and excludes chapters at or after the out point. The most recent valid chapter before the in point starts at output zero. Later chapters subtract the in point. Scripts within the range still calculate progress from original chapter starts.
 
-## 从横屏完整版做一条竖屏短版
+## Make a short portrait cut from a landscape master
 
-1. 在「项目」面板右击完整版选「复制时间轴」，也可选「画面 → 复制当前时间轴」。输入「竖屏短版」。轨道、片段、特效实例和标记获得新的标识，内部引用随之更新。媒体文件继续共用。默认独立复制嵌套合成、特效图和脚本。希望沿用原有设计时，勾选「关联嵌套合成与特效」。
-2. 清空时间轴选择、点击工具栏的齿轮或选择「画面 → 时间轴设置与选段」，在属性检查器中输入宽 1080、高 1920、帧率 30。宽高必须是正偶数，帧率也可写成 `30000/1001`。
-3. 假设完整时间线长 60 秒，设入点 20、出点 30，勾选「动画从零开始」后点「应用」。出点留空表示到时间线末尾。「完整时间线」会清空选段。
-4. 在短版的片段或组上调整构图、关键帧和实例参数。双击「项目」面板的原时间线，核对完整版构图，再切回短版导出。
+1. Right-click the master in Project and choose Duplicate Timeline, or use Picture → Duplicate Current Timeline. Name it Portrait Short. Tracks, clips, effects and markers get fresh IDs and internal references update. Media stays shared. The default independently copies nested compositions, effect graphs and scripts. Choose Link Nested Compositions and Effects to reuse existing designs.
+2. Clear timeline selection, click the toolbar gear or choose Picture → Timeline Settings and Range. In Inspector enter width 1080, height 1920, frame rate 30. Dimensions must be positive even integers. Rates also accept `30000/1001`.
+3. For a 60-second timeline set in to 20 and out to 30. Enable Restart Animation at Zero and click Apply. An empty out point means timeline end. Full Timeline clears the range.
+4. Adjust composition, keys and instance parameters on short-version clips or groups. Double-click the original in Project to check framing, then switch back to export the short.
 
-在项目面板单击当前时间轴文件也能直接修改。选中其他时间轴时先显示参数，点「打开并编辑」切换到该时间轴。宽高、帧率和选段一起应用，撤销和重做跟随这条时间轴。只想改变一次输出时，可在[导出设置](export.md)单独调整。
+Clicking the current timeline file also permits direct edits. Selecting another timeline shows its settings first. Choose Open and Edit to switch. Canvas size, rate and range apply together with timeline-specific undo and redo. For one output only, use [export settings](export.md).
 
-从「时间线」目录新建空白时间线会沿用当前画幅和帧率。切换文件时停止播放。本次会话中各时间线分别保留播放位置、视野和撤销历史。
+New blank timelines in the Timelines directory inherit the current dimensions and rate. Switching files stops playback. Each timeline keeps its own session playhead, viewport and undo history.
 
-### 如何选择动画时间
+### Select animation time
 
-| 动画模式 | 上例中首帧的「秒」和「进度」 | 用途 |
+| Mode | First frame seconds and progress above | Use |
 | --- | --- | --- |
-| 原片截取 | 20 秒，约 33.3% | 对齐完整版的相机、粒子和渐变 |
-| 独立短版 | 0 秒，0% | 让使用动画时间的片头和字幕淡入重新开始 |
+| Source excerpt | 20 seconds, about 33.3% | Align cameras, particles and gradients with the master |
+| Standalone short | 0 seconds, 0% | Restart animation-time opening and subtitle fades |
 
-两种模式采样同一段媒体。片段、转场、章节和 MIDI 的定位都使用完整时间线的位置。假设某片段从第 18 秒开始，源入点为 1 秒，播放速率为 1.5 倍。在短版播放到第 2 秒时，各种时间如下。
+Both modes sample the same media. Clips, transitions, chapters and MIDI use full timeline positions. Suppose a clip starts at second 18 with a source in point of 1 and speed 1.5×. Two seconds into the short the values are as follows.
 
-| 「时间」节点输出 | [C# 帧上下文](scripting.md) | 取值 |
+| Time node output | [C# frame context](scripting.md) | Value |
 | --- | --- | --- |
-| 时间轴秒、时间轴进度 | `frame.TimelineSeconds`、`frame.TimelineProgress` | 2 秒、20% |
-| 源媒体秒、源媒体进度 | `frame.SourceSeconds`、`frame.SourceProgress` | 22 秒、约 36.7% |
-| 片段秒 | `frame.ClipSeconds` | 22 − 18 = 4 秒 |
-| 片段源秒 | `frame.ClipSourceSeconds` | 1 + 4 × 1.5 = 7 秒 |
+| Timeline seconds and progress | `frame.TimelineSeconds`, `frame.TimelineProgress` | 2 seconds, 20% |
+| Source seconds and progress | `frame.SourceSeconds`, `frame.SourceProgress` | 22 seconds, about 36.7% |
+| Clip seconds | `frame.ClipSeconds` | 22 − 18 = 4 seconds |
+| Clip source seconds | `frame.ClipSourceSeconds` | 1 + 4 × 1.5 = 7 seconds |
 
-## 复用图文件
+## Reuse graph files
 
-- 每次拖放图文件都会建立实例。编辑图文件会更新所有引用。在「检查器」中改实例参数或绑定只影响这一次使用。需要独立修改节点时，点击「复制并替换」。只读预设还可通过右键「复制到工程…」创建可编辑副本。
-- 在可编辑图里选择一组节点，点击「将所选节点提取为图」。跨选区的连线会变为图输入或图输出，原选区变成引用新文件的节点。
-- 打开目标图，把兼容的图文件拖进画布，或右击该文件选择「添加到节点图」。双击实例可进入引用的图，用层级菜单跳到上层。图可以多级嵌套，循环引用会报错。脚本也可以跨图复用，通过完整类上的 `[NodeMenu("舞台/光效/光晕")]` 定义菜单路径，详见[脚本开发](script-projects.md)。
+- Each graph drop creates an instance. Editing the file updates all references. Inspector parameter or binding changes affect only one instance. Use Duplicate and Replace for independent nodes. Right-click read-only presets and choose Copy to Project to create editable copies.
+- Select nodes in an editable graph and extract them as a graph. Crossing connections become graph inputs and outputs. The selection becomes a node referencing the new file.
+- Open the destination graph and drag in a compatible file or right-click it and choose Add to Node Graph. Double-click instances to enter the referenced graph. Use the hierarchy menu to return. Multiple nesting levels work. Cycles raise errors. Scripts can also be reused across graphs. Declare a menu path on a complete class with `[NodeMenu("舞台/光效/光晕")]`. See [Script development](script-projects.md).
 
-## 目录、刷新与交接
+## Directories, refresh and handoff
 
-| 位置 | 内容 |
+| Location | Contents |
 | --- | --- |
-| `工程名.nvproj` | v1 清单、资源索引、时间线与图引用、当前时间线标识 |
-| `.nvtimeline` | 各视频的轨道和分组、片段、特效实例、转场、曲线、标记、选段、画布、帧率和兼容旧版的编码默认值 |
-| `.nvgraph` | 可在时间线或其他图中复用的图文件 |
-| `.cs`、`.hlsl`、`.hlsli` | C# 节点与辅助类、HLSL 着色器与头文件 |
-| `.nvmat`、`.nvstyle` | 材质和文字样式，按标识引用着色器、纹理和字体 |
-| `.meta` | 文件或目录的稳定标识和类型，位于对应条目旁边 |
+| `ProjectName.nvproj` | v1 manifest, asset index, timeline and graph references, active timeline ID |
+| `.nvtimeline` | Per-video tracks, groups, clips, effect instances, transitions, curves, markers, range, canvas, rate and backward-compatible encoder defaults |
+| `.nvgraph` | Graph reusable on timelines and in other graphs |
+| `.cs`, `.hlsl`, `.hlsli` | C# nodes and helpers, HLSL shaders and includes |
+| `.nvmat`, `.nvstyle` | Materials and text styles referencing shaders, textures and fonts by ID |
+| `.meta` | Stable file or directory ID and type beside its entry |
 
-所有资源都可以直接放在 `Assets/` 或其中任意子目录，媒体与字体也可和相应的时间线、图及脚本放在一起。导入默认复制，包括音频。显式链接的媒体继续使用外部原件。交接前选择「素材 → 收集项目素材」，再复制整个工程目录。
+Put any asset directly in `Assets/` or any subfolder. Keep media and fonts with corresponding timelines, graphs and scripts. Imports from outside the project, including audio, are copied into it. Transfer the whole project directory.
 
-当前版本只读写 v1 工程。其他格式请先在相应版本中保留独立工程副本。工作台将工程状态快照放在 `backup/snapshot-*.nvproj`。快照中的媒体和二进制字体仍依赖原文件，备份时请连同 `Assets/` 和外部原件一起保留。
+This version reads and writes v1 projects only. For other formats first preserve an independent copy using the corresponding version. The workbench stores snapshots in `backup/snapshot-*.nvproj`. Snapshot media and binary fonts still require original files. Include `Assets/` and `versions/` in backups.
 
-偏好设置中的「资产刷新」默认自动，也可手动执行「刷新资产」（Windows 用 Ctrl+R，macOS 用 ⌘R）。如果时间线或图文件在外部被改动，且工程有未保存的编辑，可选择「备份并重新加载」将当前编辑写入工程备份，再读取磁盘版本。取消会保留当前编辑。
+Asset Refresh defaults to automatic in Preferences. Refresh Assets also runs manually with Ctrl+R on Windows or ⌘R on macOS. For external timeline or graph changes with unsaved edits, choose Back Up and Reload to save working edits to project backup before reading disk. Cancel preserves current edits.
 
-外部移动或重命名文件时，请一并移动同名的 `.meta`。缺少标识且有多个候选时，可能需要手动重新定位。建议在工作台中移动或重命名，尤其是同大小、同修改时间的媒体文件。复制视频用「复制当前时间轴」生成独立标识，直接复制文件会产生重复标识。
+Move matching `.meta` files alongside external moves or renames. Missing IDs with multiple candidates may require manual relocation. Prefer workbench moves and renames, especially for media with matching sizes and modification times. Use Duplicate Current Timeline for independent IDs. Direct file copies duplicate IDs.
 
-在工作台和外部工具同时修改时间轴或图时，请先备份。发现文件冲突时保存会中止。手动刷新可选择备份当前编辑再重新加载。
+Back up before editing a timeline or graph concurrently in the workbench and external tools. File conflicts stop saving. Manual refresh can back up current edits before reload.
 
-也可直接传入已登记的时间轴文件。保留文件的工程相对位置，根目录内应只有一个 `.nvproj`。
+Pass a registered timeline file directly, preserving its project-relative location. The root should contain exactly one `.nvproj`.
 
 ```sh
 NanoVideo.Desktop "工程/Assets/竖屏短版.nvtimeline"
 NanoVideo.Desktop --export "工程/Assets/竖屏短版.nvtimeline" "竖屏短版.mp4"
 ```
 
-## 时间轴音频视图
+## Timeline audio views
 
-在有声普通轨的轨头点击音频图标，或右键选择「音频显示」。收起时显示紧凑波形，首次展开时上方显示波形，下方显示频谱。可以单独切换为「仅波形」「仅频谱」「波形与频谱上下分区」或「波形与频谱叠加」。不同轨道可以同时用不同模式。频谱自下向上从低频到高频，越亮代表该频带能量越强。
+Click the audio icon on a general track with sound or right-click and choose Audio Display. Collapsed tracks show compact waveforms. First expansion shows waveform above spectrum. Choose waveform only, spectrum only, vertical split or overlay independently on each track. Frequencies rise from bottom to top and brighter cells indicate greater band energy.
 
-- 将指针停在普通轨道上，按住 Alt（macOS 上为 Option）滚动，只调整这一行的高度。展开和收起时的高度分别记忆。组、效果属性行和空白区域不响应。
-- 按住 Ctrl 或 ⌘ 滚动，以指针为中心横向缩放。放大到足够近时会显示左右声道的采样点，标尺精确到微秒。以 48 kHz 原速播放时，25 ms 恰好覆盖 1200 个采样帧。放大视图不会改变工程帧率或剪辑吸附规则。
-- 视图设置保存在本机，按工程文件路径、时间轴和轨道区分。另存为会复制当前视图，此后分别保存。直接移动或改名工程文件可能恢复默认视图。这些操作不写入工程或撤销历史。
+- Hover over a general track and Alt-scroll (Option on macOS) to resize only that row. Expanded and collapsed heights persist separately. Groups, effect property rows and empty space ignore this gesture.
+- Ctrl/⌘-scroll zooms horizontally around the pointer. At close zoom left and right samples appear and the ruler reaches microsecond precision. At normal 48 kHz speed, 25 ms covers exactly 1200 sample frames. Zoom leaves project frame rate and snapping rules unchanged.
+- Views persist locally by project file path, timeline and track. Save As copies the current view, then saves independently. Moving or renaming a project file directly may restore defaults. These view settings stay outside the project and undo history.

@@ -1,10 +1,12 @@
-# HLSL 着色器与离屏渲染
+# HLSL shaders and offscreen rendering
 
-NanoVideo 的独立着色器文件使用 `.hlsl`。可以先从滤镜、转场、顶点与像素、计算四种模板中选一种，再把公共函数放进 `.hlsli`。模板原文在 [HlslTemplates.cs](../src/NanoVideo.Graph/HlslTemplates.cs)。[合成说明](rendering.md)列出了每帧可读取的内置参数。
+English · [简体中文](hlsl.zh-CN.md)
 
-## 写一个滤镜
+NanoVideo uses standalone `.hlsl` shaders. Start from a filter, transition, vertex and pixel, or compute template, then put shared functions in `.hlsli` files. See [HlslTemplates.cs](../src/NanoVideo.Graph/HlslTemplates.cs) for templates and [Compositing](rendering.md) for built-in frame parameters.
 
-下面的像素着色器读取当前图层，让高光随音频能量变化。渲染目标左上角像素的 `position.xy` 为 `(0.5, 0.5)`。将其除以当前 Pass 的输出尺寸，输入和输出尺寸不同时也能按相同位置取样。
+## Write a filter
+
+This pixel shader reads the current layer and varies highlights with audio energy. The upper left target pixel has `position.xy` of `(0.5, 0.5)`. Divide by the pass output dimensions to sample corresponding positions even when input and output sizes differ.
 
 ```hlsl
 Texture2D<float4> inputLayer;
@@ -21,21 +23,21 @@ float4 PSMain(float4 position : SV_Position) : SV_Target
 }
 ```
 
-图层纹理和输出都使用预乘 RGBA。需要直接读取整数坐标时，可用 `inputLayer.Load(int3(position.xy, 0))`。若坐标可能越界，请自行检查范围，或改用带寻址模式的采样器。
+Layer textures and output use premultiplied RGBA. Use `inputLayer.Load(int3(position.xy, 0))` for integer coordinates. Check bounds yourself or use a sampler with addressing if coordinates may fall outside the image.
 
-## 入口与资源
+## Entry points and resources
 
-| 模板 | 入口与行为 |
+| Template | Entry and behavior |
 | --- | --- |
-| 滤镜 | `PSMain` 接收 `SV_Position` 并返回 `SV_Target`。未声明 `VSMain` 时，内置顶点着色器输出全屏三角形和 `TEXCOORD0` |
-| 转场 | `PSMain` 读取 `inputLayer`、`inputLayerB` 和 `progress`。示例见[双输入转场](rendering.md#双输入-hlsl-转场) |
-| 顶点与像素 | 仅使用 `SV_VertexID` 且未请求网格时绘制全屏三角形。`float2 POSITION` 与 `float2 TEXCOORD0` 对应矩形网格上的裁剪坐标和 UV |
-| 计算 | `CSMain` 用 `SV_DispatchThreadID` 写入 `RWTexture2D<float4> outputLayer`。运行时读取 `[numthreads(x,y,1)]` 并向上取整派发线程组，着色器负责检查边界 |
-| 公共函数 | `INCLUDE` 模板提供带头文件保护的亮度函数。由工程在编译前展开引用 |
+| Filter | `PSMain` takes `SV_Position` and returns `SV_Target`. Without `VSMain` the built-in vertex shader emits a full-screen triangle and `TEXCOORD0` |
+| Transition | `PSMain` reads `inputLayer`, `inputLayerB` and `progress`. See [two-input transitions](rendering.md#two-input-hlsl-transition) |
+| Vertex and pixel | Using only `SV_VertexID` without requesting a mesh draws a full-screen triangle. `float2 POSITION` and `float2 TEXCOORD0` give clip coordinates and UVs on a rectangular grid |
+| Compute | `CSMain` uses `SV_DispatchThreadID` to write `RWTexture2D<float4> outputLayer`. The runtime reads `[numthreads(x,y,1)]` and rounds group count up. Check boundaries in the shader |
+| Shared functions | `INCLUDE` provides a luminance function with header guards. The project expands references before compilation |
 
-`RuntimeEffectPass` 默认运行像素入口。只检测到 `CSMain` 时自动运行计算入口。一个文件可声明多个入口，材质 Pass 显式设置 `ComputeEntry` 时优先执行计算入口，也可通过 `VertexEntry` 和 `PixelEntry` 指定图形入口。
+`RuntimeEffectPass` defaults to a pixel entry, automatically selecting compute when only `CSMain` exists. A file can declare multiple entries. An explicit material pass `ComputeEntry` takes priority. `VertexEntry` and `PixelEntry` select graphics entries.
 
-工作台按材质当前启用的 Pass、入口和关键字组合检查着色器。共用一份 `.hlsl` 的两个材质可以启用不同组合。某个组合编译失败时，检查使用该材质的时间线，其他组合可继续使用。相对路径的 `#include` 从引用文件所在目录解析，错误会尽量定位到实际的 `.hlsli` 文件和行列。修改包含文件或切换关键字后，应重新检查材质的纹理输入，再比较预览和导出。
+The workbench checks each combination of enabled material passes, entries and keywords. Two materials sharing a `.hlsl` file can use different combinations. If one fails to compile, check timelines using that material. Other combinations can continue. Relative `#include` paths resolve from the referring file's directory. Diagnostics try to locate the actual `.hlsli` file, line and column. Recheck texture inputs after include or keyword changes before comparing preview and export.
 
 ```hlsl
 Texture2D<float4> inputLayer;
@@ -52,17 +54,17 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 }
 ```
 
-- 普通参数可以是 HLSL 全局变量或 `cbuffer` 成员，支持 32 位 `float`、`int`、`uint` 和对应的 2、3、4 分量向量。参数名区分大小写。反射结果来自编译产物，编译器裁掉的资源不会出现。直接调用时，新一帧未提供的普通自定义值会清零。
-- 纹理使用 `Texture2D<float4>`。未绑定的图层和自定义纹理读作透明黑。`score` 要求调用方提供原始纹理。单独声明的 `SamplerState` 默认使用线性过滤和边缘钳制。名称或材质采样设置包含 `Point`、`Nearest` 时使用最近邻，包含 `Repeat`、`Wrap` 时重复，包含 `Mirror` 时镜像重复。匹配忽略大小写。
-- 只读的 `StructuredBuffer<float>`、`StructuredBuffer<float2>`、`StructuredBuffer<float3>` 和 `StructuredBuffer<float4>` 可在顶点、像素和计算阶段使用。通过 `MaterialAsset.Values`、实例参数或 `RuntimeEffectPass.Draw(values: ...)` 按元素顺序传入连续的 `float[]`。每个缓冲区至少要有一个完整元素。运行时根据 SPIR-V 的步长补齐对齐字节。缓冲区由数据提供方绑定，在普通参数面板中隐藏。
-- 计算阶段还可写入 `RWStructuredBuffer<float>` 至 `RWStructuredBuffer<float4>` 和具名 `RWTexture2D<float4>`。写入者要排在读取者之前。结构化缓冲区长度由 `MaterialPass.ElementCount` 指定。
-- 暂不绑定自定义结构体、矩阵、常量数组、推送常量或外部顶点缓冲区。渲染使用单采样、单级纹理。图形输出默认采用 RGBA8，计算输出和材质中间 Pass 采用 RGBA32F。后续合成到普通 8 位画布时仍会发生量化。
+- Ordinary parameters may be globals or `cbuffer` members, supporting 32-bit `float`, `int`, `uint` and corresponding 2-, 3- and 4-component vectors. Names are case-sensitive. Reflection reads compiled output, excluding resources removed by optimization. Direct calls zero unspecified ordinary custom values on each new frame.
+- Textures use `Texture2D<float4>`. Unbound layers and custom textures read as transparent black. Callers must provide the raw texture for `score`. Separate `SamplerState` declarations default to linear filtering and edge clamping. Names or material sampling settings containing `Point` or `Nearest` use nearest-neighbor filtering, `Repeat` or `Wrap` selects repetition and `Mirror` selects mirrored repetition. Matching ignores case.
+- Read-only `StructuredBuffer<float>`, `StructuredBuffer<float2>`, `StructuredBuffer<float3>` and `StructuredBuffer<float4>` work in vertex, pixel and compute stages. Pass contiguous `float[]` data in element order through `MaterialAsset.Values`, instance parameters or `RuntimeEffectPass.Draw(values: ...)`. Supply at least one complete element per buffer. The runtime pads to SPIR-V stride. Data providers bind buffers, hidden from the regular parameter panel.
+- Compute can also write `RWStructuredBuffer<float>` through `RWStructuredBuffer<float4>` and named `RWTexture2D<float4>` resources. Order writers before readers. `MaterialPass.ElementCount` sets structured buffer length.
+- Custom structures, matrices, constant arrays, push constants and external vertex buffers currently lack bindings. Textures are single-sample and single-level. Graphics outputs default to RGBA8. Compute and material intermediate passes use RGBA32F. Compositing onto a regular 8-bit canvas still quantizes results.
 
-材质程序会将中间图像作为浮点纹理传给后续阶段。手动拼接 Pass 时，使用 `new RuntimeEffectPass(source, highPrecision: true)`，并将结果绘制到 `SKColorType.RgbaF32`、`SKAlphaType.Premul` 的 Skia 表面。计算输出 `outputLayer` 在派发前会清空为透明黑。其他具名计算资源可以通过下述历史接口跨帧复用。
+Material programs pass intermediate images as floating-point textures. When chaining passes manually, use `new RuntimeEffectPass(source, highPrecision: true)` and draw to an `SKColorType.RgbaF32`, `SKAlphaType.Premul` Skia surface. Compute `outputLayer` clears to transparent black before dispatch. Other named compute resources can persist across frames through history.
 
-### 让顶点随时间移动
+### Animate vertices over time
 
-设置 `MaterialPass.MeshColumns = 32`、`MeshRows = 18`，或将这两个参数传给 `RuntimeEffectPass`。顶点编号按行排列，左上角的 `POSITION` 是 `(-1, 1)`，`TEXCOORD0` 是 `(0, 0)`。下面的着色器移动网格内部顶点，纹理随三角形插值产生形变。需要批量绘制时可在顶点函数读取 `SV_InstanceID`，绘制时传 `instanceCount`，构造 Pass 时设置 `blendInstances: true` 可让多个实例以预乘透明度叠加。
+Set `MaterialPass.MeshColumns = 32` and `MeshRows = 18` or pass both to `RuntimeEffectPass`. Vertices are row-major. The upper left has `POSITION` of `(-1, 1)` and `TEXCOORD0` of `(0, 0)`. This shader moves interior vertices and triangle interpolation deforms the texture. For batched draws, read `SV_InstanceID` in the vertex function and pass `instanceCount` when drawing. Construct the pass with `blendInstances: true` to composite instances using premultiplied alpha.
 
 ```hlsl
 Texture2D<float4> inputLayer;
@@ -82,9 +84,9 @@ float4 PSMain(float2 tex : TEXCOORD0) : SV_Target
 }
 ```
 
-### 计算结果和历史
+### Compute results and history
 
-第一个 Pass 设置 `ComputeEntry = "CSMain"`、`ElementCount = 257`。一维任务使用 `[numthreads(x,1,1)]`，运行时传入 `uint elementCount`，最后一组中多出的线程需要提前返回。下例让每个元素逐帧增加，首次读取为零。
+Set `ComputeEntry = "CSMain"` and `ElementCount = 257` on the first pass. One-dimensional work uses `[numthreads(x,1,1)]`. The runtime supplies `uint elementCount`. Extra threads in the last group must return early. Each element here increments per frame from an initial read of zero.
 
 ```hlsl
 StructuredBuffer<float4> previous_points;
@@ -100,23 +102,23 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 }
 ```
 
-在后续 Pass 的另一份源文件中声明 `StructuredBuffer<float4> points` 就能读取刚写入的元素。纹理同样使用 `RWTexture2D<float4> trail` 写入、`Texture2D<float4> trail` 读取，`Texture2D<float4> previous_trail` 固定读取上一帧。`previous_` 前缀留给历史资源。多个线程同时操作同一地址时，仍由着色器作者负责消除写入冲突。
+Declare `StructuredBuffer<float4> points` in a later pass's separate file to read those elements. Similarly, write with `RWTexture2D<float4> trail`, read with `Texture2D<float4> trail` and always access the previous frame with `Texture2D<float4> previous_trail`. The `previous_` prefix is reserved for history. Shader authors must prevent conflicting writes to the same address by multiple threads.
 
-独立调用 `MaterialProgram.Draw` 时为每个实例保留一个 `ShaderHistory`。不传历史时，每次绘制从空状态开始。`Advance` 只推进状态，`Capture` 和 `Restore` 可以在同一进程、同一设备内保存与恢复检查点，使用完要释放快照和历史。重复同一帧会从该帧之前的状态重新计算。跳到不连续的帧前需恢复检查点或 `Reset` 并按顺序重放。时间线会为每个预合成实例分别管理历史，冻结版本和独立导出进程从设计数据重建。只在同一帧内传递中间资源的 Pass 可设置 `TransientStorage = true`，避免按时间顺序预热。
+For standalone `MaterialProgram.Draw` use one `ShaderHistory` per instance. Omitting history starts each draw empty. `Advance` updates state alone. `Capture` and `Restore` save and restore checkpoints within one process and device. Dispose of snapshots and history after use. Repeating a frame recalculates from the state preceding it. Before discontinuous jumps restore a checkpoint or `Reset` and replay sequentially. The timeline manages separate history for each precomposition instance. Frozen versions and separate export processes reconstruct from design data. Passes sharing intermediate resources only within a frame can set `TransientStorage = true` to avoid chronological warm-up.
 
-### 可编辑 Shader 图
+### Editable shader graphs
 
-画面图中的手写 HLSL 节点将 `float3`、`float4` 暴露为 `Vector3`、`Vector4` 端口。参数注释提供名称与默认值，如 `// @color "光色" default=#FF804000`。端口可接线，也可在检查器填写逗号分隔的数值。清空实例输入后恢复默认值。图输入、子图与效果封装保留通道宽度。
+Handwritten HLSL nodes in visual graphs expose `float3` and `float4` as `Vector3` and `Vector4` ports. Parameter comments supply names and defaults, for example `// @color "Light Color" default=#FF804000`. Wire ports or enter comma-separated values in Inspector. Clear an instance input to restore defaults. Graph inputs, subgraphs and wrapped effects preserve channel width.
 
-`ShaderGraphs.Create` 构建带顶点输出、原图采样和像素输出的图。`ShaderGraphs.ForStage` 按阶段列出节点，`ShaderGraphs.CreateSubgraph` 创建可重复引用的计算片段。主图与子图都通过 `Subgraphs.Instance` 引用 Shader 子图。子图输入和输出支持 `Number`、`Vector2`、`Vector3`、`Vector4`、`Texture2D` 和 `StructuredBuffer`。编译时将工程图列表作为 `definitions` 传给 `ShaderGraphs.Compile`。
+`ShaderGraphs.Create` builds vertex output, source sampling and pixel output. `ShaderGraphs.ForStage` lists nodes by stage. `ShaderGraphs.CreateSubgraph` creates reusable computations. Main graphs and subgraphs reference shader subgraphs with `Subgraphs.Instance`. Subgraph inputs and outputs support `Number`, `Vector2`, `Vector3`, `Vector4`, `Texture2D` and `StructuredBuffer`. Pass project graphs as `definitions` to `ShaderGraphs.Compile`.
 
-图输入的稳定节点 ID 用作组件覆盖地址。生成的 HLSL 参数默认名为 `nv_p_{节点 ID 的 32 位十六进制字符串}`，`Settings["Name"]` 可提供显式名称。`ShaderGraphProgram.Uniforms` 保存参数名到输入 ID 的映射。`ShaderFunction` 节点使用 `ScriptId` 指向工程内的 HLSL，`Settings["Function"]` 选择函数，`ShaderGraphs.Function` 根据签名生成端口。函数可以接收浮点标量、二至四维浮点向量和 `Texture2D<float4>`，返回浮点标量或向量。
+Stable graph input node IDs address component overrides. Generated HLSL names default to `nv_p_` followed by the node ID as 32 hexadecimal digits. `Settings["Name"]` sets an explicit name. `ShaderGraphProgram.Uniforms` maps parameter names to input IDs. A `ShaderFunction` node points `ScriptId` to project HLSL. `Settings["Function"]` selects a function and `ShaderGraphs.Function` derives ports from its signature. Functions accept float scalars, float vectors of length 2–4 and `Texture2D<float4>` and return a float scalar or vector.
 
-材质可令 `ShaderId` 指向 Shader 图且保持 `Passes` 为空，调用 `ShaderGraphProgram.Bind` 生成运行时 Pass。组件也能通过 `EffectRole.ShaderGraph` 直接挂图。着色器、函数文件和纹理依赖随工程版本冻结。普通子图和 Shader 子图的执行环境分别校验。
+A material may point `ShaderId` at a shader graph, leave `Passes` empty and call `ShaderGraphProgram.Bind` for runtime passes. Components may also attach a graph directly with `EffectRole.ShaderGraph`. Project versions freeze shaders, function files and texture dependencies. Ordinary and shader subgraph execution environments are checked separately.
 
-### 用一维缓冲区按二维坐标取样
+### Sample a linear buffer using 2D coordinates
 
-下例假定数据按行排列，每个元素是一组三分量颜色，`columns` 指定每行的元素数。计算索引前先检查范围，以便处理最后一行不足和超出数据范围的像素。
+Here each row-major element is a three-component color. `columns` sets elements per row. Check bounds before computing the index for a short final row and pixels outside the data.
 
 ```hlsl
 StructuredBuffer<float3> colors;
@@ -135,11 +137,11 @@ float4 PSMain(float4 position : SV_Position) : SV_Target
 }
 ```
 
-运行时会在创建管线前校验资源类型及顶点和像素阶段的接口，并检查设备对纹理尺寸、描述符、计算线程组及缓冲区范围的限制。读取结构化缓冲区需要设备支持 `robustBufferAccess`。着色器仍应自行检查索引、图像边界和循环终止条件。
+Before pipeline creation, the runtime validates resource types and vertex/pixel interfaces, then checks device limits on texture sizes, descriptors, compute groups and buffer ranges. Reading structured buffers requires `robustBufferAccess`. Shaders must still check indices, image bounds and loop termination.
 
-## 构建、选择后端和发布
+## Build, select backends and publish
 
-先按[构建步骤](../README.md)准备本机 SDK。在仓库根目录运行以下命令。
+Prepare the native SDK using the [build steps](../README.md). Run these commands at the repository root.
 
 ```sh
 pwsh -NoProfile -File ./build-native.ps1 -Configuration Release
@@ -147,20 +149,20 @@ dotnet restore NanoVideo.sln
 dotnet build NanoVideo.sln -c Release --no-restore
 ```
 
-[原生构建](../native/rendering/CMakeLists.txt)按 SHA256 下载并缓存 DXC 接口、SPIRV-Reflect、SPIRV-Headers 及 Vulkan-Headers，默认目录为 `.dependencies/hlsl/`。用于复核干净构建的独立 CMake 入口支持通过 `-DNV_HLSL_HEADERS=...` 更换缓存目录。运行库由 [NuGet 版本清单](../Directory.Packages.props)锁定。编译使用 DXC 的 HLSL 2021 模式，将 Shader Model 6.0 入口编译为面向 Vulkan 1.1 的 SPIR-V。仅在开发时可通过 `NANOVIDEO_GLSLC` 显式指定外部 glslc 可执行文件，便于测试 shaderc。默认链路保留 DXC 原始诊断。
+The [native build](../native/rendering/CMakeLists.txt) downloads and caches SHA256-verified DXC interfaces, SPIRV-Reflect, SPIRV-Headers and Vulkan-Headers under `.dependencies/hlsl/` by default. The standalone CMake entry for verifying clean builds accepts `-DNV_HLSL_HEADERS=...` for another cache. The [NuGet version manifest](../Directory.Packages.props) pins runtimes. DXC in HLSL 2021 mode compiles Shader Model 6.0 entries to SPIR-V for Vulkan 1.1. For development only, set `NANOVIDEO_GLSLC` to an external glslc executable to test shaderc. The default path preserves original DXC diagnostics.
 
-[RuntimeEffectPass](../src/NanoVideo.Rendering/RuntimeEffectPass.cs) 在构造时编译并反射各阶段，在首次绘制时创建管线。默认 `ShaderBackend.Auto` 先尝试 GPU，初始化失败或绘制中设备报错时尝试 SwiftShader，并在 `FallbackReason` 中保留原因。也可以用 `Gpu` 或 `Cpu` 强制指定后端，强制模式的失败会直接报告。首次成功绘制后，`Backend` 表示实际使用的后端。
+[RuntimeEffectPass](../src/NanoVideo.Rendering/RuntimeEffectPass.cs) compiles and reflects stages at construction and creates pipelines at first draw. Default `ShaderBackend.Auto` tries the GPU first, then SwiftShader after initialization failure or a device error during drawing, preserving `FallbackReason`. Forced `Gpu` or `Cpu` reports failures directly. After a successful draw `Backend` identifies the actual backend.
 
-| 运行环境 | 图形设备 | CPU 后备 |
+| Environment | Graphics device | CPU fallback |
 | --- | --- | --- |
-| macOS arm64 | 随包的 MoltenVK，通过 Metal 执行 | 随包的 SwiftShader |
-| Windows x64 | 系统 Vulkan 加载器和显卡驱动 | 随包的 SwiftShader |
+| macOS arm64 | Bundled MoltenVK over Metal | Bundled SwiftShader |
+| Windows x64 | System Vulkan loader and graphics driver | Bundled SwiftShader |
 
-原生库直接从目标驱动获取 Vulkan 入口，应用无需修改进程的 Vulkan ICD 环境变量。每个 Pass 复用已创建的管线、描述符、图像和传输缓冲区，尺寸变化时重建对应图像。连续排列且格式一致的 CPU 图像会直接用于上传，带行填充或需要格式转换的图像先由 Skia 重排。Skia 画布和 Vulkan 使用各自的设备。同一个材质内的多个 Pass 在 Vulkan 中交换中间图像和缓冲区，只在最终图像交给 Skia 时执行同步回读。已经保存在某个设备上的历史不能直接迁移到另一设备。若设备丢失，需要在可用设备上重建历史。
+The native library obtains Vulkan entry points from the target driver directly, leaving process Vulkan ICD environment variables untouched. Each pass reuses pipelines, descriptors, images and transfer buffers and rebuilds affected images on resize. Contiguous matching CPU images upload directly. Skia repacks padded rows or converts formats. Skia and Vulkan use separate devices. Passes in one material exchange images and buffers in Vulkan, synchronously reading back only the final image for Skia. Existing history is tied to its device. After device loss, rebuild history on an available device.
 
-`scripts/publish.ps1` 会核对动态库、导出入口、平台架构和依赖，将各平台运行库摘要写入发布清单，并收集包许可和原生第三方声明。Windows 平台的 GPU 驱动由系统提供。详见[第三方组件说明](../THIRD-PARTY-NOTICES.md)。
+`scripts/publish.ps1` checks dynamic libraries, exported symbols, platform architecture and dependencies, writes per-platform runtime digests to the release manifest and collects package licenses and native notices. Windows supplies GPU drivers. See [Third-party notices](../THIRD-PARTY-NOTICES.md).
 
-## 验证和计时
+## Validation and timing
 
 ```sh
 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --no-build
@@ -168,17 +170,17 @@ NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --
 NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --no-build --filter FullyQualifiedName~HlslTimingTests --logger 'console;verbosity=detailed'
 ```
 
-[渲染测试](../Tests/NanoVideo.Rendering.Tests/HlslPipelineTests.cs) 在 SwiftShader 上绘制全部 30 个内置转场的首帧、中间帧和尾帧，检查首尾颜色。独立测试覆盖自定义入口、顶点与像素阶段共享常量、纹理和采样器、非整数组大小的计算任务、尺寸改变和缺失参数重置。[中间结果测试](../Tests/NanoVideo.Rendering.Tests/HlslIntermediateTests.cs) 使用两个连续 Pass，核对负值、174000.25 和 0.125 能否跨越 Vulkan 与 Skia 边界后保留，还会检查缩放和按关键字启用的 Pass。[资源测试](../Tests/NanoVideo.Rendering.Tests/HlslResourceTests.cs) 覆盖不兼容的着色器接口、已释放的纹理、动态缓冲区大小和阶段绑定。设置 `NANOVIDEO_TEST_METAL=1` 后，Mac 还会在 MoltenVK 上运行各个模板、精度和计时测试。
+[Rendering tests](../Tests/NanoVideo.Rendering.Tests/HlslPipelineTests.cs) draw first, middle and last frames for all 30 built-in transitions on SwiftShader and check endpoint colors. Separate tests cover custom entries, shared vertex and pixel constants, textures and samplers, partial compute groups, resizing and missing parameter reset. [Intermediate tests](../Tests/NanoVideo.Rendering.Tests/HlslIntermediateTests.cs) use consecutive passes to check preservation of negative values, 174000.25 and 0.125 across Vulkan and Skia, plus scaling and keyword-enabled passes. [Resource tests](../Tests/NanoVideo.Rendering.Tests/HlslResourceTests.cs) cover incompatible interfaces, disposed textures, dynamic buffer sizes and stage bindings. Set `NANOVIDEO_TEST_METAL=1` on Mac for MoltenVK template, precision and timing tests.
 
-以下为引入 Vulkan 多 Pass 批量提交前的基线数据。2026-12-29 在 Apple M5 Max、macOS 27.3、.NET 10 Release 上单独运行 [HlslTimingTests](../Tests/NanoVideo.Rendering.Tests/HlslTimingTests.cs)。两组都使用 RGBA8 输入。1080p 执行一遍滤镜模板，4K 连续执行三遍，保留两个全尺寸 RGBA32F 中间结果。首次耗时包括编译、创建管线和第一次绘制。每帧计时包含读取输入、Vulkan 上传与执行、同步回读和最终 Skia 画布合成。
+These baselines predate batched Vulkan multi-pass submission. [HlslTimingTests](../Tests/NanoVideo.Rendering.Tests/HlslTimingTests.cs) ran independently on Apple M5 Max, macOS 27.3 and .NET 10 Release on 2026-12-29. Both used RGBA8 input, one filter template pass at 1080p and three sequential passes with two full-size RGBA32F intermediates at 4K. First-draw timing includes compilation and pipeline creation. Per-frame timing includes input reads, Vulkan upload and execution, synchronous readback and final Skia compositing.
 
-| 尺寸与负载 | 后端 | 首次 | 后续采样数 | 后续中位数 | 后续 P95 |
+| Size and workload | Backend | First | Later samples | Later median | Later P95 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 1920 × 1080，单 Pass | MoltenVK | 50.32 ms | 60 | 1.25 ms | 1.50 ms |
-| 1920 × 1080，单 Pass | SwiftShader | 40.60 ms | 60 | 4.83 ms | 5.96 ms |
-| 3840 × 2160，三 Pass | MoltenVK | 104.57 ms | 20 | 17.72 ms | 20.33 ms |
-| 3840 × 2160，三 Pass | SwiftShader | 171.61 ms | 20 | 56.05 ms | 60.96 ms |
+| 1920 × 1080, one pass | MoltenVK | 50.32 ms | 60 | 1.25 ms | 1.50 ms |
+| 1920 × 1080, one pass | SwiftShader | 40.60 ms | 60 | 4.83 ms | 5.96 ms |
+| 3840 × 2160, three passes | MoltenVK | 104.57 ms | 20 | 17.72 ms | 20.33 ms |
+| 3840 × 2160, three passes | SwiftShader | 171.61 ms | 20 | 56.05 ms | 60.96 ms |
 
-在相同的 4K 负载下，原先逐遍清空 Skia 表面、绘制并拍摄快照的实现，中位数为 GPU 36.83 ms、CPU 70.60 ms。现在由下一遍直接读取不可变图像。以上是单机单次实测，未计入时间线求值、视频解码、窗口显示和编码。
+Under the same 4K load, clearing, drawing and snapshotting a Skia surface per pass previously yielded medians of 36.83 ms GPU and 70.60 ms CPU. The next pass now reads immutable images directly. This single run on one machine excludes timeline evaluation, video decoding, display and encoding.
 
-macOS 上还在省略 MoltenVK 的独立测试目录验证了 CPU 自动后备。未人为制造运行中的 GPU 设备丢失。Windows x64 已通过 Zig 0.15.2 的 `x86_64-windows-gnu` 交叉编译及 DLL 链接检查，尚未在 Windows 主机运行或验证安装包。
+A separate macOS test directory without MoltenVK verified automatic CPU fallback. No running GPU device loss was induced. Windows x64 passed Zig 0.15.2 `x86_64-windows-gnu` cross-compilation and DLL link checks. Windows host execution and installer verification remain outstanding.

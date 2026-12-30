@@ -4,10 +4,10 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Rendering;
 
-/// <summary>将图像源坐标映射到画布中的图层边界。</summary>
+/// <summary>Maps source image coordinates into layer bounds on the canvas.</summary>
 public readonly record struct LayerLayout(SKRect Bounds, SKRect Image)
 {
-    /// <summary>计算含非零透明度的最小矩形，全透明图保留原始边界。</summary>
+    /// <summary>Finds the smallest rectangle containing pixels with nonzero alpha. Fully transparent images retain their original bounds.</summary>
     public static SKRect AlphaBounds(SKImage image)
     {
         var left = image.Width;
@@ -36,7 +36,7 @@ public readonly record struct LayerLayout(SKRect Bounds, SKRect Image)
         return right > left ? new(left, top, right, bottom) : SKRect.Create(image.Width, image.Height);
     }
 
-    /// <summary>将布局框置于画布中心，保留可见区域外的源像素。</summary>
+    /// <summary>Centers the layout box on the canvas while preserving source pixels outside the visible area.</summary>
     public static LayerLayout Place(SKSizeI size, LayerBox? box, SKSizeI image = default, SKRect alpha = default)
     {
         var width = (float)(box?.Width ?? size.Width);

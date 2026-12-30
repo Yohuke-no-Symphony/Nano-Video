@@ -1,6 +1,6 @@
 namespace NanoVideo.Core.Projects;
 
-/// <summary>求值片段的文字、形状和遮罩动画属性。</summary>
+/// <summary>Evaluates animated text, shape and mask properties on a clip.</summary>
 public static class LayerChannels
 {
     public const string LAYOUT_SIZE = "LayoutSize";

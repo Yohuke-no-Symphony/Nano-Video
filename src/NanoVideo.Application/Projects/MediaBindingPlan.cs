@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>先分配目标位置和稳定标识，预检期间不复制、移动或注册文件。</summary>
+/// <summary>Allocates destinations and stable IDs during preflight without copying, moving or registering files.</summary>
 public sealed class MediaBindingPlan
 {
     private readonly ProjectFile file;
@@ -27,7 +27,7 @@ public sealed class MediaBindingPlan
     public IReadOnlyDictionary<Guid, string> Copies => copies;
     public bool HasChanges => Target.Document != file.Document;
 
-    public ProjectAsset Import(string source, bool link, Guid folderId)
+    public ProjectAsset Import(string source, Guid folderId)
     {
         var document = Target.Document;
         source = Path.GetFullPath(source);
@@ -39,15 +39,14 @@ public sealed class MediaBindingPlan
             items[existing.Id] = existing;
             return existing;
         }
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetCatalog.Classify(source), source, true);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetCatalog.Classify(source), source);
         if (AssetCatalog.IsProjectPath(file, source))
         {
             AssetDisk.CheckPath(file.DirectoryPath, source);
             var path = AssetDisk.Relative(file, source);
             _ = AssetDisk.Resolve(file.DirectoryPath, path);
             discovered ??= new AssetScan(file).Run(opening: false, reloadDocuments: false).Document;
-            var local = discovered.Assets.SingleOrDefault(a => !a.Linked &&
-                a.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+            var local = discovered.Assets.SingleOrDefault(a => a.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
             if (local is null || local.Kind != asset.Kind || document.Assets.Any(a => a.Id == local.Id))
             {
                 throw AssetMetadata.Invalid(path);
@@ -70,7 +69,7 @@ public sealed class MediaBindingPlan
         }
         else
         {
-            asset = Bind(asset, source, link, folderId);
+            asset = Bind(asset, source, folderId);
         }
         document = document with { Assets = [.. document.Assets, asset] };
         Target = file with { Document = AssetFolders.MoveAsset(document, asset.Id, folderId) };
@@ -78,7 +77,7 @@ public sealed class MediaBindingPlan
         return asset;
     }
 
-    public void Relink(ProjectAsset asset, string source, bool link)
+    public void Relink(ProjectAsset asset, string source)
     {
         if (HasChanges || !file.Document.Assets.Contains(asset))
         {
@@ -86,47 +85,22 @@ public sealed class MediaBindingPlan
         }
         source = Path.GetFullPath(source);
         AssetCatalog.VerifyBinding(file, asset);
-        if (AssetCatalog.Resolve(file, asset) == source && asset.Linked == link)
+        if (AssetCatalog.Resolve(file, asset) == source)
         {
             reused.Add(asset.Id);
             items[asset.Id] = asset;
             return;
         }
-        if (link && AssetCatalog.IsProjectPath(file, source))
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("ProjectInvalidAsset"));
-        }
         Previous = asset;
-        var replacement = Bind(asset, source, link, AssetFolders.FolderOf(file.Document, asset));
-        Replace([replacement]);
-    }
-
-    public void Collect()
-    {
-        if (HasChanges)
-        {
-            throw new InvalidOperationException(LanguageCatalog.Get("ProjectInvalidAsset"));
-        }
-        var linked = file.Document.Assets.Where(a => a.Linked).ToArray();
-        if (linked.Length != 0)
-        {
-            Replace(linked.Select(asset => Bind(asset, asset.Path, false, AssetFolders.FolderOf(file.Document, asset))));
-        }
-    }
-
-    private void Replace(IEnumerable<ProjectAsset> replacements)
-    {
-        foreach (var asset in replacements)
-        {
-            items.Add(asset.Id, asset);
-        }
+        var replacement = Bind(asset, source, AssetFolders.FolderOf(file.Document, asset));
+        items.Add(asset.Id, replacement);
         Target = file with
         {
             Document = file.Document with { Assets = file.Document.Assets.Select(a => items.GetValueOrDefault(a.Id, a)).ToArray() }
         };
     }
 
-    private ProjectAsset Bind(ProjectAsset asset, string source, bool link, Guid folderId)
+    private ProjectAsset Bind(ProjectAsset asset, string source, Guid folderId)
     {
         if (!File.Exists(source))
         {
@@ -137,16 +111,12 @@ public sealed class MediaBindingPlan
             throw new InvalidDataException(LanguageCatalog.Get("AssetRelinkTypeMismatch"));
         }
         stamps[source] = AssetDisk.Stamp(source);
-        if (link)
-        {
-            return asset with { Path = source, Linked = true, Fingerprint = null };
-        }
         var folder = AssetFolders.RelativePath(file.Document, folderId);
         var relative = AssetDisk.AvailablePath(file.DirectoryPath, folder, Path.GetFileName(source),
             reserve: path => reserved.Add(path.Normalize()) &&
-                !file.Document.Assets.Any(a => !a.Linked && a.Path.Equals(path, StringComparison.OrdinalIgnoreCase)));
+                !file.Document.Assets.Any(a => a.Path.Equals(path, StringComparison.OrdinalIgnoreCase)));
         copies.Add(asset.Id, source);
-        return asset with { Path = relative, Linked = false, Fingerprint = null };
+        return asset with { Path = relative, Fingerprint = null };
     }
 
     public void CheckSources()

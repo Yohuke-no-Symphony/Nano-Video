@@ -20,7 +20,7 @@ public sealed class ComponentTemplateTests
             var catalog = new LibraryCatalog(root.FullName, Path.Combine(root.FullName, "bundled"));
             var notes = kind == ClipKind.Midi;
             var source = new ProjectAsset(Guid.NewGuid(), notes ? AssetKind.Midi : AssetKind.Audio,
-                Path.Combine(root.FullName, notes ? "notes.json" : "sound.wav"), true);
+                Path.Combine(root.FullName, notes ? "notes.json" : "sound.wav"));
             File.WriteAllText(source.Path, notes ?
                 """{"duration":1,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"Events","notes":[]}]}""" : "fixture");
             var visual = ComponentCatalog.Get(EffectRole.VisualEffect).Create(Guid.NewGuid(), BuiltinVfxGraphs.Definitions[0].Id);
@@ -50,7 +50,7 @@ public sealed class ComponentTemplateTests
                 Assets = [source], Graphs = [generator], TimelineId = main.Id, TimelineName = main.Name,
                 Timelines = [main, previous], Sequence = main.Sequence
             };
-            var file = ProjectCreationService.Create(root.FullName, project);
+            var file = FixtureMedia.Create(root.FullName, project);
             var template = catalog.SaveTemplate("Complete", file);
             var full = catalog.OpenTemplate(template).Document.Sequence.Tracks[0].Clips[0];
             Assert.Single(full.SuspendedOverrides!);

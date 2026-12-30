@@ -28,7 +28,7 @@ internal sealed class ProjectEditPlan
         var initial = ReferenceEquals(document, selected) ? before : Freeze(selected);
         var input = Read(initial);
         var candidate = edit(input);
-        // 可变集合不能泄漏回工作台。就地改写也会破坏锁定校验和关联传播所需的原值。
+        // Keep mutable collections out of the workbench. In-place changes would also destroy original values needed for lock checks and linked updates.
         if (!JsonElement.DeepEquals(initial, Freeze(input)))
         {
             throw new InvalidOperationException(LanguageCatalog.Get("ScriptEditorToolStale"));
@@ -61,7 +61,7 @@ internal sealed class ProjectEditPlan
 
     public ProjectDocument Apply(ProjectDocument live, long currentRevision, Guid currentSession = default)
     {
-        // 文件计数和焦点都无法发现原地修改的字典，也不能把旧操作应用到重新打开的同名作品。
+        // File counts and focus miss in-place dictionary edits. Never apply a stale operation to a reopened work with the same name.
         if (!ReferenceEquals(original, live) || currentRevision != revision || currentSession != session ||
             !JsonElement.DeepEquals(before, Freeze(live)) || !JsonElement.DeepEquals(after, Freeze(proposed)))
         {
@@ -103,7 +103,7 @@ internal sealed class ProjectEditPlan
         }
     }
 
-    // 只重新连接未改变的对象，保留时间线历史、渲染缓存和资源修订。改变的对象来自冻结结果。
+    // Reconnect only unchanged objects to preserve timeline history, render caches and resource revisions. Use frozen results for changed objects.
     private static ProjectDocument RestoreReferences(ProjectDocument live, ProjectDocument input, ProjectDocument result,
         ProjectDocument frozen)
     {
@@ -211,7 +211,7 @@ internal sealed class ProjectEditPlan
         }
     }
 
-    // 活动时间线和图不在工程清单的序列化范围内，预览快照需显式保留。
+    // The project manifest omits active timelines and graphs. Preserve them explicitly in preview snapshots.
     private static JsonElement Freeze(ProjectDocument document) =>
         JsonSerializer.SerializeToElement(new { Project = document, document.Sequence, document.Graph });
 

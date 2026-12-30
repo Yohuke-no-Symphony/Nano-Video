@@ -97,7 +97,7 @@ public sealed class ShaderInspectorTests
         var token = TestContext.Current.CancellationToken;
         try
         {
-            var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(root.FullName, "still.png"), true);
+            var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(root.FullName, "still.png"));
             using var bitmap = new SKBitmap(8, 8);
             bitmap.Erase(SKColors.Cyan);
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);

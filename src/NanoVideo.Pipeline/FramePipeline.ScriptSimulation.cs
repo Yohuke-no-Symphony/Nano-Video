@@ -32,7 +32,7 @@ internal sealed partial class FramePipeline
     private FrameContext ScriptFrame(double source)
     {
         var range = file.Document.Range;
-        // 普通选段保留原时间线的历史，重启动画才将模拟时钟归零。
+        // Ordinary selections preserve timeline history. Reset the simulation clock only when restarting animation.
         var elapsed = range.RestartAnimation ? source - range.Start : source;
         var length = range.RestartAnimation ? Duration : SourceDuration;
         var rate = file.Document.FrameRate;
@@ -48,7 +48,7 @@ internal sealed partial class FramePipeline
         return Describe(context, evaluating.Value?.Engine ?? engine);
     }
 
-    // 在进入粒子模拟的同步回调之前准备脚本输入，不把历史采样写回检查器。
+    // Prepare script inputs before entering synchronous particle simulation callbacks. Keep historical samples out of the inspector.
     private async ValueTask<Func<double, PropertyFrame?>?> SampleComponentHistoryAsync(double origin, double target,
         int stepsPerSecond, CancellationToken token, long firstSampleTick = 0)
     {

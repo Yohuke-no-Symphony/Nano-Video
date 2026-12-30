@@ -2,10 +2,10 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Core.Projects;
 
-/// <summary>在时间线快照内更新既有绑定，切分后的单段仍可被独立选择。</summary>
+/// <summary>Updates existing bindings in a timeline snapshot. Each segment remains independently selectable after a split.</summary>
 public static class ClipBindings
 {
-    /// <summary>仅扩展切分时已引用原片段的输入。</summary>
+    /// <summary>Extends only inputs that already referenced the clip at the split.</summary>
     public static TimelineSequence Split(TimelineSequence sequence, Guid original, Guid additional)
     {
         if (original == Guid.Empty || additional == Guid.Empty || original == additional)
@@ -15,7 +15,7 @@ public static class ClipBindings
         return Rewrite(sequence, id => id == original, ids => ids.Contains(additional) ? ids : [.. ids, additional]);
     }
 
-    /// <summary>移除已被覆盖或删除的片段，保留同一输入的其他段。</summary>
+    /// <summary>Removes overwritten or deleted segments and retains other segments on the same input.</summary>
     public static TimelineSequence Remove(TimelineSequence sequence, IEnumerable<Guid> removed)
     {
         var ids = removed.ToHashSet();
@@ -23,7 +23,7 @@ public static class ClipBindings
             sources => sources.Where(id => !ids.Contains(id)).ToArray());
     }
 
-    /// <summary>复制片段时重映射副本内部的来源，保留外部引用。</summary>
+    /// <summary>Remaps sources inside copied clips and preserves references outside the copy.</summary>
     public static EffectInstance Remap(EffectInstance effect, IReadOnlyDictionary<Guid, Guid> ids)
     {
         Guid Resolve(Guid id) => ids.GetValueOrDefault(id, id);
@@ -74,7 +74,7 @@ public static class ClipBindings
         });
     }
 
-    /// <summary>依次更新效果、片段和轨道的绑定，保留未改动的对象及其数组。</summary>
+    /// <summary>Updates bindings on effects, clips and tracks in order, preserving unchanged objects and arrays.</summary>
     public static TimelineSequence MapOwners(TimelineSequence sequence, Func<EffectInstance, EffectInstance> editEffect,
         Func<Clip, Clip>? editClip = null, Func<Track, Track>? editTrack = null)
     {

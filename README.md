@@ -25,18 +25,17 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 
 ## Features
 
-- **Motion design.** Edit text and Bézier paths, animate masks and strokes, then expose editable properties on each instance of a [nested composition](docs/motion.md). Standard paste makes an independent copy. Linked paste shares the design.
-
+- **Motion design.** Edit text and Bézier paths, animate masks and strokes, then expose editable properties on each instance of a [nested composition](docs/motion.md). Standard paste makes an independent copy. Linked paste shares the design. Create a variant to inherit structural changes.
 - **Editing and transitions.** Mark a range in the source monitor, save it and place it on a new layer, insert it or overwrite a shot. Trim, move and retime clips. Pick from 30 transitions. Expand clips and track groups to animate position, scale, opacity or effect parameters with keyframes.
 - **Audio and MIDI.** [Mix multiple audio tracks](docs/tracks.md) and choose a separate source for each analyzer. Mark sections and chapters, or follow tempo and time signature changes in a MIDI file.
 - **[Clip components](docs/components.md).** Start with an empty clip or replace its content. Combine per-character motion, layer motion, materials and particles. Drag a built-in VFX graph onto a title or an empty track, then edit the instance in the Inspector.
 - **Visual programming.** Generate layers, apply filters to clips and groups, or build [custom transitions](docs/visual-programming.md) with two picture inputs. Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [HLSL](docs/hlsl.md) for image filters, transitions and compute passes.
 - **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share media and graphs while keeping separate tracks, canvas sizes, frame rates and ranges.
 - **[Materials and text styles](docs/materials-and-styles.md).** Share a look across timelines, override individual clips, and control stacking with track order or an explicit render queue.
-- **[Component Inspector](docs/inspector-api.md).** Open **Add Component** to search by category, or drag a project script onto an editable layer. Expand each card independently. Click an image, movie or material reference to search the project, preview a candidate and confirm the selection.
+- **[Component Inspector](docs/inspector-api.md).** Open **Add Component** to search by category, or drag a project script onto an editable layer. Expand each card independently. Click the picker beside an image, movie or material reference to search the project, preview a candidate and confirm the selection.
 - **Workspace.** In Studio, the Project panel and Inspector flank the composition, source, graph and code views. Pin an extra inspector to compare two objects. The timeline takes the lower 38% of the default layout. Arrange the [dockable panels](docs/workbench.md) and save your layout separately from the project.
 - **Video export.** Choose the frame size, rate and encoding [for each export](docs/export.md). Write MP4, MKV, WebM or MOV with optional alpha in ProRes 4444 and 4444 XQ.
-- **Reusable effects.** Start with a blank effect or extract one from a layer. Link instances to the same definition, override individual values, then move the effect and its dependencies between projects with an [effect package](docs/library.md).
+- **Reusable effects.** Start with a blank effect or extract one from a layer. Link instances to the same definition, override individual values, then move the effect and its dependencies between projects with an [asset package](docs/asset-packages.md).
 - **Local automation.** Use an [authorized MCP client](docs/mcp.md) to inspect the live project, preview a batch of edits, undo one change or queue a full-resolution frame or video.
 
 ## Quickstart
@@ -51,7 +50,7 @@ Importing audio into the Project panel alone leaves it out of playback. Preview 
 
 ### Preview and inspect a shot
 
-Drag the time ruler to scrub. Click empty space between clips to clear the selection or drag a rectangle to select clips. Neither action changes the playhead. Playback starts at full resolution on a new installation. The preview menu remembers the last choice across projects and restarts. Choose Auto explicitly to let playback reduce the resolution under load. Pausing and stepping through frames use the original resolution. Export uses the output dimensions you select.
+Drag the time ruler to scrub. Click empty space between clips to clear the selection or drag a rectangle to select clips. Neither action changes the playhead. Playback starts at full resolution on a new installation. Choose Full, 1/2, 1/4 or Auto. The preview menu remembers the last choice across projects and restarts. Choose Auto explicitly to let playback reduce the resolution under load. Pausing and stepping through frames use the original resolution. Export uses the output dimensions you select.
 
 Click the **fps** button in the output preview to follow the timeline or cap playback at 15, 24, 25, 30, 50 or 60 fps. A 60 fps timeline capped at 30 fps shows every other frame at the selected resolution. Audio plays at normal speed. You can still pause on any source frame and export at the original frame rate. The cap is remembered across projects and restarts independently of resolution.
 
@@ -86,19 +85,20 @@ A project has one resource root, `Assets/`. Organize folders by scene, sequence 
 
 | File | Contents |
 | --- | --- |
-| `.nvproj` | Format v1 manifest, asset references and active timeline ID |
+| `.nvproj` | Format v1 manifest, asset references, named subclips and active timeline ID |
 | `.nvtimeline` | Tracks, groups, clips, effects, transitions, keyframes, markers, canvas, frame rate and range |
 | `.nvgraph` | A generator, filter or transition. Graphs with compatible nodes and ports can be nested directly. |
 | `.cs` | C# nodes, real-time components, editor tools and shared classes |
 | `.hlsl` and `.hlsli` | Shader entry points and shared includes |
 | `.nvmat` | A material with shader references, passes, values and textures |
 | `.nvstyle` | A text style that clips can copy or link to |
+| `.nvpackage` | Selected files, folders, dependencies and variant relationships for transfer across projects |
 | `.meta` | A file or folder's stable ID and type |
 | `.sln` and `.csproj` | IDE files generated beside the manifest |
 
 Use the Project panel to move files or create independent copies. If you move files outside NanoVideo, move their adjacent `.meta` files too. Keep those files under version control. This release reads and writes v1 only. Keep a separate copy of projects from incompatible releases.
 
-Imports copy media into the project by default, including audio. You can also link to external media. Before moving a project with linked files, choose **Assets → Collect project assets** and copy the entire project folder, including `Assets/`. Snapshots in `backup/` preserve project state. Keep the source media and fonts with the project. You can rebuild `caches/` after closing the project. Keep `versions/` with the project. It contains variant baselines and retained output dependencies. Manage these under **File → Output versions**.
+NanoVideo imports external media, including audio, into `Assets/`. Files already in that folder are registered in place. Move the entire project folder when transferring a project. Snapshots in `backup/` preserve project state. Keep the source media and fonts with the project. You can rebuild `caches/` after closing the project. Keep `versions/` with the project. It contains variant baselines and retained output dependencies. Manage these under **File → Output versions**.
 
 Choose **Create → C# script** in any folder. Open an editable effect graph or subgraph, then right-click the script and choose **Add to graph**. Double-click a script to open the configured IDE. To edit a single file inside NanoVideo, use **Open with → Built-in editor**. The [IDE guide](docs/script-projects.md) covers preferences, regeneration and recovery.
 
@@ -120,11 +120,13 @@ NanoVideo.Desktop --measure-preview "Aurora/Aurora.nvproj"
 NanoVideo.Desktop --measure-preview "Aurora/Aurora.nvproj" --simplified
 ```
 
-The CLI refuses to overwrite an existing file. An unresolved variant conflict in the selected timeline or one of its nested compositions stops the export. To render an earlier version, set `VERSION_ID` to the full retained version ID for that output timeline. The command verifies the saved dependencies and stops if a linked file has changed without a retained copy.
+The CLI refuses to overwrite an existing file. An unresolved variant conflict in the selected timeline or one of its nested compositions stops the export. To render an earlier version, set `VERSION_ID` to the full retained version ID for that output timeline. The command verifies the saved dependencies and stops if required content is missing or has changed.
 
 Append `--trust-code` to an export only after reviewing and trusting the project's scripts, including the selected version. Saved versions carry no script permissions. The preview benchmark closes its window when it finishes. The optional `--simplified` flag measures reduced particle drawing during playback and scrubbing. The first frame, paused view and exports use full detail.
 
 ## Run from source
+
+The engine supplies data types, lifecycle APIs and compiler and rendering infrastructure. Precompiled built-in modules ship with it and register automatically without project script permission. See the [developer guide](docs/development.md).
 
 NanoVideo uses Avalonia and SkiaSharp. Build on Apple silicon with macOS 14+, Homebrew and Xcode Command Line Tools, or on Windows x64 with Scoop and WinGet. Start with Git and native PowerShell 7.2+. The setup script prepares Git LFS, the .NET SDK selected by [global.json](global.json), the build tools and a pinned FFmpeg SDK. The first setup and NuGet restore require network access or populated caches.
 
@@ -132,7 +134,7 @@ Choose Auto, CPU or GPU independently for preview decoding, export decoding and 
 
 ### Build and launch
 
-Run from the repository root. Git LFS stores the icon and README images.
+Run from the repository root. Git LFS stores the icon, sample layers and README images.
 
 ```sh
 pwsh -NoProfile -File ./install-dependency.ps1
@@ -154,6 +156,6 @@ For Rider, build the native libraries in the same configuration as [NanoVideo.sl
 
 NanoVideo is distributed under [GPLv3](LICENSE). See [third-party notices](THIRD-PARTY-NOTICES.md) for the AegiNext contributions and runtime dependencies.
 
-See the [architecture](docs/architecture.md), [packaging guide](docs/publishing.md) and [platform validation notes](docs/validation/README.md). The detailed guides are in Simplified Chinese.
+See the [developer guide](docs/development.md), [architecture](docs/architecture.md), [packaging guide](docs/publishing.md) and [platform validation notes](docs/validation/README.md).
 
 Keep personal projects in `LocalProjects/`, reference media in `References/` and build outputs in `artifacts/`. Keep music, scores, artwork and machine-specific paths out of version control.

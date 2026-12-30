@@ -13,8 +13,6 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     {
         Rendering = new(settings);
         Workspace = settings.Workspace;
-        LinkAudio = settings.LinkAudio;
-        LinkOther = settings.LinkOther;
         AutoSave = settings.AutoSaveMinutes;
         Backup = settings.BackupMinutes;
         Keep = settings.BackupCount;
@@ -41,8 +39,6 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     public int Language { get; set; }
     public int Refresh { get; set; }
     public int ScriptMode { get; set; }
-    public bool LinkAudio { get; set; }
-    public bool LinkOther { get; set; }
     public decimal? AutoSave { get; set; }
     public decimal? Backup { get; set; }
     public decimal? Keep { get; set; }
@@ -180,7 +176,6 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         return Rendering.Build(current) with
         {
             Workspace = Path.GetFullPath(Workspace.Trim()),
-            LinkAudio = LinkAudio, LinkOther = LinkOther,
             AutoSaveMinutes = ReadNumber(AutoSave), BackupMinutes = ReadNumber(Backup), BackupCount = ReadNumber(Keep),
             MaximumConcurrentTasks = ConcurrentTasks <= StudioTaskService.MAX_CONCURRENCY ? ReadNumber(ConcurrentTasks)
                 : throw new InvalidDataException(UiLanguage.Get("Tasks.InvalidLimit")),

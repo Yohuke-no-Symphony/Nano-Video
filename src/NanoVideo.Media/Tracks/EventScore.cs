@@ -7,7 +7,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
-/// <summary>按源时间查询的音符和节拍，支持标准 MIDI 和 JSON 事件谱。</summary>
+/// <summary>Notes and beats indexed by source time for standard MIDI and JSON scores.</summary>
 public sealed record EventScore(NoteEvent[] Notes, double[] Bars, string[] TrackNames, double DurationSeconds)
 {
     public int[] LowPitches { get; } = PitchBounds(Notes, TrackNames.Length, true);
@@ -16,7 +16,7 @@ public sealed record EventScore(NoteEvent[] Notes, double[] Bars, string[] Track
     private readonly Lazy<string[]> trackKeys = new(() => IdentifyTracks(Notes, TrackNames.Length));
     public string[] TrackKeys => trackKeys.Value;
 
-    // 以源音符标识轨道，重排或重命名不改变指纹。时间线裁剪和合并沿用源指纹。
+    // Identify tracks by their source notes so renaming and reordering preserve identity. Keep the fingerprint across trims and merges.
     private static string[] IdentifyTracks(NoteEvent[] notes, int count)
     {
         var keys = new string[count];

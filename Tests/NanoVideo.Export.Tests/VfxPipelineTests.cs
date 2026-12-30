@@ -91,16 +91,17 @@ public sealed class VfxPipelineTests : IDisposable
     [InlineData("VfxNote")]
     public async Task MaskedBurstsUseBoundTimelineEventsAndTrimmedMidiSourceTime(string triggerKind)
     {
-        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, Path.Combine(directory.FullName, "mask.png"), true);
+        var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/mask.png");
+        directory.CreateSubdirectory("Assets");
         using (var mask = new SKBitmap(8, 8))
         {
             mask.Erase(SKColors.Transparent);
             mask.SetPixel(1, 4, SKColors.White);
             using var encoded = mask.Encode(SKEncodedImageFormat.Png, 100);
-            File.WriteAllBytes(image.Path, encoded.ToArray());
+            File.WriteAllBytes(Path.Combine(directory.FullName, image.Path), encoded.ToArray());
         }
-        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(directory.FullName, "events.json"), true);
-        await File.WriteAllTextAsync(midi.Path, """
+        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/events.json");
+        await File.WriteAllTextAsync(Path.Combine(directory.FullName, midi.Path), """
             {"duration":3,"bpm":120,"beatsPerBar":4,"bars":2,
              "tracks":[{"name":"Notes","notes":[[0.125,0.3,60,90],[1,1.35,64,90]]}]}
             """);

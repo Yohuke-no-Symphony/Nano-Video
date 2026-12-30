@@ -11,7 +11,7 @@ public sealed record FrameContext(long FrameIndex, FrameRate FrameRate)
     public AssetReader AssetDatabase { get; internal init; } = AssetReader.Empty;
     internal Action<Guid>? Ping { get; init; }
 
-    /// <summary>请求交互预览高亮素材。历史回放及离线渲染不会改变工作台。</summary>
+    /// <summary>Requests an asset highlight in interactive preview. History playback and offline rendering leave the workbench unchanged.</summary>
     public void PingObject(Guid id) => Ping?.Invoke(id);
 
     public FrameChapter Chapter { get; init; } = new(-1, "", 0, 0);

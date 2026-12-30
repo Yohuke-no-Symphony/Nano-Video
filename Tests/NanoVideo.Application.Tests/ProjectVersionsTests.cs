@@ -16,7 +16,7 @@ public sealed class ProjectVersionsTests : IDisposable
     {
         var video = Media("movie.mp4", AssetKind.Video, "source");
         var texture = Media("texture.png", AssetKind.Image, "artwork");
-        var unrelated = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/Unused/missing.wav", false);
+        var unrelated = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/Unused/missing.wav");
         var font = new ProjectResource(Guid.NewGuid(), "Assets/Mixed/Type.ttf");
         File.WriteAllText(Full(font.Path), "font bytes");
         var styleId = Guid.NewGuid();
@@ -70,7 +70,6 @@ public sealed class ProjectVersionsTests : IDisposable
         Assert.Equal(2, saved.Dependencies.Count(item => item.Kind == "Graph"));
         Assert.Equal(2, saved.Dependencies.Count(item => item.Kind == "Include"));
         Assert.DoesNotContain(saved.Dependencies, item => item.Id == unrelated.Id || item.Id == unused.Id);
-        Assert.All(saved.Dependencies, item => Assert.True(item.Stored));
         Assert.Equal(saved.Id, (await versions.SaveAsync("copy")).Id);
         var originalHelper = File.ReadAllBytes(Full(helper.Path));
         Directory.Delete(Full("Assets"), recursive: true);
@@ -95,37 +94,29 @@ public sealed class ProjectVersionsTests : IDisposable
     }
 
     [Fact]
-    public async Task ExternalFilesRequireMatchingBytesUnlessThisReferenceRetainedACopy()
+    public async Task EveryRetainedVersionUsesItsOwnBytesAfterTheSourceAndProjectCopyChange()
     {
         var external = Full("source.mp4");
         File.WriteAllText(external, "original");
-        var stamp = File.GetLastWriteTimeUtc(external);
-        var linked = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, external, true);
-        var file = Project(Timeline("Master", Video(linked)), linked);
+        var imported = AssetCatalog.Bind(root.FullName, new(Guid.NewGuid(), AssetKind.Video, "Assets/source.mp4"), external);
+        var file = Project(Timeline("Master", Video(imported)), imported);
         var versions = new ProjectVersions(file);
-        var plain = await versions.SaveAsync("external");
-        var preserved = await versions.SaveAsync("protected", copyLinked: true);
-        Assert.False(plain.Dependencies.Single(item => item.Id == linked.Id).Stored);
-        Assert.True(preserved.Dependencies.Single(item => item.Id == linked.Id).Stored);
-        using var queued = await versions.OpenAsync(plain.Id);
-        File.WriteAllText(external, "replaced");
-        File.SetLastWriteTimeUtc(external, stamp);
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => versions.VerifyAsync(plain.Id));
-        Assert.Contains(external, error.Message);
-        await Assert.ThrowsAsync<InvalidDataException>(() => versions.OpenAsync(plain.Id));
-        Assert.Equal(external, Assert.Single((await versions.ReadAsync(plain.Id)).Assets).Path);
-        Assert.Equal("original", QueuedText(queued));
-        using var old = await versions.OpenAsync(preserved.Id);
+        var retained = await versions.SaveAsync("protected");
+        File.Delete(external);
+        var local = AssetCatalog.Resolve(file, imported);
+        File.WriteAllText(local, "replaced");
+        Assert.Equal(retained.Id, (await versions.VerifyAsync(retained.Id)).Id);
+        using var old = await versions.OpenAsync(retained.Id);
         Assert.Equal("original", QueuedText(old));
-        Assert.Contains(external, old.Inputs);
+        Assert.Contains(local, old.Inputs);
+        Assert.DoesNotContain(external, old.Inputs);
         var asset = Assert.Single(old.File.Document.Assets);
-        Assert.False(asset.Linked);
         Assert.Equal("source.mp4", asset.Name);
         Assert.StartsWith("Assets/", asset.Path);
         Assert.EndsWith(".mp4", asset.Path);
         using var current = await versions.FreezeAsync();
         Assert.Null(current.VersionId);
-        File.Delete(external);
+        File.Delete(local);
         Assert.Equal("replaced", QueuedText(current));
         Assert.Equal("original", QueuedText(old));
         var path = current.File.DirectoryPath;
@@ -258,20 +249,14 @@ public sealed class ProjectVersionsTests : IDisposable
     }
 
     [Fact]
-    public async Task ExternalOutputReferenceRecordsTheFrozenHashAndDoesNotArchiveLinkedMediaByDefault()
+    public async Task OutputReferenceArchivesTheFrozenBytesAfterProjectMediaChanges()
     {
-        var source = Full("external.mp4");
-        File.WriteAllText(source, "captured");
-        var linked = new ProjectAsset(Guid.NewGuid(), AssetKind.Video, source, true);
-        var versions = new ProjectVersions(Project(Timeline("Master", Video(linked)), linked));
+        var media = Media("input.mp4", AssetKind.Video, "captured");
+        var versions = new ProjectVersions(Project(Timeline("Master", Video(media)), media));
         using var frozen = await versions.FreezeAsync();
-        File.WriteAllText(source, "revision");
+        File.WriteAllText(Full(media.Path), "revision");
         var output = await versions.RetainOutputAsync(frozen);
-        var dependency = output.Dependencies.Single(item => item.Id == linked.Id);
-        Assert.False(dependency.Stored);
-        Assert.Equal(source, dependency.Path);
-        await Assert.ThrowsAsync<InvalidDataException>(() => versions.OpenAsync(output.Id));
-        File.WriteAllText(source, "captured");
+        Assert.Equal(media.Path, output.Dependencies.Single(item => item.Id == media.Id).Path);
         using var retained = await versions.OpenAsync(output.Id);
         Assert.Equal("captured", QueuedText(retained));
     }
@@ -366,7 +351,7 @@ public sealed class ProjectVersionsTests : IDisposable
         Directory.CreateDirectory(Full("Assets/Mixed"));
         var relative = "Assets/Mixed/" + name;
         File.WriteAllText(Full(relative), content);
-        return new(Guid.NewGuid(), kind, relative, false);
+        return new(Guid.NewGuid(), kind, relative);
     }
 
     private ProjectFile Project(TimelineDocument timeline, params ProjectAsset[] assets) =>

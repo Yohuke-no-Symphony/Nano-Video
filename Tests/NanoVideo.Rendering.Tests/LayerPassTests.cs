@@ -42,7 +42,7 @@ public sealed class LayerPassTests
         SKColor[] Draw(int index)
         {
             canvas.Clear();
-            LayerPass.Particles(canvas, new(index, new(60)), new(480, 270), 0xFFFFFFFF, .8f, 123);
+            ParticlePass.Draw(canvas, new(index, new(60)), new(480, 270), 0xFFFFFFFF, .8f, 123);
             return bitmap.Pixels;
         }
         var before = Draw(180);

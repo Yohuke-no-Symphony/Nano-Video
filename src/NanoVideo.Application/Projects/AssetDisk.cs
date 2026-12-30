@@ -36,16 +36,24 @@ public static class AssetDisk
     }
 
     public static string AvailablePath(string directory, string folder, string name, bool isFolder = false,
-        Func<string, bool>? reserve = null)
+        Func<string, bool>? reserve = null) =>
+        AvailablePath(directory, folder, name, isFolder, reserve, null);
+
+    internal static string AvailablePath(string directory, string folder, string name, bool isFolder,
+        Func<string, bool>? reserve, Dictionary<string, HashSet<string>>? listing)
     {
         var parent = Path.GetDirectoryName(Resolve(directory, $"{folder}/{name}"))!;
-        var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (Directory.Exists(parent))
+        if (listing == null || !listing.TryGetValue(parent, out var occupied))
         {
-            foreach (var entry in Directory.EnumerateFileSystemEntries(parent))
+            occupied = new(StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(parent))
             {
-                occupied.Add(Path.GetFileName(entry).Normalize());
+                foreach (var entry in Directory.EnumerateFileSystemEntries(parent))
+                {
+                    occupied.Add(Path.GetFileName(entry).Normalize());
+                }
             }
+            listing?.Add(parent, occupied);
         }
         var stem = isFolder ? name : Path.GetFileNameWithoutExtension(name);
         var extension = isFolder ? "" : Path.GetExtension(name);
@@ -81,14 +89,14 @@ public static class AssetDisk
         }
         var assets = document.Assets.Select(asset =>
         {
-            if (asset.Linked)
-            {
-                return asset;
-            }
             var source = AssetCatalog.Resolve(file, asset);
             var folder = AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, asset));
             var target = Path.Combine(file.DirectoryPath, folder, Path.GetFileName(source));
             CheckPath(file.DirectoryPath, target);
+            if (plan?.StagedBinary(source) is { } staged)
+            {
+                return asset with { Fingerprint = Stamp(staged) };
+            }
             if (!File.Exists(source))
             {
                 return asset;
@@ -138,7 +146,7 @@ public static class AssetDisk
     public static ProjectFile Refresh(ProjectFile file, bool reloadDocuments = true) =>
         AssetDatabase.Refresh(file, reloadDocuments);
 
-    internal static string Stamp(string path)
+    public static string Stamp(string path)
     {
         var entry = new FileInfo(path);
         return $"{entry.Length}/{entry.LastWriteTimeUtc.Ticks}";

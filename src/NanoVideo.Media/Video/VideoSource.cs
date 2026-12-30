@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
 
-/// <summary>按源文件时间定位画面。顺播保留解码器，回跳或长距离跳转时从关键帧重新解码。</summary>
+/// <summary>Seek by source time. Keep the decoder for sequential playback and restart at a keyframe for backward or long seeks.</summary>
 public sealed class VideoSource : IDisposable
 {
     private const long DEFAULT_CACHE_BYTES = 64 * 1024 * 1024;
@@ -36,7 +36,7 @@ public sealed class VideoSource : IDisposable
     public double DurationSeconds => info.DurationSeconds;
     public long CachedBytes => cache.Count * (long)Width * Height * 4;
 
-    /// <summary>探测视频，按给定字节数分配缓存预算，至少保留相邻两帧以判定显示区间。</summary>
+    /// <summary>Probe the video and budget the cache in bytes. Keep at least two adjacent frames to determine the presentation interval.</summary>
     public static async Task<VideoSource> OpenAsync(string path, CancellationToken token = default,
         long cacheBytes = DEFAULT_CACHE_BYTES, HardwareMode mode = HardwareMode.Auto)
     {
@@ -54,7 +54,7 @@ public sealed class VideoSource : IDisposable
         return new(absolute, info, cacheBytes, mode);
     }
 
-    /// <summary>按显示时间戳取帧。允许时间线减去片段起点产生的亚纳秒舍入误差，区间仍为左闭右开。</summary>
+    /// <summary>Find the frame by presentation time. Allow subnanosecond rounding when subtracting clip start and keep the upper bound exclusive.</summary>
     public async Task<VideoFrame> GetFrameAsync(double seconds, CancellationToken token = default) =>
         (await AcquireFrameAsync(seconds, token).ConfigureAwait(false)).Publish();
 
@@ -73,14 +73,14 @@ public sealed class VideoSource : IDisposable
         frame.Release();
     }
 
-    /// <summary>读取当前帧以及下一显示时间戳，供预览代理按源帧真实区间复用。</summary>
+    /// <summary>Read the frame and next PTS so preview proxies can reuse the actual presentation interval.</summary>
     public async Task<VideoFrameWindow> GetFrameWindowAsync(double seconds, CancellationToken token = default)
     {
         var (current, end) = await AcquireWindowAsync(seconds, token).ConfigureAwait(false);
         return new(current.Publish(), end);
     }
 
-    /// <summary>按相邻显示时间戳步进，适用于可变帧率。最后一帧的下一个边界为源结束时间。</summary>
+    /// <summary>Step between adjacent presentation timestamps for variable frame rates. The last frame ends at source end.</summary>
     public async Task<double> StepAsync(double seconds, int direction, CancellationToken token = default)
     {
         if (direction is not (-1 or 1))
@@ -138,7 +138,7 @@ public sealed class VideoSource : IDisposable
                 ? cache.Last.Value.Seconds <= upperBound
                 : cache.Last.Value.Seconds < seconds - PTS_ROUNDING_SECONDS)))
             {
-                // 预读相邻显示区间也要合并相同 PTS 的图像，避免缓存命中零时长的帧。
+                // Merge adjacent frames with equal PTS during prefetch too, so the cache never returns a zero-length frame.
                 var (frame, skipped) = await decoder!.NextAsync(seek, upperBound, stop.Token).ConfigureAwait(false);
                 if (seek is > 0 && (frame == null || frame.Seconds > upperBound))
                 {
@@ -155,7 +155,7 @@ public sealed class VideoSource : IDisposable
                 seek = null;
                 if (skipped)
                 {
-                    // 缓存只表示连续的显示区间，不能让跳帧前的旧画面覆盖中间被略过的时间。
+                    // Cache only contiguous presentation intervals. A frame before a skip cannot cover the skipped time.
                     ClearCache();
                 }
                 cache.AddLast(new VideoFrameStorage(frame, decoder!.Recycle));
@@ -204,7 +204,7 @@ public sealed class VideoSource : IDisposable
         ended = false;
     }
 
-    /// <summary>取消在途请求，关闭原生解码会话并释放帧缓存。</summary>
+    /// <summary>Cancel pending work, close the native decoder and release cached frames.</summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0)

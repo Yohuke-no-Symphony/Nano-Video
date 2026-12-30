@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>内置组件与工程组件共享的字段快照。输入只在绑定检查器或执行操作时读取。</summary>
+/// <summary>Field snapshot shared by built-in and project components. Inputs are read only when binding an inspector or performing an action.</summary>
 public sealed class InspectorBinding
 {
     private InspectorBinding(string target, ScriptPort[] fields, ComponentInputs inputs, string[] bases)
@@ -24,7 +24,7 @@ public sealed class InspectorBinding
     private Dictionary<string, ScriptPort>? byKey;
     private Dictionary<string, ScriptPort> ByKey => byKey ??= Expanded.ToDictionary(port => port.Id);
 
-    /// <summary>检查旧实例中需要保留并提示作者处理的手动值和绑定，检查本身不修改工程。</summary>
+    /// <summary>Identifies manual values and bindings in older instances that require preservation and author review without changing the project.</summary>
     public bool HasIncompatibleInputs(ScriptComponent component)
     {
         return component.Parameters.Any(pair => !ByKey.TryGetValue(pair.Key, out var port) ||
@@ -103,7 +103,7 @@ public sealed class InspectorBinding
         Guid? buttonSource = null)
     {
         var values = new Dictionary<string, InspectorValue>();
-        // 每个绘制器只取得其字段子树。大型列表不会随每个元素的绘制请求重复传输。
+        // Give each drawer only its field subtree to avoid resending large lists for every element.
         var fields = field is null ? Expanded : ComponentValues.Expand([ByKey[field]], Inputs.Fields, includeGroups: true);
         foreach (var port in fields)
         {

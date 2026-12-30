@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using NanoVideo.Core;
 using NanoVideo.Core.Graph;
 using NanoVideo.Localization;
 using PortEntry = (NanoVideo.Core.Graph.NodePort Port, string? LabelId);
@@ -6,16 +8,16 @@ namespace NanoVideo.Graph;
 
 public static class NodeCatalog
 {
-    private static readonly Dictionary<string, PortEntry[]> definitions = DefinePorts();
+    private static readonly FrozenDictionary<string, PortEntry[]> definitions = DefinePorts();
 
-    public static IReadOnlyDictionary<string, string> Kinds { get; } = definitions.Keys.ToDictionary(
+    public static IReadOnlyDictionary<string, string> Kinds { get; } = definitions.Keys.ToFrozenDictionary(
         kind => kind, kind => LanguageCatalog.DefaultText(NodeLabels.KindId(kind)));
 
     internal static bool IsBuiltIn(string kind) => definitions.ContainsKey(kind);
 
     internal static ReadOnlySpan<PortEntry> PortsFor(string kind) => definitions.GetValueOrDefault(kind);
 
-    private static Dictionary<string, PortEntry[]> DefinePorts()
+    private static FrozenDictionary<string, PortEntry[]> DefinePorts()
     {
         static PortEntry Input(string id, string labelId, string type = "Number") =>
             (new(id, LanguageCatalog.DefaultText(labelId), type, false), labelId);
@@ -28,7 +30,6 @@ public static class NodeCatalog
         var layer = Input("layer", "SequenceLayer", "Layer");
         var series = Input("series", "PortData", "Series");
         var notes = Input("notes", "NodeNotes", "Notes");
-        var arc = Input("arc", "PortArc");
         var output = Output("layer", "SequenceLayer", "Layer");
         var result = Output("value", "PortResult");
         var value = Input("value", "SequenceValue");
@@ -49,7 +50,7 @@ public static class NodeCatalog
             Output("duration", "SequenceDuration"), progress, active
         ];
 
-        return VfxNodes.Register(ShaderNodes.Register(new()
+        var entries = new Dictionary<string, PortEntry[]>()
         {
             ["Audio"] = [Output("audio", "AssetAudio", "Audio")],
             ["Spectrum"] = analysis,
@@ -140,12 +141,7 @@ public static class NodeCatalog
                 Output("scale", "ChannelScale", "Vector2"),
                 Output("rotation", "ChannelRotation"), Output("opacity", "ChannelOpacity")
             ],
-            ["Stage"] = [series, output],
-            ["Lanes"] = [notes, arc, output],
-            ["MirrorSpectrum"] = [series, notes, arc, output],
             ["DualSpectrum"] = analysis,
-            ["Ring"] = [series, notes, output],
-            ["GroupedBars"] = [notes, output],
             ["Particles"] = [energy, output],
             ["Mask"] = [picture, Input("mask", "PortMask", "Layer"), output],
             ["Backdrop"] = [energy, motion, series, output],
@@ -161,7 +157,11 @@ public static class NodeCatalog
                 energy, motion, series, output
             ],
             ["Output"] = [layer]
-        }));
+        };
+        var catalog = new ModuleCatalog<string, KeyValuePair<string, PortEntry[]>>(item => item.Key,
+            ("Flow", entries), ("Shader", ShaderNodes.Register(new())), ("Vfx", VfxNodes.Register(new())),
+            ("Music", MusicVisual.Catalog.All.ToDictionary(item => item.Kind, item => item.Ports().ToArray())));
+        return catalog.All.ToFrozenDictionary();
     }
 
     public static VisualNode Create(string kind, double x, double y)
@@ -181,7 +181,7 @@ public static class NodeCatalog
         {
             Ports = ports.Select(entry => entry.Port).ToArray(),
             Source = source,
-            Color = kind is "Ring" or "GroupedBars" or "Stage" or "Lanes" or "MirrorSpectrum" ? 0 : 0xFF73D8C1
+            Color = MusicVisual.Catalog.TryGet(kind, out _) ? 0 : 0xFF73D8C1
         };
     }
 

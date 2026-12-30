@@ -202,7 +202,7 @@ public sealed class InspectorApiTests
         }
         if (readOnly)
         {
-            // 分组字段的模板可能在外层操作按钮之后才加入可视树。
+            // Grouped field templates may enter the visual tree after their parent action buttons.
             await WaitFor(() => Find("InspectorAction-scale") is Button && Find("ComponentInput-gain") is not null);
             Assert.False(Find("ComponentInput-gain")!.IsEffectivelyEnabled);
             Assert.IsType<Button>(Find("InspectorAction-scale")).Command!.Execute(null);

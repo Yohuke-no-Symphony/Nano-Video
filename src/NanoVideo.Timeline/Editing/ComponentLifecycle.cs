@@ -3,7 +3,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
 
-/// <summary>所有时间线入口共用的结构约束。只验证变化的槽位，打开旧工程不加载脚本或申请渲染资源。</summary>
+/// <summary>Structural constraints shared by all timeline entry points. Checks only changed slots and opens older projects without loading scripts or allocating render resources.</summary>
 public static class ComponentLifecycle
 {
     public static EffectInstance OnAttach(Clip clip, EffectInstance component)
@@ -68,7 +68,7 @@ public static class ComponentLifecycle
         {
             foreach (var effect in before.Where(item => !ids.Contains(item.Id)))
             {
-                // 整体提取可以在同一次编辑中移走组件和读取它的驱动。仅保留下来的引用会阻止移除。
+                // Extraction can move a component and its driver in one edit. Only references left behind can block removal.
                 OnDetach(afterEdit ?? sequence, effect.Id);
             }
         }

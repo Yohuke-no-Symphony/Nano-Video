@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-/// <summary>预合成实例的时钟映射，复用剪入点、速度及子合成范围。</summary>
+/// <summary>Maps precomposition instance time using the trim point, playback speed and child composition range.</summary>
 public sealed class CompositionClock
 {
     private readonly (Clip Instance, double Start)[] path;

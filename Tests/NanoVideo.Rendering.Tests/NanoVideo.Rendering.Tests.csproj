@@ -10,5 +10,6 @@
     <ProjectReference Include="../../src/NanoVideo.Media/NanoVideo.Media.csproj" />
     <ProjectReference Include="../../src/NanoVideo.Graph/NanoVideo.Graph.csproj" />
     <ProjectReference Include="../../src/NanoVideo.Rendering/NanoVideo.Rendering.csproj" />
+    <ProjectReference Include="../../src/NanoVideo.Effects/NanoVideo.Effects.csproj" />
   </ItemGroup>
 </Project>
