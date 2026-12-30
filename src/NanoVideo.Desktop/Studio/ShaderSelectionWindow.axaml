@@ -19,8 +19,9 @@
         <Border Grid.Row="1" CornerRadius="7" ClipToBounds="True" Background="#111417"
                 BorderThickness="1" BorderBrush="#35393D">
           <Panel>
-            <w:WorkbenchIcon Kind="{Binding Icon}" Width="40" Height="40" Opacity=".28"/>
-            <a:AssetThumbnail DecodeWidth="540" Stretch="Uniform" />
+            <w:WorkbenchIcon Classes="asset" Kind="{Binding Icon}" Width="40" Height="40"
+                             IsVisible="{Binding #Thumbnail.Source, Converter={x:Static ObjectConverters.IsNull}}" />
+            <a:AssetThumbnail x:Name="Thumbnail" DecodeWidth="540" Stretch="Uniform" />
           </Panel>
         </Border>
       </Grid>
@@ -56,14 +57,8 @@
       <Setter Property="Background" Value="#39334D"/>
       <Setter Property="CornerRadius" Value="7"/>
     </Style>
-    <Style Selector="Border.icon w|WorkbenchIcon">
-      <Setter Property="Foreground" Value="#CFB2FA"/>
-    </Style>
     <Style Selector="Border.icon.graph">
       <Setter Property="Background" Value="#273E53"/>
-    </Style>
-    <Style Selector="Border.icon.graph w|WorkbenchIcon">
-      <Setter Property="Foreground" Value="#91CFFF"/>
     </Style>
     <Style Selector="ContentControl.sample">
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -115,7 +110,7 @@
               <DataTemplate x:DataType="a:AssetChoice">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" ToolTip.Tip="{Binding Detail}">
                   <Border Classes="icon" Classes.graph="{Binding IsGraph}" Width="36" Height="36">
-                    <w:WorkbenchIcon Kind="{Binding Icon}" Width="20" Height="20"/>
+                    <w:WorkbenchIcon Classes="asset" Kind="{Binding Icon}" Width="20" Height="20"/>
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="Medium"/>
@@ -173,7 +168,7 @@
     <Border Grid.Row="2" Background="{DynamicResource WorkbenchSurface}" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource WorkbenchBorder}" Padding="17,12">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-        <w:WorkbenchIcon Kind="SourceGrid" Foreground="#F3B9DC" Width="20" Height="20"/>
+        <w:WorkbenchIcon Classes="asset" Kind="Material" Width="20" Height="20"/>
         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
           <TextBlock Text="{Binding Material}" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
           <TextBlock Text="{Binding References}" Classes="muted" FontSize="11"/>

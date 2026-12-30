@@ -93,7 +93,7 @@ internal sealed partial class StudioController
             var menu = header.AddMenu("Link", key, null, rows.Count);
             foreach (var row in rows)
             {
-                menu.Items.Add(WorkbenchMenu.Item(row.Icon, row.Name, () => LocateAsset(row.Id)));
+                menu.Items.Add(WorkbenchMenu.Item(row.Icon, row.Name, () => LocateAsset(row.Id), asset: true));
             }
         }
     }

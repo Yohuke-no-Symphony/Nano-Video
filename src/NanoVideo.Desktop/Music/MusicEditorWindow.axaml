@@ -70,7 +70,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="music:MusicRow">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,3">
-                  <wb:WorkbenchIcon Kind="{Binding Origin.Icon}" Foreground="{DynamicResource WorkbenchAccent}"/>
+                  <wb:WorkbenchIcon Kind="{Binding Origin.Icon}" Classes="asset"/>
                   <StackPanel Grid.Column="1" Spacing="2">
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                     <TextBlock Classes="label" Text="{Binding Usage}" FontSize="11"/>

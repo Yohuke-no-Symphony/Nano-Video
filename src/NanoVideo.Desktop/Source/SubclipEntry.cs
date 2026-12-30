@@ -1,4 +1,5 @@
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 
@@ -10,15 +11,7 @@ internal sealed class SubclipEntry(NamedSubclip item, ProjectAsset asset, double
     public string? Issue { get; } = UnavailableReason(item, asset, duration, hasAudio, missing);
     public bool Available => Issue is null;
     public string Name => Item.Name;
-    public string Icon => !Available ? "Warning" : asset.Kind switch
-    {
-        AssetKind.Image => "Image",
-        AssetKind.Audio => "Waveform",
-        AssetKind.Midi => "Note",
-        _ when Item.Selection.Streams == SourceStreams.VideoOnly => "Screen",
-        _ when Item.Selection.Streams == SourceStreams.AudioOnly => "Waveform",
-        _ => "Video"
-    };
+    public string Icon => !Available ? "Warning" : AssetIcons.Media(asset, Item.Selection.Streams);
     public string Range => $"{Time(Item.Selection.In)} – {Time(Item.Selection.Out)}";
     public string Length => Time(Item.Selection.Duration);
     public string Status => Issue is { } key ? UiLanguage.Get(key == "SourceRangeInvalid" ? "SourceOutOfBounds" : key) : asset.Kind == AssetKind.Video

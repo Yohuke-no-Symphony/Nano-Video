@@ -42,7 +42,7 @@
         <DataTemplate x:DataType="local:SubclipEntry">
           <Grid ColumnDefinitions="20,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="2"
                 AutomationProperties.Name="{Binding Description}" ToolTip.Tip="{Binding Hint}">
-            <wb:WorkbenchIcon Grid.RowSpan="2" Kind="{Binding Icon}" Width="17" Height="17"/>
+            <wb:WorkbenchIcon Grid.RowSpan="2" Classes="asset" Kind="{Binding Icon}" Width="17" Height="17"/>
             <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold"/>
             <TextBlock Grid.Column="2" Text="{Binding Length}" Foreground="{DynamicResource WorkbenchMuted}"/>
             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Range}" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
@@ -59,7 +59,7 @@
     <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto">
       <Button x:Name="Original" Classes="flat" Click="OpenOriginal" IsEnabled="{Binding !Missing}"
               ToolTip.Tip="{Binding Asset.Name}" AutomationProperties.Name="{Binding Asset.Name}">
-        <wb:WorkbenchIcon Kind="File" Width="17" Height="17"/>
+        <wb:WorkbenchIcon Classes="asset" Kind="{Binding OriginalIcon}" Width="17" Height="17"/>
       </Button>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" IsEnabled="{Binding HasSelection}">
         <Button x:Name="Rename" Classes="tool" Click="RenameRange" ToolTip.Tip="{DynamicResource NV.SourceRename}"

@@ -15,6 +15,51 @@
     <wb:FrameworkMenuIconConverter x:Key="FrameworkMenuIcon" />
     <wb:DockPanelClipConverter x:Key="DockPanelClip" Radius="10" />
   </Styles.Resources>
+  <Style Selector="wb|WorkbenchIcon.asset">
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
+    <Style Selector="^[Kind=Folder], ^[Kind=FolderOpen], ^[Kind=FolderAdd], ^[Kind=Presets]">
+      <Setter Property="Foreground" Value="#E8BF7D" />
+    </Style>
+    <Style Selector="^[Kind=Audio]">
+      <Setter Property="Foreground" Value="#66DDA6" />
+    </Style>
+    <Style Selector="^[Kind=Midi], ^[Kind=Note]">
+      <Setter Property="Foreground" Value="#C59BFF" />
+    </Style>
+    <Style Selector="^[Kind=Image]">
+      <Setter Property="Foreground" Value="#69D9EC" />
+    </Style>
+    <Style Selector="^[Kind=Video], ^[Kind=Screen]">
+      <Setter Property="Foreground" Value="#FF929B" />
+    </Style>
+    <Style Selector="^[Kind=Timeline], ^[Kind=NewTimeline]">
+      <Setter Property="Foreground" Value="#80AEFF" />
+    </Style>
+    <Style Selector="^[Kind=Graph], ^[Kind=Generator], ^[Kind=Filter], ^[Kind=Transition], ^[Kind=Curve], ^[Kind=Layers], ^[Kind=VisualScript], ^[Kind=ShaderGraph], ^[Kind=ShaderSubgraph]">
+      <Setter Property="Foreground" Value="#91CFFF" />
+    </Style>
+    <Style Selector="^[Kind=Vfx]">
+      <Setter Property="Foreground" Value="#FFA776" />
+    </Style>
+    <Style Selector="^[Kind=Code], ^[Kind=Draw], ^[Kind=ScriptNode], ^[Kind=Component], ^[Kind=EditorTool], ^[Kind=PlainClass]">
+      <Setter Property="Foreground" Value="#ACD978" />
+    </Style>
+    <Style Selector="^[Kind=Shader], ^[Kind=Include], ^[Kind=ShaderFilter], ^[Kind=ShaderTransition], ^[Kind=ShaderVertex], ^[Kind=ShaderCompute]">
+      <Setter Property="Foreground" Value="#CFB2FA" />
+    </Style>
+    <Style Selector="^[Kind=Material]">
+      <Setter Property="Foreground" Value="#F3A6D6" />
+    </Style>
+    <Style Selector="^[Kind=TextStyle]">
+      <Setter Property="Foreground" Value="#FFB289" />
+    </Style>
+    <Style Selector="^[Kind=Font]">
+      <Setter Property="Foreground" Value="#F2DB9D" />
+    </Style>
+    <Style Selector="^[Kind=Warning]">
+      <Setter Property="Foreground" Value="#F7AF83" />
+    </Style>
+  </Style>
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}" />
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />

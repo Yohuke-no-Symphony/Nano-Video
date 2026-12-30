@@ -8,14 +8,18 @@ internal sealed class ReferencePreviewCache
 {
     private const int BUDGET_BYTES = 16 * 1024 * 1024;
     private readonly SemaphoreSlim decoder = new(1, 1);
+    private readonly SemaphoreSlim waveforms = new(1, 1);
     private readonly SemaphoreSlim materials = new(1, 1);
     private readonly Dictionary<(string Version, int Size), byte[]> cache = [];
     private readonly Queue<(string Version, int Size)> order = [];
     private int bytes;
 
     internal Task<byte[]> ReadMediaAsync(string path, ProjectAsset asset, HardwareMode decode, int size, CancellationToken token) =>
-        ReadCoreAsync(decoder, "media|" + MediaVersion(path, asset, decode), size,
-            () => MediaAsync(path, asset.Kind == AssetKind.Video, decode, size, token), token);
+        asset.Kind == AssetKind.Audio
+            ? ReadCoreAsync(waveforms, "audio|" + MediaVersion(path, asset, HardwareMode.Cpu), size,
+                () => AudioThumbnail.RenderAsync(path, size, token), token)
+            : ReadCoreAsync(decoder, "media|" + MediaVersion(path, asset, decode), size,
+                () => MediaAsync(path, asset.Kind == AssetKind.Video, decode, size, token), token);
 
     internal static string MediaVersion(string path, ProjectAsset asset, HardwareMode decode) =>
         $"{Version(path)}|{asset.Kind}|{asset.Fingerprint}|{decode}";
@@ -26,7 +30,7 @@ internal sealed class ReferencePreviewCache
     private async Task<byte[]> ReadCoreAsync(SemaphoreSlim queue, string version, int size, Func<Task<byte[]>> render,
         CancellationToken token)
     {
-        // Material rendering can request a video poster. Both queues share the same byte budget,
+        // Material rendering can request a video poster. All queues share the same byte budget,
         // but waiting for the decoder must never require re-entering the material queue.
         await queue.WaitAsync(token).ConfigureAwait(false);
         try

@@ -38,7 +38,8 @@ public sealed class EffectPackageWindowTests
         Assert.Contains(studio.Window.Commands, command => command.Id == "EffectPackageExport");
         var cancelled = studio.ImportProjectFilesAsync([path], AssetFolders.Root);
         var preview = await Open(studio, cancelled, token);
-        Assert.Equal(2, Assert.IsType<EffectImportViewModel>(preview.DataContext).Rows.Length);
+        var files = Assert.IsType<EffectImportViewModel>(preview.DataContext).Rows;
+        Assert.Equal(["Filter", "Image"], files.Select(file => file.Icon).Order());
         Assert.False(preview.FindControl<Button>("Update")!.IsVisible);
         preview.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         await cancelled;

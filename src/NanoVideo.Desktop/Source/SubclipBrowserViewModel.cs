@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 
 namespace NanoVideo.Desktop.Source;
 
@@ -19,6 +20,7 @@ internal sealed partial class SubclipBrowserViewModel : ObservableObject
     }
 
     public ProjectAsset Asset { get; }
+    public string OriginalIcon => AssetIcons.Media(Asset);
     public bool Missing { get; }
     public bool HasItems => Entries.Length > 0;
     public bool HasSelection => Selected is not null;

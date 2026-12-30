@@ -31,8 +31,9 @@
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" ToolTip.Tip="{Binding Detail}">
               <Border Width="44" Height="40" ClipToBounds="True" Background="#141719" CornerRadius="4">
                 <Panel>
-                  <w:WorkbenchIcon Kind="{Binding Icon}" Width="21" Height="21" Opacity=".55" />
-                  <a:AssetThumbnail Stretch="Uniform" />
+                  <w:WorkbenchIcon Classes="asset" Kind="{Binding Icon}" Width="21" Height="21"
+                                   IsVisible="{Binding #Thumbnail.Source, Converter={x:Static ObjectConverters.IsNull}}" />
+                  <a:AssetThumbnail x:Name="Thumbnail" Stretch="Uniform" />
                 </Panel>
               </Border>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -49,7 +50,8 @@
       <Grid Grid.Column="1" RowDefinitions="*,Auto,Auto" RowSpacing="6">
         <Border CornerRadius="7" ClipToBounds="True" Background="#131517">
           <Panel>
-            <w:WorkbenchIcon Kind="{Binding Selected.Icon}" Width="56" Height="56" Opacity=".38" />
+            <w:WorkbenchIcon Classes="asset" Kind="{Binding Selected.Icon}" Width="56" Height="56"
+                             IsVisible="{Binding #LargePreview.Source, Converter={x:Static ObjectConverters.IsNull}}" />
             <a:AssetThumbnail x:Name="LargePreview" DataContext="{Binding Selected}" DecodeWidth="850" Stretch="Uniform" />
           </Panel>
         </Border>

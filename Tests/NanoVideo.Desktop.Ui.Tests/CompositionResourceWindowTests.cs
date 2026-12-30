@@ -246,11 +246,13 @@ public sealed class CompositionResourceWindowTests : IDisposable
             await model.Ready;
             Assert.Equal(["Lake.png"], model.Plan!.SharedMedia);
             Assert.Equal([graph.Path], model.Plan.SharedEffects);
+            Assert.Equal("Filter", model.Rows.Single(row => row.Text == graph.Path).Icon);
             Click(window, "DeepCopy");
             await model.Ready;
             Assert.True(model.Deep);
             Assert.Equal(2, model.Plan!.CreatedFiles.Length);
             Assert.Contains(model.Plan.CreatedFiles, file => file.EndsWith(".nvgraph", StringComparison.Ordinal));
+            Assert.Contains(model.Rows, row => row.Created && row.Icon == "Filter");
             Assert.Empty(model.Plan.SharedEffects);
             Assert.Equal(["Lake.png"], model.Plan.SharedMedia);
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);

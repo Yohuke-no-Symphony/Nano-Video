@@ -122,6 +122,7 @@ public sealed class ReferenceSelectionTests
             var preview = dialog.FindControl<AssetThumbnail>("LargePreview")!;
             await Until(dialog, () => preview.Source is not null, token);
             Assert.Equal(80, preview.Source!.Size.Width);
+            Assert.False(Assert.Single(((Panel)preview.Parent!).Children.OfType<WorkbenchIcon>()).IsVisible);
             dialog.Width = dialog.MinWidth;
             Render(dialog);
             WindowHeaderAssertions.Check(dialog);
@@ -139,6 +140,7 @@ public sealed class ReferenceSelectionTests
             var small = Assert.Single(field.GetVisualDescendants().OfType<AssetThumbnail>());
             await Until(window, () => small.Source is not null, token);
             Assert.Equal(first.Id, Assert.IsType<AssetChoice>(small.DataContext).Id);
+            Assert.False(Assert.Single(((Panel)small.Parent!).Children.OfType<WorkbenchIcon>()).IsVisible);
             dialog = Open(SOURCE);
             model = Assert.IsType<AssetSelectionViewModel>(dialog.DataContext);
             model.Query = "Two" + Path.DirectorySeparatorChar;

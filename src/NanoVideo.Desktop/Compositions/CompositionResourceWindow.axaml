@@ -27,12 +27,11 @@
     <Style Selector="wb|WorkbenchIcon">
       <Setter Property="Width" Value="15"/>
       <Setter Property="Height" Value="15"/>
-      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
     </Style>
   </Window.Styles>
   <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="10">
     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-      <wb:WorkbenchIcon Kind="Timeline"/>
+      <wb:WorkbenchIcon Classes="asset" Kind="Timeline"/>
       <TextBlock Grid.Column="1" Text="{Binding Owner}" ToolTip.Tip="{Binding Owner}" FontSize="14" FontWeight="SemiBold"/>
       <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Range}"/>
     </Grid>
@@ -56,7 +55,7 @@
               <StackPanel>
                 <TextBlock Text="{Binding Heading}" IsVisible="{Binding GroupStart}" Classes="muted" Margin="0,8,0,4"/>
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" MinHeight="21" ToolTip.Tip="{Binding Text}">
-                  <wb:WorkbenchIcon Kind="{Binding Icon}"/>
+                  <wb:WorkbenchIcon Classes="asset" Kind="{Binding Icon}"/>
                   <TextBlock Grid.Column="1" Text="{Binding Text}" Classes.created="{Binding Created}"/>
                 </Grid>
               </StackPanel>

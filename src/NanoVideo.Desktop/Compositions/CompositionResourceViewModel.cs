@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 
@@ -154,28 +155,25 @@ internal sealed class CompositionResourceViewModel : ObservableObject, IDisposab
     private static CompositionResourceRow[] Describe(CompositionResourcePlan plan)
     {
         var rows = new List<CompositionResourceRow>();
-        void Group(string label, string icon, string[] files, bool created = false)
+        var files = AssetIcons.ProjectFiles(plan.Document).ToLookup(file => file.Path, file => file.Icon);
+        // 合成清单的媒体项使用显示名，别名可能没有扩展名，甚至可能重名。
+        var media = plan.Document.Assets.ToLookup(asset => asset.Name, asset => AssetIcons.Media(asset));
+        void Group(string label, string[] names, ILookup<string, string> icons, bool created = false)
         {
             var heading = UiLanguage.Get(label);
-            foreach (var path in files.DefaultIfEmpty(UiLanguage.Get("VariantNoValue")))
+            foreach (var path in names.DefaultIfEmpty(UiLanguage.Get("VariantNoValue")))
             {
-                var kind = Path.GetExtension(path).ToLowerInvariant() switch
-                {
-                    ".nvgraph" or ".nvmat" => "Effect",
-                    ".nvtimeline" => "Timeline",
-                    ".cs" or ".hlsl" or ".hlsli" => "Code",
-                    _ => icon
-                };
-                rows.Add(new(heading, kind, path, created));
+                var icon = icons[path].Distinct().Take(2).ToArray() is [var kind] ? kind : "File";
+                rows.Add(new(heading, icon, path, created));
                 heading = "";
             }
         }
-        Group("CompositionCreates", "Timeline", plan.CreatedFiles, true);
-        Group("CompositionSharedMedia", "Image", plan.SharedMedia);
-        Group("CompositionSharedEffects", "Effect", plan.SharedEffects);
+        Group("CompositionCreates", plan.CreatedFiles, files, true);
+        Group("CompositionSharedMedia", plan.SharedMedia, media);
+        Group("CompositionSharedEffects", plan.SharedEffects, files);
         if (plan.SharedCompositions.Length > 0)
         {
-            Group("CompositionSharedChildren", "Link", plan.SharedCompositions);
+            Group("CompositionSharedChildren", plan.SharedCompositions, files);
         }
         return [.. rows];
     }

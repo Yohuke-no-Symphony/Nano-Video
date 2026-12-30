@@ -26,7 +26,11 @@ internal sealed partial class StudioController
         assets.ExportEffectPackageRequested += id => _ = RunAsync(() => ExportEffectPackageAsync(id));
         assets.NewLayerEffectRequested += () => _ = RunAsync(() => ShowLayerEffectAsync());
         assets.Model.TwoColumns = host.Settings.ProjectTwoColumns;
-        assets.Model.ThumbnailSize = Math.Clamp(host.Settings.ProjectThumbnailSize, 0, 96);
+        if (host.Settings.ProjectThumbnailSize > 0)
+        {
+            assets.Model.ThumbnailSize = Math.Clamp(host.Settings.ProjectThumbnailSize,
+                AssetTreeViewModel.LIST_SIZE, AssetTreeViewModel.MAX_THUMBNAIL_SIZE);
+        }
         assets.Model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(assets.Model.TwoColumns) or nameof(assets.Model.ThumbnailSize))

@@ -44,35 +44,29 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public int Count { get; set; }
     public Guid RootId { get; set; }
     public double Indent { get; set; }
-    public bool Columns { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TreeIndent), nameof(ShowExpander))]
+    private bool columns;
+
     public double TreeIndent => Columns ? 0 : Indent + (IsFolder ? 0 : 18);
     public bool ShowExpander => !Columns && IsFolder;
-    public double IconSize { get; private set; } = 16;
-    public bool ShowImage => IconSize > 16 && Asset?.Kind == AssetKind.Image && !Missing;
-
-    public void Layout(bool columns, double size)
-    {
-        Columns = columns;
-        IconSize = columns ? Math.Max(16, size) : 16;
-        OnPropertyChanged(nameof(TreeIndent));
-        OnPropertyChanged(nameof(ShowExpander));
-        OnPropertyChanged(nameof(IconSize));
-        OnPropertyChanged(nameof(ShowImage));
-    }
+    public Func<int, CancellationToken, Task<byte[]>>? Preview { get; init; }
 
     public bool IsFolder => Folder is not null;
     public bool IsRoot => IsFixed && ParentId is null;
     public bool Linked => Asset?.Linked == true;
     public bool Script => ScriptKind is not null;
     public string Type => IsFolder ? "Folder" : Timeline ? "Timeline" : Graph ? "Graph" :
-        ScriptKind == "Shader" ? "Shader" : Script ? "Script" : Asset?.Kind.ToString() ?? Extension switch
-        {
-            ".nvmat" => "Material",
-            ".nvstyle" => "TextStyle",
-            ".hlsli" => "Include",
-            var extension when ProjectResource.IsFontExtension(extension) => "Font",
-            _ => "File"
-        };
+        ScriptKind == "Shader" ? "Shader" : Script ? "Script" : Asset?.Kind.ToString() ?? ResourceType(Extension);
+
+    internal static string ResourceType(string extension) => extension switch
+    {
+        ".nvmat" => "Material",
+        ".nvstyle" => "TextStyle",
+        ".hlsli" => "Include",
+        _ when ProjectResource.IsFontExtension(extension) => "Font",
+        _ => "File"
+    };
 
     public bool Matches(string type) =>
         type.Equals(Type, StringComparison.OrdinalIgnoreCase) ||
@@ -105,14 +99,12 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         }
     }
 
-    public string Icon => Type switch
+    public string Icon => this switch
     {
-        "Folder" => PresetSection ? "Presets" : Expanded ? "FolderOpen" : "Folder",
-        "Graph" => IsEffectGraph ? "Effect" : "Graph",
-        "Script" => "Code",
-        "Material" => "Effect",
-        "TextStyle" or "Font" => "TextLayer",
-        "Include" => "Shader",
+        { IsFolder: true } => PresetSection ? "Presets" : Expanded ? "FolderOpen" : "Folder",
+        { Graph: true } => AssetIcons.Graph(Kind),
+        { ScriptKind: { } kind } => AssetIcons.Script(kind),
+        { Asset: { } media } => AssetIcons.Media(media),
         _ => Type
     };
 

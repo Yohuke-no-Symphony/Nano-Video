@@ -1,5 +1,6 @@
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Variants;
@@ -28,7 +29,12 @@ internal sealed class OutputVersionViewModel
                 (stored.Export.Hevc ? "HEVC" : "H.264");
             var bytes = version.Dependencies.Where(item => item.Stored).DistinctBy(item => item.Hash).Sum(item => item.Length);
             var linked = version.Dependencies.Count(item => !item.Stored);
-            Dependencies = version.Dependencies.Select(item => new OutputDependency(item)).ToArray();
+            var icons = AssetIcons.ProjectFiles(stored).ToDictionary(file => file.Id, file => file.Icon);
+            foreach (var asset in stored.Assets)
+            {
+                icons[asset.Id] = AssetIcons.Media(asset);
+            }
+            Dependencies = version.Dependencies.Select(item => new OutputDependency(item, icons.GetValueOrDefault(item.Id, "File"))).ToArray();
             if (problem is null)
             {
                 Description = UiLanguage.Format("VersionVerified", Dependencies.Length, references, OutputDependency.FormatSize(bytes));

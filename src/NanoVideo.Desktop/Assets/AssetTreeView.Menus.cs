@@ -11,9 +11,9 @@ public sealed partial class AssetTreeView
 {
     internal event Action<Guid>? ExportEffectPackageRequested;
 
-    private static MenuItem Submenu(string icon, string text, IEnumerable<MenuItem> children)
+    private static MenuItem Submenu(string icon, string text, IEnumerable<MenuItem> children, bool asset = false)
     {
-        var parent = WorkbenchMenu.Item(icon, UiLanguage.Get(text));
+        var parent = WorkbenchMenu.Item(icon, UiLanguage.Get(text), asset: asset);
         foreach (var item in children)
         {
             parent.Items.Add(item);
@@ -34,9 +34,11 @@ public sealed partial class AssetTreeView
         {
             ("Timeline", "Timeline", "Timeline"), ("Graph", "Graph", "ProjectGraph"),
             ("Code", "Script", "ProjectScript"), ("Shader", "Shader", "ProjectShader"),
-            ("Shader", "Include", "ProjectInclude"), ("Effect", "Material", "ProjectMaterial"),
-            ("TextLayer", "TextStyle", "ProjectTextStyle"), ("TextLayer", "Font", "ProjectFont"),
-            ("Library", "Media", "ProjectMedia"), ("Link", "Linked", "AssetLinked"),
+            ("Include", "Include", "ProjectInclude"), ("Material", "Material", "ProjectMaterial"),
+            ("TextStyle", "TextStyle", "ProjectTextStyle"), ("Font", "Font", "ProjectFont"),
+            ("Library", "Media", "ProjectMedia"), ("Audio", "Audio", "AssetAudio"),
+            ("Midi", "Midi", "AssetMidi"), ("Image", "Image", "AssetImages"), ("Video", "Video", "AssetVideos"),
+            ("Link", "Linked", "AssetLinked"),
             ("Warning", "Missing", "Missing")
         })
         {
@@ -45,34 +47,35 @@ public sealed partial class AssetTreeView
                 var words = (Model.Search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
                     .Where(word => !word.StartsWith("t:", StringComparison.OrdinalIgnoreCase));
                 Model.Search = string.Join(' ', words.Prepend("t:" + type));
-            }));
+            }, asset: true));
         }
         FilterButton.Flyout = filters;
     }
 
     private IEnumerable<MenuItem> CreationItems()
     {
-        MenuItem Script(string kind, string key, string icon) => WorkbenchMenu.Item(icon, UiLanguage.Get(key),
-            () => CreateScriptRequested?.Invoke(kind, Model.CurrentFolder));
-        MenuItem Graph(GraphKind kind, string key, string icon) =>
-            WorkbenchMenu.Item(icon, UiLanguage.Get(key), () => NewEffectRequested?.Invoke(kind));
+        MenuItem Create(string icon, string key, Action action) => WorkbenchMenu.Item(icon, UiLanguage.Get(key), action, asset: true);
+        MenuItem Script(string kind, string key, string icon) =>
+            Create(icon, key, () => CreateScriptRequested?.Invoke(kind, Model.CurrentFolder));
+        MenuItem Graph(GraphKind kind, string key) =>
+            Create(AssetIcons.Graph(kind), key, () => NewEffectRequested?.Invoke(kind));
         MenuItem Resource(string action, string key, string icon) =>
-            WorkbenchMenu.Item(icon, UiLanguage.Get(key), () => ResourceCommandRequested?.Invoke(action, null));
+            Create(icon, key, () => ResourceCommandRequested?.Invoke(action, null));
 
-        yield return WorkbenchMenu.Item("FolderAdd", UiLanguage.Get("ProjectFolder"), () => _ = NameAsync(null));
-        yield return WorkbenchMenu.Item("NewTimeline", UiLanguage.Get("Timeline"), () => NewTimelineRequested?.Invoke(null));
+        yield return Create("FolderAdd", "ProjectFolder", () => _ = NameAsync(null));
+        yield return Create("NewTimeline", "Timeline", () => NewTimelineRequested?.Invoke(null));
         yield return Submenu("Graph", "ProjectGraph",
         [
-            Graph(GraphKind.Generator, "NewGenerator", "Generator"), Graph(GraphKind.Filter, "NewFilter", "Filter"),
-            Graph(GraphKind.Transition, "NewTransition", "Transition"),
-            Graph(GraphKind.Property, "ComponentPropertyGraph", "Curve"),
-            Graph(GraphKind.Shader, "ComponentShaderGraph", "ShaderGraph"),
-            Graph(GraphKind.Vfx, "ComponentVisualEffect", "Vfx"),
-            Graph(GraphKind.Script, "ComponentScriptMachine", "VisualScript"),
-            WorkbenchMenu.Item("Layers", UiLanguage.Get("LayerEffectCreate"), () => NewLayerEffectRequested?.Invoke())
-        ]);
+            Graph(GraphKind.Generator, "NewGenerator"), Graph(GraphKind.Filter, "NewFilter"),
+            Graph(GraphKind.Transition, "NewTransition"),
+            Graph(GraphKind.Property, "ComponentPropertyGraph"),
+            Graph(GraphKind.Shader, "ComponentShaderGraph"),
+            Graph(GraphKind.Vfx, "ComponentVisualEffect"),
+            Graph(GraphKind.Script, "ComponentScriptMachine"),
+            Create("Layers", "LayerEffectCreate", () => NewLayerEffectRequested?.Invoke())
+        ], asset: true);
         yield return Resource("NewMaterial", "ProjectMaterial", "Material");
-        yield return Resource("NewStyle", "ProjectTextStyle", "TextLayer");
+        yield return Resource("NewStyle", "ProjectTextStyle", "TextStyle");
         yield return Submenu("Shader", "ProjectShader",
         [
             Script("Shader", "ProjectShaderFilter", "ShaderFilter"),
@@ -80,13 +83,13 @@ public sealed partial class AssetTreeView
             Script("ShaderVertex", "ProjectShaderVertex", "ShaderVertex"),
             Script("ShaderCompute", "ProjectShaderCompute", "ShaderCompute"),
             Resource("NewInclude", "ProjectInclude", "Include")
-        ]);
+        ], asset: true);
         yield return Submenu("Code", "ProjectScript",
         [
             Script("Code", "CodeItem", "ScriptNode"), Script("Draw", "DrawItem", "Draw"),
             Script("Component", "ComponentNew", "Component"), Script("EditorTool", "EditorToolNew", "EditorTool"),
             Script("Plain", "ProjectPlain", "PlainClass")
-        ]);
+        ], asset: true);
     }
 
     private void OnReferences(object? sender, RoutedEventArgs e)
@@ -108,7 +111,7 @@ public sealed partial class AssetTreeView
         foreach (var row in rows)
         {
             var label = names[row.Name].Count() > 1 ? Model.PathOf(row) : row.Name;
-            var item = WorkbenchMenu.Item(row.Icon, label, () => FollowReference(row.Id));
+            var item = WorkbenchMenu.Item(row.Icon, label, () => FollowReference(row.Id), asset: true);
             ToolTip.SetTip(item, row.Tooltip);
             yield return item;
         }
@@ -199,7 +202,7 @@ public sealed partial class AssetTreeView
                 ]));
                 if (row.Extension == ".hlsl")
                 {
-                    Resource("Effect", "ProjectCreateMaterial", "NewMaterial", !row.Missing);
+                    Resource("Material", "ProjectCreateMaterial", "NewMaterial", !row.Missing);
                 }
                 if (IsComponent(row.Id))
                 {

@@ -1,4 +1,5 @@
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Music;
@@ -8,7 +9,7 @@ internal sealed record MusicOrigin(string Label, Guid? TrackId, Guid? AssetId, P
     public override string ToString() => Label;
 
     public string Icon => TrackId.HasValue ? "Timeline" :
-        Assets.Length == 0 ? "Clock" : Assets[0].Kind == AssetKind.Midi ? "Note" : "Waveform";
+        Assets.Length == 0 ? "Clock" : AssetIcons.Media(Assets[0]);
 
     internal static bool ProvidesChannels(ProjectAsset item) => item.Kind == AssetKind.Midi &&
         !Path.GetExtension(item.Path).Equals(".json", StringComparison.OrdinalIgnoreCase);

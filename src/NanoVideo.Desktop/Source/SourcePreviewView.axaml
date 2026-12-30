@@ -57,7 +57,7 @@
         <Button x:Name="Names" Classes="flat" Click="ShowNames" ToolTip.Tip="{DynamicResource NV.SourceSubclips}"
                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="3,0">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
-            <wb:WorkbenchIcon Kind="{Binding StreamIcon}" Foreground="{DynamicResource WorkbenchMuted}"/>
+            <wb:WorkbenchIcon Classes="asset" Kind="{Binding StreamIcon}"/>
             <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" IsVisible="{Binding !HasNamed}"/>
             <TextBlock Grid.Column="1" Text="{Binding Active.Name}" ToolTip.Tip="{Binding Name}" IsVisible="{Binding HasNamed}"
                        Foreground="{DynamicResource WorkbenchAccent}"/>

@@ -34,7 +34,7 @@
   </Window.Styles>
   <Grid Margin="18,16" RowDefinitions="Auto,*,Auto" RowSpacing="12">
     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-      <wb:WorkbenchIcon Kind="Timeline" Width="18" Height="18"/>
+      <wb:WorkbenchIcon Classes="asset" Kind="Timeline" Width="18" Height="18"/>
       <TextBlock Grid.Column="1" FontSize="16" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
       <Button Grid.Column="2" IsVisible="{Binding !Exporting}" Click="OnClean" Name="CleanVersions"
               Content="{DynamicResource NV.VersionClean}" Margin="0" Padding="8,4"/>
@@ -77,9 +77,12 @@
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="local:OutputDependency">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                      <wb:WorkbenchIcon Kind="{Binding Icon}" Width="14" Height="14"/>
+                      <wb:WorkbenchIcon Classes="asset" Kind="{Binding Icon}" Width="14" Height="14"/>
                       <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding Name}"/>
-                      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Status}"/>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                        <wb:WorkbenchIcon Kind="Link" Width="14" Height="14" IsVisible="{Binding External}"/>
+                        <TextBlock Classes="muted" Text="{Binding Status}"/>
+                      </StackPanel>
                       <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Size}" MinWidth="62" TextAlignment="Right"/>
                     </Grid>
                   </DataTemplate>

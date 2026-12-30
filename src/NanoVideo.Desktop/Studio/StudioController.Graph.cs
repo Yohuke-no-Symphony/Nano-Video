@@ -7,6 +7,7 @@ using Avalonia.Media;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
@@ -172,7 +173,7 @@ internal sealed partial class StudioController
 
     private InspectorHeader NodeHeader(GraphAsset graph, VisualNode node)
     {
-        var header = new InspectorHeader("Graph", graph.Name, graph.Path);
+        var header = new InspectorHeader(AssetIcons.Graph(graph.Kind), graph.Name, graph.Path, asset: true);
         if (node.Kind == "Subgraph" && Document.Graphs.Any(child => child.Id == node.GraphId))
         {
             header.AddMenu("Open", "OpenGraph", () => EnterSubgraph(node.Id));
@@ -216,7 +217,7 @@ internal sealed partial class StudioController
         }
         if (CurrentDefinition is { } preset && GraphPresets.NameId(preset) is { } presetId)
         {
-            var header = new InspectorHeader("Graph", UiLanguage.Get(presetId), preset.Path);
+            var header = new InspectorHeader(AssetIcons.Graph(preset.Kind), UiLanguage.Get(presetId), preset.Path, asset: true);
             AddGraphCopyAction(header, preset.Id);
             properties.Children.Add(header);
             if (preset.Kind == GraphKind.Vfx && GraphData.Nodes.FirstOrDefault(item => item.Id == selectedNode) is { } selected)

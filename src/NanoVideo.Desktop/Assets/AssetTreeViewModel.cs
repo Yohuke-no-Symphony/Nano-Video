@@ -10,6 +10,10 @@ namespace NanoVideo.Desktop.Assets;
 
 internal sealed partial class AssetTreeViewModel : ObservableObject
 {
+    public const double LIST_SIZE = 16;
+    public const double MAX_THUMBNAIL_SIZE = 128;
+    internal ReferencePreviewCache Previews { get; } = new();
+    internal HardwareMode PreviewDecodeMode { get; set; }
     private readonly HashSet<Guid> collapsed = [];
     private readonly HashSet<Guid> searchCollapsed = [];
     private Dictionary<Guid, AssetTreeRow> folders = [];
@@ -40,11 +44,13 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     private AssetTreeRow[] directories = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Thumbnails))]
     private bool twoColumns;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Thumbnails))]
-    private double thumbnailSize;
+    [NotifyPropertyChangedFor(nameof(SmallTiles))]
+    private double thumbnailSize = 64;
 
     [ObservableProperty]
     private string breadcrumb = "Assets";
@@ -74,7 +80,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     [ObservableProperty]
     private bool hasEditableGraph;
 
-    public bool Thumbnails => ThumbnailSize >= 32;
+    public bool Thumbnails => TwoColumns && ThumbnailSize > LIST_SIZE;
+    public bool SmallTiles => ThumbnailSize < 48;
     public bool Searching => !string.IsNullOrWhiteSpace(Search);
     public bool Empty => Visible.Length == 0;
     public bool CanRename => Selected is { Editable: true };
@@ -161,6 +168,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             folders[parent].Children.Add(new(asset.Id, asset.Name, parent)
             {
                 Asset = asset, Master = master, Missing = missing, FilePath = path,
+                Preview = !missing && asset.Kind is AssetKind.Audio or AssetKind.Image or AssetKind.Video
+                    ? (size, token) => Previews.ReadMediaAsync(path, asset, PreviewDecodeMode, size, token) : null,
                 Details = $"{kind}\n{path}"
             });
         }
@@ -302,14 +311,6 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
     }
 
-    partial void OnThumbnailSizeChanged(double value)
-    {
-        foreach (var row in Visible)
-        {
-            row.Layout(TwoColumns, value);
-        }
-    }
-
     partial void OnTwoColumnsChanged(bool value)
     {
         if (Selected is { } row)
@@ -367,7 +368,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         Breadcrumb = CurrentDirectory is { } current ? PathOf(current) : "Assets";
         foreach (var row in rows)
         {
-            row.Layout(TwoColumns, ThumbnailSize);
+            row.Columns = TwoColumns;
         }
         Visible = rows.ToArray();
         Selected = rows.FirstOrDefault(row => row.Id == previous);

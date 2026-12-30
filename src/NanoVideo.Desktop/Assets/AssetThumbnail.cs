@@ -59,26 +59,26 @@ internal sealed class AssetThumbnail : Image
             return;
         }
         ToolTip.SetTip(this, null);
+        var preview = DataContext switch
+        {
+            AssetTreeRow row => row.Preview,
+            AssetChoice choice => choice.Preview,
+            _ => null
+        };
+        if (preview is null)
+        {
+            return;
+        }
         using var request = pending = new();
         var width = DecodeWidth;
-        var data = DataContext;
         try
         {
             var bitmap = await Task.Run(async () =>
             {
-                if (data is AssetTreeRow { ShowImage: true, FilePath: { } path })
-                {
-                    using var stream = File.OpenRead(path);
-                    return Bitmap.DecodeToWidth(stream, width);
-                }
-                if (data is AssetChoice { Preview: { } preview })
-                {
-                    var bytes = await preview(width, request.Token).ConfigureAwait(false);
-                    request.Token.ThrowIfCancellationRequested();
-                    using var stream = new MemoryStream(bytes, false);
-                    return new Bitmap(stream);
-                }
-                return null;
+                var bytes = await preview(width, request.Token).ConfigureAwait(false);
+                request.Token.ThrowIfCancellationRequested();
+                using var stream = new MemoryStream(bytes, false);
+                return new Bitmap(stream);
             }, request.Token);
             if (pending == request)
             {

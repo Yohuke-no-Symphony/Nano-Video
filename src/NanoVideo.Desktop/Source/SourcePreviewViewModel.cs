@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Media;
@@ -69,13 +70,8 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     public string StateText => Player is { } source
         ? source.Width > 0 ? $"{source.Width} × {source.Height}" : Format(source.DurationSeconds) : "";
     public string ZoomLabel => Scale == 0 ? UiLanguage.Get("SourceFit") : $"{Scale * 100:0.#}%";
-    public string StreamIcon => Player?.Asset.Kind switch
-    {
-        AssetKind.Image => "Image",
-        AssetKind.Midi => "Note",
-        AssetKind.Audio => "Waveform",
-        _ => VideoOnly ? "Screen" : AudioOnly ? "Waveform" : "Video"
-    };
+    public string StreamIcon => Player is { } player
+        ? AssetIcons.Media(player.Asset, Selection?.Streams ?? SourceStreams.All) : "File";
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Empty))]
     private bool loading;

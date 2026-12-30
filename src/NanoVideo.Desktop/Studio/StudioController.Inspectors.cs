@@ -159,7 +159,7 @@ internal sealed partial class StudioController
             InspectPrimaryProperties();
             if (!selectedNode.HasValue)
             {
-                var timelineHeader = new InspectorHeader("Timeline", Document.TimelineName, Document.Name);
+                var timelineHeader = new InspectorHeader("Timeline", Document.TimelineName, Document.Name, asset: true);
                 if (File is not null)
                 {
                     AddPinActions(timelineHeader, Document.TimelineName, default, Document.TimelineId, null);
@@ -283,7 +283,7 @@ internal sealed partial class StudioController
             InspectorMissing(pin, false);
             return;
         }
-        var header = new InspectorHeader(item.Icon, item.Name, item.FilePath ?? "");
+        var header = new InspectorHeader(item.Icon, item.Name, item.FilePath ?? "", asset: true);
         var isStyle = item is { Missing: false, Type: "TextStyle" };
         AddPinActions(header, item.Name, default, id, pin);
         AddAssetActions(header, item, pin);

@@ -11,9 +11,9 @@ internal sealed class InspectorHeader : UserControl
 
     private readonly InspectorMenu menu = new("InspectorMenu");
 
-    public InspectorHeader(string icon, string title, string source)
+    public InspectorHeader(string icon, string title, string source, bool asset = false)
     {
-        var scope = WorkbenchMenu.Icon(icon);
+        var scope = WorkbenchMenu.Icon(icon, asset);
         scope.VerticalAlignment = VerticalAlignment.Center;
         var name = InspectorRow.Description(title);
         name.Name = "InspectorTitle";

@@ -279,7 +279,7 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
             return;
         }
         var menu = new MenuFlyout();
-        menu.Items.Add(WorkbenchMenu.Item(Model.StreamIcon, Model.Name, Model.ClearMarks));
+        menu.Items.Add(WorkbenchMenu.Item(Model.StreamIcon, Model.Name, Model.ClearMarks, asset: true));
         menu.Items.Add(new Separator());
         menu.Items.Add(WorkbenchMenu.Item("Plus", UiLanguage.Get("SourceSaveRange"),
             () => SubclipRequested?.Invoke("SourceSaveRange"), Model.CanUseRange));

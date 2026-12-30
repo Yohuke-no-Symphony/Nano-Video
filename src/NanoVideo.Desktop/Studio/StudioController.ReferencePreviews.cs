@@ -8,7 +8,7 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private readonly ReferencePreviewCache referencePreviews = new();
+    private ReferencePreviewCache ReferencePreviews => assets.Model.Previews;
 
     private AssetChoice DescribeChoice(AssetReferenceField target, int index, Guid? id, string name, bool inherited)
     {
@@ -43,7 +43,7 @@ internal sealed partial class StudioController
         if (!row.Missing && row.Asset is { Kind: AssetKind.Image or AssetKind.Video } asset && row.FilePath is { } media)
         {
             var decode = host.Settings.PreviewDecodeMode;
-            render = (size, token) => referencePreviews.ReadMediaAsync(media, asset, decode, size, token);
+            render = (size, token) => ReferencePreviews.ReadMediaAsync(media, asset, decode, size, token);
         }
         else if (row is { Type: "Material", Missing: false, Resource: { } resource } && File is { } file)
         {
@@ -56,7 +56,7 @@ internal sealed partial class StudioController
                 status = UiLanguage.Get("InspectorPreviewUntrusted");
             }
         }
-        return new(index, id, name, path, row.Icon, inherited || !row.Missing, status, render);
+        return new(index, id, name, path, row.Icon, inherited || !row.Missing, status, render) { IsGraph = row.Graph };
     }
 
     private Func<int, CancellationToken, Task<byte[]>> MaterialPreview(ProjectFile file, ProjectResource resource,
@@ -113,7 +113,7 @@ internal sealed partial class StudioController
             EnsureCurrent(token);
             var key = string.Join("|", textures.Values.Select(item => System.IO.File.Exists(item.Path)
                 ? ReferencePreviewCache.MediaVersion(item.Path, item.Asset, decode) : item.Path));
-            var preview = await referencePreviews.ReadAsync(version + "|" + key, size, async () =>
+            var preview = await ReferencePreviews.ReadAsync(version + "|" + key, size, async () =>
             {
                 EnsureCurrent(token);
                 using var program = LoadMaterial(document, candidate ?? ReadMaterial(resource));
@@ -128,7 +128,7 @@ internal sealed partial class StudioController
                             throw new InvalidDataException(UiLanguage.Get("MissingSource"));
                         }
                         var texture = item.Asset.Kind == AssetKind.Video
-                            ? SKImage.FromEncodedData(await referencePreviews.ReadMediaAsync(item.Path, item.Asset,
+                            ? SKImage.FromEncodedData(await ReferencePreviews.ReadMediaAsync(item.Path, item.Asset,
                                 decode, size, token).ConfigureAwait(false))
                             : SKImage.FromEncodedData(item.Path);
                         images[slot] = texture ?? throw new InvalidDataException(item.Path);

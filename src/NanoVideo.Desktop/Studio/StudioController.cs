@@ -103,6 +103,7 @@ internal sealed partial class StudioController
         if (previewDecodeMode != host.Settings.PreviewDecodeMode)
         {
             previewDecodeMode = host.Settings.PreviewDecodeMode;
+            assets.Model.PreviewDecodeMode = previewDecodeMode;
             if (File is not null)
             {
                 _ = ReloadAsync();

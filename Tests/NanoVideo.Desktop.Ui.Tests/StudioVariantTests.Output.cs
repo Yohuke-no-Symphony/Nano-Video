@@ -71,7 +71,7 @@ public sealed partial class StudioVariantTests
             var second = Assert.IsType<OutputVersionWindow>(await OwnedWindow(studio, open));
             var review = Assert.IsType<OutputVersionViewModel>(second.DataContext);
             Assert.True(review.HasVersion);
-            Assert.NotEmpty(review.Dependencies);
+            Assert.Contains(review.Dependencies, item => item.Icon == "Timeline" && !item.External);
             second.Close();
             await open;
             Assert.Equal(file.Document.TimelineId, studio.Document.TimelineId);

@@ -206,6 +206,7 @@ public sealed class MaterialInstanceCardTests
         Assert.False(options.CanChoose);
         options.Category = 2;
         Assert.Equal(graph.Id, Assert.Single(options.Matches).Id);
+        Assert.Equal("ShaderGraph", options.Matches[0].Icon);
         options.Category = 1;
         Assert.DoesNotContain(options.Matches, item => item.Id == graph.Id);
         options.Query = "green";

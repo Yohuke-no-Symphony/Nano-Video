@@ -22,6 +22,24 @@
         </Template>
       </Setter>
     </Style>
+    <Style Selector="ListBox#Tree.tiles ListBoxItem">
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Border.previewBadge">
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="Background" Value="#DB191C1F" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Padding" Value="1" />
+    </Style>
+    <Style Selector="ListBox#Tree.smallTiles Border.previewBadge">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="#263E3B" />
     </Style>
@@ -47,12 +65,6 @@
     </Style>
     <Style Selector="wb|WorkbenchIcon">
       <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="wb|WorkbenchIcon.folder">
-      <Setter Property="Foreground" Value="#D4B581" />
-    </Style>
-    <Style Selector="wb|WorkbenchIcon.script">
-      <Setter Property="Foreground" Value="#AAA7E7" />
     </Style>
     <Style Selector="Button.flat">
       <Setter Property="Padding" Value="0" />
@@ -131,18 +143,44 @@
                 <wb:WorkbenchIcon Kind="ChevronDown" IsVisible="{Binding Expanded}" />
               </Panel>
             </Button>
-            <wb:WorkbenchIcon Grid.Column="2" Kind="{Binding Icon}" Width="16" Height="16" Classes="folder" />
+            <wb:WorkbenchIcon Grid.Column="2" Kind="{Binding Icon}" Width="16" Height="16" Classes="asset" />
             <TextBlock Grid.Column="3" Text="{Binding Name}" Margin="4,0,0,0" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
     <Border Grid.Column="1" IsVisible="{Binding TwoColumns}" Width="1" Background="{DynamicResource WorkbenchMuted}" Opacity=".3" />
-    <ListBox Grid.Column="2" x:Name="Tree" SelectionMode="Multiple" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+    <ListBox Grid.Column="2" x:Name="Tree" Classes.tiles="{Binding Thumbnails}" Classes.smallTiles="{Binding SmallTiles}"
+             SelectionMode="Multiple" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
              ItemsSource="{Binding Visible}" SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTap"
              ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="local:AssetTreeRow">
+      <ListBox.Resources>
+        <ItemsPanelTemplate x:Key="AssetGrid">
+          <local:AssetGridPanel IconSize="{Binding ThumbnailSize}" />
+        </ItemsPanelTemplate>
+        <DataTemplate x:Key="AssetTile" x:DataType="local:AssetTreeRow">
+          <Grid RowDefinitions="*,20" Classes="asset" Classes.pinged="{Binding IsPinged}" ToolTip.Tip="{Binding Tooltip}"
+                AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Summary}">
+            <Panel MaxWidth="{Binding IconSize, RelativeSource={RelativeSource FindAncestor, AncestorType=local:AssetGridPanel}}">
+              <Border CornerRadius="4" Background="#121517" ClipToBounds="True"
+                      IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <local:AssetThumbnail x:Name="Thumbnail" DecodeWidth="256" Stretch="Uniform"
+                                      RenderOptions.BitmapInterpolationMode="HighQuality" />
+              </Border>
+              <Border Classes.previewBadge="{Binding #Thumbnail.Source, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <wb:WorkbenchIcon Classes="asset" Kind="{Binding Icon}" VerticalAlignment="Stretch" />
+              </Border>
+              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#ED1B1D20" CornerRadius="3"
+                      IsVisible="{Binding HasWarning}" ToolTip.Tip="{Binding Warning}">
+                <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" Margin="1" Foreground="#F7AF83"
+                                  AutomationProperties.Name="{Binding Warning}" />
+              </Border>
+            </Panel>
+            <TextBlock Grid.Row="1" Text="{Binding Name}" TextAlignment="Center" Classes.folder="{Binding IsFolder}"
+                       Classes.missing="{Binding HasWarning}" />
+          </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="AssetListRow" x:DataType="local:AssetTreeRow">
           <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="26" Classes="asset" Classes.pinged="{Binding IsPinged}" ToolTip.Tip="{Binding Tooltip}"
                 AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Summary}">
             <Border Width="{Binding TreeIndent}" MaxWidth="90" />
@@ -152,18 +190,23 @@
                 <wb:WorkbenchIcon Kind="ChevronDown" IsVisible="{Binding Expanded}" />
               </Panel>
             </Button>
-            <Panel Grid.Column="2" Width="{Binding IconSize}" Height="{Binding IconSize}" Margin="2,3">
-            <wb:WorkbenchIcon Kind="{Binding Icon}" Width="{Binding IconSize}" Height="{Binding IconSize}"
-                              Classes.folder="{Binding IsFolder}" Classes.script="{Binding Script}" />
-            <local:AssetThumbnail IsVisible="{Binding ShowImage}" Stretch="Uniform" />
-            </Panel>
+            <wb:WorkbenchIcon Grid.Column="2" Classes="asset" Kind="{Binding Icon}" Width="16" Height="16" Margin="2,3" />
             <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.folder="{Binding IsFolder}"
                        Classes.missing="{Binding HasWarning}" Margin="4,0,3,0" />
             <wb:WorkbenchIcon Grid.Column="4" Kind="Warning" Width="14" Height="14" IsVisible="{Binding HasWarning}"
                               Foreground="#F7AF83" ToolTip.Tip="{Binding Warning}" AutomationProperties.Name="{Binding Warning}" />
           </Grid>
         </DataTemplate>
-      </ListBox.ItemTemplate>
+      </ListBox.Resources>
+      <ListBox.Styles>
+        <Style Selector="ListBox#Tree">
+          <Setter Property="ItemTemplate" Value="{StaticResource AssetListRow}" />
+        </Style>
+        <Style Selector="ListBox#Tree.tiles">
+          <Setter Property="ItemsPanel" Value="{StaticResource AssetGrid}" />
+          <Setter Property="ItemTemplate" Value="{StaticResource AssetTile}" />
+        </Style>
+      </ListBox.Styles>
     </ListBox>
     <Canvas Grid.Column="2" IsHitTestVisible="False" ClipToBounds="True">
       <Border x:Name="SelectionBox" BorderThickness="1" BorderBrush="{DynamicResource WorkbenchAccent}" Background="#334FC6A8" IsVisible="False" />
@@ -181,7 +224,9 @@
               ToolTip.Tip="{DynamicResource NV.ProjectBrowseReferences}" AutomationProperties.Name="{DynamicResource NV.ProjectBrowseReferences}">
         <wb:WorkbenchIcon Kind="Link" />
       </Button>
-      <Slider Grid.Column="2" IsVisible="{Binding TwoColumns}" Width="80" Minimum="0" Maximum="96" TickFrequency="16" IsSnapToTickEnabled="True"
+      <Slider Grid.Column="2" x:Name="ThumbnailScale" IsVisible="{Binding TwoColumns}" Width="104"
+              Minimum="{x:Static local:AssetTreeViewModel.LIST_SIZE}" Maximum="{x:Static local:AssetTreeViewModel.MAX_THUMBNAIL_SIZE}"
+              SmallChange="8" LargeChange="16" TickFrequency="8" IsSnapToTickEnabled="True"
               ToolTip.Tip="{DynamicResource NV.ProjectScale}" AutomationProperties.Name="{DynamicResource NV.ProjectScale}"
               Value="{Binding ThumbnailSize, Mode=TwoWay}" />
     </Grid>

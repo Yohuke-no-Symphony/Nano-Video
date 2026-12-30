@@ -1,4 +1,5 @@
 using NanoVideo.Application.Library;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Effects;
@@ -15,8 +16,10 @@ internal sealed class EffectImportViewModel
         ReuseLabel = UiLanguage.Format("EffectPackageReuse", review.Reusable.Count);
         Rows = manifest.Files.Select(file => new EffectPackageRow(file.Kind switch
         {
-            "Graph" => "Graph", "Script" => file.Script!.Kind == "Shader" ? "Shader" : "Code",
-            "Texture" => "Image", "Font" => "TextLayer", _ => "File"
+            "Graph" => file.Id == manifest.EntryId ? "Filter" : "Graph",
+            "Script" => AssetIcons.Script(file.Script!.Kind),
+            "Texture" => "Image",
+            _ => AssetTreeRow.ResourceType(Path.GetExtension(file.Path).ToLowerInvariant())
         }, file.Path, review.Reusable.ContainsKey(file.Id))).ToArray();
         var lines = new List<string>();
         void Add(string key, IEnumerable<string> values)

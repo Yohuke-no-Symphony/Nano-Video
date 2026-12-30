@@ -125,7 +125,8 @@ internal sealed class AssetReferencePicker : UserControl
     {
         var compact = choose is not null;
         var thumbnail = new AssetThumbnail { Stretch = Stretch.Uniform, DecodeWidth = 96 };
-        var icon = new WorkbenchIcon { Width = compact ? 15 : 20, Height = compact ? 15 : 20, Opacity = .65 };
+        var icon = new WorkbenchIcon { Width = compact ? 15 : 20, Height = compact ? 15 : 20, Classes = { "asset" } };
+        icon.Bind(IsVisibleProperty, thumbnail.GetObservable(Image.SourceProperty, source => source is null));
         var preview = new Border
         {
             Width = compact ? 16 : 40, Height = compact ? 18 : 34, CornerRadius = new(3),

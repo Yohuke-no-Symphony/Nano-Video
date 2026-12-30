@@ -38,7 +38,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="local:EffectPackageRow">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" ToolTip.Tip="{Binding Path}">
-              <wb:WorkbenchIcon Kind="{Binding Icon}"/>
+              <wb:WorkbenchIcon Classes="asset" Kind="{Binding Icon}"/>
               <TextBlock Grid.Column="1" Text="{Binding Path}"/>
               <TextBlock Grid.Column="2" IsVisible="{Binding Identical}" Foreground="{DynamicResource WorkbenchAccent}"
                          Text="{DynamicResource NV.EffectPackageIdentical}"/>

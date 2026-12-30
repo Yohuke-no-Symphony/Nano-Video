@@ -77,7 +77,6 @@ internal sealed partial class StudioController
             return item with
             {
                 Path = graph?.Path ?? name,
-                Icon = graph is null ? "Shader" : "Graph",
                 Status = item.Status ?? (!trust.Allows(document) ? UiLanguage.Get("InspectorPreviewUntrusted") : null)
             };
         }

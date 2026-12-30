@@ -80,12 +80,23 @@ public sealed partial class AssetTreeView : UserControl
             Model.SelectionCount = Tree.SelectedItems!.Count;
             rebuilding = false;
         };
+        Model.PropertyChanging += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Model.ThumbnailSize) && Model.TwoColumns && this.IsAttachedToVisualTree())
+            {
+                KeepVisibleOnZoom();
+            }
+        };
         Model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Model.Selected) && !rebuilding &&
                 (Model.Selected is null || !Tree.SelectedItems!.Contains(Model.Selected)))
             {
                 Tree.SelectedItem = Model.Selected;
+            }
+            if (e.PropertyName == nameof(Model.TwoColumns) && Model.Selected is not null)
+            {
+                Dispatcher.UIThread.Post(RevealSelection, DispatcherPriority.Loaded);
             }
         };
         Model.FileRequested += row =>
@@ -310,6 +321,10 @@ public sealed partial class AssetTreeView : UserControl
 
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
+        if (sender == Tree && Model.Thumbnails && e.Key is Key.Left or Key.Right)
+        {
+            return;
+        }
         var rows = sender == Folders && Folders.SelectedItem is AssetTreeRow folder ? [folder] : Rows();
         var row = rows.Length == 1 ? rows[0] : null;
         if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
@@ -584,6 +599,23 @@ public sealed partial class AssetTreeView : UserControl
         catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             await Choose(Owner, UiLanguage.Get("ActionFailed"), error.Message, UiLanguage.Get("Ok"));
+        }
+    }
+
+    private void KeepVisibleOnZoom()
+    {
+        // Prefer a visible selection or ping. An offscreen selection should not pull the user back.
+        var viewport = new Rect(Tree.Bounds.Size);
+        var anchor = Tree.GetRealizedContainers().OfType<ListBoxItem>()
+            .Where(item => item.TranslatePoint(new Rect(item.Bounds.Size).Center, Tree) is { } point && viewport.Contains(point))
+            .OrderByDescending(item => item.DataContext == pinged)
+            .ThenByDescending(item => item.IsSelected)
+            .ThenBy(item => item.Bounds.Y)
+            .ThenBy(item => item.Bounds.X)
+            .FirstOrDefault()?.DataContext as AssetTreeRow;
+        if (anchor is not null)
+        {
+            Dispatcher.UIThread.Post(() => Tree.ScrollIntoView(anchor), DispatcherPriority.Loaded);
         }
     }
 
