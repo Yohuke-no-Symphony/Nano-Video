@@ -24,6 +24,47 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class SourceMonitorTests
 {
+    [AvaloniaFact]
+    public Task ReferenceClickPingsAndDoubleClickOpensTheSourceOnce() =>
+        WithStudio(1590, async (studio, program, image, _) =>
+        {
+            var window = studio.Window;
+            var tree = Tool<AssetTreeView>(studio, WorkbenchPanel.Assets);
+            var inspector = Tool<ScrollViewer>(studio, WorkbenchPanel.Properties);
+            var document = studio.Document;
+            var track = document.Sequence.Tracks.Single();
+            var clip = track.Clips.Single();
+            program.Editor.Select(new(track.Id, clip.Id));
+            window.ShowPanel(WorkbenchPanel.Properties);
+            Render(window);
+            var field = inspector.GetVisualDescendants().OfType<AssetReferencePicker>()
+                .Single(picker => picker.Picker.Name == "InspectorClipSource");
+            field.BringIntoView();
+            Render(window);
+            var thumbnail = Assert.Single(field.GetVisualDescendants().OfType<AssetThumbnail>());
+            var point = thumbnail.TranslatePoint(new Rect(thumbnail.Bounds.Size).Center, window)!.Value;
+            var requests = new List<Guid>();
+            tree.PreviewRequested += (asset, _) => requests.Add(asset.Id);
+            window.MouseMove(point);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Assert.True(tree.Model.Find(image.Id)!.IsPinged);
+            Assert.Empty(requests);
+            Assert.False(window.Workbench.IsVisible(WorkbenchPanel.Source));
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Assert.Equal(image.Id, Assert.Single(requests));
+            for (var i = 0; i < 100 && studio.SourceMonitor.Loading; i++)
+            {
+                await Task.Delay(15, TestContext.Current.CancellationToken);
+            }
+            Render(window);
+            Assert.True(window.Workbench.IsVisible(WorkbenchPanel.Source));
+            Assert.Equal(image.Id, studio.SourceMonitor.Player?.Asset.Id);
+            Assert.Equal(clip.Id, program.Editor.Selection.ClipId);
+            Assert.Same(document, studio.Document);
+        });
+
     [AvaloniaTheory]
     [InlineData(1700, true)]
     [InlineData(960, false)]

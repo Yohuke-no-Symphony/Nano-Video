@@ -131,11 +131,13 @@ internal sealed partial class StudioController
         }
         if (row.Asset is { } media && File is { } file)
         {
-            properties.Children.Add(new InspectorMediaPreview(file, media, host.Settings.PreviewDecodeMode));
+            var mediaPreview = new InspectorMediaPreview(file, media, host.Settings.PreviewDecodeMode);
+            properties.Children.Add(mediaPreview.Metadata);
+            (buildingInspector?.Tool ?? MainInspector).ShowPreview(mediaPreview);
         }
         else if (row.Type == "Font")
         {
-            properties.Children.Add(StyleSample(new() { FontAssetId = row.Id }));
+            (buildingInspector?.Tool ?? MainInspector).ShowPreview(StyleSample(new() { FontAssetId = row.Id }));
         }
         else if (row.Timeline && TimelineFiles.Capture(Document).Timelines.FirstOrDefault(t => t.Id == row.Id) is { } timeline)
         {

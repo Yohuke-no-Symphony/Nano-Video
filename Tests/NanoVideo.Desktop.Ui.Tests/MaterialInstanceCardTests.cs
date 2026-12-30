@@ -82,7 +82,14 @@ public sealed class MaterialInstanceCardTests
         Button(Component(particles.Id), "MaterialShowInstance").Command!.Execute(null);
         Render(studio);
         Assert.True(card.IsExpanded);
-        Assert.Single(card.GetVisualDescendants().OfType<MaterialCompositionView>());
+        var tool = studio.Window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties);
+        Assert.Empty(inspector.GetVisualDescendants().OfType<MaterialCompositionView>());
+        var composition = Assert.Single(tool.DockHost.GetVisualDescendants().OfType<MaterialCompositionView>());
+        var previewTop = composition.TranslatePoint(default, tool.DockHost)!.Value.Y;
+        inspector.ScrollToEnd();
+        Render(studio);
+        Assert.True(inspector.Offset.Y > 0);
+        Assert.Equal(previewTop, composition.TranslatePoint(default, tool.DockHost)!.Value.Y);
         Submit(card, .5);
         Render(studio);
         Assert.Equal(.5, Current(particles.Id).Parameters[MATERIAL_FIELD]);

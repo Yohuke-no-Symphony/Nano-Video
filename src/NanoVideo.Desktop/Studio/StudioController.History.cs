@@ -48,8 +48,8 @@ internal sealed partial class StudioController
                 }
                 UpdateHistoryLabels();
             }
-            tool.Body.AddHandler(InputElement.PointerPressedEvent, (_, _) => Focus(), RoutingStrategies.Tunnel, true);
-            tool.Body.GotFocus += (_, _) => Focus();
+            tool.DockHost.AddHandler(InputElement.PointerPressedEvent, (_, _) => Focus(), RoutingStrategies.Tunnel, true);
+            tool.DockHost.GotFocus += (_, _) => Focus();
         }
         Changed += UpdateHistoryLabels;
         UiLanguage.Changed += UpdateHistoryLabels;

@@ -6,39 +6,11 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed partial class WorkbenchController
 {
-    private readonly Dictionary<WorkbenchPanel, (Panel Host, Thickness Margin)> inlinePanels = [];
     private readonly List<WorkbenchTool> inspectors = [];
 
     internal event Action? InspectorLayoutChanged;
     internal event Action<WorkbenchTool>? InspectorClosed;
     internal IReadOnlyList<WorkbenchTool> Inspectors => inspectors;
-
-    internal void ShowInline(WorkbenchPanel panel, Panel host)
-    {
-        // Dock keeps detached presenters alive. Reparent only the inner body we own.
-        var tool = tools[panel];
-        tool.DockHost.Child = null;
-        if (tool.Body.Content is ScrollViewer { Content: Panel fields } && !inlinePanels.ContainsKey(panel))
-        {
-            inlinePanels.Add(panel, (host, fields.Margin));
-            fields.Margin = default;
-        }
-        host.Children.Add(tool.Body);
-    }
-
-    private void ReleaseInline(WorkbenchPanel panel)
-    {
-        if (inlinePanels.Remove(panel, out var inline))
-        {
-            var tool = tools[panel];
-            inline.Host.Children.Remove(tool.Body);
-            if (tool.Body.Content is ScrollViewer { Content: Panel fields })
-            {
-                fields.Margin = inline.Margin;
-            }
-            tool.DockHost.Child = tool.Body;
-        }
-    }
 
     internal WorkbenchTool PinInspector(string title, Control content)
     {
@@ -99,6 +71,7 @@ internal sealed partial class WorkbenchController
             window.Layout?.HiddenDockables?.Remove(tool);
         }
         tool.Footer.Content = null;
+        tool.Preview.Content = null;
         tool.Body.Content = null;
         InspectorClosed?.Invoke(tool);
     }

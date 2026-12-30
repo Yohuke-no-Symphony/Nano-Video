@@ -148,9 +148,11 @@ internal sealed partial class StudioController
             mainProperties.Children.Clear();
             mainProperties.Children.Add(header);
             if (SequenceEditor.SelectedClips.Count > 1 && textSelection.Clips.Length == SequenceEditor.SelectedClips.Count &&
-                !Window.Workbench.IsVisible(WorkbenchPanel.Styles))
+                SequenceEditor.SelectedKeys.Count <= 1 && !Window.Workbench.IsVisible(WorkbenchPanel.Styles))
             {
-                Window.Workbench.ShowInline(WorkbenchPanel.Styles, mainProperties);
+                var typography = new StackPanel { Spacing = 6 };
+                BuildStyles(null, typography, null);
+                mainProperties.Children.Add(typography);
             }
             return;
         }
@@ -291,14 +293,7 @@ internal sealed partial class StudioController
         {
             if (isStyle)
             {
-                if (pin is null && !Window.Workbench.IsVisible(WorkbenchPanel.Styles))
-                {
-                    Window.Workbench.ShowInline(WorkbenchPanel.Styles, properties);
-                }
-                else
-                {
-                    BuildStyles(pin, properties, id);
-                }
+                BuildStyles(pin, properties, id);
             }
             else if (item is { Type: "Material", Resource: { Missing: false } material })
             {
@@ -350,9 +345,9 @@ internal sealed partial class StudioController
             projectScope = pin.ResourceId.HasValue && pin.ResourceId != Document.TimelineId;
             UpdateHistoryLabels();
         }
-        scroll.AddHandler(InputElement.PointerPressedEvent, (_, _) => Focus(), RoutingStrategies.Tunnel, true);
-        scroll.GotFocus += (_, _) => Focus();
         pin.Tool = Window.Workbench.PinInspector(UiLanguage.Format("InspectorPinnedTitle", title), scroll);
+        pin.Tool.DockHost.AddHandler(InputElement.PointerPressedEvent, (_, _) => Focus(), RoutingStrategies.Tunnel, true);
+        pin.Tool.DockHost.GotFocus += (_, _) => Focus();
         ConnectInspector(pin.Tool, pin);
         pinnedInspectors.Add(pin);
         RefreshPinned(pin);

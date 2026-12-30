@@ -76,7 +76,6 @@ internal sealed partial class WorkbenchController : IDisposable
         var adding = !IsVisible(panel);
         if (adding)
         {
-            ReleaseInline(panel);
             root.HiddenDockables?.Remove(tool);
             foreach (var window in root.Windows ?? [])
             {
@@ -232,7 +231,6 @@ internal sealed partial class WorkbenchController : IDisposable
 
     private void ReleaseLayout()
     {
-        ReleaseInline(WorkbenchPanel.Styles);
         Host.Layout = null;
         foreach (var host in floating.ToArray())
         {

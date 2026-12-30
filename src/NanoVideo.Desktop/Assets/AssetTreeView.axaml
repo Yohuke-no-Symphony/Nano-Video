@@ -49,8 +49,26 @@
     <Style Selector="Grid.asset">
       <Setter Property="Background" Value="Transparent" />
     </Style>
-    <Style Selector="Grid.asset.pinged">
-      <Setter Property="Background" Value="#365D56" />
+    <Style Selector="Border.assetPing">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="BorderBrush" Value="#FFCC68" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Background" Value="#36FFBE44" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="Grid.asset.pinged > Border.assetPing">
+      <Setter Property="IsVisible" Value="True" />
+      <Style.Animations>
+        <Animation Duration="{x:Static local:AssetTreeView.PingDuration}" FillMode="Forward">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="15%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="28%"><Setter Property="Opacity" Value="0.35" /></KeyFrame>
+          <KeyFrame Cue="42%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="65%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
     </Style>
     <Style Selector="TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -178,6 +196,7 @@
             </Panel>
             <TextBlock Grid.Row="1" Text="{Binding Name}" TextAlignment="Center" Classes.folder="{Binding IsFolder}"
                        Classes.missing="{Binding HasWarning}" />
+            <Border Grid.RowSpan="2" Classes="assetPing" Margin="-3" />
           </Grid>
         </DataTemplate>
         <DataTemplate x:Key="AssetListRow" x:DataType="local:AssetTreeRow">
@@ -195,6 +214,7 @@
                        Classes.missing="{Binding HasWarning}" Margin="4,0,3,0" />
             <wb:WorkbenchIcon Grid.Column="4" Kind="Warning" Width="14" Height="14" IsVisible="{Binding HasWarning}"
                               Foreground="#F7AF83" ToolTip.Tip="{Binding Warning}" AutomationProperties.Name="{Binding Warning}" />
+            <Border Grid.ColumnSpan="5" Classes="assetPing" Margin="-3,0,-6,0" />
           </Grid>
         </DataTemplate>
       </ListBox.Resources>

@@ -129,6 +129,14 @@ internal sealed partial class StudioController
         {
             Name = "AssetReference", Tag = target, IsEnabled = !target.Locked
         };
+        control.OpenRequested += () =>
+        {
+            if (Current() && ReferenceAt(picker.SelectedIndex) is { } id &&
+                assets.Model.Find(id) is { Missing: false } row)
+            {
+                assets.Model.Activate(row);
+            }
+        };
         picker.SelectionChanged += (_, _) =>
         {
             var index = picker.SelectedIndex;

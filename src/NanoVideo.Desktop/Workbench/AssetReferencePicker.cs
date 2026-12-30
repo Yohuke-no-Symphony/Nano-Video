@@ -50,6 +50,15 @@ internal sealed class AssetReferencePicker : UserControl
         };
         UiLanguage.Bind(field, AutomationProperties.HelpTextProperty, "InspectorLocate");
         field.Click += (_, _) => ping();
+        field.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.ClickCount == 2 && e.GetCurrentPoint(field).Properties.IsLeftButtonPressed)
+            {
+                // Consume the second press before Button can issue another ping on release.
+                e.Handled = true;
+                OpenRequested?.Invoke();
+            }
+        }, RoutingStrategies.Tunnel);
         picker.IsVisible = false;
         picker.DropDownClosed += (_, _) =>
         {
@@ -91,6 +100,7 @@ internal sealed class AssetReferencePicker : UserControl
     }
 
     internal ComboBox Picker { get; }
+    internal event Action? OpenRequested;
 
     internal string LabelAt(int index) => index < 0 ? Picker.PlaceholderText ?? "" :
         (Picker.Items[index] is ComboBoxItem item ? item.Content : Picker.Items[index])?.ToString() ?? "";

@@ -181,6 +181,10 @@ public sealed class UnifiedInspectorTests
             await studio.ResourceCommandAsync("NewStyle", null);
             var shared = Assert.Single(studio.Document.Resources, r => r.Extension == ".nvstyle");
             Render(window);
+            var inspector = workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Properties);
+            var preview = Assert.IsType<InspectorSection>(inspector.Preview.Content);
+            Assert.Single(preview.GetVisualDescendants().OfType<TextBox>(), box => box.Name == "InspectorStyleSample");
+            preview.IsExpanded = false;
             Assert.DoesNotContain(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == UiLanguage.Get("InspectorShared"));
             Assert.Single(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == shared.Name);
             Assert.DoesNotContain(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == shared.Path);
@@ -191,6 +195,8 @@ public sealed class UnifiedInspectorTests
             editor.Select(text);
             Render(window);
             Assert.Equal("Independent", Content(primary).Text);
+            Assert.Null(inspector.Preview.Content);
+            Assert.True(Assert.IsType<InspectorSection>(pin.Preview.Content).IsExpanded);
             Click(pin.Body, "StyleItalic");
             Render(window);
             TextStyle Style() => JsonSerializer.Deserialize<TextStyleAsset>(studio.Document.Resources.Single(r => r.Id == shared.Id).Source)!.Style;
@@ -204,6 +210,7 @@ public sealed class UnifiedInspectorTests
             Click(pin.Body, "InspectorLocate");
             Assert.Equal(shared.Id, Assert.IsType<AssetTreeRow>(assets.Tree.SelectedItem).Id);
             Render(window);
+            Assert.False(Assert.IsType<InspectorSection>(inspector.Preview.Content).IsExpanded);
             Assert.Single(primary.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == shared.Name);
             assets.SelectResource(studio.Document.TimelineId);
             Render(window);

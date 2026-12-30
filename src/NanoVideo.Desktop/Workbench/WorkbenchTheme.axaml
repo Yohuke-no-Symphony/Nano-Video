@@ -15,6 +15,10 @@
     <wb:FrameworkMenuIconConverter x:Key="FrameworkMenuIcon" />
     <wb:DockPanelClipConverter x:Key="DockPanelClip" Radius="10" />
   </Styles.Resources>
+  <Style Selector="wb|InspectorSection#InspectorPreview">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
+  </Style>
   <Style Selector="wb|WorkbenchIcon.asset">
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
     <Style Selector="^[Kind=Folder], ^[Kind=FolderOpen], ^[Kind=FolderAdd], ^[Kind=Presets]">

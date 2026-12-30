@@ -63,6 +63,10 @@ internal sealed partial class StudioController
         var ordered = properties.Children.OfType<InspectorCard>()
             .Where(card => card.Slot == "Effect" && bound.ContainsKey(card.Id))
             .Select(card => bound[card.Id]).ToArray();
+        if (ordered.Any(effect => Document.Resources.Any(r => r.Id == effect.Material!.MaterialId && !r.Missing)))
+        {
+            ShowCompositionPreview();
+        }
         var totals = ordered.CountBy(e => e.Role).ToDictionary();
         Dictionary<EffectRole, int> indices = [];
         foreach (var effect in ordered)
@@ -125,7 +129,7 @@ internal sealed partial class StudioController
         }
         ((MenuFlyout)menu.Trigger.Flyout!).Opening += (_, _) =>
         {
-            // Allow restoring overrides from a collapsed menu without creating an editor or subscribing to preview updates.
+            // Allow restoring overrides from a collapsed menu without creating an editor.
             if (overrides is null && editable && ReferenceEquals(document, Document))
             {
                 Populate(null);
@@ -168,7 +172,6 @@ internal sealed partial class StudioController
                 follow.IsEnabled = editable && overrides.Count != 0;
                 if (panel is not null)
                 {
-                    panel.Children.Add(new MaterialCompositionView(preview, transport));
                     MaterialFields(asset, program, panel,
                         (property, next) => Update(e => MaterialEdits.Override(e, property, next)),
                         property => Update(e => MaterialEdits.FollowShared(e, property.Name)),

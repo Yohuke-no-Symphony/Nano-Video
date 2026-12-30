@@ -26,7 +26,9 @@ internal sealed partial class StudioController
         {
             if (fields.Children.Count == 0)
             {
-                (pin?.Tool ?? MainInspector).Footer.Content = null;
+                var tool = pin?.Tool ?? MainInspector;
+                tool.Footer.Content = null;
+                tool.Preview.Content = null;
             }
         };
         var scroll = new ScrollViewer

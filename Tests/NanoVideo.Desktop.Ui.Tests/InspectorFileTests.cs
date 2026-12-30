@@ -52,7 +52,8 @@ public sealed class InspectorFileTests
         await host.Tasks.DrainAsync(token);
         var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
         var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
-        var panel = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+        var inspector = window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties);
+        var panel = inspector.DockHost;
         var editor = ((PlaybackViewModel)((TimelinePanel)tools[WorkbenchPanel.Timeline]!).DataContext!).Editor;
         window.ShowPanel(WorkbenchPanel.Assets);
         window.ShowPanel(WorkbenchPanel.Properties);
@@ -76,14 +77,21 @@ public sealed class InspectorFileTests
                 assets.SelectResource(id);
                 await Render();
                 Assert.Equal(row.Name, Title(panel));
-                var previews = panel.GetVisualDescendants().OfType<InspectorMediaPreview>();
+                Assert.Empty(inspector.Body.GetVisualDescendants().OfType<InspectorMediaPreview>());
+                var previews = inspector.Preview.GetVisualDescendants().OfType<InspectorMediaPreview>();
                 if (row.Asset is not null && !row.Missing)
                 {
-                    Assert.Equal(id, Assert.Single(previews).Tag);
+                    var media = Assert.Single(previews);
+                    Assert.Equal(id, media.Tag);
+                    Assert.Contains(media.Metadata, inspector.Body.GetVisualDescendants());
                 }
                 else
                 {
                     Assert.Empty(previews);
+                }
+                if (row is { Missing: false, Type: "TextStyle" or "Font" })
+                {
+                    Assert.Single(inspector.Preview.GetVisualDescendants().OfType<TextBox>(), box => box.Name == "InspectorStyleSample");
                 }
             }
             Assert.False(studio.OutputTrusted);
@@ -94,14 +102,26 @@ public sealed class InspectorFileTests
                 await Task.Delay(30, deadline.Token);
             }
             Assert.Equal(image.Name, Title(panel));
+            await Render();
+            Assert.Contains(inspector.Body.GetVisualDescendants().OfType<TextBlock>(), label => label.Text == "96 × 54");
+            Assert.True(inspector.Preview.Bounds.Top >= inspector.Body.Bounds.Bottom);
+            Assert.Equal(panel.Bounds.Height, inspector.Preview.Bounds.Bottom, 1);
             save?.Invoke(panel, $"file-image-{width}");
+            var section = Assert.IsType<InspectorSection>(inspector.Preview.Content);
+            var expandedHeight = inspector.Body.Bounds.Height;
+            section.IsExpanded = false;
+            await Render();
+            Assert.True(inspector.Body.Bounds.Height > expandedHeight);
+            section.IsExpanded = true;
             assets.Tree.SelectedItems!.Add(assets.Model.Find(audio.Id)!);
             assets.Tree.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Space, Handled = true });
             await Render();
             Assert.Equal(UiLanguage.Format("ProjectSelectionCount", 2), Title(panel));
+            Assert.Null(inspector.Preview.Content);
             Assert.Empty(panel.GetVisualDescendants().OfType<InspectorMediaPreview>());
             assets.SelectResource(material.Id);
             await Render();
+            Assert.Single(inspector.Preview.GetVisualDescendants().OfType<MaterialCompositionView>());
             save?.Invoke(panel, $"file-material-{width}");
             editor.Select(default);
             editor.Select(new(track.Id, clip.Id, effect.Id));
@@ -145,9 +165,12 @@ public sealed class InspectorFileTests
                 await Render();
                 Assert.Equal(audio.Name, Title(panel));
                 Assert.Equal(image.Id, ((AssetReferenceField)Texture(frozen.Body).Tag!).AssetId);
+                Assert.Single(frozen.Preview.GetVisualDescendants().OfType<MaterialCompositionView>());
+                Assert.Equal(audio.Id, Assert.Single(inspector.Preview.GetVisualDescendants().OfType<InspectorMediaPreview>()).Tag);
                 frozen.Body.Background = panel.Background;
-                save?.Invoke(frozen.Body, "texture-pinned");
+                save?.Invoke(frozen.DockHost, "texture-pinned");
                 window.Workbench.CloseInspector(frozen);
+                Assert.Null(frozen.Preview.Content);
             }
 
             DragDropEffects Drag(RoutedEvent<DragEventArgs> routed, Guid id)

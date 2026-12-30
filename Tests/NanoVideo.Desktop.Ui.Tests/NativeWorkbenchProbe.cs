@@ -41,9 +41,9 @@ internal static class NativeWorkbenchProbe
     private static int Main(string[] args)
     {
         var outputOnly = args is [_, "--native-output" or "--headless-output"];
-        var headless = args is [_, "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example"];
+        var headless = args is [_, "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example" or "--headless-cards"];
         var exampleOnly = args is [_, "--native-example" or "--headless-example"];
-        var cardsOnly = args is [_, "--native-cards"];
+        var cardsOnly = args is [_, "--native-cards" or "--headless-cards"];
         var stackOnly = args is [_, "--native-stack" or "--headless-stack"];
         var componentOnly = args is [_, "--native-components" or "--headless-components"];
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
@@ -345,12 +345,17 @@ internal static class NativeWorkbenchProbe
         await Task.Delay(160, token);
         var assets = (AssetTreeView)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content!;
         var ping = assets.Tree.GetVisualDescendants().OfType<Grid>().Single(grid => grid.Classes.Contains("pinged"));
-        if (ping.DataContext is not AssetTreeRow { Name: "Tint.hlsl" } || !shader.IsEffectivelyVisible ||
+        if (ping.DataContext is not AssetTreeRow { Name: "Tint.hlsl" } target || !shader.IsEffectivelyVisible ||
             window.OwnedWindows.OfType<ShaderSelectionWindow>().Any())
         {
             throw new InvalidOperationException("Shader ping changed the inspector or missed the asset.");
         }
         Save(window, output, "cards-ping.png");
+        assets.Model.TwoColumns = true;
+        assets.Ping(target);
+        await Task.Delay(160, token);
+        Save(assets, output, "cards-ping-tiles.png");
+        assets.Model.TwoColumns = false;
         shader.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BrowseAsset")
             .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(180, token);
@@ -421,10 +426,10 @@ internal static class NativeWorkbenchProbe
         await Task.Delay(180, token);
         Save(tool.DockHost, output, "cards-reordered.png");
         await ShowStack();
-        viewer.Width = 232;
+        tool.DockHost.Width = 232;
         await Task.Delay(180, token);
         await ShowStack();
-        Save(viewer, output, "cards-narrow.png");
+        Save(tool.DockHost, output, "cards-narrow.png");
     }
 
     private static ProjectFile PrepareStack(string folder)
@@ -1830,7 +1835,7 @@ internal static class NativeWorkbenchProbe
                 assets.SelectResource(preset.Id);
                 window.ShowPanel(WorkbenchPanel.Properties);
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded, token);
-                var primary = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+                var primary = window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Properties).Preview;
                 if (!primary.GetVisualDescendants().OfType<TextBox>().Any(field => field.Name == "InspectorStyleSample"))
                 {
                     throw new InvalidOperationException($"Style asset inspector missing · {pack.LanguageID}");

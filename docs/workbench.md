@@ -14,13 +14,17 @@ Click Add Component at the bottom to browse categories or search names, or drop 
 
 Click a file or folder in Project to inspect it. A single click on a script shows information and a double-click opens its editor. Starting a file drag preserves the previous Inspector target. Check the count in the header for multiple selections. The header shows the current name and “…” offers file location and relevant actions. Pin to New Inspector to view several objects. Removing the pinned object temporarily disables the panel. Undo deletion to resume editing. Return from another composition with the locate button. Try instances, variants and independent copies with the [Night Voyage creator guide](creator-workflow.md).
 
+Media, font, text style and material previews stay at the bottom of Inspector while you scroll through the properties. Multiple material instances share one view of the current composition. Click Preview to collapse or expand it. Each pinned Inspector remembers its own choice.
+
 ## Choose text, materials and picture order
 
 Use Up and Down to switch files in Project and Enter to open the selection. To trace a reference from Inspector, right-click an assigned field and choose Locate Object. On a focused section header, Right expands and Left collapses. Layout dimensions share a row and key times with separate curves. Pictures stack by track by default. Expand Render Order at the end of the component list to see actual order, set a value or restore automatic order.
 
 Select a text clip and open Styles. Highlight text in the body to assign its font and color independently. Drag a style to the Text Style field in Inspector to link it, or onto a timeline text clip to copy appearance. Click a material file to adjust shared parameters. Select the clip and use its material card for an instance.
 
-Clicking an asset name or thumbnail in a reference field scrolls Project to the asset and briefly highlights it while Inspector keeps the current object. Hidden targets clear the filter on navigation. Empty fields do nothing. To replace a reference use the round button on the right or drop a compatible file from Project. The texture picker searches by name and path and shows thumbnails before confirmation. Cancel preserves the original reference. See the [reference field table](materials-and-styles.md#drag-references-from-project) for compatible media, effects, precompositions and components.
+Click an asset name or thumbnail in a reference field to scroll Project to the asset. An amber outline pulses around its row or tile while Inspector keeps the current object. Double-click the same field to open the asset just as you would in Project. A filter that hides the asset clears automatically. Empty fields do nothing.
+
+To replace a reference, use the round button on the right or drop a compatible file from Project. The texture picker searches by name and path and shows thumbnails before confirmation. Cancel preserves the original reference. See the [reference field table](materials-and-styles.md#drag-references-from-project) for compatible media, effects, precompositions and components.
 
 ## Music and property drivers
 

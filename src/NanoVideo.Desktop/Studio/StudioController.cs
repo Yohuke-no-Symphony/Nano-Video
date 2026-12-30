@@ -124,10 +124,10 @@ internal sealed partial class StudioController
 
     private void RestrictEditing(bool restricted)
     {
-        // The sticky add button is a sibling of the body. Pins are separate tools, even when docked.
+        // Pins are separate tools, even when docked.
         foreach (var tool in Window.Workbench.Tools.Concat(Window.Workbench.Inspectors))
         {
-            tool.Body.IsEnabled = tool.Footer.IsEnabled = !restricted && !closing;
+            tool.Body.IsEnabled = tool.Footer.IsEnabled = tool.Preview.IsEnabled = !restricted && !closing;
         }
         foreach (var action in Window.Commands)
         {

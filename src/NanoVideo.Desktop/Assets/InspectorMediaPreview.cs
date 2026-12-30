@@ -13,7 +13,7 @@ namespace NanoVideo.Desktop.Assets;
 
 internal sealed class InspectorMediaPreview : UserControl
 {
-    private readonly StackPanel fields = new() { Spacing = 5 };
+    internal StackPanel Metadata { get; } = new() { Spacing = 5 };
     private CancellationTokenSource? request;
     private SourcePlayer? source;
     private SourceScope? scope;
@@ -23,13 +23,14 @@ internal sealed class InspectorMediaPreview : UserControl
     {
         Name = "InspectorMediaPreview";
         Tag = asset.Id;
-        Content = fields;
+        Height = asset.Kind is AssetKind.Image or AssetKind.Video ? 176 : 132;
         AttachedToVisualTree += (_, _) => _ = LoadAsync(file, asset, mode);
         DetachedFromVisualTree += (_, _) =>
         {
             request?.Cancel();
             request = null;
-            fields.Children.Clear();
+            Content = null;
+            Metadata.Children.Clear();
             bitmap?.Dispose();
             bitmap = null;
             scope?.Dispose();
@@ -49,6 +50,22 @@ internal sealed class InspectorMediaPreview : UserControl
             pending.Token.ThrowIfCancellationRequested();
             if (asset.Kind is AssetKind.Video or AssetKind.Image)
             {
+                Metadata.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSize"), $"{player.Width} × {player.Height}"));
+            }
+            if (asset.Kind != AssetKind.Image)
+            {
+                Metadata.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceDuration"), $"{player.DurationSeconds:0.###} s"));
+            }
+            if (player.HasAudio)
+            {
+                Metadata.Children.Add(InspectorRow.Description(UiLanguage.Resource("AssetAudio")));
+            }
+            if (player.Score is { } score)
+            {
+                Metadata.Children.Add(InspectorRow.Description(UiLanguage.Resource("InspectorMidiNotes", score.Notes.Length)));
+            }
+            if (asset.Kind is AssetKind.Video or AssetKind.Image)
+            {
                 var frame = await player.GetFrameAsync(0, pending.Token);
                 pending.Token.ThrowIfCancellationRequested();
                 if (frame is not null)
@@ -61,29 +78,20 @@ internal sealed class InspectorMediaPreview : UserControl
                             Marshal.Copy(frame.Bgra, y * frame.Width * 4, buffer.Address + y * buffer.RowBytes, frame.Width * 4);
                         }
                     }
-                    fields.Children.Add(new Image { Source = bitmap, Stretch = Stretch.Uniform, MaxHeight = 176 });
+                    Content = new Image { Source = bitmap, Stretch = Stretch.Uniform };
                 }
-                fields.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSize"), $"{player.Width} × {player.Height}"));
+                else
+                {
+                    Content = InspectorRow.Description(UiLanguage.Resource("InspectorNoPreview"));
+                }
             }
             else
             {
-                scope = new SourceScope { IsHitTestVisible = false, Height = 132 };
-                scope.Failed += message => fields.Children.Add(InspectorRow.Description(message));
-                fields.Children.Add(scope);
+                scope = new SourceScope { IsHitTestVisible = false };
+                scope.Failed += message => Metadata.Children.Add(InspectorRow.Description(message));
+                Content = scope;
                 scope.Show(player);
                 source = player;
-            }
-            if (asset.Kind != AssetKind.Image)
-            {
-                fields.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceDuration"), $"{player.DurationSeconds:0.###} s"));
-            }
-            if (player.HasAudio)
-            {
-                fields.Children.Add(InspectorRow.Description(UiLanguage.Resource("AssetAudio")));
-            }
-            if (player.Score is { } score)
-            {
-                fields.Children.Add(InspectorRow.Description(UiLanguage.Resource("InspectorMidiNotes", score.Notes.Length)));
             }
         }
         catch (OperationCanceledException) when (pending.IsCancellationRequested)
@@ -93,7 +101,7 @@ internal sealed class InspectorMediaPreview : UserControl
         {
             if (request == pending)
             {
-                fields.Children.Add(InspectorRow.Description(error.Message));
+                Content = InspectorRow.Description(error.Message);
             }
         }
         finally

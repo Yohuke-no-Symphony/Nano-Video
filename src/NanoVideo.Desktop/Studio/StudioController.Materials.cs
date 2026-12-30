@@ -80,7 +80,7 @@ internal sealed partial class StudioController
             hidden = program.Properties.Where(p => p.Widget == "hide").Select(p => p.Name).ToHashSet();
             if (ProjectReferences.Effects(Document.Sequence).Any(e => e.Material?.MaterialId == asset.Id))
             {
-                properties.Children.Add(new MaterialCompositionView(preview, transport));
+                ShowCompositionPreview();
             }
             else
             {
@@ -189,22 +189,29 @@ internal sealed partial class StudioController
             Save(asset with { RenderQueue = v == "" ? null : int.Parse(v) }), input: queue);
     }
 
+    private void ShowCompositionPreview()
+    {
+        var tool = buildingInspector?.Tool ?? MainInspector;
+        tool.ShowPreview(new MaterialCompositionView(preview, transport), UiLanguage.Resource("MaterialComposition"));
+    }
+
     private void ShowMaterialSample(ProjectResource resource)
     {
-        properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("MaterialSample")));
+        var tool = buildingInspector?.Tool ?? MainInspector;
+        var summary = UiLanguage.Resource("MaterialSample");
         if (!trust.Allows(Document))
         {
-            properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("InspectorPreviewUntrusted")));
+            tool.ShowPreview(InspectorRow.Description(UiLanguage.Resource("InspectorPreviewUntrusted")), summary);
             return;
         }
         if (File is { } file && assets.Model.Find(resource.Id) is { } row)
         {
-            properties.Children.Add(new AssetThumbnail
+            tool.ShowPreview(new AssetThumbnail
             {
                 Name = "MaterialSample", DecodeWidth = 480, Height = 146, Stretch = Stretch.Uniform,
                 DataContext = new AssetChoice(0, resource.Id, resource.Name, resource.Path, row.Icon,
                     Preview: MaterialPreview(file, resource, row, 180))
-            });
+            }, summary);
         }
     }
 

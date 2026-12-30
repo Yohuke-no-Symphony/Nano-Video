@@ -21,6 +21,7 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private readonly StackPanel styles = new() { Margin = new(12), Spacing = 6 };
+    private WorkbenchTool StylesTool => Window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Styles);
     private TextSelectionModel textSelection = null!;
     private string sampleText = "NanoVideo  Aa";
     private FontFamilyIndex? fontFamilies;
@@ -128,8 +129,8 @@ internal sealed partial class StudioController
 
     private void RefreshStyles()
     {
-        if (!Window.Workbench.IsVisible(WorkbenchPanel.Styles) && !editingStyle.HasValue &&
-            (SequenceEditor.SelectedClips.Count <= 1 || textSelection.Clips.Length != SequenceEditor.SelectedClips.Count))
+        StylesTool.Preview.Content = null;
+        if (!Window.Workbench.IsVisible(WorkbenchPanel.Styles))
         {
             styles.Children.Clear();
             return;
@@ -191,7 +192,8 @@ internal sealed partial class StudioController
             current = asset is null ? textSelection.Current() : ReadStyle(asset);
             if (asset is not null)
             {
-                styles.Children.Add(StyleSample(current));
+                var tool = styles == this.styles ? StylesTool : pin?.Tool ?? MainInspector;
+                tool.ShowPreview(StyleSample(current));
                 styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount",
                     assets.Model.Find(asset.Id)?.References ?? 0)));
             }

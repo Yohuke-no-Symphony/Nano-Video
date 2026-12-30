@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -21,7 +22,7 @@ internal static class NativeVariantProbe
     [STAThread]
     public static int Main(string[] args)
     {
-        var inspectors = args is [_, "--inspectors" or "--inspector-api"];
+        var inspectors = args is [_, "--inspectors" or "--inspector-api" or "--headless-inspectors"];
         if (args.Length != 1 && !inspectors)
         {
             Console.Error.WriteLine("Specify the screenshot directory.");
@@ -34,7 +35,16 @@ internal static class NativeVariantProbe
         var exit = 1;
         try
         {
-            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            var app = AppBuilder.Configure<App>();
+            if (args is [_, "--headless-inspectors"])
+            {
+                app.UseSkia().UseHeadless(new() { UseHeadlessDrawing = false });
+            }
+            else
+            {
+                app.UsePlatformDetect();
+            }
+            app.SetupWithoutStarting();
             Dispatcher.UIThread.Post(async () =>
             {
                 try
@@ -96,6 +106,7 @@ internal static class NativeVariantProbe
             var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
             var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
             var primary = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+            var inspector = window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties);
             if (apiOnly)
             {
                 await NativeInspectorExample.VerifyAsync(studio, host, editor, primary, SaveView, token);
@@ -112,14 +123,14 @@ internal static class NativeVariantProbe
             foreach (var language in new[] { "zh-CN", "en-US", "ja-JP" })
             {
                 UiLanguage.Use(language);
-                primary.Width = 264;
-                primary.Background = Avalonia.Media.Brush.Parse("#1B1E20");
+                inspector.DockHost.Width = 264;
+                inspector.DockHost.Background = Avalonia.Media.Brush.Parse("#1B1E20");
                 assets.SelectResource(style.Id);
                 window.ShowPanel(WorkbenchPanel.Properties);
                 await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
                 await Task.Delay(360, token);
                 SavePanel("style-" + language);
-                if (!primary.GetVisualDescendants().OfType<TextBox>().Any(t => t.Name == "InspectorStyleSample") ||
+                if (!inspector.Preview.GetVisualDescendants().OfType<TextBox>().Any(t => t.Name == "InspectorStyleSample") ||
                     primary.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text == style.Name) != 1)
                 {
                     throw new InvalidOperationException(string.Join(", ", primary.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)));
@@ -163,13 +174,14 @@ internal static class NativeVariantProbe
             var clip = track.Clips.Single();
             editor.Select(new(track.Id, clip.Id));
             window.ShowPanel(WorkbenchPanel.Properties);
-            effects.Width = 320;
+            inspector.DockHost.Width = 320;
             effects.Background = Avalonia.Media.Brush.Parse("#1B1E20");
             var component = clip.Components.Single();
             while (editor.CurrentComponentFrame(component.Id) is null)
             {
                 await Task.Delay(100, token);
             }
+            await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded, token);
             var debug = effects.GetVisualDescendants().OfType<InspectorSection>().Single(s => s.Name == "ComponentDebug");
             debug.IsExpanded = true;
             debug.BringIntoView();
@@ -191,7 +203,7 @@ internal static class NativeVariantProbe
 
             void SavePanel(string name)
             {
-                SaveView(primary, name);
+                SaveView(inspector.DockHost, name);
             }
             void SaveView(Control view, string name)
             {

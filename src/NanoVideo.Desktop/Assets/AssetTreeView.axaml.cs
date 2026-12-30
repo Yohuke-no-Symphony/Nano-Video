@@ -16,6 +16,7 @@ namespace NanoVideo.Desktop.Assets;
 
 public sealed partial class AssetTreeView : UserControl
 {
+    public static TimeSpan PingDuration { get; } = TimeSpan.FromSeconds(1.5);
     internal AssetTreeViewModel Model { get; } = new();
     internal event Action<AssetTreeRow[]>? InspectionRequested;
     internal event Action? ImportRequested;
@@ -174,7 +175,7 @@ public sealed partial class AssetTreeView : UserControl
                 Tree.ScrollIntoView(row);
             }
         }, DispatcherPriority.Loaded);
-        pingTimer = DispatcherTimer.RunOnce(ClearPing, TimeSpan.FromSeconds(1.5));
+        pingTimer = DispatcherTimer.RunOnce(ClearPing, PingDuration);
     }
 
     private void ClearPing()

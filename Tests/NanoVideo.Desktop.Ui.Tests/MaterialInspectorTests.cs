@@ -245,7 +245,8 @@ public sealed class MaterialInspectorTests
             Assert.Equal(new Vector2(2, 3), Instance().VectorParameters["offset"]);
             Assert.Same(original.Curves, Instance().Curves);
             Assert.False(Reset(effects, "amount").IsEnabled);
-            Assert.Contains(effects.GetVisualDescendants().OfType<Control>(), c => c.Name == "MaterialComposition");
+            var preview = window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties).Preview;
+            Assert.Contains(preview.GetVisualDescendants().OfType<Control>(), c => c.Name == "MaterialComposition");
             var animated = Assert.Single(effects.GetVisualDescendants().OfType<Button>(),
                 b => b.Content is WorkbenchIcon { Kind: "Keyframe" } && b.Classes.Contains("primary"));
             Assert.Contains(UiLanguage.Get("MaterialAnimated"), Assert.IsType<string>(ToolTip.GetTip(animated)));

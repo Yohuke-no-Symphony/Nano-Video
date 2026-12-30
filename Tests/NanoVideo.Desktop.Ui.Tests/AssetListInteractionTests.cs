@@ -63,6 +63,11 @@ public sealed class AssetListInteractionTests
         void AssertVisible(AssetTreeRow target)
         {
             var item = Assert.IsType<ListBoxItem>(tree.Tree.ContainerFromItem(target));
+            var highlight = Assert.Single(item.GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("assetPing") && border.IsEffectivelyVisible);
+            Assert.False(highlight.IsHitTestVisible);
+            Assert.True(highlight.BorderThickness.Left >= 2);
+            Assert.True(highlight.Bounds.Width >= item.Bounds.Width - 16);
             var center = item.TranslatePoint(new Rect(item.Bounds.Size).Center, tree.Tree)!.Value;
             Assert.InRange(center.Y, 0, tree.Tree.Bounds.Height);
         }
