@@ -178,6 +178,7 @@ public sealed class WorkbenchLayoutTests
             _ = new StudioController(window, new(folder.FullName));
             window.Width = window.MinWidth;
             window.Show();
+            WindowHeaderAssertions.Check(window);
             var menus = window.MenuBar.Items.Cast<MenuItem>().ToArray();
             string[] groups = ["File", "Edit", "Assets", "Code", "Playback", "Visual", "View", "Layout", "Help"];
             foreach (var pack in UiLanguage.Packs)
@@ -185,7 +186,10 @@ public sealed class WorkbenchLayoutTests
                 UiLanguage.Use(pack.LanguageID);
                 Render(window);
                 Assert.Equal(groups.Select(UiLanguage.Get), menus.Select(menu => menu.Header as string));
-                Assert.True(window.MenuBar.Bounds.Right <= window.TitleBar.Bounds.Width);
+                var surface = window.Header.TitleBar;
+                var menuEnd = window.MenuBar.TranslatePoint(new Point(window.MenuBar.Bounds.Width, 0), surface)!.Value;
+                var actions = window.TaskCenter.TranslatePoint(default, surface)!.Value;
+                Assert.True(menuEnd.X <= actions.X);
                 Assert.Equal(UiLanguage.Get("Settings"), Assert.IsType<MenuItem>(menus[1].Items.Last()).Header);
                 Assert.Equal(UiLanguage.Get("About"), Assert.IsType<MenuItem>(menus[^1].Items.Last()).Header);
             }
@@ -229,7 +233,7 @@ public sealed class WorkbenchLayoutTests
             var first = Assert.IsType<MenuItem>(window.MenuBar.Items[0]);
             Assert.Equal("文件", first.Header);
             Assert.True(window.MenuBar.Bounds.Width > 0);
-            Assert.Contains(window.MenuBar, window.TitleBar.GetVisualDescendants());
+            Assert.Contains(window.MenuBar, window.Header.TitleBar.GetVisualDescendants());
             window.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
             Assert.True(executed);
         }

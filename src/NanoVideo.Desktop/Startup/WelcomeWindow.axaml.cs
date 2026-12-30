@@ -19,7 +19,7 @@ public sealed partial class WelcomeWindow : Window
     public WelcomeWindow()
     {
         InitializeComponent();
-        WindowHeader.Attach(this);
+        Header.Connect(this);
         Closed += (_, _) =>
         {
             lifetime.Cancel();

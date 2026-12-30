@@ -21,6 +21,7 @@ internal static class PreviewBenchmark
             Title = UiLanguage.Get("PreviewBenchmarkTitle"),
             Width = 960, Height = 540, CanResize = false, Content = view
         };
+        WindowHeader.Attach(window);
         var cancel = new CancellationTokenSource();
         window.Closed += (_, _) => cancel.Cancel();
         window.Opened += async (_, _) =>

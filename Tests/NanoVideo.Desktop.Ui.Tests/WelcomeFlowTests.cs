@@ -25,6 +25,7 @@ public sealed class WelcomeFlowTests
         try
         {
             welcome.Show();
+            WindowHeaderAssertions.Check(welcome);
             welcome.OpenSelected.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             while (welcome.IsVisible && !model.HasError)

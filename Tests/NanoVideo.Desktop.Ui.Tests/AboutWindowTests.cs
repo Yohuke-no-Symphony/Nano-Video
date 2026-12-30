@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Views;
@@ -32,6 +33,15 @@ public sealed class AboutWindowTests : IDisposable
             var about = Assert.IsType<AboutWindow>(Assert.Single(welcome.OwnedWindows));
             Click(welcome, welcome.AboutButton);
             Assert.Same(about, Assert.Single(welcome.OwnedWindows));
+            WindowHeaderAssertions.Check(about);
+            var header = Assert.Single(about.GetVisualDescendants().OfType<WindowHeader>());
+            foreach (var insets in new[] { new Thickness(76, 0, 12, 0), new Thickness(12, 0, 148, 0) })
+            {
+                header.TitleBar.Margin = insets;
+                about.UpdateLayout();
+                var center = header.Caption.TranslatePoint(new Point(header.Caption.Bounds.Width / 2, 0), about)!.Value;
+                Assert.InRange(Math.Abs(center.X - about.Bounds.Width / 2), 0, 1);
+            }
             Assert.Equal("project", welcome.Filter.Text);
             welcome.Close();
             Assert.False(about.IsVisible);

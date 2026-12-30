@@ -29,51 +29,10 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
   </Window.Styles>
-  <Grid ColumnDefinitions="217,*" IsEnabled="{Binding Available}">
-    <Border Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}"
-            BorderThickness="0,0,1,0" Padding="14,20,14,14">
-      <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <StackPanel Orientation="Horizontal" Spacing="10" Margin="7,3,0,25">
-          <Path Data="M1 8 V13 M5 5 V16 M9 1 V20 M13 7 V14 M17 4 V17 M21 8 V13"
-                Width="23" Height="21" VerticalAlignment="Center" Stroke="{DynamicResource WorkbenchAccent}"
-                StrokeThickness="2.25" StrokeLineCap="Round" />
-          <TextBlock Text="NanoVideo" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
-        </StackPanel>
-        <StackPanel Grid.Row="1" Spacing="9">
-          <Button x:Name="NewProject" Classes="action primary" Click="OnNew">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="New" /><TextBlock Text="{DynamicResource NV.NewProjectTitle}" />
-            </StackPanel>
-          </Button>
-          <Button Classes="action" Click="OnOpen">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="FolderOpen" /><TextBlock Text="{DynamicResource NV.Open}" />
-            </StackPanel>
-          </Button>
-        </StackPanel>
-        <StackPanel Grid.Row="3" Spacing="2">
-          <Button Classes="action flat" Click="OnSettings">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="Settings" /><TextBlock Text="{DynamicResource NV.Settings}" />
-            </StackPanel>
-          </Button>
-          <Button x:Name="AboutButton" Classes="action flat" Click="OnAbout">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="About" /><TextBlock Text="{DynamicResource NV.About}" />
-            </StackPanel>
-          </Button>
-          <Button Classes="action flat" IsCancel="True" IsVisible="{Binding CanReturn}" Click="OnBack">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <wb:WorkbenchIcon Kind="Layout" /><TextBlock Text="{DynamicResource NV.BackToWorkbench}" />
-            </StackPanel>
-          </Button>
-        </StackPanel>
-      </Grid>
-    </Border>
-    <Grid Grid.Column="1" Margin="22,20,22,18" RowDefinitions="Auto,*,Auto" RowSpacing="14">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="{DynamicResource NV.RecentProjects}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-        <TextBox Grid.Column="1" x:Name="Filter" Width="253" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.SearchRecentProjects}">
+  <Grid RowDefinitions="Auto,*">
+    <wb:WindowHeader x:Name="Header">
+      <wb:WindowHeader.SearchContent>
+        <TextBox x:Name="Filter" Width="253" IsEnabled="{Binding Available}" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.SearchRecentProjects}">
           <TextBox.InnerLeftContent>
             <wb:WorkbenchIcon Kind="Search" Margin="8,0,0,0" Foreground="{DynamicResource WorkbenchMuted}" />
           </TextBox.InnerLeftContent>
@@ -83,48 +42,93 @@
             </Button>
           </TextBox.InnerRightContent>
         </TextBox>
-      </Grid>
-      <ListBox Grid.Row="1" x:Name="Recent" ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected, Mode=TwoWay}"
-               Background="Transparent" BorderThickness="0" DoubleTapped="OnDoubleTap" ContextRequested="OnMenu"
-               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="local:RecentProjectRow">
-            <Grid ColumnDefinitions="36,*,Auto,Auto" ColumnSpacing="10">
-              <Border Background="#32474A" CornerRadius="7" Height="36" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="#A0E8D8" FontSize="16"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" ToolTip.Tip="{Binding Path}">
-                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Path}" Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis" FontSize="11" />
+      </wb:WindowHeader.SearchContent>
+    </wb:WindowHeader>
+    <Grid Grid.Row="1" ColumnDefinitions="217,*" IsEnabled="{Binding Available}">
+      <Border Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}"
+              BorderThickness="0,0,1,0" Padding="14,20,14,14">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="7,3,0,25">
+            <Path Data="M1 8 V13 M5 5 V16 M9 1 V20 M13 7 V14 M17 4 V17 M21 8 V13"
+                  Width="23" Height="21" VerticalAlignment="Center" Stroke="{DynamicResource WorkbenchAccent}"
+                  StrokeThickness="2.25" StrokeLineCap="Round" />
+            <TextBlock Text="NanoVideo" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Spacing="9">
+            <Button x:Name="NewProject" Classes="action primary" Click="OnNew">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <wb:WorkbenchIcon Kind="New" /><TextBlock Text="{DynamicResource NV.NewProjectTitle}" />
               </StackPanel>
-              <TextBlock Grid.Column="2" IsVisible="{Binding Missing}" Text="{DynamicResource NV.Missing}" Foreground="#F7AF83" VerticalAlignment="Center" FontSize="12" />
-              <StackPanel Grid.Column="3" Orientation="Horizontal">
-                <Button Classes="tool" Classes.pinned="{Binding Pinned}" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}" Click="OnPin">
-                  <wb:WorkbenchIcon Kind="Pin" />
-                </Button>
-                <Button Classes="tool" Click="OnReveal" ToolTip.Tip="{DynamicResource NV.RevealProject}" AutomationProperties.Name="{DynamicResource NV.RevealProject}">
-                  <wb:WorkbenchIcon Kind="Reveal" />
-                </Button>
-                <Button Classes="tool" Click="OnRemove" ToolTip.Tip="{DynamicResource NV.RemoveRecentProject}" AutomationProperties.Name="{DynamicResource NV.RemoveRecentProject}">
-                  <wb:WorkbenchIcon Kind="Remove" />
-                </Button>
+            </Button>
+            <Button Classes="action" Click="OnOpen">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <wb:WorkbenchIcon Kind="FolderOpen" /><TextBlock Text="{DynamicResource NV.Open}" />
               </StackPanel>
-            </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <StackPanel Grid.Row="1" IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center"
-                  Spacing="12" IsHitTestVisible="False">
-        <wb:WorkbenchIcon Kind="FolderOpen" Width="42" Height="42" HorizontalAlignment="Center" Foreground="#707B80" />
-        <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource WorkbenchMuted}" />
-      </StackPanel>
-      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <TextBlock IsVisible="{Binding HasError}" Text="{Binding Error}" Foreground="#F7AF83" VerticalAlignment="Center" TextWrapping="Wrap"
-                   MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ErrorDetail}" />
-        <ProgressBar IsVisible="{Binding Loading}" IsIndeterminate="True" Height="3" VerticalAlignment="Center" />
-        <Button Grid.Column="1" x:Name="OpenSelected" Content="{DynamicResource NV.OpenSelectedProject}" Padding="17,6"
-                Click="OnSelected" IsDefault="True" IsEnabled="{Binding CanOpen}" />
+            </Button>
+          </StackPanel>
+          <StackPanel Grid.Row="3" Spacing="2">
+            <Button Classes="action flat" Click="OnSettings">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <wb:WorkbenchIcon Kind="Settings" /><TextBlock Text="{DynamicResource NV.Settings}" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="AboutButton" Classes="action flat" Click="OnAbout">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <wb:WorkbenchIcon Kind="About" /><TextBlock Text="{DynamicResource NV.About}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="action flat" IsCancel="True" IsVisible="{Binding CanReturn}" Click="OnBack">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <wb:WorkbenchIcon Kind="Layout" /><TextBlock Text="{DynamicResource NV.BackToWorkbench}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Grid Grid.Column="1" Margin="22,20,22,18" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+        <TextBlock Text="{DynamicResource NV.RecentProjects}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <ListBox Grid.Row="1" x:Name="Recent" ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0" DoubleTapped="OnDoubleTap" ContextRequested="OnMenu"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:RecentProjectRow">
+              <Grid ColumnDefinitions="36,*,Auto,Auto" ColumnSpacing="10">
+                <Border Background="#32474A" CornerRadius="7" Height="36" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="#A0E8D8" FontSize="16"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" ToolTip.Tip="{Binding Path}">
+                  <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Path}" Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis" FontSize="11" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" IsVisible="{Binding Missing}" Text="{DynamicResource NV.Missing}" Foreground="#F7AF83" VerticalAlignment="Center" FontSize="12" />
+                <StackPanel Grid.Column="3" Orientation="Horizontal">
+                  <Button Classes="tool" Classes.pinned="{Binding Pinned}" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}" Click="OnPin">
+                    <wb:WorkbenchIcon Kind="Pin" />
+                  </Button>
+                  <Button Classes="tool" Click="OnReveal" ToolTip.Tip="{DynamicResource NV.RevealProject}" AutomationProperties.Name="{DynamicResource NV.RevealProject}">
+                    <wb:WorkbenchIcon Kind="Reveal" />
+                  </Button>
+                  <Button Classes="tool" Click="OnRemove" ToolTip.Tip="{DynamicResource NV.RemoveRecentProject}" AutomationProperties.Name="{DynamicResource NV.RemoveRecentProject}">
+                    <wb:WorkbenchIcon Kind="Remove" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Row="1" IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Spacing="12" IsHitTestVisible="False">
+          <wb:WorkbenchIcon Kind="FolderOpen" Width="42" Height="42" HorizontalAlignment="Center" Foreground="#707B80" />
+          <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource WorkbenchMuted}" />
+        </StackPanel>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock IsVisible="{Binding HasError}" Text="{Binding Error}" Foreground="#F7AF83" VerticalAlignment="Center" TextWrapping="Wrap"
+                     MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ErrorDetail}" />
+          <ProgressBar IsVisible="{Binding Loading}" IsIndeterminate="True" Height="3" VerticalAlignment="Center" />
+          <Button Grid.Column="1" x:Name="OpenSelected" Content="{DynamicResource NV.OpenSelectedProject}" Padding="17,6"
+                  Click="OnSelected" IsDefault="True" IsEnabled="{Binding CanOpen}" />
+        </Grid>
       </Grid>
     </Grid>
   </Grid>

@@ -79,8 +79,7 @@ public sealed class ReferenceSelectionTests
                 Render(window);
                 var dialog = Assert.Single(window.OwnedWindows.OfType<AssetSelectionWindow>());
                 Render(dialog);
-                Assert.True(dialog.ExtendClientAreaToDecorationsHint);
-                Assert.Single(dialog.GetVisualDescendants().OfType<WindowHeader>());
+                WindowHeaderAssertions.Check(dialog);
                 return dialog;
             }
 
@@ -96,7 +95,11 @@ public sealed class ReferenceSelectionTests
             var preview = dialog.FindControl<AssetThumbnail>("LargePreview")!;
             await Until(dialog, () => preview.Source is not null, token);
             Assert.Equal(80, preview.Source!.Size.Width);
-            model.Query = "movie";
+            dialog.Width = dialog.MinWidth;
+            Render(dialog);
+            WindowHeaderAssertions.Check(dialog);
+            Assert.True(dialog.Search.IsFocused);
+            dialog.Search.Text = "movie";
             Render(dialog);
             Assert.Equal(video.Id, Assert.Single(model.Matches).Id);
             await Until(dialog, () => preview.Source?.Size.Width == 128, token);

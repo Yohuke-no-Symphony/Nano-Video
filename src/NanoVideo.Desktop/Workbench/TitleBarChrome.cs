@@ -9,17 +9,15 @@ internal sealed class TitleBarChrome
 {
     internal const double MINIMUM_HEIGHT = 38;
     private readonly Window window;
-    private readonly Border header;
-    private readonly Grid surface;
+    private readonly WindowHeaderLayout surface;
     private nint toolbar;
     private bool pending;
     private bool closed;
 
-    public TitleBarChrome(Window window, Border header, Grid surface)
+    public TitleBarChrome(Window window, WindowHeaderLayout surface)
     {
         this.window = window;
         window.ExtendClientAreaToDecorationsHint = true;
-        this.header = header;
         this.surface = surface;
         window.Opened += Schedule;
         window.ScalingChanged += Schedule;
@@ -40,6 +38,7 @@ internal sealed class TitleBarChrome
     private void Changed(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
         if (e.Property == Window.WindowStateProperty || e.Property == Window.WindowDecorationMarginProperty
+            || e.Property == Window.CanMinimizeProperty || e.Property == Window.CanMaximizeProperty
             || e.Property == TopLevel.ClientSizeProperty || e.Property == Visual.IsVisibleProperty)
         {
             Schedule(sender, EventArgs.Empty);
@@ -71,8 +70,12 @@ internal sealed class TitleBarChrome
         }
         var full = window.WindowState == WindowState.FullScreen;
         var height = MINIMUM_HEIGHT;
-        var right = !full && OperatingSystem.IsWindows() ? Math.Max(148, window.WindowDecorationMargin.Right) : 12;
-        var insets = new Thickness(!full && OperatingSystem.IsMacOS() ? 92 : 12, 0, right, 0);
+        var insets = new Thickness(!full && OperatingSystem.IsMacOS() ? 92 : 12, 0, 12, 0);
+        if (!full && OperatingSystem.IsWindows())
+        {
+            var buttons = WindowsCaption.Measure(window);
+            insets = new(12, 0, Math.Max(buttons + 10, window.WindowDecorationMargin.Right), 0);
+        }
         if (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64
             && window.TryGetPlatformHandle() is { HandleDescriptor: "NSWindow", Handle: not 0 } handle)
         {
@@ -94,7 +97,7 @@ internal sealed class TitleBarChrome
             }
         }
         surface.Margin = insets;
-        header.Height = height;
+        surface.RowDefinitions[0].Height = new GridLength(height - insets.Bottom);
         window.ExtendClientAreaTitleBarHeightHint = height;
     }
 }

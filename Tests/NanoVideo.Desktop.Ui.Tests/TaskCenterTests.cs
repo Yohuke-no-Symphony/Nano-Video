@@ -194,7 +194,9 @@ public sealed class TaskCenterTests : IDisposable
                 Assert.Contains("98%", texts);
                 Assert.Contains("保存", texts);
                 Assert.Equal(UiLanguage.Format("Tasks.Button", 1), AutomationProperties.GetName(button));
-                Assert.True(window.TaskCenter.Bounds.Right <= window.TitleBar.Bounds.Width);
+                var surface = window.Header.TitleBar;
+                var end = window.TaskCenter.TranslatePoint(new Point(window.TaskCenter.Bounds.Width, 0), surface)!.Value;
+                Assert.True(end.X <= surface.Bounds.Width + 1);
             }
 
             var cancel = content.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TaskCancelButton");

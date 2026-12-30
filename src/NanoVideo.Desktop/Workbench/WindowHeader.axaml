@@ -1,14 +1,21 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:chrome="using:Avalonia.Controls.Chrome"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
              x:Class="NanoVideo.Desktop.Workbench.WindowHeader">
-  <Border x:Name="HeaderBar" Height="38" Background="{DynamicResource WorkbenchSurface}"
+  <Border Background="{DynamicResource WorkbenchSurface}"
           BorderThickness="0,0,0,1" BorderBrush="{DynamicResource WorkbenchBorder}"
           chrome:WindowDecorationProperties.ElementRole="TitleBar">
-    <Grid x:Name="TitleBar">
-      <TextBlock x:Name="Caption" FontWeight="SemiBold" FontSize="13"
+    <wb:WindowHeaderLayout x:Name="TitleBar" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto">
+      <ContentControl x:Name="MenuHost" VerticalAlignment="Center"
+                      chrome:WindowDecorationProperties.ElementRole="User" />
+      <TextBlock x:Name="Caption" Grid.Column="1" FontWeight="Medium" FontSize="13"
                  Foreground="{DynamicResource WorkbenchText}" IsHitTestVisible="False"
                  TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-    </Grid>
+      <ContentControl x:Name="ActionHost" Grid.Column="3" VerticalAlignment="Center"
+                      chrome:WindowDecorationProperties.ElementRole="User" />
+      <ContentControl x:Name="SearchHost" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" HorizontalContentAlignment="Stretch"
+                      chrome:WindowDecorationProperties.ElementRole="User" />
+    </wb:WindowHeaderLayout>
   </Border>
 </UserControl>

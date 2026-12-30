@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
-using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Assets;
 
@@ -13,7 +12,7 @@ internal sealed partial class AssetSelectionWindow : Window
     internal AssetSelectionWindow(AssetSelectionViewModel model)
     {
         InitializeComponent();
-        WindowHeader.Attach(this);
+        Header.Connect(this);
         DataContext = this.model = model;
         Opened += (_, _) =>
         {

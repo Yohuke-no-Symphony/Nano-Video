@@ -50,7 +50,7 @@ public sealed partial class MainWindow : Window
         RefreshLabels();
         UiLanguage.Changed += RefreshLabels;
         SizeChanged += (_, _) => QuickActions.IsVisible = Bounds.Width >= 980;
-        _ = new TitleBarChrome(this, HeaderBar, TitleBar);
+        Header.Connect(this);
     }
 
     internal WorkbenchController Workbench { get; }

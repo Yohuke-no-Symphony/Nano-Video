@@ -1088,6 +1088,7 @@ internal static class NativeWorkbenchProbe
             {
                 UiLanguage.Use(pack.LanguageID);
                 await Task.Delay(120, token);
+                WindowHeaderAssertions.Check(about);
                 Save(about, output, $"about-{pack.LanguageID}.png");
             }
         }

@@ -1,13 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
         xmlns:vm="using:NanoVideo.Desktop.ViewModels"
         xmlns:tasks="using:NanoVideo.Desktop.Tasks"
         x:Class="NanoVideo.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
         Width="1440" Height="900" MinWidth="740" MinHeight="480"
-        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="38"
         WindowStartupLocation="CenterScreen" Background="#151719"
         Foreground="{DynamicResource WorkbenchText}">
   <Window.Styles>
@@ -18,23 +17,22 @@
     </Style>
   </Window.Styles>
   <Grid RowDefinitions="Auto,*,28">
-    <Border x:Name="HeaderBar" Height="38" Background="{DynamicResource WorkbenchSurface}" BorderThickness="0,0,0,1"
-            BorderBrush="{DynamicResource WorkbenchBorder}" chrome:WindowDecorationProperties.ElementRole="TitleBar">
-      <Grid x:Name="TitleBar" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+    <wb:WindowHeader x:Name="Header">
+      <wb:WindowHeader.MenuContent>
         <Menu x:Name="MenuBar" Background="Transparent"
-              VerticalAlignment="Center" chrome:WindowDecorationProperties.ElementRole="User">
+              VerticalAlignment="Center">
           <MenuItem x:Name="PanelMenu" Header="{DynamicResource NV.View}" />
           <MenuItem x:Name="LayoutMenu" Header="{DynamicResource NV.Layout}" />
         </Menu>
-        <TextBlock Grid.Column="1" Text="{Binding WindowTitle}" TextTrimming="CharacterEllipsis"
-                   FontWeight="Medium" FontSize="13" Foreground="{DynamicResource WorkbenchMuted}"
-                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False" />
-        <StackPanel x:Name="QuickActions" Grid.Column="2" Orientation="Horizontal" Spacing="3"
-                    VerticalAlignment="Center" chrome:WindowDecorationProperties.ElementRole="User" />
-        <tasks:TaskCenterView x:Name="TaskCenter" Grid.Column="3" VerticalAlignment="Center"
-                              chrome:WindowDecorationProperties.ElementRole="User" />
-      </Grid>
-    </Border>
+      </wb:WindowHeader.MenuContent>
+      <wb:WindowHeader.ActionContent>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <StackPanel x:Name="QuickActions" Orientation="Horizontal" Spacing="3"
+                      VerticalAlignment="Center" />
+          <tasks:TaskCenterView x:Name="TaskCenter" VerticalAlignment="Center" />
+        </StackPanel>
+      </wb:WindowHeader.ActionContent>
+    </wb:WindowHeader>
     <Border Grid.Row="1" x:Name="DockArea" Padding="6" ClipToBounds="True" />
     <Border Grid.Row="2" Padding="12,0" Background="{DynamicResource WorkbenchSurface}"
             BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
