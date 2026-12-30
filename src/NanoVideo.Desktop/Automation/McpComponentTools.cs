@@ -145,7 +145,7 @@ internal static class McpComponentTools
                     type = ComponentCatalog.SourceName(source.Kind), stage = ComponentStage.Content,
                     componentId = clip.Id, source.Enabled, source.AssetId
                 },
-                LayerMask => new { type = "Mask", stage = ComponentStage.Mask, objectId = clip.Id },
+                LayerMask mask => new { type = "Mask", stage = ComponentStage.Mask, objectId = clip.Id, enabled = !mask.Disabled },
                 EffectInstance effect => new
                 {
                     type = effect.Role.ToString(), effect.Stage, componentId = effect.Id, effect.Enabled,

@@ -198,9 +198,13 @@ public sealed class PrimaryContentInspectorTests
             void Replace(ClipKind kind)
             {
                 Render();
-                var button = primary.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReplaceContent");
-                var menu = Assert.IsType<MenuFlyout>(button.Flyout);
-                menu.Items.OfType<MenuItem>().Single(item => item.Name == "Content" + kind).Command!.Execute(null);
+                var card = primary.GetVisualDescendants().OfType<InspectorCard>().Single(c => c.Slot == "Content");
+                var button = card.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "InspectorCardMenu");
+                var items = Assert.IsType<MenuFlyout>(button.Flyout).Items.OfType<MenuItem>();
+                var action = kind == ClipKind.Empty ? items.Single(item => item.Name == "ComponentRemoveContent")
+                    : items.Single(item => item.Name == "ComponentReplace").Items.OfType<MenuItem>()
+                        .Single(item => item.Name == "Content" + kind);
+                action.Command!.Execute(null);
                 Assert.Equal(kind, Current().Kind);
             }
             bool CanExtract()

@@ -50,6 +50,23 @@ public sealed class ClipComponentStackTests
     }
 
     [Fact]
+    public void InspectorOrderIsOptionalAndDoesNotChangeMountedSlots()
+    {
+        var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 3) { Mask = new() };
+        var track = new Track(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] };
+        Assert.DoesNotContain(nameof(Clip.InspectorOrder), JsonSerializer.Serialize(track));
+        var legacy = JsonSerializer.SerializeToElement(track).Deserialize<Track>()!;
+        Assert.Null(legacy.InspectorOrder);
+        Assert.Null(Assert.Single(legacy.Clips).InspectorOrder);
+
+        var sorted = clip with { InspectorOrder = [new("Mask", clip.Id), new("Content", clip.Id)] };
+        var restored = JsonSerializer.SerializeToElement(sorted).Deserialize<Clip>()!;
+        Assert.Equal(sorted.InspectorOrder, restored.InspectorOrder);
+        Assert.Same(restored.Transform, restored.MountedComponents.First());
+        Assert.Same(restored.ComponentStack.Content, restored.MountedComponents.ElementAt(1));
+    }
+
+    [Fact]
     public void EmptyHostNeedsAnActiveSourceToProducePicture()
     {
         var clip = new Clip(Guid.NewGuid(), "Empty", ClipKind.Empty, 0, 4);

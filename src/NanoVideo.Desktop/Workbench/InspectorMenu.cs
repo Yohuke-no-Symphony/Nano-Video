@@ -21,7 +21,10 @@ internal sealed class InspectorMenu
 
     internal Button Trigger { get; }
 
-    internal MenuItem Add(string icon, string key, Action? execute, params object[] args)
+    internal MenuItem Add(string icon, string key, Action? execute, params object[] args) =>
+        Insert(flyout.Items.Count, icon, key, execute, args);
+
+    internal MenuItem Insert(int index, string icon, string key, Action? execute, params object[] args)
     {
         var item = WorkbenchMenu.Item(icon, "", execute is null ? null : () =>
         {
@@ -33,7 +36,7 @@ internal sealed class InspectorMenu
         });
         item.Name = key;
         UiLanguage.Bind(item, MenuItem.HeaderProperty, key, args);
-        flyout.Items.Add(item);
+        flyout.Items.Insert(index, item);
         Trigger.IsVisible = true;
         return item;
     }

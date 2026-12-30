@@ -158,6 +158,47 @@ public sealed class VfxPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task DisablingAMaskRestoresBothThePictureAndItsParticleEmissionArea()
+    {
+        var graph = VfxGraphs.Create("Mask");
+        graph = graph with { Graph = graph.Graph with
+        {
+            Nodes = graph.Graph.Nodes.Select(node => node.Kind switch
+            {
+                "VfxPoint" => NodeCatalog.Create("VfxImageMask", 0, 0) with { Id = node.Id },
+                "VfxEmit" => NodeInputs.WithValue(node, "burst", "100"),
+                "VfxInitialize" => NodeInputs.WithValue(node, "radius", ".02"),
+                _ => node
+            }).ToArray()
+        } };
+        var file = Document(graph);
+        var track = file.Document.Sequence.Tracks[0];
+        var shape = track.Clips[0].WithContent(new ShapeContent { Shape = new() { Fill = 0xFF0000FF } }) with
+        {
+            Curves = [new("MaskOffset", [new(0, new Vector2(-60, 0)), new(1, new Vector2(60, 0))])]
+        };
+        var mask = new LayerMask { Width = 40, Height = 80, Feather = 2 };
+        var document = file.Document with { Graphs = [graph] };
+        ProjectDocument WithMask(LayerMask? value) => document with
+        {
+            Sequence = new() { Tracks = [track with { Clips = [shape with { Mask = value }] }] }
+        };
+        using var pipeline = await FramePipeline.LoadAsync(file with { Document = WithMask(mask) }, default);
+        var masked = await Draw(pipeline, 0);
+        Assert.Contains(masked, color => color.Red > 50);
+        Assert.DoesNotContain(masked.Where((_, index) => index % 200 > 120), color => color.Red > 50 || color.Blue > 50);
+        Assert.True(pipeline.TryUpdateVisuals(WithMask(mask with { Disabled = true })));
+        var disabled = await Draw(pipeline, 0);
+        var right = disabled.Where((_, index) => index % 200 > 120);
+        Assert.Contains(right, color => color == SKColors.Blue);
+        Assert.Contains(right, color => color.Red > 50);
+        Assert.True(pipeline.TryUpdateVisuals(WithMask(null)));
+        Assert.Equal(disabled, await Draw(pipeline, 0));
+        Assert.True(pipeline.TryUpdateVisuals(WithMask(mask)));
+        Assert.Equal(masked, await Draw(pipeline, 0));
+    }
+
+    [Fact]
     public async Task ATextEmitterUsesTheLayoutAndTransformAtBirthEvenOnAColdSeek()
     {
         var graph = VfxGraphs.Create("Outline");

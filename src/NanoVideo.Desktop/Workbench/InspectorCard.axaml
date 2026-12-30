@@ -3,6 +3,32 @@
              xmlns:w="using:NanoVideo.Desktop.Workbench"
              x:Class="NanoVideo.Desktop.Workbench.InspectorCard">
   <UserControl.Styles>
+    <Style Selector="CheckBox.componentSwitch">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid Background="Transparent">
+            <Border Name="Box" Width="15" Height="15" CornerRadius="3" BorderThickness="1"
+                    BorderBrush="#96A7AA" Background="#22000000">
+              <PathIcon Name="Mark" Width="10" Height="8" Foreground="#102D28" IsVisible="False"
+                        Data="M0,4 L1.4,2.6 L4,5.2 L9.2,0 L10.6,1.4 L4,8 Z"/>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.componentSwitch:checked /template/ Border#Box">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchAccent}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="CheckBox.componentSwitch:checked /template/ PathIcon#Mark">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="CheckBox.componentSwitch:pointerover /template/ Border#Box, CheckBox.componentSwitch:focus-visible /template/ Border#Box">
+      <Setter Property="BorderBrush" Value="White"/>
+    </Style>
+    <Style Selector="CheckBox.componentSwitch:disabled /template/ Border#Box">
+      <Setter Property="Opacity" Value=".5"/>
+    </Style>
     <Style Selector="ToggleButton#Fold">
       <Setter Property="Template">
         <ControlTemplate>
@@ -21,27 +47,29 @@
       <Setter Property="BorderThickness" Value="1"/>
     </Style>
   </UserControl.Styles>
-  <Border x:Name="Frame" CornerRadius="7" ClipToBounds="True" Background="#202528" BorderBrush="#353D40" BorderThickness="1">
-    <StackPanel>
-      <Grid x:Name="Bar" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3" MinHeight="32" Margin="0">
-        <ToggleButton x:Name="Fold" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-          <Grid ColumnDefinitions="11,16,*,Auto" Margin="8,4,4,4" ColumnSpacing="5">
-            <PathIcon x:Name="Arrow" Width="8" Height="8" VerticalAlignment="Center" Foreground="#BFCDD0"
-                      Data="M2,0 L7,5 L2,10 L0,8 L3,5 L0,2 Z"/>
-            <w:WorkbenchIcon Grid.Column="1" x:Name="Glyph" Width="15" Height="15" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="2" x:Name="Caption" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
-                       Foreground="#EFF3F4" FontSize="12" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="3" x:Name="Summary" FontSize="11" TextTrimming="CharacterEllipsis"
-                       Foreground="#BCCACF" VerticalAlignment="Center"/>
+  <Grid>
+    <Border x:Name="Frame" CornerRadius="7" ClipToBounds="True" Background="#202528" BorderBrush="#353D40" BorderThickness="1">
+      <StackPanel>
+        <Grid x:Name="Bar" ColumnDefinitions="*,Auto" MinHeight="32">
+          <ToggleButton x:Name="Fold" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+          <Grid ColumnDefinitions="14,Auto,21,*,Auto" Margin="8,3,4,3">
+            <PathIcon x:Name="Arrow" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center"
+                      Foreground="#BFCDD0" IsHitTestVisible="False" Data="M2,0 L7,5 L2,10 L0,8 L3,5 L0,2 Z"/>
+            <ContentControl Grid.Column="1" x:Name="Switch" VerticalAlignment="Center"/>
+            <w:WorkbenchIcon Grid.Column="2" x:Name="Glyph" Width="15" Height="15" IsHitTestVisible="False"
+                             HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="3" x:Name="Caption" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                       IsHitTestVisible="False" Foreground="#EFF3F4" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="4" x:Name="Summary" FontSize="11" TextTrimming="CharacterEllipsis"
+                       IsHitTestVisible="False" Margin="4,0,0,0" Foreground="#BCCACF" VerticalAlignment="Center"/>
           </Grid>
-        </ToggleButton>
-        <StackPanel Grid.Column="1" x:Name="Actions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"/>
-        <Border Grid.Column="2" x:Name="Grip" Padding="0,6,5,6" Background="Transparent" Cursor="SizeAll"
-                IsVisible="False" ToolTip.Tip="{DynamicResource NV.InspectorReorder}">
-          <w:WorkbenchIcon Kind="MoveRange" Width="15" Height="16" Foreground="#A8BABC"/>
-        </Border>
-      </Grid>
-      <StackPanel x:Name="Fields" Spacing="6" Margin="9,7,9,9"/>
-    </StackPanel>
-  </Border>
+          <StackPanel Grid.Column="1" x:Name="Actions" Orientation="Horizontal" Spacing="2"
+                      Margin="0,0,3,0" VerticalAlignment="Center"/>
+        </Grid>
+        <StackPanel x:Name="Fields" Spacing="6" Margin="9,7,9,9"/>
+      </StackPanel>
+    </Border>
+    <Border x:Name="Insertion" Height="2" CornerRadius="1" Background="{DynamicResource WorkbenchAccent}"
+            IsHitTestVisible="False" IsVisible="False"/>
+  </Grid>
 </UserControl>

@@ -532,7 +532,7 @@ internal sealed partial class TimelineEditorViewModel
     {
         if (row.Effect is { } effect)
         {
-            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out _))
+            if (!TryGraphInput(effect, row.Property, out _))
             {
                 return effect.Parameters.GetValueOrDefault(row.Property!, row.DefaultValue);
             }

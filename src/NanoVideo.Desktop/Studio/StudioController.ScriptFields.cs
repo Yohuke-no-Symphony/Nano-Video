@@ -66,8 +66,7 @@ internal sealed partial class StudioController
         }
         var input = Column();
         input.Spacing = 4;
-        var controls = new Grid { ColumnDefinitions = new("*,Auto"), Children = { input } };
-        panel.Children.Add(controls);
+        Control controls = input;
         if (field.LiteralDefault is not null)
         {
             LiteralInput(input, component, field, change);
@@ -83,9 +82,17 @@ internal sealed partial class StudioController
             var reset = WorkbenchIcon.Button("Restore", "Reset", () => change(c => ComponentValues.Reset(c, field)));
             reset.VerticalAlignment = VerticalAlignment.Top;
             AutomationProperties.SetAutomationId(reset, $"InspectorReset-{field.Id}");
-            Grid.SetColumn(reset, 1);
-            controls.Children.Add(reset);
+            if (input.Children.FirstOrDefault() is InspectorRow row)
+            {
+                row.AddAction(reset);
+            }
+            else
+            {
+                Grid.SetColumn(reset, 1);
+                controls = new Grid { ColumnDefinitions = new("*,Auto"), Children = { input, reset } };
+            }
         }
+        panel.Children.Add(controls);
         if (field.Presets is { } presets)
         {
             var row = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };

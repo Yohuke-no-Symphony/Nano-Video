@@ -60,12 +60,12 @@ internal sealed partial class StudioController
         RevealCard(pin?.Fields ?? mainProperties, id);
     }
 
-    private void InspectComponents(Track track, Clip? clip)
+    private IEnumerable<InspectorCard> InspectComponents(Track track, Clip? clip)
     {
         var list = clip?.Components ?? track.Components;
         if (list.Length == 0)
         {
-            return;
+            yield break;
         }
         var owner = clip?.Id ?? track.Id;
         var choices = CurrentComponents.OrderBy(schema => schema.MenuPath).ToArray();
@@ -87,7 +87,7 @@ internal sealed partial class StudioController
             var summary = schema is null ? UiLanguage.Get("Missing") :
                 primary is null ? script?.Label ?? "" :
                 $"{primary.Name} · {component.Parameters.GetValueOrDefault(primary.Id, primary.ComponentDefault!.Value)}";
-            var card = AddCard(component.Id, "Script", "Code", title, summary, () =>
+            var card = CreateCard(component.Id, "Script", "Code", title, summary, () =>
             {
                 var fields = properties;
                 var target = ComponentReference(Document, track, clip, component).Field;
@@ -107,19 +107,15 @@ internal sealed partial class StudioController
             });
             ToggleCard(card, component.Enabled, value =>
                 SequenceEditor.Commit(s => ScriptRules.Enable(s, owner, component.Id, value)));
-            var open = WorkbenchIcon.Button("Code", "ComponentOpen", () => _ = RunAsync(() => OpenCodeAsync(component.ScriptId)));
-            open.IsEnabled = script is { Missing: false };
+            var open = AddInspectorMenu(card, "Code", "ComponentOpen",
+                () => _ = RunAsync(() => OpenCodeAsync(component.ScriptId)), script is { Missing: false });
             ToolTip.SetTip(open, script?.Path ?? title);
-            card.AddAction(open);
             AddInspectorMenu(card, "Trash", "ComponentRemove", () => _ = RunAsync(() =>
             {
                 SequenceEditor.Commit(s => ScriptRules.Remove(s, owner, component.Id));
                 return Task.CompletedTask;
             }), !TimelineProperties.IsLocked(Document.Sequence, track));
-            if (list.Length > 1)
-            {
-                SortCard(card, owner, null, []);
-            }
+            yield return card;
         }
     }
 

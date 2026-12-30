@@ -31,11 +31,10 @@ internal sealed partial class StudioController
         }
     }
 
-    private void InspectEffectCards(Track track, Clip? clip)
+    private IEnumerable<InspectorCard> InspectEffectCards(Track track, Clip? clip)
     {
         var owner = clip?.Id ?? track.Id;
         var cut = clip is null ? null : SequenceEditor.TransitionInto(clip.Id);
-        var list = clip?.Effects ?? track.Effects;
         var editable = !TimelineProperties.IsLocked(Document.Sequence, track);
         foreach (var effect in InspectorEffects(track, clip))
         {
@@ -44,10 +43,13 @@ internal sealed partial class StudioController
             var descriptor = ComponentCatalog.Get(effect.Role);
             var icon = transition is not null || effect.Stage == ComponentStage.Transition
                 ? "Transition" : effect.Material is not null ? "SourceGrid" : "Effect";
+            var materialSlot = effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect;
+            var title = materialSlot ? UiLanguage.Resource(descriptor.LabelId) : SequenceEditor.EffectLabel(effect);
             var summary = effect.MissingDependency ? UiLanguage.Get("ComponentNeedContent")
+                : materialSlot && effect.Material is not null ? SequenceEditor.EffectTitle(effect)
                 : effect.Parameters.Count > 0 ? $"{effect.Parameters.First().Value:0.###}"
                 : TimelineRange.Format(transition?.Duration ?? effect.Duration ?? (clip?.Duration ?? SequenceEditor.End) - effect.Start);
-            var card = AddCard(effect.Id, "Effect", icon, SequenceEditor.EffectLabel(effect), summary,
+            var card = CreateCard(effect.Id, "Effect", icon, title, summary,
                 () => InspectEffect(track, clip, effect, transition, graph));
             if (!effect.MissingDependency)
             {
@@ -63,11 +65,11 @@ internal sealed partial class StudioController
             }
             else
             {
-                if (descriptor.Graph.HasValue && graph is not null && !UsesMaterialEditor(effect))
+                if (descriptor.Graph.HasValue && graph is not null && !UsesOnlyMaterial(effect))
                 {
                     ComponentGraphActions(card, effect, graph, editable);
                 }
-                if (effect.Duration.HasValue && (UsesMaterialEditor(effect) ||
+                if (effect.Duration.HasValue && (UsesOnlyMaterial(effect) ||
                     !generator && transition is null && effect.Role is not (EffectRole.Entrance or EffectRole.Exit)))
                 {
                     AddInspectorMenu(card, "Timeline", "SequenceExtend", () => SequenceEditor.Commit(s =>
@@ -76,6 +78,7 @@ internal sealed partial class StudioController
             }
             if (generator)
             {
+                yield return card;
                 continue;
             }
             AddInspectorMenu(card, "Trash", "SequenceRemoveEffect", () => _ = RunAsync(() =>
@@ -84,14 +87,11 @@ internal sealed partial class StudioController
                     : TimelineEdit.SetTransition(s, transition.LeftId, transition.RightId, 0, transition.Effect, SequenceEditor.Ripple));
                 return Task.CompletedTask;
             }), editable);
-            if (transition is null && list.Count(item => item.Stage == effect.Stage) > 1)
-            {
-                SortCard(card, owner, effect, list);
-            }
+            yield return card;
         }
     }
 
-    private static bool UsesMaterialEditor(EffectInstance effect) =>
+    private static bool UsesOnlyMaterial(EffectInstance effect) =>
         effect.Material is not null && effect.Role != EffectRole.VisualEffect;
 
     private void InspectEffect(Track track, Clip? clip, EffectInstance effect, Transition? transition, GraphAsset? graph)
@@ -109,17 +109,15 @@ internal sealed partial class StudioController
             SequenceFlag(UiLanguage.Resource("LocalEffect"), effect.Local, value =>
                 SequenceEditor.Commit(s => ClipComponents.SetSpace(s, effect.Id, value)), effects);
         }
-        if (UsesMaterialEditor(effect))
+        if (effect.Material is { } material)
         {
-            InspectMaterialInstance(track, clip, effect, effect.Material!);
-            InspectDeclaredFields();
-            return;
+            InspectMaterialSlot(track, effect, material);
         }
-        if (effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect or EffectRole.VisualEffect)
+        else if (effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect or EffectRole.VisualEffect)
         {
-            MaterialSlot(effects, effect.Id, nameof(MaterialInstance.MaterialId), "ComponentMaterial");
+            effects.Children.Add(MaterialSlot(effect.Id, nameof(MaterialInstance.MaterialId), "ComponentMaterial"));
         }
-        if (descriptor.Graph is { } kind)
+        if (descriptor.Graph is { } kind && !UsesOnlyMaterial(effect))
         {
             InspectComponentGraph(effect, graph, graph?.Kind ?? kind);
         }
@@ -158,7 +156,7 @@ internal sealed partial class StudioController
                 }
             });
         }
-        if (graph is null)
+        if (graph is null || UsesOnlyMaterial(effect))
         {
             return;
         }

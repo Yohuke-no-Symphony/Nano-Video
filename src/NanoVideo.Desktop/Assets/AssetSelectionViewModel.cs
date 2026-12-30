@@ -2,7 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace NanoVideo.Desktop.Assets;
 
-internal sealed partial class AssetSelectionViewModel : ObservableObject
+internal partial class AssetSelectionViewModel : ObservableObject
 {
     private readonly AssetChoice[] all;
 
@@ -12,7 +12,7 @@ internal sealed partial class AssetSelectionViewModel : ObservableObject
         var names = choices.ToLookup(item => item.Name, StringComparer.CurrentCultureIgnoreCase);
         all = matches = choices.Select(item => item with
         {
-            ShortDetail = Shorten(item)
+            ShortDetail = Shorten(item), IsCurrent = item.Index == current
         }).ToArray();
         selected = all.FirstOrDefault(item => item.Index == current) ?? all.FirstOrDefault(item => item.Available);
 
@@ -51,16 +51,20 @@ internal sealed partial class AssetSelectionViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanChoose))]
     private AssetChoice? selected;
 
-    public bool CanChoose => Selected is { Available: true };
+    public virtual bool CanChoose => Selected is { Available: true };
     public bool Empty => Matches.Length == 0;
 
-    partial void OnQueryChanged(string? value)
+    partial void OnQueryChanged(string? value) => Filter();
+
+    protected virtual bool Includes(AssetChoice item) => true;
+
+    protected void Filter()
     {
-        var search = value?.Trim() ?? "";
+        var search = Query?.Trim() ?? "";
         var current = Selected;
-        Matches = search.Length == 0 ? all : all.Where(item =>
+        Matches = all.Where(item => Includes(item) && (search.Length == 0 ||
             item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase) ||
-            item.Path.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            item.Path.Contains(search, StringComparison.CurrentCultureIgnoreCase))).ToArray();
         Selected = current is not null && Matches.Contains(current)
             ? current : Matches.FirstOrDefault(item => item.Available) ?? Matches.FirstOrDefault();
     }

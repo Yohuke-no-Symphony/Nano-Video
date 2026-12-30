@@ -214,6 +214,7 @@ public static partial class TimelineEdit
         var copies = items.Select(item => (item.TrackId, Clip: item.Clip with
         {
             Id = ids[item.Clip.Id], Start = item.Clip.Start + delta,
+            InspectorOrder = ComponentOrderKey.Remap(item.Clip.InspectorOrder, objects),
             Components = item.Clip.Components.Select(component => component.Copy(id => objects.GetValueOrDefault(id, id))).ToArray(),
             StyleLink = Link(item.Clip.StyleLink), AnimationLink = Link(item.Clip.AnimationLink),
             EffectsLink = Link(item.Clip.EffectsLink), TextOverrides = new(item.Clip.TextOverrides),

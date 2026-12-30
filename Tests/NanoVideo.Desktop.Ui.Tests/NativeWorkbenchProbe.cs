@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.Input;
 using Avalonia;
 using Avalonia.Controls;
@@ -42,14 +43,15 @@ internal static class NativeWorkbenchProbe
         var outputOnly = args is [_, "--native-output" or "--headless-output"];
         var headless = args is [_, "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example"];
         var exampleOnly = args is [_, "--native-example" or "--headless-example"];
+        var cardsOnly = args is [_, "--native-cards"];
         var stackOnly = args is [_, "--native-stack" or "--headless-stack"];
         var componentOnly = args is [_, "--native-components" or "--headless-components"];
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly)
+        if (args.Length != 1 && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-example 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -61,7 +63,8 @@ internal static class NativeWorkbenchProbe
         using var timeout = new CancellationTokenSource(budget);
         try
         {
-            var project = outputOnly ? PrepareOutput(folder.FullName) : stackOnly ? PrepareStack(folder.FullName) :
+            var project = cardsOnly ? PrepareCards(folder.FullName) :
+                outputOnly ? PrepareOutput(folder.FullName) : stackOnly ? PrepareStack(folder.FullName) :
                 componentOnly ? PrepareComponents(folder.FullName) : Prepare(folder.FullName);
             var app = AppBuilder.Configure<App>();
             if (headless)
@@ -76,7 +79,7 @@ internal static class NativeWorkbenchProbe
             // 不启用桌面生命周期。MainWindow 使用内存布局，Attach 不触发工作台最近文件记录。
             var window = App.CreateMainWindow();
             window.Width = 1600;
-            window.Height = 1020;
+            window.Height = cardsOnly ? 1100 : 1020;
             var host = new StudioHost(folder.FullName);
             host.Configure(host.Settings with { OpenScriptsExternally = false });
             var studio = new StudioController(window, host);
@@ -96,6 +99,14 @@ internal static class NativeWorkbenchProbe
                     if (exampleOnly)
                     {
                         await CaptureExample(studio, host, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
+                    if (cardsOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureCards(studio, output, timeout.Token);
                         result = 0;
                         return;
                     }
@@ -227,6 +238,182 @@ internal static class NativeWorkbenchProbe
             await Task.Delay(400, token);
             Save(window, output, $"studio-{item.Name}.png");
         }
+    }
+
+    private static ProjectFile PrepareCards(string folder)
+    {
+        var shader = new ScriptAsset(Guid.NewGuid(), "Shader", "Tint", """
+            Texture2D<float4> inputLayer;
+            // @color "Tint"
+            float4 tintColor;
+            // @range "Amount" min=0 max=1 default=0.75
+            float amount;
+            float4 PSMain(float4 pos : SV_Position) : SV_Target
+            {
+                float4 color = inputLayer.Load(int3(pos.xy, 0));
+                return lerp(color, color * tintColor, amount);
+            }
+            """, []) { Path = "Assets/Tint.hlsl" };
+        var material = new MaterialAsset(Guid.NewGuid(), shader.Id)
+        {
+            Values = new() { ["tintColor"] = [.36f, .94f, .88f, 1] }
+        };
+        EffectInstance Create(EffectRole role) => ComponentCatalog.Get(role).Create(Guid.NewGuid());
+        var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 6)
+        {
+            Text = new("STARDUST") { FontSize = 72, Color = 0xFFF3F8FF },
+            Mask = new() { Width = 720, Height = 240, Feather = 10 },
+            Effects =
+            [
+                Create(EffectRole.TextMotion) with { Enabled = false },
+                Create(EffectRole.PositionMotion),
+                Create(EffectRole.MaterialEffect) with { Material = new(material.Id) }
+            ]
+        };
+        var project = ProjectCreationService.Create(folder, new ProjectDocument("Cards", 960, 540, new(30))
+        {
+            Scripts =
+            [
+                shader, shader with
+                {
+                    Id = Guid.NewGuid(), Label = "Mirror", Path = "Assets/Mirror.hlsl",
+                    Source = shader.Source.Replace("color * tintColor", "color * tintColor.gbra")
+                }
+            ],
+            Graphs = [ShaderGraphs.Create("Surface")],
+            Resources = [new(material.Id, "Assets/Aurora.nvmat", JsonSerializer.Serialize(material))],
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Title", TrackKind.Standard) { Clips = [title] }] }
+        });
+        var trust = new ScriptTrust();
+        trust.Open(folder, project.Path);
+        trust.Grant(true);
+        return project;
+    }
+
+    private static async Task CaptureCards(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var timeline = (TimelinePanel)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Timeline).Body.Content!;
+        var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
+        var track = studio.Document.Sequence.Tracks.Single();
+        var clip = track.Clips.Single();
+        await WaitForPreview(timeline, token);
+        window.ShowPanel(WorkbenchPanel.Properties);
+        var tool = window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties);
+        var viewer = (ScrollViewer)tool.Body.Content!;
+        tool.DockHost.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        InspectorCard[] Cards() => viewer.GetVisualDescendants().OfType<InspectorCard>().ToArray();
+        MaterialInstanceCard Material() => viewer.GetVisualDescendants().OfType<MaterialInstanceCard>().Single();
+        async Task ShowStack()
+        {
+            for (var i = 0; i < 30 && !viewer.GetVisualDescendants().OfType<MaterialInstanceCard>().Any(); i++)
+            {
+                await Task.Delay(60, token);
+            }
+            if (!viewer.GetVisualDescendants().OfType<MaterialInstanceCard>().Any())
+            {
+                var labels = viewer.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text);
+                throw new InvalidOperationException($"Missing material on {editor.Selection}: {string.Join(" / ", labels)}");
+            }
+            foreach (var card in Cards())
+            {
+                card.IsExpanded = false;
+            }
+            Material().IsExpanded = true;
+            await Task.Delay(160, token);
+            var top = Cards().First().TranslatePoint(default, (Control)viewer.Content!)!.Value.Y;
+            viewer.Offset = new(0, top);
+            await Task.Delay(150, token);
+        }
+
+        foreach (var locale in new[] { "en-US", "ja-JP", "zh-CN" })
+        {
+            UiLanguage.Use(locale);
+            editor.Select(new(track.Id, clip.Id));
+            await Task.Delay(180, token);
+            await ShowStack();
+            if (!Material().GetVisualDescendants().OfType<MaterialParameterRow>().Any())
+            {
+                throw new InvalidOperationException("Missing live material editor.");
+            }
+            Save(tool.DockHost, output, $"cards-{locale}.png");
+        }
+        var shader = Material().GetVisualDescendants().OfType<AssetReferencePicker>()
+            .Single(p => p.Picker.Name == "MaterialShader");
+        shader.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AssetPreviewField")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(180, token);
+        var dialog = window.OwnedWindows.OfType<ShaderSelectionWindow>().Single();
+        var choices = (ShaderSelectionViewModel)dialog.DataContext!;
+        var next = choices.Matches.Single(c => c.Name == "Mirror.hlsl");
+        choices.Selected = next;
+        await Task.Delay(240, token);
+        bool SamplesReady() => dialog.GetVisualDescendants().OfType<AssetThumbnail>()
+            .Count(sample => sample.Source is not null && sample.IsEffectivelyVisible) == 2;
+        for (var i = 0; i < 35 && (choices.Busy || !SamplesReady()); i++)
+        {
+            await Task.Delay(60, token);
+        }
+        if (!SamplesReady() || !choices.CanChoose || choices.Parameters.Length == 0)
+        {
+            throw new InvalidOperationException("Missing Shader preview.");
+        }
+        WindowHeaderAssertions.Check(dialog);
+        Save(dialog, output, "cards-shader.png");
+        dialog.Confirm.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(360, token);
+        await ShowStack();
+        Save(tool.DockHost, output, "cards-switched.png");
+        var previous = choices.Matches.Single(c => c.Name == "Tint.hlsl");
+        foreach (var (action, expected) in new[] { ("Undo", previous.Id), ("Redo", next.Id), ("Undo", previous.Id) })
+        {
+            var command = window.Commands.Single(c => c.Id == action);
+            await ((IAsyncRelayCommand)command.Command).ExecuteAsync(null);
+            await Task.Delay(180, token);
+            var source = studio.Document.Resources.Single(r => r.Extension == ".nvmat").Source;
+            if (JsonSerializer.Deserialize<MaterialAsset>(source)?.ShaderId != expected)
+            {
+                throw new InvalidOperationException($"Shader history failed on {action}.");
+            }
+        }
+        var materialCard = Cards().Single(c => c.Id == clip.Effects.Last().Id);
+        Material().IsExpanded = false;
+        materialCard.IsExpanded = true;
+        await Task.Delay(160, token);
+        var locate = materialCard.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "MaterialShowInstance");
+        locate.Command!.Execute(null);
+        await Task.Delay(160, token);
+        if (!Material().IsExpanded)
+        {
+            throw new InvalidOperationException("Material slot did not reveal the matching instance.");
+        }
+        viewer.Offset = new(0, materialCard.TranslatePoint(default, (Control)viewer.Content!)!.Value.Y);
+        await Task.Delay(140, token);
+        Save(tool.DockHost, output, "cards-material.png");
+        await ShowStack();
+        var mask = Cards().Single(card => card.Slot == "Mask");
+        var trigger = mask.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "InspectorCardMenu");
+        var menu = (MenuFlyout)trigger.Flyout!;
+        menu.ShowAt(trigger);
+        await Task.Delay(180, token);
+        var down = menu.Items.OfType<MenuItem>().Single(item => item.Name == "InspectorMoveDown");
+        Save(down.GetVisualAncestors().OfType<MenuFlyoutPresenter>().Single(), output, "cards-menu.png");
+        menu.Hide();
+        down.Command!.Execute(null);
+        await Task.Delay(180, token);
+        await ShowStack();
+        if (Cards()[3].Slot != "Mask" || Cards()[0].Slot != "Transform")
+        {
+            throw new InvalidOperationException("Component menu failed to reorder cards.");
+        }
+        Cards()[3].IsExpanded = true;
+        await Task.Delay(180, token);
+        Save(tool.DockHost, output, "cards-reordered.png");
+        await ShowStack();
+        viewer.Width = 232;
+        await Task.Delay(180, token);
+        await ShowStack();
+        Save(viewer, output, "cards-narrow.png");
     }
 
     private static ProjectFile PrepareStack(string folder)

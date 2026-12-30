@@ -68,7 +68,7 @@ internal sealed partial class StudioController
             }
             if (clip is { HasPicture: true })
             {
-                yield return new("AddMask", [UiLanguage.Get("Panel.Effects"), UiLanguage.Get("PortMask")], "Region", () =>
+                yield return new("AddMask", [UiLanguage.Get("Panel.Effects"), UiLanguage.Get("ComponentMask")], "Region", () =>
                     Commit(() =>
                     {
                         SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id,

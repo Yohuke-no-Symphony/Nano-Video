@@ -31,13 +31,14 @@ NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --
 - [MCP 组件操作](../../Tests/NanoVideo.Desktop.Ui.Tests/McpComponentStackTests.cs)、[图模式发现](../../Tests/NanoVideo.Desktop.Ui.Tests/McpGraphModeTests.cs)和[直接请求](../../Tests/NanoVideo.Desktop.Ui.Tests/McpComponentClientTests.cs)覆盖实例编辑、批次预检、锁轨、失效修订、撤销和 160 × 90 原尺寸 PNG。工具与操作清单见 [MCP 工具](../mcp-tools.md)。
 - 四项 `McpBrokerTests` 和三个桌面 SDK 用例均在 `TcpListener.Start` 申请本机端口时遇到 `SocketException: Permission denied`。桌面服务的直接请求验证通过，真实 SDK 连接、发现和往返仍须复跑。原生窗口探针启动时报告 `Avalonia.Native was not able to start the RenderTimer. Native error code is: -6661`，本轮未完成原生窗口交互核验。
 
-以下两个探针分别使用独立的空输出目录。第二个需要 macOS 图形会话。
+以下探针分别使用独立的空输出目录。`--native-stack` 和 `--native-cards` 需要图形会话。后者检查三语组件标题、蒙版移动、材质槽定位、窄栏布局、共享 Shader 预览和切换后的撤销与重做。
 
 ```sh
 dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release -p:NanoVideoNativeCheck=true
 probe=Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll
 dotnet "$probe" "$PWD/artifacts/stack-headless" --headless-stack
 dotnet "$probe" "$PWD/artifacts/stack-native" --native-stack
+dotnet "$probe" "$PWD/artifacts/cards-native" --native-cards
 ```
 
 ## 历史状态、跳转和导出

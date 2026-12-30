@@ -34,7 +34,7 @@ internal sealed class AssetReferencePicker : UserControl
         }
         browse = new Button
         {
-            Name = "BrowseAsset", Classes = { "tool" }, MinWidth = 0, Width = 22, Height = 24, Padding = new(2),
+            Name = "BrowseAsset", Classes = { "tool" }, Padding = new(2),
             Content = new PathIcon { Width = 14, Height = 14, Data = StreamGeometry.Parse(
                 "M 7,0 A 7,7 0 1 0 7,14 A 7,7 0 1 0 7,0 M 7,1.6 A 5.4,5.4 0 1 0 7,12.4 A 5.4,5.4 0 1 0 7,1.6 M 7,5 A 2,2 0 1 0 7,9 A 2,2 0 1 0 7,5") }
         };
@@ -49,7 +49,7 @@ internal sealed class AssetReferencePicker : UserControl
             BorderThickness = new(1), CornerRadius = new(4), Background = Brush.Parse("#182426"), Child = hint
         };
         Grid.SetColumnSpan(highlight, 2);
-        Content = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 2, Children = { picker, browse, highlight } };
+        Content = new Grid { ColumnDefinitions = new("*,Auto"), Children = { picker, browse, highlight } };
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, OnDrag, RoutingStrategies.Bubble, true);
         AddHandler(DragDrop.DropEvent, OnDrag, RoutingStrategies.Bubble, true);
@@ -65,17 +65,20 @@ internal sealed class AssetReferencePicker : UserControl
         Picker.IsDropDownOpen = true;
     }
 
-    internal void EnablePreview(Func<int, AssetChoice> describe, Func<bool> current)
+    internal void EnablePreview(Func<int, AssetChoice> describe, Func<bool> current,
+        Func<Window, AssetChoice[], int, Task<AssetChoice?>>? choose = null)
     {
+        var compact = choose is not null;
         var thumbnail = new AssetThumbnail { Stretch = Stretch.Uniform, DecodeWidth = 96 };
-        var icon = new WorkbenchIcon { Width = 20, Height = 20, Opacity = .65 };
+        var icon = new WorkbenchIcon { Width = compact ? 15 : 20, Height = compact ? 15 : 20, Opacity = .65 };
         var label = new TextBlock
         {
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
         };
         var preview = new Border
         {
-            Width = 40, Height = 34, CornerRadius = new(3), Background = Brush.Parse("#141719"),
+            Width = compact ? 16 : 40, Height = compact ? 18 : 34, CornerRadius = new(3),
+            Background = compact ? null : Brush.Parse("#141719"),
             ClipToBounds = true, Child = new Panel { Children = { icon, thumbnail } }
         };
         Grid.SetColumn(label, 1);
@@ -83,7 +86,7 @@ internal sealed class AssetReferencePicker : UserControl
         {
             Name = "AssetPreviewField", Padding = new(4, 3, 8, 3), MinWidth = 0,
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 8, Children = { preview, label } }
+            Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = compact ? 5 : 8, Children = { preview, label } }
         };
         // Preserve the same selector for graph drafts and for inherited, cleared and mixed choices.
         Picker.IsVisible = false;
@@ -120,8 +123,9 @@ internal sealed class AssetReferencePicker : UserControl
             }
             var original = Picker.SelectedIndex;
             var choices = Enumerable.Range(0, Picker.ItemCount).Select(describe).ToArray();
-            var dialog = new AssetSelectionWindow(new(choices, original));
-            var selected = await dialog.ShowDialog<AssetChoice?>(owner);
+            var selected = choose is null
+                ? await new AssetSelectionWindow(new(choices, original)).ShowDialog<AssetChoice?>(owner)
+                : await choose(owner, choices, original);
             if (selected is { Available: true } && current() && IsEffectivelyEnabled &&
                 Picker.SelectedIndex == original && selected.Index < Picker.ItemCount)
             {
@@ -132,6 +136,10 @@ internal sealed class AssetReferencePicker : UserControl
 
     private void OnDrag(object? sender, DragEventArgs e)
     {
+        if (e.DataTransfer.Contains(InspectorCard.Format))
+        {
+            return;
+        }
         e.Handled = true;
         e.DragEffects = DragDropEffects.None;
         var dropping = e.RoutedEvent == DragDrop.DropEvent;

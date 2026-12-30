@@ -155,7 +155,9 @@ public sealed class MaterialTableTests
                 return Assert.Single(effects.GetVisualDescendants().OfType<T>(), item => item.Name == name && Equals(item.Tag, key));
             }
             void Click(string name, string? key = null) => Find<Button>(name, key).Command!.Execute(null);
-            Task Undo() => Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(item => item.Id == "Undo").Command)
+            MenuItem ActionItem(string name) => Assert.IsType<MenuFlyout>(Find<Button>("MaterialInstanceMenu").Flyout)
+                .Items.OfType<MenuItem>().Single(item => item.Name == name);
+            Task History(string name) => Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(item => item.Id == name).Command)
                 .ExecuteAsync(null);
             ComboBox Sampler() => Find<Button>("MaterialReset", "taps").GetVisualAncestors().OfType<MaterialParameterRow>()
                 .Single().GetVisualDescendants().OfType<ComboBox>().Single();
@@ -166,7 +168,7 @@ public sealed class MaterialTableTests
             }
             Assert.False(Find<InspectorSection>("MaterialTable", "palette").IsExpanded);
             Assert.False(Find<InspectorSection>("MaterialTable", "tone").IsExpanded);
-            Assert.False(Find<Button>("MaterialFollowAll").IsEnabled);
+            Assert.False(ActionItem("MaterialFollowAll").IsEnabled);
             Assert.Contains("Point Repeat", Assert.IsType<string>(Sampler().SelectedItem));
             Sampler().SelectedItem = "Linear Mirror";
             Assert.Equal("Linear Mirror", Current().Samplers!["taps"]);
@@ -184,26 +186,34 @@ public sealed class MaterialTableTests
             var value = curve.GetVisualDescendants().OfType<VectorEditor>().ElementAt(1).Children.OfType<TextBox>().Last();
             Enter(value, .9.ToString("R"));
             Assert.Equal(.9, Current().Curves!["tone"][1].Value);
-            Click("MaterialDuplicate");
+            ActionItem("MaterialDuplicate").Command!.Execute(null);
             var duplicate = Assert.Single(ProjectReferences.Effects(studio.Document.Sequence), e => e.Id != id).Material!;
             Assert.Equal(.9, duplicate.Curves!["tone"][1].Value);
             Assert.NotSame(duplicate.Curves["tone"], Current().Curves!["tone"]);
             Assert.NotSame(duplicate.Gradients!["palette"], Current().Gradients!["palette"]);
             Assert.NotSame(duplicate.Samplers, Current().Samplers);
-            await Undo();
+            await History("Undo");
             Assert.Single(ProjectReferences.Effects(studio.Document.Sequence));
+            await History("Redo");
+            Assert.Equal(.9, Assert.Single(ProjectReferences.Effects(studio.Document.Sequence),
+                e => e.Id != id).Material!.Curves!["tone"][1].Value);
+            await History("Undo");
             Click("MaterialReset", "tone");
             Assert.Null(Current().Curves);
             Assert.NotNull(Current().Gradients);
             Assert.NotNull(Current().Samplers);
-            await Undo();
+            await History("Undo");
             Assert.Equal(.9, Current().Curves!["tone"][1].Value);
-            Click("MaterialFollowAll");
+            await History("Redo");
+            Assert.Null(Current().Curves);
+            await History("Undo");
+            Assert.Equal(.9, Current().Curves!["tone"][1].Value);
+            ActionItem("MaterialFollowAll").Command!.Execute(null);
             Assert.Null(Current().Curves);
             Assert.Null(Current().Gradients);
             Assert.Null(Current().Samplers);
             Assert.Equal(0, Sampler().SelectedIndex);
-            Assert.False(Find<Button>("MaterialFollowAll").IsEnabled);
+            Assert.False(ActionItem("MaterialFollowAll").IsEnabled);
             var old = new MaterialInstance(shared.Id);
             old.SetCurve("oldTone", new(0, .2), new(1, .8));
             old.SetGradient("oldPalette", 0xFF123456, 0xFF654321);
@@ -219,7 +229,7 @@ public sealed class MaterialTableTests
             Assert.Null(Current().Samplers);
             Assert.NotNull(Current().Gradients);
             Assert.NotNull(Current().Curves);
-            Click("MaterialFollowAll");
+            ActionItem("MaterialFollowAll").Command!.Execute(null);
             Assert.Equal(project.Document.Resources.Single().Source, studio.Document.Resources.Single().Source);
         }
         finally

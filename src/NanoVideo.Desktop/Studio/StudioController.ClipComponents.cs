@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Layout;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -25,14 +24,14 @@ internal sealed partial class StudioController
         return current is null ? new(next.Id) : current with { MaterialId = next.Id };
     }
 
-    private void MaterialSlot(Panel panel, Guid owner, string field, string name)
+    private InspectorRow MaterialSlot(Guid owner, string field, string name)
     {
         var target = DescribeReference(Document, owner, field);
         var choices = Document.Resources.Where(item => !item.Missing && item.Extension == ".nvmat");
-        panel.Children.Add(new InspectorRow(UiLanguage.Resource(field == nameof(Clip.ContentMaterial)
+        return new InspectorRow(UiLanguage.Resource(field == nameof(Clip.ContentMaterial)
             ? "ComponentContentMaterial" : "ProjectMaterial"), ReferencePicker(target,
             [(null, UiLanguage.Get("ComponentAssetEmpty")), .. choices.Select(item => ((Guid?)item.Id, item.Name))],
-            target.AssetId, name)));
+            target.AssetId, name));
     }
 
     private (string Path, DateTime Modified, long Length, Task<SourceMediaInfo> Info)? contentProbe;
@@ -56,15 +55,52 @@ internal sealed partial class StudioController
         return info;
     }
 
-    private void InspectPrimaryContent(Track track, Clip clip)
+    private void AddContentMenu(InspectorCard card, Track track, Clip clip, CheckBox preserveSound)
+    {
+        var editable = !TimelineProperties.IsLocked(Document.Sequence, track);
+        var replace = card.AddMenu("Layers", "ComponentReplace", null);
+        replace.IsEnabled = editable;
+        foreach (var kind in new[] { ClipKind.Text, ClipKind.Shape, ClipKind.Adjustment })
+        {
+            if (kind == clip.Kind)
+            {
+                continue;
+            }
+            var label = "Layer" + kind;
+            var item = AddInspectorMenu(card, "Layers", label, () =>
+            {
+                var source = LayerClips.Create(Document, kind, UiLanguage.Get(label), clip.Start, clip.Duration);
+                ReplacePrimaryContent(clip, preserveSound, source.ComponentStack.Content);
+            }, editable, parent: replace);
+            item.Name = "Content" + kind;
+        }
+        if (clip.Kind != ClipKind.Empty)
+        {
+            AddInspectorMenu(card, "Trash", "ComponentRemoveContent",
+                () => ReplacePrimaryContent(clip, preserveSound, null), editable);
+        }
+    }
+
+    private void ReplacePrimaryContent(Clip clip, CheckBox preserveSound, ContentComponent? source, double? duration = null)
+    {
+        SequenceEditor.Commit(sequence =>
+        {
+            var next = ClipComponents.ReplaceContent(sequence, clip.Id, source,
+                preserveSound.IsVisible && preserveSound.IsChecked == true, scripts: CurrentComponents,
+                sourceDuration: duration, graphs: Document.Graphs);
+            if (source is CompositionContent)
+            {
+                CompositionGraph.Validate(Document with { Sequence = next });
+            }
+            return next;
+        });
+    }
+
+    private void InspectPrimaryContent(Track track, Clip clip, CheckBox preserveSound)
     {
         var document = Document;
         var locked = TimelineProperties.IsLocked(document.Sequence, track);
-        var preserveSound = new CheckBox
-        {
-            Name = "PreserveOriginalAudio", Content = UiLanguage.Get("ComponentKeepSound"),
-            IsVisible = false, IsEnabled = !locked
-        };
+        preserveSound.IsEnabled = !locked;
         if (clip.Kind == ClipKind.Video && clip.HasSound && File is { } file &&
             document.Assets.FirstOrDefault(a => a.Id == clip.AssetId) is { } video)
         {
@@ -72,44 +108,13 @@ internal sealed partial class StudioController
         }
         void Replace(ContentComponent? source, double? duration = null)
         {
-            if (locked || !ReferenceEquals(Document, document))
+            if (!locked && ReferenceEquals(Document, document))
             {
-                return;
+                ReplacePrimaryContent(clip, preserveSound, source, duration);
             }
-            SequenceEditor.Commit(sequence =>
-            {
-                var next = ClipComponents.ReplaceContent(sequence, clip.Id, source,
-                    preserveSound.IsVisible && preserveSound.IsChecked == true, scripts: CurrentComponents,
-                    sourceDuration: duration, graphs: document.Graphs);
-                if (source is CompositionContent)
-                {
-                    CompositionGraph.Validate(document with { Sequence = next });
-                }
-                return next;
-            });
         }
-        var replace = new MenuFlyout();
-        foreach (var kind in new[] { ClipKind.Text, ClipKind.Shape, ClipKind.Adjustment, ClipKind.Empty })
-        {
-            if (kind == clip.Kind)
-            {
-                continue;
-            }
-            var label = kind == ClipKind.Empty ? "ComponentRemoveContent" : "Layer" + kind;
-            var item = WorkbenchMenu.Item(kind == ClipKind.Empty ? "Trash" : "Layers", UiLanguage.Get(label), () =>
-                Replace(LayerClips.Create(document, kind, UiLanguage.Get(label), clip.Start, clip.Duration).ComponentStack.Content));
-            item.Name = "Content" + kind;
-            replace.Items.Add(item);
-        }
-        var action = WorkbenchIcon.Button("More", "ComponentReplace", () => { });
-        action.Name = "ReplaceContent";
-        action.IsEnabled = !locked;
-        action.Flyout = replace;
-        var source = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 3 };
-        source.Children.Add(PrimarySourcePicker(document, clip, locked, Replace));
-        Grid.SetColumn(action, 1);
-        source.Children.Add(action);
-        properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSource"), source));
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSource"),
+            PrimarySourcePicker(document, clip, locked, Replace)));
         if (clip.ExtendSource)
         {
             properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentShortSource")));
@@ -119,7 +124,7 @@ internal sealed partial class StudioController
         InspectSuspendedOverrides(clip, locked);
         if (clip.ContentMaterial is null && ComponentCatalog.Get(EffectRole.ContentMaterial).Compatible(clip.Kind))
         {
-            MaterialSlot(properties, clip.Id, nameof(Clip.ContentMaterial), "ContentMaterial");
+            properties.Children.Add(MaterialSlot(clip.Id, nameof(Clip.ContentMaterial), "ContentMaterial"));
         }
     }
 

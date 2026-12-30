@@ -14,7 +14,7 @@ internal sealed record PathHandles(bool Mask, Matrix Matrix, BezierPoint[] Point
         }
         var layer = LayerChannels.At(source, outline.Time);
         var origin = outline.Area.TopLeft;
-        if (layer.Mask is { Kind: VectorKind.Path } mask)
+        if (layer.Mask is { Disabled: false, Kind: VectorKind.Path } mask)
         {
             var center = outline.Area.Center;
             var offset = Matrix.CreateTranslation(center.X + mask.Offset.X - mask.Width / 2,

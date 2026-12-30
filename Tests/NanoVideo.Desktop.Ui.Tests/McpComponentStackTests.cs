@@ -72,6 +72,43 @@ public sealed class McpComponentStackTests
     }
 
     [AvaloniaFact]
+    public async Task MaskQueryAndExplicitEnableRespectThePreservedPathAndItsAnimation()
+    {
+        var mask = new LayerMask
+        {
+            Disabled = true, Kind = VectorKind.Path, Feather = 3, Width = 70, Height = 60,
+            Points = [new(0, 0), new(20, 40), new(60, 0)]
+        };
+        var clip = new Clip(Guid.NewGuid(), "Layer", ClipKind.Shape, 0, 2)
+        {
+            Shape = new(), Mask = mask, Curves = [new("MaskFeather", [new(0, 3), new(1, 5)])]
+        };
+        var doc = new ProjectDocument("Mask", 128, 72, new(20))
+        {
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }] }
+        };
+        await using var app = new McpStudioFixture(doc);
+        Clip Current() => app.Studio.Document.Sequence.Tracks.Single().Clips.Single();
+        async Task<bool> Enabled()
+        {
+            var detail = await app.InvokeAsync("get_clip", new { timelineId = app.Studio.Document.TimelineId, clipId = clip.Id });
+            return detail.GetProperty("componentStack").EnumerateArray()
+                .Single(item => item.GetProperty("type").GetString() == "Mask").GetProperty("enabled").GetBoolean();
+        }
+        var saved = ProjectStore.Open(app.Studio.File!.Path).Document.Sequence.Tracks.Single().Clips.Single();
+        Assert.True(saved.Mask!.Disabled);
+        Assert.False(await Enabled());
+        var edit = await app.ApplyAsync([new { op = "mask_set", clipId = clip.Id, enabled = true }]);
+        Assert.True(await Enabled());
+        Assert.Equal(mask.Points, Current().Mask!.Points);
+        Assert.Equal(clip.Curves[0].Keys, Current().Curves.Single().Keys);
+        await app.InvokeAsync("undo", new { scope = app.Scope, expectedEditId = edit.GetProperty("editId").GetGuid() });
+        Assert.False(await Enabled());
+        await app.ApplyAsync([new { op = "mask_set", clipId = clip.Id, enabled = false }]);
+        Assert.Null(Current().Mask);
+    }
+
+    [AvaloniaFact]
     public async Task MovieReplacementPreservesTimingDetectsAudioAndExtendsTheShorterSource()
     {
         var folder = Directory.CreateTempSubdirectory("nv-mcp-movie-");

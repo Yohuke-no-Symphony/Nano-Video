@@ -194,9 +194,6 @@ internal sealed partial class StudioController
         }
     }
 
-    private Button ResourceButton(string title, string command, Guid? id) =>
-        Button(UiLanguage.Resource(title), () => _ = RunAsync(() => ResourceCommandAsync(command, id)));
-
     private static void SelectOption(Panel panel, UiLabel title, string[] choices, int current, Action<int> select)
     {
         var picker = new ComboBox { ItemsSource = choices, SelectedIndex = current, HorizontalAlignment = HorizontalAlignment.Stretch };

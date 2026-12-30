@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
@@ -35,9 +34,7 @@ internal sealed partial class StudioController
         properties.Children.Clear();
         var row = assets.Model.Find(asset.Id);
         properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", row?.References ?? 0)));
-        var shaders = Document.Scripts.Where(s => s.Kind == "Shader" && !s.Missing).ToArray();
-        var names = shaders.Select(s => s.Path ?? s.Label).ToArray();
-        var graphs = Document.Graphs.Where(g => g.Kind == GraphKind.Shader && g.HasTimelineOutput && asset.Passes.Length == 0).ToArray();
+        var graphs = MaterialShaderGraphs(asset);
         var sourceGraph = graphs.FirstOrDefault(g => g.Id == asset.ShaderId);
         var path = File?.Path;
         void AddMaterialAction(string icon, string key, Action action)
@@ -65,7 +62,7 @@ internal sealed partial class StudioController
         }
         else if (row is { ReadOnly: false, Missing: false, ParentId: { } folder })
         {
-            if (shaders.Length == 0 && graphs.Length == 0)
+            if (!Document.Scripts.Any(s => s.Kind == "Shader" && !s.Missing) && graphs.Length == 0)
             {
                 // A pinned material still owns its folder when another asset is selected.
                 AddMaterialAction("Shader", "ProjectShader", () => _ = RunAsync(() => CreateScriptAsync("Shader", folder)));
@@ -73,10 +70,7 @@ internal sealed partial class StudioController
             AddMaterialAction("Plus", "MaterialAddPass", () => Save(asset with { Passes = [.. asset.Passes, new(Guid.Empty)] }));
         }
 
-        var mainShader = DescribeReference(Document, asset.Id, nameof(MaterialAsset.ShaderId));
-        properties.Children.Add(new InspectorRow("Shader", ReferencePicker(mainShader,
-            [.. shaders.Select((shader, i) => ((Guid?)shader.Id, names[i])),
-                .. graphs.Select(g => ((Guid?)g.Id, g.Name))], asset.ShaderId, "MaterialShader")));
+        properties.Children.Add(MaterialShaderRow(resource, asset));
         IReadOnlyList<string>[]? passSlots = null;
         HashSet<string> hidden = [];
         try
@@ -119,10 +113,7 @@ internal sealed partial class StudioController
                     }).ToArray()
                 })));
             PassSwitch(asset, index, enabled => Stage(stage with { Enabled = enabled }));
-            var shaderField = new AssetReferenceField(asset.Id, $"PassShader.{index}", ["Shader"], stage.ShaderId, true);
-            properties.Children.Add(new InspectorRow("Shader", ReferencePicker(shaderField,
-                [(null, UiLanguage.Get("MaterialAutomatic")), .. shaders.Select((shader, n) => ((Guid?)shader.Id, names[n]))],
-                stage.ShaderId == Guid.Empty ? null : stage.ShaderId, "MaterialPassShader")));
+            properties.Children.Add(MaterialShaderRow(resource, asset, pass: index));
             SequenceNumber(UiLanguage.Resource("ChannelScale"), stage.Scale, v => Stage(stage with { Scale = v > 0 ? v : 1 }));
             var available = Enumerable.Range(0, index).Where(n => asset.IsEnabled(asset.Passes[n])).ToArray();
             string[] sources = [UiLanguage.Get("MaterialAutomatic"), UiLanguage.Get("MaterialOriginal"),
@@ -257,66 +248,6 @@ internal sealed partial class StudioController
         }
     }
 
-    private void InspectMaterialInstance(Track track, Clip? clip, EffectInstance effect, MaterialInstance material)
-    {
-        void Update(Func<EffectInstance, EffectInstance> edit) =>
-            SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, edit));
-        string[] overrides = [];
-        var follow = WorkbenchIcon.Button("Refresh", "MaterialFollowAll",
-            () => Update(e => overrides.Aggregate(e, (current, name) => MaterialEdits.FollowShared(current, name))));
-        follow.Name = "MaterialFollowAll";
-        follow.IsEnabled = false;
-        UiLanguage.Bind(follow, ToolTip.TipProperty, () => $"{UiLanguage.Get("MaterialFollowAll")}\n{UiLanguage.Get("MaterialKeepKeys")}");
-        var duplicate = WorkbenchIcon.Button("Copy", "MaterialDuplicate", () =>
-            SequenceEditor.Commit(s => TimelineProperties.ChangeEffects(s, clip?.Id ?? track.Id,
-                list => [.. list, MaterialEdits.Duplicate(effect)])));
-        duplicate.Name = "MaterialDuplicate";
-        duplicate.IsVisible = !ComponentCatalog.Get(effect.Role).DisallowMultiple;
-        var actions = Row(ResourceButton("MaterialEditShared", "Open", material.MaterialId), follow, duplicate);
-        actions.Spacing = 4;
-        actions.HorizontalAlignment = HorizontalAlignment.Right;
-        effects.Children.Add(actions);
-        if (effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect)
-        {
-            MaterialSlot(effects, effect.Id, nameof(MaterialInstance.MaterialId), "InspectorMaterial");
-        }
-        else
-        {
-            var materialField = new AssetReferenceField(effect.Id, nameof(MaterialInstance.MaterialId), ["Material"], material.MaterialId, false)
-            {
-                Locked = TimelineProperties.IsLocked(Document.Sequence, track)
-            };
-            var choices = Document.Resources.Where(item => !item.Missing && item.Extension == ".nvmat");
-            effects.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectMaterial"),
-                ReferencePicker(materialField, choices.Select(item => ((Guid?)item.Id, item.Name)).ToArray(),
-                    material.MaterialId, "InspectorMaterial")));
-        }
-        effects.Children.Add(new MaterialCompositionView(preview, transport));
-        SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, v => Update(e => e with { Start = v }), panel: effects);
-        SequenceNumber(UiLanguage.Resource("SequenceDuration"), effect.Duration ?? (clip?.Duration ?? SequenceEditor.End) - effect.Start,
-            v => Update(e => e with { Duration = v }), panel: effects);
-        if (Document.Resources.FirstOrDefault(r => !r.Missing && r.Id == material.MaterialId) is not { } item)
-        {
-            effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceMissing")));
-            return;
-        }
-        try
-        {
-            var asset = ReadMaterial(item);
-            using var program = LoadMaterial(asset);
-            overrides = MaterialFields(asset, program, effects,
-                (property, next) => Update(e => MaterialEdits.Override(e, property, next)),
-                property => Update(e => MaterialEdits.FollowShared(e, property.Name)),
-                (setting, target) => Update(e => setting.Change(e, target)),
-                new(track, 0, 0, false, clip, effect));
-            follow.IsEnabled = overrides.Length > 0;
-        }
-        catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException or InvalidOperationException)
-        {
-            effects.Children.Add(new TextBlock { Text = error.Message, TextWrapping = TextWrapping.Wrap });
-        }
-    }
-
     private void EditTable(MaterialAsset asset, Panel panel, Action<MaterialAsset> save, ShaderProperty property,
         Grid? actions = null)
     {
@@ -399,32 +330,26 @@ internal sealed partial class StudioController
         }
     }
 
-    private string[] MaterialFields(MaterialAsset shared, MaterialProgram program, Panel target,
+    private void MaterialFields(MaterialAsset shared, MaterialProgram program, Panel target,
         Action<ShaderProperty, MaterialAsset> commit, Action<ShaderProperty> reset,
-        Action<MaterialSetting, string?> recover, TimelineRow? row = null)
+        Action<MaterialSetting, string?> recover, TimelineRow? row = null, MaterialParameterSet? parameters = null)
     {
         var effect = row?.Effect;
         var asset = effect is null ? shared : MaterialEdits.Resolve(shared, effect, program);
-        var saved = MaterialSetting.Saved(shared, effect);
-        var byName = program.Properties.ToDictionary(p => p.Name);
-        var editable = program.Properties.Where(p => p.Widget != "hide" && (!p.IsTextureSlot || program.UsesTexture(p.Name)))
-            .ToArray();
-        var stale = saved.Where(s => !byName.TryGetValue(s.Name, out var field) || !s.Matches(field)).ToArray();
-        if (stale.Length != 0)
+        parameters ??= new(shared, program, effect);
+        if (parameters.Unmatched.Length != 0)
         {
             Section("Warning", UiLanguage.Resource("MaterialUnmatchedTitle"), panel: target);
             target.Children.Add(Label(UiLanguage.Resource("MaterialUnmatchedHint"), 12));
-            var occupied = saved.Select(s => s.Name).ToHashSet();
-            foreach (var setting in stale)
+            var occupied = parameters.Saved.Select(s => s.Name).ToHashSet();
+            foreach (var setting in parameters.Unmatched)
             {
-                var candidates = editable.Where(p => setting.Matches(p) && !occupied.Contains(p.Name)).ToArray();
+                var candidates = parameters.Editable.Where(p => setting.Matches(p) && !occupied.Contains(p.Name)).ToArray();
                 var inUse = effect is not null && setting.Referenced(Document, effect.Id);
                 target.Children.Add(new MaterialRecoveryRow(setting, candidates, inUse, name => recover(setting, name)));
             }
         }
-        var reserved = stale.Select(s => s.Name).ToHashSet();
-        List<string> overrides = [];
-        foreach (var group in editable.GroupBy(p => p.Group))
+        foreach (var group in parameters.Editable.GroupBy(p => p.Group))
         {
             if (group.Key.Length != 0)
             {
@@ -435,12 +360,8 @@ internal sealed partial class StudioController
                 var name = property.Name;
                 var title = property.Title;
                 // 同一名称在旧格式里只能保存一组数值。先处理旧值，再开放新字段，避免覆盖。
-                var conflict = reserved.Contains(name);
-                var modified = !conflict && (effect is null ? MaterialEdits.HasValue(asset, property) : MaterialEdits.HasOverride(effect, name));
-                if (modified && effect is not null)
-                {
-                    overrides.Add(name);
-                }
+                var conflict = parameters.Reserved.Contains(name);
+                var modified = !conflict && (effect is null ? MaterialEdits.HasValue(asset, property) : parameters.Overrides.Contains(name));
                 var fieldRow = new MaterialParameterRow(property, effect is not null, modified, () => reset(property))
                 {
                     IsEnabled = !conflict
@@ -593,6 +514,9 @@ internal sealed partial class StudioController
                 }
             }
         }
-        return [.. overrides];
+        foreach (var field in target.Children.OfType<MaterialParameterRow>())
+        {
+            field.AlignActions();
+        }
     }
 }

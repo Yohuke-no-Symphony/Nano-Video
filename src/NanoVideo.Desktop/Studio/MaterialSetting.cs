@@ -7,7 +7,7 @@ namespace NanoVideo.Desktop.Studio;
 // 旧格式没有记录着色器类型名。按实际保存的分量数及资源种类匹配，不改动 .nvmat 和合成的格式。
 internal readonly record struct MaterialSetting(string Name, MaterialSettingKind Kind, int? Components = null)
 {
-    public static MaterialSetting[] Saved(MaterialAsset shared, EffectInstance? effect)
+    public static MaterialSetting[] Saved(MaterialAsset shared, EffectInstance? effect, Func<string, bool>? graphInput = null)
     {
         if (effect is null)
         {
@@ -28,10 +28,12 @@ internal readonly record struct MaterialSetting(string Name, MaterialSettingKind
             .Concat(effect.Curves.Select(c => new MaterialSetting(c.Property, MaterialSettingKind.Value, c.Channels)))
             .Concat(effect.Bakes.Select(pair => new MaterialSetting(pair.Key, MaterialSettingKind.Value,
                 pair.Value.FirstOrDefault()?.Channels.Length))).Distinct().ToArray();
+        bool IsMaterialValue(string key) => graphInput?.Invoke(key) != true;
         return
         [
-            .. values,
-            .. effect.Drivers.Keys.Except(values.Select(v => v.Name)).Select(key => new MaterialSetting(key, MaterialSettingKind.Value)),
+            .. values.Where(value => IsMaterialValue(value.Name)),
+            .. effect.Drivers.Keys.Where(IsMaterialValue).Except(values.Select(v => v.Name))
+                .Select(key => new MaterialSetting(key, MaterialSettingKind.Value)),
             .. instance.Textures.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Texture)),
             .. instance.Samplers?.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Sampler)) ?? [],
             .. instance.Curves?.Keys.Select(key => new MaterialSetting(key, MaterialSettingKind.Curve)) ?? [],

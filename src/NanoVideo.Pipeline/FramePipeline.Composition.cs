@@ -218,7 +218,7 @@ internal sealed partial class FramePipeline
         {
             return original;
         }
-        if (opacity >= 1 && layer.Mask is null)
+        if (opacity >= 1 && layer.Mask is not { Disabled: false })
         {
             return adjusted;
         }

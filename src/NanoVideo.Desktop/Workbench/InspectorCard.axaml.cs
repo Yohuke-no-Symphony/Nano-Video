@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 
 namespace NanoVideo.Desktop.Workbench;
@@ -32,7 +34,11 @@ internal sealed partial class InspectorCard : UserControl
         title.Bind(Fold, AutomationProperties.NameProperty);
         ToolTip.SetTip(Fold, title.ToString() + (summary == "" ? "" : " · " + summary));
         Summary.Text = summary;
-        Fold.SizeChanged += (_, e) => Summary.MaxWidth = Math.Max(0, e.NewSize.Width * .42);
+        Fold.SizeChanged += (_, e) =>
+        {
+            // Preserve the component name in narrow docks before allocating space for the summary.
+            Summary.MaxWidth = e.NewSize.Width < 192 ? 0 : e.NewSize.Width * .42;
+        };
         (Bar.Background, Glyph.Foreground) = icon switch
         {
             "Code" => (Brush.Parse("#333148"), Brush.Parse("#C5B7FF")),
@@ -71,14 +77,20 @@ internal sealed partial class InspectorCard : UserControl
 
     internal void AddAction(Control action) => Actions.Children.Insert(Actions.Children.Count - (menu is null ? 0 : 1), action);
 
-    internal MenuItem AddMenu(string icon, string key, Action execute)
+    internal void SetToggle(CheckBox toggle)
+    {
+        Switch.Content = toggle;
+        Glyph.Opacity = Caption.Opacity = toggle.IsChecked == true ? 1 : .55;
+    }
+
+    internal MenuItem AddMenu(string icon, string key, Action? execute, int? index = null)
     {
         if (menu is null)
         {
             menu = new("InspectorCardMenu");
             Actions.Children.Add(menu.Trigger);
         }
-        return menu.Add(icon, key, execute);
+        return index is { } at ? menu.Insert(at, icon, key, execute) : menu.Add(icon, key, execute);
     }
 
     internal void RemoveMenu(MenuItem item) => menu?.Remove(item);
@@ -87,7 +99,7 @@ internal sealed partial class InspectorCard : UserControl
     {
         Actions.IsEnabled = allowNavigation;
         Fields.IsEnabled = false;
-        Grip.IsVisible = false;
+        Switch.IsEnabled = false;
     }
 
     private void Refresh()
@@ -106,28 +118,29 @@ internal sealed partial class InspectorCard : UserControl
         }
     }
 
-    internal void AllowReorder(Func<InspectorCard, bool> accepts, Action<Guid> move)
+    internal void AllowReorder(Func<InspectorCard, bool> accepts, Action<InspectorCard, bool> move)
     {
-        Grip.IsVisible = true;
-        Grip.PointerPressed += (_, e) =>
+        ToolTip.SetTip(Fold, $"{ToolTip.GetTip(Fold)}\n{UiLanguage.Get("InspectorReorder")}");
+        Fold.AddHandler(PointerPressedEvent, (_, e) =>
         {
-            if (e.GetCurrentPoint(Grip).Properties.IsLeftButtonPressed)
+            if (e.GetCurrentPoint(Fold).Properties.IsLeftButtonPressed && Actions.IsEffectivelyEnabled)
             {
-                origin = e.GetPosition(Grip);
+                origin = e.GetPosition(Fold);
                 pressed = e;
-                e.Handled = true;
             }
-        };
-        Grip.PointerReleased += (_, _) => pressed = null;
-        Grip.PointerCaptureLost += (_, _) => pressed = null;
-        Grip.PointerMoved += async (_, e) =>
+        }, RoutingStrategies.Tunnel);
+        Fold.PointerReleased += (_, _) => pressed = null;
+        Fold.PointerCaptureLost += (_, _) => pressed = null;
+        Fold.PointerMoved += async (_, e) =>
         {
-            if (pressed is not { } start || !e.GetCurrentPoint(Grip).Properties.IsLeftButtonPressed ||
-                ((Vector)(e.GetPosition(Grip) - origin)).Length < 4)
+            if (pressed is not { } start || !e.GetCurrentPoint(Fold).Properties.IsLeftButtonPressed ||
+                ((Vector)(e.GetPosition(Fold) - origin)).Length < 4)
             {
                 return;
             }
             pressed = null;
+            // Release the button before the native drag so a cancelled drag cannot fold the card.
+            e.Pointer.Capture(null);
             using var data = new DataTransfer();
             var item = DataTransferItem.Create(Format, this);
             item.Set(label, Caption.Text ?? Slot);
@@ -137,9 +150,8 @@ internal sealed partial class InspectorCard : UserControl
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, Drag);
         AddHandler(DragDrop.DropEvent, Drag);
-        AddHandler(DragDrop.DragLeaveEvent, (_, _) => Highlight(false));
+        AddHandler(DragDrop.DragLeaveEvent, (_, _) => Insertion.IsVisible = false);
 
-        void Highlight(bool value) => Frame.BorderBrush = Brush.Parse(value ? "#79DACE" : "#353D40");
         void Drag(object? sender, DragEventArgs args)
         {
             if (args.DataTransfer.TryGetValue(Format) is not { } source)
@@ -150,10 +162,12 @@ internal sealed partial class InspectorCard : UserControl
             var valid = source != this && accepts(source);
             args.DragEffects = valid ? DragDropEffects.Move : DragDropEffects.None;
             var drop = args.RoutedEvent == DragDrop.DropEvent;
-            Highlight(valid && !drop);
+            var after = args.GetPosition(this).Y >= Bounds.Height / 2;
+            Insertion.VerticalAlignment = after ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+            Insertion.IsVisible = valid && !drop;
             if (valid && drop)
             {
-                move(source.Id);
+                move(source, after);
             }
         }
     }

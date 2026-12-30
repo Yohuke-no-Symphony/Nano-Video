@@ -8,6 +8,9 @@ public sealed record Track(Guid Id, string Name, TrackKind Kind) : IComponentHos
     public IEnumerable<ClipComponent> MountedComponents =>
         Enumerable.Repeat<ClipComponent>(Transform, 1).Concat(Effects).Concat(Components);
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ComponentOrderKey[]? InspectorOrder { get; init; }
+
     public int? RenderQueue { get; init; }
     public Guid? ParentId { get; init; }
     public Clip[] Clips { get; init; } = [];

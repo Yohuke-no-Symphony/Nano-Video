@@ -467,15 +467,21 @@ internal sealed partial class TimelineEditorViewModel
                 {
                     Add(t, depth + 1, locked, clip, effect, parameter.Key, UiLanguage.Get(parameter.LabelId), transition);
                 }
-                if (effect.Material is not null && !effect.UsesGraph)
+                if (effect.Material is not null)
                 {
                     foreach (var key in effect.Parameters.Keys.Union(effect.VectorParameters.Keys)
                         .Union(effect.ExtendedParameters?.Where(p => p.Value.Count == 3).Select(p => p.Key) ?? [])
                         .Union(effect.Curves.Select(c => c.Property)).Union(effect.Drivers.Keys).Union(effect.Bakes.Keys))
                     {
-                        Add(t, depth + 1, locked, clip, effect, key, key, transition);
+                        if (!TryGraphInput(effect, key, out _))
+                        {
+                            Add(t, depth + 1, locked, clip, effect, key, key, transition);
+                        }
                     }
-                    return;
+                    if (!effect.UsesGraph)
+                    {
+                        return;
+                    }
                 }
                 if (graph is null)
                 {
@@ -486,13 +492,22 @@ internal sealed partial class TimelineEditorViewModel
                     Add(t, depth + 1, locked, clip, effect, p.Id, ParameterLabel(graph, p).ToString(), transition);
                 }
             }
-            if (clip is not null && TransitionInto(clip.Id) is { } transition)
+            var incoming = clip is null ? null : TransitionInto(clip.Id);
+            EffectInstance? generator = null;
+            foreach (var effect in ComponentOrder.Effects(t, clip, incoming))
             {
-                Instance(transition.Effect, transition);
-            }
-            foreach (var effect in (clip?.Effects ?? t.Effects).Reverse())
-            {
-                Instance(effect);
+                // 默认生成器在变换区下方。手动移到其他效果之前时，让它跟随效果行。
+                if (generator is not null)
+                {
+                    Instance(generator);
+                    generator = null;
+                }
+                if (effect.Id == clip?.Generator?.Id)
+                {
+                    generator = effect;
+                    continue;
+                }
+                Instance(effect, effect.Id == incoming?.Effect.Id ? incoming : null);
             }
             if (clip?.Kind != ClipKind.Midi)
             {
@@ -517,7 +532,7 @@ internal sealed partial class TimelineEditorViewModel
                 }
             }
 
-            if (clip?.Generator is { } generator)
+            if (generator is not null)
             {
                 Instance(generator);
             }

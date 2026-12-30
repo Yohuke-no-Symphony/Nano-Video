@@ -185,6 +185,66 @@ public sealed class MaterialConsistencyTests
     }
 
     [Fact]
+    public async Task SwitchingShaderOnTheSameMaterialKeepsCompatibleValuesAndAnimationAndRestoresTheOldShape()
+    {
+        var first = Script(Guid.NewGuid(), "First", """
+            float gain;
+            float strength;
+            float pulse;
+            float bias;
+            float4 PSMain() : SV_Target { return float4(gain, strength, pulse + bias, 1); }
+            """);
+        var second = Script(Guid.NewGuid(), "Second", """
+            // @vector "Offset" default=(0.5,0.625)
+            float2 bias;
+            float pulse;
+            float strength;
+            float gain;
+            float4 PSMain() : SV_Target { return float4(pulse + bias.x, gain, strength, 1); }
+            """);
+        var material = new MaterialAsset(Guid.NewGuid(), first.Id)
+        {
+            Values = new() { ["gain"] = [.375f], ["strength"] = [.1f], ["bias"] = [.4f] }
+        };
+        var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty)
+        {
+            Role = EffectRole.MaterialEffect,
+            Material = new(material.Id) { Values = new() { ["strength"] = [.75f] } },
+            Parameters = new() { ["bias"] = .125 },
+            Curves = [new("pulse", [new(0, .125), new(1, .375)])]
+        };
+        var original = Document(material, effect, first, second);
+        var switched = Switch(original, second.Id);
+        var restored = Switch(switched, first.Id);
+        using var initial = await FramePipeline.LoadAsync(new("Swap.nvproj", original), default, true);
+        var start = await Center(initial);
+        var end = await Center(initial, 30);
+        Assert.InRange((int)start.Red, 95, 97);
+        Assert.InRange((int)start.Green, 190, 192);
+        Assert.InRange((int)start.Blue, 63, 65);
+        Assert.InRange((int)end.Blue, 127, 129);
+        Assert.False(initial.TryUpdateVisuals(switched));
+
+        using var next = await FramePipeline.LoadAsync(new("Swap.nvproj", switched), default, true);
+        var changed = await Center(next);
+        Assert.Equal(start.Red, changed.Green);
+        Assert.Equal(start.Green, changed.Blue);
+        Assert.InRange((int)changed.Red, 158, 160);
+        Assert.InRange((int)(await Center(next, 30)).Red, 222, 224);
+        using var back = await FramePipeline.LoadAsync(new("Swap.nvproj", restored), default, true);
+        Assert.Equal(start, await Center(back));
+        Assert.Equal(end, await Center(back, 30));
+
+        static ProjectDocument Switch(ProjectDocument document, Guid shaderId)
+        {
+            var resource = Assert.Single(document.Resources);
+            var asset = JsonSerializer.Deserialize<MaterialAsset>(resource.Source)!;
+            var source = JsonSerializer.Serialize(asset with { ShaderId = shaderId });
+            return document with { Resources = [resource with { Source = source }] };
+        }
+    }
+
+    [Fact]
     public async Task ACompatibleInstanceValueWinsOverRetiredTypesWhileNewNonNumericInputsAreUnavailable()
     {
         var shader = Guid.NewGuid();
@@ -232,9 +292,9 @@ public sealed class MaterialConsistencyTests
         };
     }
 
-    private static async Task<SKColor> Center(FramePipeline pipeline)
+    private static async Task<SKColor> Center(FramePipeline pipeline, long frame = 0)
     {
-        var draw = await pipeline.EvaluateAsync(new(0, new(30)), default);
+        var draw = await pipeline.EvaluateAsync(new(frame, new(30)), default);
         using var image = new SKBitmap(64, 64);
         using var canvas = new SKCanvas(image);
         draw(canvas);

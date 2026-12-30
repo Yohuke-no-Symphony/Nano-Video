@@ -108,6 +108,11 @@ internal sealed partial class TimelineBoard
             {
                 editor.ToggleChannels(row);
             }
+            else if (row is { Effect: not null, Property: null })
+            {
+                gesture = TimelineGesture.Effect;
+                effectEdge = 0;
+            }
             return;
         }
         if (p.X < Left(row) + 18 && row.CanExpand)
@@ -192,10 +197,10 @@ internal sealed partial class TimelineBoard
         {
             editor.ToggleChannels(row);
         }
-        else if (row.Effect is not null && row.Transition is null && row.Effect.Id != row.Clip?.Generator?.Id &&
-                 pressTime >= row.Start - 4 * Units && pressTime <= end + 4 * Units)
+        else if (row.Effect is not null && pressTime >= row.Start - 4 * Units && pressTime <= end + 4 * Units)
         {
-            effectEdge = Math.Abs(pressTime - row.Start) <= 5 * Units ? -1 : Math.Abs(end - pressTime) <= 5 * Units ? 1 : 0;
+            effectEdge = OrderOnly(row) ? 0 : Math.Abs(pressTime - row.Start) <= 5 * Units ? -1 :
+                Math.Abs(end - pressTime) <= 5 * Units ? 1 : 0;
             gesture = TimelineGesture.Effect;
         }
     }
@@ -310,9 +315,22 @@ internal sealed partial class TimelineBoard
             ? !MoveKeys(p, target, true)
             : row?.Locked == true || !CanPlace(row, target, e.KeyModifiers.HasFlag(KeyModifiers.Control));
         reorderY = null;
-        if (gesture == TimelineGesture.Track || IsReorder(p))
+        if (gesture == TimelineGesture.Track)
         {
             reorderY = row is null ? ContentHeight - 38 - offset : Top(row) + (p.Y > Top(row) + row.Height / 2 ? row.Height : 0);
+            guide = null;
+        }
+        else if (IsReorder(p))
+        {
+            guide = null;
+            if (!invalid && row is { Effect: not null, Property: null } && row.HostId == origin!.HostId &&
+                row.Effect.Id != origin.Effect?.Id)
+            {
+                reorderY = Top(row) + (AfterEffect(row, p) ? row.Height : 0);
+            }
+        }
+        else if (gesture == TimelineGesture.Effect && OrderOnly(origin!))
+        {
             guide = null;
         }
         InvalidateVisual();
@@ -444,6 +462,15 @@ internal sealed partial class TimelineBoard
 
     private bool IsReorder(Point p) => gesture == TimelineGesture.Effect && effectEdge == 0 &&
         Math.Abs(p.Y - pressed.Y) > Math.Max(Math.Abs(p.X - pressed.X), 8);
+
+    private bool OrderOnly(TimelineRow row) =>
+        pressed.X < HEADER || row.Transition is not null || row.Effect?.Id == row.Clip?.Generator?.Id;
+
+    private bool AfterEffect(TimelineRow row, Point p)
+    {
+        var center = Top(row) + row.Height / 2;
+        return p.Y > center || p.Y == center && p.Y > pressed.Y;
+    }
 
     private StandardCursorType currentCursor;
 
@@ -579,10 +606,16 @@ internal sealed partial class TimelineBoard
             case TimelineGesture.Effect when source.Effect is { } effect:
                 if (IsReorder(p))
                 {
-                    if (target?.Effect is { } other && target.HostId == source.HostId)
+                    if (target is { Effect: { } other, Property: null } && target.HostId == source.HostId)
                     {
-                        editor.Commit(s => TimelineProperties.ReorderEffect(s, source.HostId, effect.Id, other.Id));
+                        var after = AfterEffect(target, p);
+                        editor.Commit(s => ComponentOrder.Move(s, source.HostId, new("Effect", effect.Id),
+                            new("Effect", other.Id), after));
                     }
+                    break;
+                }
+                if (OrderOnly(source))
+                {
                     break;
                 }
                 var duration = source.Duration(editor.End);

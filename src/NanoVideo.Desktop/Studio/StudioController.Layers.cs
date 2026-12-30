@@ -68,8 +68,6 @@ internal sealed partial class StudioController
     {
         void Change(Func<Clip, Clip> edit) => SequenceEditor.Commit(sequence =>
             TimelineProperties.ChangeClip(sequence, clip.Id, edit));
-        SequenceFlag(UiLanguage.Resource("LayerMaskOn"), clip.Mask is not null,
-            enabled => Change(c => LayerClips.SetMask(Document, c, enabled)));
         if (clip.Mask is { } mask)
         {
             SequenceChoice(UiLanguage.Resource("LayerMaskKind"), mask.Kind, "Vector",

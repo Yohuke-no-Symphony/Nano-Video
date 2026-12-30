@@ -166,6 +166,7 @@ public static partial class TimelineEdit
                         SuspendedOverrides = part.SuspendedOverrides?.Select(p => p with { Edit = p.Edit.Copy() }).ToArray(),
                         Effects = part.Effects.Select(CopyEffect).ToArray()
                     };
+                    part = part with { InspectorOrder = ComponentOrderKey.Remap(part.InspectorOrder, objects) };
                     splits.Add(new(clip.Id, part.Id, start, objects));
                     tails[clip.Id] = part.Id;
                 }

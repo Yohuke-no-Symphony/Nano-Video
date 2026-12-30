@@ -8,10 +8,19 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed class InspectorRow : UserControl
 {
+    private const double GAP = 6;
+    private readonly TextBlock caption;
+    private readonly Grid grid;
+    private readonly Control value;
+    private readonly double minimum;
+    private readonly VectorEditor? axes;
+    private Control editor;
+
     public InspectorRow(UiLabel title, Control value, UiLabel? tip = null, NumericDragLabel? drag = null, bool vector = false,
-        int vectorWidth = 2)
+        int vectorWidth = 2, double minimumEditorWidth = 0)
     {
-        var caption = drag ?? new TextBlock();
+        this.value = editor = value;
+        caption = drag ?? new TextBlock();
         caption.FontSize = 12;
         caption.Foreground = Brush.Parse("#AEB6BC");
         caption.VerticalAlignment = VerticalAlignment.Center;
@@ -20,44 +29,98 @@ internal sealed class InspectorRow : UserControl
         (tip ?? title).Bind(caption, ToolTip.TipProperty);
         title.Bind(value, AutomationProperties.NameProperty);
         Grid.SetColumn(value, 1);
-        var grid = new Grid
+        grid = new Grid
         {
-            ColumnDefinitions = new("0.36*,0.64*"), ColumnSpacing = 6, MinHeight = 20,
+            ColumnDefinitions = new("30*,70*"),
+            RowDefinitions = new("Auto,Auto"), ColumnSpacing = GAP, MinHeight = 20,
             Children = { caption, value }
         };
         Content = grid;
-        if (vector || value is VectorEditor or AssetReferencePicker)
+        axes = value as VectorEditor ?? (value as Grid)?.Children.FirstOrDefault() as VectorEditor;
+        minimum = minimumEditorWidth > 0 ? minimumEditorWidth : vector ? vectorWidth * 62 : 0;
+    }
+
+    // 可选的重置按钮与其他操作共用编辑区，不能单独挤压标签列。
+    internal void AddAction(Control action)
+    {
+        if (editor is not Grid fields || editor is VectorEditor)
         {
-            grid.RowDefinitions = new("Auto,Auto");
-            var fields = value as Grid;
-            var axes = fields?.Children.FirstOrDefault() as VectorEditor;
-            if (axes is not null)
-            {
-                fields!.RowDefinitions = new("Auto,Auto");
-            }
-            grid.SizeChanged += (_, e) =>
-            {
-                var dimensions = value is VectorEditor editor ? editor.Labels.Count : vectorWidth;
-                var actions = axes is null ? 0 : fields!.Children.Where(child => child != axes && child.IsVisible)
-                    .Sum(child => child.DesiredSize.Width);
-                // 让关键帧、绑定、重置等按钮在窄检查器中移到标题行，避免输入框盖住可拖拽轴名。
-                var minimum = dimensions * 62 + actions;
-                var stack = value is AssetReferencePicker ? e.NewSize.Width < 250 :
-                    (e.NewSize.Width - grid.ColumnSpacing) * .64 < minimum;
-                var separate = axes is not null && actions > 0 && e.NewSize.Width < minimum;
-                if (axes is not null)
-                {
-                    Grid.SetRow(axes, separate ? 1 : 0);
-                    Grid.SetColumnSpan(axes, separate ? fields!.ColumnDefinitions.Count : 1);
-                }
-                caption.VerticalAlignment = separate ? VerticalAlignment.Top : VerticalAlignment.Center;
-                caption.Margin = separate ? new Thickness(0, 5, actions + 6, 0) : default;
-                Grid.SetColumnSpan(caption, stack ? 2 : 1);
-                Grid.SetColumn(value, stack ? 0 : 1);
-                Grid.SetColumnSpan(value, stack ? 2 : 1);
-                Grid.SetRow(value, stack && !separate ? 1 : 0);
-            };
+            grid.Children.Remove(value);
+            Grid.SetColumn(value, 0);
+            fields = new Grid { ColumnDefinitions = new("*"), Children = { value } };
+            Grid.SetColumn(fields, 1);
+            grid.Children.Add(fields);
+            editor = fields;
         }
+        InsertAction(fields, action);
+    }
+
+    internal static void InsertAction(Grid fields, Control action)
+    {
+        // 关键帧按钮保持在最右侧。
+        fields.ColumnDefinitions.Insert(1, new(GridLength.Auto));
+        foreach (var child in fields.Children)
+        {
+            var column = Grid.GetColumn(child);
+            if (column > 0)
+            {
+                Grid.SetColumn(child, column + 1);
+            }
+        }
+        Grid.SetColumn(action, 1);
+        fields.Children.Add(action);
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var width = availableSize.Width;
+        var fields = editor as Grid;
+        var input = fields?.Children.FirstOrDefault();
+        if (double.IsFinite(width) && (editor != value || minimum > 0 || axes is not null ||
+            value is AssetReferencePicker or TextBox or ComboBox || input is TextBox or TextBlock or AssetReferencePicker))
+        {
+            var actions = 0d;
+            if (fields is not null && fields != axes)
+            {
+                // 操作区也可以是多个按钮组成的 Grid，先测量，包含间距与动态显隐。
+                foreach (var child in fields.Children)
+                {
+                    var column = Grid.GetColumn(child);
+                    if (child != input && child.IsVisible && column > 0 &&
+                        column < fields.ColumnDefinitions.Count && !fields.ColumnDefinitions[column].Width.IsAbsolute)
+                    {
+                        child.Measure(Size.Infinity);
+                        actions += child.DesiredSize.Width;
+                    }
+                }
+                for (var i = 1; i < fields.ColumnDefinitions.Count; i++)
+                {
+                    var column = fields.ColumnDefinitions[i].Width;
+                    actions += fields.ColumnSpacing + (column.IsAbsolute ? column.Value : 0);
+                }
+            }
+            var required = (axes?.MinimumLineWidth ?? Math.Max(minimum, input?.MinWidth ?? 0)) + actions;
+            var stack = width < 210 || (width - GAP) * .70 < required;
+            var separate = actions > 0 && width < required;
+            if (input is not null && fields is not null && fields != axes && (separate || fields.RowDefinitions.Count == 2))
+            {
+                if (fields.RowDefinitions.Count == 0)
+                {
+                    fields.RowDefinitions = new("Auto,Auto");
+                }
+                Grid.SetRow(input, separate ? 1 : 0);
+                Grid.SetColumnSpan(input, separate ? fields.ColumnDefinitions.Count : 1);
+            }
+            axes?.StackAxes(width < axes.MinimumLineWidth);
+            var shareTitle = separate && width >= actions + 60;
+            caption.VerticalAlignment = shareTitle ? VerticalAlignment.Top : VerticalAlignment.Center;
+            caption.Margin = shareTitle ? new Thickness(0, 5, actions + GAP, 0) : default;
+            Grid.SetColumnSpan(caption, stack ? 2 : 1);
+            Grid.SetColumn(editor, stack ? 0 : 1);
+            Grid.SetColumnSpan(editor, stack ? 2 : 1);
+            Grid.SetRow(editor, stack && !shareTitle ? 1 : 0);
+        }
+        return base.MeasureOverride(availableSize);
     }
 
     public InspectorRow(UiLabel title, UiLabel value) : this(title, Description(value))

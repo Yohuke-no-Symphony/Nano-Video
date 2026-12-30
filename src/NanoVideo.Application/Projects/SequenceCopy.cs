@@ -111,6 +111,7 @@ internal static class SequenceCopy
             Tracks = source.Tracks.Select(track => track with
             {
                 Id = local[track.Id],
+                InspectorOrder = ComponentOrderKey.Remap(track.InspectorOrder, local),
                 Components = track.Components.Select(component => component.Copy(Resolve, preserveIds)).ToArray(),
                 ParentId = track.ParentId is { } parent ? local[parent] : null,
                 Curves = Curves(track.Curves),
@@ -120,6 +121,7 @@ internal static class SequenceCopy
                 Clips = track.Clips.Select(clip => clip with
                 {
                     Id = local[clip.Id], AssetId = clip.AssetId is { } id ? Resolve(id) : null,
+                    InspectorOrder = ComponentOrderKey.Remap(clip.InspectorOrder, local),
                     Components = clip.Components.Select(component => component.Copy(Resolve, preserveIds)).ToArray(),
                     QueueSourceId = clip.QueueSourceId is { } queue ? Resolve(queue) : null,
                     Text = clip.Text is { } text ? Text(text) : null,

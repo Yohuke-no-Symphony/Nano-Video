@@ -22,9 +22,7 @@ internal sealed partial class StudioController
         button.Name = "PropertyDrivers";
         button.Tag = address.Property;
         button.Opacity = drivers.Length == 0 ? .65 : 1;
-        Grid.SetColumn(button, field.ColumnDefinitions.Count);
-        field.ColumnDefinitions.Add(new(GridLength.Auto));
-        field.Children.Add(button);
+        InspectorRow.InsertAction(field, button);
 
         void Edit(PropertyDriver? driver) => _ = RunAsync(async () =>
         {

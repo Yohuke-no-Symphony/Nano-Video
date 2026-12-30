@@ -81,7 +81,7 @@
 | 片段 | `clip_insert`、`clip_move`、`clip_trim`、`clip_split`、`clip_delete` | 插入需 `trackId` 和 `start`。媒体使用 `assetId`，放置模式为 `place`、`insert` 或 `overwrite`。分割给出 `time`，返回右段 `rightId`。 |
 | 容器与内容 | `clip_empty_add`、`content_replace` | 空片段需 `trackId`、`start`、`duration`。替换时传 `clipId` 和 `kind`，使用 `empty` 清空主内容。 |
 | 挂起的预合成覆盖 | `override_restore`、`override_discard` | 传 `clipId` 和 `overrideId`。恢复到新位置时，还需指定兼容的 `objectId`、`field` 和对应的 `instancePath`。 |
-| 蒙版 | `mask_set` | 传 `clipId` 和 `enabled`。启用时可指定 `kind` 为 `rectangle`、`ellipse` 或 `path`，用 `inverted` 反转。尺寸、位置、羽化通过 `property_set` 编辑。 |
+| 蒙版 | `mask_set` | 传 `clipId` 和 `enabled`。`true` 创建蒙版或重新启用检查器中停用的蒙版，`false` 沿用删除语义。启用时可指定 `kind` 为 `rectangle`、`ellipse` 或 `path`，用 `inverted` 反转。尺寸、位置、羽化通过 `property_set` 编辑。 |
 | 挂起的生成器 | `generator_discard` | 传 `clipId` 和 `generatorId` 丢弃指定生成器。要恢复它则调用 `content_replace`。 |
 | 文字 | `text_set` | 只更新指定 `clipId` 的 `text`。修改预合成中的某个实例用 `property_set` 和实例路径。 |
 | 标记 | `marker_set`、`marker_remove` | 用 `markerId` 寻址。新建标记给出名称和起点，范围标记还需时长。检查章节位置冲突。 |

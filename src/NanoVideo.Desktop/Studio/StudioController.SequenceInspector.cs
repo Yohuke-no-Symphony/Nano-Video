@@ -64,6 +64,10 @@ internal sealed partial class StudioController
                 {
                     card.LockFields();
                 }
+                else if (child is MaterialInstanceCard material)
+                {
+                    material.LockFields();
+                }
                 else
                 {
                     child.IsEnabled = false;
@@ -326,7 +330,8 @@ internal sealed partial class StudioController
             Grid.SetColumn(add, 2);
             grid.Children.Add(add);
         }
-        (panel ?? properties).Children.Add(new InspectorRow(title, grid, drag: drag));
+        (panel ?? properties).Children.Add(new InspectorRow(title, grid, drag: drag,
+            minimumEditorWidth: input.InnerLeftContent is null ? 0 : 116));
         return grid;
     }
 

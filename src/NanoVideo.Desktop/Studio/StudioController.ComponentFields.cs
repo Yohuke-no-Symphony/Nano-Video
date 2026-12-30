@@ -149,7 +149,7 @@ internal sealed partial class StudioController
         }
         if (port.Type == "Number" && component.Music.GetValueOrDefault(port.Id) is { Enabled: true })
         {
-            var bound = new Grid { ColumnDefinitions = new("*"), Children = { LiveValue(component.Id, port.Id, true) } };
+            var bound = new Grid { ColumnDefinitions = new("*,28"), Children = { LiveValue(component.Id, port.Id, true) } };
             AutomationProperties.SetAutomationId(bound, $"ComponentInput-{port.Id}");
             panel.Children.Add(new InspectorRow(port.DisplayName, bound));
             ComponentMusic(panel, bound, component, port, change);
@@ -214,9 +214,7 @@ internal sealed partial class StudioController
             void Refresh() => remove.IsEnabled = curve.KeyAt(Time()) is not null;
             Refresh();
             FollowPlayhead(remove, Refresh);
-            Grid.SetColumn(remove, grid.ColumnDefinitions.Count);
-            grid.ColumnDefinitions.Add(new(GridLength.Auto));
-            grid.Children.Add(remove);
+            InspectorRow.InsertAction(grid, remove);
             ToolTip.SetTip(grid, UiLanguage.Format("ComponentAnimated", curve.Keys.Length));
         }
     }
@@ -259,14 +257,16 @@ internal sealed partial class StudioController
         };
         ToolTip.SetTip(link, UiLanguage.Get("ComponentMusic"));
         AutomationProperties.SetName(link, UiLanguage.Get("ComponentMusic"));
-        Grid.SetColumn(link, grid.ColumnDefinitions.Count);
-        grid.ColumnDefinitions.Add(new(GridLength.Auto));
-        grid.Children.Add(link);
+        InspectorRow.InsertAction(grid, link);
         if (selected is not null)
         {
             link.Classes.Add("primary");
             var label = sources.FirstOrDefault(source => source.Matches(selected))?.Label ?? UiLanguage.Get("MusicMissing");
-            panel.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentBound", label)));
+            var hint = InspectorRow.Description(UiLanguage.Resource("ComponentBound", label));
+            AutomationProperties.SetAutomationId(hint, "ComponentSource-" + port.Id);
+            hint.TextWrapping = TextWrapping.Wrap;
+            hint.TextTrimming = TextTrimming.None;
+            panel.Children.Add(new InspectorRow("", hint));
         }
     }
 

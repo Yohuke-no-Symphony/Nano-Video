@@ -55,6 +55,12 @@ public static class TimelineProperties
         {
             TimelineEdit.Validate(edited);
         }
+        if (old.InspectorOrder is { Length: > 0 } && edited.InspectorOrder == old.InspectorOrder &&
+            ComponentOrder.StructureChanged(old.Effects, edited.Effects, old.Components, edited.Components))
+        {
+            var order = ComponentOrder.List(edited, null);
+            edited = edited with { InspectorOrder = order.Length == 0 ? null : order };
+        }
         return sequence with { Tracks = sequence.Tracks.Select(t => t.Id == id ? edited : t).ToArray() };
     }
 
@@ -74,6 +80,12 @@ public static class TimelineProperties
             Math.Max(edited.FadeIn, edited.FadeOut) > (edited.LocalDuration ?? edited.Duration) + 1e-8)
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidClipProperties"));
+        }
+        if (old.InspectorOrder is { Length: > 0 } && edited.InspectorOrder == old.InspectorOrder &&
+            ((old.Mask is null) != (edited.Mask is null) || old.Generator?.Id != edited.Generator?.Id ||
+             ComponentOrder.StructureChanged(old.Effects, edited.Effects, old.Components, edited.Components)))
+        {
+            edited = edited with { InspectorOrder = ComponentOrder.List(track, edited) };
         }
         var result = ChangeTrack(sequence, track.Id, t => t with
         {

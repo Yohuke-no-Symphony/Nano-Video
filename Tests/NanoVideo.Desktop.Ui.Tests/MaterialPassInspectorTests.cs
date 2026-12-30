@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
@@ -69,6 +70,19 @@ public sealed class MaterialPassInspectorTests
             Assert.Equal(retired, Current().Textures["detail"]);
             Assert.Contains(Find<Button>(), b => b.Name == "MaterialReset" && Equals(b.Tag, "detail"));
             Assert.Equal(0, Input().SelectedIndex);
+            Task History(string name) => Assert.IsAssignableFrom<IAsyncRelayCommand>(
+                window.Commands.Single(c => c.Id == name).Command).ExecuteAsync(null);
+            AssetReferencePicker Stage(int index) => Find<AssetReferencePicker>()
+                .Where(p => p.Picker.Name == "MaterialPassShader").ElementAt(index);
+            Stage(0).Picker.SelectedIndex = 0;
+            Assert.Equal(Guid.Empty, Current().Passes[0].ShaderId);
+            Assert.True(Assert.IsType<AssetReferenceField>(Stage(0).Tag).IsInherited);
+            await History("Undo");
+            Assert.Equal(shader, Current().Passes[0].ShaderId);
+            await History("Redo");
+            Assert.Equal(Guid.Empty, Current().Passes[0].ShaderId);
+            Assert.Equal(next, Current().Passes[1].ShaderId);
+            Assert.Equal(retired, Current().Textures["detail"]);
         }
         finally
         {

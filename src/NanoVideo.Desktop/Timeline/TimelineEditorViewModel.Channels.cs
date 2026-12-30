@@ -6,6 +6,22 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class TimelineEditorViewModel
 {
+    internal bool TryGraphInput(EffectInstance effect, string? key, out Guid inputId)
+    {
+        if (!Guid.TryParseExact(key, "N", out inputId) || !effect.UsesGraph)
+        {
+            return false;
+        }
+        // 粒子图和实例材质共用参数字典。合法的 HLSL 名称也可能是 32 位十六进制字符串。
+        if (effect.Material is null)
+        {
+            return true;
+        }
+        var id = inputId;
+        return Graph(effect.GraphId) is { } graph && id.ToString("N") == key &&
+            GraphBlackboard.Inputs(graph.Graph).Any(node => node.Id == id);
+    }
+
     public void RevealChannel(TimelineRow row)
     {
         foreach (var track in Sequence.Hierarchy(row.Track))
@@ -43,14 +59,13 @@ internal sealed partial class TimelineEditorViewModel
         var property = row.Property!;
         if (row.Effect is { } effect)
         {
-            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out _))
+            if (!TryGraphInput(effect, property, out var inputId))
             {
                 Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e =>
                     e with { Parameters = new(e.Parameters) { [property] = value } }));
                 return;
             }
-            CommitProject(project => EffectInputs.SetNumber(project, effect.Id, Guid.ParseExact(property, "N"),
-                value, GraphPresets.All));
+            CommitProject(project => EffectInputs.SetNumber(project, effect.Id, inputId, value, GraphPresets.All));
             return;
         }
         if (row.Clip is { } clip)

@@ -103,6 +103,11 @@ public static class ShapePass
     /// <summary>用隔离的透明图层限定蒙版作用范围。</summary>
     public static void Mask(SKCanvas canvas, SKRect box, LayerMask mask, Action<SKCanvas> source)
     {
+        if (mask.Disabled)
+        {
+            source(canvas);
+            return;
+        }
         var x = box.MidX + (float)(mask.Offset.X - mask.Width / 2);
         var y = box.MidY + (float)(mask.Offset.Y - mask.Height / 2);
         using var save = new SKAutoCanvasRestore(canvas);

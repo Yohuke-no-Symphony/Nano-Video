@@ -1,6 +1,8 @@
 using System.Text.Json;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Playback;
+using NanoVideo.Export.Worker;
 using NanoVideo.Pipeline;
 using NanoVideo.Timeline;
 using SkiaSharp;
@@ -56,6 +58,62 @@ public sealed class MaterialCompositionTests
     }
 
     [Fact]
+    public async Task MovingAMaterialCardReordersTheSamePassesInPreviewAndFrozenExport()
+    {
+        var shader = new ScriptAsset(Guid.NewGuid(), "Shader", "Swap", """
+            Texture2D<float4> inputLayer;
+            float swapRed;
+            float4 PSMain(float4 pos : SV_Position) : SV_Target
+            {
+                float4 rgba = inputLayer.Load(int3(pos.xy, 0));
+                return swapRed > 0.5 ? rgba.grba : rgba.rbga;
+            }
+            """, []) { Path = "Assets/Swap.hlsl" };
+        var material = new MaterialAsset(Guid.NewGuid(), shader.Id);
+        EffectInstance Swap(double red) => new(Guid.NewGuid(), Guid.Empty)
+        {
+            Role = EffectRole.MaterialEffect, Material = new(material.Id), Parameters = new() { ["swapRed"] = red }
+        };
+        var redGreen = Swap(1);
+        var greenBlue = Swap(0);
+        var track = Solid(0xFFFF0000);
+        var clip = track.Clips[0] with { Effects = [redGreen, greenBlue] };
+        var doc = new ProjectDocument("Order", 64, 64, new(30))
+        {
+            Sequence = new() { Tracks = [track with { Clips = [clip] }] },
+            Scripts = [shader],
+            Resources = [new(material.Id, "Assets/Swap.nvmat", JsonSerializer.Serialize(material))]
+        };
+        await Check(doc, SKColors.Blue);
+        var moved = ComponentOrder.Move(doc.Sequence, clip.Id, new("Effect", redGreen.Id), new("Effect", greenBlue.Id), false);
+        await Check(doc with { Sequence = moved }, SKColors.Lime);
+
+        static async Task Check(ProjectDocument document, SKColor expected)
+        {
+            var directory = Directory.CreateTempSubdirectory("nv-effect-order-");
+            try
+            {
+                var file = ProjectCreationService.Create(directory.FullName, document);
+                using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+                using var recording = await pipeline.RecordPreviewAsync(new(0, document.FrameRate), default, null);
+                using var pixels = new SKBitmap(document.Width, document.Height);
+                using var canvas = new SKCanvas(pixels);
+                canvas.DrawPicture(recording);
+                Assert.Equal(expected, pixels.GetPixel(32, 32));
+                using var frozen = await VersionExport.FreezeAsync(file, true);
+                var target = ExportTarget.Frame(Path.Combine(directory.FullName, "order.png"), 0);
+                await VideoExport.RunFrozenAsync(frozen, target, default, null, true, false, null, null, null, null);
+                using var exported = SKBitmap.Decode(target.FullPath);
+                Assert.Equal(pixels.Pixels, exported.Pixels);
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task AdjustmentAppliesOrderedPassesToLowerPicturesOnlyAndEvaluatesOverridesAtLocalTime()
     {
         var shaderId = Guid.NewGuid();
@@ -94,6 +152,13 @@ public sealed class MaterialCompositionTests
             ]
         };
         Assert.InRange((int)(await Render(doc)).Red, 22, 24);
+        var mask = new LayerMask { Width = 10, Height = 10, OffsetX = 20 };
+        ProjectDocument Masked(LayerMask value) => doc with
+        {
+            Sequence = TimelineProperties.ChangeClip(doc.Sequence, adjustment.Clips[0].Id, clip => clip with { Mask = value })
+        };
+        Assert.Equal(SKColors.Red, await Render(Masked(mask)));
+        Assert.InRange((int)(await Render(Masked(mask with { Disabled = true }))).Red, 22, 24);
         var half = adjustment with
         {
             Clips = [adjustment.Clips[0] with { Transform = new() { Opacity = .5 } }]

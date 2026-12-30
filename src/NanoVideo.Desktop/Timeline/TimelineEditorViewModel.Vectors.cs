@@ -40,7 +40,7 @@ internal sealed partial class TimelineEditorViewModel
         if (row.Effect is { } effect)
         {
             var property = row.Property!;
-            if (!effect.UsesGraph || !Guid.TryParseExact(property, "N", out _))
+            if (!TryGraphInput(effect, property, out _))
             {
                 if (effect.VectorParameters.TryGetValue(property, out var actual))
                 {
@@ -91,7 +91,7 @@ internal sealed partial class TimelineEditorViewModel
         }
         else if (row.Effect is { } effect)
         {
-            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out var inputId))
+            if (!TryGraphInput(effect, property, out var inputId))
             {
                 Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e => value.Count == 2
                     ? e with { VectorParameters = new(e.VectorParameters) { [property] = value.Vector } }

@@ -25,6 +25,41 @@ public sealed class TimelineFilesTests : IDisposable
     }
 
     [Fact]
+    public void InspectorOrderSurvivesTimelineStorageAndFollowsCopiedIds()
+    {
+        var effect = ComponentCatalog.Get(EffectRole.PositionMotion).Create(Guid.NewGuid());
+        var id = Guid.NewGuid();
+        var clip = new Clip(id, "标题", ClipKind.Text, 0, 4)
+        {
+            Text = new("标题"), Mask = new(), Effects = [effect],
+            InspectorOrder = [new("Effect", effect.Id), new("Mask", id), new("Content", id)]
+        };
+        var filter = new EffectInstance(Guid.NewGuid(), Guid.Empty);
+        var track = new Track(Guid.NewGuid(), "画面", TrackKind.Standard)
+        {
+            Clips = [clip], Effects = [filter], InspectorOrder = [new("Effect", filter.Id)]
+        };
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("排序") with
+        {
+            Sequence = new() { Tracks = [track] }
+        });
+        var original = ProjectStore.Open(file.Path).Document;
+        var restored = Assert.Single(original.Sequence.Tracks);
+        Assert.Equal(track.InspectorOrder, restored.InspectorOrder);
+        Assert.Equal(clip.InspectorOrder, Assert.Single(restored.Clips).InspectorOrder);
+        var duplicate = TimelineFiles.Create(original, "副本", original.TimelineId, linked: true);
+        var saved = ProjectStore.Persist(file with { Document = duplicate });
+        var copied = Assert.Single(ProjectStore.Open(saved.Path).Document.Sequence.Tracks);
+        var copiedClip = Assert.Single(copied.Clips);
+        Assert.NotEqual(id, copiedClip.Id);
+        Assert.NotEqual(effect.Id, Assert.Single(copiedClip.Effects).Id);
+        Assert.NotEqual(filter.Id, Assert.Single(copied.Effects).Id);
+        Assert.Equal(new ComponentOrderKey("Effect", copied.Effects[0].Id), Assert.Single(copied.InspectorOrder!));
+        Assert.Equal([new("Effect", copiedClip.Effects[0].Id), new("Mask", copiedClip.Id),
+            new("Content", copiedClip.Id)], copiedClip.InspectorOrder!);
+    }
+
+    [Fact]
     public void MediaRegistrationDoesNotAlterEitherTimeline()
     {
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("精选"));

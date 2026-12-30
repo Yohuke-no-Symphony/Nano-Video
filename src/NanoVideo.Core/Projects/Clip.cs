@@ -11,6 +11,9 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     [JsonIgnore]
     public IEnumerable<ClipComponent> MountedComponents => ComponentStack.Items;
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ComponentOrderKey[]? InspectorOrder { get; init; }
+
     public T? GetComponent<T>() where T : ClipComponent => MountedComponents.OfType<T>().FirstOrDefault();
 
     public ClipKind Kind

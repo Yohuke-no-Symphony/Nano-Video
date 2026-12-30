@@ -71,7 +71,8 @@ public sealed class ComponentInspectorTests
             Render();
             Assert.Equal(2.75, Current().Parameters["gain"].Scalar);
             var gain = Input("gain");
-            gain.Children.OfType<Button>().Single(b => Grid.GetColumn(b) == 2).Command!.Execute(null);
+            gain.Children.OfType<Button>().Single(b =>
+                AutomationProperties.GetName(b) == UiLanguage.Get("SequenceAddKey")).Command!.Execute(null);
             Render();
             Assert.Equal(2.75, Current().Curves.Single().Evaluate(0));
             var link = Input("energy").Children.OfType<Button>().Single(button => button.Name == "ComponentMusic");

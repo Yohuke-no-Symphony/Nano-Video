@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -28,7 +29,44 @@ internal sealed partial class StudioController
                 (pin?.Tool ?? MainInspector).Footer.Content = null;
             }
         };
-        return new() { Content = fields, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var scroll = new ScrollViewer
+        {
+            Content = fields, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+        };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        var step = 0d;
+        timer.Tick += (_, _) =>
+        {
+            var y = scroll.Offset.Y;
+            scroll.Offset = new(scroll.Offset.X, y + step);
+            if (scroll.Offset.Y == y)
+            {
+                timer.Stop();
+            }
+        };
+        scroll.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            if (e.DataTransfer.TryGetValue(InspectorCard.Format) is not { } source || !fields.Children.Contains(source))
+            {
+                timer.Stop();
+                return;
+            }
+            const double EDGE = 36;
+            var y = e.GetPosition(scroll).Y;
+            step = Math.Clamp(Math.Max(0, y - scroll.Bounds.Height + EDGE) - Math.Max(0, EDGE - y), -EDGE, EDGE) / 3;
+            if (step == 0)
+            {
+                timer.Stop();
+            }
+            else if (!timer.IsEnabled)
+            {
+                timer.Start();
+            }
+        }, RoutingStrategies.Bubble, true);
+        scroll.AddHandler(DragDrop.DragLeaveEvent, (_, _) => timer.Stop(), RoutingStrategies.Bubble, true);
+        scroll.AddHandler(DragDrop.DropEvent, (_, _) => timer.Stop(), RoutingStrategies.Bubble, true);
+        scroll.DetachedFromVisualTree += (_, _) => timer.Stop();
+        return scroll;
     }
 
     private void ConnectInspector(WorkbenchTool tool, PinnedInspector? pin)
@@ -74,6 +112,13 @@ internal sealed partial class StudioController
 
     private InspectorCard AddCard(Guid id, string slot, string icon, UiLabel title, string summary, Action build)
     {
+        var card = CreateCard(id, slot, icon, title, summary, build);
+        properties.Children.Add(card);
+        return card;
+    }
+
+    private InspectorCard CreateCard(Guid id, string slot, string icon, UiLabel title, string summary, Action build)
+    {
         var pin = buildingInspector;
         var state = pin?.Collapsed ?? collapsedCards;
         var card = new InspectorCard(id, slot, icon, title, summary, !state.Contains((id, slot)), Populate);
@@ -88,7 +133,6 @@ internal sealed partial class StudioController
                 state.Add((id, slot));
             }
         };
-        properties.Children.Add(card);
         return card;
 
         void Populate(StackPanel panel)
@@ -109,7 +153,8 @@ internal sealed partial class StudioController
         }
     }
 
-    private void AddInspectorMenu(Control owner, string icon, string key, Action execute, bool enabled = true)
+    private MenuItem AddInspectorMenu(Control owner, string icon, string key, Action execute,
+        bool enabled = true, int? index = null, MenuItem? parent = null)
     {
         // A flyout can outlive its card when the selection changes or a pinned inspector closes.
         var document = Document;
@@ -123,30 +168,41 @@ internal sealed partial class StudioController
             }
             execute();
         }
+        if (parent is not null)
+        {
+            var child = WorkbenchMenu.Item(icon, "", Invoke, enabled);
+            UiLanguage.Bind(child, MenuItem.HeaderProperty, key);
+            parent.Items.Add(child);
+            return child;
+        }
         var item = owner switch
         {
             InspectorHeader header => header.AddMenu(icon, key, Invoke),
-            InspectorCard card => card.AddMenu(icon, key, Invoke),
+            InspectorCard card => card.AddMenu(icon, key, Invoke, index),
             _ => throw new ArgumentException(nameof(owner))
         };
         item.IsEnabled = enabled;
+        return item;
     }
 
     private void ToggleCard(InspectorCard card, bool enabled, Action<bool> toggle, string name = "ComponentEnabled")
     {
         var check = new CheckBox
         {
-            Name = name, IsChecked = enabled, MinWidth = 0, Width = 24, MinHeight = 24, Padding = default,
+            Name = name, IsChecked = enabled, Classes = { "componentSwitch" },
+            MinWidth = 0, Width = 22, Height = 24, MinHeight = 0, Padding = default,
             HorizontalContentAlignment = HorizontalAlignment.Center
         };
         UiLanguage.Bind(check, ToolTip.TipProperty, "SequenceEnable");
         UiLanguage.Bind(check, AutomationProperties.NameProperty, "SequenceEnable");
+        var document = Document;
         check.Click += (_, _) => _ = RunAsync(() =>
         {
             var original = Document;
             try
             {
-                if (!closing && !Operations.IsEditingRestricted && check.IsEffectivelyEnabled)
+                if (!closing && !Operations.IsEditingRestricted && check.IsEffectivelyEnabled &&
+                    check.IsAttachedToVisualTree() && ReferenceEquals(document, Document))
                 {
                     toggle(check.IsChecked == true);
                 }
@@ -161,7 +217,7 @@ internal sealed partial class StudioController
             }
             return Task.CompletedTask;
         });
-        card.AddAction(check);
+        card.SetToggle(check);
     }
 
     private static void RevealCard(StackPanel stack, Guid id, string? slot = null)
@@ -181,16 +237,52 @@ internal sealed partial class StudioController
         }, DispatcherPriority.Loaded);
     }
 
-    private void SortCard(InspectorCard card, Guid owner, EffectInstance? item, EffectInstance[] effects)
+    private void ArrangeCards(Track track, Clip? clip, IEnumerable<InspectorCard> cards)
     {
-        var host = properties;
-        card.AllowReorder(source =>
-            !closing && !Operations.IsEditingRestricted && host.IsEffectivelyEnabled &&
-            host.Children.Contains(source) && source.Slot == card.Slot &&
-            (item is null || effects.Any(other => other.Id == source.Id && other.Stage == item.Stage)), source =>
-            SequenceEditor.Commit(sequence => item is null
-                ? ComponentEdits.Reorder(sequence, owner, source, card.Id)
-                : TimelineProperties.ReorderEffect(sequence, owner, source, card.Id)));
+        var panel = properties;
+        var pin = buildingInspector;
+        var owner = clip?.Id ?? track.Id;
+        var document = Document;
+        var order = ComponentOrder.List(track, clip);
+        var byKey = cards.ToDictionary(Key);
+        var editable = !TimelineProperties.IsLocked(document.Sequence, track);
+        for (var i = 0; i < order.Length; i++)
+        {
+            var position = i;
+            var key = order[i];
+            var card = byKey[key];
+            AddInspectorMenu(card, "Max", "InspectorMoveUp", () => Move(key, order[position - 1], false),
+                editable && position > 0, 0);
+            AddInspectorMenu(card, "Min", "InspectorMoveDown", () => Move(key, order[position + 1], true),
+                editable && position + 1 < order.Length, 1);
+            if (editable && order.Length > 1)
+            {
+                card.AllowReorder(source => !closing && !Operations.IsEditingRestricted &&
+                    ReferenceEquals(document, Document) && panel.IsEffectivelyEnabled &&
+                    panel.Children.Contains(source) && source.Slot != "Transform",
+                    (source, after) => Move(Key(source), key, after));
+            }
+            panel.Children.Add(card);
+        }
+
+        static ComponentOrderKey Key(InspectorCard card) => new(card.Slot, card.Id);
+
+        void Move(ComponentOrderKey source, ComponentOrderKey target, bool after)
+        {
+            if (pin is not null && !ResolvePinnedSelection(pin))
+            {
+                return;
+            }
+            SequenceEditor.Commit(sequence => ComponentOrder.Move(sequence, owner, source, target, after));
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (panel.IsAttachedToVisualTree() &&
+                    panel.Children.OfType<InspectorCard>().FirstOrDefault(c => Key(c) == source) is { } moved)
+                {
+                    moved.BringIntoView(new(0, 0, moved.Bounds.Width, 32));
+                }
+            }, DispatcherPriority.Loaded);
+        }
     }
 
     private void InspectHostComponents(Track track, Clip? clip)
@@ -201,16 +293,22 @@ internal sealed partial class StudioController
             var value = clip?.Transform ?? track.Transform;
             var card = AddCard(host, "Transform", "ClipTransform", UiLanguage.Resource("SequenceTransform"),
                 $"{value.Position.X:0.##}, {value.Position.Y:0.##} · {value.Opacity:P0}", () => InspectTransform(track, clip));
-            card.AddAction(WorkbenchIcon.Button("Plus", "SequenceAddTransform", () => SequenceEditor.AddTransform(host)));
+            AddInspectorMenu(card, "Plus", "SequenceAddTransform", () => SequenceEditor.AddTransform(host),
+                !TimelineProperties.IsLocked(Document.Sequence, track));
         }
+        List<InspectorCard> cards = [];
         if (clip is not null)
         {
             var source = Document.Assets.FirstOrDefault(asset => asset.Id == clip.AssetId)?.Name ??
                 Document.Timelines.FirstOrDefault(timeline => timeline.Id == clip.CompositionId)?.Name ??
                 clip.Text?.Content ?? clip.Name;
-            var card = AddCard(host, "Content", "Layers", UiLanguage.Resource("ClipPrimaryContent"), source, () =>
+            var preserveSound = new CheckBox
             {
-                InspectPrimaryContent(track, clip);
+                Name = "PreserveOriginalAudio", Content = UiLanguage.Get("ComponentKeepSound"), IsVisible = false
+            };
+            var card = CreateCard(host, "Content", "Layers", UiLanguage.Resource("ClipPrimaryContent"), source, () =>
+            {
+                InspectPrimaryContent(track, clip, preserveSound);
                 InspectLayer(track, clip);
                 if (clip.HasPicture && clip.CompositionId is { } childId &&
                     Document.Timelines.FirstOrDefault(t => t.Id == childId) is { } child)
@@ -224,6 +322,8 @@ internal sealed partial class StudioController
                     BuildStyles(buildingInspector, typography, null);
                 }
             });
+            AddContentMenu(card, track, clip, preserveSound);
+            cards.Add(card);
             if (clip.Kind != ClipKind.Empty)
             {
                 ToggleCard(card, !clip.ContentDisabled, value =>
@@ -232,12 +332,23 @@ internal sealed partial class StudioController
             }
             if (clip.Mask is { } mask)
             {
-                AddCard(host, "Mask", "Region", UiLanguage.Resource("PortMask"),
+                var maskCard = CreateCard(host, "Mask", "Region", UiLanguage.Resource("ComponentMask"),
                     $"{mask.Width:0.##} × {mask.Height:0.##}", () => InspectMask(track, clip));
+                ToggleCard(maskCard, !mask.Disabled, enabled => SequenceEditor.Commit(s =>
+                    TimelineProperties.ChangeClip(s, host, current => current with
+                    {
+                        Mask = mask with { Disabled = !enabled }
+                    })), "MaskEnabled");
+                AddInspectorMenu(maskCard, "Trash", "ComponentRemove", () => SequenceEditor.Commit(s =>
+                    TimelineProperties.ChangeClip(s, host, current => LayerClips.SetMask(Document, current, false))),
+                    !TimelineProperties.IsLocked(Document.Sequence, track));
+                cards.Add(maskCard);
             }
         }
-        InspectEffectCards(track, clip);
-        InspectComponents(track, clip);
+        cards.AddRange(InspectEffectCards(track, clip));
+        cards.AddRange(InspectComponents(track, clip));
+        ArrangeCards(track, clip, cards);
+        InspectMaterialCards(track, clip);
         if (clip is null || clip.HasPicture)
         {
             InspectQueue(track, clip);

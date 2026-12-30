@@ -7,13 +7,24 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed partial class InspectorSection : UserControl
 {
-    public InspectorSection(UiLabel title, Control body, UiLabel? summary = null, bool expanded = false)
+    public InspectorSection(UiLabel title, Control body, UiLabel? summary = null, bool expanded = false,
+        Control? action = null)
     {
         InitializeComponent();
         title.Bind(Caption, TextBlock.TextProperty);
         title.Bind(InspectorSectionToggle, AutomationProperties.NameProperty);
         summary?.Bind(InspectorSectionSummary, TextBlock.TextProperty);
         InspectorSectionSummary.IsVisible = summary.HasValue;
+        if (action is not null)
+        {
+            Grid.SetColumn(action, 1);
+            Header.Children.Add(action);
+            Grid.SetColumn(InspectorSectionSummary, 1);
+            Grid.SetRow(InspectorSectionSummary, 1);
+            InspectorSectionSummary.FontSize = 11;
+            title.Bind(Caption, ToolTip.TipProperty);
+            summary?.Bind(InspectorSectionSummary, ToolTip.TipProperty);
+        }
         Body.Content = body;
         InspectorSectionToggle.IsCheckedChanged += (_, _) =>
         {

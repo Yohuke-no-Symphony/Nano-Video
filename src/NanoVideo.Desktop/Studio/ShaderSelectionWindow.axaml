@@ -1,0 +1,187 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:a="using:NanoVideo.Desktop.Assets"
+        xmlns:s="using:NanoVideo.Desktop.Studio"
+        xmlns:w="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Studio.ShaderSelectionWindow"
+        x:DataType="s:ShaderSelectionViewModel" Title="{DynamicResource NV.MaterialSharedShader}"
+        Width="806" Height="518" MinWidth="680" MinHeight="440" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <DataTemplate x:Key="ShaderSample" x:DataType="a:AssetChoice">
+      <Grid RowDefinitions="Auto,*" RowSpacing="9">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" ToolTip.Tip="{Binding Path}">
+          <TextBlock IsVisible="{Binding IsCurrent}" Text="{DynamicResource NV.ShaderCurrent}" Classes="muted" />
+          <TextBlock IsVisible="{Binding !IsCurrent}" Text="{DynamicResource NV.ShaderPreview}" FontSize="12"
+                     Foreground="{DynamicResource WorkbenchAccent}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        </Grid>
+        <Border Grid.Row="1" CornerRadius="7" ClipToBounds="True" Background="#111417"
+                BorderThickness="1" BorderBrush="#35393D">
+          <Panel>
+            <w:WorkbenchIcon Kind="{Binding Icon}" Width="40" Height="40" Opacity=".28"/>
+            <a:AssetThumbnail DecodeWidth="540" Stretch="Uniform" />
+          </Panel>
+        </Border>
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="9,8"/>
+      <Setter Property="Margin" Value="0,1"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#284945"/>
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="Padding" Value="5,1"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="Border.icon">
+      <Setter Property="Background" Value="#39334D"/>
+      <Setter Property="CornerRadius" Value="7"/>
+    </Style>
+    <Style Selector="Border.icon w|WorkbenchIcon">
+      <Setter Property="Foreground" Value="#CFB2FA"/>
+    </Style>
+    <Style Selector="Border.icon.graph">
+      <Setter Property="Background" Value="#273E53"/>
+    </Style>
+    <Style Selector="Border.icon.graph w|WorkbenchIcon">
+      <Setter Property="Foreground" Value="#91CFFF"/>
+    </Style>
+    <Style Selector="ContentControl.sample">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+      <Setter Property="Grid.ColumnSpan" Value="2"/>
+    </Style>
+    <Style Selector="ContentControl.sample.compare">
+      <Setter Property="Grid.Column" Value="1"/>
+      <Setter Property="Grid.ColumnSpan" Value="1"/>
+    </Style>
+    <Style Selector="TextBlock.state">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+      <Setter Property="Text" Value="{DynamicResource NV.ShaderDefault}"/>
+    </Style>
+    <Style Selector="TextBlock.state.kept">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+      <Setter Property="Text" Value="{DynamicResource NV.ShaderKept}"/>
+    </Style>
+    <Style Selector="TextBlock.state.unmatched">
+      <Setter Property="Foreground" Value="#F2BC89"/>
+      <Setter Property="Text" Value="{DynamicResource NV.ShaderUnmatched}"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,*,Auto">
+    <w:WindowHeader x:Name="Header"/>
+    <Grid Grid.Row="1" ColumnDefinitions="0.41*,0.59*">
+      <Border BorderThickness="0,0,1,0" BorderBrush="{DynamicResource WorkbenchBorder}"
+              Padding="14" Background="#202225">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+          <TextBox x:Name="Search" Text="{Binding Query, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.InspectorFindAsset}">
+            <TextBox.InnerLeftContent>
+              <w:WorkbenchIcon Kind="Search" Width="15" Height="15" Margin="8,0,0,0" Foreground="{DynamicResource WorkbenchMuted}"/>
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <ListBox Grid.Row="1" Classes="tabs" IsVisible="{Binding HasGraphs}" SelectedIndex="{Binding Category, Mode=TwoWay}"
+                   Background="#16191B" CornerRadius="6" Padding="3" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBoxItem Content="{DynamicResource NV.ShaderAll}"/>
+            <ListBoxItem Content="HLSL"/>
+            <ListBoxItem Content="{DynamicResource NV.ComponentShaderGraph}"/>
+          </ListBox>
+          <ListBox x:Name="Options" Grid.Row="2" ItemsSource="{Binding Matches}" Background="Transparent"
+                   SelectedItem="{Binding Selected, Mode=TwoWay}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  >
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="a:AssetChoice">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" ToolTip.Tip="{Binding Detail}">
+                  <Border Classes="icon" Classes.graph="{Binding IsGraph}" Width="36" Height="36">
+                    <w:WorkbenchIcon Kind="{Binding Icon}" Width="20" Height="20"/>
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="Medium"/>
+                    <TextBlock Classes="muted" Text="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="11" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{DynamicResource NV.ShaderCurrent}" IsVisible="{Binding IsCurrent}"
+                             FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchAccent}"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="2" Classes="muted" IsVisible="{Binding Empty}" HorizontalAlignment="Center"
+                     Text="{DynamicResource NV.InspectorNoMatches}"/>
+        </Grid>
+      </Border>
+      <Grid Grid.Column="1" Margin="18,16" RowDefinitions="1.65*,Auto,*" RowSpacing="12">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+          <ContentControl Content="{Binding Current}" IsVisible="{Binding Compare}" ContentTemplate="{StaticResource ShaderSample}"
+                          VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch"/>
+          <ContentControl Classes="sample" Classes.compare="{Binding Compare}" Content="{Binding Candidate}"
+                          ContentTemplate="{StaticResource ShaderSample}"/>
+        </Grid>
+        <Border Grid.Row="1" Padding="0,4,0,8" BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{DynamicResource NV.ShaderSharedParameters}" FontWeight="SemiBold"/>
+            <TextBlock Grid.Column="1" Text="{Binding Candidate.Name}" Classes="muted" MaxWidth="190" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </Border>
+        <Grid Grid.Row="2">
+          <ProgressBar IsVisible="{Binding Busy}" IsIndeterminate="True" Height="2" VerticalAlignment="Top"/>
+          <TextBlock IsVisible="{Binding ShowEmpty}" Text="{DynamicResource NV.ShaderNoParameters}" Classes="muted" HorizontalAlignment="Center"/>
+          <TextBlock Text="{Binding Candidate.Status}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Top"/>
+          <TextBlock Text="{Binding Error}" Foreground="#F2BC89" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}"/>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Parameters}" Margin="0,0,8,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="s:ShaderParameterPreview">
+                  <Grid ColumnDefinitions="*,1.1*,Auto" ColumnSpacing="10" Height="30">
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" ToolTip.Tip="{Binding Key}" TextTrimming="CharacterEllipsis"/>
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                      <Border Width="14" Height="14" Margin="0,0,7,0" CornerRadius="3"
+                              IsVisible="{Binding Swatch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Background="{Binding Swatch}"/>
+                      <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Value}" ToolTip.Tip="{Binding Value}" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                    <TextBlock Grid.Column="2" MinWidth="58" TextAlignment="Right" Classes="state" VerticalAlignment="Center"
+                               Classes.kept="{Binding Inherited}" Classes.unmatched="{Binding Unmatched}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="2" Background="{DynamicResource WorkbenchSurface}" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource WorkbenchBorder}" Padding="17,12">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <w:WorkbenchIcon Kind="SourceGrid" Foreground="#F3B9DC" Width="20" Height="20"/>
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Material}" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding References}" Classes="muted" FontSize="11"/>
+        </StackPanel>
+        <Button Grid.Column="2" MinWidth="74" Content="{DynamicResource NV.Cancel}" IsCancel="True" x:Name="Dismiss"/>
+        <Button x:Name="Confirm" Grid.Column="3" MinWidth="114" Classes="primary" IsDefault="True"
+                IsEnabled="{Binding CanChoose}" Content="{DynamicResource NV.ShaderApply}"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

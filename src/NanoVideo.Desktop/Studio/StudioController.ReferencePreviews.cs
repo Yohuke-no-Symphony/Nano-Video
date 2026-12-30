@@ -60,7 +60,7 @@ internal sealed partial class StudioController
     }
 
     private Func<int, CancellationToken, Task<byte[]>> MaterialPreview(ProjectFile file, ProjectResource resource,
-        AssetTreeRow row, int? height = null)
+        AssetTreeRow row, int? height = null, MaterialAsset? candidate = null)
     {
         var document = Document;
         var generation = trust.Generation;
@@ -70,6 +70,14 @@ internal sealed partial class StudioController
         var textures = new Dictionary<Guid, (ProjectAsset Asset, string Path)>();
         HashSet<Guid> visited = [];
         Collect(row);
+        if (candidate is not null)
+        {
+            version += $"|shader:{candidate.ShaderId:N}|" + string.Join("|", candidate.Passes.Select(p => p.ShaderId));
+            if (assets.Model.Find(candidate.ShaderId) is { Graph: true } graph)
+            {
+                Collect(graph);
+            }
+        }
         return PreviewAsync;
 
         void Collect(AssetTreeRow item)
@@ -108,7 +116,7 @@ internal sealed partial class StudioController
             var preview = await referencePreviews.ReadAsync(version + "|" + key, size, async () =>
             {
                 EnsureCurrent(token);
-                using var program = LoadMaterial(document, ReadMaterial(resource));
+                using var program = LoadMaterial(document, candidate ?? ReadMaterial(resource));
                 Dictionary<string, SKImage> images = [];
                 try
                 {

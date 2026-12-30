@@ -35,4 +35,15 @@ internal sealed class MaterialParameterRow : UserControl
 
     public StackPanel Editor { get; } = new() { Spacing = 5 };
     public Grid Actions { get; } = new() { ColumnDefinitions = new("Auto"), VerticalAlignment = VerticalAlignment.Top };
+
+    internal void AlignActions()
+    {
+        if (Content is Grid layout && layout.Children[0] == Editor &&
+            Editor.Children.FirstOrDefault() is InspectorRow first)
+        {
+            layout.Children.Clear();
+            Content = Editor;
+            first.AddAction(Actions);
+        }
+    }
 }

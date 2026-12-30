@@ -36,7 +36,7 @@ internal sealed partial class StudioController
         if (field == nameof(MaterialAsset.ShaderId))
         {
             return new(new(item.Id, field, asset.Passes.Length == 0 ? ["Shader", "Graph"] : ["Shader"], asset.ShaderId, false), id =>
-                Save(asset with { ShaderId = id!.Value }));
+                Save(WithShader(asset, null, id)));
         }
         if (field.StartsWith("PassShader.", StringComparison.Ordinal) &&
             int.TryParse(field.AsSpan("PassShader.".Length), out var index) && (uint)index < asset.Passes.Length)
@@ -46,17 +46,24 @@ internal sealed partial class StudioController
             return new(new(item.Id, field, ["Shader"], inherited ? asset.ShaderId : pass.ShaderId, true)
             {
                 InheritedFrom = item.Id, IsOverride = !inherited
-            }, id =>
-            {
-                var passes = asset.Passes.ToArray();
-                passes[index] = pass with { ShaderId = id ?? Guid.Empty };
-                return Save(asset with { Passes = passes });
-            });
+            }, id => Save(WithShader(asset, index, id)));
         }
         var property = TextureSlot(document, asset, field);
         Guid? current = asset.Textures.TryGetValue(property.Name, out var value) ? value : null;
         return new(new(item.Id, field, ["Image", "Video"], current, true), id =>
             Update(JsonSerializer.Serialize(WithTexture(asset, property.Name, id), resourceJson)));
+    }
+
+    private static MaterialAsset WithShader(MaterialAsset asset, int? pass, Guid? shader)
+    {
+        // 保留未匹配的设置，切回原着色器时它们仍能按名称和类型生效。
+        if (pass is not { } index)
+        {
+            return asset with { ShaderId = shader ?? throw ReferenceChanged() };
+        }
+        var passes = asset.Passes.ToArray();
+        passes[index] = passes[index] with { ShaderId = shader ?? Guid.Empty };
+        return asset with { Passes = passes };
     }
 
     private static ShaderProperty TextureSlot(ProjectDocument document, MaterialAsset asset, string field)

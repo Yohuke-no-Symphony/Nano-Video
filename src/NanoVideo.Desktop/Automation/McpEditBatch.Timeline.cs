@@ -125,9 +125,14 @@ internal sealed partial class McpEditBatch
                     {
                         throw McpInputs.Invalid("enabled");
                     }
-                    sequence = TimelineProperties.ChangeClip(sequence, id, c => LayerClips.SetMask(document, c, enabled,
-                        input.Has("kind") ? input.Kind<VectorKind>("kind") : null,
-                        input.Has("inverted") ? input.Flag("inverted") : null));
+                    sequence = TimelineProperties.ChangeClip(sequence, id, c =>
+                    {
+                        var updated = LayerClips.SetMask(document, c, enabled,
+                            input.Has("kind") ? input.Kind<VectorKind>("kind") : null,
+                            input.Has("inverted") ? input.Flag("inverted") : null);
+                        return updated.Mask is { Disabled: true } mask
+                            ? updated with { Mask = mask with { Disabled = false } } : updated;
+                    });
                     results.Add(new { op, clipId = id, enabled });
                     break;
                 }
