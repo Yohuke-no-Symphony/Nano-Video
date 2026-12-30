@@ -1,6 +1,6 @@
 # NanoVideo MCP 工具调用指南
 
-先完成[本机连接和客户端注册](mcp.md)。当前版本提供 38 个工具，`apply_edits` 包含 43 种操作。连接其他版本时，以 `tools/list` 和目标桌面的 `capabilities` 为准。以下 JSON 使用 `tools/call` 的 `arguments` 或其中的 `operations` 数组，示例 ID、修订号和路径需换成当前会话返回的值。
+先完成[本机连接和客户端注册](mcp.md)。当前版本提供 48 个工具，`apply_edits` 包含 43 种操作。连接其他版本时，以 `tools/list` 和目标桌面的 `capabilities` 为准。以下 JSON 使用 `tools/call` 的 `arguments` 或其中的 `operations` 数组，示例 ID、修订号和路径需换成当前会话返回的值。
 
 ## 一次改两行标题
 
@@ -54,7 +54,14 @@
 | 工具 | 目标与筛选 | 分页 |
 | --- | --- | --- |
 | `get_project` | 当前活动作品、工程版本、修订、草稿、未保存和外部变更状态 | 否 |
-| `list_assets` | 按 `folderId` 或工程内目录、`recursive`、`kind`、`missing` 过滤 | 是 |
+| `list_assets` | 按 `folderId` 或工程内目录 `folder`、`recursive`、`kind`、`missing`、`query` 过滤 | 是 |
+| `list_asset_folders` | 按相同条件查询文件夹。指定父目录时默认只列直接子目录 | 是 |
+| `get_asset` | 按 `assetId` 或 `path` 获取类型、逻辑位置、离线状态、依赖警告和子剪辑 | 否 |
+| `read_asset` | 按 `assetId` 或 `path` 读取工作副本中的文本、JSON 或字节块 | 按字节分块 |
+| `get_media_info` | 按 `assetId` 或 `path` 探测尺寸、时长、帧率、音频流和采样率等信息 | 否 |
+| `list_dependencies` | 按 `assetId` 或 `path` 查询依赖，默认递归。指定 `recursive=false` 只查直接依赖。保留无法解析的 ID | 是 |
+| `list_unused_assets` | 与 `list_assets` 使用相同筛选条件，返回没有登记引用的候选项。脚本仍可能动态读取它们 | 是 |
+| `get_asset_selection` | 查询项目面板当前的 `assetIds`、`activeAssetId` 和 `activeFolderId` | 否 |
 | `list_references` | 传一个 `assetId`、`resourceId`、`timelineId`、`graphId`、`componentId` 或 `effectId` 查询直接与嵌套引用，包括内置图、组件挂载及属性驱动 | 是 |
 | `list_timelines` | 时间线文件、活动状态、预合成与变体关系 | 是 |
 | `get_timeline` | 传 `timelineId`，查询画布、帧率、轨道层级、标记和导出配置 | 否 |
@@ -67,6 +74,20 @@
 | `get_graph` | 传 `graphId`，检查节点、端口、现有连线与诊断。公开输入的 `field` 和输出的 `output` 可直接用于实例编辑 | 否 |
 | `list_node_types` | 传 `graphId`，读取当前图可用的内置节点、已有脚本和兼容的图引用。着色器图可按 `stage` 筛选 `vertex`、`pixel`、`compute` 和函数输出 `subgraph` | 是 |
 | `list_connection_targets` | 传 `graphId`、`nodeId`、`port`，按需传 `isOutput`，确认兼容端点和已占用的输入 | 是 |
+
+### 查找、读取和定位资源
+
+`query` 支持名称、双引号短语、类型 `t:`、扩展名 `ext:`、路径 `path:`、标识 `guid:`、直接依赖 `ref:`。多个正向类型满足其一即可，其他筛选同时生效。条件前加 `-` 排除匹配项。例如 `t:image t:video path:Assets/Intro -t:missing` 查找指定目录下没有缺失警告的图片和视频。`missing=true` 只查本体不可用的资源，`t:missing` 还包括依赖缺失的资源。
+
+单资源工具用 `assetId` 或 `path` 二选一。路径只接受已登记的 `Assets/…` 工程逻辑路径。内嵌和外链按 ID 查询。读取使用当前工程已应用的工作副本，未应用的代码草稿不参与。外链和音视频不提供原始字节。
+
+`read_asset` 默认 `format="text"`，返回 `text`。传 `format="json"` 可直接取 `json`。二进制资源或整段文本超过本机回复容量时用 `format="base64"` 读取 `data`，每次可指定 1 到 65536 字节的 `count`。从 `offset=0` 开始，后续请求把 `nextOffset` 传入 `offset`，同时传上一次返回的内容 `version`，直到没有 `nextOffset`。若收到 `asset_version_conflict`，丢弃已收集的块并重新读取。
+
+定位命令传目标 `projectId`、最新 `expectedRevision` 和新的 `requestId`。重试使用相同参数。这些命令不会新增工程编辑历史。
+
+- `ping_asset` 按 ID 或路径在项目面板短暂高亮目标。必要时清除过滤并展开目录，保留检查器和时间线选择。
+- `select_assets` 传 `assetIds` 数组，选中并检查这些资源。空数组清除选择。
+- `open_asset` 按 ID 或路径在工作台打开编辑器、时间线、文件夹或源监视器。脚本可加从 1 开始的 `line`。没有专用编辑器的文件显示在检查器中。
 
 ## 编辑与历史
 

@@ -23,7 +23,8 @@ public static class ScriptCopy
 
     /// <summary>在同一次语义分析中同步副本的资源 ID 和辅助类型引用，不执行任何脚本。</summary>
     public static IReadOnlyDictionary<Guid, string> ForIsolation(ProjectDocument document,
-        IReadOnlyDictionary<Guid, Guid> copies, string? scope, CancellationToken token, bool independent = true)
+        IReadOnlyDictionary<Guid, Guid> copies, string? scope, CancellationToken token, bool independent = true,
+        IReadOnlyDictionary<string, string>? paths = null)
     {
         token.ThrowIfCancellationRequested();
         var selected = document.Scripts.Where(s => !s.Missing && s.Kind != "Shader" &&
@@ -34,8 +35,8 @@ public static class ScriptCopy
         }
         var remapped = copies.Where(pair => pair.Value != Guid.Empty && pair.Value != pair.Key)
             .ToDictionary(pair => pair.Key, pair => pair.Value);
-        HashSet<Guid> owners = remapped.Count == selected.Length ? [] : selected.Where(s =>
-            s.Kind == "Draw" || s.Ports.Any(p => p.IsOutput && p.Type == "Layer") ||
+        HashSet<Guid> owners = remapped.Count == selected.Length && paths is null ? [] : selected.Where(s =>
+            s.Kind == "Draw" || s.Source.Contains("AssetDatabase", StringComparison.Ordinal) || s.Ports.Any(p => p.IsOutput && p.Type == "Layer") ||
             s.Source.Contains("@resource", StringComparison.Ordinal) || s.Source.Contains("DrawCommand", StringComparison.Ordinal))
             .Select(s => s.Id).ToHashSet();
         var scripts = ScriptBindings.Inputs(document.Scripts, selected);
@@ -44,7 +45,7 @@ public static class ScriptCopy
         {
             return new Dictionary<Guid, string>();
         }
-        return VersionDrawResources.Remap(scripts, owners, remapped, scope, independent, token);
+        return VersionDrawResources.Remap(scripts, owners, remapped, scope, independent, token, paths);
     }
 
     public static ScriptAsset Isolate(ScriptAsset script, string scope)

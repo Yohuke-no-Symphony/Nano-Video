@@ -5,7 +5,7 @@ using NanoVideo.Localization;
 namespace NanoVideo.Application.Projects;
 
 /// <summary>统一管理 Assets 下的目录、项目文档、源文件及二进制文件。</summary>
-public static class AssetDatabase
+public static partial class AssetDatabase
 {
     internal static ProjectFile Load(ProjectFile file) => new AssetScan(file).Run(opening: true, reloadDocuments: true);
 

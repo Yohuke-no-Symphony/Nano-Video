@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Core.Scripting;
@@ -13,4 +15,11 @@ internal sealed record ScriptRequest(string Source, FrameContext Frame, double E
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ComponentCall[]? Following { get; init; }
+
+    [JsonIgnore]
+    internal AssetReader? Assets { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AssetDirectory? Directory { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? AssetRevision { get; init; }
 }

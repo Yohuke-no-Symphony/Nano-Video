@@ -19,6 +19,39 @@ public sealed class EffectPackageTests : IDisposable
     private static CancellationToken Token => CancellationToken.None;
 
     [Fact]
+    public void ImportedScriptReadsItsRelocatedDataAndLeavesUnrelatedStringsAlone()
+    {
+        var source = Source();
+        var config = new ProjectResource(Guid.NewGuid(), "Assets/Shared/palette.json");
+        File.WriteAllText(Path.Combine(source.DirectoryPath, config.Path), "[2,3]");
+        var script = source.Document.Scripts.Single(item => item.Label == "Pulse") with
+        {
+            Source = """
+                public sealed class Pulse
+                {
+                    public string Label => "Assets/Shared/palette.json";
+                    public string Evaluate(NanoVideo.Core.Frames.FrameContext frame) =>
+                        frame.AssetDatabase.ReadAllText("Assets/Shared/palette.json");
+                }
+                """
+        };
+        var document = ScriptAssets.Update(source.Document, script);
+        document = document with { Resources = [.. document.Resources, config] };
+        var manifest = EffectPackage.Export(source with { Document = document }, entryId, Archive, token: Token);
+        Assert.Contains(manifest.Files, file => file.Kind == "Data" && file.Id == config.Id);
+        Directory.Delete(source.DirectoryPath, true);
+
+        using var plan = EffectPackage.Open(Archive, Token).Review(Target(), token: Token).Prepare(false, false, Token);
+        var imported = ProjectStore.Open(plan.Commit().Path);
+        var copy = imported.Document.Resources.Single(item => item.Extension == ".json");
+        Assert.NotEqual(config.Path, copy.Path);
+        var code = imported.Document.Scripts.Single(item => item.Source.Contains("ReadAllText")).Source;
+        Assert.Contains($"ReadAllText(\"{copy.Path}\")", code);
+        Assert.Contains($"Label => \"{config.Path}\"", code);
+        Assert.Equal("[2,3]", AssetDatabase.Open(imported).ReadAllText(copy.Id));
+    }
+
+    [Fact]
     public void CopyWithoutSourceProjectRebindsTheWholeGraphAndIsolatesSameNameCode()
     {
         var source = Source();

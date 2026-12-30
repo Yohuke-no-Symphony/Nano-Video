@@ -10,6 +10,9 @@ internal sealed record ScriptResponse(ScriptResult? Result = null, ScriptLog? Lo
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? NextComponent { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ScriptAssetRead? AssetRead { get; init; }
+
     internal static string Serialize(ScriptResult result, int? nextComponent = null)
     {
         // Commands 为兼容单输出脚本保留。多端口节点的主图层只跨进程传一次。

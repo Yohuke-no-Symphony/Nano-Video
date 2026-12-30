@@ -115,8 +115,13 @@ internal sealed partial class StudioController
                 return null;
             }
             InspectorRequests++;
+            var reader = InspectorAssets() is { } pending ? await pending : null;
+            if (!Current(ticket))
+            {
+                return null;
+            }
             var response = await InspectorWorker(project).InspectAsync(request, TimeSpan.FromSeconds(5), true,
-                log: LogSink("Inspector", id, project.CacheKey));
+                log: LogSink("Inspector", id, project.CacheKey), assets: reader);
             if (!Current(ticket))
             {
                 return null;
@@ -142,7 +147,7 @@ internal sealed partial class StudioController
                 }
                 try
                 {
-                    if (await Run(request, ticket) is { Changes.Count: > 0 } result && Current(ticket) &&
+                    if (await Run(request, ticket) is { } result && Current(ticket) &&
                         button.IsAttachedToVisualTree() && button.IsEffectivelyEnabled)
                     {
                         if (result.Changes.Keys.Any(key => layout.Values.Any(control => control.ReadOnly &&
@@ -150,7 +155,11 @@ internal sealed partial class StudioController
                         {
                             throw new InvalidDataException(UiLanguage.Get("InspectorResultInvalid"));
                         }
-                        commit(request, result);
+                        if (result.Changes.Count > 0)
+                        {
+                            commit(request, result);
+                        }
+                        await ApplyEditorActionsAsync(result.EditorActions);
                     }
                 }
                 catch (Exception exception)

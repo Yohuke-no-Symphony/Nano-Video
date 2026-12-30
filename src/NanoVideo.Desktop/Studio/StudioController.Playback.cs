@@ -290,6 +290,7 @@ internal sealed partial class StudioController
             !ReferenceEquals(workingVersion, version) && RequiresFirstFrame(version, playback.Document) ? version : null;
         context.ReportProgress(new("Analyzing"));
         FramePipeline? loaded = null;
+        Action activatePings;
         try
         {
             loaded = await Task.Run(() => FramePipeline.LoadAsync(playback, token, trusted, progress, mode,
@@ -303,6 +304,7 @@ internal sealed partial class StudioController
                 })), token);
             lifetime.ThrowIfCancellationRequested();
             loaded.ScriptLogged += LogSink("Preview");
+            activatePings = ObserveAssetPings(loaded, lifetime);
             if (candidate is not null && loaded.Duration > 0)
             {
                 var fps = playback.Document.FrameRate;
@@ -350,6 +352,7 @@ internal sealed partial class StudioController
         }
         var previous = pipeline;
         pipeline = loaded;
+        activatePings();
         if (candidate is not null && trust.IsTrusted && ReferenceEquals(currentVersion, candidate))
         {
             RememberVersion(playback, candidate);

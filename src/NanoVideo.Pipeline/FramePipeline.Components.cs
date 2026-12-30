@@ -1,4 +1,5 @@
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Core.Scripting;
@@ -22,7 +23,7 @@ internal sealed partial class FramePipeline
             ? new(chapter.Index, chapter.Marker.Name, chapter.Elapsed, chapter.Duration) : new(-1, "", 0, 0)
     };
 
-    private void BindComponents(ProjectScripts compiled, bool trusted)
+    private void BindComponents(ProjectScripts compiled, bool trusted, Lazy<AssetReader> scriptAssets)
     {
         var sequence = file.Document.Sequence;
         var used = sequence.Controllers.Select(c => c.Id).ToHashSet();
@@ -66,7 +67,7 @@ internal sealed partial class FramePipeline
             }
             if (componentWorker is null)
             {
-                componentWorker = new();
+                componentWorker = new(scriptAssets.Value);
                 componentWorker.SetProject(compiled);
             }
         }
@@ -199,6 +200,10 @@ internal sealed partial class FramePipeline
         void Record(ComponentCall item, ScriptResult result)
         {
             token.ThrowIfCancellationRequested();
+            if (publishResult && result.Success)
+            {
+                CollectPings(result);
+            }
             values.Record(item.Inputs, result);
             if (!result.Success)
             {

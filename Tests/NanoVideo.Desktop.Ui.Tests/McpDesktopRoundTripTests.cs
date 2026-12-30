@@ -43,8 +43,10 @@ public sealed class McpDesktopRoundTripTests
                 var tools = await client.ListToolsAsync(cancellationToken: token);
                 var expected = api.Definitions.Select(tool => tool.Name).Append("get_creation_requirements").Append("list_projects");
                 Assert.Equal(expected.Order(), tools.Select(tool => tool.Name).Order());
-                Assert.Equal(38, tools.Count);
+                Assert.Equal(48, tools.Count);
                 Assert.Contains(tools, tool => tool.Name == "list_component_types");
+                Assert.Contains(tools, tool => tool.Name == "read_asset");
+                Assert.Contains(tools, tool => tool.Name == "ping_asset");
                 Assert.False(Assert.Single((await peer.GetStatusAsync(token)).Clients).HasConnected);
 
                 async Task<JsonElement> Call(string name, object? values = null)

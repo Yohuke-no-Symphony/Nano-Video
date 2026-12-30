@@ -86,7 +86,7 @@ public sealed partial class EffectPackage
                 }
                 _ = LibraryResources.Remap(resource, id => id);
             }
-            else if (resource.Extension != ".hlsli" && !resource.IsFont)
+            else if (resource.Extension != ".hlsli" && !resource.IsFont && !ProjectResource.IsDataExtension(resource.Extension))
             {
                 throw Invalid(resource.Path);
             }

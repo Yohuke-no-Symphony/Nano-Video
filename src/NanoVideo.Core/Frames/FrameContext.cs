@@ -1,3 +1,4 @@
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Core.Frames;
@@ -6,6 +7,13 @@ public sealed record FrameContext(long FrameIndex, FrameRate FrameRate)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public FrameMaterials Materials => new();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AssetReader AssetDatabase { get; internal init; } = AssetReader.Empty;
+    internal Action<Guid>? Ping { get; init; }
+
+    /// <summary>请求交互预览高亮素材。历史回放及离线渲染不会改变工作台。</summary>
+    public void PingObject(Guid id) => Ping?.Invoke(id);
+
     public FrameChapter Chapter { get; init; } = new(-1, "", 0, 0);
     public FrameAnchor Anchor { get; init; } = new(.5f, .5f);
     public double ClipSeconds { get; init; }

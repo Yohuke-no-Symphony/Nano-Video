@@ -21,6 +21,8 @@ internal static class Program
         Console.SetIn(TextReader.Null);
         Console.SetOut(TextWriter.Null);
         Console.SetError(TextWriter.Null);
+        var writer = TextWriter.Synchronized(output);
+        var assets = new WorkerAssets(input, writer);
         CompiledScript? current = null;
         CompiledProject? project = null;
         var revision = -1L;
@@ -54,7 +56,7 @@ internal static class Program
                         current?.Dispose();
                         current = next;
                     }
-                    result = Execute(request, project, current, output);
+                    result = Execute(request, project, current, writer, assets);
                 }
                 catch (Exception exception)
                 {
@@ -83,7 +85,7 @@ internal static class Program
     }
 
     private static ScriptResult Execute(ScriptRequest request, CompiledProject? project, CompiledScript? current,
-        TextWriter output)
+        TextWriter output, WorkerAssets assets)
     {
         var following = request.Following;
         if (following is { Length: > 0 })
@@ -109,7 +111,7 @@ internal static class Program
             {
                 try
                 {
-                    result = request.ScriptId is { } id ? project!.Execute(id, request) : current!.Execute(request);
+                    result = assets.Execute(index == 0 ? request : request with { Directory = null }, project, current);
                 }
                 catch (Exception exception)
                 {

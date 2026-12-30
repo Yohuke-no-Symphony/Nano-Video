@@ -1,6 +1,7 @@
 using SkiaSharp;
 using NanoVideo.Timeline;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -23,6 +24,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private MusicSignals? music;
     private readonly ProjectFile file;
     private readonly ProjectDocument authored;
+    private readonly bool scriptUsesDirectory;
     private readonly TimelineEngine engine;
     private readonly RenderOrder order;
     private readonly LayerSurfacePool surfaces;
@@ -40,6 +42,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         lifetime = new(ReleaseResources);
         this.file = file;
         this.authored = authored;
+        scriptUsesDirectory = ResourceReferences.UsesAssetDirectory(authored);
         var document = file.Document;
         engine = new(document.Sequence);
         order = new(document.Sequence, id => Material(id).RenderQueue);
@@ -56,7 +59,31 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         LoadVfx();
     }
 
+    private readonly AsyncLocal<HashSet<Guid>?> requestedPings = new();
+    public event Action<Guid>? AssetPingRequested;
     public event Action<ScriptLog>? ScriptLogged;
+
+    private void CollectPings(ScriptResult result)
+    {
+        if (requestedPings.Value is { } pings)
+        {
+            foreach (var action in result.EditorActions)
+            {
+                pings.Add(action.AssetId);
+            }
+        }
+    }
+
+    private void PublishPings()
+    {
+        if (requestedPings.Value is { } pings && !lifetime.IsClosing)
+        {
+            foreach (var id in pings)
+            {
+                AssetPingRequested?.Invoke(id);
+            }
+        }
+    }
 
     public AudioMix Mix { get; private set; } = AudioMix.Silent;
     public bool SupportsConcurrentFrames => componentWorker is null && passes.Count == 0 && materialPasses.Count == 0 &&
@@ -74,9 +101,16 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     public static async Task<FramePipeline> LoadAsync(ProjectFile file, CancellationToken token, bool trusted = false,
         IProgress<SpectrumProgress>? spectrumProgress = null, HardwareMode decodeMode = HardwareMode.Auto,
         Action<string, string, string?>? decoderSelected = null,
-        ComponentHistory<ShaderPlayback, ShaderCheckpoint>? shaderCache = null)
+        ComponentHistory<ShaderPlayback, ShaderCheckpoint>? shaderCache = null,
+        Lazy<AssetReader>? scriptAssets = null)
     {
         var authored = file.Document;
+        if (scriptAssets is null)
+        {
+            // 所有子合成共用展开、裁剪之前的逻辑目录。没有脚本 Worker 的工程无需建索引。
+            var root = file;
+            scriptAssets = new(() => ScriptAssetsSession.Create(root, token));
+        }
         var document = LayerEffectRuntime.Expand(authored);
         file = file with { Document = document };
         if (!trusted && ScriptSources.Enumerate(document).Any())
@@ -124,7 +158,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             {
                 throw new InvalidDataException(compiled.Message);
             }
-            pipeline.BindComponents(compiled, trusted);
+            pipeline.BindComponents(compiled, trusted, scriptAssets);
             var projectWorker = pipeline.componentWorker;
             foreach (var (graph, node) in nodes.Where(n => n.Node.Kind is "Code" or "Draw"))
             {
@@ -137,12 +171,12 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 }
                 if (script is null)
                 {
-                    pipeline.workers.Add((graph, node.Id), new());
+                    pipeline.workers.Add((graph, node.Id), new(scriptAssets.Value));
                     continue;
                 }
                 if (projectWorker is null)
                 {
-                    projectWorker = new();
+                    projectWorker = new(scriptAssets.Value);
                     projectWorker.SetProject(compiled);
                 }
                 pipeline.workers.Add((graph, node.Id), projectWorker);
@@ -189,7 +223,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 asset => AssetCatalog.Resolve(file, asset), token, cache, metadata)
                 .ConfigureAwait(false);
             await pipeline.LoadInputsAsync(cache, metadata, spectrumProgress, token).ConfigureAwait(false);
-            await pipeline.LoadCompositionsAsync(token, trusted, spectrumProgress, decodeMode).ConfigureAwait(false);
+            await pipeline.LoadCompositionsAsync(token, trusted, spectrumProgress, decodeMode, scriptAssets).ConfigureAwait(false);
             foreach (var child in pipeline.compositions.Values.Distinct())
             {
                 child.ScriptLogged += log => pipeline.ScriptLogged?.Invoke(child.AtInstance(log));
@@ -322,6 +356,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                         throw new InvalidDataException(string.Join(" · ", result.Diagnostics.Select(e =>
                             $"{node.Label} ({e.Line},{e.Column}) {e.Message}")));
                     }
+                    CollectPings(result);
                     foreach (var pair in result.Outputs)
                     {
                         step.Set(pair.Key, pair.Value * node.Gain);

@@ -12,13 +12,7 @@ internal sealed partial class McpDesktopAutomation
     {
         Register("get_project", McpAccess.Read, "Read the working copy, active timeline and unsaved or pending changes.",
             Schema("{}"), QueryProjectAsync);
-        Register("list_assets", McpAccess.Read, "Page through assets by folderId, project-relative folder, kind or missing status.",
-            PageSchema("""
-            {
-              "folderId":{"type":"string"},"folder":{"type":"string"},"recursive":{"type":"boolean","default":false},
-              "kind":{"type":"string"},"missing":{"type":"boolean"}
-            }
-            """), QueryProjectAsync);
+        RegisterAssetTools();
         Register("list_references", McpAccess.Read,
             "Find uses of one assetId, timelineId, graphId, effectId, componentId or resourceId, including nested compositions and shared definitions.",
             PageSchema("""
@@ -73,8 +67,8 @@ internal sealed partial class McpDesktopAutomation
 
         // Compatible material targets use the same trust state and shader reflection as the inspector.
         var result = call.Name == "get_clip" && Flag(call.Args, "includeOverrideTargets")
-            ? QuerySnapshot(call, file, document)
-            : await Task.Run(() => QuerySnapshot(call, file, document), call.Token);
+            ? QuerySnapshot(call, document)
+            : await Task.Run(() => QuerySnapshot(call, document), call.Token);
         RequireSnapshot();
         return result;
 
@@ -88,29 +82,11 @@ internal sealed partial class McpDesktopAutomation
         }
     }
 
-    private static object QuerySnapshot(McpCall call, ProjectFile file, ProjectDocument document)
+    private static object QuerySnapshot(McpCall call, ProjectDocument document)
     {
         var args = call.Args;
         switch (call.Name)
         {
-            case "list_assets":
-                var folderId = OptionalId(args, "folderId");
-                var folder = OptionalText(args, "folder")?.TrimEnd('/');
-                if (folderId.HasValue)
-                {
-                    if (folder is not null || !AssetFolders.All(document).Any(f => f.Id == folderId))
-                    {
-                        throw Invalid("folderId");
-                    }
-                    folder = AssetFolders.RelativePath(document, folderId.Value);
-                }
-                var recursive = Flag(args, "recursive");
-                var kind = OptionalText(args, "kind");
-                var missing = args.TryGetProperty("missing", out _) ? Flag(args, "missing") : (bool?)null;
-                return call.Page(Assets(file, document).Where(asset =>
-                    (folder is null || asset.Folder == folder || recursive && asset.Folder.StartsWith(folder + "/", StringComparison.Ordinal)) &&
-                    (kind is null || kind.Equals(asset.Kind, StringComparison.OrdinalIgnoreCase)) &&
-                    (!missing.HasValue || missing == asset.Missing)), "assets");
             case "list_references":
                 var targets = new[] { "assetId", "timelineId", "graphId", "effectId", "componentId", "resourceId" }
                     .Where(key => args.TryGetProperty(key, out _)).ToArray();
@@ -209,44 +185,5 @@ internal sealed partial class McpDesktopAutomation
             };
         }
         throw new McpFailure("invalid_reference", "Unknown clipId on this timeline.", new { timelineId = id, clipId });
-    }
-
-    private static IEnumerable<McpAssetSummary> Assets(ProjectFile file, ProjectDocument document)
-    {
-        McpAssetSummary Describe(Guid id, string kind, string name, string? path, Guid folder, bool linked = false,
-            bool missing = false) => new(id, kind, name, path, folder, AssetFolders.RelativePath(document, folder),
-                linked ? "linked" : string.IsNullOrEmpty(path) ? "embedded" : "project",
-                missing || !string.IsNullOrEmpty(path) && !File.Exists(linked ? path : AssetDisk.Resolve(file.DirectoryPath, path)));
-
-        foreach (var item in document.Assets)
-        {
-            yield return Describe(item.Id, item.Kind.ToString().ToLowerInvariant(), item.Name, item.Path,
-                AssetFolders.FolderOf(document, item), item.Linked);
-        }
-        foreach (var item in document.Timelines)
-        {
-            yield return Describe(item.Id, "timeline", item.Name, item.Path, AssetDisk.Folder(document, item.Path));
-        }
-        foreach (var item in document.Graphs)
-        {
-            yield return Describe(item.Id, "graph", item.Name, item.Path, AssetDisk.Folder(document, item.Path));
-        }
-        foreach (var item in document.Scripts)
-        {
-            yield return Describe(item.Id, item.Kind == "Shader" ? "shader" : "script", item.Label, item.Path,
-                AssetFolders.FolderOf(document, item), missing: item.Missing);
-        }
-        foreach (var item in document.Resources)
-        {
-            var kind = item.Extension switch
-            {
-                ".nvmat" => "material",
-                ".nvstyle" => "textStyle",
-                ".hlsli" => "shaderInclude",
-                _ when item.IsFont => "font",
-                _ => "resource"
-            };
-            yield return Describe(item.Id, kind, item.Name, item.Path, AssetFolders.FolderOf(document, item), missing: item.Missing);
-        }
     }
 }

@@ -106,7 +106,7 @@ internal sealed partial class McpDesktopAutomation
             throw new McpFailure("external_changes", "Choose a new timeline name.", new { path });
         }
         CompositionGraph.Validate(next);
-        var shared = AssetRelations.Dependencies(next, line.Id).Distinct()
+        var shared = AssetDatabase.Dependencies(next, line.Id).Distinct()
             .Where(id => document.Graphs.Any(g => g.Id == id) || document.Resources.Any(r => r.Id == id) ||
                 document.Scripts.Any(s => s.Id == id) || document.Timelines.Any(t => t.Id == id) ||
                 document.Assets.Any(a => a.Id == id)).ToArray();

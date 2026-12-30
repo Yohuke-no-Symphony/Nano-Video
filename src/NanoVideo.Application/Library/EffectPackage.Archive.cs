@@ -49,7 +49,7 @@ public sealed partial class EffectPackage
                 {
                     using Stream bytes = resource.IsText ? new MemoryStream(ScriptFiles.utf8.GetBytes(resource.Source)) :
                         File.OpenRead(AssetDisk.Resolve(source.DirectoryPath, resource.Path));
-                    Add(resource.Id, resource.Path, resource.IsText ? "Resource" : "Font", bytes);
+                    Add(resource.Id, resource.Path, resource.IsText ? "Resource" : resource.IsFont ? "Font" : "Data", bytes);
                 }
                 foreach (var asset in selection.Assets)
                 {
@@ -97,7 +97,7 @@ public sealed partial class EffectPackage
             foreach (var file in manifest.Files)
             {
                 token.ThrowIfCancellationRequested();
-                using var buffer = file.Kind is "Texture" or "Font" ? null : new MemoryStream();
+                using var buffer = file.Kind is "Texture" or "Font" or "Data" ? null : new MemoryStream();
                 Read(archive, file, buffer ?? Stream.Null, token);
                 string Text() => ScriptFiles.utf8.GetString(buffer!.GetBuffer(), 0, (int)buffer.Length);
                 switch (file.Kind)
@@ -119,6 +119,7 @@ public sealed partial class EffectPackage
                     case "Resource" when new ProjectResource(file.Id, file.Path).IsText:
                         resources.Add(new(file.Id, file.Path, Text()));
                         break;
+                    case "Data" when ProjectResource.IsDataExtension(Path.GetExtension(file.Path)):
                     case "Font" when ProjectResource.IsFontExtension(Path.GetExtension(file.Path)):
                         resources.Add(new(file.Id, file.Path));
                         break;

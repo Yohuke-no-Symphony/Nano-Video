@@ -95,6 +95,8 @@ internal sealed partial class FramePipeline
                 }
                 var rate = frame.FrameRate;
                 // 选段不重启动画时，按原始时钟预热。每个历史帧重采样素材、脚本、驱动、嵌套合成和关键帧。
+                var pings = requestedPings.Value;
+                requestedPings.Value = null;
                 for (; index < mapped.FrameIndex; ++index)
                 {
                     var delta = mapped.FrameIndex - index;
@@ -109,6 +111,7 @@ internal sealed partial class FramePipeline
                         .ConfigureAwait(false);
                     playback.Complete(index, token);
                 }
+                requestedPings.Value = pings;
                 CompositionFrameResults? completedFrame = null;
                 var draw = await ComposeFrameAsync(frame, token, transparent, snapshot, request, result => completedFrame = result)
                     .ConfigureAwait(false);

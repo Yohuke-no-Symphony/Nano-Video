@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -27,7 +28,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public event Action? Rebuilt;
     public bool OpenScriptsExternally { get; set; } = true;
     private Dictionary<Guid, AssetTreeRow> index = [];
+    private Dictionary<Guid, AssetInfo> descriptions = [];
     private Guid location = AssetFolders.Root;
+    private bool revealing;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Empty))]
@@ -90,6 +93,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         CurrentDirectory is { ReadOnly: false } folder ? folder.Id : AssetFolders.Root;
     public Guid ScriptFolder => CurrentFolder;
     public AssetTreeRow? Find(Guid id) => index.GetValueOrDefault(id);
+    public AssetInfo? Describe(Guid id) => descriptions.GetValueOrDefault(id);
 
     public void SelectResource(Guid id)
     {
@@ -101,10 +105,19 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         Selected = row;
     }
 
-    public void RevealResource(AssetTreeRow row)
+    public void RevealResource(AssetTreeRow row, AssetTreeRow[]? retain = null)
     {
-        Reveal(row.ParentId ?? row.Id);
-        Rebuild();
+        // Clearing search must not rebuild an intermediate directory and discard a multi-selection.
+        revealing = true;
+        try
+        {
+            Reveal(row.ParentId ?? row.Id);
+        }
+        finally
+        {
+            revealing = false;
+        }
+        Rebuild(retain);
     }
 
     public void Reset()
@@ -194,8 +207,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         index = roots.SelectMany(row => row.DescendantsAndSelf()).ToDictionary(row => row.Id);
         foreach (var item in index.Values.Where(row => !row.IsFolder && !row.ReadOnly && row.Asset is null))
         {
-            foreach (var id in AssetRelations.Dependencies(current, item.Id))
+            // Count individual uses while showing each referring file once.
+            foreach (var usage in AssetDatabase.Usages(current, item.Id))
             {
+                var id = usage.AssetId;
                 if (index.TryGetValue(id, out var dependency))
                 {
                     dependency.References++;
@@ -221,6 +236,14 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                     dependency.References++;
                 }
             }
+        }
+        descriptions = AssetDatabase.DescribeAssets(current).ToDictionary(item => item.Id);
+        foreach (var row in index.Values)
+        {
+            descriptions[row.Id] = descriptions.TryGetValue(row.Id, out var info)
+                ? info with { Name = row.Name, Missing = row.Missing, MissingReference = row.MissingReference }
+                : new(row.Id, row.Name, row.IsFolder ? AssetType.Folder : AssetType.Graph,
+                    null, row.ParentId ?? row.Id, "", GraphKind: row.Kind);
         }
         Rebuild();
     }
@@ -273,7 +296,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     partial void OnSearchChanged(string? value)
     {
         searchCollapsed.Clear();
-        Rebuild();
+        if (!revealing)
+        {
+            Rebuild();
+        }
     }
 
     partial void OnThumbnailSizeChanged(double value)
@@ -312,7 +338,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         Rebuild();
     }
 
-    private void Rebuild()
+    private void Rebuild(AssetTreeRow[]? retain = null)
     {
         if (CurrentDirectory is null)
         {
@@ -322,16 +348,20 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         Rebuilding?.Invoke();
         var rows = new List<AssetTreeRow>();
         var directories = new List<AssetTreeRow>();
-        var query = Search?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
-        var terms = query.Where(token => !token.StartsWith("t:", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var types = query.Except(terms).Select(token => token[2..]).ToArray();
+        var query = new AssetQuery(Search ?? "");
         foreach (var root in folders.Values.Where(row => row.ParentId is null))
         {
-            Append(root, terms.Length == 0, true);
+            Append(root, !Searching, true);
         }
         if (TwoColumns && !Searching && CurrentDirectory is { } folder)
         {
             rows.AddRange(folder.Children);
+        }
+        // A selection made through an editor command can span folders in the split layout.
+        if (retain is not null)
+        {
+            var included = rows.Select(row => row.Id).ToHashSet();
+            rows.AddRange(retain.Where(row => included.Add(row.Id)));
         }
         Directories = directories.ToArray();
         Breadcrumb = CurrentDirectory is { } current ? PathOf(current) : "Assets";
@@ -350,8 +380,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
         void Append(AssetTreeRow row, bool include, bool showDirectory)
         {
-            var matches = include || terms.All(row.MatchesName);
-            var accepted = matches && (types.Length == 0 || types.Any(row.Matches));
+            var item = descriptions[row.Id];
+            var matches = include || query.MatchesName(item);
+            var accepted = !Searching || query.Matches(item, matches, target => row.Dependencies.Any(child => child.Id == target));
             if (!row.IsFolder)
             {
                 if (accepted && (!TwoColumns || Searching))

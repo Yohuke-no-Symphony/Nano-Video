@@ -42,10 +42,9 @@ internal sealed partial class StudioController
 
         void Ping()
         {
-            if (Current() && ReferenceAt(picker.SelectedIndex) is { } id && assets.Model.Find(id) is { } row)
+            if (Current() && ReferenceAt(picker.SelectedIndex) is { } id)
             {
-                Window.ShowPanel(WorkbenchPanel.Assets);
-                assets.Ping(row);
+                TryPingAsset(id);
             }
         }
 

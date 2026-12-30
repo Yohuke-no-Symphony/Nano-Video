@@ -13,6 +13,7 @@ internal sealed class ImportedFiles
     private readonly Dictionary<string, (long Size, long Modified)> replaced = [];
     private readonly string[] folders;
     private readonly Dictionary<string, byte[]> generated = [];
+    private readonly Dictionary<string, byte[]> originalDigests = [];
     private readonly bool persistOnRestore;
 
     public ImportedFiles(ProjectFile file, IEnumerable<string> createdFiles, IEnumerable<string> createdDirectories,
@@ -21,6 +22,11 @@ internal sealed class ImportedFiles
         this.persistOnRestore = generatedDocuments || persistOnRestore;
         backup = Path.Combine(file.DirectoryPath, "backup", $"undo-{Guid.NewGuid():N}");
         folders = createdDirectories.Select(Path.GetFullPath).OrderBy(path => path.Length).ToArray();
+        RecordCopies(file, createdFiles, generatedDocuments);
+    }
+
+    public void RecordCopies(ProjectFile file, IEnumerable<string> createdFiles, bool generatedDocuments)
+    {
         foreach (var path in createdFiles.Select(Path.GetFullPath).Concat(folders))
         {
             var relative = Path.GetRelativePath(file.DirectoryPath, path).Replace('\\', '/');
@@ -52,8 +58,22 @@ internal sealed class ImportedFiles
         }
         AssetCatalog.VerifyBinding(file, previous);
         var path = AssetCatalog.Resolve(file, previous);
-        foreach (var item in new[] { path, path + ".meta" }.Where(File.Exists))
+        PreserveOriginals(file, [path], transaction);
+    }
+
+    internal void PreserveOriginals(ProjectFile file, IEnumerable<string> paths, AssetFileEdit transaction,
+        IReadOnlyDictionary<string, string>? reviewed = null)
+    {
+        foreach (var item in paths.SelectMany(path => new[] { path, path + ".meta" }))
         {
+            if (reviewed is not null)
+            {
+                originalDigests[item] = Convert.FromHexString(reviewed[item]);
+            }
+            else if (!File.Exists(item))
+            {
+                continue;
+            }
             replaced.Add(item, ReadStamp(item));
         }
         Move(file.DirectoryPath, transaction, replaced, true);
@@ -64,12 +84,13 @@ internal sealed class ImportedFiles
     {
         foreach (var (path, expected) in changes)
         {
-            var stored = Path.Combine(backup, Path.GetRelativePath(directory, path));
+            var stored = Path.Combine(backup, changes == replaced ? "previous" : "next", Path.GetRelativePath(directory, path));
             var (source, destination) = store ? (path, stored) : (stored, path);
             AssetDisk.CheckPath(directory, source);
             AssetDisk.CheckPath(directory, destination);
+            var digests = changes == files ? generated : originalDigests;
             if (Path.Exists(destination) || !File.Exists(source) ||
-                (generated.TryGetValue(path, out var digest)
+                (digests.TryGetValue(path, out var digest)
                     ? !Digest(source).AsSpan().SequenceEqual(digest)
                     : ReadStamp(source) != expected))
             {
@@ -102,8 +123,9 @@ internal sealed class ImportedFiles
                 transaction.CreateDirectory(Path.GetRelativePath(directory, folder).Replace('\\', '/'));
             }
         }
-        Move(directory, transaction, files, undo);
-        Move(directory, transaction, replaced, !undo);
+        // A reviewed overwrite uses the same path for both versions. Vacate that path before restoring the other copy.
+        Move(directory, transaction, undo ? files : replaced, true);
+        Move(directory, transaction, undo ? replaced : files, false);
         if (undo)
         {
             foreach (var folder in folders.Reverse())

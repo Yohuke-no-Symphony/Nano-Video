@@ -1,3 +1,4 @@
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
@@ -8,7 +9,7 @@ public sealed partial class ScriptWorkerClient
 {
     /// <summary>运行已登记的检查器或按钮。预览、检查器和编辑工具应使用独立工作会话。</summary>
     public async Task<ScriptResult> InspectAsync(InspectorRequest request, TimeSpan timeout, bool trusted,
-        CancellationToken token = default, Action<ScriptLog>? log = null)
+        CancellationToken token = default, Action<ScriptLog>? log = null, AssetReader? assets = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
@@ -43,7 +44,7 @@ public sealed partial class ScriptWorkerClient
         };
         var source = request.ButtonSource ?? request.Registration!.SourceId;
         var result = await SendAsync(new("", new FrameContext(0, new(1)), 0, Artifact: artifact,
-            ScriptId: source, Revision: version, LanguageId: LanguageCatalog.Current, Inspector: copy),
+            ScriptId: source, Revision: version, LanguageId: LanguageCatalog.Current, Inspector: copy) { Assets = assets },
             timeout, token, log).ConfigureAwait(false);
         if (!result.Success)
         {

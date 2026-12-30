@@ -1,6 +1,6 @@
 # 脚本接口与 C# 工作进程
 
-要新建脚本、接入节点图或在 Rider 中编辑，先看[工作台与 IDE 脚本教程](script-projects.md)。本页介绍脚本端口、逐帧数据、绘图和工作进程。
+要新建脚本、接入节点图或在 Rider 中编辑，先看[工作台与 IDE 脚本教程](script-projects.md)。本页介绍脚本端口、逐帧数据、绘图和工作进程。查询和读取工程资源、请求定位或提交文件修改，见[资源数据库 API](asset-database.md)。
 
 `NanoVideo.Scripting` 使用 Roslyn 编译 C# 脚本。桌面程序随包提供工作进程、编译器和运行时依赖。编译引用来自运行时程序集、`NanoVideo.Core` 和 `NanoVideo.Scripting`。运行脚本无需查找 SDK、调用 `dotnet` 或下载软件包。
 

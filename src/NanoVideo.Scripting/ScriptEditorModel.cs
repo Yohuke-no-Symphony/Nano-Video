@@ -94,9 +94,14 @@ public sealed class ScriptEditorModel
             {
                 name = name[..^"Attribute".Length];
             }
-            if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !lookup.ContainsKey(name))
+            if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                lookup.Add(name, symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+                continue;
+            }
+            var signature = symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            if (!lookup.TryAdd(name, signature) && symbol is IMethodSymbol)
+            {
+                lookup[name] += Environment.NewLine + signature;
             }
         }
         return lookup.OrderByDescending(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal))

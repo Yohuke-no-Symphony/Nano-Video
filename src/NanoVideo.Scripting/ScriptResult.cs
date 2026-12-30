@@ -6,6 +6,7 @@ namespace NanoVideo.Scripting;
 
 public sealed record ScriptResult(double? Value, DrawCommand[] Commands, ScriptDiagnostic[] Diagnostics)
 {
+    public EditorAction[] EditorActions { get; init; } = [];
     public bool Success => !Diagnostics.Any(item => item.IsError);
     public string? Compilation { get; init; }
     public int? WorkerProcessId { get; init; }

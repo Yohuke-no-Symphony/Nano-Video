@@ -6,65 +6,22 @@ namespace NanoVideo.Desktop.Assets;
 
 internal static class AssetRelations
 {
-    public static IEnumerable<Guid> Dependencies(ProjectDocument document, Guid id)
-    {
-        if (document.Graphs.FirstOrDefault(item => item.Id == id) is { } graph)
-        {
-            foreach (var node in graph.Graph.Nodes)
-            {
-                if (node.AssetId is { } asset)
-                {
-                    yield return asset;
-                }
-                if (node.GraphId is { } subgraph)
-                {
-                    yield return subgraph;
-                }
-                if (node.ScriptId is { } script)
-                {
-                    yield return script;
-                }
-            }
-        }
-        if (document.Timelines.FirstOrDefault(item => item.Id == id) is { } timeline)
-        {
-            if (timeline.Variant is { } variant)
-            {
-                yield return variant.SourceId;
-            }
-            var sequence = id == document.TimelineId ? document.Sequence : timeline.Sequence;
-            foreach (var media in ProjectReferences.Media(sequence))
-            {
-                yield return media;
-            }
-            foreach (var effect in ProjectReferences.Effects(sequence))
-            {
-                yield return effect.GraphId;
-            }
-            foreach (var clip in sequence.Tracks.SelectMany(track => track.Clips))
-            {
-                if (clip.CompositionId is { } child)
-                {
-                    yield return child;
-                }
-            }
-            if (id != document.TimelineId && timeline.MasterId is { } master)
-            {
-                yield return master;
-            }
-        }
-        foreach (var dependency in ResourceReferences.Dependencies(document, id))
-        {
-            yield return dependency;
-        }
-        foreach (var dependency in ResourceReferences.DrawDependencies(document, id))
-        {
-            yield return dependency;
-        }
-    }
-
     public static void CheckRemoval(ProjectDocument old, ProjectDocument next)
     {
+        if (ResourceReferences.UsesAssetDirectory(old))
+        {
+            // 删除和移动会让旧路径在新目录中消失。检查仍保留原代码的脚本，允许同时删除调用方。
+            var surviving = next.Scripts.ToDictionary(script => script.Id);
+            foreach (var script in old.Scripts.Where(script => script.Kind != "Shader"))
+            {
+                if (surviving.TryGetValue(script.Id, out var current) && current.Source == script.Source &&
+                    ResourceReferences.DrawDependencies(old, script.Id)
+                        .Except(ResourceReferences.DrawDependencies(next, script.Id)).Any())
+                {
+                    throw new InvalidDataException(UiLanguage.Get("AssetInUse"));
+                }
+            }
+        }
         var ids = old.Assets.Select(item => item.Id).Except(next.Assets.Select(item => item.Id))
             .Concat(old.Graphs.Select(item => item.Id).Except(next.Graphs.Select(item => item.Id)))
             .Concat(old.Scripts.Select(item => item.Id).Except(next.Scripts.Select(item => item.Id)))

@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.Emit;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Core.Scripting;
@@ -20,7 +21,8 @@ internal sealed class CompiledScript : IDisposable
     private readonly MethodInfo? plan;
     private readonly Dictionary<string, PropertyInfo> properties = [];
     private readonly Dictionary<string, CompiledComponentField> structured = [];
-    private readonly Dictionary<(Guid Instance, Guid Owner, string? Path), IDisposable> prepared = [];
+    private readonly Dictionary<(Guid Instance, Guid Owner, string? Path),
+        (IDisposable Resource, IReadOnlyDictionary<string, Guid> Objects)> prepared = [];
     private readonly Guid scriptId;
     private readonly string? version;
 
@@ -257,17 +259,18 @@ internal sealed class CompiledScript : IDisposable
                 {
                     return ScriptResult.Failure("VM2017", LanguageCatalog.Get("ScriptSimulationState"));
                 }
-                if (BindInputs(instance, step.Inputs, out var sample) is { } error)
+                if (BindInputs(instance, step.Inputs, out var sample, frame.AssetDatabase) is { } error)
                 {
                     return error;
                 }
                 if (index == 0)
                 {
-                    simulation.Initialize(step.Frame, sample);
+                    simulation.Initialize(step.Frame with { AssetDatabase = frame.AssetDatabase }, sample);
                 }
                 else
                 {
-                    simulation.Advance(step.Frame, sample, batch.Key.Rate.Denominator / (double)batch.Key.Rate.Numerator);
+                    simulation.Advance(step.Frame with { AssetDatabase = frame.AssetDatabase }, sample,
+                        batch.Key.Rate.Denominator / (double)batch.Key.Rate.Numerator);
                 }
             }
             if (simulation.CaptureState() is not { } state)
@@ -281,7 +284,7 @@ internal sealed class CompiledScript : IDisposable
                 return new(null, [], analysis.Diagnostics) { Simulation = snapshot };
             }
         }
-        if (BindInputs(instance, inputs, out var preparedInputs) is { } failure)
+        if (BindInputs(instance, inputs, out var preparedInputs, frame.AssetDatabase) is { } failure)
         {
             return failure;
         }
@@ -309,7 +312,7 @@ internal sealed class CompiledScript : IDisposable
     internal ScriptResult Click(InspectorRequest request)
     {
         var instance = Activator.CreateInstance(node!)!;
-        if (BindInputs(instance, request.Inputs, out _, prepare: false) is { } error)
+        if (BindInputs(instance, request.Inputs, out _, null) is { } error)
         {
             return error;
         }
@@ -324,7 +327,7 @@ internal sealed class CompiledScript : IDisposable
     }
 
     private ScriptResult? BindInputs(object instance, ComponentInputs inputs, out ComponentInputs preparedInputs,
-        bool prepare = true)
+        AssetReader? assets)
     {
         preparedInputs = inputs;
         var parameters = new Dictionary<string, PropertyValue>(inputs.Parameters);
@@ -342,7 +345,7 @@ internal sealed class CompiledScript : IDisposable
             }
             parameters[port.Id] = value;
         }
-        var resources = prepare ? Resources(inputs) : null;
+        var resources = assets is null ? null : Resources(inputs, assets);
         foreach (var port in analysis.Ports.Where(port => !port.IsOutput))
         {
             if (structured.TryGetValue(port.Id, out var field))
@@ -365,21 +368,32 @@ internal sealed class CompiledScript : IDisposable
         return null;
     }
 
-    private IDisposable? Resources(ComponentInputs inputs)
+    private IDisposable? Resources(ComponentInputs inputs, AssetReader assets)
     {
         if (!typeof(IComponentPreparation).IsAssignableFrom(node))
         {
             return null;
         }
         var key = (inputs.InstanceId, inputs.ObjectId, inputs.InstancePath);
-        if (!prepared.TryGetValue(key, out var resources))
+        if (prepared.TryGetValue(key, out var cached))
         {
-            var component = (IComponentPreparation)Activator.CreateInstance(node!)!;
-            resources = component.Prepare(new(version!, scriptId, inputs.InstanceId, inputs.ObjectId, inputs.InstancePath)) ??
-                throw new InvalidOperationException(LanguageCatalog.Get("ScriptMissingResources"));
-            prepared.Add(key, resources);
+            if (cached.Objects.Count == inputs.Objects.Count &&
+                cached.Objects.All(pair => inputs.Objects.TryGetValue(pair.Key, out var id) && id == pair.Value))
+            {
+                return cached.Resource;
+            }
+            prepared.Remove(key);
+            cached.Resource.Dispose();
         }
-        return resources;
+        var component = (IComponentPreparation)Activator.CreateInstance(node!)!;
+        var context = new ComponentPreparationContext(version!, scriptId, inputs.InstanceId, inputs.ObjectId, inputs.InstancePath)
+        {
+            AssetDatabase = assets, Objects = new Dictionary<string, Guid>(inputs.Objects).AsReadOnly()
+        };
+        var resource = component.Prepare(context) ??
+            throw new InvalidOperationException(LanguageCatalog.Get("ScriptMissingResources"));
+        prepared.Add(key, (resource, context.Objects));
+        return resource;
     }
 
     internal static bool WithinRange(PropertyValue value, ScriptPort port)
@@ -398,7 +412,7 @@ internal sealed class CompiledScript : IDisposable
     public void Dispose()
     {
         List<Exception>? errors = null;
-        foreach (var resource in prepared.Values)
+        foreach (var (resource, _) in prepared.Values)
         {
             try
             {

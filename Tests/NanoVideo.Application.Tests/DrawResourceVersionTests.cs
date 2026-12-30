@@ -160,6 +160,102 @@ public sealed class DrawResourceVersionTests : IDisposable
         Assert.Equal(saved.Id, (await store.VerifyAsync(saved.Id)).Id);
     }
 
+    [Fact]
+    public async Task ScriptReadsRetainDataWithoutCopyingUnrelatedFiles()
+    {
+        var config = new ProjectResource(Guid.NewGuid(), "Assets/config.json");
+        var unused = new ProjectResource(Guid.NewGuid(), "Assets/unused.bin");
+        Directory.CreateDirectory(Path.Combine(root.FullName, "Assets"));
+        var path = Path.Combine(root.FullName, config.Path);
+        File.WriteAllText(path, "[1,2]");
+        File.WriteAllText(Path.Combine(root.FullName, unused.Path), "other");
+        var project = Project("""
+            const string path = "Assets/config.json";
+            var text = frame.AssetDatabase.ReadAllText(path);
+            return new DrawCommand(0, 0, text.Length, 1, 1);
+            """, [config, unused]);
+        var scriptId = project.Document.Scripts[0].Id;
+        Assert.Equal([config.Id], ResourceReferences.DrawDependencies(project.Document, scriptId));
+        var versions = new ProjectVersions(project);
+        var retained = await versions.SaveAsync("data");
+        File.WriteAllText(path, "[3,4]");
+        using var snapshot = await versions.OpenAsync(retained.Id);
+        Assert.Equal(config.Id, Assert.Single(snapshot.File.Document.Resources).Id);
+        Assert.Equal("[1,2]", File.ReadAllText(Path.Combine(snapshot.File.DirectoryPath, config.Path)));
+        var reader = AssetDatabase.Open(snapshot.File);
+        Assert.Equal("[1,2]", reader.ReadAllText(config.Path));
+        Assert.Equal(unused.Id, Assert.Single(reader.FindAssets("ext:bin")));
+        Assert.Throws<InvalidDataException>(() => reader.ReadAllBytes(unused.Id));
+    }
+
+    [Fact]
+    public async Task DirectoryQueriesDoNotPullUnrelatedContentIntoAVersion()
+    {
+        var config = new ProjectResource(Guid.NewGuid(), "Assets/active.json");
+        var other = new ProjectResource(Guid.NewGuid(), "Assets/large.bin");
+        Directory.CreateDirectory(Path.Combine(root.FullName, "Assets"));
+        File.WriteAllText(Path.Combine(root.FullName, config.Path), "[]");
+        File.WriteAllText(Path.Combine(root.FullName, other.Path), "spare");
+        var project = Project("""
+            var db = frame.AssetDatabase;
+            var candidates = db.FindAssets("ext:bin");
+            var info = db.AssetPathToGUID("Assets/large.bin");
+            var ids = db.FindAssets("ext:json", ["Assets"]);
+            var text = db.ReadAllText(ids[0]);
+            return new DrawCommand(0, 0, candidates.Length + text.Length, 1, 1);
+            """, [config, other]);
+        using var snapshot = await new ProjectVersions(project).FreezeAsync();
+        Assert.Equal(config.Id, Assert.Single(snapshot.File.Document.Resources).Id);
+        Assert.Equal(other.Id, AssetDatabase.Open(snapshot.File).AssetPathToGUID(other.Path));
+    }
+
+    [Fact]
+    public async Task OptionalLookupOfAnUnknownFileStillWorksInTheFrozenDirectory()
+    {
+        var project = Project("""
+            var known = frame.AssetDatabase.TryLoadAsset<NanoVideo.Core.Projects.ProjectResource>("Assets/optional.txt", out var data);
+            return new DrawCommand(0, 0, known ? 2 : 1, 1, 1);
+            """, []);
+        using var snapshot = await new ProjectVersions(project).FreezeAsync();
+        Assert.NotNull(snapshot.File.Document.FrozenAssets);
+        Assert.False(AssetDatabase.Open(snapshot.File).TryLoadAsset<ProjectResource>("Assets/optional.txt", out _));
+    }
+
+    [Fact]
+    public void CopyRewritesFolderDeclarationsAndTypedSearchRootsOnly()
+    {
+        var palette = new ProjectResource(Guid.NewGuid(), "Assets/Shared/Color.json");
+        var script = new ScriptAsset(Guid.NewGuid(), "Draw", "Light", """
+            // @resource-folder Assets/Shared
+            var label = "Assets/Shared";
+            var db = frame.AssetDatabase;
+            var ids = db.FindAssets<NanoVideo.Core.Projects.ProjectResource>("ext:json", ["Assets/Shared"]);
+            return new DrawCommand(0, 0, db.ReadAllText(ids[0]).Length, 1, 1);
+            """, []);
+        var project = ProjectDocument.CreateDefault("Light") with { Scripts = [script], Resources = [palette] };
+        var copies = new Dictionary<Guid, Guid> { [script.Id] = Guid.NewGuid(), [palette.Id] = Guid.NewGuid() };
+        var paths = new Dictionary<string, string> { [palette.Path] = "Assets/Copy/Shared/Color.json" };
+        var source = ScriptCopy.ForIsolation(project, copies, null, default, paths: paths)[script.Id];
+        Assert.Contains("// @resource-folder Assets/Copy/Shared", source);
+        Assert.Contains("var label = \"Assets/Shared\";", source);
+        Assert.Contains("[\"Assets/Copy/Shared\"]", source);
+    }
+
+    [Fact]
+    public void TypedLookupThroughReferenceAndForeachTracksOnlyData()
+    {
+        var data = new ProjectResource(Guid.NewGuid(), "Assets/Active.json");
+        var project = Project("""
+            var db = frame.AssetDatabase;
+            foreach (var id in db.FindAssets<NanoVideo.Core.Projects.ProjectResource>())
+            {
+                _ = db.GetReference<NanoVideo.Core.Projects.ProjectResource>(id).Load(db);
+            }
+            return new DrawCommand(0, 0, 1, 1, 1);
+            """, [data]);
+        Assert.Equal(data.Id, Assert.Single(ResourceReferences.DrawDependencies(project.Document, project.Document.Scripts[0].Id)));
+    }
+
     private ProjectFile Project(string source, ProjectResource[] resources)
     {
         var live = new ScriptAsset(Guid.NewGuid(), "Draw", "Live", source, []);

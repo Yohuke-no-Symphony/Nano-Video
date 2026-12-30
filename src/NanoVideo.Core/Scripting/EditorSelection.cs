@@ -6,9 +6,15 @@ public sealed record EditorSelection(Guid? TrackId = null, ImmutableArray<Guid> 
 {
     public ImmutableArray<Guid> ClipIds { get; init; } = ClipIds.IsDefault ? [] : ClipIds;
 
+    public ImmutableArray<Guid> AssetIds { get; init; } = [];
+    public Guid? ActiveAssetId { get; init; }
+    public Guid? ActiveFolderId { get; init; }
+
     public bool IsValidFor(EditorSnapshot snapshot)
     {
-        if (!double.IsFinite(Time) || Time < 0 || ClipIds.IsDefault ||
+        if (!double.IsFinite(Time) || Time < 0 || ClipIds.IsDefault || AssetIds.IsDefault ||
+            ActiveAssetId == Guid.Empty || ActiveFolderId == Guid.Empty || AssetIds.Contains(Guid.Empty) ||
+            AssetIds.Distinct().Count() != AssetIds.Length ||
             snapshot.Width <= 0 || snapshot.Height <= 0 || snapshot.FrameRate is null ||
             snapshot.Tracks.IsDefault || snapshot.Clips.IsDefault || snapshot.Markers.IsDefault ||
             snapshot.Assets.IsDefault || snapshot.Controllers.IsDefault ||

@@ -17,6 +17,14 @@ If a response is lost, look up `list_jobs` by request ID or retry with exactly t
 
 Confirm the user's intent before discarding unsaved work, opening with missing media, changing shared assets beyond the requested scope or saving unrelated changes. Keep drafts and script trust under desktop control. Export to a new path and verify the completed output and its dimensions. Report any remaining missing media, conflicts or unverified results.
 
+## Find and inspect assets
+
+Use `list_assets` with `query` such as `t:image t:video path:Assets/Intro -t:missing`. Use `list_asset_folders` for directories. Resolve one `assetId` or registered project-relative `path` with `get_asset`. Check outgoing dependencies with `list_dependencies`, incoming uses with `list_references` and media metadata with `get_media_info`. Dynamically loaded files can appear in `list_unused_assets`.
+
+Use `read_asset` for text or JSON. For binary data, request `format=base64` and continue with the returned `nextOffset` as `offset` and the same `version`. Restart after a version conflict. Raw linked files and audio or video bytes are unavailable.
+
+Read `get_asset_selection` to see the current selection. Use `ping_asset` to briefly highlight a resource. Use `select_assets` to change the selection or `open_asset` to enter its workbench editor. Send the current revision and a new request ID for these UI commands.
+
 ## Edit a timeline
 
 1. Read `get_project`, `list_timelines` and `list_clips`. Pass the exact `projectId` and `timelineId`. Select the target by identity even if another window has focus.

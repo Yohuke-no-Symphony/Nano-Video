@@ -113,7 +113,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
         }
         var scope = $"Copy{Guid.NewGuid():N}";
         var copies = new ProjectSelectionCopy(file.Document, ids);
-        var sources = ScriptCopy.ForIsolation(file.Document, ids, scope, token);
+        var targets = new Dictionary<Guid, string>();
         foreach (var row in selection)
         {
             token.ThrowIfCancellationRequested();
@@ -125,7 +125,17 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
                 continue;
             }
             var original = row.Timeline ? row.Name + ".nvtimeline" : row.Graph ? row.Name + ".nvgraph" : row.Name;
-            var relative = Next(parent, original);
+            targets.Add(row.Id, Next(parent, original));
+        }
+        var paths = AssetDatabase.DescribeAssets(file.Document).Where(item => item.Path is not null && targets.ContainsKey(item.Id))
+            .ToDictionary(item => item.Path!, item => targets[item.Id], StringComparer.OrdinalIgnoreCase);
+        var sources = ScriptCopy.ForIsolation(file.Document, ids, scope, token, paths: paths);
+        foreach (var row in selection.Where(row => !row.IsFolder))
+        {
+            token.ThrowIfCancellationRequested();
+            var parent = ids.GetValueOrDefault(row.ParentId!.Value, destination);
+            var id = ids[row.Id];
+            var relative = targets[row.Id];
             var name = Path.GetFileNameWithoutExtension(relative);
             var full = AssetDisk.Resolve(file.DirectoryPath, relative);
             if (row.Timeline)

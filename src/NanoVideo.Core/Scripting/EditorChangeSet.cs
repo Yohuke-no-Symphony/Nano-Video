@@ -3,10 +3,20 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Core.Scripting;
 
-/// <summary>工具仅能提议创建轨道、添加片段、替换文字和追加绑定。删除或整体替换工程没有对应的操作。</summary>
+/// <summary>时间线操作和工程资源操作分别审阅，不能在同一提案中跨越两种历史范围。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EditorChangeSet(long Revision, Guid TimelineId)
 {
+    public static EditorChangeSet Empty(EditorSnapshot snapshot) => new(snapshot.Revision, snapshot.TimelineId);
+
+    public EditorAssetEdit[] AssetEdits { get; init; } = [];
+
+    [JsonIgnore]
+    public bool IsEmpty => AssetEdits.Length == 0 && !HasTimelineChanges;
+
+    [JsonIgnore]
+    public bool HasTimelineChanges => AddTracks.Length + AddClips.Length + TextChanges.Length + Bindings.Length != 0;
+
     public EditorTrackAddition[] AddTracks { get; init; } = [];
     public EditorClipAddition[] AddClips { get; init; } = [];
     public EditorTextChange[] TextChanges { get; init; } = [];
@@ -16,7 +26,9 @@ public sealed record EditorChangeSet(long Revision, Guid TimelineId)
     public bool IsValidFor(EditorSnapshot snapshot)
     {
         if (Revision != snapshot.Revision || TimelineId != snapshot.TimelineId ||
-            AddTracks is null || AddClips is null || TextChanges is null || Bindings is null)
+            AddTracks is null || AddClips is null || TextChanges is null || Bindings is null || AssetEdits is null ||
+            AssetEdits.Length > 0 && (HasTimelineChanges || AssetEdits.Any(edit =>
+                edit is null || !Enum.IsDefined(edit.Operation) || edit.Id == Guid.Empty)))
         {
             return false;
         }

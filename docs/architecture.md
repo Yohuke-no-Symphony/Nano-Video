@@ -56,7 +56,7 @@
 
 `NanoVideo.Core.Projects.Vector2` 和 `Vector3` 分别保存两个、三个双精度分量。`NumericLayout` 描述通道数、语义、轴名和动画能力，`PropertyValue` 传递一至四个数值。旧二维端口、实例与键仍用 `VectorDefaultValue`、`VectorParameters` 和 `Vector`。三维端口与实例用 `ExtendedDefaultValue`、`ExtendedParameters`，三维键增加可选的 `Vector3` 和 Z 插值、切线。各轴共享时间点。插入单轴键时，曲线分段保留其他轴的轨迹。导出工作进程协议为 3，工程快照为 v1。桌面端与工作进程应来自同一构建。
 
-`ProjectFile` 提供工程位置。`AssetFolders.Root` 对应单一 `Assets/` 根目录。`AssetDatabase` 使用同名 `.meta` 的 GUID 识别文件和子目录。`AssetOperations` 同步更新物理文件和引用，移动源码时重写相对 include。时间线、脚本和文本资源在覆盖前检查文件摘要。文件引用和两种动画时间模式见[时间线与特效图](timelines.md)。
+`ProjectFile` 提供工程位置。`AssetFolders.Root` 对应单一 `Assets/` 根目录。`AssetDatabase` 使用同名 `.meta` 的 GUID 识别文件和子目录。应用层通过 `AssetDatabase.Open` 构建只读目录，脚本工作进程按 GUID 向宿主读取内容。编辑器操作和运行时快照的边界见[资源数据库 API](asset-database.md)。`AssetOperations` 同步更新物理文件和引用，移动源码时重写相对 include。时间线、脚本和文本资源在覆盖前检查文件摘要。文件引用和两种动画时间模式见[时间线与特效图](timelines.md)。
 
 `ScriptAssets.Normalize` 按 `ScriptId` 关联节点和工程脚本。工作台扫描外部更改，切回窗口时也会核对源码。`ScriptWorkspace` 同步[解决方案与脚本项目](script-projects.md)。`ProjectScripts` 按源码与引用缓存 C# 程序集、Portable PDB 和分析结果。工作进程执行工程代码并回传日志。可信工程的源码编译失败时，预览可以使用上次成功版本，磁盘保留待修正的源码。HLSL 及其 include 由 `ScriptVersion` 诊断，按材质使用的入口和关键字编译，播放只检查启用的依赖。
 

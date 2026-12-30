@@ -20,6 +20,9 @@ public sealed record ProjectDocument
     public const int CURRENT_VERSION = 1;
     [System.Text.Json.Serialization.JsonIgnore]
     public TimelineSequence Sequence { get; init; } = new();
+    // 版本快照需要保留裁剪文件和重定向外链之前的逻辑目录。普通工程清单不保存此字段。
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NanoVideo.Core.Assets.AssetDirectory? FrozenAssets { get; init; }
     public int FormatVersion { get; init; } = CURRENT_VERSION;
     public string Name { get; init; }
     public string ScriptNamespace { get; init; } = ScriptClassSource.DEFAULT_NAMESPACE;

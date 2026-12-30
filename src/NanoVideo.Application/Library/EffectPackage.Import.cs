@@ -75,7 +75,12 @@ public sealed partial class EffectPackage
         {
             Id = Map(item.Id), Path = Move(item.Path), Fingerprint = null
         }).ToArray();
-        var scripts = ImportScripts(package.Scripts.Where(script => Needed(script.Id)).ToArray(), table, Move,
+        var paths = AssetDatabase.DescribeAssets(document).Where(item => item.Path is not null)
+            .ToDictionary(item => item.Id, item => item.Path!);
+        var destinations = Manifest.Files.ToDictionary(item => item.Path, item =>
+            paths.GetValueOrDefault(Map(item.Id), Move(item.Path)), StringComparer.OrdinalIgnoreCase);
+        var scripts = ImportScripts(package.Scripts.Where(script => Needed(script.Id)).ToArray(), table,
+            path => destinations.GetValueOrDefault(path, Move(path)),
             $"Copy{Guid.NewGuid():N}", token, validate: true);
         document = AssetFolders.IncludePaths(ScriptAssets.Normalize(document with
         {
@@ -87,9 +92,9 @@ public sealed partial class EffectPackage
             AssetFolderIds = document.AssetFolderIds.SetItems(images.Select(asset =>
                 KeyValuePair.Create(asset.Id, AssetDisk.Folder(document, asset.Path))))
         };
-        var binaries = Manifest.Files.Where(file => file.Kind is "Texture" or "Font" && Needed(file.Id))
+        var binaries = Manifest.Files.Where(file => file.Kind is "Texture" or "Font" or "Data" && Needed(file.Id))
             .ToDictionary(file => Map(file.Id));
-        var verify = Manifest.Files.Where(file => file.Kind is "Texture" or "Font" && !Needed(file.Id))
+        var verify = Manifest.Files.Where(file => file.Kind is "Texture" or "Font" or "Data" && !Needed(file.Id))
             .DistinctBy(file => Map(file.Id)).ToDictionary(file => Map(file.Id), file => file.Digest);
         using var archive = new ZipArchive(fileStream, ZipArchiveMode.Read);
         return ProjectWritePlan.PrepareEffect(target with { Document = document }, binaries.Keys, verify,
@@ -103,7 +108,8 @@ public sealed partial class EffectPackage
         {
             return [];
         }
-        var sources = ScriptCopy.ForIsolation(package, ids, scope, token);
+        var sources = ScriptCopy.ForIsolation(package, ids, scope, token, paths:
+            Manifest.Files.ToDictionary(item => item.Path, item => move(item.Path), StringComparer.OrdinalIgnoreCase));
         var isolated = scripts.Select(script =>
         {
             var original = sources.TryGetValue(script.Id, out var text) ? script with { Source = text } : script;

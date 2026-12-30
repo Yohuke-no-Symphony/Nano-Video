@@ -46,6 +46,10 @@ internal sealed partial class TimelineBoard
         resourceDropHint = null;
         componentTarget = null;
         var rows = AssetTreeView.DraggedRows(e);
+        if (!e.DataTransfer.Contains(SourceDrag.Format) && rows.Any(row => editor.IsCurrentAsset?.Invoke(row) == false))
+        {
+            return null;
+        }
         if (rows is [{ Script: true, Missing: false } script])
         {
             guide = null;
@@ -61,7 +65,7 @@ internal sealed partial class TimelineBoard
         if (e.DataTransfer.TryGetValue(SourceDrag.Format) is { } source)
         {
             if (rows is not [{ Missing: false, Asset: { } asset }] ||
-                !editor.Document.Assets.Contains(asset) || !editor.AcceptsMedia(track?.Id, asset.Kind) ||
+                !editor.Document.Assets.Any(current => ReferenceEquals(current, asset)) || !editor.AcceptsMedia(track?.Id, asset.Kind) ||
                 !source.Accepts(asset, editor.SourceDuration(asset.Id)))
             {
                 return null;

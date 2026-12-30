@@ -135,7 +135,7 @@ internal sealed partial class PublishedMcpProbe
             {
                 var tools = await client.ListToolsAsync(cancellationToken: token);
                 Assert.Contains(tools, tool => tool.Name == "list_component_types");
-                Assert.Equal(38, tools.Count);
+                Assert.Equal(48, tools.Count);
                 Assert.Equal(REQUIREMENTS, (await Call("get_creation_requirements")).GetProperty("creationRequirements").GetString());
                 var initial = await Call("list_projects");
                 var instance = Assert.Single(initial.GetProperty("instances").EnumerateArray());

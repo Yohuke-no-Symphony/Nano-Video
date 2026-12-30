@@ -121,6 +121,7 @@ public sealed partial class AssetTreeView : UserControl
 
     internal void Reset()
     {
+        ClearPing();
         clipboard = [];
         Tree.SelectedItems!.Clear();
         Model.Reset();
@@ -128,12 +129,30 @@ public sealed partial class AssetTreeView : UserControl
 
     internal void SelectScript(Guid id) => SelectResource(id);
 
+    internal Guid[] SelectedIds => Tree.SelectedItems!.OfType<AssetTreeRow>().Select(item => item.Id).ToArray();
+
+    internal void SelectResources(AssetTreeRow[] rows)
+    {
+        ClearPing();
+        Tree.SelectedItems!.Clear();
+        if (rows.Length > 0)
+        {
+            Model.RevealResource(rows[0], rows);
+            foreach (var row in rows)
+            {
+                Tree.SelectedItems.Add(row);
+            }
+            RevealSelection();
+        }
+        InspectionRequested?.Invoke(rows);
+    }
+
     internal void Ping(AssetTreeRow row)
     {
         ClearPing();
         if (!Model.Visible.Contains(row))
         {
-            Model.RevealResource(row);
+            Model.RevealResource(row, [.. Tree.SelectedItems!.OfType<AssetTreeRow>(), row]);
         }
         pinged = row;
         row.IsPinged = true;
@@ -417,7 +436,7 @@ public sealed partial class AssetTreeView : UserControl
         }
     }
 
-    private static void ShowFile(string? path, bool reveal)
+    internal static void ShowFile(string? path, bool reveal)
     {
         if (path is null || !Path.Exists(path))
         {

@@ -68,7 +68,9 @@ internal sealed partial class WorkbenchController : IDisposable
         tools[panel].Body.Content = content;
     }
 
-    public void Show(WorkbenchPanel panel)
+    public void Show(WorkbenchPanel panel) => Show(panel, focus: true);
+
+    internal void Show(WorkbenchPanel panel, bool focus)
     {
         var tool = tools[panel];
         var adding = !IsVisible(panel);
@@ -98,11 +100,11 @@ internal sealed partial class WorkbenchController : IDisposable
             }
         }
         factory.SetActiveDockable(tool);
-        if (tool.Owner is IDock tabs)
+        if (focus && tool.Owner is IDock tabs)
         {
             factory.SetFocusedDockable(tabs, tool);
         }
-        if (FloatingRoot(panel)?.Window?.Host is Window windowHost)
+        if (focus && FloatingRoot(panel)?.Window?.Host is Window windowHost)
         {
             windowHost.Activate();
         }

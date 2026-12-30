@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
@@ -10,6 +11,7 @@ using NanoVideo.Media;
 using NanoVideo.Rendering;
 using NanoVideo.Timeline;
 using SkiaSharp;
+using ProjectAssetType = NanoVideo.Core.Assets.AssetType;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -40,11 +42,14 @@ internal sealed partial class StudioController
             {
                 return Apply();
             }
-            if (assets.Model.Find(id) is not { } row)
+            // A dry run or an in-progress batch can see assets that are not in the displayed tree yet.
+            var item = ReferenceEquals(document, Document) ? assets.Model.Describe(id) :
+                AssetDatabase.DescribeAssets(document).FirstOrDefault(asset => asset.Id == id);
+            if (item is null && GraphPresets.All.FirstOrDefault(graph => graph.Id == id) is { } preset)
             {
-                throw ReferenceChanged();
+                item = new(id, preset.Name, ProjectAssetType.Graph, null, Guid.Empty, "", GraphKind: preset.Kind);
             }
-            if (CheckCandidate(descriptor, row, true) is { } reason)
+            if (CheckCandidate(document, descriptor, item, true) is { } reason)
             {
                 throw new InvalidOperationException(reason);
             }
@@ -88,33 +93,48 @@ internal sealed partial class StudioController
 
     private string? CheckCandidate(AssetReferenceField field, AssetTreeRow row, bool inspectContents)
     {
+        if (assets.Model.Find(row.Id) != row || row.ReadOnly && row.PresetId is null)
+        {
+            return UiLanguage.Get("InspectorReferenceGone");
+        }
+        return CheckCandidate(Document, field, assets.Model.Describe(row.Id), inspectContents);
+    }
+
+    private string? CheckCandidate(ProjectDocument document, AssetReferenceField field, AssetInfo? item, bool inspectContents)
+    {
         if (field.Locked)
         {
             return UiLanguage.Get("InspectorFieldLocked");
         }
-        var preset = row.PresetId is { } id && field.AcceptedTypes.Contains("Graph") &&
-            GraphPresets.All.Any(graph => graph.Id == id);
-        if (assets.Model.Find(row.Id) != row || row.ReadOnly && !preset || row.Missing)
+        if (item is not { Missing: false })
         {
             return UiLanguage.Get("InspectorReferenceGone");
         }
-        if (!field.AcceptedTypes.Contains(row.Type))
+        var type = item.Type switch
+        {
+            ProjectAssetType.ShaderInclude => "Include",
+            ProjectAssetType.Resource => "File",
+            _ => item.Type.ToString()
+        };
+        if (!field.AcceptedTypes.Contains(type))
         {
             return WrongAsset(field.AcceptedTypes).Message;
         }
         // 新图在第一次保存工程时才落盘。已有文件的图仍需核对磁盘状态。
-        if (!inspectContents || row.Graph && Document.Graphs.Any(graph => graph.Id == row.Id) &&
-            Document.GraphFiles.All(reference => reference.Id != row.Id))
+        if (!inspectContents || item.Type == ProjectAssetType.Graph && document.GraphFiles.All(reference => reference.Id != item.Id) ||
+            item.Type == ProjectAssetType.Timeline && document.TimelineFiles.All(reference => reference.Id != item.Id))
         {
             return null;
         }
-        if (row.FilePath is { Length: > 0 } path)
+        var location = item.Linked ? document.Assets.FirstOrDefault(asset => asset.Id == item.Id)?.Path :
+            File is { } file && item.Path is { } relative ? AssetDisk.Resolve(file.DirectoryPath, relative) : item.Path;
+        if (location is { Length: > 0 } path)
         {
             if (!System.IO.File.Exists(path))
             {
                 return UiLanguage.Get("Missing");
             }
-            if (row.Type == "Font")
+            if (item.Type == ProjectAssetType.Font)
             {
                 using var face = SKTypeface.FromFile(path, 0);
                 if (face is null)
@@ -122,7 +142,8 @@ internal sealed partial class StudioController
                     return UiLanguage.Get("InspectorInvalidFont");
                 }
             }
-            if (field.RequiresAudio && row.Type is "Video" or "Audio" && !MediaProbe.ReadAsync(path).GetAwaiter().GetResult().HasAudio)
+            if (field.RequiresAudio && item.Type is ProjectAssetType.Video or ProjectAssetType.Audio &&
+                !MediaProbe.ReadAsync(path).GetAwaiter().GetResult().HasAudio)
             {
                 return UiLanguage.Get("SourceNoAudio");
             }

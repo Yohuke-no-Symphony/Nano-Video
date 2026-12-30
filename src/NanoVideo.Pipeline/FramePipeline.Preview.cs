@@ -59,6 +59,12 @@ internal sealed partial class FramePipeline
         try
         {
             using var lease = lifetime.Enter(default);
+            // 脚本可以读取未保存的时间线、图与引用关系。旧工作进程和模拟历史绑定到整份目录。
+            if (scriptUsesDirectory && (authored.Sequence != next.Sequence ||
+                !authored.Timelines.SequenceEqual(next.Timelines) || !authored.Graphs.SequenceEqual(next.Graphs)))
+            {
+                return false;
+            }
             if (!SameResources(authored, next) || !TrySnapshot(next, draft, out var snapshot))
             {
                 return false;

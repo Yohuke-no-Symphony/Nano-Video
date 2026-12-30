@@ -40,7 +40,7 @@ internal sealed partial class StudioController
         }
     }
 
-    private async Task RunEditorToolAsync(Guid id)
+    internal async Task RunEditorToolAsync(Guid id)
     {
         void CheckReady()
         {
@@ -74,17 +74,23 @@ internal sealed partial class StudioController
             throw new InvalidOperationException(UiLanguage.Get("ScriptEditorToolStale"));
         }
         var revision = projectRevision;
+        var project = ProjectId;
+        var generation = trust.Generation;
         var snapshot = EditorSnapshot.From(file.Document, revision);
         var selection = new EditorSelection(SequenceEditor.Selection.TrackId, [.. SequenceEditor.SelectedClips],
-            Math.Max(0, SequenceEditor.Now));
+            Math.Max(0, SequenceEditor.Now))
+        {
+            AssetIds = [.. SelectedAssetIds], ActiveAssetId = ActiveAssetId, ActiveFolderId = ActiveFolderId
+        };
         var log = LogSink("EditorTool", Guid.NewGuid(), build.CacheKey);
         var trusted = trust.IsTrusted;
-        var plan = await Operations.RunAsync("Tasks.EditorTool", context => Task.Run(async () =>
+        var proposal = await Operations.RunAsync("Tasks.EditorTool", context => Task.Run(async () =>
         {
             var token = context.CancellationToken;
             await using var worker = new ScriptWorkerClient();
             worker.SetProject(build);
-            var result = await worker.PlanAsync(id, snapshot, selection, TimeSpan.FromSeconds(10), trusted, token, log);
+            var result = await worker.PlanAsync(id, snapshot, selection, TimeSpan.FromSeconds(10), trusted, token, log,
+                assets: ScriptAssetsSession.Create(file, token));
             token.ThrowIfCancellationRequested();
             if (!result.Success || result.Changes is not { } changes)
             {
@@ -96,19 +102,39 @@ internal sealed partial class StudioController
                 throw new InvalidDataException(result.Diagnostics.FirstOrDefault(diagnostic => diagnostic.IsError)?.Message
                     ?? UiLanguage.Get("ScriptEditorToolResult"));
             }
-            return EditorToolPlan.Preview(file.Document, revision, changes);
+            if (!changes.IsValidFor(snapshot))
+            {
+                throw new InvalidDataException(UiLanguage.Get("ScriptEditorToolResult"));
+            }
+            var timeline = changes.AssetEdits.Length > 0 || changes.IsEmpty ? null :
+                EditorToolPlan.Preview(file.Document, revision, changes);
+            return (changes, timeline, result.EditorActions);
         }, context.CancellationToken), canCancel: true);
 
         void CheckCurrent()
         {
             CheckReady();
-            if (!trust.IsTrusted || File != file || projectRevision != revision || currentVersion?.Build.CacheKey != build.CacheKey)
+            if (Closing || project != ProjectId || generation != trust.Generation || !trust.IsTrusted ||
+                File != file || projectRevision != revision || currentVersion?.Build.CacheKey != build.CacheKey)
             {
                 throw new InvalidOperationException(UiLanguage.Get("ScriptEditorToolStale"));
             }
         }
 
         CheckCurrent();
+        if (proposal.changes.AssetEdits.Length > 0)
+        {
+            if (await ReviewAssetChangesAsync(file, proposal.changes, schema.MenuPath, CheckCurrent))
+            {
+                await ApplyEditorActionsAsync(proposal.EditorActions);
+            }
+            return;
+        }
+        if (proposal.timeline is not { } plan)
+        {
+            await ApplyEditorActionsAsync(proposal.EditorActions);
+            return;
+        }
         await using var review = new EditorReviewViewModel(file, plan, schema.MenuPath, selection.Time, trusted, log);
         if (!await new EditorReviewWindow(review).ShowDialog<bool>(Window))
         {
@@ -122,5 +148,6 @@ internal sealed partial class StudioController
             SequenceEditor.Select(new TimelineSelection(first.TrackId, first.Clip.Id));
         }
         Window.ShowPanel(WorkbenchPanel.Timeline);
+        await ApplyEditorActionsAsync(proposal.EditorActions);
     }
 }

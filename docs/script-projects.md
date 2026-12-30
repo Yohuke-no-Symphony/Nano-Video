@@ -12,7 +12,7 @@
 
 组件的 `Evaluate(FrameContext frame, ComponentInputs inputs)` 根据当前帧和声明的输入设置输出。建议始终由输入和时间计算，避免依赖上一次调用，这样反向拖动和离线导出也能得到相同结果。重命名界面标签时保留输入和输出 ID，便于已有实例继续匹配。
 
-编辑工具的 `Plan(EditorSnapshot snapshot, EditorSelection selection)` 返回 [EditorChangeSet](../src/NanoVideo.Core/Scripting/EditorChangeSet.cs)，可新增轨道和片段、替换文字或追加绑定。工作台先显示修改列表和应用后的画面。只有确认且工程与预览仍然匹配时才整体写入时间线，支持一次撤销。播放或此窗口导出期间不能执行工具。取消预览会放弃这批时间线修改。C# 工作进程使用当前用户权限，请先审查脚本，取消无法撤回脚本自行执行的文件或网络操作。
+编辑工具的 `Plan(EditorSnapshot snapshot, EditorSelection selection)` 返回 [EditorChangeSet](../src/NanoVideo.Core/Scripting/EditorChangeSet.cs)，可新增轨道和片段、替换文字或追加绑定。查询资源、定位文件和单独提交资源修改的示例见[资源数据库 API](asset-database.md)。提交时间线修改时，工作台先显示修改列表和应用后的画面。只有确认且工程与预览仍然匹配时才整体写入时间线，支持一次撤销。播放或此窗口导出期间不能执行工具。取消预览会放弃这批时间线修改。C# 工作进程使用当前用户权限，请先审查脚本，取消无法撤回脚本自行执行的文件或网络操作。
 
 ## 自定义组件检查器
 

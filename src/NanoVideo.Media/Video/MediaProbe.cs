@@ -26,7 +26,7 @@ public static class MediaProbe
             ArgumentList =
             {
                 "-v", "error", "-show_entries",
-                "format=duration,start_time:stream=index,codec_type,duration,start_time,width,height:stream_disposition=attached_pic:stream_side_data=rotation",
+                "format=duration,start_time:stream=index,codec_type,duration,start_time,width,height,avg_frame_rate,sample_rate,channels:stream_disposition=attached_pic:stream_side_data=rotation",
                 "-of", "json", input
             }
         };
@@ -49,6 +49,9 @@ public static class MediaProbe
         var width = 0;
         var height = 0;
         var audio = false;
+        var sampleRate = 0;
+        var channels = 0;
+        var frameRate = 0d;
         var angle = 0;
         var duration = 0d;
         var videoDuration = 0d;
@@ -62,6 +65,14 @@ public static class MediaProbe
             if (type == "audio" && !audio)
             {
                 audio = true;
+                if (stream.TryGetProperty("sample_rate", out var rate))
+                {
+                    int.TryParse(rate.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out sampleRate);
+                }
+                if (stream.TryGetProperty("channels", out var channelCount))
+                {
+                    channelCount.TryGetInt32(out channels);
+                }
                 duration = Duration(stream);
                 audioStart = Start(stream) ?? origin;
             }
@@ -75,6 +86,14 @@ public static class MediaProbe
             width = stream.GetProperty("width").GetInt32();
             height = stream.GetProperty("height").GetInt32();
             videoDuration = Duration(stream);
+            if (stream.TryGetProperty("avg_frame_rate", out var average) &&
+                average.GetString()?.Split('/') is [var numerator, var denominator] &&
+                int.TryParse(numerator, NumberStyles.Integer, CultureInfo.InvariantCulture, out var frames) &&
+                int.TryParse(denominator, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) &&
+                frames > 0 && seconds > 0)
+            {
+                frameRate = (double)frames / seconds;
+            }
             videoStart = Start(stream) ?? origin;
             if (stream.TryGetProperty("side_data_list", out var metadata))
             {
@@ -111,6 +130,9 @@ public static class MediaProbe
         return new(duration, width, height, audio, streamIndex)
         {
             Rotation = angle,
+            FrameRate = frameRate,
+            SampleRate = sampleRate,
+            Channels = channels,
             VideoStartSeconds = videoStart - origin,
             AudioOffsetSeconds = audio && streamIndex >= 0 ? audioStart - videoStart : 0
         };

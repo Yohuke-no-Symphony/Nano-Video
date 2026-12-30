@@ -36,9 +36,26 @@ internal static class VersionScope
         }
         var graphs = document.Graphs.Where(graph => definitions.Contains(graph.Id)).ToArray();
         var nodes = graphs.SelectMany(graph => graph.Graph.Nodes).Concat(document.Graph?.Nodes ?? []).ToArray();
-        var draw = nodes.Any(n => n.Kind == "Draw" || n.Kind == "Code" && n.Ports.Any(p => p.IsOutput && p.Type == "Layer"))
-            ? VersionDrawNodes.Reachable(graphs, sequences).ToArray() : [];
-        var fromScripts = draw.Length > 0 ? VersionDrawResources.Collect(document, draw, token) : [];
+        var hasDatabase = ResourceReferences.UsesAssetDirectory(document);
+        var roots = nodes.Any(n => n.Kind is "Draw" or "Code")
+            ? VersionDrawNodes.Reachable(graphs, sequences, hasDatabase).ToArray() : [];
+        if (hasDatabase && document.Graph is { } activeGraph)
+        {
+            roots = [.. roots, .. activeGraph.Nodes.Where(node => node.Kind is "Code" or "Draw")];
+        }
+        var components = sequences.SelectMany(ProjectReferences.Components)
+            .Concat(graphs.SelectMany(graph => graph.Definition?.Components ?? []))
+            .Where(component => component.Enabled).Select(component => component.ScriptId).ToHashSet();
+        var usage = roots.Length > 0 || components.Count > 0
+            ? VersionDrawResources.Collect(document, roots, components, token) : new ScriptAssetUsage();
+        var fromScripts = usage.Resolve(document, strict: true);
+        if (usage.UsesDirectory)
+        {
+            var directory = file.Document.FrozenAssets ?? AssetDatabase.CreateDirectory(file with { Document = document }, token);
+            document = document with { FrozenAssets = directory };
+            definitions.UnionWith(document.Graphs.Where(graph => fromScripts.Contains(graph.Id)).Select(graph => graph.Id));
+            timelines = timelines.Concat(document.Timelines.Where(t => fromScripts.Contains(t.Id))).DistinctBy(t => t.Id).ToArray();
+        }
         var (materials, mediaOverrides) = activeTextures is null ? ([], []) : RenderInstances(document, timelines, token);
         var instances = activeTextures is null ? null : materials
             .Concat(nodes.Select(node => node.MaterialId).OfType<Guid>().Select(id => new MaterialInstance(id)))
@@ -76,7 +93,10 @@ internal static class VersionScope
         }
         foreach (var node in nodes)
         {
-            Include(node.AssetId);
+            if (node.Kind is not ("Marker" or "OnMarker" or "VfxMarker"))
+            {
+                Include(node.AssetId);
+            }
             Include(node.MaterialId);
             Include(node.ScriptId);
         }
@@ -95,7 +115,7 @@ internal static class VersionScope
         var shaderGraphs = document.Graphs.Where(graph => graph.Kind == GraphKind.Shader).ToDictionary(graph => graph.Id);
         while (pending.TryDequeue(out var id))
         {
-            if (assets.Contains(id))
+            if (assets.Contains(id) || definitions.Contains(id) || timelines.Any(t => t.Id == id))
             {
                 continue;
             }

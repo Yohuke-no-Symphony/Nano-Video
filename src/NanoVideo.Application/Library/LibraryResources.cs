@@ -91,27 +91,16 @@ internal static class LibraryResources
         });
     }
 
-    internal static string Remap(ProjectResource item, Func<Guid, Guid> Id)
+    internal static string Remap(ProjectResource item, Func<Guid, Guid> id)
     {
-        if (item.Extension == ".nvmat" && JsonSerializer.Deserialize<MaterialAsset>(item.Source) is { } material)
+        if (item.Extension == ".nvmat")
         {
-            return JsonSerializer.Serialize(material with
-            {
-                Id = Id(item.Id), ShaderId = Id(material.ShaderId),
-                Passes = material.Passes.Select(pass => pass with { ShaderId = Id(pass.ShaderId) }).ToArray(),
-                Textures = material.Textures.ToDictionary(pair => pair.Key, pair => Id(pair.Value))
-            });
+            _ = JsonSerializer.Deserialize<MaterialAsset>(item.Source);
         }
-        if (item.Extension == ".nvstyle" && JsonSerializer.Deserialize<TextStyleAsset>(item.Source) is { } style)
+        if (item.Extension == ".nvstyle")
         {
-            return JsonSerializer.Serialize(style with
-            {
-                Id = Id(item.Id), Style = style.Style with
-                {
-                    FontAssetId = style.Style.FontAssetId is { } font ? Id(font) : null
-                }
-            });
+            _ = JsonSerializer.Deserialize<TextStyleAsset>(item.Source);
         }
-        return item.Source;
+        return ProjectSelectionCopy.RemapSource(item, id);
     }
 }

@@ -20,14 +20,19 @@ internal sealed partial class FramePipeline
     public Task<Action<SKCanvas>> EvaluateExportAsync(FrameContext frame, bool transparent, CancellationToken token) =>
         EvaluateAsync(frame, token, transparent, null);
 
-    public Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token,
+    public async Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token,
         PreviewRender? request)
     {
         if (!CanScalePreview)
         {
             request?.UseOriginal();
         }
-        return EvaluateAsync(frame, token, false, preview, request, compositions.Count == 0 ? null : PublishInstances);
+        requestedPings.Value = AssetPingRequested is null ? null : [];
+        var render = await EvaluateAsync(frame, token, false, preview, request,
+            compositions.Count == 0 ? null : PublishInstances).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        PublishPings();
+        return render;
     }
 
     internal async Task<SKPicture> RecordPreviewAsync(FrameContext frame, CancellationToken token, PreviewRender? request,
@@ -41,6 +46,7 @@ internal sealed partial class FramePipeline
         double? next = nextSourceFrame is { } index && index > frame.FrameIndex
             ? file.Document.Range.Start + index * (double)rate.Denominator / rate.Numerator : null;
         previewRecording.Value = new(work, nextSeconds: next, videoLease: videoLease);
+        requestedPings.Value = AssetPingRequested is null ? null : [];
         if (!CanScalePreview)
         {
             request?.UseOriginal();
@@ -51,7 +57,9 @@ internal sealed partial class FramePipeline
             compositions.Count == 0 ? null : PublishInstances, canvas).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         render(canvas);
-        return recorder.EndRecording();
+        var picture = recorder.EndRecording();
+        PublishPings();
+        return picture;
     }
 
     private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent,

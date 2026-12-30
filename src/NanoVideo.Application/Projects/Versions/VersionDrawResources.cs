@@ -2,6 +2,8 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
+using Microsoft.CodeAnalysis.Text;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -20,16 +22,18 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
 
     private readonly Dictionary<SyntaxTree, SemanticModel> models = [];
-    private readonly HashSet<Guid> resources = [];
+    private readonly ScriptAssetUsage usage = new();
     private readonly Dictionary<ISymbol, List<ExpressionSyntax>> values = new(SymbolEqualityComparer.Default);
     private readonly Stack<SyntaxNode> members = [];
     private readonly Stack<ExpressionSyntax> inputs = [];
+    private readonly Stack<ExpressionSyntax> optionalInputs = [];
 
-    internal static HashSet<Guid> Collect(ProjectDocument document, VisualNode[] draw, CancellationToken token)
+    internal static ScriptAssetUsage Collect(ProjectDocument document, VisualNode[] draw, HashSet<Guid> components, CancellationToken token)
     {
         var active = draw.DistinctBy(node => node.ScriptId ?? node.Id).ToArray();
         var ids = active.Select(node => node.ScriptId ?? node.Id).ToHashSet();
-        var scripts = ProjectReferences.Scripts(document, active, []).Where(s => !s.Missing && s.Kind != "Shader")
+        ids.UnionWith(components);
+        var scripts = document.Scripts.Where(s => !s.Missing && s.Kind != "Shader")
             .Concat(active.Where(n => n.ScriptId is null).Select(n => new ScriptAsset(n.Id, n.Kind, n.Label, n.Source, n.Ports)))
             .DistinctBy(s => s.Id).ToArray();
         var (compilation, trees) = Parse(scripts, token);
@@ -43,26 +47,27 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         }
         analysis.FindInputs();
         analysis.FollowValues();
-        return analysis.resources;
+        return analysis.usage;
     }
 
-    internal static Dictionary<Guid, IReadOnlyCollection<Guid>> Inspect(ScriptAsset[] scripts, HashSet<Guid> owners)
+    internal static Dictionary<Guid, ScriptAssetUsage> Inspect(ScriptAsset[] scripts, HashSet<Guid> owners)
         => Inspect(scripts, owners, null, default);
 
     internal static IReadOnlyDictionary<Guid, string> Remap(ScriptAsset[] scripts, HashSet<Guid> owners,
-        IReadOnlyDictionary<Guid, Guid> copies, string? scope, bool independent, CancellationToken token)
+        IReadOnlyDictionary<Guid, Guid> copies, string? scope, bool independent, CancellationToken token,
+        IReadOnlyDictionary<string, string>? paths = null)
     {
-        var changes = new ScriptResourceChanges(copies, scope, independent);
+        var changes = new ScriptResourceChanges(copies, scope, independent, paths);
         Inspect(scripts, owners, changes, token);
         return changes.Apply();
     }
 
-    private static Dictionary<Guid, IReadOnlyCollection<Guid>> Inspect(ScriptAsset[] scripts, HashSet<Guid> owners,
+    private static Dictionary<Guid, ScriptAssetUsage> Inspect(ScriptAsset[] scripts, HashSet<Guid> owners,
         ScriptResourceChanges? changes, CancellationToken token)
     {
         var (compilation, trees) = Parse(scripts, token);
         changes?.Bind(scripts, trees);
-        var result = new Dictionary<Guid, IReadOnlyCollection<Guid>>();
+        var result = new Dictionary<Guid, ScriptAssetUsage>();
         for (var i = 0; i < trees.Length; i++)
         {
             if (!owners.Contains(scripts[i].Id))
@@ -74,9 +79,9 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
             analysis.ReadRoot(trees[i].GetRoot(token), strict: false);
             analysis.FindInputs();
             analysis.FollowValues();
-            if (changes is null && analysis.resources.Count > 0)
+            if (changes is null && (analysis.usage.Ids.Count > 0 || analysis.usage.UsesDirectory))
             {
-                result[scripts[i].Id] = Array.AsReadOnly(analysis.resources.ToArray());
+                result[scripts[i].Id] = analysis.usage;
             }
         }
         changes?.Qualify(scripts, trees, compilation, token);
@@ -95,7 +100,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
 
     private void ReadRoot(SyntaxNode root, bool strict)
     {
-        foreach (var entry in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "Evaluate"))
+        foreach (var entry in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText is "Evaluate" or "Prepare" or "Initialize" or "Advance"))
         {
             members.Push(entry);
         }
@@ -103,6 +108,26 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         foreach (var trivia in root.DescendantTrivia().Where(t => t.IsKind(SyntaxKind.SingleLineCommentTrivia)))
         {
             var text = trivia.ToString().AsSpan(2).Trim();
+            const string FOLDER = "@resource-folder";
+            if (text.StartsWith(FOLDER, StringComparison.Ordinal) &&
+                (text.Length == FOLDER.Length || char.IsWhiteSpace(text[FOLDER.Length])) &&
+                string.IsNullOrWhiteSpace(source.ToString(TextSpan.FromBounds(source.Lines.GetLineFromPosition(trivia.SpanStart).Start, trivia.SpanStart))))
+            {
+                var path = text[FOLDER.Length..].Trim().ToString().TrimEnd('/');
+                if (path.Length == 0 || path != "Assets" && !path.StartsWith("Assets/", StringComparison.Ordinal))
+                {
+                    if (strict)
+                    {
+                        throw VersionScope.Missing(text.ToString());
+                    }
+                    continue;
+                }
+                usage.UsesDirectory = true;
+                usage.Searches.Add(("", [path], true, null));
+                var offset = trivia.ToString().LastIndexOf(path, StringComparison.Ordinal);
+                changes?.RecordFolder(root.SyntaxTree, new(trivia.SpanStart + offset, path.Length), path, false);
+                continue;
+            }
             const string PREFIX = "@resource";
             if (!text.StartsWith(PREFIX, StringComparison.Ordinal) ||
                 text.Length > PREFIX.Length && !char.IsWhiteSpace(text[PREFIX.Length]))
@@ -122,7 +147,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 }
                 continue;
             }
-            resources.Add(id);
+            usage.Ids.Add(id);
             changes?.Record(root.SyntaxTree, trivia.SpanStart, trivia.ToString(), text[PREFIX.Length..].Trim(), id);
         }
     }
@@ -173,6 +198,10 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 if (node is IdentifierNameSyntax identifier && model.GetSymbolInfo(identifier, token).Symbol is { } symbol &&
                     symbol is IFieldSymbol or IPropertySymbol)
                 {
+                    if (symbol is IPropertySymbol property && property.Type.ToDisplayString() == typeof(AssetReader).FullName)
+                    {
+                        usage.UsesDirectory = true;
+                    }
                     foreach (var declaration in symbol.DeclaringSyntaxReferences)
                     {
                         members.Push(declaration.GetSyntax(token));
@@ -187,6 +216,32 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 var input = owner == typeof(FrameMaterials).FullName && method.Name == nameof(FrameMaterials.CreateInstance) ? 0 :
                     owner == typeof(MaterialInstance).FullName && method.MethodKind == MethodKind.Constructor ? 0 :
                     owner == typeof(MaterialInstance).FullName && method.Name == nameof(MaterialInstance.SetTexture) ? 1 : -1;
+                var optional = false;
+                if (owner == typeof(AssetReader).FullName && node is InvocationExpressionSyntax invocation)
+                {
+                    usage.UsesDirectory = true;
+                    if (method.Name is "LoadAsset" or "LoadAssetAtPath" or "TryLoadAsset" or "ReadAllText" or
+                        "ReadAllBytes" or "ReadBytes" or "OpenRead" or "ReadJson" or "ReadAllLines" or
+                        "GetAssetDependencyHash" or "GetMediaInfo" or "GetFileSize" or "Read")
+                    {
+                        optional = method.Name is "TryLoadAsset" or "LoadAsset" or "LoadAssetAtPath";
+                        input = 0;
+                    }
+                    else if (changes is not null && method.Name == "FindAssets")
+                    {
+                        CaptureSearch(model, invocation, method);
+                    }
+                    else if (changes is not null && method.Parameters.Length > 0)
+                    {
+                        input = 0;
+                    }
+                }
+                if (method.ContainingType?.OriginalDefinition.ToDisplayString() == "NanoVideo.Core.Assets.AssetRef<T>" &&
+                    method.Name == "Load" && node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access })
+                {
+                    usage.UsesDirectory = true;
+                    optionalInputs.Push(access.Expression);
+                }
                 foreach (var declaration in method.DeclaringSyntaxReferences)
                 {
                     members.Push(declaration.GetSyntax(token));
@@ -204,7 +259,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                     }
                     if (parameter.Ordinal == input)
                     {
-                        inputs.Push(argument.Expression);
+                        (optional ? optionalInputs : inputs).Push(argument.Expression);
                     }
                     else
                     {
@@ -215,8 +270,52 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         }
     }
 
+    private void CaptureSearch(SemanticModel model, InvocationExpressionSyntax call, IMethodSymbol method)
+    {
+        var filter = "";
+        var folders = new List<string>();
+        foreach (var argument in call.ArgumentList.Arguments)
+        {
+            if (model.GetOperation(argument, token) is not IArgumentOperation { Parameter: { } parameter })
+            {
+                return;
+            }
+            if (parameter.Ordinal == 0)
+            {
+                if (model.GetConstantValue(argument.Expression, token).Value is not string query)
+                {
+                    return;
+                }
+                filter = query;
+            }
+            else
+            {
+                foreach (var literal in argument.Expression.DescendantNodesAndSelf().OfType<LiteralExpressionSyntax>())
+                {
+                    if (literal.Token.Value is string folder)
+                    {
+                        changes?.RecordFolder(literal.SyntaxTree, literal.Span, folder, true);
+                        folders.Add(folder);
+                    }
+                }
+                if (folders.Count == 0)
+                {
+                    return;
+                }
+            }
+        }
+        var type = method.TypeArguments.FirstOrDefault()?.ToDisplayString();
+        usage.Searches.Add((filter, [.. folders], false, type is null ? null : typeof(AssetReader).Assembly.GetType(type)));
+    }
+
     // 从明确的资源 API 反向跟随赋值、局部常量和辅助方法，普通 GUID 文本与注释不会成为强依赖。
     private void FollowValues()
+    {
+        FollowValues(inputs, false);
+        FollowValues(optionalInputs, true);
+    }
+
+    private void FollowValues(Stack<ExpressionSyntax> inputs, bool optional)
     {
         var visited = new HashSet<ExpressionSyntax>();
         var returnedParameters = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
@@ -228,18 +327,27 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
                 continue;
             }
             var model = Model(expression);
-            if (changes is not null && expression is ElementAccessExpressionSyntax)
+            if (expression is ElementAccessExpressionSyntax element)
             {
+                inputs.Push(element.Expression);
                 continue;
             }
             if (model.GetConstantValue(expression, token) is { HasValue: true, Value: string value })
             {
                 if (Guid.TryParse(value, out var id) && id != Guid.Empty)
                 {
-                    resources.Add(id);
+                    (optional ? usage.OptionalIds : usage.Ids).Add(id);
                     if (expression is LiteralExpressionSyntax literal)
                     {
                         changes?.Record(literal.SyntaxTree, literal.SpanStart, literal.Token.Text, value.AsSpan().Trim(), id);
+                    }
+                }
+                else if (value.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+                {
+                    (optional ? usage.OptionalPaths : usage.Paths).Add(value);
+                    if (expression is LiteralExpressionSyntax path)
+                    {
+                        changes?.RecordPath(path.SyntaxTree, path.Span, value);
                     }
                 }
                 // const 引用的值来自声明，保留引用处的标识符，仅改写确实被复制的声明。
@@ -275,6 +383,35 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
             }
             if (model.GetSymbolInfo(expression, token).Symbol is not { } symbol)
             {
+                continue;
+            }
+            if (symbol is IMethodSymbol invoked && expression is InvocationExpressionSyntax invocation)
+            {
+                if (invoked.ContainingType?.ToDisplayString() == typeof(AssetReader).FullName)
+                {
+                    if (invoked.Name == "FindAssets")
+                    {
+                        CaptureSearch(model, invocation, invoked);
+                    }
+                    else if (invocation.ArgumentList.Arguments.FirstOrDefault() is { } argument)
+                    {
+                        inputs.Push(argument.Expression);
+                    }
+                    continue;
+                }
+                if (invoked.ContainingType?.ToDisplayString() == typeof(Enumerable).FullName &&
+                    invocation.Expression is MemberAccessExpressionSyntax access)
+                {
+                    inputs.Push(access.Expression);
+                    continue;
+                }
+            }
+            if (symbol is IMethodSymbol constructor && constructor.MethodKind == MethodKind.Constructor &&
+                (constructor.ContainingType.ToDisplayString() == typeof(AssetReadRequest).FullName ||
+                 constructor.ContainingType.OriginalDefinition.ToDisplayString() == "NanoVideo.Core.Assets.AssetRef<T>") &&
+                expression is BaseObjectCreationExpressionSyntax creation && creation.ArgumentList?.Arguments.FirstOrDefault() is { } key)
+            {
+                inputs.Push(key.Expression);
                 continue;
             }
             if (symbol is IMethodSymbol method && method.ContainingType?.ToDisplayString() == typeof(Guid).FullName &&
@@ -316,7 +453,11 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
             foreach (var reference in symbol.DeclaringSyntaxReferences)
             {
                 var declaration = reference.GetSyntax(token);
-                if (declaration is VariableDeclaratorSyntax { Initializer.Value: { } initial })
+                if (declaration is ForEachStatementSyntax loop)
+                {
+                    inputs.Push(loop.Expression);
+                }
+                else if (declaration is VariableDeclaratorSyntax { Initializer.Value: { } initial })
                 {
                     inputs.Push(initial);
                 }

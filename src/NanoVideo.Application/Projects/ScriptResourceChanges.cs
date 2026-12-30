@@ -5,7 +5,8 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copies, string? scope, bool independent)
+internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copies, string? scope, bool independent,
+    IReadOnlyDictionary<string, string>? paths = null)
 {
     private readonly Dictionary<SyntaxTree, ScriptAsset> scripts = [];
     private readonly Dictionary<SyntaxTree, Dictionary<TextSpan, string>> changes = [];
@@ -32,6 +33,53 @@ internal sealed class ScriptResourceChanges(IReadOnlyDictionary<Guid, Guid> copi
             {
                 scripts.Add(trees[i], sources[i]);
             }
+        }
+    }
+
+    internal void RecordPath(SyntaxTree tree, TextSpan span, string path)
+    {
+        if (Selected(tree) && paths is not null && paths.TryGetValue(path, out var next) && next != path)
+        {
+            Replace(tree, span, SymbolDisplay.FormatLiteral(next, quote: true));
+        }
+    }
+
+    internal void RecordFolder(SyntaxTree tree, TextSpan span, string path, bool quoted)
+    {
+        if (!Selected(tree) || paths is null)
+        {
+            return;
+        }
+        // 文件夹声明只在所有复制项落在同一棵目标子树时迁移。
+        var root = path.TrimEnd('/');
+        string? destination = null;
+        foreach (var (source, target) in paths)
+        {
+            if (!source.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            var folder = target;
+            for (var i = root.Length; i < source.Length; i++)
+            {
+                if (source[i] == '/')
+                {
+                    if (folder.LastIndexOf('/') is not > 0)
+                    {
+                        return;
+                    }
+                    folder = folder[..folder.LastIndexOf('/')];
+                }
+            }
+            if (destination is not null && destination != folder)
+            {
+                return;
+            }
+            destination = folder;
+        }
+        if (destination is not null && destination != root)
+        {
+            Replace(tree, span, quoted ? SymbolDisplay.FormatLiteral(destination, quote: true) : destination);
         }
     }
 

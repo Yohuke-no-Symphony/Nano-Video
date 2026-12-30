@@ -6,7 +6,7 @@ namespace NanoVideo.Application.Projects;
 internal static class VersionDrawNodes
 {
     // 只从活动效果的输出向上游走。嵌套节点以实际连接的输出端口为根，未接线的试验代码不引入资源。
-    internal static IEnumerable<VisualNode> Reachable(GraphAsset[] graphs, TimelineSequence[] sequences)
+    internal static IEnumerable<VisualNode> Reachable(GraphAsset[] graphs, TimelineSequence[] sequences, bool includeCode)
     {
         var definitions = graphs.ToDictionary(g => g.Id);
         var visited = new HashSet<(Guid Graph, Guid Node)>();
@@ -39,7 +39,7 @@ internal static class VersionDrawNodes
                 {
                     continue;
                 }
-                if (node.Kind == "Draw" || node.Kind == "Code" && node.Ports.Any(p => p.IsOutput && p.Type == "Layer"))
+                if (node.Kind == "Draw" || node.Kind == "Code" && (includeCode || node.Ports.Any(p => p.IsOutput && p.Type == "Layer")))
                 {
                     yield return node;
                 }

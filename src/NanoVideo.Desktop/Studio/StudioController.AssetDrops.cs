@@ -12,6 +12,7 @@ internal sealed partial class StudioController
 {
     private void InitializeAssetDrops()
     {
+        SequenceEditor.IsCurrentAsset = row => assets.Model.Find(row.Id) == row;
         SequenceEditor.CanDropComponent = (row, target) =>
             assets.Model.Find(row.Id) == row && assets.IsComponent(row.Id) && CanEditOwner(target);
         var canvas = editor.Canvas;

@@ -3,10 +3,12 @@ using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Assets;
 
-internal sealed class AssetFileEdit(string directory) : IDisposable
+internal sealed class AssetFileEdit(string directory, bool trackMetadata = false) : IDisposable
 {
     private readonly Stack<Action> undo = [];
     private readonly string staging = Path.Combine(directory, $".NanoVideo-{Guid.NewGuid():N}");
+
+    public void RecordMetadata(string path) => undo.Push(() => File.Delete(path));
 
     public void Promote(string relative)
     {
@@ -30,7 +32,10 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
             Directory.CreateDirectory(path);
             undo.Push(() =>
             {
-                File.Delete(path + ".meta");
+                if (!trackMetadata)
+                {
+                    File.Delete(path + ".meta");
+                }
                 Directory.Delete(path);
             });
         }
@@ -62,6 +67,27 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
         ProjectWritePlan.CheckRecovery(directory, path);
         Directory.Delete(path, recursive: false);
         undo.Push(() => Directory.CreateDirectory(path));
+    }
+
+    public void CopyFile(string source, string target)
+    {
+        AssetDisk.CheckPath(directory, source);
+        AssetDisk.CheckPath(directory, target);
+        AssetDisk.CheckPath(directory, target + ".meta");
+        ProjectWritePlan.CheckRecovery(directory, source, target);
+        if (Path.Exists(target) || Path.Exists(target + ".meta"))
+        {
+            throw new IOException(UiLanguage.Get("AssetFileExists"));
+        }
+        AssetCopy.Create(source, target);
+        undo.Push(() =>
+        {
+            File.Delete(target);
+            if (!trackMetadata)
+            {
+                File.Delete(target + ".meta");
+            }
+        });
     }
 
     public void MoveFile(string source, string target)
@@ -127,6 +153,7 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
         var path = AssetDisk.Resolve(directory, relative);
         var meta = path + ".meta";
         AssetDisk.CheckPath(directory, meta);
+        ProjectWritePlan.CheckRecovery(directory, path, meta);
         if (create)
         {
             if (Path.Exists(path) || Path.Exists(meta))
@@ -142,7 +169,10 @@ internal sealed class AssetFileEdit(string directory) : IDisposable
             undo.Push(() =>
             {
                 File.Delete(path);
-                File.Delete(meta);
+                if (!trackMetadata)
+                {
+                    File.Delete(meta);
+                }
             });
             output.Write(System.Text.Encoding.UTF8.GetBytes(source));
             return;

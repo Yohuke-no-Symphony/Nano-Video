@@ -50,7 +50,7 @@ public sealed partial class EffectPackage
     {
         var document = target.Document;
         var ids = new Dictionary<Guid, Guid>();
-        var binaries = Manifest.Files.Where(item => item.Kind is "Texture" or "Font")
+        var binaries = Manifest.Files.Where(item => item.Kind is "Texture" or "Font" or "Data")
             .ToLookup(item => Path.GetExtension(item.Path), StringComparer.OrdinalIgnoreCase);
         var images = document.Assets.Where(asset => !asset.Linked && asset.Kind == AssetKind.Image)
             .Select(item => (item.Id, item.Path)).Concat(document.Resources.Where(item => !item.IsText && !item.Missing)

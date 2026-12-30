@@ -7,8 +7,19 @@ namespace NanoVideo.Application.Projects;
 
 public static class ResourceReferences
 {
+    public static bool UsesAssetDirectory(ProjectDocument document)
+    {
+        static bool Uses(string source) => source.Contains("AssetDatabase", StringComparison.Ordinal) ||
+            source.Contains("@resource-folder", StringComparison.Ordinal);
+
+        return document.FrozenAssets is not null ||
+            document.Scripts.Any(script => !script.Missing && script.Kind != "Shader" && Uses(script.Source)) ||
+            document.Graphs.SelectMany(graph => graph.Graph.Nodes).Concat(document.Graph?.Nodes ?? [])
+                .Any(node => node is { Kind: "Code" or "Draw", ScriptId: null } && Uses(node.Source));
+    }
+
     public static bool IsReferenced(ProjectDocument document, Guid id) =>
-        DrawResourceReferences.Uses(document.Scripts, id) ||
+        DrawResourceReferences.Uses(document, id) ||
         ProjectReferences.Sequences(document).Any(sequence =>
             ProjectReferences.Suspended(sequence).Any(item => item.CompositionId == id) ||
             ProjectReferences.SuspendedGenerators(sequence).Any(effect => effect.GraphId == id)) ||
@@ -18,7 +29,7 @@ public static class ResourceReferences
 
     /// <summary>获取绘制脚本的直接素材引用供编辑、删除和撤销保护使用。冻结时仅追踪实际接线的活动节点。</summary>
     public static IReadOnlyCollection<Guid> DrawDependencies(ProjectDocument document, Guid scriptId) =>
-        DrawResourceReferences.Dependencies(document.Scripts, scriptId);
+        DrawResourceReferences.Dependencies(document, scriptId);
 
     public static IEnumerable<Guid> Dependencies(ProjectDocument document, Guid resourceId)
     {

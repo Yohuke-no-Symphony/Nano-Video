@@ -1,4 +1,5 @@
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Media;
@@ -13,7 +14,7 @@ internal sealed partial class FramePipeline
     private readonly Dictionary<Guid, FramePipeline> compositions = [];
 
     private async Task LoadCompositionsAsync(CancellationToken token, bool trusted,
-        IProgress<SpectrumProgress>? spectrumProgress, HardwareMode decodeMode)
+        IProgress<SpectrumProgress>? spectrumProgress, HardwareMode decodeMode, Lazy<AssetReader> scriptAssets)
     {
         var instances = file.Document.Sequence.Tracks.SelectMany(t => t.Clips)
             .Where(c => c.Kind == ClipKind.Composition);
@@ -29,7 +30,7 @@ internal sealed partial class FramePipeline
                 continue;
             }
             var pipeline = await LoadAsync(file with { Document = child }, token, trusted, spectrumProgress, decodeMode,
-                    decoderSelected, shaderCheckpoints)
+                    decoderSelected, shaderCheckpoints, scriptAssets)
                 .ConfigureAwait(false);
             compositions.Add(clip.Id, pipeline);
             if (defaults)
@@ -44,6 +45,7 @@ internal sealed partial class FramePipeline
     {
         var child = compositions[clip.Clip.Id];
         child.EnterInstance(clip.Clip.Id, instancePath.Value);
+        child.requestedPings.Value = requestedPings.Value;
         var recording = previewRecording.Value;
         child.previewRecording.Value = recording?.ForChild();
         var seconds = clip.SourceSeconds;

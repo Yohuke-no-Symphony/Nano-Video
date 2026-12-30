@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using NanoVideo.Core.Graph;
+using NanoVideo.Application.Library;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -8,6 +9,7 @@ namespace NanoVideo.Application.Projects;
 public sealed class ProjectSelectionCopy
 {
     private readonly Dictionary<Guid, Guid> files;
+    private readonly Lazy<GroupInstantiation> definitions;
     private readonly Dictionary<Guid, Guid> objects = [];
     private readonly Dictionary<Guid, Guid> links = [];
     private readonly Dictionary<Guid, TimelineDocument> timelines;
@@ -16,6 +18,15 @@ public sealed class ProjectSelectionCopy
     {
         // 音符分组在导出模板时会去掉未打包的分配。工程内的未选媒体则保持原引用。
         files = new(copies);
+        definitions = new(() =>
+        {
+            var map = new Dictionary<Guid, Guid>(files);
+            foreach (var id in document.Scripts.Select(item => item.Id).Concat(document.Graphs.Select(item => item.Id)))
+            {
+                map.TryAdd(id, id);
+            }
+            return new(document, map, map);
+        });
         foreach (var asset in document.Assets)
         {
             files.TryAdd(asset.Id, asset.Id);
@@ -54,11 +65,14 @@ public sealed class ProjectSelectionCopy
         }).ToArray();
         return original with
         {
-            Id = files[original.Id], Name = name, Path = path, Graph = new(nodes, [.. original.Graph.Connections])
+            Id = files[original.Id], Name = name, Path = path, Definition = original.Definition is null ? null : definitions.Value.CloneDefinition(original),
+            Graph = new(nodes, [.. original.Graph.Connections])
         };
     }
 
-    public string ResourceSource(ProjectResource original)
+    public string ResourceSource(ProjectResource original) => RemapSource(original, id => files.GetValueOrDefault(id, id));
+
+    internal static string RemapSource(ProjectResource original, Func<Guid, Guid> map)
     {
         if (original.Extension is not (".nvstyle" or ".nvmat"))
         {
@@ -66,7 +80,7 @@ public sealed class ProjectSelectionCopy
         }
         // 保留尚未识别的字段，尤其不要把恰好形似 GUID 的字体名、关键字等用户输入当作引用。
         var root = JsonNode.Parse(original.Source)!.AsObject();
-        root["Id"] = files[original.Id];
+        root["Id"] = map(original.Id);
         if (original.Extension == ".nvstyle")
         {
             Remap(root["Style"]?["FontAssetId"]);
@@ -90,15 +104,15 @@ public sealed class ProjectSelectionCopy
             }
         }
         return root.ToJsonString(new() { WriteIndented = true });
+
+        void Remap(JsonNode? node)
+        {
+            if (node is JsonValue value && Guid.TryParse(value.ToString(), out var id) && map(id) is var mapped && id != mapped)
+            {
+                value.ReplaceWith(mapped);
+            }
+        }
     }
 
     private Guid? Map(Guid? id) => id.HasValue ? files.GetValueOrDefault(id.Value, id.Value) : null;
-
-    private void Remap(JsonNode? node)
-    {
-        if (node is JsonValue value && Guid.TryParse(value.ToString(), out var id) && files.TryGetValue(id, out var mapped))
-        {
-            value.ReplaceWith(mapped);
-        }
-    }
 }

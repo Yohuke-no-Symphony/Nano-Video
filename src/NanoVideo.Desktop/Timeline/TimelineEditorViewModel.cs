@@ -47,6 +47,7 @@ internal sealed partial class TimelineEditorViewModel
     public event Action<Guid>? LayerEffectRequested;
     public event Action<Guid?, double, AssetTreeDrop>? PlaceRequested;
     internal Func<AssetTreeRow, TimelineSelection, bool>? CanDropComponent { get; set; }
+    internal Func<AssetTreeRow, bool>? IsCurrentAsset { get; set; }
     internal Func<AssetTreeRow, bool>? CanApplyResource { get; set; }
     public event Action<Guid>? RenameRequested;
     public event Action<Guid>? TransformEffectRequested;

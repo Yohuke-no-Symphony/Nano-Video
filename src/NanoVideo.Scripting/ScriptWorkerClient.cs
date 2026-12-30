@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Core.Scripting;
@@ -12,6 +13,22 @@ namespace NanoVideo.Scripting;
 /// <summary>在独立进程中执行可信工程的节点、组件和编辑工具。每个实例串行处理请求并复用编译结果。</summary>
 public sealed partial class ScriptWorkerClient : IAsyncDisposable
 {
+    private readonly AssetReader? runtimeAssets;
+    private AssetReader? sentAssets;
+    private long assetRevision;
+    private long assetReadSequence;
+
+    public ScriptWorkerClient()
+    {
+    }
+
+    /// <summary>将运行时工作进程绑定到一份不可变的资源快照，预览或导出换版时创建新会话。</summary>
+    public ScriptWorkerClient(AssetReader assets)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+        runtimeAssets = assets;
+    }
+
     private readonly Lock projectGate = new();
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
@@ -50,11 +67,15 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
 
     /// <summary>在已授权的工作进程中计算编辑建议。调用方需在确认后重新校验并应用。</summary>
     public Task<ScriptResult> PlanAsync(Guid scriptId, EditorSnapshot snapshot, EditorSelection selection,
-        TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null)
+        TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null,
+        AssetReader? assets = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(selection);
-        var request = new ScriptRequest("", new(0, snapshot.FrameRate), 0, Editor: snapshot, Selection: selection);
+        var request = new ScriptRequest("", new(0, snapshot.FrameRate), 0, Editor: snapshot, Selection: selection)
+        {
+            Assets = assets
+        };
         return InvokeProjectAsync(scriptId, request, timeout, trusted, cancellationToken, onLog);
     }
 
@@ -261,9 +282,9 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             }
             return ScriptResult.Failure("VM1002", LanguageCatalog.Format("ScriptWorkerUnavailable", error.Message));
         }
-        catch when (message.Component is not null)
+        catch when (message.Component is not null || message.Assets is not null || runtimeAssets is not null)
         {
-            // 日志订阅者抛错时，管道中可能仍有上一个组件的结果。下一次求值不能接收这条旧消息。
+            // 回调异常时管道可能正在等待读取回复或仍有上一项的结果，不能将其交给下一次求值。
             await StopAsync().ConfigureAwait(false);
             throw;
         }
@@ -297,6 +318,8 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             worker = null;
             worker = StartWorker();
             sentRevision = -1;
+            sentAssets = null;
+            assetReadSequence = 0;
         }
 
         // Windows 上匿名管道的阻塞读取可能要等写端关闭才能结束。
@@ -305,6 +328,16 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         if (request.Artifact is not null && sentRevision == request.Revision)
         {
             request = request with { Artifact = null };
+        }
+        var assets = request.Assets ?? runtimeAssets;
+        if (assets is not null)
+        {
+            var changed = !ReferenceEquals(assets, sentAssets);
+            request = request with
+            {
+                Directory = changed ? assets.Directory : null,
+                AssetRevision = changed ? ++assetRevision : assetRevision
+            };
         }
         var json = JsonSerializer.Serialize(request);
         await worker.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
@@ -322,6 +355,28 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
                 throw new EndOfStreamException(LanguageCatalog.Get("ScriptWorkerExited"));
             }
             var message = ScriptResponse.Deserialize(response);
+            if (message?.AssetRead is { } read)
+            {
+                if (message is not { Result: null, Log: null, NextComponent: null } || assets is null ||
+                    read.Revision != request.AssetRevision || read.Sequence != ++assetReadSequence || read.Request is null ||
+                    assets.GetAssetInfo(read.Request.Id) is null)
+                {
+                    throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+                }
+                ScriptAssetReply reply;
+                try
+                {
+                    reply = new(read.Revision, read.Sequence, assets.Read(read.Request));
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException
+                    or UnauthorizedAccessException or InvalidOperationException or JsonException or ArgumentException)
+                {
+                    reply = new(read.Revision, read.Sequence, null, error.Message);
+                }
+                var payload = JsonSerializer.Serialize(reply);
+                await worker.StandardInput.WriteLineAsync(payload.AsMemory(), cancellationToken).ConfigureAwait(false);
+                continue;
+            }
             if (message is { Result: null, Log: { } log, NextComponent: null })
             {
                 var owner = completed is { Count: > 0 } ? request.Following![completed.Count - 1].Inputs : request.Component;
@@ -343,6 +398,15 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             {
                 throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
             }
+            if (result.EditorActions is null ||
+                result.EditorActions.Any(action => action is null || assets is null || !action.ValidFor(assets, result.Changes) ||
+                    request.Editor is null && action.Kind != EditorActionKind.Ping) ||
+                result.Inspector is { } inspector && (inspector.EditorActions is null ||
+                    inspector.EditorActions.Any(action => action is null || assets is null || !action.ValidFor(assets))))
+            {
+                throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
+            }
+            sentAssets = assets;
             if (message.NextComponent is { } next)
             {
                 if (!result.Success || completed is null || request.Following is not { } following ||

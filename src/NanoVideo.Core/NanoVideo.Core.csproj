@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="NanoVideo.Scripting" />
     <Content Include="../../Presets/Vfx/*.nvgraph" Link="Presets/Vfx/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../NanoVideo.Localization/NanoVideo.Localization.csproj" />

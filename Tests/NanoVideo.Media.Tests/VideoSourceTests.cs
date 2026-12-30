@@ -21,6 +21,7 @@ public sealed class VideoSourceTests
         await encode.WaitForExitAsync();
         Assert.Equal(0, encode.ExitCode);
         using var source = await VideoSource.OpenAsync(path, cacheBytes: 48 * 24 * 4 * 3);
+        Assert.Equal(60, source.Info.FrameRate);
         var first = await source.AcquireFrameAsync(0, default);
         var original = first.Frame.Bgra.ToArray();
         var published = await source.GetFrameAsync(1 / 60d);
@@ -101,6 +102,9 @@ public sealed class VideoSourceTests
         using var input = new AudioFixture(.5);
         var info = await MediaProbe.ReadAsync(input.Path);
         Assert.True(info.HasAudio);
+        Assert.Equal(48000, info.SampleRate);
+        Assert.Equal(2, info.Channels);
+        Assert.Equal(0, info.FrameRate);
         Assert.False(info.HasVideo);
         Assert.Equal(.5, info.DurationSeconds, 5);
         await Assert.ThrowsAsync<InvalidDataException>(() => VideoSource.OpenAsync(input.Path));

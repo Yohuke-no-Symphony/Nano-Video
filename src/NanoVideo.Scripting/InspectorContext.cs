@@ -1,4 +1,6 @@
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Scripting;
 
@@ -10,10 +12,24 @@ public sealed class InspectorContext
     private readonly Dictionary<string, InspectorValue> changes = [];
     private bool activated;
 
-    internal InspectorContext(InspectorRequest request)
+    private readonly List<EditorAction> editorActions = [];
+
+    internal InspectorContext(InspectorRequest request, AssetReader assets)
     {
         this.request = request;
+        AssetDatabase = assets;
+        Editor = new(action =>
+        {
+            if (!activated || !action.ValidFor(assets))
+            {
+                throw new InvalidOperationException(nameof(Button));
+            }
+            editorActions.Add(action);
+        });
     }
+
+    public AssetReader AssetDatabase { get; }
+    public EditorCommands Editor { get; }
 
     public Guid InstanceId => request.Inputs.InstanceId;
     public Guid OwnerId => request.Inputs.ObjectId;
@@ -69,7 +85,14 @@ public sealed class InspectorContext
     public void Set(string key, bool value) => Set(key, new InspectorValue(Literal: new("Boolean", value ? "true" : "false")));
     public void Set(string key, string value) => Set(key, new InspectorValue(Literal: new(Read(key).Literal!.Type, value)));
 
-    internal InspectorPresentation Result() => new([.. controls], changes);
+    public Guid GetReference(string key) => Read(key).Reference ?? throw new ArgumentException(nameof(key));
+    public void SetReference(string key, Guid id) => Set(key, new InspectorValue(Reference: id));
+    public void ClearReference(string key) => SetReference(key, Guid.Empty);
+
+    internal InspectorPresentation Result() => new([.. controls], changes)
+    {
+        EditorActions = [.. editorActions]
+    };
 
     private bool Allowed(string key) => request.Field is null || request.Field == key ||
         key.StartsWith(request.Field + "/", StringComparison.Ordinal);

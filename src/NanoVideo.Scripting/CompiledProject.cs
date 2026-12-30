@@ -18,7 +18,7 @@ internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDispos
         }
         if (request.Inspector is { } inspector && artifact.Build.Files.ContainsKey(id))
         {
-            return Inspect(id, inspector);
+            return Inspect(id, inspector, request.Frame.AssetDatabase);
         }
         if (!artifact.Build.Files.TryGetValue(id, out var entry) ||
             (entry.ComponentMenu is not null) != (request.Component is not null))
