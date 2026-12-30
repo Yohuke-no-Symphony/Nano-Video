@@ -21,7 +21,8 @@ internal sealed partial class McpEditBatch
             return timelineId is null && op == "property_set" && mode == "shared"
                 ? EditShared(document, input, operationIndex) : throw Mixed();
         }
-        if (op is "effect_attach" or "effect_remove" or "effect_reorder" or "component_attach" or "component_remove")
+        if (op is "effect_attach" or "effect_remove" or "effect_reorder" or "component_attach" or "component_remove"
+            or "component_set" or "component_reorder" or "component_rebind")
         {
             return EditHost(document, input, op);
         }
@@ -89,10 +90,14 @@ internal sealed partial class McpEditBatch
         }
         var field = target.Field(call.Studio, key);
         var edit = inherit ? new CompositionOverride(field.Address) : ValueEdit(field, input);
+        if (target.Effect is not null && edit.Value is { } changed)
+        {
+            target.CheckEffectValue(key, changed);
+        }
         results.Add(new { op, objectId = id, field = key, mode, target.InstancePath });
         if (target.Outer is not null)
         {
-            if (target.Effect?.Material is { } nestedMaterial && edit.Value is { } number)
+            if (target.IsMaterial(key) && target.Effect?.Material is { } nestedMaterial && edit.Value is { } number)
             {
                 StudioController.SetMaterialValue(target.Document, nestedMaterial.MaterialId, key, number, id);
             }
@@ -118,21 +123,31 @@ internal sealed partial class McpEditBatch
                 })
             };
         }
-        if (target.Effect?.Material is { } material)
+        if (target.IsMaterial(key) && target.Effect?.Material is { } material)
         {
             return StudioController.SetMaterialValue(document, material.MaterialId, key, edit.Value, id);
         }
         if (target.Effect is not null)
         {
+            if (target.Parameter(key) is { } parameter)
+            {
+                var value = edit.Value ?? parameter.Default;
+                return document with
+                {
+                    Sequence = TimelineProperties.ChangeEffect(document.Sequence, id, effect =>
+                        value.Count == 1 ? effect with { Parameters = new(effect.Parameters) { [key] = value.Scalar } } :
+                        effect with { VectorParameters = new(effect.VectorParameters) { [key] = value.Vector } })
+                };
+            }
             if (!Guid.TryParse(key, out var port))
             {
                 throw McpInputs.Invalid("field");
             }
-            return edit.Value switch
+            var graph = McpGraphTools.Definition(document, target.Effect.GraphId);
+            return document with
             {
-                null => EffectInputs.RestoreDefault(document, id, port, TransitionPresets.All),
-                { Count: 2 } vector => EffectInputs.SetVector(document, id, port, vector.Vector, TransitionPresets.All),
-                { } scalar => EffectInputs.SetNumber(document, id, port, scalar.Scalar, TransitionPresets.All)
+                Sequence = TimelineProperties.ChangeEffect(document.Sequence, id, effect => edit.Value is { } value ?
+                    EffectInputs.SetValue(graph, effect, port, value) : EffectInputs.RestoreDefault(graph, effect, port))
             };
         }
         if (inherit)

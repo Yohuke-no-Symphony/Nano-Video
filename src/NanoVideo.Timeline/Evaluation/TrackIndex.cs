@@ -35,8 +35,11 @@ internal sealed class TrackIndex
         }
         return new(Track, [Read(current)], null, 0, transform, PictureVisible);
 
-        ClipSample Read(Clip clip) => new(clip, time - clip.Start, clip.SourceTime(time),
-            properties?.Transform(clip.Id) ??
-                TimelineEngine.TransformAt(clip.Transform, clip.Curves, time - clip.Start));
+        ClipSample Read(Clip clip)
+        {
+            var local = time - clip.Start;
+            var basis = properties?.Transform(clip.Id) ?? TimelineEngine.TransformAt(clip.Transform, clip.Curves, local);
+            return new(clip, local, clip.SourceTime(time), ComponentMotion.Apply(clip, basis, local, properties));
+        }
     }
 }

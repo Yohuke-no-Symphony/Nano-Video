@@ -7,6 +7,22 @@ public static class EffectGraphs
 {
     public static GraphAsset Create(GraphKind kind, string name)
     {
+        if (kind is GraphKind.Property or GraphKind.Script)
+        {
+            return LogicGraphs.Create(kind, name);
+        }
+        if (kind == GraphKind.Shader)
+        {
+            return ShaderGraphs.Create(name);
+        }
+        if (kind == GraphKind.ShaderSubgraph)
+        {
+            return ShaderGraphs.CreateSubgraph(name);
+        }
+        if (kind == GraphKind.Vfx)
+        {
+            return VfxGraphs.Create(name);
+        }
         if (kind == GraphKind.Subgraph)
         {
             return Subgraphs.Create(name);
@@ -28,10 +44,7 @@ public static class EffectGraphs
 
     public static GraphAsset Copy(GraphAsset source, string name)
     {
-        if (source.Kind == GraphKind.Transition)
-        {
-            source = TransitionPresets.Localize(source);
-        }
+        source = GraphPresets.Localize(source);
         var nodes = source.Graph.Nodes.Select(node => node with
         {
             Settings = new(node.Settings),

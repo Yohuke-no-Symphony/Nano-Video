@@ -18,6 +18,49 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class AdaptivePreviewTests
 {
     [AvaloniaFact]
+    public void SimplificationIsExplicitAndDoesNotOverrideResolutionOrPause()
+    {
+        var model = new PlaybackViewModel { Quality = PreviewQuality.Half };
+        var panel = new PreviewPanel(model, new());
+        var window = new Window { Content = panel, Width = 680, Height = 360 };
+        try
+        {
+            window.Show();
+            var toggle = panel.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                .Single(t => t.Name == "SimplifiedPreview");
+            var badge = panel.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PreviewFidelity");
+            Assert.False(model.ShouldSimplify(true));
+            Assert.False(toggle.IsChecked);
+            Assert.False(badge.IsVisible);
+            var position = toggle.TranslatePoint(new Rect(toggle.Bounds.Size).Center, window)!.Value;
+            window.MouseMove(position);
+            window.MouseDown(position, MouseButton.Left);
+            window.MouseUp(position, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(model.SimplifiedPreview);
+            Assert.True(model.ShouldSimplify(true));
+            Assert.False(model.ShouldSimplify(false));
+            model.Playing = true;
+            Assert.True(model.ShouldSimplify(false));
+            model.ShowingSimplified = true;
+            Assert.True(badge.IsVisible);
+            model.Playing = false;
+            Assert.False(model.ShouldSimplify(false));
+            Assert.True(toggle.IsChecked);
+            model.ShowingSimplified = false;
+            Assert.False(badge.IsVisible);
+            Assert.Equal(PreviewQuality.Half, model.Quality);
+            model.SimplifiedPreview = false;
+            Assert.False(toggle.IsChecked);
+            Assert.False(model.ShouldSimplify(true));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void PlaybackAndPauseCannotOvershootTheFinalSourceFrame()
     {
         var ticker = new PlaybackTicker();

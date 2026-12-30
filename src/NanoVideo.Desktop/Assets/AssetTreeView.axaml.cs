@@ -329,12 +329,12 @@ public sealed partial class AssetTreeView : UserControl
 
     private static bool Editable(AssetTreeRow[] rows) => rows.Length > 0 && rows.All(row => row.Editable);
 
-    private static bool CanCopy(AssetTreeRow[] rows) => Editable(rows) &&
-        rows.SelectMany(row => row.DescendantsAndSelf()).All(item => !item.Missing);
+    private static bool CanCopy(AssetTreeRow[] rows) => rows.Length > 0 &&
+        rows.SelectMany(row => row.DescendantsAndSelf()).All(item => item.Copyable);
 
     private bool CanPaste(Guid destination) => Model.Find(destination) is { IsFolder: true, ReadOnly: false } &&
-        clipboard.Length > 0 && clipboard.All(id => Model.Find(id) is { Editable: true } source &&
-            (cut ? Model.CanMove(source, destination) : !source.DescendantsAndSelf().Any(item => item.Missing)));
+        clipboard.Length > 0 && clipboard.All(id => Model.Find(id) is { } source &&
+            (cut ? source.Editable && Model.CanMove(source, destination) : CanCopy([source])));
 
     private void Copy(AssetTreeRow[] rows, bool move)
     {
@@ -354,7 +354,7 @@ public sealed partial class AssetTreeView : UserControl
         }
         else
         {
-            CopyRequested?.Invoke(rows, rows[0].ParentId!.Value);
+            CopyRequested?.Invoke(rows, rows[0].ReadOnly ? Model.CurrentFolder : rows[0].ParentId!.Value);
         }
     }
 

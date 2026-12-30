@@ -23,6 +23,7 @@ internal sealed partial class StudioController
     private void InitializeSequenceEditor()
     {
         SequenceEditor.Edited += Edit;
+        SequenceEditor.ComponentRules = () => ScriptRules;
         SequenceEditor.CanApplyResource = row => assets.Model.Find(row.Id) == row && !row.Missing && !row.ReadOnly &&
             row.Resource is { } resource && Document.Resources.Contains(resource) &&
             (File is null || System.IO.File.Exists(row.FilePath));

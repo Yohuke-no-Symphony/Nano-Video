@@ -114,10 +114,6 @@ internal sealed partial class StudioController
 
         if (clip.CompositionId is { } id && Document.Timelines.FirstOrDefault(t => t.Id == id) is { } child)
         {
-            var reference = DescribeReference(Document, clip.Id, nameof(Clip.CompositionId));
-            var candidates = CompositionGraph.Candidates(Document).Select(t => ((Guid?)t.Id, t.Name)).ToArray();
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSource"),
-                ReferencePicker(reference, candidates, id, "InspectorCompositionSource")));
             properties.Children.Add(new WrapPanel
             {
                 Children =

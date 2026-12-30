@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Frames;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Rendering;
 using NanoVideo.Timeline;
@@ -33,12 +34,21 @@ internal sealed partial class FramePipeline
     {
         if (!materialPasses.TryGetValue(asset.Id, out var program))
         {
-            materialPasses[asset.Id] = program = new(asset, id =>
+            if (asset.Passes.Length == 0 && file.Document.Graphs.Any(g => g.Id == asset.ShaderId && g.Kind == GraphKind.Shader))
             {
-                var shader = file.Document.Scripts.FirstOrDefault(s => s.Id == id && s.Kind == "Shader" && !s.Missing)
-                    ?? throw new InvalidDataException($".hlsl: {id}");
-                return ShaderIncludes.Expand(file.Document.Resources, shader.Path ?? "", shader.Source);
-            });
+                var compiled = ShaderGraph(asset.ShaderId);
+                program = new(compiled.Bind(asset), id => compiled.Sources[id]);
+            }
+            else
+            {
+                program = new(asset, ShaderSource);
+            }
+            materialPasses[asset.Id] = program;
+            if (!program.CanScalePreview)
+            {
+                requiresOriginal = true;
+                CanScalePreview = false;
+            }
         }
         return program;
     }
@@ -46,7 +56,8 @@ internal sealed partial class FramePipeline
     private async ValueTask<Action<SKCanvas>> MaterialLayer(MaterialInstance instance, FrameContext frame,
         Action<SKCanvas> input, Action<SKCanvas>? second, CancellationToken token, float progress = 0,
         float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
-        EffectInstance? effect = null, double seconds = 0, PropertyFrame? properties = null)
+        EffectInstance? effect = null, double seconds = 0, PropertyFrame? properties = null, Guid owner = default,
+        Guid nodeId = default)
     {
         var material = Material(instance.MaterialId);
         var program = CompileMaterial(material);
@@ -55,43 +66,61 @@ internal sealed partial class FramePipeline
         var values = new Dictionary<string, float[]>(instance.Values);
         if (effect is not null)
         {
-            foreach (var (name, value) in effect.Parameters)
+            owner = effect.Id;
+            var names = shaderUniforms.GetValueOrDefault(effect.GraphId);
+            string Parameter(string key) => names?.GetValueOrDefault(key) ?? key;
+            foreach (var (key, value) in effect.Parameters)
             {
+                var name = Parameter(key);
                 if (program.AcceptsNumeric(name, 1))
                 {
                     values[name] = [(float)value];
                 }
             }
-            foreach (var (name, v) in effect.VectorParameters)
+            foreach (var (key, v) in effect.VectorParameters)
             {
+                var name = Parameter(key);
                 if (program.AcceptsNumeric(name, 2))
                 {
                     values[name] = [(float)v.X, (float)v.Y];
                 }
             }
+            if (effect.ExtendedParameters is { } extended)
+            {
+                foreach (var (key, value) in extended)
+                {
+                    var name = Parameter(key);
+                    if (program.AcceptsNumeric(name, value.Count))
+                    {
+                        values[name] = value.ToFloats();
+                    }
+                }
+            }
             foreach (var curve in effect.Curves.Where(c => c.Keys.Length > 0))
             {
-                if (!program.AcceptsNumeric(curve.Property, curve.IsVector ? 2 : 1))
+                var name = Parameter(curve.Property);
+                if (!program.AcceptsNumeric(name, curve.IsVector ? 2 : 1))
                 {
                     continue;
                 }
                 if (curve.IsVector)
                 {
                     var v = curve.EvaluateVector(seconds);
-                    values[curve.Property] = [(float)v.X, (float)v.Y];
+                    values[name] = [(float)v.X, (float)v.Y];
                 }
                 else
                 {
-                    values[curve.Property] = [(float)curve.Evaluate(seconds)];
+                    values[name] = [(float)curve.Evaluate(seconds)];
                 }
             }
             if (properties is not null)
             {
                 foreach (var key in effect.Drivers.Keys.Union(effect.Bakes.Keys))
                 {
-                    if (program.IsNumeric(key))
+                    var name = Parameter(key);
+                    if (program.IsNumeric(name))
                     {
-                        values[key] = properties.Read(effect.Id, key).ToFloats();
+                        values[name] = properties.Read(effect.Id, key).ToFloats();
                     }
                 }
             }
@@ -135,7 +164,9 @@ internal sealed partial class FramePipeline
                 throw new InvalidDataException($"Texture2D {name}: {id}");
             }
         }
-        return canvas => surfaces.WithInput(input, layer => surfaces.WithInput(second, other =>
+        return ScheduleShader(new(owner, nodeId, instance.MaterialId), frame.FrameIndex, program.UsesHistory,
+            (canvas, history) => surfaces.WithInput(program.UsesInput ? input : null,
+                layer => surfaces.WithInput(program.UsesInputB ? second : null, other =>
         {
             var bindings = new Dictionary<string, SKImage>(pictures);
             void Draw(int index)
@@ -143,8 +174,16 @@ internal sealed partial class FramePipeline
                 if (index == decoded.Count)
                 {
                     request?.BeginShader();
-                    program.Draw(canvas, raster, frame, layer, other, values, bindings, progress, energy, motion, tint,
-                        bands, Size, instance, effect?.Id ?? Guid.Empty);
+                    if (canvas is null)
+                    {
+                        program.Advance(raster, frame, layer, other, values, bindings, history!, progress, energy, motion,
+                            tint, bands, instance, owner);
+                    }
+                    else
+                    {
+                        program.Draw(canvas, raster, frame, layer, other, values, bindings, progress, energy, motion, tint,
+                            bands, Size, instance, owner, history);
+                    }
                     request?.EndShader(program.Backend);
                     return;
                 }
@@ -156,10 +195,11 @@ internal sealed partial class FramePipeline
                 }, raster);
             }
             Draw(0);
-        }, raster), raster);
+        }, raster), raster));
     }
 
-    private async ValueTask<Action<SKCanvas>> DrawCommands(DrawCommand[] commands, FrameContext frame, CancellationToken token)
+    private async ValueTask<Action<SKCanvas>> DrawCommands(DrawCommand[] commands, FrameContext frame, CancellationToken token,
+        Guid owner, Guid nodeId)
     {
         if (commands.All(c => c.Material is null && c.TextStyleId is null))
         {
@@ -180,7 +220,7 @@ internal sealed partial class FramePipeline
                 };
             }
             draws.Add(command.Material is { } instance
-                ? await MaterialLayer(instance, frame, draw, null, token).ConfigureAwait(false) : draw);
+                ? await MaterialLayer(instance, frame, draw, null, token, owner: owner, nodeId: nodeId).ConfigureAwait(false) : draw);
         }
         return Compose(draws);
     }

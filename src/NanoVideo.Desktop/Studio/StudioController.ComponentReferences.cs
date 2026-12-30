@@ -39,7 +39,7 @@ internal sealed partial class StudioController
             }
             return document with
             {
-                Sequence = ComponentEdits.RebindScript(document.Sequence, clip?.Id ?? track.Id,
+                Sequence = ScriptRules.Rebind(document.Sequence, clip?.Id ?? track.Id,
                     component.Id, component.ScriptId, id)
             };
         });

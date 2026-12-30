@@ -63,7 +63,7 @@ public static class AssetCatalog
                 // 非媒体绑定（标记、画面焦点等）只需检查引用是否仍在时间线中。
                 if (Guid.TryParse(key, out var nodeId) &&
                     (mediaInputs.Contains((effect.Id, nodeId)) ||
-                     compiledNodes is not null && effect.Material is null && compiledNodes(effect.GraphId).All(n => n.Id != nodeId)))
+                     compiledNodes is not null && effect.UsesGraph && compiledNodes(effect.GraphId).All(n => n.Id != nodeId)))
                 {
                     continue;
                 }

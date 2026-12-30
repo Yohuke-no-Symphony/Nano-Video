@@ -10,6 +10,10 @@ public sealed class RuntimeEffectPass : IDisposable
 {
     private readonly ShaderHandle effect;
     private readonly bool automatic;
+    private readonly ShaderResources resources = new();
+    private ShaderHistory? scratch;
+    private readonly int elementCount;
+    private int instances = 1;
     private readonly Lock gate = new();
 
     public static string SamplerMode(string nameOrMode) => SamplerCode(nameOrMode) switch
@@ -31,9 +35,14 @@ public sealed class RuntimeEffectPass : IDisposable
     }
 
     public RuntimeEffectPass(string source, string pixelEntry = "PSMain", string? vertexEntry = null,
-        string? computeEntry = null, ShaderBackend backend = ShaderBackend.Auto, bool highPrecision = false)
+        string? computeEntry = null, ShaderBackend backend = ShaderBackend.Auto, bool highPrecision = false,
+        int meshColumns = 0, int meshRows = 0, int elementCount = 0, bool blendInstances = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        ArgumentOutOfRangeException.ThrowIfNegative(meshColumns);
+        ArgumentOutOfRangeException.ThrowIfNegative(meshRows);
+        ArgumentOutOfRangeException.ThrowIfNegative(elementCount);
+        this.elementCount = elementCount;
         effect = ShaderNative.Create();
         if (effect.IsInvalid)
         {
@@ -43,7 +52,12 @@ public sealed class RuntimeEffectPass : IDisposable
         {
             automatic = backend == ShaderBackend.Auto;
             Backend = backend;
-            IsCompute = HlslCompiler.Compile(effect, source, pixelEntry, vertexEntry, computeEntry);
+            IsCompute = HlslCompiler.Compile(effect, source, pixelEntry, vertexEntry, computeEntry, meshColumns > 0);
+            if ((meshColumns != 0 || meshRows != 0 || elementCount != 0 || blendInstances) &&
+                ShaderNative.Configure(effect, meshColumns, meshRows, elementCount, blendInstances ? 1 : 0) == 0)
+            {
+                throw new ArgumentException(ShaderNative.Error(effect), nameof(source));
+            }
             HighPrecision = highPrecision || IsCompute;
             if (highPrecision)
             {
@@ -63,7 +77,7 @@ public sealed class RuntimeEffectPass : IDisposable
                     "tint" => type == "float4",
                     "time" or "energy" or "motion" or "progress" or "chapterTime" or "chapterProgress" or
                         "clipTime" or "sourceTime" => type == "float",
-                    "chapter" or "bandCount" => type is "float" or "int" or "uint",
+                    "chapter" or "bandCount" or "elementCount" => type is "float" or "int" or "uint",
                     "input" or "inputB" or "series" or "layer" => false,
                     _ => true
                 };
@@ -74,6 +88,11 @@ public sealed class RuntimeEffectPass : IDisposable
                 fields[name] = type;
             }
             Uniforms = fields.AsReadOnly();
+            resources.Add(Uniforms);
+            foreach (var (name, type) in Uniforms)
+            {
+                _ = resources.Source(name, type);
+            }
             VectorUniforms = fields.Where(p => p.Value == "float2" && p.Key is not ("resolution" or "anchor"))
                 .Select(p => p.Key).ToArray();
         }
@@ -87,6 +106,8 @@ public sealed class RuntimeEffectPass : IDisposable
     public bool UsesInput => Uniforms.ContainsKey("inputLayer");
     public bool UsesInputB => Uniforms.ContainsKey("inputLayerB");
     public bool IsCompute { get; }
+    public bool UsesHistory => resources.Any;
+    public bool ProducesImage => !IsCompute || Uniforms.ContainsKey("outputLayer");
     public bool HighPrecision { get; }
     public ShaderBackend Backend { get; private set; }
     public string? FallbackReason { get; private set; }
@@ -97,11 +118,16 @@ public sealed class RuntimeEffectPass : IDisposable
         SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
         SKImage? inputB = null, float progress = 0, IReadOnlyDictionary<string, Vector2>? vectors = null,
         IReadOnlyDictionary<string, float[]>? values = null, IReadOnlyDictionary<string, SKImage>? textures = null,
-        IReadOnlyDictionary<string, string>? samplers = null, SKSizeI? destination = null)
+        IReadOnlyDictionary<string, string>? samplers = null, SKSizeI? destination = null, int instanceCount = 1,
+        ShaderHistory? history = null)
     {
         ObjectDisposedException.ThrowIf(canvas.Handle == 0, canvas);
-        using var result = RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress,
-            vectors, values, textures, samplers);
+        using var output = Run();
+        var result = output ?? input;
+        if (result is null)
+        {
+            return;
+        }
         if (destination is { } logical && logical != size)
         {
             canvas.DrawImage(result, SKRect.Create(logical.Width, logical.Height), new SKSamplingOptions(SKFilterMode.Linear));
@@ -110,25 +136,93 @@ public sealed class RuntimeEffectPass : IDisposable
         {
             canvas.DrawImage(result, 0, 0);
         }
+
+        SKImage? Run()
+        {
+            if (!UsesHistory)
+            {
+                return RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress,
+                    vectors, values, textures, samplers, instanceCount);
+            }
+            lock (gate)
+            {
+                ObjectDisposedException.ThrowIf(effect.IsClosed, this);
+                var storage = history ?? (scratch ??= new());
+                var output = storage.Execute(frame.FrameIndex, history is not null, automatic ? ShaderBackend.Auto : Backend,
+                    (batch, backend) =>
+                    {
+                        RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress,
+                            vectors, values, textures, samplers, instanceCount, new(batch, backend, 0, ProducesImage, resources));
+                        return ProducesImage ? CreateTarget(size) : null;
+                    });
+                FallbackReason = storage.FallbackReason;
+                return output;
+            }
+        }
     }
 
-    internal SKImage RenderImage(SKSizeI size, FrameContext frame, float energy, SKImage? input = null,
-        SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
+    internal SKBitmap CreateTarget(SKSizeI size) => new(size.Width, size.Height,
+        HighPrecision ? SKColorType.RgbaF32 : SKColorType.Rgba8888, SKAlphaType.Premul);
+
+    public void Advance(SKSizeI size, FrameContext frame, float energy, ShaderHistory history,
+        SKImage? input = null, SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
         SKImage? inputB = null, float progress = 0, IReadOnlyDictionary<string, Vector2>? vectors = null,
         IReadOnlyDictionary<string, float[]>? values = null, IReadOnlyDictionary<string, SKImage>? textures = null,
         IReadOnlyDictionary<string, string>? samplers = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Height);
+        ArgumentNullException.ThrowIfNull(history);
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(effect.IsClosed, this);
+            if (!UsesHistory)
+            {
+                return;
+            }
+            history.Execute(frame.FrameIndex, true, automatic ? ShaderBackend.Auto : Backend, (batch, backend) =>
+            {
+                RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress, vectors, values,
+                    textures, samplers, recording: new(batch, backend, 0, false, resources));
+                return null;
+            });
+            FallbackReason = history.FallbackReason;
+        }
+    }
+
+    internal SKImage? RenderImage(SKSizeI size, FrameContext frame, float energy, SKImage? input = null,
+        SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
+        SKImage? inputB = null, float progress = 0, IReadOnlyDictionary<string, Vector2>? vectors = null,
+        IReadOnlyDictionary<string, float[]>? values = null, IReadOnlyDictionary<string, SKImage>? textures = null,
+        IReadOnlyDictionary<string, string>? samplers = null, int instanceCount = 1, ShaderRecording? recording = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Height);
+        ArgumentOutOfRangeException.ThrowIfNegative(instanceCount);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(effect.IsClosed, this);
+            if (instanceCount != instances)
+            {
+                if (IsCompute)
+                {
+                    throw new ArgumentException(nameof(instanceCount));
+                }
+                ShaderNative.SetInstances(effect, instanceCount);
+                instances = instanceCount;
+            }
             List<(SKImage? Source, IDisposable Storage)> images = [];
             try
             {
                 foreach (var (name, type) in Uniforms)
                 {
-                    if (type == "Texture2D")
+                    if (recording?.Resources.Source(name, type) is { } source)
+                    {
+                        ShaderNative.BindResource(effect, name, source);
+                    }
+                    else if (recording?.Targets?.TryGetValue(name, out var previous) == true)
+                    {
+                        ShaderNative.BindResource(effect, name, previous);
+                    }
+                    else if (type == "Texture2D")
                     {
                         if (name == "spectrum")
                         {
@@ -174,6 +268,7 @@ public sealed class RuntimeEffectPass : IDisposable
                             case "energy": Set(name, [energy]); break;
                             case "motion": Set(name, [motion]); break;
                             case "bandCount": Set(name, [bands?.Length ?? 0]); break;
+                            case "elementCount": Set(name, [elementCount == 0 ? checked(size.Width * size.Height) : elementCount]); break;
                             case "tint":
                                 Set(name, [(tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f,
                                     (tint & 255) / 255f, (tint >> 24) / 255f]);
@@ -191,8 +286,18 @@ public sealed class RuntimeEffectPass : IDisposable
                         }
                     }
                 }
-                using var output = new SKBitmap(size.Width, size.Height,
-                    HighPrecision ? SKColorType.RgbaF32 : SKColorType.Rgba8888, SKAlphaType.Premul);
+                if (recording is not null)
+                {
+                    var driver = ShaderNative.Driver(recording.Backend);
+                    if (ShaderNative.Record(effect, recording.Batch, driver, size.Width, size.Height, recording.Index,
+                        recording.Readback ? 1 : 0) == 0)
+                    {
+                        throw new InvalidOperationException($"{recording.Backend} HLSL: {ShaderNative.Error(effect)}");
+                    }
+                    Backend = recording.Backend;
+                    return null;
+                }
+                using var output = CreateTarget(size);
                 Render(output);
                 output.SetImmutable();
                 return SKImage.FromBitmap(output) ?? throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));
@@ -295,6 +400,7 @@ public sealed class RuntimeEffectPass : IDisposable
     {
         lock (gate)
         {
+            scratch?.Dispose();
             effect.Dispose();
         }
     }

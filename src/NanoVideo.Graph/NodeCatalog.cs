@@ -49,7 +49,7 @@ public static class NodeCatalog
             Output("duration", "SequenceDuration"), progress, active
         ];
 
-        return new()
+        return VfxNodes.Register(ShaderNodes.Register(new()
         {
             ["Audio"] = [Output("audio", "AssetAudio", "Audio")],
             ["Spectrum"] = analysis,
@@ -78,6 +78,13 @@ public static class NodeCatalog
                 Output("value", "PortEnvelope"), Output("gate", "PortGate")
             ],
             ["Number"] = [value, result],
+            ["OnClipEnter"] = [Output("value", "ScriptEventCount"), Output("elapsed", "PortElapsed")],
+            ["OnBeat"] = [Input("bpm", "PortBpm"), Output("value", "ScriptEventCount"),
+                Output("index", "PortBeatIndex"), Output("elapsed", "PortElapsed")],
+            ["OnMarker"] = [Output("value", "ScriptEventCount"), Output("index", "PortSequenceNumber"),
+                Output("elapsed", "PortElapsed")],
+            ["Emit"] = [Input("trigger", "ScriptEventTrigger"), Input("count", "ScriptPulseCount"), result],
+            ["SetProperty"] = [Input("trigger", "ScriptEventTrigger"), value, Input("fallback", "ScriptEventIdle"), result],
             ["Time"] =
             [
                 Output("seconds", "PortSeconds"), Output("frame", "PortFrame"),
@@ -103,6 +110,15 @@ public static class NodeCatalog
                 value, Input("inMin", "PortInMin"), Input("inMax", "PortInMax"),
                 Input("outMin", "PortOutMin"), Input("outMax", "PortOutMax"), Input("clamp", "PortClamp"), result
             ],
+            ["CombineVector3"] = [Input("x", "VectorAxisX"), Input("y", "VectorAxisY"), Input("z", "ShaderPortZ"),
+                Output("value", "PortResult", "Vector3")],
+            ["SplitVector3"] = [Input("value", "SequenceValue", "Vector3"), Output("x", "VectorAxisX"),
+                Output("y", "VectorAxisY"), Output("z", "ShaderPortZ")],
+            ["CombineColor"] = [Input("r", "ColorRed"), Input("g", "ColorGreen"), Input("b", "ColorBlue"),
+                (new("a", LanguageCatalog.DefaultText("ColorAlpha"), "Number", false) { DefaultValue = 1 }, "ColorAlpha"),
+                Output("value", "PortResult", "Vector4")],
+            ["SplitColor"] = [Input("value", "SequenceValue", "Vector4"), Output("r", "ColorRed"),
+                Output("g", "ColorGreen"), Output("b", "ColorBlue"), Output("a", "ColorAlpha")],
             ["CombineVector2"] = [Input("x", "VectorAxisX"), Input("y", "VectorAxisY"), Output("value", "PortResult", "Vector2")],
             ["SplitVector2"] = [Input("value", "SequenceValue", "Vector2"), Output("x", "VectorAxisX"), Output("y", "VectorAxisY")],
             ["SetVariable"] = [value, result],
@@ -145,7 +161,7 @@ public static class NodeCatalog
                 energy, motion, series, output
             ],
             ["Output"] = [layer]
-        };
+        }));
     }
 
     public static VisualNode Create(string kind, double x, double y)

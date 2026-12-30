@@ -12,7 +12,7 @@ public static class LayerEffectApplication
     {
         var result = new EffectInstance(Guid.NewGuid(), asset.Id)
         {
-            Local = asset.Definition?.Effects.FirstOrDefault()?.Local == true
+            Local = asset.Definition != null && LayerEffectDefinition.SharedSpace(asset.Definition.Effects) == true
         };
         var music = asset.Definition?.Ports.Where(port => port.Kind == LayerEffectPortKind.Music).ToArray();
         if (music is [var port] && document.Sequence.Controllers is [var source])

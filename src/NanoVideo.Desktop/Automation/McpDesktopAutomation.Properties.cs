@@ -24,11 +24,12 @@ internal sealed partial class McpDesktopAutomation
                  "timeDomain":{"enum":["localSeconds","seconds","frame","sourceSeconds"]}}
                 """, "objectId", "timelineId", "field"), McpPropertyTools.ReadAsync);
         Register("list_graphs", McpAccess.Read, "List graph definitions, preset status, references and paths.",
-            PageSchema("""{"kind":{"enum":["generator","filter","transition","subgraph"]}}"""), McpGraphTools.ReadAsync);
+            PageSchema("""{"kind":{"enum":["generator","filter","transition","subgraph","property","script","shader","shaderSubgraph","vfx"]}}"""), McpGraphTools.ReadAsync);
         Register("get_graph", McpAccess.Read, "Inspect graph nodes, settings, ports, wires, inputs and diagnostics.",
             Schema("""{"graphId":{"type":"string"}}""", "graphId"), McpGraphTools.ReadAsync);
         Register("list_node_types", McpAccess.Read, "Discover creatable built-in nodes, available script and subgraph definitions.",
-            PageSchema("""{"graphId":{"type":"string"}}""", "graphId"), McpGraphTools.ReadAsync);
+            PageSchema("""{"graphId":{"type":"string"},"stage":{"enum":["vertex","pixel","compute","subgraph"]}}""", "graphId"),
+            McpGraphTools.ReadAsync);
         Register("list_connection_targets", McpAccess.Read, "Inspect compatible endpoints and the input's current connection.",
             PageSchema("""
                 {"graphId":{"type":"string"},"nodeId":{"type":"string"},"port":{"type":"string"},"isOutput":{"type":"boolean"}}

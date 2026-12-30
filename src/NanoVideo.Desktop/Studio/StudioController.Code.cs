@@ -54,13 +54,13 @@ internal sealed partial class StudioController
 
     private void RefreshCode()
     {
-        if (Document.Scripts.Length == 0)
+        if (!ScriptVersion.RequiresCompilation(Document))
         {
             currentVersion = null;
         }
-        else if (currentVersion?.Matches(Document.Scripts, Document.Resources) != true)
+        else if (currentVersion?.Matches(Document.Scripts, Document.Resources, Document.Graphs) != true)
         {
-            currentVersion = ScriptVersion.Compile(Document.Scripts, resources: Document.Resources);
+            currentVersion = ScriptVersion.Compile(Document.Scripts, resources: Document.Resources, graphs: Document.Graphs);
         }
         if (HasBlockingError && workingVersion is null && trust.IsTrusted && File is { } opened)
         {
@@ -131,6 +131,7 @@ internal sealed partial class StudioController
     private ProjectDocument FallbackDocument(ProjectDocument document) => ScriptAssets.Normalize(document with
     {
         Scripts = workingVersion!.Scripts,
+        Graphs = ScriptVersion.RestoreFunctions(document.Graphs, workingVersion.InlineFunctions()),
         Resources = [.. document.Resources.Where(r => r.Extension != ".hlsli"), .. workingVersion.Includes]
     });
 
@@ -176,7 +177,7 @@ internal sealed partial class StudioController
             return currentVersion?.ForEditor(node.Id) ?? new([], [], false);
         }
         var item = snapshot.Scripts.Single(script => script.Id == node.Id);
-        if (item.Source == source && currentVersion is { } existing && existing.Matches(snapshot.Scripts, snapshot.Resources))
+        if (item.Source == source && currentVersion is { } existing && existing.Matches(snapshot.Scripts, snapshot.Resources, snapshot.Graphs))
         {
             return existing.ForEditor(node.Id);
         }
@@ -186,7 +187,7 @@ internal sealed partial class StudioController
         return await Operations.RunAsync("Tasks.CompileScripts", async context =>
         {
             var cancellation = context.CancellationToken;
-            var build = await Task.Run(() => ScriptVersion.Compile(next.Scripts, cancellation, next.Resources), cancellation);
+            var build = await Task.Run(() => ScriptVersion.Compile(next.Scripts, cancellation, next.Resources, next.Graphs), cancellation);
             cancellation.ThrowIfCancellationRequested();
             if (editing != node.Id || Document != snapshot)
             {

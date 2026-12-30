@@ -79,6 +79,11 @@ internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? eff
         {
             return scalar;
         }
+        if (effect.ExtendedParameters is { } extended && extended.TryGetValue(property, out var extra) &&
+            (!channels.HasValue || channels == extra.Count))
+        {
+            return extra;
+        }
         if (effect.Material is { } material && material.Values.TryGetValue(property, out var values) &&
             (!channels.HasValue || values.Length == channels))
         {

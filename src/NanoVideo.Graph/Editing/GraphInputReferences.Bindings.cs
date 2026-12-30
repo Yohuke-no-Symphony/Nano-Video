@@ -36,6 +36,7 @@ public static partial class GraphInputReferences
         {
             Parameters = Rename(effect.Parameters),
             VectorParameters = Rename(effect.VectorParameters),
+            ExtendedParameters = effect.ExtendedParameters is null ? null : Rename(effect.ExtendedParameters),
             Bindings = Rename(effect.Bindings),
             AdditionalBindings = Rename(effect.AdditionalBindings),
             Drivers = Rename(effect.Drivers),
@@ -113,6 +114,11 @@ public static partial class GraphInputReferences
         });
         var wires = Map(graph.Connections, edge =>
         {
+            if (parents.Contains(edge.From) && Match(edge.Output))
+            {
+                paths.Add($"{asset.Name} / {edge.From:N}");
+                return replacement.HasValue ? edge with { Output = Replace(edge.Output) } : edge;
+            }
             if (!parents.Contains(edge.To) || !Match(edge.Input))
             {
                 return edge;

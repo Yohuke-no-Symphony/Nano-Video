@@ -1,5 +1,6 @@
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Pipeline;
 using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Automation.McpInputs;
 
@@ -19,11 +20,11 @@ internal sealed partial class McpDesktopAutomation
             }
             """), QueryProjectAsync);
         Register("list_references", McpAccess.Read,
-            "Find uses of one assetId, timelineId, graphId, effectId or resourceId, including nested compositions and shared definitions.",
+            "Find uses of one assetId, timelineId, graphId, effectId, componentId or resourceId, including nested compositions and shared definitions.",
             PageSchema("""
             {
               "assetId":{"type":"string"},"timelineId":{"type":"string"},"graphId":{"type":"string"},
-              "effectId":{"type":"string"},"resourceId":{"type":"string"}
+              "effectId":{"type":"string"},"componentId":{"type":"string"},"resourceId":{"type":"string"}
             }
             """), QueryProjectAsync);
         Register("list_timelines", McpAccess.Read, "List timeline files, composition references, variant links and active state.",
@@ -37,8 +38,17 @@ internal sealed partial class McpDesktopAutomation
               "start":{"type":"number","minimum":0},"end":{"type":"number","minimum":0}
             }
             """, "timelineId"), QueryProjectAsync);
-        Register("get_clip", McpAccess.Read, "Read committed clip details, source range, transitions, effects, components and links.",
-            Schema("""{"timelineId":{"type":"string"},"clipId":{"type":"string"}}""", "timelineId", "clipId"), QueryProjectAsync);
+        Register("get_clip", McpAccess.Read, "Read clip details, transitions, components, links and suspended overrides. " +
+            "Set includeOverrideTargets to list compatible destinations for override_restore.",
+            Schema("""
+            {
+              "timelineId":{"type":"string"},"clipId":{"type":"string"},
+              "includeOverrideTargets":{"type":"boolean","default":false}
+            }
+            """, "timelineId", "clipId"), QueryProjectAsync);
+        Register("list_component_types", McpAccess.Read, "Discover built-in roles, graph requirements and compiled C# " +
+            "component declarations. Supply timelineId and hostId to inspect attachment constraints. Never executes scripts.",
+            PageSchema("""{"timelineId":{"type":"string"},"hostId":{"type":"string"}}"""), McpComponentTools.ListAsync);
     }
 
     private static async Task<object> QueryProjectAsync(McpCall call)
@@ -61,7 +71,10 @@ internal sealed partial class McpDesktopAutomation
             };
         }
 
-        var result = await Task.Run(() => QuerySnapshot(call, file, document), call.Token);
+        // Compatible material targets use the same trust state and shader reflection as the inspector.
+        var result = call.Name == "get_clip" && Flag(call.Args, "includeOverrideTargets")
+            ? QuerySnapshot(call, file, document)
+            : await Task.Run(() => QuerySnapshot(call, file, document), call.Token);
         RequireSnapshot();
         return result;
 
@@ -99,7 +112,7 @@ internal sealed partial class McpDesktopAutomation
                     (kind is null || kind.Equals(asset.Kind, StringComparison.OrdinalIgnoreCase)) &&
                     (!missing.HasValue || missing == asset.Missing)), "assets");
             case "list_references":
-                var targets = new[] { "assetId", "timelineId", "graphId", "effectId", "resourceId" }
+                var targets = new[] { "assetId", "timelineId", "graphId", "effectId", "componentId", "resourceId" }
                     .Where(key => args.TryGetProperty(key, out _)).ToArray();
                 if (targets.Length != 1)
                 {
@@ -165,7 +178,9 @@ internal sealed partial class McpDesktopAutomation
                         select new
                         {
                             timelineId = id, trackId = track.Id, clipId = clip.Id, clip.Name, clip.Kind,
-                            clip.Start, clip.Duration, clip.End, clip.AssetId, clip.CompositionId, clip.SourceIn, clip.Speed
+                            clip.Start, clip.Duration, clip.End, clip.AssetId, clip.CompositionId, clip.SourceIn, clip.Speed,
+                            suspendedGeneratorCount = clip.SuspendedGenerators?.Length ?? 0,
+                            suspendedOverrideCount = clip.SuspendedOverrides?.Length ?? 0
                         };
             return call.Page(clips, "clips");
         }
@@ -176,14 +191,19 @@ internal sealed partial class McpDesktopAutomation
             {
                 continue;
             }
+            var targets = Flag(args, "includeOverrideTargets") && clip.SuspendedOverrides is { Length: > 0 }
+                ? call.Studio.SuspendedTargets(ProjectEditPlan.Select(document, id), clip) : null;
             return new
             {
                 timelineId = id, trackId = track.Id, clipId, clip.Name, clip.Kind, clip.Start, clip.End, clip.Duration,
                 clip.AssetId, clip.CompositionId, clip.SourceIn, sourceOut = clip.SourceTime(clip.End), clip.SourceDuration,
-                clip.LocalOffset, clip.LocalDuration, clip.Speed, clip.IncludeAudio, clip.Text, clip.Shape, clip.Transform,
+                clip.LocalOffset, clip.LocalDuration, clip.Speed, clip.IncludeAudio, clip.ExtendSource,
+                clip.Text, clip.Shape, clip.Transform, clip.ContentDisabled, componentStack = McpComponentTools.Stack(clip),
                 clip.Box, clip.Mask, clip.Generator, clip.Effects, clip.Components, clip.Volume, clip.Muted, clip.FadeIn, clip.FadeOut,
                 clip.RenderQueue, clip.QueueSourceId, clip.Focus, clip.Drivers, clip.StyleLink, clip.AnimationLink, clip.EffectsLink,
                 clip.ImageOverrides, clip.TextOverrides, clip.PropertyOverrides, clip.FieldName,
+                suspendedGenerators = clip.SuspendedGenerators ?? [],
+                suspendedOverrides = McpComponentTools.Suspended(document, clip, targets),
                 effectiveLock = TimelineProperties.IsLocked(sequence, track),
                 transitions = track.Transitions.Where(t => t.LeftId == clip.Id || t.RightId == clip.Id).ToArray()
             };

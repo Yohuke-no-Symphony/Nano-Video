@@ -2,8 +2,12 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-public sealed record Track(Guid Id, string Name, TrackKind Kind)
+public sealed record Track(Guid Id, string Name, TrackKind Kind) : IComponentHost
 {
+    [JsonIgnore]
+    public IEnumerable<ClipComponent> MountedComponents =>
+        Enumerable.Repeat<ClipComponent>(Transform, 1).Concat(Effects).Concat(Components);
+
     public int? RenderQueue { get; init; }
     public Guid? ParentId { get; init; }
     public Clip[] Clips { get; init; } = [];

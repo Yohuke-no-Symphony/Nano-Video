@@ -8,12 +8,17 @@ internal sealed partial class TimelineEditorViewModel
 {
     public void InsertLayer(ClipKind kind, Guid? targetId = null, double? at = null)
     {
-        if (kind is not (ClipKind.Shape or ClipKind.Text or ClipKind.Adjustment))
+        if (kind is not (ClipKind.Shape or ClipKind.Text or ClipKind.Adjustment or ClipKind.Empty))
         {
             throw new ArgumentOutOfRangeException(nameof(kind));
         }
-        var isText = kind == ClipKind.Text;
-        var label = UiLanguage.Get(kind == ClipKind.Adjustment ? "LayerAdjustment" : isText ? "LayerText" : "LayerShape");
+        var label = UiLanguage.Get(kind switch
+        {
+            ClipKind.Empty => "LayerEmpty",
+            ClipKind.Text => "LayerText",
+            ClipKind.Adjustment => "LayerAdjustment",
+            _ => "LayerShape"
+        });
         var clip = LayerClips.Create(Document, kind, label, Math.Max(0, at ?? Now), 5);
         var id = targetId ?? Guid.NewGuid();
         Commit(sequence =>

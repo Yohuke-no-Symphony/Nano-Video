@@ -19,6 +19,9 @@ public sealed class McpComponentTests : IDisposable
         var host = Layer();
         var timelineId = studio.Document.TimelineId;
         var original = Assert.Single(host.Components);
+        var catalog = await app.InvokeAsync("list_component_types", new { timelineId, hostId = host.Id });
+        Assert.Contains(catalog.GetProperty("types").EnumerateArray(), row => row.TryGetProperty("scriptId", out var script) &&
+            script.GetGuid() == original.ScriptId && row.GetProperty("canAttach").GetBoolean());
         var style = studio.Document.Resources.Single(r => r.Extension == ".nvstyle");
         object[] edits =
         [
@@ -39,6 +42,9 @@ public sealed class McpComponentTests : IDisposable
         var bindingId = ids.GetProperty("rotation").GetGuid();
         Assert.Equal(2, Layer().Components.Length);
         Assert.Equal(componentId, Assert.Single(Layer().Drivers["Rotation"]).ControllerId);
+        var consumers = await app.InvokeAsync("list_references", new { componentId });
+        Assert.Contains(consumers.GetProperty("references").EnumerateArray(), row =>
+            row.GetProperty("objectId").GetGuid() == host.Id && row.GetProperty("property").GetString() == "Rotation");
         var fields = await app.InvokeAsync("get_properties", new
         {
             timelineId, objectId = componentId, time = new { frame = 15 }

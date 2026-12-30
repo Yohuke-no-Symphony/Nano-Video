@@ -221,6 +221,22 @@ internal sealed partial class StudioController
             transport.Status = UiLanguage.Get("ProjectFilterTarget");
             return;
         }
+        if (row.Kind is GraphKind.Vfx or GraphKind.Property or GraphKind.Shader or GraphKind.Script)
+        {
+            if (track is not null && track.Clips.Any(clip => clip.Id == selected.ClipId))
+            {
+                SequenceEditor.Drop(track.Id, SequenceEditor.Now, new(null, row.Id, [], ClipId: selected.ClipId));
+            }
+            else if (row.Kind == GraphKind.Vfx)
+            {
+                SequenceEditor.Drop(null, SequenceEditor.Now, new(null, row.Id, []));
+            }
+            else
+            {
+                transport.Status = UiLanguage.Get("ComponentTarget");
+            }
+            return;
+        }
         SequenceEditor.Drop(row.Kind == GraphKind.Filter ? track?.Id : null, SequenceEditor.Now,
             new(null, row.Graph ? row.Id : null, [], ClipId: selected.ClipId, CompositionId: row.Timeline ? row.Id : null));
     }

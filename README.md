@@ -29,6 +29,7 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 
 - **Editing and transitions.** Mark a range in the source monitor, save it and place it on a new layer, insert it or overwrite a shot. Trim, move and retime clips. Pick from 30 transitions. Expand clips and track groups to animate position, scale, opacity or effect parameters with keyframes.
 - **Audio and MIDI.** [Mix multiple audio tracks](docs/tracks.md) and choose a separate source for each analyzer. Mark sections and chapters, or follow tempo and time signature changes in a MIDI file.
+- **[Clip components](docs/components.md).** Start with an empty clip or replace its content. Combine per-character motion, layer motion, materials and particles. Drag a built-in VFX graph onto a title or an empty track, then edit the instance in the Inspector.
 - **Visual programming.** Generate layers, apply filters to clips and groups, or build [custom transitions](docs/visual-programming.md) with two picture inputs. Write [C#](docs/scripting.md) for calculations and [2D drawing](docs/drawing.md), or use [HLSL](docs/hlsl.md) for image filters, transitions and compute passes.
 - **Multiple timelines.** Keep a landscape video and a vertical cut in one project. Share media and graphs while keeping separate tracks, canvas sizes, frame rates, ranges and export settings.
 - **[Materials and text styles](docs/materials-and-styles.md).** Share a look across timelines, override individual clips, and control stacking with track order or an explicit render queue.
@@ -113,11 +114,12 @@ NanoVideo.Desktop --export "Aurora/Assets/Portrait.nvtimeline" "portrait.mp4"
 NanoVideo.Desktop --export "Aurora/Assets/Portrait.nvtimeline" "approved.mp4" --version "$VERSION_ID"
 NanoVideo.Desktop --script-project "Aurora/Aurora.nvproj"
 NanoVideo.Desktop --measure-preview "Aurora/Aurora.nvproj"
+NanoVideo.Desktop --measure-preview "Aurora/Aurora.nvproj" --simplified
 ```
 
 The CLI refuses to overwrite an existing file. An unresolved variant conflict in the selected timeline or one of its nested compositions stops the export. To render an earlier version, set `VERSION_ID` to the full retained version ID for that output timeline. The command verifies the saved dependencies and stops if a linked file has changed without a retained copy.
 
-Append `--trust-code` to an export only after reviewing and trusting the project's scripts, including the selected version. Saved versions carry no script permissions. The preview benchmark closes its window when it finishes.
+Append `--trust-code` to an export only after reviewing and trusting the project's scripts, including the selected version. Saved versions carry no script permissions. The preview benchmark closes its window when it finishes. The optional `--simplified` flag measures reduced particle drawing during playback and scrubbing. The first frame, paused view and exports use full detail.
 
 ## Run from source
 

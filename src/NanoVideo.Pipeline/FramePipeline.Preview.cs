@@ -1,6 +1,7 @@
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Graph;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
@@ -17,7 +18,7 @@ internal sealed partial class FramePipeline
 
     private void PublishInstances(CompositionFrameResults frame)
     {
-        if (!disposed && ReferenceEquals(preview, frame.Preview))
+        if (!lifetime.IsClosing && ReferenceEquals(preview, frame.Preview))
         {
             completed = frame;
         }
@@ -26,7 +27,7 @@ internal sealed partial class FramePipeline
     internal PropertyResult? InstanceResult(TimelineSequence sequence, double seconds, Guid clipId, CompositionAddress address)
     {
         var frame = completed;
-        if (disposed || frame is null || !ReferenceEquals(frame.Preview, preview) ||
+        if (lifetime.IsClosing || frame is null || !ReferenceEquals(frame.Preview, preview) ||
             !ReferenceEquals((preview?.Authored ?? authored).Sequence, sequence) || Math.Abs(frame.Seconds - seconds) > 1e-8)
         {
             return null;
@@ -43,6 +44,7 @@ internal sealed partial class FramePipeline
     {
         try
         {
+            using var lease = lifetime.Enter(default);
             if (!SameResources(authored, next) || !TrySnapshot(next, draft, out var snapshot))
             {
                 return false;
@@ -108,7 +110,7 @@ internal sealed partial class FramePipeline
         }
         snapshot = new(updated, next.Sequence.Markers,
             updated.HasDrivers || ProjectReferences.Components(next.Sequence).Any()
-                ? new FramePropertySet(next, materials, materialPasses, MusicAt) : null, resolved, children, original);
+                ? new FramePropertySet(next, materials, materialPasses, MusicAt, updated) : null, resolved, children, original);
         return true;
     }
 
@@ -154,6 +156,11 @@ internal sealed partial class FramePipeline
             {
                 continue;
             }
+            if (GraphModes.IsShader(original[i].Kind))
+            {
+                // 更新端口默认值也会改变生成的 HLSL，须与 Pass 和历史共同换版。
+                return false;
+            }
             var a = original[i].Graph;
             var b = edited[i].Graph;
             if (original[i] with { Graph = b } != edited[i] || a.Nodes.Length != b.Nodes.Length ||
@@ -186,12 +193,17 @@ internal sealed partial class FramePipeline
     private static bool SameEffect(EffectInstance? a, EffectInstance? b) =>
         a == b || a is not null && b is not null && a with
         {
-            Parameters = b.Parameters, VectorParameters = b.VectorParameters, Curves = b.Curves,
+            Parameters = b.Parameters, VectorParameters = b.VectorParameters, ExtendedParameters = b.ExtendedParameters,
+            Curves = b.Curves,
             Start = b.Start, Duration = b.Duration, Drivers = b.Drivers, Bakes = b.Bakes
         } == b;
 
     private static bool SameEffects(EffectInstance[] a, EffectInstance[] b) =>
         a == b || a.Length == b.Length && a.Zip(b).All(p => SameEffect(p.First, p.Second));
+
+    private static bool SameComponents(ScriptComponent[] a, ScriptComponent[] b) =>
+        a == b || a.Length == b.Length && a.Zip(b).All(p =>
+            p.First with { Parameters = p.Second.Parameters, Curves = p.Second.Curves } == p.Second);
 
     private static bool CanReuseTrack(Track original, Track next, bool draft)
     {
@@ -202,9 +214,9 @@ internal sealed partial class FramePipeline
         var track = original with
         {
             Transform = next.Transform, Curves = next.Curves, Clips = next.Clips, Transitions = next.Transitions,
-            Effects = next.Effects, Drivers = next.Drivers, Bakes = next.Bakes
+            Effects = next.Effects, Components = next.Components, Drivers = next.Drivers, Bakes = next.Bakes
         };
-        if (track != next || !SameEffects(original.Effects, next.Effects) ||
+        if (track != next || !SameEffects(original.Effects, next.Effects) || !SameComponents(original.Components, next.Components) ||
             original.Transitions.Length != next.Transitions.Length ||
             original.Transitions.Zip(next.Transitions).Any(p => p.First with
                 { Effect = p.Second.Effect, Duration = draft ? p.Second.Duration : p.First.Duration } != p.Second ||
@@ -225,11 +237,12 @@ internal sealed partial class FramePipeline
             {
                 Transform = edited.Transform, Curves = edited.Curves, Box = edited.Box, Mask = edited.Mask,
                 Text = edited.Text, Shape = edited.Shape, Focus = edited.Focus, Drivers = edited.Drivers, Bakes = edited.Bakes,
-                Effects = edited.Effects, Generator = edited.Generator,
+                Effects = edited.Effects, Generator = edited.Generator, Components = edited.Components,
                 Duration = draft ? edited.Duration : clip.Duration, Speed = draft ? edited.Speed : clip.Speed,
                 Start = draft || clip.Kind is ClipKind.Text or ClipKind.Shape or ClipKind.Image ? edited.Start : clip.Start
             };
             if (visual != edited || !SameVolume(clip.Curves, edited.Curves) ||
+                !SameComponents(clip.Components, edited.Components) ||
                 !SameEffects(clip.Effects, edited.Effects) || !SameEffect(clip.Generator, edited.Generator))
             {
                 return false;

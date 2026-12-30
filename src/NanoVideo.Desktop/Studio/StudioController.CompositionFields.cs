@@ -4,8 +4,10 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
 using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -42,7 +44,9 @@ internal sealed partial class StudioController
             }
             return fields;
         }
-        return CompositionProperties.Fields(document, Defaults, filter, objectId).ToArray();
+        static GraphAsset? Preset(Guid id) => GraphPresets.All.FirstOrDefault(graph => graph.Id == id) is { } graph
+            ? GraphPresets.Localize(graph) : null;
+        return CompositionProperties.Fields(document, Defaults, filter, objectId, Preset).ToArray();
     }
 
     private async Task ExposeCompositionAsync(Guid target, StackPanel host)

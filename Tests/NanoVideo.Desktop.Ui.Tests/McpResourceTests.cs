@@ -3,12 +3,57 @@ using Avalonia.Headless.XUnit;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Automation;
+using NanoVideo.Graph;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class McpResourceTests
 {
+    [AvaloniaFact]
+    public async Task UniqueContentMaterialGroupEffectsAndParticleMaterialKeepSeparateIdentities()
+    {
+        var material = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid());
+        var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 1) { Text = new("Title") };
+        var group = new Track(Guid.NewGuid(), "Group", TrackKind.Group);
+        var layer = new Track(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip], ParentId = group.Id };
+        var document = new ProjectDocument("Slots", 80, 48, new(24))
+        {
+            Sequence = new() { Tracks = [group, layer] },
+            Scripts = [new(material.ShaderId, "Shader", "Paint", """
+                float4 PSMain() : SV_Target { return float4(1, 0, 0, 1); }
+                """, []) { Path = "Assets/Paint.hlsl" }],
+            Resources = [new(material.Id, "Assets/Paint.nvmat", JsonSerializer.Serialize(material))]
+        };
+        await using var app = new McpStudioFixture(document);
+        var preset = VfxPresets.All.First();
+        var port = preset.Graph.Nodes.First(n => n.Kind == "GraphInput" && n.Ports[0].Type == "Number");
+        var key = port.Id.ToString("N");
+        var edit = await app.ApplyAsync([
+            new { op = "property_set", objectId = clip.Id, field = "ContentMaterial", assetId = material.Id },
+            new { op = "effect_attach", hostId = group.Id, materialId = material.Id },
+            new { op = "component_attach", hostId = group.Id, type = "MaterialEffect", materialId = material.Id },
+            new { op = "component_attach", hostId = clip.Id, type = "VisualEffect", graphId = preset.Id,
+                materialId = material.Id, tempId = "particles" },
+            new { op = "property_set", objectId = "particles", field = key, value = 21 }
+        ]);
+        var particles = edit.GetProperty("tempIds").GetProperty("particles").GetGuid();
+        var tracks = app.Studio.Document.Sequence.Tracks;
+        Assert.Equal(2, tracks[0].Effects.Length);
+        Assert.All(tracks[0].Effects, e => Assert.Equal(EffectRole.MaterialEffect, e.Role));
+        var updated = Assert.Single(tracks[1].Clips);
+        Assert.Equal(material.Id, updated.ContentMaterial?.Material?.MaterialId);
+        Assert.Equal(21, updated.Effects.Single(e => e.Id == particles).Parameters[key]);
+        Assert.Equal(material.Id, updated.Effects.Single(e => e.Id == particles).Material?.MaterialId);
+        var query = await app.InvokeAsync("get_properties", new { app.Studio.Document.TimelineId, objectId = particles });
+        var fields = query.GetProperty("properties").EnumerateArray().ToArray();
+        Assert.Contains(fields, field => field.GetProperty("field").GetString() == "GraphId");
+        Assert.Contains(fields, field => field.GetProperty("field").GetString() == "MaterialId");
+        Assert.Equal(21, fields.Single(field => field.GetProperty("field").GetString() == key).GetProperty("manual").GetDouble());
+        await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "component_attach", hostId = clip.Id, type = "ContentMaterial", materialId = material.Id }]));
+    }
+
     [AvaloniaFact]
     public async Task LinkedStyleUsesDifferentHistoriesForMasterAndLocalOverrides()
     {

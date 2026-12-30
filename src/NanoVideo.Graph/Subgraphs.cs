@@ -6,7 +6,7 @@ namespace NanoVideo.Graph;
 
 public static class Subgraphs
 {
-    public static IReadOnlyList<string> Types { get; } = ["Number", "Layer", "Series", "Audio", "Notes", "Vector2", "Material"];
+    public static IReadOnlyList<string> Types { get; } = ["Number", "Layer", "Series", "Audio", "Notes", "Vector2", "Vector3", "Vector4", "Material"];
 
     public static GraphAsset Create(string name)
     {
@@ -50,12 +50,28 @@ public static class Subgraphs
     public static NodePort[] Ports(GraphAsset asset)
     {
         List<NodePort> ports = [];
+        var types = asset.Kind switch
+        {
+            GraphKind.Property or GraphKind.Script => LogicGraphs.Types,
+            GraphKind.Shader => ShaderGraphs.PropertyTypes,
+            GraphKind.ShaderSubgraph => ShaderGraphs.SubgraphTypes,
+            _ => Types
+        };
         foreach (var node in asset.Graph.Nodes.Where(n => n.Kind is "GraphInput" or "GraphOutput"))
         {
             if (node.Ports is not [{ Id: "value" } port] || port.IsOutput != (node.Kind == "GraphInput") ||
-                !Types.Contains(port.Type) || port.VectorDefaultValue is { IsFinite: false })
+                !types.Contains(port.Type) ||
+                port.VectorDefaultValue is { IsFinite: false })
             {
                 throw new InvalidDataException(LanguageCatalog.Format("GraphInvalidSubgraphPort", asset.Name, node.Label));
+            }
+            if (port.IsOutput && port.Type is "Vector3" or "Vector4")
+            {
+                if (!GraphInputDefaults.TryGet(node, out var initial))
+                {
+                    throw new InvalidDataException(LanguageCatalog.Format("GraphInvalidSubgraphPort", asset.Name, node.Label));
+                }
+                port = port with { ExtendedDefaultValue = initial, Widget = node.Settings.GetValueOrDefault("Widget") };
             }
             ports.Add(port with { Id = node.Id.ToString("N"), Name = node.Label, IsOutput = !port.IsOutput });
         }
@@ -102,6 +118,10 @@ public static class Subgraphs
     {
         foreach (var asset in GraphReferences.Resolve(graph, definitions, owner))
         {
+            if (asset.Kind == GraphKind.ShaderSubgraph && owner?.Kind is not (GraphKind.Shader or GraphKind.ShaderSubgraph))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("GraphNodeNotSupported", asset.Name));
+            }
             _ = Ports(asset);
         }
     }

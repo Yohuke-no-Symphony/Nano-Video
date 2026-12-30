@@ -86,7 +86,7 @@ internal sealed partial class StudioController
 
         int AffectedInstances()
         {
-            var keys = document.Graphs.Where(g => g.Kind != GraphKind.Subgraph).ToDictionary(g => g.Id,
+            var keys = document.Graphs.Where(g => g.Kind is not (GraphKind.Subgraph or GraphKind.ShaderSubgraph)).ToDictionary(g => g.Id,
                 g => GraphReferences.NoteGroups(g, document.Graphs)
                     .Where(match => match.Owner.Id == graph.Id && match.Node.Id == node.Id)
                     .Select(match => match.Id.ToString("N")).ToArray());

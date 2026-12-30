@@ -320,8 +320,9 @@ public sealed class NodeEditorTests
     [AvaloniaFact]
     public void RightClickBrowsesNestedCategoriesAtWorldPointAndSearchFindsOperators()
     {
-        var root = NodePaletteEntry.Root;
-        Assert.Equal(NodeCatalog.Kinds.Keys.Order(), root.Search("").Select(item => item.Kind!).Distinct().Order());
+        Assert.Equal(NodeCatalog.Kinds.Keys.Order(), NodePaletteEntry.Root.Search("").Select(item => item.Kind!).Distinct().Order());
+        var root = NodePaletteEntry.ForProject([]);
+        Assert.DoesNotContain(root.Search(""), item => item.Kind is "OnBeat" or "VfxBeat" or "ShaderPixel");
         Assert.Equal("Sin", Assert.Single(root.Search("正弦")).Operation);
         Assert.Equal("Beat", Assert.Single(root.Search("节拍")).Kind);
         Assert.Equal("Pulse", Assert.Single(root.Search("脉冲")).Kind);

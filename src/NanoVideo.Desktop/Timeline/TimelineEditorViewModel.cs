@@ -10,7 +10,7 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class TimelineEditorViewModel
 {
-    private static readonly Dictionary<Guid, GraphAsset> presets = TransitionPresets.All.ToDictionary(g => g.Id);
+    private static readonly Dictionary<Guid, GraphAsset> presets = GraphPresets.All.ToDictionary(g => g.Id);
     private readonly HashSet<Guid> expanded = [];
     private readonly HashSet<Guid> closedGroups = [];
     private readonly HashSet<Guid> trackChannels = [];
@@ -132,20 +132,21 @@ internal sealed partial class TimelineEditorViewModel
 
     public UiLabel EffectLabel(EffectInstance effect)
     {
-        if (effect.Material is { } instance && Document.Resources.FirstOrDefault(r => r.Id == instance.MaterialId) is { } item)
+        if (effect.Role != EffectRole.VisualEffect && effect.Material is { } instance && Document.Resources.FirstOrDefault(r => r.Id == instance.MaterialId) is { } item)
         {
             return item.Name;
         }
         var graph = Graph(effect.GraphId);
         if (graph is null)
         {
-            return UiLanguage.Resource("SequenceMissing");
+            return UiLanguage.Resource(effect.GraphId == Guid.Empty && effect.Material is null
+                ? ComponentCatalog.Get(effect.Role).LabelId : "SequenceMissing");
         }
-        return TransitionPresets.NameId(graph) is { } id ? UiLanguage.Resource(id) : graph.Name;
+        return GraphPresets.NameId(graph) is { } id ? UiLanguage.Resource(id) : graph.Name;
     }
 
     public static UiLabel ParameterLabel(GraphAsset graph, NodePort port) =>
-        TransitionPresets.PortId(graph, port) is { } id ? UiLanguage.Resource(id) : port.Name;
+        GraphPresets.PortId(graph, port) is { } id ? UiLanguage.Resource(id) : port.Name;
 
     public void Settings() => SettingsRequested?.Invoke();
     public void Open(Guid id) => OpenGraph?.Invoke(id);
@@ -434,7 +435,9 @@ internal sealed partial class TimelineEditorViewModel
             {
                 row = row with
                 {
-                    CanExpand = effect is null || effect.Material is not null || Graph(effect.GraphId) is { } graph && Parameters(graph).Any(),
+                    CanExpand = effect is null || effect.Material is not null ||
+                        ComponentCatalog.Get(effect.Role).Parameters.Length != 0 ||
+                        Graph(effect.GraphId) is { } graph && Parameters(graph).Any(),
                     SummaryKeys = ChannelsOpen(row) ? [] : row.Curves.SelectMany(c => c.Keys)
                         .Select(k => k.Time).Where(time => time >= 0 && time <= row.Duration(End)).Distinct().Order().ToArray()
                 };
@@ -456,7 +459,15 @@ internal sealed partial class TimelineEditorViewModel
             {
                 var graph = Graph(effect.GraphId);
                 Add(t, depth, locked, clip, effect, label: EffectTitle(effect), transition: transition);
-                if (expanded.Contains(effect.Id) && effect.Material is not null)
+                if (!expanded.Contains(effect.Id))
+                {
+                    return;
+                }
+                foreach (var parameter in ComponentCatalog.Get(effect.Role).Parameters)
+                {
+                    Add(t, depth + 1, locked, clip, effect, parameter.Key, UiLanguage.Get(parameter.LabelId), transition);
+                }
+                if (effect.Material is not null && !effect.UsesGraph)
                 {
                     foreach (var key in effect.Parameters.Keys.Union(effect.VectorParameters.Keys)
                         .Union(effect.Curves.Select(c => c.Property)).Union(effect.Drivers.Keys).Union(effect.Bakes.Keys))
@@ -465,7 +476,7 @@ internal sealed partial class TimelineEditorViewModel
                     }
                     return;
                 }
-                if (!expanded.Contains(effect.Id) || graph is null)
+                if (graph is null)
                 {
                     return;
                 }

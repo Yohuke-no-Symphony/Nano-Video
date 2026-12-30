@@ -52,7 +52,16 @@ public static partial class ProjectReferences
             .Concat(sequence.Controllers.Select(c => c.Id))
             .Concat(Components(sequence).Select(component => component.Id));
 
-    public static IEnumerable<Guid> Media(TimelineSequence sequence) => Media(sequence, true);
+    // 编辑和复制保护待恢复的资源，渲染只收集当前生效的差异。
+    public static IEnumerable<Guid> Media(TimelineSequence sequence) => Media(sequence, true)
+        .Concat(Suspended(sequence).Select(item => item.Edit.AssetId).OfType<Guid>())
+        .Concat(SuspendedGenerators(sequence).SelectMany(effect => effect.BindingSources()).Except(LocalSources(sequence)));
+
+    internal static IEnumerable<SuspendedCompositionOverride> Suspended(TimelineSequence sequence) =>
+        sequence.Tracks.SelectMany(t => t.Clips).SelectMany(clip => clip.SuspendedOverrides ?? []);
+
+    internal static IEnumerable<EffectInstance> SuspendedGenerators(TimelineSequence sequence) =>
+        sequence.Tracks.SelectMany(t => t.Clips).SelectMany(clip => clip.SuspendedGenerators ?? []);
 
     internal static IEnumerable<Guid> Media(TimelineSequence sequence, bool includePropertyOverrides)
     {
@@ -101,7 +110,7 @@ public static partial class ProjectReferences
         {
             if (definitions.TryGetValue(current, out var definition))
             {
-                foreach (var item in definition.Definition!.Effects.Where(effect => effect.Material == null))
+                foreach (var item in definition.Definition!.Effects.Where(effect => effect.UsesGraph))
                 {
                     if (ids.Add(item.GraphId))
                     {
@@ -135,7 +144,7 @@ public static partial class ProjectReferences
     internal static IEnumerable<(EffectInstance? Instance, VisualNode Node)> Inputs(ProjectDocument document,
         bool includeUnassigned, Func<Guid, VisualNode[]>? compiledNodes)
     {
-        var instances = Effects(document.Sequence).Where(e => e.Material is null && (includeUnassigned || e.Enabled)).ToLookup(e => e.GraphId);
+        var instances = Effects(document.Sequence).Where(e => e.UsesGraph && (includeUnassigned || e.Enabled)).ToLookup(e => e.GraphId);
         if (compiledNodes is not null)
         {
             foreach (var group in instances)
@@ -228,6 +237,8 @@ public static partial class ProjectReferences
         Sequences(document).Any(s => Media(s).Contains(id)) || Nodes(document).Any(n => n.AssetId == id);
 
     public static bool UsesGraph(ProjectDocument document, Guid id) =>
-        Sequences(document).Any(s => Effects(s).Any(e => e.GraphId == id)) || Nodes(document).Any(n => n.GraphId == id) ||
+        Sequences(document).Any(s => Effects(s).Concat(SuspendedGenerators(s)).Any(e => e.GraphId == id)) ||
+        Nodes(document).Any(n => n.GraphId == id) ||
+        document.Resources.Any(item => item.Extension == ".nvmat" && ResourceReferences.Dependencies(document, item.Id).Contains(id)) ||
         document.Graphs.Any(graph => graph.Definition?.Effects.Any(item => item.GraphId == id) == true);
 }

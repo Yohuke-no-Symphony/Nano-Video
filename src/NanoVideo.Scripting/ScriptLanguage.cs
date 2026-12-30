@@ -132,7 +132,7 @@ public static class ScriptLanguage
 
                 namespace {{scriptNamespace}};
 
-                [ComponentMenu({{menu}})]
+                [AddComponentMenu({{menu}})]
                 public sealed class {{className}}
                 {
                     [Input("gain", "Gain", 1), Range(0, 10)]

@@ -9,6 +9,7 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class TimelineEditorViewModel
 {
+    internal Func<ScriptComponentRules>? ComponentRules { get; set; }
     private Transition[] copiedTransitions = [];
     private readonly Dictionary<TimelineDocument, double> compositionDurations = [];
 
@@ -128,10 +129,16 @@ internal sealed partial class TimelineEditorViewModel
         var instance = resolved ?? LayerEffectApplication.Create(document, graph);
         switch (graph.Kind)
         {
+            case GraphKind.Vfx when data.ClipId is null:
             case GraphKind.Generator:
                 var visual = track ?? NewTrack(Sequence, TrackKind.Standard, null);
                 var duration = GeneratorDuration(time);
-                var clip = new Clip(Guid.NewGuid(), graph.Name, ClipKind.Effect, time, duration) { Generator = instance };
+                var clip = graph.Kind == GraphKind.Vfx
+                    ? new Clip(Guid.NewGuid(), graph.Name, ClipKind.Empty, time, duration)
+                    {
+                        Effects = [ComponentCatalog.Get(EffectRole.VisualEffect).Create(instance.Id, graph.Id)]
+                    }
+                    : new Clip(Guid.NewGuid(), graph.Name, ClipKind.Effect, time, duration) { Generator = instance };
                 Commit(s =>
                 {
                     if (track is null)
@@ -156,6 +163,25 @@ internal sealed partial class TimelineEditorViewModel
                 }
                 Reveal(track);
                 Select(new(track.Id, data.ClipId, instance.Id));
+                break;
+            case GraphKind.Vfx or GraphKind.Script or GraphKind.Property or GraphKind.Shader
+                when track is { Kind: TrackKind.Standard } && data.ClipId is { } host &&
+                    track.Clips.Any(item => item.Id == host):
+                var descriptor = ComponentCatalog.Get(ComponentCatalog.RoleFor(graph.Kind));
+                var component = descriptor.Create(instance.Id, graph.Id);
+                Commit(s => ClipComponents.Attach(s, host, component));
+                if (HasSelection(new(track.Id, host, component.Id)))
+                {
+                    Select(new(track.Id, host, component.Id));
+                }
+                break;
+            case GraphKind.Transition when track is { Kind: TrackKind.Standard } && data.Edge is { } role &&
+                data.ClipId is { } target && track.Clips.Any(c => c.Id == target && c.HasPicture):
+                Commit(s => ClipComponents.SetEdge(s, target, role, graph.Id));
+                if (ClipComponents.GetClip(Sequence, target).Effects.SingleOrDefault(e => e.Role == role) is { } edge)
+                {
+                    Select(new(track.Id, target, edge.Id));
+                }
                 break;
             case GraphKind.Transition when track is { Kind: TrackKind.Standard } && data.LeftId is { } left &&
                 data.RightId is { } right && track.Clips.Any(c => c.Id == left && c.HasPicture) &&
@@ -333,8 +359,7 @@ internal sealed partial class TimelineEditorViewModel
         else if (track is not null && selection.EffectId is { } effect &&
             !track.Clips.Any(c => c.Generator?.Id == effect))
         {
-            Commit(s => TimelineProperties.ChangeEffects(s, selection.ClipId ?? track.Id,
-                effects => effects.Where(e => e.Id != effect).ToArray()));
+            Commit(s => ClipComponents.Remove(s, selection.ClipId ?? track.Id, effect, ComponentRules?.Invoke()));
         }
         else if (selectedClips.Count > 0)
         {
@@ -503,7 +528,7 @@ internal sealed partial class TimelineEditorViewModel
     {
         if (row.Effect is { } effect)
         {
-            if (effect.Material is not null)
+            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out _))
             {
                 return effect.Parameters.GetValueOrDefault(row.Property!, row.DefaultValue);
             }

@@ -173,7 +173,7 @@ internal sealed partial class StudioController
                     return (file.Document, (ScriptVersion?)null);
                 }
                 context.ReportProgress(new("Tasks.CompileScripts"));
-                return (document, ScriptVersion.Compile(document.Scripts, token, document.Resources));
+                return (document, ScriptVersion.Compile(document.Scripts, token, document.Resources, document.Graphs));
             }, token);
             if (!ReferenceEquals(file, File) || previous != observedFiles || code.HasUnappliedChanges ||
                 !Window.IsVisible || !host.Settings.AutoRefreshAssets)

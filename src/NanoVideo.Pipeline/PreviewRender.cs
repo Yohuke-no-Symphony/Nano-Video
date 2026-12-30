@@ -18,6 +18,7 @@ internal sealed class PreviewRender
         Divisor = divisor;
     }
 
+    internal bool Simplified { get; init; }
     internal int Divisor { get; private set; }
     internal int ProxyHits { get; set; }
     internal int ProxyMisses { get; set; }

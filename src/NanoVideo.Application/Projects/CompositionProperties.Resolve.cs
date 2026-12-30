@@ -50,7 +50,13 @@ public static partial class CompositionProperties
                 {
                     effect = effect with { Parameters = new(effect.Parameters) { [key] = scalar.X } };
                 }
-                else if (effect.Material is { } material)
+                else if (edit.Value is { Count: 3 or 4 } extended &&
+                    effect.Role is EffectRole.ShaderGraph or EffectRole.PropertyGraph or EffectRole.ScriptMachine)
+                {
+                    effect = effect with { ExtendedParameters = new(effect.ExtendedParameters ?? []) { [key] = extended } };
+                }
+                else if (effect.Material is { } material &&
+                    !(effect.Role == EffectRole.VisualEffect && Guid.TryParse(key, out _)))
                 {
                     if (edit.Value is { } number)
                     {

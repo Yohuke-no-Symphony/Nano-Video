@@ -39,7 +39,7 @@ internal sealed partial class TimelineEditorViewModel
     {
         if (row.Effect is { } effect)
         {
-            if (effect.Material is not null)
+            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out _))
             {
                 if (effect.VectorParameters.TryGetValue(row.Property!, out var actual))
                 {
@@ -73,14 +73,14 @@ internal sealed partial class TimelineEditorViewModel
         }
         else if (row.Effect is { } effect)
         {
-            if (effect.Material is not null)
+            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out _))
             {
                 Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e =>
                     e with { VectorParameters = new(e.VectorParameters) { [property] = value } }));
                 return;
             }
             CommitProject(project => EffectInputs.SetVector(project, effect.Id, Guid.ParseExact(property, "N"),
-                value, TransitionPresets.All));
+                value, GraphPresets.All));
         }
         else if (row.Clip is { } clip)
         {

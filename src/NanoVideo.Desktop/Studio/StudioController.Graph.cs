@@ -88,7 +88,7 @@ internal sealed partial class StudioController
     {
         if (IsPreset)
         {
-            editor.SetGraph(TransitionPresets.Localize(CurrentDefinition!).Graph);
+            editor.SetGraph(GraphPresets.Localize(CurrentDefinition!).Graph);
         }
         else if (selectedNode is null && SequenceEditor.Selection == default)
         {
@@ -101,7 +101,7 @@ internal sealed partial class StudioController
         var switched = SwitchGraphContext();
         RefreshNavigation();
         editor.Canvas.Scripts = Document.Scripts;
-        editor.SetGraph(IsPreset ? TransitionPresets.Localize(CurrentDefinition!).Graph : GraphData);
+        editor.SetGraph(IsPreset ? GraphPresets.Localize(CurrentDefinition!).Graph : GraphData);
         if (switched)
         {
             RestoreView();
@@ -179,7 +179,7 @@ internal sealed partial class StudioController
         {
             properties.Children.Add(new InspectorHeader("Graph", selectedGraph.Name, selectedGraph.Path));
         }
-        if (CurrentDefinition is { } preset && TransitionPresets.NameId(preset) is { } presetId)
+        if (CurrentDefinition is { } preset && GraphPresets.NameId(preset) is { } presetId)
         {
             Section("Graph", UiLanguage.Resource(presetId));
             properties.Children.Add(Button(UiLanguage.Resource("GraphCopyEdit"), () => _ = RunAsync(() => CopyGraphAsync(preset.Id))));
@@ -246,7 +246,7 @@ internal sealed partial class StudioController
         }
         if (node.Kind is "GraphInput" or "GraphOutput")
         {
-            interfaceType.ItemsSource = node.Kind == "GraphInput" ? editor.InputTypes : Subgraphs.Types;
+            interfaceType.ItemsSource = node.Kind == "GraphInput" ? editor.InputTypes : GraphModes.OutputTypes(editor.Canvas.Mode);
             interfaceType.IsEnabled = !node.Settings.ContainsKey("Role");
             interfaceType.SelectedItem = node.Ports[0].Type;
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphPortType"), interfaceType));
@@ -312,7 +312,7 @@ internal sealed partial class StudioController
         if (node.Kind == "Subgraph")
         {
             var file = Document.Graphs.FirstOrDefault(graph => graph.Id == node.GraphId);
-            var children = Document.Graphs.Where(g => g.Kind == GraphKind.Subgraph && g.Id != currentGraphId);
+            var children = Document.Graphs.Where(g => g.Kind == GraphModes.ChildKind(editor.Canvas.Mode) && g.Id != currentGraphId && CanReference(g));
             var subgraph = References("InspectorSubgraph", children.Select(g => (g.Id, g.Name)), node.GraphId);
             properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphSubgraphFile"),
                 DraftPicker(subgraph, nameof(VisualNode.GraphId))));
@@ -359,14 +359,14 @@ internal sealed partial class StudioController
         var kind = node.Kind switch
         {
             "GraphInput" when !node.Settings.ContainsKey("Role") &&
-                node.Ports is [{ Type: "Audio" or "Layer" or "Notes" }] => InputAssetKind(node),
+                node.Ports is [{ Type: "Audio" or "Layer" or "Notes" or "Texture2D" }] => InputAssetKind(node),
             "Audio" => AssetKind.Audio,
             "Midi" => AssetKind.Midi,
             "Image" => AssetKind.Image,
             _ => (AssetKind?)null
         };
         var asset = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        if (node.Kind == "Marker")
+        if (node.Kind is "Marker" or "OnMarker" or "VfxMarker")
         {
             asset.Items.Add(Choice("GraphInstanceBinding"));
             asset.SelectedIndex = 0;
@@ -501,7 +501,9 @@ internal sealed partial class StudioController
             }
             properties.Children.Add(Button(UiLanguage.Resource("Editor"), () => _ = RunAsync(() => OpenCodeAsync(node.Id))));
         }
-        var ports = node.Ports.Where(p => !p.IsOutput && p.Type is "Number" or "Vector2").ToArray();
+        var ports = node.Ports.Where(p => !p.IsOutput && p.Widget != "hide" &&
+            (p.Type is "Number" or "Vector2" || node.Kind is "Shader" or "Subgraph" && p.Type is "Vector3" or "Vector4")).ToArray();
+        var channels = new Dictionary<string, TextBox>();
         var editors = new Dictionary<string, TextBox>();
         if (ports.Length > 0)
         {
@@ -548,7 +550,22 @@ internal sealed partial class StudioController
             foreach (var port in ports)
             {
                 var connected = wired.Contains(port.Id);
-                if (port.Type == "Vector2")
+                if (port.Type is "Vector3" or "Vector4")
+                {
+                    var box = new TextBox { Name = "GraphChannels_" + port.Id, IsEnabled = !connected };
+                    if (connected)
+                    {
+                        UiLanguage.Bind(box, TextBox.TextProperty, "GraphConnected");
+                    }
+                    else
+                    {
+                        box.Text = node.Settings.GetValueOrDefault(port.Id, "");
+                        box.PlaceholderText = port.ExtendedDefaultValue is { } initial ? GraphInputDefaults.Format(initial) : port.Type;
+                        channels.Add(port.Id, box);
+                    }
+                    properties.Children.Add(new InspectorRow(PortLabel(node, port), box));
+                }
+                else if (port.Type == "Vector2")
                 {
                     var axes = NodeInputs.Components(node, port);
                     var pair = new VectorEditor(Field(axes[0], connected || wired.Contains(axes[0].Id)),
@@ -566,6 +583,10 @@ internal sealed partial class StudioController
                 }
             }
         }
+        var shaderSettings = GraphModes.IsShader(editor.Canvas.Mode) ||
+            node.Kind == "GraphInput" && (editor.Canvas.Mode is GraphKind.Property or GraphKind.Script ||
+                node.Ports[0].Type is "Vector3" or "Vector4")
+            ? ShaderNodeFields(node) : null;
         VisualNode ReadProperties()
         {
             var scale = ReadNumericProperty(gain.Text, UiLanguage.Get("GraphGain"), true);
@@ -628,6 +649,13 @@ internal sealed partial class StudioController
                     updated = NodeInputs.WithValue(updated, id, input.Text ?? "");
                 }
             }
+            foreach (var (id, input) in channels)
+            {
+                if (input.Text != node.Settings.GetValueOrDefault(id, ""))
+                {
+                    updated = NodeInputs.WithChannels(updated, id, input.Text ?? "");
+                }
+            }
             var nodeName = name.Value;
             ArgumentException.ThrowIfNullOrWhiteSpace(nodeName, UiLanguage.Get("GraphNodeName"));
             if (node.Kind is "GraphInput" or "GraphOutput")
@@ -640,7 +668,8 @@ internal sealed partial class StudioController
                     Ports = node.Kind == "GraphInput" && type == "Vector2"
                         ? Subgraphs.Port(true, nodeName, type, node.X, node.Y, new Vector2(
                             ReadNumericProperty(initialX.Text, "X", false), ReadNumericProperty(initialY.Text, "Y", false))).Ports
-                        : Subgraphs.Port(node.Kind == "GraphInput", nodeName, type, node.X, node.Y, value).Ports
+                        : node.Kind == "GraphInput" ? GraphModes.Input(nodeName, type, node.X, node.Y, value).Ports
+                            : GraphModes.Output(nodeName, type, node.X, node.Y).Ports
                 };
             }
             if (node.Kind is "SetVariable" or "GetVariable")
@@ -651,13 +680,14 @@ internal sealed partial class StudioController
             {
                 Label = nodeName, Gain = scale, Color = Color.Parse(color.Text!).ToUInt32(),
                 MaterialId = material is null ? node.MaterialId : (material.SelectedItem as ComboBoxItem)?.Tag as Guid?,
-                AssetId = kind.HasValue || node.Kind == "Marker" ? (asset.SelectedItem as ComboBoxItem)?.Tag as Guid? : node.AssetId
+                AssetId = kind.HasValue || node.Kind is "Marker" or "OnMarker" or "VfxMarker" ? (asset.SelectedItem as ComboBoxItem)?.Tag as Guid? : node.AssetId
             };
         }
 
         properties.Children.Add(Button(UiLanguage.Resource("Properties"), () => _ = RunAsync(() =>
         {
-            ReplaceNode(ReadProperties());
+            var updated = ReadProperties();
+            ReplaceNode(shaderSettings?.Invoke(updated) ?? updated);
             return Task.CompletedTask;
         }), true));
 

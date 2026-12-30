@@ -93,7 +93,7 @@ internal static partial class McpPropertyTools
             }
             if (field.AssetKind.HasValue || field.ProjectFont)
             {
-                var raw = material is not null ? "Textures." + key : target.Effect is not null ? "Bindings." + key : key;
+                var raw = target.IsMaterial(key) ? "Textures." + key : target.Effect is not null ? "Bindings." + key : key;
                 if (filter is not null && filter != raw && filter != key)
                 {
                     throw McpInputs.Invalid("field");
@@ -109,6 +109,14 @@ internal static partial class McpPropertyTools
                 continue;
             }
             var (minimum, maximum, unit) = Range(field);
+            if (target.Parameter(key) is { } parameter)
+            {
+                (minimum, maximum) = (parameter.Minimum, parameter.Maximum);
+            }
+            if (target.GraphInput(key) is { Ports: [var graphPort] })
+            {
+                (minimum, maximum) = (graphPort.Minimum, graphPort.Maximum);
+            }
             if (parameters?.FirstOrDefault(p => p.Name == key) is { } shader)
             {
                 minimum = shader.Minimum;
@@ -207,8 +215,13 @@ internal static partial class McpPropertyTools
         }
         if (target.Effect is { } effect)
         {
-            return (effect.Material?.MaterialId ?? effect.GraphId, effect.Material?.Values.ContainsKey(key) == true ||
-                effect.Parameters.ContainsKey(key) || effect.VectorParameters.ContainsKey(key));
+            if (target.Parameter(key) is not null)
+            {
+                return (null, false);
+            }
+            return (target.IsMaterial(key) ? effect.Material?.MaterialId : effect.GraphId,
+                effect.Material?.Values.ContainsKey(key) == true || effect.Parameters.ContainsKey(key) ||
+                effect.VectorParameters.ContainsKey(key) || effect.ExtendedParameters?.ContainsKey(key) == true);
         }
         if (target.Component is { } component)
         {

@@ -5,4 +5,6 @@ internal sealed record McpReference(Guid ObjectId, string Property, Guid SourceI
 {
     public Guid[] InstancePath { get; init; } = [];
     public Guid? SourceTimelineId { get; init; } = TimelineId;
+    public bool Suspended { get; init; }
+    public Guid? OverrideId { get; init; }
 }

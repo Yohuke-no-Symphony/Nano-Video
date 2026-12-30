@@ -85,10 +85,15 @@ internal sealed partial class LayerEffectEditorViewModel : ObservableObject, IDi
                 var title = $"{Channel(property)} ← {string.Join(" · ", drivers.Select(driver => Signal(project, source, driver)))}";
                 Steps.Add(new(title, true, Refresh) { Driver = property });
             }
-            foreach (var effect in source.Effects)
+            foreach (var effect in source.Effects.Where(effect => effect.Stage != ComponentStage.Transition))
             {
-                var title = effect.Material != null ? project.Resources.FirstOrDefault(item => item.Id == effect.Material.MaterialId)?.Name :
-                    project.Graphs.FirstOrDefault(graph => graph.Id == effect.GraphId)?.Name;
+                var title = effect.UsesGraph ? project.Graphs.FirstOrDefault(graph => graph.Id == effect.GraphId)?.Name :
+                    effect.Material is { } material ? project.Resources.FirstOrDefault(item => item.Id == material.MaterialId)?.Name :
+                    UiLanguage.Get(ComponentCatalog.Get(effect.Role).LabelId);
+                if (title == null && VfxPresets.All.FirstOrDefault(graph => graph.Id == effect.GraphId) is { } preset)
+                {
+                    title = VfxPresets.Localize(preset).Name;
+                }
                 Steps.Add(new(title ?? UiLanguage.Get("Missing"), true, Refresh) { Effect = effect });
             }
             foreach (var curve in source.Curves.Where(item => item.Property != nameof(Clip.Volume)))

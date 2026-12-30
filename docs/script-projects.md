@@ -6,7 +6,7 @@
 
 | 需求 | 入口 | 示例 |
 | --- | --- | --- |
-| 给片段、轨道或组增加可调节的功能 | 创建「实时组件」，用 `[ComponentMenu]` 标出入口。通过「添加组件」或拖入脚本使用 | [Pulse.cs](../Templates/NightVoyage/Assets/Pulse.cs) 的 `energy` 接音乐来源，`gain` 为手动幅度，`light` 供属性驱动读取 |
+| 给片段、轨道或组增加可调节的功能 | 创建「实时组件」，用 `[AddComponentMenu]` 标出入口。通过「添加组件」或拖入脚本使用 | [Pulse.cs](../Templates/NightVoyage/Assets/Pulse.cs) 的 `energy` 接音乐来源，`gain` 为手动幅度，`light` 供属性驱动读取 |
 | 在节点图里计算或绘制 | 创建计算或绘制脚本，声明 `[NodeMenu]` 入口和端口，再添加到节点图 | 下文的频谱光晕。运行时使用的材质、贴图和样式还需满足[依赖收集约定](materials-and-styles.md#节点图与脚本) |
 | 根据当前工程批量生成可编辑内容 | 创建「编辑工具」，用 `[EditorTool]` 声明入口。通过「代码 → 工程编辑工具」执行 | [Chapters.cs](../Templates/NightVoyage/Assets/Chapters.cs) 按 12 个章节生成标题与入场动画 |
 
@@ -16,7 +16,7 @@
 
 ## 自定义组件检查器
 
-工作台通过静态声明生成字段。查看、选择或拖入脚本不会授予运行权限。以下属性可以放进现有的 `[ComponentMenu]` 类型里。
+工作台通过静态声明生成字段。查看、选择或拖入脚本不会授予运行权限。以下属性可以放进现有的 `[AddComponentMenu]` 类型里。已有的 `[ComponentMenu]` 仍然可用，同一个类只声明一个菜单入口。
 
 ```csharp
 [Input("offset", "偏移", 24, Group = "布局", Order = 1, Unit = "px"), Range(0, 500)]
@@ -32,6 +32,54 @@ public double Position { get; private set; }
 `Group` 相同的输入会放进同一折叠区，输出单独分组。`Order` 越小越靠前，相同顺序按声明排列。`Unit` 只改变显示，`Range` 约束输入数值。颜色用 `uint`，二维向量用 `NanoVideo.Core.Projects.Vector2`。修改显示名、分组或顺序时保留第一个参数中的 ID，以便已有工程继续关联。
 
 `Guid` 输入可以通过 [ComponentObjectKind](../src/NanoVideo.Scripting/ComponentObjectKind.cs) 限定引用类型。把工程内的 `.nvstyle` 拖到上例的「标题样式」即可关联，图片和材质会被拒绝。未指定类型时使用 `Any`。检查器和逐帧求值都会校验引用类型。声明出错时从控制台跳转到成员。查看本帧输入、输出和附加调试器的方法见[运行日志](scripting.md#运行日志)。
+
+## 在挂载时检查依赖
+
+- `[DisallowMultipleComponent]` 让同一宿主只能保留一个该类型的实例。标在基类上时，所有派生组件共享一个名额。停用组件仍会占用名额。
+- `[RequireComponent(typeof(Title))]` 会在挂载时一并添加所需的同工程组件。`[RequireComponent("TextMotion")]` 要求文字动态组件，在空片段上会同时创建文字内容。已有其他内容、依赖环或重复挂载会使整次操作失败。移除组件前请先解除引用。
+- 更换内容会停用失去依赖的组件并保留参数。恢复原内容后，按依赖顺序重新启用各组件。
+- `[CustomEditor(typeof(Title), true)]` 在编译时登记检查器类型，第二个参数允许派生类继承这项声明。`ComponentSchema.CustomEditorType` 可供查询。工作台按声明的输入输出绘制表单，不会在工作台进程中执行自定义检查器代码。
+
+## 恢复跨帧状态
+
+需要加速度、累积值之类的历史量时，可以实现 [IStatefulComponent](../src/NanoVideo.Core/Scripting/IStatefulComponent.cs)。以下脚本将速度积分为可绑定的位置。
+
+```csharp
+using System;
+using NanoVideo.Core.Frames;
+using NanoVideo.Core.Scripting;
+using NanoVideo.Scripting;
+
+[AddComponentMenu("运动/位移积分")]
+[SimulationRate(120)]
+public sealed class Integrator : IStatefulComponent
+{
+    [Input("speed", "速度", 80, Unit = "px/s")]
+    public double Speed { get; set; }
+
+    [Output("position", "位置", Unit = "px")]
+    public double Position { get; private set; }
+
+    private double distance;
+
+    public void Initialize(FrameContext frame, ComponentInputs inputs) => distance = 0;
+
+    public void Advance(FrameContext frame, ComponentInputs inputs, double deltaSeconds)
+    {
+        distance += Speed * deltaSeconds;
+    }
+
+    public byte[] CaptureState() => BitConverter.GetBytes(distance);
+    public void RestoreState(ReadOnlySpan<byte> state) => distance = BitConverter.ToDouble(state);
+    public void Evaluate(FrameContext frame, ComponentInputs inputs) => Position = distance;
+}
+```
+
+1. 初始化时读取起点输入。之后按 `SimulationRate` 指定的频率执行 `Advance`，每次使用该步结束时间处的曲线和其他输入。省略频率时为每秒 60 步，分数频率可写 `[SimulationRate(24000, 1001)]`。
+2. `CaptureState` 应包含下一步必需的全部状态，包括自定义随机数发生器的进度。回拖和工作进程恢复时，可以在新实例上调用 `RestoreState`，之后继续推进。预览和导出的帧率可不同。
+3. `Evaluate` 读取最近完成的固定步，按显示帧的时间输出结果。不要在这里更新历史量。多次读取同一时间、反向拖动和分段导出都应得到相同结果。
+
+状态按编译版本、宿主、组件和嵌套实例路径隔离。裁剪片段后仍从原局部起点计算，导出选段时勾选重启动画才重设起点。修改参数或关键帧会重新计算。状态缓存只用于加速，丢失后可从初始状态重放。请避免把模拟状态存在静态字段、外部文件或当前系统时间中。
 
 ## 复制脚本和共用辅助类
 

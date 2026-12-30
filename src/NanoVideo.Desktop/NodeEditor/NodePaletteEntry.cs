@@ -10,9 +10,10 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
     public ScriptAsset? Script { get; init; }
     public GraphAsset? Definition { get; init; }
 
-    public static NodePaletteEntry ForProject(ScriptAsset[] scripts, GraphAsset[]? graphs = null, bool child = false)
+    public static NodePaletteEntry ForProject(ScriptAsset[] scripts, GraphAsset[]? graphs = null, bool child = false,
+        GraphKind mode = GraphKind.Subgraph, ShaderGraphStage? stage = null)
     {
-        var root = CreateRoot(child);
+        var root = WithModes(child, mode);
         var categories = root.Children.ToList();
         if (child)
         {
@@ -20,7 +21,7 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
         }
         if (graphs is { Length: > 0 })
         {
-            categories.Add(Category("AssetSubgraphs", "Graph", graphs.OrderBy(item => item.Name).Select(item =>
+            categories.Add(Category("AssetSubgraphs", "Graph", graphs.Where(item => item.Kind == GraphModes.ChildKind(mode)).OrderBy(item => item.Name).Select(item =>
                 new NodePaletteEntry(item.Name, "Graph", "Subgraph", null, []) { Definition = item }).ToArray()));
         }
         foreach (var script in scripts.Where(s => s.IsNode).OrderBy(s => s.MenuPath).ThenBy(s => s.Label))
@@ -28,7 +29,28 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
             var path = script.MenuPath?.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             AddScript(categories, path is { Length: > 0 } ? path : [UiLanguage.Get("NodeProjectScripts"), script.Label], script);
         }
-        return root with { Children = categories.ToArray() };
+        var legal = mode == GraphKind.Shader && stage is { } selected ? ShaderGraphs.ForStage(selected) : null;
+        NodePaletteEntry[] Filter(IEnumerable<NodePaletteEntry> nodes)
+        {
+            List<NodePaletteEntry> visible = [];
+            foreach (var node in nodes)
+            {
+                if (node.Kind is { } kind)
+                {
+                    if (GraphModes.Supports(mode, kind) && (legal is null ||
+                        kind is "GraphInput" or "BlackboardRead" or "Subgraph" || legal.Contains(kind)))
+                    {
+                        visible.Add(node);
+                    }
+                }
+                else if (Filter(node.Children) is { Length: > 0 } children)
+                {
+                    visible.Add(node with { Children = children });
+                }
+            }
+            return [.. visible];
+        }
+        return root with { Children = Filter(categories) };
     }
 
     private static void AddScript(List<NodePaletteEntry> entries, string[] path, ScriptAsset script)
@@ -53,7 +75,44 @@ internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind,
         entries[index] = entries[index] with { Children = children.ToArray() };
     }
 
-    public static NodePaletteEntry Root => CreateRoot(false);
+    public static NodePaletteEntry Root => WithModes(false, null);
+
+    private static NodePaletteEntry WithModes(bool child, GraphKind? mode)
+    {
+        var root = CreateRoot(child);
+        var categories = root.Children.ToList();
+        if (mode is null or GraphKind.Vfx)
+        {
+            categories.InsertRange(0,
+            [
+                Section("GraphVfxSource", "Effect", "VfxPoint", "VfxRectangle", "VfxCircle", "VfxTextOutline", "VfxImageMask"),
+                Section("GraphVfxSpawn", "Clock", "VfxBeat", "VfxNote", "VfxMarker", "VfxEmit", "VfxInitialize"),
+                Section("GraphVfxSimulate", "Curve", "VfxParticle", "VfxField", "VfxMotion", "VfxCollision"),
+                Section("GraphVfxOutput", "Image", "VfxTrail", "VfxColor", "VfxDraw")
+            ]);
+        }
+        if (mode is null or GraphKind.Shader or GraphKind.ShaderSubgraph)
+        {
+            categories.InsertRange(0,
+            [
+                Section("ShaderGraphStages", "Shader", "ShaderVertex", "ShaderPixel", "ShaderCompute", "ShaderComputeBuffer"),
+                Section("ShaderGraphTextures", "Image", "ShaderTexture", "ShaderTextureB", "ShaderSample", "ShaderHistory"),
+                Section("ShaderGraphBuffers", "Graph", "ShaderBufferHistory", "ShaderBufferRead", "ShaderIndex"),
+                Section("ShaderGraphCoordinates", "Screen", "ShaderPosition", "ShaderUV", "ShaderTime", "ShaderResolution"),
+                Section("ShaderGraphValues", "Properties", "ShaderVector3", "ShaderVector4", "ShaderPackColor", "ShaderSplit",
+                    "ShaderAdd", "ShaderMultiply", "ShaderLerp", "ShaderOffset", "ShaderScale", "ShaderFunction")
+            ]);
+        }
+        if (mode is not (GraphKind.Vfx or GraphKind.Shader or GraphKind.ShaderSubgraph))
+        {
+            categories.Insert(0, Section("LogicChannels", "Properties", [.. LogicGraphs.Channels]));
+        }
+        if (mode is null or GraphKind.Script)
+        {
+            categories.Insert(0, Section("ScriptSignals", "Timeline", [.. LogicGraphs.Events]));
+        }
+        return root with { Children = [.. categories] };
+    }
 
     private static NodePaletteEntry CreateRoot(bool child) => Category("NodePalette", "Library",
         Category("NodeInputsAndAnalysis", "Waveform",

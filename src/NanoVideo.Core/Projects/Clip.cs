@@ -1,46 +1,194 @@
+using System.Text.Json.Serialization;
+
 namespace NanoVideo.Core.Projects;
 
-public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, double Duration)
+public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, double Duration) : IComponentHost
 {
-    [System.Text.Json.Serialization.JsonIgnore]
+    // v1 字段是分槽组件的序列化入口。复制和 with 编辑只更改对应的槽。
+    [JsonIgnore]
+    public ClipComponentStack ComponentStack { get; private init; } = new() { Content = ContentComponent.Create(Kind) };
+
+    [JsonIgnore]
+    public IEnumerable<ClipComponent> MountedComponents => ComponentStack.Items;
+
+    public T? GetComponent<T>() where T : ClipComponent => MountedComponents.OfType<T>().FirstOrDefault();
+
+    public ClipKind Kind
+    {
+        get => ComponentStack.Content?.Kind ?? ClipKind.Empty;
+        init => ComponentStack = ComponentStack.WithKind(value);
+    }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ContentDisabled
+    {
+        get => ComponentStack.Content is { Enabled: false };
+        init
+        {
+            if (ComponentStack.Content is { } content && value == content.Enabled)
+            {
+                ComponentStack = ComponentStack with { Content = content with { Enabled = !value } };
+            }
+        }
+    }
+
+    public Clip WithContent(ContentComponent? source) =>
+        this with { ComponentStack = ComponentStack with { Content = source } };
+
+    [JsonIgnore]
+    public EffectInstance? ContentMaterial =>
+        Effects.FirstOrDefault(effect => effect.Role == EffectRole.ContentMaterial);
+
+
+    [JsonIgnore]
     public double End => Start + Duration;
     public int? RenderQueue { get; init; }
     public Guid? QueueSourceId { get; init; }
-    public Guid? AssetId { get; init; }
-    public TextLayer? Text { get; init; }
-    public ShapeLayer? Shape { get; init; }
+    public Guid? AssetId
+    {
+        get => ComponentStack.Content?.AssetId;
+        init
+        {
+            if (ComponentStack.Content is ContentComponent source)
+            {
+                ComponentStack = ComponentStack with { Content = source with { AssetId = value } };
+            }
+            else if (value is not null)
+            {
+                throw new ArgumentException(nameof(AssetId));
+            }
+        }
+    }
+    public TextLayer? Text
+    {
+        get => (ComponentStack.Content as TextContent)?.Text;
+        init
+        {
+            if (ComponentStack.Content is TextContent source)
+            {
+                ComponentStack = ComponentStack with { Content = source with { Text = value } };
+            }
+            else if (value is not null)
+            {
+                throw new ArgumentException(nameof(Text));
+            }
+        }
+    }
+    public ShapeLayer? Shape
+    {
+        get => (ComponentStack.Content as ShapeContent)?.Shape;
+        init
+        {
+            if (ComponentStack.Content is ShapeContent source)
+            {
+                ComponentStack = ComponentStack with { Content = source with { Shape = value } };
+            }
+            else if (value is not null)
+            {
+                throw new ArgumentException(nameof(Shape));
+            }
+        }
+    }
     public LayerBox? Box { get; init; }
-    public LayerMask? Mask { get; init; }
-    public Guid? CompositionId { get; init; }
+    public LayerMask? Mask
+    {
+        get => ComponentStack.Mask;
+        init => ComponentStack = ComponentStack with { Mask = value };
+    }
+    public Guid? CompositionId
+    {
+        get => (ComponentStack.Content as CompositionContent)?.CompositionId;
+        init
+        {
+            if (ComponentStack.Content is CompositionContent source)
+            {
+                ComponentStack = ComponentStack with { Content = source with { CompositionId = value } };
+            }
+            else if (value is not null)
+            {
+                throw new ArgumentException(nameof(CompositionId));
+            }
+        }
+    }
     public CompositionOverride[] PropertyOverrides { get; init; } = [];
     public Dictionary<Guid, string> TextOverrides { get; init; } = [];
     public Dictionary<Guid, Guid> ImageOverrides { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SuspendedCompositionOverride[]? SuspendedOverrides { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EffectInstance[]? SuspendedGenerators { get; init; }
     public string? FieldName { get; init; }
     public Guid? StyleLink { get; init; }
     public Guid? AnimationLink { get; init; }
     public Guid? EffectsLink { get; init; }
     public double LocalOffset { get; init; }
     public double? LocalDuration { get; init; }
-    public bool IncludeAudio { get; init; } = true;
-    [System.Text.Json.Serialization.JsonIgnore]
-    public bool HasSound => Kind == ClipKind.Audio || (Kind is ClipKind.Video or ClipKind.Composition && IncludeAudio);
-    [System.Text.Json.Serialization.JsonIgnore]
-    public bool HasPicture => Kind is ClipKind.Video or ClipKind.Image or ClipKind.Effect or ClipKind.Text
-        or ClipKind.Shape or ClipKind.Composition or ClipKind.Adjustment;
-    public EffectInstance? Generator { get; init; }
-    public EffectInstance[] Effects { get; init; } = [];
-    public ScriptComponent[] Components { get; init; } = [];
-    public ClipTransform Transform { get; init; } = new();
+    public bool IncludeAudio
+    {
+        get => ComponentStack.Content?.IncludeAudio ?? true;
+        init
+        {
+            if (ComponentStack.Content is ContentComponent source)
+            {
+                ComponentStack = ComponentStack with { Content = source with { IncludeAudio = value } };
+            }
+            else if (!value)
+            {
+                throw new ArgumentException(nameof(IncludeAudio));
+            }
+        }
+    }
+    [JsonIgnore]
+    public bool HasSound => !ContentDisabled && (Kind == ClipKind.Audio || (Kind is ClipKind.Video or ClipKind.Composition && IncludeAudio));
+    [JsonIgnore]
+    public bool HasPicture => (!ContentDisabled && Kind is ClipKind.Video or ClipKind.Image or ClipKind.Effect or ClipKind.Text
+        or ClipKind.Shape or ClipKind.Composition or ClipKind.Adjustment) ||
+        Effects.Any(e => e.Role == EffectRole.VisualEffect && e.Enabled && !e.MissingDependency && e.UsesGraph);
+    public EffectInstance? Generator
+    {
+        get => (ComponentStack.Content as GeneratorContent)?.Generator;
+        init
+        {
+            if (ComponentStack.Content is GeneratorContent source)
+            {
+                ComponentStack = ComponentStack with { Content = source with { Generator = value } };
+            }
+            else if (value is not null)
+            {
+                throw new ArgumentException(nameof(Generator));
+            }
+        }
+    }
+    public EffectInstance[] Effects
+    {
+        get => ComponentStack.Effects;
+        init => ComponentStack = ComponentStack with { Effects = value ?? throw new ArgumentNullException(nameof(value)) };
+    }
+    public ScriptComponent[] Components
+    {
+        get => ComponentStack.Scripts;
+        init => ComponentStack = ComponentStack with { Scripts = value ?? throw new ArgumentNullException(nameof(value)) };
+    }
+    public ClipTransform Transform
+    {
+        get => ComponentStack.Transform;
+        init => ComponentStack = ComponentStack with { Transform = value ?? throw new ArgumentNullException(nameof(value)) };
+    }
     public Vector2 Focus { get; init; } = new(.5, .5);
-    [System.Text.Json.Serialization.JsonIgnore]
+    [JsonIgnore]
     public double FocusX { get => Focus.X; init => Focus = Focus with { X = value }; }
-    [System.Text.Json.Serialization.JsonIgnore]
+    [JsonIgnore]
     public double FocusY { get => Focus.Y; init => Focus = Focus with { Y = value }; }
     public AnimationCurve[] Curves { get; init; } = [];
     public Dictionary<string, PropertyDriver[]> Drivers { get; init; } = [];
     public Dictionary<string, PropertyBake[]> Bakes { get; init; } = [];
     public double SourceIn { get; init; }
     public double? SourceDuration { get; init; }
+
+    /// <summary>替换为较短的媒体时保留原剪辑区间。超出源范围的画面保持末帧，声音静音。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExtendSource { get; init; }
+
     public double Speed { get; init; } = 1;
     public double Volume { get; init; } = 1;
     public bool Muted { get; init; }

@@ -1,7 +1,8 @@
 namespace NanoVideo.Core.Projects;
 
 /// <summary>以图层中心为基准的局部透明蒙版。</summary>
-public sealed record LayerMask
+[NanoVideo.Core.Scripting.DisallowMultipleComponent]
+public sealed record LayerMask : ClipComponent
 {
     public VectorKind Kind { get; init; }
     public double Width { get; init; } = 320;

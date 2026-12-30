@@ -40,6 +40,7 @@ public static partial class TimelineEdit
         var audio = new Clip(Guid.NewGuid(), clip.Name, ClipKind.Audio, clip.Start, clip.Duration)
         {
             AssetId = clip.AssetId, SourceIn = clip.SourceIn, SourceDuration = clip.SourceDuration, Speed = clip.Speed,
+            ExtendSource = clip.ExtendSource,
             LocalOffset = clip.LocalOffset, LocalDuration = clip.LocalDuration, Volume = clip.Volume, Muted = clip.Muted,
             FadeIn = clip.FadeIn, FadeOut = clip.FadeOut, Curves = VolumeCurves(clip.Curves),
             Drivers = VolumeDrivers(clip.Drivers), Bakes = VolumeBakes(clip.Bakes)
@@ -125,6 +126,15 @@ public static partial class TimelineEdit
                     return;
                 }
                 var part = Retime(clip, start, end - start, false);
+                // 切分保留原来的外侧边缘，避免在新切点额外插入两次淡变。
+                if (part.Effects.Any(e => e.Stage == ComponentStage.Transition))
+                {
+                    part = part with
+                    {
+                        Effects = part.Effects.Where(e => (e.Role != EffectRole.Entrance || start <= clip.Start + EPSILON)
+                            && (e.Role != EffectRole.Exit || end >= clip.End - EPSILON)).ToArray()
+                    };
+                }
                 if (clips.Count == first)
                 {
                     if (part.Generator is { } generator)
@@ -132,6 +142,7 @@ public static partial class TimelineEdit
                         retainedEffects.Add(generator.Id);
                     }
                     retainedEffects.UnionWith(part.Effects.Select(e => e.Id));
+                    retainedEffects.UnionWith((part.SuspendedGenerators ?? []).Select(e => e.Id));
                 }
                 else
                 {
@@ -151,6 +162,8 @@ public static partial class TimelineEdit
                     part = part with
                     {
                         Id = copy, Generator = part.Generator is null ? null : CopyEffect(part.Generator),
+                        SuspendedGenerators = part.SuspendedGenerators?.Select(CopyEffect).ToArray(),
+                        SuspendedOverrides = part.SuspendedOverrides?.Select(p => p with { Edit = p.Edit.Copy() }).ToArray(),
                         Effects = part.Effects.Select(CopyEffect).ToArray()
                     };
                     splits.Add(new(clip.Id, part.Id, start, objects));

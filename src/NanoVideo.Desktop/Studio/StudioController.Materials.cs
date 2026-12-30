@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
@@ -34,10 +35,17 @@ internal sealed partial class StudioController
         properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", assets.Model.Find(asset.Id)?.References ?? 0)));
         var shaders = Document.Scripts.Where(s => s.Kind == "Shader" && !s.Missing).ToArray();
         var names = shaders.Select(s => s.Path ?? s.Label).ToArray();
-        var mainShader = new AssetReferenceField(asset.Id, nameof(MaterialAsset.ShaderId), ["Shader"], asset.ShaderId, false);
+        var graphs = Document.Graphs.Where(g => g.Kind == GraphKind.Shader && asset.Passes.Length == 0).ToArray();
+        var sourceGraph = graphs.FirstOrDefault(g => g.Id == asset.ShaderId);
+        var mainShader = DescribeReference(Document, asset.Id, nameof(MaterialAsset.ShaderId));
         properties.Children.Add(new InspectorRow("Shader", ReferencePicker(mainShader,
-            shaders.Select((shader, i) => ((Guid?)shader.Id, names[i])).ToArray(), asset.ShaderId, "MaterialShader")));
-        if (shaders.Length == 0)
+            [.. shaders.Select((shader, i) => ((Guid?)shader.Id, names[i])),
+                .. graphs.Select(g => ((Guid?)g.Id, g.Name))], asset.ShaderId, "MaterialShader")));
+        if (sourceGraph is not null)
+        {
+            properties.Children.Add(Button(UiLanguage.Resource("OpenGraph"), () => OpenGraphFile(sourceGraph.Id)));
+        }
+        if (shaders.Length == 0 && graphs.Length == 0)
         {
             properties.Children.Add(Button(UiLanguage.Resource("ProjectShader"),
                 () => _ = RunAsync(() => CreateScriptAsync("Shader", assets.Model.CurrentFolder))));
@@ -72,8 +80,11 @@ internal sealed partial class StudioController
         {
             properties.Children.Add(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap });
         }
-        Section("Layers", "Pass", Button(UiLanguage.Resource("MaterialAddPass"), () =>
-            Save(asset with { Passes = [.. asset.Passes, new(Guid.Empty)] })));
+        if (sourceGraph is null)
+        {
+            Section("Layers", "Pass", Button(UiLanguage.Resource("MaterialAddPass"), () =>
+                Save(asset with { Passes = [.. asset.Passes, new(Guid.Empty)] })));
+        }
         for (var i = 0; i < asset.Passes.Length; i++)
         {
             var index = i;
@@ -149,6 +160,18 @@ internal sealed partial class StudioController
             SequenceText("PS", stage.PixelEntry, v => Stage(stage with { PixelEntry = v }), panel: advanced);
             SequenceText("CS", stage.ComputeEntry ?? "", v => Stage(stage with { ComputeEntry = v.Length > 0 ? v : null }), panel: advanced);
             SequenceText("Keyword", stage.EnabledBy ?? "", v => Stage(stage with { EnabledBy = v }), panel: advanced);
+            if (!string.IsNullOrWhiteSpace(stage.VertexEntry))
+            {
+                SequenceNumber(UiLanguage.Resource("ShaderMeshColumns"), stage.MeshColumns,
+                    v => Stage(stage with { MeshColumns = checked((int)Math.Max(0, v)) }), panel: advanced);
+                SequenceNumber(UiLanguage.Resource("ShaderMeshRows"), stage.MeshRows,
+                    v => Stage(stage with { MeshRows = checked((int)Math.Max(0, v)) }), panel: advanced);
+            }
+            if (!string.IsNullOrWhiteSpace(stage.ComputeEntry))
+            {
+                SequenceNumber(UiLanguage.Resource("PortCount"), stage.ElementCount,
+                    v => Stage(stage with { ElementCount = checked((int)Math.Max(0, v)) }), panel: advanced);
+            }
         }
         Section("Effect", UiLanguage.Resource("MaterialSettings"));
         SequenceText("Keywords", string.Join(" ", asset.Keywords), value => Save(asset with { Keywords = value.Split(' ', StringSplitOptions.RemoveEmptyEntries) }));
@@ -228,18 +251,26 @@ internal sealed partial class StudioController
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffects(s, clip?.Id ?? track.Id,
                 list => [.. list, MaterialEdits.Duplicate(effect)])));
         duplicate.Name = "MaterialDuplicate";
+        duplicate.IsVisible = !ComponentCatalog.Get(effect.Role).DisallowMultiple;
         var actions = Row(ResourceButton("MaterialEditShared", "Open", material.MaterialId), follow, duplicate);
         actions.Spacing = 4;
         actions.HorizontalAlignment = HorizontalAlignment.Right;
         effects.Children.Add(actions);
-        var materialField = new AssetReferenceField(effect.Id, nameof(MaterialInstance.MaterialId), ["Material"], material.MaterialId, false)
+        if (effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect)
         {
-            Locked = TimelineProperties.IsLocked(Document.Sequence, track)
-        };
-        var choices = Document.Resources.Where(item => !item.Missing && item.Extension == ".nvmat");
-        effects.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectMaterial"),
-            ReferencePicker(materialField, choices.Select(item => ((Guid?)item.Id, item.Name)).ToArray(),
-                material.MaterialId, "InspectorMaterial")));
+            MaterialSlot(effects, effect.Id, nameof(MaterialInstance.MaterialId), "InspectorMaterial");
+        }
+        else
+        {
+            var materialField = new AssetReferenceField(effect.Id, nameof(MaterialInstance.MaterialId), ["Material"], material.MaterialId, false)
+            {
+                Locked = TimelineProperties.IsLocked(Document.Sequence, track)
+            };
+            var choices = Document.Resources.Where(item => !item.Missing && item.Extension == ".nvmat");
+            effects.Children.Add(new InspectorRow(UiLanguage.Resource("ProjectMaterial"),
+                ReferencePicker(materialField, choices.Select(item => ((Guid?)item.Id, item.Name)).ToArray(),
+                    material.MaterialId, "InspectorMaterial")));
+        }
         effects.Children.Add(new MaterialCompositionView(preview, transport));
         SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, v => Update(e => e with { Enabled = v }), effects);
         SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, v => Update(e => e with { Start = v }), panel: effects);

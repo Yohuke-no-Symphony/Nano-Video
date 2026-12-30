@@ -76,6 +76,46 @@ public static class NodeInputs
             node.Settings.TryGetValue(y, out var b) ? Parse(node, y, b) : fallback.Y);
     }
 
+    public static PropertyValue Channels(VisualNode node, NodePort port)
+    {
+        var width = LogicGraphs.Width(port.Type);
+        if (!port.IsOutput && width is 3 or 4)
+        {
+            if (node.Settings.TryGetValue(port.Id, out var text))
+            {
+                if (GraphInputDefaults.TryParse(text, width, out var value))
+                {
+                    return value;
+                }
+            }
+            else if (port.ExtendedDefaultValue is { IsValid: true } initial && initial.Count == width)
+            {
+                return initial;
+            }
+        }
+        throw new InvalidDataException(LanguageCatalog.Format("NodeFiniteValueRequired", NodeLabels.Title(node), port.Id));
+    }
+
+    public static VisualNode WithChannels(VisualNode node, string portId, string text)
+    {
+        var port = node.Ports.SingleOrDefault(p => !p.IsOutput && p.Id == portId && p.Type is "Vector3" or "Vector4")
+            ?? throw new InvalidDataException(LanguageCatalog.Get("NodeNumericPortRequired"));
+        var settings = new Dictionary<string, string>(node.Settings);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            settings.Remove(portId);
+        }
+        else if (GraphInputDefaults.TryParse(text, LogicGraphs.Width(port.Type), out var value))
+        {
+            settings[portId] = GraphInputDefaults.Format(value);
+        }
+        else
+        {
+            throw new InvalidDataException(LanguageCatalog.Format("NodeFiniteValueRequired", NodeLabels.Title(node), portId));
+        }
+        return node with { Settings = settings };
+    }
+
     public static VisualNode WithVector(VisualNode node, string portId, Vector2 value)
     {
         var (x, y) = VectorPorts.Components(node.Kind, portId);
@@ -122,7 +162,7 @@ public static class NodeInputs
     {
         ("Transform", "x" or "y" or "pivotX" or "pivotY" or "angle") => 1,
         ("Transform", "opacity") or ("SpectrumBand", "start" or "end") or ("Pulse", "attack" or "width") => .005,
-        ("For", "count") or ("Beat", "bpm") or ("Lanes", "arc") => 1,
+        ("For", "count") or ("Beat" or "OnBeat", "bpm") or ("Lanes", "arc") => 1,
         _ => .01
     };
 
@@ -171,10 +211,14 @@ public static class NodeInputs
 
     private static double Default(VisualNode node, string id) => (node.Kind, id) switch
     {
-        ("Subgraph", _) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
+        ("Shader", _) when node.Ports.FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue is { } number => number,
+        _ when node.Kind.StartsWith("Shader", StringComparison.Ordinal) && node.Kind != "Shader" =>
+            Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
+        _ when node.Kind.StartsWith("Vfx", StringComparison.Ordinal) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
+        ("Subgraph" or "CombineColor", _) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
         ("SpectrumBand", "end") or ("Pulse", "width") => .25,
         ("Lanes" or "MirrorSpectrum", "arc") => 83,
-        ("Beat", "bpm") => 120,
+        ("Beat" or "OnBeat", "bpm") => 120,
         ("Oscillator", "frequency") => 1,
         _ => Default(id)
     };

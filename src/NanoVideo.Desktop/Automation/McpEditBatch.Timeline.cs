@@ -3,6 +3,7 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
+using NanoVideo.Pipeline;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Automation;
@@ -88,6 +89,7 @@ internal sealed partial class McpEditBatch
             }
             case "timeline_configure":
                 return Configure(document, input);
+            case "clip_empty_add":
             case "clip_insert":
             {
                 var track = Row(input.Id("trackId"));
@@ -103,6 +105,45 @@ internal sealed partial class McpEditBatch
                 }
                 results.Add(new { op, clipId = Register(input, clip.Id), actual.Start, actual.Duration, actual.SourceIn,
                     generatorId = actual.Generator?.Id });
+                break;
+            }
+            case "mask_set":
+            case "content_replace":
+            case "generator_discard":
+            case "override_restore":
+            case "override_discard":
+            case "transition_apply":
+            {
+                var id = input.Id("clipId");
+                var row = sequence.Tracks.FirstOrDefault(t => t.Clips.Any(c => c.Id == id)) ?? throw Missing("clipId", id);
+                Writable(row);
+                var clip = row.Clips.Single(c => c.Id == id);
+                if (op == "mask_set")
+                {
+                    var enabled = input.Flag("enabled");
+                    if (!enabled && (input.Has("kind") || input.Has("inverted")))
+                    {
+                        throw McpInputs.Invalid("enabled");
+                    }
+                    sequence = TimelineProperties.ChangeClip(sequence, id, c => LayerClips.SetMask(document, c, enabled,
+                        input.Has("kind") ? input.Kind<VectorKind>("kind") : null,
+                        input.Has("inverted") ? input.Flag("inverted") : null));
+                    results.Add(new { op, clipId = id, enabled });
+                    break;
+                }
+                if (op == "generator_discard")
+                {
+                    var generatorId = input.Id("generatorId");
+                    sequence = ClipComponents.DiscardGenerator(sequence, id, generatorId);
+                    results.Add(new { op, clipId = id, generatorId });
+                    break;
+                }
+                sequence = op switch
+                {
+                    "content_replace" => ReplaceContent(document, clip, input),
+                    "transition_apply" => ApplyTransition(document, row, clip, input),
+                    _ => EditSuspendedOverride(document, clip, input, op)
+                };
                 break;
             }
             case "clip_move":
@@ -263,10 +304,17 @@ internal sealed partial class McpEditBatch
         return document with { Width = width, Height = height, FrameRate = rate, Range = range };
     }
 
-    private Clip NewClip(ProjectDocument document, McpEditArguments input)
+    private static ClipKind ContentKind(McpEditArguments input) => input.Text("kind").ToLowerInvariant() switch
     {
-        var start = input.Time("start", document.FrameRate);
-        var duration = input.Has("duration") ? input.Time("duration", document.FrameRate) : (double?)null;
+        "movie" => ClipKind.Video,
+        "generator" => ClipKind.Effect,
+        _ => input.Kind<ClipKind>("kind")
+    };
+
+    private Clip NewClip(ProjectDocument document, McpEditArguments input, Clip? replace = null)
+    {
+        var start = replace?.Start ?? input.Time("start", document.FrameRate);
+        var duration = input.Has("duration") ? input.Time("duration", document.FrameRate) : replace?.Duration;
         var name = input.Optional("name");
         var sourceIn = input.Has("sourceInSeconds") ? input.Number("sourceInSeconds") : 0;
         if (input.MaybeId("assetId") is { } id)
@@ -276,8 +324,10 @@ internal sealed partial class McpEditBatch
             var streams = input.Has("streams") ? input.Kind<SourceStreams>("streams") : SourceStreams.All;
             var speed = input.Has("speed") ? input.Number("speed") : 1;
             var length = duration ?? (info.Duration - sourceIn) / speed;
-            var selected = new SourceSelection(id, sourceIn, sourceIn + length * speed, streams);
             double? available = asset.Kind == AssetKind.Image ? null : info.Duration;
+            var end = sourceIn + length * speed;
+            var selected = new SourceSelection(id, sourceIn,
+                replace is not null && available.HasValue ? Math.Min(end, available.Value) : end, streams);
             if (!selected.Accepts(asset, available) || streams == SourceStreams.AudioOnly && !info.HasAudio ||
                 asset.Kind == AssetKind.Image && (sourceIn != 0 || speed != 1))
             {
@@ -292,7 +342,7 @@ internal sealed partial class McpEditBatch
                 AssetKind.Image => ClipKind.Image,
                 _ => throw McpInputs.Invalid("assetId")
             };
-            if (input.Has("kind") && input.Kind<ClipKind>("kind") != media)
+            if (input.Has("kind") && ContentKind(input) != media)
             {
                 throw McpInputs.Invalid("kind");
             }
@@ -302,7 +352,7 @@ internal sealed partial class McpEditBatch
                 SourceIn = sourceIn, Speed = speed, SourceDuration = available
             };
         }
-        var kind = input.Kind<ClipKind>("kind");
+        var kind = input.Text("op") == "clip_empty_add" ? ClipKind.Empty : ContentKind(input);
         if (kind == ClipKind.Composition)
         {
             var source = input.Id("compositionId");
@@ -316,20 +366,29 @@ internal sealed partial class McpEditBatch
         var span = duration ?? throw McpInputs.Invalid("duration");
         if (kind == ClipKind.Effect)
         {
-            var generator = RequireGraph(document, input.Id("graphId"), GraphKind.Generator);
-            return new(Guid.NewGuid(), name ?? generator.Name, kind, start, span) { Generator = new(Guid.NewGuid(), generator.Id) };
+            var restored = input.MaybeId("generatorId") is { } savedId
+                ? replace?.SuspendedGenerators?.SingleOrDefault(item => item.Id == savedId) ?? throw Missing("generatorId", savedId)
+                : null;
+            var generator = RequireGraph(document, restored?.GraphId ?? input.Id("graphId"), GraphKind.Generator);
+            return new(Guid.NewGuid(), name ?? generator.Name, kind, start, span)
+            {
+                Generator = restored ?? LayerEffectApplication.Create(document, generator)
+            };
         }
         var label = name ?? UiLanguage.Get(kind switch
         {
             ClipKind.Text => "LayerText",
             ClipKind.Shape => "LayerShape",
             ClipKind.Adjustment => "LayerAdjustment",
+            ClipKind.Empty => "LayerEmpty",
             _ => throw McpInputs.Invalid("kind")
         });
-        return LayerClips.Create(document, kind, label, start, span, input.Has("text") ? input.String("text") : null);
+        var layer = LayerClips.Create(document, kind, label, start, span, input.Has("text") ? input.String("text") : null);
+        return kind == ClipKind.Text && replace?.Text is { } text && !input.Has("text")
+            ? layer with { Text = text } : layer;
     }
 
     private static GraphAsset RequireGraph(ProjectDocument document, Guid id, GraphKind kind) =>
-        document.Graphs.Concat(TransitionPresets.All).FirstOrDefault(graph => graph.Id == id && graph.Kind == kind)
+        document.Graphs.Concat(GraphPresets.All).FirstOrDefault(graph => graph.Id == id && graph.Kind == kind)
             ?? throw Missing("graphId", id);
 }

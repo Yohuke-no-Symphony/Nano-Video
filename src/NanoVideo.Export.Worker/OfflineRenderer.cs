@@ -13,7 +13,7 @@ internal static class OfflineRenderer
     internal static async Task<ExportReport> RunAsync(ProjectFile snapshot, string output, CancellationToken token,
         WorkerProgress progress, bool trusted, long? frameIndex)
     {
-        using var pipeline = await FramePipeline.LoadAsync(snapshot, token, trusted, progress,
+        using IExportSession pipeline = await FramePipeline.LoadAsync(snapshot, token, trusted, progress,
             snapshot.Document.Export.DecodeMode, progress.Decoder).ConfigureAwait(false);
         pipeline.ScriptLogged += progress.ScriptLogged;
         var size = pipeline.Size;

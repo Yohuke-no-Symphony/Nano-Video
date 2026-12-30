@@ -51,9 +51,19 @@ public sealed class FlowStep
         return new(Connected(x) ? Number(x) : literal.X, Connected(y) ? Number(y) : literal.Y);
     }
 
+    public PropertyValue Channels(NodePort port)
+    {
+        if (!Inputs.TryGetValue(port.Id, out var input))
+        {
+            return NodeInputs.Channels(Node, port);
+        }
+        return input is PropertyValue { IsValid: true } value && value.Count == LogicGraphs.Width(port.Type) ? value :
+            throw new InvalidDataException(LanguageCatalog.Format("GraphMissingNumericInput", NodeLabels.Title(Node), port.Id));
+    }
+
     public void Set(string port, object? value)
     {
-        if (value is double number && !double.IsFinite(number) || value is Vector2 { IsFinite: false })
+        if (value is double number && !double.IsFinite(number) || value is Vector2 { IsFinite: false } or PropertyValue { IsValid: false })
         {
             throw new InvalidDataException(LanguageCatalog.Format("GraphNonFiniteResult", NodeLabels.Title(Node)));
         }

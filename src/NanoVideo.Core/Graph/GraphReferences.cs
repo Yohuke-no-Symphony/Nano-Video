@@ -40,6 +40,12 @@ public static class GraphReferences
                     throw new InvalidDataException(LanguageCatalog.Format("SubgraphReferenceMissing",
                         string.Join(" → ", path.Append(node.Label))));
                 }
+                if (entry.Owner is { } ownerGraph &&
+                    (ownerGraph.Kind is GraphKind.Shader or GraphKind.ShaderSubgraph) != (child.Kind == GraphKind.ShaderSubgraph))
+                {
+                    throw new InvalidDataException(LanguageCatalog.Format("GraphNodeNotSupported",
+                        string.Join(" → ", path.Append(child.Name))));
+                }
                 if (active.Contains(id))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("SubgraphCircularReference",

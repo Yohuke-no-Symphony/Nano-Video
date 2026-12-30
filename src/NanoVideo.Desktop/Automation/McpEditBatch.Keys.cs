@@ -77,7 +77,11 @@ internal sealed partial class McpEditBatch
             {
                 CheckComponentValue(target, key, number);
             }
-            if (target.Effect?.Material is { } material)
+            if (target.Effect is not null)
+            {
+                target.CheckEffectValue(key, number);
+            }
+            if (target.IsMaterial(key) && target.Effect?.Material is { } material)
             {
                 StudioController.SetMaterialValue(target.Document, material.MaterialId, key, number, target.ObjectId);
             }

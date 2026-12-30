@@ -12,7 +12,7 @@ public static class SourceResolver
         "Image" => AssetKind.Image,
         "GraphInput" or "EffectInput" when node.Ports is [{ Type: "Audio" }] => AssetKind.Audio,
         "GraphInput" or "EffectInput" when node.Ports is [{ Type: "Notes" }] => AssetKind.Midi,
-        "GraphInput" or "EffectInput" when node.Ports is [{ Type: "Layer" }] &&
+        "GraphInput" or "EffectInput" when node.Ports is [{ Type: "Layer" or "Texture2D" }] &&
             !node.Settings.ContainsKey("Role") => AssetKind.Image,
         _ => null
     };

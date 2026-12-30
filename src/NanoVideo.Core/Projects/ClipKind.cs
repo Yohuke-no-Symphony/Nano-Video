@@ -10,5 +10,6 @@ public enum ClipKind
     Text,
     Shape,
     Composition,
-    Adjustment
+    Adjustment,
+    Empty
 }

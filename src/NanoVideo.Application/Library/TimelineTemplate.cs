@@ -46,13 +46,16 @@ public sealed class TimelineTemplate
         var visual = SelectBranches(source, clip => clip.HasPicture);
         var ids = ProjectReferences.LocalSources(new() { Tracks = visual }).Concat(document.Assets
             .Where(a => a.Kind is AssetKind.Image or AssetKind.Video).Select(a => a.Id)).ToHashSet();
+        // 音频和 MIDI 片段自身也能承载粒子。画面模板只移除声源，保留宿主和画面组件。
+        var sounds = visual.SelectMany(track => track.Clips)
+            .Where(clip => clip.Kind is ClipKind.Audio or ClipKind.Midi).Select(clip => clip.Id).ToHashSet();
         EffectInstance Unbind(EffectInstance effect)
         {
             var bindings = new Dictionary<string, Guid>();
             var additional = new Dictionary<string, Guid[]>();
             foreach (var key in effect.Bindings.Keys)
             {
-                var remaining = effect.Sources(key).Where(ids.Contains).ToArray();
+                var remaining = effect.Sources(key).Where(id => ids.Contains(id) && !sounds.Contains(id)).ToArray();
                 if (remaining.Length > 0)
                 {
                     bindings.Add(key, remaining[0]);
@@ -69,6 +72,26 @@ public sealed class TimelineTemplate
             };
         }
 
+        Clip VisualClip(Clip clip)
+        {
+            if (sounds.Contains(clip.Id))
+            {
+                clip = clip.WithContent(null) with { SourceIn = 0, SourceDuration = null, ExtendSource = false, Speed = 1 };
+            }
+            else if (clip.Kind != ClipKind.Empty)
+            {
+                clip = clip with { IncludeAudio = false };
+            }
+            return clip with
+            {
+                SuspendedOverrides = null, SuspendedGenerators = null,
+                PropertyOverrides = clip.PropertyOverrides.Where(p => p.AssetId is null || ids.Contains(p.AssetId.Value)).ToArray(),
+                Components = UnbindObjects(clip.Components),
+                Effects = clip.Effects.Select(Unbind).ToArray(),
+                Generator = clip.Generator is { } generator ? Unbind(generator) : null
+            };
+        }
+
         return new()
         {
             Parameters = ParametersFor(source, visual),
@@ -81,14 +104,7 @@ public sealed class TimelineTemplate
                 Components = UnbindObjects(track.Components),
                 Effects = track.Effects.Select(Unbind).ToArray(),
                 Transitions = track.Transitions.Select(t => t with { Effect = Unbind(t.Effect) }).ToArray(),
-                Clips = track.Clips.Select(clip => clip with
-                {
-                    IncludeAudio = false,
-                    PropertyOverrides = clip.PropertyOverrides.Where(p => p.AssetId is null || ids.Contains(p.AssetId.Value)).ToArray(),
-                    Components = UnbindObjects(clip.Components),
-                    Effects = clip.Effects.Select(Unbind).ToArray(),
-                    Generator = clip.Generator is { } generator ? Unbind(generator) : null
-                }).ToArray()
+                Clips = track.Clips.Select(VisualClip).ToArray()
             }).ToArray()
         };
 

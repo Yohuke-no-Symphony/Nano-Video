@@ -45,6 +45,8 @@ namespace nv
         int sampler = 0;
         uint32_t components = 0;
         uint32_t stride = 0;
+        bool writable = false;
+        int source = -1;
     };
 
     struct Pipeline;
@@ -53,11 +55,17 @@ namespace nv
     {
         std::vector<Stage> stages;
         std::vector<std::pair<uint32_t, uint32_t>> varyings;
+        std::vector<std::pair<uint32_t, uint32_t>> attributes;
         std::vector<Binding> bindings;
         std::string fields;
         bool highPrecision = false;
         uint32_t groupX = 1;
         uint32_t groupY = 1;
+        uint32_t meshColumns = 0;
+        uint32_t meshRows = 0;
+        uint32_t elementCount = 0;
+        bool blendInstances = false;
+        uint32_t instanceCount = 1;
         std::shared_ptr<Pipeline> pipeline;
         std::string error;
 

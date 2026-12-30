@@ -88,8 +88,9 @@ public sealed class AssetTreeTests
         Assert.Equal("Assets", Assert.Single(folders).Name);
         Assert.Equal(AssetFolders.Root, model.Visible.Single(r => r.Id == graph.Id).ParentId);
         var presets = model.Visible.Where(r => r.PresetId.HasValue).ToArray();
-        Assert.Equal(30, presets.Length);
-        Assert.Equal(3, presets.DistinctBy(p => p.ParentId).Count());
+        Assert.Equal(30, presets.Count(row => row.Kind == GraphKind.Transition));
+        Assert.Equal(3, presets.Count(row => row.Kind == GraphKind.Vfx));
+        Assert.Equal(4, presets.DistinctBy(p => p.ParentId).Count());
         Guid? opened = null;
         model.GraphRequested += id => opened = id;
         model.Activate(presets[0]);

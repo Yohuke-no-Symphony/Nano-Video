@@ -65,6 +65,11 @@ public sealed partial class AssetTreeView
         [
             Graph(GraphKind.Generator, "NewGenerator", "Effect"), Graph(GraphKind.Filter, "NewFilter", "Filter"),
             Graph(GraphKind.Transition, "NewTransition", "Transition"), Graph(GraphKind.Subgraph, "CreateGraph", "Graph"),
+            Graph(GraphKind.Property, "ComponentPropertyGraph", "Curve"),
+            Graph(GraphKind.Shader, "ComponentShaderGraph", "Shader"),
+            Graph(GraphKind.ShaderSubgraph, "ShaderSubgraph", "Shader"),
+            Graph(GraphKind.Vfx, "ComponentVisualEffect", "Effect"),
+            Graph(GraphKind.Script, "ComponentScriptMachine", "Code"),
             WorkbenchMenu.Item("Effect", UiLanguage.Get("LayerEffectCreate"), () => NewLayerEffectRequested?.Invoke())
         ]);
         yield return Resource("NewMaterial", "ProjectMaterial", "Effect");
@@ -225,9 +230,13 @@ public sealed partial class AssetTreeView
                     Resource("Edit", "ProjectCapture", "Capture", !row.Missing);
                 }
             }
-            if (row.Kind == GraphKind.Subgraph)
+            if (row.Kind is GraphKind.Subgraph or GraphKind.ShaderSubgraph)
             {
                 ActionItem("Add", "AddToGraph", () => InsertGraphRequested?.Invoke(row.Id), Model.HasEditableGraph);
+            }
+            if (row.Kind == GraphKind.Shader && !row.ReadOnly)
+            {
+                Resource("Effect", "ProjectCreateMaterial", "NewMaterial", !row.Missing);
             }
             if (row.Kind == GraphKind.Filter && !row.ReadOnly)
             {
@@ -282,6 +291,10 @@ public sealed partial class AssetTreeView
         if (rows.Length > 1 && rows.All(item => item.Asset is not null && !item.Missing))
         {
             ActionItem("Timeline", "ProjectPlace", () => PlaceRequested?.Invoke(rows));
+        }
+        if (rows.Any(item => item.ReadOnly) && CanCopy(rows))
+        {
+            ActionItem("Copy", "StringTextFlyoutCopyText", () => Copy(rows, false));
         }
         if (Editable(rows))
         {

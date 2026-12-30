@@ -9,8 +9,6 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private static readonly string[] effectInputTypes = Subgraphs.Types.Where(type => type is not ("Series" or "Material")).ToArray();
-
     private void InitializeBlackboard()
     {
         editor.Blackboard.DragStarted += BeginNumberDrag;
@@ -46,7 +44,7 @@ internal sealed partial class StudioController
             }
             var port = type == "Vector2"
                 ? Subgraphs.Port(true, label, type, input.X, input.Y, input.Ports[0].VectorDefaultValue ?? default)
-                : Subgraphs.Port(true, label, type, input.X, input.Y, value ?? 0);
+                : GraphModes.Input(label, type, input.X, input.Y, value ?? 0);
             ReplaceNode(input with { Label = label, Ports = port.Ports });
             return Task.CompletedTask;
         });

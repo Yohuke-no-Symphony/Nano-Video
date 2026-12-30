@@ -64,6 +64,38 @@ public sealed class McpGraphTests
     }
 
     [AvaloniaFact]
+    public async Task CompositingGraphOffersTypedColorPortsAndRejectsConnectedOverrides()
+    {
+        var asset = EffectGraphs.Create(GraphKind.Filter, "Mix");
+        var graphId = asset.Id;
+        var input = GraphModes.Input("Tint", "Vector4", 0, 0);
+        var output = GraphModes.Output("Result", "Vector4", 0, 0);
+        var child = new GraphAsset(Guid.NewGuid(), "Pass", new([input, output], [new(input.Id, "value", output.Id, "value")]));
+        await using var app = new McpStudioFixture(ProjectDocument.CreateDefault("Colors") with { Graphs = [asset, child] });
+        var catalog = await app.InvokeAsync("list_node_types", new { graphId });
+        Assert.Contains(catalog.GetProperty("types").EnumerateArray(), row => row.GetProperty("kind").GetString() == "CombineColor");
+        var port = input.Id.ToString("N");
+        var values = new Dictionary<string, double[]> { [port] = [1, 0, .25, 1] };
+        var response = await app.ApplyAsync([
+            new { op = "node_add", graphId, kind = "GraphInput", label = "Color", portType = "Vector4", tempId = "color",
+                defaultValue = new[] { 0, .5, 1, 1 } },
+            new { op = "node_add", graphId, kind = "Subgraph", definitionId = child.Id, tempId = "pass", values },
+            new { op = "edge_connect", graphId, from = "color", output = "value", to = "pass", input = port }
+        ], project);
+        var id = response.GetProperty("tempIds").GetProperty("pass").GetGuid();
+        var graph = app.Studio.Document.Graphs.Single(g => g.Id == graphId);
+        var instance = graph.Graph.Nodes.Single(n => n.Id == id);
+        Assert.Equal(new PropertyValue(1, 0, .25, 1), NodeInputs.Channels(instance, instance.Ports.Single(p => p.Id == port)));
+        var color = graph.Graph.Nodes.Single(n => n.Label == "Color");
+        Assert.True(GraphInputDefaults.TryGet(color, out var initial));
+        Assert.Equal(new PropertyValue(0, .5, 1, 1), initial);
+        var blocked = await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "node_update", graphId, nodeId = id, values }
+        ], project));
+        Assert.Equal("port_occupied", blocked.Code);
+    }
+
+    [AvaloniaFact]
     public async Task RejectsCyclesReadOnlyPresetsAndInlineCode()
     {
         var asset = EffectGraphs.Create(GraphKind.Filter, "Working");

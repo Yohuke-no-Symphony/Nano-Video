@@ -43,7 +43,7 @@ internal sealed partial class McpEditBatch(McpCall call)
                 }
                 var input = new McpEditArguments(item, created);
                 name = input.Text("op");
-                if (name == "clip_insert" && input.Has("assetId"))
+                if (name is "clip_insert" or "content_replace" && input.Has("assetId"))
                 {
                     var id = input.Id("assetId");
                     if (!probes.ContainsKey(id))
@@ -132,7 +132,8 @@ internal sealed partial class McpEditBatch(McpCall call)
     {
         if (op is "track_add" or "track_update" or "track_move" or "track_remove" or "timeline_configure" or
             "clip_insert" or "clip_move" or "clip_trim" or "clip_split" or "clip_delete" or "text_set" or
-            "marker_set" or "marker_remove" or "transition_set" or "transition_remove")
+            "clip_empty_add" or "content_replace" or "mask_set" or "marker_set" or "marker_remove" or "transition_set" or
+            "transition_apply" or "transition_remove" or "override_restore" or "override_discard" or "generator_discard")
         {
             if (timelineId is null)
             {
@@ -140,7 +141,7 @@ internal sealed partial class McpEditBatch(McpCall call)
             }
             return EditTimeline(document, input, op);
         }
-        if (op is "node_add" or "node_update" or "node_remove" or "edge_connect" or "edge_disconnect")
+        if (op is "graph_add" or "graph_extract" or "node_add" or "node_update" or "node_remove" or "edge_connect" or "edge_disconnect")
         {
             return EditGraph(document, input, op, operationIndex);
         }
@@ -168,6 +169,7 @@ internal sealed partial class McpEditBatch(McpCall call)
         Compare(before.Tracks, after.Tracks, track => track.Id);
         Compare(before.Tracks.SelectMany(t => t.Clips), after.Tracks.SelectMany(t => t.Clips), c => c.Id);
         Compare(before.Tracks.SelectMany(TimelineProperties.Instances), after.Tracks.SelectMany(TimelineProperties.Instances), e => e.Id);
+        Compare(ProjectReferences.Components(before), ProjectReferences.Components(after), component => component.Id);
         Compare(before.Markers, after.Markers, m => m.Id);
         void Compare<T>(IEnumerable<T> prior, IEnumerable<T> next, Func<T, Guid> identify)
         {

@@ -212,6 +212,7 @@ internal sealed class TimelinePanel : UserControl
             }
             AddLayer(ClipKind.Text, "NewTextLayer");
             AddLayer(ClipKind.Adjustment, "LayerAdjustment");
+            AddLayer(ClipKind.Empty, "LayerEmpty");
             AddLayer(ClipKind.Shape, "NewShapeLayer");
         }
         return menu;

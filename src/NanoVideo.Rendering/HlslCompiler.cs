@@ -13,10 +13,18 @@ internal static class HlslCompiler
         }
         """;
 
+    private const string GRID = """
+        float4 VSMain(float2 p : POSITION, float2 tex : TEXCOORD0, out float2 uv : TEXCOORD0) : SV_Position
+        {
+            uv = tex;
+            return float4(p, 0, 1);
+        }
+        """;
+
     private static readonly Regex comments = new(@"//[^\r\n]*|/\*.*?\*/",
         RegexOptions.Singleline | RegexOptions.NonBacktracking);
 
-    internal static bool Compile(ShaderHandle handle, string source, string pixel, string? vertex, string? compute)
+    internal static bool Compile(ShaderHandle handle, string source, string pixel, string? vertex, string? compute, bool grid)
     {
         var text = comments.Replace(source, " ");
         if (string.IsNullOrEmpty(compute) && pixel == "PSMain" && !Regex.IsMatch(text, @"\bPSMain\s*\(")
@@ -33,7 +41,7 @@ internal static class HlslCompiler
         {
             vertex = "VSMain";
         }
-        CompileStage(handle, string.IsNullOrEmpty(vertex) ? FULLSCREEN : source,
+        CompileStage(handle, string.IsNullOrEmpty(vertex) ? (grid ? GRID : FULLSCREEN) : source,
             string.IsNullOrEmpty(vertex) ? "VSMain" : vertex, "vs_6_0", "vert");
         CompileStage(handle, source, pixel, "ps_6_0", "frag");
         return false;

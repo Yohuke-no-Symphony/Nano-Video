@@ -1,4 +1,5 @@
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Graph;
@@ -14,12 +15,15 @@ internal sealed class FramePropertySet
     private readonly HashSet<Guid> reflectedMaterials = [];
     private readonly Func<DriverSignal, PropertyValue?>? music;
     private volatile ComponentFrame? latest;
+    private readonly Dictionary<Guid, LogicBinding> logic;
 
     public FramePropertySet(ProjectDocument document, IReadOnlyDictionary<Guid, MaterialAsset>? materials = null,
-        IReadOnlyDictionary<Guid, MaterialProgram>? compiled = null, Func<DriverSignal, PropertyValue?>? music = null)
+        IReadOnlyDictionary<Guid, MaterialProgram>? compiled = null, Func<DriverSignal, PropertyValue?>? music = null,
+        TimelineEngine? timeline = null)
     {
         this.music = music;
         Sequence = document.Sequence;
+        logic = LogicBinding.Compile(document, timeline);
         foreach (var clip in Sequence.Tracks.SelectMany(t => t.Clips))
         {
             if (clip.Text is null && clip.Shape is null && clip.Mask is null)
@@ -35,6 +39,10 @@ internal sealed class FramePropertySet
         }
         foreach (var effect in ProjectReferences.Effects(Sequence))
         {
+            foreach (var parameter in ComponentCatalog.Get(effect.Role).Parameters)
+            {
+                values[new(effect.Id, parameter.Key)] = parameter.Default;
+            }
             if (effect.Material is { } instance)
             {
                 var program = compiled?.GetValueOrDefault(instance.MaterialId);
@@ -68,10 +76,14 @@ internal sealed class FramePropertySet
                         values[new(effect.Id, key)] = vector;
                     }
                 }
-                continue;
+                if (!effect.UsesGraph)
+                {
+                    continue;
+                }
             }
             var graph = document.Graphs.FirstOrDefault(g => g.Id == effect.GraphId)
-                ?? TransitionPresets.All.FirstOrDefault(g => g.Id == effect.GraphId);
+                ?? (effect.Role == EffectRole.VisualEffect ? VfxPresets.All : TransitionPresets.All)
+                    .FirstOrDefault(g => g.Id == effect.GraphId);
             if (graph is null)
             {
                 continue;
@@ -100,12 +112,15 @@ internal sealed class FramePropertySet
         values = source.values;
         reflectedMaterials = source.reflectedMaterials;
         music = source.music;
+        logic = source.logic;
     }
 
     public FramePropertySet LiveInput(PropertyReference address) => DriverBake.CanRestore(Sequence, address)
         ? new(this, DriverBake.Restore(Sequence, address)) : this;
 
     public TimelineSequence Sequence { get; }
+    internal bool HasLogic => logic.Count > 0;
+    internal Guid SimulationVersion { get; } = Guid.NewGuid();
 
     public IReadOnlyDictionary<PropertyReference, PropertyValue> Defaults => values;
 
@@ -117,22 +132,60 @@ internal sealed class FramePropertySet
 
     internal void RecordFailure(ComponentFrame frame) => latest = frame;
 
-    public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null)
+    public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null,
+        FrameContext? context = null, CancellationToken token = default, double? eventWindow = null)
     {
         var ready = Latest;
         if (signals is null && ready is not null && Math.Abs(seconds - ready.Time) < 1e-8)
         {
-            return Read(ready);
+            return Read(ready, context, token, eventWindow);
         }
-        return new(Sequence, seconds, Default, signals ?? music, reflectedMaterials: reflectedMaterials);
+        return CreateFrame(seconds, signals ?? music, null, context, token, eventWindow);
     }
 
-    internal PropertyFrame Publish(ComponentFrame frame)
+    internal PropertyFrame Publish(ComponentFrame frame, FrameContext? context = null, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         latest = frame;
-        return Read(frame);
+        return Read(frame, context, token);
     }
 
-    private PropertyFrame Read(ComponentFrame frame) =>
-        new(Sequence, frame.Time, Default, signal => frame.Read(signal) ?? music?.Invoke(signal), frame.Inactive, reflectedMaterials);
+    internal PropertyFrame Read(ComponentFrame frame, FrameContext? context = null, CancellationToken token = default,
+        double? eventWindow = null) =>
+        CreateFrame(frame.Time, signal => frame.Read(signal) ?? music?.Invoke(signal), frame.Inactive, context, token, eventWindow);
+
+    private PropertyFrame CreateFrame(double seconds, Func<DriverSignal, PropertyValue?>? signals, IReadOnlySet<Guid>? inactive,
+        FrameContext? context, CancellationToken token, double? eventWindow)
+    {
+        if (logic.Count == 0)
+        {
+            return new(Sequence, seconds, Default, signals, inactive, reflectedMaterials);
+        }
+        var bypass = inactive is null ? [] : new HashSet<Guid>(inactive);
+        foreach (var (id, binding) in logic)
+        {
+            if (!binding.Active(seconds))
+            {
+                bypass.Add(id);
+            }
+        }
+        Dictionary<(Guid Id, string Output), PropertyValue> sampled = [];
+        PropertyFrame frame = null!;
+        PropertyValue? Resolve(DriverSignal signal)
+        {
+            if (signal.Driver.ControllerId is not { } id || !logic.TryGetValue(id, out var binding))
+            {
+                return signals?.Invoke(signal);
+            }
+            var key = (id, signal.Driver.Output);
+            if (!sampled.TryGetValue(key, out var result))
+            {
+                result = binding.Read(frame, key.Output, context, token, eventWindow);
+                sampled.Add(key, result);
+            }
+            return result;
+        }
+        frame = new(Sequence, seconds, Default, Resolve, bypass, reflectedMaterials);
+        return frame;
+    }
 }

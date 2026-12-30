@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Studio;
@@ -138,6 +139,11 @@ internal sealed partial class StudioController
         IEnumerable<DriverSource> Inputs(string owner, EffectInstance effect)
         {
             var name = $"{owner} · {SequenceEditor.EffectTitle(effect)}";
+            foreach (var parameter in ComponentCatalog.Get(effect.Role).Parameters)
+            {
+                yield return new($"{name} · {UiLanguage.Get(parameter.LabelId)}", parameter.Default.Count,
+                    new(effect.Id, parameter.Key));
+            }
             if (effect.Material is not null)
             {
                 foreach (var (address, value) in defaults[effect.Id])
@@ -147,6 +153,11 @@ internal sealed partial class StudioController
             }
             else if (SequenceEditor.Graph(effect.GraphId) is { } graph)
             {
+                foreach (var input in GraphBlackboard.Inputs(graph.Graph).Where(n => n.Ports[0].Type is "Vector3" or "Vector4"))
+                {
+                    yield return new($"{name} · {input.Label}", input.Ports[0].Type == "Vector3" ? 3 : 4,
+                        new(effect.Id, input.Id.ToString("N")));
+                }
                 foreach (var port in TimelineEditorViewModel.Parameters(graph))
                 {
                     var label = TimelineEditorViewModel.ParameterLabel(graph, port);

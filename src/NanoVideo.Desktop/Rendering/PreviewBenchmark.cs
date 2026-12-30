@@ -12,7 +12,8 @@ internal static class PreviewBenchmark
 {
     private const int SEEK_COUNT = 37;
 
-    public static Window Create(IClassicDesktopStyleApplicationLifetime desktop, string path, long entryTime)
+    public static Window Create(IClassicDesktopStyleApplicationLifetime desktop, string path, long entryTime,
+        bool simplified = false)
     {
         var view = new SkiaFrameView();
         var window = new Window
@@ -35,7 +36,7 @@ internal static class PreviewBenchmark
                 using var pipeline = await Task.Run(() => FramePipeline.LoadAsync(file, cancel.Token), cancel.Token);
                 var ready = Stopwatch.GetTimestamp();
                 var rate = file.Document.FrameRate;
-                var sampler = new PreviewBenchmarkSampler(view, pipeline, rate, cancel.Token);
+                var sampler = new PreviewBenchmarkSampler(view, pipeline, rate, cancel.Token, simplified);
                 var first = await sampler.PresentAsync(0);
                 var playback = await sampler.PlayAsync();
                 var latencies = new double[SEEK_COUNT];
@@ -45,7 +46,7 @@ internal static class PreviewBenchmark
                     var fraction = ((17 * i) % SEEK_COUNT + .5) / SEEK_COUNT;
                     var index = (long)(fraction * sampler.FrameCount);
                     var requested = Stopwatch.GetTimestamp();
-                    var completed = await sampler.PresentAsync(index);
+                    var completed = await sampler.PresentAsync(index, interacting: true);
                     latencies[i] = Milliseconds(requested, completed);
                 }
                 Array.Sort(latencies);
@@ -54,6 +55,7 @@ internal static class PreviewBenchmark
                 {
                     success = true,
                     project = Path.GetFileName(path),
+                    simplified,
                     backend = sampler.Backend,
                     width = pipeline.Size.Width, height = pipeline.Size.Height,
                     previewWidth = view.Bounds.Width, previewHeight = view.Bounds.Height, scale = window.RenderScaling,
@@ -76,7 +78,8 @@ internal static class PreviewBenchmark
                     scope = "Managed Main to preview-only window. Existing project caches retained. " +
                         "Monotonic playback and sequential seeks include evaluation, Avalonia dispatch and synchronous " +
                         "Skia completion. No audio output, pointer dispatch or display scan-out. " +
-                        "Pixel verification uses a separate same-backend render after sampling."
+                        "Simplification applies only during playback and seeking. " +
+                        "First frame and final pixel verification use exact rendering."
                 }));
             }
             catch (Exception error)

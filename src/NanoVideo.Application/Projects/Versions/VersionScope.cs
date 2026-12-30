@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Vfx;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
@@ -15,7 +16,20 @@ internal static class VersionScope
         var timelines = document.Timelines.Where(t => t.Id == document.TimelineId || children.Any(child => child.Id == t.Id)).ToArray();
         CompositionGraph.Validate(document with { Timelines = timelines });
         var sequences = timelines.Select(timeline => timeline.Sequence).ToArray();
-        var definitions = ProjectReferences.Definitions(document, sequences).Select(graph => graph.Id).ToHashSet();
+        // 工程只保存内置图 ID。排队、历史版本和独立导出进程要使用冻结当时的图定义。
+        var reachable = ProjectReferences.Definitions(document, sequences);
+        var definitions = reachable.Select(graph => graph.Id).ToHashSet();
+        var presets = sequences.SelectMany(ProjectReferences.Effects)
+            .Concat(reachable.SelectMany(graph => graph.Definition?.Effects ?? []))
+            .Where(e => e.Role == EffectRole.VisualEffect && e.UsesGraph && !e.MissingDependency)
+            .Select(e => e.GraphId).Except(document.Graphs.Select(g => g.Id)).ToHashSet();
+        if (presets.Count > 0)
+        {
+            var pinned = BuiltinVfxGraphs.Definitions.Where(g => presets.Contains(g.Id))
+                .Select(g => BuiltinVfxGraphs.Resolve(g, LanguageCatalog.DefaultText)).ToArray();
+            definitions.UnionWith(pinned.Select(graph => graph.Id));
+            document = document with { Graphs = [.. document.Graphs, .. pinned] };
+        }
         if (document.Graph is { } active)
         {
             definitions.UnionWith(GraphReferences.Resolve(active, document.Graphs).Select(graph => graph.Id));
@@ -78,10 +92,29 @@ internal static class VersionScope
         var assets = document.Assets.Select(asset => asset.Id).ToHashSet();
         var resources = document.Resources.ToDictionary(resource => resource.Id);
         var scripts = document.Scripts.ToDictionary(script => script.Id);
+        var shaderGraphs = document.Graphs.Where(graph => graph.Kind == GraphKind.Shader).ToDictionary(graph => graph.Id);
         while (pending.TryDequeue(out var id))
         {
             if (assets.Contains(id))
             {
+                continue;
+            }
+            if (shaderGraphs.TryGetValue(id, out var shaderGraph))
+            {
+                // .nvmat 可将整张 Shader 图作为主着色器。保留图和函数依赖，由工作进程重建 GPU 资源。
+                var dependencies = GraphReferences.Resolve(shaderGraph.Graph, document.Graphs, shaderGraph);
+                foreach (var definition in dependencies.Prepend(shaderGraph).Where(graph => definitions.Add(graph.Id)))
+                {
+                    foreach (var node in definition.Graph.Nodes)
+                    {
+                        Include(node.ScriptId);
+                        Include(node.MaterialId);
+                        if (activeTextures is null || node.Ports is not [{ Type: "Texture2D" }])
+                        {
+                            Include(node.AssetId);
+                        }
+                    }
+                }
                 continue;
             }
             if (scripts.TryGetValue(id, out var script))
@@ -121,7 +154,7 @@ internal static class VersionScope
         {
             Timelines = timelines,
             TimelineFiles = document.TimelineFiles.Where(item => timelines.Any(t => t.Id == item.Id)).ToArray(),
-            Graphs = graphs,
+            Graphs = document.Graphs.Where(graph => definitions.Contains(graph.Id)).ToArray(),
             GraphFiles = document.GraphFiles.Where(item => definitions.Contains(item.Id)).ToArray(),
             Assets = document.Assets.Where(asset => required.Contains(asset.Id)).ToArray(),
             Subclips = document.Subclips.Where(clip => required.Contains(clip.Selection.AssetId)).ToArray(),

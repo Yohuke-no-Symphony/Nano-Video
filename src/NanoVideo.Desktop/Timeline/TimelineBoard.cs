@@ -239,6 +239,7 @@ internal sealed partial class TimelineBoard : Control
                     {
                         ClipKind.Text => "TextLayer",
                         ClipKind.Shape => "ShapeLayer",
+                        ClipKind.Adjustment => "AdjustmentLayer",
                         ClipKind.Composition => "Scenes",
                         _ => clip.Kind.ToString()
                     };

@@ -6,11 +6,14 @@ internal static class SequenceCopy
 {
     internal static void Register(TimelineSequence sequence, Dictionary<Guid, Guid> ids, bool preserveIds = false)
     {
-        var local = sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.PropertyOverrides)
+        var local = sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.PropertyOverrides
+                .Concat(c.SuspendedOverrides?.Select(item => item.Edit) ?? []))
             .SelectMany(p => p.LocalDrivers.Concat(p.Drivers ?? []));
+        var generators = ProjectReferences.SuspendedGenerators(sequence).ToArray();
+        var saved = generators.SelectMany(effect => effect.Drivers.Values).SelectMany(group => group);
         foreach (var id in ProjectReferences.LocalSources(sequence)
-            .Concat(ProjectReferences.Effects(sequence).Select(e => e.Id))
-            .Concat(ProjectReferences.Drivers(sequence).Concat(local).Select(d => d.Id)))
+            .Concat(ProjectReferences.Effects(sequence).Concat(generators).Select(e => e.Id))
+            .Concat(ProjectReferences.Drivers(sequence).Concat(local).Concat(saved).Select(d => d.Id)))
         {
             ids.TryAdd(id, preserveIds ? id : Guid.NewGuid());
         }
@@ -25,7 +28,7 @@ internal static class SequenceCopy
         var local = sources is null
             ? ProjectReferences.LocalSources(source).ToDictionary(id => id, id => preserveIds ? id : Guid.NewGuid())
             : new Dictionary<Guid, Guid>(sources);
-        var effects = ProjectReferences.Effects(source).ToDictionary(e => e.Id);
+        var effects = ProjectReferences.Effects(source).Concat(ProjectReferences.SuspendedGenerators(source)).ToDictionary(e => e.Id);
         foreach (var id in effects.Keys)
         {
             local.TryAdd(id, preserveIds ? id : Guid.NewGuid());
@@ -124,6 +127,11 @@ internal static class SequenceCopy
                     TextOverrides = clip.TextOverrides.ToDictionary(p => Resolve(p.Key), p => p.Value),
                     ImageOverrides = clip.ImageOverrides.ToDictionary(p => Resolve(p.Key), p => Resolve(p.Value)),
                     PropertyOverrides = clip.PropertyOverrides.Select(p => p.Copy(local, Source, Resolve, preserveIds)).ToArray(),
+                    SuspendedOverrides = clip.SuspendedOverrides?.Select(item => item with
+                    {
+                        CompositionId = Resolve(item.CompositionId),
+                        Edit = item.Edit.Copy(local, Source, Resolve, preserveIds)
+                    }).ToArray(),
                     StyleLink = Link(clip.StyleLink), AnimationLink = Link(clip.AnimationLink), EffectsLink = Link(clip.EffectsLink),
                     Shape = clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
                     Mask = clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
@@ -131,6 +139,7 @@ internal static class SequenceCopy
                     Drivers = PropertyDriver.Remap(clip.Drivers, local, preserveIds, mapSource: Source),
                     Bakes = PropertyBake.Copy(clip.Bakes),
                     Generator = clip.Generator is { } generator ? Effect(generator) : null,
+                    SuspendedGenerators = clip.SuspendedGenerators?.Select(Effect).ToArray(),
                     Effects = clip.Effects.Select(Effect).ToArray()
                 }).ToArray(),
                 Transitions = track.Transitions.Select(t => t with

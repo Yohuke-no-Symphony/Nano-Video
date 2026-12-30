@@ -92,7 +92,9 @@ internal sealed partial class StudioController
         {
             return UiLanguage.Get("InspectorFieldLocked");
         }
-        if (assets.Model.Find(row.Id) != row || row.ReadOnly || row.Missing)
+        var preset = row.PresetId is { } id && field.AcceptedTypes.Contains("Graph") &&
+            GraphPresets.All.Any(graph => graph.Id == id);
+        if (assets.Model.Find(row.Id) != row || row.ReadOnly && !preset || row.Missing)
         {
             return UiLanguage.Get("InspectorReferenceGone");
         }
@@ -100,7 +102,9 @@ internal sealed partial class StudioController
         {
             return WrongAsset(field.AcceptedTypes).Message;
         }
-        if (!inspectContents)
+        // 新图在第一次保存工程时才落盘。已有文件的图仍需核对磁盘状态。
+        if (!inspectContents || row.Graph && Document.Graphs.Any(graph => graph.Id == row.Id) &&
+            Document.GraphFiles.All(reference => reference.Id != row.Id))
         {
             return null;
         }
@@ -179,6 +183,15 @@ internal sealed partial class StudioController
                 {
                     Sequence = TimelineProperties.ChangeClip(sequence, clip.Id, _ => next)
                 };
+                if (field == nameof(Clip.ContentMaterial) && ComponentCatalog.Get(EffectRole.ContentMaterial).Compatible(clip.Kind))
+                {
+                    return new(new(id, field, ["Material"], clip.ContentMaterial?.Material?.MaterialId, true) { Locked = locked },
+                        value => document with
+                        {
+                            Sequence = ClipComponents.AssignMaterial(sequence, id,
+                                SelectMaterial(document, clip.ContentMaterial?.Material, value))
+                        });
+                }
                 if (clip.Text is { } text)
                 {
                     if (field == nameof(TextLayer.StyleId))
@@ -210,7 +223,12 @@ internal sealed partial class StudioController
                 {
                     return new(new(id, field, ["Timeline"], clip.CompositionId, false) { Locked = locked }, value =>
                     {
-                        var changed = Replace(clip with { CompositionId = value });
+                        var child = document.Timelines.SingleOrDefault(timeline => timeline.Id == value) ?? throw ReferenceChanged();
+                        var duration = SequenceEditor.CompositionDuration(child);
+                        var updated = ClipComponents.ReplaceContent(sequence, clip.Id,
+                            new CompositionContent { CompositionId = value, IncludeAudio = clip.IncludeAudio, Enabled = !clip.ContentDisabled },
+                            scripts: CurrentComponents, sourceDuration: duration > 0 ? duration : null);
+                        var changed = document with { Sequence = updated };
                         CompositionGraph.Validate(changed);
                         return changed;
                     });

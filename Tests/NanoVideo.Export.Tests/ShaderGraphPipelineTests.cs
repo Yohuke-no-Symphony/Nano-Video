@@ -1,0 +1,388 @@
+using System.Text.Json;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Playback;
+using NanoVideo.Export.Worker;
+using NanoVideo.Graph;
+using NanoVideo.Pipeline;
+using NanoVideo.Timeline;
+using SkiaSharp;
+
+namespace NanoVideo.Export.Tests;
+
+public sealed class ShaderGraphPipelineTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinkedShaderGraphUsesTheActiveTextureOverrideAndPreservesDefaultsWhenInherited(bool inherit)
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-shader-textures-");
+        try
+        {
+            ProjectAsset Image(string label, SKColor color)
+            {
+                var path = Path.Combine(directory.FullName, label + ".png");
+                using var bitmap = new SKBitmap(2, 2);
+                bitmap.Erase(color);
+                using var image = SKImage.FromBitmap(bitmap);
+                using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+                File.WriteAllBytes(path, data.ToArray());
+                return new(Guid.NewGuid(), AssetKind.Image, path, true);
+            }
+            var red = Image("Default", SKColors.Red);
+            var green = Image("Override", SKColors.Lime);
+            var graph = ShaderGraphs.Create("Texture");
+            var property = ShaderGraphs.Property("Tint", "Texture2D", 10, 20) with { AssetId = red.Id };
+            var previous = graph.Graph.Nodes.Single(n => n.Kind == "ShaderTexture");
+            graph = graph with
+            {
+                Graph = new(graph.Graph.Nodes.Select(n => n == previous ? property : n).ToArray(),
+                    graph.Graph.Connections.Select(edge => edge.From == previous.Id
+                        ? edge with { From = property.Id, Output = "value" } : edge).ToArray())
+            };
+            var material = new MaterialAsset(Guid.NewGuid(), graph.Id);
+            var binding = new MaterialInstance(material.Id);
+            if (!inherit)
+            {
+                binding.SetTexture(ShaderGraphs.UniformName(property), green.Id);
+            }
+            var clip = new Clip(Guid.NewGuid(), "Layer", ClipKind.Shape, 0, 1)
+            {
+                Shape = new() { Fill = 0xFF0000FF },
+                Effects = [new(Guid.NewGuid(), Guid.Empty) { Role = EffectRole.MaterialEffect, Material = binding }]
+            };
+            var doc = new ProjectDocument("Linked", 16, 16, new(4))
+            {
+                Assets = [red, green], Graphs = [graph],
+                Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }] },
+                Resources = [new(material.Id, "Assets/Linked.nvmat", JsonSerializer.Serialize(material))]
+            };
+            var file = ProjectCreationService.Create(directory.FullName, doc);
+            File.Delete(inherit ? green.Path : red.Path);
+            using var frozen = await VersionExport.FreezeDesignAsync(file, default);
+            Assert.Equal(inherit ? red.Id : green.Id, Assert.Single(frozen.File.Document.Assets).Id);
+            File.Delete(inherit ? red.Path : green.Path);
+            using var pipeline = await FramePipeline.LoadAsync(frozen.File, default, true);
+            var actual = Pixel(await pipeline.EvaluateAsync(new(0, doc.FrameRate), default));
+            Assert.Equal(inherit ? SKColors.Red : SKColors.Lime, actual);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExtractedHistoryIncludesItsFunctionInSavedAndFrozenVersions(bool linked)
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-shader-version-");
+        try
+        {
+            var doc = Document(linked);
+            var graph = doc.Graphs.Single();
+            var function = graph.Graph.Nodes.Single(n => n.Kind == "ShaderFunction");
+            var script = new ScriptAsset(Guid.NewGuid(), "Shader", "Helper", function.Source, [])
+            {
+                Path = "Assets/Helper.hlsl"
+            };
+            var external = ShaderGraphs.Function(function with { ScriptId = script.Id }, script.Source, "Trail");
+            var inputs = external.Ports.Where(port => !port.IsOutput)
+                .Select(port => ShaderGraphs.Port(true, port.Id, port.Type, 0, 0)).ToArray();
+            var output = ShaderGraphs.Port(false, "Color", "Vector4", 540, 20);
+            var helper = new GraphAsset(Guid.NewGuid(), "Trail", new([.. inputs, external, output],
+            [
+                .. inputs.Select(input => new Connection(input.Id, "value", external.Id, input.Label)),
+                new(external.Id, "value", output.Id, "value")
+            ])) { Kind = GraphKind.ShaderSubgraph };
+            var call = Subgraphs.Instance(helper, 200, 200);
+            graph = graph with
+            {
+                Graph = new(graph.Graph.Nodes.Select(node => node == function ? call : node).ToArray(),
+                    graph.Graph.Connections.Select(edge => edge.To == function.Id
+                        ? edge with { To = call.Id, Input = inputs.Single(n => n.Label == edge.Input).Id.ToString("N") }
+                        : edge.From == function.Id ? edge with { From = call.Id, Output = output.Id.ToString("N") } : edge).ToArray())
+            };
+            doc = doc with { Scripts = [script], Graphs = [graph, helper] };
+            var clip = doc.Sequence.Tracks.Single().Clips.Single();
+            var plan = LayerEffectBuilder.Extract(doc, clip.Id, EffectGraphs.Create(GraphKind.Filter, "Wrapper"),
+                LayerEffectSelection.From(clip));
+            var wrapped = plan.Apply(true);
+            Assert.True(ProjectReferences.UsesGraph(wrapped, graph.Id));
+            Assert.Contains(helper.Id, ResourceReferences.Dependencies(wrapped, graph.Id));
+            Assert.Contains(script.Id, ResourceReferences.Dependencies(wrapped, helper.Id));
+            var file = ProjectCreationService.Create(directory.FullName, wrapped);
+            var versions = new ProjectVersions(file);
+            var saved = await versions.SaveAsync("Snapshot");
+            using var reopened = await versions.OpenAsync(saved.Id);
+            using var frozen = await VersionExport.FreezeDesignAsync(file, default);
+            foreach (var snapshot in new[] { reopened.File, frozen.File })
+            {
+                Assert.Contains(snapshot.Document.Graphs, g => g.Id == graph.Id);
+                Assert.Contains(snapshot.Document.Graphs, g => g.Id == helper.Id);
+                Assert.Contains(snapshot.Document.Scripts, s => s.Id == script.Id);
+                using var pipeline = await FramePipeline.LoadAsync(snapshot, default, true);
+                var four = Pixel(await pipeline.EvaluateAsync(new(4, doc.FrameRate), default));
+                Assert.InRange(four.Red, 59, 61);
+                Assert.InRange(four.Green, 58, 61);
+            }
+            var missing = file with { Document = file.Document with { Scripts = [script with { Missing = true }] } };
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => VersionExport.FreezeDesignAsync(missing, default));
+            Assert.Contains("Helper.hlsl", error.Message);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GraphAndLinkedMaterialReplayRealCurveInputsWithoutAdvancingRepeatedFrames(bool linked)
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-shader-frames-");
+        try
+        {
+            var doc = Document(linked);
+            var file = new ProjectFile(Path.Combine(directory.FullName, "History.nvproj"), doc);
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+            Assert.False(pipeline.CanScalePreview);
+            Assert.False(pipeline.SupportsConcurrentFrames);
+            var jumped = await pipeline.EvaluateAsync(new(4, doc.FrameRate), default);
+            var four = Pixel(jumped);
+            Assert.InRange(four.Red, 59, 61);
+            Assert.InRange(four.Green, 58, 61);
+            Assert.InRange(four.Blue, 39, 41);
+            var repeated = await pipeline.EvaluateAsync(new(4, doc.FrameRate), default);
+            Assert.Equal(four, Pixel(repeated));
+
+            var start = await pipeline.EvaluateAsync(new(0, doc.FrameRate), default);
+            Assert.InRange(Pixel(start).Red, 3, 5);
+            for (var i = 1; i <= 4; i++)
+            {
+                var next = await pipeline.EvaluateAsync(new(i, doc.FrameRate), default);
+                if (i == 4)
+                {
+                    Assert.Equal(four, Pixel(next));
+                }
+            }
+            var seven = Pixel(await pipeline.EvaluateAsync(new(7, doc.FrameRate), default));
+            Assert.NotEqual(four, seven);
+            Assert.Equal(four, Pixel(jumped));
+            var restored = Pixel(await pipeline.EvaluateAsync(new(5, doc.FrameRate), default));
+            using var fresh = await FramePipeline.LoadAsync(file, default, true);
+            Assert.Equal(restored, Pixel(await fresh.EvaluateAsync(new(5, doc.FrameRate), default)));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task RangeStartAndPreviewRevisionChooseTheRightHistory()
+    {
+        var dir = Directory.CreateTempSubdirectory("nv-shader-range-");
+        try
+        {
+            var doc = Document(false);
+            var file = new ProjectFile(Path.Combine(dir.FullName, "Range.nvproj"), doc);
+            using var original = await FramePipeline.LoadAsync(file, default, true);
+            var four = Pixel(await original.EvaluateAsync(new(4, doc.FrameRate), default));
+            using var continued = await FramePipeline.LoadAsync(file with { Document = doc with { Range = new(1) } }, default, true);
+            Assert.Equal(four, Pixel(await continued.EvaluateAsync(new(0, doc.FrameRate), default)));
+            using var restart = await FramePipeline.LoadAsync(file with { Document = doc with { Range = new(1, null, true) } },
+                default, true);
+            var first = Pixel(await restart.EvaluateAsync(new(0, doc.FrameRate), default));
+            Assert.InRange(first.Red, 19, 21);
+            Assert.InRange(first.Green, 7, 9);
+            var effect = doc.Sequence.Tracks.Single().Clips.Single().Effects.Single();
+            var edit = TimelineProperties.ChangeEffect(doc.Sequence, effect.Id, item => item with
+            {
+                Curves = [], Parameters = new() { [item.Curves[0].Property] = .125 }
+            });
+            Assert.True(original.TryUpdateVisuals(doc with { Sequence = edit }));
+            var edited = Pixel(await original.EvaluateAsync(new(4, doc.FrameRate), default));
+            Assert.InRange(edited.Red, 158, 161);
+            Assert.NotEqual(four, edited);
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompositingShaderUsesInstanceColorAndSubgraphDirectionAfterReopening(bool wrap)
+    {
+        var folder = Directory.CreateTempSubdirectory("nv-shader-ports-");
+        try
+        {
+            var direction = GraphModes.Input("Direction", "Vector3", 0, 0) with { Settings = new() { ["Default"] = "0,0,0.125" } };
+            var result = GraphModes.Output("Direction", "Vector3", 0, 0);
+            var child = new GraphAsset(Guid.NewGuid(), "Offset", new([direction, result],
+                [new(direction.Id, "value", result.Id, "value")]));
+            var call = Subgraphs.Instance(child, 0, 0);
+            if (wrap)
+            {
+                call = NodeInputs.WithChannels(call, direction.Id.ToString("N"), "0,0,0.25");
+            }
+            var color = GraphModes.Input("Pigment", "Vector4", 0, 0) with { Settings = new() { ["Default"] = "1,0,0,1" } };
+            var shader = NodeCatalog.Create("Shader", 0, 0);
+            shader = shader with
+            {
+                Source = """
+                    float4 pigment;
+                    float3 direction;
+                    float4 PSMain(float4 position : SV_Position) : SV_Target { return pigment + float4(direction, 0); }
+                    """,
+                Ports = [.. shader.Ports, new("pigment", "Pigment", "Vector4", false), new("direction", "Direction", "Vector3", false)]
+            };
+            var output = Subgraphs.Port(false, "Output", "Layer", 0, 0);
+            var graph = new GraphAsset(Guid.NewGuid(), "Mix", new([color, call, shader, output],
+            [
+                new(color.Id, "value", shader.Id, "pigment"),
+                new(call.Id, result.Id.ToString("N"), shader.Id, "direction"),
+                new(shader.Id, "layer", output.Id, "value")
+            ])) { Kind = GraphKind.Filter };
+            var effect = EffectInputs.SetValue(graph, new(Guid.NewGuid(), graph.Id), color.Id, new(0, 1, 0, 1));
+            var first = new Clip(Guid.NewGuid(), "First", ClipKind.Shape, 0, 1) { Shape = new(), Effects = [effect] };
+            var second = first with { Id = Guid.NewGuid(), Name = "Second", Start = 1, Effects = [new(Guid.NewGuid(), graph.Id)] };
+            var doc = new ProjectDocument("Colors", 16, 16, new(4))
+            {
+                Graphs = [graph, child],
+                Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [first, second] }] }
+            };
+            if (wrap)
+            {
+                var plan = LayerEffectBuilder.Extract(doc, first.Id, EffectGraphs.Create(GraphKind.Filter, "Wrapper"),
+                    LayerEffectSelection.From(first));
+                var input = Assert.Single(plan.Asset.Graph.Nodes, n => n.Kind == "GraphInput" && n.Ports[0].Type == "Vector4");
+                Assert.True(GraphInputDefaults.TryGet(input, out var initial));
+                Assert.Equal(new PropertyValue(0, 1, 0, 1), initial);
+                var edited = EffectInputs.SetValue(plan.Asset, plan.Instance, input.Id, new(.5, 1, 0, 1));
+                doc = (plan with { Instance = edited }).Apply(true);
+            }
+            var file = ProjectStore.Open(ProjectCreationService.Create(folder.FullName, doc).Path);
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+            var blue = (byte)(wrap ? 64 : 32);
+            Assert.Equal(new SKColor(255, 0, blue), Pixel(await pipeline.EvaluateAsync(new(5, doc.FrameRate), default)));
+            Assert.Equal(new SKColor(wrap ? (byte)128 : (byte)0, 255, blue),
+                Pixel(await pipeline.EvaluateAsync(new(1, doc.FrameRate), default)));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task FirstSeekIntoDrawCommandHistoryMatchesSequentialAndIndependentWorker()
+    {
+        var dir = Directory.CreateTempSubdirectory("nv-draw-history-");
+        try
+        {
+            var doc = Document(true);
+            var materialId = doc.Resources.Single().Id;
+            var draw = NodeCatalog.Create("Draw", 0, 0) with
+            {
+                Source = $$"""
+                    var paint = frame.Materials.CreateInstance(Guid.Parse("{{materialId}}"));
+                    return new DrawCommand(0, 0, 16, 16, 0xFFFFFFFF) { Material = paint };
+                    """
+            };
+            var output = Subgraphs.Port(false, "Output", "Layer", 0, 0);
+            var graph = new GraphAsset(Guid.NewGuid(), "Card", new([draw, output],
+                [new(draw.Id, "layer", output.Id, "value")])) { Kind = GraphKind.Generator };
+            var clip = new Clip(Guid.NewGuid(), "Card", ClipKind.Effect, 0, 3) { Generator = new(Guid.NewGuid(), graph.Id) };
+            doc = doc with
+            {
+                Graphs = [.. doc.Graphs, graph],
+                Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }] }
+            };
+            var file = ProjectCreationService.Create(dir.FullName, doc);
+            using var cold = await FramePipeline.LoadAsync(file, default, true);
+            var jumped = Pixel(await cold.EvaluateAsync(new(5, doc.FrameRate), default));
+            Assert.InRange(jumped.Blue, 47, 49);
+            using var continuous = await FramePipeline.LoadAsync(file, default, true);
+            for (var i = 0; i < 5; i++)
+            {
+                _ = Pixel(await continuous.EvaluateAsync(new(i, doc.FrameRate), default));
+            }
+            Assert.Equal(jumped, Pixel(await continuous.EvaluateAsync(new(5, doc.FrameRate), default)));
+            using var frozen = await VersionExport.FreezeAsync(file, true);
+            var target = ExportTarget.Frame(Path.Combine(dir.FullName, "jumped.png"), 5);
+            await VideoExport.RunFrozenAsync(frozen, target, default, null, true, false, null, null, null, null);
+            using var png = SKBitmap.Decode(target.FullPath);
+            Assert.Equal(jumped, png.GetPixel(8, 8));
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    private static SKColor Pixel(Action<SKCanvas> draw)
+    {
+        using var bitmap = new SKBitmap(16, 16);
+        using var canvas = new SKCanvas(bitmap);
+        draw(canvas);
+        return bitmap.GetPixel(8, 8);
+    }
+
+    private static ProjectDocument Document(bool linked)
+    {
+        var old = ShaderGraphs.CreateNode("ShaderHistory", 0, 0);
+        var history = ShaderGraphs.CreateNode("ShaderSample", 0, 0);
+        var texture = ShaderGraphs.CreateNode("ShaderTexture", 0, 0);
+        var source = ShaderGraphs.CreateNode("ShaderSample", 0, 0);
+        var amount = ShaderGraphs.Property("Amount", "Number", 0, 0);
+        var clock = ShaderGraphs.CreateNode("ShaderTime", 0, 0);
+        var entry = ShaderGraphs.Function(ShaderGraphs.CreateNode("ShaderFunction", 0, 0), """
+            float4 Trail(float4 before, float4 layerColor, float gain, float t)
+            {
+                return float4(before.r + layerColor.r * gain, before.g + (t + 1) / 32, before.b + 0.03125, 1);
+            }
+            """, "Trail");
+        var compute = ShaderGraphs.CreateNode("ShaderCompute", 0, 0);
+        var sample = ShaderGraphs.CreateNode("ShaderSample", 0, 0);
+        var pixel = ShaderGraphs.CreateNode("ShaderPixel", 0, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), "Echo", new(
+            [old, history, texture, source, amount, clock, entry, compute, sample, pixel],
+            [
+                new(old.Id, "texture", history.Id, "texture"),
+                new(texture.Id, "texture", source.Id, "texture"),
+                new(history.Id, "value", entry.Id, "before"),
+                new(source.Id, "value", entry.Id, "layerColor"),
+                new(amount.Id, "value", entry.Id, "gain"),
+                new(clock.Id, "time", entry.Id, "t"),
+                new(entry.Id, "value", compute.Id, "color"),
+                new(compute.Id, "texture", sample.Id, "texture"),
+                new(sample.Id, "value", pixel.Id, "color")
+            ])) { Kind = GraphKind.Shader };
+        var material = new MaterialAsset(Guid.NewGuid(), graph.Id);
+        var key = linked ? ShaderGraphs.UniformName(amount) : amount.Id.ToString("N");
+        var effect = new EffectInstance(Guid.NewGuid(), linked ? Guid.Empty : graph.Id)
+        {
+            Role = linked ? EffectRole.ContentMaterial : EffectRole.ShaderGraph,
+            Material = linked ? new(material.Id) : null,
+            Curves = [new(key, [new(0, .015625), new(1, .078125)])]
+        };
+        var clip = new Clip(Guid.NewGuid(), "Input", ClipKind.Shape, 0, 3)
+        {
+            Shape = new() { Fill = 0xFFFF0000 }, Effects = [effect]
+        };
+        return new("History", 16, 16, new(4))
+        {
+            Graphs = [graph],
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }] },
+            Resources = linked ? [new(material.Id, "Assets/Trail.nvmat", JsonSerializer.Serialize(material))] : []
+        };
+    }
+}

@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using NanoVideo.Core.Projects;
+using NanoVideo.Graph;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Scripting;
@@ -17,8 +18,10 @@ internal sealed partial class StudioController
 {
     private readonly HashSet<Guid> collapsedComponents = [];
 
-    private IEnumerable<ComponentSchema> CurrentComponents =>
+    internal IEnumerable<ComponentSchema> CurrentComponents =>
         (KeepRunningVersion ? workingVersion : currentVersion)?.Build.Components.Values ?? [];
+
+    internal ScriptComponentRules ScriptRules => new(CurrentComponents);
 
     private bool CanAttachComponent() =>
         SequenceEditor.SelectedClips.Count <= 1 && CanEditOwner(SequenceEditor.Selection);
@@ -40,7 +43,7 @@ internal sealed partial class StudioController
         }
         var component = new ScriptComponent(Guid.NewGuid(), scriptId);
         var owner = selection.ClipId ?? selection.TrackId!.Value;
-        SequenceEditor.Commit(s => ComponentEdits.Attach(s, owner, component));
+        SequenceEditor.Commit(s => ScriptRules.Attach(s, owner, component));
         if (!pinned)
         {
             ShowComponent(component.Id);
@@ -70,8 +73,9 @@ internal sealed partial class StudioController
     private void InspectComponents(Track track, Clip? clip)
     {
         var choices = CurrentComponents.OrderBy(schema => schema.MenuPath).ToArray();
+        var rules = new ScriptComponentRules(choices);
         var list = clip?.Components ?? track.Components;
-        if (list.Length == 0 && choices.Length == 0)
+        if (clip is null && list.Length == 0 && choices.Length == 0)
         {
             return;
         }
@@ -79,16 +83,30 @@ internal sealed partial class StudioController
         var pinned = buildingInspector is not null;
         var canEdit = CanEditOwner(selection) && (pinned || SequenceEditor.SelectedClips.Count <= 1);
         var owner = clip?.Id ?? track.Id;
-        if (choices.Length != 0)
+        if (clip is not null || choices.Length != 0)
         {
             var menu = new MenuFlyout();
+            if (clip is not null)
+            {
+                AddBuiltInComponents(menu, track, clip);
+                if (choices.Length != 0)
+                {
+                    menu.Items.Add(new Separator());
+                }
+            }
             foreach (var schema in choices)
             {
-                menu.Items.Add(WorkbenchMenu.Item("Code", schema.MenuPath, () => _ = RunAsync(() =>
+                var reason = rules.AttachmentError(Document.Sequence, owner, schema.ScriptId);
+                var option = WorkbenchMenu.Item("Code", schema.MenuPath, () => _ = RunAsync(() =>
                 {
                     AttachComponent(schema.ScriptId, selection, pinned);
                     return Task.CompletedTask;
-                }), EditableScript(schema.ScriptId) is { Missing: false }));
+                }), reason is null && EditableScript(schema.ScriptId) is { Missing: false });
+                if (reason is not null)
+                {
+                    ToolTip.SetTip(option, reason);
+                }
+                menu.Items.Add(option);
             }
             effects.Children.Add(new Button
             {
@@ -125,7 +143,19 @@ internal sealed partial class StudioController
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
             ToolTip.SetTip(toggle, script?.Path ?? title);
-            toggle.Click += (_, _) => Change(current => current with { Enabled = toggle.IsChecked == true });
+            toggle.Click += (_, _) => _ = RunAsync(() =>
+            {
+                try
+                {
+                    SequenceEditor.Commit(s => ScriptRules.Enable(s, owner, component.Id, toggle.IsChecked == true));
+                }
+                catch
+                {
+                    toggle.IsChecked = component.Enabled;
+                    throw;
+                }
+                return Task.CompletedTask;
+            });
             var expand = WorkbenchIcon.Button(fields.IsVisible ? "ChevronDown" : "ChevronRight", "ComponentExpand", () =>
             {
                 fields.IsVisible = !fields.IsVisible;
@@ -149,7 +179,7 @@ internal sealed partial class StudioController
             open.IsEnabled = script is { Missing: false };
             var remove = WorkbenchIcon.Button("Close", "ComponentRemove", () => _ = RunAsync(() =>
             {
-                SequenceEditor.Commit(s => ComponentEdits.Remove(s, owner, component.Id));
+                SequenceEditor.Commit(s => ScriptRules.Remove(s, owner, component.Id));
                 return Task.CompletedTask;
             }));
             remove.Name = "ComponentRemove";
@@ -190,6 +220,18 @@ internal sealed partial class StudioController
             }
             foreach (var clip in track.Clips)
             {
+                foreach (var effect in clip.Effects.Where(e => e.Role is EffectRole.PropertyGraph or EffectRole.ScriptMachine))
+                {
+                    if ((document ?? Document).Graphs.FirstOrDefault(g => g.Id == effect.GraphId) is not { } graph)
+                    {
+                        continue;
+                    }
+                    foreach (var output in Subgraphs.Ports(graph).Where(p => p.IsOutput))
+                    {
+                        yield return new($"{track.Name} / {clip.Name} · {graph.Name} / {output.Name}",
+                            LogicGraphs.Width(output.Type), null, effect.Id, output.Id);
+                    }
+                }
                 foreach (var item in Outputs($"{track.Name} / {clip.Name}", clip.Components))
                 {
                     yield return item;

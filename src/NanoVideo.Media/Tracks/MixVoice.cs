@@ -9,11 +9,20 @@ internal sealed class MixVoice(Clip clip, Track[] hierarchy, FileStream pcm, str
     private const int FRAME_BYTES = 2 * sizeof(float);
     private readonly long length = pcm.Length / FRAME_BYTES;
     private readonly long start = (long)Math.Ceiling(Math.BitDecrement(clip.Start * AudioMix.SAMPLE_RATE));
-    private readonly long end = (long)Math.Ceiling(Math.BitDecrement(clip.End * AudioMix.SAMPLE_RATE));
+    private readonly long end = EndSample(clip);
+
+    private static long EndSample(Clip item)
+    {
+        // 视频的音轨可长于画面。短源补帧时按源出点截断，不让音轨尾部进入静帧区间。
+        var endTime = item.ExtendSource && item.SourceDuration is { } duration
+            ? Math.Min(item.End, item.Start + Math.Max(0, duration - item.SourceIn) / item.Speed)
+            : item.End;
+        return (long)Math.Ceiling(Math.BitDecrement(endTime * AudioMix.SAMPLE_RATE));
+    }
 
     internal string? DirectSource(double duration)
     {
-        return clip is { Start: 0, SourceIn: 0, Speed: 1, Volume: 1, FadeIn: 0, FadeOut: 0, Curves.Length: 0 } &&
+        return clip is { ExtendSource: false, Start: 0, SourceIn: 0, Speed: 1, Volume: 1, FadeIn: 0, FadeOut: 0, Curves.Length: 0 } &&
             hierarchy.All(t => t is { Volume: 1, Curves.Length: 0 }) &&
             Math.Abs(clip.Duration - duration) < 1d / AudioMix.SAMPLE_RATE &&
             Math.Abs(length - duration * AudioMix.SAMPLE_RATE) < 1 ? path : null;

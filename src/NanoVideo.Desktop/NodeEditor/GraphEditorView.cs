@@ -19,6 +19,10 @@ public sealed class GraphEditorView : UserControl
     private readonly Button scale;
     private readonly Button extract;
     private readonly Button users;
+    private readonly ComboBox stages = new()
+    {
+        Name = "ShaderStageFilter", MinWidth = 96, IsVisible = false, VerticalAlignment = VerticalAlignment.Center
+    };
     private readonly TextBlock diagnostics = new()
     {
         Foreground = Brush.Parse("#FF9993"),
@@ -30,6 +34,24 @@ public sealed class GraphEditorView : UserControl
     public GraphEditorView()
     {
         Canvas = new(editor);
+        foreach (var key in new[] { "ShaderStageAll", "ShaderStageVertex", "ShaderStagePixel", "ShaderStageCompute" })
+        {
+            var item = new ComboBoxItem();
+            UiLanguage.Bind(item, ContentControl.ContentProperty, key);
+            stages.Items.Add(item);
+        }
+        UiLanguage.Bind(stages, ToolTip.TipProperty, "ShaderStageFilter");
+        stages.SelectedIndex = 0;
+        stages.SelectionChanged += (_, _) =>
+        {
+            Canvas.ShaderStage = stages.SelectedIndex switch
+            {
+                1 => ShaderGraphStage.Vertex,
+                2 => ShaderGraphStage.Pixel,
+                3 => ShaderGraphStage.Compute,
+                _ => null
+            };
+        };
         var toggle = new ToggleButton
         {
             Name = "BlackboardToggle", Content = WorkbenchIcon.Caption("Properties", "Blackboard"),
@@ -67,7 +89,7 @@ public sealed class GraphEditorView : UserControl
             Spacing = 2,
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(5, 3),
-            Children = { toggle, add, Divider(), group, ungroup, duplicate, remove, Divider(), create, createEffect, extract, users, Divider(), fit, scale }
+            Children = { toggle, stages, add, Divider(), group, ungroup, duplicate, remove, Divider(), create, createEffect, extract, users, Divider(), fit, scale }
         };
         ScrollViewer strip = new()
         {
@@ -101,7 +123,22 @@ public sealed class GraphEditorView : UserControl
     }
 
     internal GraphBlackboardView Blackboard { get; } = new() { Width = 256, IsVisible = false };
-    internal IReadOnlyList<string> InputTypes { get; set; } = Subgraphs.Types;
+    internal IReadOnlyList<string> InputTypes { get; private set; } = Subgraphs.Types;
+
+    internal void SetMode(GraphKind mode)
+    {
+        if (Canvas.Mode != mode)
+        {
+            stages.SelectedIndex = 0;
+            Canvas.Palette?.Hide();
+        }
+        Canvas.Mode = mode;
+        InputTypes = GraphModes.InputTypes(mode);
+        stages.IsVisible = mode == GraphKind.Shader;
+        RefreshBlackboard();
+        Refresh();
+    }
+
     internal Func<VisualNode, bool>? CanRemoveInput
     {
         set => editor.CanRemoveInput = value;
@@ -229,8 +266,9 @@ public sealed class GraphEditorView : UserControl
         ungroup.IsEnabled = inGroup;
         duplicate.IsEnabled = editor.Selected.Count != 0;
         users.IsEnabled = editor.Graph.Nodes.Length > 0;
-        extract.IsEnabled = duplicate.IsEnabled && !editor.Graph.Nodes.Any(n =>
-            editor.Selected.Contains(n.Id) && n.Kind is "Output" or "GraphInput" or "GraphOutput");
+        extract.IsEnabled = duplicate.IsEnabled && GraphModes.Supports(Canvas.Mode, "Subgraph") && !editor.Graph.Nodes.Any(n =>
+            editor.Selected.Contains(n.Id) && (n.Kind is "Output" or "GraphInput" or "GraphOutput" ||
+                !GraphModes.Supports(GraphModes.ChildKind(Canvas.Mode), n.Kind)));
         remove.IsEnabled = duplicate.IsEnabled || editor.SelectedWire is not null;
         diagnostics.IsVisible = editor.Inspection.Errors.Count != 0;
         diagnostics.Text = editor.Inspection.Errors.FirstOrDefault();

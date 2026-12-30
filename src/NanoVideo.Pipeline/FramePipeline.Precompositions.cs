@@ -44,11 +44,16 @@ internal sealed partial class FramePipeline
         var child = compositions[clip.Clip.Id];
         child.EnterInstance(clip.Clip.Id, instancePath.Value);
         var seconds = clip.SourceSeconds;
+        var rate = child.file.Document.FrameRate;
+        if (clip.Clip.ExtendSource && seconds >= child.Duration && child.Duration > 0)
+        {
+            var frames = Math.BitDecrement(child.Duration * rate.Numerator / rate.Denominator);
+            seconds = Math.Max(0, Math.Ceiling(frames) - 1) * rate.Denominator / rate.Numerator;
+        }
         if (seconds < 0 || seconds >= child.Duration)
         {
             return emptyLayer;
         }
-        var rate = child.file.Document.FrameRate;
         var index = checked((long)Math.Floor(Math.BitIncrement(seconds * rate.Numerator / rate.Denominator)));
         var context = new FrameContext(index, rate) { AnimationSeconds = seconds };
         var draw = await child.EvaluateAsync(context, token, true, evaluating.Value?.Children?[child], renderRequest.Value,

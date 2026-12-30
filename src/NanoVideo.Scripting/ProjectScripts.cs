@@ -114,7 +114,10 @@ public sealed class ProjectScripts
                         analyses.Add(asset.Id, analysis);
                         if (entry.ComponentMenu is { } menu && entry.TypeName is { } typeName)
                         {
-                            components.Add(asset.Id, new(asset.Id, typeName, menu, entry.Path, analysis.Ports));
+                            components.Add(asset.Id, new(asset.Id, typeName, menu, entry.Path, analysis.Ports)
+                            {
+                                Metadata = analysis.Component
+                            });
                         }
                         if (entry.EditorMenu is { } editorMenu && entry.TypeName is { } toolName)
                         {
@@ -132,6 +135,7 @@ public sealed class ProjectScripts
         }
 
         var scriptIds = files.ToDictionary(pair => pair.Value, pair => pair.Key);
+        var inspectors = new Dictionary<string, (string Editor, bool Inherit)>(StringComparer.Ordinal);
         using var image = new MemoryStream();
         using var symbols = new MemoryStream();
         var emitted = compilation.Emit(image, symbols, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb),
@@ -165,12 +169,33 @@ public sealed class ProjectScripts
                     continue;
                 }
                 var markers = symbol.GetAttributes().Where(ScriptCompilation.IsEntry).ToArray();
+                foreach (var editor in symbol.GetAttributes().Where(attribute =>
+                    ScriptCompilation.Matches<CustomEditorAttribute>(attribute.AttributeClass)))
+                {
+                    if (editor.ApplicationSyntaxReference is not { } location ||
+                        location.SyntaxTree != tree || !declaration.Span.Contains(location.Span))
+                    {
+                        continue;
+                    }
+                    if (symbol.IsGenericType || symbol.IsAbstract || symbol.ContainingType is not null ||
+                        symbol.IsFileLocal || editor.ConstructorArguments is not
+                            [{ Value: INamedTypeSymbol { TypeKind: TypeKind.Class } target }, { Value: bool inherit }] ||
+                        !inspectors.TryAdd(target.ToDisplayString(), (symbol.ToDisplayString(), inherit)))
+                    {
+                        var position = declaration.Identifier.GetLocation().GetLineSpan().StartLinePosition;
+                        diagnostics.Add(ScriptDiagnostic.Localized("VM2016", "ScriptCustomEditor",
+                            position.Line + 1, position.Character + 1, true) with
+                        {
+                            ScriptId = asset.Id, FilePath = tree.FilePath, Length = declaration.Identifier.Span.Length
+                        });
+                    }
+                }
                 if (markers.FirstOrDefault() is not { ApplicationSyntaxReference: { } syntax } marker ||
                     syntax.SyntaxTree != tree || !declaration.Span.Contains(syntax.Span))
                 {
                     continue;
                 }
-                var isComponent = markers.Any(item => ScriptCompilation.Matches<ComponentMenuAttribute>(item.AttributeClass));
+                var isComponent = markers.Any(ScriptCompilation.IsComponentEntry);
                 var isEditorTool = markers.Any(item => ScriptCompilation.Matches<EditorToolAttribute>(item.AttributeClass));
                 var path = marker.ConstructorArguments.FirstOrDefault().Value as string;
                 if (typeName is not null || markers.Length != 1 || symbol.IsAbstract || symbol.IsGenericType ||
@@ -201,7 +226,10 @@ public sealed class ProjectScripts
                 }
                 else if (isComponent)
                 {
-                    components.Add(asset.Id, new(asset.Id, typeName, menuPath, tree.FilePath, result.Ports));
+                    components.Add(asset.Id, new(asset.Id, typeName, menuPath, tree.FilePath, result.Ports)
+                    {
+                        Metadata = result.Component
+                    });
                 }
                 else
                 {
@@ -211,6 +239,21 @@ public sealed class ProjectScripts
             }
             var ports = NodePorts(analyses.GetValueOrDefault(asset.Id));
             Scripts[index] = asset with { MenuPath = menu, TypeName = typeName, Ports = ports };
+        }
+        // 编辑器可以在另一个文件中声明。先收集整个工程，再从具体类型向基类查找。
+        foreach (var schema in components.Values.ToArray())
+        {
+            foreach (var type in schema.BaseTypes.Prepend(schema.TypeName))
+            {
+                if (!inspectors.TryGetValue(type, out var editor) || type != schema.TypeName && !editor.Inherit)
+                {
+                    continue;
+                }
+                var metadata = schema.Metadata! with { CustomEditorType = editor.Editor };
+                components[schema.ScriptId] = schema with { Metadata = metadata };
+                analyses[schema.ScriptId] = analyses[schema.ScriptId] with { Component = metadata };
+                break;
+            }
         }
         var entries = new Dictionary<Guid, ScriptEntry>();
         for (var index = 0; index < scripts.Length; index++)

@@ -6,7 +6,7 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
-    private PropertyValue? MusicAt(DriverSignal signal) => disposed ? null : music?.Sample(signal);
+    private PropertyValue? MusicAt(DriverSignal signal) => lifetime.IsClosing ? null : music?.Sample(signal);
 
     private static bool CanReuseMusic(TimelineSequence loaded, TimelineSequence edited)
     {

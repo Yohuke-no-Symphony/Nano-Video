@@ -226,7 +226,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         var name = UiLanguage.Get("BuiltinPresets");
         folders.Add(root, new(root, name, null) { Folder = new(root, null, name), ReadOnly = true });
         var index = 0;
-        foreach (var category in TransitionPresets.ByCategory)
+        var projectGraphs = document.Graphs.Select(graph => graph.Id).ToHashSet();
+        var presets = GraphPresets.All.Where(preset => !projectGraphs.Contains(preset.Id));
+        foreach (var category in presets.GroupBy(preset => GraphPresets.CategoryId(preset)!))
         {
             var id = new Guid(++index, 0, 0, new byte[8]);
             var title = UiLanguage.Get(category.Key);
@@ -234,9 +236,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             folders.Add(id, parent);
             foreach (var preset in category)
             {
-                parent.Children.Add(new(preset.Id, UiLanguage.Get(TransitionPresets.NameId(preset)!), id)
+                parent.Children.Add(new(preset.Id, UiLanguage.Get(GraphPresets.NameId(preset)!), id)
                 {
-                    Graph = true, Kind = GraphKind.Transition, ReadOnly = true, PresetId = preset.Id, Details = title
+                    Graph = true, Kind = preset.Kind, ReadOnly = true, PresetId = preset.Id, Details = title
                 });
             }
         }

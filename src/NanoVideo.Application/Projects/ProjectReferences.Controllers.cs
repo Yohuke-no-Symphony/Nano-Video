@@ -8,7 +8,8 @@ public static partial class ProjectReferences
     public static IEnumerable<PropertyDriver> ControllerBindings(ProjectDocument document)
     {
         var sequence = document.Sequence;
-        var local = Drivers(sequence).Concat(Components(sequence).SelectMany(component => component.Music.Values));
+        var local = Drivers(sequence).Concat(Components(sequence).SelectMany(component => component.Music.Values))
+            .Concat(SuspendedGenerators(sequence).SelectMany(effect => effect.Drivers.Values).SelectMany(group => group));
         foreach (var driver in local.Where(driver => driver.ControllerId.HasValue))
         {
             yield return driver;
@@ -27,11 +28,10 @@ public static partial class ProjectReferences
         var children = new Dictionary<Guid, Dictionary<Guid, Guid>>();
         foreach (var clip in timelines.Values.SelectMany(item => item.Tracks).SelectMany(track => track.Clips))
         {
-            if (clip.Kind != ClipKind.Composition || clip.CompositionId is not { } source)
-            {
-                continue;
-            }
-            foreach (var edit in clip.PropertyOverrides)
+            var bindings = clip.CompositionId is { } child
+                ? clip.PropertyOverrides.Select(edit => (Source: child, Edit: edit)) : [];
+            foreach (var (source, edit) in bindings.Concat((clip.SuspendedOverrides ?? [])
+                .Select(item => (item.CompositionId, item.Edit))))
             {
                 if (!edit.HasDrivers || !TargetsActive(source, edit.Address.InstancePath))
                 {

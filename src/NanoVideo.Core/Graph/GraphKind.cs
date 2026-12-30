@@ -5,5 +5,10 @@ public enum GraphKind
     Subgraph,
     Generator,
     Filter,
-    Transition
+    Transition,
+    Property,
+    Vfx,
+    Shader,
+    Script,
+    ShaderSubgraph
 }

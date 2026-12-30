@@ -1,7 +1,32 @@
 namespace NanoVideo.Core.Projects;
 
-public sealed record EffectInstance(Guid Id, Guid GraphId)
+public sealed record EffectInstance(Guid Id, Guid GraphId) : ClipComponent
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public EffectRole Role { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MissingDependency { get; init; }
+
+    /// <summary>片段入点之前已经模拟的局部秒数，裁剪和拆分时保留。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double SimulationOffset { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesGraph => GraphId != Guid.Empty && (Material is null || Role == EffectRole.VisualEffect);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ComponentStage Stage
+    {
+        get
+        {
+            var descriptor = ComponentCatalog.Get(Role);
+            return descriptor.CanChangeSpace ? Local ? ComponentStage.Local : ComponentStage.Canvas : descriptor.Stage;
+        }
+    }
+
+    public bool ActiveAt(double local) =>
+        Enabled && !MissingDependency && local >= Start && (Duration is null || local < Start + Duration);
+
     public MaterialInstance? Material { get; init; }
     public bool Local { get; init; }
     public double Start { get; init; }
@@ -9,6 +34,8 @@ public sealed record EffectInstance(Guid Id, Guid GraphId)
     public bool Enabled { get; init; } = true;
     public Dictionary<string, double> Parameters { get; init; } = [];
     public Dictionary<string, Vector2> VectorParameters { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, PropertyValue>? ExtendedParameters { get; init; }
     public Dictionary<string, Guid> Bindings { get; init; } = [];
     public Dictionary<string, Guid[]> AdditionalBindings { get; init; } = [];
     public Dictionary<string, NoteGroupScheme> GroupOverrides { get; init; } = [];
@@ -22,7 +49,7 @@ public sealed record EffectInstance(Guid Id, Guid GraphId)
     public bool OverridesInput(Guid inputId)
     {
         var key = inputId.ToString("N");
-        return Parameters.ContainsKey(key) || VectorParameters.ContainsKey(key) ||
+        return Parameters.ContainsKey(key) || VectorParameters.ContainsKey(key) || ExtendedParameters?.ContainsKey(key) == true ||
             Bindings.ContainsKey(key) || AdditionalBindings.ContainsKey(key) || Bindings.ContainsKey(inputId.ToString()) ||
             Curves.Any(curve => curve.Property == key) || Drivers.ContainsKey(key) || Bakes.ContainsKey(key);
     }

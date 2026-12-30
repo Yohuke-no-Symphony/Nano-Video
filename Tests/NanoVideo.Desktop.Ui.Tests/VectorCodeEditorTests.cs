@@ -42,6 +42,34 @@ public sealed class VectorCodeEditorTests
     }
 
     [Fact]
+    public void ReflectedShaderColorsAndDirectionsPreserveChannelTypesDefaultsAndEditedLiterals()
+    {
+        const string SOURCE = """
+            // @color "颜色" default=#FF804000
+            float4 pigment;
+            // @vector "方向" default=(0.25,0,0.5)
+            float3 direction;
+            float4 PSMain(float4 position : SV_Position) : SV_Target { return pigment + float4(direction, 0); }
+            """;
+        var script = ScriptSource.Decode("lighting.hlsl", SOURCE);
+        var color = Assert.Single(script.Ports, p => p.Type == "Vector4");
+        var vector = Assert.Single(script.Ports, p => p.Type == "Vector3");
+        Assert.Equal("color", color.Widget);
+        Assert.Equal("颜色", color.Name);
+        Assert.Equal(new PropertyValue(128 / 255f, 64 / 255f, 0, 1), color.ExtendedDefaultValue);
+        var node = NodeCatalog.Create("Shader", 0, 0) with { Source = SOURCE, Ports = script.Ports };
+        Assert.Equal(new PropertyValue(.25, 0, .5), NodeInputs.Channels(node, vector));
+        var changed = NodeInputs.WithChannels(node, vector.Id, "(0.5, 1, 0)");
+        Assert.Equal(new PropertyValue(.5, 1, 0), NodeInputs.Channels(changed, vector));
+        Assert.Equal(node.Settings, NodeInputs.WithChannels(changed, vector.Id, "").Settings);
+        Assert.Throws<InvalidDataException>(() => NodeInputs.WithChannels(node, vector.Id, "1,2"));
+        Assert.Throws<InvalidDataException>(() => NodeInputs.WithChannels(node, color.Id, "1,NaN,0,1"));
+        var version = ScriptVersion.Compile([script], TestContext.Current.CancellationToken);
+        Assert.True(version.Success);
+        Assert.Equal(color, Assert.Single(version.ForEditor(script.Id).Ports, p => p.Id == color.Id).ToNodePort());
+    }
+
+    [Fact]
     public void ImportAndCompileDiscoverShaderUniformsAndPreserveTheirLabels()
     {
         const string SOURCE = """

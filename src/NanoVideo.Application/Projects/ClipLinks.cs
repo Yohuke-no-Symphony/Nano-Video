@@ -69,7 +69,7 @@ public static class ClipLinks
         {
             return current;
         }
-        var changes = new Dictionary<(ClipLinkKind Kind, Guid Id), Clip>();
+        var changes = new Dictionary<(ClipLinkKind Kind, Guid Id, ClipKind Content), Clip>();
         var clips = current.Sequence.Tracks.SelectMany(t => t.Clips).Where(c =>
             c.AnimationLink.HasValue || c.StyleLink.HasValue || c.EffectsLink.HasValue).ToArray();
         if (clips.Length == 0)
@@ -79,7 +79,8 @@ public static class ClipLinks
         var old = previous.Sequence.Tracks.SelectMany(t => t.Clips).ToDictionary(c => c.Id);
         foreach (var clip in clips)
         {
-            if (!old.TryGetValue(clip.Id, out var before) || before == clip || before.Duration != clip.Duration ||
+            if (!old.TryGetValue(clip.Id, out var before) || before == clip || before.Kind != clip.Kind ||
+                before.Duration != clip.Duration ||
                 before.SourceIn != clip.SourceIn)
             {
                 continue;
@@ -88,19 +89,19 @@ public static class ClipLinks
                 (clip.Text != before.Text || clip.Shape != before.Shape || clip.Box != before.Box ||
                     clip.Transform.BlendMode != before.Transform.BlendMode))
             {
-                changes[(ClipLinkKind.Style, style)] = clip;
+                changes[(ClipLinkKind.Style, style, clip.Kind)] = clip;
             }
             if (clip.AnimationLink is { } animation && before.AnimationLink == animation &&
                 (clip.Curves != before.Curves || clip.Drivers != before.Drivers || clip.Bakes != before.Bakes ||
                     clip.Text?.Reveal != before.Text?.Reveal ||
                     clip.Text?.Rise != before.Text?.Rise || clip.Shape?.StrokeEnd != before.Shape?.StrokeEnd))
             {
-                changes[(ClipLinkKind.Animation, animation)] = clip;
+                changes[(ClipLinkKind.Animation, animation, clip.Kind)] = clip;
             }
             if (clip.EffectsLink is { } effects && before.EffectsLink == effects &&
                 (clip.Generator != before.Generator || clip.Effects != before.Effects))
             {
-                changes[(ClipLinkKind.Effects, effects)] = clip;
+                changes[(ClipLinkKind.Effects, effects, clip.Kind)] = clip;
             }
         }
         if (changes.Count == 0)
@@ -111,7 +112,8 @@ public static class ClipLinks
         {
             foreach (var (key, source) in changes)
             {
-                if (source.Id != clip.Id && Id(clip, key.Kind) == key.Id)
+                // 替换主内容只改变当前实例。链接在恢复相同内容类型后继续生效。
+                if (source.Id != clip.Id && clip.Kind == key.Content && Id(clip, key.Kind) == key.Id)
                 {
                     clip = Adopt(clip, source, key.Kind, old[source.Id]);
                 }
@@ -261,6 +263,7 @@ public static class ClipLinks
             return effect with
             {
                 Id = ids[effect.Id], Parameters = new(effect.Parameters), VectorParameters = new(effect.VectorParameters),
+                ExtendedParameters = effect.ExtendedParameters is { } channels ? new(channels) : null,
                 Curves = Curves(effect.Curves), Drivers = Drivers(effect.Drivers, existing?.Drivers, previous?.Drivers),
                 Bakes = keepCopiedDrivers && existing != null ? existing.Bakes : PropertyBake.Copy(effect.Bakes),
                 Bindings = existing?.GraphId == effect.GraphId ? new(existing.Bindings) : [],

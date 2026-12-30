@@ -4,7 +4,7 @@ using Socket = (System.Guid Node, string Port, bool Output);
 
 namespace NanoVideo.Graph;
 
-internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
+internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions, bool shader = false)
 {
     private readonly Dictionary<Socket, Socket> links = [];
     private readonly List<VisualNode> nodes = [];
@@ -67,6 +67,9 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
                         links.Add((node.Id, endpoint.Id, true), (Map(original.BlackboardInputId!.Value), endpoint.Id, true));
                     }
                     break;
+                case "GraphInput" when shader && instance is null:
+                    nodes.Add(node);
+                    break;
                 case "GraphInput" or "GraphOutput" when instance is null:
                     throw new InvalidDataException(LanguageCatalog.Get("GraphRootHasInterface"));
                 case "Output" when instance is not null:
@@ -79,6 +82,19 @@ internal sealed class SubgraphExpansion(IReadOnlyList<GraphAsset> definitions)
                     if (node.Ports[0].Type == "Number" && !links.ContainsKey(external))
                     {
                         nodes.Add(Constant(node, NodeInputs.Text(instance, port)));
+                    }
+                    else if (node.Ports[0].Type is "Vector3" or "Vector4" && !links.ContainsKey(external))
+                    {
+                        var value = NodeInputs.Channels(instance, instance.Ports.Single(p => p.Id == port && !p.IsOutput));
+                        var constant = shader ? ShaderGraphs.CreateNode("Shader" + node.Ports[0].Type, node.X, node.Y)
+                            : NodeCatalog.Create(value.Count == 3 ? "CombineVector3" : "CombineColor", node.X, node.Y);
+                        var axes = !shader && value.Count == 4 ? "rgba" : "xyzw";
+                        for (var axis = 0; axis < value.Count; axis++)
+                        {
+                            constant.Settings[axes[axis].ToString()] =
+                                value[axis].ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                        }
+                        nodes.Add(constant with { Id = node.Id, Label = node.Label });
                     }
                     else
                     {

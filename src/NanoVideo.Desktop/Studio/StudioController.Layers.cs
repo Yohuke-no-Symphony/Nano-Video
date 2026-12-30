@@ -13,15 +13,6 @@ internal sealed partial class StudioController
 {
     private void InspectLayer(Track track, Clip clip)
     {
-        if (clip.Kind is ClipKind.Image or ClipKind.Audio or ClipKind.Video or ClipKind.Midi)
-        {
-            var target = DescribeReference(Document, clip.Id, nameof(Clip.AssetId));
-            var options = Document.Assets.Where(item => target.AcceptedTypes.Contains(item.Kind.ToString()));
-            var picker = ReferencePicker(target, options.Select(item => ((Guid?)item.Id, item.Name)).ToArray(),
-                clip.AssetId, "InspectorClipSource");
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource(
-                clip.Kind == ClipKind.Image ? "LayerReplaceImage" : "InspectorSource"), picker));
-        }
         if (!clip.HasPicture)
         {
             return;
@@ -44,7 +35,7 @@ internal sealed partial class StudioController
             SequenceChoice(UiLanguage.Resource("LayerShape"), shape.Kind, "Vector", kind => Shape(shape with
             {
                 Kind = kind,
-                Points = InitialPoints(shape.Points, box.Width, box.Height),
+                Points = LayerClips.InitialPoints(shape.Points, box.Width, box.Height),
                 StrokeWidth = kind == VectorKind.Path ? Math.Max(1, shape.StrokeWidth) : shape.StrokeWidth
             }));
             Swatch(UiLanguage.Resource("LayerFill"), shape.Fill, value => Shape(shape with { Fill = value }));
@@ -71,17 +62,14 @@ internal sealed partial class StudioController
             SequenceNumber(UiLanguage.Resource("LayerContentWidth"), box.Width, value => Change(c => c with { Box = box with { Width = Math.Max(1, value) } }));
             SequenceNumber(UiLanguage.Resource("LayerContentHeight"), box.Height, value => Change(c => c with { Box = box with { Height = Math.Max(1, value) } }));
         }
-        SequenceFlag(UiLanguage.Resource("LayerMaskOn"), clip.Mask is not null, enabled => Change(c => c with
-        {
-            Mask = enabled ? new() { Width = box.Width, Height = box.Height } : null
-        }));
+        SequenceFlag(UiLanguage.Resource("LayerMaskOn"), clip.Mask is not null,
+            enabled => Change(c => LayerClips.SetMask(Document, c, enabled)));
         if (clip.Mask is { } mask)
         {
-            SequenceChoice(UiLanguage.Resource("LayerMaskKind"), mask.Kind, "Vector", kind => Change(c => c with
-            {
-                Mask = mask with { Kind = kind, Points = InitialPoints(mask.Points, mask.Width, mask.Height) }
-            }));
-            SequenceFlag(UiLanguage.Resource("LayerMaskInvert"), mask.Inverted, value => Change(c => c with { Mask = mask with { Inverted = value } }));
+            SequenceChoice(UiLanguage.Resource("LayerMaskKind"), mask.Kind, "Vector",
+                kind => Change(c => LayerClips.SetMask(Document, c, true, kind)));
+            SequenceFlag(UiLanguage.Resource("LayerMaskInvert"), mask.Inverted,
+                value => Change(c => LayerClips.SetMask(Document, c, true, inverted: value)));
             if (mask.Kind == VectorKind.Path)
             {
                 PointControls(clip, true, mask.Points, mask.Width, mask.Height);
@@ -96,14 +84,6 @@ internal sealed partial class StudioController
             InspectChannel(new(track, 0, 0, false, clip, Property: key), UiLanguage.Resource("Channel" + key));
         }
     }
-
-    private static BezierPoint[] InitialPoints(BezierPoint[] points, double width, double height) =>
-        points.Length > 0 ? points :
-        [
-            new(0, height, 0, -height / 4, width / 4, -height / 3),
-            new(width / 2, 0, -width / 5, 0, width / 5, 0),
-            new(width, height, -width / 4, -height / 3, 0, -height / 4)
-        ];
 
     private void PointControls(Clip clip, bool mask, BezierPoint[] points, double width, double height)
     {

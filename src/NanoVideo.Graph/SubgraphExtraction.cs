@@ -6,10 +6,12 @@ namespace NanoVideo.Graph;
 public static class SubgraphExtraction
 {
     public static (GraphAsset Asset, NodeGraph Parent, VisualNode Instance) Extract(
-        NodeGraph graph, IReadOnlySet<Guid> selection, string name)
+        NodeGraph graph, IReadOnlySet<Guid> selection, string name, GraphKind mode = GraphKind.Subgraph)
     {
         var members = graph.Nodes.Where(node => selection.Contains(node.Id)).ToList();
-        if (members.Count == 0 || members.Any(node => node.Kind is "GraphInput" or "GraphOutput" or "Output"))
+        var kind = GraphModes.ChildKind(mode);
+        if (members.Count == 0 || !GraphModes.Supports(mode, "Subgraph") || members.Any(node =>
+            node.Kind is "GraphInput" or "GraphOutput" or "Output" || !GraphModes.Supports(kind, node.Kind)))
         {
             throw new InvalidDataException(LanguageCatalog.Get("GraphExtractionSelection"));
         }
@@ -76,8 +78,11 @@ public static class SubgraphExtraction
                 var port = (source is null ? null : NodeInputs.Endpoints(source).FirstOrDefault(p => p.Id == edge.Output && p.IsOutput))
                     ?? throw new InvalidDataException(LanguageCatalog.Get("GraphExtractionBoundary"));
                 var label = $"{NodeLabels.Title(source!)} · {NodeLabels.Port(source!, port)}";
-                terminal = Subgraphs.Port(toInside, label, port.Type,
-                    toInside ? left - 260 : right + 260, top + 120 * (toInside ? inputs++ : outputs++));
+                var x = toInside ? left - 260 : right + 260;
+                var y = top + 120 * (toInside ? inputs++ : outputs++);
+                terminal = kind == GraphKind.ShaderSubgraph
+                    ? ShaderGraphs.Port(toInside, label, port.Type, x, y)
+                    : Subgraphs.Port(toInside, label, port.Type, x, y);
                 members.Add(terminal);
                 published.Add((edge.From, edge.Output), terminal);
                 if (toInside)
@@ -98,7 +103,11 @@ public static class SubgraphExtraction
                 outer.Add(edge with { From = instanceId, Output = terminal.Id.ToString("N") });
             }
         }
-        GraphAsset asset = new(Guid.NewGuid(), name, new(members.ToArray(), inner.ToArray()));
+        if (kind == GraphKind.ShaderSubgraph && outputs == 0)
+        {
+            throw new InvalidDataException(LanguageCatalog.Format("GraphSubgraphNeedsOutput", name));
+        }
+        GraphAsset asset = new(Guid.NewGuid(), name, new(members.ToArray(), inner.ToArray())) { Kind = kind };
         var instance = Subgraphs.Instance(asset, left, top) with { Id = instanceId };
         NodeGraph parent = new([.. graph.Nodes.Where(node => !selection.Contains(node.Id)), instance], outer.ToArray());
         if (GraphCompiler.ValidateStructure(parent).FirstOrDefault() is { } error)

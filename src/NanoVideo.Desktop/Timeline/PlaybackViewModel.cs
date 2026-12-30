@@ -29,6 +29,19 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     [ObservableProperty]
     private PreviewQuality quality = PreviewQuality.Full;
 
+    [ObservableProperty]
+    private bool simplifiedPreview;
+
+    [ObservableProperty]
+    private bool showingSimplified;
+
+    [ObservableProperty]
+    private bool rebuildingFrame;
+
+    internal bool ShouldSimplify(bool scrubbing) => SimplifiedPreview && (Playing || scrubbing);
+
+    partial void OnSimplifiedPreviewChanged(bool value) => QualityChanged?.Invoke();
+
     public void SelectQuality(PreviewQuality value)
     {
         if (value == Quality)

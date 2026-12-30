@@ -8,4 +8,4 @@ internal sealed record ScriptRequest(string Source, FrameContext Frame, double E
     IReadOnlyDictionary<string, double>? Inputs = null, IReadOnlyDictionary<string, float[]>? Series = null,
     ScriptArtifact? Artifact = null, Guid? ScriptId = null, long Revision = 0, string? LanguageId = null,
     IReadOnlyDictionary<string, Vector2>? Vectors = null, ComponentInputs? Component = null,
-    EditorSnapshot? Editor = null, EditorSelection? Selection = null);
+    EditorSnapshot? Editor = null, EditorSelection? Selection = null, SimulationBatch? Simulation = null);

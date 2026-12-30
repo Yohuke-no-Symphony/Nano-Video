@@ -13,6 +13,9 @@ public sealed record ScriptResult(double? Value, DrawCommand[] Commands, ScriptD
     public Dictionary<string, Vector2> Vectors { get; init; } = [];
     public Dictionary<string, DrawCommand[]> Layers { get; init; } = [];
     public Dictionary<string, PropertyValue> ComponentOutputs { get; init; } = [];
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal SimulationSnapshot? Simulation { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public EditorChangeSet? Changes { get; init; }
 

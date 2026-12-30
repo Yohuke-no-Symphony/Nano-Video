@@ -25,6 +25,18 @@ internal sealed partial class FramePipeline
     {
         var sequence = file.Document.Sequence;
         var used = sequence.Controllers.Select(c => c.Id).ToHashSet();
+        if (compiled.Components.Count > 0)
+        {
+            var rules = new ScriptComponentRules(compiled.Components.Values);
+            foreach (var track in sequence.Tracks)
+            {
+                rules.Validate(track);
+                foreach (var clip in track.Clips.Where(clip => clip.Components.Length > 0))
+                {
+                    rules.Validate(clip);
+                }
+            }
+        }
         foreach (var component in ProjectReferences.Components(sequence))
         {
             if (component.Id == Guid.Empty || !used.Add(component.Id))
@@ -60,11 +72,11 @@ internal sealed partial class FramePipeline
     }
 
     private async ValueTask<PropertyFrame> EvaluatePropertiesAsync(FramePropertySet inputs, FrameContext frame,
-        CancellationToken token)
+        CancellationToken token, bool publish = true, double? eventWindow = null)
     {
         if (componentSchemas is null)
         {
-            return inputs.At(frame.SourceSeconds);
+            return inputs.At(frame.SourceSeconds, context: frame, token: token, eventWindow: eventWindow);
         }
         var values = new ComponentFrame(frame.SourceSeconds, frame.FrameIndex);
         foreach (var track in inputs.Sequence.Tracks)
@@ -81,7 +93,7 @@ internal sealed partial class FramePipeline
                 }
             }
         }
-        return inputs.Publish(values);
+        return publish ? inputs.Publish(values, frame, token) : inputs.Read(values, frame, token, eventWindow);
 
         async ValueTask Evaluate(ScriptComponent component, Guid owner, Clip? clip)
         {
@@ -116,8 +128,9 @@ internal sealed partial class FramePipeline
             ScriptResult result;
             try
             {
+                var simulation = schema.IsStateful ? ScriptSimulation(schema, component, owner, clip, inputs) : null;
                 result = await componentWorker!.ExecuteComponentAsync(component.ScriptId, context, data,
-                    TimeSpan.FromSeconds(10), true, token, Log).ConfigureAwait(false);
+                    TimeSpan.FromSeconds(10), true, token, Log, simulation).ConfigureAwait(false);
             }
             finally
             {
@@ -127,7 +140,10 @@ internal sealed partial class FramePipeline
             values.Record(data, result);
             if (!result.Success)
             {
-                inputs.RecordFailure(values);
+                if (publish)
+                {
+                    inputs.RecordFailure(values);
+                }
                 foreach (var error in result.Diagnostics.Where(d => d.IsError && (!reportedFailure || d.Id != "VM1000")))
                 {
                     Log(new("Error", error.Message, error.FilePath ?? schema.Path, error.Line, error.Column, "", error.ScriptId ?? component.ScriptId)

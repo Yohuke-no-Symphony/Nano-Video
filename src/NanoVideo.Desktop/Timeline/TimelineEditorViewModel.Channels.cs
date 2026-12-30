@@ -43,14 +43,14 @@ internal sealed partial class TimelineEditorViewModel
         var property = row.Property!;
         if (row.Effect is { } effect)
         {
-            if (effect.Material is not null)
+            if (!effect.UsesGraph || !Guid.TryParseExact(row.Property, "N", out _))
             {
                 Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, e =>
                     e with { Parameters = new(e.Parameters) { [property] = value } }));
                 return;
             }
             CommitProject(project => EffectInputs.SetNumber(project, effect.Id, Guid.ParseExact(property, "N"),
-                value, TransitionPresets.All));
+                value, GraphPresets.All));
             return;
         }
         if (row.Clip is { } clip)
@@ -68,7 +68,7 @@ internal sealed partial class TimelineEditorViewModel
     }
 
     public void BindInput(Guid effectId, Guid inputId, Guid? source) =>
-        CommitProject(project => EffectInputs.Bind(project, effectId, inputId, source, TransitionPresets.All));
+        CommitProject(project => EffectInputs.Bind(project, effectId, inputId, source, GraphPresets.All));
 
     public void ResetInput(Guid effectId, Guid inputId)
     {
@@ -76,7 +76,7 @@ internal sealed partial class TimelineEditorViewModel
         {
             Select(Selection with { Property = null, KeyTime = null });
         }
-        CommitProject(project => EffectInputs.Reset(project, effectId, inputId, TransitionPresets.All));
+        CommitProject(project => EffectInputs.Reset(project, effectId, inputId, GraphPresets.All));
     }
 
     public void Transform(Track track, Clip? clip, ClipTransform before, ClipTransform after, double time,

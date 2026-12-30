@@ -7,7 +7,7 @@ using NanoVideo.Desktop.Workbench;
 namespace NanoVideo.Desktop.Rendering;
 
 internal sealed class PreviewBenchmarkSampler(
-    SkiaFrameView view, FramePipeline pipeline, FrameRate rate, CancellationToken token)
+    SkiaFrameView view, IPreviewSession pipeline, FrameRate rate, CancellationToken token, bool simplified = false)
 {
     private const double PLAY_SECONDS = 5;
     private readonly double fps = (double)rate.Numerator / rate.Denominator;
@@ -19,9 +19,9 @@ internal sealed class PreviewBenchmarkSampler(
     public string? Backend => backend;
     public object? Readback => readback;
 
-    public async Task<long> PresentAsync(long index, bool readPixels = false)
+    public async Task<long> PresentAsync(long index, bool readPixels = false, bool interacting = false)
     {
-        var acknowledged = await SubmitAsync(index, readPixels);
+        var acknowledged = await SubmitAsync(index, readPixels, interacting);
         return await acknowledged.WaitAsync(TimeSpan.FromSeconds(30), token);
     }
 
@@ -29,7 +29,7 @@ internal sealed class PreviewBenchmarkSampler(
     {
         var firstIndex = Math.Max(0, (long)Math.Floor((pipeline.Duration - PLAY_SECONDS) * fps / 2));
         var expected = (long)Math.Ceiling(PLAY_SECONDS * fps);
-        var submissions = new List<Task<long>>();
+        var submissions = new List<(long Requested, Task<long> Completion)>();
         var start = Stopwatch.GetTimestamp();
         var next = 0L;
         while (true)
@@ -46,23 +46,27 @@ internal sealed class PreviewBenchmarkSampler(
                 await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(delay * 1000)), token);
                 continue;
             }
-            submissions.Add(await SubmitAsync((firstIndex + index) % FrameCount, false));
+            var requested = Stopwatch.GetTimestamp();
+            var submitted = await SubmitAsync((firstIndex + index) % FrameCount, false, true);
+            submissions.Add((requested, submitted));
             next = index + 1;
         }
 
         // 同一刷新周期内的多次 Present 可能合并为一次绘制，只等待最后一帧。
-        await submissions[^1].WaitAsync(TimeSpan.FromSeconds(30), token);
-        var rendered = 0;
+        await submissions[^1].Completion.WaitAsync(TimeSpan.FromSeconds(30), token);
+        var latencies = new List<double>(submissions.Count);
         var late = 0;
-        foreach (var submission in submissions.Where(task => task.IsCompleted))
+        foreach (var (requested, submission) in submissions.Where(item => item.Completion.IsCompleted))
         {
             var completed = await submission;
-            rendered++;
+            latencies.Add(PreviewBenchmark.Milliseconds(requested, completed));
             if (Stopwatch.GetElapsedTime(start, completed).TotalSeconds > PLAY_SECONDS)
             {
                 late++;
             }
         }
+        latencies.Sort();
+        var rendered = latencies.Count;
         return new
         {
             seconds = PLAY_SECONDS,
@@ -71,6 +75,9 @@ internal sealed class PreviewBenchmarkSampler(
             expected,
             submitted = submissions.Count,
             rendered,
+            p50Ms = latencies[(int)Math.Ceiling(rendered * .5) - 1],
+            p95Ms = latencies[(int)Math.Ceiling(rendered * .95) - 1],
+            maxMs = latencies[^1],
             skippedBeforeSubmit = expected - submissions.Count,
             coalesced = submissions.Count - rendered,
             completedAfterWindow = late,
@@ -80,9 +87,10 @@ internal sealed class PreviewBenchmarkSampler(
         };
     }
 
-    private async Task<Task<long>> SubmitAsync(long index, bool readPixels)
+    private async Task<Task<long>> SubmitAsync(long index, bool readPixels, bool interacting)
     {
-        var draw = await pipeline.EvaluateAsync(new(index, rate), token);
+        var request = simplified && interacting ? new PreviewRender { Simplified = true } : null;
+        var draw = await pipeline.EvaluatePreviewAsync(new(index, rate), token, request);
         var completion = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         view.Present(pipeline.Size, (canvas, context) =>
         {
@@ -121,6 +129,7 @@ internal sealed class PreviewBenchmarkSampler(
             throw new InvalidOperationException(UiLanguage.Get("PreviewReadPixelsFailed"));
         }
         var colors = row.Pixels;
-        readback = new { pixels = colors.Length, distinctColors = colors.Distinct().Count() };
+        var checksum = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(row.GetPixelSpan()));
+        readback = new { pixels = colors.Length, distinctColors = colors.Distinct().Count(), checksum };
     }
 }

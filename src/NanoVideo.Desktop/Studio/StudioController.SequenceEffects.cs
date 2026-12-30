@@ -115,43 +115,45 @@ internal sealed partial class StudioController
         Section("Effect", name, remove, effects);
         void Update(Func<EffectInstance, EffectInstance> change) =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, change));
-        if (clip is not null && clip.Generator?.Id != effect.Id && transition is null)
+        var descriptor = ComponentCatalog.Get(effect.Role);
+        if (clip is not null && effect.MissingDependency)
         {
-            SequenceFlag(UiLanguage.Resource("LocalEffect"), effect.Local, value => Update(e => e with { Local = value }), effects);
+            effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentNeedContent")));
+            var rebind = Button(UiLanguage.Resource("MaterialRebind"), () =>
+                SequenceEditor.Commit(s => ClipComponents.Rebind(s, clip.Id, effect.Id)));
+            rebind.Name = "RebindComponent";
+            rebind.IsEnabled = descriptor.Compatible(clip.Kind);
+            effects.Children.Add(rebind);
+            return;
         }
-        if (effect.Material is { } material)
+        if (clip is not null && clip.Generator?.Id != effect.Id && transition is null && descriptor.CanChangeSpace)
+        {
+            SequenceFlag(UiLanguage.Resource("LocalEffect"), effect.Local, value =>
+                SequenceEditor.Commit(s => ClipComponents.SetSpace(s, effect.Id, value)), effects);
+        }
+        if (effect.Material is { } material && effect.Role != EffectRole.VisualEffect)
         {
             InspectMaterialInstance(track, clip, effect, material);
             return;
         }
-        if (graph is null)
+        if (effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect or EffectRole.VisualEffect)
         {
-            return;
+            MaterialSlot(effects, effect.Id, nameof(MaterialInstance.MaterialId), "ComponentMaterial");
         }
-        var actions = new WrapPanel();
-        if (TransitionPresets.NameId(graph) is null)
+        if (descriptor.Graph is { } kind)
         {
-            var target = DescribeReference(Document, effect.Id, nameof(EffectInstance.GraphId));
-            var choices = Document.Graphs.Where(candidate => candidate.Kind == graph.Kind)
-                .Select(candidate => ((Guid?)candidate.Id, candidate.Name)).ToArray();
-            effects.Children.Add(new InspectorRow(UiLanguage.Resource("Panel.Graph"),
-                ReferencePicker(target, choices, effect.GraphId, "EffectGraph")));
-            actions.Children.Add(Button(UiLanguage.Resource("SequenceEditEffect"), () => SequenceEditor.Open(graph.Id)));
+            InspectComponentGraph(effect, graph, graph?.Kind ?? kind);
         }
-        actions.Children.Add(Button(UiLanguage.Resource("SequenceDuplicate"), () => _ = RunAsync(() =>
-        {
-            var next = DuplicateGraph(Document, graph.Id, out var copy);
-            var sequence = TimelineProperties.ChangeEffect(next.Sequence, effect.Id, e => e with { GraphId = copy });
-            Edit(next with { Sequence = sequence });
-            SequenceEditor.Open(copy);
-            return Task.CompletedTask;
-        })));
-        effects.Children.Add(actions);
         SequenceFlag(UiLanguage.Resource("SequenceEnable"), effect.Enabled, value => Update(current => current with { Enabled = value }), effects);
         if (transition is not null)
         {
             SequenceNumber(UiLanguage.Resource("SequenceTransitionDuration"), transition.Duration, value => SequenceEditor.Commit(s =>
                 TimelineEdit.SetTransition(s, transition.LeftId, transition.RightId, value, effect, SequenceEditor.Ripple)), panel: effects);
+        }
+        else if (effect.Role is EffectRole.Entrance or EffectRole.Exit)
+        {
+            SequenceNumber(UiLanguage.Resource("SequenceTransitionDuration"), effect.Duration ?? 0,
+                value => Update(current => current with { Duration = value }), panel: effects);
         }
         else if (clip?.Generator?.Id != effect.Id)
         {
@@ -161,6 +163,23 @@ internal sealed partial class StudioController
             if (effect.Duration.HasValue)
             {
                 effects.Children.Add(Button(UiLanguage.Resource("SequenceExtend"), () => Update(current => current with { Duration = null })));
+            }
+        }
+        foreach (var parameter in descriptor.Parameters)
+        {
+            InspectChannel(new(track, 0, 0, false, clip, effect, parameter.Key, UiLanguage.Get(parameter.LabelId)),
+                UiLanguage.Resource(parameter.LabelId), effects);
+        }
+        if (graph is null)
+        {
+            return;
+        }
+        if (effect.Role is EffectRole.ScriptMachine or EffectRole.PropertyGraph)
+        {
+            effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("LogicOutputHelp")));
+            foreach (var output in Subgraphs.Ports(graph).Where(p => p.IsOutput))
+            {
+                effects.Children.Add(new InspectorRow(output.Name, Label(output.Type)));
             }
         }
         var parameters = TimelineEditorViewModel.Parameters(graph).ToDictionary(port => port.Id);
@@ -197,6 +216,17 @@ internal sealed partial class StudioController
                 Grid.SetColumn(reset, fields.ColumnDefinitions.Count);
                 fields.ColumnDefinitions.Add(new(GridLength.Auto));
                 fields.Children.Add(reset);
+                continue;
+            }
+            if (input.Ports[0].Type is "Vector3" or "Vector4" && GraphInputDefaults.TryGet(input, out var initial))
+            {
+                InspectShaderVector(track, clip, graph, input, effect, initial);
+                continue;
+            }
+            if (input.Ports[0].Type == "Texture2D")
+            {
+                var items = Document.Assets.Where(a => a.Kind is AssetKind.Image or AssetKind.Video);
+                InspectBinding(effect, input.Label, key, items.Select(a => (a.Id, a.Name)), input.AssetId, true, graph);
                 continue;
             }
             var source = input.Ports.Single().Type switch
@@ -236,7 +266,8 @@ internal sealed partial class StudioController
                 "Audio" => BindingChoices(AssetKind.Audio),
                 "Image" => BindingChoices(AssetKind.Image),
                 "LayerProperties" => BindingChoices(AssetKind.Image, false),
-                "Marker" => Document.Sequence.Markers.Select(m => (m.Id, m.Name)),
+                "Marker" or "OnMarker" or "VfxMarker" => Document.Sequence.Markers.Select(m => (m.Id, m.Name)),
+                "OnBeat" => Document.Sequence.Controllers.Select(c => (c.Id, c.Name)),
                 _ => null
             };
             if (sources is not null)

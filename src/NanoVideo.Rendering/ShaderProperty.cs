@@ -19,7 +19,7 @@ public sealed record ShaderProperty(string Name, string Type, string Title, stri
     [
         "resolution", "time", "energy", "motion", "tint", "bandCount", "progress", "chapter", "chapterTime",
         "chapterProgress", "anchor", "clipTime", "sourceTime", "inputLayer", "inputLayerB", "score", "spectrum",
-        "outputLayer", "input", "inputB", "series", "layer"
+        "outputLayer", "input", "inputB", "series", "layer", "elementCount"
     ];
 
     public static ShaderProperty[] Reflect(string source, RuntimeEffectPass pass)
@@ -47,8 +47,14 @@ public sealed record ShaderProperty(string Name, string Type, string Title, stri
             }
         }
         List<ShaderProperty> result = [];
+        var resources = new ShaderResources();
+        resources.Add(pass.Uniforms);
         foreach (var (name, type) in pass.Uniforms.Where(pair => !reserved.Contains(pair.Key)))
         {
+            if (resources.Source(name, type) is not null)
+            {
+                continue;
+            }
             var (category, info) = descriptions.GetValueOrDefault(name);
             if (type.StartsWith("StructuredBuffer<", StringComparison.Ordinal))
             {

@@ -75,10 +75,12 @@ public static class TimelineProperties
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidClipProperties"));
         }
-        return ChangeTrack(sequence, track.Id, t => t with
+        var result = ChangeTrack(sequence, track.Id, t => t with
         {
             Clips = t.Clips.Select(c => c.Id == id ? edited : c).ToArray()
         });
+        ComponentLifecycle.OnValidate(sequence, edited, old.Effects, edited.Effects, result);
+        return result;
     }
 
     public static TimelineSequence RemoveMarker(TimelineSequence sequence, Guid id)
@@ -116,9 +118,12 @@ public static class TimelineProperties
 
     public static TimelineSequence ChangeEffects(TimelineSequence sequence, Guid host, Func<EffectInstance[], EffectInstance[]> change)
     {
-        if (sequence.Tracks.Any(t => t.Id == host))
+        if (sequence.Tracks.FirstOrDefault(t => t.Id == host) is { } track)
         {
-            return ChangeTrack(sequence, host, t => t with { Effects = change(t.Effects) });
+            var updated = change(track.Effects);
+            var result = ChangeTrack(sequence, host, current => current with { Effects = updated });
+            ComponentLifecycle.OnValidate(sequence, null, track.Effects, updated, result);
+            return result;
         }
         return ChangeClip(sequence, host, c => c with { Effects = change(c.Effects) });
     }
@@ -165,6 +170,10 @@ public static class TimelineProperties
             if (from < 0 || to < 0 || from == to)
             {
                 return effects;
+            }
+            if (effects[from].Stage != effects[to].Stage)
+            {
+                throw new InvalidOperationException(LanguageCatalog.Get("ComponentStageMismatch"));
             }
             var reordered = effects.ToList();
             reordered.RemoveAt(from);

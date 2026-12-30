@@ -67,7 +67,11 @@ public static class ClipBindings
             return effect with { Bindings = bindings, AdditionalBindings = additional };
         }
 
-        return MapOwners(sequence, Edit);
+        return MapOwners(sequence, Edit, clip =>
+        {
+            var saved = clip.SuspendedGenerators is { } generators ? Map(generators, Edit) : null;
+            return saved == clip.SuspendedGenerators ? clip : clip with { SuspendedGenerators = saved };
+        });
     }
 
     /// <summary>依次更新效果、片段和轨道的绑定，保留未改动的对象及其数组。</summary>

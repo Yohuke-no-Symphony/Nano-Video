@@ -8,6 +8,30 @@ namespace NanoVideo.Timeline;
 public static class EffectInputs
 {
     /// <summary>设置数值的实例基础值。已有关键帧仍优先于基础值。</summary>
+    public static EffectInstance SetValue(GraphAsset graph, EffectInstance instance, Guid inputId, PropertyValue value)
+    {
+        if (!value.IsValid)
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidNumber"));
+        }
+        if (value.Count == 1)
+        {
+            return SetNumber(graph, instance, inputId, value.Scalar);
+        }
+        if (value.Count == 2)
+        {
+            return SetVector(graph, instance, inputId, value.Vector);
+        }
+        if (InputType(graph, instance, inputId) != (value.Count == 3 ? "Vector3" : "Vector4"))
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("GraphInvalidInterface"));
+        }
+        return instance with
+        {
+            ExtendedParameters = new(instance.ExtendedParameters ?? []) { [inputId.ToString("N")] = value }
+        };
+    }
+
     public static EffectInstance SetNumber(GraphAsset graph, EffectInstance instance, Guid inputId, double value)
     {
         if (InputType(graph, instance, inputId) != "Number")
@@ -62,9 +86,12 @@ public static class EffectInputs
         parameters.Remove(key);
         var vectors = new Dictionary<string, Vector2>(instance.VectorParameters);
         vectors.Remove(key);
+        var extended = instance.ExtendedParameters is { } values ? new Dictionary<string, PropertyValue>(values) : null;
+        extended?.Remove(key);
         return instance.Bind(key, null).Bind(inputId.ToString(), null) with
         {
-            Parameters = parameters, VectorParameters = vectors
+            Parameters = parameters, VectorParameters = vectors,
+            ExtendedParameters = extended is { Count: > 0 } ? extended : null
         };
     }
 
@@ -72,7 +99,7 @@ public static class EffectInputs
     public static EffectInstance ClearBinding(GraphAsset graph, EffectInstance instance, Guid inputId)
     {
         var key = inputId.ToString("N");
-        if (InputType(graph, instance, inputId) is "Layer" or "Audio" or "Notes")
+        if (InputType(graph, instance, inputId) is "Layer" or "Audio" or "Notes" or "Texture2D")
         {
             return instance.Bind(inputId.ToString(), null).Bind(key, Guid.Empty);
         }
@@ -126,7 +153,8 @@ public static class EffectInputs
         var sequence = TimelineProperties.ChangeEffect(project.Sequence, effectId, instance =>
         {
             var graph = project.Graphs.FirstOrDefault(item => item.Id == instance.GraphId)
-                ?? presets?.FirstOrDefault(item => item.Kind == GraphKind.Transition && item.Id == instance.GraphId)
+                ?? presets?.FirstOrDefault(item => item.Id == instance.GraphId &&
+                    (item.Kind == GraphKind.Transition || item.Kind == ComponentCatalog.Get(instance.Role).Graph))
                 ?? throw new InvalidOperationException(LanguageCatalog.Get("GraphFileMissing"));
             return edit(graph, instance);
         });
@@ -136,10 +164,12 @@ public static class EffectInputs
     private static string InputType(GraphAsset graph, EffectInstance instance, Guid inputId)
     {
         var input = graph.Graph.Nodes.SingleOrDefault(node => node.Id == inputId);
-        if (graph.Id == Guid.Empty || graph.Id != instance.GraphId || graph.Kind == GraphKind.Subgraph ||
+        if (graph.Id == Guid.Empty || graph.Id != instance.GraphId || graph.Kind is GraphKind.Subgraph or GraphKind.ShaderSubgraph ||
             inputId == Guid.Empty || input is not { Kind: "GraphInput" } || input.Settings.ContainsKey("Role") ||
             input.Ports is not [{ Id: "value", IsOutput: true } port] ||
-            port.Type is not ("Number" or "Vector2" or "Layer" or "Audio" or "Notes"))
+            port.Type is not ("Number" or "Vector2" or "Layer" or "Audio" or "Notes") &&
+            !(graph.Kind != GraphKind.Vfx && port.Type is "Vector3" or "Vector4") &&
+            !(graph.Kind == GraphKind.Shader && port.Type == "Texture2D"))
         {
             throw new InvalidOperationException(LanguageCatalog.Get("GraphInvalidInterface"));
         }
@@ -153,7 +183,7 @@ public static class EffectInputs
         {
             "Audio" => AssetKind.Audio,
             "Notes" => AssetKind.Midi,
-            "Layer" => AssetKind.Image,
+            "Layer" or "Texture2D" => AssetKind.Image,
             _ => throw new InvalidOperationException(LanguageCatalog.Get("GraphInvalidInterface"))
         };
         if (sourceId is { } id && (id == Guid.Empty || project is not null && !Accepts(project, kind, id)))

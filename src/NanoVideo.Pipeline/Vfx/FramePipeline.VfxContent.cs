@@ -1,0 +1,73 @@
+using NanoVideo.Core.Projects;
+using NanoVideo.Core.Vfx;
+using NanoVideo.Rendering;
+using NanoVideo.Timeline;
+using SkiaSharp;
+
+namespace NanoVideo.Pipeline;
+
+internal sealed partial class FramePipeline
+{
+    private static Clip? VfxSource(ProjectDocument document, EffectInstance effect)
+    {
+        var source = document.Sequence.Tracks.SelectMany(t => t.Clips)
+            .FirstOrDefault(c => c.Effects.Any(item => item.Id == effect.Id));
+        return source?.Text is { } text ? source with { Text = TextStyles.Resolve(text, document.Resources) } : source;
+    }
+
+    private VfxEmission? EmitFromContent(VfxPlayback state, double seconds, PropertyFrame? properties)
+    {
+        if (state.Source is not { ContentDisabled: false } source)
+        {
+            return null;
+        }
+
+        var local = seconds - source.Start;
+        var sample = new TimelineSample(seconds, [], null) { Properties = properties };
+        var layer = sample.Layer(source, local);
+        var motion = ComponentMotion.Text(layer, local, properties);
+        // 只缓存局部轮廓。平移与旋转可直接映射采样点，逐字变形或蒙版变化才重新栅格化。
+        if (state.ContentMask is null || state.Painted != layer || motion is not null)
+        {
+            var bounds = ContentBounds(layer);
+            Action<SKCanvas> draw;
+            if (layer.Text is { } text)
+            {
+                draw = canvas => TextPass.Draw(canvas, bounds, text, FontPath, new SKSize(Size.Width, Size.Height), motion);
+            }
+            else if (layer.Shape is { } shape)
+            {
+                draw = canvas => ShapePass.Draw(canvas, bounds, shape);
+            }
+            else if (layer.AssetId is { } id && images.TryGetValue(id, out var image))
+            {
+                var placement = Placement(layer, image);
+                draw = canvas => DrawPlacedImage(canvas, image, placement, layer.Box?.Fit == ImageFit.Cover);
+            }
+            else
+            {
+                return null;
+            }
+            if (!state.Effect.Local && layer.Mask is { } mask)
+            {
+                var original = draw;
+                draw = canvas => ShapePass.Mask(canvas, bounds, mask, original);
+            }
+            surfaces.WithInput(draw, input => state.ContentMask = VfxRenderer.ReadMask(input!));
+            state.Painted = motion is null ? layer : null;
+        }
+        if (state.Effect.Local)
+        {
+            return new(state.ContentMask!);
+        }
+        var basis = properties?.Transform(layer.Id) ?? TimelineEngine.TransformAt(layer.Transform, layer.Curves, local);
+        var transform = ComponentMotion.Apply(layer, basis, local, properties);
+        var matrix = LayerPass.Matrix(LocalTransform(layer, transform), Size);
+        Vector2 ToCanvas(Vector2 point)
+        {
+            var value = matrix.MapPoint((float)(point.X * Size.Width), (float)(point.Y * Size.Height));
+            return new(value.X / Size.Width, value.Y / Size.Height);
+        }
+        return new(state.ContentMask!, ToCanvas);
+    }
+}

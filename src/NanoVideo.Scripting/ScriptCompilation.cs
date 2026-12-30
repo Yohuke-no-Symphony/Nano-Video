@@ -95,7 +95,7 @@ internal sealed class ScriptCompilation
             })
             .ToList();
         var definition = Model.GetDeclaredSymbol(node, token);
-        var isComponent = definition is not null && Find<ComponentMenuAttribute>(definition.GetAttributes()) is not null;
+        var isComponent = definition is not null && definition.GetAttributes().Any(IsComponentEntry);
         var isEditorTool = definition is not null && Find<EditorToolAttribute>(definition.GetAttributes()) is not null;
         foreach (var item in node.DescendantNodes())
         {
@@ -292,11 +292,77 @@ internal sealed class ScriptCompilation
         {
             errors.Add(ClassError("VM2003", "ScriptOutputRequired"));
         }
-        return new(ports.ToArray(), errors.ToArray(), false) { IsComponent = isComponent };
+        var metadata = isComponent ? ReadComponent(hierarchy, errors, ClassError) : null;
+        return new(ports.ToArray(), errors.ToArray(), false) { Component = metadata };
     }
 
+    private static ComponentMetadata ReadComponent(List<INamedTypeSymbol> hierarchy, List<ScriptDiagnostic> errors,
+        Func<string, string, ScriptDiagnostic> classError)
+    {
+        var stateful = hierarchy[0].AllInterfaces.Any(Matches<IStatefulComponent>);
+        var attributes = hierarchy.SelectMany(type => type.GetAttributes()).ToArray();
+        var fixedRate = stateful ? new FrameRate(60) : null;
+        if (Find<SimulationRateAttribute>(attributes) is { } rate)
+        {
+            if (stateful && rate.ConstructorArguments is [{ Value: int numerator }, { Value: int denominator }] &&
+                numerator > 0 && denominator > 0)
+            {
+                fixedRate = new(numerator, denominator);
+            }
+            else
+            {
+                errors.Add(classError("VM2014", "ScriptSimulationRate"));
+            }
+        }
+        var dependencies = new List<string>();
+        foreach (var marker in attributes.Where(item => Matches<RequireComponentAttribute>(item.AttributeClass)))
+        {
+            foreach (var argument in marker.ConstructorArguments)
+            {
+                if (argument.Kind == TypedConstantKind.Array)
+                {
+                    if (argument.IsNull)
+                    {
+                        errors.Add(classError("VM2015", "ScriptRequiredType"));
+                        continue;
+                    }
+                    foreach (var item in argument.Values)
+                    {
+                        Add(item);
+                    }
+                }
+                else
+                {
+                    Add(argument);
+                }
+            }
+        }
+        var group = hierarchy.LastOrDefault(type => Find<DisallowMultipleComponentAttribute>(type.GetAttributes()) is not null);
+        return new(hierarchy.Skip(1).Select(type => type.ToDisplayString()).ToArray(),
+            group?.ToDisplayString(), dependencies.Distinct(StringComparer.Ordinal).ToArray(), fixedRate);
+
+        void Add(TypedConstant argument)
+        {
+            var name = argument.Value switch
+            {
+                INamedTypeSymbol { TypeKind: TypeKind.Class } type => type.ToDisplayString(),
+                string id => id.Trim(),
+                _ => null
+            };
+            if (string.IsNullOrWhiteSpace(name) || name == hierarchy[0].ToDisplayString())
+            {
+                errors.Add(classError("VM2015", "ScriptRequiredType"));
+                return;
+            }
+            dependencies.Add(name);
+        }
+    }
+
+    internal static bool IsComponentEntry(AttributeData marker) =>
+        Matches<ComponentMenuAttribute>(marker.AttributeClass) || Matches<AddComponentMenuAttribute>(marker.AttributeClass);
+
     internal static bool IsEntry(AttributeData marker) =>
-        Matches<NodeMenuAttribute>(marker.AttributeClass) || Matches<ComponentMenuAttribute>(marker.AttributeClass) ||
+        Matches<NodeMenuAttribute>(marker.AttributeClass) || IsComponentEntry(marker) ||
         Matches<EditorToolAttribute>(marker.AttributeClass);
 
     // Roslyn 解析别名和 Attribute 后缀。还需核对程序集，防止工程中的同名类型被识别为宿主契约。

@@ -23,9 +23,7 @@ public static class ComponentEdits
     public static TimelineSequence Attach(TimelineSequence sequence, Guid owner, ScriptComponent component)
     {
         if (component.Id == Guid.Empty || component.ScriptId == Guid.Empty ||
-            sequence.Tracks.Any(t => t.Components.Any(c => c.Id == component.Id) ||
-                t.Clips.Any(clip => clip.Components.Any(c => c.Id == component.Id))) ||
-            sequence.Controllers.Any(c => c.Id == component.Id))
+            ComponentLifecycle.IsUsed(sequence, component.Id))
         {
             throw Missing();
         }
@@ -49,16 +47,45 @@ public static class ComponentEdits
 
     public static TimelineSequence Remove(TimelineSequence sequence, Guid owner, Guid id)
     {
-        var references = sequence.Tracks.SelectMany(track => track.Drivers.Values
+        EnsureUnused(sequence, id);
+        return Edit(sequence, owner, list => list.Any(c => c.Id == id)
+            ? list.Where(c => c.Id != id).ToArray() : throw Missing());
+    }
+
+    internal static IEnumerable<PropertyDriver> References(TimelineSequence sequence, Guid id) =>
+        sequence.Tracks.SelectMany(track => track.Drivers.Values
                 .Concat(track.Clips.SelectMany(clip => clip.Drivers.Values))
-                .Concat(TimelineProperties.Instances(track).SelectMany(effect => effect.Drivers.Values)))
-            .SelectMany(group => group).Count(driver => driver.ControllerId == id);
+                .Concat(TimelineProperties.Instances(track).Where(effect => effect.Id != id).SelectMany(effect => effect.Drivers.Values)))
+            .SelectMany(group => group).Where(driver => driver.ControllerId == id || driver.Source?.ObjectId == id);
+
+    public static void EnsureUnused(TimelineSequence sequence, Guid id)
+    {
+        var references = References(sequence, id).Count();
         if (references > 0)
         {
             throw new InvalidOperationException(LanguageCatalog.Format("ComponentUsed", references));
         }
-        return Edit(sequence, owner, list => list.Any(c => c.Id == id)
-            ? list.Where(c => c.Id != id).ToArray() : throw Missing());
+    }
+
+    public static TimelineSequence Reorder(TimelineSequence sequence, Guid owner, Guid id, Guid destination)
+    {
+        return Edit(sequence, owner, list =>
+        {
+            var source = Array.FindIndex(list, item => item.Id == id);
+            var target = Array.FindIndex(list, item => item.Id == destination);
+            if (source < 0 || target < 0)
+            {
+                throw Missing();
+            }
+            if (source == target)
+            {
+                return list;
+            }
+            var items = list.ToList();
+            items.RemoveAt(source);
+            items.Insert(target, list[source]);
+            return [.. items];
+        });
     }
 
     public static ScriptComponent SetParameter(ScriptComponent component, string port, PropertyValue value, double? time)

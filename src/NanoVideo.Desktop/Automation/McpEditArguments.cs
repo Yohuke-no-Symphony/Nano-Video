@@ -73,11 +73,11 @@ internal sealed class McpEditArguments(JsonElement data, IReadOnlyDictionary<str
     {
         if (value.ValueKind == JsonValueKind.String)
         {
-            if (value.TryGetGuid(out var id) && id != Guid.Empty)
+            var name = value.GetString()!;
+            if ((value.TryGetGuid(out var id) || Guid.TryParseExact(name, "N", out id)) && id != Guid.Empty)
             {
                 return id;
             }
-            var name = value.GetString()!;
             if (names is not null && names.TryGetValue(name, out var created))
             {
                 return created;

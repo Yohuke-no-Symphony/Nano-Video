@@ -34,7 +34,8 @@ public static partial class CompositionProperties
     /// <summary>枚举已有属性。可按公开项筛选，避免为无关的子树和着色器创建预览。</summary>
     public static IEnumerable<CompositionField> Fields(ProjectDocument document,
         Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>?>? shader = null,
-        IReadOnlyCollection<CompositionAddress>? filter = null, Guid? objectId = null)
+        IReadOnlyCollection<CompositionAddress>? filter = null, Guid? objectId = null,
+        Func<Guid, GraphAsset?>? preset = null)
     {
         var requested = filter?.ToHashSet();
         var seen = new HashSet<Guid>();
@@ -93,7 +94,7 @@ public static partial class CompositionProperties
                     }
                     var layer = track.Clips.FirstOrDefault(c => c.Generator?.Id == effect.Id || c.Effects.Any(e => e.Id == effect.Id));
                     var name = layer is null ? trackName : trackName + " / " + layer.Name;
-                    foreach (var field in EffectFields(current, effect, path, name, shader))
+                    foreach (var field in EffectFields(current, effect, path, name, shader, preset))
                     {
                         if (requested is null || requested.Contains(field.Address))
                         {
@@ -181,11 +182,14 @@ public static partial class CompositionProperties
     }
 
     private static IEnumerable<CompositionField> EffectFields(ProjectDocument document, EffectInstance effect,
-        Guid[] path, string owner, Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>?>? shader)
+        Guid[] path, string owner, Func<MaterialAsset, IEnumerable<(string Name, string Label, PropertyValue? Default)>?>? shader,
+        Func<Guid, GraphAsset?>? preset)
     {
-        var graph = document.Graphs.FirstOrDefault(g => g.Id == effect.GraphId);
+        var graph = effect.UsesGraph ? document.Graphs.FirstOrDefault(g => g.Id == effect.GraphId) ??
+            preset?.Invoke(effect.GraphId) : null;
         var resource = document.Resources.FirstOrDefault(r => r.Id == effect.Material?.MaterialId && !r.Missing);
-        var title = owner + " / " + (resource?.Name ?? graph?.Name ?? effect.Id.ToString("N"));
+        var descriptor = ComponentCatalog.Get(effect.Role);
+        var title = owner + " / " + (graph?.Name ?? resource?.Name ?? LanguageCatalog.Get(descriptor.LabelId));
         CompositionField Field(string key, string label) => new(new(new(effect.Id, key), path), title) { Label = label };
         CompositionField Number(string key, string label, PropertyValue value) => Field(key, label) with
         {
@@ -193,6 +197,15 @@ public static partial class CompositionProperties
             Keys = effect.Curves.FirstOrDefault(c => c.Property == key)?.Keys ?? [],
             Drivers = effect.Drivers.GetValueOrDefault(key, [])
         };
+        var known = new HashSet<string>();
+        foreach (var parameter in descriptor.Parameters)
+        {
+            known.Add(parameter.Key);
+            var value = parameter.Default.Count == 1
+                ? new PropertyValue(effect.Parameters.GetValueOrDefault(parameter.Key, parameter.Default.Scalar))
+                : new PropertyValue(effect.VectorParameters.GetValueOrDefault(parameter.Key, parameter.Default.Vector));
+            yield return Number(parameter.Key, LanguageCatalog.Get(parameter.LabelId), value);
+        }
         if (effect.Material is { } material)
         {
             MaterialAsset? asset = null;
@@ -217,8 +230,9 @@ public static partial class CompositionProperties
                 }
             }
             // null 表示未能反射，保留离线编辑。反射成功后，空结果同样是有效的参数列表。
-            bool Accepts(string key, int? channels) => reflected is null ||
-                fields.TryGetValue(key, out var field) && field.Value?.Count == channels;
+            bool Accepts(string key, int? channels) =>
+                !(effect.Role == EffectRole.VisualEffect && Guid.TryParse(key, out _)) &&
+                (reflected is null || fields.TryGetValue(key, out var field) && field.Value?.Count == channels);
             foreach (var (key, values) in (asset?.Values ?? []).Concat(material.Values))
             {
                 if (values.Length is >= 1 and <= 4 && Accepts(key, values.Length))
@@ -249,15 +263,18 @@ public static partial class CompositionProperties
             }
             foreach (var (key, property) in fields)
             {
+                known.Add(key);
                 yield return property.Value is { } value ? Number(key, property.Label, value) :
                     Field(key, property.Label) with
                     {
                         AssetKind = AssetKind.Image, AlternativeAssetKind = AssetKind.Video, AssetId = property.AssetId
                     };
             }
-            yield break;
+            if (effect.Role != EffectRole.VisualEffect)
+            {
+                yield break;
+            }
         }
-        var known = new HashSet<string>();
         foreach (var node in graph?.Graph.Nodes ?? [])
         {
             var key = node.Id.ToString("N");
@@ -271,9 +288,13 @@ public static partial class CompositionProperties
             else if (GraphInputDefaults.TryGet(node, out var fallback))
             {
                 known.Add(key);
-                yield return fallback.Count == 1
-                    ? Number(key, node.Label, effect.Parameters.GetValueOrDefault(key, fallback.Scalar))
-                    : Number(key, node.Label, effect.VectorParameters.GetValueOrDefault(key, fallback.Vector));
+                PropertyValue value = fallback.Count switch
+                {
+                    1 => effect.Parameters.GetValueOrDefault(key, fallback.Scalar),
+                    2 => effect.VectorParameters.GetValueOrDefault(key, fallback.Vector),
+                    _ => effect.ExtendedParameters?.GetValueOrDefault(key, fallback) ?? fallback
+                };
+                yield return Number(key, node.Label, value);
             }
         }
         foreach (var (key, value) in effect.Parameters.Where(p => !known.Contains(p.Key)))

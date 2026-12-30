@@ -1,0 +1,145 @@
+using NanoVideo.Core.Frames;
+using NanoVideo.Core.Projects;
+using NanoVideo.Rendering;
+using SkiaSharp;
+
+namespace NanoVideo.Pipeline;
+
+internal sealed class ShaderPlayback : IDisposable
+{
+    private const long CHECKPOINT_BYTES = 64L * 1024 * 1024;
+    private readonly Dictionary<ShaderCall, ShaderHistory> histories = [];
+    private readonly ComponentHistory<ShaderPlayback, ShaderCheckpoint> checkpoints = new(CHECKPOINT_BYTES);
+    private readonly Dictionary<ShaderCall, int> invocations = [];
+    private readonly List<Action> pending = [];
+    private long? last;
+    private FramePreview? revision;
+    private FrameRate? rate;
+    private double phase;
+    private bool simplified;
+
+    internal FrameContext? Context { get; private set; }
+    internal Action<SKCanvas>? Picture { get; private set; }
+    internal CompositionFrameResults? Results { get; private set; }
+
+    public void Prepare(FramePreview? snapshot, FrameContext mapped, bool reduced)
+    {
+        var fraction = mapped.TimeSeconds - mapped.FrameIndex * (double)mapped.FrameRate.Denominator / mapped.FrameRate.Numerator;
+        if (!ReferenceEquals(revision, snapshot) || rate != mapped.FrameRate || Math.Abs(fraction - phase) > 1e-8 ||
+            simplified != reduced)
+        {
+            Clear();
+            revision = snapshot;
+            rate = mapped.FrameRate;
+            phase = fraction;
+            simplified = reduced;
+        }
+    }
+
+    public long Seek(long target)
+    {
+        var saved = checkpoints.Find(this, target - 1);
+        var checkpoint = saved?.Tick ?? -1;
+        if (last is { } frame && frame < target && frame >= checkpoint)
+        {
+            return frame + 1;
+        }
+        DiscardLive();
+        if (saved is { } snapshotAt)
+        {
+            foreach (var (key, snapshot) in snapshotAt.State.Entries)
+            {
+                var history = new ShaderHistory();
+                histories.Add(key, history);
+                history.Restore(snapshot);
+            }
+        }
+        return Math.Min(target, checkpoint + 1);
+    }
+
+    public Action<SKCanvas> Bind(ShaderCall call, long frame, Action<SKCanvas?, ShaderHistory?> run)
+    {
+        var invocation = invocations.GetValueOrDefault(call);
+        invocations[call] = invocation + 1;
+        var key = call with { Invocation = invocation };
+        if (!histories.TryGetValue(key, out var history))
+        {
+            history = new();
+            histories.Add(key, history);
+        }
+        else if (history.FrameIndex is { } previous && previous != frame - 1)
+        {
+            history.Reset();
+        }
+
+        var rendered = false;
+        pending.Add(() =>
+        {
+            if (!rendered)
+            {
+                run(null, history);
+            }
+        });
+        return canvas =>
+        {
+            run(canvas, history);
+            rendered = true;
+        };
+    }
+
+    public void Complete(long index, CancellationToken token)
+    {
+        // 下游需要真实画面时才读取其输入。反向处理让已经绘制过的上游不用再推进一次。
+        for (var i = pending.Count - 1; i >= 0; --i)
+        {
+            token.ThrowIfCancellationRequested();
+            pending[i]();
+        }
+        token.ThrowIfCancellationRequested();
+        pending.Clear();
+        invocations.Clear();
+        foreach (var key in histories.Where(item => item.Value.FrameIndex != index).Select(pair => pair.Key).ToArray())
+        {
+            histories[key].Dispose();
+            histories.Remove(key);
+        }
+        last = index;
+        var interval = (long)Math.Ceiling((double)rate!.Numerator / rate.Denominator);
+        if (histories.Count == 0 || index % interval != 0 || checkpoints.Contains(this, index))
+        {
+            return;
+        }
+        var checkpoint = new ShaderCheckpoint(histories);
+        checkpoints.Remember(this, index, checkpoint, checkpoint.ByteCount);
+    }
+
+    public void Publish(FrameContext context, Action<SKCanvas> picture, CompositionFrameResults? results)
+    {
+        Context = context;
+        Picture = picture;
+        Results = results;
+    }
+
+    public void DiscardLive()
+    {
+        foreach (var history in histories.Values)
+        {
+            history.Dispose();
+        }
+        histories.Clear();
+        pending.Clear();
+        invocations.Clear();
+        Context = null;
+        Results = null;
+        Picture = null;
+        last = null;
+    }
+
+    private void Clear()
+    {
+        DiscardLive();
+        checkpoints.Clear();
+    }
+
+    public void Dispose() => Clear();
+}

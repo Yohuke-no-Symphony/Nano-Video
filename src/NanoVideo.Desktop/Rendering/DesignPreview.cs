@@ -11,9 +11,9 @@ namespace NanoVideo.Desktop.Rendering;
 internal sealed class DesignPreview : IDisposable
 {
     private readonly VersionSnapshot snapshot;
-    private readonly FramePipeline pipeline;
+    private readonly IFrameSession pipeline;
 
-    private DesignPreview(VersionSnapshot snapshot, FramePipeline pipeline)
+    private DesignPreview(VersionSnapshot snapshot, IFrameSession pipeline)
     {
         this.snapshot = snapshot;
         this.pipeline = pipeline;

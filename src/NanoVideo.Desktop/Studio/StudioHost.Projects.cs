@@ -143,10 +143,10 @@ internal sealed partial class StudioHost
             {
                 var loaded = plan.Complete(refresh);
                 ScriptVersion? compiled = null;
-                if (loaded.Document.Scripts.Length > 0)
+                if (ScriptVersion.RequiresCompilation(loaded.Document))
                 {
                     context.ReportProgress(new("Tasks.CompileScripts"));
-                    compiled = ScriptVersion.Compile(loaded.Document.Scripts, context.CancellationToken, loaded.Document.Resources);
+                    compiled = ScriptVersion.Compile(loaded.Document.Scripts, context.CancellationToken, loaded.Document.Resources, loaded.Document.Graphs);
                 }
                 return (loaded, compiled);
             }), resource: plan.File.Path);

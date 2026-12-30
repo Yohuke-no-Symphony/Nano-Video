@@ -34,8 +34,9 @@ public sealed partial class App : Avalonia.Application
                 case ["--verify-preview"]:
                     desktop.MainWindow = Rendering.PreviewProbe.Create();
                     break;
-                case ["--measure-preview", var path]:
-                    desktop.MainWindow = Rendering.PreviewBenchmark.Create(desktop, path, Program.EntryTime);
+                case ["--measure-preview", var path, ..]:
+                    desktop.MainWindow = Rendering.PreviewBenchmark.Create(desktop, path, Program.EntryTime,
+                        desktop.Args is [_, _, "--simplified"]);
                     break;
                 default:
                     StartDesktop(desktop);

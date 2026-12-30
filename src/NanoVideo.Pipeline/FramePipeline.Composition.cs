@@ -11,11 +11,12 @@ internal sealed partial class FramePipeline
 {
     private static readonly Action<SKCanvas> emptyLayer = _ => { };
     private readonly AsyncLocal<PreviewRender?> renderRequest = new();
+    internal bool SimplifiedPreview => renderRequest.Value?.Simplified == true;
 
     public Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token) =>
         EvaluateAsync(frame, token, false, preview);
 
-    internal Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token,
+    public Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token,
         PreviewRender? request)
     {
         if (!CanScalePreview)
@@ -27,6 +28,33 @@ internal sealed partial class FramePipeline
 
     private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent,
         FramePreview? snapshot, PreviewRender? request = null, Action<CompositionFrameResults>? capture = null)
+    {
+        using var lease = lifetime.Enter(token);
+        if (!HasShaderHistory)
+        {
+            var count = materialPasses.Count;
+            CompositionFrameResults? results = null;
+            var draw = await ComposeFrameAsync(frame, lease.Token, transparent, snapshot, request,
+                capture is null ? null : value => results = value).ConfigureAwait(false);
+            lease.Token.ThrowIfCancellationRequested();
+            // DrawCommand 可在脚本求值时才指定反馈材质。首次发现后丢弃尚未绘制的结果，按源时钟重建历史。
+            if (count == materialPasses.Count || !HasShaderHistory)
+            {
+                if (results is not null)
+                {
+                    capture?.Invoke(results);
+                }
+                return draw;
+            }
+            request?.UseOriginal();
+        }
+        var picture = await ReplayShadersAsync(frame, lease.Token, transparent, snapshot, request, capture).ConfigureAwait(false);
+        lease.Token.ThrowIfCancellationRequested();
+        return picture;
+    }
+
+    private async Task<Action<SKCanvas>> ComposeFrameAsync(FrameContext frame, CancellationToken token, bool transparent,
+        FramePreview? snapshot, PreviewRender? request, Action<CompositionFrameResults>? capture)
     {
         token.ThrowIfCancellationRequested();
         frame = file.Document.Range.Map(frame, SourceDuration);
@@ -50,7 +78,7 @@ internal sealed partial class FramePipeline
             gate.EnterReadLock();
             try
             {
-                if (!disposed)
+                if (!lifetime.IsClosing)
                 {
                     if (!transparent)
                     {
@@ -99,30 +127,28 @@ internal sealed partial class FramePipeline
                 {
                     picture = await Group(track.Track.Id).ConfigureAwait(false);
                 }
-                else if (track.Clips[0].Clip.Kind == ClipKind.Adjustment)
-                {
-                    var clip = track.Clips[0];
-                    var original = Compose(children.ToArray());
-                    children.Clear();
-                    var localFrame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
-                    var adjusted = await Process(original, clip.Transform with { Opacity = 1 },
-                        clip.Clip.Effects, localFrame, sample, clip.LocalSeconds, token).ConfigureAwait(false);
-                    var layer = sample.Layer(clip.Clip, clip.LocalSeconds);
-                    picture = Adjustment(original, adjusted, layer, clip.Transform.Opacity);
-                }
                 else
                 {
-                    picture = await Picture(track.Clips[0], frame, sample, token, instances).ConfigureAwait(false);
+                    // 调整层两侧都取同一个下方合成结果。与普通片段形成切点时，后者也要保留下方画面。
+                    Action<SKCanvas>? backdrop = null;
+                    if (Array.Exists(track.Clips, clip => clip.Clip.Kind == ClipKind.Adjustment && !clip.Clip.ContentDisabled))
+                    {
+                        backdrop = Compose(children.ToArray());
+                        children.Clear();
+                    }
+                    picture = await Endpoint(track.Clips[0], backdrop, frame, sample, token, instances).ConfigureAwait(false);
                     if (track.Transition is { } cut && track.Clips.Length == 2)
                     {
-                        var next = await Picture(track.Clips[1], frame, sample, token, instances).ConfigureAwait(false);
-                        picture = cut.Effect.Enabled
+                        var next = await Endpoint(track.Clips[1], backdrop, frame, sample, token, instances).ConfigureAwait(false);
+                        picture = cut.Effect.Enabled && (cut.Effect.UsesGraph || cut.Effect.Material is not null)
                             ? await RunGraph(cut.Effect, frame, sample, track.Progress * cut.Duration, picture,
                                 token, next, track.Progress).ConfigureAwait(false)
                             : track.Progress < .5 ? picture : next;
                     }
                 }
-                picture = await Process(picture, track.Transform, track.Track.Effects, frame, sample, sample.Seconds, token)
+                var plan = ComponentRenderPlan.For(track.Track.Effects);
+                picture = await ApplyEffects(picture, plan.Local, frame, sample, sample.Seconds, token).ConfigureAwait(false);
+                picture = await Process(picture, track.Transform, plan.Canvas, frame, sample, sample.Seconds, token)
                     .ConfigureAwait(false);
                 children.Add(picture);
             }
@@ -130,6 +156,24 @@ internal sealed partial class FramePipeline
         }
 
         return Group(null);
+    }
+
+    private async ValueTask<Action<SKCanvas>> Endpoint(ClipSample clip, Action<SKCanvas>? backdrop, FrameContext frame,
+        TimelineSample sample, CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances)
+    {
+        if (backdrop is null || clip.Clip.Kind != ClipKind.Adjustment || clip.Clip.ContentDisabled)
+        {
+            var picture = await Picture(clip, frame, sample, token, instances).ConfigureAwait(false);
+            return backdrop is null ? picture : Compose([backdrop, picture]);
+        }
+        frame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
+        var layer = sample.Layer(clip.Clip, clip.LocalSeconds);
+        var plan = ComponentRenderPlan.For(layer.Effects);
+        var local = await ApplyEffects(backdrop, plan.Local, frame, sample, clip.LocalSeconds, token).ConfigureAwait(false);
+        var processed = await Process(local, clip.Transform with { Opacity = 1 }, plan.Canvas, frame, sample,
+            clip.LocalSeconds, token).ConfigureAwait(false);
+        var adjusted = Adjustment(backdrop, processed, layer, clip.Transform.Opacity);
+        return await ApplyEdges(plan, adjusted, backdrop, clip, frame, sample, token).ConfigureAwait(false);
     }
 
     private Action<SKCanvas> Adjustment(Action<SKCanvas> original, Action<SKCanvas> adjusted, Clip layer, double opacity)
@@ -181,13 +225,18 @@ internal sealed partial class FramePipeline
             ? clip.Clip with { Text = TextStyles.Resolve(caption, file.Document.Resources) } : clip.Clip;
         var layer = sample.Layer(source, clip.LocalSeconds);
         var bounds = ContentBounds(layer);
-        if (layer.Kind == ClipKind.Composition)
+        if (layer.ContentDisabled)
+        {
+            draw = emptyLayer;
+        }
+        else if (layer.Kind == ClipKind.Composition)
         {
             draw = await ComposeTimelineAsync(clip, layer.Box, token, instances).ConfigureAwait(false);
         }
         else if (layer.Text is { } text)
         {
-            draw = canvas => TextPass.Draw(canvas, bounds, text, FontPath, new SKSize(Size.Width, Size.Height));
+            var motion = ComponentMotion.Text(layer, clip.LocalSeconds, sample.Properties);
+            draw = canvas => TextPass.Draw(canvas, bounds, text, FontPath, new SKSize(Size.Width, Size.Height), motion);
         }
         else if (layer.Shape is { } shape)
         {
@@ -206,7 +255,8 @@ internal sealed partial class FramePipeline
             }
             else if (videos.TryGetValue(id, out var video))
             {
-                var decoded = await ReadFrameAsync(id, video, clip.SourceSeconds, token).ConfigureAwait(false);
+                var time = layer.ExtendSource ? Math.Min(clip.SourceSeconds, Math.BitDecrement(video.DurationSeconds)) : clip.SourceSeconds;
+                var decoded = await ReadFrameAsync(id, video, time, token).ConfigureAwait(false);
                 draw = canvas =>
                 {
                     using var pixels = SKImage.FromPixelCopy(new SKImageInfo(decoded.Width, decoded.Height,
@@ -216,17 +266,50 @@ internal sealed partial class FramePipeline
                 };
             }
         }
-        foreach (var effect in layer.Effects.Where(e => e.Local))
+        var plan = ComponentRenderPlan.For(layer.Effects);
+        if (plan.Material is { Material: not null } contentMaterial && !layer.ContentDisabled)
         {
-            draw = await RunGraph(effect, frame, sample, clip.LocalSeconds, draw, token).ConfigureAwait(false);
+            draw = await RunGraph(contentMaterial, frame, sample, clip.LocalSeconds, draw, token).ConfigureAwait(false);
         }
+        draw = await ApplyEffects(draw, plan.Local, frame, sample, clip.LocalSeconds, token).ConfigureAwait(false);
         if (layer.Mask is { } mask)
         {
             var original = draw;
             draw = canvas => ShapePass.Mask(canvas, bounds, mask, original);
         }
-        return await Process(draw, LocalTransform(layer, clip.Transform), layer.Effects.Where(e => !e.Local).ToArray(), frame, sample, clip.LocalSeconds, token)
-            .ConfigureAwait(false);
+        draw = await Process(draw, LocalTransform(layer, clip.Transform), plan.Canvas, frame, sample,
+            clip.LocalSeconds, token).ConfigureAwait(false);
+        return await ApplyEdges(plan, draw, emptyLayer, clip, frame, sample, token).ConfigureAwait(false);
+    }
+
+    private async ValueTask<Action<SKCanvas>> ApplyEdges(ComponentRenderPlan plan, Action<SKCanvas> draw,
+        Action<SKCanvas> outside, ClipSample clip, FrameContext frame, TimelineSample sample, CancellationToken token)
+    {
+        var layer = clip.Clip;
+        foreach (var edge in plan.Edges)
+        {
+            var length = Math.Min(layer.Duration, edge.Duration ?? .5);
+            var elapsed = edge.Role == EffectRole.Entrance ? clip.LocalSeconds : clip.LocalSeconds - (layer.Duration - length);
+            if (elapsed < 0 || elapsed >= length)
+            {
+                continue;
+            }
+            var incoming = edge.Role == EffectRole.Entrance;
+            draw = await RunGraph(edge, frame, sample, elapsed, incoming ? outside : draw, token,
+                incoming ? draw : outside, elapsed / length).ConfigureAwait(false);
+        }
+        return draw;
+    }
+
+    private async ValueTask<Action<SKCanvas>> ApplyEffects(Action<SKCanvas> picture, EffectInstance[] effects,
+        FrameContext frame, TimelineSample sample, double local, CancellationToken token)
+    {
+        foreach (var effect in effects)
+        {
+            token.ThrowIfCancellationRequested();
+            picture = await RunGraph(effect, frame, sample, local, picture, token).ConfigureAwait(false);
+        }
+        return picture;
     }
 
     private async ValueTask<Action<SKCanvas>> Process(Action<SKCanvas> source, ClipTransform transform,
@@ -238,10 +321,7 @@ internal sealed partial class FramePipeline
         }
         var geometry = transform with { Opacity = 1, BlendMode = BlendMode.Normal };
         Action<SKCanvas> result = canvas => LayerPass.Apply(canvas, Size, geometry, source);
-        foreach (var effect in effects)
-        {
-            result = await RunGraph(effect, frame, sample, local, result, token).ConfigureAwait(false);
-        }
+        result = await ApplyEffects(result, effects, frame, sample, local, token).ConfigureAwait(false);
         if (transform.Opacity == 1 && transform.BlendMode == BlendMode.Normal)
         {
             return result;

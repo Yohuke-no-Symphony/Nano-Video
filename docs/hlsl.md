@@ -29,7 +29,7 @@ float4 PSMain(float4 position : SV_Position) : SV_Target
 | --- | --- |
 | 滤镜 | `PSMain` 接收 `SV_Position` 并返回 `SV_Target`。未声明 `VSMain` 时，内置顶点着色器输出全屏三角形和 `TEXCOORD0` |
 | 转场 | `PSMain` 读取 `inputLayer`、`inputLayerB` 和 `progress`。示例见[双输入转场](rendering.md#双输入-hlsl-转场) |
-| 顶点与像素 | `VSMain` 接收 `SV_VertexID`，每次绘制使用三个顶点，编号从 0 到 2。顶点着色器负责给出裁剪坐标和插值数据，像素着色器读取相应语义 |
+| 顶点与像素 | 仅使用 `SV_VertexID` 且未请求网格时绘制全屏三角形。`float2 POSITION` 与 `float2 TEXCOORD0` 对应矩形网格上的裁剪坐标和 UV |
 | 计算 | `CSMain` 用 `SV_DispatchThreadID` 写入 `RWTexture2D<float4> outputLayer`。运行时读取 `[numthreads(x,y,1)]` 并向上取整派发线程组，着色器负责检查边界 |
 | 公共函数 | `INCLUDE` 模板提供带头文件保护的亮度函数。由工程在编译前展开引用 |
 
@@ -55,9 +55,64 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 - 普通参数可以是 HLSL 全局变量或 `cbuffer` 成员，支持 32 位 `float`、`int`、`uint` 和对应的 2、3、4 分量向量。参数名区分大小写。反射结果来自编译产物，编译器裁掉的资源不会出现。直接调用时，新一帧未提供的普通自定义值会清零。
 - 纹理使用 `Texture2D<float4>`。未绑定的图层和自定义纹理读作透明黑。`score` 要求调用方提供原始纹理。单独声明的 `SamplerState` 默认使用线性过滤和边缘钳制。名称或材质采样设置包含 `Point`、`Nearest` 时使用最近邻，包含 `Repeat`、`Wrap` 时重复，包含 `Mirror` 时镜像重复。匹配忽略大小写。
 - 只读的 `StructuredBuffer<float>`、`StructuredBuffer<float2>`、`StructuredBuffer<float3>` 和 `StructuredBuffer<float4>` 可在顶点、像素和计算阶段使用。通过 `MaterialAsset.Values`、实例参数或 `RuntimeEffectPass.Draw(values: ...)` 按元素顺序传入连续的 `float[]`。每个缓冲区至少要有一个完整元素。运行时根据 SPIR-V 的步长补齐对齐字节。缓冲区由数据提供方绑定，在普通参数面板中隐藏。
-- 暂不绑定自定义结构体、可写缓冲区、矩阵、常量数组、推送常量、额外写入纹理或外部顶点缓冲区。渲染使用单采样、单级纹理。图形输出默认采用 RGBA8，计算输出和材质中间 Pass 采用 RGBA32F。后续合成到普通 8 位画布时仍会发生量化。
+- 计算阶段还可写入 `RWStructuredBuffer<float>` 至 `RWStructuredBuffer<float4>` 和具名 `RWTexture2D<float4>`。写入者要排在读取者之前。结构化缓冲区长度由 `MaterialPass.ElementCount` 指定。
+- 暂不绑定自定义结构体、矩阵、常量数组、推送常量或外部顶点缓冲区。渲染使用单采样、单级纹理。图形输出默认采用 RGBA8，计算输出和材质中间 Pass 采用 RGBA32F。后续合成到普通 8 位画布时仍会发生量化。
 
-材质程序会把最后一个启用的 Pass 之前的各阶段结果直接作为浮点图像传给后续阶段。手动拼接 Pass 时，使用 `new RuntimeEffectPass(source, highPrecision: true)`，并将结果绘制到 `SKColorType.RgbaF32`、`SKAlphaType.Premul` 的 Skia 表面。计算目标在派发前会清空为透明黑，以免保留上一帧中写过的像素。
+材质程序会将中间图像作为浮点纹理传给后续阶段。手动拼接 Pass 时，使用 `new RuntimeEffectPass(source, highPrecision: true)`，并将结果绘制到 `SKColorType.RgbaF32`、`SKAlphaType.Premul` 的 Skia 表面。计算输出 `outputLayer` 在派发前会清空为透明黑。其他具名计算资源可以通过下述历史接口跨帧复用。
+
+### 让顶点随时间移动
+
+设置 `MaterialPass.MeshColumns = 32`、`MeshRows = 18`，或将这两个参数传给 `RuntimeEffectPass`。顶点编号按行排列，左上角的 `POSITION` 是 `(-1, 1)`，`TEXCOORD0` 是 `(0, 0)`。下面的着色器移动网格内部顶点，纹理随三角形插值产生形变。需要批量绘制时可在顶点函数读取 `SV_InstanceID`，绘制时传 `instanceCount`，构造 Pass 时设置 `blendInstances: true` 可让多个实例以预乘透明度叠加。
+
+```hlsl
+Texture2D<float4> inputLayer;
+SamplerState linearSampler;
+float time;
+
+float4 VSMain(float2 p : POSITION, float2 uv : TEXCOORD0, out float2 tex : TEXCOORD0) : SV_Position
+{
+    tex = uv;
+    p.y += 0.12 * sin(8 * p.x + time) * (1 - p.y * p.y);
+    return float4(p, 0, 1);
+}
+
+float4 PSMain(float2 tex : TEXCOORD0) : SV_Target
+{
+    return inputLayer.Sample(linearSampler, tex);
+}
+```
+
+### 计算结果和历史
+
+第一个 Pass 设置 `ComputeEntry = "CSMain"`、`ElementCount = 257`。一维任务使用 `[numthreads(x,1,1)]`，运行时传入 `uint elementCount`，最后一组中多出的线程需要提前返回。下例让每个元素逐帧增加，首次读取为零。
+
+```hlsl
+StructuredBuffer<float4> previous_points;
+RWStructuredBuffer<float4> points;
+uint elementCount;
+
+[numthreads(64, 1, 1)]
+void CSMain(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= elementCount) return;
+    float value = saturate(previous_points[id.x].r + 0.01);
+    points[id.x] = float4(value, 0, 0, 1);
+}
+```
+
+在后续 Pass 的另一份源文件中声明 `StructuredBuffer<float4> points` 就能读取刚写入的元素。纹理同样使用 `RWTexture2D<float4> trail` 写入、`Texture2D<float4> trail` 读取，`Texture2D<float4> previous_trail` 固定读取上一帧。`previous_` 前缀留给历史资源。多个线程同时操作同一地址时，仍由着色器作者负责消除写入冲突。
+
+独立调用 `MaterialProgram.Draw` 时为每个实例保留一个 `ShaderHistory`。不传历史时，每次绘制从空状态开始。`Advance` 只推进状态，`Capture` 和 `Restore` 可以在同一进程、同一设备内保存与恢复检查点，使用完要释放快照和历史。重复同一帧会从该帧之前的状态重新计算。跳到不连续的帧前需恢复检查点或 `Reset` 并按顺序重放。时间线会为每个预合成实例分别管理历史，冻结版本和独立导出进程从设计数据重建。只在同一帧内传递中间资源的 Pass 可设置 `TransientStorage = true`，避免按时间顺序预热。
+
+### 可编辑 Shader 图
+
+画面图中的手写 HLSL 节点将 `float3`、`float4` 暴露为 `Vector3`、`Vector4` 端口。参数注释提供名称与默认值，如 `// @color "光色" default=#FF804000`。端口可接线，也可在检查器填写逗号分隔的数值。清空实例输入后恢复默认值。图输入、子图与效果封装保留通道宽度。
+
+`ShaderGraphs.Create` 构建带顶点输出、原图采样和像素输出的图。`ShaderGraphs.ForStage` 按阶段列出节点，`ShaderGraphs.CreateSubgraph` 创建可重复引用的计算片段。主图与子图都通过 `Subgraphs.Instance` 引用 Shader 子图。子图输入和输出支持 `Number`、`Vector2`、`Vector3`、`Vector4`、`Texture2D` 和 `StructuredBuffer`。编译时将工程图列表作为 `definitions` 传给 `ShaderGraphs.Compile`。
+
+图输入的稳定节点 ID 用作组件覆盖地址。生成的 HLSL 参数默认名为 `nv_p_{节点 ID 的 32 位十六进制字符串}`，`Settings["Name"]` 可提供显式名称。`ShaderGraphProgram.Uniforms` 保存参数名到输入 ID 的映射。`ShaderFunction` 节点使用 `ScriptId` 指向工程内的 HLSL，`Settings["Function"]` 选择函数，`ShaderGraphs.Function` 根据签名生成端口。函数可以接收浮点标量、二至四维浮点向量和 `Texture2D<float4>`，返回浮点标量或向量。
+
+材质可令 `ShaderId` 指向 Shader 图且保持 `Passes` 为空，调用 `ShaderGraphProgram.Bind` 生成运行时 Pass。组件也能通过 `EffectRole.ShaderGraph` 直接挂图。着色器、函数文件和纹理依赖随工程版本冻结。普通子图和 Shader 子图的执行环境分别校验。
 
 ### 用一维缓冲区按二维坐标取样
 
@@ -101,7 +156,7 @@ dotnet build NanoVideo.sln -c Release --no-restore
 | macOS arm64 | 随包的 MoltenVK，通过 Metal 执行 | 随包的 SwiftShader |
 | Windows x64 | 系统 Vulkan 加载器和显卡驱动 | 随包的 SwiftShader |
 
-原生库直接从目标驱动获取 Vulkan 入口，应用无需修改进程的 Vulkan ICD 环境变量。每个 Pass 复用已创建的管线、描述符、图像和传输缓冲区，尺寸变化时重建对应图像。连续排列且格式一致的 CPU 图像会直接用于上传，带行填充或需要格式转换的图像先由 Skia 重排。Skia 画布和 Vulkan 使用各自的设备。当前每个 Pass 都经过主机内存上传和同步回读，多 Pass 需要分别计入这些开销。
+原生库直接从目标驱动获取 Vulkan 入口，应用无需修改进程的 Vulkan ICD 环境变量。每个 Pass 复用已创建的管线、描述符、图像和传输缓冲区，尺寸变化时重建对应图像。连续排列且格式一致的 CPU 图像会直接用于上传，带行填充或需要格式转换的图像先由 Skia 重排。Skia 画布和 Vulkan 使用各自的设备。同一个材质内的多个 Pass 在 Vulkan 中交换中间图像和缓冲区，只在最终图像交给 Skia 时执行同步回读。已经保存在某个设备上的历史不能直接迁移到另一设备。若设备丢失，需要在可用设备上重建历史。
 
 `scripts/publish.ps1` 会核对动态库、导出入口、平台架构和依赖，将各平台运行库摘要写入发布清单，并收集包许可和原生第三方声明。Windows 平台的 GPU 驱动由系统提供。详见[第三方组件说明](../THIRD-PARTY-NOTICES.md)。
 
@@ -115,7 +170,7 @@ NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --
 
 [渲染测试](../Tests/NanoVideo.Rendering.Tests/HlslPipelineTests.cs) 在 SwiftShader 上绘制全部 30 个内置转场的首帧、中间帧和尾帧，检查首尾颜色。独立测试覆盖自定义入口、顶点与像素阶段共享常量、纹理和采样器、非整数组大小的计算任务、尺寸改变和缺失参数重置。[中间结果测试](../Tests/NanoVideo.Rendering.Tests/HlslIntermediateTests.cs) 使用两个连续 Pass，核对负值、174000.25 和 0.125 能否跨越 Vulkan 与 Skia 边界后保留，还会检查缩放和按关键字启用的 Pass。[资源测试](../Tests/NanoVideo.Rendering.Tests/HlslResourceTests.cs) 覆盖不兼容的着色器接口、已释放的纹理、动态缓冲区大小和阶段绑定。设置 `NANOVIDEO_TEST_METAL=1` 后，Mac 还会在 MoltenVK 上运行各个模板、精度和计时测试。
 
-2026-12-29 在 Apple M5 Max、macOS 27.3、.NET 10 Release 上单独运行 [HlslTimingTests](../Tests/NanoVideo.Rendering.Tests/HlslTimingTests.cs)。两组都使用 RGBA8 输入。1080p 执行一遍滤镜模板，4K 连续执行三遍，保留两个全尺寸 RGBA32F 中间结果。首次耗时包括编译、创建管线和第一次绘制。每帧计时包含读取输入、Vulkan 上传与执行、同步回读和最终 Skia 画布合成。
+以下为引入 Vulkan 多 Pass 批量提交前的基线数据。2026-12-29 在 Apple M5 Max、macOS 27.3、.NET 10 Release 上单独运行 [HlslTimingTests](../Tests/NanoVideo.Rendering.Tests/HlslTimingTests.cs)。两组都使用 RGBA8 输入。1080p 执行一遍滤镜模板，4K 连续执行三遍，保留两个全尺寸 RGBA32F 中间结果。首次耗时包括编译、创建管线和第一次绘制。每帧计时包含读取输入、Vulkan 上传与执行、同步回读和最终 Skia 画布合成。
 
 | 尺寸与负载 | 后端 | 首次 | 后续采样数 | 后续中位数 | 后续 P95 |
 | --- | --- | ---: | ---: | ---: | ---: |

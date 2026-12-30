@@ -136,6 +136,8 @@ internal sealed partial class GraphCanvas : Control
     internal ScriptAsset[] Scripts { get; set; } = [];
     internal GraphAsset[] Graphs { get; set; } = [];
     internal bool EditingChild { get; set; }
+    internal GraphKind Mode { get; set; } = GraphKind.Subgraph;
+    internal ShaderGraphStage? ShaderStage { get; set; }
     internal (double Zoom, Vector Pan) Viewport
     {
         get => (Zoom, pan);
@@ -158,12 +160,17 @@ internal sealed partial class GraphCanvas : Control
         {
             next = next.Translate(new(36, 36));
         }
+        if (!GraphModes.Supports(Mode, kind) || definition is not null && definition.Kind != GraphModes.ChildKind(Mode))
+        {
+            throw new InvalidOperationException(UiLanguage.Format("GraphNodeNotSupported", kind));
+        }
         var node = kind switch
         {
             _ when template is not null => template with { X = next.Left, Y = next.Top },
             "Subgraph" when definition is not null => Subgraphs.Instance(definition, next.Left, next.Top),
             "GraphInput" or "GraphOutput" when EditingChild => Subgraphs.Port(kind == "GraphInput",
-                UiLanguage.Get(NodeLabels.KindId(kind)), "Number", next.Left, next.Top),
+                UiLanguage.Get(NodeLabels.KindId(kind)), kind == "GraphOutput" && Mode != GraphKind.Subgraph
+                    ? GraphModes.OutputTypes(Mode)[0] : "Number", next.Left, next.Top),
             _ when script is not null => script.AsNode() with { Id = Guid.NewGuid(), X = next.Left, Y = next.Top },
             _ => NodeCatalog.Create(kind, next.Left, next.Top)
         };
@@ -190,7 +197,7 @@ internal sealed partial class GraphCanvas : Control
             Placement = at.HasValue ? PlacementMode.Pointer : PlacementMode.BottomEdgeAlignedLeft,
             FlyoutPresenterClasses = { "workbench-menu" }
         };
-        var palette = new NodePalette(NodePaletteEntry.ForProject(Scripts, Graphs, EditingChild), entry =>
+        var palette = new NodePalette(NodePaletteEntry.ForProject(Scripts, Graphs, EditingChild, Mode, ShaderStage), entry =>
         {
             flyout.Hide();
             var current = entry.Script is null ? null : Scripts.FirstOrDefault(item => item.IsNode && item.Id == entry.Script.Id);

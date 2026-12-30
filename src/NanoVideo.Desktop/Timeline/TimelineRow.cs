@@ -18,7 +18,9 @@ internal sealed record TimelineRow(Track Track, int Depth, double Top, bool Lock
     public double Height => IsTrack ? Track.Kind == TrackKind.Group ? 30 : TrackHeight
         : Property is null ? 26 : Curve is null ? 22 : 54;
     public Guid HostId => Clip?.Id ?? Track.Id;
-    public double Start => (Clip?.Start ?? 0) + (Effect?.Start ?? 0);
+    public double Start => Clip is not null && Effect?.Role == EffectRole.Exit
+        ? Math.Max(Clip.Start, Clip.End - (Effect.Duration ?? .5))
+        : (Clip?.Start ?? 0) + (Effect?.Start ?? 0);
     public double Duration(double end) => Transition?.Duration ?? Effect?.Duration ??
         Math.Max(0, (Clip?.Duration ?? end) - (Effect?.Start ?? 0));
     public AnimationCurve[] Curves => Effect?.Curves ?? Clip?.Curves ?? Track.Curves;

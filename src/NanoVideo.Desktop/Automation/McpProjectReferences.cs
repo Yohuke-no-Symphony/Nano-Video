@@ -1,6 +1,7 @@
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.Automation;
 
@@ -10,8 +11,10 @@ internal static class McpProjectReferences
     {
         var definitions = document.Graphs.Select(g => g.Id).Concat(document.Resources.Select(r => r.Id))
             .Concat(document.Scripts.Select(s => s.Id)).ToArray();
-        if (!definitions.Contains(target) && !document.Assets.Any(a => a.Id == target) &&
-            !document.Timelines.Any(t => t.Id == target || ProjectReferences.Effects(t.Sequence).Any(e => e.Id == target)))
+        if (!definitions.Contains(target) && !document.Assets.Any(a => a.Id == target) && !GraphPresets.All.Any(g => g.Id == target) &&
+            !document.Timelines.Any(t => t.Id == target || ProjectReferences.Effects(t.Sequence).Any(e => e.Id == target) ||
+                t.Sequence.Tracks.SelectMany(track => track.Clips).Any(c => c.SuspendedGenerators?.Any(e => e.Id == target) == true) ||
+                ProjectReferences.Components(t.Sequence).Any(component => component.Id == target)))
         {
             throw new McpFailure("invalid_reference", "The target does not exist in this project.", new { target });
         }
@@ -105,6 +108,50 @@ internal static class McpProjectReferences
     private static IEnumerable<McpReference> Layer(Track track, Clip? clip, Guid timeline)
     {
         McpReference Use(Guid owner, string property, Guid source) => new(owner, property, source, timeline, track.Id, clip?.Id);
+        IEnumerable<McpReference> OverrideReferences(Guid owner, CompositionOverride edit)
+        {
+            var field = edit.Address.Target.Property;
+            if (edit.AssetId is { } asset)
+            {
+                yield return Use(owner, field, asset);
+            }
+            if (edit.FontResourceId is { } resource)
+            {
+                yield return Use(owner, field, resource);
+            }
+            foreach (var driver in (edit.Drivers ?? []).Concat(edit.EditedDrivers).Concat(edit.LocalDrivers))
+            {
+                if (driver.ControllerId is { } controller)
+                {
+                    yield return Use(owner, field, controller);
+                }
+                if (driver.Source is { } source)
+                {
+                    yield return Use(owner, field, source.ObjectId);
+                }
+            }
+        }
+        IEnumerable<McpReference> Drivers(Guid owner, Dictionary<string, PropertyDriver[]> drivers)
+        {
+            foreach (var (field, bindings) in drivers)
+            {
+                foreach (var binding in bindings)
+                {
+                    if (binding.ControllerId is { } controller)
+                    {
+                        yield return Use(owner, field, controller);
+                    }
+                    if (binding.Source is { } source)
+                    {
+                        yield return Use(owner, field, source.ObjectId);
+                    }
+                }
+            }
+        }
+        foreach (var usage in Drivers(clip?.Id ?? track.Id, clip?.Drivers ?? track.Drivers))
+        {
+            yield return usage;
+        }
         if (clip is not null)
         {
             if (clip.AssetId is { } source)
@@ -133,30 +180,37 @@ internal static class McpProjectReferences
             }
             foreach (var edit in clip.PropertyOverrides)
             {
-                if (edit.AssetId is { } asset)
+                foreach (var usage in OverrideReferences(clip.Id, edit))
                 {
-                    yield return Use(clip.Id, edit.Address.Target.Property, asset);
+                    yield return usage with { OverrideId = edit.Id };
                 }
-                if (edit.FontResourceId is { } resource)
+            }
+            foreach (var saved in clip.SuspendedOverrides ?? [])
+            {
+                var savedSource = Use(clip.Id, "composition", saved.CompositionId);
+                foreach (var usage in OverrideReferences(clip.Id, saved.Edit).Prepend(savedSource))
                 {
-                    yield return Use(clip.Id, edit.Address.Target.Property, resource);
+                    yield return usage with { OverrideId = saved.Edit.Id, Suspended = true };
                 }
             }
         }
         foreach (var component in clip?.Components ?? track.Components)
         {
+            yield return Use(clip?.Id ?? track.Id, "component", component.Id);
             yield return Use(component.Id, "script", component.ScriptId);
             foreach (var (key, id) in component.Objects)
             {
                 yield return Use(component.Id, key, id);
             }
         }
-        var effects = clip is null ? track.Effects.Concat(track.Transitions.Select(t => t.Effect)) :
-            clip.Generator is { } generator ? clip.Effects.Prepend(generator) : clip.Effects;
-        foreach (var effect in effects)
+        IEnumerable<McpReference> EffectReferences(EffectInstance effect)
         {
             yield return Use(clip?.Id ?? track.Id, "effect", effect.Id);
             yield return Use(effect.Id, "graph", effect.GraphId);
+            foreach (var usage in Drivers(effect.Id, effect.Drivers))
+            {
+                yield return usage;
+            }
             foreach (var key in effect.Bindings.Keys)
             {
                 foreach (var id in effect.Sources(key))
@@ -172,6 +226,16 @@ internal static class McpProjectReferences
                     yield return Use(effect.Id, key, texture);
                 }
             }
+        }
+        var effects = clip is null ? track.Effects.Concat(track.Transitions.Select(t => t.Effect)) :
+            clip.Generator is { } generator ? clip.Effects.Prepend(generator) : clip.Effects;
+        foreach (var reference in effects.SelectMany(EffectReferences))
+        {
+            yield return reference;
+        }
+        foreach (var reference in (clip?.SuspendedGenerators ?? []).SelectMany(EffectReferences))
+        {
+            yield return reference with { Suspended = true };
         }
     }
 }

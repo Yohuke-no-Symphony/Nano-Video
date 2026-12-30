@@ -117,6 +117,36 @@ public sealed class McpPropertyTests
     }
 
     [AvaloniaFact]
+    public async Task FourChannelGraphValuesPersistOnOnlyTheSelectedCompositionInstance()
+    {
+        var sourcePort = GraphModes.Input("Channels", "Vector4", 0, 0);
+        var outputPort = GraphModes.Output("Result", "Vector4", 300, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), "Channels", new([sourcePort, outputPort],
+            [new(sourcePort.Id, "value", outputPort.Id, "value")])) { Kind = GraphKind.Property };
+        var effect = new EffectInstance(Guid.NewGuid(), graph.Id) { Role = EffectRole.PropertyGraph };
+        var title = new Clip(Guid.NewGuid(), "Subject", ClipKind.Shape, 0, 3) { Shape = new(), Effects = [effect] };
+        var source = TimelineFiles.Prepare(new ProjectFile("Source.nvproj", Title(title) with { Graphs = [graph] })).Document;
+        var left = new Clip(Guid.NewGuid(), "Left", ClipKind.Composition, 0, 3) { CompositionId = source.TimelineId };
+        var right = left with { Id = Guid.NewGuid(), Name = "Right", Start = 3 };
+        var parent = TimelineFiles.Create(source, "Parent") with { Sequence = Sequence(left, right) };
+        await using var app = new McpStudioFixture(parent);
+        var instancePath = new[] { left.Id };
+        var field = sourcePort.Id.ToString("N");
+        var objectId = effect.Id;
+        var channels = new[] { 4, 3, 2, 1 };
+        await app.ApplyAsync([new { op = "property_set", objectId, field, instancePath, value = channels }]);
+        var property = await app.InvokeAsync("get_properties", new { timelineId = parent.TimelineId, objectId, field, instancePath });
+        Assert.Equal(channels, property.GetProperty("properties")[0].GetProperty("manual").EnumerateArray().Select(item => item.GetInt32()));
+        await app.Studio.SaveProjectAsync();
+        var reopened = ProjectStore.Open(app.Studio.File!.Path).Document;
+        EffectInstance Instance(int index) => CompositionGraph.Resolve(reopened, reopened.Sequence.Tracks[0].Clips[index])
+            .Sequence.Tracks[0].Clips[0].Effects.Single();
+        var value = Instance(0).ExtendedParameters![field];
+        Assert.Equal(channels.Select(channel => (double)channel), Enumerable.Range(0, value.Count).Select(i => value[i]));
+        Assert.Null(Instance(1).ExtendedParameters);
+    }
+
+    [AvaloniaFact]
     public async Task AttachReorderInheritAndDetachRetainThePublishedDefaultAndRejectMissingScripts()
     {
         var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 3) { Text = new("Name") };
@@ -158,6 +188,126 @@ public sealed class McpPropertyTests
             new { op = "component_attach", hostId, scriptId = Guid.NewGuid() }
         ]));
         Assert.Same(before, app.Studio.Document);
+    }
+
+    [AvaloniaFact]
+    public async Task SuspendedOverridesCanBeInspectedReboundRestoredAndDiscardedWithoutOverwritingAnotherEdit()
+    {
+        var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 3) { Text = new("Source") };
+        var source = TimelineFiles.Prepare(new ProjectFile("Source.nvproj", Title(title))).Document;
+        var replacement = title with { Id = Guid.NewGuid(), Text = new("Alternate") };
+        var alternate = TimelineFiles.Create(source, "Alternative") with { Sequence = Sequence(replacement) };
+        var clipId = Guid.NewGuid();
+        var child = new Clip(clipId, "Instance", ClipKind.Composition, 0, 3) { CompositionId = source.TimelineId };
+        var parent = TimelineFiles.Create(alternate, "Parent") with { Sequence = Sequence(child) };
+        await using var app = new McpStudioFixture(parent);
+        var timelineId = parent.TimelineId;
+        var instancePath = new[] { clipId };
+        Clip Current() => app.Studio.Document.Sequence.Tracks.Single().Clips.Single();
+        async Task<JsonElement> Suspended()
+        {
+            var inspected = await app.InvokeAsync("get_clip", new { timelineId, clipId, includeOverrideTargets = true });
+            return inspected.GetProperty("suspendedOverrides");
+        }
+        await app.ApplyAsync([
+            new { op = "property_set", instancePath, objectId = title.Id, field = "Content", text = "Only here" },
+            new { op = "property_set", instancePath, objectId = title.Id, field = "Opacity", value = .4 },
+            new { op = "content_replace", clipId, kind = "composition", compositionId = alternate.TimelineId }
+        ]);
+        var saved = (await Suspended()).EnumerateArray().ToArray();
+        Assert.Equal(2, saved.Length);
+        var text = saved.Single(item => item.GetProperty("field").GetString() == "Content");
+        var textId = text.GetProperty("overrideId").GetGuid();
+        var opacityId = saved.Single(item => item.GetProperty("field").GetString() == "Opacity")
+            .GetProperty("overrideId").GetGuid();
+        Assert.Equal(source.TimelineId, text.GetProperty("compositionId").GetGuid());
+        var references = await app.InvokeAsync("list_references", new { timelineId = source.TimelineId });
+        Assert.Contains(references.GetProperty("references").EnumerateArray(), item =>
+            item.GetProperty("suspended").GetBoolean() && item.GetProperty("overrideId").GetGuid() == textId);
+        Assert.False(text.GetProperty("canRestore").GetBoolean());
+        var choice = text.GetProperty("compatibleTargets").EnumerateArray().Single();
+        Assert.Equal(clipId, choice.GetProperty("instancePath")[0].GetGuid());
+        Assert.Equal(replacement.Id, choice.GetProperty("objectId").GetGuid());
+        var before = app.Studio.Document;
+        var rebind = new { op = "override_restore", clipId, overrideId = textId, instancePath,
+            objectId = replacement.Id, field = "Content" };
+        await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "override_restore", clipId, overrideId = textId }
+        ]));
+        await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "override_restore", clipId, overrideId = textId, instancePath, objectId = replacement.Id, field = "Opacity" }
+        ]));
+        await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "property_set", instancePath, objectId = replacement.Id, field = "Content", text = "In use" }, rebind
+        ]));
+        Assert.Same(before, app.Studio.Document);
+        var rebound = await app.ApplyAsync([rebind, new { op = "override_discard", clipId, overrideId = opacityId }]);
+        Assert.Empty((await Suspended()).EnumerateArray());
+        Assert.Equal("Only here", CompositionGraph.Resolve(app.Studio.Document, Current()).Sequence.Tracks[0].Clips[0].Text?.Content);
+        await app.InvokeAsync("undo", new { scope = app.Scope, expectedEditId = rebound.GetProperty("editId").GetGuid() });
+        Assert.Equal(2, (await Suspended()).GetArrayLength());
+        await app.ApplyAsync([new { op = "content_replace", clipId, kind = "composition", compositionId = source.TimelineId }]);
+        Assert.All((await Suspended()).EnumerateArray(), item => Assert.True(item.GetProperty("canRestore").GetBoolean()));
+        await app.ApplyAsync([
+            new { op = "override_restore", clipId, overrideId = textId },
+            new { op = "override_restore", clipId, overrideId = opacityId }
+        ]);
+        var resolved = CompositionGraph.Resolve(app.Studio.Document, Current()).Sequence.Tracks[0].Clips[0];
+        Assert.Equal("Only here", resolved.Text?.Content);
+        Assert.Equal(.4, resolved.Transform.Opacity, 6);
+        Assert.Null(Current().SuspendedOverrides);
+    }
+
+    [AvaloniaFact]
+    public async Task CompatibleGeneratorsKeepTheirIdsAndIncompatibleEditsCanBeRestoredOrDiscarded()
+    {
+        var input = Subgraphs.Port(true, "Amount", "Number", 0, 0, .1);
+        var graph = EffectGraphs.Create(GraphKind.Generator, "Generator");
+        graph = graph with { Graph = graph.Graph with { Nodes = [.. graph.Graph.Nodes, input] } };
+        var alternate = graph with { Id = Guid.NewGuid(), Name = "Generator 2" };
+        var generator = new EffectInstance(Guid.NewGuid(), graph.Id);
+        var clip = new Clip(Guid.NewGuid(), "Drawing", ClipKind.Effect, 0, 3) { Generator = generator };
+        var incompatible = EffectGraphs.Create(GraphKind.Generator, "Other");
+        await using var app = new McpStudioFixture(Title(clip) with { Graphs = [graph, alternate, incompatible] });
+        var field = input.Id.ToString("N");
+        await app.ApplyAsync([
+            new { op = "property_set", objectId = generator.Id, field, value = .7 },
+            new { op = "content_replace", clipId = clip.Id, kind = "generator", graphId = alternate.Id }
+        ]);
+        var effect = app.Studio.Document.Sequence.Tracks[0].Clips[0].Generator!;
+        Assert.Equal(generator.Id, effect.Id);
+        Assert.Equal(alternate.Id, effect.GraphId);
+        var properties = await app.InvokeAsync("get_properties", new
+        {
+            timelineId = app.Studio.Document.TimelineId, objectId = generator.Id, field
+        });
+        Assert.Equal(.7, properties.GetProperty("properties")[0].GetProperty("manual").GetDouble(), 7);
+        var timelineId = app.Studio.Document.TimelineId;
+        var clipId = clip.Id;
+        var generatorId = generator.Id;
+        await app.ApplyAsync([new { op = "content_replace", clipId, kind = "generator", graphId = incompatible.Id }]);
+        var inspected = await app.InvokeAsync("get_clip", new { timelineId, clipId });
+        Assert.NotEqual(generatorId, inspected.GetProperty("generator").GetProperty("id").GetGuid());
+        Assert.Equal(generatorId, inspected.GetProperty("suspendedGenerators")[0].GetProperty("id").GetGuid());
+        var refs = await app.InvokeAsync("list_references", new { graphId = alternate.Id });
+        var saved = Assert.Single(refs.GetProperty("references").EnumerateArray());
+        Assert.True(saved.GetProperty("suspended").GetBoolean());
+        Assert.Equal(generatorId, saved.GetProperty("objectId").GetGuid());
+        await app.ApplyAsync([new { op = "content_replace", clipId, kind = "generator", generatorId }]);
+        var restored = app.Studio.Document.Sequence.Tracks[0].Clips[0].Generator!;
+        Assert.Equal(generatorId, restored.Id);
+        Assert.Equal(alternate.Id, restored.GraphId);
+        Assert.Equal(.7, restored.Parameters[field], 7);
+        await app.ApplyAsync([
+            new { op = "content_replace", clipId, kind = "empty" },
+            new { op = "generator_discard", clipId, generatorId }
+        ]);
+        var empty = app.Studio.Document.Sequence.Tracks[0].Clips[0];
+        Assert.Null(empty.SuspendedGenerators);
+        Assert.Null(empty.Generator);
+        await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "content_replace", clipId, kind = "generator", generatorId }
+        ]));
     }
 
     private static ProjectDocument Title(Clip clip) => new("Title", 320, 180, new(30000, 1001)) { Sequence = Sequence(clip) };

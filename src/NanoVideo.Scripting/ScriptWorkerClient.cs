@@ -10,13 +10,14 @@ using NanoVideo.Localization;
 namespace NanoVideo.Scripting;
 
 /// <summary>在独立进程中执行可信工程的节点、组件和编辑工具。每个实例串行处理请求并复用编译结果。</summary>
-public sealed class ScriptWorkerClient : IAsyncDisposable
+public sealed partial class ScriptWorkerClient : IAsyncDisposable
 {
     private readonly Lock projectGate = new();
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private Process? worker;
     private ScriptArtifact? project;
+    private SimulationHistory history = new();
     private long revision;
     private long sentRevision = -1;
 
@@ -29,17 +30,20 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         lock (projectGate)
         {
             project = compiled.Artifact;
+            history = new();
             revision++;
         }
     }
 
     /// <summary>仅从已编译的可信工程执行一个组件实例，排队前复制本帧的全部输入。</summary>
     public Task<ScriptResult> ExecuteComponentAsync(Guid scriptId, FrameContext frame, ComponentInputs inputs,
-        TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null)
+        TimeSpan timeout, bool trusted, CancellationToken cancellationToken = default, Action<ScriptLog>? onLog = null,
+        ComponentSimulation? simulation = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(inputs);
-        return InvokeProjectAsync(scriptId, new("", frame, 0, Component: inputs), timeout, trusted, cancellationToken, onLog);
+        return InvokeProjectAsync(scriptId, new("", frame, 0, Component: inputs), timeout, trusted,
+            cancellationToken, onLog, simulation);
     }
 
     /// <summary>在已授权的工作进程中计算编辑建议。调用方需在确认后重新校验并应用。</summary>
@@ -53,15 +57,18 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
     }
 
     private async Task<ScriptResult> InvokeProjectAsync(Guid scriptId, ScriptRequest request,
-        TimeSpan timeout, bool trusted, CancellationToken cancellationToken, Action<ScriptLog>? onLog)
+        TimeSpan timeout, bool trusted, CancellationToken cancellationToken, Action<ScriptLog>? onLog,
+        ComponentSimulation? simulation = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
         ScriptArtifact? artifact;
+        SimulationHistory cache;
         long version;
         lock (projectGate)
         {
             artifact = project;
+            cache = history;
             version = revision;
         }
         var entry = artifact?.Build.Files.GetValueOrDefault(scriptId);
@@ -102,7 +109,9 @@ public sealed class ScriptWorkerClient : IAsyncDisposable
         {
             Artifact = artifact, ScriptId = scriptId, Revision = version, LanguageId = LanguageCatalog.Current
         };
-        var result = await SendAsync(message, timeout, cancellationToken, onLog).ConfigureAwait(false);
+        var result = entry.Analysis?.Component?.SimulationRate is { } rate
+            ? await SimulateAsync(message, rate, simulation, cache, timeout, cancellationToken, onLog).ConfigureAwait(false)
+            : await SendAsync(message, timeout, cancellationToken, onLog).ConfigureAwait(false);
         if (request.Editor is { } original && result.Success && result.Changes?.IsValidFor(original) != true)
         {
             return Located(ScriptResult.Failure("VM2023", LanguageCatalog.Get("ScriptEditorToolResult")));

@@ -146,6 +146,10 @@ internal sealed partial class LayerEffectEditorViewModel
             {
                 return node;
             }
+            if (value.Count is 3 or 4)
+            {
+                return node with { Settings = new(node.Settings) { ["Default"] = GraphInputDefaults.Format(value) } };
+            }
             var port = node.Ports[0];
             return node with
             {

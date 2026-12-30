@@ -11,7 +11,7 @@ internal static class VersionDrawNodes
         var definitions = graphs.ToDictionary(g => g.Id);
         var visited = new HashSet<(Guid Graph, Guid Node)>();
         var roots = new Stack<(GraphAsset Graph, Guid Output)>();
-        foreach (var id in sequences.SelectMany(ProjectReferences.Effects).Where(e => e.Enabled && e.Material is null)
+        foreach (var id in sequences.SelectMany(ProjectReferences.Effects).Where(e => e.Enabled && e.UsesGraph)
             .Select(e => e.GraphId).Distinct())
         {
             if (definitions.TryGetValue(id, out var graph))

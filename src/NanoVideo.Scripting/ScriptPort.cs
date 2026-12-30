@@ -9,6 +9,13 @@ public sealed record ScriptPort(string Id, string Name, string Type, bool IsOutp
     public bool IsNumericInput => !IsOutput && Type == "Number";
     public bool IsVectorInput => !IsOutput && Type == "Vector2";
     public Vector2? VectorDefaultValue { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PropertyValue? ExtendedDefaultValue { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Widget { get; init; }
+
     public string? Group { get; init; }
     public int Order { get; init; }
     public string? Unit { get; init; }
@@ -28,6 +35,7 @@ public sealed record ScriptPort(string Id, string Name, string Type, bool IsOutp
 
     public NodePort ToNodePort() => new(Id, Name, Type, IsOutput)
     {
-        VectorDefaultValue = VectorDefaultValue, Minimum = Minimum, Maximum = Maximum
+        VectorDefaultValue = VectorDefaultValue, ExtendedDefaultValue = ExtendedDefaultValue,
+        Widget = Widget, Minimum = Minimum, Maximum = Maximum
     };
 }

@@ -152,7 +152,7 @@ public static class ScriptWorkspace
         if (!Legacy(file))
         {
             var next = ScriptFiles.Refresh(file);
-            var result = ScriptVersion.Compile(next.Document.Scripts, resources: next.Document.Resources);
+            var result = ScriptVersion.Compile(next.Document.Scripts, resources: next.Document.Resources, graphs: next.Document.Graphs);
             if (!result.Success)
             {
                 throw new InvalidDataException(string.Join(Environment.NewLine, result.Errors

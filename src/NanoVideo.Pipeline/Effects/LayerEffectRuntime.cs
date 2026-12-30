@@ -113,11 +113,20 @@ public static class LayerEffectRuntime
             components.Add(item);
         }
 
+        var sharedSpace = LayerEffectDefinition.SharedSpace(definition.Effects);
         foreach (var effect in definition.Effects)
         {
             if (effect.Start >= duration)
             {
                 continue;
+            }
+            var descriptor = ComponentCatalog.Get(effect.Role);
+            if (descriptor.DisallowMultiple && (clip.Effects.Any(other => other.Role == effect.Role) ||
+                effects.Any(other => other.Role == effect.Role)) ||
+                !descriptor.Compatible(clip.Kind) && !effect.MissingDependency)
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("LayerEffectInvalid",
+                    $"{clip.Name} / {LanguageCatalog.Get(descriptor.LabelId)}"));
             }
             var steps = Steps(effect.Drivers);
             foreach (var port in inputs[effect.Id])
@@ -129,7 +138,9 @@ public static class LayerEffectRuntime
             }
             var mapped = ClipBindings.Remap(effect, ids) with
             {
-                Id = Resolve(effect.Id), Local = instance.Local, Start = instance.Start + effect.Start,
+                Id = Resolve(effect.Id),
+                Local = sharedSpace.HasValue && descriptor.CanChangeSpace ? instance.Local : effect.Local,
+                Start = instance.Start + effect.Start,
                 Duration = Math.Min(effect.Duration ?? duration, duration - effect.Start),
                 Drivers = steps,
                 Material = effect.Material?.Copy(Resolve)

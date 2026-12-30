@@ -117,7 +117,14 @@ internal sealed partial class TimelineBoard
             {
                 return null;
             }
-            if (graph.Kind == GraphKind.Generator && track?.Kind is null or TrackKind.Standard &&
+            var candidate = track?.Kind == TrackKind.Standard ? hover?.Clip ?? ClipAt(track, time) : null;
+            if (graph.Kind is GraphKind.Property or GraphKind.Vfx or GraphKind.Shader or GraphKind.Script &&
+                candidate is not null)
+            {
+                return new(null, graph.Id, [], candidate.Id);
+            }
+            if ((graph.Kind == GraphKind.Generator || graph.Kind == GraphKind.Vfx && candidate is null) &&
+                track?.Kind is null or TrackKind.Standard &&
                 CanInsert(editor.GeneratorDuration(guide.Value)))
             {
                 return new(null, graph.Id, []);
@@ -137,7 +144,15 @@ internal sealed partial class TimelineBoard
             if (graph.Kind == GraphKind.Transition && CutAt(track, time) is { Left.HasPicture: true, Right.HasPicture: true } pair)
             {
                 guide = pair.Right.Start;
+                resourceDropHint = UiLanguage.Get("GraphTransition");
                 return new(null, graph.Id, [], LeftId: pair.Left.Id, RightId: pair.Right.Id);
+            }
+            if (graph.Kind == GraphKind.Transition && candidate is { HasPicture: true } edge &&
+                ClipComponents.EdgeAt(edge, time, 18 * Units) is { } role)
+            {
+                guide = role == EffectRole.Entrance ? edge.Start : edge.End;
+                resourceDropHint = UiLanguage.Get(ComponentCatalog.Get(role).LabelId);
+                return new(null, graph.Id, [], edge.Id, Edge: role);
             }
             return null;
         }
@@ -267,6 +282,7 @@ internal sealed partial class TimelineBoard
             else
             {
                 Item("Layers", "LayerAdjustment", () => editor.InsertLayer(ClipKind.Adjustment, track.Id, time), !row.Locked);
+                Item("Layers", "LayerEmpty", () => editor.InsertLayer(ClipKind.Empty, track.Id, time), !row.Locked);
                 Item("TextLayer", "NewTextLayer", () => editor.InsertLayer(ClipKind.Text, track.Id, time), !row.Locked);
                 Item("ShapeLayer", "NewShapeLayer", () => editor.InsertLayer(ClipKind.Shape, track.Id, time), !row.Locked);
                 menu.Items.Add(new Separator());

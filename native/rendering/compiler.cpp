@@ -98,17 +98,27 @@ namespace nv
         {
             throw std::invalid_argument(std::string("Unsupported HLSL entry point or push constants: ") + entry);
         }
-        // No external vertex stream, depth attachment or multiple render targets are bound.
         if (stage == VK_SHADER_STAGE_VERTEX_BIT)
         {
             bool position = false;
             for (uint32_t i = 0; i < main->input_variable_count; ++i)
             {
-                auto builtin = main->input_variables[i]->built_in;
-                if (builtin != SpvBuiltInVertexIndex && builtin != SpvBuiltInInstanceIndex)
+                const auto& input = *main->input_variables[i];
+                if (input.built_in == SpvBuiltInVertexIndex || input.built_in == SpvBuiltInInstanceIndex)
                 {
-                    throw std::invalid_argument("Use SV_VertexID for the full-screen triangle. No vertex buffer is bound.");
+                    continue;
                 }
+                if (input.built_in >= 0 || input.location > 1 ||
+                    input.format != SPV_REFLECT_FORMAT_R32G32_SFLOAT)
+                {
+                    throw std::invalid_argument("Mesh inputs require float2 POSITION and float2 TEXCOORD0.");
+                }
+                // DXC may remove one input and renumber the remaining attribute.
+                const std::string name = input.name ? input.name : "";
+                const auto uv = name.ends_with("TEXCOORD0") || name.ends_with("TEXCOORD") ||
+                    (input.location == 1 && !name.ends_with("POSITION") && !name.ends_with("POSITION0"));
+                attributes.emplace_back(input.location, uv ? 2 * sizeof(float) : 0);
+                meshColumns = meshRows = 1;
             }
             for (uint32_t i = 0; i < main->output_variable_count; ++i)
             {
@@ -197,11 +207,12 @@ namespace nv
             {
                 const auto& member = descriptor.block.members[0];
                 auto flags = member.type_description->type_flags;
-                if (!((descriptor.decoration_flags | member.decoration_flags) & SPV_REFLECT_DECORATION_NON_WRITABLE) ||
+                binding.writable = !((descriptor.decoration_flags | member.decoration_flags) & SPV_REFLECT_DECORATION_NON_WRITABLE);
+                if ((binding.writable && stage != VK_SHADER_STAGE_COMPUTE_BIT) ||
                     !(flags & SPV_REFLECT_TYPE_FLAG_FLOAT) || (flags & (SPV_REFLECT_TYPE_FLAG_MATRIX | SPV_REFLECT_TYPE_FLAG_STRUCT)) ||
                     member.numeric.scalar.width != 32)
                 {
-                    throw std::invalid_argument("Expected read-only StructuredBuffer<float> or float vectors: " + binding.name);
+                    throw std::invalid_argument("Expected a float or float vector buffer. Writable buffers require CS: " + binding.name);
                 }
                 binding.components = std::max(1u, member.numeric.vector.component_count);
                 binding.stride = member.type_description->traits.array.stride / sizeof(float);
@@ -210,7 +221,8 @@ namespace nv
                     throw std::invalid_argument("Invalid structured buffer stride: " + binding.name);
                 }
                 auto suffix = binding.components == 1 ? "" : std::to_string(binding.components);
-                fields += binding.name + " StructuredBuffer<float" + suffix + ">\n";
+                fields += binding.name + (binding.writable ? " RWStructuredBuffer<float" : " StructuredBuffer<float") + suffix + ">\n";
+                output |= binding.writable;
             }
             else if (binding.kind == VK_DESCRIPTOR_TYPE_SAMPLER)
             {
@@ -222,11 +234,12 @@ namespace nv
                 fields += binding.name + " Texture2D\n";
             }
             else if (binding.kind == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE && stage == VK_SHADER_STAGE_COMPUTE_BIT &&
-                binding.name == "outputLayer" && descriptor.image.dim == SpvDim2D && !descriptor.image.arrayed &&
+                descriptor.image.dim == SpvDim2D && !descriptor.image.arrayed && !descriptor.image.ms &&
                 descriptor.image.image_format == SpvImageFormatRgba32f)
             {
                 output = true;
-                fields += "outputLayer RWTexture2D\n";
+                binding.writable = binding.name != "outputLayer";
+                fields += binding.name + " RWTexture2D\n";
             }
             else
             {
@@ -236,7 +249,7 @@ namespace nv
         }
         if (stage == VK_SHADER_STAGE_COMPUTE_BIT && !output)
         {
-            throw std::invalid_argument("CS requires RWTexture2D<float4> outputLayer.");
+            throw std::invalid_argument("CS requires RWTexture2D<float4> or RWStructuredBuffer<floatN> output.");
         }
         const uint32_t* words = spvReflectGetCode(&module);
         stages.push_back({stage, entry, {words, words + bytes / sizeof(uint32_t)}});
@@ -280,6 +293,32 @@ NV_API void nv_hlsl_enable_high_precision(Effect* effect)
     effect->highPrecision = true;
 }
 
+NV_API int nv_hlsl_configure(Effect* effect, uint32_t columns, uint32_t rows, uint32_t elements, int blend)
+{
+    return nv::checked(effect, [&]
+    {
+        const bool compute = effect->stages.at(0).kind == VK_SHADER_STAGE_COMPUTE_BIT;
+        if (effect->pipeline || (columns == 0) != (rows == 0) ||
+            uint64_t(columns) * rows > UINT32_MAX / 6 ||
+            ((columns || blend) && compute) || (elements && (!compute || effect->groupY != 1)))
+        {
+            throw std::invalid_argument("Invalid mesh dimensions or element dispatch. Use [numthreads(x,1,1)] for elements.");
+        }
+        if (columns)
+        {
+            effect->meshColumns = columns;
+            effect->meshRows = rows;
+        }
+        effect->elementCount = elements;
+        effect->blendInstances = blend != 0;
+    });
+}
+
+NV_API void nv_hlsl_set_instances(Effect* effect, uint32_t count)
+{
+    effect->instanceCount = count;
+}
+
 NV_API int nv_hlsl_set_buffer(Effect* effect, const char* name, const float* data, uint32_t count)
 {
     return nv::checked(effect, [&]
@@ -295,6 +334,7 @@ NV_API int nv_hlsl_set_buffer(Effect* effect, const char* name, const float* dat
                 throw std::invalid_argument("Expected complete structured buffer elements: " + binding.name);
             }
             auto length = count / binding.components;
+            binding.source = -1;
             binding.constants.resize(size_t(length) * binding.stride);
             if (binding.stride == binding.components)
             {
@@ -319,9 +359,21 @@ NV_API void nv_hlsl_set_image(Effect* effect, const char* name, const void* data
         if (binding.name == name)
         {
             binding.pixels = data;
+            binding.source = -1;
             binding.width = width;
             binding.height = height;
             binding.floating = floating != 0;
+        }
+    }
+}
+
+NV_API void nv_hlsl_bind_resource(Effect* effect, const char* name, int source)
+{
+    for (auto& binding : effect->bindings)
+    {
+        if (binding.name == name)
+        {
+            binding.source = source;
         }
     }
 }

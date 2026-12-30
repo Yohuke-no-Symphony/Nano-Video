@@ -10,6 +10,7 @@ using SkiaSharp;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.CodeEditing;
@@ -37,15 +38,16 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
-        var headless = args is [_, "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-example"];
+        var headless = args is [_, "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example"];
         var exampleOnly = args is [_, "--native-example" or "--headless-example"];
+        var stackOnly = args is [_, "--native-stack" or "--headless-stack"];
         var componentOnly = args is [_, "--native-components" or "--headless-components"];
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly)
+        if (args.Length != 1 && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source、--native-inspector、--native-components、--native-example 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-example 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -55,7 +57,8 @@ internal static class NativeWorkbenchProbe
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try
         {
-            var project = componentOnly ? PrepareComponents(folder.FullName) : Prepare(folder.FullName);
+            var project = stackOnly ? PrepareStack(folder.FullName) :
+                componentOnly ? PrepareComponents(folder.FullName) : Prepare(folder.FullName);
             var app = AppBuilder.Configure<App>();
             if (headless)
             {
@@ -81,6 +84,14 @@ internal static class NativeWorkbenchProbe
                     if (exampleOnly)
                     {
                         await CaptureExample(studio, host, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
+                    if (stackOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureStack(studio, output, timeout.Token);
                         result = 0;
                         return;
                     }
@@ -204,6 +215,109 @@ internal static class NativeWorkbenchProbe
             await Task.Delay(400, token);
             Save(window, output, $"studio-{item.Name}.png");
         }
+    }
+
+    private static ProjectFile PrepareStack(string folder)
+    {
+        var title = new Clip(Guid.NewGuid(), "片头标题", ClipKind.Text, 0, 6)
+        {
+            Text = new("星 河    /    STARDUST") { FontSize = 76, Color = 0xFFF3F8FF }
+        };
+        var background = new Clip(Guid.NewGuid(), "夜空", ClipKind.Shape, 0, 6)
+        {
+            Shape = new() { Fill = 0xFF13192C, GradientEnd = 0xFF364B7C }
+        };
+        return ProjectCreationService.Create(folder, new ProjectDocument("组件与粒子", 1280, 720, new(30))
+        {
+            Graphs = [ShaderGraphs.Create("星光材质"), LogicGraphs.Create(GraphKind.Property, "标题透明度")],
+            Sequence = new()
+            {
+                Tracks =
+                [
+                    new(Guid.NewGuid(), "标题", TrackKind.Standard) { Clips = [title] },
+                    new(Guid.NewGuid(), "背景", TrackKind.Standard) { Clips = [background] }
+                ]
+            }
+        });
+    }
+
+    private static async Task CaptureStack(StudioController studio, string output, CancellationToken token)
+    {
+        UiLanguage.Use("zh-CN");
+        var window = studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+        var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
+        var transport = (PlaybackViewModel)timeline.DataContext!;
+        var editor = transport.Editor;
+        var track = studio.Document.Sequence.Tracks[0];
+        var clip = track.Clips.Single();
+        await WaitForPreview(timeline, token);
+        editor.Select(new(track.Id, clip.Id));
+        window.ShowPanel(WorkbenchPanel.Effects);
+
+        async Task<EffectInstance> Add(EffectRole role)
+        {
+            await Task.Delay(120, token);
+            var button = window.GetVisualDescendants().OfType<Button>()
+                .First(item => item.Name == "ComponentAdd" && item.IsEffectivelyVisible);
+            var item = ((MenuFlyout)button.Flyout!).Items.OfType<MenuItem>().Single(entry => entry.Name == "Add" + role);
+            item.Command!.Execute(null);
+            await Task.Delay(120, token);
+            var instance = studio.Document.Sequence.Tracks[0].Clips[0].Effects.Single(e => e.Role == role);
+            if (editor.Selection.EffectId != instance.Id)
+            {
+                throw new InvalidOperationException($"Component selection did not follow {role}.");
+            }
+            return instance;
+        }
+
+        await Add(EffectRole.PositionMotion);
+        await Add(EffectRole.TextMotion);
+        Save(window, output, "stack-motion.png");
+        var slot = await Add(EffectRole.VisualEffect);
+        if (slot.GraphId != Guid.Empty || !window.GetVisualDescendants().OfType<Button>()
+            .Any(item => item.Name == "CreateComponentGraph" && item.IsEffectivelyVisible))
+        {
+            throw new InvalidOperationException("Expected a new empty graph slot.");
+        }
+        Save(window, output, "stack-empty-slot.png");
+        var snow = VfxPresets.All[0];
+        var bound = studio.SetReference(studio.Document, slot.Id, nameof(EffectInstance.GraphId), snow.Id);
+        editor.Commit(_ => bound.Sequence);
+        window.ShowPanel(WorkbenchPanel.Preview);
+        await Task.Delay(350, token);
+        await WaitForPreview(timeline, token);
+        transport.Seek(2);
+        await Task.Delay(550, token);
+        var toggle = window.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+            .Single(item => item.Name == "SimplifiedPreview" && item.IsEffectivelyVisible);
+        if (toggle.IsChecked == true || transport.ShowingSimplified)
+        {
+            throw new InvalidOperationException("Playback must start with full precision.");
+        }
+        toggle.IsChecked = true;
+        if (!transport.SimplifiedPreview || transport.ShowingSimplified)
+        {
+            throw new InvalidOperationException("A paused frame must remain precise.");
+        }
+        Save(window, output, "stack-particles.png");
+        studio.OpenGraphFile(snow.Id);
+        await Task.Delay(250, token);
+        var view = (GraphEditorView)tools[WorkbenchPanel.Graph]!;
+        if (view.IsEnabled || view.Canvas.Mode != GraphKind.Vfx)
+        {
+            throw new InvalidOperationException("A built-in graph must be read-only.");
+        }
+        Save(window, output, "stack-vfx.png");
+        studio.OpenGraphFile(studio.Document.Graphs.Single(g => g.Kind == GraphKind.Shader).Id);
+        await Task.Delay(250, token);
+        var stages = view.GetVisualDescendants().OfType<ComboBox>().Single(item => item.Name == "ShaderStageFilter");
+        stages.SelectedIndex = 3;
+        if (!view.IsEnabled || !stages.IsEffectivelyVisible || view.Canvas.ShaderStage != ShaderGraphStage.Compute)
+        {
+            throw new InvalidOperationException("Shader stage selection failed.");
+        }
+        Save(window, output, "stack-shader.png");
     }
 
     private static ProjectFile PrepareComponents(string folder)

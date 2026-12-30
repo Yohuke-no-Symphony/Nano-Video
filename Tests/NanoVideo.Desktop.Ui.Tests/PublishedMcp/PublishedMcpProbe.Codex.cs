@@ -133,8 +133,9 @@ internal sealed partial class PublishedMcpProbe
             var summary = string.Join(", ", labels.Where(label => error?.Contains(label, StringComparison.OrdinalIgnoreCase) == true));
             Assert.True(names.Contains("get_creation_requirements") && names.Contains("list_projects"),
                 $"Codex discovery yielded {names.Length} tools. Error flags: {summary}.");
-            Assert.Equal(37, names.Length);
-            Record("Codex app-server (stdio) discovered all 37 NanoVideo tools via mcpServerStatus/list. No model turn started.");
+            Assert.Contains("list_component_types", names);
+            Assert.Equal(38, names.Length);
+            Record($"Codex app-server (stdio) discovered all {names.Length} NanoVideo tools via mcpServerStatus/list. No model turn started.");
             server.StandardInput.Close();
             await server.WaitForExitAsync(cancel);
             Assert.Equal(0, server.ExitCode);

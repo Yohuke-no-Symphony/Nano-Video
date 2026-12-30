@@ -1,6 +1,6 @@
 # NanoVideo MCP 工具调用指南
 
-先完成[本机连接和客户端注册](mcp.md)。当前版本提供 37 个工具，`apply_edits` 包含 31 种操作。连接其他版本时，以 `tools/list` 和目标桌面的 `capabilities` 为准。以下 JSON 都是 `tools/call` 的 `arguments`，示例 ID、修订号和路径需换成当前会话返回的值。
+先完成[本机连接和客户端注册](mcp.md)。当前版本提供 38 个工具，`apply_edits` 包含 43 种操作。连接其他版本时，以 `tools/list` 和目标桌面的 `capabilities` 为准。以下 JSON 使用 `tools/call` 的 `arguments` 或其中的 `operations` 数组，示例 ID、修订号和路径需换成当前会话返回的值。
 
 ## 一次改两行标题
 
@@ -55,39 +55,77 @@
 | --- | --- | --- |
 | `get_project` | 当前活动作品、工程版本、修订、草稿、未保存和外部变更状态 | 否 |
 | `list_assets` | 按 `folderId` 或工程内目录、`recursive`、`kind`、`missing` 过滤 | 是 |
-| `list_references` | 传一个 `assetId`、`resourceId`、`timelineId`、`graphId` 或 `effectId` 查询直接与嵌套引用 | 是 |
+| `list_references` | 传一个 `assetId`、`resourceId`、`timelineId`、`graphId`、`componentId` 或 `effectId` 查询直接与嵌套引用，包括内置图、组件挂载及属性驱动 | 是 |
 | `list_timelines` | 时间线文件、活动状态、预合成与变体关系 | 是 |
 | `get_timeline` | 传 `timelineId`，查询画布、帧率、轨道层级、标记和导出配置 | 否 |
 | `list_clips` | 传 `timelineId`，可按 `trackId` 和秒数区间 `[start, end)` 查询有交集的片段 | 是 |
-| `get_clip` | 传 `timelineId` 和 `clipId`，读取源范围、转场、效果、组件和关联 | 否 |
+| `get_clip` | 传 `timelineId` 和 `clipId`，读取源范围、转场、效果、组件和关联。`componentStack` 标明内容类型、执行阶段、实例 ID 和依赖状态 | 否 |
+| `list_component_types` | 查询内置组件和 C# 静态声明。成对传入 `timelineId` 和 `hostId` 时返回该宿主上的 `canAttach` 和原因 | 是 |
 | `get_properties` | 传 `objectId`，实例加 `timelineId`，嵌套实例加 `instancePath`，图节点用 `graphId`。可按 `field`、`time` 查看属性 | 是 |
 | `list_keyframes` | 传 `timelineId`、`objectId`、`field`。按需指定 `instancePath`、`timeDomain` | 是 |
 | `list_graphs` | 按 `kind` 过滤，检查定义是否只读 | 是 |
-| `get_graph` | 传 `graphId`，检查节点、端口、现有连线与诊断 | 否 |
-| `list_node_types` | 传 `graphId`，读取适用的内置节点、已有脚本和子图 | 是 |
+| `get_graph` | 传 `graphId`，检查节点、端口、现有连线与诊断。公开输入的 `field` 和输出的 `output` 可直接用于实例编辑 | 否 |
+| `list_node_types` | 传 `graphId`，读取当前图可用的内置节点、已有脚本和子图。着色器图可按 `stage` 筛选 `vertex`、`pixel`、`compute`，着色器子图支持 `subgraph` | 是 |
 | `list_connection_targets` | 传 `graphId`、`nodeId`、`port`，按需传 `isOutput`，确认兼容端点和已占用的输入 | 是 |
 
 ## 编辑与历史
 
 `apply_edits`、`get_history`、`undo`、`redo` 都要求 `scope`。时间线使用 `{"kind":"timeline","timelineId":"…"}`。共享资源、图和结构变化使用 `{"kind":"project"}`。同一批次不可跨作品或混入工程操作。任一步失败，整批不提交。错误详情中的 `operationIndex` 从 0 开始，`op`、`ids` 和 `reason` 可用于定位对象。建轨、插入片段、附加组件等创建操作可传非 UUID 的 `tempId`，后续同批操作直接用这个字符串代替对象 ID。提交后从 `tempIds` 获取正式标识。
 
-### 31 种批量操作
+### 43 种批量操作
 
 | 类型 | `operations[].op` | 核对事项 |
 | --- | --- | --- |
 | 轨道 | `track_add`、`track_update`、`track_move`、`track_remove` | 新建给出 `name`，按需指定 `parentId`、`index`、分组类型。先单独解除锁定。删除非空轨道会列出片段、效果、组件和子轨道。 |
 | 作品 | `timeline_configure` | 可改 `width`、`height`、`frameRate` 和 `range`。帧率用分子和分母，例 `{"numerator":30000,"denominator":1001}`。 |
 | 片段 | `clip_insert`、`clip_move`、`clip_trim`、`clip_split`、`clip_delete` | 插入需 `trackId` 和 `start`。媒体使用 `assetId`，放置模式为 `place`、`insert` 或 `overwrite`。分割给出 `time`，返回右段 `rightId`。 |
+| 容器与内容 | `clip_empty_add`、`content_replace` | 空片段需 `trackId`、`start`、`duration`。替换时传 `clipId` 和 `kind`，使用 `empty` 清空主内容。 |
+| 挂起的预合成覆盖 | `override_restore`、`override_discard` | 传 `clipId` 和 `overrideId`。恢复到新位置时，还需指定兼容的 `objectId`、`field` 和对应的 `instancePath`。 |
+| 蒙版 | `mask_set` | 传 `clipId` 和 `enabled`。启用时可指定 `kind` 为 `rectangle`、`ellipse` 或 `path`，用 `inverted` 反转。尺寸、位置、羽化通过 `property_set` 编辑。 |
+| 挂起的生成器 | `generator_discard` | 传 `clipId` 和 `generatorId` 丢弃指定生成器。要恢复它则调用 `content_replace`。 |
 | 文字 | `text_set` | 只更新指定 `clipId` 的 `text`。修改预合成中的某个实例用 `property_set` 和实例路径。 |
 | 标记 | `marker_set`、`marker_remove` | 用 `markerId` 寻址。新建标记给出名称和起点，范围标记还需时长。检查章节位置冲突。 |
-| 转场 | `transition_set`、`transition_remove` | 传相邻片段 `leftId`、`rightId`。设置时指定 `duration`，可传 `graphId`，已有转场可按 `transitionId` 复核。 |
+| 过渡 | `transition_apply`、`transition_set`、`transition_remove` | 自动落点用 `clipId`、`time`、`graphId`。明确指定切点时用 `leftId`、`rightId`。设置双片段转场时传 `duration`，已有转场可按 `transitionId` 复核。 |
 | 效果 | `effect_attach`、`effect_reorder`、`effect_remove` | 传 `hostId`，挂接用 `graphId` 或 `materialId`。重排传 `effectId` 和 `destinationId`，删除按实例 ID。 |
-| 组件 | `component_attach`、`component_remove` | 传 `hostId`，挂接用已有的 `scriptId`，移除用 `componentId`。挂接不授予执行权限。 |
+| 组件 | `component_attach`、`component_set`、`component_rebind`、`component_reorder`、`component_remove` | 传 `hostId`，挂接时选择内置 `type`、已有 `graphId` 或 `scriptId`。其余操作用 `componentId` 寻址，重排还需 `destinationId`。挂接不授予执行权限。 |
 | 属性 | `property_set` | 指定 `objectId`、`field` 和 `mode`。写入时按类型传 `value`、`text`、`assetId` 中的一项。恢复继承不传值。 |
 | 关键帧 | `key_set`、`key_move`、`key_remove` | 新建用 `time`、`value`。修改已有键或移动时用 `oldTime` 确认源位置。删除指定 `time` 的键。 |
 | 绑定 | `binding_set`、`binding_remove` | 数值驱动用属性 `source`、常量 `value` 或 `controllerId` 加 `output`。已有驱动按 `bindingId` 更新或移除。效果的音乐输入直接用 `controllerId`，贴图槽使用 `assetId`。 |
+| 图文件 | `graph_add`、`graph_extract` | 使用工程范围。创建时传 `name` 与 `kind`，复制时用 `sourceGraphId` 替代 `kind`。提取选区时传 `name`、`graphId` 和 `nodeIds`。均可传 `folderId`。 |
 | 节点 | `node_add`、`node_update`、`node_remove` | 使用工程范围，指定 `graphId`，先检查节点类型、公开输入、读写权限。添加时给出 `kind`，后续传 `nodeId`。 |
 | 连线 | `edge_connect`、`edge_disconnect` | 一条边由 `from`、`output`、`to`、`input` 四个字段描述。替换已占用输入时传 `replace=true` 和完整旧边 `expected`。断开必须精确匹配。 |
+
+先查看 `list_component_types` 的 `operation`。`Transform` 自动存在，使用 `property_set`。主内容共享 `ContentComponent` 名额，检查 `canReplace` 后用 `content_replace`。蒙版使用 `mask_set`，普通特效与 C# 组件使用 `component_attach`。`node_update.values` 支持手写着色器和子图节点的三、四通道数值数组。端口已有连线时先解除占用。
+
+### 文字、位移动画与过渡
+
+例如要在第 0 帧创建两秒标题、添加逐字位移并设置入场，把下面的数组放在时间线范围的 `operations` 中。过渡图 ID 可从 `list_graphs` 的 `kind=transition` 结果里获取。
+
+```json
+[
+  { "op": "track_add", "name": "标题", "tempId": "track" },
+  { "op": "clip_empty_add", "trackId": "track", "start": { "frame": 0 }, "duration": { "seconds": 2 }, "tempId": "title" },
+  { "op": "content_replace", "clipId": "title", "kind": "text", "text": "夜航" },
+  { "op": "component_attach", "hostId": "title", "type": "TextMotion", "tempId": "motion" },
+  { "op": "property_set", "objectId": "motion", "field": "Amplitude", "value": [0, -24] },
+  { "op": "transition_apply", "clipId": "title", "time": { "localSeconds": 0 },
+    "graphId": "22778a29-2a3c-4704-8f24-3ee9949d0684", "duration": { "seconds": 0.4 } }
+]
+```
+
+- `content_replace` 保留片段 ID、时间位置和时长。替换为 `movie`、`image`、`audio`、`midi` 时传 `assetId`，生成图用 `kind=generator` 和 `graphId`，预合成用 `kind=composition` 和 `compositionId`。可用 `detachAudio=true` 保留原视频的声音。短源以 `extendSource` 提示末帧停留和超出部分静音。文字再次指定为 `text` 时省略 `text` 字段会保留原文和样式。
+- 更换兼容的生成图会保留生成器实例和参数。端口不兼容或更换内容类型时，已编辑的生成器会挂起。`get_clip.suspendedGenerators` 保留完整实例，`list_references` 用 `suspended=true` 标记挂起引用。恢复时调用 `content_replace`，指定 `kind=generator` 和挂起实例的 `generatorId`，省略 `graphId`。
+- 更换预合成后，原实例覆盖将挂起。`list_clips` 返回 `suspendedOverrideCount`，`get_clip` 的 `suspendedOverrides` 列出原合成、属性地址、编辑内容和 `overrideId`。传 `includeOverrideTargets=true` 可同时查询 `canRestore` 和 `compatibleTargets`。切回原合成后，调用 `override_restore` 可恢复到原地址。若要绑定到其他兼容属性，使用候选项的 `objectId`、`field` 和从当前片段开始的 `instancePath`。目标已有本地覆盖时操作会失败并回滚整批。确认无需保留后可用 `override_discard` 丢弃指定项。
+- `component_set` 可传 `enabled`。主内容的 `componentId` 使用片段 ID，变换属性用 `property_set` 指向片段。效果还可指定局部 `start` 和 `duration`，支持空间切换的效果可传 `local`。重排只能在同一宿主、同类列表和同一执行阶段内进行。
+- 失去依赖的组件会保留参数并停用。查看 `missingDependencies`，恢复内容后按依赖顺序调用 `component_rebind`。切换脚本、图或材质时分别指定兼容的 `scriptId`、`graphId` 或 `materialId`。删除仍有输出绑定的实例前先移除绑定。
+- `transition_apply` 默认命中边界的一帧范围，可传 `tolerance` 时间对象。相接的两个画面优先使用双片段转场，已有转场的整个重叠区都可命中。孤立的首尾分别入场和出场。`placement` 返回 `cut`、`entrance` 或 `exit`，`tempId` 对应可编辑参数的 `effectId`。
+
+### 图文件、参数和材质
+
+1. 图类型包括 `filter`、`generator`、`transition`、`subgraph`、`property`、`script`、`vfx`、`shader`、`shaderSubgraph`。要编辑内置图的节点，在工程范围用 `graph_add` 和 `sourceGraphId` 复制一份，保存输入端口 ID 和已有外部引用。在另一个时间线批次中用正式 ID 挂接或重新绑定。若只调一个实例，直接用原图和实例字段。
+2. `get_graph.inputs[].field` 是实例参数名。用 `property_set` 传实例 `objectId`、`field` 和数值或数组 `value`，纹理等资源用 `assetId`。用 `mode=inherit` 恢复默认值。属性图和事件图输出通过 `binding_set` 连接，`controllerId` 是组件实例 ID，`output` 取自 `get_graph.outputs[]`。只取一个通道时附加从 0 开始的 `channel`。
+3. 着色器公开输入使用 `node_add`、`kind=GraphInput`、`label`、`portType`。数值或向量可传 `defaultValue`，`shaderSettings` 支持 `name`、`group`、`widget` 和标量的 `minimum`、`maximum`。函数节点可在 `shaderSettings` 中用已有工程着色器的 `scriptId` 和 `function` 选择入口。新增节点和连线后整批检查图接口及编译结果。
+4. 给画面主体指定材质时，使用片段的 `ContentMaterial` 引用字段或唯一的 `ContentMaterial` 组件。叠加材质效果用 `MaterialEffect`，也可用 `effect_attach` 和 `materialId`。粒子组件 `VisualEffect` 可同时引用 `graphId` 与 `materialId`。使用 `get_properties` 确认具体的输入名和可写范围。
 
 ### 时间与实例
 

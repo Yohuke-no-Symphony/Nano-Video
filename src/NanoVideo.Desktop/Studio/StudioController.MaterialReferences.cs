@@ -35,7 +35,7 @@ internal sealed partial class StudioController
         }
         if (field == nameof(MaterialAsset.ShaderId))
         {
-            return new(new(item.Id, field, ["Shader"], asset.ShaderId, false), id =>
+            return new(new(item.Id, field, asset.Passes.Length == 0 ? ["Shader", "Graph"] : ["Shader"], asset.ShaderId, false), id =>
                 Save(asset with { ShaderId = id!.Value }));
         }
         if (field.StartsWith("PassShader.", StringComparison.Ordinal) &&
@@ -88,18 +88,16 @@ internal sealed partial class StudioController
         {
             Sequence = TimelineProperties.ChangeEffect(document.Sequence, effect.Id, _ => next)
         };
-        if (effect.Material is { } material)
+        if (field == nameof(MaterialInstance.MaterialId) &&
+            (effect.Material is not null || effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect or EffectRole.VisualEffect))
         {
-            if (field == nameof(MaterialInstance.MaterialId))
-            {
-                return new(new(effect.Id, field, ["Material"], material.MaterialId, false) { Locked = locked }, id =>
-                {
-                    var next = document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing && r.Extension == ".nvmat")
-                        ?? throw ReferenceChanged();
-                    using var program = LoadMaterial(document, ReadMaterial(next));
-                    return Change(effect with { Material = material with { MaterialId = next.Id } });
-                });
-            }
+            var clear = effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect or EffectRole.VisualEffect;
+            return new(new(effect.Id, field, ["Material"], effect.Material?.MaterialId, clear) { Locked = locked },
+                id => Change(effect with { Material = SelectMaterial(document, effect.Material, id) }));
+        }
+        if (effect.Material is { } material &&
+            (effect.Role != EffectRole.VisualEffect || field.StartsWith("Textures.", StringComparison.Ordinal)))
+        {
             var item = document.Resources.FirstOrDefault(r => r.Id == material.MaterialId && !r.Missing && r.Extension == ".nvmat")
                 ?? throw ReferenceChanged();
             var shared = ReadMaterial(item);
@@ -112,27 +110,33 @@ internal sealed partial class StudioController
             }, id => Change(id.HasValue ? MaterialEdits.Override(effect, slot, WithTexture(shared, slot.Name, id)) :
                 MaterialEdits.FollowShared(effect, slot.Name)));
         }
-        var graph = document.Graphs.Concat(TransitionPresets.All).FirstOrDefault(g => g.Id == effect.GraphId)
-            ?? throw ReferenceChanged();
+        var graph = document.Graphs.Concat(GraphPresets.All).FirstOrDefault(g => g.Id == effect.GraphId);
         if (field == nameof(EffectInstance.GraphId))
         {
-            return new(new(effect.Id, field, ["Graph"], effect.GraphId, false) { Locked = locked }, id =>
+            var graphKind = track.Clips.Any(clip => clip.Generator?.Id == effect.Id) ? GraphKind.Generator :
+                track.Transitions.Any(transition => transition.Effect.Id == effect.Id) ? GraphKind.Transition :
+                ComponentCatalog.Get(effect.Role).Graph ?? throw ReferenceChanged();
+            var clear = graphKind != GraphKind.Generator && !track.Transitions.Any(t => t.Effect.Id == effect.Id);
+            return new(new(effect.Id, field, ["Graph"], effect.GraphId == Guid.Empty ? null : effect.GraphId, clear) { Locked = locked }, id =>
             {
-                var next = document.Graphs.SingleOrDefault(g => g.Id == id && g.Kind == graph.Kind) ?? throw ReferenceChanged();
+                if (!id.HasValue && clear)
+                {
+                    return Change(effect with { GraphId = Guid.Empty });
+                }
+                var next = document.Graphs.Concat(GraphPresets.All).SingleOrDefault(g => g.Id == id && g.Kind == graphKind)
+                    ?? throw ReferenceChanged();
                 GraphReferences.Resolve(next.Graph, document.Graphs, next);
-                if (graph.Definition?.Ports.Any(port => effect.OverridesInput(port.Id) &&
-                        next.Definition?.Ports.Any(item => item.Id == port.Id && item.Kind == port.Kind) != true) == true ||
-                    next.Definition?.Ports.Any(port => port.Kind != LayerEffectPortKind.Value &&
-                        !effect.Bindings.ContainsKey(port.Id.ToString("N"))) == true ||
-                    graph.Graph.Nodes.Any(previous => effect.OverridesInput(previous.Id) &&
-                    !next.Graph.Nodes.Any(node => node.Id == previous.Id && node.Kind == previous.Kind &&
-                        previous.Ports.Select(port => (port.Id, port.IsOutput, port.Type)).ToHashSet()
-                            .SetEquals(node.Ports.Select(port => (port.Id, port.IsOutput, port.Type))))))
+                if (!ClipComponents.CanRebindGraph(effect, graph, next) ||
+                    !ClipComponents.CanRebindOutputs(document.Sequence, effect, graph, next))
                 {
                     throw new InvalidOperationException(UiLanguage.Get("InspectorPortsMismatch"));
                 }
                 return Change(effect with { GraphId = next.Id });
             });
+        }
+        if (graph is null)
+        {
+            throw ReferenceChanged();
         }
         var key = field.StartsWith("Bindings.", StringComparison.Ordinal) ? field["Bindings.".Length..] : field;
         if (graph.Definition?.Ports.SingleOrDefault(port => port.Id.ToString("N") == key) is { } declared &&
@@ -152,7 +156,7 @@ internal sealed partial class StudioController
         {
             Locked = locked, RequiresAudio = kind == AssetKind.Audio, InheritedFrom = graph.Id, IsOverride = overridden,
             TimelineSourceKind = kind
-        }, id => blackboard ? EffectInputs.Bind(document, effect.Id, input.Id, id, TransitionPresets.All) :
+        }, id => blackboard ? EffectInputs.Bind(document, effect.Id, input.Id, id, GraphPresets.All) :
             Change(effect.Bind(key, id)));
     }
 
@@ -165,7 +169,7 @@ internal sealed partial class StudioController
         {
             "Notes" => AssetKind.Midi,
             "Audio" => AssetKind.Audio,
-            "Layer" => AssetKind.Image,
+            "Layer" or "Texture2D" => AssetKind.Image,
             _ => throw ReferenceChanged()
         },
         _ => throw ReferenceChanged()
@@ -210,7 +214,7 @@ internal sealed partial class StudioController
         {
             return new(new(node.Id, field, ["Graph"], node.GraphId, false), id =>
             {
-                var child = document.Graphs.FirstOrDefault(g => g.Id == id && g.Kind == GraphKind.Subgraph)
+                var child = document.Graphs.FirstOrDefault(g => g.Id == id && g.Kind == GraphModes.ChildKind(graph.Kind))
                     ?? throw ReferenceChanged();
                 var ports = Subgraphs.Ports(child);
                 var connected = graph.Graph.Connections.Where(edge => edge.From == node.Id || edge.To == node.Id);
@@ -231,7 +235,7 @@ internal sealed partial class StudioController
         {
             return new(new(node.Id, field, [node.Kind == "Shader" ? "Shader" : "Script"], node.ScriptId, false), id =>
             {
-                if (currentVersion is not { } version || !version.Matches(document.Scripts, document.Resources))
+                if (currentVersion is not { } version || !version.Matches(document.Scripts, document.Resources, document.Graphs))
                 {
                     throw ReferenceChanged();
                 }

@@ -183,6 +183,10 @@ public static partial class TimelineEdit
             {
                 objects.Add(generator.Id, Guid.NewGuid());
             }
+            foreach (var saved in clip.SuspendedGenerators ?? [])
+            {
+                objects.Add(saved.Id, Guid.NewGuid());
+            }
             foreach (var effect in clip.Effects)
             {
                 objects.Add(effect.Id, Guid.NewGuid());
@@ -215,9 +219,11 @@ public static partial class TimelineEdit
             EffectsLink = Link(item.Clip.EffectsLink), TextOverrides = new(item.Clip.TextOverrides),
             ImageOverrides = new(item.Clip.ImageOverrides),
             PropertyOverrides = item.Clip.PropertyOverrides.Select(p => p.Copy()).ToArray(),
+            SuspendedOverrides = item.Clip.SuspendedOverrides?.Select(p => p with { Edit = p.Edit.Copy() }).ToArray(),
             Shape = item.Clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
             Mask = item.Clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
             Generator = item.Clip.Generator is null ? null : Clone(item.Clip.Generator),
+            SuspendedGenerators = item.Clip.SuspendedGenerators?.Select(Clone).ToArray(),
             Drivers = PropertyDriver.Remap(item.Clip.Drivers, objects),
             Bakes = PropertyBake.Copy(item.Clip.Bakes),
             Effects = item.Clip.Effects.Select(Clone).ToArray(), Curves = Curves(item.Clip.Curves)
@@ -340,12 +346,32 @@ public static partial class TimelineEdit
             }).ToArray();
         EffectInstance Adjust(EffectInstance e)
         {
+            if (e.Role is EffectRole.Entrance or EffectRole.Exit)
+            {
+                return e with
+                {
+                    Start = 0, Duration = Math.Min(duration, (e.Duration ?? .5) * factor),
+                    Curves = Curves(e.Curves, 0), Drivers = RetimeDrivers(e.Drivers, 0, factor),
+                    Bakes = PropertyBake.Copy(e.Bakes, factor: factor)
+                };
+            }
             var from = (e.Start - trim) * factor;
             var end = from + (e.Duration ?? clip.Duration - e.Start) * factor;
             var shift = Math.Max(0, -from / factor);
+            var keepPhase = e.Role is EffectRole.VisualEffect or EffectRole.PositionMotion or EffectRole.TextMotion or
+                EffectRole.ScriptMachine or EffectRole.PropertyGraph;
+            if (keepPhase && e.SimulationOffset > 0 && from > 0)
+            {
+                // 向左恢复剪掉的区间时，先还原预热和对应的关键帧时间，再移动发射起点。
+                var restored = Math.Min(e.SimulationOffset, from / factor);
+                from -= restored * factor;
+                shift -= restored;
+            }
             return e with
             {
                 Start = Math.Max(0, from),
+                SimulationOffset = keepPhase
+                    ? (e.SimulationOffset + shift) * factor : e.SimulationOffset,
                 Duration = e.Duration.HasValue ? Math.Min(end, duration) - Math.Max(0, from) : null,
                 Curves = Curves(e.Curves, shift), Drivers = RetimeDrivers(e.Drivers, shift, factor),
                 Bakes = PropertyBake.Copy(e.Bakes, shift: shift, factor: factor)
@@ -354,6 +380,7 @@ public static partial class TimelineEdit
         return clip with
         {
             Start = start, Duration = duration, SourceIn = bound ? clip.SourceIn + trim * clip.Speed : clip.SourceIn,
+            ExtendSource = clip.ExtendSource && clip.SourceIn + (trim + duration / factor) * clip.Speed > clip.SourceDuration,
             Speed = clip.Speed / factor, Curves = Curves(clip.Curves, trim),
             Components = clip.Components.Select(component => component with
             {
@@ -363,6 +390,7 @@ public static partial class TimelineEdit
             Bakes = PropertyBake.Copy(clip.Bakes, shift: trim, factor: factor),
             Effects = clip.Effects.Select(Adjust).Where(e => e.Start < duration && e.Duration is null or > 0).ToArray(),
             Generator = clip.Generator is null ? null : Adjust(clip.Generator),
+            SuspendedGenerators = clip.SuspendedGenerators?.Select(Adjust).ToArray(),
             LocalOffset = Math.Max(0, offset), LocalDuration = Math.Max(duration, length),
             FadeIn = clip.FadeIn * factor, FadeOut = clip.FadeOut * factor
         };
@@ -392,7 +420,9 @@ public static partial class TimelineEdit
                 c.Start < -EPSILON || c.Duration <= 0 || c.Speed <= 0 || c.SourceIn < -EPSILON ||
                 c.LocalOffset < -EPSILON || c.LocalDuration is { } local &&
                 (!double.IsFinite(local) || c.LocalOffset + c.Duration > local + EPSILON) ||
-                c.SourceDuration is { } length && (!double.IsFinite(length) || c.SourceTime(c.End) > length + EPSILON))
+                c.ExtendSource && (c.SourceDuration is not > 0 ||
+                    c.Kind is not (ClipKind.Video or ClipKind.Audio or ClipKind.Midi or ClipKind.Composition)) ||
+                c.SourceDuration is { } length && (!double.IsFinite(length) || !c.ExtendSource && c.SourceTime(c.End) > length + EPSILON))
             {
                 throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidClipTarget"));
             }

@@ -77,13 +77,17 @@ public sealed partial class LayerEffectBuilder
         }
         if (chosenEffects.Length > 0)
         {
-            var first = Array.IndexOf(source.Effects, chosenEffects[0]);
-            if (!source.Effects.Skip(first).Take(chosenEffects.Length).SequenceEqual(chosenEffects) ||
-                chosenEffects.Any(item => item.Local != chosenEffects[0].Local))
+            if (chosenEffects.Any(item => item.Stage == ComponentStage.Transition))
+            {
+                throw new InvalidOperationException(LanguageCatalog.Get("LayerEffectTransition"));
+            }
+            var chain = source.Effects.Where(item => item.Stage != ComponentStage.Transition).ToArray();
+            var first = Array.IndexOf(chain, chosenEffects[0]);
+            if (!chain.Skip(first).Take(chosenEffects.Length).SequenceEqual(chosenEffects))
             {
                 throw new InvalidOperationException(LanguageCatalog.Get("LayerEffectOrder"));
             }
-            instance = instance with { Local = chosenEffects[0].Local };
+            instance = instance with { Local = LayerEffectDefinition.SharedSpace(chosenEffects) == true };
         }
         var definition = new LayerEffectDefinition(ids[source.Id])
         {

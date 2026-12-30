@@ -22,13 +22,14 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public CompositionVariant? Variant { get; init; }
     public bool Graph { get; init; }
     public GraphKind? Kind { get; init; }
-    public bool IsEffectGraph => Graph && Kind != GraphKind.Subgraph;
+    public bool IsEffectGraph => Graph && Kind is not (GraphKind.Subgraph or GraphKind.ShaderSubgraph);
     public bool ActiveTimeline { get; init; }
     public Guid? PresetId { get; init; }
     public bool ReadOnly { get; init; }
     public bool PresetSection => ReadOnly && ParentId is null;
     public bool IsFixed => IsFolder && AssetFolders.IsFixed(Id);
     public bool Editable => !IsFixed && !ReadOnly;
+    public bool Copyable => !Missing && (Editable || Graph && PresetId == Id);
     public bool CanInsert { get; init; }
     public int References { get; set; }
     public List<AssetTreeRow> ReferencedBy { get; } = [];

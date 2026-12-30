@@ -37,11 +37,19 @@ internal sealed partial class StudioController
     private long lastFrame = -1;
     private int lastDivisor = 1;
     private bool scrubbing;
+    private bool lastSimplified;
+    private CancellationTokenSource? seeking;
+    private readonly DispatcherTimer seekHint = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private bool resume;
     private bool waitingForFirstFrame;
 
     private void InitializePlayback()
     {
+        seekHint.Tick += (_, _) =>
+        {
+            seekHint.Stop();
+            transport.RebuildingFrame = frameLifetime is not null && !transport.Playing && presenting;
+        };
         var display = new PreviewPanel(transport, preview);
         tracks = new(transport);
         transport.Configure(Document, 0, true);
@@ -89,13 +97,13 @@ internal sealed partial class StudioController
         {
             scrubbing = false;
             // 结束拖动后即使目标帧号不变，也必须取原始素材并清除在途代理。
-            if (frameLifetime is not null && (lastDivisor != 1 || lastFrame < 0))
-            {
-                UpdatePosition(position);
-            }
             if (resume)
             {
                 _ = RunAsync(TogglePlayback);
+            }
+            else if (frameLifetime is not null && (lastSimplified || lastDivisor != 1 || lastFrame < 0))
+            {
+                UpdatePosition(position);
             }
         };
         playbackTimer.Tick += () =>
@@ -345,6 +353,10 @@ internal sealed partial class StudioController
             transport.Status = "";
             player.Play(pipeline.Mix, position + Document.Range.Start, Document.Range.Start + pipeline.Duration);
             transport.Playing = true;
+            if (transport.SimplifiedPreview && !lastSimplified)
+            {
+                UpdatePosition(position);
+            }
             playbackTimer.Start(TopLevel.GetTopLevel(preview) ?? Window);
         }
         return Task.CompletedTask;
@@ -378,19 +390,26 @@ internal sealed partial class StudioController
         transport.SetPosition(position);
         var index = playbackTimer.FrameAt(position, current.Duration, fps, predict);
         var divisor = adaptivePreview.Select(transport.Quality, transport.Playing, scrubbing, current.CanScalePreview);
-        if (index == lastFrame && divisor == lastDivisor)
+        var simplify = transport.ShouldSimplify(scrubbing);
+        if (index == lastFrame && divisor == lastDivisor && simplify == lastSimplified)
         {
             return;
         }
-        if (lastDivisor != divisor && divisor == 1 && !transport.Playing && !scrubbing)
+        if (simplify != lastSimplified || lastDivisor != divisor && divisor == 1 && !transport.Playing && !scrubbing)
         {
             previewGeneration++;
         }
+        // 仅放弃已被新定位替代的计算。连续播放不取消在途帧，否则慢效果会一直没有输出。
+        if (scrubbing || lastSimplified != simplify || !transport.Playing)
+        {
+            seeking?.Cancel();
+        }
         lastFrame = index;
         lastDivisor = divisor;
+        lastSimplified = simplify;
         UpdateBeat();
         PreviewSample? sample = null;
-        var profile = divisor == 1 ? null : new PreviewRender(divisor);
+        var profile = divisor == 1 && !simplify ? null : new PreviewRender(divisor) { Simplified = simplify };
         if (PreviewRequested is { } observe)
         {
             sample = new(index, profile ??= new());
@@ -415,9 +434,19 @@ internal sealed partial class StudioController
         {
             pendingFrame = null;
             var token = request.Token;
+            using var seek = !transport.Playing ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
+            seeking = seek;
+            if (seek is not null && !waitingForFirstFrame && !seekHint.IsEnabled)
+            {
+                seekHint.Start();
+            }
             try
             {
-                var render = await request.Pipeline.EvaluatePreviewAsync(request.Frame, token, request.Profile);
+                var render = await request.Pipeline.EvaluatePreviewAsync(request.Frame, seek?.Token ?? token, request.Profile);
+                if (seek?.IsCancellationRequested == true)
+                {
+                    continue;
+                }
                 // 暂停时同一帧也可能已有更新的拖动位置在等待。
                 if (!token.IsCancellationRequested && request.Generation == previewGeneration &&
                     (player.IsPlaying || dragDocument is not null || pendingFrame is null))
@@ -430,6 +459,9 @@ internal sealed partial class StudioController
                     }
                     var divisor = request.Profile?.Divisor ?? 1;
                     transport.PreviewDivisor = divisor;
+                    transport.ShowingSimplified = request.Profile?.Simplified == true;
+                    transport.RebuildingFrame = false;
+                    seekHint.Stop();
                     request.Sample?.Submit();
                     var offset = Document.Range.Start;
                     var requested = request.Requested;
@@ -464,6 +496,10 @@ internal sealed partial class StudioController
                     });
                 }
             }
+            catch (OperationCanceledException) when (seek?.IsCancellationRequested == true || token.IsCancellationRequested)
+            {
+                // 下一次定位请求会复用已经完成的模拟步。
+            }
             catch (Exception ex)
             {
                 if (!token.IsCancellationRequested && request.Generation == previewGeneration && pendingFrame is null)
@@ -472,7 +508,13 @@ internal sealed partial class StudioController
                 }
                 ShowError(token, ex, request.Generation);
             }
+            finally
+            {
+                seeking = null;
+            }
         }
+        seekHint.Stop();
+        transport.RebuildingFrame = false;
         presenting = false;
 
         void ShowError(CancellationToken token, Exception error, long generation)

@@ -20,7 +20,7 @@ public static class TextPass
 
     /// <summary>先排版整个段落，逐字改变可见度时保持其余文字的位置。</summary>
     public static void Draw(SKCanvas canvas, SKRect box, TextLayer text, Func<Guid, string?>? fontPath = null,
-        SKSize? frameSize = null)
+        SKSize? frameSize = null, Func<int, GlyphTransform>? motion = null)
     {
         if (text.Reveal <= 0 || box.IsEmpty || string.IsNullOrEmpty(text.Content))
         {
@@ -74,7 +74,7 @@ public static class TextPass
         var available = box.Height / scale - TextLine.Height(lines);
         var top = text.VerticalAlignment switch { 0 => 0, 2 => available, _ => available / 2 };
         var center = top + (lines[0].Ascent + lines[0].Descent) / 2;
-        var positions = new List<(TextCluster Cluster, float X, float Y, float Opacity)>();
+        var positions = new List<(TextCluster Cluster, float X, float Y, float Opacity, GlyphTransform Pose)>();
         for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
             var line = lines[lineIndex];
@@ -91,7 +91,9 @@ public static class TextPass
                 if (fraction > 0)
                 {
                     var opacity = (float)(fraction * fraction * (3 - 2 * fraction));
-                    positions.Add((glyph, x, baseline + (float)text.Rise * (1 - opacity), opacity));
+                    var pose = motion?.Invoke(glyph.Order) ?? GlyphTransform.Identity;
+                    positions.Add((glyph, x, baseline + (float)text.Rise * (1 - opacity),
+                        opacity * (float)pose.Opacity, pose));
                 }
                 x += glyph.Width + glyph.Tracking;
             }
@@ -102,23 +104,23 @@ public static class TextPass
         try
         {
             // 先统一绘制阴影和轮廓，以免后一字的描边盖住前一字的填充。
-            foreach (var (glyph, x, y, opacity) in positions)
+            foreach (var (glyph, x, y, opacity, pose) in positions)
             {
                 var style = glyph.Style;
-                Paint(glyph, x + (float)style.ShadowOffset.X, y + (float)style.ShadowOffset.Y,
+                Paint(glyph, pose, x, y, x + (float)style.ShadowOffset.X, y + (float)style.ShadowOffset.Y,
                     opacity, style.ShadowColor, style.ShadowBlur, 0);
             }
-            foreach (var (glyph, x, y, opacity) in positions)
+            foreach (var (glyph, x, y, opacity, pose) in positions)
             {
                 var style = glyph.Style;
                 if (style.OutlineWidth > 0)
                 {
-                    Paint(glyph, x, y, opacity, style.Outline, style.OutlineBlur, (float)style.OutlineWidth);
+                    Paint(glyph, pose, x, y, x, y, opacity, style.Outline, style.OutlineBlur, (float)style.OutlineWidth);
                 }
             }
-            foreach (var (glyph, x, y, opacity) in positions)
+            foreach (var (glyph, x, y, opacity, pose) in positions)
             {
-                Paint(glyph, x, y, opacity, glyph.Style.Color, glyph.Style.FillBlur, 0);
+                Paint(glyph, pose, x, y, x, y, opacity, glyph.Style.Color, glyph.Style.FillBlur, 0);
             }
         }
         finally
@@ -130,12 +132,23 @@ public static class TextPass
             }
         }
 
-        void Paint(TextCluster cluster, float x, float y, float opacity, uint color, double blur, float outline)
+        void Paint(TextCluster cluster, GlyphTransform pose, float originX, float originY, float x, float y, float opacity,
+            uint color, double blur, float outline)
         {
             var tint = new SKColor(color);
             if (tint.Alpha == 0 || cluster.Blob is null)
             {
                 return;
+            }
+            using var state = pose == GlyphTransform.Identity ? null : new SKAutoCanvasRestore(canvas);
+            if (state is not null)
+            {
+                var anchorX = originX + cluster.Width / 2;
+                var anchorY = originY + (cluster.Font.Metrics.Ascent + cluster.Font.Metrics.Descent) / 2;
+                canvas.Translate(anchorX + (float)pose.Offset.X, anchorY + (float)pose.Offset.Y);
+                canvas.RotateDegrees((float)pose.Rotation);
+                canvas.Scale((float)pose.Scale.X, (float)pose.Scale.Y);
+                canvas.Translate(-anchorX, -anchorY);
             }
             var sigma = (float)blur;
             if (sigma > 0 && !filters.ContainsKey(sigma))

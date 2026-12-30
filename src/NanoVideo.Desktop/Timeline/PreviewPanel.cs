@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -103,10 +104,28 @@ internal sealed class PreviewPanel : UserControl
             };
             qualities.Items.Add(item);
         }
+        var simplify = new ToggleButton
+        {
+            Name = "SimplifiedPreview", IsChecked = model.SimplifiedPreview, Classes = { "tool" },
+            Height = 28, Width = 28, MinWidth = 0, Padding = new(5), VerticalAlignment = VerticalAlignment.Center,
+            Content = new WorkbenchIcon { Kind = "SimplifiedPreview", Width = 16, Height = 16 }
+        };
+        UiLanguage.Bind(simplify, Avalonia.Automation.AutomationProperties.NameProperty, "SimplifiedPreview");
+        UiLanguage.Bind(simplify, ToolTip.TipProperty, "SimplifiedPreviewTip");
+        simplify.IsCheckedChanged += (_, _) => model.SimplifiedPreview = simplify.IsChecked == true;
+        var indicator = new TextBlock { Foreground = Brushes.White, FontSize = 11 };
+        var badge = new Border
+        {
+            Name = "PreviewFidelity", IsHitTestVisible = false, IsVisible = false,
+            CornerRadius = new(4), HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top, Background = Brush.Parse("#D029323F"),
+            Padding = new(7, 3), Margin = new(8), Child = indicator
+        };
+        viewport.Children.Add(badge);
         var tools = new StackPanel
         {
             Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 1,
-            Children = { text, shape, quality, minus, scale, plus, fit }
+            Children = { text, shape, quality, simplify, minus, scale, plus, fit }
         };
         var bar = new TransportBar(model, true, tools);
         Grid.SetRow(bar, 1);
@@ -132,6 +151,9 @@ internal sealed class PreviewPanel : UserControl
         }
         void RefreshQuality()
         {
+            simplify.IsChecked = model.SimplifiedPreview;
+            badge.IsVisible = model.ShowingSimplified || model.RebuildingFrame;
+            indicator.Text = UiLanguage.Get(model.RebuildingFrame ? "PreviewRebuilding" : "SimplifiedPreview");
             string SizeLabel(int divisor)
             {
                 var size = new PreviewRender(divisor).RasterSize(new(model.CanvasWidth, model.CanvasHeight));
@@ -177,7 +199,8 @@ internal sealed class PreviewPanel : UserControl
                 Reset();
                 RefreshQuality();
             }
-            if (e.PropertyName is nameof(model.Quality) or nameof(model.PreviewDivisor))
+            if (e.PropertyName is nameof(model.Quality) or nameof(model.PreviewDivisor) or nameof(model.SimplifiedPreview)
+                or nameof(model.ShowingSimplified) or nameof(model.RebuildingFrame))
             {
                 RefreshQuality();
             }

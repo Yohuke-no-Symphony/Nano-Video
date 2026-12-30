@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-public sealed record ClipTransform
+[NanoVideo.Core.Scripting.DisallowMultipleComponent]
+public sealed record ClipTransform : ClipComponent
 {
     public Vector2 Position { get; init; }
     public Vector2 Scale { get; init; } = new(1, 1);

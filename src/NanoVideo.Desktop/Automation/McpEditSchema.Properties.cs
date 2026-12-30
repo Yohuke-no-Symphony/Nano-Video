@@ -7,7 +7,10 @@ internal static partial class McpEditSchema
         commands.Add("effect_attach", (["hostId"], ["graphId", "materialId", "tempId"]));
         commands.Add("effect_reorder", (["hostId", "effectId", "destinationId"], []));
         commands.Add("effect_remove", (["hostId", "effectId"], []));
-        commands.Add("component_attach", (["hostId", "scriptId"], ["tempId"]));
+        commands.Add("component_attach", (["hostId"], ["scriptId", "type", "graphId", "materialId", "tempId"]));
+        commands.Add("component_set", (["hostId", "componentId"], ["enabled", "local", "start", "duration"]));
+        commands.Add("component_reorder", (["hostId", "componentId", "destinationId"], []));
+        commands.Add("component_rebind", (["hostId", "componentId"], ["scriptId", "graphId", "materialId"]));
         commands.Add("component_remove", (["hostId", "componentId"], []));
         commands.Add("property_set", (["objectId", "field"], ["instancePath", "value", "text", "assetId", "mode", "graphId"]));
         commands.Add("key_set", (["objectId", "field", "time", "value"], ["instancePath", "oldTime", "component",

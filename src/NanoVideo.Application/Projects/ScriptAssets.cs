@@ -34,6 +34,15 @@ public static class ScriptAssets
             {
                 var node = graph.Nodes[i]
                     ?? throw new InvalidDataException(LanguageCatalog.Get("ScriptAssetMissingNode"));
+                // 函数节点按所选 HLSL 函数的签名保存输入输出，文件的入口端口与之无关。
+                if (node.Kind == "ShaderFunction")
+                {
+                    if (node.ScriptId is { } source && scripts.TryGetValue(source, out var shader) && shader.Kind != "Shader")
+                    {
+                        throw new InvalidDataException(LanguageCatalog.Format("ScriptAssetTypeMismatch", node.Label));
+                    }
+                    continue;
+                }
                 if (node.ScriptId is null && (node.Kind is not ("Code" or "Draw" or "Shader") ||
                     string.IsNullOrWhiteSpace(node.Source)))
                 {
@@ -123,7 +132,7 @@ public static class ScriptAssets
             }
             return graph with
             {
-                Nodes = graph.Nodes.Select(node => node.ScriptId == asset.Id ? node with
+                Nodes = graph.Nodes.Select(node => node.ScriptId == asset.Id && node.Kind != "ShaderFunction" ? node with
                 {
                     Label = node.Label == previous.Label ? asset.Label : node.Label,
                     Source = asset.Source, Ports = [.. asset.Ports]

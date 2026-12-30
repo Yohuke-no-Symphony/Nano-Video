@@ -12,7 +12,7 @@ public static partial class GraphInputReferences
     {
         var parents = document.Graphs.SelectMany(graph => graph.Graph.Nodes
             .Where(node => node.Kind == "Subgraph" && node.GraphId.HasValue).Select(node => node.GraphId!.Value)
-            .Concat((graph.Definition?.Effects ?? []).Where(effect => effect.Material == null).Select(effect => effect.GraphId))
+            .Concat((graph.Definition?.Effects ?? []).Where(effect => effect.UsesGraph).Select(effect => effect.GraphId))
             .Select(child => (Child: child, Parent: graph.Id))).ToLookup(item => item.Child, item => item.Parent);
         var affected = new HashSet<Guid> { graphId };
         var pending = new Queue<Guid>([graphId]);
@@ -53,11 +53,13 @@ public static partial class GraphInputReferences
     public static void CheckRemoved(ProjectDocument document, Guid graphId, NodeGraph graph)
     {
         var source = document.Graphs.Single(asset => asset.Id == graphId);
-        var retained = GraphBlackboard.Inputs(graph).ToLookup(node => node.Id);
-        foreach (var input in GraphBlackboard.Inputs(source.Graph))
+        static IEnumerable<VisualNode> Ports(NodeGraph value) => GraphBlackboard.Inputs(value)
+            .Concat(value.Nodes.Where(node => node.Kind == "GraphOutput"));
+        var retained = Ports(graph).ToLookup(node => node.Id);
+        foreach (var input in Ports(source.Graph))
         {
-            if (retained[input.Id].Count() == 1 && retained[input.Id].Single().Ports.FirstOrDefault()?.Type ==
-                input.Ports.FirstOrDefault()?.Type)
+            if (retained[input.Id].ToArray() is [var same] && same.Kind == input.Kind &&
+                same.Ports.FirstOrDefault()?.Type == input.Ports.FirstOrDefault()?.Type)
             {
                 continue;
             }
@@ -73,9 +75,11 @@ public static partial class GraphInputReferences
     public static ProjectDocument Rebind(ProjectDocument document, Guid graphId, Guid inputId, Guid replacement)
     {
         var source = document.Graphs.Single(asset => asset.Id == graphId);
-        var inputs = GraphBlackboard.Inputs(source.Graph).ToDictionary(item => item.Id);
+        var inputs = GraphBlackboard.Inputs(source.Graph).Concat(source.Graph.Nodes.Where(node => node.Kind == "GraphOutput"))
+            .ToDictionary(item => item.Id);
         if (inputId == replacement || !inputs.TryGetValue(inputId, out var old) ||
-            !inputs.TryGetValue(replacement, out var next) || old.Ports.Length != 1 || next.Ports.Length != 1 ||
+            !inputs.TryGetValue(replacement, out var next) || old.Kind != next.Kind ||
+            old.Ports.Length != 1 || next.Ports.Length != 1 ||
             old.Ports[0].Type != next.Ports[0].Type)
         {
             throw new InvalidOperationException(LanguageCatalog.Get("GraphInvalidInterface"));
@@ -128,8 +132,17 @@ public static partial class GraphInputReferences
                 return next == address.Target ? address : address with { Target = next };
             }
             PropertyDriver[] Drivers(Guid scope, PropertyDriver[] source, string path) =>
-                Map(source, driver => driver.Source is { } reference && Matches(scope, reference)
-                    ? driver with { Source = Address(scope, reference, path) } : driver);
+                Map(source, driver =>
+                {
+                    if (driver.ControllerId is { } controller && driver.Output == old &&
+                        effects.TryGetValue(scope, out var instances) && instances.Contains(controller))
+                    {
+                        paths.Add(path);
+                        return replacement.HasValue ? driver with { Output = target } : driver;
+                    }
+                    return driver.Source is { } reference && Matches(scope, reference)
+                        ? driver with { Source = Address(scope, reference, path) } : driver;
+                });
 
             Dictionary<string, PropertyDriver[]> Redirect(Dictionary<string, PropertyDriver[]> source, string path)
             {

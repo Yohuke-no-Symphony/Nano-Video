@@ -70,6 +70,44 @@ internal static partial class ShaderNative
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_enable_high_precision")]
     internal static partial void EnableHighPrecision(ShaderHandle handle);
 
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_configure")]
+    internal static partial int Configure(ShaderHandle handle, int columns, int rows, int elements, int blend);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_set_instances")]
+    internal static partial void SetInstances(ShaderHandle handle, int count);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_bind_resource", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial void BindResource(ShaderHandle handle, string name, int source);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_history_create")]
+    internal static partial ShaderStorage CreateHistory();
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_history_clone")]
+    internal static partial ShaderStorage CloneHistory(ShaderStorage history);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_history_destroy")]
+    internal static partial void DestroyHistory(nint history);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_history_bytes")]
+    internal static partial long HistoryBytes(ShaderStorage history);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_history_error")]
+    private static partial nint HistoryErrorText(ShaderStorage history);
+
+    internal static string Error(ShaderStorage history) => Marshal.PtrToStringUTF8(HistoryErrorText(history)) ?? "HLSL";
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_begin_frame")]
+    internal static partial nint BeginFrame(ShaderStorage history, int mode);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_record")]
+    internal static partial int Record(ShaderHandle handle, nint batch, nint driver, int width, int height, int index, int readback);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_submit")]
+    internal static partial int Submit(nint batch, nint output);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_end_frame")]
+    internal static partial void EndFrame(nint batch);
+
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_set_buffer", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int SetBuffer(ShaderHandle handle, string name, ReadOnlySpan<float> values, int count);
 

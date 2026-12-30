@@ -53,7 +53,7 @@ public static partial class ProjectReferences
                     yield return id;
                 }
             }
-            else if (effect.GraphId != Guid.Empty)
+            if (effect.UsesGraph)
             {
                 yield return effect.GraphId;
             }

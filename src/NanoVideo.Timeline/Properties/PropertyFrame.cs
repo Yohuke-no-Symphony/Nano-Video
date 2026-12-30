@@ -44,7 +44,9 @@ public sealed class PropertyFrame
                 }
                 foreach (var effect in clip.Effects)
                 {
-                    Register(effect.Id, new(track, clip, effect, time, clip.Start + effect.Start));
+                    var start = effect.Role == EffectRole.Exit
+                        ? Math.Max(clip.Start, clip.End - (effect.Duration ?? .5)) : clip.Start + effect.Start;
+                    Register(effect.Id, new(track, clip, effect, time, start));
                 }
             }
             foreach (var cut in track.Transitions)

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Rendering;
@@ -7,7 +8,7 @@ using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.ScriptProjects;
 
-internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] Errors, ProjectScripts Build)
+internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] Errors, ProjectScripts Build)
 {
     internal ProjectResource[] Includes { get; init; } = [];
     private ShaderVariant[] Variants { get; init; } = [];
@@ -59,6 +60,13 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
             }
             if (document.Graphs.FirstOrDefault(g => g.Id == id) is { } graph)
             {
+                foreach (var child in graph.Definition?.Effects ?? [])
+                {
+                    if (child.Enabled && !child.MissingDependency)
+                    {
+                        VisitEffect(child);
+                    }
+                }
                 foreach (var node in graph.Graph.Nodes)
                 {
                     if ((node.MaterialId ?? node.ScriptId) is { } script)
@@ -75,9 +83,9 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
                 document.Timelines.FirstOrDefault(t => t.Id == id)?.Sequence;
             if (sequence is not null)
             {
-                foreach (var effect in ProjectReferences.Effects(sequence).Where(e => e.Enabled))
+                foreach (var effect in ProjectReferences.Effects(sequence).Where(e => e.Enabled && !e.MissingDependency))
                 {
-                    Visit(effect.Material?.MaterialId ?? effect.GraphId);
+                    VisitEffect(effect);
                 }
                 foreach (var nested in sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.CompositionId).OfType<Guid>())
                 {
@@ -85,23 +93,47 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
                 }
             }
         }
+        void VisitEffect(EffectInstance effect)
+        {
+            if (effect.Material is { } instance)
+            {
+                Visit(instance.MaterialId);
+            }
+            if (effect.UsesGraph)
+            {
+                Visit(effect.GraphId);
+            }
+        }
         Visit(document.TimelineId);
         return Errors.Any(e => e.IsError && (Owners.TryGetValue(e, out var owner)
             ? used.Contains(owner) : e.ScriptId is { } id && used.Contains(id)));
     }
 
-    internal static ScriptVersion Compile(ScriptAsset[] scripts, CancellationToken token = default, ProjectResource[]? resources = null)
+    private HashSet<Guid> FunctionSources { get; init; } = [];
+
+    private static HashSet<Guid> Functions(IEnumerable<GraphAsset> graphs)
+    {
+        var nodes = graphs.SelectMany(g => g.Graph.Nodes).Where(node => node.ScriptId.HasValue).ToArray();
+        var functions = nodes.Where(node => node.Kind == "ShaderFunction").Select(node => node.ScriptId!.Value).ToHashSet();
+        functions.ExceptWith(nodes.Where(node => node.Kind == "Shader").Select(node => node.ScriptId!.Value));
+        return functions;
+    }
+
+    internal static ScriptVersion Compile(ScriptAsset[] scripts, CancellationToken token = default, ProjectResource[]? resources = null,
+        IReadOnlyList<GraphAsset>? graphs = null)
     {
         var build = ProjectScripts.Compile(scripts, token);
         var errors = build.Diagnostics.ToList();
         var result = build.Scripts.ToArray();
         var variants = ShaderVariant.Collect(resources ?? []);
+        var functions = Functions(graphs ?? []);
         Dictionary<ScriptDiagnostic, Guid> owners = new(ReferenceEqualityComparer.Instance);
         for (var index = 0; index < result.Length; index++)
         {
             token.ThrowIfCancellationRequested();
             var item = result[index];
-            if (item.Kind != "Shader")
+            // 函数库由引用它的图生成调用入口，独立着色器仍需检查 PS / VS / CS。
+            if (item.Kind != "Shader" || functions.Contains(item.Id) && variants.All(v => v.ShaderId != item.Id))
             {
                 continue;
             }
@@ -141,10 +173,12 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
                 }
             }
         }
+        var shaderGraphs = FunctionGraphs(graphs ?? []);
+        CheckFunctions(shaderGraphs, result, resources ?? [], variants, errors, owners, token);
         return new(result, errors.ToArray(), build)
         {
             Includes = resources?.Where(r => r.Extension == ".hlsli").ToArray() ?? [],
-            Variants = variants,
+            Variants = variants, FunctionSources = functions, ShaderDefinitions = shaderGraphs,
             Owners = owners
         };
     }
@@ -158,12 +192,18 @@ internal sealed record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] E
         var ports = asset.Kind == "Shader"
             ? asset.Ports.Where(port => !port.IsOutput && port.Id is not ("input" or "inputB" or "energy" or "motion" or "progress" or "series"))
                 .Select(port => new ScriptPort(port.Id, port.Name, port.Type, false, port.Id,
-                    port.DefaultValue ?? 0, port.Minimum, port.Maximum) { VectorDefaultValue = port.VectorDefaultValue }).ToArray()
+                    port.DefaultValue ?? 0, port.Minimum, port.Maximum)
+                {
+                    VectorDefaultValue = port.VectorDefaultValue, ExtendedDefaultValue = port.ExtendedDefaultValue,
+                    Widget = port.Widget
+                }).ToArray()
             : asset.MenuPath is null ? [] : Build.Analysis(id).Ports;
         return new(ports, Errors.OrderByDescending(d => d.ScriptId == id).ToArray(), false);
     }
 
-    internal bool Matches(ScriptAsset[] scripts, ProjectResource[]? resources = null) => scripts.Length == Scripts.Length &&
+    internal bool Matches(ScriptAsset[] scripts, ProjectResource[]? resources = null,
+        IReadOnlyList<GraphAsset>? graphs = null) => scripts.Length == Scripts.Length &&
+        (graphs is null || FunctionSources.SetEquals(Functions(graphs)) && ShaderDefinitions.SequenceEqual(FunctionGraphs(graphs))) &&
         (resources is null || Includes.SequenceEqual(resources.Where(r => r.Extension == ".hlsli")) &&
             Variants.SequenceEqual(ShaderVariant.Collect(resources))) &&
         Scripts.Zip(scripts).All(pair => pair.First.Id == pair.Second.Id && pair.First.Source == pair.Second.Source &&

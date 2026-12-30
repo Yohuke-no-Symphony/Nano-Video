@@ -6,15 +6,16 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
-    public ValueTask<TimelineSequence> BakeAsync(PropertyReference address, double ownerStart, double localStart,
+    public async ValueTask<TimelineSequence> BakeAsync(PropertyReference address, double ownerStart, double localStart,
         double localEnd, double samplesPerSecond, CancellationToken token, IProgress<double>? progress = null)
     {
+        using var lease = lifetime.Enter(token);
         var snapshot = preview;
         var inputs = snapshot?.Properties ?? propertySet ?? PropertyInputs(file.Document);
         // Sample the original driver stack, retaining baked data on every other input and outside the new range.
         var live = inputs.LiveInput(address);
-        return DriverBake.ApplyAsync((snapshot?.Authored ?? authored).Sequence, address, localStart, localEnd, samplesPerSecond,
-            Sample, token);
+        return await DriverBake.ApplyAsync((snapshot?.Authored ?? authored).Sequence, address, localStart, localEnd, samplesPerSecond,
+            Sample, lease.Token).ConfigureAwait(false);
 
         async ValueTask<PropertyValue> Sample(double localTime, CancellationToken cancellation)
         {

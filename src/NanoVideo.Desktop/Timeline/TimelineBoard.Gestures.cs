@@ -586,6 +586,13 @@ internal sealed partial class TimelineBoard
                     break;
                 }
                 var duration = source.Duration(editor.End);
+                if (source.Clip is { } owner && effect.Role is EffectRole.Entrance or EffectRole.Exit)
+                {
+                    var span = effect.Role == EffectRole.Entrance ? time - owner.Start : owner.End - time;
+                    var bounded = Math.Clamp(span, Math.Min(owner.Duration, editor.Frame), owner.Duration);
+                    editor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, f => f with { Duration = bounded }));
+                    break;
+                }
                 var from = source.Start - effect.Start;
                 var length = source.Clip?.Duration ?? editor.End;
                 var local = Math.Clamp(time - from, 0, length);

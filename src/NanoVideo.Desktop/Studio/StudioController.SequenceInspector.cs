@@ -104,6 +104,7 @@ internal sealed partial class StudioController
     {
         void Update(Clip changed) => SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, _ => changed));
         Section("Timeline", UiLanguage.Resource("SequenceClip"), DeleteSelection("SequenceDeleteClip"));
+        InspectPrimaryContent(track, clip);
         InspectLayer(track, clip);
         if (clip.HasPicture)
         {
@@ -137,7 +138,7 @@ internal sealed partial class StudioController
             SequenceVector(UiLanguage.Resource("SequenceFocus"), clip.Focus,
                 v => Update(clip with { Focus = new(Math.Clamp(v.X, 0, 1), Math.Clamp(v.Y, 0, 1)) }), "SequenceFocus");
         }
-        if (clip.HasPicture)
+        if (clip.HasPicture || clip.Kind == ClipKind.Empty)
         {
             InspectTransform(track, clip);
         }

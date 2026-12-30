@@ -1,6 +1,7 @@
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Graph;
 
 namespace NanoVideo.Desktop.Assets;
 
@@ -102,7 +103,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
     public ProjectDocument Copy(AssetTreeRow[] roots, Guid destination, CancellationToken token)
     {
         var selection = roots.SelectMany(row => row.DescendantsAndSelf()).ToArray();
-        if (selection.Any(row => row.ReadOnly || row.IsFixed || row.Missing))
+        if (selection.Any(row => !row.Copyable))
         {
             throw new InvalidDataException(UiLanguage.Get("Missing"));
         }
@@ -135,8 +136,12 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             }
             else if (row.Graph)
             {
-                var graph = document.Graphs.Single(item => item.Id == row.Id);
-                var mapped = copies.Graph(graph, name, relative);
+                var mapped = row.PresetId is { } preset
+                    ? EffectGraphs.Copy(GraphPresets.All.Single(item => item.Id == preset), name) with
+                    {
+                        Id = id, Path = relative
+                    }
+                    : copies.Graph(document.Graphs.Single(item => item.Id == row.Id), name, relative);
                 document = document with { Graphs = [.. document.Graphs, mapped] };
                 JsonFile.Write(full, mapped, overwrite: false);
             }

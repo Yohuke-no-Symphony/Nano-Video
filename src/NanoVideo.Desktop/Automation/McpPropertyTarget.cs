@@ -1,7 +1,9 @@
 using System.Text.Json;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Graph;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Automation;
@@ -12,17 +14,28 @@ internal sealed class McpPropertyTarget
     private readonly double rate = 1;
 
     public McpPropertyTarget(ProjectDocument root, McpEditArguments args)
+        : this(root, args.Id("objectId"), ReadPath(args))
+    {
+    }
+
+    internal static Guid[] ReadPath(McpEditArguments args)
+    {
+        if (!args.Has("instancePath"))
+        {
+            return [];
+        }
+        if (args.Get("instancePath").ValueKind != JsonValueKind.Array)
+        {
+            throw McpInputs.Invalid("instancePath");
+        }
+        return args.Get("instancePath").EnumerateArray().Select(id => args.Resolve(id, "instancePath")).ToArray();
+    }
+
+    internal McpPropertyTarget(ProjectDocument root, Guid objectId, Guid[] instancePath)
     {
         Root = root;
-        ObjectId = args.Id("objectId");
-        if (args.Has("instancePath"))
-        {
-            if (args.Get("instancePath").ValueKind != JsonValueKind.Array)
-            {
-                throw McpInputs.Invalid("instancePath");
-            }
-            InstancePath = args.Get("instancePath").EnumerateArray().Select(id => args.Resolve(id, "instancePath")).ToArray();
-        }
+        ObjectId = objectId;
+        InstancePath = instancePath;
         var document = root;
         foreach (var clipId in InstancePath)
         {
@@ -67,6 +80,34 @@ internal sealed class McpPropertyTarget
     public double Start { get; }
     public double Duration { get; }
     public bool Locked { get; }
+
+    public ComponentParameter? Parameter(string key) => Effect is null ? null :
+        ComponentCatalog.Get(Effect.Role).Parameters.FirstOrDefault(item => item.Key == key);
+
+    public VisualNode? GraphInput(string key)
+    {
+        if (Effect is not { UsesGraph: true } effect || !Guid.TryParse(key, out var id))
+        {
+            return null;
+        }
+        var graph = Document.Graphs.Concat(GraphPresets.All).FirstOrDefault(g => g.Id == effect.GraphId);
+        return graph?.Graph.Nodes.FirstOrDefault(n => n.Id == id);
+    }
+
+    public bool IsMaterial(string key) =>
+        Effect?.Material is not null && (Effect.Role != EffectRole.VisualEffect || GraphInput(key) is null);
+
+    public void CheckEffectValue(string key, PropertyValue value)
+    {
+        var parameter = Parameter(key);
+        var port = GraphInput(key)?.Ports.FirstOrDefault();
+        var minimum = parameter?.Minimum ?? port?.Minimum;
+        var maximum = parameter?.Maximum ?? port?.Maximum;
+        if (Enumerable.Range(0, value.Count).Any(i => value[i] < minimum || value[i] > maximum))
+        {
+            throw McpInputs.Invalid("value");
+        }
+    }
 
     public void CheckWritable()
     {

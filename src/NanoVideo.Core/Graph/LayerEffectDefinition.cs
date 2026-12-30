@@ -12,6 +12,21 @@ public sealed record LayerEffectDefinition(Guid OwnerId)
     public EffectInstance[] Effects { get; init; } = [];
     public LayerEffectPort[] Ports { get; init; } = [];
 
+    /// <summary>同空间的子效果可随实例切换空间。混合空间保持原来的变换顺序。</summary>
+    public static bool? SharedSpace(IEnumerable<EffectInstance> effects)
+    {
+        bool? local = null;
+        foreach (var effect in effects.Where(item => ComponentCatalog.Get(item.Role).CanChangeSpace))
+        {
+            if (local.HasValue && local != effect.Local)
+            {
+                return null;
+            }
+            local = effect.Local;
+        }
+        return local;
+    }
+
     /// <summary>检查定义本身的局部地址及端口。工程外部的素材与控制器留到放置实例时检查。</summary>
     public void Validate(GraphAsset asset, IReadOnlyDictionary<Guid, GraphAsset> graphs)
     {
@@ -25,8 +40,7 @@ public sealed record LayerEffectDefinition(Guid OwnerId)
         }
         var objects = Components.Select(component => component.Id).Concat(Effects.Select(effect => effect.Id))
             .Append(OwnerId).ToHashSet();
-        if (objects.Count != Components.Length + Effects.Length + 1 || objects.Contains(Guid.Empty) ||
-            Effects.Any(effect => effect.Local != Effects[0].Local))
+        if (objects.Count != Components.Length + Effects.Length + 1 || objects.Contains(Guid.Empty))
         {
             throw Invalid(asset.Name);
         }
@@ -59,10 +73,25 @@ public sealed record LayerEffectDefinition(Guid OwnerId)
                 throw Invalid(port.Label);
             }
         }
-        foreach (var effect in Effects.Where(item => item.Material == null))
+        var unique = new HashSet<EffectRole>();
+        foreach (var effect in Effects)
         {
-            if (effect.GraphId == Guid.Empty || effect.GraphId == asset.Id ||
-                graphs.TryGetValue(effect.GraphId, out var child) && child is not { Kind: GraphKind.Filter, Definition: null })
+            if (!Enum.IsDefined(effect.Role) || effect.Stage == ComponentStage.Transition)
+            {
+                throw Invalid(effect.Role.ToString());
+            }
+            var descriptor = ComponentCatalog.Get(effect.Role);
+            if (descriptor.DisallowMultiple && !unique.Add(effect.Role) || effect.Material is not null &&
+                effect.Role is not (EffectRole.Graph or EffectRole.ContentMaterial or EffectRole.MaterialEffect or EffectRole.VisualEffect))
+            {
+                throw Invalid(effect.Role.ToString());
+            }
+            if (effect.GraphId == Guid.Empty)
+            {
+                continue;
+            }
+            if (!effect.UsesGraph || descriptor.Graph is null || effect.GraphId == asset.Id ||
+                graphs.TryGetValue(effect.GraphId, out var child) && (child.Kind != descriptor.Graph || child.Definition != null))
             {
                 throw Invalid(effect.GraphId.ToString("N"));
             }

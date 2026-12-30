@@ -1,5 +1,7 @@
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Graph;
 using NanoVideo.Localization;
 using NanoVideo.Rendering;
 using NanoVideo.Scripting;
@@ -14,18 +16,25 @@ internal static class VersionExport
 
         IEnumerable<Guid> ActiveTextures(MaterialAsset material, MaterialInstance[] instances)
         {
-            if (material.Textures.Count == 0 && instances.All(i => i.Textures.Count == 0))
+            var document = project.Document;
+            var graph = material.Passes.Length == 0
+                ? document.Graphs.FirstOrDefault(g => g.Id == material.ShaderId && g.Kind == GraphKind.Shader)
+                : null;
+            if (material.Textures.Count == 0 && instances.All(i => i.Textures.Count == 0) &&
+                graph?.Graph.Nodes.Any(n => n.AssetId.HasValue) != true)
             {
                 yield break;
             }
             token.ThrowIfCancellationRequested();
-            var document = project.Document;
-            using var program = new MaterialProgram(material, id =>
+            string Source(Guid id)
             {
                 var shader = document.Scripts.FirstOrDefault(s => s.Id == id && s.Kind == "Shader" && !s.Missing)
                     ?? throw new InvalidDataException($".hlsl: {id}");
                 return ShaderIncludes.Expand(document.Resources, shader.Path ?? "", shader.Source);
-            });
+            }
+            var generated = graph is null ? null : ShaderGraphs.Compile(graph, Source, document.Graphs);
+            using var program = generated is null ? new MaterialProgram(material, Source) :
+                new MaterialProgram(generated.Bind(material), id => generated.Sources[id]);
             foreach (var instance in instances)
             {
                 foreach (var texture in program.TextureBindings(instance))

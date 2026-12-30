@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media.Imaging;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Frames;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
@@ -115,8 +116,10 @@ internal sealed partial class StudioController
         {
             var shader = Document.Scripts.FirstOrDefault(s => s.Id == id && s.Kind == "Shader") ??
                 Document.Scripts.FirstOrDefault(s => !s.Missing && s.Kind == "Shader");
-            var created = CreateResource(shader?.Label ?? UiLanguage.Get("ProjectMaterial"), ".nvmat",
-                key => JsonSerializer.Serialize(new MaterialAsset(key, shader?.Id ?? Guid.Empty), resourceJson));
+            var graph = Document.Graphs.FirstOrDefault(g => g.Kind == GraphKind.Shader && g.Id == id) ??
+                (shader is null ? Document.Graphs.FirstOrDefault(g => g.Kind == GraphKind.Shader) : null);
+            var created = CreateResource(graph?.Name ?? shader?.Label ?? UiLanguage.Get("ProjectMaterial"), ".nvmat",
+                key => JsonSerializer.Serialize(new MaterialAsset(key, graph?.Id ?? shader?.Id ?? Guid.Empty), resourceJson));
             InspectMaterial(created);
             return;
         }
@@ -167,7 +170,7 @@ internal sealed partial class StudioController
                 {
                     throw new InvalidOperationException(UiLanguage.Get("SequenceSelectEffectOwner"));
                 }
-                var effect = new EffectInstance(Guid.NewGuid(), Guid.Empty) { Material = new(item.Id) };
+                var effect = ComponentCatalog.Get(EffectRole.MaterialEffect).Create(Guid.NewGuid()) with { Material = new(item.Id) };
                 SequenceEditor.Commit(s => TimelineProperties.ChangeEffects(s, clip?.Id ?? track.Id, list => [.. list, effect]));
                 SequenceEditor.Select(new(track.Id, clip?.Id, effect.Id));
             }
@@ -237,12 +240,21 @@ internal sealed partial class StudioController
 
     private MaterialProgram LoadMaterial(MaterialAsset asset) => LoadMaterial(Document, asset);
 
-    private static MaterialProgram LoadMaterial(ProjectDocument document, MaterialAsset asset) => new(asset, id =>
+    private static MaterialProgram LoadMaterial(ProjectDocument document, MaterialAsset asset)
     {
-        var script = document.Scripts.FirstOrDefault(s => s.Id == id && !s.Missing && s.Kind == "Shader")
-            ?? throw new InvalidOperationException(UiLanguage.Get("MissingSource"));
-        return ShaderIncludes.Expand(document.Resources, script.Path ?? "", script.Source);
-    });
+        string Source(Guid id)
+        {
+            var script = document.Scripts.FirstOrDefault(s => s.Id == id && !s.Missing && s.Kind == "Shader")
+                ?? throw new InvalidOperationException(UiLanguage.Get("MissingSource"));
+            return ShaderIncludes.Expand(document.Resources, script.Path ?? "", script.Source);
+        }
+        if (document.Graphs.FirstOrDefault(g => g.Id == asset.ShaderId && g.Kind == GraphKind.Shader) is { } graph)
+        {
+            var compiled = ShaderGraphs.Compile(graph, Source, document.Graphs);
+            return new(compiled.Bind(asset), id => compiled.Sources[id]);
+        }
+        return new(asset, Source);
+    }
 
     private void InspectQueue(Track track, Clip? clip)
     {

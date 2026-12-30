@@ -75,10 +75,10 @@ public sealed class FlowProgram<TLayer> where TLayer : class
 
     public async ValueTask<object?> EvaluateAsync(FrameContext frame, double duration, string output,
         Func<FlowStep, ValueTask>? evaluate = null, Func<IReadOnlyList<TLayer>, TLayer>? compose = null,
-        CancellationToken token = default)
+        CancellationToken token = default, bool yieldLoops = true)
     {
         token.ThrowIfCancellationRequested();
-        if (hasLoops)
+        if (hasLoops && yieldLoops)
         {
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         }
@@ -158,6 +158,21 @@ public sealed class FlowProgram<TLayer> where TLayer : class
                 case "SetMaterialFloat":
                 case "SetMaterialVector":
                     step.Set("material", SetMaterialValue(step));
+                    break;
+                case "CombineColor":
+                    step.Set("value", new PropertyValue(step.Number("r"), step.Number("g"), step.Number("b"), step.Number("a")));
+                    break;
+                case "CombineVector3":
+                    step.Set("value", new PropertyValue(step.Number("x"), step.Number("y"), step.Number("z")));
+                    break;
+                case "SplitColor":
+                case "SplitVector3":
+                    var channels = step.Channels(node.Ports[0]);
+                    var names = node.Kind == "SplitColor" ? "rgba" : "xyz";
+                    for (var channel = 0; channel < names.Length; channel++)
+                    {
+                        step.Set(names[channel].ToString(), channels[channel]);
+                    }
                     break;
                 case "CombineVector2":
                     step.Set("value", new Vector2(step.Number("x"), step.Number("y")));

@@ -8,6 +8,10 @@ namespace NanoVideo.Rendering;
 public sealed class MaterialProgram : IDisposable
 {
     private readonly MaterialAsset asset;
+    private readonly ShaderBackend requested;
+    private readonly ShaderResources resources = new();
+    private ShaderHistory? scratch;
+    private readonly int lastImage = -1;
     private bool disposed;
     private readonly List<(int Index, MaterialPass Pass, RuntimeEffectPass Shader)> passes = [];
     private readonly Dictionary<string, MaterialLookup> tables = [];
@@ -17,12 +21,16 @@ public sealed class MaterialProgram : IDisposable
     private readonly HashSet<string> textureSlots = [];
     private readonly Dictionary<int, string[]> inputSlots = [];
     public IEnumerable<ShaderProperty> Properties => properties.Values;
+    public bool UsesHistory { get; }
+    public bool UsesInput { get; }
+    public bool UsesInputB { get; }
     public bool CanScalePreview => passes.Count == 1 && passes[0].Pass.Scale == 1 && !passes[0].Shader.HighPrecision;
     public ShaderBackend? Backend => passes.Count > 0 ? passes[^1].Shader.Backend : null;
 
     public MaterialProgram(MaterialAsset asset, Func<Guid, string> source, ShaderBackend backend = ShaderBackend.Auto)
     {
         this.asset = asset;
+        requested = backend;
         var stages = asset.Stages();
         var defines = DefineKeywords(asset.Keywords);
         var last = Array.FindLastIndex(stages, asset.IsEnabled);
@@ -42,8 +50,20 @@ public sealed class MaterialProgram : IDisposable
                 }
                 var text = defines + source(pass.ShaderId == Guid.Empty ? asset.ShaderId : pass.ShaderId);
                 var shader = new RuntimeEffectPass(text, pass.PixelEntry, pass.VertexEntry, pass.ComputeEntry,
-                    backend, highPrecision: i != last);
+                    backend, highPrecision: i != last, pass.MeshColumns, pass.MeshRows, pass.ElementCount);
                 passes.Add((i, pass, shader));
+                resources.Add(shader.Uniforms);
+                UsesHistory |= shader.UsesHistory && !pass.TransientStorage;
+                UsesInput |= shader.UsesInput && lastImage == -1 && !pass.Inputs.ContainsKey("inputLayer");
+                UsesInputB |= shader.UsesInputB && !pass.Inputs.ContainsKey("inputLayerB");
+                if (shader.ProducesImage)
+                {
+                    lastImage = i;
+                }
+                if (properties.Keys.Any(name => resources.Source(name, properties[name].Type) != null))
+                {
+                    throw new InvalidDataException($"{asset.Id}: Pass {i + 1} requires its resource producer first.");
+                }
                 var slots = new List<string>();
                 if (shader.UsesInput)
                 {
@@ -56,6 +76,10 @@ public sealed class MaterialProgram : IDisposable
                 foreach (var property in ShaderProperty.Reflect(text, shader))
                 {
                     var name = property.Name;
+                    if (resources.Source(name, property.Type) is not null)
+                    {
+                        continue;
+                    }
                     if (properties.TryGetValue(name, out var previous))
                     {
                         if (Kind(previous) != Kind(property))
@@ -81,12 +105,15 @@ public sealed class MaterialProgram : IDisposable
                 inputSlots[i] = slots.ToArray();
                 // 保留工程中的旧连线。只读取当前 Pass 实际声明的槽，避免旧纹理覆盖新的查找表。
                 var inputs = pass.Inputs.Where(pair => slots.Contains(pair.Key)).ToDictionary();
-                if (inputs.Values.Any(index => index != -1 && (index >= i || !inputSlots.ContainsKey(index))))
+                UsesInput |= inputs.ContainsValue(-1);
+                if (inputs.Values.Any(index => index != -1 && (index >= i ||
+                    !passes.Any(previous => previous.Index == index && previous.Shader.ProducesImage))))
                 {
                     throw new InvalidDataException($"{asset.Id}: Pass {i + 1}");
                 }
                 passes[^1] = (i, pass with { Inputs = inputs }, shader);
             }
+            UsesInput |= lastImage == -1;
             foreach (var item in properties.Values.Where(p => p.Type == "Texture2D" && !p.IsTextureSlot))
             {
                 var colors = item.Widget == "gradient"
@@ -121,8 +148,8 @@ public sealed class MaterialProgram : IDisposable
     {
         foreach (var name in textureSlots)
         {
-            if (instance is not null && instance.Textures.TryGetValue(name, out var id) ||
-                asset.Textures.TryGetValue(name, out id))
+            if ((instance is not null && instance.Textures.TryGetValue(name, out var id) ||
+                asset.Textures.TryGetValue(name, out id)) && id != Guid.Empty)
             {
                 yield return new(name, id);
             }
@@ -180,22 +207,42 @@ public sealed class MaterialProgram : IDisposable
     public void Draw(SKCanvas canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
         float progress = 0, float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
-        SKSizeI? destination = null, MaterialInstance? instance = null, Guid owner = default)
+        SKSizeI? destination = null, MaterialInstance? instance = null, Guid owner = default, ShaderHistory? history = null)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
+            ObjectDisposedException.ThrowIf(canvas.Handle == 0, canvas);
             DrawStages(canvas, size, frame, input, second, parameters, images, progress, energy, motion, tint, bands,
-                destination ?? size, instance, owner);
+                destination ?? size, instance, owner, history);
         }
     }
 
-    private void DrawStages(SKCanvas canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
-        IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
-        float progress, float energy, float motion, uint tint, float[]? bands, SKSizeI destination, MaterialInstance? instance, Guid owner)
+    /// <summary>推进历史并保留 Pass 之间的依赖，不把结果复制回 CPU。</summary>
+    public void Advance(SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
+        IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images, ShaderHistory history,
+        float progress = 0, float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
+        MaterialInstance? instance = null, Guid owner = default)
     {
-        Dictionary<int, SKImage> outputs = [];
-        var source = input;
+        ArgumentNullException.ThrowIfNull(history);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (UsesHistory)
+            {
+                DrawStages(null, size, frame, input, second, parameters, images, progress, energy, motion, tint, bands,
+                    size, instance, owner, history);
+            }
+        }
+    }
+
+    private void DrawStages(SKCanvas? canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
+        IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
+        float progress, float energy, float motion, uint tint, float[]? bands, SKSizeI destination, MaterialInstance? instance,
+        Guid owner, ShaderHistory? history)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Height);
         var samplers = Samplers(instance);
         var textures = new Dictionary<string, SKImage>(images);
         foreach (var name in tables.Keys)
@@ -210,43 +257,79 @@ public sealed class MaterialProgram : IDisposable
                 values[pair.Key] = pair.Value;
             }
         }
-        try
+        using var image = Render();
+        if (canvas is not null && (image ?? input) is { } source)
         {
+            LayerPass.Apply(canvas, destination, new() { BlendMode = asset.Blend, Opacity = asset.Opacity }, target =>
+                target.DrawImage(source, SKRect.Create(destination.Width, destination.Height),
+                    new SKSamplingOptions(SKFilterMode.Linear)));
+        }
+
+        SKImage? Render()
+        {
+            if (passes.Count == 0)
+            {
+                return null;
+            }
+            if (passes.Count == 1 && !resources.Any && passes[0].Pass.Inputs.Count == 0)
+            {
+                return passes[0].Shader.RenderImage(Target(passes[0].Pass), frame, energy, input,
+                    motion: motion, tint: tint, bands: bands, inputB: second, progress: progress, values: values,
+                    textures: textures, samplers: samplers);
+            }
+            var retained = UsesHistory && history is not null;
+            var session = retained ? history! : scratch ??= new();
+            return session.Execute(frame.FrameIndex, retained, requested, Record);
+        }
+
+        SKSizeI Target(MaterialPass pass) => new(Math.Max(1, checked((int)Math.Round(size.Width * pass.Scale))),
+            Math.Max(1, checked((int)Math.Round(size.Height * pass.Scale))));
+
+        SKBitmap? Record(nint batch, ShaderBackend backend)
+        {
+            var sourceIndex = -1;
+            var readback = canvas is not null ? lastImage : -1;
+            RuntimeEffectPass? final = null;
+            SKSizeI finalSize = default;
             foreach (var (index, pass, shader) in passes)
             {
-                var target = new SKSizeI(Math.Max(1, checked((int)Math.Round(size.Width * pass.Scale))),
-                    Math.Max(1, checked((int)Math.Round(size.Height * pass.Scale))));
+                var target = Target(pass);
+                var sources = new Dictionary<string, int>();
                 var bindings = pass.Inputs.Count == 0 ? textures : new Dictionary<string, SKImage>(textures);
                 foreach (var (name, previous) in pass.Inputs)
                 {
-                    if ((previous < 0 ? input : outputs[previous]) is { } picture)
+                    if (previous >= 0)
                     {
-                        bindings[name] = picture;
+                        sources.Add(name, previous);
+                    }
+                    else if (input is not null)
+                    {
+                        bindings[name] = input;
                     }
                     else
                     {
                         bindings.Remove(name);
                     }
                 }
-                var primary = pass.Inputs.ContainsKey("inputLayer") ? bindings.GetValueOrDefault("inputLayer") : source;
-                var secondary = pass.Inputs.ContainsKey("inputLayerB") ? bindings.GetValueOrDefault("inputLayerB") : second;
-                source = outputs[index] = shader.RenderImage(target, frame, energy, primary,
-                    motion: motion, tint: tint, bands: bands, inputB: secondary,
-                    progress: progress, values: values, textures: bindings, samplers: samplers);
+                if (shader.UsesInput && !pass.Inputs.ContainsKey("inputLayer") && sourceIndex >= 0)
+                {
+                    sources["inputLayer"] = sourceIndex;
+                }
+                var secondary = pass.Inputs.ContainsKey("inputLayerB") ? input : second;
+                shader.RenderImage(target, frame, energy, input, motion: motion, tint: tint, bands: bands, inputB: secondary,
+                    progress: progress, values: values, textures: bindings, samplers: samplers,
+                    recording: new(batch, backend, index, index == readback, resources, sources));
+                if (shader.ProducesImage)
+                {
+                    sourceIndex = index;
+                }
+                if (index == readback)
+                {
+                    final = shader;
+                    finalSize = target;
+                }
             }
-            if (source is not null)
-            {
-                LayerPass.Apply(canvas, destination, new() { BlendMode = asset.Blend, Opacity = asset.Opacity }, target =>
-                    target.DrawImage(source, SKRect.Create(destination.Width, destination.Height),
-                        new SKSamplingOptions(SKFilterMode.Linear)));
-            }
-        }
-        finally
-        {
-            foreach (var image in outputs.Values)
-            {
-                image.Dispose();
-            }
+            return final?.CreateTarget(finalSize);
         }
     }
 
@@ -255,6 +338,7 @@ public sealed class MaterialProgram : IDisposable
         lock (gate)
         {
             disposed = true;
+            scratch?.Dispose();
             foreach (var stage in passes)
             {
                 stage.Shader.Dispose();

@@ -149,11 +149,15 @@
             <ItemsControl ItemsSource="{Binding Values}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="fx:LayerEffectValue">
-                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="0,2">
-                    <TextBlock Text="{Binding Title}"/>
+                  <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="5" Margin="0,2">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"/>
                     <NumericUpDown Grid.Column="1" Width="85" IsReadOnly="{Binding ReadOnly}" Value="{Binding X,Mode=TwoWay}"/>
                     <NumericUpDown Grid.Column="2" Width="85" IsReadOnly="{Binding ReadOnly}" IsVisible="{Binding IsVector}"
                                    Value="{Binding Y,Mode=TwoWay}"/>
+                    <NumericUpDown Grid.Row="1" Grid.Column="1" Width="85" IsReadOnly="{Binding ReadOnly}" IsVisible="{Binding HasZ}"
+                                   Value="{Binding Z,Mode=TwoWay}"/>
+                    <NumericUpDown Grid.Row="1" Grid.Column="2" Width="85" IsReadOnly="{Binding ReadOnly}" IsVisible="{Binding HasW}"
+                                   Value="{Binding W,Mode=TwoWay}"/>
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

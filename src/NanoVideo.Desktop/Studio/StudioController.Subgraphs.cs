@@ -5,6 +5,7 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
+using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
@@ -21,10 +22,10 @@ internal sealed partial class StudioController
     private GraphAsset? CurrentDefinition => Definition(currentGraphId);
     internal NodeGraph CurrentGraph => GraphData;
     private GraphAsset GraphRoot => Definition(standalone) ?? emptyGraph;
-    private bool IsPreset => CurrentDefinition is { } asset && TransitionPresets.NameId(asset) is not null;
+    private bool IsPreset => CurrentDefinition is { } asset && GraphPresets.NameId(asset) is not null;
 
     private GraphAsset? Definition(Guid? id) => id is null ? null :
-        Document.Graphs.FirstOrDefault(asset => asset.Id == id) ?? TransitionPresets.All.FirstOrDefault(asset => asset.Id == id);
+        Document.Graphs.FirstOrDefault(asset => asset.Id == id) ?? GraphPresets.All.FirstOrDefault(asset => asset.Id == id);
 
     private string ViewKey => $"{navigationTimeline:N}/{standalone:N}/{string.Join('/', instancePath)}";
     private event Action? GraphNavigated;
@@ -41,7 +42,7 @@ internal sealed partial class StudioController
         };
         editor.Navigator.Navigate += path => NavigateGraph(standalone, path);
         editor.Canvas.EnterSubgraph += EnterSubgraph;
-        editor.NewGraph += extract => _ = RunAsync(() => CreateGraphAsync(extract));
+        editor.NewGraph += extract => _ = RunAsync(() => CreateGraphAsync(extract, GraphModes.ChildKind(editor.Canvas.Mode)));
         editor.NewLayerEffect += () => _ = RunAsync(() => ShowLayerEffectAsync());
         editor.ShowInstances += () => _ = RunAsync(ShowLayerEffectInstancesAsync);
         editor.AllowPaste = pasted =>
@@ -51,6 +52,10 @@ internal sealed partial class StudioController
                 if (CurrentDefinition is null || IsPreset || pasted.Nodes.Any(node => node.Kind == "Output"))
                 {
                     throw new InvalidDataException(UiLanguage.Get("GraphPasteRequired"));
+                }
+                if (pasted.Nodes.FirstOrDefault(node => !GraphModes.Supports(CurrentDefinition.Kind, node.Kind)) is { } invalid)
+                {
+                    throw new InvalidDataException(UiLanguage.Format("GraphNodeNotSupported", NodeLabels.Title(invalid)));
                 }
                 foreach (var reader in pasted.Nodes.Where(node => node.Kind == "BlackboardRead"))
                 {
@@ -112,9 +117,10 @@ internal sealed partial class StudioController
         }
         editor.Navigator.Update(root, Document.Graphs, standalone.HasValue, instancePath);
         editor.IsEnabled = currentGraphId.HasValue && !IsPreset;
-        editor.InputTypes = CurrentDefinition?.Kind == GraphKind.Subgraph ? Subgraphs.Types : effectInputTypes;
+        editor.SetMode(CurrentDefinition?.Kind ?? GraphKind.Subgraph);
         editor.Canvas.EditingChild = true;
-        editor.Canvas.Graphs = Document.Graphs.Where(asset => asset.Kind == GraphKind.Subgraph && !seen.Contains(asset.Id) && CanReference(asset)).ToArray();
+        editor.Canvas.Graphs = Document.Graphs.Where(asset => asset.Kind == GraphModes.ChildKind(editor.Canvas.Mode) &&
+            !seen.Contains(asset.Id) && CanReference(asset)).ToArray();
     }
 
     private bool CanReference(GraphAsset asset)
@@ -194,18 +200,27 @@ internal sealed partial class StudioController
             throw new InvalidDataException(UiLanguage.Get("GraphOpenFromAssets"));
         }
         var child = FindDefinition(id);
+        if (child.Kind != GraphModes.ChildKind(CurrentDefinition.Kind))
+        {
+            throw new InvalidDataException(UiLanguage.Get("GraphInvalidInterface"));
+        }
         Subgraphs.ValidateReferences(new([Subgraphs.Instance(child, 0, 0)], []), Document.Graphs, CurrentDefinition);
         Window.ShowPanel(WorkbenchPanel.Graph);
         editor.Canvas.AddNode("Subgraph", definition: child);
     }
 
-    private async Task CreateGraphAsync(bool extract, GraphKind kind = GraphKind.Subgraph)
+    private async Task CreateGraphAsync(bool extract, GraphKind kind = GraphKind.Subgraph, Guid? componentId = null)
     {
         var label = kind switch
         {
             GraphKind.Generator => UiLanguage.Get("GraphGenerator"),
             GraphKind.Filter => UiLanguage.Get("GraphFilter"),
             GraphKind.Transition => UiLanguage.Get("GraphTransition"),
+            GraphKind.Vfx => UiLanguage.Get("ComponentVisualEffect"),
+            GraphKind.Property => UiLanguage.Get("ComponentPropertyGraph"),
+            GraphKind.Script => UiLanguage.Get("ComponentScriptMachine"),
+            GraphKind.Shader => UiLanguage.Get("ComponentShaderGraph"),
+            GraphKind.ShaderSubgraph => UiLanguage.Get("ShaderSubgraph"),
             _ => UiLanguage.Get("GraphSubgraph")
         };
         var index = 1;
@@ -235,7 +250,16 @@ internal sealed partial class StudioController
             else
             {
                 var graph = Locate(EffectGraphs.Create(kind, GraphName(name.Text ?? "")));
-                AddGraph(graph);
+                if (componentId.HasValue)
+                {
+                    var next = ScriptAssets.Normalize(Document with { Graphs = [.. Document.Graphs, graph] });
+                    Edit(next with { Sequence = ClipComponents.BindGraph(next.Sequence, componentId.Value, graph) });
+                    OpenGraphFile(graph.Id);
+                }
+                else
+                {
+                    AddGraph(graph);
+                }
             }
             if (File is not null)
             {
@@ -279,9 +303,9 @@ internal sealed partial class StudioController
 
     internal ProjectDocument DuplicateGraph(ProjectDocument document, Guid id, out Guid copyId)
     {
-        var source = document.Graphs.FirstOrDefault(g => g.Id == id) ?? TransitionPresets.All.FirstOrDefault(g => g.Id == id)
+        var source = document.Graphs.FirstOrDefault(g => g.Id == id) ?? GraphPresets.All.FirstOrDefault(g => g.Id == id)
             ?? throw new InvalidDataException(UiLanguage.Get("GraphFileMissing"));
-        var title = TransitionPresets.NameId(source) is { } titleId ? UiLanguage.Get(titleId) : source.Name;
+        var title = GraphPresets.NameId(source) is { } titleId ? UiLanguage.Get(titleId) : source.Name;
         var name = UiLanguage.Format("ProjectCopyName", title);
         for (var index = 2; document.Graphs.Any(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); index++)
         {
@@ -305,7 +329,7 @@ internal sealed partial class StudioController
 
     internal void ExtractSubgraph(string name)
     {
-        var (asset, parent, instance) = SubgraphExtraction.Extract(GraphData, editor.SelectedIds, GraphName(name));
+        var (asset, parent, instance) = SubgraphExtraction.Extract(GraphData, editor.SelectedIds, GraphName(name), editor.Canvas.Mode);
         Edit(WithGraph(parent, Document with { Graphs = [.. Document.Graphs, Locate(asset)] }));
         editor.SelectNode(instance.Id);
     }

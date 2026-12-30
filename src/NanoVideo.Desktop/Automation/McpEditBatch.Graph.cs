@@ -17,6 +17,10 @@ internal sealed partial class McpEditBatch
         {
             throw Mixed();
         }
+        if (op is "graph_add" or "graph_extract")
+        {
+            return AddGraph(document, input, op, operationIndex);
+        }
         var graphId = input.Id("graphId");
         var asset = McpGraphTools.Definition(document, graphId, true);
         var graph = Subgraphs.Refresh(asset.Graph, document.Graphs);
@@ -76,7 +80,7 @@ internal sealed partial class McpEditBatch
             var node = op == "node_add" ? NewNode(document, asset, input) : Node(graph, input.Id("nodeId"));
             if (op == "node_remove")
             {
-                if (node.Settings.ContainsKey("Role") || node.Kind == "GraphOutput" && asset.Kind != GraphKind.Subgraph)
+                if (node.Settings.ContainsKey("Role") || node.Kind == "GraphOutput" && !McpGraphTools.MultiOutput(asset.Kind))
                 {
                     throw new McpFailure("read_only", "This node defines the required interface.", new { nodeId = node.Id });
                 }
@@ -89,6 +93,10 @@ internal sealed partial class McpEditBatch
             else
             {
                 node = EditNode(input, graph, node);
+                if (input.Has("shaderSettings"))
+                {
+                    node = ShaderSettings(document, asset.Kind, node, input.Object("shaderSettings"));
+                }
                 if (op == "node_add")
                 {
                     Register(input, node.Id);
@@ -122,6 +130,62 @@ internal sealed partial class McpEditBatch
         return next;
     }
 
+    private ProjectDocument AddGraph(ProjectDocument document, McpEditArguments input, string op, int operationIndex)
+    {
+        var name = input.Text("name").Trim();
+        if (name.EndsWith(".nvgraph", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^8].Trim();
+        }
+        var folder = AssetFolders.RelativePath(document, input.MaybeId("folderId") ?? AssetFolders.Root);
+        var path = TimelineFiles.RelativeName(folder, name, ".nvgraph");
+        if (document.Graphs.Any(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+            g.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw McpInputs.Invalid("name");
+        }
+        Guid? nodeId = null;
+        GraphAsset asset;
+        if (op == "graph_extract")
+        {
+            var owner = McpGraphTools.Definition(document, input.Id("graphId"), true);
+            var graph = Subgraphs.Refresh(owner.Graph, document.Graphs);
+            var ids = input.Get("nodeIds");
+            if (ids.ValueKind != JsonValueKind.Array || ids.GetArrayLength() == 0)
+            {
+                throw McpInputs.Invalid("nodeIds");
+            }
+            var selection = ids.EnumerateArray().Select(item => input.Resolve(item, "nodeIds")).ToHashSet();
+            if (selection.Count != ids.GetArrayLength() || !selection.IsSubsetOf(graph.Nodes.Select(node => node.Id)))
+            {
+                throw McpInputs.Invalid("nodeIds");
+            }
+            var extracted = SubgraphExtraction.Extract(graph, selection, name, owner.Kind);
+            asset = extracted.Asset;
+            nodeId = extracted.Instance.Id;
+            affected.UnionWith(selection);
+            affected.Add(nodeId.Value);
+            affected.Add(owner.Id);
+            changedGraphs[owner.Id] = operationIndex;
+            document = document with { Graphs = [.. document.Graphs, asset with { Path = path }] };
+            document = GraphEdits.Replace(document, owner.Id, extracted.Parent);
+        }
+        else
+        {
+            if (input.Has("sourceGraphId") == input.Has("kind"))
+            {
+                throw McpInputs.Invalid("kind");
+            }
+            asset = input.Has("sourceGraphId")
+                ? EffectGraphs.Copy(McpGraphTools.Definition(document, input.Id("sourceGraphId")), name)
+                : EffectGraphs.Create(input.Kind<GraphKind>("kind"), name);
+            document = document with { Graphs = [.. document.Graphs, asset with { Path = path }] };
+        }
+        changedGraphs.Add(asset.Id, operationIndex);
+        results.Add(new { op, graphId = Register(input, asset.Id), asset.Name, asset.Kind, path, nodeId });
+        return ScriptAssets.Normalize(document);
+    }
+
     private static void ValidateGraph(ProjectDocument document, Guid id)
     {
         var definition = McpGraphTools.Definition(document, id, true);
@@ -132,10 +196,29 @@ internal sealed partial class McpEditBatch
             throw new McpFailure("invalid_graph", "Correct graph errors before applying the batch.",
                 new { graphId = id, inspection.Errors, inspection.InvalidNodes });
         }
-        if (definition.Kind != GraphKind.Subgraph)
+        switch (definition.Kind)
         {
-            _ = EffectGraphs.Compile<object>(definition, document.Graphs);
+            case GraphKind.Subgraph:
+                break;
+            case GraphKind.Vfx:
+                _ = VfxGraphs.Compile(definition, document.Graphs);
+                break;
+            case GraphKind.Property:
+            case GraphKind.Script:
+                _ = LogicGraphs.Compile(definition, document.Graphs);
+                break;
+            case GraphKind.Shader:
+                _ = ShaderGraphs.Compile(definition, Source, document.Graphs);
+                break;
+            case GraphKind.ShaderSubgraph:
+                ShaderGraphs.ValidateSubgraph(definition, Source, document.Graphs);
+                break;
+            default:
+                _ = EffectGraphs.Compile<object>(definition, document.Graphs);
+                break;
         }
+
+        string Source(Guid script) => ShaderSource(document, script);
     }
 
     private static Connection ConnectionFor(McpEditArguments input) =>
@@ -149,16 +232,21 @@ internal sealed partial class McpEditBatch
         var kind = input.Text("kind");
         var x = input.Has("x") ? input.Number("x") : 0;
         var y = input.Has("y") ? input.Number("y") : 0;
+        if (!GraphModes.Supports(owner.Kind, kind))
+        {
+            throw new McpFailure("invalid_reference", "This node is unavailable in the selected graph mode.",
+                new { kind, graphKind = owner.Kind });
+        }
         if (input.Has("scriptId"))
         {
             var id = input.Id("scriptId");
-            var script = document.Scripts.SingleOrDefault(s => s.Id == id && s.Kind == kind && s.IsNode)
+            var script = document.Scripts.SingleOrDefault(s => s.Id == id && s.Kind == kind && s.IsNode && !s.Missing)
                 ?? throw Missing("scriptId", id);
             return script.AsNode() with { Id = Guid.NewGuid(), X = x, Y = y };
         }
         if (kind == "Subgraph")
         {
-            var child = RequireGraph(document, input.Id("definitionId"), GraphKind.Subgraph);
+            var child = RequireGraph(document, input.Id("definitionId"), GraphModes.ChildKind(owner.Kind));
             var node = Subgraphs.Instance(child, x, y);
             try
             {
@@ -177,13 +265,16 @@ internal sealed partial class McpEditBatch
         if (kind is "GraphInput" or "GraphOutput")
         {
             var type = input.Text("portType");
-            if (!McpGraphTools.InputTypes(owner.Kind).Contains(type) || kind == "GraphOutput" && owner.Kind != GraphKind.Subgraph)
+            var isInput = kind == "GraphInput";
+            if (isInput ? !GraphModes.InputTypes(owner.Kind).Contains(type) :
+                !McpGraphTools.MultiOutput(owner.Kind) || !GraphModes.OutputTypes(owner.Kind).Contains(type))
             {
                 throw McpInputs.Invalid("portType");
             }
-            return Subgraphs.Port(kind == "GraphInput", input.Text("label"), type, x, y);
+            var label = input.Text("label");
+            return isInput ? GraphModes.Input(label, type, x, y) : GraphModes.Output(label, type, x, y);
         }
-        if (!McpGraphTools.CanCreate(kind))
+        if (!McpGraphTools.CanCreate(owner.Kind, kind))
         {
             throw new McpFailure("invalid_reference", "Only built-in nodes and existing project definitions can be used.",
                 new { kind });
@@ -209,6 +300,12 @@ internal sealed partial class McpEditBatch
                     throw McpInputs.Invalid("defaultValue");
                 }
                 var value = input.Value("defaultValue");
+                if (port.Type is "Vector3" or "Vector4" && value.Count == LogicGraphs.Width(port.Type))
+                {
+                    var text = GraphInputDefaults.Format(value);
+                    var updated = node with { Ports = [port], Settings = new(node.Settings) { ["Default"] = text } };
+                    return GraphInputDefaults.TryGet(updated, out _) ? updated : throw McpInputs.Invalid("defaultValue");
+                }
                 port = (port.Type, value.Count) switch
                 {
                     ("Number", 1) => port with { DefaultValue = value.X },
@@ -259,6 +356,8 @@ internal sealed partial class McpEditBatch
                     ("Number", 1) when !(value.X < port.Minimum || value.X > port.Maximum) =>
                         NodeInputs.WithValue(node, entry.Name, value.X.ToString("R", CultureInfo.InvariantCulture)),
                     ("Vector2", 2) => NodeInputs.WithVector(node, entry.Name, value.Vector),
+                    ("Vector3", 3) or ("Vector4", 4) when node.Kind is "Shader" or "Subgraph" =>
+                        NodeInputs.WithChannels(node, entry.Name, GraphInputDefaults.Format(value)),
                     _ => throw McpInputs.Invalid(entry.Name)
                 };
             }

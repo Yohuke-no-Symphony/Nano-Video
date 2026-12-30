@@ -101,7 +101,8 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
             foreach (var id in ResourceReferences.Dependencies(document, resource.Id).Distinct())
             {
                 if (!document.Assets.Any(a => a.Id == id && !missing.Contains(id)) &&
-                    !document.Resources.Any(r => r.Id == id && !r.Missing) && !document.Scripts.Any(s => s.Id == id && !s.Missing))
+                    !document.Resources.Any(r => r.Id == id && !r.Missing) && !document.Scripts.Any(s => s.Id == id && !s.Missing) &&
+                    !document.Graphs.Any(g => g.Id == id && g.Kind == GraphKind.Shader))
                 {
                     entries.Add(new("Error", "Asset", UiLanguage.Format("Console.Reference", id), resource.Path, resource.Id));
                 }
@@ -223,7 +224,13 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
             }
             if (graph.Kind != GraphKind.Subgraph)
             {
-                programs[graph.Id] = EffectGraphs.Compile<object>(graph, document.Graphs).Nodes;
+                programs[graph.Id] = graph.Kind switch
+                {
+                    GraphKind.Shader or GraphKind.ShaderSubgraph => InspectShader(graph),
+                    GraphKind.Vfx => VfxGraphs.Compile(graph, document.Graphs).Nodes,
+                    GraphKind.Property or GraphKind.Script => [.. LogicGraphs.Compile(graph, document.Graphs).Nodes],
+                    _ => EffectGraphs.Compile<object>(graph, document.Graphs).Nodes
+                };
             }
         }
         catch (Exception error) when (error is InvalidDataException or InvalidOperationException or ArgumentException)
@@ -233,13 +240,33 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
         }
     }
 
+    private VisualNode[] InspectShader(GraphAsset graph)
+    {
+        string Source(Guid id)
+        {
+            var script = document.Scripts.FirstOrDefault(s => s.Id == id && s.Kind == "Shader" && !s.Missing)
+                ?? throw new InvalidDataException(UiLanguage.Get("MissingSource"));
+            return ShaderIncludes.Expand(document.Resources, script.Path ?? "", script.Source);
+        }
+        if (graph.Kind == GraphKind.ShaderSubgraph)
+        {
+            ShaderGraphs.ValidateSubgraph(graph, Source, document.Graphs);
+        }
+        else
+        {
+            ShaderGraphs.Compile(graph, Source, document.Graphs);
+        }
+        return graph.Graph.Nodes;
+    }
+
     private void InspectTimeline(TimelineDocument timeline, TimelineSequence sequence, CancellationToken token)
     {
         _ = new TimelineEngine(sequence);
         var clips = sequence.Tracks.SelectMany(t => t.Clips).ToDictionary(c => c.Id);
         var tracks = sequence.Tracks.Where(t => t.Kind == TrackKind.Standard).Select(t => t.Id).ToHashSet();
         var assets = document.Assets.Where(a => !missing.Contains(a.Id)).ToDictionary(a => a.Id);
-        var local = clips.Keys.Concat(tracks).Concat(sequence.Markers.Select(m => m.Id)).Concat(assets.Keys).ToHashSet();
+        var local = clips.Keys.Concat(tracks).Concat(sequence.Markers.Select(m => m.Id)).Concat(assets.Keys)
+            .Concat(sequence.Controllers.Select(c => c.Id)).ToHashSet();
         var root = new ConsoleEntry("Error", "Timeline", "", timeline.Name, TimelineId: timeline.Id);
         foreach (var track in sequence.Tracks)
         {
@@ -346,6 +373,13 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
                 {
                     entries.Add(target with { Message = UiLanguage.Format("Console.Reference", texture) });
                 }
+            }
+            if (effect.MissingDependency)
+            {
+                entries.Add(target with { Level = "Warning", Message = UiLanguage.Get("ComponentNeedContent") });
+            }
+            if (!effect.UsesGraph)
+            {
                 return;
             }
             if (graphErrors.TryGetValue(effect.GraphId, out var failure))
@@ -355,7 +389,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
             }
             if (!programs.TryGetValue(effect.GraphId, out var nodes))
             {
-                if (!TransitionPresets.All.Any(p => p.Id == effect.GraphId))
+                if (!GraphPresets.All.Any(p => p.Id == effect.GraphId))
                 {
                     entries.Add(target with { Message = UiLanguage.Format("PipelineMissingEffect", effect.GraphId) });
                 }
@@ -371,7 +405,7 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
                 bindings.Add(node.Id);
                 var source = SourceResolver.Resolve(effect, node);
                 var entry = target with { GraphId = effect.GraphId, NodeId = node.Id };
-                if (source.Length == 0 && !(kind == AssetKind.Image && node.Kind == "EffectInput"))
+                if (source.Length == 0 && !(kind == AssetKind.Image && node.Kind is "EffectInput" or "GraphInput"))
                 {
                     entries.Add(entry with { Level = "Warning", Message = UiLanguage.Format("AssetBindingMissing", NodeLabels.Title(node)) });
                 }

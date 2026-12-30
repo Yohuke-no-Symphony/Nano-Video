@@ -32,9 +32,10 @@ internal static class Program
                 return 1;
             }
         }
-        if (args is ["--measure-preview", ..] && args.Length != 2)
+        if (args is ["--measure-preview", ..] &&
+            (args is not [_, _] and not [_, _, "--simplified"] || args[1].StartsWith("--", StringComparison.Ordinal)))
         {
-            Console.Error.WriteLine(UiLanguage.Format("Usage", "--measure-preview"));
+            Console.Error.WriteLine(UiLanguage.Format("Usage", "--measure-preview") + " [--simplified]");
             return 2;
         }
         if (args is ["--export", ..])

@@ -1,9 +1,11 @@
 namespace NanoVideo.Core.Projects;
 
 /// <summary>同一个脚本可以挂载多次，参数和输出绑定按实例 ID 区分。端口以脚本声明的键保存。</summary>
-public sealed record ScriptComponent(Guid Id, Guid ScriptId)
+public sealed record ScriptComponent(Guid Id, Guid ScriptId) : ClipComponent
 {
     public bool Enabled { get; init; } = true;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MissingDependency { get; init; }
     public Dictionary<string, PropertyValue> Parameters { get; init; } = [];
     public Dictionary<string, Guid> Objects { get; init; } = [];
     public Dictionary<string, float[]> Series { get; init; } = [];

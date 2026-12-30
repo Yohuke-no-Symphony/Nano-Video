@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
@@ -8,6 +9,9 @@ public static class ResourceReferences
 {
     public static bool IsReferenced(ProjectDocument document, Guid id) =>
         DrawResourceReferences.Uses(document.Scripts, id) ||
+        ProjectReferences.Sequences(document).Any(sequence =>
+            ProjectReferences.Suspended(sequence).Any(item => item.CompositionId == id) ||
+            ProjectReferences.SuspendedGenerators(sequence).Any(effect => effect.GraphId == id)) ||
         document.Resources.Select(r => r.Id).Concat(document.Scripts.Select(s => s.Id))
             .Concat(document.Graphs.Select(g => g.Id)).Concat(document.Timelines.Select(t => t.Id))
             .Append(document.TimelineId).Distinct().Any(owner => owner != id && Dependencies(document, owner).Contains(id));
@@ -33,11 +37,19 @@ public static class ResourceReferences
         var graph = document.Graphs.FirstOrDefault(g => g.Id == resourceId);
         if (graph is not null)
         {
-            return graph.Graph.Nodes.Select(n => n.MaterialId).OfType<Guid>().Concat(ProjectReferences.LayerDependencies(graph));
+            var resources = graph.Graph.Nodes.Select(n => n.MaterialId).OfType<Guid>();
+            if (graph.Kind is GraphKind.Shader or GraphKind.ShaderSubgraph)
+            {
+                resources = resources.Concat(graph.Graph.Nodes.Select(n => n.ScriptId).OfType<Guid>())
+                    .Concat(graph.Graph.Nodes.Select(n => n.GraphId).OfType<Guid>())
+                    .Concat(graph.Graph.Nodes.Select(n => n.AssetId).OfType<Guid>());
+            }
+            return resources.Concat(ProjectReferences.LayerDependencies(graph));
         }
         var sequence = resourceId == document.TimelineId ? document.Sequence :
             document.Timelines.FirstOrDefault(t => t.Id == resourceId)?.Sequence;
-        return sequence is null ? [] : TimelineResources(sequence);
+        return sequence is null ? [] : TimelineResources(sequence)
+            .Concat(ProjectReferences.Suspended(sequence).Select(item => item.Edit.FontResourceId).OfType<Guid>());
     }
 
     internal static IEnumerable<Guid> TimelineResources(TimelineSequence sequence, bool includeMaterialTextures = true)

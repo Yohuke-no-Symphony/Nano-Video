@@ -117,7 +117,7 @@ internal sealed class CompiledScript : IDisposable
         }
         if (request.Component is { } component)
         {
-            return ExecuteComponent(request.Frame, component);
+            return ExecuteComponent(request.Frame, component, request.Simulation);
         }
         var numbers = new Dictionary<string, double>();
         var vectors = new Dictionary<string, Vector2>();
@@ -207,39 +207,62 @@ internal sealed class CompiledScript : IDisposable
         };
     }
 
-    private ScriptResult ExecuteComponent(FrameContext frame, ComponentInputs inputs)
+    private ScriptResult ExecuteComponent(FrameContext frame, ComponentInputs inputs, SimulationBatch? batch)
     {
-        var parameters = new Dictionary<string, PropertyValue>(inputs.Parameters);
-        foreach (var port in analysis.Ports)
+        // 普通组件和每次重放都从新对象开始。只有显式保存的模拟状态能跨越两次请求。
+        var instance = Activator.CreateInstance(node!)!;
+        SimulationSnapshot? snapshot = null;
+        if (batch is not null)
         {
-            if (port.ComponentDefault is not { } fallback)
+            if (instance is not IStatefulComponent simulation || batch.Key.Version != version ||
+                batch.Key.ScriptId != scriptId || batch.Key.Rate != analysis.Component?.SimulationRate ||
+                !batch.Key.Matches(inputs) || batch.Before is { } previous && previous.Key != batch.Key ||
+                batch.Before is null && batch.Steps.Length == 0)
             {
-                continue;
+                return ScriptResult.Failure("VM2017", LanguageCatalog.Get("ScriptSimulationState"));
             }
-            var value = parameters.TryGetValue(port.Id, out var parameter) ? parameter :
-                port.IsNumericInput && inputs.Music.TryGetValue(port.Id, out var signal) ? new PropertyValue(signal) : fallback;
-            if (!value.IsValid || value.Count != fallback.Count || !WithinRange(value, port))
+            var index = batch.Before?.Step ?? -1;
+            if (batch.Before is { } before)
             {
-                return ScriptResult.Failure("VM1004", LanguageCatalog.Format("ScriptInputOutsideRange", port.Name));
+                simulation.RestoreState(before.State);
             }
-            parameters[port.Id] = value;
+            foreach (var step in batch.Steps)
+            {
+                index++;
+                if (step.Frame.FrameIndex != index || step.Frame.FrameRate != batch.Key.Rate ||
+                    !batch.Key.Matches(step.Inputs))
+                {
+                    return ScriptResult.Failure("VM2017", LanguageCatalog.Get("ScriptSimulationState"));
+                }
+                if (BindInputs(instance, step.Inputs, out var sample) is { } error)
+                {
+                    return error;
+                }
+                if (index == 0)
+                {
+                    simulation.Initialize(step.Frame, sample);
+                }
+                else
+                {
+                    simulation.Advance(step.Frame, sample, batch.Key.Rate.Denominator / (double)batch.Key.Rate.Numerator);
+                }
+            }
+            if (simulation.CaptureState() is not { } state)
+            {
+                return ScriptResult.Failure("VM2017", LanguageCatalog.Get("ScriptSimulationState"));
+            }
+            // Evaluate 可写输出字段，也可重用脚本自己的 byte[]。先固化模拟结果再读取本帧输出。
+            snapshot = new(batch.Key, index, [.. state]);
+            if (!batch.Present)
+            {
+                return new(null, [], analysis.Diagnostics) { Simulation = snapshot };
+            }
         }
-        // 仅共享显式准备的资源。准备阶段和每帧求值都使用独立对象，倒拖时不会沿用上次求值留下的字段。
-        var resources = Resources(inputs);
-        var instance = Activator.CreateInstance(node!);
-        foreach (var port in analysis.Ports.Where(port => !port.IsOutput))
+        if (BindInputs(instance, inputs, out var preparedInputs) is { } failure)
         {
-            object argument = port.Type switch
-            {
-                "Series" => inputs.Series.GetValueOrDefault(port.Id) ?? [],
-                "Object" => inputs.Objects.GetValueOrDefault(port.Id),
-                "Color" => ComponentColor.Pack(parameters[port.Id]),
-                "Vector2" => parameters[port.Id].Vector,
-                _ => parameters[port.Id].Scalar
-            };
-            properties[port.Id].SetValue(instance, argument);
+            return failure;
         }
-        evaluate!.Invoke(instance, [frame, inputs with { Parameters = parameters, Resources = resources }]);
+        evaluate!.Invoke(instance, [frame, preparedInputs]);
         var outputs = new Dictionary<string, PropertyValue>();
         foreach (var port in analysis.Ports.Where(port => port.IsOutput))
         {
@@ -256,7 +279,42 @@ internal sealed class CompiledScript : IDisposable
             }
             outputs.Add(port.Id, value);
         }
-        return new(null, [], analysis.Diagnostics) { ComponentOutputs = outputs };
+        return new(null, [], analysis.Diagnostics) { ComponentOutputs = outputs, Simulation = snapshot };
+    }
+
+    private ScriptResult? BindInputs(object instance, ComponentInputs inputs, out ComponentInputs preparedInputs)
+    {
+        preparedInputs = inputs;
+        var parameters = new Dictionary<string, PropertyValue>(inputs.Parameters);
+        foreach (var port in analysis.Ports)
+        {
+            if (port.ComponentDefault is not { } fallback)
+            {
+                continue;
+            }
+            var value = parameters.TryGetValue(port.Id, out var parameter) ? parameter :
+                port.IsNumericInput && inputs.Music.TryGetValue(port.Id, out var signal) ? new PropertyValue(signal) : fallback;
+            if (!value.IsValid || value.Count != fallback.Count || !WithinRange(value, port))
+            {
+                return ScriptResult.Failure("VM1004", LanguageCatalog.Format("ScriptInputOutsideRange", port.Name));
+            }
+            parameters[port.Id] = value;
+        }
+        var resources = Resources(inputs);
+        foreach (var port in analysis.Ports.Where(port => !port.IsOutput))
+        {
+            object argument = port.Type switch
+            {
+                "Series" => inputs.Series.GetValueOrDefault(port.Id) ?? [],
+                "Object" => inputs.Objects.GetValueOrDefault(port.Id),
+                "Color" => ComponentColor.Pack(parameters[port.Id]),
+                "Vector2" => parameters[port.Id].Vector,
+                _ => parameters[port.Id].Scalar
+            };
+            properties[port.Id].SetValue(instance, argument);
+        }
+        preparedInputs = inputs with { Parameters = parameters, Resources = resources };
+        return null;
     }
 
     private IDisposable? Resources(ComponentInputs inputs)

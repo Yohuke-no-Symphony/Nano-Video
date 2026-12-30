@@ -22,15 +22,30 @@ internal static partial class McpPropertyTools
         }
         else if (target.Effect is { } effect)
         {
-            yield return effect.Material is null ? nameof(EffectInstance.GraphId) : nameof(MaterialInstance.MaterialId);
+            if (ComponentCatalog.Get(effect.Role).Graph.HasValue &&
+                (effect.Material is null || effect.Role == EffectRole.VisualEffect))
+            {
+                yield return nameof(EffectInstance.GraphId);
+            }
+            if (effect.Material is not null || effect.Role is EffectRole.ContentMaterial or EffectRole.VisualEffect or EffectRole.MaterialEffect)
+            {
+                yield return nameof(MaterialInstance.MaterialId);
+            }
         }
-        else if (target.Clip?.Text is not null)
+        else if (target.Clip is { } clip)
         {
-            yield return nameof(TextLayer.StyleId);
-        }
-        else if (target.Clip?.CompositionId is not null)
-        {
-            yield return nameof(Clip.CompositionId);
+            if (ComponentCatalog.Get(EffectRole.ContentMaterial).Compatible(clip.Kind))
+            {
+                yield return nameof(Clip.ContentMaterial);
+            }
+            if (clip.Text is not null)
+            {
+                yield return nameof(TextLayer.StyleId);
+            }
+            else if (clip.CompositionId is not null)
+            {
+                yield return nameof(Clip.CompositionId);
+            }
         }
     }
 
