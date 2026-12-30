@@ -115,13 +115,19 @@ public static partial class NightVoyage
         var rain = Media(story.RainFile, AssetKind.Audio, rain: true);
         var style = new TextStyleAsset(Guid.NewGuid(), new()
         {
-            Family = "Songti SC", FontSize = 182, Tracking = 24, Color = 0xFFFFF3D6,
+            FontAssetId = DefaultFonts.SerifId, FontSize = 182, Tracking = 24, Color = 0xFFFFF3D6,
             ShadowColor = 0x56041425, ShadowBlur = 12, ShadowOffset = new(0, 5), ShrinkToFit = true
         });
         var resources = new List<ProjectResource>
         {
             new(style.Id, Root + "/" + story.Heading + ".nvstyle", JsonSerializer.Serialize(style, json))
         };
+        foreach (var font in DefaultFonts.Resources)
+        {
+            var local = font with { Path = Root + "/" + font.Name };
+            AssetCopy.Create(DefaultFonts.PathFor(font.Id)!, AssetDisk.Resolve(directory, local.Path), token);
+            resources.Add(local);
+        }
         var scripts = new List<ScriptAsset>();
         ScriptAsset Script(string label, string extension, string kind)
         {

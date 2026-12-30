@@ -111,6 +111,25 @@ public static class AssetCatalog
     public static string Resolve(ProjectFile file, ProjectAsset asset) =>
         AssetDisk.Resolve(file.DirectoryPath, asset.Path);
 
+    /// <summary>Resolves a font from the active project or its frozen copy. An explicit broken link must stay broken.</summary>
+    public static string? ResolveFont(ProjectDocument document, string? directory, Guid? id)
+    {
+        if (!id.HasValue)
+        {
+            return DefaultFonts.PathFor(DefaultFonts.SansId);
+        }
+        var font = document.Resources.FirstOrDefault(item => item.Id == id);
+        if (font is null)
+        {
+            return DefaultFonts.PathFor(id.Value);
+        }
+        if (font.Missing || !font.IsFont)
+        {
+            return null;
+        }
+        return font.FrozenPath ?? (directory is null ? null : AssetDisk.Resolve(directory, font.Path));
+    }
+
     public static bool IsProjectPath(ProjectFile file, string path)
     {
         var relative = Path.GetRelativePath(Path.Combine(file.DirectoryPath, "Assets"), path);

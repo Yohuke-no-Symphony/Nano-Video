@@ -84,6 +84,16 @@ internal sealed partial class StudioController
 
     private void RecordProject(ProjectDocument before, ProjectDocument after, string action, ImportedFiles? files = null)
     {
+        // Undo a shared style edit without removing the new project font from disk or from other users.
+        if (files is null && before.Resources != after.Resources)
+        {
+            var added = after.Resources.Where(item => item.IsFont && DefaultFonts.Describe(item.Id) is not null &&
+                before.Resources.All(existing => existing.Id != item.Id)).ToArray();
+            if (added.Length > 0)
+            {
+                before = before with { Resources = [.. before.Resources, .. added] };
+            }
+        }
         projectUndo.Push(new(new(before, after), action, files));
         projectRedo.Clear();
         historyNeedsRebase = true;

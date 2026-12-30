@@ -230,7 +230,8 @@ public sealed class MaterialInspectorTests
                 Material = new(material.Id) { Values = new() { ["amount"] = [.2f] } }
             }));
             EffectInstance Instance() => ProjectReferences.Effects(studio.Document.Sequence).Single(e => e.Id == effectId);
-            MaterialAsset Shared() => JsonSerializer.Deserialize<MaterialAsset>(studio.Document.Resources.Single().Source)!;
+            MaterialAsset Shared() => JsonSerializer.Deserialize<MaterialAsset>(
+                studio.Document.Resources.Single(item => item.Id == material.Id).Source)!;
             Button Reset(Control owner, string key)
             {
                 using var frame = window.CaptureRenderedFrame();

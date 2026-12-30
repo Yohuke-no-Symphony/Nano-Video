@@ -216,6 +216,15 @@ internal sealed partial class StudioController
         SequenceEditor.Commit(sequence => TimelineProperties.ChangeClip(sequence, clip.Id, current =>
         {
             var edited = CompositionProperties.Change(current, address, change, legacy);
+            if (address.Target.Property == nameof(TextStyle.FaceIndex) && CompositionProperties.Local(edited, address)?.Value is { } face)
+            {
+                var context = CompositionProperties.Context(CompositionGraph.Resolve(Document, edited), address);
+                if (context.Sequence.Tracks.SelectMany(track => track.Clips)
+                    .FirstOrDefault(item => item.Id == address.Target.ObjectId)?.Text is { } text)
+                {
+                    RequireFontFace(context, TextStyles.Resolve(text, context.Resources).FontAssetId, face.Scalar);
+                }
+            }
             if (edited.PropertyOverrides.Any(p => p.Address == address && p.HasDrivers))
             {
                 var context = CompositionProperties.Context(CompositionGraph.Resolve(Document, edited), address);
@@ -234,19 +243,17 @@ internal sealed partial class StudioController
         Grid grid;
         if (field.ProjectFont || field.AssetKind.HasValue)
         {
-            (Guid Id, string Name)[] options;
+            (Guid? Id, string Name)[] options;
             Guid? current;
             if (field.ProjectFont)
             {
-                var fonts = Document.Resources.Where(r => !r.Missing && r.IsFont);
-                options = [(Guid.Empty, UiLanguage.Get("StyleSystemFont")), .. fonts.Select(f => (f.Id, f.Name))];
-                var family = address with { Target = address.Target with { Property = nameof(TextStyle.Family) } };
-                var inherited = CompositionProperties.Local(clip, family)?.Text is null ? field.AssetId : null;
-                current = local?.FontAssetId ?? inherited ?? Guid.Empty;
+                options = [(null, UiLanguage.Get("StyleInheritFont")),
+                    .. DefaultFonts.Choices(Document).Select(f => ((Guid?)f.Id, f.Name))];
+                current = local?.FontAssetId ?? field.AssetId;
             }
             else
             {
-                options = Document.Assets.Where(a => field.Accepts(a.Kind)).Select(a => (a.Id, a.Name)).ToArray();
+                options = Document.Assets.Where(a => field.Accepts(a.Kind)).Select(a => ((Guid?)a.Id, a.Name)).ToArray();
                 current = local?.AssetId ?? field.AssetId;
             }
             var types = field.ProjectFont ? ["Font"] : Enum.GetValues<AssetKind>().Where(field.Accepts)
@@ -256,7 +263,7 @@ internal sealed partial class StudioController
                 Address = address, InheritedFrom = clip.CompositionId, IsOverride = local?.HasValue == true,
                 RequiresAudio = field.AssetKind == AssetKind.Audio
             };
-            var picker = ReferencePicker(target, options.Select(option => ((Guid?)option.Id, option.Name)).ToArray(), current,
+            var picker = ReferencePicker(target, options, current,
                 field.ProjectFont ? "CompositionProjectFont" : "CompositionAsset");
             grid = new() { ColumnDefinitions = new("*"), Children = { picker } };
             panel.Children.Add(new InspectorRow(title, grid));

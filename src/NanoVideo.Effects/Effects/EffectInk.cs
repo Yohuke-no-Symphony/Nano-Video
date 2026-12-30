@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using SkiaSharp;
 
 namespace NanoVideo.Rendering.Effects;
@@ -60,19 +61,11 @@ internal static class EffectInk
         canvas.DrawPath(path, paint);
     }
 
-    internal static SKFont Font(string text, float size, bool serif = false)
-    {
-        var family = text.Any(char.IsLetter)
-            ? (OperatingSystem.IsMacOS() ? serif ? "Songti SC" : "PingFang SC" : serif ? "SimSun" : "Microsoft YaHei")
-            : OperatingSystem.IsMacOS() ? "DIN Alternate" : "Bahnschrift";
-        using var face = SKTypeface.FromFamilyName(family, SKFontStyle.Bold);
-        return new SKFont(face, size) { Edging = SKFontEdging.Antialias };
-    }
-
-    internal static void Label(SKCanvas canvas, string text, float x, float y, SKFont font, SKPaint paint,
-        SKTextAlign alignment = SKTextAlign.Center)
-    {
-        font.MeasureText(text, out var bounds);
-        canvas.DrawText(text, x, y - bounds.MidY, alignment, font, paint);
-    }
+    internal static TextLabel Label(EffectFrame frame, string text, float size, bool serif = false, float tracking = 0) =>
+        new(new(text)
+        {
+            FontSize = size,
+            Weight = 700,
+            Tracking = tracking
+        }, frame.Fonts, serif ? DefaultFonts.SerifId : DefaultFonts.SansId);
 }

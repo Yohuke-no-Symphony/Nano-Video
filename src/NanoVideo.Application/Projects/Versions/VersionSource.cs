@@ -45,12 +45,19 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
         }
     }
 
-    internal string? Original(string directory) =>
-        Path.Length == 0 && Content is not null ? null : AssetDisk.Resolve(directory, Path);
-
-    internal async Task SaveAsync(string directory, string destination, CancellationToken token)
+    internal string? Original(string directory, ProjectDocument? working = null)
     {
-        var original = Original(directory);
+        if (Kind == "Font" && working is not null && working.Resources.All(resource => resource.Id != Id) &&
+            DefaultFonts.PathFor(Id) is { } bundled)
+        {
+            return bundled;
+        }
+        return Path.Length == 0 && Content is not null ? null : AssetDisk.Resolve(directory, Path);
+    }
+
+    internal async Task SaveAsync(string directory, string destination, ProjectDocument? working, CancellationToken token)
+    {
+        var original = Original(directory, working);
         if (Content is null)
         {
             if (original is null || !File.Exists(original))

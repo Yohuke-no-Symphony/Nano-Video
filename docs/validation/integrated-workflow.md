@@ -12,7 +12,7 @@ The Release build was tested on 2026-12-30 with an Apple M5 Max, macOS 27.3 arm6
 | --- | --- | --- |
 | C1 | Full quality on first use, manual quality switching, persistence across windows and restarts, preserving settings on write failure, full-size output | [Quality tests](../../Tests/NanoVideo.Desktop.Ui.Tests/AdaptivePreviewTests.cs), measurements below |
 | C2, C3 | Seeking only from the ruler, clearing or marquee selection on empty space, one commit for moving keys across rows, independent X/Y curves | [Timeline and animation](creative-editing.md) |
-| C4, C6 | Following and pinned inspectors, no persistent type labels, collapsible sections, accepted and rejected hover, style linking and copying, video textures | [Inspector and drag and drop](inspector-and-components.md) |
+| C4, C6 | Following and pinned inspectors, no persistent type labels, collapsible sections, accepted and rejected hover, style linking and reverting, video textures | [Inspector and drag and drop](inspector-and-components.md) |
 | C5 | Shared validation for manual edits, editor tools and MCP, isolated preflight copies, separate checks for sessions, revisions and two kinds of history | [Batch isolation](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchIsolationTests.cs), [history](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchHistoryTests.cs) |
 | C7, C8 | Retaining edits by default when replacing a song, ranges, beat correction, chapters, targeted beat alignment and conflict recovery | [Music workflow](creative-editing.md) |
 | C9 | Component declarations, compilation fallback, per-frame diagnostics, revoking permission, script and material evaluation in a worker | [Components and permission](inspector-and-components.md) |

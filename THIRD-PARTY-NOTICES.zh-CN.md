@@ -2,6 +2,10 @@
 
 [English](THIRD-PARTY-NOTICES.md) · 简体中文
 
+## 随附字体
+
+[Noto Sans SC 2.004](Fonts/NotoSansSC/OFL.txt) 和 [Noto Serif SC 2.003](Fonts/NotoSerifSC/OFL.txt) 是未经修改的可变字体，按 SIL Open Font License 1.1 分发。字体文件和各自的版权及许可文本位于应用的 `Fonts/` 目录。向他人分发字体时请一并保留对应的许可文本。
+
 ## AegiNext
 
 NanoVideo 的原生媒体、依赖准备和安装器参考或改编自 [AegiNext](https://github.com/Yohuke-no-Symphony/Aegisub-NEXT/tree/dc09609d4965f10d496a780c859d26b3b7b3d2c0)，基准提交为 `dc09609d4965f10d496a780c859d26b3b7b3d2c0`。原作由 AegiNext 项目贡献者编写，随附 [GNU GPL v3](LICENSE)。

@@ -60,7 +60,7 @@ public static class ResourceReferences
         var sequence = resourceId == document.TimelineId ? document.Sequence :
             document.Timelines.FirstOrDefault(t => t.Id == resourceId)?.Sequence;
         return sequence is null ? [] : TimelineResources(sequence)
-            .Concat(ProjectReferences.Suspended(sequence).Select(item => item.Edit.FontResourceId).OfType<Guid>());
+            .Concat(ProjectReferences.Suspended(sequence).Select(item => item.Edit.FontAssetId).OfType<Guid>());
     }
 
     internal static IEnumerable<Guid> TimelineResources(TimelineSequence sequence, bool includeMaterialTextures = true)
@@ -75,24 +75,16 @@ public static class ResourceReferences
             {
                 foreach (var edit in clip.PropertyOverrides)
                 {
-                    if (edit.FontResourceId is { } resource)
+                    if (edit.FontAssetId is { } resource)
                     {
                         yield return resource;
                     }
                 }
                 if (clip.Text is { } text)
                 {
-                    if (text.StyleId is { } id)
+                    foreach (var reference in TextReferences(text))
                     {
-                        yield return id;
-                    }
-                    if (text.FontAssetId is { } font)
-                    {
-                        yield return font;
-                    }
-                    foreach (var item in text.Runs.Select(r => r.Style.FontAssetId).OfType<Guid>())
-                    {
-                        yield return item;
+                        yield return reference.Id;
                     }
                 }
             }
@@ -113,6 +105,29 @@ public static class ResourceReferences
             }
         }
     }
+
+    // A snapshot contains every style property, including inherited values that can be stale.
+    internal static IEnumerable<(Guid Id, string Field)> TextReferences(TextLayer text)
+    {
+        if (text.StyleId is { } style)
+        {
+            yield return (style, "textStyle");
+        }
+        if (text.FontAssetId is { } font && (!text.StyleId.HasValue || text.Overrides.Contains(nameof(TextStyle.FontAssetId))))
+        {
+            yield return (font, "font");
+        }
+        foreach (var run in text.Runs)
+        {
+            if (run.Style.FontAssetId is { } id && run.Fields.Contains(nameof(TextStyle.FontAssetId)))
+            {
+                yield return (id, "runFont");
+            }
+        }
+    }
+
+    internal static IEnumerable<Guid> StyleFonts(ProjectDocument document) =>
+        document.Resources.Where(item => !item.Missing && item.Extension == ".nvstyle").SelectMany(Parse);
 
     private static IEnumerable<Guid> Parse(ProjectResource resource)
     {

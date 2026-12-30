@@ -78,8 +78,8 @@ internal sealed partial class McpEditBatch
         {
             throw McpInputs.Invalid("value");
         }
-        if (input.Has("assetId") || raw != key || inherit && (key == "FontAssetId" ||
-            target.Fields(call.Studio).Any(field => field.Address.Target.Property == key && field.AssetKind.HasValue)))
+        if (input.Has("assetId") || raw != key || inherit && target.Fields(call.Studio)
+            .Any(field => field.Address.Target.Property == key && (field.ProjectFont || field.AssetKind.HasValue)))
         {
             if (input.Has("value") || input.Has("text") || op == "binding_set" && (!input.Has("assetId") || inherit) ||
                 op is "binding_set" or "binding_remove" && input.Data.EnumerateObject().Any(p =>
@@ -97,6 +97,11 @@ internal sealed partial class McpEditBatch
         }
         var field = target.Field(call.Studio, key);
         var edit = inherit ? new CompositionOverride(field.Address) : ValueEdit(field, input);
+        if (key == nameof(TextStyle.FaceIndex) && target.Clip is { Text: { } title } && target.Clip.Id == id && edit.Value is { } face)
+        {
+            var resolved = TextStyles.Resolve(title, target.Document.Resources);
+            call.Studio.RequireFontFace(target.Document, resolved.FontAssetId, face.Scalar);
+        }
         if (target.Effect is not null && edit.Value is { } changed)
         {
             target.CheckEffectValue(key, changed);
@@ -176,11 +181,6 @@ internal sealed partial class McpEditBatch
         var graphId = input.MaybeId("graphId");
         var reference = McpPropertyRules.Reference(call.Studio, document, id, raw, target, graphId);
         var assetId = input.MaybeId("assetId");
-        if (input.Optional("mode") == "inherit" && target?.Outer is null && raw == nameof(TextStyle.FontAssetId) && target is not null)
-        {
-            results.Add(new { op, objectId = id, field = raw, mode = "inherit" });
-            return RestoreStyleField(target, raw);
-        }
         if (input.Optional("mode") == "inherit" && target?.Outer is null && reference.InheritedFrom is null)
         {
             throw McpInputs.Invalid("mode");
@@ -208,11 +208,15 @@ internal sealed partial class McpEditBatch
         {
             throw McpInputs.Invalid("mode");
         }
-        var restored = text with { Overrides = text.Overrides.Where(name => name != key).ToArray() };
+        var restored = TextStyles.Revert(text, target.Root.Resources, [key]);
+        if (restored == text)
+        {
+            return target.Root;
+        }
         return target.Root with
         {
             Sequence = TimelineProperties.ChangeClip(target.Root.Sequence, target.ObjectId, clip =>
-                clip with { Text = TextStyles.Resolve(restored, target.Root.Resources) })
+                clip with { Text = restored })
         };
     }
 

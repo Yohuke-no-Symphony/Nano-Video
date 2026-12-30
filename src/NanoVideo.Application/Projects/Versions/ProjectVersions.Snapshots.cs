@@ -56,7 +56,7 @@ public sealed partial class ProjectVersions
                 inputs.Add(Path.GetFullPath(item.Path, project.DirectoryPath));
                 if (stored is null)
                 {
-                    await item.SaveAsync(project.DirectoryPath, destination, token).ConfigureAwait(false);
+                    await item.SaveAsync(project.DirectoryPath, destination, project.Document, token).ConfigureAwait(false);
                 }
                 else
                 {

@@ -12,7 +12,7 @@ public sealed partial class ProjectVersions
         foreach (var item in VersionSource.Enumerate(document))
         {
             token.ThrowIfCancellationRequested();
-            var path = item.Original(project.DirectoryPath);
+            var path = item.Original(project.DirectoryPath, project.Document);
             string hash;
             long length;
             if (item.Content is not null)

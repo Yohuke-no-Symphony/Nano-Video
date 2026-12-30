@@ -3,6 +3,7 @@ using System.Text.Json;
 using Avalonia.Headless.XUnit;
 using ModelContextProtocol.Client;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Automation;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
@@ -91,6 +92,8 @@ public sealed class McpDesktopRoundTripTests
                             start = new { frame = 6 }, duration = new { frame = 6 } }
                     }
                 });
+                var font = Assert.Single(studio.Document.Resources, resource => resource.Id == DefaultFonts.SansId);
+                Assert.True(File.Exists(AssetDisk.Resolve(studio.File!.DirectoryPath, font.Path) + ".meta"));
                 var ids = inserted.GetProperty("tempIds");
                 var request = new
                 {

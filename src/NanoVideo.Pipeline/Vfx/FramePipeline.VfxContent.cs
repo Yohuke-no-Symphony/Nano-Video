@@ -8,11 +8,12 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
-    private static Clip? VfxSource(ProjectDocument document, EffectInstance effect)
+    private Clip? VfxSource(ProjectDocument document, EffectInstance effect)
     {
         var source = document.Sequence.Tracks.SelectMany(t => t.Clips)
             .FirstOrDefault(c => c.Effects.Any(item => item.Id == effect.Id));
-        return source?.Text is { } text ? source with { Text = TextStyles.Resolve(text, document.Resources) } : source;
+        return source is { ContentDisabled: false, Text: { } text }
+            ? source with { Text = fonts.Resolve(text, document.Resources) } : source;
     }
 
     private VfxEmission? EmitFromContent(VfxPlayback state, double seconds, PropertyFrame? properties)
@@ -33,7 +34,7 @@ internal sealed partial class FramePipeline
             Action<SKCanvas> draw;
             if (layer.Text is { } text)
             {
-                draw = canvas => TextPass.Draw(canvas, bounds, text, FontPath, new SKSize(Size.Width, Size.Height), motion);
+                draw = canvas => TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts);
             }
             else if (layer.Shape is { } shape)
             {

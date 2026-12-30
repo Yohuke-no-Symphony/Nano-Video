@@ -9,44 +9,38 @@ namespace NanoVideo.Export.Tests;
 
 public sealed class CompositionInstanceTests
 {
-    [Theory]
-    [InlineData(".ttc")]
-    [InlineData(".otc")]
-    public async Task InstanceSystemFamilyProjectFontAndUnpublishedTextProduceTheirOwnPixels(string extension)
+    [Fact]
+    public async Task ProjectFontOverridesAndUnpublishedTextRenderIndependentlyInNestedTimelines()
     {
         var directory = Directory.CreateTempSubdirectory("nv-instance-text-");
         try
         {
-            // Exercise a real project font without shipping a platform font or assuming where fonts are installed.
-            var family = SKFontManager.Default.FontFamilies.FirstOrDefault(name =>
-                name.Contains("Mono", StringComparison.OrdinalIgnoreCase) || name is "Consolas" or "Menlo" or "Courier New");
-            Assert.NotNull(family);
-            using var face = SKTypeface.FromFamilyName(family);
-            using var stream = face.OpenStream(out var index);
-            using var data = SKData.Create(stream);
-            var font = new ProjectResource(Guid.NewGuid(), "Assets/Local" + extension);
+            var sans = new ProjectResource(Guid.NewGuid(), "Assets/Sans.ttf");
+            var serif = new ProjectResource(Guid.NewGuid(), "Assets/Serif.ttf");
             directory.CreateSubdirectory("Assets");
-            File.WriteAllBytes(Path.Combine(directory.FullName, font.Path), data.ToArray());
+            File.Copy(DefaultFonts.PathFor(DefaultFonts.SansId)!, Path.Combine(directory.FullName, sans.Path));
+            File.Copy(DefaultFonts.PathFor(DefaultFonts.SerifId)!, Path.Combine(directory.FullName, serif.Path));
             var title = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 1)
             {
-                Text = new("Wi") { FontSize = 30, FontAssetId = font.Id, FaceIndex = index }
+                Text = new("文i") { FontSize = 30, FontAssetId = sans.Id }
             };
             var child = Timeline("Card", title);
             var inherited = new Clip(Guid.NewGuid(), "Original", ClipKind.Composition, 0, 1) { CompositionId = child.Id };
-            var system = CompositionProperties.Change(inherited, new(new(title.Id, "Family")),
-                p => p with { Text = SKTypeface.Default.FamilyName }) with { Id = Guid.NewGuid(), Start = 1 };
-            var project = CompositionProperties.Change(system, new(new(title.Id, "FontAssetId")),
-                p => p with { FontAssetId = font.Id }) with { Id = Guid.NewGuid(), Start = 2 };
-            project = CompositionProperties.Change(project, new(new(title.Id, "FaceIndex")), p => p with { Value = index });
+            var address = new CompositionAddress(new(title.Id, nameof(TextStyle.FontAssetId)));
+            var changed = CompositionProperties.Change(inherited, address, p => p with { FontAssetId = serif.Id })
+                with { Id = Guid.NewGuid(), Start = 1 };
+            var restored = CompositionProperties.Change(changed, address, p => p.InheritValue())
+                with { Id = Guid.NewGuid(), Start = 2 };
             var legacy = inherited with { Id = Guid.NewGuid(), Start = 3, TextOverrides = new() { [title.Id] = "i" } };
-            var main = Timeline("Show", inherited, system, project, legacy);
+            var main = Timeline("Show", inherited, changed, restored, legacy);
             var document = new ProjectDocument(main.Name, 64, 64, main.FrameRate)
             {
                 TimelineId = main.Id, TimelineName = main.Name, Timelines = [main, child], Sequence = main.Sequence,
-                Resources = [font]
+                Resources = [sans, serif]
             };
             var file = new ProjectFile(Path.Combine(directory.FullName, "Show.nvproj"), document);
-            using var pipeline = await FramePipeline.LoadAsync(file, default, false);
+            using var pipeline = await FramePipeline.LoadAsync(file, default,
+                fontIssue: issue => throw new InvalidDataException(issue.Message));
             async Task<byte[]> Pixels(long frame)
             {
                 var draw = await pipeline.EvaluateAsync(new(frame, main.FrameRate), default);

@@ -90,7 +90,8 @@ public sealed class ComponentImageReferenceTests
             Dispatcher.UIThread.RunJobs();
             var dialog = Assert.Single(window.OwnedWindows.OfType<AssetSelectionWindow>());
             var choices = Assert.IsType<AssetSelectionViewModel>(dialog.DataContext).Matches;
-            Assert.Equal([null, image.Id], choices.Select(choice => choice.Id));
+            Assert.Equal([image.Id, null], choices.Select(choice => choice.Id));
+            Assert.Equal(AssetChoiceKind.Clear, choices[^1].Kind);
             dialog.Close();
             Dispatcher.UIThread.RunJobs();
             Assert.Same(before, studio.Document);

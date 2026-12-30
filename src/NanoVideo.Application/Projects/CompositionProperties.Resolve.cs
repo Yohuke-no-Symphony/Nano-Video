@@ -193,20 +193,11 @@ public static partial class CompositionProperties
         }
         if (name == nameof(TextStyle.FontAssetId) && clip.Text is { } title && edit.FontAssetId.HasValue)
         {
-            var font = title with { FontAssetId = edit.FontResourceId, FaceIndex = 0 };
-            return clip with { Text = TextStyles.Change(title, font, [name, nameof(TextStyle.FaceIndex)]) };
+            return clip with { Text = TextStyles.SetFont(title, edit.FontAssetId, source.Resources) };
         }
         if (clip.Text is { } layer && typography.TryGetValue(name, out var field))
         {
-            if (name == nameof(TextStyle.Family) && edit.Text is { } family)
-            {
-                var system = layer with { Family = family, FontAssetId = null, FaceIndex = 0 };
-                return clip with
-                {
-                    Text = TextStyles.Change(layer, system, [name, nameof(TextStyle.FontAssetId), nameof(TextStyle.FaceIndex)])
-                };
-            }
-            var style = TextStyles.Snapshot(layer);
+            var style = TextStyles.Snapshot(TextStyles.Resolve(layer, source.Resources));
             if (edit.Value is { Count: 1 } number)
             {
                 var typed = field.PropertyType.IsEnum ? Enum.ToObject(field.PropertyType, (int)number.X)
@@ -217,7 +208,8 @@ public static partial class CompositionProperties
             {
                 return clip;
             }
-            return clip with { Text = TextStyles.Change(layer, style, [name]) };
+            return clip with { Text = TextStyles.Change(layer, style, name == nameof(TextStyle.FaceIndex)
+                ? [nameof(TextStyle.FontAssetId), name] : [name]) };
         }
         if (edit.Value is not { } value)
         {

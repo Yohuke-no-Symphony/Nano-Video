@@ -113,6 +113,11 @@ function Test-NanoVideoManagedPayload
         Assert-NonemptyFile "$Payload/$file"
     }
     Assert-MatchingFile "$script:RepositoryRoot/src/NanoVideo.Desktop/Automation/Skills/nanovideo-mcp/SKILL.md" "$Payload/Skills/nanovideo-mcp/SKILL.md"
+    foreach ($font in 'NotoSansSC','NotoSerifSC')
+    {
+        Assert-MatchingFile "$script:RepositoryRoot/Fonts/$font/$font.ttf" "$Payload/Fonts/$font/$font.ttf"
+        Assert-MatchingFile "$script:RepositoryRoot/Fonts/$font/OFL.txt" "$Payload/Fonts/$font/OFL.txt"
+    }
     foreach ($file in 'Tomlyn.dll','YamlDotNet.dll','mcp/ModelContextProtocol.dll','mcp/ModelContextProtocol.Core.dll',
         'mcp/ModelContextProtocol.AspNetCore.dll','mcp/Microsoft.Extensions.AI.Abstractions.dll','mcp/System.Private.CoreLib.dll')
     {
@@ -327,10 +332,16 @@ function Test-NanoVideoOfflineExport
         $frameRate = @{ Numerator = 12; Denominator = 1 }
         $clip = @{ Id = [guid]::NewGuid(); Name = 'Video'; Kind = 'Video'; AssetId = $asset; Start = 0; Duration = 0.25; IncludeAudio = $true }
         $track = @{ Id = [guid]::NewGuid(); Name = 'Track'; Kind = 'Standard'; Clips = @($clip) }
+        $title = @{
+            Id = [guid]::NewGuid(); Name = 'Title'; Kind = 'Text'; Start = 0; Duration = 0.25
+            Text = @{ Content = '字 Aa'; FontSize = 18; Weight = 550 }
+            Box = @{ Width = 64; Height = 64 }
+        }
+        $titles = @{ Id = [guid]::NewGuid(); Name = 'Titles'; Kind = 'Standard'; Clips = @($title) }
         $sequence = @{
             Id = $timeline; Name = 'Timeline'; Path = ''; Width = 64; Height = 64; FrameRate = $frameRate
             Export = @{ EncodeMode = 'Cpu'; DecodeMode = 'Cpu'; CopyCompatibleAudio = $false }
-            Sequence = @{ Tracks = @($track) }
+            Sequence = @{ Tracks = @($titles, $track) }
         }
         $document = @{
             FormatVersion = 1; Name = 'Smoke'; TimelineId = $timeline; Width = 64; Height = 64; FrameRate = $frameRate

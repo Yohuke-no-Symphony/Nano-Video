@@ -10,7 +10,6 @@ using NanoVideo.Graph;
 using NanoVideo.Media;
 using NanoVideo.Rendering;
 using NanoVideo.Timeline;
-using SkiaSharp;
 using ProjectAssetType = NanoVideo.Core.Assets.AssetType;
 
 namespace NanoVideo.Desktop.Studio;
@@ -29,7 +28,7 @@ internal sealed partial class StudioController
         {
             throw new InvalidOperationException(UiLanguage.Get("InspectorFieldLocked"));
         }
-        if (assetId is { } id && !(id == Guid.Empty && descriptor.Address is not null && descriptor.AcceptedTypes.Contains("Font")))
+        if (assetId is { } id)
         {
             if (descriptor.AcceptedTypes.Contains("Track") && document.Sequence.Tracks.Any(t => t.Id == id) ||
                 descriptor.AcceptedTypes.Contains("Clip") && document.Sequence.Tracks.Any(t => t.Clips.Any(c => c.Id == id)))
@@ -44,7 +43,7 @@ internal sealed partial class StudioController
             }
             // A dry run or an in-progress batch can see assets that are not in the displayed tree yet.
             var item = ReferenceEquals(document, Document) ? assets.Model.Describe(id) :
-                AssetDatabase.DescribeAssets(document).FirstOrDefault(asset => asset.Id == id);
+                AssetDatabase.DescribeAssets(document).FirstOrDefault(asset => asset.Id == id) ?? DefaultFonts.Describe(id);
             if (item is null && GraphPresets.All.FirstOrDefault(graph => graph.Id == id) is { } preset)
             {
                 item = new(id, preset.Name, ProjectAssetType.Graph, null, Guid.Empty, "", GraphKind: preset.Kind);
@@ -126,20 +125,17 @@ internal sealed partial class StudioController
         {
             return null;
         }
-        var location = File is { } file && item.Path is { } relative ? AssetDisk.Resolve(file.DirectoryPath, relative) : item.Path;
+        var location = File is { } file && item.Path is { } relative ? AssetDisk.Resolve(file.DirectoryPath, relative) :
+            item.Path ?? (item.Type == ProjectAssetType.Font ? DefaultFonts.PathFor(item.Id) : null);
         if (location is { Length: > 0 } path)
         {
             if (!System.IO.File.Exists(path))
             {
                 return UiLanguage.Get("Missing");
             }
-            if (item.Type == ProjectAssetType.Font)
+            if (item.Type == ProjectAssetType.Font && !FontResolver.IsValid(path, 0))
             {
-                using var face = SKTypeface.FromFile(path, 0);
-                if (face is null)
-                {
-                    return UiLanguage.Get("InspectorInvalidFont");
-                }
+                return UiLanguage.Get("InspectorInvalidFont");
             }
             if (field.RequiresAudio && item.Type is ProjectAssetType.Video or ProjectAssetType.Audio &&
                 !MediaProbe.ReadAsync(path).GetAwaiter().GetResult().HasAudio)
@@ -224,12 +220,13 @@ internal sealed partial class StudioController
                         var resolved = TextStyles.Resolve(text, document.Resources);
                         return new(new(id, field, ["Font"], resolved.FontAssetId, true)
                         {
-                            Locked = locked, InheritedFrom = text.StyleId, IsOverride = text.Overrides.Contains(field)
-                        }, value => Replace(clip with
+                            Locked = locked, InheritedFrom = text.StyleId,
+                            IsOverride = text.Overrides.Contains(field) || text.Overrides.Contains(nameof(TextStyle.FaceIndex))
+                        }, value =>
                         {
-                            Text = TextStyles.Change(text, resolved with { FontAssetId = value, FaceIndex = 0 },
-                                [nameof(TextStyle.FontAssetId), nameof(TextStyle.FaceIndex)])
-                        }));
+                            var changed = TextStyles.SetFont(text, value, document.Resources);
+                            return changed == text ? document : Replace(clip with { Text = changed });
+                        });
                     }
                 }
                 if (field == nameof(Clip.AssetId) && clip.Kind is ClipKind.Image or ClipKind.Video or ClipKind.Audio or ClipKind.Midi)

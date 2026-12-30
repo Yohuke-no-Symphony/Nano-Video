@@ -9,7 +9,8 @@ namespace NanoVideo.Application.Projects;
 public static partial class CompositionProperties
 {
     private static readonly Dictionary<string, PropertyInfo> typography = typeof(TextStyle).GetProperties()
-        .Where(p => p.PropertyType != typeof(Guid?) && !LayerChannels.Supports(p.Name)).ToDictionary(p => p.Name);
+        .Where(p => p.PropertyType != typeof(Guid?) && p.Name != nameof(TextStyle.Family) &&
+            !LayerChannels.Supports(p.Name)).ToDictionary(p => p.Name);
 
     private static AssetKind? AssetType(Clip clip) => clip.Kind switch
     {
@@ -147,11 +148,11 @@ public static partial class CompositionProperties
             var resolved = TextStyles.Resolve(text, document.Resources);
             clip = clip with { Text = resolved };
             yield return Field(nameof(TextLayer.Content)) with { Text = text.Content };
-            yield return Field(nameof(TextStyle.FontAssetId)) with { ProjectFont = true, AssetId = resolved.FontAssetId };
+            yield return Field(nameof(TextStyle.FontAssetId)) with { ProjectFont = true, AssetId = resolved.FontAssetId ?? DefaultFonts.SansId };
             foreach (var (name, property) in typography)
             {
                 var value = property.GetValue(resolved);
-                yield return value is string family ? Field(name) with { Text = family } : Field(name) with
+                yield return Field(name) with
                 {
                     Value = new PropertyValue(Convert.ToDouble(value)), Toggle = value is bool, Color = value is uint
                 };

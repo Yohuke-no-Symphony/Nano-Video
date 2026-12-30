@@ -82,7 +82,11 @@ internal sealed class TextSelectionModel(TimelineEditorViewModel editor, Guid? f
         {
             foreach (var (_, clip) in selected)
             {
-                sequence = TimelineProperties.ChangeClip(sequence, clip.Id, c => c with { Text = change(c.Text!) });
+                var next = change(clip.Text!);
+                if (next != clip.Text)
+                {
+                    sequence = TimelineProperties.ChangeClip(sequence, clip.Id, c => c with { Text = next });
+                }
             }
             return sequence;
         });

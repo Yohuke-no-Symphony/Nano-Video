@@ -6,8 +6,10 @@ namespace NanoVideo.Rendering;
 
 public static class GeometryPass
 {
-    public static void Draw(SKCanvas canvas, IEnumerable<DrawCommand> commands, IReadOnlyDictionary<Guid, SKImage>? images = null)
+    public static void Draw(SKCanvas canvas, IEnumerable<DrawCommand> commands, IReadOnlyDictionary<Guid, SKImage>? images = null,
+        FontResolver? fonts = null)
     {
+        using var local = fonts is null ? new FontResolver() : null;
         using var paint = new SKPaint { IsAntialias = true };
         foreach (var command in commands)
         {
@@ -39,10 +41,9 @@ public static class GeometryPass
                     }
                     break;
                 case ShapeKind.Text:
-                    using (var typeface = SKFontManager.Default.MatchCharacter(LanguageCatalog.DefaultText("RenderFontSample")[0]))
-                    using (var font = new SKFont(typeface ?? SKTypeface.Default, command.Height))
+                    using (var label = new TextLabel(new(command.Content) { FontSize = command.Height }, fonts ?? local))
                     {
-                        canvas.DrawText(command.Content, 0, -font.Metrics.Ascent, SKTextAlign.Left, font, paint);
+                        label.Draw(canvas, 0, label.Ascent, paint);
                     }
                     break;
                 case ShapeKind.Image:

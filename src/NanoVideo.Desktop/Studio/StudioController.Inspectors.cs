@@ -40,9 +40,20 @@ internal sealed partial class StudioController
             }
         };
         Changed += RefreshPinnedInspectors;
-        UiLanguage.Changed += RefreshPinnedInspectors;
-        Window.Closed += (_, _) => UiLanguage.Changed -= RefreshPinnedInspectors;
+        UiLanguage.Changed += RefreshInspectorLanguage;
+        Window.Closed += (_, _) => UiLanguage.Changed -= RefreshInspectorLanguage;
         InspectSelection();
+    }
+
+    private void RefreshInspectorLanguage()
+    {
+        // The selected host keeps its controls across repeated selections, including localized picker choices.
+        if (selectedNode is null && SequenceEditor.Selection != default)
+        {
+            InspectSelection();
+        }
+        RefreshStyles();
+        RefreshPinnedInspectors();
     }
 
     private void FollowTimelineSelection(TimelineSelection selection)
@@ -241,8 +252,7 @@ internal sealed partial class StudioController
             header.AddMenu("SaveAs", "SaveAs", () => _ = RunAsync(() =>
             {
                 var style = TextStyles.Snapshot(TextStyles.Resolve(titleLayer, Document.Resources));
-                var copy = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle",
-                    id => JsonSerializer.Serialize(new TextStyleAsset(id, style), resourceJson));
+                var copy = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle", id => SerializeStyle(id, style));
                 EditStyleResource(copy);
                 return Task.CompletedTask;
             }));

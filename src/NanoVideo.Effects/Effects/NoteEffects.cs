@@ -49,11 +49,11 @@ public static class NoteEffects
         }
         paint.Style = SKPaintStyle.Fill;
         var text = data.BarIndex < 0 ? "—" : (data.BarIndex + 1).ToString("D3");
-        using var font = Font(text, 51);
+        using var label = Label(data, text, 51);
         paint.Color = new SKColor(0, 0, 0, 158);
-        Label(canvas, text, 0.5f, 1.5f, font, paint);
+        label.Draw(canvas, 0.5f, 1.5f, paint, SKTextAlign.Center, true);
         paint.Color = Ivory;
-        Label(canvas, text, 0, 0, font, paint);
+        label.Draw(canvas, 0, 0, paint, SKTextAlign.Center, true);
         paint.Color = Opacity(accent, 0.78f);
         for (var sign = -1; sign <= 1; sign += 2)
         {
@@ -64,6 +64,11 @@ public static class NoteEffects
 
     public static void DrawBars(SKCanvas canvas, EffectFrame data)
     {
+        using var local = data.Fonts is null ? new FontResolver() : null;
+        if (local is not null)
+        {
+            data = data with { Fonts = local };
+        }
         var speed = data.Speed > 0 ? data.Speed : 300;
         var accent = data.Color == 0 ? Gold : new SKColor(data.Color);
         using var save = new SKAutoCanvasRestore(canvas);
@@ -104,7 +109,6 @@ public static class NoteEffects
         var now = data.Frame.TimeSeconds;
         var bars = data.Bars;
         var current = data.BarIndex;
-        using var font = Font("000", 18);
         for (var i = 0; i < bars.Length; i++)
         {
             var x = 960 + (float)((bars[i] - now) * speed);
@@ -117,7 +121,8 @@ public static class NoteEffects
             canvas.DrawRect(x, -1, end - x, 1, paint);
             paint.Color = i == current ? accent : new SKColor(222, 214, 219);
             canvas.DrawRect(x, -17, 2, 13, paint);
-            Label(canvas, (i + 1).ToString("D3"), x + 24, -10.5f, font, paint);
+            using var label = Label(data, (i + 1).ToString("D3"), 18);
+            label.Draw(canvas, x + 24, -10.5f, paint, SKTextAlign.Center, true);
         }
     }
 }

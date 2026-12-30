@@ -6,14 +6,16 @@ Create a folder in Project and keep a shot's timeline, opening text style, mater
 
 ## Adjust text
 
-1. Add a text clip and open Styles from View. Pick a font and variant, then size, tracking, line height, fill, stroke, shadow and alignment. Store fonts to deliver in any project asset folder. Font collection indices start at 0.
+1. On an empty clip, open the source picker in primary content and select **Built-in → Text**. Open Styles from View. Text Style is optional. Drag a TTF, OTF, TTC or OTC file into Project, then drag that asset to Project font or select it with the round button. Choosing another file starts at face 0. Choosing the same file keeps the current index.
 2. Select text in the body field before changing color, bold or italic. Selection expands to complete combining sequences and emoji. Wrapping, margins, alignment and reference dimensions always affect the paragraph. Character reveal lays out the full paragraph first so visible characters stay on their lines.
 3. **B, I, U, S** toggle bold, italic, underline and strikethrough. A highlighted background indicates on and a corner dash indicates mixed selection. Use Left or Right to choose a button and Space to toggle. Unequal values display as mixed. A batch change edits just that field with one undo.
-4. In Inspector's header “…” menu, use Save As to save the appearance as `.nvstyle`. Drag it to another clip's Text Style field or choose it with the round button on the right to follow the style. Drag directly onto a timeline text clip for a one-time copy of the appearance. This removes any existing style link on the target.
+4. Use Save As in the Inspector header menu to create a `.nvstyle` file. Assigning it through a reference field, the Project menu or a drop onto a timeline text clip links that file. Click the file in Project to edit all clips that follow it. Check the filename at the top first.
 5. Choose a paragraph anchor on the nine-point grid or focus it and use arrow keys. The adjacent name indicates position in the layout box. Even with one character selected, anchoring affects the paragraph. Mixed anchors in multiple selection leave all nine points unselected.
-6. After linking, change font size on one clip. Use the field reset button to inherit again. Dragging in the same linked style preserves local overrides such as font size. Choosing None in Text Style unlinks while keeping appearance. Click a style file in Project to edit shared appearance. Check the filename atop the panel first.
+6. A local size of 96 px stays at 96 px when you switch from a 72 px style to a 48 px style. Revert that field to follow the current 48 px size. **Revert all overrides** acts on the current selection or the paragraph. Selected characters inherit the paragraph, and the paragraph inherits the linked style. Paragraph resets preserve character formatting. The font and its face index revert together. Clearing the style link preserves the current appearance.
 
-Clips save body text, local styling, reveal progress and animation. Presets save layout and appearance. Console helps locate missing fonts, and rendering uses available fallbacks. Preview and export share HarfBuzz shaping and Skia drawing. Export copies project fonts and verifies file digests. System fonts and fallback glyphs vary by machine.
+NanoVideo uses Noto Sans SC by default and also offers Noto Serif SC. The first reference copies the bundled file to `Assets/` with its own `.meta`. Keep both when moving the font. An old family name alone no longer selects a system font. Import the file and assign it to the affected text or style.
+
+Clips, precompositions, templates, built-in effects and script drawing commands share the same font resolver. Missing characters try bundled Sans SC, then Serif SC. Console identifies missing references, invalid faces and unsupported characters. Preview can use a fallback while you repair a broken reference. Export verifies the frozen files and fails on unresolved references, invalid faces or characters still missing.
 
 ## Drag references from Project
 
@@ -22,12 +24,12 @@ Select an object in Inspector, then drag a file from Project onto a field. Inspe
 | Field | File | Effect |
 | --- | --- | --- |
 | Clip asset | Matching media | Replace this clip's source |
-| Text style | `.nvstyle` | Link a style. Drop on the timeline text clip to copy appearance only |
+| Text style | `.nvstyle` | Link the file and preserve local overrides when switching styles |
 | Effect graph or material instance | `.nvgraph` or `.nvmat` with matching purpose | Replace graph or material and retain compatible inputs and overrides |
 | Material shader or individual pass | Project `.hlsl` | Change main or per-pass shader. Individual passes can restore inheritance |
 | Ordinary material file texture | Image or video | Change the material for every inheriting instance. Check reference count in material Inspector first |
 | Ordinary clip effect texture | Image or video | Override this instance, even when dropping the source file again. Choose the first item to follow the material |
-| Project font | Available font file | Use the first face, then choose another index for collections |
+| Project font | TTF, OTF, TTC or OTC | Choose a file and, for a collection, a zero-based face index |
 | Music source or effect audio input | Audio or video with sound | Whole files only. Music sources also accept MIDI. Replacement clears corrected beats |
 | Node property | Matching media, material, node script or subgraph | Update the draft, then apply to write the node |
 | Precomposition source | Eligible `.nvtimeline` | Link the selected precomposition clip to another timeline |

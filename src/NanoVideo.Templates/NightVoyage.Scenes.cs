@@ -13,12 +13,12 @@ public static partial class NightVoyage
         };
         var english = new Clip(Guid.NewGuid(), story.Subheading, ClipKind.Text, 0, DURATION)
         {
-            Text = new(story.Subtitle) { FontSize = 28, Tracking = 9, Color = 0xFFF2E9D1 },
+            Text = new(story.Subtitle) { FontAssetId = DefaultFonts.SansId, FontSize = 28, Tracking = 9, Color = 0xFFF2E9D1 },
             Box = new(910, 74), Transform = new() { Position = new(0, 145) }
         };
         var album = new Clip(Guid.NewGuid(), story.Series, ClipKind.Text, 0, DURATION)
         {
-            Text = new(story.Collection) { FontSize = 26, Tracking = 12, Color = 0xFFFFDA97, Family = "Songti SC" },
+            Text = new(story.Collection) { FontSize = 26, Tracking = 12, Color = 0xFFFFDA97, FontAssetId = DefaultFonts.SerifId },
             Box = new(360, 70), Transform = new() { Position = new(0, -147) }
         };
         Track Line(int side)

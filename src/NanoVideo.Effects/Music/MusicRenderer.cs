@@ -5,6 +5,7 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Graph;
 using NanoVideo.Localization;
+using NanoVideo.Rendering;
 using NanoVideo.Rendering.Effects;
 using SkiaSharp;
 
@@ -28,7 +29,7 @@ public sealed record MusicRenderer(MusicVisual Definition, Action<SKCanvas, Effe
         score.Query(now - .34, now + 474 / speed);
 
     public Action<SKCanvas> Evaluate(SKSizeI size, VisualNode node, string label, FrameContext frame,
-        ScorePerformance? performance, NoteGroupScheme? scheme, float[] spectrum, float arcHeight)
+        ScorePerformance? performance, NoteGroupScheme? scheme, float[] spectrum, float arcHeight, FontResolver? fonts = null)
     {
         float Parameter(string name, float fallback)
         {
@@ -56,7 +57,7 @@ public sealed record MusicRenderer(MusicVisual Definition, Action<SKCanvas, Effe
             anchor.X, anchor.Y, (float)node.Gain, node.Color,
             Parameter("SwitchTime", 0), speed, frame.Chapter.Title, score?.LowPitches, score?.HighPitches,
             GroupNames: grouped?.Names, Layout: layout, ArcHeight: arcHeight, Definitions: grouped?.Definitions,
-            Style: NoteStyle.Read(node.Settings));
+            Style: NoteStyle.Read(node.Settings)) { Fonts = fonts };
         return canvas =>
         {
             using var restore = new SKAutoCanvasRestore(canvas);

@@ -73,7 +73,7 @@ public sealed class CompositionPropertyTests
     }
 
     [Fact]
-    public void EditingTheSystemFamilyDropsTheLinkedProjectFontForThisInstanceOnly()
+    public void InstanceChangesAndRevertsFontAndFaceTogetherWithoutExposingSystemFamilies()
     {
         var styleId = Guid.NewGuid();
         var font = new ProjectResource(Guid.NewGuid(), "Assets/Heading.ttc");
@@ -87,17 +87,26 @@ public sealed class CompositionPropertyTests
         };
         TextLayer Read(Clip clip) => TextStyles.Resolve(CompositionGraph.Resolve(document, clip).Sequence.Tracks[0].Clips[0].Text!,
             document.Resources);
-        var address = new CompositionAddress(new(title.Id, nameof(TextStyle.Family)));
-        var updated = CompositionProperties.Change(instance, address, p => p with { Text = "Sans" });
-        Assert.Equal("Sans", Read(updated).Family);
-        Assert.Null(Read(updated).FontAssetId);
+        var family = new CompositionAddress(new(title.Id, nameof(TextStyle.Family)));
+        Assert.DoesNotContain(CompositionProperties.Fields(CompositionGraph.Resolve(document, instance)), f => f.Address == family);
+        Assert.Throws<ArgumentException>(() => CompositionProperties.Change(instance, family, p => p with { Text = "Sans" }));
+        var address = new CompositionAddress(new(title.Id, nameof(TextStyle.FontAssetId)));
+        var face = new CompositionAddress(new(title.Id, nameof(TextStyle.FaceIndex)));
+        var updated = CompositionProperties.Change(instance, address, p => p with { FontAssetId = DefaultFonts.SerifId });
+        Assert.Equal(DefaultFonts.SerifId, Read(updated).FontAssetId);
         Assert.Equal(0, Read(updated).FaceIndex);
+        updated = CompositionProperties.Change(updated, face, p => p with { Value = 1 });
+        Assert.Same(updated, CompositionProperties.Change(updated, address, p => p with { FontAssetId = DefaultFonts.SerifId }));
+        Assert.Equal(1, Read(updated).FaceIndex);
         Assert.Equal(font.Id, Read(instance).FontAssetId);
-        Assert.Equal(3, Read(CompositionProperties.Change(updated, address, p => p.InheritValue())).FaceIndex);
+        var restored = CompositionProperties.Change(updated, address, p => p.InheritValue());
+        Assert.Empty(restored.PropertyOverrides);
+        Assert.Equal(3, Read(restored).FaceIndex);
+        Assert.Empty(CompositionProperties.Change(updated, face, p => p.InheritValue()).PropertyOverrides);
     }
 
     [Fact]
-    public void TemplateCopiesAnInstanceOnlyFontAndSystemFontChoiceDoesNotBecomeAnAsset()
+    public void TemplateCopiesAnInstanceOnlyFontAndNormalizesLegacyEmptyFontReferences()
     {
         var folder = Directory.CreateTempSubdirectory("nv-instance-font-");
         try
@@ -115,10 +124,9 @@ public sealed class CompositionPropertyTests
             Assert.True(ResourceReferences.IsReferenced(package.Document, font.Id));
             Assert.DoesNotContain(font.Id, ProjectReferences.Media(package.Document.Sequence));
             Assert.Contains(font.Path, CompositionResources.Detach(package.Document, instance.Id, "Copy").SharedEffects);
-            var local = CompositionProperties.Change(instance, address, p => p with { FontAssetId = Guid.Empty });
-            Assert.Null(Assert.Single(local.PropertyOverrides).FontResourceId);
-            Assert.True(Assert.Single(local.PropertyOverrides).HasValue);
-            Assert.Empty(CompositionProperties.Change(local, address, p => p.InheritValue()).PropertyOverrides);
+            Assert.Throws<ArgumentException>(() => CompositionProperties.Change(instance, address, p => p with { FontAssetId = Guid.Empty }));
+            var legacy = JsonSerializer.Serialize(new CompositionOverride(address) { FontAssetId = Guid.Empty });
+            Assert.True(JsonSerializer.Deserialize<CompositionOverride>(legacy)!.Empty);
             var catalog = new LibraryCatalog(folder.FullName);
             var template = catalog.OpenTimelineTemplate(catalog.SaveTemplate("Heading", package));
             var target = ProjectCreationService.Create(folder.FullName, ProjectDocument.CreateDefault("Target"));
@@ -127,16 +135,16 @@ public sealed class CompositionPropertyTests
             var copied = imported.Sequence.Tracks[0].Clips[0];
             var updated = CompositionGraph.Resolve(imported, copied);
             var field = Assert.Single(CompositionProperties.Fields(updated), f => f.ProjectFont);
-            var resource = Assert.Single(imported.Resources);
+            var resource = Assert.Single(imported.Resources, r => r.Id == field.AssetId);
             Assert.NotEqual(font.Id, field.AssetId);
             Assert.Equal(resource.Id, field.AssetId);
             Assert.Equal(field.Address, Assert.Single(updated.Sequence.Parameters).Address);
             Assert.Equal(field.Address, Assert.Single(copied.PropertyOverrides).Address);
             Assert.Equal("test font", File.ReadAllText(Path.Combine(created.DirectoryPath, resource.Path)));
-            var family = field.Address with { Target = field.Address.Target with { Property = nameof(TextStyle.Family) } };
-            var system = CompositionProperties.Change(copied, family, p => p with { Text = "Sans" });
-            Assert.Null(CompositionProperties.Local(system, field.Address));
-            Assert.Null(CompositionGraph.Resolve(imported, system).Sequence.Tracks[0].Clips[0].Text!.FontAssetId);
+            var restored = CompositionProperties.Change(copied, field.Address, p => p.InheritValue());
+            Assert.Null(CompositionProperties.Local(restored, field.Address));
+            Assert.Equal(DefaultFonts.SansId, Assert.Single(
+                CompositionProperties.Fields(CompositionGraph.Resolve(imported, restored)), f => f.ProjectFont).AssetId);
         }
         finally
         {

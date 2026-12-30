@@ -14,9 +14,7 @@ internal sealed partial class FramePipeline
     private readonly Dictionary<Guid, MaterialAsset> materials = [];
     private readonly Dictionary<Guid, MaterialProgram> materialPasses = [];
 
-    private string? FontPath(Guid id) =>
-        file.Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing && r.IsFont) is { } font
-            ? font.FrozenPath ?? AssetDisk.Resolve(file.DirectoryPath, font.Path) : null;
+    private string? FontPath(Guid id) => AssetCatalog.ResolveFont(file.Document, file.DirectoryPath, id);
 
     private MaterialAsset Material(Guid id)
     {
@@ -214,20 +212,21 @@ internal sealed partial class FramePipeline
     {
         if (commands.All(c => c.Material is null && c.TextStyleId is null))
         {
-            return canvas => GeometryPass.Draw(canvas, commands, images);
+            return canvas => GeometryPass.Draw(canvas, commands, images, fonts);
         }
         List<Action<SKCanvas>> draws = [];
         foreach (var command in commands)
         {
-            Action<SKCanvas> draw = canvas => GeometryPass.Draw(canvas, [command], images);
+            Action<SKCanvas> draw = canvas => GeometryPass.Draw(canvas, [command], images, fonts);
             if (command.Shape == ShapeKind.Text && command.TextStyleId is { } id)
             {
-                var text = TextStyles.Resolve(new(command.Content) { StyleId = id }, file.Document.Resources);
+                var text = fonts.Resolve(new(command.Content) { StyleId = id }, file.Document.Resources);
                 draw = canvas =>
                 {
                     using var restore = new SKAutoCanvasRestore(canvas);
                     canvas.RotateDegrees(command.Rotation, command.X + command.Width / 2, command.Y + command.Height / 2);
-                    TextPass.Draw(canvas, SKRect.Create(command.X, command.Y, command.Width, command.Height), text, FontPath, new SKSize(Size.Width, Size.Height));
+                    TextPass.Draw(canvas, SKRect.Create(command.X, command.Y, command.Width, command.Height), text,
+                        frameSize: new(Size.Width, Size.Height), fonts: fonts);
                 };
             }
             draws.Add(command.Material is { } instance

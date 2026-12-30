@@ -6,6 +6,19 @@ namespace NanoVideo.Rendering.Tests;
 public sealed class TextPassTests
 {
     [Fact]
+    public void ProjectVariableFontsUseTheRequestedWeightAndIgnoreSystemNames()
+    {
+        var layer = new TextLayer("片头 Aa") { FontAssetId = DefaultFonts.SansId, FontSize = 42 };
+        using var normal = Render(layer, fontPath: DefaultFonts.PathFor);
+        using var medium = Render(layer with { Weight = 550 }, fontPath: DefaultFonts.PathFor);
+        using var bold = Render(layer with { Bold = true }, fontPath: DefaultFonts.PathFor);
+        using var named = Render(layer with { FontAssetId = null, Family = "Times New Roman" });
+        Assert.NotEqual(normal.Bytes, medium.Bytes);
+        Assert.NotEqual(medium.Bytes, bold.Bytes);
+        Assert.Equal(normal.Bytes, named.Bytes);
+    }
+
+    [Fact]
     public void RunsAddressUtf16GraphemesAcrossCrLf()
     {
         var source = new TextLayer("A\u0301\r\nB") { Color = 0xFFFF0000, FontSize = 26, Alignment = ParagraphAlign.Left };

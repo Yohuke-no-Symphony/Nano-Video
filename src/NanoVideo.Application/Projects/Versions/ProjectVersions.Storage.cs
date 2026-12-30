@@ -85,7 +85,7 @@ public sealed partial class ProjectVersions
         var path = Path.Combine(Folder("objects"), $"{Guid.NewGuid():N}.tmp");
         try
         {
-            await source.SaveAsync(directory, path, token).ConfigureAwait(false);
+            await source.SaveAsync(directory, path, frozenDirectory is null ? project.Document : null, token).ConfigureAwait(false);
             var (hash, length) = await InspectAsync(path, token).ConfigureAwait(false);
             var dependency = new VersionDependency(item.Id, item.Kind, item.Path, hash, length);
             var destination = ObjectPath(hash);

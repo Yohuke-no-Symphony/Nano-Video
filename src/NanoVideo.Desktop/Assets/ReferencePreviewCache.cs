@@ -10,6 +10,7 @@ internal sealed class ReferencePreviewCache
     private readonly SemaphoreSlim decoder = new(1, 1);
     private readonly SemaphoreSlim waveforms = new(1, 1);
     private readonly SemaphoreSlim materials = new(1, 1);
+    private readonly SemaphoreSlim text = new(1, 1);
     private readonly Dictionary<(string Version, int Size), byte[]> cache = [];
     private readonly Queue<(string Version, int Size)> order = [];
     private int bytes;
@@ -26,6 +27,9 @@ internal sealed class ReferencePreviewCache
 
     internal Task<byte[]> ReadAsync(string version, int size, Func<Task<byte[]>> render, CancellationToken token) =>
         ReadCoreAsync(materials, "material|" + version, size, render, token);
+
+    internal Task<byte[]> ReadTextAsync(string version, int size, Func<byte[]> render, CancellationToken token) =>
+        ReadCoreAsync(text, "text|" + version, size, () => Task.FromResult(render()), token);
 
     private async Task<byte[]> ReadCoreAsync(SemaphoreSlim queue, string version, int size, Func<Task<byte[]>> render,
         CancellationToken token)

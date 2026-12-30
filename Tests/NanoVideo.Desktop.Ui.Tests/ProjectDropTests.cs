@@ -88,8 +88,7 @@ public sealed class ProjectDropTests
             Assert.Same(assigned, Object());
             Assert.True(assets.Model.Find(style)!.IsPinged);
             Click("BrowseAsset");
-            Assert.True(assigned.Picker.IsDropDownOpen);
-            assigned.Picker.IsDropDownOpen = false;
+            Assert.Single(window.OwnedWindows.OfType<AssetSelectionWindow>()).Close();
             Render();
             Group().IsExpanded = false;
             editor.Select(new(track.Id));
@@ -353,7 +352,10 @@ public sealed class ProjectDropTests
             var before = studio.Document;
             var picker = primary.GetVisualDescendants().OfType<AssetReferencePicker>()
                 .Single(field => field.Picker.Name == "StyleProjectFont");
-            Assert.Equal(1, picker.Picker.SelectedIndex);
+            Assert.Equal(resource.Name, picker.Picker.SelectedItem);
+            var foreign = new AssetTreeRow(resource.Id, resource.Name, null) { Resource = resource };
+            Assert.Equal(DragDropEffects.None, Drop(picker, foreign, default));
+            Assert.Same(before, studio.Document);
             Assert.Equal(DragDropEffects.Copy, Drop(picker, assets.Model.Find(resource.Id)!, default));
             Assert.Equal(3, studio.Document.Sequence.Tracks.Single().Clips.Single().Text!.FaceIndex);
             Assert.Same(before, studio.Document);
@@ -367,7 +369,7 @@ public sealed class ProjectDropTests
     }
 
     [AvaloniaFact]
-    public async Task TextStyleDropLinksOnlyTheInspectorTargetAndCopiesOnTheTimeline()
+    public async Task TextStyleDropLinksTheInspectorTargetAndTimelineTargetIndependently()
     {
         var root = Directory.CreateTempSubdirectory("nv-style-drop-");
         var window = App.CreateMainWindow();
@@ -377,7 +379,7 @@ public sealed class ProjectDropTests
         var style = new TextStyleAsset(Guid.NewGuid(), new() { FontSize = 44, Family = "Original" });
         var item = new ProjectResource(style.Id, "Assets/Title.nvstyle", JsonSerializer.Serialize(style));
         var a = new Clip(Guid.NewGuid(), "A", ClipKind.Text, 0, 12) { Text = new("Alpha") };
-        var b = new Clip(Guid.NewGuid(), "B", ClipKind.Text, 0, 12) { Text = new("Beta") { StyleId = item.Id } };
+        var b = new Clip(Guid.NewGuid(), "B", ClipKind.Text, 0, 12) { Text = new("Beta") };
         var first = new Track(Guid.NewGuid(), "First", TrackKind.Standard) { Clips = [a] };
         var second = new Track(Guid.NewGuid(), "Second", TrackKind.Standard) { Clips = [b] };
         var file = ProjectCreationService.Create(root.FullName, new ProjectDocument("Title", 320, 180, new(30))
@@ -411,6 +413,8 @@ public sealed class ProjectDropTests
             var stale = Style();
             Assert.Equal(0, Picker(primary).Picker.SelectedIndex);
             var original = studio.Document;
+            var foreign = new AssetTreeRow(item.Id, item.Name, null) { Resource = item };
+            Assert.Equal(DragDropEffects.None, Drop(Picker(primary), foreign, default));
             Assert.Equal(DragDropEffects.Copy, Drop(Picker(primary), stale, default, true));
             Assert.Same(original, studio.Document);
             Assert.Equal(DragDropEffects.None, Drop(Picker(primary), assets.Model.Find(original.TimelineId)!, default));
@@ -434,24 +438,41 @@ public sealed class ProjectDropTests
             var board = timeline.GetVisualDescendants().OfType<TimelineBoard>().Single();
             var row = editor.Rows.Single(r => r.IsTrack && r.Track.Id == second.Id);
             var point = new Point(TimelineBoard.HEADER + 3, row.Top + 7 - board.Offset);
+            Assert.Equal(DragDropEffects.None, Drop(board, foreign, point));
             Assert.Equal(DragDropEffects.Copy, Drop(board, Style(), point, true));
             Assert.Same(same, studio.Document);
             Assert.Equal(DragDropEffects.Copy, Drop(board, Style(), point));
-            Assert.Null(Text(1).StyleId);
+            Assert.Equal(style.Id, Text(1).StyleId);
             Assert.Equal("Beta", Text(1).Content);
             var next = item with
             {
                 Source = JsonSerializer.Serialize(style with { Style = style.Style with { Family = "Updated", FontSize = 60 } })
             };
             var linked = TextStyles.Resolve(Text(0), [next]);
-            var copied = TextStyles.Resolve(Text(1), [next]);
+            var timelineText = TextStyles.Resolve(Text(1), [next]);
             Assert.Equal(("Updated", 96d), (linked.Family, linked.FontSize));
-            Assert.Equal(("Original", 44d), (copied.Family, copied.FontSize));
+            Assert.Equal(("Updated", 60d), (timelineText.Family, timelineText.FontSize));
             Render();
+            var menu = pin.Body.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorMenu");
+            Assert.IsType<MenuFlyout>(menu.Flyout).Items.OfType<MenuItem>().Single(entry => entry.Name == "SaveAs")
+                .Command!.Execute(null);
+            Render();
+            var copy = Assert.Single(studio.Document.Resources, r => r.Extension == ".nvstyle" && r.Id != style.Id);
+            var saved = JsonSerializer.Deserialize<TextStyleAsset>(copy.Source)!;
+            Assert.Equal(copy.Id, saved.Id);
+            Assert.Equal(96, saved.Style.FontSize);
+            Assert.Equal(style.Id, Text(0).StyleId);
+            Assert.Equal(style.Id, Text(1).StyleId);
+            pin.Body.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "StyleRestoreFontSize")
+                .Command!.Execute(null);
+            Render();
+            Assert.Equal(44, Text(0).FontSize);
+            Assert.Empty(Text(0).Overrides);
             Picker(pin.Body).Picker.SelectedIndex = 0;
             Assert.Null(Text(0).StyleId);
+            Assert.Equal(44, Text(0).FontSize);
             Assert.Equal(b.Id, editor.Selection.ClipId);
-            Assert.Null(Text(1).StyleId);
+            Assert.Equal(style.Id, Text(1).StyleId);
         }
         finally
         {

@@ -101,7 +101,7 @@ public sealed class SuspendedCompositionTests
         var rootCopy = assets.Timeline(main.Id, "MainCopy", "Assets/MainCopy.nvtimeline");
         var childCopy = assets.Timeline(child.Id, "ChildCopy", "Assets/ChildCopy.nvtimeline");
         var edits = rootCopy.Sequence.Tracks[0].Clips[0].SuspendedOverrides!.Select(item => item.Edit).ToArray();
-        Assert.Equal(copies[font.Id], edits.Single(edit => edit.FontResourceId.HasValue).FontResourceId);
+        Assert.Equal(copies[font.Id], edits.Single(edit => edit.FontAssetId.HasValue).FontAssetId);
         var copied = Assert.Single(edits.SelectMany(edit => edit.LocalDrivers));
         Assert.NotEqual(driver.Id, copied.Id);
         Assert.Equal(childCopy.Sequence.Controllers[0].Id, copied.ControllerId);

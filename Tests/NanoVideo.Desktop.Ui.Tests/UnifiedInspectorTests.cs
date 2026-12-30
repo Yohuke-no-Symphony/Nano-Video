@@ -159,6 +159,68 @@ public sealed class UnifiedInspectorTests
     }
 
     [AvaloniaFact]
+    public async Task LegacyTextAndSharedStyleCanBindTheBundledSansFontExplicitly()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-legacy-font-");
+        var window = App.CreateMainWindow();
+        var host = new StudioHost(root.FullName);
+        host.Configure(host.Settings with { AutoRefreshAssets = false });
+        var studio = new StudioController(window, host);
+        var style = new TextStyleAsset(Guid.NewGuid(), new() { Family = "Old typeface", FaceIndex = 3 });
+        var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 2)
+        {
+            Text = TextStyles.Apply(new("Caption"), style.Style)
+        };
+        var track = new Track(Guid.NewGuid(), "Text", TrackKind.Standard) { Clips = [clip] };
+        var project = ProjectCreationService.Create(root.FullName, new ProjectDocument("Legacy", 320, 180, new(30))
+        {
+            Resources = [new(style.Id, "Assets/Title.nvstyle", JsonSerializer.Serialize(style))],
+            Sequence = new() { Tracks = [track] }
+        });
+        try
+        {
+            studio.Attach(project);
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+            var primary = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+            var assets = Assert.IsType<AssetTreeView>(tools[WorkbenchPanel.Assets]);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            var sans = DefaultFonts.Resources.Single(item => item.Id == DefaultFonts.SansId);
+            void Bind()
+            {
+                Render(window);
+                var picker = primary.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "StyleProjectFont");
+                Assert.Equal(0, picker.SelectedIndex);
+                Assert.StartsWith(UiLanguage.Get("StyleDefaultFont"), Assert.IsType<string>(picker.SelectedItem));
+                picker.SelectedItem = sans.Name;
+                Render(window);
+            }
+            void Verify(TextStyle changed)
+            {
+                Assert.Equal(DefaultFonts.SansId, changed.FontAssetId);
+                Assert.Equal(0, changed.FaceIndex);
+                Assert.Empty(changed.Family);
+            }
+            editor.Select(new(track.Id, clip.Id));
+            Bind();
+            Verify(studio.Document.Sequence.Tracks.Single().Clips.Single().Text!);
+            assets.SelectResource(style.Id);
+            Bind();
+            var resource = studio.Document.Resources.Single(item => item.Id == style.Id);
+            Verify(JsonSerializer.Deserialize<TextStyleAsset>(resource.Source)!.Style);
+            Assert.Single(studio.Document.Resources, item => item.Id == sans.Id);
+        }
+        finally
+        {
+            studio.Attach(project);
+            window.Close();
+            await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task SharedInspectorAndInstanceEditIndependentLiveTargets()
     {
         var root = Directory.CreateTempSubdirectory("nv-inspector-shared-");

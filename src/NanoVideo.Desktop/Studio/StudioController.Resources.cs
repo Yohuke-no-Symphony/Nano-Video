@@ -19,6 +19,15 @@ internal sealed partial class StudioController
 {
     private static readonly JsonSerializerOptions resourceJson = new() { WriteIndented = true };
 
+    private static string SerializeStyle(Guid id, TextStyle style)
+    {
+        if (!style.FontAssetId.HasValue && string.IsNullOrWhiteSpace(style.Family))
+        {
+            style = style with { FontAssetId = DefaultFonts.SansId };
+        }
+        return JsonSerializer.Serialize(new TextStyleAsset(id, style), resourceJson);
+    }
+
     private void SaveInspectorResource(ProjectResource item, string source)
     {
         _ = RunAsync(() =>
@@ -107,8 +116,7 @@ internal sealed partial class StudioController
         if (command == "NewStyle")
         {
             var style = CurrentStyle();
-            var created = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle",
-                key => JsonSerializer.Serialize(new TextStyleAsset(key, style), resourceJson));
+            var created = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle", key => SerializeStyle(key, style));
             EditStyleResource(created);
             return;
         }
@@ -141,17 +149,11 @@ internal sealed partial class StudioController
             else if (command == "Capture")
             {
                 RequireTextSelection();
-                SaveResource(item with { Source = JsonSerializer.Serialize(new TextStyleAsset(item.Id, CurrentStyle()), resourceJson) });
+                SaveResource(item with { Source = SerializeStyle(item.Id, textSelection.Current()) });
             }
-            else
+            else if (command == "Apply")
             {
-                var preset = ReadStyle(item);
-                if (command != "Link" || textSelection.Clips.Any(pair => pair.Clip.Text?.StyleId != item.Id))
-                {
-                    ChangeTextSelection(layer => command == "Link" ? ApplyTextReference(Document, layer, item.Id) :
-                        TextStyles.Apply(layer, preset, null));
-                }
-                Window.ShowPanel(WorkbenchPanel.Styles);
+                AssignTextAsset(item.Id, nameof(TextLayer.StyleId));
             }
         }
         else if (item.Extension == ".nvmat")
@@ -183,9 +185,7 @@ internal sealed partial class StudioController
         {
             if (command == "Apply")
             {
-                ChangeTextSelection(layer => TextStyles.Change(layer, layer with { FontAssetId = item.Id, FaceIndex = 0 },
-                    [nameof(TextStyle.FontAssetId), nameof(TextStyle.FaceIndex)]));
-                Window.ShowPanel(WorkbenchPanel.Styles);
+                AssignTextAsset(item.Id, nameof(TextStyle.FontAssetId));
             }
             else
             {
@@ -194,7 +194,24 @@ internal sealed partial class StudioController
         }
     }
 
-    private static void SelectOption(Panel panel, UiLabel title, string[] choices, int current, Action<int> select)
+    private void AssignTextAsset(Guid id, string field)
+    {
+        RequireTextSelection();
+        var original = Document;
+        var next = original;
+        foreach (var (_, clip) in textSelection.Clips)
+        {
+            next = SetReference(next, clip.Id, field, id);
+        }
+        editingStyle = null;
+        if (next != original)
+        {
+            SequenceEditor.Commit(sequence => sequence == original.Sequence ? next.Sequence : throw ReferenceChanged());
+        }
+        Window.ShowPanel(WorkbenchPanel.Styles);
+    }
+
+    private static InspectorRow SelectOption(Panel panel, UiLabel title, string[] choices, int current, Action<int> select)
     {
         var picker = new ComboBox { ItemsSource = choices, SelectedIndex = current, HorizontalAlignment = HorizontalAlignment.Stretch };
         picker.SelectionChanged += (_, _) =>
@@ -204,7 +221,9 @@ internal sealed partial class StudioController
                 select(picker.SelectedIndex);
             }
         };
-        panel.Children.Add(new InspectorRow(title, picker));
+        var row = new InspectorRow(title, picker);
+        panel.Children.Add(row);
+        return row;
     }
 
     internal static Image PreviewImage(Action<SKCanvas, SKSizeI> render, bool transparent = false)

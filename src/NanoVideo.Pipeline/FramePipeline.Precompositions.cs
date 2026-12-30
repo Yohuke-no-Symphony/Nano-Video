@@ -30,7 +30,7 @@ internal sealed partial class FramePipeline
                 continue;
             }
             var pipeline = await LoadAsync(file with { Document = child }, token, trusted, spectrumProgress, decodeMode,
-                    decoderSelected, shaderCheckpoints, scriptAssets, modules)
+                    decoderSelected, shaderCheckpoints, scriptAssets, modules, sharedFonts: fonts)
                 .ConfigureAwait(false);
             compositions.Add(clip.Id, pipeline);
             if (defaults)

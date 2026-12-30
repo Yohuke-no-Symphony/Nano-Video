@@ -14,9 +14,14 @@ internal static class AssetSelectionInteraction
         window.Opened += (_, _) =>
         {
             search.Focus();
-            if (model.Selected is { } selected)
+            if (model.Selected is { IsAction: false } selected)
             {
                 options.ScrollIntoView(selected);
+            }
+            else if (options.ItemCount > 0)
+            {
+                // A clear action may be last in a long list. Open at the first actual choice.
+                options.ScrollIntoView(0);
             }
         };
         window.AddHandler(InputElement.KeyDownEvent, Navigate, RoutingStrategies.Tunnel);
@@ -42,6 +47,10 @@ internal static class AssetSelectionInteraction
 
         void Navigate(object? sender, KeyEventArgs e)
         {
+            if (e.Source is ComboBox || (e.Source as Control)?.FindAncestorOfType<ComboBox>() is not null)
+            {
+                return;
+            }
             if (e.Key == Key.Escape)
             {
                 window.Close(null);

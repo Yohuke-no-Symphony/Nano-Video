@@ -18,9 +18,24 @@ public static class TextPass
         return [.. result];
     }
 
+    /// <summary>Check references and glyph coverage without generating weighted outlines or drawing.</summary>
+    public static FontIssue[] Inspect(TextLayer text, Func<Guid, string?>? fontPath = null)
+    {
+        List<FontIssue> issues = [];
+        using var fonts = new FontResolver(fontPath, issues.Add);
+        Inspect(text, fonts);
+        return [.. issues];
+    }
+
+    public static void Inspect(TextLayer text, FontResolver fonts)
+    {
+        using var paragraph = new TextParagraph(fonts);
+        paragraph.Shape(text, inspect: true);
+    }
+
     /// <summary>Lay out the full paragraph before changing individual glyph visibility so the remaining text stays in place.</summary>
     public static void Draw(SKCanvas canvas, SKRect box, TextLayer text, Func<Guid, string?>? fontPath = null,
-        SKSize? frameSize = null, Func<int, GlyphTransform>? motion = null)
+        SKSize? frameSize = null, Func<int, GlyphTransform>? motion = null, FontResolver? fonts = null)
     {
         if (text.Reveal <= 0 || box.IsEmpty || string.IsNullOrEmpty(text.Content))
         {
@@ -36,7 +51,8 @@ public static class TextPass
         {
             return;
         }
-        using var paragraph = new TextParagraph(fontPath);
+        using var local = fonts is null ? new FontResolver(fontPath) : null;
+        using var paragraph = new TextParagraph(fonts ?? local!);
         paragraph.Shape(text);
         if (paragraph.Clusters.Count == 0)
         {

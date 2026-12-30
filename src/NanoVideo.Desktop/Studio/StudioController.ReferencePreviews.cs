@@ -2,6 +2,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Rendering;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Studio;
@@ -14,28 +15,29 @@ internal sealed partial class StudioController
     {
         if (id is null || id == Guid.Empty)
         {
-            var icon = target.AcceptedTypes.Contains("Material") ? "SourceGrid" : "Image";
-            if (target.Field == nameof(ClipComponentStack.Content))
-            {
-                icon = Document.Sequence.Tracks.SelectMany(track => track.Clips)
-                    .FirstOrDefault(clip => clip.Id == target.ObjectId)?.Kind switch
-                {
-                    ClipKind.Text => "TextLayer",
-                    ClipKind.Shape => "ShapeLayer",
-                    ClipKind.Adjustment => "AdjustmentLayer",
-                    _ => "Layers"
-                };
-            }
-            return new(index, id, name, "", icon);
+            var kind = target.InheritedFrom.HasValue ? AssetChoiceKind.Inherit : AssetChoiceKind.Clear;
+            return new(index, id, name, "", kind == AssetChoiceKind.Inherit ? "Refresh" : "Close") { Kind = kind };
         }
         var document = Document;
         var row = assets.Model.Find(id.Value);
         if (row is null)
         {
+            if (assets.Model.Describe(id.Value) is { } assetInfo)
+            {
+                var type = assetInfo.Type.ToString();
+                return new(index, id, name, assetInfo.Path ?? "", type, !assetInfo.Missing)
+                {
+                    Type = type,
+                    Preview = type == "Font" ? TextPreview(id.Value, null) : null
+                };
+            }
             var track = document.Sequence.Tracks.FirstOrDefault(t => t.Id == id || t.Clips.Any(c => c.Id == id));
             return track is not null
-                ? new(index, id, name, track.Name, "Layers")
-                : new(index, id, name, "", "File", inherited, UiLanguage.Get("Missing"));
+                ? new(index, id, name, track.Name, "Layers") { Type = track.Id == id ? "Track" : "Clip" }
+                : new(index, id, name, "", "File", inherited, UiLanguage.Get("Missing"))
+                {
+                    Type = target.AcceptedTypes.Length == 1 ? target.AcceptedTypes[0] : ""
+                };
         }
         var path = row.Asset?.Path ?? row.Resource?.Path ?? row.FilePath ?? "";
         var status = row.HasWarning ? row.Warning : null;
@@ -44,6 +46,10 @@ internal sealed partial class StudioController
         {
             var decode = host.Settings.PreviewDecodeMode;
             render = (size, token) => ReferencePreviews.ReadMediaAsync(media, asset, decode, size, token);
+        }
+        else if (row is { Type: "Font" or "TextStyle", Missing: false, Resource: { } text })
+        {
+            render = TextPreview(text.Id, text.IsFont ? null : text);
         }
         else if (row is { Type: "Material", Missing: false, Resource: { } resource } && File is { } file)
         {
@@ -56,7 +62,51 @@ internal sealed partial class StudioController
                 status = UiLanguage.Get("InspectorPreviewUntrusted");
             }
         }
-        return new(index, id, name, path, row.Icon, inherited || !row.Missing, status, render) { IsGraph = row.Graph };
+        return new(index, id, name, path, row.Icon, inherited || !row.Missing, status, render)
+        {
+            Type = row.Type, MatchesType = row.Matches, IsGraph = row.Graph
+        };
+    }
+
+    private Func<int, CancellationToken, Task<byte[]>> TextPreview(Guid id, ProjectResource? preset)
+    {
+        // Only visible thumbnails request rendering. Read the same immutable snapshot even if the editor switches projects.
+        var document = Document;
+        var file = File;
+        var sample = sampleText;
+        var cache = ReferencePreviews;
+        var version = $"{id:N}|{preset?.Revision}|{projectRevision}|{sample}";
+        return (size, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            var style = preset is null ? new TextStyle { FontAssetId = id } : ReadStyle(preset);
+            var path = AssetCatalog.ResolveFont(document, file?.DirectoryPath, style.FontAssetId);
+            if (string.IsNullOrEmpty(path))
+            {
+                throw new InvalidDataException(UiLanguage.Get("InspectorInvalidFont"));
+            }
+            return cache.ReadTextAsync(version + "|" + ReferencePreviewCache.Version(path), size, () =>
+            {
+                using var resolver = new FontResolver(key => AssetCatalog.ResolveFont(document, file?.DirectoryPath, key), issue =>
+                {
+                    if (issue.Codepoint is null)
+                    {
+                        throw new InvalidDataException(issue.Message);
+                    }
+                });
+                var compact = size <= 128;
+                var bounds = compact ? new SKSizeI(128, 104) : new SKSizeI(480, 180);
+                var scale = (float)size / bounds.Width;
+                using var surface = SKSurface.Create(new SKImageInfo(size, (int)Math.Ceiling(bounds.Height * scale)));
+                surface.Canvas.Clear(SKColors.Transparent);
+                surface.Canvas.Scale(scale);
+                DrawStyle(surface.Canvas, bounds, style, compact ? "Aa" : sample, resolver);
+                token.ThrowIfCancellationRequested();
+                using var image = surface.Snapshot();
+                using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+                return data.ToArray();
+            }, token);
+        };
     }
 
     private Func<int, CancellationToken, Task<byte[]>> MaterialPreview(ProjectFile file, ProjectResource resource,

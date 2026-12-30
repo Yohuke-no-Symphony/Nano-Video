@@ -110,16 +110,16 @@ internal sealed class NoteRows
         using var paint = new SKPaint { IsAntialias = true };
         foreach (var (name, center, color, level) in labels)
         {
-            using var font = Font(name, 17.5f);
+            using var label = Label(data, name, 17.5f);
             Glow(canvas, 24.5f, center, 34, 27, Opacity(color, 0.4f * level));
             paint.Color = color;
             canvas.DrawRect(23, center - 7.5f, 3, 15, paint);
             paint.Color = Ivory;
-            var scale = Math.Min(1, 64 / Math.Max(1, font.MeasureText(name)));
+            var scale = Math.Min(1, 64 / Math.Max(1, label.Width));
             using var save = new SKAutoCanvasRestore(canvas);
             canvas.Translate(40, center);
             canvas.Scale(scale, scale);
-            Label(canvas, name, 0, 0, font, paint, SKTextAlign.Left);
+            label.Draw(canvas, 0, 0, paint, centerVertically: true);
         }
     }
 

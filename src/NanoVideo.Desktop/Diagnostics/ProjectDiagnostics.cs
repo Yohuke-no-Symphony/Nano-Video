@@ -6,7 +6,7 @@ using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Scripting;
 using NanoVideo.Timeline;
-using SkiaSharp;
+using NanoVideo.Rendering;
 
 namespace NanoVideo.Desktop.Diagnostics;
 
@@ -16,8 +16,6 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
     private readonly List<ConsoleEntry> entries = [];
     private readonly HashSet<Guid> missing = [];
     private readonly Dictionary<(Guid Id, int Face), bool> fontFaces = [];
-    private HashSet<string>? families;
-    private readonly Dictionary<(string Family, int Weight, int Width), string?> fontVariants = [];
     private readonly Dictionary<Guid, VisualNode[]> programs = [];
     private readonly Dictionary<Guid, string> graphErrors = [];
 
@@ -49,13 +47,15 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
             token.ThrowIfCancellationRequested();
             InspectGraph(graph, roots.Contains(graph.Id));
         }
+        var issues = new List<FontIssue>();
+        using var fonts = new FontResolver(FontPath, issues.Add);
         foreach (var timeline in document.Timelines)
         {
             token.ThrowIfCancellationRequested();
             try
             {
                 var sequence = timeline.Id == document.TimelineId ? document.Sequence : timeline.Sequence;
-                InspectTimeline(timeline, sequence, token);
+                InspectTimeline(timeline, sequence, fonts, issues, token);
             }
             catch (Exception error) when (error is InvalidDataException or ArgumentException or InvalidOperationException)
             {
@@ -117,69 +117,30 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
         }
     }
 
+    private string? FontPath(Guid id) => AssetCatalog.ResolveFont(document, file.DirectoryPath, id);
+
     private void InspectFont(ConsoleEntry target, TextStyle style)
     {
         if (style.FontAssetId is { } id)
         {
-            var resource = document.Resources.FirstOrDefault(r => r.Id == id);
             if (!fontFaces.TryGetValue((id, style.FaceIndex), out var valid))
             {
-                if (resource is { Missing: false, IsFont: true } && style.FaceIndex >= 0)
-                {
-                    try
-                    {
-                        var path = AssetDisk.Resolve(file.DirectoryPath, resource.Path);
-                        if (File.Exists(path))
-                        {
-                            using var face = SKTypeface.FromFile(path, style.FaceIndex);
-                            valid = face is not null;
-                        }
-                    }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-                    {
-                        valid = false;
-                    }
-                }
+                valid = FontPath(id) is { } path && FontResolver.IsValid(path, style.FaceIndex);
                 fontFaces[(id, style.FaceIndex)] = valid;
             }
-            if (valid)
+            if (!valid)
             {
-                return;
+                var resource = document.Resources.FirstOrDefault(r => r.Id == id);
+                entries.Add(target with
+                {
+                    Level = "Warning", Message = UiLanguage.Format("Console.ProjectFont", resource?.Path ?? id.ToString(), style.FaceIndex),
+                    AssetId = target.AssetId ?? resource?.Id
+                });
             }
-            entries.Add(target with
-            {
-                Level = "Warning", Message = UiLanguage.Format("Console.ProjectFont", resource?.Path ?? id.ToString(), style.FaceIndex),
-                AssetId = target.AssetId ?? resource?.Id
-            });
         }
-        if (!string.IsNullOrWhiteSpace(style.Family))
+        else if (!string.IsNullOrWhiteSpace(style.Family))
         {
-            families ??= SKFontManager.Default.FontFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (!families.Contains(style.Family))
-            {
-                entries.Add(target with { Level = "Warning", Message = UiLanguage.Format("Console.SystemFont", style.Family) });
-                return;
-            }
-            if (style.Weight != 400 || style.Width != 5)
-            {
-                var key = (style.Family, style.Weight, style.Width);
-                if (!fontVariants.TryGetValue(key, out var replacement))
-                {
-                    using var requested = new SKFontStyle(Math.Clamp(style.Weight, 1, 1000),
-                        Math.Clamp(style.Width, 1, 9), style.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
-                    using var face = SKFontManager.Default.MatchFamily(style.Family, requested);
-                    replacement = face is not null && (face.FontWeight != style.Weight || face.FontWidth != style.Width)
-                        ? $"{face.FamilyName} ({face.FontWeight}, {face.FontWidth})" : null;
-                    fontVariants[key] = replacement;
-                }
-                if (replacement is not null)
-                {
-                    entries.Add(target with
-                    {
-                        Level = "Warning", Message = UiLanguage.Format("Console.Variant", style.Family, style.Weight, style.Width, replacement)
-                    });
-                }
-            }
+            entries.Add(target with { Level = "Warning", Message = UiLanguage.Format("Console.SystemFont", style.Family) });
         }
     }
 
@@ -270,7 +231,8 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
         return graph.Graph.Nodes;
     }
 
-    private void InspectTimeline(TimelineDocument timeline, TimelineSequence sequence, CancellationToken token)
+    private void InspectTimeline(TimelineDocument timeline, TimelineSequence sequence, FontResolver fonts,
+        List<FontIssue> issues, CancellationToken token)
     {
         _ = new TimelineEngine(sequence);
         var clips = sequence.Tracks.SelectMany(t => t.Clips).ToDictionary(c => c.Id);
@@ -316,6 +278,12 @@ internal sealed class ProjectDiagnostics(ProjectFile file)
                     }
                     var resolved = TextStyles.Resolve(text, document.Resources);
                     var location = position with { AssetId = text.StyleId };
+                    issues.Clear();
+                    TextPass.Inspect(resolved, fonts);
+                    foreach (var issue in issues.Where(i => i.Codepoint.HasValue))
+                    {
+                        entries.Add(location with { Level = "Warning", Message = issue.Message });
+                    }
                     foreach (var offset in resolved.Runs.SelectMany(run => new[] { run.Start, run.End }).Prepend(0).Distinct())
                     {
                         if (offset >= 0 && offset < Math.Max(1, text.Content.Length))

@@ -91,6 +91,9 @@
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="0" />
   </Style>
+  <Style Selector="Button.tool.styleOverride">
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+  </Style>
   <Style Selector="Button.tool:pointerover /template/ ContentPresenter, Button.flat:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="#393D41" />
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />

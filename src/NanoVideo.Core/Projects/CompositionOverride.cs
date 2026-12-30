@@ -10,12 +10,15 @@ public sealed record CompositionOverride(CompositionAddress Address)
     public string? Text { get; init; }
     public Guid? AssetId { get; init; }
 
-    // Null inherits the parent font and Guid.Empty selects the system font. Only a nonempty ID references a project resource.
+    // Earlier projects used an empty ID for the system font. Read it as an inherited choice.
+    [JsonConstructor]
+    public CompositionOverride(CompositionAddress address, Guid? fontAssetId) : this(address)
+    {
+        FontAssetId = fontAssetId == Guid.Empty ? null : fontAssetId;
+    }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? FontAssetId { get; init; }
-
-    [JsonIgnore]
-    public Guid? FontResourceId => FontAssetId == Guid.Empty ? null : FontAssetId;
 
     public PropertyValue? Offset { get; init; }
     public Keyframe[]? Keys { get; init; }
@@ -58,7 +61,7 @@ public sealed record CompositionOverride(CompositionAddress Address)
             Id = preserveIds ? Id : Guid.NewGuid(),
             Address = Address.Copy(ids, mapSource),
             AssetId = AssetId is { } id && mapAsset is not null ? mapAsset(id) : AssetId,
-            FontAssetId = FontResourceId is { } font && mapAsset is not null ? mapAsset(font) : FontAssetId,
+            FontAssetId = FontAssetId is { } font && mapAsset is not null ? mapAsset(font) : FontAssetId,
             Keys = Keys is null ? null : [.. Keys],
             Drivers = Drivers is null ? null : Remap(Drivers, false),
             EditedDrivers = Remap(EditedDrivers, true),

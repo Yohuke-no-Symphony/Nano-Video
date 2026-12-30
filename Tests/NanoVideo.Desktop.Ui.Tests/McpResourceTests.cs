@@ -55,6 +55,50 @@ public sealed class McpResourceTests
     }
 
     [AvaloniaFact]
+    public async Task RebindingTextStylePreservesLocalOverridesUntilExplicitlyReverted()
+    {
+        var first = new TextStyleAsset(Guid.NewGuid(), new() { FontSize = 72, FontAssetId = DefaultFonts.SansId });
+        var second = new TextStyleAsset(Guid.NewGuid(), new() { FontSize = 48, FontAssetId = DefaultFonts.SerifId });
+        var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Text, 0, 1) { Text = new("Caption") };
+        var track = new Track(Guid.NewGuid(), "Titles", TrackKind.Standard) { Clips = [clip] };
+        await using var app = new McpStudioFixture(ProjectDocument.CreateDefault("Fonts") with
+        {
+            Resources =
+            [
+                new(first.Id, "Assets/A.nvstyle", JsonSerializer.Serialize(first)),
+                new(second.Id, "Assets/B.nvstyle", JsonSerializer.Serialize(second))
+            ],
+            Sequence = new() { Tracks = [track] }
+        });
+        TextLayer Read() => app.Studio.Document.Sequence.Tracks.Single().Clips.Single().Text!;
+        var font = new { op = "property_set", objectId = clip.Id, field = "FontAssetId", assetId = DefaultFonts.SansId };
+        await app.ApplyAsync([
+            new { op = "property_set", objectId = clip.Id, field = "StyleId", assetId = first.Id },
+            font,
+            new { op = "property_set", objectId = clip.Id, field = "FontSize", value = 96 },
+            new { op = "property_set", objectId = clip.Id, field = "StyleId", assetId = second.Id }
+        ]);
+        Assert.Equal(second.Id, Read().StyleId);
+        Assert.Equal(DefaultFonts.SansId, Read().FontAssetId);
+        Assert.Contains(nameof(TextStyle.FaceIndex), Read().Overrides);
+        Assert.Equal(96, Read().FontSize);
+        Assert.False((await app.ApplyAsync([font])).GetProperty("changed").GetBoolean());
+        await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "property_set", objectId = clip.Id, field = "Family", text = "System font" }]));
+        await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "property_set", objectId = clip.Id, field = "FaceIndex", value = 4096 }]));
+        await app.ApplyAsync([new { op = "property_set", objectId = clip.Id, field = "FontAssetId", mode = "inherit" }]);
+        Assert.Equal(DefaultFonts.SerifId, Read().FontAssetId);
+        Assert.Equal([nameof(TextStyle.FontSize)], Read().Overrides);
+        await app.ApplyAsync([new { op = "property_set", objectId = clip.Id, field = "StyleId", assetId = (Guid?)null }]);
+        Assert.Null(Read().StyleId);
+        Assert.Empty(Read().Overrides);
+        Assert.Equal(DefaultFonts.SerifId, Read().FontAssetId);
+        Assert.Equal(96, Read().FontSize);
+        Assert.Equal("Caption", Read().Content);
+    }
+
+    [AvaloniaFact]
     public async Task LinkedStyleUsesDifferentHistoriesForMasterAndLocalOverrides()
     {
         var style = new TextStyleAsset(Guid.NewGuid(), new() { FontSize = 72 });

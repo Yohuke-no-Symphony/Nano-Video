@@ -173,8 +173,7 @@ internal sealed partial class StudioController
         }
         if (edit.FontAssetId is { } font)
         {
-            return field.ProjectFont && (font == Guid.Empty || document.Resources.Any(item =>
-                item.Id == font && !item.Missing && item.IsFont));
+            return field.ProjectFont && DefaultFonts.Choices(document).Any(item => item.Id == font);
         }
         return field.Value is { } value && (edit.Value is null || edit.Value.Value.Count == value.Count) &&
             (edit.Offset is null || field.Drivable && edit.Offset.Value.Count == value.Count) &&

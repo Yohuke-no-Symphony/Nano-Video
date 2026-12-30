@@ -21,7 +21,10 @@ internal sealed partial class StudioController
         {
             var style = ReadStyle(item);
             return new(new(item.Id, field, ["Font"], style.FontAssetId, true), id =>
-                Update(JsonSerializer.Serialize(new TextStyleAsset(item.Id, style with { FontAssetId = id, FaceIndex = 0 }), resourceJson)));
+            {
+                var next = TextStyles.WithFont(style, id);
+                return next == style ? document : Update(JsonSerializer.Serialize(new TextStyleAsset(item.Id, next), resourceJson));
+            });
         }
         if (item.Extension != ".nvmat")
         {

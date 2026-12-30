@@ -94,7 +94,7 @@ internal sealed partial class TimelineBoard
             {
                 return null;
             }
-            resourceDropHint = row.Type == "TextStyle" ? UiLanguage.Get("InspectorCopyStyle") : null;
+            resourceDropHint = row.Type == "TextStyle" ? UiLanguage.Get("InspectorLinkStyle") : null;
             return new(null, null, [], hit.Id, ResourceId: row.Id);
         }
         if (row is { Timeline: true })

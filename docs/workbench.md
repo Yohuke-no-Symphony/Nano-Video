@@ -20,7 +20,9 @@ Media, font, text style and material previews stay at the bottom of Inspector wh
 
 Use Up and Down to switch files in Project and Enter to open the selection. To trace a reference from Inspector, right-click an assigned field and choose Locate Object. On a focused section header, Right expands and Left collapses. Layout dimensions share a row and key times with separate curves. Pictures stack by track by default. Expand Render Order at the end of the component list to see actual order, set a value or restore automatic order.
 
-Select a text clip and open Styles. Highlight text in the body to assign its font and color independently. Drag a style to the Text Style field in Inspector to link it, or onto a timeline text clip to copy appearance. Click a material file to adjust shared parameters. Select the clip and use its material card for an instance.
+On an empty clip, click the round Source button in primary content. **Built-in** lists Text, Shape and Adjustment layer above eligible project assets. Choose Text to enter the body in Inspector, or Unassigned to clear the content. Search by name or path, use a type filter, or enter a query such as `t:Font`. All types resets the filter within the field’s allowed types. The primary content picker excludes fonts. A single-type picker hides the filter.
+
+Select a text clip and open Styles. Import fonts into Project and assign one to a clip, style or selected characters. Dragging a style to Inspector or the timeline links it. Revert a field or all overrides in the current scope to resume inheritance. Click a material file to adjust shared parameters. Select the clip and use its material card for an instance.
 
 Click an asset name or thumbnail in a reference field to scroll Project to the asset. An amber outline pulses around its row or tile while Inspector keeps the current object. Double-click the same field to open the asset just as you would in Project. A filter that hides the asset clears automatically. Empty fields do nothing.
 
@@ -72,7 +74,7 @@ External imports including audio are copied into `Assets/`. Files placed directl
 | Media | Preview, add to timeline or locate and reimport. Audio can become master audio |
 | Graph | Drop generators onto visual tracks, filters onto clips or groups and transitions onto joins. Drop graphs into another graph when published ports and nodes are compatible |
 | Scripts and shaders | Double-click opens the external IDE by default. Right-click Open With for the built-in editor. Add to Node Graph creates an instance. Removing it preserves source. See [Script development](script-projects.md) |
-| Materials and text styles | Double-click to edit or drop on corresponding clips to apply. Link styles to selected text or update a style from it |
+| Materials and text styles | Double-click to edit. Apply a material or link a style by dropping it on a compatible clip. You can update a style from selected text |
 | Project files | View references and dependencies, copy paths and open containing folders. Select a reference to navigate |
 
 Ctrl/⌘-click for multiple selections, Shift for ranges or drag a rectangle from empty space. F2 renames. Drag or use Move to Folder to relocate. Ctrl/⌘ with X, C, V or D cuts, copies, pastes or duplicates. Removing a directory can move its contents up one level or trash the entire directory. Resolve references from other assets before deletion.

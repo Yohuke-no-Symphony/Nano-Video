@@ -23,6 +23,37 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class ReferenceSelectionTests
 {
     [AvaloniaFact]
+    public void FiltersNarrowTheAllowedTypesAndKeepActionsDistinctFromReferences()
+    {
+        var font = new AssetChoice(0, Guid.NewGuid(), "Heading", "Assets/One.ttf", "Font") { Type = "Font" };
+        var style = new AssetChoice(1, Guid.NewGuid(), "Heading", "Assets/Two.nvstyle", "TextStyle") { Type = "TextStyle" };
+        var image = new AssetChoice(2, Guid.NewGuid(), "Heading", "Assets/Three.png", "Image") { Type = "Image" };
+        var clear = new AssetChoice(3, null, "Clear", "", "Close") { Kind = AssetChoiceKind.Clear };
+        var inherit = new AssetChoice(4, null, "Reset", "", "Refresh") { Kind = AssetChoiceKind.Inherit };
+        AssetChoice[] choices = [font, style, image, clear, inherit];
+        var all = new AssetSelectionViewModel(choices, 0) { Query = "t:font Heading" };
+        Assert.Equal(font.Id, Assert.Single(all.Matches).Id);
+        Assert.True(all.ShowFilters);
+        Assert.False(clear.SameValue(inherit));
+        var single = new AssetSelectionViewModel(choices, 4, ["TextStyle"]);
+        Assert.False(single.ShowFilters);
+        Assert.Equal(AssetChoiceKind.Inherit, single.Selected?.Kind);
+        Assert.Equal([style.Id, null, null], single.Matches.Select(option => option.Id));
+        single.Query = "t:Font";
+        Assert.False(single.CanChoose);
+        var multiple = new AssetSelectionViewModel(choices, 1, ["Font", "TextStyle"]);
+        Assert.True(multiple.ShowFilters);
+        multiple.Query = "t:Font t:TextStyle";
+        Assert.Equal(style.Id, multiple.Selected?.Id);
+        multiple.ActiveFilter = multiple.Filters.Single(filter => filter.Type == "Font");
+        Assert.Equal(font.Id, Assert.Single(multiple.Matches).Id);
+        multiple.ActiveFilter = multiple.Filters[0];
+        multiple.Query = "";
+        Assert.DoesNotContain(multiple.Matches, item => item.Id == image.Id);
+        Assert.Equal(AssetChoiceKind.Inherit, multiple.Matches[^1].Kind);
+    }
+
+    [AvaloniaFact]
     public async Task ImageVideoAndMaterialFieldsOnlyApplyConfirmedCurrentSelections()
     {
         var root = Directory.CreateTempSubdirectory("nv-selection-preview-");

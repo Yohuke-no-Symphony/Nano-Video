@@ -24,6 +24,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private MusicSignals? music;
     private readonly EngineModules modules;
     private readonly ProjectFile file;
+    private readonly FontResolver fonts;
+    private readonly bool ownsFonts;
     private readonly ProjectDocument authored;
     private readonly bool scriptUsesDirectory;
     private readonly TimelineEngine engine;
@@ -40,12 +42,14 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private Action<string, string, string?>? decoderSelected;
 
     private FramePipeline(ProjectFile file, ProjectDocument authored, ComponentHistory<ShaderPlayback, ShaderCheckpoint> checkpoints,
-        EngineModules modules)
+        EngineModules modules, FontResolver? sharedFonts, Action<FontIssue>? fontIssue)
     {
         this.modules = modules;
         shaderCheckpoints = checkpoints;
         lifetime = new(ReleaseResources);
         this.file = file;
+        ownsFonts = sharedFonts is null;
+        fonts = sharedFonts ?? new(FontPath, fontIssue);
         this.authored = authored;
         scriptUsesDirectory = ResourceReferences.UsesAssetDirectory(authored);
         var document = file.Document;
@@ -106,7 +110,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         IProgress<SpectrumProgress>? spectrumProgress = null, HardwareMode decodeMode = HardwareMode.Auto,
         Action<string, string, string?>? decoderSelected = null,
         ComponentHistory<ShaderPlayback, ShaderCheckpoint>? shaderCache = null,
-        Lazy<AssetReader>? scriptAssets = null, EngineModules? modules = null)
+        Lazy<AssetReader>? scriptAssets = null, EngineModules? modules = null,
+        Action<FontIssue>? fontIssue = null, FontResolver? sharedFonts = null)
     {
         var authored = file.Document;
         if (scriptAssets is null)
@@ -124,7 +129,10 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         CompositionGraph.Validate(document);
         // A 4K RGBA32F history texture takes about 127 MiB. Share one budget across the composition tree to bound total cache use.
         shaderCache ??= new(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 64);
-        var pipeline = new FramePipeline(file, authored, shaderCache, modules ?? EngineModules.LoadDefaults()) { decoderSelected = decoderSelected };
+        var pipeline = new FramePipeline(file, authored, shaderCache, modules ?? EngineModules.LoadDefaults(), sharedFonts, fontIssue)
+        {
+            decoderSelected = decoderSelected
+        };
         var cache = new AudioSourceCache(Path.Combine(file.DirectoryPath, "caches", "audio"));
         try
         {
@@ -286,7 +294,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 var score = step.Input("notes", default(SampledSource));
                 Layer(renderer.Evaluate(Size, node, NodeLabels.Title(node),
                     score == default ? frame : frame with { AnimationSeconds = score.Seconds }, score.Notes, score.Scheme,
-                    step.Input("series", Array.Empty<float>()), (float)step.Number("arc")));
+                    step.Input("series", Array.Empty<float>()), (float)step.Number("arc"), fonts));
                 return;
             }
             switch (node.Kind)
@@ -419,7 +427,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                             Size.Width / 2f + (float)(note.Start - notes.Seconds) * speed,
                             (127 - note.Pitch) * spacing, Math.Max(1, (float)(note.End - note.Start) * speed),
                             spacing, note.IsActive(notes.Seconds) ? 0xFFFFCB72 : node.Color));
-                        GeometryPass.Draw(canvas, bars);
+                        GeometryPass.Draw(canvas, bars, fonts: fonts);
                     });
                     break;
                 case "Energy":
@@ -616,6 +624,10 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             foreach (var pass in materialPasses.Values)
             {
                 pass.Dispose();
+            }
+            if (ownsFonts)
+            {
+                fonts.Dispose();
             }
             surfaces.Dispose();
             proxies.Clear();

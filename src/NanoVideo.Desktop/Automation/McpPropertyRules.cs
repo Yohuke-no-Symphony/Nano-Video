@@ -36,6 +36,7 @@ internal static class McpPropertyRules
             "Radius" => (0, 8192, "px"),
             "Rise" => (-8192, 8192, "px"),
             "Alignment" or "VerticalAlignment" => (0, 2, null),
+            "Weight" => (1, 1000, null),
             "FaceIndex" => (0, null, null),
             _ => (null, null, null)
         };

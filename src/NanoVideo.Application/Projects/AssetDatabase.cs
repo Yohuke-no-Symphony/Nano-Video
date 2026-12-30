@@ -112,6 +112,10 @@ public static partial class AssetDatabase
 
     internal static ProjectFile SaveResources(ProjectFile file, ProjectWritePlan? plan)
     {
+        if (plan is not null)
+        {
+            file = plan.StageFonts(file);
+        }
         var resources = file.Document.Resources.ToArray();
         var writes = new List<(string Path, string Source, string? Previous)>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

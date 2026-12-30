@@ -8,35 +8,21 @@ namespace NanoVideo.Rendering;
 
 internal sealed class TextFont : IDisposable
 {
-    private readonly SKTypeface face;
+    private readonly FontFace face;
     public SKFont Font { get; }
-    public SKShaper Shaper { get; }
+    public SKShaper Shaper => face.Shaper;
 
-    public TextFont(TextStyle style, SKTypeface face)
+    public TextFont(TextStyle style, FontFace face)
     {
-        this.face = face;
-        Font = new(face, (float)Math.Max(style.FontSize, 1))
+        this.face = face.Retain();
+        Font = new(face.Typeface, (float)Math.Max(style.FontSize, 1))
         {
             Edging = SKFontEdging.Antialias,
             Hinting = SKFontHinting.None,
             Subpixel = true,
-            Embolden = (style.Bold || style.Weight >= 700) && face.FontWeight < 700,
-            SkewX = style.Italic && face.FontSlant == SKFontStyleSlant.Upright ? -.24f : 0
+            Embolden = (style.Bold || style.Weight >= 700) && face.Typeface.FontWeight < 700,
+            SkewX = style.Italic && face.Typeface.FontSlant == SKFontStyleSlant.Upright ? -.24f : 0
         };
-        Shaper = new(face);
-    }
-
-    public static TextFont Open(TextStyle style, Func<Guid, string?>? fontPath)
-    {
-        SKTypeface? face = null;
-        if (style.FontAssetId is { } id && fontPath?.Invoke(id) is { } path && File.Exists(path))
-        {
-            face = SKTypeface.FromFile(path, Math.Max(style.FaceIndex, 0));
-        }
-        using var variant = new SKFontStyle(Math.Clamp(style.Bold ? Math.Max(style.Weight, 700) : style.Weight, 1, 1000),
-            Math.Clamp(style.Width, 1, 9), style.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
-        face ??= SKTypeface.FromFamilyName(string.IsNullOrWhiteSpace(style.Family) ? null : style.Family, variant);
-        return new(style, face ?? SKTypeface.Default);
     }
 
     public int? Missing(string text)
@@ -55,11 +41,7 @@ internal sealed class TextFont : IDisposable
 
     public void Dispose()
     {
-        Shaper.Dispose();
         Font.Dispose();
-        if (!ReferenceEquals(face, SKTypeface.Default))
-        {
-            face.Dispose();
-        }
+        face.Dispose();
     }
 }

@@ -295,6 +295,8 @@ internal sealed partial class StudioController
             !ReferenceEquals(workingVersion, version) && RequiresFirstFrame(version, playback.Document) ? version : null;
         context.ReportProgress(new("Analyzing"));
         FramePipeline? loaded = null;
+        var session = consoleSession;
+        var fontWarnings = new System.Collections.Concurrent.ConcurrentDictionary<(bool, Guid, int, int?), byte>();
         Action activatePings;
         try
         {
@@ -306,7 +308,15 @@ internal sealed partial class StudioController
                         previewBackends[source] = MediaTaskProgress.BackendText(UiLanguage.Get("DecoderBackend"), backend, source, reason);
                         ToolTip.SetTip(preview, string.Join(Environment.NewLine, previewBackends.Values));
                     }
-                })), token);
+                }), fontIssue: issue =>
+                {
+                    if (!lifetime.IsCancellationRequested &&
+                        fontWarnings.TryAdd((issue.IsStyle, issue.AssetId, issue.FaceIndex, issue.Codepoint), 0))
+                    {
+                        consolePending.Writer.TryWrite((session, new("Warning", "Preview", issue.Message,
+                            TimelineId: playback.Document.TimelineId, Time: DateTime.Now)));
+                    }
+                }), token);
             lifetime.ThrowIfCancellationRequested();
             loaded.ScriptLogged += LogSink("Preview");
             activatePings = ObserveAssetPings(loaded, lifetime);

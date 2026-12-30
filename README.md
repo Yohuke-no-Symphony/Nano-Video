@@ -54,7 +54,7 @@ Drag the time ruler to scrub. Click empty space between clips to clear the selec
 
 Click the **fps** button in the output preview to follow the timeline or cap playback at 15, 24, 25, 30, 50 or 60 fps. A 60 fps timeline capped at 30 fps shows every other frame at the selected resolution. Audio plays at normal speed. You can still pause on any source frame and export at the original frame rate. The cap is remembered across projects and restarts independently of resolution.
 
-Single-click a project file to inspect it. Pin the inspector to compare two items. Drag an image or video from the project to a compatible texture slot. Dropping a text style on the Inspector links it to the selected clip. Dropping the same style on a timeline text clip copies its appearance.
+Single-click a project file to inspect it. Pin the inspector to compare two items. Drag an image or video to a compatible texture slot. Choose **Text** under **Built-in** in the primary content source picker. Dragging a text style to Inspector or a timeline text clip links the file. Import fonts into Project and assign them through the Project font field.
 
 To work with a local client, open **Preferences → MCP** in the welcome window or the editor and register that client. Registration grants access to open projects on this profile. See [permissions and setup](docs/mcp.md) and [tool examples and recovery](docs/mcp-tools.md).
 
@@ -91,7 +91,8 @@ A project has one resource root, `Assets/`. Organize folders by scene, sequence 
 | `.cs` | C# nodes, real-time components, editor tools and shared classes |
 | `.hlsl` and `.hlsli` | Shader entry points and shared includes |
 | `.nvmat` | A material with shader references, passes, values and textures |
-| `.nvstyle` | A text style that clips can copy or link to |
+| `.nvstyle` | Optional shared text style with local clip and character overrides |
+| `.ttf`, `.otf`, `.ttc`, `.otc` | Font or font collection referenced by ID and face index |
 | `.nvpackage` | Selected files, folders, dependencies and variant relationships for transfer across projects |
 | `.meta` | A file or folder's stable ID and type |
 | `.sln` and `.csproj` | IDE files generated beside the manifest |

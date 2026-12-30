@@ -60,6 +60,7 @@ internal sealed partial class StudioController
         }
         var original = ProjectEditPlan.Select(previous, id);
         var restored = ProjectEditPlan.Select(result, previous.TimelineId);
+        var next = File is { } file ? ProjectWritePlan.ImportFonts(file with { Document = restored }, previous) : restored;
         var stack = HistoryFor(id, true)!;
         if (id == previous.TimelineId)
         {
@@ -71,7 +72,12 @@ internal sealed partial class StudioController
             stack.Record(original, action);
             historyNeedsRebase = true;
         }
-        Apply(restored, reusePreview: true);
+        Apply(next, reusePreview: true);
+        if (next != restored)
+        {
+            historyNeedsRebase = true;
+            RememberAssetState();
+        }
         return stack.EditId(true)!.Value;
     }
 

@@ -8,6 +8,7 @@ using NanoVideo.Desktop.Playback;
 using NanoVideo.Graph;
 using NanoVideo.Media;
 using NanoVideo.Pipeline;
+using NanoVideo.Rendering;
 using NanoVideo.Scripting;
 using SkiaSharp;
 
@@ -16,6 +17,54 @@ namespace NanoVideo.Export.Tests;
 public sealed class DrawVersionTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-draw-dependencies-");
+
+    [Fact]
+    public async Task MissingDynamicStyleWarnsDuringPreviewAndStopsStrictFrameEvaluation()
+    {
+        var id = Guid.NewGuid();
+        var key = id.ToString("N");
+        var draw = NodeCatalog.Create("Draw", 0, 0) with
+        {
+            Label = "DynamicTitle",
+            Source = $$"""
+                return new DrawCommand(0, 0, 320, 180, 0xFFFFFFFF)
+                {
+                    Shape = ShapeKind.Text, Content = "标题",
+                    TextStyleId = Guid.Parse(string.Concat("{{key[..16]}}", "{{key[16..]}}"))
+                };
+                """
+        };
+        var output = Subgraphs.Port(false, "Output", "Layer", 320, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), "Draw", new([draw, output], [new(draw.Id, "layer", output.Id, "value")]))
+        {
+            Kind = GraphKind.Generator
+        };
+        var clip = new Clip(Guid.NewGuid(), "Title", ClipKind.Effect, 0, .2) { Generator = new(Guid.NewGuid(), graph.Id) };
+        var project = FixtureMedia.Create(root.FullName, new ProjectDocument("Draw", 320, 180, new(30))
+        {
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Layer", TrackKind.Standard) { Clips = [clip] }] },
+            Graphs = [graph]
+        });
+
+        async Task RenderFrame(Action<FontIssue> report)
+        {
+            using var pipeline = await FramePipeline.LoadAsync(project, default, true, fontIssue: report);
+            var render = await pipeline.EvaluateAsync(new(0, project.Document.FrameRate), default);
+            using var bitmap = new SKBitmap(320, 180);
+            using var canvas = new SKCanvas(bitmap);
+            render(canvas);
+            Assert.Contains(bitmap.Pixels, pixel => pixel.Red > 160);
+        }
+
+        List<FontIssue> issues = [];
+        await RenderFrame(issues.Add);
+        var issue = Assert.Single(issues);
+        Assert.True(issue.IsStyle);
+        Assert.Equal(id, issue.AssetId);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            RenderFrame(problem => throw new InvalidDataException(problem.Message)));
+        Assert.Equal(issue.Message, error.Message);
+    }
 
     [Fact]
     public async Task EditorToolComponentAndDrawTextureUseOneProjectThroughSaveAndWorkerExport()

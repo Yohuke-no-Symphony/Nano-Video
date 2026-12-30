@@ -2,6 +2,10 @@
 
 English · [简体中文](THIRD-PARTY-NOTICES.zh-CN.md)
 
+## Bundled fonts
+
+[Noto Sans SC 2.004](Fonts/NotoSansSC/OFL.txt) and [Noto Serif SC 2.003](Fonts/NotoSerifSC/OFL.txt) are unmodified variable fonts distributed under the SIL Open Font License 1.1. The application includes each font with its copyright and license text in `Fonts/`. Keep the corresponding license with any fonts you redistribute.
+
 ## AegiNext
 
 NanoVideo's native media, dependency setup and installers draw on or adapt [AegiNext](https://github.com/Yohuke-no-Symphony/Aegisub-NEXT/tree/dc09609d4965f10d496a780c859d26b3b7b3d2c0) at commit `dc09609d4965f10d496a780c859d26b3b7b3d2c0`. The original work by AegiNext contributors is distributed under the [GNU GPL v3](LICENSE).

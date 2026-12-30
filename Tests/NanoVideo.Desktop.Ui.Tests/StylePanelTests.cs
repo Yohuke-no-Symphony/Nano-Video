@@ -19,24 +19,8 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class StylePanelTests
 {
-    [Fact]
-    public void OpenTypeNamesIncludeLocalizedFamiliesAndIgnoreInvalidOffsetsAndSubfamilies()
-    {
-        byte[] nameTable =
-        [
-            0, 0, 0, 4, 0, 54,
-            0, 3, 0, 1, 4, 9, 0, 1, 0, 6, 0, 0,
-            0, 3, 0, 1, 8, 4, 0, 16, 0, 4, 0, 6,
-            0, 0, 0, 4, 0, 0, 0, 2, 0, 8, 0, 10,
-            0, 0, 0, 4, 0, 0, 0, 21, 0, 4, 255, 255,
-            .. System.Text.Encoding.BigEndianUnicode.GetBytes("Sky天空Bold")
-        ];
-        Assert.Equal(["Sky", "天空"], FontFamilyIndex.Decode(nameTable));
-        Assert.Empty(FontFamilyIndex.Decode(nameTable[..12]));
-    }
-
     [AvaloniaFact]
-    public async Task EditSelectionLinkCopyAndUndoAMultiClipChange()
+    public async Task EditSelectionLinkStylesAndUndoAMultiClipRevert()
     {
         var root = Directory.CreateTempSubdirectory("nv-styles-");
         var window = App.CreateMainWindow();
@@ -93,7 +77,7 @@ public sealed class StylePanelTests
             editor.Select(first);
             await studio.ResourceCommandAsync("NewStyle", null);
             var asset = Assert.Single(studio.Document.Resources, r => r.Extension == ".nvstyle");
-            await studio.ResourceCommandAsync("Link", asset.Id);
+            await studio.ResourceCommandAsync("Apply", asset.Id);
             Assert.Equal(asset.Id, Read(first.ClipId).StyleId);
             Format("StyleItalic");
             Assert.Contains("Italic", Read(first.ClipId).Overrides);
@@ -101,11 +85,23 @@ public sealed class StylePanelTests
             editor.InsertLayer(ClipKind.Text);
             var second = editor.Selection;
             await studio.ResourceCommandAsync("Apply", asset.Id);
-            Assert.Null(Read(second.ClipId).StyleId);
+            Assert.Equal(asset.Id, Read(second.ClipId).StyleId);
             Assert.False(Read(second.ClipId).Italic);
             editor.Select(first, extend: true);
             Assert.Equal(2, editor.SelectedClips.Count);
             Format("StyleItalic", null);
+            Assert.True(Read(first.ClipId).Italic);
+            Assert.True(Read(second.ClipId).Italic);
+            Dispatcher.UIThread.RunJobs();
+            using var mixedFrame = window.CaptureRenderedFrame();
+            var revert = panel.GetVisualDescendants().OfType<Button>().Single(box => box.Name == "StyleRevertAll");
+            Assert.True(revert.IsVisible);
+            revert.Command!.Execute(null);
+            Assert.Empty(Read(first.ClipId).Overrides);
+            Assert.Empty(Read(second.ClipId).Overrides);
+            Assert.Single(Read(first.ClipId).Runs);
+            await Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(c => c.Id == "Undo").Command)
+                .ExecuteAsync(null);
             Assert.True(Read(first.ClipId).Italic);
             Assert.True(Read(second.ClipId).Italic);
             await Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(c => c.Id == "Undo").Command)
@@ -142,8 +138,8 @@ public sealed class StylePanelTests
             editor.InsertLayer(ClipKind.Text);
             var model = new TextSelectionModel(editor);
             model.Edit(layer => TextStyles.Change(layer with { Content = "ABC", FontSize = 48 },
-                new() { Family = "Serif", Color = 0xFFFF3366, FontSize = 81, Bold = true },
-                ["Family", "Color", "FontSize", "Bold"], 1, 2));
+                new() { FontAssetId = DefaultFonts.SerifId, Color = 0xFFFF3366, FontSize = 81, Bold = true },
+                ["FontAssetId", "FaceIndex", "Color", "FontSize", "Bold"], 1, 2));
             TextLayer Read() => model.Clips.Single().Clip.Text!;
             T Find<T>(string name) where T : Control =>
                 panel.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
@@ -168,10 +164,10 @@ public sealed class StylePanelTests
             Assert.Contains(UiLanguage.Get("VectorMixed"), Assert.IsType<string>(ToolTip.GetTip(bold)));
             Assert.Empty(Value("StyleColor").Text!);
             Assert.Empty(Value("ChannelFontSize").Text!);
-            Assert.Equal(UiLanguage.Get("VectorMixed"), Find<AutoCompleteBox>("StyleFamily").PlaceholderText);
+            Assert.Equal(UiLanguage.Get("VectorMixed"), Find<ComboBox>("StyleProjectFont").PlaceholderText);
             Select(2, 1);
             Assert.True(bold.IsChecked);
-            Assert.Equal("Serif", Find<AutoCompleteBox>("StyleFamily").Text);
+            Assert.Equal("NotoSerifSC.ttf", Find<ComboBox>("StyleProjectFont").SelectedItem);
             Assert.Equal("#FFFF3366", Value("StyleColor").Text);
             Assert.Equal("81", Value("ChannelFontSize").Text);
             Assert.DoesNotContain(panel.GetVisualDescendants().OfType<Button>(), button =>
@@ -189,7 +185,7 @@ public sealed class StylePanelTests
             Assert.Equal(0xFFFFFFFF, restored.Color);
             Assert.True(restored.Bold);
             Assert.Equal(81, restored.FontSize);
-            Assert.Equal("Serif", restored.Family);
+            Assert.Equal(DefaultFonts.SerifId, restored.FontAssetId);
             Assert.DoesNotContain("Color", Assert.Single(Read().Runs).Fields);
             await Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(c => c.Id == "Undo").Command)
                 .ExecuteAsync(null);
@@ -202,6 +198,10 @@ public sealed class StylePanelTests
             restoreWeight.Command!.Execute(null);
             Assert.False(TextStyles.At(Read(), 1).Bold);
             Assert.Equal(0xFFFF3366, TextStyles.At(Read(), 1).Color);
+            Dispatcher.UIThread.RunJobs();
+            Find<Button>("StyleRevertAll").Command!.Execute(null);
+            Assert.Empty(Read().Runs);
+            Assert.Equal(48, Read().FontSize);
         }
         finally
         {
@@ -212,7 +212,7 @@ public sealed class StylePanelTests
     }
 
     [AvaloniaFact]
-    public void MissingProjectFontCanBeReplacedWithTheSystemFontFromTheSelection()
+    public void MissingProjectFontCanBeOverriddenAndRevertedInsideTheSelection()
     {
         var root = Directory.CreateTempSubdirectory("nv-font-recovery-");
         var window = App.CreateMainWindow();
@@ -236,16 +236,27 @@ public sealed class StylePanelTests
             Assert.True(content.Focus());
             content.SelectionStart = 0;
             content.SelectionEnd = 1;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
             var picker = panel.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "StyleProjectFont");
             Assert.Equal(-1, picker.SelectedIndex);
             Assert.Equal(UiLanguage.Get("Missing"), picker.PlaceholderText);
-            Assert.Equal(UiLanguage.Get("StyleSystemFont"), Assert.Single(picker.Items));
-            picker.SelectedIndex = 0;
+            Assert.Equal(UiLanguage.Get("StyleInheritFont"), picker.Items[0]);
+            Assert.DoesNotContain(panel.GetVisualDescendants(), control => control is AutoCompleteBox { Name: "StyleFamily" });
+            picker.SelectedItem = "NotoSerifSC.ttf";
             var text = model.Clips.Single().Clip.Text!;
-            Assert.Null(TextStyles.At(text, 0).FontAssetId);
+            Assert.Equal(DefaultFonts.SerifId, TextStyles.At(text, 0).FontAssetId);
             Assert.Equal(0, TextStyles.At(text, 0).FaceIndex);
             Assert.Equal(font, TextStyles.At(text, 1).FontAssetId);
             Assert.Equal(3, TextStyles.At(text, 1).FaceIndex);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            panel.GetVisualDescendants().OfType<Button>().Single(box => box.Name == "StyleRestoreFontAssetId")
+                .Command!.Execute(null);
+            var reverted = model.Clips.Single().Clip.Text!;
+            Assert.Empty(reverted.Runs);
+            Assert.Equal(font, reverted.FontAssetId);
+            Assert.Equal(3, reverted.FaceIndex);
         }
         finally
         {

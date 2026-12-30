@@ -11,20 +11,29 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private AssetReferencePicker ReferencePicker(AssetReferenceField target, (Guid? Id, string Name)[] options,
-        Guid? selected, string name, Action<Guid?>? assign = null, bool mixed = false, bool thumbnail = true)
+        Guid? selected, string name, Action<Guid?>? assign = null, bool mixed = false, bool thumbnail = true,
+        BuiltinChoice[]? builtins = null)
     {
-        var index = mixed ? -1 : Array.FindIndex(options, item => item.Id == selected);
+        builtins ??= [];
+        var index = Array.FindIndex(builtins, item => item.Selected);
+        if (index < 0 && !mixed)
+        {
+            var assetIndex = Array.FindIndex(options, item => item.Id == selected);
+            index = assetIndex < 0 ? -1 : builtins.Length + assetIndex;
+        }
         var picker = new ComboBox
         {
-            Name = name, ItemsSource = options.Select(item => item.Name).ToArray(),
+            Name = name, ItemsSource = builtins.Select(item => item.Name).Concat(options.Select(item => item.Name)).ToArray(),
             SelectedIndex = index, HorizontalAlignment = HorizontalAlignment.Stretch,
             PlaceholderText = index < 0 ? UiLanguage.Get(mixed ? "VectorMixed" : "Missing") : null
         };
-        return ReferencePicker(target, picker, options.Select(item => item.Id).ToArray(), assign, thumbnail: thumbnail);
+        return ReferencePicker(target, picker, [.. new Guid?[builtins.Length], .. options.Select(item => item.Id)],
+            assign, thumbnail: thumbnail, builtins: builtins);
     }
 
     private AssetReferencePicker ReferencePicker(AssetReferenceField target, ComboBox picker, Guid?[] options,
-        Action<Guid?>? assign = null, bool draft = false, bool thumbnail = true)
+        Action<Guid?>? assign = null, bool draft = false, bool thumbnail = true,
+        BuiltinChoice[]? builtins = null)
     {
         var original = Document;
         var path = File?.Path;
@@ -57,25 +66,30 @@ internal sealed partial class StudioController
             return CheckCandidate(target, row, false) ?? (!options.Contains(row.Id) ? WrongAsset(target.AcceptedTypes).Message : null);
         }
 
-        bool Set(Guid? id)
+        bool Set(int index)
         {
-            if (!ReferenceEquals(original, Document) || path != File?.Path || target.Locked || !picker.IsEffectivelyEnabled)
+            if (!Current() || target.Locked || !picker.IsEffectivelyEnabled)
             {
                 return false;
             }
             try
             {
+                if (builtins is not null && index < builtins.Length)
+                {
+                    builtins[index].Select();
+                    return !ReferenceEquals(original, Document);
+                }
+                var id = options[index];
                 if (assign is not null)
                 {
                     if (!draft && id is { } value && value != Guid.Empty)
                     {
-                        var row = assets.Model.Find(value) ?? throw ReferenceChanged();
-                        if (CheckCandidate(target, row, true) is { } reason)
+                        if (CheckCandidate(original, target, assets.Model.Describe(value), true) is { } reason)
                         {
                             throw new InvalidOperationException(reason);
                         }
                     }
-                    if (!draft && selected >= 0 && !target.IsInherited && id == target.AssetId)
+                    if (!draft && selected >= 0 && !target.IsInherited && index == selected)
                     {
                         return true;
                     }
@@ -112,7 +126,9 @@ internal sealed partial class StudioController
             }
         }
 
-        var control = new AssetReferencePicker(picker, action, Reject, row =>
+        string[] allowedTypes = [.. target.AcceptedTypes, .. builtins?.Select(item => item.Id) ?? [],
+            .. target.TimelineSourceKind.HasValue ? new[] { "Track", "Clip" } : []];
+        var control = new AssetReferencePicker(picker, action, Current, Describe, allowedTypes, Reject, row =>
         {
             var index = Array.IndexOf(options, (Guid?)row.Id);
             if (index < 0)
@@ -124,7 +140,7 @@ internal sealed partial class StudioController
                 picker.SelectedIndex = index;
                 return picker.SelectedIndex == index;
             }
-            return Set(row.Id);
+            return Set(index);
         }, Ping)
         {
             Name = "AssetReference", Tag = target, IsEnabled = !target.Locked
@@ -144,7 +160,7 @@ internal sealed partial class StudioController
             {
                 return;
             }
-            if (!Set(options[index]) || !draft && assign is null && ReferenceEquals(original, Document))
+            if (!Set(index) || !draft && assign is null && ReferenceEquals(original, Document))
             {
                 updating = true;
                 picker.SelectedIndex = selected;
@@ -155,13 +171,31 @@ internal sealed partial class StudioController
                 selected = index;
             }
         };
+        AssetChoice Describe(int index, string label)
+        {
+            if (index >= 0 && builtins is not null && index < builtins.Length)
+            {
+                return builtins[index].Describe(index);
+            }
+            var inherited = index >= 0 && options[index] is null && target.IsInherited;
+            var choice = DescribeChoice(target, index, ReferenceAt(index), label, inherited);
+            if (index >= 0 && options[index] is null)
+            {
+                return choice with
+                {
+                    Id = null,
+                    Kind = target.InheritedFrom.HasValue ? AssetChoiceKind.Inherit : AssetChoiceKind.Clear
+                };
+            }
+            return choice;
+        }
+        if (target.IsInherited)
+        {
+            control.ReferenceConfirmed += index => Set(index);
+        }
         if (thumbnail && target.AcceptedTypes.Any(typeName => typeName is "Material" or "Image" or "Video"))
         {
-            control.EnablePreview(index =>
-            {
-                var inherited = index >= 0 && options[index] is null && target.IsInherited;
-                return DescribeChoice(target, index, ReferenceAt(index), control.LabelAt(index), inherited);
-            }, Current);
+            control.EnablePreview();
         }
         if (target.AssetId is { } value && assets.Model.Find(value) is { } current)
         {

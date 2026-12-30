@@ -38,6 +38,10 @@ public sealed class NightVoyageProjectTests : IDisposable
             Assert.StartsWith("Assets/", asset.Path);
             Assert.Equal(folder.Id, AssetFolders.FolderOf(document, asset));
         });
+        foreach (var font in DefaultFonts.Resources)
+        {
+            Assert.Contains(document.Resources, asset => asset.Id == font.Id && asset.IsFont && !asset.Missing);
+        }
         Assert.Contains("Assets/潮汐来信/主标题.nvstyle", paths);
         Assert.Contains("Assets/潮汐来信/星轨.nvgraph", paths);
         Assert.Equal(2, document.Subclips.Length);

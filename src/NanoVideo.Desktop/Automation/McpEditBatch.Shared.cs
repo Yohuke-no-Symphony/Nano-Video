@@ -53,6 +53,10 @@ internal sealed partial class McpEditBatch
         var text = TextStyles.Apply(new(""), McpPropertyRules.SharedStyle(resource));
         var clip = new Clip(id, resource.Name, ClipKind.Text, 0, 1) { Text = text };
         var updated = CompositionProperties.ApplyValue(document, clip, ValueEdit(field, input));
+        if (key == nameof(TextStyle.FaceIndex))
+        {
+            call.Studio.RequireFontFace(document, updated.Text!.FontAssetId, updated.Text.FaceIndex);
+        }
         var next = new TextStyleAsset(id, TextStyles.Snapshot(updated.Text!));
         if (next.Style == TextStyles.Snapshot(text))
         {

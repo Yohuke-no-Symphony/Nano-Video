@@ -25,9 +25,9 @@ internal sealed partial class WindowHeader : UserControl
         set => ActionHost.Content = value;
     }
 
-    public TextBox? SearchContent
+    public Control? SearchContent
     {
-        get => (TextBox?)SearchHost.Content;
+        get => (Control?)SearchHost.Content;
         set => SearchHost.Content = value;
     }
 

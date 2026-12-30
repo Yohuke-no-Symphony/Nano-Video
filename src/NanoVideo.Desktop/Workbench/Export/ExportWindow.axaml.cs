@@ -121,7 +121,7 @@ internal sealed partial class ExportWindow : Window
     {
         var document = TimelineFiles.Capture(source.Document with { FrameRate = settings.FrameRate, Range = settings.Range });
         using var session = await FramePipeline.LoadAsync(source with { Document = document }, token, trusted,
-            decodeMode: settings.DecodeMode).ConfigureAwait(false);
+            decodeMode: settings.DecodeMode, fontIssue: issue => throw new InvalidDataException(issue.Message)).ConfigureAwait(false);
         var local = position - settings.Range.Start;
         var index = settings.FrameRate.FrameAt(local >= session.Duration ? 0 : local, settings.Range.Start, session.Duration);
         var render = await session.EvaluateExportAsync(new(index, settings.FrameRate), settings.Alpha, token).ConfigureAwait(false);

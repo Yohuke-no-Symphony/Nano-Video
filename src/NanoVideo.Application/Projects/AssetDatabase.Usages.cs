@@ -53,7 +53,7 @@ public static partial class AssetDatabase
             {
                 yield return Use(owner, field, asset);
             }
-            if (edit.FontResourceId is { } resource)
+            if (edit.FontAssetId is { } resource)
             {
                 yield return Use(owner, field, resource);
             }
@@ -100,17 +100,12 @@ public static partial class AssetDatabase
             {
                 yield return Use(clip.Id, "composition", composition);
             }
-            if (clip.Text?.StyleId is { } style)
+            if (clip.Text is { } text)
             {
-                yield return Use(clip.Id, "textStyle", style);
-            }
-            if (clip.Text?.FontAssetId is { } font)
-            {
-                yield return Use(clip.Id, "font", font);
-            }
-            foreach (var fontId in clip.Text?.Runs.Select(run => run.Style.FontAssetId).OfType<Guid>() ?? [])
-            {
-                yield return Use(clip.Id, "runFont", fontId);
+                foreach (var reference in ResourceReferences.TextReferences(text))
+                {
+                    yield return Use(clip.Id, reference.Field, reference.Id);
+                }
             }
             foreach (var image in clip.ImageOverrides.Values)
             {

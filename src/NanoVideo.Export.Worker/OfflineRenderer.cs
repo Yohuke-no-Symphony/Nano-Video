@@ -24,7 +24,8 @@ internal static class OfflineRenderer
             };
         }
         using IExportSession pipeline = await FramePipeline.LoadAsync(snapshot, token, trusted, progress,
-            settings.DecodeMode, progress.Decoder).ConfigureAwait(false);
+            settings.DecodeMode, progress.Decoder,
+            fontIssue: issue => throw new InvalidDataException(issue.Message)).ConfigureAwait(false);
         pipeline.ScriptLogged += progress.ScriptLogged;
         var size = pipeline.Size;
         var range = snapshot.Document.Range;

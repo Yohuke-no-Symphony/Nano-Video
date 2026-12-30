@@ -2,7 +2,6 @@ using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -24,7 +23,7 @@ internal sealed partial class StudioController
     private WorkbenchTool StylesTool => Window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Styles);
     private TextSelectionModel textSelection = null!;
     private string sampleText = "NanoVideo  Aa";
-    private FontFamilyIndex? fontFamilies;
+    private FontResolver? styleFonts;
     private Guid? editingStyle;
 
     private void InitializeStyles()
@@ -39,7 +38,13 @@ internal sealed partial class StudioController
         };
         Changed += RefreshStyles;
         Window.Workbench.InspectorLayoutChanged += RefreshStyles;
-        Opened += () => editingStyle = null;
+        Opened += () =>
+        {
+            editingStyle = null;
+            styleFonts?.Dispose();
+            styleFonts = null;
+        };
+        Window.Closed += (_, _) => styleFonts?.Dispose();
         RefreshStyles();
         InitializeInspectors();
     }
@@ -65,18 +70,26 @@ internal sealed partial class StudioController
     private static TextStyle ReadStyle(ProjectResource preset) =>
         JsonSerializer.Deserialize<TextStyleAsset>(preset.Source)?.Style ?? throw new InvalidDataException(preset.Path);
 
-    private string? StyleFont(Guid id) =>
-        File is { } file && Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing && r.IsFont) is { } resource
-            ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : null;
+    private string? StyleFont(Guid id) => AssetCatalog.ResolveFont(Document, File?.DirectoryPath, id);
 
-    private void DrawStyle(SKCanvas canvas, SKSizeI size, TextStyle style, string sample)
+    internal int RequireFontFace(ProjectDocument document, Guid? font, double value)
+    {
+        if (value < 0 || value > int.MaxValue || value != Math.Truncate(value) ||
+            AssetCatalog.ResolveFont(document, File?.DirectoryPath, font) is not { } path || !FontResolver.IsValid(path, (int)value))
+        {
+            throw new InvalidOperationException(UiLanguage.Get("InspectorInvalidFont"));
+        }
+        return (int)value;
+    }
+
+    private static void DrawStyle(SKCanvas canvas, SKSizeI size, TextStyle style, string sample, FontResolver fonts)
     {
         var preview = TextStyles.Apply(new(sample), style with
         {
             WrapMode = 0, ShrinkToFit = true, ReferenceWidth = 0, ReferenceHeight = 0,
             MarginLeft = 0, MarginRight = 0, MarginVertical = 0
         });
-        TextPass.Draw(canvas, SKRect.Create(22, 8, size.Width - 44, size.Height - 16), preview, StyleFont);
+        TextPass.Draw(canvas, SKRect.Create(22, 8, size.Width - 44, size.Height - 16), preview, fonts: fonts);
     }
 
     private Control StyleSample(TextStyle style)
@@ -96,7 +109,8 @@ internal sealed partial class StudioController
             {
                 result.Children.RemoveAt(0);
             }
-            result.Children.Insert(0, PreviewImage((canvas, size) => DrawStyle(canvas, size, style, sample), transparent: true));
+            result.Children.Insert(0, PreviewImage((canvas, size) =>
+                DrawStyle(canvas, size, style, sample, styleFonts ??= new(StyleFont)), transparent: true));
         }
         Render();
         field.GotFocus += (_, _) =>
@@ -167,7 +181,8 @@ internal sealed partial class StudioController
         var single = selected.Length == 1;
         var clip = single ? selected[0].Clip : null;
         var asset = presets.FirstOrDefault(r => r.Id == resource);
-        var locked = selected.Any(pair => TimelineProperties.IsLocked(Document.Sequence, pair.Track));
+        var locked = asset is null && selected.Any(pair => TimelineProperties.IsLocked(Document.Sequence, pair.Track));
+        styles.IsEnabled = !locked;
         if (asset is null && selected.Length != 0)
         {
             var ids = selected.Select(pair => pair.Clip.Text!.StyleId).Distinct().ToArray();
@@ -212,11 +227,59 @@ internal sealed partial class StudioController
         var mixed = asset is null && selected.Length > 1
             ? TextStyles.MixedFields(selected.Select(pair => TextStyles.Resolve(pair.Clip.Text!, Document.Resources)))
             : [];
-        HashSet<string> overridden = [];
-        void Restore(string[] fields)
+        HashSet<string> paragraph = asset is null
+            ? [.. selected.SelectMany(pair => pair.Clip.Text!.Overrides)] : [];
+        var overridden = paragraph;
+        void Restore(string[]? fields)
         {
-            EditText(t => local ? TextStyles.Clear(t, textSelection.Start, textSelection.End, fields) :
-                t with { Overrides = t.Overrides.Except(fields).ToArray() });
+            var selection = local && (fields is null || fields.All(TextStyles.CharacterField));
+            EditText(t => TextStyles.Revert(t, Document.Resources, fields, selection ? textSelection.Start : 0,
+                selection ? textSelection.End : 0));
+        }
+        bool Overridden(string name) => (TextStyles.CharacterField(name) ? overridden : paragraph)
+            .Any(field => RestoreKey(field) == name);
+        Button Reset(string name)
+        {
+            var reset = WorkbenchIcon.Button("Undo", "TimelineRevert", () => Restore(RestoreFields(name)));
+            reset.Name = "StyleRestore" + name;
+            reset.Classes.Add("styleOverride");
+            reset.IsVisible = Overridden(name);
+            UiLanguage.Bind(reset, ToolTip.TipProperty, () => StyleRestoreLabel(name));
+            UiLanguage.Bind(reset, AutomationProperties.NameProperty, () => StyleRestoreLabel(name));
+            return reset;
+        }
+        void ResetNumber(Grid grid, string name)
+        {
+            if (Overridden(name))
+            {
+                InspectorRow.InsertAction(grid, Reset(name));
+            }
+        }
+        var formatActions = new Dictionary<string, Button>();
+        var range = InspectorRow.Description(single ? UiLanguage.Resource("InspectorWholeText") :
+            UiLanguage.Resource("StyleMultiple", selected.Length));
+        var restore = new Button { Classes = { "tool" }, Name = "StyleRestoreMenu", Content = WorkbenchMenu.Icon("Undo") };
+        var revertAll = Button(UiLanguage.Resource("StyleRevertAll"), () => Restore(null));
+        revertAll.Name = "StyleRevertAll";
+        void UpdateScope()
+        {
+            var label = single ? UiLanguage.Get(local ? "InspectorTextSelection" : "InspectorWholeText")
+                : UiLanguage.Format("StyleMultiple", selected.Length);
+            range.SetCurrentValue(TextBlock.TextProperty, label);
+            range.SetCurrentValue(ToolTip.TipProperty, label);
+            foreach (var control in paragraphAnimation.Concat(characterAnimation))
+            {
+                control.IsVisible = !local;
+            }
+            foreach (var (field, reset) in formatActions)
+            {
+                reset.IsVisible = Overridden(field);
+            }
+            revertAll.IsVisible = restore.IsVisible = overridden.Count != 0;
+            restore.Flyout = restore.IsVisible ? StyleRestoreMenu(overridden, Restore) : null;
+            var tip = UiLanguage.Format("StyleRestoreField", label);
+            ToolTip.SetTip(restore, tip);
+            AutomationProperties.SetName(restore, tip);
         }
         if (asset is null && clip?.Text is { } layer)
         {
@@ -232,27 +295,6 @@ internal sealed partial class StudioController
             {
                 overridden = [.. layer.Overrides];
             }
-            var range = InspectorRow.Description(new UiLabel(() => UiLanguage.Get(local ? "InspectorTextSelection" : "InspectorWholeText")));
-            var clear = Button(UiLanguage.Resource("StyleClearRange"), () => EditText(t =>
-                local ? TextStyles.Clear(t, textSelection.Start, textSelection.End) : t with { Runs = [] }));
-            var restore = new Button { Classes = { "tool" }, Name = "StyleRestoreMenu", Content = WorkbenchMenu.Icon("Undo") };
-            void UpdateScope()
-            {
-                var label = UiLanguage.Get(local ? "InspectorTextSelection" : "InspectorWholeText");
-                range.SetCurrentValue(TextBlock.TextProperty, label);
-                range.SetCurrentValue(ToolTip.TipProperty, label);
-                clear.IsEnabled = local ? overridden.Count != 0 : layer.Runs.Length != 0;
-                foreach (var control in paragraphAnimation.Concat(characterAnimation))
-                {
-                    control.IsVisible = !local;
-                }
-                restore.IsVisible = overridden.Count != 0;
-                restore.Flyout = restore.IsVisible ? StyleRestoreMenu(overridden, Restore) : null;
-                var tip = UiLanguage.Format("StyleRestoreField", label);
-                ToolTip.SetTip(restore, tip);
-                AutomationProperties.SetName(restore, tip);
-            }
-            UpdateScope();
             field.PropertyChanged += (_, e) =>
             {
                 if (field.IsFocused && (e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty))
@@ -271,14 +313,14 @@ internal sealed partial class StudioController
                         return;
                     }
                     var resample = local != selectedRange && clip.Curves.Any(c => LayerChannels.Supports(c.Property));
-                    var updateFonts = FontSelectionChanged(current, next.Style, mixed, next.Mixed);
                     (current, mixed, overridden) = next;
                     local = selectedRange;
                     UpdateScope();
                     formats.Refresh();
+                    RefreshFont();
                     if (changed || resample)
                     {
-                        RefreshCharacters(updateFonts);
+                        RefreshCharacters();
                     }
                 }
             };
@@ -290,13 +332,13 @@ internal sealed partial class StudioController
                 }
             };
             styles.Children.Add(field);
-            Grid.SetColumn(restore, 1);
-            Grid.SetColumn(clear, 2);
-            styles.Children.Add(new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 4, Children = { range, restore, clear } });
         }
-        else if (asset is null)
+        if (asset is null)
         {
-            styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("StyleMultiple", selected.Length)));
+            UpdateScope();
+            Grid.SetColumn(restore, 1);
+            Grid.SetColumn(revertAll, 2);
+            styles.Children.Add(new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 4, Children = { range, restore, revertAll } });
         }
         void Change(TextStyle next, params string[] names)
         {
@@ -355,6 +397,7 @@ internal sealed partial class StudioController
                 }
             }, row is null ? null : v => SequenceEditor.SetChannel(row, v, true), panel,
                 row?.Curve is null || mixed.Contains(name) ? null : Sample, mixed.Contains(name));
+            ResetNumber(grid, name);
             if (row is not null)
             {
                 AttachTextDrivers(row, grid, panel);
@@ -370,22 +413,15 @@ internal sealed partial class StudioController
             }
             var grid = SequenceText(UiLanguage.Resource("Style" + name), input.Text!, v => Change(update(Color.Parse(v).ToUInt32()), name),
                 input: input, panel: character);
-            if (overridden.Contains(name))
-            {
-                var restore = WorkbenchIcon.Button("Undo", "Style" + name, () => Restore([name]));
-                restore.Name = "StyleRestore" + name;
-                UiLanguage.Bind(restore, ToolTip.TipProperty, () => StyleRestoreLabel(name));
-                UiLanguage.Bind(restore, AutomationProperties.NameProperty, () => StyleRestoreLabel(name));
-                Grid.SetColumn(restore, grid.ColumnDefinitions.Count);
-                grid.ColumnDefinitions.Add(new(Avalonia.Controls.GridLength.Auto));
-                grid.Children.Add(restore);
-            }
+            ResetNumber(grid, name);
         }
         Section("TextLayer", UiLanguage.Resource("StyleTypography"), panel: styles);
         styles.Children.Add(fonts);
         void Format(string field, Func<TextStyle, bool> read, Func<bool, TextStyle> update)
         {
-            formats.Add("Style" + field, () => mixed.Contains(field) ? null : read(current), v => Change(update(v), field));
+            var reset = Reset(field);
+            formatActions.Add(field, reset);
+            formats.Add("Style" + field, () => mixed.Contains(field) ? null : read(current), v => Change(update(v), field), reset);
         }
         Format(nameof(current.Bold), s => s.Bold, v => current with { Bold = v });
         Format(nameof(current.Italic), s => s.Italic, v => current with { Italic = v });
@@ -393,13 +429,51 @@ internal sealed partial class StudioController
         Format(nameof(current.Strike), s => s.Strike, v => current with { Strike = v });
         styles.Children.Add(new InspectorRow(UiLanguage.Resource("StyleFormat"), formats));
         styles.Children.Add(character);
-        void RefreshCharacters(bool updateFonts)
+        void RefreshFont()
         {
-            if (updateFonts)
+            fonts.Children.Clear();
+            var font = current.FontAssetId;
+            var inherited = local ? clip?.Id : asset is null
+                ? selected.Select(pair => pair.Clip.Text!.StyleId).FirstOrDefault(id => id.HasValue) : null;
+            var overridesFont = Overridden(nameof(TextStyle.FontAssetId));
+            var target = new AssetReferenceField(asset?.Id ?? clip?.Id ?? Guid.Empty, nameof(TextStyle.FontAssetId),
+                ["Font"], font, true)
             {
-                fonts.Children.Clear();
-                FontPicker(fonts, current, Change, mixed, asset?.Id ?? clip?.Id ?? Guid.Empty, asset is null && locked);
+                Locked = locked, InheritedFrom = inherited, IsOverride = overridesFont && (single ||
+                    selected.All(pair => pair.Clip.Text!.Overrides.Contains(nameof(TextStyle.FontAssetId))))
+            };
+            var fallback = inherited.HasValue ? UiLanguage.Get("StyleInheritFont") :
+                $"{UiLanguage.Get("StyleDefaultFont")} · {DefaultFonts.Describe(DefaultFonts.SansId)!.Name}";
+            var picker = ReferencePicker(target, [(null, fallback),
+                .. DefaultFonts.Choices(Document).Select(item => ((Guid?)item.Id, item.Name))], font, "StyleProjectFont",
+                asset is null && (local || !single) ? id => EditText(layer => TextStyles.SetFont(layer, id, Document.Resources,
+                    local ? textSelection.Start : 0, local ? textSelection.End : 0)) : null, mixed.Contains(nameof(TextStyle.FontAssetId)));
+            var fontRow = new InspectorRow(UiLanguage.Resource("StyleProjectFont"), picker);
+            if (overridesFont)
+            {
+                fontRow.AddAction(Reset(nameof(TextStyle.FontAssetId)));
             }
+            fonts.Children.Add(fontRow);
+            if (!mixed.Contains(nameof(TextStyle.FontAssetId)))
+            {
+                var face = SequenceNumber(UiLanguage.Resource("StyleFaceIndex"), current.FaceIndex,
+                    value => Change(current with { FontAssetId = font, FaceIndex = RequireFontFace(Document, font, value) },
+                        nameof(TextStyle.FontAssetId), nameof(TextStyle.FaceIndex)), panel: fonts,
+                    mixed: mixed.Contains(nameof(TextStyle.FaceIndex)));
+                if (overridesFont)
+                {
+                    var reset = Reset(nameof(TextStyle.FontAssetId));
+                    reset.Name = "StyleRestoreFaceIndex";
+                    InspectorRow.InsertAction(face, reset);
+                }
+            }
+            var weight = SequenceNumber(UiLanguage.Resource("StyleFontWeight"), current.Weight,
+                value => Change(current with { Weight = (int)Math.Clamp(value, 1, 1000) }, nameof(TextStyle.Weight)),
+                panel: fonts, mixed: mixed.Contains(nameof(TextStyle.Weight)));
+            ResetNumber(weight, nameof(TextStyle.Weight));
+        }
+        void RefreshCharacters()
+        {
             characterAnimation.Clear();
             character.Children.Clear();
             Number("FontSize", current.FontSize, v => current with { FontSize = Math.Clamp(v, 1, 8192) });
@@ -428,13 +502,15 @@ internal sealed partial class StudioController
                     }
                 }, "ShadowOffset",
                 shadow is null ? null : v => SequenceEditor.SetVectorChannel(shadow, v, true), character, shadow?.Curve is null ? null : SampleShadow);
+            ResetNumber(shadowGrid, nameof(TextStyle.ShadowOffset));
             if (shadow is not null)
             {
                 AttachTextDrivers(shadow, shadowGrid, character);
             }
             Number("ShadowBlur", current.ShadowBlur, v => current with { ShadowBlur = Math.Clamp(v, 0, 256) });
         }
-        RefreshCharacters(true);
+        RefreshFont();
+        RefreshCharacters();
         Section("Layers", UiLanguage.Resource("StyleWholeParagraph"), panel: styles);
         int? anchor = mixed.Overlaps([nameof(current.Alignment), nameof(current.VerticalAlignment)])
             ? null : current.VerticalAlignment * 3 + (int)current.Alignment;
@@ -442,14 +518,17 @@ internal sealed partial class StudioController
         {
             Alignment = (ParagraphAlign)(index % 3), VerticalAlignment = index / 3
         }, nameof(current.Alignment), nameof(current.VerticalAlignment)));
-        styles.Children.Add(new InspectorRow(UiLanguage.Resource("ChannelAnchor"), align, UiLanguage.Resource("StyleWholeOnly")));
+        var anchorRow = new InspectorRow(UiLanguage.Resource("ChannelAnchor"), align, UiLanguage.Resource("StyleWholeOnly"));
+        anchorRow.AddAction(Reset(nameof(TextStyle.Alignment)));
+        styles.Children.Add(anchorRow);
         Number("MarginLeft", current.MarginLeft, v => current with { MarginLeft = v }, styles);
         Number("MarginRight", current.MarginRight, v => current with { MarginRight = v }, styles);
         Number("MarginVertical", current.MarginVertical, v => current with { MarginVertical = v }, styles);
         Number("LineHeight", current.LineHeight, v => current with { LineHeight = Math.Clamp(v, .5, 5) }, styles);
         SelectOption(styles, UiLanguage.Resource("StyleWrap"), [UiLanguage.Get("StyleManual"), UiLanguage.Get("StyleNatural"), UiLanguage.Get("StyleGrapheme")],
-            current.WrapMode, i => Change(current with { WrapMode = i }, "WrapMode"));
-        SequenceFlag(UiLanguage.Resource("StyleShrink"), current.ShrinkToFit, value => Change(current with { ShrinkToFit = value }, "ShrinkToFit"), styles);
+            current.WrapMode, i => Change(current with { WrapMode = i }, "WrapMode")).AddAction(Reset(nameof(TextStyle.WrapMode)));
+        SequenceFlag(UiLanguage.Resource("StyleShrink"), current.ShrinkToFit,
+            value => Change(current with { ShrinkToFit = value }, "ShrinkToFit"), styles).AddAction(Reset(nameof(TextStyle.ShrinkToFit)));
         Section("Screen", UiLanguage.Resource("StyleResolution"), panel: styles);
         Number(nameof(current.ReferenceWidth), current.ReferenceWidth, v => current with { ReferenceWidth = Math.Max(0, v) }, styles);
         Number(nameof(current.ReferenceHeight), current.ReferenceHeight, v => current with { ReferenceHeight = Math.Max(0, v) }, styles);
@@ -469,22 +548,20 @@ internal sealed partial class StudioController
         }
     }
 
-    private static bool FontSelectionChanged(TextStyle previous, TextStyle next, HashSet<string> priorMixed, HashSet<string> mixed)
+    private static string RestoreKey(string field) => field switch
     {
-        if (previous.Family != next.Family || previous.FontAssetId != next.FontAssetId || previous.FaceIndex != next.FaceIndex ||
-            previous.Weight != next.Weight || previous.Width != next.Width || previous.Italic != next.Italic)
-        {
-            return true;
-        }
-        string[] fontFields = ["Family", "FontAssetId", "FaceIndex", "Weight", "Width", "Italic"];
-        return fontFields.Any(field => priorMixed.Contains(field) != mixed.Contains(field));
-    }
+        nameof(TextStyle.VerticalAlignment) => nameof(TextStyle.Alignment),
+        nameof(TextStyle.Family) or nameof(TextStyle.FaceIndex) => nameof(TextStyle.FontAssetId),
+        _ => field
+    };
+
+    private static string[] RestoreFields(string field) => field == nameof(TextStyle.Alignment)
+        ? [field, nameof(TextStyle.VerticalAlignment)] : [field];
 
     private static string StyleRestoreLabel(string field)
     {
         var key = field switch
         {
-            "Family" => "LayerFamily",
             "FontAssetId" => "StyleProjectFont",
             "Weight" => "StyleFontWeight",
             "Width" => "StyleFontWidth",
@@ -500,100 +577,13 @@ internal sealed partial class StudioController
     private static MenuFlyout StyleRestoreMenu(HashSet<string> fields, Action<string[]> restore)
     {
         var menu = new MenuFlyout();
-        foreach (var field in fields.Select(f => f == "VerticalAlignment" ? "Alignment" : f).Distinct())
+        foreach (var field in fields.Select(RestoreKey).Distinct())
         {
             var action = WorkbenchMenu.Item("Undo", StyleRestoreLabel(field), () =>
-                restore(field == "Alignment" ? ["Alignment", "VerticalAlignment"] : [field]));
+                restore(RestoreFields(field)));
             action.Name = "StyleReset" + field;
             menu.Items.Add(action);
         }
         return menu;
-    }
-
-    private void FontPicker(Panel styles, TextStyle style, Action<TextStyle, string[]> change, HashSet<string> mixed,
-        Guid targetId, bool locked)
-    {
-        void Choice(string key, string[] options, int selected, string? placeholder, Action<int> select)
-        {
-            var picker = new ComboBox
-            {
-                Name = key, ItemsSource = options, SelectedIndex = selected,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
-            };
-            if (placeholder is not null)
-            {
-                UiLanguage.Bind(picker, ComboBox.PlaceholderTextProperty, placeholder);
-            }
-            picker.SelectionChanged += (_, _) =>
-            {
-                if (picker.SelectedIndex >= 0 && picker.SelectedIndex != selected)
-                {
-                    select(picker.SelectedIndex);
-                }
-            };
-            styles.Children.Add(new InspectorRow(UiLanguage.Resource(key), picker));
-        }
-        var fonts = Document.Resources.Where(r => !r.Missing && r.IsFont).ToArray();
-        if (fonts.Length > 0 || style.FontAssetId.HasValue || mixed.Contains("FontAssetId"))
-        {
-            var target = new AssetReferenceField(targetId, nameof(TextStyle.FontAssetId), ["Font"], style.FontAssetId, true)
-            {
-                Locked = locked
-            };
-            var picker = ReferencePicker(target, [(null, UiLanguage.Get("StyleSystemFont")),
-                .. fonts.Select(font => ((Guid?)font.Id, font.Name))], style.FontAssetId, "StyleProjectFont",
-                id => change(style with { FontAssetId = id, FaceIndex = 0 }, ["FontAssetId", "FaceIndex"]),
-                mixed.Contains("FontAssetId"));
-            styles.Children.Add(new InspectorRow(UiLanguage.Resource("StyleProjectFont"), picker));
-        }
-        if (style.FontAssetId is { } fontId && !mixed.Contains("FontAssetId"))
-        {
-            SequenceNumber(UiLanguage.Resource("StyleFaceIndex"), style.FaceIndex, value =>
-                change(style with { FaceIndex = Math.Max(0, (int)value) }, ["FaceIndex"]), panel: styles, mixed: mixed.Contains("FaceIndex"));
-            if (StyleFont(fontId) is null)
-            {
-                styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("Missing")));
-            }
-            return;
-        }
-        fontFamilies ??= new();
-        var family = new AutoCompleteBox
-        {
-            Name = "StyleFamily", MinimumPrefixLength = 0, TextFilter = fontFamilies.Matches,
-            ItemsSource = fontFamilies.Names.OrderByDescending(s => s == style.Family).ToArray(),
-            Text = mixed.Overlaps(["Family", "FontAssetId"]) ? "" : style.Family,
-            PlaceholderText = mixed.Overlaps(["Family", "FontAssetId"]) ? UiLanguage.Get("VectorMixed") : UiLanguage.Get("StyleSystemFont"),
-            ItemTemplate = new FuncDataTemplate<string>((value, _) =>
-                new TextBlock { Text = value, FontFamily = new FontFamily(value!), FontSize = 15 })
-        };
-        family.SelectionChanged += (_, _) =>
-        {
-            if (family.SelectedItem is string name && (name != style.Family || mixed.Overlaps(["Family", "FontAssetId"])))
-            {
-                change(style with { Family = name, FaceIndex = 0, FontAssetId = null }, ["Family", "FaceIndex", "FontAssetId"]);
-            }
-        };
-        styles.Children.Add(new InspectorRow(UiLanguage.Resource("LayerFamily"), family));
-        using var variants = SKFontManager.Default.GetFontStyles(style.Family.Length == 0 ? SKTypeface.Default.FamilyName : style.Family);
-        List<(string Name, int Weight, int Width, bool Italic)> list = [];
-        for (var index = 0; index < variants.Count; index++)
-        {
-            using var face = variants.CreateTypeface(index);
-            if (face is not null)
-            {
-                var name = variants.GetStyleName(index);
-                list.Add((string.IsNullOrWhiteSpace(name) ? $"{face.FontWeight} · {face.FontWidth} · {face.FontSlant}" : name,
-                    face.FontWeight, face.FontWidth, face.IsItalic));
-            }
-        }
-        if (list.Count > 1)
-        {
-            var mixedVariant = mixed.Overlaps(["Family", "FontAssetId", "Weight", "Width", "Italic"]);
-            Choice("StyleVariant", list.Select(v => v.Name).ToArray(),
-                mixedVariant ? -1 : list.FindIndex(f => f.Weight == style.Weight && f.Width == style.Width && f.Italic == style.Italic),
-                mixedVariant ? "VectorMixed" : null,
-                i => change(style with { Weight = list[i].Weight, Width = list[i].Width, Italic = list[i].Italic, Bold = false },
-                    ["Weight", "Width", "Italic", "Bold"]));
-        }
     }
 }

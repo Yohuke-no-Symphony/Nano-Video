@@ -268,8 +268,8 @@ internal sealed partial class FramePipeline
     {
         frame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
         Action<SKCanvas> draw = emptyLayer;
-        var source = clip.Clip.Text is { } caption
-            ? clip.Clip with { Text = TextStyles.Resolve(caption, file.Document.Resources) } : clip.Clip;
+        var source = clip.Clip is { ContentDisabled: false, Text: { } caption }
+            ? clip.Clip with { Text = fonts.Resolve(caption, file.Document.Resources) } : clip.Clip;
         var layer = sample.Layer(source, clip.LocalSeconds);
         var bounds = ContentBounds(layer);
         if (layer.ContentDisabled)
@@ -283,7 +283,7 @@ internal sealed partial class FramePipeline
         else if (layer.Text is { } text)
         {
             var motion = ComponentMotion.Text(layer, clip.LocalSeconds, sample.Properties);
-            draw = canvas => TextPass.Draw(canvas, bounds, text, FontPath, new SKSize(Size.Width, Size.Height), motion);
+            draw = canvas => TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts);
         }
         else if (layer.Shape is { } shape)
         {

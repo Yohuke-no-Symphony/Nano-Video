@@ -9,8 +9,19 @@
   <Grid RowDefinitions="Auto,*">
     <w:WindowHeader x:Name="Header">
       <w:WindowHeader.SearchContent>
-        <TextBox x:Name="Search" Width="280" Text="{Binding Query, Mode=TwoWay}"
-                 PlaceholderText="{DynamicResource NV.InspectorFindAsset}" />
+        <Grid Width="354" ColumnDefinitions="Auto,*">
+          <ComboBox x:Name="TypeFilter" Width="124" Margin="0,0,6,0" IsVisible="{Binding ShowFilters}"
+                    ItemsSource="{Binding Filters}" SelectedItem="{Binding ActiveFilter, Mode=TwoWay}"
+                    AutomationProperties.Name="{DynamicResource NV.PickerAllTypes}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="a:AssetChoiceFilter">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Grid.Column="1" x:Name="Search" Text="{Binding Query, Mode=TwoWay}"
+                   PlaceholderText="{DynamicResource NV.InspectorFindAsset}" />
+        </Grid>
       </w:WindowHeader.SearchContent>
     </w:WindowHeader>
     <Grid Grid.Row="1" Margin="14" RowDefinitions="*,Auto" ColumnDefinitions="*,1.12*" RowSpacing="12" ColumnSpacing="12">
@@ -20,23 +31,27 @@
         <ListBox.Styles>
           <Style Selector="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="6,5" />
+            <Setter Property="Padding" Value="0" />
           </Style>
           <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#284945" />
+            <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
           </Style>
         </ListBox.Styles>
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="a:AssetChoice">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" ToolTip.Tip="{Binding Detail}">
-              <Border Width="44" Height="40" ClipToBounds="True" Background="#141719" CornerRadius="4">
+            <Grid RowDefinitions="Auto,*" ColumnDefinitions="Auto,*" ColumnSpacing="9" ToolTip.Tip="{Binding Detail}">
+              <TextBlock Grid.ColumnSpan="2" Text="{Binding GroupTitle}" IsVisible="{Binding StartsGroup}"
+                         Background="{DynamicResource WorkbenchSurface}" Foreground="{DynamicResource WorkbenchMuted}"
+                         Padding="8,7,0,4" FontWeight="SemiBold" FontSize="12" />
+              <Border Grid.Row="1" Margin="6,3,0,3" Width="40" Height="32" ClipToBounds="True"
+                      Background="{DynamicResource WorkbenchBackground}" CornerRadius="4">
                 <Panel>
                   <w:WorkbenchIcon Classes="asset" Kind="{Binding Icon}" Width="21" Height="21"
                                    IsVisible="{Binding #Thumbnail.Source, Converter={x:Static ObjectConverters.IsNull}}" />
                   <a:AssetThumbnail x:Name="Thumbnail" Stretch="Uniform" />
                 </Panel>
               </Border>
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <StackPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0" Spacing="2">
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding ShortDetail}" IsVisible="{Binding HasDetail}" FontSize="11"
                            TextTrimming="CharacterEllipsis" Opacity=".68"/>

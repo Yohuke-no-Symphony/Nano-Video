@@ -44,7 +44,7 @@ public static class LayerClips
         var isText = kind == ClipKind.Text;
         return new(Guid.NewGuid(), name, kind, start, duration)
         {
-            Text = isText ? new(text ?? name) { FontSize = Math.Max(1, document.Height * .08) } : null,
+            Text = isText ? new(text ?? name) { FontAssetId = DefaultFonts.SansId, FontSize = Math.Max(1, document.Height * .08) } : null,
             Shape = kind == ClipKind.Shape ? new() { Fill = 0xFF73D8C1 } : null,
             Box = kind is ClipKind.Adjustment or ClipKind.Empty ? null : isText
                 ? new(document.Width * .65, document.Height * .2) : new(document.Width * .25, document.Height * .25)

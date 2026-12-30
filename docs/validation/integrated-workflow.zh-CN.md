@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | C1 | 首次全清、手动切档、跨窗口和跨重启记忆、写入失败后原值不变、全尺寸输出 | [画质用例](../../Tests/NanoVideo.Desktop.Ui.Tests/AdaptivePreviewTests.cs)、下方实测 |
 | C2、C3 | 只有标尺起手定位，空白清选或框选，跨行移键一次提交，独立 X/Y 曲线 | [时间线与动画](creative-editing.zh-CN.md) |
-| C4、C6 | 跟随与固定检查器、无常驻类型标签、折叠区、合法和拒绝悬停、样式关联及复制、视频贴图 | [检查器与拖放](inspector-and-components.zh-CN.md) |
+| C4、C6 | 跟随与固定检查器、无常驻类型标签、折叠区、合法和拒绝悬停、样式关联及还原、视频贴图 | [检查器与拖放](inspector-and-components.zh-CN.md) |
 | C5 | 手工编辑、编辑器工具和 MCP 共用校验，预检副本隔离，会话、修订及两类历史分别核对 | [批次隔离](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchIsolationTests.cs)、[历史](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchHistoryTests.cs) |
 | C7、C8 | 换曲默认保留剪辑，选段、校正拍点、章节、指定跟拍和冲突恢复 | [配乐验收](creative-editing.zh-CN.md) |
 | C9 | 组件声明、编译回退、逐帧诊断、授权撤回、脚本和材质在工作进程内求值 | [组件与授权](inspector-and-components.zh-CN.md) |

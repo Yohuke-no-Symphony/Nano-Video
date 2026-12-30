@@ -29,6 +29,7 @@ public sealed record EffectFrame(
     NoteGroupDefinition[]? Definitions = null,
     NoteStyle? Style = null)
 {
+    public FontResolver? Fonts { get; init; }
     public Vector2 Anchor { get; init; } = new(AnchorX, AnchorY);
     public float AnchorX { get => (float)Anchor.X; init => Anchor = Anchor with { X = value }; }
     public float AnchorY { get => (float)Anchor.Y; init => Anchor = Anchor with { Y = value }; }

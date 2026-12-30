@@ -335,11 +335,13 @@ internal sealed partial class StudioController
         return grid;
     }
 
-    private void SequenceFlag(UiLabel title, bool value, Action<bool> set, Panel? panel = null)
+    private InspectorRow SequenceFlag(UiLabel title, bool value, Action<bool> set, Panel? panel = null)
     {
         var field = new CheckBox { IsChecked = value };
         field.Click += (_, _) => set(field.IsChecked == true);
-        (panel ?? properties).Children.Add(new InspectorRow(title, field));
+        var row = new InspectorRow(title, field);
+        (panel ?? properties).Children.Add(row);
+        return row;
     }
 
     private void SequenceChoice<T>(UiLabel title, T value, string prefix, Action<T> set) where T : struct, Enum

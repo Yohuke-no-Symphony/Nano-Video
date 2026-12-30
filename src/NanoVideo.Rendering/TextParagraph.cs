@@ -5,14 +5,14 @@ using SkiaSharp;
 
 namespace NanoVideo.Rendering;
 
-internal sealed class TextParagraph(Func<Guid, string?>? fontPath) : IDisposable
+internal sealed class TextParagraph(FontResolver resolver, Guid? defaultFont = null) : IDisposable
 {
-    private readonly List<(TextStyle Style, TextFont Font)> fonts = [];
-    private readonly Dictionary<(TextFont Font, int Codepoint), TextFont> fallback = [];
+    private readonly Dictionary<(Guid Id, int Index, double Size, int Weight, bool Bold, bool Italic, bool Packaged), TextFont?> fonts = [];
+    private readonly HashSet<(Guid Id, int Index, int? Codepoint)> reported = [];
     private readonly List<TextCluster> clusters = [];
     public IReadOnlyList<TextCluster> Clusters => clusters;
 
-    public void Shape(TextLayer layer)
+    public void Shape(TextLayer layer, bool inspect = false)
     {
         var elements = StringInfo.GetTextElementEnumerator(layer.Content);
         var run = new System.Text.StringBuilder();
@@ -24,7 +24,11 @@ internal sealed class TextParagraph(Func<Guid, string?>? fontPath) : IDisposable
             var offset = elements.ElementIndex;
             var value = elements.GetTextElement();
             var style = TextStyles.At(layer, offset);
-            var next = Resolve(style, value);
+            var next = Resolve(style, value, layer.Content, inspect);
+            if (inspect)
+            {
+                continue;
+            }
             var newline = value is "\n" or "\r" or "\r\n" or "\u0085" or "\u2028" or "\u2029";
             var rtl = DirectionOf(value);
             if (newline || font != next || style != previous || direction.HasValue && rtl.HasValue && direction != rtl)
@@ -65,32 +69,62 @@ internal sealed class TextParagraph(Func<Guid, string?>? fontPath) : IDisposable
         return point is >= 0x590 and <= 0x8FF or >= 0xFB1D and <= 0xFDFF or >= 0xFE70 and <= 0xFEFC;
     }
 
-    private TextFont Resolve(TextStyle style, string value)
+    private TextFont Resolve(TextStyle style, string value, string text, bool inspect)
     {
-        var normal = fonts.FirstOrDefault(item =>
-            item.Style.FontAssetId == style.FontAssetId && item.Style.FaceIndex == style.FaceIndex &&
-            item.Style.Family == style.Family && item.Style.Weight == style.Weight && item.Style.Width == style.Width &&
-            item.Style.FontSize == style.FontSize && item.Style.Bold == style.Bold && item.Style.Italic == style.Italic).Font;
-        if (normal is null)
+        var id = style.FontAssetId ?? defaultFont ?? DefaultFonts.SansId;
+        var primary = Open(id, style.FaceIndex, !style.FontAssetId.HasValue);
+        if (primary is null)
         {
-            normal = TextFont.Open(style, fontPath);
-            fonts.Add((style, normal));
+            Report(new(id, style.FaceIndex, null, text));
         }
-        if (char.IsControl(value[0]) || normal.Missing(value) is not { } codepoint)
+        else if (Supports(primary))
         {
-            return normal;
+            return primary;
         }
-        if (!fallback.TryGetValue((normal, codepoint), out var result))
+
+        var preview = primary;
+        foreach (var resource in DefaultFonts.Resources)
         {
-            result = fallback.Where(pair => pair.Key.Font == normal)
-                .Select(pair => pair.Value).Distinct().FirstOrDefault(font => font.Missing(value) is null);
-            if (result is null && SKFontManager.Default.MatchCharacter(codepoint) is { } face)
+            // Implicit fallbacks are distributed files, independent of project copies excluded from a frozen snapshot.
+            var fallback = Open(resource.Id, 0, true);
+            if (fallback is null)
             {
-                result = new(style, face);
+                Report(new(resource.Id, 0, null, text));
+                continue;
             }
-            fallback.Add((normal, codepoint), result ?? normal);
+            preview ??= fallback;
+            if (Supports(fallback))
+            {
+                return fallback;
+            }
         }
-        return result ?? normal;
+        if (preview is null)
+        {
+            throw new InvalidDataException(new FontIssue(id, style.FaceIndex, null, text).Message);
+        }
+        Report(new(id, style.FaceIndex, preview.Missing(value), text));
+        return preview;
+
+        bool Supports(TextFont candidate) => char.IsControl(value[0]) || candidate.Missing(value) is null;
+
+        TextFont? Open(Guid fontId, int index, bool packaged = false)
+        {
+            var key = (fontId, index, style.FontSize, style.Weight, style.Bold, style.Italic, packaged);
+            if (!fonts.TryGetValue(key, out var font))
+            {
+                font = resolver.Open(style, fontId, index, inspect, packaged);
+                fonts.Add(key, font);
+            }
+            return font;
+        }
+
+        void Report(FontIssue issue)
+        {
+            if (reported.Add((issue.AssetId, issue.FaceIndex, issue.Codepoint)))
+            {
+                resolver.Report(issue);
+            }
+        }
     }
 
     private void ShapeRun(string text, TextFont font, TextStyle style)
@@ -143,9 +177,9 @@ internal sealed class TextParagraph(Func<Guid, string?>? fontPath) : IDisposable
         {
             cluster.Blob?.Dispose();
         }
-        foreach (var font in fonts.Select(item => item.Font).Concat(fallback.Values).Distinct())
+        foreach (var font in fonts.Values)
         {
-            font.Dispose();
+            font?.Dispose();
         }
     }
 }

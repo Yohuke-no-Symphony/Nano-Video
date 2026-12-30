@@ -82,7 +82,8 @@ public static partial class CompositionProperties
     {
         var local = Local(clip, address);
         var next = edit(local ?? new(address));
-        if (clip.Kind != ClipKind.Composition || next.Address != address ||
+        if (clip.Kind != ClipKind.Composition || next.Address != address || next.FontAssetId == Guid.Empty ||
+            address.Target.Property == nameof(TextStyle.Family) && next.Text is not null ||
             next.Value is { IsValid: false } || next.Offset is { IsValid: false })
         {
             throw new ArgumentException(nameof(CompositionOverride));
@@ -124,22 +125,27 @@ public static partial class CompositionProperties
         {
             throw new InvalidDataException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
         }
+        if (address.Target.Property == nameof(TextStyle.FontAssetId) &&
+            (next.FontAssetId is null || next.FontAssetId != local?.FontAssetId) ||
+            address.Target.Property == nameof(TextStyle.FaceIndex) && next.Empty && local is not null)
+        {
+            var paired = address.Target.Property == nameof(TextStyle.FontAssetId)
+                ? nameof(TextStyle.FaceIndex) : nameof(TextStyle.FontAssetId);
+            var other = address with { Target = address.Target with { Property = paired } };
+            if (clip.PropertyOverrides.Any(p => p.Address == other))
+            {
+                clip = clip with { PropertyOverrides = clip.PropertyOverrides.Where(p => p.Address != other).ToArray() };
+            }
+        }
+        if (next == local)
+        {
+            return clip;
+        }
         if (next.Empty)
         {
             return local is null ? clip : clip with
             {
                 PropertyOverrides = clip.PropertyOverrides.Where(p => p != local).ToArray()
-            };
-        }
-        var family = address.Target.Property == nameof(TextStyle.Family) && next.Text is not null;
-        if (family || next.FontAssetId.HasValue)
-        {
-            // A font change invalidates the old face index. Switching to a system font also clears this instance's project font selection.
-            var face = address with { Target = address.Target with { Property = nameof(TextStyle.FaceIndex) } };
-            var font = address with { Target = address.Target with { Property = nameof(TextStyle.FontAssetId) } };
-            clip = clip with
-            {
-                PropertyOverrides = clip.PropertyOverrides.Where(p => p.Address != face && (!family || p.Address != font)).ToArray()
             };
         }
         return clip with

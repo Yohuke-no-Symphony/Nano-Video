@@ -147,6 +147,14 @@ internal static class VersionScope
                     _ = ShaderIncludes.Expand(document.Resources, script.Path ?? "", script.Source);
                 }
             }
+            else if (!resources.ContainsKey(id) && DefaultFonts.Resources.FirstOrDefault(font => font.Id == id) is { } font)
+            {
+                // Capture an unsaved design without writing to the working Assets directory.
+                var bundled = ProjectWritePlan.LocateFont(file with { Document = document }, font);
+                resources.Add(id, bundled);
+                document = document with { Resources = [.. document.Resources, bundled] };
+                continue;
+            }
             else if (!resources.TryGetValue(id, out var resource) || resource.Missing)
             {
                 throw Missing(resource?.Path ?? id.ToString());

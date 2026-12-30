@@ -27,25 +27,22 @@ internal static class ChapterStage
         var opacity = (data.Chapter <= 0 ? 1 : Ramp(0, .55f, local)) * Ramp(0, .55f, remaining);
         var accent = data.Color == 0 ? Gold : new SKColor(data.Color);
         var level = data.Spectrum.Length == 0 ? 0 : Math.Clamp(data.Spectrum.Max() * data.Gain, 0, 1);
-        Title(canvas, Math.Max(0, data.Chapter), data.Title, opacity, accent, level, data.Style?.SplitTitlePrefix == true);
+        Title(canvas, data, data.Title, opacity, accent, level, data.Style?.SplitTitlePrefix == true);
     }
 
-    private static void Title(SKCanvas canvas, int index, string title, float opacity, SKColor accent, float level, bool splitPrefix)
+    private static void Title(SKCanvas canvas, EffectFrame data, string title, float opacity, SKColor accent, float level, bool splitPrefix)
     {
-        var numeral = (index + 1L).ToString();
+        var numeral = (Math.Max(0, data.Chapter) + 1L).ToString();
         var space = splitPrefix ? title.IndexOf(' ') : -1;
         if (space > 0 && space < title.Length - 1 && title[..space].All(c => char.IsAsciiDigit(c) || "IVXLCDM".Contains(c)))
         {
             numeral = title[..space];
             title = title[(space + 1)..];
         }
-        using var text = Font(title, 53, true);
-        using var number = Font(numeral, 27, true);
+        using var text = Label(data, title, 53, true, 10);
+        using var number = Label(data, numeral, 27, true);
         using var paint = new SKPaint { Color = Opacity(accent, opacity), IsAntialias = true, StrokeWidth = 1.3f };
-        var glyphs = title.EnumerateRunes().Select(r => r.ToString()).ToArray();
-        var width = glyphs.Sum(s => text.MeasureText(s)) + 10 * (glyphs.Length - 1);
-        var numeralWidth = number.MeasureText(numeral);
-        var half = (width + numeralWidth + 50) * 0.5f;
+        var half = (text.Width + number.Width + 50) * 0.5f;
         using var save = new SKAutoCanvasRestore(canvas);
         canvas.Translate(960, 994 + (1 - opacity) * 7);
         var scale = Math.Min(1, 930 / (half + 162));
@@ -58,16 +55,12 @@ internal static class ChapterStage
             Star(canvas, edge, 0, 6, paint.Color);
             Star(canvas, edge + sign * 130, 0, 12.5f + 2 * level, paint.Color);
         }
-        Label(canvas, numeral, -half, 0, number, paint, SKTextAlign.Left);
-        var x = -half + numeralWidth + 50;
+        number.Draw(canvas, -half, 0, paint, centerVertically: true);
+        var x = -half + number.Width + 50;
         Star(canvas, x - 25, 0, 5, paint.Color);
-        foreach (var glyph in glyphs)
-        {
-            paint.Color = Opacity(SKColors.Black, opacity);
-            Label(canvas, glyph, x, 2, text, paint, SKTextAlign.Left);
-            paint.Color = Opacity(Ivory, opacity);
-            Label(canvas, glyph, x, 0, text, paint, SKTextAlign.Left);
-            x += text.MeasureText(glyph) + 10;
-        }
+        paint.Color = Opacity(SKColors.Black, opacity);
+        text.Draw(canvas, x, 2, paint, centerVertically: true);
+        paint.Color = Opacity(Ivory, opacity);
+        text.Draw(canvas, x, 0, paint, centerVertically: true);
     }
 }

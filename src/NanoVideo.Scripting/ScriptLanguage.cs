@@ -119,7 +119,7 @@ public static class ScriptLanguage
                                 ]);
                                 titles[i] = new(track.Id, new Clip(Guid.NewGuid(), chapter.Name, ClipKind.Text, chapter.Start, duration)
                                 {
-                                    Text = new(chapter.Name) { FontSize = Math.Max(1, snapshot.Height * .052) },
+                                    Text = new(chapter.Name) { FontAssetId = DefaultFonts.SansId, FontSize = Math.Max(1, snapshot.Height * .052) },
                                     Transform = new() { Position = new(0, snapshot.Height * .30) },
                                     Curves = [fade]
                                 });

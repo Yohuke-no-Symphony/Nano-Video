@@ -218,14 +218,14 @@ public sealed partial class AssetTreeView
             }
             if (row.Type is "Material" or "TextStyle" or "Font")
             {
-                Resource("Check", "ProjectApply", "Apply", !row.Missing);
+                Resource(row.Type == "TextStyle" ? "Link" : "Check",
+                    row.Type == "TextStyle" ? "ProjectLinkStyle" : "ProjectApply", "Apply", !row.Missing);
                 if (row.Type == "Material")
                 {
                     Resource("Graph", "AddToGraph", "Insert", Model.HasEditableGraph && !row.Missing);
                 }
                 else if (row.Type == "TextStyle")
                 {
-                    Resource("Link", "ProjectLinkStyle", "Link", !row.Missing);
                     Resource("Edit", "ProjectCapture", "Capture", !row.Missing);
                 }
             }

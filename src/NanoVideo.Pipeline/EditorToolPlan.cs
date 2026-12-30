@@ -146,7 +146,7 @@ internal sealed partial class EditorToolPlan
             {
                 throw Invalid(style);
             }
-            CheckStyle(text);
+            CheckStyle(TextStyles.Resolve(text, document.Resources), true);
             foreach (var run in text.Runs)
             {
                 if (run is not { Style: not null, Fields: not null } || run.Start < 0 || run.Start >= run.End ||
@@ -154,7 +154,7 @@ internal sealed partial class EditorToolPlan
                 {
                     throw Invalid(clip.Id);
                 }
-                CheckStyle(run.Style);
+                CheckStyle(run.Style, run.Fields.Contains(nameof(TextStyle.FontAssetId)));
             }
         }
         if (clip.Transform.Opacity is < 0 or > 1 ||
@@ -165,14 +165,18 @@ internal sealed partial class EditorToolPlan
             throw Invalid(clip.Id);
         }
 
-        void CheckStyle(TextStyle style)
+        void CheckStyle(TextStyle style, bool checkFont)
         {
             if (style.Family is null || style.FontSize <= 0 || style.LineHeight <= 0 || !Enum.IsDefined(style.Alignment))
             {
                 throw Invalid(clip.Id);
             }
-            if (style.FontAssetId is { } font &&
-                !document.Resources.Any(resource => resource.Id == font && !resource.Missing && resource.IsFont))
+            if (!checkFont || style.FontAssetId is not { } font)
+            {
+                return;
+            }
+            var resource = document.Resources.FirstOrDefault(resource => resource.Id == font);
+            if (resource is null ? DefaultFonts.Describe(font) is null : resource.Missing || !resource.IsFont)
             {
                 throw Invalid(font);
             }

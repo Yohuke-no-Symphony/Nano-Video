@@ -44,7 +44,7 @@ internal sealed partial class StudioController
                 {
                     var copy = CreateResource(Path.GetFileNameWithoutExtension(resource.Name), resource.Extension,
                         key => resource.Extension == ".nvstyle"
-                            ? JsonSerializer.Serialize(new TextStyleAsset(key, ReadStyle(resource)), resourceJson)
+                            ? SerializeStyle(key, ReadStyle(resource))
                             : JsonSerializer.Serialize(ReadMaterial(resource) with { Id = key }, resourceJson));
                     InspectSharedResource(copy);
                 }
@@ -58,7 +58,8 @@ internal sealed partial class StudioController
         if (item is { Missing: false, Type: "TextStyle" or "Material" or "Font" } &&
             (item.Type == "Material" ? SequenceEditor.Selection.TrackId.HasValue : textSelection.Clips.Length != 0))
         {
-            header.AddMenu("Check", "ProjectApply", () => assets.ApplyResource(id));
+            header.AddMenu(item.Type == "TextStyle" ? "Link" : "Check",
+                item.Type == "TextStyle" ? "ProjectLinkStyle" : "ProjectApply", () => assets.ApplyResource(id));
         }
         if (item.Missing && item.Asset is not null)
         {

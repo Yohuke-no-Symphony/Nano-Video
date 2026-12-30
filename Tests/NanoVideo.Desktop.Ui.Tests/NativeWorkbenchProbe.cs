@@ -114,7 +114,7 @@ internal static class NativeWorkbenchProbe
                     {
                         studio.Attach(project);
                         await host.Tasks.DrainAsync(timeout.Token);
-                        await CaptureStack(studio, output, timeout.Token);
+                        await CaptureStack(studio, output, !headless, timeout.Token);
                         result = 0;
                         return;
                     }
@@ -473,9 +473,11 @@ internal static class NativeWorkbenchProbe
             File.WriteAllBytes(path, data.ToArray());
             return new ProjectAsset(Guid.NewGuid(), AssetKind.Image, path);
         }).ToArray();
+        var style = new TextStyleAsset(Guid.NewGuid(), new() { FontAssetId = DefaultFonts.SerifId, FontSize = 76 });
         return FixtureMedia.Create(folder, new ProjectDocument("组件与粒子", 1280, 720, new(30))
         {
             Assets = assets,
+            Resources = [new(style.Id, "Assets/片头.nvstyle", JsonSerializer.Serialize(style))],
             Graphs = [ShaderGraphs.Create("星光材质"), LogicGraphs.Create(GraphKind.Property, "标题透明度"),
                 VfxGraphs.Create("星尘发射器")],
             Sequence = new()
@@ -489,7 +491,7 @@ internal static class NativeWorkbenchProbe
         });
     }
 
-    private static async Task CaptureStack(StudioController studio, string output, CancellationToken token)
+    private static async Task CaptureStack(StudioController studio, string output, bool native, CancellationToken token)
     {
         UiLanguage.Use("zh-CN");
         var window = studio.Window;
@@ -499,6 +501,7 @@ internal static class NativeWorkbenchProbe
         var editor = transport.Editor;
         var track = studio.Document.Sequence.Tracks[0];
         var clip = track.Clips.Single();
+        var tree = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
         await WaitForPreview(timeline, token);
         editor.Select(new(track.Id, clip.Id));
         window.ShowPanel(WorkbenchPanel.Properties);
@@ -518,26 +521,168 @@ internal static class NativeWorkbenchProbe
             await Task.Delay(150, token);
             CheckSizeAxes(size);
             Save(inspectorTool.DockHost, output, $"stack-content-{locale}.png");
+            var narrow = await Browse("ContentSource");
+            narrow.Width = narrow.MinWidth;
+            await Task.Delay(160, token);
+            WindowHeaderAssertions.Check(narrow);
+            var options = (AssetSelectionViewModel)narrow.DataContext!;
+            Assert.Equal(UiLanguage.Get("LayerText"), options.Selected?.Name);
+            Assert.True(narrow.Search.Focus());
+            Press(narrow, Key.Down);
+            Assert.Equal("Shape", options.Selected?.BuiltinId);
+            Press(narrow, Key.Up);
+            Assert.Equal("Text", options.Selected?.BuiltinId);
+            await Task.Delay(100, token);
+            Save(narrow, output, $"stack-picker-narrow-{locale}.png");
+            Press(narrow, Key.Escape);
+            await Task.Delay(100, token);
+            Assert.Equal(clip.Text!.Content, Current().Text?.Content);
         }
-        var picker = Card("Content").GetVisualDescendants().OfType<AssetReferencePicker>()
-            .Single(item => item.Picker.Name == "ContentSource");
-        var browse = picker.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "BrowseAsset");
-        browse.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        await Task.Delay(350, token);
-        var dialog = window.OwnedWindows.OfType<AssetSelectionWindow>().Single();
-        var preview = dialog.FindControl<AssetThumbnail>("LargePreview")!;
-        for (var i = 0; i < 30 && preview.Source == null; i++)
+        static void Press(AssetSelectionWindow window, Key key) =>
+            window.Search.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
+
+        AssetReferencePicker Field(string name) => Card("Content").GetVisualDescendants().OfType<AssetReferencePicker>()
+            .Single(item => item.Picker.Name == name);
+
+        async Task<AssetSelectionWindow> Browse(string field)
         {
-            await Task.Delay(60, token);
+            var picker = Field(field);
+            var browse = picker.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "BrowseAsset");
+            browse.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(300, token);
+            var selection = window.OwnedWindows.OfType<AssetSelectionWindow>().Single();
+            WindowHeaderAssertions.Check(selection);
+            return selection;
         }
-        if (preview.Source == null || !dialog.ExtendClientAreaToDecorationsHint)
+        async Task WaitForImage(AssetSelectionWindow selection)
         {
-            throw new InvalidOperationException("Missing asset preview or window header.");
+            var image = selection.FindControl<AssetThumbnail>("LargePreview")!;
+            var option = Assert.IsType<ListBoxItem>(selection.Options.ContainerFromItem(selection.Options.SelectedItem!));
+            var thumbnail = option.GetVisualDescendants().OfType<AssetThumbnail>().Single();
+            for (var i = 0; i < 40 && (image.Source is null || thumbnail.Source is null); i++)
+            {
+                await Task.Delay(60, token);
+            }
+            Assert.NotNull(image.Source);
+            Assert.NotNull(thumbnail.Source);
         }
-        WindowHeaderAssertions.Check(dialog);
+        var dialog = await Browse("ContentSource");
+        var model = (AssetSelectionViewModel)dialog.DataContext!;
+        Assert.Equal("Text", model.Selected?.BuiltinId);
+        Assert.Equal(UiLanguage.Get("LibraryBuiltIn"), model.Matches[0].GroupTitle);
+        Assert.True(dialog.TypeFilter.IsEffectivelyVisible);
+        dialog.Options.SelectedItem = model.Matches.First(item => item.Type == "Image");
+        await WaitForImage(dialog);
         Save(dialog, output, "stack-asset-picker.png");
-        dialog.Close();
+        dialog.Options.SelectedItem = model.Matches.Single(item => item.Kind == AssetChoiceKind.Clear);
+        dialog.Confirm.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(200, token);
+        Clip Current() => studio.Document.Sequence.Tracks[0].Clips.Single();
+        Assert.Equal(ClipKind.Empty, Current().Kind);
+        dialog = await Browse("ContentSource");
+        dialog.Search.Text = "t:Text";
+        await Task.Delay(150, token);
+        Assert.Equal("Text", Assert.Single(((AssetSelectionViewModel)dialog.DataContext!).Matches).BuiltinId);
+        Save(dialog, output, "stack-select-text.png");
+        Press(dialog, Key.Enter);
+        await Task.Delay(200, token);
+        Assert.Equal(ClipKind.Text, Current().Kind);
+        Assert.Contains(Card("Content").GetVisualDescendants().OfType<TextBox>(), box => box.Name == "StyleContent");
+        dialog = await Browse("InspectorTextStyle");
+        Assert.False(dialog.TypeFilter.IsEffectivelyVisible);
+        var style = Assert.Single(((AssetSelectionViewModel)dialog.DataContext!).Matches, item => !item.IsAction);
+        Assert.Equal("TextStyle", style.Type);
+        dialog.Options.SelectedItem = style;
+        await WaitForImage(dialog);
+        Save(dialog, output, "stack-select-style.png");
+        dialog.Confirm.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(180, token);
+        Assert.Equal(style.Id, Current().Text?.StyleId);
+        dialog = await Browse("StyleProjectFont");
+        Assert.False(dialog.TypeFilter.IsEffectivelyVisible);
+        var fonts = (AssetSelectionViewModel)dialog.DataContext!;
+        Assert.Equal(DefaultFonts.SerifId, fonts.Selected?.Id);
+        Assert.Equal(AssetChoiceKind.Inherit, fonts.Matches[^1].Kind);
+        dialog.Options.SelectedItem = fonts.Matches.Single(item => item.Id == DefaultFonts.SansId);
+        await WaitForImage(dialog);
+        Save(dialog, output, "stack-select-font.png");
+        dialog.Confirm.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(180, token);
+        Assert.Equal(DefaultFonts.SansId, Current().Text?.FontAssetId);
+        var undo = (IAsyncRelayCommand)window.Commands.Single(item => item.Id == "Undo").Command;
+        await undo.ExecuteAsync(null);
+        Assert.DoesNotContain(nameof(TextStyle.FontAssetId), Current().Text!.Overrides);
+        await undo.ExecuteAsync(null);
+        Assert.Null(Current().Text?.StyleId);
+        await undo.ExecuteAsync(null);
+        Assert.Equal(ClipKind.Empty, Current().Kind);
+        await undo.ExecuteAsync(null);
+        Assert.Equal(clip.Text!.Content, Current().Text?.Content);
         await Task.Delay(120, token);
+        if (native)
+        {
+            await CheckFontDrop();
+        }
+
+        async Task CheckFontDrop()
+        {
+            window.ShowPanel(WorkbenchPanel.Assets);
+            var target = tree.Model.Find(style.Id!.Value)!;
+            tree.Ping(target);
+            await Task.Delay(180, token);
+            var temp = Directory.CreateTempSubdirectory("NanoVideo-FontDrop-");
+            try
+            {
+                var source = Path.Combine(temp.FullName, "Title.ttf");
+                File.Copy(DefaultFonts.PathFor(DefaultFonts.SerifId)!, source);
+                using var file = await window.StorageProvider.TryGetFileFromPathAsync(new Uri(source));
+                Assert.NotNull(file);
+                using var files = new DataTransfer();
+                files.Add(DataTransferItem.CreateFile(file));
+                var list = tree.Tree;
+                Assert.True(list.IsEffectivelyVisible);
+                var item = Assert.IsType<ListBoxItem>(list.ContainerFromItem(target));
+                var center = item.TranslatePoint(new Rect(item.Bounds.Size).Center, list)!.Value;
+                var import = new DragEventArgs(DragDrop.DropEvent, files, list, center, KeyModifiers.None);
+                Assert.Equal(source, Assert.Single(AssetTreeView.DroppedPaths(import)));
+                list.RaiseEvent(import);
+                Assert.Equal(DragDropEffects.Copy, import.DragEffects);
+                await studio.Operations.DrainAsync();
+                var font = Assert.Single(studio.Document.Resources, item => item.IsFont && item.Name == file.Name);
+                File.Move(source, source + ".moved");
+                var path = AssetDisk.Resolve(studio.File!.DirectoryPath, font.Path);
+                Assert.True(File.Exists(path));
+                Assert.True(File.Exists(path + ".meta"));
+                editor.Select(new(track.Id, clip.Id));
+                window.ShowPanel(WorkbenchPanel.Properties);
+                await Task.Delay(180, token);
+                var row = tree.Model.Find(font.Id);
+                Assert.NotNull(row);
+                using var data = new DataTransfer();
+                data.Add(DataTransferItem.Create(AssetTreeView.RowFormat, row));
+                var picker = Field("StyleProjectFont");
+                var drop = new DragEventArgs(DragDrop.DropEvent, data, picker, default, KeyModifiers.None);
+                picker.RaiseEvent(drop);
+                Assert.Equal(DragDropEffects.Copy, drop.DragEffects);
+                await studio.Operations.DrainAsync();
+                Assert.Equal(font.Id, Current().Text?.FontAssetId);
+                await Task.Delay(150, token);
+                var selection = await Browse("StyleProjectFont");
+                Assert.Equal(font.Id, ((AssetSelectionViewModel)selection.DataContext!).Selected?.Id);
+                await WaitForImage(selection);
+                Save(selection, output, "stack-imported-font.png");
+                Press(selection, Key.Escape);
+                await Task.Delay(100, token);
+                await undo.ExecuteAsync(null);
+                Assert.Equal(clip.Text!.FontAssetId, Current().Text?.FontAssetId);
+                await Task.Delay(120, token);
+            }
+            finally
+            {
+                temp.Delete(true);
+            }
+        }
+
         var add = (Button)inspectorTool.Footer.Content!;
         var flyout = (Flyout)add.Flyout!;
         flyout.ShowAt(add);
@@ -609,7 +754,6 @@ internal static class NativeWorkbenchProbe
             throw new InvalidOperationException("A built-in graph must be read-only.");
         }
         Save(window, output, "stack-vfx.png");
-        var tree = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
         tree.SelectResource(snow.Id);
         await CheckCard(snow.Id, "VfxAsset");
         Save(inspectorTool.DockHost, output, "stack-vfx-preset-asset.png");
@@ -1823,7 +1967,7 @@ internal static class NativeWorkbenchProbe
         await studio.ResourceCommandAsync("NewMaterial", shader.Id);
         editor.Select(default);
         editor.Select(clip);
-        await studio.ResourceCommandAsync("Link", preset.Id);
+        await studio.ResourceCommandAsync("Apply", preset.Id);
         await WaitForPreview(timeline, token);
         window.ShowPanel(WorkbenchPanel.Assets);
         window.ShowPanel(WorkbenchPanel.Preview);

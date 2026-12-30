@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
@@ -21,6 +23,106 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class PrimaryContentInspectorTests
 {
+    [AvaloniaFact]
+    public async Task EmptyProjectCanChooseBuiltinContentAndClearItInTheSourceWindow()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-builtin-content-");
+        var window = App.CreateMainWindow();
+        var host = new StudioHost(root.FullName);
+        host.Configure(host.Settings with { AutoRefreshAssets = false });
+        var studio = new StudioController(window, host);
+        var clip = new Clip(Guid.NewGuid(), "Empty", ClipKind.Empty, 1, 2);
+        var track = new Track(Guid.NewGuid(), "Main", TrackKind.Standard) { Clips = [clip] };
+        try
+        {
+            studio.Attach(ProjectCreationService.Create(root.FullName, new("Empty", 320, 180, new(30))
+            {
+                Sequence = new() { Tracks = [track] }
+            }));
+            window.Show();
+            var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+            var inspector = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
+            var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+            var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+            editor.Select(new(track.Id, clip.Id));
+            window.ShowPanel(WorkbenchPanel.Properties);
+            void Render()
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+            }
+            Clip Current() => ClipComponents.GetClip(studio.Document.Sequence, clip.Id);
+            AssetSelectionWindow Open()
+            {
+                Render();
+                var source = inspector.GetVisualDescendants().OfType<AssetReferencePicker>()
+                    .Single(item => item.Picker.Name == "ContentSource");
+                source.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BrowseAsset")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Render();
+                return Assert.Single(window.OwnedWindows.OfType<AssetSelectionWindow>());
+            }
+            async Task Confirm(AssetSelectionWindow dialog, ClipKind kind)
+            {
+                var options = Assert.IsType<AssetSelectionViewModel>(dialog.DataContext);
+                options.Selected = Assert.Single(options.Matches, item => kind == ClipKind.Empty
+                    ? item.Kind == AssetChoiceKind.Clear : item.BuiltinId == kind.ToString());
+                dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                await studio.Operations.DrainAsync();
+                Render();
+                Assert.Equal(kind, Current().Kind);
+                Assert.Equal((clip.Start, clip.Duration), (Current().Start, Current().Duration));
+            }
+
+            var before = studio.Document;
+            var dialog = Open();
+            var model = Assert.IsType<AssetSelectionViewModel>(dialog.DataContext);
+            Assert.Equal(["Text", "Shape", "Adjustment", null], model.Matches.Select(item => item.BuiltinId));
+            Assert.Equal(AssetChoiceKind.Clear, model.Selected?.Kind);
+            Assert.Equal(UiLanguage.Get("LibraryBuiltIn"), model.Matches[0].GroupTitle);
+            Assert.True(dialog.TypeFilter.IsVisible);
+            dialog.TypeFilter.SelectedItem = model.Filters.Single(filter => filter.Type == "Shape");
+            Render();
+            Assert.Equal("Shape", Assert.Single(model.Matches).BuiltinId);
+            dialog.TypeFilter.SelectedIndex = 0;
+            dialog.Search.Text = "t:Font";
+            Render();
+            Assert.Empty(model.Matches);
+            Assert.False(model.CanChoose);
+            dialog.Search.Text = UiLanguage.Get("LayerText");
+            Render();
+            Assert.Equal("Text", Assert.Single(model.Matches).BuiltinId);
+            Assert.Same(before, studio.Document);
+            await Confirm(dialog, ClipKind.Text);
+            Assert.Equal(DefaultFonts.SansId, Current().Text?.FontAssetId);
+            var font = Assert.Single(studio.Document.Resources, item => item.Id == DefaultFonts.SansId);
+            var path = AssetDisk.Resolve(studio.File!.DirectoryPath, font.Path);
+            Assert.True(File.Exists(path));
+            Assert.True(File.Exists(path + ".meta"));
+            editor.ChangeText(clip.Id, "Title");
+            Render();
+            Assert.Contains(inspector.GetVisualDescendants().OfType<TextBox>(), item =>
+                item.Name == "StyleContent" && item.Text == "Title");
+            before = studio.Document;
+            await Confirm(Open(), ClipKind.Text);
+            Assert.Same(before, studio.Document);
+            await Confirm(Open(), ClipKind.Empty);
+            var undo = Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(c => c.Id == "Undo").Command);
+            await undo.ExecuteAsync(null);
+            Assert.Equal("Title", Current().Text?.Content);
+            await Confirm(Open(), ClipKind.Shape);
+            Assert.NotNull(Current().Shape);
+            await Confirm(Open(), ClipKind.Adjustment);
+            Assert.Empty(studio.Document.Assets);
+        }
+        finally
+        {
+            window.Close();
+            await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+            root.Delete(true);
+        }
+    }
+
     [AvaloniaFact]
     public async Task SavedCompositionEditsRequireAnExplicitRestoreOrAManuallyChosenTarget()
     {
@@ -230,7 +332,7 @@ public sealed class PrimaryContentInspectorTests
                 Assert.Equal(clip.Duration, Current().Duration);
             }
 
-            Assert.Equal(UiLanguage.Get("ComponentAssetEmpty"), Source().Picker.PlaceholderText);
+            Assert.Equal(UiLanguage.Get("ComponentAssetEmpty"), Source().Picker.SelectedItem);
             Assert.DoesNotContain(filter.Name, Source().Picker.Items.OfType<string>());
             Assert.DoesNotContain(file.Document.TimelineName, Source().Picker.Items.OfType<string>());
             await Assign(image.Id, ClipKind.Image);

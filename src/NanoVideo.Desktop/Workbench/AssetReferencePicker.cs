@@ -23,10 +23,20 @@ internal sealed class AssetReferencePicker : UserControl
     private readonly Func<AssetTreeRow, bool> assign;
     private readonly UiLabel action;
     private Action<int>? showPreview;
+    private Func<int, AssetChoice> describe;
+    private Func<bool> current;
+    private Func<Window, AssetChoice[], int, Task<AssetChoice?>>? choose;
+    private readonly IReadOnlyCollection<string>? allowedTypes;
 
-    public AssetReferencePicker(ComboBox picker, UiLabel action, Func<AssetTreeRow, string?> rejection,
+    internal event Action<int>? ReferenceConfirmed;
+
+    public AssetReferencePicker(ComboBox picker, UiLabel action, Func<bool> current,
+        Func<int, string, AssetChoice> describe, IReadOnlyCollection<string>? allowedTypes, Func<AssetTreeRow, string?> rejection,
         Func<AssetTreeRow, bool> assign, Action ping)
     {
+        this.current = current;
+        this.describe = index => describe(index, LabelAt(index));
+        this.allowedTypes = allowedTypes;
         this.action = action;
         this.rejection = rejection;
         this.assign = assign;
@@ -60,11 +70,6 @@ internal sealed class AssetReferencePicker : UserControl
             }
         }, RoutingStrategies.Tunnel);
         picker.IsVisible = false;
-        picker.DropDownClosed += (_, _) =>
-        {
-            picker.IsVisible = false;
-            field.IsVisible = true;
-        };
         picker.SelectionChanged += (_, _) => Refresh();
         picker.PropertyChanged += (_, e) =>
         {
@@ -82,7 +87,7 @@ internal sealed class AssetReferencePicker : UserControl
         };
         UiLanguage.Bind(browse, ToolTip.TipProperty, "InspectorSelectAsset");
         UiLanguage.Bind(browse, AutomationProperties.NameProperty, "InspectorSelectAsset");
-        browse.Click += OpenList;
+        browse.Click += Open;
         Grid.SetColumn(browse, 1);
         hint = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         highlight = new Border
@@ -120,18 +125,16 @@ internal sealed class AssetReferencePicker : UserControl
         AutomationProperties.SetName(field, label.Text);
     }
 
-    private void OpenList(object? sender, RoutedEventArgs e)
+    internal void EnablePreview(Func<int, AssetChoice> describe, Func<bool> current,
+        Func<Window, AssetChoice[], int, Task<AssetChoice?>> choose)
     {
-        // Keep the existing ComboBox as the popup anchor and selection model for compact fields.
-        field.IsVisible = false;
-        Picker.IsVisible = true;
-        Picker.UpdateLayout();
-        Picker.Focus();
-        Picker.IsDropDownOpen = true;
+        this.describe = describe;
+        this.current = current;
+        this.choose = choose;
+        EnablePreview();
     }
 
-    internal void EnablePreview(Func<int, AssetChoice> describe, Func<bool> current,
-        Func<Window, AssetChoice[], int, Task<AssetChoice?>>? choose = null)
+    internal void EnablePreview()
     {
         var compact = choose is not null;
         var thumbnail = new AssetThumbnail { Stretch = Stretch.Uniform, DecodeWidth = 96 };
@@ -146,8 +149,6 @@ internal sealed class AssetReferencePicker : UserControl
         field.Padding = new(4, 3, 8, 3);
         fieldContent.ColumnSpacing = compact ? 5 : 8;
         fieldContent.Children.Insert(0, preview);
-        browse.Click -= OpenList;
-        browse.Click += Open;
         showPreview = index =>
         {
             var item = describe(index);
@@ -157,20 +158,29 @@ internal sealed class AssetReferencePicker : UserControl
             ToolTip.SetTip(field, item.HasDetail ? item.Detail : item.Name);
         };
         Refresh();
+    }
 
-        async void Open(object? sender, RoutedEventArgs e)
+    private async void Open(object? sender, RoutedEventArgs e)
+    {
+        if (!IsEffectivelyEnabled || !current() || TopLevel.GetTopLevel(this) is not Window owner)
         {
-            if (!IsEffectivelyEnabled || !current() || TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+        }
+        var original = Picker.SelectedIndex;
+        var choices = Enumerable.Range(0, Picker.ItemCount).Select(describe).ToArray();
+        var selected = choose is null
+            ? await new AssetSelectionWindow(new(choices, original, allowedTypes)).ShowDialog<AssetChoice?>(owner)
+            : await choose(owner, choices, original);
+        if (selected is { Available: true, Index: >= 0 } && current() && IsEffectivelyEnabled &&
+            Picker.SelectedIndex == original && selected.Index < Picker.ItemCount &&
+            describe(selected.Index) is { Available: true } active && active.SameValue(selected))
+        {
+            if (original == selected.Index && selected.Kind == AssetChoiceKind.Reference)
             {
-                return;
+                // Explicitly selecting the effective inherited reference can create a local override.
+                ReferenceConfirmed?.Invoke(original);
             }
-            var original = Picker.SelectedIndex;
-            var choices = Enumerable.Range(0, Picker.ItemCount).Select(describe).ToArray();
-            var selected = choose is null
-                ? await new AssetSelectionWindow(new(choices, original)).ShowDialog<AssetChoice?>(owner)
-                : await choose(owner, choices, original);
-            if (selected is { Available: true } && current() && IsEffectivelyEnabled &&
-                Picker.SelectedIndex == original && selected.Index < Picker.ItemCount)
+            else
             {
                 Picker.SelectedIndex = selected.Index;
             }

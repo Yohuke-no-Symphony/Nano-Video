@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Pipeline;
@@ -55,23 +56,30 @@ internal sealed partial class StudioController
         return info;
     }
 
+    private static readonly (ClipKind Kind, string Icon)[] builtinContent =
+    [
+        (ClipKind.Text, "TextLayer"),
+        (ClipKind.Shape, "ShapeLayer"),
+        (ClipKind.Adjustment, "AdjustmentLayer")
+    ];
+
+    private static ContentComponent? BuiltinContent(ProjectDocument document, Clip clip, ClipKind kind) =>
+        LayerClips.Create(document, kind, UiLanguage.Get("Layer" + kind), clip.Start, clip.Duration).ComponentStack.Content;
+
     private void AddContentMenu(InspectorCard card, Track track, Clip clip, CheckBox preserveSound)
     {
         var editable = !TimelineProperties.IsLocked(Document.Sequence, track);
         var replace = card.AddMenu("Layers", "ComponentReplace", null);
         replace.IsEnabled = editable;
-        foreach (var kind in new[] { ClipKind.Text, ClipKind.Shape, ClipKind.Adjustment })
+        foreach (var (kind, icon) in builtinContent)
         {
             if (kind == clip.Kind)
             {
                 continue;
             }
-            var label = "Layer" + kind;
-            var item = AddInspectorMenu(card, "Layers", label, () =>
-            {
-                var source = LayerClips.Create(Document, kind, UiLanguage.Get(label), clip.Start, clip.Duration);
-                ReplacePrimaryContent(clip, preserveSound, source.ComponentStack.Content);
-            }, editable, parent: replace);
+            var item = AddInspectorMenu(card, icon, "Layer" + kind,
+                () => ReplacePrimaryContent(clip, preserveSound, BuiltinContent(Document, clip, kind)),
+                editable, parent: replace);
             item.Name = "Content" + kind;
         }
         if (clip.Kind != ClipKind.Empty)
@@ -149,7 +157,7 @@ internal sealed partial class StudioController
         var generators = document.Graphs.Where(graph => graph.Kind == GraphKind.Generator && graph.HasTimelineOutput).ToArray();
         var selected = clip.AssetId ?? clip.CompositionId ?? clip.Generator?.GraphId;
         var target = new AssetReferenceField(clip.Id, nameof(ClipComponentStack.Content),
-            ["Image", "Video", "Audio", "Midi", "Timeline", "Graph"], selected, false) { Locked = locked };
+            ["Image", "Video", "Audio", "Midi", "Timeline", "Graph"], selected, true) { Locked = locked };
         var name = clip.Kind switch
         {
             ClipKind.Image or ClipKind.Video or ClipKind.Audio or ClipKind.Midi => "InspectorClipSource",
@@ -160,17 +168,17 @@ internal sealed partial class StudioController
         [
             .. document.Assets.Select(asset => ((Guid?)asset.Id, asset.Name)),
             .. compositions.Select(timeline => ((Guid?)timeline.Id, timeline.Name)),
-            .. generators.Select(graph => ((Guid?)graph.Id, graph.Name))
+            .. generators.Select(graph => ((Guid?)graph.Id, graph.Name)),
+            (null, UiLanguage.Get("ComponentAssetEmpty"))
         ];
-        var initial = Array.FindIndex(options, choice => choice.Id == selected);
+        var builtins = builtinContent.Select(entry => new BuiltinChoice(entry.Kind.ToString(),
+            UiLanguage.Get("Layer" + entry.Kind), entry.Icon, clip.Kind == entry.Kind,
+            () => replace(BuiltinContent(document, clip, entry.Kind), null))).ToArray();
+        var initial = -1;
         AssetReferencePicker picker = null!;
-        picker = ReferencePicker(target, options, selected, name, id => _ = RunAsync(() => AssignAsync(id)));
-        if (selected is null)
-        {
-            var label = clip.Kind is ClipKind.Shape or ClipKind.Text or ClipKind.Adjustment
-                ? "Layer" + clip.Kind : "ComponentAssetEmpty";
-            picker.Picker.PlaceholderText = UiLanguage.Get(label);
-        }
+        picker = ReferencePicker(target, options, selected, name, id => _ = RunAsync(() => AssignAsync(id)),
+            builtins: builtins);
+        initial = picker.Picker.SelectedIndex;
         return picker;
 
         async Task AssignAsync(Guid? id)
@@ -178,7 +186,11 @@ internal sealed partial class StudioController
             picker.IsEnabled = false;
             try
             {
-                if (compositions.FirstOrDefault(item => item.Id == id) is { } child)
+                if (id is null)
+                {
+                    replace(null, null);
+                }
+                else if (compositions.FirstOrDefault(item => item.Id == id) is { } child)
                 {
                     var length = SequenceEditor.CompositionDuration(child);
                     replace(new CompositionContent { CompositionId = child.Id }, length > 0 ? length : null);

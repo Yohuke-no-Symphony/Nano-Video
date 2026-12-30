@@ -193,6 +193,11 @@ internal sealed partial class StudioController
             }
         }
         document = SaveNewScripts(document);
+        var beforeFonts = document;
+        if (File is { } file)
+        {
+            document = ProjectWritePlan.ImportFonts(file with { Document = document }, Document);
+        }
         if (record)
         {
             if (projectAction is not null || IsResourceEdit(Document, document))
@@ -209,6 +214,11 @@ internal sealed partial class StudioController
             historyNeedsRebase = true;
         }
         Apply(document, reusePreview: true);
+        if (beforeFonts != document)
+        {
+            historyNeedsRebase = true;
+            RememberAssetState();
+        }
     }
 
     private void Apply(ProjectDocument document, bool reusePreview = false, bool switching = false)
