@@ -8,7 +8,7 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class MaterialInstanceCard : UserControl
 {
     internal MaterialInstanceCard(Guid effectId, UiLabel title, UiLabel owner, bool expanded, InspectorMenu menu,
-        Action<StackPanel> populate, Action<bool> remember)
+        Action<StackPanel> populate, Action<bool> remember, bool defer)
     {
         InitializeComponent();
         EffectId = effectId;
@@ -24,12 +24,12 @@ internal sealed partial class MaterialInstanceCard : UserControl
             }
             else
             {
-                Fields.Children.Clear();
+                Fields.Collapse();
             }
         };
         if (expanded)
         {
-            populate(Fields);
+            Fields.Populate(populate, defer);
         }
     }
 
@@ -38,7 +38,14 @@ internal sealed partial class MaterialInstanceCard : UserControl
     internal bool IsExpanded
     {
         get => Section.IsExpanded;
-        set => Section.IsExpanded = value;
+        set
+        {
+            Section.IsExpanded = value;
+            if (value)
+            {
+                Fields.EnsurePopulated();
+            }
+        }
     }
 
     internal void LockFields() => Fields.IsEnabled = false;

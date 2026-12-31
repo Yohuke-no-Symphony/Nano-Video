@@ -96,7 +96,11 @@ internal sealed partial class TimelinePanel : UserControl
         SizeChanged += (_, _) => Layout();
         board.SizeChanged += (_, _) => Layout();
         editor.LayoutChanged += Layout;
-        editor.SelectionChanged += Refresh;
+        editor.SelectionChanged += () =>
+        {
+            markers.InvalidateVisual();
+            board.InvalidateVisual();
+        };
         var language = UiLanguage.Current;
         void LanguageChanged()
         {

@@ -6,7 +6,7 @@
   <Border Padding="4,0" CornerRadius="7" Background="{DynamicResource WorkbenchSurface}"
           BorderThickness="1" BorderBrush="{DynamicResource WorkbenchBorder}">
     <w:InspectorSection x:Name="Section">
-      <StackPanel x:Name="Fields" Spacing="6" Margin="5,2,5,6"/>
+      <w:InspectorCardFields x:Name="Fields" Spacing="6" Margin="5,2,5,6"/>
     </w:InspectorSection>
   </Border>
 </UserControl>

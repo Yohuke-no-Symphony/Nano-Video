@@ -32,7 +32,7 @@ internal sealed partial class StudioController
         }
     }
 
-    private IEnumerable<InspectorCard> InspectEffectCards(Track track, Clip? clip)
+    private IEnumerable<InspectorCard> InspectEffectCards(Track track, Clip? clip, bool defer)
     {
         var owner = clip?.Id ?? track.Id;
         var cut = clip is null ? null : SequenceEditor.TransitionInto(clip.Id);
@@ -54,7 +54,7 @@ internal sealed partial class StudioController
                 : effect.Parameters.Count > 0 ? $"{effect.Parameters.First().Value:0.###}"
                 : TimelineRange.Format(transition?.Duration ?? effect.Duration ?? (clip?.Duration ?? SequenceEditor.End) - effect.Start);
             var card = CreateCard(effect.Id, "Effect", icon, title, summary,
-                () => InspectEffect(track, clip, effect, transition, graph, graphKind));
+                () => InspectEffect(track, clip, effect, transition, graph, graphKind), defer);
             if (!effect.MissingDependency)
             {
                 ToggleCard(card, effect.Enabled, value => SequenceEditor.Commit(sequence =>

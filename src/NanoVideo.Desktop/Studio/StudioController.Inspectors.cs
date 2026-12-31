@@ -122,9 +122,16 @@ internal sealed partial class StudioController
 
     private void InspectTimelineSelection(TimelineSelection selection)
     {
-        if (displayedHost == (selection, projectRevision, trust.Generation) && !textSelection.Local &&
+        if (displayedHost is { } current && current.Revision == projectRevision && current.Generation == trust.Generation &&
+            (current.Selection == selection || selection.ClipId is null && current.Selection with { EffectId = selection.EffectId } == selection) &&
+            !textSelection.Local &&
             SequenceEditor.SelectedClips.Count <= 1 && SequenceEditor.SelectedKeys.Count == 0)
         {
+            if (current.Selection != selection)
+            {
+                mainProperties.Children[0] = SelectionHeader(selection, null);
+                displayedHost = (selection, projectRevision, trust.Generation);
+            }
             RevealFocusedEffect();
             return;
         }

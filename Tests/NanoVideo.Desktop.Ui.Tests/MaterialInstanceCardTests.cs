@@ -20,6 +20,47 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class MaterialInstanceCardTests
 {
     [AvaloniaFact]
+    public async Task LargeTrackBuildsFieldsOnDemandAndKeepsTheSelectedHost()
+    {
+        var asset = new MaterialAsset(Guid.NewGuid(), Guid.NewGuid());
+        var track = new Track(Guid.NewGuid(), "Group", TrackKind.Group)
+        {
+            Effects = Enumerable.Range(0, 32).Select(_ => Bound(EffectRole.MaterialEffect, asset)).ToArray()
+        };
+        await using var app = new McpStudioFixture(Project(asset, "gain", track));
+        var studio = app.Studio;
+        await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        var original = studio.Document;
+        var (editor, inspector) = Inspect(studio, new(track.Id));
+        var effects = inspector.GetVisualDescendants().OfType<InspectorCard>().Where(c => c.Slot == "Effect").ToArray();
+        var instances = Cards(inspector);
+        Assert.Equal(track.Effects.Length, effects.Length);
+        Assert.Equal(effects.Select(c => c.Id), instances.Select(c => c.EffectId));
+        Assert.Empty(effects.Last().GetVisualDescendants().OfType<AssetReferencePicker>());
+        Assert.Empty(instances.Last().GetVisualDescendants().OfType<MaterialParameterRow>());
+
+        var middle = effects[effects.Length / 2];
+        middle.BringIntoView();
+        Render(studio);
+        Assert.NotEmpty(middle.GetVisualDescendants().OfType<AssetReferencePicker>());
+        Assert.Empty(effects.Last().GetVisualDescendants().OfType<AssetReferencePicker>());
+
+        var target = effects.Last();
+        editor.Select(new(track.Id, EffectId: target.Id));
+        Render(studio);
+        Assert.Same(target, inspector.GetVisualDescendants().OfType<InspectorCard>().Single(c => c.Id == target.Id));
+        Button(target, "MaterialShowInstance").Command!.Execute(null);
+        Render(studio);
+        var field = Field(instances.Last());
+        inspector.ScrollToHome();
+        Render(studio);
+        editor.Select(new(track.Id));
+        Render(studio);
+        Assert.Same(field, Field(Cards(inspector).Last()));
+        Assert.Same(original, studio.Document);
+    }
+
+    [AvaloniaFact]
     public async Task MaterialCardsFollowComponentsAndParticleParametersStayIndependent()
     {
         const string MATERIAL_FIELD = "abcdef0123456789abcdef0123456789";

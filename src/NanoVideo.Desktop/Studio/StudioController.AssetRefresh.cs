@@ -79,6 +79,11 @@ internal sealed partial class StudioController
         Dictionary<string, (long Size, long Modified)> next) =>
         previous.Keys.Union(next.Keys).Where(k => next.GetValueOrDefault(k) != previous.GetValueOrDefault(k));
 
+    private static bool ContentChanged(ProjectFile file, string path,
+        Dictionary<string, (long Size, long Modified)> previous, Dictionary<string, (long Size, long Modified)> next) =>
+        !previous.TryGetValue(path, out var before) || !next.TryGetValue(path, out var after) ||
+        before.Size != after.Size || !AssetDatabase.MatchesSavedContent(file, path);
+
     private static bool IsScript(string path) => Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".hlsl";
     private static bool IsDocument(string path) => Path.GetExtension(path).ToLowerInvariant() is
         ".nvproj" or ".nvasset" or ".asmdef" or ".asmref" or ".nvtimeline" or ".nvgraph" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim" or ".nvcontroller";
@@ -104,20 +109,31 @@ internal sealed partial class StudioController
         try
         {
             var previous = observedFiles;
-            var next = await Task.Run(() => Observe(current));
+            var verifyScripts = onActivation && host.Settings.AutoRefreshAssets && !code.HasUnappliedChanges && !pendingScripts;
+            var (next, changed, scriptsChanged) = await Task.Run(() =>
+            {
+                var snapshot = Observe(current);
+                var touched = ChangedPaths(previous, snapshot).ToArray();
+                var paths = touched.Where(path => ContentChanged(current, path, previous, snapshot)).ToArray();
+                // Editors can preserve timestamps. Check just the compiler inputs before paying for a full asset scan.
+                var refresh = verifyScripts && (paths.Length > 0 ||
+                    snapshot.Keys.Count(IsScript) != current.Document.Scripts.Count(s => !s.Missing && s.Path is not null) ||
+                    AssetDatabase.HasExternalScriptChanges(current));
+                return (touched.Length == 0 ? previous : snapshot, paths, refresh);
+            });
             if (!ReferenceEquals(current, File) || previous != observedFiles || !Window.IsVisible ||
                 Operations.IsEditingRestricted)
             {
                 return;
             }
-            var changed = ChangedPaths(previous, next).ToArray();
+            // Remember timestamp-only writes too so the timer does not keep hashing the same file.
+            observedFiles = next;
             if (changed.Length > 0)
             {
                 var alreadyPending = pendingRefresh || !host.Settings.AutoRefreshAssets && pendingScripts;
                 pendingScripts |= changed.Any(IsScript);
                 pendingRefresh |= changed.Any(path => !IsScript(path));
                 pendingDocuments |= changed.Any(IsDocument);
-                observedFiles = next;
                 if (!alreadyPending && (pendingRefresh || !host.Settings.AutoRefreshAssets))
                 {
                     LogEditorMessage("Info", "Asset", UiLanguage.Get("AssetRefreshPending"));
@@ -135,7 +151,7 @@ internal sealed partial class StudioController
             {
                 await RefreshAssetsAsync(automatic: true);
             }
-            else if (pendingScripts || onActivation)
+            else if (pendingScripts || scriptsChanged)
             {
                 try
                 {
@@ -195,8 +211,7 @@ internal sealed partial class StudioController
             var (next, build) = await Task.Run(() =>
             {
                 var document = ScriptFiles.Refresh(file).Document;
-                static bool IsInput(ProjectResource item) => item.Extension == ".hlsli" || ScriptAssemblyPlan.IsInput(item);
-                if (document.Resources.Where(IsInput).SequenceEqual(file.Document.Resources.Where(IsInput)) &&
+                if (document.Resources.Where(AssetDatabase.IsScriptInput).SequenceEqual(file.Document.Resources.Where(AssetDatabase.IsScriptInput)) &&
                     document.Scripts.Length == file.Document.Scripts.Length &&
                     document.Scripts.Zip(file.Document.Scripts).All(pair =>
                         pair.First == pair.Second with { SourceHash = pair.First.SourceHash }))
@@ -236,7 +251,7 @@ internal sealed partial class StudioController
         Dictionary<string, (long Size, long Modified)> previous)
     {
         var next = Observe(file);
-        if (next.Count != previous.Count || next.Any(pair => !previous.TryGetValue(pair.Key, out var stamp) || stamp != pair.Value))
+        if (next.Count != previous.Count || ChangedPaths(previous, next).Any(path => ContentChanged(file, path, previous, next)))
         {
             return false;
         }

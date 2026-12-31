@@ -22,6 +22,97 @@ public sealed class PreviewEditTests : IDisposable
 {
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("nv-preview-");
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TrackNameClicksKeepThePreviewWithNoProjectOrAssetChanges(bool floating)
+    {
+        var clip = new Clip(Guid.NewGuid(), "Layer", ClipKind.Shape, 0, 5) { Shape = new() };
+        var first = new Track(Guid.NewGuid(), "Group", TrackKind.Group);
+        var second = new Track(Guid.NewGuid(), "Layer", TrackKind.Standard) { Clips = [clip], ParentId = first.Id };
+        var project = new ProjectDocument("Timeline", 640, 360, new(30)) { Sequence = new() { Tracks = [first, second] } };
+        await using var app = new McpStudioFixture(project);
+        var studio = app.Studio;
+        var window = studio.Window;
+        var host = app.Host;
+        await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        window.Height = 960;
+        window.ShowPanel(WorkbenchPanel.Timeline);
+        if (floating)
+        {
+            window.Workbench.Float(WorkbenchPanel.Timeline);
+        }
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var timeline = Assert.IsType<TimelinePanel>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Timeline).Body.Content);
+        var surface = Assert.IsAssignableFrom<Window>(TopLevel.GetTopLevel(timeline));
+        Assert.Equal(floating, surface != window);
+        surface.UpdateLayout();
+        var board = timeline.GetVisualDescendants().OfType<TimelineBoard>().Single();
+        var editor = Assert.IsType<PlaybackViewModel>(timeline.DataContext).Editor;
+        var pipeline = Assert.IsType<FramePipeline>(editor.Pipeline);
+        var original = studio.Document;
+        var jobs = new System.Collections.Concurrent.ConcurrentDictionary<Guid, string>();
+        void Observe(object? sender, EventArgs args)
+        {
+            foreach (var job in host.Tasks.GetSnapshots().Where(job => !job.IsFinished))
+            {
+                jobs.TryAdd(job.Id, job.Name);
+            }
+        }
+        host.Tasks.Changed += Observe;
+        try
+        {
+            foreach (var track in new[] { first, second, first, second })
+            {
+                var row = editor.Rows.Single(row => row.IsTrack && row.Track.Id == track.Id);
+                var point = board.TranslatePoint(new Point(64, row.Top + row.Height / 2 - board.Offset), surface)!.Value;
+                surface.MouseMove(point);
+                surface.MouseDown(point, MouseButton.Left);
+                surface.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Assert.Equal(new TimelineSelection(track.Id), editor.Selection);
+                await studio.InspectAssetsAsync(onActivation: true);
+            }
+            await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+            Assert.Same(original, studio.Document);
+            Assert.Same(pipeline, editor.Pipeline);
+            Assert.DoesNotContain("Tasks.Preview", jobs.Values);
+            Assert.DoesNotContain("Tasks.RefreshAssets", jobs.Values);
+            Assert.DoesNotContain("Tasks.PrepareAssets", jobs.Values);
+            Assert.DoesNotContain("Tasks.RefreshScripts", jobs.Values);
+        }
+        finally
+        {
+            host.Tasks.Changed -= Observe;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TimestampOnlyChangesDoNotReloadThePreviewOnActivation()
+    {
+        var track = new Track(Guid.NewGuid(), "First track", TrackKind.Standard);
+        var project = new ProjectDocument("Timeline", 640, 360, new(30)) { Sequence = new() { Tracks = [track] } };
+        await using var app = new McpStudioFixture(project);
+        var studio = app.Studio;
+        await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        var file = studio.File!;
+        var timeline = file.Document.TimelineFiles.Single();
+        var path = Path.Combine(file.DirectoryPath, timeline.Path);
+        var touched = File.GetLastWriteTimeUtc(path).AddSeconds(5);
+        File.SetLastWriteTimeUtc(path, touched);
+        await studio.InspectAssetsAsync(onActivation: true);
+        await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        Assert.Same(file, studio.File);
+        Assert.False(studio.HasPendingRefresh);
+
+        File.WriteAllText(path, File.ReadAllText(path).Replace("First track", "Other track", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(path, touched.AddSeconds(5));
+        await studio.InspectAssetsAsync(onActivation: true);
+        Assert.Equal("Other track", Assert.Single(studio.Document.Sequence.Tracks).Name);
+    }
+
     [AvaloniaFact]
     public async Task MovingAnimatedTextAndChangingItsContentReusePreviewUntilAudioChanges()
     {

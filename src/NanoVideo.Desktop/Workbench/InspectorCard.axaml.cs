@@ -21,7 +21,7 @@ internal sealed partial class InspectorCard : UserControl
     private Point origin;
 
     public InspectorCard(Guid id, string slot, string icon, UiLabel title, string summary, bool expanded,
-        Action<StackPanel> populate)
+        Action<StackPanel> populate, bool defer = false)
     {
         InitializeComponent();
         this.populate = populate;
@@ -64,7 +64,7 @@ internal sealed partial class InspectorCard : UserControl
             Refresh();
             ExpansionChanged?.Invoke(IsExpanded);
         };
-        Refresh();
+        Refresh(defer);
     }
 
     internal Guid Id { get; }
@@ -74,7 +74,14 @@ internal sealed partial class InspectorCard : UserControl
     internal bool IsExpanded
     {
         get => Fold.IsChecked == true;
-        set => Fold.IsChecked = value;
+        set
+        {
+            Fold.IsChecked = value;
+            if (value)
+            {
+                Fields.EnsurePopulated();
+            }
+        }
     }
 
     internal void AddAction(Control action) => Actions.Children.Insert(Actions.Children.Count - (menu is null ? 0 : 1), action);
@@ -109,19 +116,19 @@ internal sealed partial class InspectorCard : UserControl
         Switch.IsEnabled = false;
     }
 
-    private void Refresh()
+    private void Refresh(bool defer = false)
     {
         Arrow.RenderTransform = new RotateTransform(IsExpanded ? 90 : 0);
         Summary.IsVisible = !IsExpanded;
         Fields.IsVisible = IsExpanded;
         if (IsExpanded)
         {
-            populate(Fields);
+            Fields.Populate(populate, defer);
         }
         else
         {
             // Release the detached controls and their frame subscriptions until the next expansion.
-            Fields.Children.Clear();
+            Fields.Collapse();
         }
     }
 

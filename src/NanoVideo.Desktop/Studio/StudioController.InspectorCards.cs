@@ -124,11 +124,12 @@ internal sealed partial class StudioController
         return card;
     }
 
-    private InspectorCard CreateCard(Guid id, string slot, string icon, UiLabel title, string summary, Action build)
+    private InspectorCard CreateCard(Guid id, string slot, string icon, UiLabel title, string summary, Action build,
+        bool defer = false)
     {
         var pin = buildingInspector;
         var state = pin?.Collapsed ?? collapsedCards;
-        var card = new InspectorCard(id, slot, icon, title, summary, !state.Contains((id, slot)), Populate);
+        var card = new InspectorCard(id, slot, icon, title, summary, !state.Contains((id, slot)), Populate, defer);
         card.ExpansionChanged += open =>
         {
             if (open)
@@ -361,10 +362,15 @@ internal sealed partial class StudioController
                 cards.Add(maskCard);
             }
         }
-        cards.AddRange(InspectEffectCards(track, clip));
+        // Once the headers alone fill the page, build the editors as they enter the viewport.
+        var page = buildingInspector?.Page ?? mainInspectorPage;
+        var height = page.Viewport.Height > 0 ? page.Viewport.Height : Window.ClientSize.Height;
+        var effects = clip?.Effects ?? track.Effects;
+        var defer = (effects.Length + effects.Count(e => e.Material is not null)) * 32 > height;
+        cards.AddRange(InspectEffectCards(track, clip, defer));
         cards.AddRange(InspectComponents(track, clip));
         ArrangeCards(track, clip, cards);
-        InspectMaterialCards(track, clip);
+        InspectMaterialCards(track, clip, defer);
         if (clip is null || clip.HasPicture)
         {
             InspectQueue(track, clip);

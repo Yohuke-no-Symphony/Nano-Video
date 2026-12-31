@@ -83,8 +83,10 @@ public sealed class AssetCacheImportTests
         Assert.Equal(revision, studio.Revision);
     }
 
-    [AvaloniaFact]
-    public async Task RefreshReadsExternalScriptEditsWithUnchangedSizeAndTimestamp()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshReadsExternalScriptEditsWithUnchangedSizeAndTimestamp(bool onActivation)
     {
         var script = new ScriptAsset(Guid.NewGuid(), "Code", "Helper", "public class Helper {}", [])
         {
@@ -92,17 +94,19 @@ public sealed class AssetCacheImportTests
         };
         await using var fixture = new McpStudioFixture(ProjectDocument.CreateDefault("Code") with { Scripts = [script] });
         var studio = fixture.Studio;
-        fixture.Host.Configure(fixture.Host.Settings with { AutoRefreshAssets = false });
+        fixture.Host.Configure(fixture.Host.Settings with { AutoRefreshAssets = onActivation });
         await DrainAsync(studio);
         var path = Path.Combine(studio.File!.DirectoryPath, script.Path);
         var revision = studio.Revision;
-        await CommandAsync(studio, "Refresh");
+        await Refresh();
         Assert.Equal(revision, studio.Revision);
         var saved = File.GetLastWriteTimeUtc(path);
         File.WriteAllText(path, "public class Edited {}");
         File.SetLastWriteTimeUtc(path, saved);
-        await CommandAsync(studio, "Refresh");
+        await Refresh();
         Assert.Equal("public class Edited {}", Assert.Single(studio.Document.Scripts).Source);
+
+        Task Refresh() => onActivation ? studio.InspectAssetsAsync(onActivation: true) : CommandAsync(studio, "Refresh");
     }
 
     [AvaloniaFact]

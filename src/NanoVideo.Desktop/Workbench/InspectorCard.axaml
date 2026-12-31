@@ -22,7 +22,7 @@
           <StackPanel Grid.Column="1" x:Name="Actions" Orientation="Horizontal" Spacing="2"
                       Margin="0,0,3,0" VerticalAlignment="Center"/>
         </Grid>
-        <StackPanel x:Name="Fields" Spacing="6" Margin="9,7,9,9"/>
+        <w:InspectorCardFields x:Name="Fields" Spacing="6" Margin="9,7,9,9"/>
       </StackPanel>
     </Border>
     <Border x:Name="Insertion" Height="2" CornerRadius="1" Background="{DynamicResource WorkbenchAccent}"

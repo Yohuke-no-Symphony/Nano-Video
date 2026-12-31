@@ -52,7 +52,7 @@ internal sealed partial class StudioController
         effects.Children.Add(line);
     }
 
-    private void InspectMaterialCards(Track track, Clip? clip)
+    private void InspectMaterialCards(Track track, Clip? clip, bool defer)
     {
         var bound = InspectorEffects(track, clip).Where(e => e.Material is not null && !e.MissingDependency)
             .ToDictionary(e => e.Id);
@@ -75,11 +75,11 @@ internal sealed partial class StudioController
             var label = ComponentCatalog.Get(effect.Role).LabelId;
             var suffix = totals[effect.Role] > 1 ? $" {index}" : "";
             var owner = new UiLabel(() => UiLanguage.Get(label) + suffix);
-            AddMaterialCard(track, clip, effect, owner);
+            AddMaterialCard(track, clip, effect, owner, defer);
         }
     }
 
-    private void AddMaterialCard(Track track, Clip? clip, EffectInstance effect, UiLabel owner)
+    private void AddMaterialCard(Track track, Clip? clip, EffectInstance effect, UiLabel owner, bool defer)
     {
         var pin = buildingInspector;
         var state = pin?.Collapsed ?? collapsedCards;
@@ -147,7 +147,7 @@ internal sealed partial class StudioController
                 {
                     state.Add(key);
                 }
-            }));
+            }, defer));
 
         void Populate(StackPanel? panel)
         {
