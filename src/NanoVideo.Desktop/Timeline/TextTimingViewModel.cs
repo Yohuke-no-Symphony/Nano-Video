@@ -46,8 +46,9 @@ internal sealed partial class TextTimingViewModel : ObservableObject
     public bool Removed { get; }
     public TextLayer Layer => Clip.Text!;
     public string Content => Layer.Content;
-    public double Playhead => (Playback.Editor.Now - Clip.Start + Clip.LocalOffset) * Clip.Speed;
-    public double Duration => To - From;
+    public VideoTime Playhead => (Playback.Editor.Now - Clip.Start + Clip.LocalOffset) * Clip.Speed;
+    public VideoTime Duration => To - From;
+    public string DurationText => Duration.Format();
     public int MaximumMotion => Math.Max(0, Layer.CueMotions.Length - 1);
     public bool HasError => Error is not null;
     public int Start => start;
@@ -59,8 +60,8 @@ internal sealed partial class TextTimingViewModel : ObservableObject
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ClearCommand))] private bool canClear;
     [ObservableProperty] private bool multiple;
     [ObservableProperty] private string selected = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Duration))] private double from;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Duration))] private double to;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Duration), nameof(DurationText))] private VideoTime from;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Duration), nameof(DurationText))] private VideoTime to;
     [ObservableProperty] private double motion;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))] private string? error;
     [ObservableProperty] private TextCue[] cues;
@@ -104,9 +105,9 @@ internal sealed partial class TextTimingViewModel : ObservableObject
         RangeSelected?.Invoke(start, end);
     }
 
-    public double TimelineSeconds(double seconds) => Clip.Start - Clip.LocalOffset + seconds / Clip.Speed;
+    public VideoTime TimelineSeconds(VideoTime seconds) => Clip.Start - Clip.LocalOffset + seconds / Clip.Speed;
 
-    public void Zoom(double factor, double? seconds = null)
+    public void Zoom(double factor, VideoTime? seconds = null)
     {
         var range = Viewport.Range;
         Viewport.Range = range.Zoom(factor, seconds ?? Math.Clamp(Playhead, range.Start, range.At(1)));
@@ -156,19 +157,19 @@ internal sealed partial class TextTimingViewModel : ObservableObject
 
     public bool IsSelected(TextCue cue) => cue.Start >= start && cue.End <= end;
 
-    public void PreviewDrag(int index, TimelineGesture mode, double delta, double tolerance)
+    public void PreviewDrag(int index, TimelineGesture mode, VideoTime delta, VideoTime tolerance)
     {
         TextCue[] next = [.. Layer.Timing];
         var cue = next[index];
         var previous = index == 0 ? null : next[index - 1];
         var following = index + 1 == next.Length ? null : next[index + 1];
         var head = Playhead;
-        double Snap(double value) => Viewport.Snap && Math.Abs(head - value) <= tolerance ? head : value;
+        VideoTime Snap(double value) => Viewport.Snap && Math.Abs(head - value) <= tolerance ? head : value;
         switch (mode)
         {
             case TimelineGesture.Left:
                 var left = Viewport.Link && previous?.EndSeconds == cue.StartSeconds;
-                var minimum = left ? Math.BitIncrement(previous!.StartSeconds) : previous?.EndSeconds ?? 0;
+                double minimum = left ? Math.BitIncrement(previous!.StartSeconds) : previous?.EndSeconds ?? 0;
                 var from = Math.Clamp(Snap(cue.StartSeconds + delta), minimum, Math.BitDecrement(cue.EndSeconds));
                 next[index] = cue with { StartSeconds = from };
                 if (left)
@@ -178,7 +179,7 @@ internal sealed partial class TextTimingViewModel : ObservableObject
                 break;
             case TimelineGesture.Right:
                 var right = Viewport.Link && following?.StartSeconds == cue.EndSeconds;
-                var maximum = right ? Math.BitDecrement(following!.EndSeconds) : following?.StartSeconds ?? Viewport.Range.Duration;
+                double maximum = right ? Math.BitDecrement(following!.EndSeconds) : following?.StartSeconds ?? Viewport.Range.Duration;
                 var to = Math.Clamp(Snap(cue.EndSeconds + delta), Math.BitIncrement(cue.StartSeconds), maximum);
                 next[index] = cue with { EndSeconds = to };
                 if (right)
@@ -194,7 +195,7 @@ internal sealed partial class TextTimingViewModel : ObservableObject
                     return;
                 }
                 var low = first == 0 ? 0 : next[first - 1].EndSeconds;
-                var high = last + 1 == next.Length ? Viewport.Range.Duration : next[last + 1].StartSeconds;
+                double high = last + 1 == next.Length ? Viewport.Range.Duration : next[last + 1].StartSeconds;
                 var leading = next[first].StartSeconds;
                 var trailing = next[last].EndSeconds;
                 var edge = Math.Abs(leading + delta - head) < Math.Abs(trailing + delta - head) ? leading : trailing;

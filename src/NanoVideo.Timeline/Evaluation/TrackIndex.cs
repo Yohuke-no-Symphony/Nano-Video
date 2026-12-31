@@ -18,7 +18,7 @@ internal sealed class TrackIndex
     public Track Track { get; }
     public bool PictureVisible { get; }
 
-    public TrackSample? At(double time, PropertyFrame? properties)
+    public TrackSample? At(VideoTime time, PropertyFrame? properties)
     {
         var offset = TimelineEngine.UpperBound(clips, time, c => c.Start) - 1;
         var transform = properties?.Transform(Track.Id) ??

@@ -2,13 +2,13 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? effect, double time, double start = 0)
+internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? effect, VideoTime time, VideoTime start = default)
 {
     private ClipTransform? sampled;
 
     internal string Name => clip?.Name ?? track.Name;
-    internal double Start => start;
-    internal double LocalTime => time - start;
+    internal VideoTime Start => start;
+    internal VideoTime LocalTime => time - start;
     internal bool HasTransform => effect is null;
     internal Dictionary<string, PropertyDriver[]> Drivers =>
         effect is not null ? effect.Drivers : clip is not null ? clip.Drivers : track.Drivers;

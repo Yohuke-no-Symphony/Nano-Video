@@ -38,7 +38,7 @@ public sealed class NativeVideoTests
         Assert.Equal(pairs[5].Bgra, pixels);
         Assert.Equal(pairs[1].Bgra, (await source.GetFrameAsync(0)).Bgra);
         var window = await source.GetFrameWindowAsync(0);
-        Assert.Equal(.1, window.EndSeconds);
+        Assert.Equal(.1, window.EndSeconds.TotalSeconds);
         Assert.Equal(pairs[3].Bgra, (await source.GetFrameAsync(.1)).Bgra);
         Assert.Equal(pairs[7].Bgra, (await source.GetFrameAsync(.3)).Bgra);
         Assert.Equal(pairs[3].Bgra, (await source.GetFrameAsync(.1)).Bgra);

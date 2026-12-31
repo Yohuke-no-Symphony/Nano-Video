@@ -4,7 +4,7 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Timeline;
 
-internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip? Clip, ClipTransform Value, Matrix Parent, double Time)
+internal sealed record PreviewOutline(ProjectDocument Project, Track Track, Clip? Clip, ClipTransform Value, Matrix Parent, VideoTime Time)
 {
     public Rect Area { get; init; } = new(0, 0, Project.Width, Project.Height);
     private Point Anchor => new(Area.X + Area.Width * Value.Anchor.X, Area.Y + Area.Height * Value.Anchor.Y);

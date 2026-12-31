@@ -26,7 +26,8 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
         List<NodeField> fields = [];
         var head = members[0];
         var hasVectors = members.Any(n => n.Ports.Any(p => p.Type == "Vector2"));
-        var width = hasVectors ? 216 : WIDTH;
+        var hasTime = members.Any(n => n.Ports.Any(p => NodeInputs.IsTime(n, p)));
+        var width = hasTime ? 244 : hasVectors ? 216 : WIDTH;
         var operations = NodeInputs.Operations(head.Kind);
         if (!grouped && (NodeInputs.HasName(head.Kind) || operations.Count > 0))
         {
@@ -118,11 +119,13 @@ internal sealed record NodeCard(VisualNode[] Members, Rect Bounds, NodeSocket[] 
                 if (port.Type == "Number")
                 {
                     var sharesRow = row - compactRows.Count < outputRows;
-                    var fieldLeft = sharesRow ? left + 68 : hasVectors ? left + 100 : left + width - 12 - 56;
-                    var fieldWidth = !sharesRow && hasVectors ? width - 108 : 56;
+                    var time = NodeInputs.IsTime(node, port);
+                    var fieldWidth = time ? 110 : !sharesRow && hasVectors ? width - 108 : 56;
+                    var fieldLeft = sharesRow ? left + 68 : hasVectors ? left + 100 : left + width - 12 - fieldWidth;
                     fields.Add(new(new(fieldLeft, center - 10, fieldWidth, 20), port.Id, label,
                         NodeInputs.Text(node, port.Id), true, NodeInputs.UsesClock(node, port.Id) ? UiLanguage.Get("NodeTime") : null)
                     {
+                        IsTime = time,
                         LabelBounds = new(left + 12, center - 10, fieldLeft - left - 12, 20)
                     });
                 }

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace NanoVideo.Core.Projects;
 
-public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, double Duration) : IComponentHost
+public sealed record Clip(Guid Id, string Name, ClipKind Kind, VideoTime Start, VideoTime Duration) : IComponentHost
 {
     // The v1 fields serialize component slots. Copies and with expressions update only the corresponding slot.
     [JsonIgnore]
@@ -44,7 +44,7 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
 
 
     [JsonIgnore]
-    public double End => Start + Duration;
+    public VideoTime End => Start + Duration;
     public int? RenderQueue { get; init; }
     public Guid? QueueSourceId { get; init; }
     public Guid? AssetId
@@ -144,8 +144,8 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public Guid? StyleLink { get; init; }
     public Guid? AnimationLink { get; init; }
     public Guid? EffectsLink { get; init; }
-    public double LocalOffset { get; init; }
-    public double? LocalDuration { get; init; }
+    public VideoTime LocalOffset { get; init; }
+    public VideoTime? LocalDuration { get; init; }
     public bool IncludeAudio
     {
         get => ComponentStack.Content?.IncludeAudio ?? true;
@@ -205,8 +205,8 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public AnimationCurve[] Curves { get; init; } = [];
     public Dictionary<string, PropertyDriver[]> Drivers { get; init; } = [];
     public Dictionary<string, PropertyBake[]> Bakes { get; init; } = [];
-    public double SourceIn { get; init; }
-    public double? SourceDuration { get; init; }
+    public VideoTime SourceIn { get; init; }
+    public VideoTime? SourceDuration { get; init; }
 
     /// <summary>Keeps the original clip interval when replacing media with a shorter source. Holds the last frame and silences audio beyond the source range.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -215,8 +215,8 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public double Speed { get; init; } = 1;
     public double Volume { get; init; } = 1;
     public bool Muted { get; init; }
-    public double FadeIn { get; init; }
-    public double FadeOut { get; init; }
+    public VideoTime FadeIn { get; init; }
+    public VideoTime FadeOut { get; init; }
 
-    public double SourceTime(double timelineTime) => SourceIn + (timelineTime - Start) * Speed;
+    public VideoTime SourceTime(VideoTime timelineTime) => SourceIn + (timelineTime - Start) * Speed;
 }

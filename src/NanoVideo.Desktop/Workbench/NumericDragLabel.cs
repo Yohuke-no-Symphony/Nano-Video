@@ -69,7 +69,7 @@ internal sealed class NumericDragLabel : TextBlock
         {
             return;
         }
-        original = Input.Text;
+        original = Input is VideoTimeDrawer time ? time.Draft : Input.Text;
         if (ExactValue?.Invoke() is { } exact)
         {
             initial = exact;
@@ -114,7 +114,7 @@ internal sealed class NumericDragLabel : TextBlock
         if (value != current)
         {
             current = value;
-            Input.SetCurrentValue(TextBox.TextProperty, current == initial ? original : current.ToString("R", Culture));
+            SetDraft(current == initial ? original : current.ToString("R", Culture));
             Preview?.Invoke(current);
         }
         e.Handled = true;
@@ -164,6 +164,18 @@ internal sealed class NumericDragLabel : TextBlock
 
     internal void CancelDrag() => Finish(false);
 
+    private void SetDraft(string? text)
+    {
+        if (Input is VideoTimeDrawer drawer)
+        {
+            drawer.SetCurrentValue(VideoTimeDrawer.DraftProperty, text);
+        }
+        else
+        {
+            Input.SetCurrentValue(TextBox.TextProperty, text);
+        }
+    }
+
     private void Finish(bool commit)
     {
         if (pointer is not { } active)
@@ -182,7 +194,7 @@ internal sealed class NumericDragLabel : TextBlock
         }
         else
         {
-            Input.SetCurrentValue(TextBox.TextProperty, original);
+            SetDraft(original);
             Canceled?.Invoke();
         }
     }

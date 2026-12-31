@@ -6,6 +6,8 @@ Save each C# example under `Assets/` with the indicated filename, then select åŠ
 
 [Editor windows and desktop extensions](editor-windows.md) describes AXAML layouts, field slots and local styles.
 
+See [video time](video-time.md) for typed durations and [component sources](component-sources.md) for track, clip and media inputs.
+
 ## Start with field declarations
 
 Define the enum in `PulseMode.cs`. Members persist by name, preserving existing selections after reordering.

@@ -43,14 +43,14 @@ public static partial class TimelineEdit
     }
 
     private static Dictionary<string, PropertyDriver[]> RetimeDrivers(Dictionary<string, PropertyDriver[]> drivers,
-        double shift, double factor)
+        VideoTime shift, double factor)
     {
         if (drivers.Count == 0 || shift == 0 && factor == 1 ||
             !drivers.Values.Any(items => items.Any(item => item.Bypass.Length > 0)))
         {
             return drivers;
         }
-        double At(double time) => (time - shift) * factor;
+        VideoTime At(VideoTime time) => (time - shift) * factor;
         return drivers.ToDictionary(pair => pair.Key, pair => pair.Value.Select(item =>
             item.Bypass.Length == 0 ? item : item with
             {

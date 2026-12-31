@@ -57,7 +57,7 @@ public sealed class GroupedNotePipelineTests
                 .Clips.Single().SourceSeconds;
             using var pipeline = await FramePipeline.LoadAsync(reopened, default);
             var performance = Assert.IsType<ScorePerformance>(pipeline.Performance(asset.Id));
-            Assert.Equal(10.5, pipeline.Duration);
+            Assert.Equal(10.5, pipeline.Duration.TotalSeconds);
             var grouped = performance.Grouped(groups.GroupScheme);
             Assert.Equal(0, grouped.Groups.Single());
             Assert.Equal(definition.Id, grouped.Definitions.Single().Id);

@@ -54,10 +54,10 @@ internal sealed class RigLayerMixer
     public bool Matches(RigInstance instance) => mapping is null || mapping.Count == instance.Mapping.Count &&
         mapping.All(entry => instance.Mapping.TryGetValue(entry.Key, out var id) && id == entry.Value);
 
-    internal double Origin(RigInstance instance, double sourceTime) => instance.Loop
+    internal VideoTime Origin(RigInstance instance, VideoTime sourceTime) => instance.Loop
         ? Math.Floor(Math.BitIncrement(sourceTime / Animator.Duration)) * Animator.Duration : 0;
 
-    internal double Clock(RigInstance instance, double sourceTime)
+    internal VideoTime Clock(RigInstance instance, VideoTime sourceTime)
     {
         var time = sourceTime - Origin(instance, sourceTime);
         return Math.Clamp(time, 0, Animator.Duration);
@@ -94,7 +94,7 @@ internal sealed class RigLayerMixer
         }
     }
 
-    internal RigCheckpoint Step(RigInstance instance, double time, RigCheckpoint? previous, RigParameterInput inputs)
+    internal RigCheckpoint Step(RigInstance instance, VideoTime time, RigCheckpoint? previous, RigParameterInput inputs)
     {
         var values = parameters.ToDictionary(p => p.Key, p => p.Value.DefaultValue);
         foreach (var binding in instance.Parameters)
@@ -161,7 +161,7 @@ internal sealed class RigLayerMixer
         return new(samples, values, scripts, high);
     }
 
-    internal RigLayerStatus[] Apply(RigInstance instance, double sourceTime, RigCheckpoint state,
+    internal RigLayerStatus[] Apply(RigInstance instance, VideoTime sourceTime, RigCheckpoint state,
         Dictionary<string, PropertyValue> values, Dictionary<string, PropertyValue> defaults)
     {
         var time = Clock(instance, sourceTime);

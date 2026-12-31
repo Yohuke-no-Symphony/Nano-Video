@@ -191,7 +191,7 @@ public sealed class McpBlackboardTests
                 sourceInSeconds = 1, speed = 2, start = new { seconds = 3 }, streams = "videoOnly" }
         ]);
         var clip = Assert.Single(app.Studio.Document.Sequence.Tracks[0].Clips);
-        Assert.Equal(2.5, clip.Duration);
+        Assert.Equal(2.5, clip.Duration.TotalSeconds);
         Assert.Equal(1, clip.SourceIn);
         Assert.Equal(6, clip.SourceDuration);
         Assert.Equal(2, clip.Speed);

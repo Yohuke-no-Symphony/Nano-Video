@@ -30,14 +30,7 @@ internal sealed partial class StudioController
         }
         if (assetId is { } id)
         {
-            if (descriptor.AcceptedTypes.Contains("Track") && document.Sequence.Tracks.Any(t => t.Id == id) ||
-                descriptor.AcceptedTypes.Contains("Clip") && document.Sequence.Tracks.Any(t => t.Clips.Any(c => c.Id == id)))
-            {
-                return Apply();
-            }
-            if (descriptor.TimelineSourceKind is { } input && document.Sequence.Tracks.Any(track =>
-                track.Kind == TrackKind.Standard && (track.Id == id ||
-                    track.Clips.Any(clip => clip.Id == id && SourceCompatibility.Accepts(input, clip)))))
+            if (descriptor.AcceptsTimeline(document.Sequence, id))
             {
                 return Apply();
             }
@@ -62,7 +55,8 @@ internal sealed partial class StudioController
         ProjectDocument Apply()
         {
             // Explicitly choosing the source value creates an override. Repeating a stored choice creates no history entry.
-            var unchanged = descriptor.IsInherited ? assetId is null : descriptor.AssetId == assetId;
+            var unchanged = descriptor.IsInherited ? assetId is null :
+                !descriptor.HasAdditionalBindings && descriptor.AssetId == assetId;
             return unchanged ? document : binding.Write(assetId);
         }
     }

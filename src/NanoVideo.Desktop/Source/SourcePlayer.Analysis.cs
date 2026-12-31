@@ -1,11 +1,12 @@
 using System.Buffers;
+using NanoVideo.Core.Projects;
 using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Source;
 
 internal sealed partial class SourcePlayer
 {
-    public async Task<SourceAudioPreview> AnalyzeAsync(double start, double end, int width, bool spectrum,
+    public async Task<SourceAudioPreview> AnalyzeAsync(VideoTime start, VideoTime end, int width, bool spectrum,
         CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
@@ -34,8 +35,8 @@ internal sealed partial class SourcePlayer
         }
     }
 
-    private static async Task<SourceAudioPreview> FillAsync(TimelineAudioSource audio, SourceAudioPreview preview, double start,
-        double end, double offset, CancellationToken token)
+    private static async Task<SourceAudioPreview> FillAsync(TimelineAudioSource audio, SourceAudioPreview preview, VideoTime start,
+        VideoTime end, VideoTime offset, CancellationToken token)
     {
         const int BLOCK = TimelineAudioSource.BLOCK_SAMPLES;
         const int BINS = TimelineAudioBlock.BINS;

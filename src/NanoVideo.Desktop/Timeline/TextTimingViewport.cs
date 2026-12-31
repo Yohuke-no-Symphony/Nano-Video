@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace NanoVideo.Desktop.Timeline;
@@ -12,7 +13,7 @@ internal sealed partial class TextTimingViewport : ObservableObject
 
     public Guid ClipId { get; private set; }
 
-    public void Bind(Guid clipId, double duration)
+    public void Bind(Guid clipId, VideoTime duration)
     {
         var current = new TimelineRange(duration, 0, duration);
         Range = clipId == ClipId && Range.Duration == duration ? Range : current;

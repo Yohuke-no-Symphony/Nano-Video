@@ -14,6 +14,7 @@ Trace the command or selection through the controller, view model and actual hos
 
 | Need | Control and behavior |
 | --- | --- |
+| Reference a project asset, track or clip | [Object fields](object-fields.md) share a picker and type checks for browsing and drag assignment. Keep timeline objects scoped to the current timeline. |
 | Fold a group of fields | [InspectorSection](../src/NanoVideo.Desktop/Workbench/InspectorSection.axaml) works in AXAML and dynamic panels. The full header toggles one section. The left arrow key collapses it and the right arrow key expands it. Preserve drafts and focus feedback. Use `ExpansionChanged` for caller-owned persistence. Keep unrelated actions outside the toggle. |
 | Edit a component | [InspectorCard](../src/NanoVideo.Desktop/Workbench/InspectorCard.axaml) keeps enable state and actions with the component instance. Preserve its identity and expansion across reordering. Use `InspectorRow` for labels, fields and actions. |
 | Edit a canvas size | [CanvasSizeEditor](../src/NanoVideo.Desktop/Workbench/CanvasSizeEditor.axaml) wraps the shared vector editor. Bind `PixelWidth` and `PixelHeight` two-way to text drafts. Show X and Y in every locale, retain accessible width and height names, and put swap and preset actions beside the field. Canvas drags step by two pixels. |

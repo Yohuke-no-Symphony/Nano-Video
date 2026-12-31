@@ -864,7 +864,13 @@ internal static class NativeWorkbenchProbe
         {
             UiLanguage.Use(locale);
             editor.Select(new(track.Id, clip.Id));
-            await Task.Delay(200, token);
+            await Task.Delay(40, token);
+            while (!inspector.GetVisualDescendants().OfType<InspectorCard>().Any(card => card.Slot == "Transform") ||
+                !inspector.GetVisualDescendants().OfType<InspectorCard>().Any(card => card.Slot == "Content" &&
+                    card.GetVisualDescendants().OfType<VectorEditor>().Any()))
+            {
+                await Task.Delay(40, token);
+            }
             Card("Transform").IsExpanded = false;
             var size = Card("Content").GetVisualDescendants().OfType<VectorEditor>().First();
             inspector.Offset = default;
@@ -1270,7 +1276,12 @@ internal static class NativeWorkbenchProbe
         var id = Guid.NewGuid();
         var source = ScriptLanguage.CreateClass("Component", "Pulse", id)
             .Replace("public double Energy { get; set; }",
-                "public double Energy { get; set; }\n[Input(\"direction\", \"方向\", 1, 2, 3)] public Vector3 Direction { get; set; }")
+                """
+                public double Energy { get; set; }
+                [Input("sound", "音频来源", ObjectKind = ComponentObjectKind.AudioSource)] public System.Guid Sound { get; set; }
+                [Input("at", "触发时间", 350.74133333333333)] public VideoTime At { get; set; }
+                [Input("direction", "方向", 1, 2, 3)] public Vector3 Direction { get; set; }
+                """)
             .Replace("\"Gain\"", "\"强度\"").Replace("\"Energy\"", "\"节拍\"").Replace("\"Scale\"", "\"标题缩放\"");
         var script = new ScriptAsset(id, "Code", "Pulse", source, []) { Path = "Assets/夜航/Pulse.cs" };
         var toolId = Guid.NewGuid();
@@ -1280,11 +1291,13 @@ internal static class NativeWorkbenchProbe
             Path = "Assets/夜航/Chapters.cs"
         };
         var clock = new MusicController(Guid.NewGuid(), "主歌") { Beats = BeatMap.Manual(120, 0, 36) };
-        var clip = new Clip(Guid.NewGuid(), "主标题", ClipKind.Text, 0, 36)
+        var clip = new Clip(Guid.NewGuid(), "主标题", ClipKind.Text, 0, 350.74133333333333)
         {
             Text = new("夜 航    /    NIGHT FLIGHT") { FontSize = 64 }
         };
-        var project = ProjectCreationService.Create(folder, new ProjectDocument("夜航", 1280, 720, new(60))
+        var path = Path.Combine(folder, "原声.wav");
+        WriteSignal(path);
+        var project = SourceTestAudio.CreateProject(folder, new ProjectDocument("夜航", 1280, 720, new(60))
         {
             Sequence = new()
             {
@@ -1293,7 +1306,7 @@ internal static class NativeWorkbenchProbe
                     $"第 {i:D2} 章", (i - 1) * 3, MarkerKind.Chapter)).ToArray()
             },
             Scripts = [script, tool]
-        });
+        }, path, 4);
         var trust = new ScriptTrust();
         trust.Open(folder, project.Path);
         trust.Grant(true);
@@ -1308,7 +1321,7 @@ internal static class NativeWorkbenchProbe
         var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
         var assets = (AssetTreeView)tools[WorkbenchPanel.Assets]!;
         var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
-        var track = studio.Document.Sequence.Tracks.Single();
+        var track = studio.Document.Sequence.Tracks[0];
         var clip = track.Clips.Single();
         var script = studio.Document.Scripts.Single(s => s.Label == "Pulse");
         await WaitForPreview(timeline, token);
@@ -1327,6 +1340,7 @@ internal static class NativeWorkbenchProbe
             var bound = NanoVideo.Timeline.ComponentEdits.Change(s, clip.Id, component.Id, c => c with
             {
                 Parameters = new() { ["gain"] = .12 },
+                Objects = new() { ["sound"] = s.Tracks[1].Id },
                 Music = new()
                 {
                     ["energy"] = new(Guid.NewGuid(), DriverOperation.Replace) { ControllerId = music.Id, Output = "Pulse" }
@@ -1338,20 +1352,23 @@ internal static class NativeWorkbenchProbe
         window.ShowPanel(WorkbenchPanel.Timeline);
         window.ShowPanel(WorkbenchPanel.Preview);
         await WaitForPreview(timeline, token);
-        await Task.Delay(650, token);
+        // The previous frame may still be playable while the attached script is compiling.
+        while (editor.ComponentValue(component.Id, "scale") is not { Count: 2 })
+        {
+            token.ThrowIfCancellationRequested();
+            await Task.Delay(40, token);
+            await WaitForPreview(timeline, token);
+        }
         var button = window.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Name == "ComponentEnabled" && b.IsEffectivelyVisible);
         var inspector = button.GetVisualAncestors().OfType<ScrollViewer>().First();
         inspector.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
-        if (editor.ComponentValue(component.Id, "scale") is not { Count: 2 })
-        {
-            throw new InvalidDataException("No live component output.");
-        }
         var direction = inspector.GetVisualDescendants().OfType<VectorEditor>().Single(vector => vector.Labels.Count == 3);
         inspector.ScrollToEnd();
         await Task.Delay(180, token);
         CheckAxisLayout(direction);
         Save(window, output, "component-studio.png");
         Save(inspector, output, "component-inputs.png");
+        await CheckTimeAndSource(studio, inspector, output, token);
         var tool = studio.Document.Scripts.Single(s => s.Label == "Chapters");
         var running = studio.ResourceCommandAsync("RunTool", tool.Id);
         while (!window.OwnedWindows.OfType<EditorReviewWindow>().Any())
@@ -1370,7 +1387,7 @@ internal static class NativeWorkbenchProbe
         {
             await Task.Delay(40, token);
         }
-        if (review.Error is not null || review.Image is null || studio.Document.Sequence.Tracks.Length != 1)
+        if (review.Error is not null || review.Image is null || studio.Document.Sequence.Tracks.Length != 2)
         {
             throw new InvalidDataException(review.Error ?? "Pending changes were applied before confirmation.");
         }
@@ -1386,6 +1403,59 @@ internal static class NativeWorkbenchProbe
             throw new InvalidDataException("Chapter titles were not applied.");
         }
         Save(window, output, "chapter-results.png");
+    }
+
+    private static async Task CheckTimeAndSource(StudioController studio, ScrollViewer inspector, string output,
+        CancellationToken token)
+    {
+        var window = studio.Window;
+        var document = studio.Document;
+        var fields = inspector.GetVisualDescendants().OfType<AssetReferencePicker>().ToArray();
+        var source = fields.Single(field => field.Picker.Name == "ComponentObject");
+        Assert.Single(fields, field => field.Picker.Name == "ComponentMusicSource");
+        var times = inspector.GetVisualDescendants().OfType<VideoTimeDrawer>()
+            .Where(time => time.Text == "00:05:50.741").ToArray();
+        Assert.True(times.Length >= 2);
+        var original = times[^1].Draft;
+        foreach (var format in new[] { VideoTimeFormat.Timecode, VideoTimeFormat.Samples, VideoTimeFormat.Clock })
+        {
+            times[^1].SelectFormat(format);
+            Assert.Equal(original, times[^1].Draft);
+        }
+        var browse = source.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BrowseAsset");
+        browse.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(200, token);
+        var picker = window.OwnedWindows.OfType<AssetSelectionWindow>().Single();
+        var options = Assert.IsType<AssetSelectionViewModel>(picker.DataContext);
+        Assert.True(options.ShowSources);
+        Assert.Equal(1, options.SourceIndex);
+        Assert.Equal(document.Sequence.Tracks[1].Id, options.Selected?.Id);
+        picker.Width = picker.MinWidth;
+        await Task.Delay(150, token);
+        Save(picker, output, "source-timeline.png");
+        options.SourceIndex = 0;
+        await Task.Delay(150, token);
+        Assert.Contains(options.Matches, choice => choice.Id == document.Assets.Single().Id);
+        Save(picker, output, "source-project.png");
+        picker.Close();
+        await Task.Delay(120, token);
+        Assert.Same(document, studio.Document);
+        var width = inspector.Width;
+        inspector.Width = 245;
+        inspector.Offset = default;
+        await Task.Delay(200, token);
+        Save(inspector, output, "time-narrow.png");
+        inspector.Width = width;
+        inspector.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "InspectorPin").Command!.Execute(null);
+        await Task.Delay(240, token);
+        var pin = window.Workbench.Inspectors.Single();
+        var floating = (Window)TopLevel.GetTopLevel(pin.Body)!;
+        var pinned = pin.Body.GetVisualDescendants().OfType<VideoTimeDrawer>().Last(t => t.Text == "00:05:50.741");
+        pinned.BringIntoView();
+        await Task.Delay(150, token);
+        Save(floating, output, "time-pinned.png");
+        window.Workbench.CloseInspector(pin);
+        Assert.Same(document, studio.Document);
     }
 
     private static async Task CaptureInspector(StudioController studio, string output, CancellationToken token)
@@ -1561,7 +1631,7 @@ internal static class NativeWorkbenchProbe
         }
         UiLanguage.Use("zh-CN");
         panel.Resume.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        if (source.Selection is not { In: .25, Out: 1.625 })
+        if (source.Selection is not { In.TotalSeconds: .25, Out.TotalSeconds: 1.625 })
         {
             throw new InvalidOperationException("返回临时选段后未保留入出点。");
         }

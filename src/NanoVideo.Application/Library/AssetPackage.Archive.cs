@@ -177,7 +177,7 @@ public sealed partial class AssetPackage
                     scripts.Add(script with { Source = Text() });
                     break;
                 case AssetType.Audio or AssetType.Midi or AssetType.Image or AssetType.Video when
-                    file.Media is { Fingerprint: null, OffsetSeconds: 0 } media && media.Id == file.Id && media.Path == file.Path &&
+                    file.Media is { Fingerprint: null, OffsetSeconds.TotalSeconds: 0 } media && media.Id == file.Id && media.Path == file.Path &&
                     media.Kind.ToString() == file.Kind && media.Kind == AssetCatalog.CandidateKind(file.Path):
                     assets.Add(media);
                     break;

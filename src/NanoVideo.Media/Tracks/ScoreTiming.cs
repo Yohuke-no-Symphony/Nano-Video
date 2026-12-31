@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Core.Assets;
 using NanoVideo.Localization;
 
@@ -9,15 +10,15 @@ internal sealed class ScoreTiming
     private readonly int division;
     private readonly EventTempo[] tempos;
     private readonly EventMeter[] meters;
-    private readonly double[] times;
+    private readonly VideoTime[] times;
     private readonly int[] numbers;
 
-    internal ScoreTiming(int division, double offset, EventTempo[] tempos, EventMeter[] meters)
+    internal ScoreTiming(int division, VideoTime offset, EventTempo[] tempos, EventMeter[] meters)
     {
         this.division = division;
         this.tempos = tempos;
         this.meters = meters;
-        times = new double[tempos.Length];
+        times = new VideoTime[tempos.Length];
         times[0] = offset;
         for (var i = 1; i < times.Length; i++)
         {
@@ -54,15 +55,15 @@ internal sealed class ScoreTiming
         }
     }
 
-    internal double TickAt(double seconds)
+    internal double TickAt(VideoTime seconds)
     {
         var i = Math.Max(0, Find(times, seconds, static t => t));
         var tempo = tempos[i];
-        var tick = tempo.Tick + (seconds - times[i]) * division * 1000000d / tempo.MicrosecondsPerQuarter;
+        var tick = tempo.Tick + (seconds - times[i]).TotalSeconds * division * 1000000d / tempo.MicrosecondsPerQuarter;
         return Math.Abs(tick - Math.Round(tick)) < 1e-7 ? Math.Round(tick) : tick;
     }
 
-    internal MidiPosition PositionAt(double seconds)
+    internal MidiPosition PositionAt(VideoTime seconds)
     {
         if (!double.IsFinite(seconds))
         {
@@ -81,11 +82,11 @@ internal sealed class ScoreTiming
             bpm, meter.Numerator, meter.Denominator);
     }
 
-    internal double TimeAt(double tick) => ToTime(tick, Find(tempos, tick, static t => t.Tick));
+    internal VideoTime TimeAt(double tick) => ToTime(tick, Find(tempos, tick, static t => t.Tick));
 
     private double BeatTicks(EventMeter meter) => 4d * division / meter.Denominator;
 
-    private double ToTime(double tick, int i) =>
+    private VideoTime ToTime(double tick, int i) =>
         times[i] + (tick - tempos[i].Tick) * tempos[i].MicrosecondsPerQuarter / (division * 1000000d);
 
     private static int Find<T>(T[] entries, double target, Func<T, double> selector)

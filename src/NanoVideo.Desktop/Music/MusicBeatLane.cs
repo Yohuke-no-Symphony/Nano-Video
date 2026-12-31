@@ -118,7 +118,7 @@ internal sealed class MusicBeatLane : Control
         e.Handled = true;
     }
 
-    private static int Hit(BeatMap map, double time, double tolerance)
+    private static int Hit(BeatMap map, VideoTime time, VideoTime tolerance)
     {
         var found = Array.BinarySearch(map.Points, time);
         if (found >= 0)

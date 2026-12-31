@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 using NanoVideo.Media.Interop;
 
@@ -55,7 +56,7 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
-    public double PositionSeconds
+    public VideoTime PositionSeconds
     {
         get
         {
@@ -86,10 +87,10 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
-    public void Play(string path, double seconds = 0) => Play(path, seconds, double.PositiveInfinity, 0);
+    public void Play(string path, VideoTime seconds = default) => Play(path, seconds, double.PositiveInfinity, 0);
 
     /// <summary>Stream against the source clock, padding unavailable samples with silence up to the requested end.</summary>
-    public void Play(string path, double seconds, double endSeconds, double audioOffsetSeconds)
+    public void Play(string path, VideoTime seconds, VideoTime endSeconds, VideoTime audioOffsetSeconds)
     {
         ValidatePosition(seconds);
         if (endSeconds != double.PositiveInfinity)
@@ -120,14 +121,14 @@ public sealed class AudioPlayer : IDisposable
     }
 
     /// <summary>Play from an absolute timeline position to the end of the requested range.</summary>
-    public void Play(AudioMix audio, double seconds, double endSeconds)
+    public void Play(AudioMix audio, VideoTime seconds, VideoTime endSeconds)
     {
         ArgumentNullException.ThrowIfNull(audio);
         Play(audio.Read, seconds, endSeconds, !audio.HasAudio);
     }
 
     /// <summary>Stream an audition on the same device clock while the reader fills blocks in the background.</summary>
-    public void Play(AudioSampleReader reader, double seconds, double endSeconds) =>
+    public void Play(AudioSampleReader reader, VideoTime seconds, VideoTime endSeconds) =>
         Play(reader, seconds, endSeconds, false);
 
     private void Play(AudioSampleReader read, double seconds, double endSeconds, bool silent)
@@ -172,7 +173,7 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
-    public void Seek(double seconds)
+    public void Seek(VideoTime seconds)
     {
         ValidatePosition(seconds);
         lock (gate)

@@ -14,9 +14,9 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
     [JsonIgnore]
     public DriverInterval? RuntimeInterval { get; init; }
 
-    public bool AppliesAt(double time) => RuntimeInterval?.Contains(time) ?? true;
+    public bool AppliesAt(VideoTime time) => RuntimeInterval?.Contains(time) ?? true;
 
-    public static double Sample(AnimationCurve[] curves, string property, double time, double fallback)
+    public static double Sample(AnimationCurve[] curves, string property, VideoTime time, double fallback)
     {
         foreach (var curve in curves)
         {
@@ -28,7 +28,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return fallback;
     }
 
-    public static Vector2 SampleVector(AnimationCurve[] curves, string property, double time, Vector2 fallback)
+    public static Vector2 SampleVector(AnimationCurve[] curves, string property, VideoTime time, Vector2 fallback)
     {
         foreach (var curve in curves)
         {
@@ -40,7 +40,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return fallback;
     }
 
-    public static PropertyValue SampleValue(AnimationCurve[] curves, string property, double time, PropertyValue fallback)
+    public static PropertyValue SampleValue(AnimationCurve[] curves, string property, VideoTime time, PropertyValue fallback)
     {
         foreach (var curve in curves)
         {
@@ -56,23 +56,26 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return fallback;
     }
 
-    public double Evaluate(double time)
+    public double Evaluate(VideoTime time) => EvaluatePosition(time.TotalSeconds);
+
+    public double EvaluatePosition(double position)
     {
-        var index = Lower(time);
+        var index = Lower(position);
         var a = Keys[index];
         if (a.IsVector)
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidKeyframe"));
         }
-        if (time <= a.Time || index == Keys.Length - 1)
+        if (position <= a.Position || index == Keys.Length - 1)
         {
             return a.Value;
         }
         var b = Keys[index + 1];
-        return Interpolate(a.Value, b.Value, a.Interpolation, a.OutTangent, b.InTangent, time - a.Time, b.Time - a.Time);
+        return Interpolate(a.Value, b.Value, a.Interpolation, a.OutTangent, b.InTangent,
+            position - a.Position, b.Position - a.Position);
     }
 
-    public Vector2 EvaluateVector(double time)
+    public Vector2 EvaluateVector(VideoTime time)
     {
         var index = Lower(time);
         var a = Keys[index];
@@ -88,14 +91,14 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
             Interpolate(a.Vector.Y, b.Vector.Y, a.InterpolationY, a.OutTangentY, b.InTangentY, dt, span));
     }
 
-    public PropertyValue EvaluateValue(double time) => Channels switch
+    public PropertyValue EvaluateValue(VideoTime time) => Channels switch
     {
         3 => new(EvaluateVector3(time)),
         2 => new(EvaluateVector(time)),
         _ => new(Evaluate(time))
     };
 
-    public Vector3 EvaluateVector3(double time)
+    public Vector3 EvaluateVector3(VideoTime time)
     {
         var index = Lower(time);
         var a = Keys[index];
@@ -117,7 +120,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
     public AnimationCurve Component(int axis) => new(Property, Keys.Select(k => k.Component(axis)).ToArray());
 
     /// <summary>Selects the nearest key within editing tolerance, preserving adjacent times when merging legacy component tracks.</summary>
-    public Keyframe? KeyAt(double time)
+    public Keyframe? KeyAt(VideoTime time)
     {
         if (Keys.Length == 0)
         {
@@ -132,7 +135,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
     }
 
     /// <summary>Inserts all components at the same time while preserving the curves on both sides.</summary>
-    public AnimationCurve InsertVectorKey(double time)
+    public AnimationCurve InsertVectorKey(VideoTime time)
     {
         if (!double.IsFinite(time) || !IsVector)
         {
@@ -184,7 +187,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return Combine(property, [x, y], fallback, times);
     }
 
-    private static AnimationCurve Combine(string property, AnimationCurve?[] components, PropertyValue fallback, double[] times)
+    private static AnimationCurve Combine(string property, AnimationCurve?[] components, PropertyValue fallback, VideoTime[] times)
     {
         var keys = times.Select(time => Keyframe.FromValue(time, fallback)).ToArray();
         for (var axis = 0; axis < components.Length; axis++)
@@ -202,7 +205,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return new(property, keys);
     }
 
-    private static Keyframe[] Split(Keyframe[] source, double[] times, double fallback)
+    private static Keyframe[] Split(Keyframe[] source, VideoTime[] times, double fallback)
     {
         var keys = new Keyframe[times.Length];
         var next = 0;
@@ -260,7 +263,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         return keys;
     }
 
-    private int Lower(double time)
+    private int Lower(double position)
     {
         if (Keys.Length == 0)
         {
@@ -271,7 +274,7 @@ public sealed record AnimationCurve(string Property, Keyframe[] Keys)
         while (lo + 1 < hi)
         {
             var mid = (lo + hi) / 2;
-            if (Keys[mid].Time <= time)
+            if (Keys[mid].Position <= position)
             {
                 lo = mid;
             }

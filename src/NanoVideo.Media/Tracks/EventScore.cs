@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -8,7 +9,7 @@ using NanoVideo.Localization;
 namespace NanoVideo.Media;
 
 /// <summary>Notes and beats indexed by source time for standard MIDI and editable event scores.</summary>
-public sealed record EventScore(NoteEvent[] Notes, double[] Bars, string[] TrackNames, double DurationSeconds)
+public sealed record EventScore(NoteEvent[] Notes, VideoTime[] Bars, string[] TrackNames, VideoTime DurationSeconds)
 {
     public int[] LowPitches { get; } = PitchBounds(Notes, TrackNames.Length, true);
     public int[] HighPitches { get; } = PitchBounds(Notes, TrackNames.Length, false);
@@ -18,7 +19,7 @@ public sealed record EventScore(NoteEvent[] Notes, double[] Bars, string[] Track
     public string[] TrackKeys => OriginalKeys ?? trackKeys.Value;
     public int[] Channels { get; init; } = [];
     public EventMarker[] Markers { get; init; } = [];
-    public IEnumerable<double> BeatTimes { get; init; } = [];
+    public IEnumerable<VideoTime> BeatTimes { get; init; } = [];
 
     // Identify tracks by their source notes so renaming and reordering preserve identity. Keep the fingerprint across trims and merges.
     internal static string[] IdentifyTracks(NoteEvent[] notes, int count)
@@ -42,9 +43,9 @@ public sealed record EventScore(NoteEvent[] Notes, double[] Bars, string[] Track
         return keys;
     }
 
-    private Func<double, MidiPosition>? Position { get; init; }
+    private Func<VideoTime, MidiPosition>? Position { get; init; }
 
-    public MidiPosition? PositionAt(double seconds)
+    public MidiPosition? PositionAt(VideoTime seconds)
     {
         if (!double.IsFinite(seconds))
         {

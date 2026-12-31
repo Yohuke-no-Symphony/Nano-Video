@@ -4,7 +4,7 @@ using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.ScriptProjects;
 
-internal sealed record EditorProposal(string Icon, string Title, string Detail, double? Start = null, double Duration = 0)
+internal sealed record EditorProposal(string Icon, string Title, string Detail, VideoTime? Start = null, VideoTime Duration = default)
 {
     public static IEnumerable<EditorProposal> List(ProjectDocument document, EditorChangeSet changes)
     {

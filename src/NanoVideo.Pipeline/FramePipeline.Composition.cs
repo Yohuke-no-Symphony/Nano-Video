@@ -323,7 +323,7 @@ internal sealed partial class FramePipeline
             }
             else if (videos.TryGetValue(id, out var video))
             {
-                var time = layer.ExtendSource ? Math.Min(clip.SourceSeconds, Math.BitDecrement(video.DurationSeconds)) : clip.SourceSeconds;
+                VideoTime time = layer.ExtendSource ? Math.Min(clip.SourceSeconds, Math.BitDecrement(video.DurationSeconds)) : clip.SourceSeconds;
                 var next = NextVideoTime(clip, sample, video);
                 var decoded = await ReadFrameAsync(id, video, time, token, next: next).ConfigureAwait(false);
                 if (RecordingPreview && layer.Box is null && decoded.Frame.Width == Size.Width &&

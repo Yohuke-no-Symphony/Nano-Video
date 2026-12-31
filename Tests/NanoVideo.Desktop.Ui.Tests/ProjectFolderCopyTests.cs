@@ -112,7 +112,7 @@ public sealed class ProjectFolderCopyTests : IDisposable
         Assert.NotEqual(asset, copiedAsset);
         var after = Assert.Single(copy.Sequence.Controllers);
         Assert.Equal(copiedAsset, Assert.Single(after.AssetBeats).Key);
-        Assert.Equal(.57, after.BeatsFor(copiedAsset)!.Points[1]);
+        Assert.Equal(.57, after.BeatsFor(copiedAsset)!.Points[1].TotalSeconds);
         Assert.Equal(asset, Assert.Single(Assert.Single(next.Sequence.Controllers).AssetBeats).Key);
     }
 

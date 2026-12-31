@@ -12,7 +12,7 @@ namespace NanoVideo.Desktop.Automation;
 internal sealed class McpPropertyTarget
 {
     private readonly List<TimelineBlackboard> boards = [];
-    private readonly double offset;
+    private readonly VideoTime offset;
     private readonly double rate = 1;
 
     public McpPropertyTarget(ProjectDocument root, McpEditArguments args)
@@ -81,8 +81,8 @@ internal sealed class McpPropertyTarget
     public Clip? Clip { get; }
     public EffectInstance? Effect { get; }
     public ScriptComponent? Component { get; }
-    public double Start { get; }
-    public double Duration { get; }
+    public VideoTime Start { get; }
+    public VideoTime Duration { get; }
     public bool Locked { get; }
 
     public ComponentParameter? Parameter(string key) => Effect is null ? null :
@@ -161,7 +161,7 @@ internal sealed class McpPropertyTarget
         if (Component is { } component)
         {
             var port = studio.ComponentDescriptor(component.ScriptId).ExpandInputs(component).SingleOrDefault(p => p.Id == key);
-            if (port is null || ComponentBlackboard.Field(component, port) is not { } item)
+            if (port is null || ComponentBlackboard.Field(component, port, Document) is not { } item)
             {
                 throw McpInputs.Invalid("field");
             }
@@ -170,12 +170,12 @@ internal sealed class McpPropertyTarget
         return Field(studio, key) with { Address = address };
     }
 
-    public double TimelineSeconds(double local) => (Start + local - offset) / rate;
+    public VideoTime TimelineSeconds(VideoTime local) => (Start + local - offset) / rate;
 
-    public double LocalTime(McpEditArguments args, string key)
+    public VideoTime LocalTime(McpEditArguments args, string key)
     {
         var input = args.Object(key);
-        double local;
+        VideoTime local;
         if (input.Has("localSeconds"))
         {
             local = args.Time(key, Root.FrameRate, 0);
@@ -195,7 +195,7 @@ internal sealed class McpPropertyTarget
         return Math.Clamp(local, 0, Duration);
     }
 
-    public object Position(double local)
+    public object Position(VideoTime local)
     {
         var seconds = TimelineSeconds(local);
         return new { localSeconds = local, seconds, frame = seconds * Root.FrameRate.Numerator / Root.FrameRate.Denominator,
@@ -221,7 +221,7 @@ internal sealed class McpPropertyTarget
         }
         var schema = studio.ComponentDescriptor(component.ScriptId);
         return schema.ExpandInputs(component).Where(p => p.ComponentDefault.HasValue)
-            .Select(port => ComponentBlackboard.Field(component, port)!).Select(item => item with { Owner = schema.TypeName });
+            .Select(port => ComponentBlackboard.Field(component, port, Document)!).Select(item => item with { Owner = schema.TypeName });
     }
 
     public CompositionField Field(StudioController studio, string field) =>

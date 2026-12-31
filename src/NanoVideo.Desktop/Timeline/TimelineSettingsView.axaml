@@ -46,8 +46,8 @@
     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
       <TextBlock Classes="field" Text="{DynamicResource NV.InPoint}"/>
       <TextBlock Grid.Column="1" Classes="field" Text="{DynamicResource NV.OutPoint}"/>
-      <TextBox Grid.Row="1" x:Name="StartField" Text="{Binding Start, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.InPoint}"/>
-      <TextBox Grid.Row="1" Grid.Column="1" x:Name="EndField" Text="{Binding End, Mode=TwoWay}"
+      <wb:VideoTimeDrawer Rate="{Binding Rate}" Grid.Row="1" x:Name="StartField" Draft="{Binding Start, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.InPoint}"/>
+      <wb:VideoTimeDrawer Rate="{Binding Rate}" Grid.Row="1" Grid.Column="1" x:Name="EndField" Draft="{Binding End, Mode=TwoWay}"
                PlaceholderText="{DynamicResource NV.TrackEnd}" AutomationProperties.Name="{DynamicResource NV.OutPoint}"/>
     </Grid>
     <CheckBox x:Name="Restart" Content="{DynamicResource NV.TimelineRestart}" IsChecked="{Binding RestartAnimation, Mode=TwoWay}"

@@ -33,12 +33,28 @@ internal sealed partial class StudioController
                 };
             }
             var track = document.Sequence.Tracks.FirstOrDefault(t => t.Id == id || t.Clips.Any(c => c.Id == id));
-            return track is not null
-                ? new(index, id, name, track.Name, "Layers") { Type = track.Id == id ? "Track" : "Clip" }
-                : new(index, id, name, "", "File", inherited, UiLanguage.Get("Missing"))
+            if (track is not null)
+            {
+                var clip = track.Clips.FirstOrDefault(item => item.Id == id);
+                var owners = document.Sequence.Hierarchy(track).Skip(clip is null ? 1 : 0).Reverse();
+                var hierarchy = string.Join(" / ", owners.Select(item => item.Name));
+                var detail = clip is null ? UiLanguage.Get("Sequence" + track.Kind) :
+                    $"{clip.Start.FormatClock(compact: true)} – {clip.End.FormatClock(compact: true)}";
+                if (hierarchy.Length > 0)
                 {
-                    Type = target.AcceptedTypes.Length == 1 ? target.AcceptedTypes[0] : ""
+                    detail += " · " + hierarchy;
+                }
+                var compatible = target.Accepts(track, clip);
+                return new(index, id, name, detail, clip is null ? "Layers" : "Timeline",
+                    compatible, compatible ? null : UiLanguage.Get("PickerIncompatible"))
+                {
+                    Type = clip is null ? "Track" : "Clip"
                 };
+            }
+            return new(index, id, name, "", "File", inherited, UiLanguage.Get("Missing"))
+            {
+                Type = target.AcceptedTypes.Length == 1 ? target.AcceptedTypes[0] : ""
+            };
         }
         var path = row.Asset?.Path ?? row.Resource?.Path ?? row.FilePath ?? "";
         var status = row.HasWarning ? row.Warning : null;

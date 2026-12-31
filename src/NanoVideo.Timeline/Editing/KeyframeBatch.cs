@@ -8,7 +8,7 @@ public static class KeyframeBatch
 {
     private const double TOLERANCE = 1e-7;
 
-    public static KeyframeSample[] Copy(TimelineSequence sequence, IEnumerable<KeyframeAddress> keys, double end)
+    public static KeyframeSample[] Copy(TimelineSequence sequence, IEnumerable<KeyframeAddress> keys, VideoTime end)
     {
         var addresses = keys.Distinct().ToArray();
         var owners = KeyframeChannel.Index(sequence, end, addresses.Select(a => a.Target.ObjectId));
@@ -25,22 +25,22 @@ public static class KeyframeBatch
     }
 
     public static TimelineSequence Move(TimelineSequence sequence, IEnumerable<KeyframeAddress> keys,
-        double delta, double end)
+        VideoTime delta, VideoTime end)
     {
         var edits = Copy(sequence, keys, end).ToDictionary(item => item.Address,
             item => (Keyframe?)(item.Key with { Time = item.Key.Time + delta }));
         return Edit(sequence, edits, end);
     }
 
-    public static TimelineSequence Delete(TimelineSequence sequence, IEnumerable<KeyframeAddress> keys, double end) =>
+    public static TimelineSequence Delete(TimelineSequence sequence, IEnumerable<KeyframeAddress> keys, VideoTime end) =>
         Edit(sequence, keys.Distinct().ToDictionary(address => address, _ => (Keyframe?)null), end);
 
     public static TimelineSequence Edit(TimelineSequence sequence,
-        IReadOnlyDictionary<KeyframeAddress, Keyframe?> edits, double end) =>
+        IReadOnlyDictionary<KeyframeAddress, Keyframe?> edits, VideoTime end) =>
         Apply(sequence, edits, end, false);
 
     public static TimelineSequence Paste(TimelineSequence sequence, IReadOnlyList<KeyframeSample> samples,
-        double position, double end, out KeyframeAddress[] inserted)
+        VideoTime position, VideoTime end, out KeyframeAddress[] inserted)
     {
         inserted = [];
         if (samples.Count == 0)
@@ -69,7 +69,7 @@ public static class KeyframeBatch
     }
 
     private static TimelineSequence Apply(TimelineSequence sequence,
-        IReadOnlyDictionary<KeyframeAddress, Keyframe?> edits, double end, bool insert)
+        IReadOnlyDictionary<KeyframeAddress, Keyframe?> edits, VideoTime end, bool insert)
     {
         if (edits.Count == 0)
         {

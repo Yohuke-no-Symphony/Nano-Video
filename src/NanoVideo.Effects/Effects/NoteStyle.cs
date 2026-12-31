@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Rendering.Effects;
 
@@ -10,7 +11,7 @@ public sealed record NoteStyle
 
     public bool SplitTitlePrefix { get; init; }
     public int? Bands { get; init; }
-    public double HoldSeconds { get; init; }
+    public VideoTime HoldSeconds { get; init; }
     public float Lift { get; init; }
     public float LiftStart { get; init; }
     public float LiftEnd { get; init; }

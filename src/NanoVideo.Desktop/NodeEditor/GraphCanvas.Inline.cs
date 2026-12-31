@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
+using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 
@@ -14,6 +15,7 @@ internal sealed partial class GraphCanvas
 {
     private TextBox? editing;
     private Rect editBounds;
+    internal FrameRate? TimeRate { get; set; }
 
     private void EditField(NodeCard card, NodeField field)
     {
@@ -33,11 +35,10 @@ internal sealed partial class GraphCanvas
         }
 
         editBounds = field.Bounds;
-        var box = new TextBox
-        {
-            Text = field.Text, MinWidth = 0, Padding = new(5, 3), FontSize = 13,
-            PlaceholderText = field.Display
-        };
+        var box = field.IsTime
+            ? new VideoTimeDrawer { Draft = field.Text, Rate = TimeRate is null ? null : VideoFormats.FormatRate(TimeRate) }
+            : new TextBox { Text = field.Text, MinWidth = 0, Padding = new(5, 3), FontSize = 13 };
+        box.PlaceholderText = field.Display;
         UiLanguage.Bind(box, AutomationProperties.NameProperty, () =>
         {
             var label = field.IsPort
@@ -67,7 +68,7 @@ internal sealed partial class GraphCanvas
         };
         box.LostFocus += (_, _) =>
         {
-            if (box == editing && !Commit())
+            if (box == editing && box is not VideoTimeDrawer { SelectingFormat: true } && !Commit())
             {
                 CancelField();
             }
@@ -89,7 +90,13 @@ internal sealed partial class GraphCanvas
             }
             try
             {
-                editor.SetField(node.Id, field, box.Text ?? "");
+                var value = box is VideoTimeDrawer drawer ? drawer.Draft : box.Text;
+                if (box is VideoTimeDrawer time && value != field.Text)
+                {
+                    var port = node.Ports.Single(p => !p.IsOutput && p.Id == field.Key);
+                    value = time.InvariantSeconds(port.Minimum, port.Maximum);
+                }
+                editor.SetField(node.Id, field, value ?? "");
                 CancelField();
                 return true;
             }
@@ -126,7 +133,7 @@ internal sealed partial class GraphCanvas
         if (editing is { } box)
         {
             var center = ToScreen(editBounds.Center);
-            var width = Math.Min(finalSize.Width, Math.Max(90, editBounds.Width * Zoom));
+            var width = Math.Min(finalSize.Width, Math.Max(box is VideoTimeDrawer ? 148 : 90, editBounds.Width * Zoom));
             var height = Math.Min(finalSize.Height, Math.Max(30, editBounds.Height * Zoom));
             box.Arrange(new Rect(Math.Clamp(center.X - width / 2, 0, finalSize.Width - width),
                 Math.Clamp(center.Y - height / 2, 0, finalSize.Height - height), width, height));

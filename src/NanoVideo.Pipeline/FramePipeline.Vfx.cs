@@ -51,7 +51,7 @@ internal sealed partial class FramePipeline
         var document = revision?.Authored ?? file.Document;
         var elapsed = local - effect.Start;
         var start = frame.SourceSeconds - elapsed;
-        var offset = document.Range.RestartAnimation
+        VideoTime offset = document.Range.RestartAnimation
             ? Math.Max(-effect.SimulationOffset, document.Range.Start - start) : -effect.SimulationOffset;
         var origin = start + offset;
         var key = (effect.Id, instancePath.Value);
@@ -136,7 +136,7 @@ internal sealed partial class FramePipeline
                 Markers = (node, from, to) => Events(state.Events(node.Id, () =>
                 {
                     var ids = SourceResolver.Resolve(effect, node);
-                    return document.Sequence.Markers.Where(m => ids.Length == 0 || ids.Contains(m.Id)).Select(m => m.Start);
+                    return document.Sequence.Markers.Where(m => ids.Length == 0 || ids.Contains(m.Id)).Select(m => m.Start.TotalSeconds);
                 }), from, to),
                 Value = effect.Drivers.Count == 0 && effect.Bakes.Count == 0 ? null : (node, time) =>
                 {

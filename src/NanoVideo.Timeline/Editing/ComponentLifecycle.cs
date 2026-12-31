@@ -56,7 +56,7 @@ public static class ComponentLifecycle
             {
                 throw Conflict();
             }
-            if (effect.Start < 0 || effect.Duration is <= 0 || effect.SimulationOffset < 0 ||
+            if (effect.Start < 0 || effect.Duration <= 0 || effect.SimulationOffset < 0 ||
                 !double.IsFinite(effect.Start + (effect.Duration ?? 0) + effect.SimulationOffset) ||
                 effect.Stage == ComponentStage.Transition && (effect.Start != 0 || effect.Duration is null) ||
                 clip is not null && (effect.Start >= clip.Duration || effect.Start + effect.Duration > clip.Duration + 1e-7))

@@ -96,7 +96,7 @@ internal sealed partial class FramePipeline
     }
 
     private static FramePreview? ResolveChildPreview(FramePipeline child, FramePreview? snapshot,
-        Clip instance, double localSeconds, PropertyFrame? properties)
+        Clip instance, VideoTime localSeconds, PropertyFrame? properties)
     {
         var sequence = (snapshot?.Engine ?? child.engine).Sequence;
         var board = sequence.Blackboard;

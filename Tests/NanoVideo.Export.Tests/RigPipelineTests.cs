@@ -66,10 +66,10 @@ public sealed class RigPipelineTests : IDisposable
         };
         var split = TimelineEdit.Split(sequence, clip.Id, 2);
         var right = split.Tracks[0].Clips[1];
-        Assert.Equal(1.75, right.SourceIn);
+        Assert.Equal(1.75, right.SourceIn.TotalSeconds);
         var trimmed = TimelineEdit.Resize(split, right.Id, 3, 2);
         var stretched = TimelineEdit.Resize(trimmed, right.Id, 3, 4, stretch: true).Tracks[0].Clips[1];
-        Assert.Equal(3.25, stretched.SourceIn);
+        Assert.Equal(3.25, stretched.SourceIn.TotalSeconds);
         Assert.Equal(.75, stretched.Speed);
         var binding = new RigBinding(rig);
         RigFrame At(Clip c, double time) =>
@@ -104,7 +104,7 @@ public sealed class RigPipelineTests : IDisposable
         var active = restored.Tracks[0].Clips.Single();
         Assert.Null(active.SuspendedRigs);
         Assert.Equal(original, active.Rig);
-        Assert.Equal(2.5, active.SourceIn);
+        Assert.Equal(2.5, active.SourceIn.TotalSeconds);
         Assert.Equal(1.5, active.Speed);
         Assert.Equal(clip.Curves[0].Evaluate(3), Assert.Single(active.Curves).Evaluate(2));
     }

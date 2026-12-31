@@ -43,7 +43,7 @@ public sealed class RigPlayback
         Func<double, CancellationToken, ValueTask<RigParameterInput>>? sample = null) =>
         new(this, mixer, instance, rate, sample);
 
-    public RigFrame Evaluate(RigInstance instance, double sourceTime)
+    public RigFrame Evaluate(RigInstance instance, VideoTime sourceTime)
     {
         if (mixer is null)
         {

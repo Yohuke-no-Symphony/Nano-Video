@@ -56,7 +56,7 @@ internal sealed partial class EditorToolPlan
             var script = document.Scripts.FirstOrDefault(s => s.Id == component.ScriptId && !s.Missing) ?? throw Invalid(target);
             var schema = ScriptLanguage.Analyze(script.Source);
             var port = ComponentValues.Expand(schema.Ports, component.Fields).FirstOrDefault(p => p.Id == target.Property);
-            if (!schema.IsComponent || port is null || ComponentBlackboard.Field(component, port) is not { } field)
+            if (!schema.IsComponent || port is null || ComponentBlackboard.Field(component, port, current) is not { } field)
             {
                 throw Invalid(target);
             }

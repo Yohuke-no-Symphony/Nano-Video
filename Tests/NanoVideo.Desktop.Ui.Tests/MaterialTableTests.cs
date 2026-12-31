@@ -180,7 +180,7 @@ public sealed class MaterialTableTests
             Enter(first, "#FFFF00FF");
             Assert.Equal(0xFFFF00FFu, Current().Gradients!["palette"][0]);
             Click("MaterialTableAddPoint", "tone");
-            Assert.Equal(.5, Current().Curves!["tone"][1].Time);
+            Assert.Equal(.5, Current().Curves!["tone"][1].Time.TotalSeconds);
             var curve = Find<InspectorSection>("MaterialTable", "tone");
             Assert.True(curve.IsExpanded);
             var value = curve.GetVisualDescendants().OfType<VectorEditor>().ElementAt(1).Children.OfType<TextBox>().Last();

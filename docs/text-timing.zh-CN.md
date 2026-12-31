@@ -31,6 +31,8 @@ public sealed class Word
 
 文字片段上的 `frame.Text` 是当前合成实例的不可变快照 `TextTimingSnapshot`。其他对象读取此属性得到 null。指定单个文字片段时使用 `ComponentObjectKind.TextClip`，选择含有文字的标准轨道时使用 `TextTrack`。属性面板将所选 ID 保存到组件上。隐藏轨道仍可提供时序。
 
+同一字段允许选文字轨道或单个文字片段时，使用 `ComponentObjectKind.TextTiming`。项目媒体与时间轴来源的读取方法见[组件来源](component-sources.zh-CN.md)。
+
 - `inputs.GetTextTiming(key)` 读取当前有效的第一个来源，缺省返回 null。`GetTextTimings(key)` 枚举当前所有匹配片段。转场前半段优先返回离场片段，从中点起优先返回入场片段。脚本进程在每个历史模拟步都按当时的时刻读取。未指定来源或来源当前未播放时返回空结果。已指定的引用丢失或类型不符时还会给出警告。
 - `ClipId`、`Content`、`Cues`、`Time` 和 `Speed` 描述文字来源。空档时 `ActiveIndex` 为 −1，`Current` 为 null，`Progress` 为 0。
 - `Sample(index)` 和 `FindByOffset(offset)` 返回可空的 `TextCueSample`。可读取 `Index`、`Text`、`Start`、`Length`、`End`（不含该位置）、`StartSeconds`、`EndSeconds`、`Duration`、可为负数的 `LocalTime`、`Motion`、限制在 0 至 1 的 `Progress` 和 `Phase`（`Before`、`Active`、`After`）。双向文字同样使用原文逻辑顺序的 UTF-16 偏移。

@@ -59,6 +59,10 @@ internal sealed partial class ScriptCompilation
         {
             return Basic(type.Name);
         }
+        if (Matches<VideoTime>(type))
+        {
+            return Basic("Number") with { Widget = "time" };
+        }
         if (IsAssetNumber(type))
         {
             return Basic("Number");
@@ -123,7 +127,8 @@ internal sealed partial class ScriptCompilation
                 field.HasConstantValue && Equals(field.ConstantValue, value.Value));
             return choice is null ? null : new("Enum", choice.Name);
         }
-        if (target.SpecialType == SpecialType.System_Double && value.Kind == TypedConstantKind.Primitive &&
+        if ((target.SpecialType == SpecialType.System_Double || Matches<VideoTime>(target)) &&
+            value.Kind == TypedConstantKind.Primitive &&
             value.Value is double or float or int or long or short or byte or uint or ulong)
         {
             var scalar = Convert.ToDouble(value.Value, CultureInfo.InvariantCulture);

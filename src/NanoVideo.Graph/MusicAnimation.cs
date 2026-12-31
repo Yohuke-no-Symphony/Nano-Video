@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Graph;
@@ -28,7 +29,7 @@ internal static class MusicAnimation
         step.Set("peak", peak);
     }
 
-    internal static void Beat(FlowStep step, double seconds)
+    internal static void Beat(FlowStep step, VideoTime seconds)
     {
         var bpm = step.Number("bpm");
         if (bpm <= 0)
@@ -42,7 +43,7 @@ internal static class MusicAnimation
         step.Set("phase", beats - index);
     }
 
-    internal static void Oscillator(FlowStep step, double seconds)
+    internal static void Oscillator(FlowStep step, VideoTime seconds)
     {
         var cycles = SnapCycle(Clock(step, "seconds", seconds) * step.Number("frequency") + step.Number("shift"));
         var phase = cycles - Math.Floor(cycles);
@@ -52,7 +53,7 @@ internal static class MusicAnimation
         step.Set("square", phase < .5 ? 1d : 0d);
     }
 
-    internal static void Pulse(FlowStep step, double seconds)
+    internal static void Pulse(FlowStep step, VideoTime seconds)
     {
         var cycles = SnapCycle(Clock(step, "phase", seconds));
         var phase = cycles - Math.Floor(cycles);
@@ -69,7 +70,7 @@ internal static class MusicAnimation
         step.Set("value", value);
     }
 
-    private static double Clock(FlowStep step, string port, double seconds) =>
+    private static double Clock(FlowStep step, string port, VideoTime seconds) =>
         step.Connected(port) || step.Node.Settings.ContainsKey(port) ? step.Number(port) : seconds;
 
     private static double SnapCycle(double cycles)

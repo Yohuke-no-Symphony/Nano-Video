@@ -45,7 +45,7 @@ public sealed class McpProjectQueryTests
         Assert.Empty(excluded.GetProperty("clips").EnumerateArray());
         var info = await fixture.InvokeAsync("get_clip", new { timelineId, clipId = clip.Id });
         Assert.Equal("Unsaved", info.GetProperty("text").GetProperty("content").GetString());
-        Assert.Equal(clip.End, info.GetProperty("sourceOut").GetDouble());
+        Assert.Equal(clip.End.TotalSeconds, info.GetProperty("sourceOut").GetDouble());
         Assert.Equal(revision, studio.Revision);
         Assert.Equal(parent.TimelineId, studio.Document.TimelineId);
         Assert.True(studio.Modified);

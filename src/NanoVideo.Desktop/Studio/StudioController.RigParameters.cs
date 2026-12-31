@@ -60,7 +60,10 @@ internal sealed partial class StudioController
         {
             Action? final = null;
             var dragging = false;
-            var model = new RigParameterEditorViewModel(parameter, initial, board, outputs, Clock, Change, orphan);
+            var model = new RigParameterEditorViewModel(parameter, initial, board, outputs, Clock, Change, orphan)
+            {
+                FrameRate = Document.FrameRate
+            };
             var editor = new RigParameterEditor
             {
                 DataContext = model,

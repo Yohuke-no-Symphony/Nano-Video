@@ -33,7 +33,11 @@ internal sealed partial class TimelineBoard : Control
         this.editor = editor;
         Focusable = true;
         editor.InteractionCanceled += Reset;
-        DetachedFromVisualTree += (_, _) => Reset();
+        DetachedFromVisualTree += (_, _) =>
+        {
+            Reset();
+            ClearPing();
+        };
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, DragOver);
         AddHandler(DragDrop.DropEvent, Drop);
@@ -56,7 +60,7 @@ internal sealed partial class TimelineBoard : Control
 
     private double WidthInPixels => Math.Max(1, Bounds.Width - HEADER);
     private double Units => editor.Range.Span / WidthInPixels;
-    private double Pixel(double time) => HEADER + editor.Range.Pixel(time, WidthInPixels);
+    private double Pixel(VideoTime time) => HEADER + editor.Range.Pixel(time, WidthInPixels);
     private double At(Point point) => editor.Range.At((point.X - HEADER) / WidthInPixels);
 
     private TimelineRow? Row(Point point)
@@ -65,7 +69,7 @@ internal sealed partial class TimelineBoard : Control
         return i < editor.Rows.Count ? editor.Rows[i] : null;
     }
 
-    private static Clip? ClipAt(Track track, double time) => track.Clips.LastOrDefault(c => c.Start <= time && c.End > time);
+    private static Clip? ClipAt(Track track, VideoTime time) => track.Clips.LastOrDefault(c => c.Start <= time && c.End > time);
 
     private double Top(TimelineRow row) => row.Top - offset;
 
@@ -175,7 +179,7 @@ internal sealed partial class TimelineBoard : Control
         }
     }
 
-    private static int FirstEndingAtOrAfter(Clip[] clips, double time)
+    private static int FirstEndingAtOrAfter(Clip[] clips, VideoTime time)
     {
         var first = 0;
         var last = clips.Length;
@@ -236,14 +240,19 @@ internal sealed partial class TimelineBoard : Control
                 row.Height - 2 * PADDING - 1);
             var selected = editor.SelectedClips.Contains(clip.Id) && editor.Selection.EffectId is null &&
                 editor.Selection.Property is null;
-            var border = selected ? TimelinePaint.Active : null;
+            var border = clip.Id == PingedId ? TimelinePaint.Playhead : selected ? TimelinePaint.Active : null;
             context.DrawRectangle(TimelineDrawing.Fill(clip.Kind), border, box, 3, 3);
             var captionStart = Math.Max(HEADER, titleLeft);
             var captionEnd = Math.Min(Bounds.Width, titleRight);
             using (context.PushClip(box))
             {
                 TimelineDrawing.DrawMedia(context, editor, clip, y, range, WidthInPixels, row);
-                var center = y + (clip.AssetId.HasValue && (clip.HasSound || clip.Kind == ClipKind.Midi) ? 12 : row.Height / 2);
+                var center = CaptionCenter(row, clip);
+                if (ClipGrip(captionStart, captionEnd, center) is { } grip)
+                {
+                    DrawGrip(context, grip);
+                    captionEnd -= grip.Width;
+                }
                 var titleX = captionStart + 8;
                 if (captionEnd - captionStart > 56)
                 {
@@ -280,7 +289,7 @@ internal sealed partial class TimelineBoard : Control
         }
     }
 
-    private void DrawAlignment(DrawingContext context, double time, double top)
+    private void DrawAlignment(DrawingContext context, VideoTime time, double top)
     {
         var x = Pixel(time);
         if (x < HEADER || x > Bounds.Width)

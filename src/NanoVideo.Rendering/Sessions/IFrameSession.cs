@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Core.Frames;
 using SkiaSharp;
 
@@ -7,6 +8,6 @@ namespace NanoVideo.Pipeline;
 public interface IFrameSession : IDisposable
 {
     SKSizeI Size { get; }
-    double Duration { get; }
+    VideoTime Duration { get; }
     Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token);
 }

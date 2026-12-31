@@ -65,6 +65,7 @@ internal sealed class CompiledComponentField
         var current = value switch
         {
             double number => new InspectorValue(Number: number),
+            VideoTime time => new InspectorValue(Number: time.TotalSeconds),
             Vector2 vector => new InspectorValue(Number: new(vector)),
             Vector3 triple => new InspectorValue(Number: new(triple)),
             uint color => new InspectorValue(Number: ComponentColor.Unpack(color)),
@@ -127,6 +128,10 @@ internal sealed class CompiledComponentField
                 throw ComponentValues.Invalid(field);
             }
             numbers[key] = value;
+            if (type == typeof(VideoTime))
+            {
+                return VideoTime.FromSeconds(value.Scalar);
+            }
             return field.Type switch
             {
                 "Color" => ComponentColor.Pack(value),

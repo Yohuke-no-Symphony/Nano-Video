@@ -13,6 +13,8 @@ namespace NanoVideo.Desktop.Effects;
 
 internal sealed partial class LayerEffectEditorViewModel : ObservableObject, IDisposable
 {
+    public FrameRate FrameRate => file.Document.FrameRate;
+
     private readonly ProjectFile file;
     private readonly GraphAsset asset;
     private readonly Clip? source;
@@ -68,8 +70,8 @@ internal sealed partial class LayerEffectEditorViewModel : ObservableObject, IDi
         images = project.Assets.Where(item => item.Kind == AssetKind.Image).ToArray();
         ImageNames = [UiLanguage.Get("LayerEffectShape"), .. images.Select(image => image.Name)];
         imageIndex = images.Length > 0 ? 1 : 0;
-        previewTime = (decimal)(source == null ? Math.Max(0, seconds) :
-            Math.Clamp(seconds, source.Start, Math.Max(source.Start, source.End - 1d / 1000)));
+        previewTime = source == null ? Math.Max(0, seconds) :
+            Math.Clamp(seconds, source.Start, Math.Max(source.Start, source.End - 1d / 1000));
         if (source != null)
         {
             foreach (var component in source.Components)

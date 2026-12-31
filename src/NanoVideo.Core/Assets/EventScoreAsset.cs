@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Core.Frames;
 using NanoVideo.Localization;
 
@@ -12,8 +13,8 @@ public sealed class EventScoreAsset : DataAsset
     public int[] Channels { get; init; } = [];
     public string[] TrackNames { get; init; } = [];
     public string[] TrackKeys { get; init; } = [];
-    public double DurationSeconds { get; init; }
-    public double OffsetSeconds { get; init; }
+    public VideoTime DurationSeconds { get; init; }
+    public VideoTime OffsetSeconds { get; init; }
     public int Division { get; init; } = 480;
     public int? BarCount { get; init; }
     public EventTempo[] Tempos { get; init; } = [new(0, 500000)];

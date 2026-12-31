@@ -20,7 +20,7 @@ public sealed class SourcePlaybackTests
             await Task.Delay(1, timeout.Token);
         }
         Assert.Null(player.Error);
-        Assert.Equal(end, player.PositionSeconds);
+        Assert.Equal(end, player.PositionSeconds.TotalSeconds);
         const int RATE = AudioMix.SAMPLE_RATE;
         var frames = (int)Math.Round((end - start) * RATE);
         Assert.Equal(frames * 2, output.Samples.Count);
@@ -48,6 +48,6 @@ public sealed class SourcePlaybackTests
             await Task.Delay(5, timeout.Token);
         }
         Assert.Null(player.Error);
-        Assert.Equal(.35, player.PositionSeconds);
+        Assert.Equal(.35, player.PositionSeconds.TotalSeconds);
     }
 }

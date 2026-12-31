@@ -21,7 +21,7 @@ internal sealed partial class StudioController
             MaxHeight = 180,
             ItemTemplate = new FuncDataTemplate<NoteEvent>((note, _) => new TextBlock
             {
-                Text = $"{note.Start:0.###} – {note.End:0.###}    ·    {note.Pitch}    ·    {note.Velocity:0.##}",
+                Text = $"{note.Start.FormatClock(compact: true)} – {note.End.FormatClock(compact: true)}    ·    {note.Pitch}    ·    {note.Velocity:0.##}",
                 FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis
             })
         };
@@ -49,10 +49,10 @@ internal sealed partial class StudioController
         var timing = Column();
         timing.IsEnabled = editable;
         body.Children.Add(timing);
-        AssetNumber(timing, UiLanguage.Resource("SequenceDuration"), score.DurationSeconds,
+        AssetTime(timing, UiLanguage.Resource("SequenceDuration"), score.DurationSeconds,
             duration => Publish(score.Notes, score.Channels, list.SelectedIndex, duration),
             min: score.Notes.Select(note => note.End).DefaultIfEmpty().Max());
-        AssetNumber(timing, UiLanguage.Resource("DataAsset.Offset"), score.OffsetSeconds,
+        AssetTime(timing, UiLanguage.Resource("DataAsset.Offset"), score.OffsetSeconds,
             offset => Publish(score.Notes, score.Channels, list.SelectedIndex, offset: offset));
         var add = WorkbenchIcon.Button("Plus", "InspectorInsert", () => _ = RunAsync(() =>
         {
@@ -94,9 +94,9 @@ internal sealed partial class StudioController
                 notes[index] = updated;
                 Publish(notes, score.Channels, index);
             }
-            AssetNumber(fields, UiLanguage.Resource("DataAsset.Start"), note.Start, v => Change(note with { Start = v }),
+            AssetTime(fields, UiLanguage.Resource("DataAsset.Start"), note.Start, v => Change(note with { Start = v }),
                 min: 0, max: note.End);
-            AssetNumber(fields, UiLanguage.Resource("DataAsset.End"), note.End, v => Change(note with { End = v }), min: note.Start);
+            AssetTime(fields, UiLanguage.Resource("DataAsset.End"), note.End, v => Change(note with { End = v }), min: note.Start);
             AssetNumber(fields, UiLanguage.Resource("DataAsset.Track"), note.Track + 1,
                 v => Change(note with { Track = (int)v - 1 }), true, 1, score.TrackNames.Length);
             AssetNumber(fields, UiLanguage.Resource("DataAsset.Pitch"), note.Pitch,

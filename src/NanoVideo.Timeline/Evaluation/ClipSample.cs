@@ -2,4 +2,4 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-public sealed record ClipSample(Clip Clip, double LocalSeconds, double SourceSeconds, ClipTransform Transform);
+public sealed record ClipSample(Clip Clip, VideoTime LocalSeconds, VideoTime SourceSeconds, ClipTransform Transform);

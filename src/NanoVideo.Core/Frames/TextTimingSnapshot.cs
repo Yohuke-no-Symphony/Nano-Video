@@ -5,7 +5,7 @@ using NanoVideo.Core.Projects;
 namespace NanoVideo.Core.Frames;
 
 /// <summary>Immutable text context for the evaluated timeline instance. Ranges use logical UTF-16 offsets.</summary>
-public sealed record TextTimingSnapshot(Guid ClipId, string Content, ImmutableArray<TextCue> Cues, double Time, double Speed = 1)
+public sealed record TextTimingSnapshot(Guid ClipId, string Content, ImmutableArray<TextCue> Cues, VideoTime Time, double Speed = 1)
 {
     [JsonIgnore]
     public int ActiveIndex
@@ -24,7 +24,7 @@ public sealed record TextTimingSnapshot(Guid ClipId, string Content, ImmutableAr
     public double Progress => Current?.Progress ?? 0;
 
     /// <summary>Tests the half-open interval (previous frame, current frame] without storing playback state.</summary>
-    public bool Crossed(double frameDuration, bool end, int? index = null)
+    public bool Crossed(VideoTime frameDuration, bool end, int? index = null)
     {
         var previous = Time - frameDuration * Speed;
         if (index.HasValue)
@@ -41,7 +41,7 @@ public sealed record TextTimingSnapshot(Guid ClipId, string Content, ImmutableAr
         }
         return false;
 
-        bool Hit(double point) => previous < point && point <= Time;
+        bool Hit(VideoTime point) => previous < point && point <= Time;
     }
 
     public TextCueSample? Sample(int index) =>
@@ -74,7 +74,7 @@ public sealed record TextTimingSnapshot(Guid ClipId, string Content, ImmutableAr
     }
 
     /// <summary>Builds a snapshot from a clip-relative time before component offsets.</summary>
-    public static TextTimingSnapshot? At(Clip? clip, double localSeconds)
+    public static TextTimingSnapshot? At(Clip? clip, VideoTime localSeconds)
     {
         if (clip is not { Kind: ClipKind.Text, ContentDisabled: false, Text: { } text })
         {

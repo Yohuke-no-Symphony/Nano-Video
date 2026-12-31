@@ -6,7 +6,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Desktop.Source;
 
-internal sealed record SourceViewState(SourceSelection Selection, double Position, double Start, double End,
+internal sealed record SourceViewState(SourceSelection Selection, VideoTime Position, VideoTime Start, VideoTime End,
     bool Spectrum, double Scale)
 {
     public static string Location(string directory, ProjectFile file, Guid assetId)

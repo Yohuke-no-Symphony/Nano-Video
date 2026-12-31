@@ -17,6 +17,8 @@ internal static class WorkbenchTemplates
 
     internal static StackPanel FormColumn() => Create<StackPanel>("Workbench.FormColumn");
 
+    internal static VideoTimeDrawer Time(InspectorValue value) => Create<VideoTimeDrawer>("Workbench.Time", value);
+
     internal static Button KeyButton() => Create<Button>("Workbench.AddKey");
 
     internal static CheckBox Toggle(InspectorToggle value) => Create<CheckBox>("Workbench.Toggle", value);

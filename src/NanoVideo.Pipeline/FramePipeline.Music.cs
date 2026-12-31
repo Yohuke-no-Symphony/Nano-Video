@@ -25,7 +25,7 @@ internal sealed partial class FramePipeline
 
         // Only a change of source, requested signal or envelope requires new analysis.
         var ids = loaded.Controllers.Select(controller => controller.Id).ToHashSet();
-        IEnumerable<(Guid, string, double, double)> Requests(TimelineSequence sequence) =>
+        IEnumerable<(Guid, string, VideoTime, VideoTime)> Requests(TimelineSequence sequence) =>
             ProjectReferences.Drivers(sequence).Where(d => d.Enabled && d.Operation != DriverOperation.Clamp &&
                     d.ControllerId is { } id && ids.Contains(id))
                 .Select(d => (d.ControllerId!.Value, d.Output, d.Mapping?.Attack ?? 0, d.Mapping?.Release ?? 0));
@@ -39,7 +39,7 @@ internal sealed partial class FramePipeline
         {
             return true;
         }
-        IEnumerable<(Guid, Guid?, double, double, double, double)> Clips(TimelineSequence sequence) =>
+        IEnumerable<(Guid, Guid?, VideoTime, VideoTime, double, VideoTime)> Clips(TimelineSequence sequence) =>
             sequence.Tracks.Where(track => sequence.Hierarchy(track).Any(parent => tracks.Contains(parent.Id)))
                 .SelectMany(track => track.Clips).Where(c => c.Kind is ClipKind.Audio or ClipKind.Video or ClipKind.Midi)
                 .Select(c => (c.Id, c.AssetId, c.Start, c.Duration, c.Speed, c.SourceTime(c.Start)));

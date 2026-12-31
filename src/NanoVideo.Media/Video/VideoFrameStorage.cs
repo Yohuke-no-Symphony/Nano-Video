@@ -1,3 +1,5 @@
+using NanoVideo.Core.Projects;
+
 namespace NanoVideo.Media;
 
 // The cache, recording and Skia image each own a reference. Public snapshots may live indefinitely, so never recycle their arrays.
@@ -7,7 +9,7 @@ internal sealed class VideoFrameStorage(VideoFrame frame, Action<byte[]>? recycl
     private Action<byte[]>? returnBuffer = recycle;
 
     internal VideoFrame Frame { get; } = frame;
-    internal double Seconds => Frame.Seconds;
+    internal VideoTime Seconds => Frame.Seconds;
 
     internal VideoFrameStorage Retain()
     {

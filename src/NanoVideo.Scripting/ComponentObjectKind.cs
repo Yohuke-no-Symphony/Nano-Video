@@ -15,5 +15,9 @@ public enum ComponentObjectKind
     TextStyle,
     Font,
     TextClip,
-    TextTrack
+    TextTrack,
+    TextTiming,
+    AudioSource,
+    ImageSource,
+    MidiSource
 }

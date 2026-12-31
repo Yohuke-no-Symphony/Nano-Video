@@ -110,10 +110,10 @@ public sealed class RigBinding
         return [.. sorted];
     }
 
-    public RigFrame Evaluate(RigInstance instance, double sourceTime, RigPose? pose = null, RigAnimation? animation = null)
+    public RigFrame Evaluate(RigInstance instance, VideoTime sourceTime, RigPose? pose = null, RigAnimation? animation = null)
         => Evaluate(instance, sourceTime, pose, animation, null);
 
-    internal RigFrame Evaluate(RigInstance instance, double sourceTime, RigPose? pose, RigAnimation? animation,
+    internal RigFrame Evaluate(RigInstance instance, VideoTime sourceTime, RigPose? pose, RigAnimation? animation,
         RigLayerEvaluator? mixer)
     {
         if (instance.RigId != Asset.Id || instance.Overrides is null || instance.Mapping is null ||

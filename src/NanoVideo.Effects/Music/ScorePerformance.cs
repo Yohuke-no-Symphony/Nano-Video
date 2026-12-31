@@ -42,13 +42,13 @@ public sealed class ScorePerformance
     {
         var notes = new List<NoteEvent>();
         var names = new List<string>();
-        var bars = new SortedSet<double>();
+        var bars = new SortedSet<VideoTime>();
         var sources = new List<(Guid, EventScore)>();
         var duration = 0d;
         foreach (var (clip, source) in inputs)
         {
             var end = clip.SourceTime(clip.End);
-            double Time(double seconds) => clip.Start + (seconds - clip.SourceIn) / clip.Speed;
+            VideoTime Time(VideoTime seconds) => clip.Start + (seconds - clip.SourceIn) / clip.Speed;
             foreach (var note in source.Query(clip.SourceIn, end))
             {
                 notes.Add(note with
@@ -66,7 +66,7 @@ public sealed class ScorePerformance
         return new(new(notes.OrderBy(n => n.Start).ToArray(), [.. bars], [.. names], duration), [.. sources]);
     }
 
-    public NoteEvent[] Query(double start, double end)
+    public NoteEvent[] Query(VideoTime start, VideoTime end)
     {
         var left = 0;
         var right = endTimes.Length;

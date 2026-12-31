@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-internal sealed record KeyframeChannel(Track Track, Clip? Clip, EffectInstance? Effect, double Start, double Duration)
+internal sealed record KeyframeChannel(Track Track, Clip? Clip, EffectInstance? Effect, VideoTime Start, VideoTime Duration)
 {
     internal AnimationCurve[] Curves => Effect?.Curves ?? Clip?.Curves ?? Track.Curves;
 
@@ -17,7 +17,7 @@ internal sealed record KeyframeChannel(Track Track, Clip? Clip, EffectInstance? 
             : TimelineProperties.ChangeTrack(sequence, Track.Id, track => track with { Curves = curves });
     }
 
-    internal static Dictionary<Guid, KeyframeChannel> Index(TimelineSequence sequence, double end,
+    internal static Dictionary<Guid, KeyframeChannel> Index(TimelineSequence sequence, VideoTime end,
         IEnumerable<Guid> targets)
     {
         var ids = targets.ToHashSet();

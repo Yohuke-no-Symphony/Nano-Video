@@ -114,6 +114,10 @@ internal sealed partial class StudioController
             {
                 control = SequenceChannels(field.DisplayName, value, Set, field.Id, panel: input, asset: true);
             }
+            else if (field.ValueType == typeof(VideoTime).FullName)
+            {
+                control = AssetTime(input, field.DisplayName, value.X, v => Set(new(v)), field.Minimum, field.Maximum);
+            }
             else
             {
                 control = AssetNumber(input, field.DisplayName, value.X, v => Set(new(v)), field.ValueType == "int",
@@ -122,6 +126,9 @@ internal sealed partial class StudioController
         }
         AutomationProperties.SetAutomationId(control, $"ComponentInput-{field.Id}");
     }
+
+    private Grid AssetTime(Panel panel, UiLabel title, VideoTime value, Action<double> set, double? min = null, double? max = null) =>
+        SequenceTime(title, value, set, panel: panel, min: min, max: max, asset: true);
 
     private Grid AssetNumber(Panel panel, UiLabel title, double value, Action<double> set, bool integer = false,
         double? min = null, double? max = null)

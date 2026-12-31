@@ -15,7 +15,7 @@ public sealed class PropertyFrame
     private readonly IReadOnlySet<Guid>? inactive;
     private readonly IReadOnlySet<Guid>? reflectedMaterials;
 
-    public PropertyFrame(TimelineSequence sequence, double time, Func<PropertyReference, PropertyValue?>? defaults = null,
+    public PropertyFrame(TimelineSequence sequence, VideoTime time, Func<PropertyReference, PropertyValue?>? defaults = null,
         Func<DriverSignal, PropertyValue?>? signal = null, IReadOnlySet<Guid>? inactive = null,
         IReadOnlySet<Guid>? reflectedMaterials = null)
     {
@@ -44,7 +44,7 @@ public sealed class PropertyFrame
                 }
                 foreach (var effect in clip.Effects)
                 {
-                    var start = effect.Role == EffectRole.Exit
+                    VideoTime start = effect.Role == EffectRole.Exit
                         ? Math.Max(clip.Start, clip.End - (effect.Duration ?? .5)) : clip.Start + effect.Start;
                     Register(effect.Id, new(track, clip, effect, time, start));
                 }
@@ -60,7 +60,7 @@ public sealed class PropertyFrame
         }
     }
 
-    public double Time { get; }
+    public VideoTime Time { get; }
 
     /// <summary>Copies driver results evaluated for this frame to the preview inspector without sampling unrendered properties.</summary>
     public IReadOnlyDictionary<PropertyReference, PropertyResult> CaptureDriverResults() =>
@@ -378,7 +378,7 @@ public sealed class PropertyFrame
         }
     }
 
-    private static bool Bypassed(PropertyDriver driver, double time) => driver.Bypass.Any(range => range.Contains(time));
+    private static bool Bypassed(PropertyDriver driver, VideoTime time) => driver.Bypass.Any(range => range.Contains(time));
 
     private string Label(PropertyReference property) => owners.TryGetValue(property.ObjectId, out var owner)
         ? $"{owner.Name} ({property.ObjectId}).{property.Property}" : $"{property.ObjectId}.{property.Property}";

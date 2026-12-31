@@ -40,9 +40,9 @@ public sealed class SourcePlayerTests : IDisposable
         await source.PlayAsync(.1, .12, false, Token);
         await Task.Delay(60, Token);
         Assert.False(source.IsPlaying);
-        Assert.Equal(.12, source.PositionSeconds);
+        Assert.Equal(.12, source.PositionSeconds.TotalSeconds);
         source.Seek(4.8);
-        Assert.Equal(4.8, source.PositionSeconds);
+        Assert.Equal(4.8, source.PositionSeconds.TotalSeconds);
         source.Seek(6);
         Assert.Equal(5, source.PositionSeconds);
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(root.FullName, "caches", "imports"), "*.bgra"));
@@ -62,7 +62,7 @@ public sealed class SourcePlayerTests : IDisposable
                 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0]);
         }
         using var source = await OpenAsync(path, 3.5);
-        Assert.Equal(1.5, source.DurationSeconds);
+        Assert.Equal(1.5, source.DurationSeconds.TotalSeconds);
         Assert.False(source.HasAudio);
         Assert.Null(await source.GetFrameAsync(.75, Token));
         var score = Assert.IsType<EventScore>(source.Score);
@@ -239,7 +239,7 @@ public sealed class SourcePlayerTests : IDisposable
         var samples = new float[8];
         shared.ReadSamples(0, samples);
         Assert.Equal(new float[] { .25f, -.5f, .25f, -.5f, .75f, -.5f, .25f, -.5f }, samples);
-        Assert.Equal(.25, source.AudioOffsetSeconds);
+        Assert.Equal(.25, source.AudioOffsetSeconds.TotalSeconds);
         var detail = await source.AnalyzeAsync(.25 + 2d / AudioMix.SAMPLE_RATE, .25 + 6d / AudioMix.SAMPLE_RATE,
             4, false, Token);
         Assert.Equal(new float[] { .75f, .25f, .25f, .25f }, detail.Maximum);

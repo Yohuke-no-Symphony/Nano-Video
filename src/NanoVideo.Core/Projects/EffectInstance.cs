@@ -9,18 +9,18 @@ public sealed record EffectInstance(Guid Id, Guid GraphId) : ClipComponent
 
     /// <summary>Local seconds simulated before the clip's in point. Preserved across trims and splits.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    public double SimulationOffset { get; init; }
+    public VideoTime SimulationOffset { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesGraph => GraphId != Guid.Empty && (Material is null || Role == EffectRole.VisualEffect);
 
-    public bool ActiveAt(double local) =>
+    public bool ActiveAt(VideoTime local) =>
         Enabled && !MissingDependency && local >= Start && (Duration is null || local < Start + Duration);
 
     public MaterialInstance? Material { get; init; }
     public bool Local { get; init; }
-    public double Start { get; init; }
-    public double? Duration { get; init; }
+    public VideoTime Start { get; init; }
+    public VideoTime? Duration { get; init; }
     public bool Enabled { get; init; } = true;
     public Dictionary<string, double> Parameters { get; init; } = [];
     public Dictionary<string, Vector2> VectorParameters { get; init; } = [];

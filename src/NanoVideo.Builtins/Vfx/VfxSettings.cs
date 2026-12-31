@@ -15,8 +15,8 @@ public sealed record VfxSettings
     public double Rate { get; init; } = 30;
     public int Burst { get; init; }
     public int Triggered { get; init; }
-    public double Lifetime { get; init; } = 3;
-    public double LifetimeSpread { get; init; }
+    public VideoTime Lifetime { get; init; } = 3;
+    public VideoTime LifetimeSpread { get; init; }
     public Vector2 Velocity { get; init; }
     public Vector2 VelocitySpread { get; init; }
     public double Radius { get; init; } = .004;
@@ -31,7 +31,7 @@ public sealed record VfxSettings
     public VfxMask? Collider { get; init; }
     public double Restitution { get; init; } = 1;
     public bool KillOnCollision { get; init; }
-    public double TrailSeconds { get; init; }
+    public VideoTime TrailSeconds { get; init; }
     public double EndScale { get; init; } = 1;
     public uint Color { get; init; } = 0xFFFFFFFF;
     public uint EndColor { get; init; } = 0x00FFFFFF;

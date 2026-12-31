@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Pipeline;
 
-internal readonly record struct MusicRequest(MusicOutput Output, double Attack, double Release)
+internal readonly record struct MusicRequest(MusicOutput Output, VideoTime Attack, VideoTime Release)
 {
     internal static bool TryCreate(PropertyDriver driver, out MusicRequest request)
     {

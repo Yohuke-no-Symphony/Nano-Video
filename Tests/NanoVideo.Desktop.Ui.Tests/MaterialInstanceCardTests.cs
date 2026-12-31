@@ -45,6 +45,8 @@ public sealed class MaterialInstanceCardTests
         EffectInstance Current(Guid id) => ProjectReferences.Effects(studio.Document.Sequence).Single(e => e.Id == id);
         MaterialInstanceCard Material(Guid id) => Cards(inspector).Single(card => card.EffectId == id);
         InspectorCard Component(Guid id) => inspector.GetVisualDescendants().OfType<InspectorCard>().Single(c => c.Id == id);
+        AssetReferencePicker MaterialSlot(Guid id) => Component(id).GetVisualDescendants().OfType<AssetReferencePicker>()
+            .Single(p => p.Picker.Name == "InspectorMaterial");
         var stack = Assert.IsType<StackPanel>(inspector.Content).Children;
         var owners = stack.OfType<InspectorCard>().Where(c => c.Slot == "Effect").ToArray();
         Assert.Equal(3, owners.Length);
@@ -54,7 +56,7 @@ public sealed class MaterialInstanceCardTests
         Assert.Contains(Component(particles.Id).GetVisualDescendants().OfType<Button>(), b => b.Name == "BlackboardReset");
         Assert.DoesNotContain(Menu(Material(content.Id)), item => item.Name == "MaterialDuplicate");
         Assert.Contains(Menu(Material(filter.Id)), item => item.Name == "MaterialDuplicate");
-        var materialField = Button(Component(filter.Id), "AssetPreviewField");
+        var materialField = Button(MaterialSlot(filter.Id), "AssetPreviewField");
         var shaderField = Button(Material(filter.Id), "AssetPreviewField");
         var gain = Field(Material(filter.Id));
         foreach (var width in new[] { 308d, 250d, 340d })
@@ -116,8 +118,7 @@ public sealed class MaterialInstanceCardTests
         await History(studio, "Redo");
         Assert.Equal(.5, Current(particles.Id).Parameters[MATERIAL_FIELD]);
         Assert.Equal(source, studio.Document.Resources.Single().Source);
-        var slot = Component(content.Id).GetVisualDescendants().OfType<AssetReferencePicker>()
-            .Single(p => p.Picker.Name == "InspectorMaterial");
+        var slot = MaterialSlot(content.Id);
         slot.Picker.SelectedIndex = 0;
         Render(studio);
         Assert.Null(Current(content.Id).Material);

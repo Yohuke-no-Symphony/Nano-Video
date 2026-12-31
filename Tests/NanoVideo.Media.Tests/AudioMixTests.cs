@@ -181,7 +181,7 @@ public sealed class AudioMixTests
             Assert.Null(player.Error);
             Assert.True(player.IsPlaying);
             player.Pause();
-            Assert.InRange(player.PositionSeconds, 1.1, 2.3);
+            Assert.InRange<double>(player.PositionSeconds, 1.1, 2.3);
             player.Seek(2);
             player.Resume();
             while (player.IsPlaying)
@@ -190,7 +190,7 @@ public sealed class AudioMixTests
                 await Task.Delay(10, deadline.Token);
             }
             Assert.Null(player.Error);
-            Assert.Equal(2.5, player.PositionSeconds);
+            Assert.Equal(2.5, player.PositionSeconds.TotalSeconds);
         }
     }
 

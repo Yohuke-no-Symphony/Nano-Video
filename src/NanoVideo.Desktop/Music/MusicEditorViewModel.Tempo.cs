@@ -19,10 +19,10 @@ internal sealed partial class MusicEditorViewModel
     private decimal? bpm;
 
     [ObservableProperty]
-    private decimal? firstSeconds;
+    private VideoTime firstSeconds;
 
     [ObservableProperty]
-    private decimal? lengthSeconds;
+    private VideoTime lengthSeconds;
 
     public Task Pending { get; private set; } = Task.CompletedTask;
     public SourcePlayer? Preview { get; private set; }
@@ -51,7 +51,7 @@ internal sealed partial class MusicEditorViewModel
         }
     }
 
-    private async Task LoadAsync(double position, TimelineRange? range)
+    private async Task LoadAsync(VideoTime position, TimelineRange? range)
     {
         Stop();
         operation?.Cancel();
@@ -101,7 +101,7 @@ internal sealed partial class MusicEditorViewModel
         {
             message = UiLanguage.Get("MusicMissing");
         }
-        var duration = Preview?.DurationSeconds ?? 0;
+        VideoTime duration = Preview?.DurationSeconds ?? 0;
         if (Manual)
         {
             var map = Beats;
@@ -115,7 +115,7 @@ internal sealed partial class MusicEditorViewModel
         var names = Preview?.Score?.TrackNames ?? [];
         Tracks = [UiLanguage.Get("MusicAll"), .. names.Select((name, i) => $"{i + 1}  {name}")];
         ResetScope(duration, position);
-        if (range is { Span: > 0 } view && view.Duration == duration)
+        if (range is { } view && view.Span > 0 && view.Duration == duration)
         {
             SetRange(view);
         }
@@ -127,8 +127,8 @@ internal sealed partial class MusicEditorViewModel
     private void ResetInputs()
     {
         Bpm = Beats.Bpm > 0 ? (decimal)Beats.Bpm : 120;
-        FirstSeconds = (decimal)Beats.FirstBeatSeconds;
-        LengthSeconds = (decimal)Duration;
+        FirstSeconds = Beats.FirstBeatSeconds;
+        LengthSeconds = Duration;
     }
 
     [RelayCommand]
@@ -191,9 +191,9 @@ internal sealed partial class MusicEditorViewModel
     [RelayCommand]
     public void Generate()
     {
-        var duration = Manual ? (double)(LengthSeconds ?? 0) : Duration;
+        VideoTime duration = Manual ? LengthSeconds : Duration;
         var speed = (double)(Bpm ?? 0);
-        var start = (double)(FirstSeconds ?? -1);
+        var start = FirstSeconds;
         if (speed is <= 0 or > AudioMix.SAMPLE_RATE * 60 || start < 0 || start >= duration ||
             duration >= TimeSpan.MaxValue.TotalSeconds || (duration - start) * speed / 60 > Array.MaxLength)
         {
@@ -243,7 +243,7 @@ internal sealed partial class MusicEditorViewModel
         }
     }
 
-    public BeatMap PreviewMove(int index, double time)
+    public BeatMap PreviewMove(int index, VideoTime time)
     {
         var map = Beats;
         if ((uint)index >= map.Points.Length || !CanEdit || time < 0 || time >= Duration)
@@ -253,7 +253,7 @@ internal sealed partial class MusicEditorViewModel
         return index == 0 ? map.SetFirst(time, Duration) : map.Move(index, time);
     }
 
-    public void MoveBeat(int index, double time)
+    public void MoveBeat(int index, VideoTime time)
     {
         var map = PreviewMove(index, time);
         SetBeats(map);

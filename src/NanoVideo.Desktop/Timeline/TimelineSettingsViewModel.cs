@@ -87,8 +87,8 @@ internal sealed partial class TimelineSettingsViewModel : ObservableObject
             return;
         }
         var hasEnd = !string.IsNullOrWhiteSpace(End);
-        var finish = 0d;
-        if (!double.TryParse(Start, out var begin) || hasEnd && !double.TryParse(End, out finish))
+        var finish = VideoTime.Zero;
+        if (!VideoTime.TryParse(Start, fps, out var begin) || hasEnd && !VideoTime.TryParse(End, fps, out finish))
         {
             Error = UiLanguage.Get("VideoRangeInvalid");
             return;

@@ -42,7 +42,7 @@ public sealed class KeyframeBatchTests
         Assert.Equal(vector with { Time = 1.5 }, moved.Curves[0].Keys[0]);
         Assert.Equal(vector with { Time = 2.5 }, moved.Curves[0].Keys[1]);
         Assert.Same(clip.Curves[0].Keys[2], moved.Curves[0].Keys[2]);
-        Assert.Equal(1.5, moved.Effects[0].Curves[0].Keys[0].Time);
+        Assert.Equal(1.5, moved.Effects[0].Curves[0].Keys[0].Time.TotalSeconds);
         Assert.Equal(2, next.Tracks[0].Curves[0].Keys[0].Time);
 
         var deleted = KeyframeBatch.Delete(sequence, chosen, 8);

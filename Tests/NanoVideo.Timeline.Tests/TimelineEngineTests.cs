@@ -25,7 +25,7 @@ public sealed class TimelineEngineTests
         {
             var sample = engine.AtFrame(frame, new(60));
             var row = sample.Tracks.Single(x => x.Track == track);
-            Assert.Equal(frame / 60d, sample.Tracks.Single(x => x.Track == music).Clips.Single().SourceSeconds);
+            Assert.Equal(frame / 60d, sample.Tracks.Single(x => x.Track == music).Clips.Single().SourceSeconds.TotalSeconds);
             if (frame == 600)
             {
                 Assert.Equal(2, row.Clips.Single().SourceSeconds);
@@ -33,8 +33,8 @@ public sealed class TimelineEngineTests
             }
             else
             {
-                Assert.Equal(frame / 60d, row.Clips[0].SourceSeconds);
-                Assert.Equal(frame / 60d - 8, row.Clips[1].SourceSeconds);
+                Assert.Equal(frame / 60d, row.Clips[0].SourceSeconds.TotalSeconds);
+                Assert.Equal(frame / 60d - 8, row.Clips[1].SourceSeconds.TotalSeconds);
                 Assert.Equal(frame == 480 ? 0 : .5, row.Progress);
             }
             Assert.Equal(frame < 540 ? null : "II", sample.Chapter?.Marker.Name);

@@ -4,4 +4,4 @@ using NanoVideo.Desktop.Timeline;
 namespace NanoVideo.Desktop.Music;
 
 internal sealed record MusicEditSnapshot(MusicController[] Controllers, Guid? Selected, Guid? AssetId,
-    double Position, TimelineRange? Range = null);
+    VideoTime Position, TimelineRange? Range = null);

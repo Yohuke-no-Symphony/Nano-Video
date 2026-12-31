@@ -6,8 +6,8 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
-    public async ValueTask<TimelineSequence> BakeAsync(PropertyReference address, double ownerStart, double localStart,
-        double localEnd, double samplesPerSecond, CancellationToken token, IProgress<double>? progress = null)
+    public async ValueTask<TimelineSequence> BakeAsync(PropertyReference address, VideoTime ownerStart, VideoTime localStart,
+        VideoTime localEnd, double samplesPerSecond, CancellationToken token, IProgress<double>? progress = null)
     {
         using var lease = lifetime.Enter(token);
         var snapshot = preview;

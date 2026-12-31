@@ -29,30 +29,30 @@ public sealed class TextTimingPanelTests
         var model = new TextTimingViewModel(clip, edit => edits.Add(edit(layer)), playback, new());
         model.SelectCue(0, false);
         model.PreviewDrag(0, TimelineGesture.Right, .24, .02);
-        Assert.Equal(1.25, model.Cues[0].EndSeconds);
-        Assert.Equal(1.25, model.Cues[1].StartSeconds);
+        Assert.Equal(1.25, model.Cues[0].EndSeconds.TotalSeconds);
+        Assert.Equal(1.25, model.Cues[1].StartSeconds.TotalSeconds);
         model.FinishDrag(false);
         Assert.Empty(edits);
         Assert.Equal(layer.Timing, model.Cues);
         model.Viewport.Link = false;
         model.PreviewDrag(0, TimelineGesture.Right, -.25, .02);
-        Assert.Equal(.75, model.Cues[0].EndSeconds);
+        Assert.Equal(.75, model.Cues[0].EndSeconds.TotalSeconds);
         Assert.Equal(1, model.Cues[1].StartSeconds);
         model.FinishDrag(false);
         model.SelectCue(1, false);
         model.SelectCue(2, true);
         model.PreviewDrag(2, TimelineGesture.Move, .5, .01);
         Assert.Equal("BC", model.Selected);
-        Assert.Equal(1.5, model.From);
-        Assert.Equal(3.5, model.To);
-        Assert.Equal(.25, model.Cues[2].StartSeconds - model.Cues[1].EndSeconds);
+        Assert.Equal(1.5, model.From.TotalSeconds);
+        Assert.Equal(3.5, model.To.TotalSeconds);
+        Assert.Equal(.25, (model.Cues[2].StartSeconds - model.Cues[1].EndSeconds).TotalSeconds);
         model.FinishDrag(true);
         var moved = Assert.Single(edits);
         Assert.True(TextTiming.Valid(moved));
-        Assert.Equal(1.5, moved.Timing[1].StartSeconds);
-        Assert.Equal(3.5, moved.Timing[2].EndSeconds);
+        Assert.Equal(1.5, moved.Timing[1].StartSeconds.TotalSeconds);
+        Assert.Equal(3.5, moved.Timing[2].EndSeconds.TotalSeconds);
         model.Zoom(2, 1);
-        Assert.Equal(.5, model.Viewport.Range.Start);
+        Assert.Equal(.5, model.Viewport.Range.Start.TotalSeconds);
         Assert.Equal(2, model.Viewport.Range.Span);
     }
 
@@ -86,9 +86,9 @@ public sealed class TextTimingPanelTests
             dialog.MouseUp(finish, MouseButton.Left);
             Render(dialog);
             var cues = selection.Clips.Single().Clip.Text!.Timing;
-            Assert.InRange(cues[0].EndSeconds, 1.23, 1.27);
+            Assert.InRange(cues[0].EndSeconds.TotalSeconds, 1.23, 1.27);
             Assert.Equal(cues[0].EndSeconds, cues[1].StartSeconds);
-            Assert.Equal(cues[1].StartSeconds, dialog.Editor.CueStart.Value);
+            Assert.Equal(cues[1].StartSeconds.TotalSeconds, dialog.Editor.CueStart.Value);
             Assert.Equal(1, dialog.Editor.CueContent.SelectionStart);
             Assert.Equal(2, dialog.Editor.CueContent.SelectionEnd);
         }
@@ -130,16 +130,16 @@ public sealed class TextTimingPanelTests
         timing.CueEnd.Value = 1.5;
         Press(timing.CueSet);
         Render(panel);
-        Assert.Equal(start, Read().Timing[0].StartSeconds);
-        Assert.Equal(1.5, Read().Timing[0].EndSeconds);
+        Assert.Equal(start, Read().Timing[0].StartSeconds.TotalSeconds);
+        Assert.Equal(1.5, Read().Timing[0].EndSeconds.TotalSeconds);
         var undo = Assert.IsAssignableFrom<IAsyncRelayCommand>(window.Commands.Single(c => c.Id == "Undo").Command);
         await undo.ExecuteAsync(null);
         Assert.Equal(original.Timing, Read().Timing);
         timing = Select(panel, 0, 4);
         timing.CueStart.Value = .5;
         Press(timing.CueSet);
-        Assert.Equal(.5, Read().Timing[0].StartSeconds);
-        Assert.Equal(end, Read().Timing[0].EndSeconds);
+        Assert.Equal(.5, Read().Timing[0].StartSeconds.TotalSeconds);
+        Assert.Equal(end, Read().Timing[0].EndSeconds.TotalSeconds);
     }
 
     [AvaloniaFact]

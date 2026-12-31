@@ -117,7 +117,7 @@ public sealed class SourceMonitorTests
             Render(window);
             window.ShowPanel(WorkbenchPanel.Source);
             Render(window);
-            Assert.Equal(1.25, model.Selection!.In);
+            Assert.Equal(1.25, model.Selection!.In.TotalSeconds);
             Assert.True(view.IsEffectivelyVisible);
         });
 
@@ -143,13 +143,13 @@ public sealed class SourceMonitorTests
             var clips = studio.Document.Sequence.Tracks.Single().Clips.OrderBy(c => c.Start).ToArray();
             Assert.Equal(3, clips.Length);
             Assert.Equal(image.Id, clips[1].AssetId);
-            Assert.Equal(1.5, clips[1].SourceIn);
-            Assert.Equal(1.75, clips[1].Duration);
+            Assert.Equal(1.5, clips[1].SourceIn.TotalSeconds);
+            Assert.Equal(1.75, clips[1].Duration.TotalSeconds);
             Assert.Equal(1, clips[1].Start);
-            Assert.Equal(2.75, clips[2].Start);
+            Assert.Equal(2.75, clips[2].Start.TotalSeconds);
             Assert.Equal(clips[1].Id, program.Editor.Selection.ClipId);
             model.ClearMarks();
-            Assert.Equal(1.75, clips[1].Duration);
+            Assert.Equal(1.75, clips[1].Duration.TotalSeconds);
             Assert.Equal(assetCount, studio.Document.Assets.Length);
             await Execute(studio, "Undo");
             Assert.Single(studio.Document.Sequence.Tracks.Single().Clips);

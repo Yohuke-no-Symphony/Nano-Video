@@ -118,8 +118,8 @@ public sealed class TimelineNavigationTests
             Assert.Equal(0, view.Pan(-duration).Start);
             model.Range = view;
             model.Seek(view.At(1));
-            Assert.Equal(duration, model.Position);
-            Assert.Equal(duration, model.Range.Duration);
+            Assert.Equal(duration, model.Position.TotalSeconds);
+            Assert.Equal(duration, model.Range.Duration.TotalSeconds);
             Assert.Equal(view, model.Range);
             model.Fit();
             Assert.Equal(fit, model.Range);
@@ -139,8 +139,8 @@ public sealed class TimelineNavigationTests
         model.Configure(document, playbackDuration);
         model.SeekRequested += model.SetPosition;
         model.Seek(90);
-        Assert.Equal(playbackDuration, model.Position);
-        Assert.Equal(playbackDuration, model.Range.Duration);
+        Assert.Equal(playbackDuration, model.Position.TotalSeconds);
+        Assert.Equal(playbackDuration, model.Range.Duration.TotalSeconds);
         Assert.Equal(90, model.Editor.Range.Pixel(midi.End, 100), 6);
         model.Zoom(2);
         model.Range = model.Range.Pan(100);
@@ -343,7 +343,7 @@ public sealed class TimelineNavigationTests
         var editor = model.Editor;
         editor.Show(document);
         editor.Edited += editor.Show;
-        var requests = new List<double>();
+        var requests = new List<VideoTime>();
         var started = 0;
         var finished = 0;
         model.SeekRequested += requests.Add;

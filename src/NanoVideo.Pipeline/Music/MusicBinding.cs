@@ -15,7 +15,7 @@ internal sealed class MusicBinding(MusicController controller, MusicRequest[] re
         ? clips.Select(c => c.AssetId!.Value).Distinct()
         : [controller.AssetId ?? Guid.Empty];
 
-    internal double? Sample(MusicRequest request, double time)
+    internal double? Sample(MusicRequest request, VideoTime time)
     {
         if (!controller.TrackId.HasValue)
         {

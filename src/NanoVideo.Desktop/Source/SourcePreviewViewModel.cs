@@ -38,7 +38,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
 
     public SourcePlayer? Player { get; private set; }
     public ProjectAsset? Asset => opening ?? Player?.Asset;
-    public double Duration => Player?.DurationSeconds ?? 0;
+    public VideoTime Duration => Player?.DurationSeconds ?? 0;
     public bool HasSource => Player is not null;
     public bool Empty => !HasSource && !Loading && Error.Length == 0;
     public bool HasError => Error.Length != 0;
@@ -52,9 +52,9 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     public string PlayIcon => Playing ? "Pause" : "Play";
     public bool HasSubclips => Subclips.Length > 0;
     public bool HasNamed => Active is not null;
-    public double Position { get; private set; }
-    public double VisibleStart { get; private set; }
-    public double VisibleEnd { get; private set; }
+    public VideoTime Position { get; private set; }
+    public VideoTime VisibleStart { get; private set; }
+    public VideoTime VisibleEnd { get; private set; }
     public NamedSubclip? Unavailable { get; private set; }
     public bool HasUnavailable => Unavailable is not null;
     public SourceSelection? Selection => HasUnavailable ? null : currentRange;
@@ -254,7 +254,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         }
     }
 
-    public void MarkIn(double? at = null)
+    public void MarkIn(VideoTime? at = null)
     {
         if (Selection is { } range)
         {
@@ -266,7 +266,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         }
     }
 
-    public void MarkOut(double? at = null)
+    public void MarkOut(VideoTime? at = null)
     {
         if (Selection is { } range)
         {
@@ -296,7 +296,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         }
     }
 
-    private double Boundary(double time)
+    private VideoTime Boundary(VideoTime time)
     {
         if (Player?.Asset.Kind == AssetKind.Audio)
         {
@@ -323,7 +323,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         }
     }
 
-    public void SetView(double start, double end)
+    public void SetView(VideoTime start, VideoTime end)
     {
         if (Duration <= 0 || !double.IsFinite(start) || !double.IsFinite(end) || end <= start)
         {
@@ -386,6 +386,6 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         OnPropertyChanged(nameof(ZoomLabel));
     }
 
-    private string Format(double seconds) =>
+    private string Format(VideoTime seconds) =>
         TimelineRange.Format(seconds, microseconds: Asset?.Kind == AssetKind.Audio);
 }

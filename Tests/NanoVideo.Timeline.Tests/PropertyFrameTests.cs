@@ -154,8 +154,8 @@ public sealed class PropertyFrameTests
             Assert.Equal(live.Id, request.Driver.Id);
             Assert.Equal(controller, request.Driver.ControllerId);
             Assert.Equal("Energy", request.Driver.Output);
-            Assert.Equal(.05, request.Driver.Mapping!.Attack);
-            Assert.Equal(.2, request.Driver.Mapping.Release);
+            Assert.Equal(.05, request.Driver.Mapping!.Attack.TotalSeconds);
+            Assert.Equal(.2, request.Driver.Mapping.Release.TotalSeconds);
             Assert.Equal(request.Time - 10, request.LocalTime);
             samples.Add(request.Time);
             return 0;

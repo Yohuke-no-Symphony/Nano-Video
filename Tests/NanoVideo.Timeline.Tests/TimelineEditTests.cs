@@ -31,12 +31,12 @@ public sealed class TimelineEditTests
         var cut = TimelineEdit.SetTransition(initial, a.Id, b.Id, 2, effect, ripple);
         var shorter = TimelineEdit.SetTransition(cut, a.Id, b.Id, 1, effect, ripple);
         var removed = TimelineEdit.SetTransition(shorter, a.Id, b.Id, 0, effect, ripple);
-        Assert.Equal(first, cut.Tracks[0].Clips[2].Start);
-        Assert.Equal(second, shorter.Tracks[0].Clips[2].Start);
+        Assert.Equal(first, cut.Tracks[0].Clips[2].Start.TotalSeconds);
+        Assert.Equal(second, shorter.Tracks[0].Clips[2].Start.TotalSeconds);
         Assert.Equal(initial.Tracks[0].Clips, removed.Tracks[0].Clips);
         Assert.Same(initial.Tracks[1], cut.Tracks[1]);
         Assert.Same(initial.Markers, cut.Markers);
-        Assert.Equal(first + 5, new TimelineEngine(cut).Duration);
+        Assert.Equal(first + 5, new TimelineEngine(cut).Duration.TotalSeconds);
         Assert.Equal(20, initial.Tracks[0].Clips[2].Start);
     }
 

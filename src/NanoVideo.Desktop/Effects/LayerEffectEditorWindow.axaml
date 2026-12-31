@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:w="using:NanoVideo.Desktop.Workbench"
         xmlns:fx="using:NanoVideo.Desktop.Effects"
         x:Class="NanoVideo.Desktop.Effects.LayerEffectEditorWindow"
         x:DataType="fx:LayerEffectEditorViewModel" Title="{Binding Title}"
@@ -136,7 +137,7 @@
             </Grid>
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
               <TextBlock Text="{DynamicResource NV.LayerEffectTime}"/>
-              <NumericUpDown Grid.Column="1" Minimum="0" Increment=".1" Value="{Binding PreviewTime,Mode=TwoWay}"/>
+              <w:TimeEditor Grid.Column="1" FrameRate="{Binding FrameRate}" Minimum="0" Step=".1" Time="{Binding PreviewTime,Mode=TwoWay}"/>
               <Button Grid.Column="2" Click="Preview" Content="{DynamicResource NV.ProjectPreview}" IsEnabled="{Binding CanSave}"/>
             </Grid>
             <Border Height="191" Background="#131517" CornerRadius="4" ClipToBounds="True">

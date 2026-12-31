@@ -37,7 +37,7 @@ public static class ClipComponents
         return changed with { Blackboard = changed.Blackboard.WithoutOwners(new HashSet<Guid> { id }) };
     }
 
-    public static EffectRole? EdgeAt(Clip clip, double time, double tolerance)
+    public static EffectRole? EdgeAt(Clip clip, VideoTime time, VideoTime tolerance)
     {
         if (!clip.HasPicture || time < clip.Start || time > clip.End)
         {
@@ -48,9 +48,9 @@ public static class ClipComponents
     }
 
     public static TimelineSequence SetEdge(TimelineSequence sequence, Guid hostId, EffectRole role, Guid graphId,
-        double? duration = null)
+        VideoTime? duration = null)
     {
-        if (role is not (EffectRole.Entrance or EffectRole.Exit) || duration is <= 0 ||
+        if (role is not (EffectRole.Entrance or EffectRole.Exit) || duration <= 0 ||
             !double.IsFinite(duration ?? 0))
         {
             throw Invalid();

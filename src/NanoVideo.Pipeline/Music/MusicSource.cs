@@ -3,10 +3,10 @@ using NanoVideo.Media;
 
 namespace NanoVideo.Pipeline;
 
-internal sealed class MusicSource(double duration)
+internal sealed class MusicSource(VideoTime duration)
 {
-    internal double Duration => duration;
-    internal double Offset { get; private init; }
+    internal VideoTime Duration => duration;
+    internal VideoTime Offset { get; private init; }
     internal MusicAudio? Audio { get; private init; }
     internal EventScore? Score { get; private init; }
     internal IReadOnlyList<int>? Channels { get; private init; }

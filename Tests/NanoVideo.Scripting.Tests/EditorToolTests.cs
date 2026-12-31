@@ -84,7 +84,7 @@ public sealed class EditorToolTests
             Assert.Equal(ClipKind.Text, add.Clip.Kind);
             Assert.Equal(chapters[i].Name, add.Clip.Text?.Content);
             Assert.Equal(chapters[i].Start, add.Clip.Start);
-            Assert.Equal(i == 0 ? .25 : 3, add.Clip.Duration);
+            Assert.Equal(i == 0 ? .25 : 3, add.Clip.Duration.TotalSeconds);
             var curve = Assert.Single(add.Clip.Curves);
             Assert.Equal(nameof(ClipTransform.Opacity), curve.Property);
             Assert.Equal(0, curve.Evaluate(0));
@@ -249,7 +249,7 @@ public sealed class EditorToolTests
                     var target = snapshot.Tracks[0].Id;
                     var id = Guid.NewGuid();
                     var clip = new Clip(id, "Title", ClipKind.Text, 0, 1) { Text = new("Title") };
-                    return selection.Time switch
+                    return selection.Time.TotalSeconds switch
                     {
                         0 => null,
                         1 => result with { Revision = snapshot.Revision + 1 },

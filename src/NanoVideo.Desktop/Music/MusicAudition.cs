@@ -25,7 +25,7 @@ internal sealed class MusicAudition(TimelineAudioSource? source, BeatMap? clicks
             return;
         }
         // Search one click length before the block to preserve the previous beat's tail across seeks and block boundaries.
-        var index = Array.BinarySearch(clicks.Points, (firstSample - LENGTH) / (double)RATE);
+        var index = Array.BinarySearch(clicks.Points, VideoTime.FromSamples(firstSample - LENGTH, RATE));
         var frames = stereo.Length / 2;
         for (var i = index < 0 ? ~index : index; i < clicks.Points.Length; i++)
         {

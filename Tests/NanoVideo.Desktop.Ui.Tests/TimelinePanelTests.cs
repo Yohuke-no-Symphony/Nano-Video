@@ -134,7 +134,7 @@ public sealed class TimelinePanelTests
         Assert.False(editor.Snap);
         Assert.False(editor.Ripple);
         Assert.False(editor.Overwrite);
-        var items = new[]
+        var items = new (ProjectAsset, VideoTime)[]
         {
             (new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/poster.png"), 5d),
             (new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/song.wav"), 6d),
@@ -508,7 +508,7 @@ public sealed class TimelinePanelTests
             model.SetPosition(3.5);
             Click(window, AtBoard(4.7));
             Assert.Equal(default, editor.Selection);
-            Assert.Equal(3.5, model.Position);
+            Assert.Equal(3.5, model.Position.TotalSeconds);
             window.KeyPress(Key.V, RawInputModifiers.Control, PhysicalKey.V, null);
             Assert.Equal(3, editor.Sequence.Tracks.Single().Clips.Length);
             Assert.Equal(7, editor.Sequence.Tracks.Single().Clips.Last().Start);

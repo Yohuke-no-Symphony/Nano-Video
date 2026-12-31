@@ -101,8 +101,8 @@ public sealed class CompositionResourceTests
             Assert.Empty(outer.Transitions);
             var clip = outer.Clips[1];
             Assert.Equal(ClipKind.Composition, clip.Kind);
-            Assert.Equal(2.5, clip.Start);
-            Assert.Equal(4.5, clip.Duration);
+            Assert.Equal(2.5, clip.Start.TotalSeconds);
+            Assert.Equal(4.5, clip.Duration.TotalSeconds);
             Assert.Equal(4.5, clip.SourceDuration);
             var child = CompositionGraph.Resolve(plan.Document, clip);
             Assert.Equal(new VideoRange(2.5, 7), child.Range);
@@ -110,8 +110,8 @@ public sealed class CompositionResourceTests
             Assert.Null(inner.ParentId);
             Assert.NotEqual(track.Id, inner.Id);
             Assert.Equal(selected, inner.Clips.Select(c => c.Id));
-            Assert.Equal(2.5, inner.Clips[0].Start);
-            Assert.Equal(1.5, inner.Clips[0].SourceIn);
+            Assert.Equal(2.5, inner.Clips[0].Start.TotalSeconds);
+            Assert.Equal(1.5, inner.Clips[0].SourceIn.TotalSeconds);
             Assert.Equal(2, inner.Clips[0].Speed);
             Assert.Equal(1, inner.Clips[0].LocalOffset);
             Assert.Equal(split.Id, inner.Transitions.Single().Id);

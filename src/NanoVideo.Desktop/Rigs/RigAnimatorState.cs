@@ -1,8 +1,9 @@
+using NanoVideo.Core.Projects;
 using System.Text.Json;
 
 namespace NanoVideo.Desktop.Rigs;
 
-internal sealed record RigAnimatorState(Guid? Layer, Guid? State, int TransitionIndex, string? Channel, double Time, bool Skeleton)
+internal sealed record RigAnimatorState(Guid? Layer, Guid? State, int TransitionIndex, string? Channel, VideoTime Time, bool Skeleton)
 {
     public Guid[] MachinePath { get; init; } = [];
     public double Zoom { get; init; } = 1;

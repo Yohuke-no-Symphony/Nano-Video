@@ -18,7 +18,7 @@ internal sealed partial class EditorReviewViewModel : ObservableObject, IAsyncDi
     private Task? drawing;
     private long requested;
 
-    public EditorReviewViewModel(ProjectFile project, EditorToolPlan plan, string tool, double time, bool trusted,
+    public EditorReviewViewModel(ProjectFile project, EditorToolPlan plan, string tool, VideoTime time, bool trusted,
         Action<ScriptLog> log)
     {
         candidate = project with { Document = plan.After };

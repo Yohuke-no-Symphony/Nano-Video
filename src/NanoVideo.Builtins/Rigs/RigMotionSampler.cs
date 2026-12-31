@@ -2,17 +2,17 @@ namespace NanoVideo.Core.Projects;
 
 internal sealed class RigMotionSampler(Dictionary<Guid, RigAnimation> motions)
 {
-    internal double Duration(RigState state, IReadOnlyDictionary<Guid, double> parameters) =>
+    internal VideoTime Duration(RigState state, IReadOnlyDictionary<Guid, double> parameters) =>
         Duration(state.AnimationId, state.BlendTree, parameters);
 
-    private double Duration(Guid id, RigBlendTree? tree, IReadOnlyDictionary<Guid, double> parameters)
+    private VideoTime Duration(Guid id, RigBlendTree? tree, IReadOnlyDictionary<Guid, double> parameters)
     {
         if (tree is null)
         {
             return motions[id].Duration;
         }
         var weights = RigBlendWeights.Evaluate(tree, parameters);
-        var sum = 0d;
+        var sum = VideoTime.Zero;
         var total = 0d;
         for (var i = 0; i < weights.Length; i++)
         {
@@ -32,7 +32,7 @@ internal sealed class RigMotionSampler(Dictionary<Guid, RigAnimation> motions)
         return sum / total;
     }
 
-    internal RigPoseMix Sample(RigStateSample sample, double clock, IReadOnlyDictionary<Guid, double> parameters)
+    internal RigPoseMix Sample(RigStateSample sample, VideoTime clock, IReadOnlyDictionary<Guid, double> parameters)
     {
         var current = sample.State;
         var time = sample.Elapsed(clock);
@@ -41,7 +41,7 @@ internal sealed class RigMotionSampler(Dictionary<Guid, RigAnimation> motions)
         return output;
     }
 
-    private void Add(Guid id, RigBlendTree? tree, double time, bool loop, IReadOnlyDictionary<Guid, double> parameters,
+    private void Add(Guid id, RigBlendTree? tree, VideoTime time, bool loop, IReadOnlyDictionary<Guid, double> parameters,
         double weight, RigPoseMix output)
     {
         if (tree is null)

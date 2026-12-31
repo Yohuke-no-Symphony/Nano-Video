@@ -104,7 +104,7 @@ public sealed class RigParameterEditorTests
         model.KeyTime = .75;
         Assert.Equal(.25, model.KeyTime);
         model.DeleteKey.Execute(null);
-        Assert.Equal(.75, Assert.Single(binding!.Keys).Time);
+        Assert.Equal(.75, Assert.Single(binding!.Keys).Time.TotalSeconds);
         model.Reset.Execute(null);
         Assert.Null(binding);
     }

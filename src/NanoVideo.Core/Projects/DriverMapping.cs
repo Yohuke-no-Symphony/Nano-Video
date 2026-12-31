@@ -8,6 +8,6 @@ public sealed record DriverMapping
     public PropertyValue OutputMin { get; init; } = new(0);
     public PropertyValue OutputMax { get; init; } = new(1);
     public Keyframe[] Curve { get; init; } = [];
-    public double Attack { get; init; }
-    public double Release { get; init; }
+    public VideoTime Attack { get; init; }
+    public VideoTime Release { get; init; }
 }

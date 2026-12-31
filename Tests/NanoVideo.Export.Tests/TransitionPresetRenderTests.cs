@@ -35,7 +35,7 @@ public sealed class TransitionPresetRenderTests : IDisposable
         };
         var file = new ProjectFile(Path.Combine(directory.FullName, "video.nvproj"), document);
         using var pipeline = await FramePipeline.LoadAsync(file, default);
-        Assert.Equal(1.5, pipeline.Duration);
+        Assert.Equal(1.5, pipeline.Duration.TotalSeconds);
         Assert.True(pipeline.Mix.HasAudio);
         Assert.True((await Render(pipeline, 24))[32].Blue > 240);
         var mix = (await Render(pipeline, 18))[32];
@@ -47,7 +47,7 @@ public sealed class TransitionPresetRenderTests : IDisposable
         await VideoExport.RunAsync(file, path, default);
         using var rendered = await VideoSource.OpenAsync(path);
         Assert.True(rendered.HasAudio);
-        Assert.Equal(1.5, rendered.DurationSeconds);
+        Assert.Equal(1.5, rendered.DurationSeconds.TotalSeconds);
         var frame = await rendered.GetFrameAsync(.75);
         Assert.InRange(frame.Bgra[0], (byte)108, (byte)149);
         Assert.InRange(frame.Bgra[2], (byte)108, (byte)149);

@@ -3,12 +3,12 @@ using System.Text.Json.Serialization;
 namespace NanoVideo.Core.Projects;
 
 /// <summary>Beat times are seconds from the audio track's first sample. Actual intervals after tempo changes or corrections take precedence over nominal tempo.</summary>
-public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
+public sealed record BeatMap(double Bpm, VideoTime[] Points, double Confidence = 1)
 {
     public static BeatMap Empty => new(0, [], 0);
 
     [JsonIgnore]
-    public double FirstBeatSeconds => Points.Length == 0 ? 0 : Points[0];
+    public VideoTime FirstBeatSeconds => Points.Length == 0 ? 0 : Points[0];
 
     [JsonIgnore]
     public bool IsReliable => Points is { Length: >= 2 } && Confidence >= .65 && IsValid;
@@ -36,7 +36,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
         }
     }
 
-    public static BeatMap Manual(double bpm, double firstBeatSeconds, double durationSeconds)
+    public static BeatMap Manual(double bpm, VideoTime firstBeatSeconds, VideoTime durationSeconds)
     {
         ValidateTime(firstBeatSeconds);
         ValidateTime(durationSeconds);
@@ -53,7 +53,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
         {
             throw new ArgumentOutOfRangeException(nameof(bpm));
         }
-        var points = new List<double>((int)Math.Ceiling(count));
+        var points = new List<VideoTime>((int)Math.Ceiling(count));
         for (var i = 0; i < count; i++)
         {
             var position = firstBeatSeconds + i * 60d / bpm;
@@ -67,21 +67,21 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
     }
 
     /// <summary>Half speed keeps alternate beats starting at the first. Double speed inserts midpoints between beats to preserve local tempo changes.</summary>
-    public BeatMap ScaleTempo(double factor, double durationSeconds)
+    public BeatMap ScaleTempo(double factor, VideoTime durationSeconds)
     {
         ValidateTime(durationSeconds);
         if (factor is not (.5 or 2))
         {
             throw new ArgumentOutOfRangeException(nameof(factor));
         }
-        var points = new List<double>();
+        var points = new List<VideoTime>();
         for (var i = 0; i < Points.Length && Points[i] < durationSeconds; i += factor == .5 ? 2 : 1)
         {
             var start = Points[i];
             points.Add(start);
             if (factor == 2)
             {
-                var interval = i + 1 < Points.Length ? Points[i + 1] - start :
+                VideoTime interval = i + 1 < Points.Length ? Points[i + 1] - start :
                     i > 0 ? start - Points[i - 1] : Bpm > 0 ? 60 / Bpm : 0;
                 var middle = start + interval * .5;
                 if (middle > start && middle < durationSeconds)
@@ -93,7 +93,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
         return points.Count == 0 ? Empty : this with { Bpm = Bpm * factor, Points = [.. points] };
     }
 
-    public BeatMap SetFirst(double seconds, double durationSeconds)
+    public BeatMap SetFirst(VideoTime seconds, VideoTime durationSeconds)
     {
         ValidateTime(seconds);
         ValidateTime(durationSeconds);
@@ -105,7 +105,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
         return this with { Points = [.. points] };
     }
 
-    public BeatMap Add(double seconds)
+    public BeatMap Add(VideoTime seconds)
     {
         ValidateTime(seconds);
         var position = Array.BinarySearch(Points, seconds);
@@ -114,12 +114,12 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
             return this;
         }
         var index = ~position;
-        double[] points = [.. Points.AsSpan(0, index), seconds, .. Points.AsSpan(index)];
+        VideoTime[] points = [.. Points.AsSpan(0, index), seconds, .. Points.AsSpan(index)];
         var bpm = Bpm == 0 && points.Length >= 2 ? 60 / (points[1] - points[0]) : Bpm;
         return this with { Bpm = bpm, Points = points, Confidence = Points.Length == 0 ? 1 : Confidence };
     }
 
-    public BeatMap Move(int index, double seconds)
+    public BeatMap Move(int index, VideoTime seconds)
     {
         ValidateIndex(index);
         ValidateTime(seconds);
@@ -127,7 +127,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
         {
             return this;
         }
-        var points = (double[])Points.Clone();
+        var points = (VideoTime[])Points.Clone();
         points[index] = seconds;
         Array.Sort(points);
         return this with { Points = points };
@@ -142,7 +142,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
     }
 
     /// <summary>Interpolates between beats starting at zero. Extrapolates from the nearest interval at either end and returns zero for an empty beat map.</summary>
-    public double BeatAt(double seconds)
+    public double BeatAt(VideoTime seconds)
     {
         if (!double.IsFinite(seconds))
         {
@@ -169,7 +169,7 @@ public sealed record BeatMap(double Bpm, double[] Points, double Confidence = 1)
         }
     }
 
-    private static void ValidateTime(double seconds)
+    private static void ValidateTime(VideoTime seconds)
     {
         if (!double.IsFinite(seconds) || seconds < 0)
         {

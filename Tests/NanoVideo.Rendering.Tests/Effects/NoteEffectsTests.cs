@@ -39,7 +39,7 @@ public sealed class NoteEffectsTests
     [Fact]
     public void NarrowDigitsRemainLegibleAfterTheMeasurePassesThePlayhead()
     {
-        var frame = Frame(14406, [], []) with { Bars = Enumerable.Range(0, 146).Select(i => i * 2d).ToArray() };
+        var frame = Frame(14406, [], []) with { Bars = Enumerable.Range(0, 146).Select(i => VideoTime.FromSeconds(i * 2d)).ToArray() };
         using var pixels = Render(frame);
         var ink = Enumerable.Range(938, 32)
             .Where(x => Enumerable.Range(869, 17).Any(y => pixels.GetPixel(x, y).Red >= 155)).ToArray();

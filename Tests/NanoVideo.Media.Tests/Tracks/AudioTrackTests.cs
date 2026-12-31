@@ -20,7 +20,7 @@ public sealed class AudioTrackTests
         Assert.Equal(unshifted.Analyze(0.5).Energy, shiftedTrack.Analyze(1.5).Energy);
         first.Dispose();
         Assert.True(shiftedTrack.Analyze(1.5).Energy > 0);
-        Assert.Equal(0.5, (shiftedTrack with { OffsetSeconds = -0.5 }).ToSourceTime(0));
+        Assert.Equal(0.5, (shiftedTrack with { OffsetSeconds = -0.5 }).ToSourceTime(0).TotalSeconds);
     }
 
     [Fact]

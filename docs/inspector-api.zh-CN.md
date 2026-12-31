@@ -6,6 +6,8 @@
 
 AXAML 布局、字段插槽与局部样式见[编辑器窗口与桌面扩展](editor-windows.zh-CN.md)。
 
+声明时间字段与换算单位见[视频时间](video-time.zh-CN.md)。引用轨道、片段与项目媒体见[组件来源](component-sources.zh-CN.md)。
+
 ## 从字段声明开始
 
 在 `PulseMode.cs` 定义枚举。枚举以成员名称保存，调整顺序不会改变已有选择。

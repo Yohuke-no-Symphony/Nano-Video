@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 
@@ -33,7 +34,14 @@ internal sealed partial class InspectorEntry : Grid
         }
     }
 
-    internal TextBox Input { get; }
+    internal TextBox Input { get; private set; }
+
+    internal void ShowTime(InspectorValue value)
+    {
+        var drawer = WorkbenchTemplates.Time(value);
+        AutomationProperties.SetName(drawer, AutomationProperties.GetName(Input));
+        Children[0] = Input = drawer;
+    }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -41,7 +49,10 @@ internal sealed partial class InspectorEntry : Grid
         {
             if (e.Key == Key.Enter)
             {
-                field.Apply.Execute(null);
+                if (field.TimeRate is null || field.Changed)
+                {
+                    field.Apply.Execute(null);
+                }
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape)

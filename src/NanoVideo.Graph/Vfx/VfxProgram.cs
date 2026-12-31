@@ -45,7 +45,7 @@ public sealed class VfxProgram
         return _ => settings;
     }
 
-    public VfxSettings Evaluate(double seconds, VfxInputs? inputs = null)
+    public VfxSettings Evaluate(VideoTime seconds, VfxInputs? inputs = null)
     {
         inputs ??= new();
         var scaled = Math.BitIncrement(seconds * VfxSimulation.STEPS_PER_SECOND);

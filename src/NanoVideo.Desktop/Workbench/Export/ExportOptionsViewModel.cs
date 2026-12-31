@@ -10,7 +10,7 @@ namespace NanoVideo.Desktop.Workbench;
 internal sealed partial class ExportOptionsViewModel : ObservableObject
 {
     private readonly ProjectDocument source;
-    private readonly double duration;
+    private readonly VideoTime duration;
     private bool adjusting;
     private int codec;
     private int container;
@@ -367,7 +367,7 @@ internal sealed partial class ExportOptionsViewModel : ObservableObject
             }
             var count = candidate.FrameRate.CountFrames(candidate.Range.Start, length);
             Summary = $"{candidate.Geometry.Width} × {candidate.Geometry.Height}    {VideoFormats.FormatRate(candidate.FrameRate)} fps";
-            Timing = $"{Spec.Title}  ·  {Containers[Container]}  ·  {length:0.###} s  ·  " + UiLanguage.Format("Output.Frames", count);
+            Timing = $"{Spec.Title}  ·  {Containers[Container]}  ·  {length.Format()}  ·  " + UiLanguage.Format("Output.Frames", count);
             Settings = candidate;
         }
         catch (InvalidDataException ex)
@@ -405,7 +405,7 @@ internal sealed partial class ExportOptionsViewModel : ObservableObject
         var range = RangeMode == 0 ? source.Range : new VideoRange();
         if (CustomRange)
         {
-            if (!double.TryParse(Start, out var begin) || !double.TryParse(End, out var finish))
+            if (!VideoTime.TryParse(Start, fps, out var begin) || !VideoTime.TryParse(End, fps, out var finish))
             {
                 throw new InvalidDataException(UiLanguage.Get("VideoRangeInvalid"));
             }

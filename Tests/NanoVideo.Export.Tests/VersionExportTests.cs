@@ -73,7 +73,7 @@ public sealed class VersionExportTests : IDisposable
         Assert.Equal(asset.Id, Assert.Single(reopened.Document.Assets).Id);
         using var preview = await FramePipeline.LoadAsync(reopened, default);
         Assert.False(preview.Mix.HasAudio);
-        Assert.Equal(.25, preview.Duration);
+        Assert.Equal(.25, preview.Duration.TotalSeconds);
         var output = Path.Combine(root.FullName, "silent.mp4");
         await VideoExport.RunAsync(reopened, output, default);
         using var probe = await ExportTools.ProbeAsync(output);

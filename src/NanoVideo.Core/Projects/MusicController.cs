@@ -11,7 +11,7 @@ public sealed record MusicController(Guid Id, string Name)
     public Dictionary<Guid, BeatMap> AssetBeats { get; init; } = [];
     public double LowHz { get; init; } = 35;
     public double HighHz { get; init; } = 160;
-    public double PulseSeconds { get; init; } = .08;
+    public VideoTime PulseSeconds { get; init; } = .08;
     public int? MidiChannel { get; init; }
     public int? MidiTrack { get; init; }
     public int? Pitch { get; init; }

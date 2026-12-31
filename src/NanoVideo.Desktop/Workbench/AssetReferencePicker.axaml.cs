@@ -41,6 +41,7 @@ internal sealed partial class AssetReferencePicker : UserControl
             picker.ItemTemplate = (IDataTemplate)Resources["Choice"]!;
         }
         LayoutGrid.Children.Insert(0, picker);
+        AssetIcon.Bind(IsVisibleProperty, Thumbnail.GetObservable(Image.SourceProperty, source => source is null));
         AssetPreviewField.Click += (_, _) => ping();
         AssetPreviewField.AddHandler(PointerPressedEvent, (_, e) =>
         {
@@ -71,6 +72,7 @@ internal sealed partial class AssetReferencePicker : UserControl
 
     internal ComboBox Picker { get; }
     internal event Action? OpenRequested;
+    internal Func<TimelineObjectDrag, bool, string?>? TimelineDrop { get; init; }
 
     internal string LabelAt(int index) => index < 0 ? Picker.PlaceholderText ?? "" :
         (Picker.Items[index] is ComboBoxItem item ? item.Content : Picker.Items[index])?.ToString() ?? "";
@@ -99,23 +101,22 @@ internal sealed partial class AssetReferencePicker : UserControl
         EnablePreview();
     }
 
-    internal void EnablePreview()
+    internal void EnablePreview(bool compact = false, bool thumbnail = true, Control? details = null)
     {
-        var compact = choose is not null;
+        compact |= choose is not null;
         Preview.IsVisible = true;
         Preview.Width = compact ? 16 : 40;
         Preview.Height = compact ? 18 : 34;
         Preview.Background = compact ? null : Brush.Parse("#141719");
         AssetIcon.Width = AssetIcon.Height = compact ? 15 : 20;
-        AssetIcon.Bind(IsVisibleProperty, Thumbnail.GetObservable(Image.SourceProperty, source => source is null));
         AssetPreviewField.Padding = new(4, 3, 8, 3);
         FieldContent.ColumnSpacing = compact ? 5 : 8;
         showPreview = index =>
         {
             var item = describe(index);
-            Preview.DataContext = item;
+            Preview.DataContext = thumbnail ? item : item with { Preview = null };
             Caption.Text = item.Name;
-            ToolTip.SetTip(AssetPreviewField, item.HasDetail ? item.Detail : item.Name);
+            ToolTip.SetTip(AssetPreviewField, details is not null ? details : item.HasDetail ? item.Detail : item.Name);
         };
         Refresh();
     }
@@ -156,17 +157,20 @@ internal sealed partial class AssetReferencePicker : UserControl
         e.Handled = true;
         e.DragEffects = DragDropEffects.None;
         var dropping = e.RoutedEvent == DragDrop.DropEvent;
+        var timeline = e.DataTransfer.TryGetValue(TimelineObjectDrag.Format);
         var rows = AssetTreeView.DraggedRows(e);
-        var error = e.DataTransfer.Contains(SourceDrag.Format) ? UiLanguage.Get("InspectorWholeAsset") :
+        var error = !IsEffectivelyEnabled ? UiLanguage.Get("InspectorFieldLocked") :
+            timeline is not null ? TimelineDrop is null ? UiLanguage.Get("PickerIncompatible") : TimelineDrop(timeline, dropping) :
+            e.DataTransfer.Contains(SourceDrag.Format) ? UiLanguage.Get("InspectorWholeAsset") :
             rows.Length != 1 ? UiLanguage.Get("InspectorOneAsset") :
-            !IsEffectivelyEnabled ? UiLanguage.Get("InspectorFieldLocked") : rejection(rows[0]);
+            rejection(rows[0]);
         AssetDropHint.IsVisible = !dropping;
         if (!dropping)
         {
             Hint.Text = error ?? action.ToString();
             AssetDropHint.BorderBrush = Hint.Foreground = Brush.Parse(error is null ? "#73D8C1" : "#F39D86");
         }
-        if (error is null && (!dropping || assign(rows[0])))
+        if (error is null && (!dropping || timeline is not null || assign(rows[0])))
         {
             e.DragEffects = DragDropEffects.Copy;
         }

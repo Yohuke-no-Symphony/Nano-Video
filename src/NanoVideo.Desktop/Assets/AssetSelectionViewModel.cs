@@ -17,11 +17,14 @@ internal partial class AssetSelectionViewModel : ObservableObject
         {
             ShortDetail = Shorten(item), IsCurrent = item.Index == current
         }).ToArray();
-        Filters = [new(null, UiLanguage.Get("PickerAllTypes")), .. all.Where(item => !item.IsAction && item.Type.Length > 0)
-            .DistinctBy(item => item.Type, StringComparer.OrdinalIgnoreCase)
-            .Select(item => new AssetChoiceFilter(item.Type, TypeName(item)))];
+        var types = allowedTypes ?? all.Where(item => !item.IsAction).Select(item => item.Type).ToArray();
+        var timeline = types.Any(type => type is "Track" or "Clip");
+        var project = types.Any(type => type is not ("Track" or "Clip"));
+        ShowSources = timeline && project;
+        sourceIndex = timeline && (!project || all.Any(item => item.IsCurrent && item.OnTimeline)) ? 1 : 0;
+        filters = SourceFilters();
         activeFilter = Filters[0];
-        matches = Grouped(all);
+        matches = Grouped(all.Where(InSource));
         selected = matches.FirstOrDefault(item => item.IsCurrent) ?? matches.FirstOrDefault(item => item.Available);
 
         string Shorten(AssetChoice item)
@@ -48,7 +51,15 @@ internal partial class AssetSelectionViewModel : ObservableObject
         }
     }
 
-    public AssetChoiceFilter[] Filters { get; }
+    public bool ShowSources { get; }
+
+    [ObservableProperty]
+    private int sourceIndex;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowFilters))]
+    private AssetChoiceFilter[] filters;
+
     public bool ShowFilters => Filters.Length > 2;
 
     [ObservableProperty]
@@ -66,11 +77,25 @@ internal partial class AssetSelectionViewModel : ObservableObject
     private AssetChoice? selected;
 
     public virtual bool CanChoose => Selected is { Available: true };
-    public bool Empty => Matches.Length == 0;
+    public bool Empty => Matches.All(item => item.IsAction);
 
     partial void OnQueryChanged(string? value) => Filter();
 
     partial void OnActiveFilterChanged(AssetChoiceFilter? value) => Filter();
+
+    partial void OnSourceIndexChanged(int value)
+    {
+        Filters = SourceFilters();
+        ActiveFilter = Filters[0];
+        Filter();
+    }
+
+    private bool InSource(AssetChoice item) => item.IsAction || item.OnTimeline == (SourceIndex == 1);
+
+    private AssetChoiceFilter[] SourceFilters() =>
+        [new(null, UiLanguage.Get("PickerAllTypes")), .. all.Where(item => InSource(item) && !item.IsAction && item.Type.Length > 0)
+            .DistinctBy(item => item.Type, StringComparer.OrdinalIgnoreCase)
+            .Select(item => new AssetChoiceFilter(item.Type, TypeName(item)))];
 
     protected virtual bool Includes(AssetChoice item) => true;
 
@@ -80,14 +105,16 @@ internal partial class AssetSelectionViewModel : ObservableObject
         var types = terms.Where(IsType).Select(term => term[2..]).ToArray();
         var names = terms.Where(term => !IsType(term)).ToArray();
         var current = Selected;
-        Matches = Grouped(all.Where(item => Includes(item) &&
+        Matches = Grouped(all.Where(item => InSource(item) && Includes(item) &&
             (ActiveFilter?.Type is not { } type || item.Type == type) &&
             (types.Length == 0 || !item.IsAction && types.Any(value =>
                 item.Type.Equals(value, StringComparison.OrdinalIgnoreCase) || item.MatchesType?.Invoke(value) == true)) &&
             names.All(value => item.Name.Contains(value, StringComparison.CurrentCultureIgnoreCase) ||
                 item.Path.Contains(value, StringComparison.CurrentCultureIgnoreCase))));
-        Selected = Matches.FirstOrDefault(item => item.Index == current?.Index) ??
-            Matches.FirstOrDefault(item => item.Available) ?? Matches.FirstOrDefault();
+        Selected = Matches.FirstOrDefault(item => item.Index == current?.Index && !item.IsAction) ??
+            Matches.FirstOrDefault(item => item.IsCurrent && !item.IsAction) ??
+            Matches.FirstOrDefault(item => item.Available && !item.IsAction) ??
+            Matches.FirstOrDefault(item => !item.IsAction);
 
         static bool IsType(string term) => term.StartsWith("t:", StringComparison.OrdinalIgnoreCase);
     }
@@ -99,7 +126,7 @@ internal partial class AssetSelectionViewModel : ObservableObject
         _ => 2
     };
 
-    private static AssetChoice[] Grouped(IEnumerable<AssetChoice> choices)
+    private AssetChoice[] Grouped(IEnumerable<AssetChoice> choices)
     {
         var groups = choices.GroupBy(Group).ToArray();
         List<AssetChoice> result = [];
@@ -108,7 +135,9 @@ internal partial class AssetSelectionViewModel : ObservableObject
             var title = group.Key switch
             {
                 0 => UiLanguage.Get("LibraryBuiltIn"),
-                1 when groups.Length == 1 => null,
+                1 when groups.Length == 1 || ShowSources => null,
+                1 when group.First().OnTimeline => UiLanguage.Get("PickerTimeline"),
+                1 when group.First().Output is not null => UiLanguage.Get("MusicSources"),
                 1 => UiLanguage.Get("PickerResources"),
                 _ => UiLanguage.Get("PickerActions")
             };

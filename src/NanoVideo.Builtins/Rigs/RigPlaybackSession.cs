@@ -12,7 +12,7 @@ public sealed class RigPlaybackSession : IDisposable
     private readonly ComponentHistory<double, RigCheckpoint> history = new(8L << 20);
     private readonly SemaphoreSlim gate = new(1);
     private readonly Func<double, CancellationToken, ValueTask<RigParameterInput>>? sample;
-    private (double Origin, long Tick, RigCheckpoint State)? latest;
+    private (VideoTime Origin, long Tick, RigCheckpoint State)? latest;
 
     internal RigPlaybackSession(RigPlayback playback, RigLayerMixer? mixer, RigInstance instance, FrameRate rate,
         Func<double, CancellationToken, ValueTask<RigParameterInput>>? sample)
@@ -25,7 +25,7 @@ public sealed class RigPlaybackSession : IDisposable
         mixer?.Validate(instance);
     }
 
-    public RigFrame Evaluate(double sourceTime)
+    public RigFrame Evaluate(VideoTime sourceTime)
     {
         if (sample is not null)
         {
@@ -34,7 +34,7 @@ public sealed class RigPlaybackSession : IDisposable
         return EvaluateAsync(sourceTime).GetAwaiter().GetResult();
     }
 
-    public async ValueTask<RigFrame> EvaluateAsync(double sourceTime, CancellationToken token = default,
+    public async ValueTask<RigFrame> EvaluateAsync(VideoTime sourceTime, CancellationToken token = default,
         RigInstance? evaluated = null)
     {
         token.ThrowIfCancellationRequested();

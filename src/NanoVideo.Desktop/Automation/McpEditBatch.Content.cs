@@ -109,7 +109,7 @@ internal sealed partial class McpEditBatch
         var graph = RequireGraph(document, input.Id("graphId"), GraphKind.Transition);
         var rate = document.FrameRate;
         var seconds = input.Time("time", rate, clip.Start, clip);
-        var tolerance = input.Has("tolerance") ? input.Time("tolerance", rate) : rate.Denominator / (double)rate.Numerator;
+        var tolerance = input.Has("tolerance") ? input.Time("tolerance", rate) : VideoTime.FromFrames(1, rate);
         var duration = input.Has("duration") ? input.Time("duration", rate) : (double?)null;
         if (duration is <= 0)
         {

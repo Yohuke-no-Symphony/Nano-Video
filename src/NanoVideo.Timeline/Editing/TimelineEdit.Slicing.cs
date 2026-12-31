@@ -6,7 +6,7 @@ namespace NanoVideo.Timeline;
 public static partial class TimelineEdit
 {
     /// <summary>Splits a clip in timeline coordinates. The first segment keeps its ID and both inherit the original bindings.</summary>
-    public static TimelineSequence Split(TimelineSequence sequence, Guid clipId, double time)
+    public static TimelineSequence Split(TimelineSequence sequence, Guid clipId, VideoTime time)
     {
         var track = Find(sequence, clipId);
         var clip = track.Clips.Single(c => c.Id == clipId);
@@ -70,9 +70,9 @@ public static partial class TimelineEdit
         }
     }
 
-    private static List<(double Start, double End)> CoveredRanges(Clip[] clips)
+    private static List<(VideoTime Start, VideoTime End)> CoveredRanges(Clip[] clips)
     {
-        var ranges = new List<(double Start, double End)>();
+        var ranges = new List<(VideoTime Start, VideoTime End)>();
         foreach (var clip in clips)
         {
             if (ranges.Count == 0 || ranges[^1].End < clip.Start - EPSILON)
@@ -88,7 +88,7 @@ public static partial class TimelineEdit
         return ranges;
     }
 
-    private static Track Slice(Track track, List<(double Start, double End)> ranges,
+    private static Track Slice(Track track, List<(VideoTime Start, VideoTime End)> ranges,
         List<ClipFragment> splits, HashSet<Guid> removed)
     {
         var clips = new List<Clip>();
@@ -119,7 +119,7 @@ public static partial class TimelineEdit
                 removed.Add(clip.Id);
             }
 
-            void AddFragment(double end)
+            void AddFragment(VideoTime end)
             {
                 if (end <= start + EPSILON)
                 {

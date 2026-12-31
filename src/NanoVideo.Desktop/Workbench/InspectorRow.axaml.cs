@@ -120,6 +120,11 @@ public sealed partial class InspectorRow : UserControl
     internal NumericDragLabel EnableDrag(TextBox input, double step)
     {
         var label = new NumericDragLabel(input, step) { TextTrimming = TextTrimming.CharacterEllipsis };
+        if (input is VideoTimeDrawer drawer)
+        {
+            drawer.Drag = label;
+            MinimumEditorWidth = 126;
+        }
         label[!TextBlock.TextProperty] = this[!TitleProperty];
         label[!ToolTip.TipProperty] = this[!TitleProperty];
         caption = label;

@@ -118,10 +118,14 @@ public sealed class StatefulComponentTests
             diagnostic.ScriptId == item.Id && diagnostic.Line > 0 && diagnostic.FilePath == item.Path);
     }
 
-    [Fact]
-    public async Task FixedStepStateSurvivesSeekRepeatAndNestedInstancesWithoutCarryingPresentationFields()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FixedStepStateSurvivesSeekRepeatAndNestedInstancesWithoutCarryingPresentationFields(bool typed)
     {
-        var item = Script();
+        var item = typed ? Script(SOURCE.Replace("IStatefulComponent", "ITimedStatefulComponent")
+            .Replace("double deltaSeconds", "NanoVideo.Core.Projects.VideoTime delta")
+            .Replace("Speed * deltaSeconds", "Speed * delta.TotalSeconds")) : Script();
         var compiled = ProjectScripts.Compile([item]);
         Assert.True(compiled.Success, compiled.Message);
         await using var worker = new ScriptWorkerClient();

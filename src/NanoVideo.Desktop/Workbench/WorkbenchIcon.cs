@@ -260,6 +260,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "SourceSpectrum" => MaterialIconKind.ChartBar,
             "SourcePlayRange" => MaterialIconKind.PlayBoxOutline,
             "MoveRange" => MaterialIconKind.DragHorizontal,
+            "ReferenceGrip" => MaterialIconKind.DragVertical,
             "Effect" => MaterialIconKind.CreationOutline,
             "Presets" => MaterialIconKind.Bookshelf,
             "Eye" => MaterialIconKind.EyeOutline,

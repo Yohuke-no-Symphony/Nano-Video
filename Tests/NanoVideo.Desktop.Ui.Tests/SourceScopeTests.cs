@@ -22,7 +22,7 @@ public sealed class SourceScopeTests : IDisposable
     {
         using var source = await OpenScoreAsync();
         using var scope = new SourceScope();
-        var visible = (Start: 0d, End: source.DurationSeconds);
+        var visible = (Start: VideoTime.Zero, End: source.DurationSeconds);
         var seek = -1d;
         var completed = 0;
         scope.SeekRequested += value => seek = value;
@@ -63,7 +63,7 @@ public sealed class SourceScopeTests : IDisposable
             window.MouseWheel(anchor, new Vector(0, 100));
             Assert.Equal(1d / AudioMix.SAMPLE_RATE, visible.End - visible.Start, 10);
             window.MouseWheel(anchor, new Vector(0, -100));
-            Assert.Equal((0d, 4d), visible);
+            Assert.Equal((VideoTime.Zero, VideoTime.FromSeconds(4)), visible);
         }
         finally
         {

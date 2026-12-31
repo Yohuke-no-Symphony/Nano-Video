@@ -10,7 +10,7 @@ internal sealed partial class RigAnimatorViewModel
     private int channelIndex;
     private AnimationCurve? listed;
     private Keyframe? previousKey;
-    private double[] times = [];
+    private VideoTime[] times = [];
 
     public RigActionChannel[] ChannelNames { get; private set; } = [];
     public string[] KeyNames => listed?.Keys.Select(k => $"{k.Time:0.###} s   ·   {k.NumericValue}").ToArray() ?? [];
@@ -51,7 +51,7 @@ internal sealed partial class RigAnimatorViewModel
     {
         get
         {
-            var index = Array.BinarySearch(times, previewTime);
+            var index = Array.BinarySearch<VideoTime>(times, previewTime);
             if (index >= 0)
             {
                 return index;
@@ -119,7 +119,7 @@ internal sealed partial class RigAnimatorViewModel
             KeyX = sample.X;
             KeyY = sample.Y;
             var index = KeyIndex;
-            var preceding = index >= 0 ? index - 1 : ~Array.BinarySearch(times, previewTime) - 1;
+            var preceding = index >= 0 ? index - 1 : ~Array.BinarySearch<VideoTime>(times, previewTime) - 1;
             previousKey = curve?.Keys.ElementAtOrDefault(preceding);
             var key = index >= 0 ? curve?.Keys[index] : previousKey;
             InterpolationIndex = (int)(key?.Interpolation ?? InterpolationKind.Linear);

@@ -1,5 +1,6 @@
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Workbench;
 
@@ -10,7 +11,7 @@ internal sealed partial class LayerEffectEditorViewModel
     private CancellationTokenSource? pending;
 
     [ObservableProperty]
-    private decimal previewTime;
+    private VideoTime previewTime;
 
     [ObservableProperty]
     private string previewStatus = "";
@@ -18,7 +19,7 @@ internal sealed partial class LayerEffectEditorViewModel
     [ObservableProperty]
     private Bitmap? preview;
 
-    partial void OnPreviewTimeChanged(decimal value) => InvalidatePreview();
+    partial void OnPreviewTimeChanged(VideoTime value) => InvalidatePreview();
 
     public async Task PreviewAsync()
     {
@@ -34,7 +35,7 @@ internal sealed partial class LayerEffectEditorViewModel
         {
             var sample = file with { Document = PreviewDocument() };
             var token = request.Token;
-            var seconds = (double)PreviewTime;
+            var seconds = PreviewTime;
             var result = await Task.Run(async () =>
             {
                 using var renderer = await DesignPreview.OpenAsync(sample, sample.Document.TimelineId, trusted, token);

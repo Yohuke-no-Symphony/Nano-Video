@@ -34,7 +34,7 @@ public sealed class VideoSource : IDisposable
     public MediaInfo Info => info;
     public int Height => info.Height;
     public bool HasAudio => info.HasAudio;
-    public double DurationSeconds => info.DurationSeconds;
+    public VideoTime DurationSeconds => info.DurationSeconds;
     public long CachedBytes => cache.Count * (long)Width * Height * 4;
 
     /// <summary>Probe the video and budget the cache in bytes. Keep at least two adjacent frames to determine the presentation interval.</summary>
@@ -56,33 +56,33 @@ public sealed class VideoSource : IDisposable
     }
 
     /// <summary>Find the frame by presentation time. Allow subnanosecond rounding when subtracting clip start and keep the upper bound exclusive.</summary>
-    public async Task<VideoFrame> GetFrameAsync(double seconds, CancellationToken token = default) =>
+    public async Task<VideoFrame> GetFrameAsync(VideoTime seconds, CancellationToken token = default) =>
         (await AcquireFrameAsync(seconds, token).ConfigureAwait(false)).Publish();
 
-    internal async Task<VideoFrameStorage> AcquireFrameAsync(double seconds, CancellationToken token) =>
+    internal async Task<VideoFrameStorage> AcquireFrameAsync(VideoTime seconds, CancellationToken token) =>
         (await ReadFrameAsync(seconds, false, token).ConfigureAwait(false)).Current;
 
-    internal async Task<(VideoFrameStorage Current, double End)> AcquireWindowAsync(double seconds, CancellationToken token)
+    internal async Task<(VideoFrameStorage Current, VideoTime End)> AcquireWindowAsync(VideoTime seconds, CancellationToken token)
     {
         var (frame, next) = await ReadFrameAsync(seconds, true, token).ConfigureAwait(false);
         return (frame, next ?? DurationSeconds);
     }
 
-    internal async Task PrefetchAsync(double seconds, bool adjacent, CancellationToken token)
+    internal async Task PrefetchAsync(VideoTime seconds, bool adjacent, CancellationToken token)
     {
         var (frame, _) = await ReadFrameAsync(seconds, adjacent, token).ConfigureAwait(false);
         frame.Release();
     }
 
     /// <summary>Read the frame and next PTS so preview proxies can reuse the actual presentation interval.</summary>
-    public async Task<VideoFrameWindow> GetFrameWindowAsync(double seconds, CancellationToken token = default)
+    public async Task<VideoFrameWindow> GetFrameWindowAsync(VideoTime seconds, CancellationToken token = default)
     {
         var (current, end) = await AcquireWindowAsync(seconds, token).ConfigureAwait(false);
         return new(current.Publish(), end);
     }
 
     /// <summary>Step between adjacent presentation timestamps for variable frame rates. The last frame ends at source end.</summary>
-    public async Task<double> StepAsync(double seconds, int direction, CancellationToken token = default)
+    public async Task<VideoTime> StepAsync(VideoTime seconds, int direction, CancellationToken token = default)
     {
         if (direction is not (-1 or 1))
         {
@@ -108,7 +108,7 @@ public sealed class VideoSource : IDisposable
         return previous.Seconds;
     }
 
-    private async Task<(VideoFrameStorage Current, double? Next)> ReadFrameAsync(double seconds, bool next, CancellationToken token)
+    private async Task<(VideoFrameStorage Current, VideoTime? Next)> ReadFrameAsync(VideoTime seconds, bool next, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (!double.IsFinite(seconds) || seconds < 0 || seconds >= DurationSeconds)

@@ -23,6 +23,9 @@
   <DataTemplate x:Key="Workbench.FormColumn">
     <StackPanel Spacing="9"/>
   </DataTemplate>
+  <DataTemplate x:Key="Workbench.Time" x:DataType="w:InspectorValue">
+    <w:VideoTimeDrawer Draft="{Binding Text, Mode=TwoWay}" Rate="{Binding TimeRate}"/>
+  </DataTemplate>
   <DataTemplate x:Key="Workbench.AddKey" x:DataType="w:InspectorValue">
     <Button Grid.Column="2" Classes="tool" Command="{Binding AddKey}"
             ToolTip.Tip="{DynamicResource NV.SequenceAddKey}" AutomationProperties.Name="{DynamicResource NV.SequenceAddKey}">
@@ -123,7 +126,7 @@
   </DataTemplate>
   <DataTemplate x:Key="Workbench.NodeSwitchTime" x:DataType="n:NodeInspectorDraft">
     <w:InspectorRow TitleKey="GraphLayoutSwitch">
-      <TextBox Text="{Binding SwitchTime, Mode=TwoWay}"/>
+      <w:VideoTimeDrawer Draft="{Binding SwitchTime, Mode=TwoWay}"/>
     </w:InspectorRow>
   </DataTemplate>
   <DataTemplate x:Key="Workbench.NodeStyle" x:DataType="n:NodeInspectorDraft">

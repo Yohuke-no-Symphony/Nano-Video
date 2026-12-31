@@ -51,7 +51,7 @@ public sealed partial class MusicReplacementPlan
             ?? (assetId == PreviousId ? onTrack.Select(item => item.Beats).FirstOrDefault(map => map != null) : null);
     }
 
-    public ProjectDocument Replace(SourceSelection source, double duration, BeatMap? beats,
+    public ProjectDocument Replace(SourceSelection source, VideoTime duration, BeatMap? beats,
         IReadOnlySet<MusicReplacementInput> follow)
     {
         var asset = Original.Assets.FirstOrDefault(item => item.Id == source.AssetId);

@@ -19,7 +19,7 @@ public sealed class AudioSource : IDisposable
 
     public string? ContentHash { get; }
     public int SampleRate => AudioDecoder.SAMPLE_RATE;
-    public double DurationSeconds => (double)sampleCount / SampleRate;
+    public VideoTime DurationSeconds => (double)sampleCount / SampleRate;
 
     public static async Task<AudioSource> LoadAsync(string path, CancellationToken token = default)
     {
@@ -44,7 +44,7 @@ public sealed class AudioSource : IDisposable
         }
     }
 
-    public AudioAnalysis Analyze(double seconds, int bands = 64)
+    public AudioAnalysis Analyze(VideoTime seconds, int bands = 64)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bands);
         if (!double.IsFinite(seconds))

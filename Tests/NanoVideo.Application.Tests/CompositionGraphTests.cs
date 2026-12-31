@@ -318,7 +318,7 @@ public sealed class CompositionGraphTests
         var linked = ClipLinks.Connect(doc, other.Id, title.Id, ClipLinkKind.Animation);
         var second = linked.Sequence.Tracks[0].Clips[0];
         Assert.Equal(32, second.Text!.FontSize);
-        Assert.Equal(.8, second.Curves[0].Keys[1].Time);
+        Assert.Equal(.8, second.Curves[0].Keys[1].Time.TotalSeconds);
         var both = ClipLinks.Connect(linked, other.Id, title.Id, ClipLinkKind.Style);
         var before = both.Sequence.Tracks[0].Clips[0];
         Assert.Equal(40, before.Text!.FontSize);
@@ -326,15 +326,15 @@ public sealed class CompositionGraphTests
         var updated = before with { Curves = [new(nameof(TextLayer.Reveal), [new(0, 0), new(1.2, 1)])] };
         var after = ClipLinks.Propagate(both, both with { Sequence = Row(updated) });
         var first = after.Timelines[0].Sequence.Tracks[0].Clips[0];
-        Assert.Equal(1.2, first.Curves[0].Keys[1].Time);
+        Assert.Equal(1.2, first.Curves[0].Keys[1].Time.TotalSeconds);
         Assert.Equal("一", first.Text!.Content);
         Assert.Equal(23, after.Sequence.Tracks[0].Clips[0].Transform.X);
         var detached = ClipLinks.Disconnect(after, other.Id, ClipLinkKind.Animation);
         var still = detached.Sequence.Tracks[0].Clips[0];
         Assert.Null(still.AnimationLink);
         Assert.NotNull(still.StyleLink);
-        Assert.Equal(1.2, still.Curves[0].Keys[1].Time);
+        Assert.Equal(1.2, still.Curves[0].Keys[1].Time.TotalSeconds);
         var changed = ClipLinks.Propagate(detached, detached with { Sequence = Row(still with { Curves = [] }) });
-        Assert.Equal(1.2, changed.Timelines[0].Sequence.Tracks[0].Clips[0].Curves[0].Keys[1].Time);
+        Assert.Equal(1.2, changed.Timelines[0].Sequence.Tracks[0].Clips[0].Curves[0].Keys[1].Time.TotalSeconds);
     }
 }

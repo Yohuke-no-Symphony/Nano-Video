@@ -13,7 +13,7 @@ internal sealed partial class RigAnimatorViewModel
     private bool editingValue;
     private bool changePending;
     private bool preservingSelection;
-    private double[] actionTimes = [];
+    private VideoTime[] actionTimes = [];
     private readonly HashSet<string> stagedFields = [];
 
     public bool Recording { get; set => SetProperty(ref field, value); }
@@ -76,6 +76,7 @@ internal sealed partial class RigAnimatorViewModel
             Matrix.CreateTranslation((size.Width - scale * asset.Width) / 2, (size.Height - scale * asset.Height) / 2));
     }
 
+    public FrameRate FrameRate => document.FrameRate;
     public double FrameStep => (double)document.FrameRate.Denominator / document.FrameRate.Numerator;
     public IReadOnlySet<RigActionKey> SelectedKeys => selection;
     public string[] ActionRows { get; private set; } = [];
@@ -173,7 +174,7 @@ internal sealed partial class RigAnimatorViewModel
     [RelayCommand]
     private void CancelKeyVector() => FinishPoseEdit(true);
 
-    public double SnapTime(double time) =>
+    public VideoTime SnapTime(VideoTime time) =>
         Math.Clamp(SnapToFrames ? Math.Round(time / FrameStep) * FrameStep : time, 0, Duration);
 
     [RelayCommand]

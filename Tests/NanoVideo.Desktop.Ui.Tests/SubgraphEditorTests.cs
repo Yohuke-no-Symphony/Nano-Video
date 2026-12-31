@@ -133,7 +133,8 @@ public sealed class SubgraphEditorTests
             var tools = studio.Window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
             var editor = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]).DataContext).Editor;
             var panel = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
-            var track = Assert.Single(editor.Sequence.Tracks);
+            var track = editor.Sequence.Tracks[0];
+            var audioTrack = editor.Sequence.Tracks[1];
             var clip = Assert.Single(track.Clips);
             var instance = clip.Generator!;
             var speedKey = speed.Id.ToString("N");
@@ -150,9 +151,21 @@ public sealed class SubgraphEditorTests
             var binding = AudioPicker().Picker;
             Assert.True(binding.TranslatePoint(default, panel)!.Value.Y < Number().TranslatePoint(default, panel)!.Value.Y);
             Assert.Equal(binding.TranslatePoint(default, panel)!.Value.X, Number().TranslatePoint(default, panel)!.Value.X, 1);
-            binding.SelectedIndex = 1;
+            Assert.Throws<InvalidOperationException>(() =>
+                studio.SetReference(studio.Document, instance.Id, $"Bindings.{audioKey}", track.Id));
+            AudioPicker().GetVisualDescendants().OfType<Button>().Single(button => button.Name == "BrowseAsset")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Render(studio.Window);
-            Assert.Equal(track.Id, Current().Bindings[audioKey]);
+            var dialog = Assert.Single(studio.Window.OwnedWindows.OfType<AssetSelectionWindow>());
+            var choices = Assert.IsType<AssetSelectionViewModel>(dialog.DataContext);
+            Assert.True(choices.ShowSources);
+            choices.SourceIndex = 1;
+            Assert.DoesNotContain(choices.Matches, item => item.Id == track.Id);
+            var sound = choices.Matches.Single(item => item.Id == audioTrack.Id);
+            choices.Selected = sound;
+            dialog.FindControl<Button>("Confirm")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(studio.Window);
+            Assert.Equal(audioTrack.Id, Current().Bindings[audioKey]);
             void InputAction(string key)
             {
                 var menu = Assert.IsType<ContextMenu>(AudioPicker().ContextMenu);
@@ -165,9 +178,9 @@ public sealed class SubgraphEditorTests
             Assert.Equal(UiLanguage.Get("SequenceUnbound"), AudioPicker().Picker.SelectedItem);
             InputAction("SequenceDefault");
             Assert.DoesNotContain(audioKey, Current().Bindings);
-            AudioPicker().Picker.SelectedIndex = 1;
+            AudioPicker().Picker.SelectedIndex = sound.Index;
             Render(studio.Window);
-            Assert.Equal(track.Id, Current().Bindings[audioKey]);
+            Assert.Equal(audioTrack.Id, Current().Bindings[audioKey]);
             var field = Number();
             field.Text = "2";
             field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
@@ -196,14 +209,19 @@ public sealed class SubgraphEditorTests
             Assert.Empty(Current().Parameters);
             Assert.Null(editor.Selection.KeyTime);
             Assert.Equal(.25, double.Parse(Number().Text!));
-            Assert.Equal(track.Id, Current().Bindings[audioKey]);
+            Assert.Equal(audioTrack.Id, Current().Bindings[audioKey]);
             studio.Window.Commands.Single(c => c.Id == "Undo").Command.Execute(null);
             Render(studio.Window);
             Assert.Single(Current().Curves);
             ProjectStore.Save(studio.File!);
             var saved = ProjectStore.Open(studio.File!.Path).Document.Sequence.Tracks[0].Clips[0].Generator!;
             Assert.Equal(2, saved.Parameters[speedKey]);
-            Assert.Equal(track.Id, saved.Bindings[audioKey]);
+            Assert.Equal(audioTrack.Id, saved.Bindings[audioKey]);
+        }, (root, project) =>
+        {
+            var path = Path.Combine(root, "Source.wav");
+            SourceTestAudio.Write(path, 48000, _ => (0, 0));
+            return SourceTestAudio.CreateProject(root, project, path, 1);
         });
     }
 
@@ -516,12 +534,13 @@ public sealed class SubgraphEditorTests
         Assert.NotEqual(SKColors.Red, bitmap.GetPixel(10, 1));
     }
 
-    private static void WithStudio(ProjectDocument project, Action<StudioController, GraphEditorView> verify)
+    private static void WithStudio(ProjectDocument project, Action<StudioController, GraphEditorView> verify,
+        Func<string, ProjectDocument, ProjectFile>? create = null)
     {
         var directory = Directory.CreateTempSubdirectory("vm-graph-");
         var window = App.CreateMainWindow();
         StudioController studio = new(window, new(directory.FullName));
-        var file = ProjectCreationService.Create(directory.FullName, project);
+        var file = create?.Invoke(directory.FullName, project) ?? ProjectCreationService.Create(directory.FullName, project);
         try
         {
             studio.Attach(file);

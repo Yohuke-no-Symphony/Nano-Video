@@ -235,12 +235,16 @@ internal sealed partial class ScriptCompilation
             var isLayer = !isComponent && output is not null && symbol.Type is IArrayTypeSymbol { Rank: 1 } array &&
                 array.ElementType.ToDisplayString() == typeof(DrawCommand).FullName;
             var isObject = isComponent && (symbol.Type.ToDisplayString() == typeof(Guid).FullName || IsAssetReference(symbol.Type));
+            var isTime = Matches<VideoTime>(symbol.Type);
             var isTriple = SymbolEqualityComparer.Default.Equals(symbol.Type, tripleType);
             var isVector = isTriple || SymbolEqualityComparer.Default.Equals(symbol.Type, vectorType);
             if (options.ContainsKey(nameof(InputAttribute.ObjectKind)) && (!isObject || !Enum.IsDefined(objectKind)) ||
+                readingAsset && objectKind is ComponentObjectKind.Track or ComponentObjectKind.Clip or
+                    ComponentObjectKind.TextTrack or ComponentObjectKind.TextClip or ComponentObjectKind.TextTiming ||
                 options.ContainsKey(nameof(InputAttribute.Thumbnail)) && !isObject ||
                 options.ContainsKey(nameof(InputAttribute.Unit)) &&
-                (string.IsNullOrWhiteSpace(unit) || !isVector && !IsAssetNumber(symbol.Type) && symbol.Type.SpecialType != SpecialType.System_Double) ||
+                (string.IsNullOrWhiteSpace(unit) || !isVector && !isTime && !IsAssetNumber(symbol.Type) &&
+                    symbol.Type.SpecialType != SpecialType.System_Double) ||
                 options.ContainsKey(nameof(InputAttribute.Group)) && string.IsNullOrWhiteSpace(group))
             {
                 Error("ScriptInspectorMetadata");
@@ -261,7 +265,7 @@ internal sealed partial class ScriptCompilation
                 });
                 continue;
             }
-            if (isComponent && input is not null && !isVector && !IsAssetNumber(symbol.Type) &&
+            if (isComponent && input is not null && !isVector && !isTime && !IsAssetNumber(symbol.Type) &&
                 symbol.Type.SpecialType is not (SpecialType.System_Double or SpecialType.System_UInt32))
             {
                 var custom = ReadField(symbol.Type, id, name, symbol.Name, parents, errors, token);
@@ -283,7 +287,8 @@ internal sealed partial class ScriptCompilation
                 continue;
             }
             var isColor = isComponent && symbol.Type.SpecialType == SpecialType.System_UInt32;
-            if (symbol.Type.SpecialType != SpecialType.System_Double && !IsAssetNumber(symbol.Type) && !isLayer && !isVector && !isColor ||
+            if (symbol.Type.SpecialType != SpecialType.System_Double && !IsAssetNumber(symbol.Type) &&
+                !isTime && !isLayer && !isVector && !isColor ||
                 !isVector && values.Length > 3 || argumentCount > 2 && isVector && argumentCount != (isTriple ? 5 : 4))
             {
                 Error(isComponent ? "ScriptComponentPorts" : "ScriptPortTypes");
@@ -331,6 +336,8 @@ internal sealed partial class ScriptCompilation
             ports.Add(new(id, name, portType, output is not null, symbol.Name, isVector ? 0 : initial, minimum, maximum)
             {
                 Group = group, Unit = unit, Order = order,
+                ValueType = isTime ? typeof(VideoTime).FullName : null,
+                Widget = isTime ? "time" : null,
                 VectorDefaultValue = isVector && !isTriple && input is not null ? new(initial, y) : null,
                 ExtendedDefaultValue = isTriple && input is not null ? new(initial, y, z) : null
             });

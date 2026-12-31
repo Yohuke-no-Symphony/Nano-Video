@@ -42,7 +42,7 @@ public sealed class BeatFollowTests
         Assert.Equal(.5, item.Curves[0].Keys[0].Time, 8);
         Assert.Equal(5.5, item.Start + item.Curves[0].Keys[0].Time, 8);
         Assert.Same(title.Curves[0].Keys[1], item.Curves[0].Keys[1]);
-        Assert.Equal(.8, item.Curves[0].Keys[1].Time);
+        Assert.Equal(.8, item.Curves[0].Keys[1].Time.TotalSeconds);
         Assert.Equal(title.Curves[0].Keys[0].Vector, item.Curves[0].Keys[0].Vector);
         Assert.Equal(4, sequence.Tracks[1].Clips[0].Start);
     }

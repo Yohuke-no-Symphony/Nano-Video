@@ -4,9 +4,11 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using CommunityToolkit.Mvvm.Input;
+using Track = NanoVideo.Core.Projects.Track;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -145,6 +147,33 @@ internal sealed partial class TimelinePanel : UserControl
 
     public void RefreshMedia() => board.InvalidateVisual();
 
+    internal void Ping(Track track, Clip? clip)
+    {
+        var editor = model.Editor;
+        if (editor.FilterId is { } filter && editor.Rows.All(row => row.Track.Id != track.Id))
+        {
+            editor.Filter(filter);
+        }
+        foreach (var parent in editor.Sequence.Hierarchy(track).Skip(1).Where(item => editor.GroupClosed(item.Id)))
+        {
+            editor.ToggleExpanded(parent.Id);
+        }
+        if (clip is not null && (clip.End <= editor.Range.Start || clip.Start >= editor.Range.Start + editor.Range.Span))
+        {
+            model.Range = model.Range.MoveTo(clip.Start - editor.Origin - model.Range.Span / 4);
+        }
+        var id = clip?.Id ?? track.Id;
+        board.Ping(id);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (board.PingedId == id && editor.Rows.FirstOrDefault(row => row.IsTrack && row.Track.Id == track.Id) is { } row &&
+                (row.Top < ScrollOffset || row.Top + row.Height > ScrollOffset + board.Bounds.Height))
+            {
+                ScrollOffset = row.Top - Math.Max(0, board.Bounds.Height - row.Height) / 2;
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
     private static void Toggle(Button button, TimelineEditorViewModel editor, Func<bool> get, Action<bool> set)
     {
         button.Command = new RelayCommand(() => set(!get()));
@@ -207,7 +236,7 @@ internal sealed partial class TimelinePanel : UserControl
         {
             var x = e.GetPosition(ruler).X / Math.Max(1, ruler.Bounds.Width);
             var view = model.Range;
-            var anchor = overMap ? Math.Clamp(x * view.Extent, view.Start, view.At(1)) : view.At(x);
+            VideoTime anchor = overMap ? Math.Clamp(x * view.Extent, view.Start, view.At(1)) : view.At(x);
             model.Zoom(delta > 0 ? 1.4 : 1 / 1.4, anchor);
         }
         else if (overMap || e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.Delta.X != 0)

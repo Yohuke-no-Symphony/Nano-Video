@@ -257,7 +257,7 @@ public sealed class MusicEditorTests : IDisposable
         await editor.DetectAsync();
         Assert.Equal(UiLanguage.Get("MusicNoBeats"), editor.Status);
         editor.Bpm = 105;
-        editor.FirstSeconds = .5m;
+        editor.FirstSeconds = .5;
         editor.Generate();
         Assert.Equal(105, editor.Beats.Bpm);
         editor.Asset = importedA;
@@ -282,7 +282,7 @@ public sealed class MusicEditorTests : IDisposable
         Assert.Equal(105, editor.Beats.Bpm);
         editor.Asset = importedA;
         await editor.Pending;
-        Assert.Equal(.8, editor.Beats.Points[1]);
+        Assert.Equal(.8, editor.Beats.Points[1].TotalSeconds);
         Assert.Equal(2, Directory.GetFiles(Path.Combine(root.FullName, "caches", "audio"), "*.f32").Length);
     }
 

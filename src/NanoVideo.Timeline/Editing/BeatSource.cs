@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 namespace NanoVideo.Timeline;
 
 /// <summary>Uses the beat at the clip's in point as zero. Audio track offsets match the sampling offsets used for playback.</summary>
-public sealed class BeatSource(Clip clip, BeatMap? beats, double audioOffset = 0)
+public sealed class BeatSource(Clip clip, BeatMap? beats, VideoTime audioOffset = default)
 {
     private const double EPSILON = 1e-8;
     private readonly bool reliable = beats is { IsReliable: true } && double.IsFinite(audioOffset) &&
@@ -12,7 +12,7 @@ public sealed class BeatSource(Clip clip, BeatMap? beats, double audioOffset = 0
 
     public Clip Clip => clip;
 
-    public double RelativeBeat(double time)
+    public double RelativeBeat(VideoTime time)
     {
         if (!reliable || time < clip.Start - EPSILON || time >= clip.End)
         {
@@ -21,7 +21,7 @@ public sealed class BeatSource(Clip clip, BeatMap? beats, double audioOffset = 0
         return BeatAt(clip.SourceTime(time)) - BeatAt(clip.SourceIn);
     }
 
-    public double TimeAt(double relativeBeat)
+    public VideoTime TimeAt(double relativeBeat)
     {
         if (!reliable || !double.IsFinite(relativeBeat))
         {
@@ -44,7 +44,7 @@ public sealed class BeatSource(Clip clip, BeatMap? beats, double audioOffset = 0
         return time;
     }
 
-    private double BeatAt(double source)
+    private double BeatAt(VideoTime source)
     {
         var seconds = source - audioOffset;
         var points = beats!.Points;

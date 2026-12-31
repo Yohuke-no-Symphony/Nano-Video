@@ -16,7 +16,7 @@ public sealed partial class ScriptWorkerClient
         var frame = message.Frame;
         var inputs = message.Component!;
         var start = simulation?.StartSeconds ?? 0;
-        var count = (frame.SourceSeconds - start) * rate.Numerator / rate.Denominator;
+        var count = (frame.SourceSeconds - start).TotalSeconds * rate.Numerator / rate.Denominator;
         if (!double.IsFinite(count) || count < 0 || count >= long.MaxValue)
         {
             return ScriptResult.Failure("VM2017", LanguageCatalog.Get("ScriptSimulationState"));
@@ -42,7 +42,7 @@ public sealed partial class ScriptWorkerClient
             {
                 token.ThrowIfCancellationRequested();
                 var step = first + index;
-                var time = start + step * (double)rate.Denominator / rate.Numerator;
+                var time = start + VideoTime.FromFrames(step, rate);
                 var sample = simulation?.SampleAt(time);
                 var data = sample.HasValue ? SnapshotComponent(sample.Value.Inputs) : inputs;
                 if (!key.Matches(data))

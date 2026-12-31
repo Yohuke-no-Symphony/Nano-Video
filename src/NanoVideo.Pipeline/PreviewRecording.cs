@@ -1,16 +1,17 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Media;
 
 namespace NanoVideo.Pipeline;
 
 // Nested compositions use their own canvases and require separate recording queues. Warmup retains component results only for the current evaluation.
-internal sealed class PreviewRecording(PreviewWork? work = null, bool isWarmup = false, double? nextSeconds = null,
+internal sealed class PreviewRecording(PreviewWork? work = null, bool isWarmup = false, VideoTime? nextSeconds = null,
     PreviewVideoLease? videoLease = null, (CancellationToken Token, PreviewVideoFrames Frames)? seek = null)
 {
     internal PreviewWork? Work { get; } = work;
     internal PreviewVideoLease? VideoLease { get; } = videoLease;
     internal bool IsWarmup { get; } = isWarmup;
     internal (CancellationToken Token, PreviewVideoFrames Frames)? Seek { get; } = seek;
-    internal double? NextSeconds { get; } = nextSeconds;
+    internal VideoTime? NextSeconds { get; } = nextSeconds;
     internal ComponentFrame? WarmupComponents { get; set; }
     internal Dictionary<VideoSource, double?>? VideoTargets { get; private set; }
 

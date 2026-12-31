@@ -4,10 +4,10 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Export;
 
-internal sealed record PreparedAudio(string? FilePath, double Duration, string? Codec = null)
+internal sealed record PreparedAudio(string? FilePath, VideoTime Duration, string? Codec = null)
 {
     internal static async Task<PreparedAudio> CreateAsync(string executable, string probe, string folder,
-        string? input, VideoRange range, double duration, MixedAudioSource? mix, VideoExportSettings settings, CancellationToken token)
+        string? input, VideoRange range, VideoTime duration, MixedAudioSource? mix, VideoExportSettings settings, CancellationToken token)
     {
         var mode = settings.Audio;
         if (mode == AudioExportMode.None || input == null && mix == null)

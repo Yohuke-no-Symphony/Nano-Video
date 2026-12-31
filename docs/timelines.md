@@ -4,6 +4,8 @@ English · [简体中文](timelines.zh-CN.md)
 
 Use timelines for shot timing, composition and transitions. Effect graphs define how pictures are generated or processed. A project can have several timelines. Switch by double-clicking files in Project, pressing Enter or using the context menu. The preview tab and timeline title show the current composition.
 
+See [video time and editing](video-time.md) for segmented input, frame rates and sample alignment.
+
 ## Start with two shots
 
 1. Create a blank project. Drag images, video, audio, MIDI or `.nvasset` event scores to Project. External files are copied into project `Assets/` and registered. Files already there register in place. This creates no clips. Drag from the file manager directly onto the timeline to import and place clips together.

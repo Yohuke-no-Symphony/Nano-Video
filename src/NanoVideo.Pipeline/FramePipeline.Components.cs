@@ -62,8 +62,20 @@ internal sealed partial class FramePipeline
             }
             foreach (var port in schema.ExpandInputs(component).Where(port => port.ObjectKind != ComponentObjectKind.Any))
             {
-                if (port.ObjectKind is not (ComponentObjectKind.TextClip or ComponentObjectKind.TextTrack) &&
-                    component.Objects.TryGetValue(port.Id, out var id) && !ComponentObjects.Accepts(port.ObjectKind, file.Document, id))
+                if (!component.Objects.TryGetValue(port.Id, out var id))
+                {
+                    continue;
+                }
+                if (ComponentObjects.SourceKind(port.ObjectKind) is { } kind)
+                {
+                    if (ComponentObjects.Accepts(port.ObjectKind, file.Document, id))
+                    {
+                        componentSources.Add((id, kind));
+                    }
+                    continue;
+                }
+                if (port.ObjectKind is not (ComponentObjectKind.TextClip or ComponentObjectKind.TextTrack or ComponentObjectKind.TextTiming)
+                    && !ComponentObjects.Accepts(port.ObjectKind, file.Document, id))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("ScriptObjectTypeMismatch", port.Name));
                 }
@@ -238,27 +250,46 @@ internal sealed partial class FramePipeline
         }
     }
 
-    private ComponentInputs ResolveInputs(ComponentSchema schema, ScriptComponent component, Guid owner, double time,
-        double local, FramePropertySet inputs)
+    private ComponentInputs ResolveInputs(ComponentSchema schema, ScriptComponent component, Guid owner, VideoTime time,
+        VideoTime local, FramePropertySet inputs)
     {
         Dictionary<string, PropertyValue> parameters = [];
         Dictionary<string, double> musicInputs = [];
         ImmutableDictionary<string, ImmutableArray<TextTimingSnapshot>>.Builder? texts = null;
+        ImmutableDictionary<string, MediaSourceSnapshot>.Builder? media = null;
         PropertyFrame? published = null;
         foreach (var port in schema.ExpandInputs(component))
         {
-            if (port.ObjectKind is ComponentObjectKind.TextTrack or ComponentObjectKind.TextClip)
+            if (port.ObjectKind is ComponentObjectKind.TextTrack or ComponentObjectKind.TextClip or ComponentObjectKind.TextTiming)
             {
                 if (component.Objects.TryGetValue(port.Id, out var id))
                 {
-                    var track = port.ObjectKind == ComponentObjectKind.TextTrack;
+                    bool? track = port.ObjectKind == ComponentObjectKind.TextTiming
+                        ? null : port.ObjectKind == ComponentObjectKind.TextTrack;
                     var snapshots = TextSources(inputs.Sequence, id, time, track, out var valid);
                     if (!valid)
                     {
-                        TextWarning(component.Id, port.Id, id, port.Name, component.ScriptId, owner);
+                        SourceWarning(component.Id, port.Id, id, port.Name, component.ScriptId, owner);
                     }
                     texts ??= ImmutableDictionary.CreateBuilder<string, ImmutableArray<TextTimingSnapshot>>();
                     texts[port.Id] = snapshots;
+                }
+                continue;
+            }
+            if (ComponentObjects.SourceKind(port.ObjectKind) is { } kind)
+            {
+                if (component.Objects.TryGetValue(port.Id, out var id))
+                {
+                    var snapshot = ComponentSource(inputs.Sequence, id, kind, time, out var valid);
+                    if (!valid)
+                    {
+                        SourceWarning(component.Id, port.Id, id, port.Name, component.ScriptId, owner, "MediaSourceUnavailable");
+                    }
+                    if (snapshot is not null)
+                    {
+                        media ??= ImmutableDictionary.CreateBuilder<string, MediaSourceSnapshot>();
+                        media[port.Id] = snapshot;
+                    }
                 }
                 continue;
             }
@@ -293,7 +324,7 @@ internal sealed partial class FramePipeline
         {
             InstancePath = instancePath.Value,
             Parameters = parameters, Objects = component.Objects, Series = component.Series, Music = musicInputs,
-            Fields = component.Fields, TextSources = texts?.ToImmutable()
+            Fields = component.Fields, TextSources = texts?.ToImmutable(), MediaSources = media?.ToImmutable()
         };
     }
 }

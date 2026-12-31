@@ -7,7 +7,7 @@ internal sealed record RigMotionDraft(RigAnimation? Animation, RigAnimator? Cont
     public Dictionary<Guid, RigMask> Masks { get; init; } = [];
     public Guid Id => Animation?.Id ?? Controller!.Id;
     public Guid RigId => Animation?.RigId ?? Controller!.RigId;
-    public double Duration => Animation?.Duration ?? Controller!.Duration;
+    public VideoTime Duration => Animation?.Duration ?? Controller!.Duration;
 
     public static RigMotionDraft Read(ProjectResource source) => RigResources.IsAnimator(source)
         ? new(null, RigResources.Read<RigAnimator>(source))

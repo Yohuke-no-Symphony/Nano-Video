@@ -62,7 +62,7 @@ public sealed class FlowProgram<TLayer> where TLayer : class
     public VisualNode? InputNode(VisualNode node, string port) =>
         incoming[node.Id].FirstOrDefault(c => c.Input == port) is { } wire ? nodes[wire.From] : null;
 
-    public async ValueTask<object?> EvaluateAsync(FrameContext frame, double duration, string output,
+    public async ValueTask<object?> EvaluateAsync(FrameContext frame, VideoTime duration, string output,
         Func<FlowStep, ValueTask>? evaluate = null, Func<IReadOnlyList<TLayer>, TLayer>? compose = null,
         CancellationToken token = default, bool yieldLoops = true)
     {

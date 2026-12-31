@@ -35,15 +35,15 @@ public sealed record PropertyBake(DriverInterval Range, AnimationCurve[] Channel
         }
     }
 
-    public PropertyValue Evaluate(double localTime) => new(Channels[0].Evaluate(localTime),
+    public PropertyValue Evaluate(VideoTime localTime) => new(Channels[0].Evaluate(localTime),
         Channels.Length > 1 ? Channels[1].Evaluate(localTime) : 0,
         Channels.Length > 2 ? Channels[2].Evaluate(localTime) : 0,
         Channels.Length > 3 ? Channels[3].Evaluate(localTime) : 0, Channels.Length);
 
     public static Dictionary<string, PropertyBake[]> Copy(IEnumerable<KeyValuePair<string, PropertyBake[]>> bakes,
-        Func<string, string>? propertyKey = null, double shift = 0, double factor = 1)
+        Func<string, string>? propertyKey = null, VideoTime shift = default, double factor = 1)
     {
-        double At(double time) => (time - shift) * factor;
+        VideoTime At(VideoTime time) => (time - shift) * factor;
         var result = new Dictionary<string, PropertyBake[]>();
         foreach (var (name, layers) in bakes)
         {

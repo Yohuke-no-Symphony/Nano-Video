@@ -5,7 +5,7 @@ namespace NanoVideo.Export;
 
 internal readonly record struct ChapterMetadata(long Start, long End, string Title)
 {
-    internal static VideoChapter[] ForRange(IEnumerable<TimelineMarker> markers, double start, double duration)
+    internal static VideoChapter[] ForRange(IEnumerable<TimelineMarker> markers, VideoTime start, VideoTime duration)
     {
         var final = Milliseconds(duration);
         var chapters = new List<VideoChapter>();
@@ -37,7 +37,7 @@ internal readonly record struct ChapterMetadata(long Start, long End, string Tit
         return [.. chapters];
     }
 
-    internal static ChapterMetadata[] Build(IReadOnlyList<VideoChapter>? chapters, double duration)
+    internal static ChapterMetadata[] Build(IReadOnlyList<VideoChapter>? chapters, VideoTime duration)
     {
         if (chapters == null || chapters.Count == 0)
         {
@@ -63,7 +63,7 @@ internal readonly record struct ChapterMetadata(long Start, long End, string Tit
         return result;
     }
 
-    private static long Milliseconds(double seconds)
+    private static long Milliseconds(VideoTime seconds)
     {
         if (!double.IsFinite(seconds) || seconds < 0)
         {

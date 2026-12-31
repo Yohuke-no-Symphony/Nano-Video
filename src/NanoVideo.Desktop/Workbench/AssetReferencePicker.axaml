@@ -22,7 +22,7 @@
       </Grid>
     </Button>
     <Button x:Name="BrowseAsset" Grid.Column="1" Classes="tool" Padding="2"
-            ToolTip.Tip="{DynamicResource NV.InspectorSelectAsset}" AutomationProperties.Name="{DynamicResource NV.InspectorSelectAsset}">
+            ToolTip.Tip="{DynamicResource NV.PickerSelectObject}" AutomationProperties.Name="{DynamicResource NV.PickerSelectObject}">
       <PathIcon Width="14" Height="14" Data="M 7,0 A 7,7 0 1 0 7,14 A 7,7 0 1 0 7,0 M 7,1.6 A 5.4,5.4 0 1 0 7,12.4 A 5.4,5.4 0 1 0 7,1.6 M 7,5 A 2,2 0 1 0 7,9 A 2,2 0 1 0 7,5"/>
     </Button>
     <Border x:Name="AssetDropHint" Grid.ColumnSpan="2" IsVisible="False" IsHitTestVisible="False" Padding="6,2"

@@ -80,15 +80,14 @@ public sealed class InspectorAlignmentTests
         var card = inspector.GetVisualDescendants().OfType<InspectorCard>().Single(item => item.Id == component.Id);
         T Find<T>(string name) where T : Control => card.GetVisualDescendants().OfType<T>()
             .Single(control => AutomationProperties.GetAutomationId(control) == name);
-        var picker = card.GetVisualDescendants().OfType<AssetReferencePicker>().Single();
+        var picker = card.GetVisualDescendants().OfType<AssetReferencePicker>().Single(field => field.Tag is not PropertyDriver);
         var scalar = Find<Grid>("ComponentInput-gain");
-        var bound = Find<Grid>("ComponentInput-energy");
+        var bound = Find<AssetReferencePicker>("ComponentInput-energy");
         var vector = Find<Grid>("ComponentInput-axis");
         var axes = vector.Children.OfType<VectorEditor>().Single();
         var number = scalar.Children.OfType<TextBox>().Single();
         static Button Key(Grid grid) => grid.Children.OfType<Button>()
             .Single(button => button.Content is WorkbenchIcon { Kind: "Keyframe" });
-        static Button Link(Grid grid) => grid.Children.OfType<Button>().Single(button => button.Name == "ComponentMusic");
         double Left(Control control) => control.TranslatePoint(default, card)!.Value.X;
         void Resize(double width)
         {
@@ -106,13 +105,12 @@ public sealed class InspectorAlignmentTests
         {
             var left = Left(picker);
             Assert.True(left > 0);
-            Control[] fields = [number, axes.XLabel, Find<TextBlock>("ComponentSignal-energy"),
-                Find<TextBlock>("ComponentSource-energy"), Find<TextBlock>("ComponentOutput-scale")];
+            Control[] fields = [number, axes.XLabel, bound, Find<TextBlock>("ComponentOutput-scale")];
             Assert.All(fields, value => Assert.InRange(Left(value), left - 1, left + 1));
             Assert.Equal(0, Grid.GetRow(vector));
             Assert.All(axes.Labels, label => Assert.Equal(0, Grid.GetRow(label.Input)));
             Assert.InRange(Left(Key(vector)), Left(Key(scalar)) - 1, Left(Key(scalar)) + 1);
-            Assert.InRange(Left(Link(bound)), Left(Link(scalar)) - 1, Left(Link(scalar)) + 1);
+            Assert.InRange(Left(bound) + bound.Bounds.Width, left + picker.Bounds.Width - 1, left + picker.Bounds.Width + 1);
             Assert.True(Left(number) + number.Bounds.Width <= Left(Find<Button>("InspectorReset-gain")) + 1);
         }
 

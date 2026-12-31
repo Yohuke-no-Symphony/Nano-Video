@@ -104,7 +104,7 @@ internal sealed partial class TimelineEditorViewModel
         CommitProject(project => EffectInputs.Reset(project, effectId, inputId, GraphPresets.All));
     }
 
-    public void Transform(Track track, Clip? clip, ClipTransform before, ClipTransform after, double time,
+    public void Transform(Track track, Clip? clip, ClipTransform before, ClipTransform after, VideoTime time,
         bool previewOnly = false)
     {
         var properties = clip?.Transform ?? track.Transform;

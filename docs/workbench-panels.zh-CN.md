@@ -14,6 +14,7 @@
 
 | 需求 | 控件与行为 |
 | --- | --- |
+| 引用项目资产、轨道或片段 | [对象引用字段](object-fields.zh-CN.md)的选择与拖放共用类型检查，时间轴引用限于当前时间轴。 |
 | 折叠一组字段 | [InspectorSection](../src/NanoVideo.Desktop/Workbench/InspectorSection.axaml) 可用于 AXAML 和动态面板。整行标题独立切换本节，方向键 ← 收起、→ 展开，保留草稿与焦点反馈。外部需要持久化时订阅 `ExpansionChanged`。无关操作放在切换区域外。 |
 | 编辑组件 | [InspectorCard](../src/NanoVideo.Desktop/Workbench/InspectorCard.axaml) 承载组件实例的启用状态和操作。排序后保留实例身份与展开状态。用 `InspectorRow` 排列标签、字段和操作。 |
 | 编辑画布尺寸 | [CanvasSizeEditor](../src/NanoVideo.Desktop/Workbench/CanvasSizeEditor.axaml) 复用向量编辑器。将 `PixelWidth`、`PixelHeight` 双向绑定到文本草稿。各语言均显示 X、Y，保留宽高的无障碍名称。交换与预设放在字段旁，拖动尺寸每步两像素。 |

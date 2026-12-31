@@ -108,6 +108,7 @@ internal sealed partial class StudioController
         var switched = SwitchGraphContext();
         RefreshNavigation();
         editor.Canvas.Scripts = Document.Scripts;
+        editor.Canvas.TimeRate = Document.FrameRate;
         editor.SetGraph(IsPreset ? GraphPresets.Localize(CurrentDefinition!).Graph : GraphData);
         if (switched)
         {
@@ -300,6 +301,10 @@ internal sealed partial class StudioController
         NumericDragLabel Number(string field, double step)
         {
             var row = NodeField(field);
+            if (row.Editor is VideoTimeDrawer time)
+            {
+                time.Rate = VideoFormats.FormatRate(Document.FrameRate);
+            }
             return row.EnableDrag((TextBox)row.Editor!, step);
         }
 
@@ -563,7 +568,15 @@ internal sealed partial class StudioController
                     UiLanguage.Bind(input, TextBox.TextProperty, "GraphConnected");
                     return input;
                 }
-                input.Text = NodeInputs.Text(node, port.Id);
+                var text = NodeInputs.Text(node, port.Id);
+                if (NodeInputs.IsTime(node, port))
+                {
+                    input = new VideoTimeDrawer { Draft = text, Rate = VideoFormats.FormatRate(Document.FrameRate) };
+                }
+                else
+                {
+                    input.Text = text;
+                }
                 if (port.DefaultValue.HasValue)
                 {
                     input.PlaceholderText = port.DefaultValue.Value.ToString("R", CultureInfo.InvariantCulture);
@@ -577,6 +590,10 @@ internal sealed partial class StudioController
                     var hint = NodeInputs.UsesClock(node, port.Id) ? "GraphAnimationTime" :
                         port.Id is "pivotX" or "pivotY" ? "GraphCanvasCenter" : "NodeDefault";
                     UiLanguage.Bind(input, TextBox.PlaceholderTextProperty, hint);
+                }
+                if (input is VideoTimeDrawer && VideoTime.TryParse(input.PlaceholderText, out var fallback))
+                {
+                    input.PlaceholderText = fallback.Format();
                 }
                 editors[port.Id] = input;
                 return input;
@@ -621,7 +638,14 @@ internal sealed partial class StudioController
                     var input = Field(port, connected);
                     var drag = new NumericDragLabel(input, NodeInputs.DragStep(node, port.Id)) { IsEnabled = !connected };
                     BindPort(drag, port.Id);
-                    properties.Children.Add(new InspectorRow(PortLabel(node, port), input, drag: drag));
+                    if (input is VideoTimeDrawer drawer)
+                    {
+                        drag.Minimum = port.Minimum ?? drag.Minimum;
+                        drag.Maximum = port.Maximum ?? drag.Maximum;
+                        drawer.Drag = drag;
+                    }
+                    properties.Children.Add(new InspectorRow(PortLabel(node, port), input, drag: drag,
+                        minimumEditorWidth: input is VideoTimeDrawer ? 126 : 0));
                 }
             }
         }
@@ -696,9 +720,15 @@ internal sealed partial class StudioController
             var updated = draftReference with { Settings = settings };
             foreach (var (id, input) in editors.Where(pair => pair.Value.IsEnabled))
             {
-                if (input.Text != NodeInputs.Text(node, id))
+                var text = input is VideoTimeDrawer time ? time.Draft : input.Text;
+                if (text != NodeInputs.Text(node, id))
                 {
-                    updated = NodeInputs.WithValue(updated, id, input.Text ?? "");
+                    if (input is VideoTimeDrawer drawer)
+                    {
+                        var port = ports.Single(p => p.Id == id);
+                        text = drawer.InvariantSeconds(port.Minimum, port.Maximum);
+                    }
+                    updated = NodeInputs.WithValue(updated, id, text ?? "");
                 }
             }
             foreach (var (id, input) in channels)

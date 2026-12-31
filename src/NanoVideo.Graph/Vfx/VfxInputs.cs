@@ -8,8 +8,8 @@ namespace NanoVideo.Graph;
 public sealed record VfxInputs
 {
     public EffectInstance? Instance { get; init; }
-    public double Duration { get; init; }
-    public double TimeOffset { get; init; }
+    public VideoTime Duration { get; init; }
+    public VideoTime TimeOffset { get; init; }
     public Func<VisualNode, double, PropertyValue?>? Value { get; init; }
     public Func<VisualNode, double, double, int>? Notes { get; init; }
     public Func<VisualNode, double, double, int>? Markers { get; init; }

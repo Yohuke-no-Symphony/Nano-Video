@@ -74,7 +74,7 @@ public sealed class VersionCommandLineTests : IDisposable
         Assert.Equal("24", result.RootElement.GetProperty("streams")[0].GetProperty("nb_frames").GetString());
         var disk = ProjectStore.Open(stored.Path).Document;
         Assert.All(disk.Timelines.Where(t => t.Variant is not null),
-            t => Assert.Equal(.5, t.Sequence.Tracks.Single().Clips.Single().Duration));
+            t => Assert.Equal(.5, t.Sequence.Tracks.Single().Clips.Single().Duration.TotalSeconds));
         Assert.Equal(before, versions.References().OrderBy(item => item.Key, StringComparer.Ordinal));
     }
 

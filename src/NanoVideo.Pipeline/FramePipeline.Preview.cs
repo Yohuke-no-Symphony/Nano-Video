@@ -307,6 +307,14 @@ internal sealed partial class FramePipeline
             {
                 continue;
             }
+            // Overlapping sources and compositions are mixed at load time. A draft can introduce a new overlap.
+            if (draft && (clip.Start != edited.Start || clip.Duration != edited.Duration || clip.Speed != edited.Speed) &&
+                (clip.HasSound && (componentSources.Contains((original.Id, AssetKind.Audio)) ||
+                    componentMixes.ContainsKey((clip.Id, AssetKind.Audio))) ||
+                clip.Kind == ClipKind.Midi && componentSources.Contains((original.Id, AssetKind.Midi))))
+            {
+                return false;
+            }
             if (clip.Rig is not null && edited.Rig is { } nextRig &&
                 rigs.TryGetValue(clip.Id, out var playback) && playback.CanReuse(nextRig))
             {

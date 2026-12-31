@@ -63,6 +63,10 @@ public sealed class FlowStep
 
     public void Set(string port, object? value)
     {
+        if (value is VideoTime time)
+        {
+            value = time.TotalSeconds;
+        }
         if (value is double number && !double.IsFinite(number) || value is Vector2 { IsFinite: false } or PropertyValue { IsValid: false })
         {
             throw new InvalidDataException(LanguageCatalog.Format("GraphNonFiniteResult", NodeLabels.Title(Node)));

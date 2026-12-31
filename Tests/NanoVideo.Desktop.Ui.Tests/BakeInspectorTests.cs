@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Ui.Tests;
@@ -24,17 +25,19 @@ public sealed class BakeInspectorTests
             Assert.Equal(1, Field<ComboBox>(dialog, "DriverSource").SelectedIndex);
             dialog.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = true;
             Assert.True(Field<DriverValueEditor>(dialog, "DriverAttack").IsEffectivelyVisible);
-            Field<DriverValueEditor>(dialog, "DriverAttack").SetValue(-1);
+            VideoTimeDrawer Time(string key) =>
+                Assert.Single(Field<DriverValueEditor>(dialog, key).GetVisualDescendants().OfType<VideoTimeDrawer>());
+            Time("DriverAttack").Text = "-1ms";
             Press(dialog, "DriverApply");
             Assert.Null(saved);
-            Field<DriverValueEditor>(dialog, "DriverAttack").SetValue(20);
-            Field<DriverValueEditor>(dialog, "DriverRelease").SetValue(180);
+            Time("DriverAttack").Text = "20ms";
+            Time("DriverRelease").Text = "180ms";
             Press(dialog, "DriverApply");
             Assert.NotNull(saved);
             Assert.Equal(clock, saved.ControllerId);
             Assert.Equal("Pulse", saved.Output);
-            Assert.Equal(.02, saved.Mapping!.Attack);
-            Assert.Equal(.18, saved.Mapping.Release);
+            Assert.Equal(.02, saved.Mapping!.Attack.TotalSeconds);
+            Assert.Equal(.18, saved.Mapping.Release.TotalSeconds);
         }
         finally
         {

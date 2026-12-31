@@ -8,14 +8,14 @@ public sealed class MidiSourceTests
     public void MapsOverlappingNotesAcrossTempoChangesAndTrackOffsets()
     {
         var midi = MidiSource.Parse(Score(), 0.25);
-        Assert.Equal(6.5, midi.DurationSeconds);
+        Assert.Equal(6.5, midi.DurationSeconds.TotalSeconds);
         Assert.Equal("Piano", midi.Tracks[1].Name);
         Assert.Equal([120d, 60d], midi.Tempos.Select(change => change.Bpm));
-        Assert.Equal(0.75, midi.Tempos[1].Time);
+        Assert.Equal(0.75, midi.Tempos[1].Time.TotalSeconds);
         Assert.Equal(new MidiMarker(1.75, "A", 0), Assert.Single(midi.Markers));
         var sustained = Assert.Single(midi.Query(2, 3, 1));
-        Assert.Equal(0.25, sustained.Start);
-        Assert.Equal(4.75, sustained.End);
+        Assert.Equal(0.25, sustained.Start.TotalSeconds);
+        Assert.Equal(4.75, sustained.End.TotalSeconds);
         Assert.Equal(1, sustained.Velocity);
         Assert.Equal(60, sustained.Pitch);
         Assert.Equal(2, midi.Query(0.75, 1.75).Count);
@@ -49,9 +49,9 @@ public sealed class MidiSourceTests
             0x83, 0x60, 0xff, 0x2f, 0
         ]);
         var midi = MidiSource.Parse(data);
-        Assert.Equal(0.5, Assert.Single(midi.Notes, note => note.Velocity == 123f / 127).End);
+        Assert.Equal(0.5, Assert.Single(midi.Notes, note => note.Velocity == 123f / 127).End.TotalSeconds);
         Assert.Equal(1, Assert.Single(midi.Notes, note => note.Velocity == 64f / 127).End);
-        Assert.Equal(1.5, Assert.Single(midi.Notes, note => note.Velocity == 89f / 127).End);
+        Assert.Equal(1.5, Assert.Single(midi.Notes, note => note.Velocity == 89f / 127).End.TotalSeconds);
     }
 
     [Fact]

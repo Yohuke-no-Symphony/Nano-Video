@@ -14,7 +14,7 @@ internal sealed class MixVoice(Clip clip, Track[] hierarchy, FileStream pcm, str
     private static long EndSample(Clip item)
     {
         // Audio can outlast the video. Trim it at the source out point before extending a short clip with a still frame.
-        var endTime = item.ExtendSource && item.SourceDuration is { } duration
+        VideoTime endTime = item.ExtendSource && item.SourceDuration is { } duration
             ? Math.Min(item.End, item.Start + Math.Max(0, duration - item.SourceIn) / item.Speed)
             : item.End;
         return (long)Math.Ceiling(Math.BitDecrement(endTime * AudioMix.SAMPLE_RATE));
@@ -22,7 +22,8 @@ internal sealed class MixVoice(Clip clip, Track[] hierarchy, FileStream pcm, str
 
     internal string? DirectSource(double duration)
     {
-        return clip is { ExtendSource: false, Start: 0, SourceIn: 0, Speed: 1, Volume: 1, FadeIn: 0, FadeOut: 0, Curves.Length: 0 } &&
+        return clip is { ExtendSource: false, Start.TotalSeconds: 0, SourceIn.TotalSeconds: 0, Speed: 1, Volume: 1,
+                FadeIn.TotalSeconds: 0, FadeOut.TotalSeconds: 0, Curves.Length: 0 } &&
             hierarchy.All(t => t is { Volume: 1, Curves.Length: 0 }) &&
             Math.Abs(clip.Duration - duration) < 1d / AudioMix.SAMPLE_RATE &&
             Math.Abs(length - duration * AudioMix.SAMPLE_RATE) < 1 ? path : null;
@@ -36,7 +37,7 @@ internal sealed class MixVoice(Clip clip, Track[] hierarchy, FileStream pcm, str
         for (var sample = Math.Max(first, start); sample < last; sample++)
         {
             var time = (double)sample / AudioMix.SAMPLE_RATE;
-            var position = (clip.SourceTime(time) - audioOffset) * AudioMix.SAMPLE_RATE;
+            var position = (clip.SourceTime(time).TotalSeconds - audioOffset) * AudioMix.SAMPLE_RATE;
             if (position < 0 || position >= length)
             {
                 continue;

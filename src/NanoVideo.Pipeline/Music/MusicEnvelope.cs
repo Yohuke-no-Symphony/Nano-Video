@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Media;
 
 namespace NanoVideo.Pipeline;
@@ -14,7 +15,7 @@ internal sealed class MusicEnvelope
     private readonly double up;
     private readonly double down;
 
-    internal MusicEnvelope(Func<double, double> raw, double duration, MusicRequest request, CancellationToken token)
+    internal MusicEnvelope(Func<double, double> raw, VideoTime duration, MusicRequest request, CancellationToken token)
     {
         this.raw = raw;
         attack = request.Attack;
@@ -55,5 +56,5 @@ internal sealed class MusicEnvelope
 
     private double Next(double value, double target) => double.Lerp(value, target, target > value ? up : down);
 
-    private static double Coefficient(double seconds, double duration) => duration == 0 ? 1 : 1 - Math.Exp(-seconds / duration);
+    private static double Coefficient(VideoTime seconds, VideoTime duration) => duration == 0 ? 1 : 1 - Math.Exp(-seconds / duration);
 }

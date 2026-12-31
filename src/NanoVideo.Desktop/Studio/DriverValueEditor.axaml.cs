@@ -51,11 +51,38 @@ internal sealed partial class DriverValueEditor : UserControl
         }
     }
 
+    internal void ConfigureTime(string title, FrameRate? rate, params VideoTime[] values)
+    {
+        Row.Children.Clear();
+        Row.Columns = values.Length;
+        VectorHost.IsVisible = false;
+        fields = new TextBox[values.Length];
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var drawer = new VideoTimeDrawer
+            {
+                Draft = values[i].ToString(), Rate = rate is null ? null : VideoFormats.FormatRate(rate),
+                Margin = new Thickness(i > 0 ? 3 : 0, 0, 0, 0)
+            };
+            UiLanguage.Bind(drawer, AutomationProperties.NameProperty,
+                values.Length == 1 ? title : i == 0 ? "InPoint" : "OutPoint");
+            fields[i] = drawer;
+            Row.Children.Add(drawer);
+        }
+    }
+
     public void SetValue(PropertyValue value)
     {
         for (var i = 0; i < fields.Length; i++)
         {
-            fields[i].Text = value[i].ToString("R");
+            if (fields[i] is VideoTimeDrawer drawer)
+            {
+                drawer.Draft = value[i].ToString("R");
+            }
+            else
+            {
+                fields[i].Text = value[i].ToString("R");
+            }
         }
     }
 
@@ -63,7 +90,7 @@ internal sealed partial class DriverValueEditor : UserControl
     {
         double Number(int index)
         {
-            var text = fields[index].Text;
+            var text = fields[index] is VideoTimeDrawer drawer ? drawer.Draft : fields[index].Text;
             if ((!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) &&
                     !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) ||
                 !double.IsFinite(value))

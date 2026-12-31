@@ -31,6 +31,8 @@ public sealed class Word
 
 On a text clip, `frame.Text` is the current composition instance's immutable `TextTimingSnapshot`. Other owners receive null. Choose `ComponentObjectKind.TextClip` for a single clip. `TextTrack` accepts standard tracks containing text. The picker stores the selected ID on the component. A hidden track may still supply timing.
 
+Use `ComponentObjectKind.TextTiming` when the same input can read either a text track or a text clip. See [Component sources](component-sources.md) for project media and timeline sources.
+
 - `inputs.GetTextTiming(key)` returns the first active source, or null. `GetTextTimings(key)` returns all matching active clips. During a transition, the outgoing clip comes first until the midpoint, then the incoming clip comes first. The worker resolves both APIs at each historical simulation step. An inactive or unassigned source returns no samples. An incompatible or missing assigned ID also produces a warning.
 - `ClipId`, `Content`, `Cues`, `Time` and `Speed` describe the source. During a pause `ActiveIndex` is −1, `Current` is null and `Progress` is zero.
 - `Sample(index)` and `FindByOffset(offset)` return a nullable `TextCueSample`. Read `Index`, `Text`, `Start`, `Length`, `End` (exclusive UTF-16 offset), `StartSeconds`, `EndSeconds`, `Duration`, signed `LocalTime`, `Motion`, clamped `Progress` and `Phase` (`Before`, `Active`, `After`). Offsets use logical source order, including in bidirectional text.

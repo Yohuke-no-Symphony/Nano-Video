@@ -98,7 +98,7 @@ internal sealed partial class StudioController
         }
         panel.Children.Add(controls);
         if (!asset && input.Children.FirstOrDefault() is InspectorRow property &&
-            ComponentBlackboard.Field(component, field) is { } target &&
+            ComponentBlackboard.Field(component, field, Document) is { } target &&
             VariableBinding(property, component.Id, field.Id, target))
         {
             return;

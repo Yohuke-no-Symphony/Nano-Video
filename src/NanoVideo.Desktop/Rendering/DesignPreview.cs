@@ -21,7 +21,7 @@ internal sealed class DesignPreview : IDisposable
 
     internal Guid TimelineId => snapshot.File.Document.TimelineId;
     internal FrameRate Rate => snapshot.File.Document.FrameRate;
-    internal double Duration => pipeline.Duration;
+    internal VideoTime Duration => pipeline.Duration;
 
     internal static async Task<DesignPreview> OpenAsync(ProjectFile file, Guid timelineId, bool trusted, CancellationToken token,
         Action<ScriptLog>? log = null)

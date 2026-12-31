@@ -25,7 +25,6 @@ internal sealed partial class TimelineBoard
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        Focus();
         var p = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
         if (pointer is not null || !props.IsLeftButtonPressed && !props.IsRightButtonPressed)
@@ -33,6 +32,16 @@ internal sealed partial class TimelineBoard
             return;
         }
         e.Handled = true;
+        if (props.IsLeftButtonPressed && ReferenceAt(p) is { } id)
+        {
+            Reset();
+            referencePress = (e, new(editor.ProjectId, editor.Document, id));
+            pressed = p;
+            pointer = e.Pointer;
+            pointer.Capture(this);
+            return;
+        }
+        Focus();
         var target = Row(p);
         var t = At(p);
         if (target is null && (p.X < HEADER || props.IsRightButtonPressed))
@@ -260,7 +269,7 @@ internal sealed partial class TimelineBoard
         }
     }
 
-    protected override void OnPointerMoved(PointerEventArgs e)
+    protected override async void OnPointerMoved(PointerEventArgs e)
     {
         var p = e.GetPosition(this);
         var row = Row(p);
@@ -284,6 +293,13 @@ internal sealed partial class TimelineBoard
             }
             return;
         }
+        if (referencePress is { } pending)
+        {
+            e.Handled = true;
+            Reset();
+            await pending.Drag.StartAsync(pending.Press);
+            return;
+        }
         if (p.Y < 4 || p.Y > Bounds.Height - 4)
         {
             Scroll(p.Y < 4 ? -8 : 8);
@@ -297,7 +313,7 @@ internal sealed partial class TimelineBoard
         }
         hover = row;
         var delta = At(p) - pressTime;
-        var initial = gesture switch
+        VideoTime initial = gesture switch
         {
             TimelineGesture.Move or TimelineGesture.Left => dragged!.Start,
             TimelineGesture.Right or TimelineGesture.Roll => dragged!.End,
@@ -581,6 +597,11 @@ internal sealed partial class TimelineBoard
                 }
             }
         }
+        if (ReferenceAt(p).HasValue)
+        {
+            tip = UiLanguage.Get("PickerDragReference");
+            cursor = StandardCursorType.Hand;
+        }
         if (currentCursor != cursor)
         {
             currentCursor = cursor;
@@ -657,7 +678,7 @@ internal sealed partial class TimelineBoard
                 var from = source.Start - effect.Start;
                 var length = source.Clip?.Duration ?? editor.End;
                 var local = Math.Clamp(time - from, 0, length);
-                var nextStart = effectEdge == 1 ? effect.Start : Math.Min(local, effectEdge == -1
+                VideoTime nextStart = effectEdge == 1 ? effect.Start : Math.Min(local, effectEdge == -1
                     ? effect.Start + duration - editor.Frame : Math.Max(0, length - duration));
                 var nextDuration = effectEdge == 1 ? local - effect.Start :
                     effectEdge == -1 ? effect.Start + duration - nextStart : duration;
@@ -705,6 +726,7 @@ internal sealed partial class TimelineBoard
         EndKeyPreview();
         var current = pointer;
         pointer = null;
+        referencePress = null;
         if (current?.Captured == this)
         {
             current.Capture(null);

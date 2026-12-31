@@ -85,10 +85,10 @@
         </Grid>
         <r:RigStateGraph Grid.Row="1" Name="StateGraph"/>
         <TextBlock Grid.Row="2" Text="{Binding Monitor}" ToolTip.Tip="{Binding Monitor}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource WorkbenchAccent}" Margin="4,3"/>
-        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,86" Background="{DynamicResource WorkbenchSurface}">
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,154" Background="{DynamicResource WorkbenchSurface}">
           <Button Classes="tool" Name="Play" ToolTip.Tip="{DynamicResource NV.Play}" AutomationProperties.Name="{DynamicResource NV.Play}"><w:WorkbenchIcon Kind="Play" Width="16" Height="16"/></Button>
           <r:RigTransitionStrip Name="Events" Grid.Column="1" Height="32" AutomationProperties.Name="{DynamicResource NV.SequenceLocal}"/>
-          <w:ScalarEditor Grid.Column="2" Name="MotionTime" VerticalAlignment="Center" Minimum="0" Maximum="{Binding Duration}" Value="{Binding PreviewTime}"/>
+          <w:TimeEditor FrameRate="{Binding FrameRate}" Grid.Column="2" Name="MotionTime" VerticalAlignment="Center" Minimum="0" Maximum="{Binding Duration}" Value="{Binding PreviewTime}"/>
         </Grid>
         <GridSplitter Grid.Row="4" ResizeDirection="Rows"/>
         <Grid Grid.Row="5" RowDefinitions="Auto,*">
@@ -106,7 +106,7 @@
       <GridSplitter Grid.Column="3" Name="Divider" ResizeDirection="Columns"/>
       <ScrollViewer Grid.Column="4" Name="Details" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="4" Spacing="4">
-          <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}"><w:ScalarEditor Value="{Binding Duration}" Minimum="0.001"/></w:InspectorRow>
+          <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}"><w:TimeEditor FrameRate="{Binding FrameRate}" Value="{Binding Duration}" Minimum="0.001"/></w:InspectorRow>
           <w:InspectorSection Title="{DynamicResource NV.RigAnimator.Layer}" IsExpanded="True">
           <StackPanel Spacing="4">
             <w:InspectorRow Title="{DynamicResource NV.SequenceName}"><TextBox Text="{Binding LayerName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/></w:InspectorRow>
@@ -136,7 +136,7 @@
             <TextBlock IsVisible="{Binding !HasParameter}" Text="{DynamicResource NV.Animator.FloatHint}" Foreground="{DynamicResource WorkbenchMuted}" TextWrapping="Wrap"/>
             <WrapPanel IsVisible="{Binding IsMachine}"><Button Content="{DynamicResource NV.Animator.Open}" Command="{Binding OpenNodeCommand}"/><Button Content="{DynamicResource NV.Animator.Ungroup}" Command="{Binding UngroupCommand}"/></WrapPanel>
             <w:InspectorRow Title="{DynamicResource NV.SequenceSpeed}" IsVisible="{Binding !IsMachine}"><w:ScalarEditor Value="{Binding Speed}" Minimum="0.001"/></w:InspectorRow>
-            <w:InspectorRow Title="{DynamicResource NV.Rig.In}" IsVisible="{Binding !IsMachine}"><w:ScalarEditor Value="{Binding Offset}" Minimum="0"/></w:InspectorRow>
+            <w:InspectorRow Title="{DynamicResource NV.Rig.In}" IsVisible="{Binding !IsMachine}"><w:TimeEditor FrameRate="{Binding FrameRate}" Value="{Binding Offset}" Minimum="0"/></w:InspectorRow>
             <WrapPanel IsVisible="{Binding !IsMachine}"><CheckBox Content="{DynamicResource NV.Rig.Loop}" IsChecked="{Binding Loop, Mode=TwoWay}"/><CheckBox Content="{DynamicResource NV.RigAnimator.Sync}" IsChecked="{Binding SyncToSource, Mode=TwoWay}"/></WrapPanel>
           </StackPanel>
         </w:InspectorSection>
@@ -156,7 +156,7 @@
             <w:InspectorRow Title="{DynamicResource NV.Animator.Threshold}" IsVisible="{Binding OneAxis}"><w:ScalarEditor Value="{Binding Threshold}" /></w:InspectorRow>
             <w:InspectorRow Title="{DynamicResource NV.Rig.Position}" IsVisible="{Binding TwoAxes}"><Grid ColumnDefinitions="*,*"><w:ScalarEditor Value="{Binding ChildX}"/><w:ScalarEditor Grid.Column="1" Value="{Binding ChildY}"/></Grid></w:InspectorRow>
             <w:InspectorRow Title="{DynamicResource NV.SequenceSpeed}"><w:ScalarEditor Value="{Binding ChildSpeed}" Minimum="0.001"/></w:InspectorRow>
-            <w:InspectorRow Title="{DynamicResource NV.Rig.In}"><w:ScalarEditor Value="{Binding ChildOffset}" Minimum="0"/></w:InspectorRow>
+            <w:InspectorRow Title="{DynamicResource NV.Rig.In}"><w:TimeEditor FrameRate="{Binding FrameRate}" Value="{Binding ChildOffset}" Minimum="0"/></w:InspectorRow>
           </StackPanel>
         </w:InspectorSection>
           </StackPanel>
@@ -167,9 +167,14 @@
             <w:InspectorRow Title="{DynamicResource NV.RigAnimator.To}"><ComboBox Name="MotionTo" ItemsSource="{Binding ToNames}" SelectedItem="{Binding SelectedTo, Mode=OneWay}" SelectionChanged="SelectItem"/></w:InspectorRow>
             <w:InspectorRow Title="{DynamicResource NV.Animator.Destination}" IsVisible="{Binding HasDestinationNodes}"><ComboBox ItemsSource="{Binding DestinationEntries}" SelectedIndex="{Binding DestinationEntry, Mode=TwoWay}" /></w:InspectorRow>
             <ComboBox ItemsSource="{Binding RepeatedNames}" SelectedIndex="{Binding RepeatedIndex, Mode=TwoWay}" IsVisible="{Binding HasRepeats}"/>
-            <w:InspectorRow Title="{DynamicResource NV.RigAnimator.At}" IsVisible="{Binding IsTimed}"><w:ScalarEditor Value="{Binding At}" Minimum="0"/></w:InspectorRow>
-            <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}"><w:ScalarEditor Value="{Binding Fade}" Minimum="0"/></w:InspectorRow>
-            <w:InspectorRow Title="{DynamicResource NV.Rig.In}"><w:ScalarEditor Value="{Binding FadeOffset}" Minimum="0"/></w:InspectorRow>
+            <w:InspectorRow Title="{DynamicResource NV.RigAnimator.At}" IsVisible="{Binding IsTimed}"><w:TimeEditor FrameRate="{Binding FrameRate}" Value="{Binding At}" Minimum="0"/></w:InspectorRow>
+            <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}" IsVisible="{Binding !NormalizedFade}">
+              <w:TimeEditor FrameRate="{Binding FrameRate}" Value="{Binding Fade}" Minimum="0"/>
+            </w:InspectorRow>
+            <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}" IsVisible="{Binding NormalizedFade}">
+              <w:ScalarEditor Value="{Binding Fade}" Minimum="0"/>
+            </w:InspectorRow>
+            <w:InspectorRow Title="{DynamicResource NV.Rig.In}"><w:TimeEditor FrameRate="{Binding FrameRate}" Value="{Binding FadeOffset}" Minimum="0"/></w:InspectorRow>
             <CheckBox Content="{DynamicResource NV.Animator.Linear}" IsChecked="{Binding Linear, Mode=TwoWay}"/>
             <StackPanel IsVisible="{Binding IsConditional}" Spacing="4">
               <Grid ColumnDefinitions="*,88"><CheckBox Content="{DynamicResource NV.Animator.ExitTime}" IsChecked="{Binding HasExit, Mode=TwoWay}"/><w:ScalarEditor Grid.Column="1" Minimum="0" Value="{Binding ExitTime}" IsEnabled="{Binding HasExit}"/></Grid>

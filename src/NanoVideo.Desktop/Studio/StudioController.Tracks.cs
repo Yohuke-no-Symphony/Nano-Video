@@ -58,6 +58,7 @@ internal sealed partial class StudioController
         var audio = new TimelineAudioView(host.AudioLibrary, SequenceEditor, Operations.Id, tracks.RefreshMedia);
         Opened += () =>
         {
+            SequenceEditor.ProjectId = ProjectId;
             SequenceEditor.Reset();
             SequenceEditor.ConfigureAudioViews(host.DirectoryPath, File!.Path);
         };
@@ -178,7 +179,7 @@ internal sealed partial class StudioController
         IReadOnlyDictionary<Guid, string>? sources = null)
     {
         var token = context.CancellationToken;
-        var items = new List<(ProjectAsset Asset, double Duration)>();
+        var items = new List<(ProjectAsset Asset, VideoTime Duration)>();
         var silentVideos = new HashSet<Guid>();
         foreach (var item in media)
         {

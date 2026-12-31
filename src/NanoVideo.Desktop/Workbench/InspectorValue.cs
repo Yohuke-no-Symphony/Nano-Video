@@ -21,6 +21,8 @@ internal sealed class InspectorValue : ObservableObject
         }
     }
 
+    public string? TimeRate { get; init; }
+    internal bool IsAsset { get; init; }
     internal Action<double>? Number { get; init; }
     internal double Step { get; init; }
     internal double Minimum { get; init; }

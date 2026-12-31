@@ -39,7 +39,7 @@ internal sealed class MusicStream
         }
     }
 
-    internal double? Sample(MusicRequest request, double mediaSeconds)
+    internal double? Sample(MusicRequest request, VideoTime mediaSeconds)
     {
         if (mediaSeconds < 0 || mediaSeconds >= source.Duration || mediaSeconds < source.Offset)
         {
@@ -48,7 +48,7 @@ internal sealed class MusicStream
         return readers.TryGetValue(request, out var read) ? read(mediaSeconds - source.Offset) : null;
     }
 
-    private double Read(MusicOutput output, double seconds)
+    private double Read(MusicOutput output, VideoTime seconds)
     {
         switch (output)
         {

@@ -12,20 +12,21 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
-    private readonly ConcurrentDictionary<(Guid Id, string Port, Guid Target), byte> textWarnings = new();
+    private readonly ConcurrentDictionary<(Guid Id, string Port, Guid Target), byte> sourceWarnings = new();
 
-    private void TextWarning(Guid id, string key, Guid target, string label, Guid? script = null, Guid? owner = null)
+    private void SourceWarning(Guid id, string key, Guid target, string label, Guid? script = null, Guid? owner = null,
+        string message = "TextTimingUnavailable")
     {
-        if (textWarnings.TryAdd((id, key, target), 0))
+        if (sourceWarnings.TryAdd((id, key, target), 0))
         {
-            ScriptLogged?.Invoke(new("Warning", LanguageCatalog.Format("TextTimingUnavailable", label),
+            ScriptLogged?.Invoke(new("Warning", LanguageCatalog.Format(message, label),
                 null, 0, 0, "", script, TimelineId: file.Document.TimelineId, EffectId: script is null ? id : null,
                 ComponentId: script is null ? null : id, ObjectId: owner));
         }
     }
 
     private static ImmutableArray<TextTimingSnapshot> TextSources(TimelineSequence sequence, Guid id,
-        double time, bool? byTrack, out bool valid)
+        VideoTime time, bool? byTrack, out bool valid)
     {
         // Explicit timing references can drive other layers even when the source track is hidden.
         foreach (var track in sequence.Tracks)
@@ -33,14 +34,7 @@ internal sealed partial class FramePipeline
             if (byTrack != false && track.Id == id && ComponentObjects.IsTextTrack(track))
             {
                 valid = true;
-                var active = track.Clips.Where(c => c.Start <= time && time < c.End && ComponentObjects.IsTextClip(c))
-                    .OrderByDescending(c => c.Start).ToArray();
-                // Match TopPicture's representative side during a crossfade while retaining both samples.
-                if (active.Length == 2 && Array.Find(track.Transitions, cut => cut.RightId == active[0].Id &&
-                    cut.LeftId == active[1].Id) is { } transition && time < active[0].Start + transition.Duration / 2)
-                {
-                    (active[0], active[1]) = (active[1], active[0]);
-                }
+                var active = ActiveSourceClips(track, time, ComponentObjects.IsTextClip);
                 return [.. active.Select(c => TextTimingSnapshot.At(c, time - c.Start)).OfType<TextTimingSnapshot>()];
             }
             if (byTrack != true && Array.Find(track.Clips, c => c.Id == id) is { } source &&
@@ -75,7 +69,7 @@ internal sealed partial class FramePipeline
         }
         if (!valid)
         {
-            TextWarning(effect.Id, KEY, id, LanguageCatalog.Get("TextTimingSource"));
+            SourceWarning(effect.Id, KEY, id, LanguageCatalog.Get("TextTimingSource"));
         }
         return frame with { Text = null };
     }

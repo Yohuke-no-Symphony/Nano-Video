@@ -50,12 +50,11 @@
             <ComboBoxItem Content="{DynamicResource NV.Output.Custom}"/>
           </ComboBox>
         </Grid>
-        <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="5" IsVisible="{Binding CustomRange}">
+        <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="5" IsVisible="{Binding CustomRange}">
           <TextBlock Classes="field" Text="{DynamicResource NV.InPoint}"/>
-          <TextBox x:Name="StartField" Text="{Binding Start, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.InPoint}" Grid.Column="1"/>
+          <wb:VideoTimeDrawer Rate="{Binding Rate}" x:Name="StartField" Draft="{Binding Start, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.InPoint}" Grid.Column="1"/>
           <TextBlock Grid.Column="2" Classes="field" Text="{DynamicResource NV.OutPoint}"/>
-          <TextBox x:Name="EndField" Text="{Binding End, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.OutPoint}" Grid.Column="3"/>
-          <TextBlock Grid.Column="4" Classes="field" Text="s"/>
+          <wb:VideoTimeDrawer Rate="{Binding Rate}" x:Name="EndField" Draft="{Binding End, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.OutPoint}" Grid.Column="3"/>
         </Grid>
       </StackPanel>
     </wb:InspectorSection>

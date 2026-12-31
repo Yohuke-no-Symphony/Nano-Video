@@ -4,7 +4,7 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Core.Projects;
 
-public sealed record ProjectAsset(Guid Id, AssetKind Kind, string Path, double OffsetSeconds = 0)
+public sealed record ProjectAsset(Guid Id, AssetKind Kind, string Path, VideoTime OffsetSeconds = default)
     : IJsonOnDeserialized, IJsonOnSerializing
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

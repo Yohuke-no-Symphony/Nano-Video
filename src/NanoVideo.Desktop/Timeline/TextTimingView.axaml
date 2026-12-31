@@ -68,15 +68,15 @@
           <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
             <TextBlock Classes="label" Text="{DynamicResource NV.TextCueStart}"/>
             <TextBlock Classes="label" Grid.Column="1" Text="{DynamicResource NV.TextCueEnd}"/>
-            <w:ScalarEditor Grid.Row="1" x:Name="CueStart" Value="{Binding From, Mode=TwoWay}" Minimum="0" Step="0.01"
+            <w:TimeEditor FrameRate="{Binding Playback.Editor.Document.FrameRate}" Grid.Row="1" x:Name="CueStart" Time="{Binding From, Mode=TwoWay}" Minimum="0" Step="0.01"
                             Focusable="True" AutomationProperties.Name="{DynamicResource NV.TextCueStart}"/>
-            <w:ScalarEditor Grid.Row="1" Grid.Column="1" x:Name="CueEnd" Value="{Binding To, Mode=TwoWay}" Minimum="0" Step="0.01"
+            <w:TimeEditor FrameRate="{Binding Playback.Editor.Document.FrameRate}" Grid.Row="1" Grid.Column="1" x:Name="CueEnd" Time="{Binding To, Mode=TwoWay}" Minimum="0" Step="0.01"
                             Focusable="True" AutomationProperties.Name="{DynamicResource NV.TextCueEnd}"/>
           </Grid>
           <Grid ColumnDefinitions="*,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
             <TextBlock Classes="label" Text="{DynamicResource NV.SequenceDuration}"/>
             <TextBlock Classes="label" Grid.Column="1" Grid.ColumnSpan="2" Text="{DynamicResource NV.PortCueMotion}"/>
-            <TextBlock Classes="label" Grid.Row="1" Text="{Binding Duration, StringFormat='{}{0:0.###} s'}"/>
+            <TextBlock Classes="label" Grid.Row="1" Text="{Binding DurationText}"/>
             <w:ScalarEditor Grid.Row="1" Grid.Column="1" Value="{Binding Motion, Mode=TwoWay}" Integer="True"
                             Minimum="0" Maximum="{Binding MaximumMotion}" Step="1" AutomationProperties.Name="{DynamicResource NV.PortCueMotion}"/>
             <Button Grid.Row="1" Grid.Column="2" Classes="tool" Command="{Binding AddMotionCommand}"

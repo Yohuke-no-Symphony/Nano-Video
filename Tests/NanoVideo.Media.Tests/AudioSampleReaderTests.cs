@@ -29,7 +29,7 @@ public sealed class AudioSampleReaderTests
             Assert.Equal((FIRST + i) / 32768f, output.Samples[2 * i]);
             Assert.Equal(-(FIRST + i) / 32768f, output.Samples[2 * i + 1]);
         }
-        Assert.Equal((FIRST + COUNT) / (double)AudioMix.SAMPLE_RATE, player.PositionSeconds);
+        Assert.Equal((FIRST + COUNT) / (double)AudioMix.SAMPLE_RATE, player.PositionSeconds.TotalSeconds);
         player.Stop();
         player.Resume();
         Assert.False(player.IsPlaying);

@@ -17,9 +17,9 @@ public sealed record ScriptComponent(Guid Id, Guid ScriptId) : ClipComponent
     [System.Text.Json.Serialization.JsonIgnore]
     public Dictionary<string, PropertyReference>? PublishedInputs { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public double EffectStart { get; init; }
+    public VideoTime EffectStart { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public double? EffectDuration { get; init; }
+    public VideoTime? EffectDuration { get; init; }
 
     public ScriptComponent Copy(Func<Guid, Guid> resolve, bool preserveIds = false)
     {

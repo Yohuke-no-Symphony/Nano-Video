@@ -58,7 +58,7 @@ internal sealed partial class InspectorMediaPreview : UserControl
             }
             if (asset.Kind != AssetKind.Image)
             {
-                Metadata.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceDuration"), $"{player.DurationSeconds:0.###} s"));
+                Metadata.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceDuration"), VideoTime.FromSeconds(player.DurationSeconds).Format()));
             }
             if (player.HasAudio)
             {

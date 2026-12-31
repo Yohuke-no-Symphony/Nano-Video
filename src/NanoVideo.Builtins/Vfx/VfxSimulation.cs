@@ -70,7 +70,7 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
         }
     }
 
-    private static long TickAt(double seconds)
+    private static long TickAt(VideoTime seconds)
     {
         if (seconds < 0 || !double.IsFinite(seconds))
         {
@@ -86,7 +86,7 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
     }
 
     /// <summary>Earliest full step needed by the next Seek. Callers can prefetch script history without replaying from zero.</summary>
-    public long FirstSampleTick(double seconds)
+    public long FirstSampleTick(VideoTime seconds)
     {
         var target = TickAt(seconds);
         var basis = Checkpoint(target)?.Tick ?? (target < tick ? -1 : tick);
@@ -94,7 +94,7 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
     }
 
     /// <summary>Sample historical parameters at simulation time. Use fractional final steps only for drawing to preserve the next full step's starting state.</summary>
-    public VfxFrame Seek(double seconds, Func<double, VfxSettings> sample, CancellationToken token = default)
+    public VfxFrame Seek(VideoTime seconds, Func<double, VfxSettings> sample, CancellationToken token = default)
     {
         var target = TickAt(seconds);
         token.ThrowIfCancellationRequested();

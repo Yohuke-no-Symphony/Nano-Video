@@ -14,7 +14,7 @@ internal sealed partial class FramePipeline
             .Any(effect => directScores.ContainsKey(effect.Id)));
 
     /// <summary>Automatic mode searches all tracks. A specified track restricts the search to that track. Leave ambiguous time mappings empty.</summary>
-    public MidiPosition? BeatAt(double timelineSeconds, Guid? trackId = null)
+    public MidiPosition? BeatAt(VideoTime timelineSeconds, Guid? trackId = null)
     {
         if (scores.Count == 0)
         {
@@ -23,7 +23,7 @@ internal sealed partial class FramePipeline
 
         // Beat display reads only the time mapping. Playhead updates precede visual component evaluation, so component outputs may be unavailable.
         var sample = (preview?.Engine ?? engine).At(timelineSeconds, properties: null);
-        (Guid Id, double Seconds, double Speed)? active = null;
+        (Guid Id, VideoTime Seconds, double Speed)? active = null;
         var ambiguous = false;
         foreach (var track in sample.Tracks)
         {

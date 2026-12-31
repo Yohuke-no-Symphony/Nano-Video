@@ -27,8 +27,8 @@ internal sealed class MarkerStrip : Control
         DetachedFromVisualTree += (_, _) => Cancel();
     }
 
-    private double Time(double x) => editor.Range.At(x / Math.Max(1, Bounds.Width));
-    private double X(double time) => editor.Range.Pixel(time, Bounds.Width);
+    private VideoTime Time(double x) => editor.Range.At(x / Math.Max(1, Bounds.Width));
+    private double X(VideoTime time) => editor.Range.Pixel(time, Bounds.Width);
 
     public override void Render(DrawingContext context)
     {

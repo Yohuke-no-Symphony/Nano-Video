@@ -5,7 +5,7 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
 
-internal sealed class ComponentFrame(double seconds, long frameIndex = 0, FrameRate? rate = null)
+internal sealed class ComponentFrame(VideoTime seconds, long frameIndex = 0, FrameRate? rate = null)
 {
     private readonly Dictionary<Guid, Dictionary<string, PropertyValue>> outputs = [];
     private readonly Dictionary<Guid, ComponentInputs> inputs = [];
@@ -14,7 +14,7 @@ internal sealed class ComponentFrame(double seconds, long frameIndex = 0, FrameR
 
     public IReadOnlyList<RigParameterWrite> AnimatorWrites => writes;
 
-    public double Time => seconds;
+    public VideoTime Time => seconds;
     public long FrameIndex => frameIndex;
     public FrameRate? Rate => rate;
     public string? Compilation { get; private set; }

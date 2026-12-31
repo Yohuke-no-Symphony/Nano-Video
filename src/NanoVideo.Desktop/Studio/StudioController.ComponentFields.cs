@@ -107,14 +107,18 @@ internal sealed partial class StudioController
         panel.Children.Add(section);
     }
 
-    private TextBlock LiveValue(Guid component, string port, bool input)
+    private TextBlock LiveValue(Guid component, string port, bool input, string prefix = "")
     {
         var result = InspectorRow.Description("");
         result.Classes.Add("dim");
-        void Read() => result.Text = SequenceEditor.ComponentValue(component, port, input)?.ToString() ?? "—";
+        void Read() => result.Text = prefix + (SequenceEditor.ComponentValue(component, port, input)?.ToString() ?? "—");
         Read();
         FollowPlayhead(result, Read);
-        result.AttachedToVisualTree += (_, _) => SequenceEditor.ResultsChanged += Read;
+        result.AttachedToVisualTree += (_, _) =>
+        {
+            Read();
+            SequenceEditor.ResultsChanged += Read;
+        };
         result.DetachedFromVisualTree += (_, _) => SequenceEditor.ResultsChanged -= Read;
         AutomationProperties.SetAutomationId(result, (input ? "ComponentSignal-" : "ComponentOutput-") + port);
         return result;
@@ -149,10 +153,7 @@ internal sealed partial class StudioController
         }
         if (port.Type == "Number" && component.Music.GetValueOrDefault(port.Id) is { Enabled: true })
         {
-            var bound = WorkbenchTemplates.DrivenField(LiveValue(component.Id, port.Id, true));
-            AutomationProperties.SetAutomationId(bound, $"ComponentInput-{port.Id}");
-            panel.Children.Add(new InspectorRow(port.DisplayName, bound));
-            ComponentMusic(panel, bound, component, port, change);
+            ComponentMusic(panel, null, component, port, change);
             return;
         }
         var initial = component.Parameters.GetValueOrDefault(port.Id, fallback);
@@ -202,8 +203,11 @@ internal sealed partial class StudioController
         }
         else
         {
-            grid = SequenceNumber(port.DisplayName, Sample().Scalar, v => Set(v, false), v => Set(v, true), panel,
-                () => Sample().Scalar);
+            grid = port.ValueType == typeof(VideoTime).FullName
+                ? SequenceTime(port.DisplayName, Sample().Scalar, v => Set(v, false), v => Set(v, true), panel,
+                    () => Sample().Scalar, port.Minimum, port.Maximum)
+                : SequenceNumber(port.DisplayName, Sample().Scalar, v => Set(v, false), v => Set(v, true), panel,
+                    () => Sample().Scalar);
             ComponentMusic(panel, grid, component, port, change);
         }
         AutomationProperties.SetAutomationId(grid, $"ComponentInput-{port.Id}");
@@ -219,12 +223,11 @@ internal sealed partial class StudioController
         }
     }
 
-    private void ComponentMusic(Panel panel, Grid grid, ScriptComponent component, ScriptPort port,
+    private void ComponentMusic(Panel panel, Grid? grid, ScriptComponent component, ScriptPort port,
         Action<Func<ScriptComponent, ScriptComponent>> change)
     {
         var selected = component.Music.GetValueOrDefault(port.Id);
         var sources = MusicSources().ToArray();
-        var menu = new MenuFlyout();
         void Set(DriverSource? source) => change(c =>
         {
             var music = new Dictionary<string, PropertyDriver>(c.Music);
@@ -242,6 +245,14 @@ internal sealed partial class StudioController
             }
             return c with { Music = music };
         });
+        if (grid is null)
+        {
+            var bound = MusicReference(component, port, selected!, sources, Set);
+            AutomationProperties.SetAutomationId(bound, $"ComponentInput-{port.Id}");
+            panel.Children.Add(new InspectorRow(port.DisplayName, bound));
+            return;
+        }
+        var menu = new MenuFlyout();
         menu.Items.Add(WorkbenchMenu.Item("Edit", UiLanguage.Get("ComponentManual"), () => Set(null), selected is not null));
         foreach (var source in sources)
         {
@@ -261,38 +272,15 @@ internal sealed partial class StudioController
         if (selected is not null)
         {
             link.Classes.Add("primary");
-            var label = sources.FirstOrDefault(source => source.Matches(selected))?.Label ?? UiLanguage.Get("MusicMissing");
-            var hint = InspectorRow.Description(UiLanguage.Resource("ComponentBound", label));
-            AutomationProperties.SetAutomationId(hint, "ComponentSource-" + port.Id);
-            hint.TextWrapping = TextWrapping.Wrap;
-            hint.TextTrimming = TextTrimming.None;
-            panel.Children.Add(new InspectorRow("", hint));
         }
     }
 
     private void ComponentObject(Panel panel, ScriptComponent component, ScriptPort port)
     {
         var target = ComponentObjectField(component, port, !panel.IsEffectivelyEnabled);
-        var choices = new List<(Guid? Id, string Name)> { (null, UiLanguage.Get("ComponentObjectNone")) };
-        foreach (var track in Document.Sequence.Tracks)
-        {
-            if (port.ObjectKind is ComponentObjectKind.Any or ComponentObjectKind.Track ||
-                port.ObjectKind == ComponentObjectKind.TextTrack && ComponentObjects.IsTextTrack(track))
-            {
-                choices.Add((track.Id, track.Name));
-            }
-            if (port.ObjectKind is ComponentObjectKind.Any or ComponentObjectKind.Clip)
-            {
-                choices.AddRange(track.Clips.Select(c => ((Guid?)c.Id, $"{track.Name} / {c.Name}")));
-            }
-            else if (port.ObjectKind == ComponentObjectKind.TextClip)
-            {
-                choices.AddRange(track.Clips.Where(ComponentObjects.IsTextClip).Select(c => ((Guid?)c.Id, $"{track.Name} / {c.Name}")));
-            }
-        }
-        choices.AddRange(Document.Assets.Where(a => ComponentObjects.Accepts(port.ObjectKind, a)).Select(a => ((Guid?)a.Id, a.Name)));
-        choices.AddRange(Document.Resources.Where(r => ComponentObjects.Accepts(port.ObjectKind, r)).Select(r => ((Guid?)r.Id, r.Name)));
-        var picker = ReferencePicker(target, [.. choices], target.AssetId, "ComponentObject", thumbnail: port.Thumbnail);
+        var choices = ComponentObjectChoices(port.ObjectKind).Select(item => ((Guid?)item.Id, item.Name));
+        var picker = ReferencePicker(target, [(null, UiLanguage.Get("ComponentObjectNone")), .. choices], target.AssetId,
+            "ComponentObject", thumbnail: port.Thumbnail);
         if (picker.Picker.SelectedIndex < 0 && target.AssetId is { } id)
         {
             // A narrowed declaration can leave an old binding that must not become a selectable option.
@@ -301,5 +289,28 @@ internal sealed partial class StudioController
         }
         AutomationProperties.SetAutomationId(picker, $"ComponentInput-{port.Id}");
         panel.Children.Add(new InspectorRow(port.Name, picker));
+    }
+
+    private IEnumerable<(Guid Id, string Name)> ComponentObjectChoices(ComponentObjectKind kind)
+    {
+        foreach (var track in Document.Sequence.Tracks)
+        {
+            if (ComponentObjects.Accepts(kind, track))
+            {
+                yield return (track.Id, track.Name);
+            }
+            foreach (var clip in track.Clips.Where(clip => ComponentObjects.Accepts(kind, clip)))
+            {
+                yield return (clip.Id, clip.Name);
+            }
+        }
+        foreach (var asset in Document.Assets.Where(asset => ComponentObjects.Accepts(kind, asset)))
+        {
+            yield return (asset.Id, asset.Name);
+        }
+        foreach (var resource in Document.Resources.Where(resource => ComponentObjects.Accepts(kind, resource)))
+        {
+            yield return (resource.Id, resource.Name);
+        }
     }
 }

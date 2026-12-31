@@ -14,7 +14,7 @@ internal sealed partial class FramePipeline
         var start = (clip?.Start ?? 0) + component.EffectStart;
         var offset = clip?.LocalOffset ?? 0;
         var range = file.Document.Range;
-        var origin = range.RestartAnimation ? Math.Max(start - offset, range.Start) : start - offset;
+        VideoTime origin = range.RestartAnimation ? Math.Max(start - offset, range.Start) : start - offset;
         return new(inputs.SimulationVersion, origin, Sample);
 
         (FrameContext, ComponentInputs) Sample(double source)
@@ -30,7 +30,7 @@ internal sealed partial class FramePipeline
         }
     }
 
-    private FrameContext ScriptFrame(double source, FrameRate? sampleRate = null)
+    private FrameContext ScriptFrame(VideoTime source, FrameRate? sampleRate = null)
     {
         var range = file.Document.Range;
         // Ordinary selections preserve timeline history. Reset the simulation clock only when restarting animation.

@@ -1,23 +1,23 @@
-using System.Globalization;
+using NanoVideo.Core.Projects;
 using NanoVideo.Media;
 
 namespace NanoVideo.Desktop.Timeline;
 
-internal readonly record struct TimelineRange(double Duration, double Start, double Span)
+internal readonly record struct TimelineRange(VideoTime Duration, VideoTime Start, VideoTime Span)
 {
     private const double FIT_CONTENT_FRACTION = .9;
     private const double TRAILING_FRACTION = .5;
 
-    public double ContentDuration { get; init; } = Duration;
-    public double MinimumSpan => Math.Min(1d / AudioMix.SAMPLE_RATE, ContentDuration);
-    public double MaximumSpan => ContentDuration / FIT_CONTENT_FRACTION;
-    public double Extent => ContentDuration + Span * TRAILING_FRACTION;
-    public double MaximumStart => Math.Max(0, Extent - Span);
+    public VideoTime ContentDuration { get; init; } = Duration;
+    public VideoTime MinimumSpan => Math.Min(1d / AudioMix.SAMPLE_RATE, ContentDuration);
+    public VideoTime MaximumSpan => ContentDuration / FIT_CONTENT_FRACTION;
+    public VideoTime Extent => ContentDuration + Span * TRAILING_FRACTION;
+    public VideoTime MaximumStart => Math.Max(0, Extent - Span);
 
     public TimelineRange Fit() => this with { Start = 0, Span = MaximumSpan };
 
-    public double At(double fraction) => Start + Math.Clamp(fraction, 0, 1) * Span;
-    public double Pixel(double seconds, double width) => Span > 0 ? (seconds - Start) * width / Span : 0;
+    public VideoTime At(double fraction) => Start + Math.Clamp(fraction, 0, 1) * Span;
+    public double Pixel(VideoTime seconds, double width) => Span > 0 ? (seconds - Start) * width / Span : 0;
 
     public TimelineRange Zoom(double factor, double anchor)
     {
@@ -51,16 +51,10 @@ internal readonly record struct TimelineRange(double Duration, double Start, dou
         return (this with { Span = next }).MoveTo(left ? anchor - next : anchor);
     }
 
-    public TimelineRange Pan(double seconds) => MoveTo(Start + seconds);
+    public TimelineRange Pan(VideoTime seconds) => MoveTo(Start + seconds);
 
-    public TimelineRange MoveTo(double start) => this with { Start = Math.Clamp(start, 0, MaximumStart) };
+    public TimelineRange MoveTo(VideoTime start) => this with { Start = Math.Clamp(start, 0, MaximumStart) };
 
-    public static string Format(double seconds, bool milliseconds = true, bool microseconds = false)
-    {
-        var ticks = microseconds ? TimeSpan.TicksPerMicrosecond : TimeSpan.TicksPerMillisecond;
-        var time = TimeSpan.FromTicks((long)Math.Round(seconds * (TimeSpan.TicksPerSecond / ticks)) * ticks);
-        var prefix = time.TotalHours >= 1 ? $"{(int)time.TotalHours:00}:" : "";
-        var format = microseconds ? @"mm\:ss\.ffffff" : milliseconds ? @"mm\:ss\.fff" : @"mm\:ss";
-        return prefix + time.ToString(format, CultureInfo.InvariantCulture);
-    }
+    public static string Format(VideoTime time, bool milliseconds = true, bool microseconds = false) =>
+        time.FormatClock(milliseconds, microseconds, compact: true);
 }

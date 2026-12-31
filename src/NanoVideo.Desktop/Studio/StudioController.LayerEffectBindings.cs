@@ -81,7 +81,8 @@ internal sealed partial class StudioController
             {
                 ItemsSource = choices.Select(choice => choice.Name).ToArray(), Name = "LayerEffectSource",
                 SelectedIndex = Array.FindIndex(choices, item => item.Id == current),
-                PlaceholderText = UiLanguage.Get("SequenceUnbound"), HorizontalAlignment = HorizontalAlignment.Stretch
+                PlaceholderText = UiLanguage.Get(current == Guid.Empty ? "SequenceUnbound" : "MusicMissing"),
+                HorizontalAlignment = HorizontalAlignment.Stretch
             };
             Control content = field;
             if (LayerEffectField(asset, instance, port, false) != null)
@@ -143,11 +144,7 @@ internal sealed partial class StudioController
                         .Select(source => (source.Address!.Value.ObjectId, source.Label));
                 }
                 var kind = ObjectPort(asset, port)?.ObjectKind ?? ComponentObjectKind.Any;
-                return Document.Sequence.Tracks.Select(track => (track.Id, track.Name))
-                    .Concat(Document.Sequence.Tracks.SelectMany(track => track.Clips).Select(clip => (clip.Id, clip.Name)))
-                    .Concat(Document.Assets.Select(item => (item.Id, item.Name)))
-                    .Concat(Document.Resources.Select(item => (item.Id, item.Name)))
-                    .Where(item => ComponentObjects.Accepts(kind, Document, item.Id));
+                return ComponentObjectChoices(kind);
             default:
                 return [];
         }
@@ -156,7 +153,7 @@ internal sealed partial class StudioController
     private ScriptPort? ObjectPort(GraphAsset asset, LayerEffectPort port)
     {
         var owner = asset.Definition!.Components.FirstOrDefault(item => item.Id == port.Target.ObjectId);
-        return CurrentComponents.FirstOrDefault(schema => schema.ScriptId == owner?.ScriptId)?.Inputs
+        return owner is null ? null : CurrentComponents.FirstOrDefault(schema => schema.ScriptId == owner.ScriptId)?.ExpandInputs(owner)
             .FirstOrDefault(input => input.Type == "Object" && input.Id == port.Target.Property);
     }
 

@@ -3,9 +3,9 @@ using NanoVideo.Localization;
 
 namespace NanoVideo.Core.Projects;
 
-public sealed record VideoRange(double Start = 0, double? End = null, bool RestartAnimation = false)
+public sealed record VideoRange(VideoTime Start = default, VideoTime? End = null, bool RestartAnimation = false)
 {
-    public double Duration(double sourceLength)
+    public VideoTime Duration(VideoTime sourceLength)
     {
         var end = End ?? sourceLength;
         if (!double.IsFinite(Start) || !double.IsFinite(end) || Start < 0 || end > sourceLength + 1e-6 ||
@@ -16,7 +16,7 @@ public sealed record VideoRange(double Start = 0, double? End = null, bool Resta
         return end - Start;
     }
 
-    public FrameContext Map(FrameContext frame, double sourceLength)
+    public FrameContext Map(FrameContext frame, VideoTime sourceLength)
     {
         var local = frame.TimeSeconds;
         var source = local + Start;
@@ -25,7 +25,7 @@ public sealed record VideoRange(double Start = 0, double? End = null, bool Resta
         var rate = frame.FrameRate;
         return frame with
         {
-            FrameIndex = frame.FrameIndex + (long)Math.Floor(Math.BitIncrement(offset * rate.Numerator / rate.Denominator)),
+            FrameIndex = frame.FrameIndex + (long)Math.Floor(Math.BitIncrement(offset.TotalSeconds * rate.Numerator / rate.Denominator)),
             AnimationSeconds = local + offset,
             LocalSeconds = local,
             MediaSeconds = source,

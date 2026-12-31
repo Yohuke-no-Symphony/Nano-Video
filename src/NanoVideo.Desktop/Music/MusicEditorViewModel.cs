@@ -14,7 +14,7 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
     private readonly ILookup<Guid, PropertyDriver> references;
     private readonly Stack<MusicEditSnapshot> undo = [];
     private readonly Stack<MusicEditSnapshot> redo = [];
-    private readonly double compositionDuration;
+    private readonly VideoTime compositionDuration;
     private MusicRow? selected;
     private MusicOrigin? origin;
     private ProjectAsset? asset;
@@ -114,10 +114,12 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
         set => Update(nameof(HighHz), item => item with { HighHz = (double)(value ?? 0) });
     }
 
-    public decimal? PulseMs
+    public FrameRate FrameRate => file.Document.FrameRate;
+
+    public VideoTime PulseSeconds
     {
-        get => (decimal?)Current?.PulseSeconds * 1000;
-        set => Update(nameof(PulseMs), item => item with { PulseSeconds = (double)(value ?? 0) / 1000 });
+        get => Current?.PulseSeconds ?? VideoTime.Zero;
+        set => Update(nameof(PulseSeconds), item => item with { PulseSeconds = value });
     }
 
     public string[] Channels { get; } = NumberChoices(1, 16);
@@ -246,7 +248,7 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
             snapshot.AssetId, snapshot.Position, snapshot.Range);
     }
 
-    private void Select(MusicRow? row, Guid? assetId, double position, TimelineRange? range = null)
+    private void Select(MusicRow? row, Guid? assetId, VideoTime position, TimelineRange? range = null)
     {
         coalesce = null;
         selected = row;

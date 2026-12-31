@@ -5,6 +5,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Rendering;
+using NanoVideo.Scripting;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Studio;
@@ -105,6 +106,16 @@ internal sealed partial class StudioController
             return new(new(effect.Id, field, ["Material"], effect.Material?.MaterialId, clear) { Locked = locked },
                 id => Change(effect with { Material = SelectMaterial(document, effect.Material, id) }));
         }
+        var graph = document.Graphs.Concat(GraphPresets.All).FirstOrDefault(g => g.Id == effect.GraphId);
+        if (field == "Bindings.TextTiming")
+        {
+            return SupportsTextTiming(effect, graph) ? TimelineBinding("TextTiming") : throw ReferenceChanged();
+        }
+        if (field == "Bindings.Anchor")
+        {
+            return graph?.Kind is GraphKind.Generator or GraphKind.Filter && !UsesOnlyMaterial(effect)
+                ? TimelineBinding("Anchor") : throw ReferenceChanged();
+        }
         if (effect.Material is { } material &&
             (effect.Role != EffectRole.VisualEffect || field.StartsWith("Textures.", StringComparison.Ordinal)))
         {
@@ -120,7 +131,6 @@ internal sealed partial class StudioController
             }, id => Change(id.HasValue ? MaterialEdits.Override(effect, slot, WithTexture(shared, slot.Name, id)) :
                 MaterialEdits.FollowShared(effect, slot.Name)));
         }
-        var graph = document.Graphs.Concat(GraphPresets.All).FirstOrDefault(g => g.Id == effect.GraphId);
         if (field == nameof(EffectInstance.GraphId))
         {
             var graphKind = track.Clips.Any(clip => clip.Generator?.Id == effect.Id) ? GraphKind.Generator :
@@ -152,22 +162,45 @@ internal sealed partial class StudioController
         if (graph.Definition?.Ports.SingleOrDefault(port => port.Id.ToString("N") == key) is { } declared &&
             LayerEffectField(graph, effect, declared, locked) is { } target)
         {
-            return new(target, id => Change(effect.Bind(key, id)));
+            return new(target, id =>
+            {
+                if (target.ObjectKind is { } objectKind && id.HasValue && !ComponentObjects.Accepts(objectKind, document, id.Value))
+                {
+                    throw new InvalidOperationException(UiLanguage.Format("ScriptObjectTypeMismatch", declared.Label));
+                }
+                return Change(effect.Bind(key, id));
+            });
         }
         if (!Guid.TryParse(key, out var nodeId) || graph.Graph.Nodes.FirstOrDefault(node => node.Id == nodeId) is not { } input)
         {
             throw ReferenceChanged();
         }
         key = input.Id.ToString("N");
+        if (input.Kind == "LayerProperties")
+        {
+            return TimelineBinding(key);
+        }
         var blackboard = GraphBlackboard.Inputs(graph.Graph).Contains(input);
         var kind = InputAssetKind(input);
         var overridden = effect.Bindings.TryGetValue(key, out var binding);
         return new(new(effect.Id, field, InputTypes(kind), overridden ? binding : input.AssetId, true)
         {
             Locked = locked, RequiresAudio = kind == AssetKind.Audio, InheritedFrom = graph.Id, IsOverride = overridden,
-            TimelineSourceKind = kind
+            TimelineSourceKind = blackboard && input.Ports[0].Type == "Texture2D" ? null : kind,
+            HasAdditionalBindings = effect.AdditionalBindings.ContainsKey(key)
         }, id => blackboard ? EffectInputs.Bind(document, effect.Id, input.Id, id, GraphPresets.All) :
             Change(effect.Bind(key, id)));
+
+        AssetReferenceBinding TimelineBinding(string name)
+        {
+            var current = effect.Bindings.TryGetValue(name, out var value) ? (Guid?)value : null;
+            return new(new(effect.Id, field, ["Track", "Clip"], current, true)
+            {
+                Locked = locked,
+                HasAdditionalBindings = effect.AdditionalBindings.ContainsKey(name),
+                ObjectKind = name == "TextTiming" ? ComponentObjectKind.TextTiming : ComponentObjectKind.ImageSource
+            }, id => Change(effect.Bind(name, id)));
+        }
     }
 
     private static AssetKind InputAssetKind(VisualNode node) => node.Kind switch

@@ -24,16 +24,16 @@ public sealed class TimelineEngine
         chapters = markers.Where(m => m.Kind == MarkerKind.Chapter).ToArray();
     }
 
-    public double Duration { get; }
+    public VideoTime Duration { get; }
     public TimelineSequence Sequence { get; }
     public BlackboardSnapshot Blackboard { get; }
     public bool HasDrivers { get; }
 
-    public TimelineSample AtFrame(long frame, FrameRate rate) => At(frame * (double)rate.Denominator / rate.Numerator);
+    public TimelineSample AtFrame(long frame, FrameRate rate) => At(VideoTime.FromFrames(frame, rate));
 
-    public TimelineSample At(double time) => At(time, HasDrivers ? new PropertyFrame(Sequence, time) : null);
+    public TimelineSample At(VideoTime time) => At(time, HasDrivers ? new PropertyFrame(Sequence, time) : null);
 
-    public TimelineSample At(double time, PropertyFrame? properties)
+    public TimelineSample At(VideoTime time, PropertyFrame? properties)
     {
         if (!double.IsFinite(time))
         {
@@ -50,13 +50,13 @@ public sealed class TimelineEngine
         return new(time, tracks.ToArray(), ChapterAt(time)) { Properties = properties };
     }
 
-    public ChapterSample? ChapterAt(double time)
+    public ChapterSample? ChapterAt(VideoTime time)
     {
         var i = UpperBound(chapters, time, m => m.Start) - 1;
         ChapterSample? chapter = null;
         if (i >= 0)
         {
-            var end = i + 1 < chapters.Length ? Math.Min(chapters[i + 1].Start, Duration) : Duration;
+            VideoTime end = i + 1 < chapters.Length ? Math.Min(chapters[i + 1].Start, Duration) : Duration;
             if (end > time)
             {
                 chapter = new(chapters[i], i, time - chapters[i].Start, end - chapters[i].Start);
@@ -67,7 +67,7 @@ public sealed class TimelineEngine
 
     public TimelineMarker? Marker(Guid id) => Array.Find(markers, m => m.Id == id);
 
-    internal static int UpperBound<T>(T[] items, double seconds, Func<T, double> key)
+    internal static int UpperBound<T>(T[] items, VideoTime seconds, Func<T, VideoTime> key)
     {
         var a = 0;
         var b = items.Length;
@@ -86,7 +86,7 @@ public sealed class TimelineEngine
         return a;
     }
 
-    public static ClipTransform TransformAt(ClipTransform source, AnimationCurve[] curves, double seconds)
+    public static ClipTransform TransformAt(ClipTransform source, AnimationCurve[] curves, VideoTime seconds)
     {
         if (curves.Length == 0)
         {

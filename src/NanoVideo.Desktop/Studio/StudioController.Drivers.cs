@@ -47,7 +47,7 @@ internal sealed partial class StudioController
                 }
                 expandedDrivers.Add(address);
                 SequenceEditor.SetDrivers(row, list);
-            }, Manage);
+            }, Manage, Document.FrameRate);
             await dialog.ShowDialog(Window);
         });
 

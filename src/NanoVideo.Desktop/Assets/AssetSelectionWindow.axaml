@@ -3,10 +3,10 @@
         xmlns:a="using:NanoVideo.Desktop.Assets"
         xmlns:w="using:NanoVideo.Desktop.Workbench"
         x:Class="NanoVideo.Desktop.Assets.AssetSelectionWindow"
-        x:DataType="a:AssetSelectionViewModel" Title="{DynamicResource NV.InspectorSelectAsset}"
+        x:DataType="a:AssetSelectionViewModel" Title="{DynamicResource NV.PickerSelectObject}"
         Width="760" Height="460" MinWidth="544" MinHeight="320" ShowInTaskbar="False"
         Background="{DynamicResource WorkbenchBackground}" WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*">
     <w:WindowHeader x:Name="Header">
       <w:WindowHeader.SearchContent>
         <Grid Width="354" ColumnDefinitions="Auto,*">
@@ -24,7 +24,19 @@
         </Grid>
       </w:WindowHeader.SearchContent>
     </w:WindowHeader>
-    <Grid Grid.Row="1" Margin="14" RowDefinitions="*,Auto" ColumnDefinitions="*,1.12*" RowSpacing="12" ColumnSpacing="12">
+    <TabStrip x:Name="SourceTabs" Grid.Row="1" Margin="14,6,14,0" IsVisible="{Binding ShowSources}"
+              SelectedIndex="{Binding SourceIndex, Mode=TwoWay}">
+      <TabStrip.Styles>
+        <Style Selector="TabStripItem">
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="Padding" Value="10,4"/>
+          <Setter Property="MinHeight" Value="30"/>
+        </Style>
+      </TabStrip.Styles>
+      <TabStripItem Content="{DynamicResource NV.PickerProject}"/>
+      <TabStripItem Content="{DynamicResource NV.PickerTimeline}"/>
+    </TabStrip>
+    <Grid Grid.Row="2" Margin="14" RowDefinitions="*,Auto" ColumnDefinitions="*,1.12*" RowSpacing="12" ColumnSpacing="12">
       <ListBox x:Name="Options" ItemsSource="{Binding Matches}"
                SelectedItem="{Binding Selected, Mode=TwoWay}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                Background="{DynamicResource WorkbenchSurface}">
@@ -61,7 +73,8 @@
         </ListBox.ItemTemplate>
       </ListBox>
       <TextBlock IsVisible="{Binding Empty}" Text="{DynamicResource NV.InspectorNoMatches}"
-                 VerticalAlignment="Center" HorizontalAlignment="Center" Opacity=".7" />
+                 VerticalAlignment="Center" HorizontalAlignment="Center" Opacity=".7" Margin="0,80,0,0"
+                 IsHitTestVisible="False" />
       <Grid Grid.Column="1" RowDefinitions="*,Auto,Auto" RowSpacing="6">
         <Border CornerRadius="7" ClipToBounds="True" Background="#131517">
           <Panel>

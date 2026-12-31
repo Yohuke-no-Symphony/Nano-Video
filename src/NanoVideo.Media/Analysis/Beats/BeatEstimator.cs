@@ -127,6 +127,6 @@ internal static partial class BeatEstimator
         var coverage = support / events.Sum(onset => onset.Strength);
         var confidence = evidence * consistency * Math.Sqrt(observed) * (.2 + .8 * coverage);
         return new(Math.Clamp(bpm, options.MinimumBpm, options.MaximumBpm),
-            points.Select(sample => sample / (double)RATE).ToArray(), Math.Clamp(confidence, 0, 1));
+            points.Select(sample => VideoTime.FromSamples(sample, RATE)).ToArray(), Math.Clamp(confidence, 0, 1));
     }
 }

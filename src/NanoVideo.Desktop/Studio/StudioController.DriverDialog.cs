@@ -9,11 +9,12 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     internal static Window DriverDialog(UiLabel title, PropertyDriver? previous, DriverSource[] sources,
-        int count, Action<PropertyDriver> commit, Func<Window, Guid?, Task<DriverSource[]>>? manageMusic = null)
+        int count, Action<PropertyDriver> commit, Func<Window, Guid?, Task<DriverSource[]>>? manageMusic = null,
+        FrameRate? rate = null)
     {
         var original = previous ?? new PropertyDriver(Guid.NewGuid(), DriverOperation.Add);
         var model = new DriverEditorViewModel(original);
-        var view = new DriverEditorView(model, original, count);
+        var view = new DriverEditorView(model, original, count, rate);
         var mode = previous is null ? "DriverAddStep" : "DriverEdit";
         var window = Dialog(UiLanguage.Format("DriverNotice", title, UiLanguage.Get(mode)), view);
         var choices = new List<DriverSource> { new(UiLanguage.Get("DriverConstant"), 1) };
@@ -71,8 +72,8 @@ internal sealed partial class StudioController
                 var ratio = op == DriverOperation.Blend ? view.DriverWeight.Read().X : original.Weight;
                 var mapped = model.HasMapping;
                 var bounds = mapped ? view.DriverInput.Read() : default;
-                var attackSeconds = model.HasEnvelope ? view.DriverAttack.Read().Scalar / 1000 : 0;
-                var releaseSeconds = model.HasEnvelope ? view.DriverRelease.Read().Scalar / 1000 : 0;
+                var attackSeconds = model.HasEnvelope ? view.DriverAttack.Read().Scalar : 0;
+                var releaseSeconds = model.HasEnvelope ? view.DriverRelease.Read().Scalar : 0;
                 if (attackSeconds < 0 || releaseSeconds < 0 ||
                     limit && Enumerable.Range(0, count).Any(i => min[i] > max[i]) ||
                     op == DriverOperation.Blend && ratio is < 0 or > 1 || mapped && bounds.X == bounds.Y)

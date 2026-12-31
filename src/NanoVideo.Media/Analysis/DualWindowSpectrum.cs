@@ -95,14 +95,14 @@ public sealed partial class DualWindowSpectrum
     }
 
     public int FrameCount { get; }
-    public double DurationSeconds { get; }
+    public VideoTime DurationSeconds { get; }
 
     /// <summary>Analyze the whole stereo track at its source sample rate with one reference level across bands.</summary>
     public static Task<DualWindowSpectrum> LoadAsync(string path, FrameRate frameRate, CancellationToken token = default) =>
         LoadCoreAsync(path, frameRate, null, token);
 
     /// <summary>Analyze overlapping inputs on the mixed timeline channels with the same dual windows and normalization.</summary>
-    public static async Task<DualWindowSpectrum> FromMixAsync(AudioMix mix, double start, double duration,
+    public static async Task<DualWindowSpectrum> FromMixAsync(AudioMix mix, VideoTime start, VideoTime duration,
         FrameRate frameRate, IProgress<SpectrumProgress>? progress, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -142,10 +142,10 @@ public sealed partial class DualWindowSpectrum
             .ConfigureAwait(false);
     }
 
-    public float[] SpectrumAt(double seconds) => Slice(seconds, 0, BANDS);
+    public float[] SpectrumAt(VideoTime seconds) => Slice(seconds, 0, BANDS);
 
     /// <summary>Return envelopes for bass, midrange, treble and the full band, in that order.</summary>
-    public float[] LevelsAt(double seconds) => Slice(seconds, BANDS, 4);
+    public float[] LevelsAt(VideoTime seconds) => Slice(seconds, BANDS, 4);
 
     private float[] Slice(double seconds, int first, int count)
     {

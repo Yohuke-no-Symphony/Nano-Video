@@ -146,7 +146,7 @@ internal sealed class FramePropertySet
     public ComponentFrame? Latest => latest is { Error: null } ready ? ready : null;
     public ComponentFrame? LatestEvaluation => latest;
 
-    internal ComponentFrame? EvaluationAt(double seconds) =>
+    internal ComponentFrame? EvaluationAt(VideoTime seconds) =>
         latest is { } frame && Math.Abs(frame.Time - seconds) < 1e-8 ? frame : recorded.Find(seconds);
 
     internal void RecordEvaluation(ComponentFrame frame, bool recording)
@@ -162,7 +162,7 @@ internal sealed class FramePropertySet
         latest = frame;
     }
 
-    public PropertyFrame At(double seconds, Func<DriverSignal, PropertyValue?>? signals = null,
+    public PropertyFrame At(VideoTime seconds, Func<DriverSignal, PropertyValue?>? signals = null,
         FrameContext? context = null, CancellationToken token = default, double? eventWindow = null)
     {
         if (signals is null && EvaluationAt(seconds) is { Error: null } ready)
@@ -184,7 +184,7 @@ internal sealed class FramePropertySet
         double? eventWindow = null) =>
         CreateFrame(frame.Time, signal => frame.Read(signal) ?? music?.Invoke(signal), frame.Inactive, context, token, eventWindow);
 
-    private PropertyFrame CreateFrame(double seconds, Func<DriverSignal, PropertyValue?>? signals, IReadOnlySet<Guid>? inactive,
+    private PropertyFrame CreateFrame(VideoTime seconds, Func<DriverSignal, PropertyValue?>? signals, IReadOnlySet<Guid>? inactive,
         FrameContext? context, CancellationToken token, double? eventWindow)
     {
         if (logic.Count == 0)

@@ -180,6 +180,12 @@ public static class NodeInputs
     public static bool UsesClock(VisualNode node, string portId) =>
         (node.Kind, portId) is ("Beat" or "Oscillator", "seconds") or ("Pulse", "phase");
 
+    /// <summary>Includes built-in seconds inputs in graphs saved before time widgets were available.</summary>
+    public static bool IsTime(VisualNode node, NodePort port) =>
+        !port.IsOutput && port.Type == "Number" && (port.Widget == "time" ||
+            (node.Kind, port.Id) is ("Beat", "seconds" or "offset") or ("Oscillator", "seconds")
+                or ("VfxInitialize", "life" or "lifeSpread") or ("VfxTrail", "duration"));
+
     public static double DragStep(VisualNode node, string portId) => (node.Kind, portId) switch
     {
         ("Transform", "x" or "y" or "pivotX" or "pivotY" or "angle") => 1,

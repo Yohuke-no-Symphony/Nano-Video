@@ -24,7 +24,7 @@ public sealed class VectorCurveTests
         var restored = JsonSerializer.Deserialize<AnimationCurve>(JsonSerializer.Serialize(curve))!;
         Assert.Equal(3, restored.Channels);
         Assert.Equal(25, restored.EvaluateValue(1).Y);
-        Assert.Equal(.5, edited.Time);
+        Assert.Equal(.5, edited.Time.TotalSeconds);
         Assert.Equal(edited, restored.KeyAt(.5));
         Assert.Throws<InvalidOperationException>(() => restored.EvaluateVector(1));
         Assert.Throws<ArgumentException>(() => key.WithValue(new Vector2(3, 4)));
@@ -88,7 +88,7 @@ public sealed class VectorCurveTests
         curve = curve.InsertVectorKey(.5).InsertVectorKey(2.5).InsertVectorKey(4.5).InsertVectorKey(-2);
         Assert.Same(curve, curve.InsertVectorKey(.5));
         var times = Enumerable.Range(-120, 421).Select(i => i / 60d)
-            .Concat(curve.Keys.SelectMany(k => new[] { k.Time - 1e-9, k.Time, k.Time + 1e-9 }));
+            .Concat(curve.Keys.SelectMany(k => new double[] { k.Time - 1e-9, k.Time, k.Time + 1e-9 }));
         foreach (var t in times)
         {
             var u = Math.Clamp((t + 1) / 3, 0, 1);

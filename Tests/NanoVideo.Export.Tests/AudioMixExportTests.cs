@@ -30,7 +30,7 @@ public sealed class AudioMixExportTests
         await VideoExport.RunAsync(file, output, default);
         Assert.True(player.IsPlaying);
         using var exported = await AudioSource.LoadAsync(output);
-        Assert.InRange(exported.DurationSeconds, .98, 1.05);
+        Assert.InRange(exported.DurationSeconds.TotalSeconds, .98, 1.05);
         Assert.True(exported.Analyze(.25).Energy > .1);
         Assert.True(exported.Analyze(.8).Energy < .001);
     }
@@ -60,7 +60,7 @@ public sealed class AudioMixExportTests
         var output = Path.Combine(audio.DirectoryPath, "mix.mp4");
         await VideoExport.RunAsync(file, output, default);
         using var exported = await AudioSource.LoadAsync(output);
-        Assert.InRange(exported.DurationSeconds, 1.245, 1.28);
+        Assert.InRange(exported.DurationSeconds.TotalSeconds, 1.245, 1.28);
         Assert.InRange(exported.Analyze(.10).Energy, .08f, .10f);
         Assert.InRange(exported.Analyze(.65).Energy, .16f, .19f);
         Assert.InRange(exported.Analyze(.9).Energy, 0, .001f);

@@ -88,8 +88,8 @@ public sealed class MusicReplacementWindowTests : IDisposable
         using var approved = new MusicReplacementViewModel(file, clip.Id, selection, editor.BeatTargets);
         await approved.Pending;
         Assert.True(approved.CanSave, approved.Status);
-        Assert.Equal(2.5, approved.Result!.Sequence.Markers[0].Start);
-        Assert.Equal(2.5, approved.Result.Sequence.Tracks[1].Clips[0].Curves[0].Keys[1].Time);
+        Assert.Equal(2.5, approved.Result!.Sequence.Markers[0].Start.TotalSeconds);
+        Assert.Equal(2.5, approved.Result.Sequence.Tracks[1].Clips[0].Curves[0].Keys[1].Time.TotalSeconds);
         editor.Show(document with { TimelineId = Guid.NewGuid() });
         Assert.True(editor.BeatTargets.IsEmpty);
     }

@@ -2,11 +2,11 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
 
-public sealed record TimelineSample(double Seconds, TrackSample[] Tracks, ChapterSample? Chapter)
+public sealed record TimelineSample(VideoTime Seconds, TrackSample[] Tracks, ChapterSample? Chapter)
 {
     public PropertyFrame? Properties { get; init; }
 
-    public Clip Layer(Clip source, double localSeconds)
+    public Clip Layer(Clip source, VideoTime localSeconds)
     {
         var properties = Properties;
         var clip = LayerChannels.At(source, localSeconds);

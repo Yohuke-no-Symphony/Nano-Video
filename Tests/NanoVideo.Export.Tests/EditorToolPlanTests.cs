@@ -101,8 +101,8 @@ public sealed class EditorToolPlanTests
         var snapshot = EditorSnapshot.From(applied, REVISION + 1);
         var edited = Assert.Single(snapshot.Clips);
         Assert.Equal("e\u0301🎵", edited.Text);
-        Assert.Equal(.075, edited.Timing[0].StartSeconds);
-        Assert.Equal(.625, edited.Timing[1].StartSeconds);
+        Assert.Equal(.075, edited.Timing[0].StartSeconds.TotalSeconds);
+        Assert.Equal(.625, edited.Timing[1].StartSeconds.TotalSeconds);
         var history = new ProjectHistory();
         history.Record(document);
         var before = history.Undo(applied);
@@ -111,7 +111,7 @@ public sealed class EditorToolPlanTests
         var after = history.Redo(before);
         Assert.Equal(edited.Timing.ToArray(), after.Sequence.Tracks[0].Clips[0].Text!.Timing);
         after.Sequence.Tracks[0].Clips[0].Text!.Timing[0] = new(0, 2, 0, .1);
-        Assert.Equal(.075, edited.Timing[0].StartSeconds);
+        Assert.Equal(.075, edited.Timing[0].StartSeconds.TotalSeconds);
     }
 
     [Fact]

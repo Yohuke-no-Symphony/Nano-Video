@@ -92,8 +92,8 @@ public sealed class ComponentBatchPipelineTests : IDisposable
                 var saved = component.Parameters["gain"].Scalar;
                 Assert.Equal(clip.Id, frame.Inputs(component.Id)!.ObjectId);
                 Assert.Equal(saved, frame.Input(component.Id, "gain")!.Value.Scalar);
-                Assert.Equal(saved + .5 - clip.Start, frame.Read(component.Id, "value")!.Value.Scalar);
-                Assert.Equal(clip.SourceTime(.5), frame.Read(component.Id, "source")!.Value.Scalar);
+                Assert.Equal(saved + .5 - clip.Start.TotalSeconds, frame.Read(component.Id, "value")!.Value.Scalar);
+                Assert.Equal(clip.SourceTime(.5).TotalSeconds, frame.Read(component.Id, "source")!.Value.Scalar);
             }
         }
         using var recorded = await pipeline.RecordPreviewAsync(new(31, file.Document.FrameRate), default, null);

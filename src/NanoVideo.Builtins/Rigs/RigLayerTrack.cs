@@ -40,7 +40,7 @@ internal sealed class RigLayerTrack
     internal RigStateSample Initial { get; }
     internal bool Conditional => layer.Mode == RigLayerMode.Conditional;
 
-    internal RigStateSample Timed(double clock)
+    internal RigStateSample Timed(VideoTime clock)
     {
         var low = 0;
         var high = schedule.Length;
@@ -76,7 +76,7 @@ internal sealed class RigLayerTrack
         return [.. result];
     }
 
-    internal RigStateSample Step(RigStateSample current, double clock, Dictionary<Guid, double> inputs)
+    internal RigStateSample Step(RigStateSample current, VideoTime clock, Dictionary<Guid, double> inputs)
     {
         if (current.ExitDepth == 0 || layer.Muted)
         {
@@ -117,8 +117,7 @@ internal sealed class RigLayerTrack
                 {
                     var graph = depth == 0 ? layer.States : origin.Path[depth - 1].SubMachine!.States;
                     var path = Descend(origin.Path[..depth], graph.Single(s => s.Id == edge.To), edge.DestinationStateId);
-                    var seconds = edge.NormalizedFade
-                        ? edge.Fade * sampler.Duration(origin.State, inputs) / origin.State.Speed : edge.Fade;
+                    var seconds = edge.FadeDuration(sampler.Duration(origin.State, inputs), origin.State.Speed);
                     var snapshot = fading ? Pose(current, clock, inputs) : null;
                     return new(path, clock, edge.Offset, seconds > 0
                         ? new(edge, current with { Fade = null }, seconds, snapshot) : null);
@@ -138,7 +137,7 @@ internal sealed class RigLayerTrack
         return current;
     }
 
-    private (RigTransition Edge, int Depth)? Find(RigStateSample sample, RigFade? interrupt, double clock,
+    private (RigTransition Edge, int Depth)? Find(RigStateSample sample, RigFade? interrupt, VideoTime clock,
         IReadOnlyDictionary<Guid, double> inputs)
     {
         var last = sample.ExitDepth < 0 ? sample.Path.Length : sample.ExitDepth;
@@ -206,7 +205,7 @@ internal sealed class RigLayerTrack
         _ => false
     };
 
-    private RigPoseMix Pose(RigStateSample sample, double clock, IReadOnlyDictionary<Guid, double> inputs)
+    private RigPoseMix Pose(RigStateSample sample, VideoTime clock, IReadOnlyDictionary<Guid, double> inputs)
     {
         if (sample.StoppedPose is { } stopped)
         {
@@ -224,7 +223,7 @@ internal sealed class RigLayerTrack
         return pose;
     }
 
-    internal RigLayerStatus Apply(RigStateSample sample, double clock, IReadOnlyDictionary<Guid, double> inputs,
+    internal RigLayerStatus Apply(RigStateSample sample, VideoTime clock, IReadOnlyDictionary<Guid, double> inputs,
         Dictionary<string, PropertyValue> values, Dictionary<string, PropertyValue> defaults)
     {
         var pose = Pose(sample, clock, inputs);

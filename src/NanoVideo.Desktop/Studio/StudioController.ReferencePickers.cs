@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.VisualTree;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Studio;
@@ -36,6 +37,7 @@ internal sealed partial class StudioController
         BuiltinChoice[]? builtins = null)
     {
         var original = Document;
+        var project = ProjectId;
         var path = File?.Path;
         var selected = picker.SelectedIndex;
         var updating = false;
@@ -43,7 +45,8 @@ internal sealed partial class StudioController
         var action = target.Field == nameof(TextLayer.StyleId) ? UiLanguage.Resource("InspectorLinkStyle") :
             UiLanguage.Resource("InspectorAssignAsset", type);
 
-        bool Current() => ReferenceEquals(original, Document) && path == File?.Path && picker.IsAttachedToVisualTree();
+        bool Current() => project == ProjectId && ReferenceEquals(original, Document) && path == File?.Path &&
+            picker.IsAttachedToVisualTree();
 
         Guid? ReferenceAt(int index) => index >= 0 && index < options.Length
             ? options[index] ?? (target.IsInherited ? target.AssetId : null)
@@ -53,7 +56,14 @@ internal sealed partial class StudioController
         {
             if (Current() && ReferenceAt(picker.SelectedIndex) is { } id)
             {
-                TryPingAsset(id);
+                if (target.AcceptsTimeline(original.Sequence, id))
+                {
+                    PingTimelineObject(id);
+                }
+                else
+                {
+                    TryPingAsset(id);
+                }
             }
         }
 
@@ -128,9 +138,9 @@ internal sealed partial class StudioController
 
         string[] allowedTypes = [.. target.AcceptedTypes, .. builtins?.Select(item => item.Id) ?? [],
             .. target.TimelineSourceKind.HasValue ? new[] { "Track", "Clip" } : []];
-        var control = new AssetReferencePicker(picker, action, Current, Describe, allowedTypes, Reject, row =>
+        bool Drop(Guid id)
         {
-            var index = Array.IndexOf(options, (Guid?)row.Id);
+            var index = Array.IndexOf(options, (Guid?)id);
             if (index < 0)
             {
                 return false;
@@ -141,14 +151,35 @@ internal sealed partial class StudioController
                 return picker.SelectedIndex == index;
             }
             return Set(index);
-        }, Ping)
+        }
+        string? TimelineDrop(TimelineObjectDrag drag, bool dropping)
         {
-            Name = "AssetReference", Tag = target, IsEnabled = !target.Locked
+            if (!Current() || project != drag.ProjectId || !ReferenceEquals(original, drag.Document))
+            {
+                return UiLanguage.Get("InspectorReferenceGone");
+            }
+            if (!options.Contains(drag.Id) || !target.AcceptsTimeline(original.Sequence, drag.Id))
+            {
+                return UiLanguage.Get("PickerIncompatible");
+            }
+            return !dropping || Drop(drag.Id) ? null : UiLanguage.Get("InspectorReferenceGone");
+        }
+        var control = new AssetReferencePicker(picker, action, Current, Describe, allowedTypes, Reject, row => Drop(row.Id), Ping)
+        {
+            Name = "AssetReference", Tag = target, IsEnabled = !target.Locked,
+            TimelineDrop = target.AllowsTimeline ? TimelineDrop : null
         };
         control.OpenRequested += () =>
         {
-            if (Current() && ReferenceAt(picker.SelectedIndex) is { } id &&
-                assets.Model.Find(id) is { Missing: false } row)
+            if (!Current() || ReferenceAt(picker.SelectedIndex) is not { } id)
+            {
+                return;
+            }
+            if (target.AcceptsTimeline(original.Sequence, id))
+            {
+                PingTimelineObject(id, select: true);
+            }
+            else if (assets.Model.Find(id) is { Missing: false } row)
             {
                 if (row.Timeline && target.Field == nameof(ClipComponentStack.Content) &&
                     Document.Sequence.Tracks.Any(track => track.Clips.Any(clip =>
@@ -202,10 +233,9 @@ internal sealed partial class StudioController
         {
             control.ReferenceConfirmed += index => Set(index);
         }
-        if (thumbnail && target.AcceptedTypes.Any(typeName => typeName is "Material" or "Image" or "Video"))
-        {
-            control.EnablePreview();
-        }
+        var large = thumbnail && !target.AllowsTimeline &&
+            target.AcceptedTypes.Any(typeName => typeName is "Material" or "Image" or "Video");
+        control.EnablePreview(compact: !large, thumbnail: thumbnail);
         if (target.AssetId is { } value && assets.Model.Find(value) is { } current)
         {
             ToolTip.SetTip(control, current.FilePath ?? current.Name);
@@ -213,5 +243,22 @@ internal sealed partial class StudioController
             control.ContextMenu.Items.Add(WorkbenchMenu.Item("Reveal", UiLanguage.Get("InspectorLocate"), () => LocateAsset(value)));
         }
         return control;
+    }
+
+    private void PingTimelineObject(Guid id, bool select = false)
+    {
+        if (Closing || Document.Sequence.Tracks.FirstOrDefault(track =>
+                track.Id == id || track.Clips.Any(clip => clip.Id == id)) is not { } owner)
+        {
+            return;
+        }
+        Window.Workbench.Show(WorkbenchPanel.Timeline, focus: false);
+        var clip = owner.Clips.FirstOrDefault(item => item.Id == id);
+        tracks.Ping(owner, clip);
+        if (select)
+        {
+            SequenceEditor.Select(new(owner.Id, clip?.Id));
+            Window.Workbench.Show(WorkbenchPanel.Properties, focus: false);
+        }
     }
 }

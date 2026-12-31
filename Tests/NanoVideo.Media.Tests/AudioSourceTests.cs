@@ -80,7 +80,7 @@ public sealed class AudioSourceTests
         player.Seek(2.5);
         await UntilAsync(device, () => !player.IsPlaying);
         Assert.Null(player.Error);
-        Assert.InRange(player.PositionSeconds, 2.7, 3.1);
+        Assert.InRange<double>(player.PositionSeconds, 2.7, 3.1);
         player.Stop();
         Assert.Equal(0, player.PositionSeconds);
     }

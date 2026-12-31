@@ -55,18 +55,23 @@ internal sealed partial class StudioController
 
     private static AssetReferenceField ComponentObjectField(ScriptComponent component, ScriptPort port, bool locked)
     {
+        var source = ComponentObjects.SourceKind(port.ObjectKind);
         string[] types = port.ObjectKind switch
         {
-            ComponentObjectKind.Any => ["Track", "Clip", "Image", "Video", "Audio", "Midi", "Material", "TextStyle", "Font", "Include", "File"],
+            ComponentObjectKind.Any => ["Track", "Clip", "Image", "Video", "Audio", "Midi", "Material", "TextStyle", "Font",
+                "Include", "File", "TextAsset", "DataAsset", "Rig", "RigPose", "RigAnimation", "RigAnimator"],
             ComponentObjectKind.Texture => InputTypes(AssetKind.Image),
             ComponentObjectKind.TextTrack => ["Track"],
             ComponentObjectKind.TextClip => ["Clip"],
+            ComponentObjectKind.TextTiming => ["Track", "Clip"],
             ComponentObjectKind.Audio => InputTypes(AssetKind.Audio),
+            _ when source.HasValue => InputTypes(source.Value),
             _ => [port.ObjectKind.ToString()]
         };
         return new(component.Id, "Objects." + port.Id, types, component.Objects.TryGetValue(port.Id, out var id) ? id : null, true)
         {
-            Locked = locked, RequiresAudio = port.ObjectKind == ComponentObjectKind.Audio
+            Locked = locked, RequiresAudio = port.ObjectKind == ComponentObjectKind.Audio || source == AssetKind.Audio,
+            TimelineSourceKind = source, ObjectKind = port.ObjectKind
         };
     }
 

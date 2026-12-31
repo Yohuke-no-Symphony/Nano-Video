@@ -293,7 +293,7 @@ public sealed class VfxPipelineTests : IDisposable
         {
             var clip = edited.Tracks[0].Clips.Last();
             var effect = Assert.Single(clip.Effects);
-            Assert.Equal(edited == restored ? 0 : 1.5, effect.SimulationOffset);
+            Assert.Equal(edited == restored ? 0 : 1.5, effect.SimulationOffset.TotalSeconds);
             using var renderer = await FramePipeline.LoadAsync(file with { Document = file.Document with { Sequence = edited } }, default);
             Assert.Equal(expected, await Draw(renderer, 93));
         }

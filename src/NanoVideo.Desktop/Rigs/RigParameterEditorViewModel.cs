@@ -35,6 +35,7 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
         DeleteKey = new(Remove);
     }
 
+    public FrameRate? FrameRate { get; init; }
     public RelayCommand Reset { get; }
     public RelayCommand InsertKey { get; }
     public RelayCommand DeleteKey { get; }
@@ -69,7 +70,7 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
     public bool Curve => Source == RigParameterSource.Curve;
     public string ValueLabel => UiLanguage.Get(Source is RigParameterSource.Component or RigParameterSource.Curve
         ? "RigInput.Fallback" : "RigInput.Value");
-    public string[] KeyNames => [.. Keys.Select((k, i) => $"{i + 1} · {k.Time:0.######} s")];
+    public string[] KeyNames => [.. Keys.Select((k, i) => $"{i + 1} · {k.Time.Format()}")];
     public string[] Interpolations => [.. Enum.GetNames<InterpolationKind>().Select(s => UiLanguage.Get("Interpolation" + s))];
     public bool HasKey => Curve && Selected is not null;
     public bool Interpolated => HasKey && !Integer;

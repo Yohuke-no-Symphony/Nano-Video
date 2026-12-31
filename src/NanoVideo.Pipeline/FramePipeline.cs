@@ -110,13 +110,13 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     }
 
     public SKSizeI Size => new(file.Document.Width, file.Document.Height);
-    public double Duration => file.Document.Range.Duration(SourceDuration);
-    private double AnimationDuration => file.Document.Range.RestartAnimation ? Duration : SourceDuration;
-    public double SourceDuration => engine.Duration;
+    public VideoTime Duration => file.Document.Range.Duration(SourceDuration);
+    private VideoTime AnimationDuration => file.Document.Range.RestartAnimation ? Duration : SourceDuration;
+    public VideoTime SourceDuration => engine.Duration;
     public ScorePerformance? Performance(Guid id) => scores.GetValueOrDefault(id);
     public string? AudioContentHash(Guid id) => tracks.GetValueOrDefault(id)?.ContentHash;
-    public double TrackLength(Guid id) => tracks.GetValueOrDefault(id)?.DurationSeconds ?? 0;
-    public double AudioOffset(Guid id) => videos.GetValueOrDefault(id)?.Info.AudioOffsetSeconds ?? 0;
+    public VideoTime TrackLength(Guid id) => tracks.GetValueOrDefault(id)?.DurationSeconds ?? 0;
+    public VideoTime AudioOffset(Guid id) => videos.GetValueOrDefault(id)?.Info.AudioOffsetSeconds ?? 0;
 
     public static async Task<FramePipeline> LoadAsync(ProjectFile file, CancellationToken token, bool trusted = false,
         IProgress<SpectrumProgress>? spectrumProgress = null, HardwareMode decodeMode = HardwareMode.Auto,
@@ -218,6 +218,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 throw new InvalidDataException(compiled.Message);
             }
             pipeline.BindComponents(compiled, trusted, scriptAssets);
+            referenced.UnionWith(pipeline.componentSources.Select(source => source.Id));
             pipeline.ValidateAnimatorOutputs();
             var projectWorker = pipeline.componentWorker;
             foreach (var (graph, node) in nodes.Where(n => n.Node.Kind is "Code" or "Draw"))
@@ -308,7 +309,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     }
 
     private async ValueTask<Action<SKCanvas>> RunGraph(EffectInstance effect, FrameContext frame, TimelineSample sample,
-        double local, Action<SKCanvas> first, CancellationToken token, Action<SKCanvas>? second = null, double progress = 0)
+        VideoTime local, Action<SKCanvas> first, CancellationToken token, Action<SKCanvas>? second = null, double progress = 0)
     {
         if (!effect.ActiveAt(local) || !effect.UsesGraph && effect.Material is null)
         {
@@ -682,7 +683,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             {
                 worker.DisposeAsync().AsTask().GetAwaiter().GetResult();
             }
-            foreach (var source in combined.Values)
+            foreach (var source in combined.Values.Concat(componentMixes.Values))
             {
                 source.Mix?.Dispose();
             }

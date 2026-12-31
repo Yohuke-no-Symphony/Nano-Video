@@ -114,15 +114,15 @@ public sealed class BatchIsolationTests
             Assert.All(studio.Document.Sequence.Tracks[0].Clips, clip =>
             {
                 Assert.Equal("Original", clip.Text!.Content);
-                Assert.Equal(.75, clip.Curves[0].Keys[0].Time);
+                Assert.Equal(.75, clip.Curves[0].Keys[0].Time.TotalSeconds);
             });
             studio.Edits.RestoreTimeline(timeline, true, manual);
             Assert.Null(studio.Edits.Peek(timeline, true));
-            Assert.All(studio.Document.Sequence.Tracks[0].Clips, clip => Assert.Equal(.5, clip.Curves[0].Keys[0].Time));
+            Assert.All(studio.Document.Sequence.Tracks[0].Clips, clip => Assert.Equal(.5, clip.Curves[0].Keys[0].Time.TotalSeconds));
             studio.Edits.RestoreTimeline(timeline, false, manual);
             studio.Edits.RestoreTimeline(timeline, false, step);
             Assert.Equal(["first", "second"], studio.Document.Sequence.Tracks[0].Clips.Select(clip => clip.Text!.Content));
-            Assert.All(studio.Document.Sequence.Tracks[0].Clips, clip => Assert.Equal(.75, clip.Curves[0].Keys[0].Time));
+            Assert.All(studio.Document.Sequence.Tracks[0].Clips, clip => Assert.Equal(.75, clip.Curves[0].Keys[0].Time.TotalSeconds));
         });
 
     private static async Task Verify(Action<StudioController, ProjectFile, TimelineEditorViewModel> run)

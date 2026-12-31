@@ -86,7 +86,7 @@ internal sealed partial class StudioController
         {
             Kind = kind, Duration = kind == MarkerKind.Region ? Math.Max(marker.Duration, 1) : 0
         }));
-        SequenceNumber(UiLanguage.Resource("SequenceStart"), marker.Start, value => Update(marker with { Start = value }));
+        SequenceTime(UiLanguage.Resource("SequenceStart"), marker.Start, value => Update(marker with { Start = value }));
         if (marker.Kind == MarkerKind.Point)
         {
             properties.Children.Add(WorkbenchTemplates.MarkerAlignment(new(Document.Sequence.AlignmentMarkerId == marker.Id,
@@ -94,7 +94,7 @@ internal sealed partial class StudioController
         }
         if (marker.Kind == MarkerKind.Region)
         {
-            SequenceNumber(UiLanguage.Resource("SequenceDuration"), marker.Duration, value => Update(marker with { Duration = value }));
+            SequenceTime(UiLanguage.Resource("SequenceDuration"), marker.Duration, value => Update(marker with { Duration = value }));
         }
         var color = InspectorRow.ColorValue($"#{marker.Color:X8}");
         SequenceText(UiLanguage.Resource("SequenceColor"), color.Text!, value => Update(marker with { Color = Color.Parse(value).ToUInt32() }), input: color);
@@ -119,9 +119,9 @@ internal sealed partial class StudioController
         Section("Timeline", UiLanguage.Resource("SequenceClip"), DeleteSelection("SequenceDeleteClip"));
         AddSequenceFields(WorkbenchTemplates.ClipInspector(new(
             TextValue(clip.Name, value => Update(clip with { Name = value })),
-            NumberValue("SequenceStart", clip.Start, value => SequenceEditor.Commit(s =>
+            TimeValue(clip.Start, value => SequenceEditor.Commit(s =>
                 TimelineEdit.Move(s, clip.Id, track.Id, value, SequenceEditor.Ripple, SequenceEditor.Overwrite))),
-            NumberValue("SequenceDuration", clip.Duration, value => SequenceEditor.Commit(s =>
+            TimeValue(clip.Duration, value => SequenceEditor.Commit(s =>
                 TimelineEdit.Resize(s, clip.Id, clip.Start, value, false, SequenceEditor.Ripple, SequenceEditor.Overwrite))))));
         if (clip.Kind is ClipKind.Audio or ClipKind.Video or ClipKind.Midi or ClipKind.Composition or ClipKind.Rig)
         {
@@ -131,15 +131,15 @@ internal sealed partial class StudioController
         }
         if (clip.Rig is not null)
         {
-            AddSequenceNumber(WorkbenchTemplates.RigSource(NumberValue("Rig.In", clip.SourceIn,
+            AddSequenceNumber(WorkbenchTemplates.RigSource(TimeValue(clip.SourceIn,
                 value => Update(clip with { SourceIn = Math.Max(0, value) }))));
         }
         if (clip.HasSound)
         {
             AddSequenceFields(WorkbenchTemplates.SoundInspector(new(
                 new(clip.Muted, value => Update(clip with { Muted = value })),
-                NumberValue("SequenceFadeIn", clip.FadeIn, value => Update(clip with { FadeIn = value })),
-                NumberValue("SequenceFadeOut", clip.FadeOut, value => Update(clip with { FadeOut = value })))));
+                TimeValue(clip.FadeIn, value => Update(clip with { FadeIn = value })),
+                TimeValue(clip.FadeOut, value => Update(clip with { FadeOut = value })))));
             InspectChannel(new(track, 0, 0, false, clip, Property: nameof(Clip.Volume)), UiLanguage.Resource("ChannelVolume"));
         }
         if (clip.Kind is ClipKind.Image or ClipKind.Video)
@@ -189,7 +189,7 @@ internal sealed partial class StudioController
             title = UiLanguage.Resource("Channel" + row.Property);
         }
         Section("Curve", title, DeleteSelection("SequenceDeleteKey"));
-        SequenceNumber(UiLanguage.Resource("SequenceLocal"), key.Time, value => Update(key with { Time = value }));
+        SequenceTime(UiLanguage.Resource("SequenceLocal"), key.Time, value => Update(key with { Time = value }));
         if (key.IsVector)
         {
             InspectVectorKey(row, key, Update);
@@ -268,6 +268,31 @@ internal sealed partial class StudioController
         });
     }
 
+    private Grid SequenceTime(UiLabel title, VideoTime value, Action<double> set, Action<double>? key = null,
+        Panel? panel = null, Func<double>? sample = null, double? min = 0, double? max = null, bool asset = false) =>
+        AddEntry(title, TimeValue(value, set, key, min, max, asset), panel, sample);
+
+    private InspectorValue TimeValue(VideoTime value, Action<double> set, Action<double>? key = null,
+        double? min = 0, double? max = null, bool asset = false)
+    {
+        double Read(string text)
+        {
+            if (!VideoTime.TryParse(text, Document.FrameRate, out var time) ||
+                time.TotalSeconds < min || time.TotalSeconds > max)
+            {
+                throw new InvalidOperationException(UiLanguage.Get("Time.Invalid"));
+            }
+            return time.TotalSeconds;
+        }
+
+        return new InspectorValue(value.ToString("R"), text => SubmitValue(text, s => set(Read(s))),
+            () => dragDocument is not null, key is null ? null : text => SubmitValue(text, s => key(Read(s))))
+        {
+            TimeRate = VideoFormats.FormatRate(Document.FrameRate), Number = set, Step = .01,
+            Minimum = min ?? double.MinValue, Maximum = max ?? double.MaxValue, IsAsset = asset
+        };
+    }
+
     private Grid SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null,
         Panel? panel = null, Func<double>? sample = null, bool mixed = false)
     {
@@ -295,6 +320,10 @@ internal sealed partial class StudioController
 
     private void EnableNumberDrag(InspectorRow row, InspectorEntry entry, InspectorValue model)
     {
+        if (model.TimeRate is not null)
+        {
+            entry.ShowTime(model);
+        }
         var drag = row.EnableDrag(entry.Input, model.Step);
         if (model.MixedValue is { } initial)
         {
@@ -303,7 +332,14 @@ internal sealed partial class StudioController
         }
         drag.Minimum = model.Minimum;
         drag.Maximum = model.Maximum;
-        BindSequenceDrag(drag, model.Number!);
+        if (model.IsAsset)
+        {
+            drag.Completed = number => SubmitValue(number.ToString("R"), _ => model.Number!(number));
+        }
+        else
+        {
+            BindSequenceDrag(drag, model.Number!);
+        }
     }
 
     private InspectorValue NumberValue(string label, double value, Action<double> set, Action<double>? key = null,
@@ -314,9 +350,8 @@ internal sealed partial class StudioController
         (double minimum, double maximum) = label switch
         {
             "ChannelOpacity" or "ChannelReveal" or "ChannelStrokeEnd" => (0, 1),
-            "ChannelVolume" or "SequenceStart" or "Rig.In" or "SequenceLocal" or "SequenceFadeIn" or "SequenceFadeOut"
-                or "SequenceTransitionDuration" => (0, double.MaxValue),
-            "SequenceSpeed" or "SequenceDuration" => (Math.Min(value, .01), double.MaxValue),
+            "ChannelVolume" => (0, double.MaxValue),
+            "SequenceSpeed" => (Math.Min(value, .01), double.MaxValue),
             "LayerContentWidth" or "LayerContentHeight" => (1, double.MaxValue),
             "LineHeight" => (.5, 5),
             "ChannelFontSize" => (1, 8192),
@@ -357,13 +392,13 @@ internal sealed partial class StudioController
         var entry = new InspectorEntry(value, input);
         var row = new InspectorRow(title, entry, drag: drag,
             minimumEditorWidth: entry.Input.InnerLeftContent is null ? 0 : 116);
-        if (sample is not null)
-        {
-            FollowPlayhead(entry.Input, () => value.Refresh(sample));
-        }
         if (value.Number is not null)
         {
             EnableNumberDrag(row, entry, value);
+        }
+        if (sample is not null)
+        {
+            FollowPlayhead(entry.Input, () => value.Refresh(sample));
         }
         (panel ?? properties).Children.Add(row);
         return entry;

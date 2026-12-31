@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Pipeline;
 using SkiaSharp;
@@ -27,11 +28,11 @@ internal sealed partial class StudioController
         {
             previewGeneration++;
         }
-        var now = player.IsPlaying ? player.PositionSeconds - Document.Range.Start : position;
+        VideoTime now = player.IsPlaying ? player.PositionSeconds - Document.Range.Start : position;
         UpdatePosition(now, transport.Playing);
     }
 
-    private void UpdatePosition(double time, bool predict = false, double recoverySeconds = 0)
+    private void UpdatePosition(VideoTime time, bool predict = false, double recoverySeconds = 0)
     {
         if (pipeline is not { } current)
         {

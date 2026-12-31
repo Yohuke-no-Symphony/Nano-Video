@@ -20,8 +20,8 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public event Action? ImportRequested;
     public event Action? RetryPreviewRequested;
     public event Action? BeatSourceChanged;
-    public event Action<double>? SeekRequested;
-    public event Action<double>? PauseAtFrameRequested;
+    public event Action<VideoTime>? SeekRequested;
+    public event Action<VideoTime>? PauseAtFrameRequested;
     public event Action? ScrubStarted;
     public event Action? ScrubFinished;
     public event Action? QualityChanged;
@@ -187,7 +187,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     private TimelineRange range;
 
     [ObservableProperty]
-    private double position;
+    private VideoTime position;
 
     [ObservableProperty]
     private string dimensions = "";
@@ -207,7 +207,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public int CanvasWidth { get; private set; } = 1920;
     public int CanvasHeight { get; private set; } = 1080;
 
-    public void Configure(ProjectDocument document, double duration, bool reset = false,
+    public void Configure(ProjectDocument document, VideoTime duration, bool reset = false,
         IEnumerable<Track>? beatSources = null)
     {
         var choices = beatSources?.ToArray() ?? [];
@@ -246,7 +246,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
         }
     }
 
-    public void SetPosition(double time)
+    public void SetPosition(VideoTime time)
     {
         Position = Math.Clamp(time, 0, Range.Duration);
         if (Position < Range.Start || Position > Range.Start + Range.Span)
@@ -286,7 +286,7 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     public void InsertTextLayer() => Editor.InsertLayer(ClipKind.Text);
     public void InsertShapeLayer() => Editor.InsertLayer(ClipKind.Shape);
     public void Fit() => Range = Range.Fit();
-    public void Seek(double time) => SeekRequested?.Invoke(Math.Clamp(time, 0, Range.Duration));
+    public void Seek(VideoTime time) => SeekRequested?.Invoke(Math.Clamp(time, 0, Range.Duration));
     public void Toggle() => ToggleRequested?.Invoke();
     public void Import() => ImportRequested?.Invoke();
     public void BeginScrub() => ScrubStarted?.Invoke();

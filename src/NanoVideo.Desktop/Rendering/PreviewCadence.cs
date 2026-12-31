@@ -4,12 +4,12 @@ using NanoVideo.Pipeline;
 namespace NanoVideo.Desktop.Rendering;
 
 // Audio time sets the presentation window. Evaluate the project at the timeline frame and rational frame rate.
-internal readonly record struct PreviewCadence(FrameRate Timeline, FrameRate Display, double Start, double Duration)
+internal readonly record struct PreviewCadence(FrameRate Timeline, FrameRate Display, VideoTime Start, VideoTime Duration)
 {
     private static readonly Dictionary<int, FrameRate> rates = PreviewFrameRates.Choices
         .Where(value => value > 0).ToDictionary(value => value, value => new FrameRate(value));
 
-    internal static PreviewCadence Create(FrameRate timeline, int limit, double start, double duration)
+    internal static PreviewCadence Create(FrameRate timeline, int limit, VideoTime start, VideoTime duration)
     {
         var display = (long)limit * timeline.Denominator < timeline.Numerator && rates.TryGetValue(limit, out var cap)
             ? cap : timeline;
@@ -17,11 +17,11 @@ internal readonly record struct PreviewCadence(FrameRate Timeline, FrameRate Dis
     }
 
     internal bool Limited => Display != Timeline;
-    internal double Interval => (double)Display.Denominator / Display.Numerator;
+    internal VideoTime Interval => (double)Display.Denominator / Display.Numerator;
 
-    internal long SlotAt(double position) => Display.FrameAt(position, Start, Duration);
+    internal long SlotAt(VideoTime position) => Display.FrameAt(position, Start, Duration);
 
-    internal long Horizon(double position, bool fullPlayback = false)
+    internal long Horizon(VideoTime position, bool fullPlayback = false)
     {
         // Prime one batch. Capped playback also stays at one batch because it must replay intermediate steps.
         var lead = Limited || fullPlayback ? .100 : .050;

@@ -12,15 +12,15 @@ internal sealed partial class TimelineEditorViewModel
     internal Func<ScriptComponentRules>? ComponentRules { get; set; }
     private Transition[] copiedTransitions = [];
     private TimelineBlackboard? copiedBoard;
-    private readonly Dictionary<TimelineDocument, double> compositionDurations = [];
+    private readonly Dictionary<TimelineDocument, VideoTime> compositionDurations = [];
 
     public static string TrackName(TrackKind kind) => UiLanguage.Get("Sequence" + kind);
 
     public bool AcceptsMedia(Guid? target, AssetKind kind) => Enum.IsDefined(kind) && (target is null ||
         Sequence.Tracks.Any(t => t.Id == target && t.Kind == TrackKind.Standard && !TimelineProperties.IsLocked(Sequence, t)));
 
-    public ProjectDocument PlaceMedia(ProjectDocument source, Guid? target, double time,
-        IReadOnlyList<(ProjectAsset Asset, double Duration)> items, IReadOnlySet<Guid>? silentVideos = null,
+    public ProjectDocument PlaceMedia(ProjectDocument source, Guid? target, VideoTime time,
+        IReadOnlyList<(ProjectAsset Asset, VideoTime Duration)> items, IReadOnlySet<Guid>? silentVideos = null,
         SourceSelection? selection = null, SourcePlacement mode = SourcePlacement.Place)
     {
         var sourceEdit = selection is not null || mode != SourcePlacement.Place;
@@ -75,7 +75,7 @@ internal sealed partial class TimelineEditorViewModel
         Commit(sequence => TimelineProperties.ChangeTrack(sequence, trackId, track =>
             track.Kind == TrackKind.Standard ? track with { SyncLock = !track.SyncLock } : track));
 
-    public double CompositionDuration(TimelineDocument composition)
+    public VideoTime CompositionDuration(TimelineDocument composition)
     {
         if (!compositionDurations.TryGetValue(composition, out var duration))
         {
@@ -85,7 +85,7 @@ internal sealed partial class TimelineEditorViewModel
         return duration;
     }
 
-    public bool PlaceComposition(TimelineDocument composition, Track? target, double time)
+    public bool PlaceComposition(TimelineDocument composition, Track? target, VideoTime time)
     {
         var track = target ?? NewTrack(Sequence, TrackKind.Standard, null);
         var id = Guid.NewGuid();
@@ -113,9 +113,9 @@ internal sealed partial class TimelineEditorViewModel
         return true;
     }
 
-    public double GeneratorDuration(double time) => Math.Max(Frame, End > time ? End - time : 5);
+    public VideoTime GeneratorDuration(VideoTime time) => Math.Max(Frame, End > time ? End - time : 5);
 
-    public void PlaceGraph(GraphAsset graph, Guid? trackId, double time, AssetTreeDrop data, EffectInstance? resolved = null)
+    public void PlaceGraph(GraphAsset graph, Guid? trackId, VideoTime time, AssetTreeDrop data, EffectInstance? resolved = null)
     {
         var track = Sequence.Tracks.FirstOrDefault(t => t.Id == trackId);
         if (trackId.HasValue && (track is null || TimelineProperties.IsLocked(Sequence, track)))
@@ -232,7 +232,7 @@ internal sealed partial class TimelineEditorViewModel
         Rebuild();
     }
 
-    public void AddMarker(MarkerKind kind, double time)
+    public void AddMarker(MarkerKind kind, VideoTime time)
     {
         var marker = new TimelineMarker(Guid.NewGuid(), $"{UiLanguage.Get("Marker" + kind)} {Sequence.Markers.Length + 1}",
             Math.Max(0, time), kind)
@@ -252,10 +252,10 @@ internal sealed partial class TimelineEditorViewModel
         }
     }
 
-    public double SnapTime(double time, double tolerance, bool bypass, Guid? except = null) =>
+    public VideoTime SnapTime(VideoTime time, VideoTime tolerance, bool bypass, Guid? except = null) =>
         Math.Max(0, !Snap || bypass ? time : ClosestPoint(time, tolerance, except, 0) ?? time);
 
-    internal double SnapComposition(double start, double duration, double alignment, double tolerance,
+    internal VideoTime SnapComposition(VideoTime start, VideoTime duration, VideoTime alignment, VideoTime tolerance,
         bool bypass, Guid? except, out double? aligned)
     {
         start = Math.Max(0, start);
@@ -289,10 +289,10 @@ internal sealed partial class TimelineEditorViewModel
         return result;
     }
 
-    private double? ClosestPoint(double time, double tolerance, Guid? except, double minimum)
+    private VideoTime? ClosestPoint(VideoTime time, VideoTime tolerance, Guid? except, VideoTime minimum)
     {
-        double? result = null;
-        void Check(double value)
+        VideoTime? result = null;
+        void Check(VideoTime value)
         {
             var delta = Math.Abs(time - value);
             if (value >= minimum && delta < tolerance)
@@ -327,7 +327,7 @@ internal sealed partial class TimelineEditorViewModel
         return result;
     }
 
-    public void Split(double time)
+    public void Split(VideoTime time)
     {
         var targets = Sequence.Tracks.SelectMany(track => track.Clips
             .Where(clip => (selectedClips.Count > 0 ? selectedClips.Contains(clip.Id) : track.Id == Selection.TrackId)
@@ -455,7 +455,7 @@ internal sealed partial class TimelineEditorViewModel
 
     public void Paste(bool linked) => PasteAt(pasteTrack, Now, linked);
 
-    public void PasteAt(Guid? trackId, double time, bool linked = false)
+    public void PasteAt(Guid? trackId, VideoTime time, bool linked = false)
     {
         if (copiedKeys.Length > 0)
         {
@@ -511,7 +511,7 @@ internal sealed partial class TimelineEditorViewModel
         });
     }
 
-    public void Move(Clip clip, Guid source, Guid target, double time)
+    public void Move(Clip clip, Guid source, Guid target, VideoTime time)
     {
         var original = Sequence;
         Commit(snapshot => MoveSelection(snapshot, clip, source, target, time));
@@ -526,7 +526,7 @@ internal sealed partial class TimelineEditorViewModel
         }
     }
 
-    public TimelineSequence MoveSelection(TimelineSequence snapshot, Clip clip, Guid source, Guid target, double time)
+    public TimelineSequence MoveSelection(TimelineSequence snapshot, Clip clip, Guid source, Guid target, VideoTime time)
     {
         if (selectedClips.Count <= 1)
         {
@@ -584,7 +584,7 @@ internal sealed partial class TimelineEditorViewModel
         return TransformChannels.Value(row.Clip?.Transform ?? row.Track.Transform, row.Property!);
     }
 
-    public void AddKey(TimelineRow row, double time)
+    public void AddKey(TimelineRow row, VideoTime time)
     {
         var local = Math.Clamp(time - row.Start, 0, row.Duration(End));
         var old = row.Curve?.KeyAt(local);
@@ -601,7 +601,7 @@ internal sealed partial class TimelineEditorViewModel
         EditKey(row, local, new(local, row.Curve?.Evaluate(local) ?? ChannelValue(row)));
     }
 
-    public void EditKey(TimelineRow row, double oldTime, Keyframe? next)
+    public void EditKey(TimelineRow row, VideoTime oldTime, Keyframe? next)
     {
         var before = Sequence;
         if (row.Curve?.KeyAt(oldTime) == next)

@@ -11,13 +11,13 @@ public static class FfmpegVideoWriter
 {
     /// <summary>Exports the requested range and reports completion only after successfully replacing the destination.</summary>
     public static Task ExportAsync(string executable, string destination, string? audio,
-        ProjectDocument document, double duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
+        ProjectDocument document, VideoTime duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
         IProgress<double>? progress = null, CancellationToken token = default, VideoExportOptions? options = null,
         int parallelism = 1) =>
         ExportVerifiedAsync(executable, destination, audio, document, duration, render, progress, token, options, parallelism);
 
     internal static async Task<ExportReport> ExportVerifiedAsync(string executable, string destination, string? audio,
-        ProjectDocument document, double duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
+        ProjectDocument document, VideoTime duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
         IProgress<double>? progress, CancellationToken token, VideoExportOptions? options, int parallelism)
     {
         token.ThrowIfCancellationRequested();
@@ -82,7 +82,7 @@ public static class FfmpegVideoWriter
         }
     }
 
-    public static long FrameCount(double start, double duration, FrameRate rate) => rate.CountFrames(start, duration);
+    public static long FrameCount(VideoTime start, VideoTime duration, FrameRate rate) => rate.CountFrames(start, duration);
 
     private static async Task EncodeAsync(string folder, string temporary, string? audio, ProjectDocument document,
         long count, VideoExportOptions options, VideoExportSettings settings, ChapterMetadata[] chapters,

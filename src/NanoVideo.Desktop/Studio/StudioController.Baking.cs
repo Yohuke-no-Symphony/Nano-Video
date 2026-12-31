@@ -30,7 +30,7 @@ internal sealed partial class StudioController
         }
         var duration = row.Duration(SequenceEditor.End);
         var rate = Document.FrameRate;
-        var dialog = BakeDialog(title, count, duration, rate.Numerator / (double)rate.Denominator);
+        var dialog = BakeDialog(title, count, duration, rate.Numerator / (double)rate.Denominator, rate);
         var settings = await dialog.ShowDialog<(double Start, double End, double Rate)?>(Window);
         if (settings is not { } range)
         {
@@ -59,12 +59,12 @@ internal sealed partial class StudioController
         SequenceEditor.Commit(_ => next);
     }
 
-    internal static Window BakeDialog(UiLabel title, int count, double duration, double rate)
+    internal static Window BakeDialog(UiLabel title, int count, VideoTime duration, double rate, FrameRate? frameRate = null)
     {
         var body = new BakeRangeView();
         UiLanguage.Bind(body.Note, TextBlock.TextProperty, "DriverBakeNote", title, count);
         var range = body.BakeRange;
-        range.Configure("DriverBakeRange", 2, new(0, duration), range: true);
+        range.ConfigureTime("DriverBakeRange", frameRate, VideoTime.Zero, duration);
         var frequency = body.BakeFrequency;
         frequency.Configure("DriverBakeFrequency", 1, rate);
         var error = body.Error;
@@ -96,7 +96,7 @@ internal sealed partial class StudioController
     private async Task EditBakeAsync(UiLabel title, PropertyReference address, double time)
     {
         var sequence = Document.Sequence;
-        var dialog = BakedKeysDialog(title, sequence, address, time);
+        var dialog = BakedKeysDialog(title, sequence, address, time, Document.FrameRate);
         if (await dialog.ShowDialog<TimelineSequence?>(Window) is { } result)
         {
             if (sequence != Document.Sequence)
@@ -107,16 +107,20 @@ internal sealed partial class StudioController
         }
     }
 
-    internal static Window BakedKeysDialog(UiLabel title, TimelineSequence sequence, PropertyReference address, double time)
+    internal static Window BakedKeysDialog(UiLabel title, TimelineSequence sequence, PropertyReference address, VideoTime time,
+        FrameRate? frameRate = null)
     {
         var layers = DriverBake.Get(sequence, address);
         var body = new BakeKeyView();
         var ranges = body.Ranges;
-        ranges.ItemsSource = layers.Select(b => UiLanguage.Format("DriverKeys", b.Range.In, b.Range.Out,
+        ranges.ItemsSource = layers.Select(b => UiLanguage.Format("DriverKeys", VideoTime.FromSeconds(b.Range.In).Format(),
+            VideoTime.FromSeconds(b.Range.Out).Format(),
             b.Channels[0].Keys.Length)).ToArray();
         var keys = body.BakeKeys;
+        keys.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<Keyframe>((key, _) =>
+            new TextBlock { Text = key.Time.Format() });
         var at = body.BakeKeyAt;
-        at.Configure("DriverKeyAt", 1, time);
+        at.ConfigureTime("DriverKeyAt", frameRate, time);
         var first = layers[0];
         var value = body.BakeKeyValue;
         value.Configure("DriverAmount", first.Channels.Length, first.Evaluate(first.Range.In));
@@ -151,7 +155,7 @@ internal sealed partial class StudioController
             if (keys.SelectedItem is Keyframe frame && ranges.SelectedIndex >= 0)
             {
                 var layer = layers[ranges.SelectedIndex];
-                at.SetValue(frame.Time);
+                at.SetValue(frame.Time.TotalSeconds);
                 value.SetValue(layer.Evaluate(frame.Time));
                 delete.IsEnabled = frame.Time > layer.Range.In && frame.Time < layer.Range.Out;
                 error.IsVisible = false;

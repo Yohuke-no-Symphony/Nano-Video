@@ -9,6 +9,6 @@ public sealed record RigBlendChild(Guid AnimationId)
     public double Threshold { get; init; }
     public Guid ParameterId { get; init; }
     public double Speed { get; init; } = 1;
-    public double Offset { get; init; }
+    public VideoTime Offset { get; init; }
     public RigBlendTree? BlendTree { get; init; }
 }

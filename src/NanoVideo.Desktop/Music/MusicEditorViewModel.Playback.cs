@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Media;
 
@@ -28,10 +29,10 @@ internal sealed partial class MusicEditorViewModel
 
     public bool CanPlay => CanEdit && (Listen && Preview?.PreviewPcm != null || Click && Beats.Points.Length > 0);
     public string PlayIcon => Playing ? "Pause" : "Play";
-    public double Position { get; private set; }
+    public VideoTime Position { get; private set; }
     public string CursorText => TimelineRange.Format(Position);
     public bool OnBeat => Array.BinarySearch(Beats.Points, Position) >= 0;
-    public double Duration => Range.Duration;
+    public VideoTime Duration => Range.Duration;
     public TimelineRange Range { get; private set; }
 
     partial void OnListenChanged(bool value) => Restart();
@@ -91,13 +92,13 @@ internal sealed partial class MusicEditorViewModel
         player.Stop();
     }
 
-    public void Seek(double seconds)
+    public void Seek(VideoTime seconds)
     {
         Stop();
         SetPosition(Math.Clamp(seconds, 0, Duration));
     }
 
-    private void SetPosition(double seconds)
+    private void SetPosition(VideoTime seconds)
     {
         Position = seconds;
         if (Playing && (seconds < Range.Start || seconds > Range.Start + Range.Span))
@@ -109,7 +110,7 @@ internal sealed partial class MusicEditorViewModel
         OnPropertyChanged(nameof(OnBeat));
     }
 
-    private void ResetScope(double duration, double seconds)
+    private void ResetScope(VideoTime duration, VideoTime seconds)
     {
         Range = new(duration, 0, duration);
         ScopeChanged?.Invoke();

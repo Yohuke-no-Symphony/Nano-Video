@@ -89,7 +89,7 @@ public static class ComponentEdits
         });
     }
 
-    public static ScriptComponent SetParameter(ScriptComponent component, string port, PropertyValue value, double? time)
+    public static ScriptComponent SetParameter(ScriptComponent component, string port, PropertyValue value, VideoTime? time)
     {
         if (!value.IsValid)
         {

@@ -7,7 +7,9 @@ namespace NanoVideo.Pipeline;
 /// <summary>Describes an expanded Inspector input without running the project component.</summary>
 public static class ComponentBlackboard
 {
-    public static CompositionField? Field(ScriptComponent component, ScriptPort port)
+    public static CompositionField? Field(ScriptComponent component, ScriptPort port) => Field(component, port, null);
+
+    public static CompositionField? Field(ScriptComponent component, ScriptPort port, ProjectDocument? document)
     {
         if (port.IsOutput)
         {
@@ -27,6 +29,17 @@ public static class ComponentBlackboard
         if (port.Type == "Object")
         {
             var resource = field with { AssetId = component.Objects.TryGetValue(port.Id, out var id) ? id : null };
+            if (ComponentObjects.SourceKind(port.ObjectKind) is { } kind)
+            {
+                // Blackboard asset variables can cross composition boundaries. Local track and clip IDs cannot.
+                var asset = document?.Assets.FirstOrDefault(a => a.Id == id && ComponentObjects.Accepts(port.ObjectKind, a));
+                return field with
+                {
+                    AssetId = asset?.Id, AssetKind = asset?.Kind ?? kind,
+                    AlternativeAssetKind = kind == AssetKind.Midi ? null :
+                        asset?.Kind == AssetKind.Video ? kind : AssetKind.Video
+                };
+            }
             return port.ObjectKind switch
             {
                 ComponentObjectKind.Image => resource with { AssetKind = AssetKind.Image },

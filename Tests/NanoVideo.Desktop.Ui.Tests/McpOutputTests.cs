@@ -60,7 +60,7 @@ public sealed class McpOutputTests
             Assert.Equal(original, video.GetProperty("frozenRevision").GetInt64());
             using var result = await VideoSource.OpenAsync(path, mode: HardwareMode.Cpu);
             Assert.Equal((1920, 1080, true), (result.Width, result.Height, result.HasAudio));
-            Assert.InRange(result.DurationSeconds, 11.99 * PERIOD, 12.1 * PERIOD);
+            Assert.InRange(result.DurationSeconds.TotalSeconds, 11.99 * PERIOD, 12.1 * PERIOD);
             var indices = new[] { 0, 6, 11 };
             foreach (var index in indices)
             {

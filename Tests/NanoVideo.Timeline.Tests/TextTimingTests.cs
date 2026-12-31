@@ -36,7 +36,7 @@ public sealed class TextTimingTests
         Assert.False(TextTiming.Valid(layer with { Timing = [new(2, 2, 1, double.NaN)] }));
         var split = TextTiming.Split(layer, 2);
         Assert.Equal(3, split.Timing.Length);
-        Assert.Equal(.5, split.Timing[1].StartSeconds);
+        Assert.Equal(.5, split.Timing[1].StartSeconds.TotalSeconds);
         Assert.Equal(layer.Timing, TextTiming.Set(split, 0, 4, 0, 1).Timing);
         var edited = TextStyles.Replace(layer, "é🎵+B");
         Assert.Equal(5, edited.Timing[1].Start);

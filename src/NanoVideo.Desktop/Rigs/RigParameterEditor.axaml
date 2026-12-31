@@ -29,7 +29,7 @@
       </Grid>
     </w:InspectorRow>
     <w:InspectorRow IsVisible="{Binding HasKey}" Title="{DynamicResource NV.RigInput.Time}">
-      <w:ScalarEditor Name="RigInputTime" Value="{Binding KeyTime, Mode=TwoWay}" Minimum="0" Step="0.01"/>
+      <w:TimeEditor FrameRate="{Binding FrameRate}" Name="RigInputTime" Value="{Binding KeyTime, Mode=TwoWay}" Minimum="0" Step="0.01"/>
     </w:InspectorRow>
     <w:InspectorRow IsVisible="{Binding HasKey}" Title="{DynamicResource NV.RigInput.KeyValue}">
       <w:ScalarEditor Name="RigInputKey" Value="{Binding KeyValue, Mode=TwoWay}" Integer="{Binding Integer}"

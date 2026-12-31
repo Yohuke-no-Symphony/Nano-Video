@@ -6,7 +6,7 @@ using NanoVideo.Pipeline;
 
 namespace NanoVideo.Desktop.Studio;
 
-internal sealed record SourceMediaInfo(double Duration, bool HasAudio, double AudioOffsetSeconds = 0)
+internal sealed record SourceMediaInfo(VideoTime Duration, bool HasAudio, VideoTime AudioOffsetSeconds = default)
 {
     public static async Task<SourceMediaInfo> ReadAsync(ProjectFile file, ProjectAsset asset, CancellationToken token,
         string? sourcePath = null)
@@ -18,7 +18,7 @@ internal sealed record SourceMediaInfo(double Duration, bool HasAudio, double Au
             throw new FileNotFoundException(UiLanguage.Get("SequenceInvalidMedia"), path);
         }
         var info = asset.Kind is AssetKind.Video or AssetKind.Audio ? await MediaProbe.ReadAsync(path, token) : null;
-        var duration = asset.Kind switch
+        VideoTime duration = asset.Kind switch
         {
             AssetKind.Image => 5,
             AssetKind.Midi => (await MediaImporter.ReadScoreAsync(file.CacheProjectDirectory, asset, path, token)).DurationSeconds,

@@ -21,7 +21,7 @@ public sealed class TextCueShaderTests
         Assert.Equal("😀", cue.Text);
         Assert.Equal(3, cue.End);
         Assert.Equal(2, cue.Motion);
-        Assert.Equal(.25, cue.LocalTime);
+        Assert.Equal(.25, cue.LocalTime.TotalSeconds);
         Assert.Equal(TextCuePhase.Active, cue.Phase);
         Assert.Equal(TextCuePhase.Before, text.Sample(2)!.Value.Phase);
         Assert.Equal(TextCuePhase.After, text.Sample(0)!.Value.Phase);

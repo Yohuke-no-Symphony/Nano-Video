@@ -5,13 +5,13 @@ namespace NanoVideo.Application.Projects;
 /// <summary>Maps precomposition instance time using the trim point, playback speed and child composition range.</summary>
 public sealed class CompositionClock
 {
-    private readonly (Clip Instance, double Start)[] path;
-    private readonly double start;
-    private readonly double? duration;
+    private readonly (Clip Instance, VideoTime Start)[] path;
+    private readonly VideoTime start;
+    private readonly VideoTime? duration;
 
     public CompositionClock(ProjectDocument document, Clip instance, CompositionAddress address)
     {
-        var route = new List<(Clip, double)>();
+        var route = new List<(Clip, VideoTime)>();
         var current = CompositionGraph.Resolve(document, instance);
         route.Add((instance, current.Range.Start));
         foreach (var id in address.InstancePath)
@@ -42,7 +42,7 @@ public sealed class CompositionClock
 
     public ProjectDocument Context { get; }
 
-    public double Timeline(double time)
+    public VideoTime Timeline(VideoTime time)
     {
         foreach (var step in path)
         {
@@ -51,5 +51,5 @@ public sealed class CompositionClock
         return time;
     }
 
-    public double Local(double time) => Math.Clamp(Timeline(time) - start, 0, Math.Max(0, duration ?? double.MaxValue));
+    public VideoTime Local(VideoTime time) => Math.Clamp(Timeline(time) - start, 0, Math.Max(0, duration ?? double.MaxValue));
 }

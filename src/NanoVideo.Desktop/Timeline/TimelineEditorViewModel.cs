@@ -20,12 +20,12 @@ internal sealed partial class TimelineEditorViewModel
     private readonly HashSet<Guid> selectedClips = [];
     private readonly Dictionary<Guid, GraphAsset> graphs = [];
     private readonly Dictionary<Guid, Transition> incoming = [];
-    private readonly Dictionary<Guid, double> sourceDurations = [];
+    private readonly Dictionary<Guid, VideoTime> sourceDurations = [];
     private readonly PlaybackViewModel playback;
     private readonly Dictionary<Guid, (HashSet<Guid> Expanded, HashSet<Guid> Closed, HashSet<Guid> Channels)> views = [];
     private ProjectDocument document = ProjectDocument.CreateDefault("Timeline");
-    private double contentEnd;
-    private (double Time, Guid Id)[] snapPoints = [];
+    private VideoTime contentEnd;
+    private (VideoTime Time, Guid Id)[] snapPoints = [];
     private Guid? filter;
     private Clip[][] copied = [];
     private Guid? pasteTrack;
@@ -54,6 +54,7 @@ internal sealed partial class TimelineEditorViewModel
     public event Action<Guid>? RenameRequested;
     public event Action<Guid>? TransformEffectRequested;
     public ProjectDocument Document => document;
+    public Guid ProjectId { get; set; }
     public TimelineSequence Sequence => document.Sequence;
     public TimelineSelection Selection { get; private set; }
     public int CurveAxis { get; set; } = -1;
@@ -106,11 +107,11 @@ internal sealed partial class TimelineEditorViewModel
         }
     }
     public Guid? FilterId => filter;
-    public double Origin => document.Range.Start;
+    public VideoTime Origin => document.Range.Start;
     public TimelineRange RulerRange => playback.Range.ContentDuration > 0 ? playback.Range : Range with { Start = 0 };
-    public double Now => playback.Position + Origin;
-    public double Frame => (double)document.FrameRate.Denominator / document.FrameRate.Numerator;
-    public double End => Math.Max(Origin + playback.Range.Duration, contentEnd);
+    public VideoTime Now => playback.Position + Origin;
+    public VideoTime Frame => (double)document.FrameRate.Denominator / document.FrameRate.Numerator;
+    public VideoTime End => Math.Max(Origin + playback.Range.Duration, contentEnd);
     public TimelineRange Range
     {
         get
@@ -129,7 +130,7 @@ internal sealed partial class TimelineEditorViewModel
     public bool GroupClosed(Guid id) => closedGroups.Contains(id);
     public GraphAsset? Graph(Guid id) => graphs.GetValueOrDefault(id) ?? presets.GetValueOrDefault(id);
     public Transition? TransitionInto(Guid clipId) => incoming.GetValueOrDefault(clipId);
-    public double? SourceDuration(Guid assetId) => sourceDurations.TryGetValue(assetId, out var value) ? value : null;
+    public VideoTime? SourceDuration(Guid assetId) => sourceDurations.TryGetValue(assetId, out var value) ? value : null;
 
     public string EffectTitle(EffectInstance effect) => EffectLabel(effect).ToString();
 
@@ -161,7 +162,7 @@ internal sealed partial class TimelineEditorViewModel
         (clip.Components.Length > 0 || clip.Effects.Length > 0 || clip.Drivers.Keys.Any(key => key != nameof(Clip.Volume)) ||
             clip.Curves.Any(curve => curve.Property != nameof(Clip.Volume)));
     public void AddTransform(Guid id) => TransformEffectRequested?.Invoke(id);
-    public void Drop(Guid? trackId, double time, AssetTreeDrop data)
+    public void Drop(Guid? trackId, VideoTime time, AssetTreeDrop data)
     {
         if (data.CompositionId is { } id)
         {
@@ -175,7 +176,7 @@ internal sealed partial class TimelineEditorViewModel
         }
         PlaceRequested?.Invoke(trackId, time, data);
     }
-    public void Seek(double time) => playback.Seek(time - Origin);
+    public void Seek(VideoTime time) => playback.Seek(time - Origin);
 
     public void Reset()
     {
@@ -229,7 +230,7 @@ internal sealed partial class TimelineEditorViewModel
             {
                 incoming[cut.RightId] = cut;
             }
-            var points = new List<(double Time, Guid Id)>();
+            var points = new List<(VideoTime Time, Guid Id)>();
             contentEnd = 0;
             sourceDurations.Clear();
             foreach (var clip in project.Sequence.Tracks.SelectMany(t => t.Clips))
@@ -419,7 +420,7 @@ internal sealed partial class TimelineEditorViewModel
         rows.Clear();
         HasChannels = false;
         var tracks = Sequence.Tracks.ToLookup(t => t.ParentId);
-        var spans = new Dictionary<Guid, (double Start, double End)>();
+        var spans = new Dictionary<Guid, (VideoTime Start, VideoTime End)>();
         foreach (var track in Sequence.Tracks.Where(t => t.Clips.Length > 0 && t.ParentId.HasValue))
         {
             foreach (var parent in Sequence.Hierarchy(track).Skip(1))

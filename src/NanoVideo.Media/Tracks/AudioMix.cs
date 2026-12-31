@@ -99,13 +99,13 @@ public sealed class AudioMix : IDisposable
     }
 
     /// <summary>Allow stream copying only for one complete, unedited source track.</summary>
-    public string? DirectSource(double start, double duration)
+    public string? DirectSource(VideoTime start, VideoTime duration)
     {
         return start == 0 && voices.Length == 1 ? voices[0].DirectSource(duration) : null;
     }
 
     /// <summary>Mix samples in the time domain before computing energy, waveform and spectrum to preserve phase cancellation.</summary>
-    public AudioAnalysis Analyze(double seconds, int bands)
+    public AudioAnalysis Analyze(VideoTime seconds, int bands)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bands);
         if (!double.IsFinite(seconds))
@@ -165,12 +165,12 @@ public sealed class AudioMix : IDisposable
     }
 
     /// <summary>Stream the requested range as blocks of 48 kHz stereo float PCM without buffering the whole mix.</summary>
-    public async Task WriteAsync(Stream stream, double start, double duration, CancellationToken token = default)
+    public async Task WriteAsync(Stream stream, VideoTime start, VideoTime duration, CancellationToken token = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(start);
-        ArgumentOutOfRangeException.ThrowIfNegative(duration);
-        var first = checked((long)Math.Round(start * SAMPLE_RATE));
-        var count = checked((long)Math.Round(duration * SAMPLE_RATE));
+        ArgumentOutOfRangeException.ThrowIfNegative(start.TotalSeconds, nameof(start));
+        ArgumentOutOfRangeException.ThrowIfNegative(duration.TotalSeconds, nameof(duration));
+        var first = checked((long)Math.Round(start.TotalSamples(SAMPLE_RATE)));
+        var count = checked((long)Math.Round(duration.TotalSamples(SAMPLE_RATE)));
         var bytes = ArrayPool<byte>.Shared.Rent(BLOCK_FRAMES * 2 * sizeof(float));
         try
         {

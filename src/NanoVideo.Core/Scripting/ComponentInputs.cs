@@ -30,4 +30,18 @@ public sealed record ComponentInputs(Guid InstanceId, Guid ObjectId)
 
     public ImmutableArray<TextTimingSnapshot> GetTextTimings(string key) =>
         TextSources?.TryGetValue(key, out var snapshots) == true ? snapshots : [];
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableDictionary<string, MediaSourceSnapshot>? MediaSources { get; init; }
+
+    public MediaSourceSnapshot? GetMediaSource(string key) => MediaSources?.GetValueOrDefault(key);
+
+    public MediaSourceSnapshot? GetAudioSource(string key) =>
+        GetMediaSource(key) is { Kind: AssetKind.Audio } source ? source : null;
+
+    public MediaSourceSnapshot? GetImageSource(string key) =>
+        GetMediaSource(key) is { Kind: AssetKind.Image } source ? source : null;
+
+    public MediaSourceSnapshot? GetMidiSource(string key) =>
+        GetMediaSource(key) is { Kind: AssetKind.Midi } source ? source : null;
 }

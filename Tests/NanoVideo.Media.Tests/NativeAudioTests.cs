@@ -116,7 +116,7 @@ public sealed class NativeAudioTests
             await Task.Delay(5, timeout.Token);
         }
         Assert.Equal("音频设备已断开", player.Error);
-        Assert.Equal(.5, player.PositionSeconds);
+        Assert.Equal(.5, player.PositionSeconds.TotalSeconds);
         Assert.Equal(0, device.Queued);
         player.Stop();
         Assert.Equal(0, player.PositionSeconds);
@@ -136,7 +136,7 @@ public sealed class NativeAudioTests
         Assert.Null(player.Error);
         player.Pause();
         var paused = player.PositionSeconds;
-        Assert.InRange(paused, .2, 1.9);
+        Assert.InRange<double>(paused, .2, 1.9);
         await Task.Delay(40, timeout.Token);
         Assert.Equal(paused, player.PositionSeconds);
         player.Seek(1.5);
@@ -145,7 +145,7 @@ public sealed class NativeAudioTests
         while (player.IsPlaying)
         {
             var current = player.PositionSeconds;
-            Assert.InRange(current, previous, 2);
+            Assert.InRange<double>(current, previous, 2);
             previous = current;
             await Task.Delay(5, timeout.Token);
         }

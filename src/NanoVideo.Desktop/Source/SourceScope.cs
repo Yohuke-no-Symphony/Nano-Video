@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -25,7 +26,7 @@ internal sealed partial class SourceScope : Control, IDisposable
     private int columns;
     private bool disposed;
     private double? panOrigin;
-    private double panStart;
+    private VideoTime panStart;
 
     public SourceScope()
     {
@@ -34,9 +35,9 @@ internal sealed partial class SourceScope : Control, IDisposable
         VisualChildren.Add(markers);
     }
 
-    public event Action<double>? SeekRequested;
+    public event Action<VideoTime>? SeekRequested;
     public event Action? ScrubCompleted;
-    public event Action<double, double>? RangeRequested;
+    public event Action<VideoTime, VideoTime>? RangeRequested;
     public event Action<string>? Failed;
 
     internal bool IsLoading => queued || request != null;
@@ -54,7 +55,7 @@ internal sealed partial class SourceScope : Control, IDisposable
         Refresh();
     }
 
-    public void SetRange(double start, double end, bool spectrum)
+    public void SetRange(VideoTime start, VideoTime end, bool spectrum)
     {
         if (disposed || player is null || !double.IsFinite(start) || !double.IsFinite(end))
         {
@@ -73,7 +74,7 @@ internal sealed partial class SourceScope : Control, IDisposable
         Refresh();
     }
 
-    public void SetPlayhead(double time, double start, double end) => markers.SetPlayhead(time, start, end);
+    public void SetPlayhead(VideoTime time, VideoTime start, VideoTime end) => markers.SetPlayhead(time, start, end);
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -280,7 +281,7 @@ internal sealed partial class SourceScope : Control, IDisposable
         base.OnPointerCaptureLost(e);
     }
 
-    private void RequestRange(double start, double span)
+    private void RequestRange(VideoTime start, double span)
     {
         var position = Math.Clamp(start, 0, range.Duration - span);
         RangeRequested?.Invoke(position, Math.Min(range.Duration, position + span));

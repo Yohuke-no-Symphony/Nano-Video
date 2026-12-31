@@ -74,7 +74,8 @@ internal sealed partial class StudioController
         void Open(PropertyDriver? step) => _ = RunAsync(async () =>
         {
             var dialog = DriverDialog(CompositionFieldPicker.Label(field), step, sources, manual.Count, next =>
-                Commit(step is null ? [.. drivers, next] : drivers.Select(d => d.Id == next.Id ? next : d).ToArray(), false));
+                Commit(step is null ? [.. drivers, next] : drivers.Select(d => d.Id == next.Id ? next : d).ToArray(), false),
+                rate: Document.FrameRate);
             await dialog.ShowDialog(Window);
         });
         if (drivers.Length == 0)
@@ -157,7 +158,7 @@ internal sealed partial class StudioController
         var picker = new ComboBox
         {
             Name = "CompositionKey", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = keys.Select(k => $"{k.Time:0.#####} s").ToArray(),
+            ItemsSource = keys.Select(k => k.Time.Format()).ToArray(),
             SelectedIndex = Math.Max(0, Array.FindLastIndex(keys, k => k.Time <= clock.Local(SequenceEditor.Now)))
         };
         var remove = WorkbenchIcon.Button("Trash", "SequenceDeleteKey", () =>
@@ -174,7 +175,7 @@ internal sealed partial class StudioController
             var item = keys[picker.SelectedIndex];
             void Update(Keyframe changed) => Save(keys.Select(k => k == item ? changed : k).OrderBy(k => k.Time).ToArray());
             body.Children.Clear();
-            SequenceNumber(UiLanguage.Resource("SequenceLocal"), item.Time, time => Update(item with { Time = time }), panel: body);
+            SequenceTime(UiLanguage.Resource("SequenceLocal"), item.Time, time => Update(item with { Time = time }), panel: body);
             InstanceNumber(body, UiLanguage.Resource("SequenceValue"), address.Target.Property,
                 item.NumericValue, value => Update(item.WithValue(value)), layout);
             var options = Enum.GetValues<InterpolationKind>();

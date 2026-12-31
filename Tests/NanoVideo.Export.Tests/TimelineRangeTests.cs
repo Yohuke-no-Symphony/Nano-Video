@@ -22,7 +22,7 @@ public sealed class TimelineRangeTests : IDisposable
     {
         var range = new VideoRange(30, 45, restart);
         var frame = range.Map(new(150, new(30)), 100);
-        Assert.Equal(time, frame.TimeSeconds);
+        Assert.Equal(time, frame.TimeSeconds.TotalSeconds);
         Assert.Equal(index, frame.FrameIndex);
         Assert.Equal(5, frame.TimelineSeconds);
         Assert.Equal(35, frame.SourceSeconds);

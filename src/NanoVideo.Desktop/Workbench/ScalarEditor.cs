@@ -7,7 +7,7 @@ using Avalonia.Layout;
 
 namespace NanoVideo.Desktop.Workbench;
 
-internal sealed class ScalarEditor : Grid
+internal class ScalarEditor : Grid
 {
     public static readonly StyledProperty<double> ValueProperty =
         AvaloniaProperty.Register<ScalarEditor, double>(nameof(Value), defaultBindingMode: BindingMode.TwoWay);
@@ -20,18 +20,23 @@ internal sealed class ScalarEditor : Grid
     public static readonly StyledProperty<bool> IntegerProperty =
         AvaloniaProperty.Register<ScalarEditor, bool>(nameof(Integer));
 
-    private readonly TextBox input = new() { FontSize = 12, MinWidth = 0, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly TextBox input;
     private readonly NumericDragLabel handle;
     private double original;
     private string? displayed;
 
-    public ScalarEditor()
+    public ScalarEditor() : this(new TextBox { FontSize = 12, MinWidth = 0, VerticalContentAlignment = VerticalAlignment.Center })
     {
+    }
+
+    protected ScalarEditor(TextBox input)
+    {
+        this.input = input;
         ColumnDefinitions = new("Auto,*");
         handle = new(input, Step)
         {
             Text = "↔",
-            ExactValue = () => input.Text == displayed ? Value : null,
+            ExactValue = () => Draft == displayed ? Value : null,
             Fallback = () => Value,
             Started = () =>
             {
@@ -46,11 +51,24 @@ internal sealed class ScalarEditor : Grid
             Completed = x => Finish(x, true),
             Canceled = () => Finish(original, false)
         };
+        if (input is VideoTimeDrawer drawer)
+        {
+            drawer.Drag = handle;
+        }
+        else
+        {
+            input.GotFocus += (_, _) => ShowValue();
+        }
         Children.Add(handle);
         Children.Add(input);
         SetColumn(input, 1);
-        input.GotFocus += (_, _) => ShowValue();
-        input.LostFocus += (_, _) => Commit();
+        input.LostFocus += (_, _) =>
+        {
+            if (input is not VideoTimeDrawer { SelectingFormat: true })
+            {
+                Commit();
+            }
+        };
         input.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -97,8 +115,15 @@ internal sealed class ScalarEditor : Grid
 
     private void ShowValue()
     {
-        displayed = Value.ToString(input.IsFocused ? "R" : "0.######", CultureInfo.CurrentCulture);
-        input.Text = displayed;
+        displayed = Value.ToString(input is VideoTimeDrawer || input.IsFocused ? "R" : "0.######", CultureInfo.CurrentCulture);
+        if (input is VideoTimeDrawer drawer)
+        {
+            drawer.Draft = displayed;
+        }
+        else
+        {
+            input.Text = displayed;
+        }
     }
 
     private void Finish(double value, bool commit)
@@ -116,11 +141,13 @@ internal sealed class ScalarEditor : Grid
         }
     }
 
+    private string? Draft => input is VideoTimeDrawer drawer ? drawer.Draft : input.Text;
+
     private void Commit()
     {
-        if (input.Text != displayed &&
-            (double.TryParse(input.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) ||
-             double.TryParse(input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)))
+        if (Draft != displayed &&
+            (double.TryParse(Draft, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) ||
+             double.TryParse(Draft, NumberStyles.Float, CultureInfo.InvariantCulture, out value)))
         {
             SetNumber(value);
         }

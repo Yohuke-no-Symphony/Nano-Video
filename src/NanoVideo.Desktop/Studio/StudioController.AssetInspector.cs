@@ -190,7 +190,7 @@ internal sealed partial class StudioController
             }
             Field("InspectorTrackStats", $"{sequence.Tracks.Length} / {sequence.Markers.Length}");
             var end = timeline.Range.End ?? sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.End).DefaultIfEmpty().Max();
-            Field("SequenceDuration", $"{Math.Max(0, end - timeline.Range.Start):0.###} s");
+            Field("SequenceDuration", VideoTime.FromSeconds(Math.Max(0, end - timeline.Range.Start)).Format());
             if (timeline.Variant is { } variant)
             {
                 Field("InspectorSource", assets.Model.Find(variant.SourceId)?.Name ?? UiLanguage.Get("Missing"));

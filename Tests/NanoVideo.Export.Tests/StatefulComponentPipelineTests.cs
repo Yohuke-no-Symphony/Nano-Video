@@ -93,7 +93,7 @@ public sealed class StatefulComponentPipelineTests : IDisposable
         Assert.Equal(.25 / 4, await At(pipeline, original, 18), 9);
         Assert.Equal(expected, await At(pipeline, original, 90, 60), 9);
         var trimmed = original with { Sequence = TimelineEdit.Resize(original.Sequence, clip.Id, 1.25, 1.25) };
-        Assert.Equal(.75, trimmed.Sequence.Tracks[0].Clips[0].LocalOffset);
+        Assert.Equal(.75, trimmed.Sequence.Tracks[0].Clips[0].LocalOffset.TotalSeconds);
         using var edited = await FramePipeline.LoadAsync(file with { Document = trimmed }, default, true);
         Assert.Equal(expected, await At(edited, trimmed, 36), 9);
         foreach (var reset in new[] { false, true })

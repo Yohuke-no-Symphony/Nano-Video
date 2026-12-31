@@ -229,7 +229,7 @@ public static class ArcEffects
         paint.Color = Opacity(Ivory, opacity * 0.83f);
         paint.StrokeWidth = 1;
         canvas.DrawRoundRect(rect, height / 2, height / 2, paint);
-        if (age is < 0 or >= 0.32)
+        if (age.TotalSeconds is < 0 or >= 0.32)
         {
             return;
         }

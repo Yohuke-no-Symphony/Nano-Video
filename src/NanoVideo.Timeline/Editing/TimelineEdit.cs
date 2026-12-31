@@ -9,7 +9,7 @@ public static partial class TimelineEdit
     private const double EPSILON = 1e-8;
 
     public static TimelineSequence SetTransition(TimelineSequence sequence, Guid leftId, Guid rightId,
-        double duration, EffectInstance effect, bool ripple = false)
+        VideoTime duration, EffectInstance effect, bool ripple = false)
     {
         var track = Find(sequence, leftId);
         var clips = Ordered(track);
@@ -66,7 +66,7 @@ public static partial class TimelineEdit
         foreach (var track in sequence.Tracks.Where(t => t.Clips.Any(c => removed.Contains(c.Id))))
         {
             var retained = new List<Clip>();
-            double shift = 0;
+            VideoTime shift = 0;
             foreach (var c in Ordered(track))
             {
                 if (removed.Contains(c.Id))
@@ -86,7 +86,7 @@ public static partial class TimelineEdit
         return sequence;
     }
 
-    public static TimelineSequence Move(TimelineSequence sequence, Guid clipId, Guid targetTrackId, double start,
+    public static TimelineSequence Move(TimelineSequence sequence, Guid clipId, Guid targetTrackId, VideoTime start,
         bool ripple = false, bool overwrite = false)
     {
         var source = Find(sequence, clipId);
@@ -99,7 +99,7 @@ public static partial class TimelineEdit
         return Place(deleted, [(targetTrackId, clip with { Start = start })], [], ripple, overwrite, sequence);
     }
 
-    public static TimelineSequence Resize(TimelineSequence sequence, Guid clipId, double start, double duration,
+    public static TimelineSequence Resize(TimelineSequence sequence, Guid clipId, VideoTime start, VideoTime duration,
         bool stretch = false, bool ripple = false, bool overwrite = false)
     {
         CheckMode(ripple, overwrite);
@@ -110,7 +110,7 @@ public static partial class TimelineEdit
         clips[i] = Retime(old, start, duration, stretch);
         if (overwrite && (start < old.Start - EPSILON || clips[i].End > old.End + EPSILON))
         {
-            var ranges = new List<(double Start, double End)>();
+            var ranges = new List<(VideoTime Start, VideoTime End)>();
             if (start < old.Start - EPSILON)
             {
                 ranges.Add((start, old.Start));
@@ -134,7 +134,7 @@ public static partial class TimelineEdit
         return clips[i].Effects.Length == old.Effects.Length ? resized : ProtectSources(sequence, resized);
     }
 
-    public static TimelineSequence Roll(TimelineSequence sequence, Guid leftId, Guid rightId, double delta)
+    public static TimelineSequence Roll(TimelineSequence sequence, Guid leftId, Guid rightId, VideoTime delta)
     {
         var track = Find(sequence, leftId);
         var clips = Ordered(track);
@@ -153,16 +153,16 @@ public static partial class TimelineEdit
     }
 
     public static TimelineSequence Paste(TimelineSequence sequence, Guid targetTrackId, IEnumerable<Clip> clips,
-        double start, bool ripple = false, bool overwrite = false) => Paste(sequence, [(targetTrackId, clips.ToArray())],
+        VideoTime start, bool ripple = false, bool overwrite = false) => Paste(sequence, [(targetTrackId, clips.ToArray())],
             sequence.Tracks.SelectMany(t => t.Transitions), start, ripple, overwrite);
 
     /// <summary>Pastes clips spanning multiple tracks and their internal transitions in one operation. Preserves timing offsets and remaps references between clips.</summary>
     public static TimelineSequence Paste(TimelineSequence sequence, IEnumerable<(Guid TrackId, Clip[] Clips)> rows,
-        IEnumerable<Transition> transitions, double start, bool ripple = false, bool overwrite = false) =>
+        IEnumerable<Transition> transitions, VideoTime start, bool ripple = false, bool overwrite = false) =>
         Paste(sequence, rows, transitions, start, out _, ripple, overwrite);
 
     public static TimelineSequence Paste(TimelineSequence sequence, IEnumerable<(Guid TrackId, Clip[] Clips)> rows,
-        IEnumerable<Transition> transitions, double start, out Guid[] created, bool ripple = false, bool overwrite = false,
+        IEnumerable<Transition> transitions, VideoTime start, out Guid[] created, bool ripple = false, bool overwrite = false,
         TimelineBlackboard? clipboard = null)
     {
         var items = rows.SelectMany(row => row.Clips.Select(clip => (row.TrackId, Clip: clip))).ToArray();
@@ -304,7 +304,7 @@ public static partial class TimelineEdit
 
     /// <summary>Matches destination tracks by clip ID and preserves internal transitions, effect instances and their references when moving a group.</summary>
     public static TimelineSequence Move(TimelineSequence sequence, IReadOnlyDictionary<Guid, Guid> destinations,
-        double delta, bool ripple = false, bool overwrite = false)
+        VideoTime delta, bool ripple = false, bool overwrite = false)
     {
         if (destinations.Count == 0)
         {
@@ -391,7 +391,7 @@ public static partial class TimelineEdit
         return sequence with { Tracks = list.ToArray() };
     }
 
-    private static Clip Retime(Clip clip, double start, double duration, bool stretch)
+    private static Clip Retime(Clip clip, VideoTime start, VideoTime duration, bool stretch)
     {
         if (duration <= 0 || !double.IsFinite(duration + start))
         {
@@ -402,7 +402,7 @@ public static partial class TimelineEdit
         var bound = clip.Kind is ClipKind.Video or ClipKind.Audio or ClipKind.Midi or ClipKind.Composition or ClipKind.Rig;
         var offset = (clip.LocalOffset + trim) * factor;
         var length = Math.Max((clip.LocalDuration ?? clip.Duration) * factor, offset + duration);
-        AnimationCurve[] Curves(AnimationCurve[] curves, double shift) =>
+        AnimationCurve[] Curves(AnimationCurve[] curves, VideoTime shift) =>
             curves.Select(curve => curve with
             {
                 Keys = curve.Keys.Select(k => k with
@@ -456,7 +456,7 @@ public static partial class TimelineEdit
             }).ToArray(),
             Drivers = RetimeDrivers(clip.Drivers, trim, factor),
             Bakes = PropertyBake.Copy(clip.Bakes, shift: trim, factor: factor),
-            Effects = clip.Effects.Select(Adjust).Where(e => e.Start < duration && e.Duration is null or > 0).ToArray(),
+            Effects = clip.Effects.Select(Adjust).Where(e => e.Start < duration && e.Duration is null or { TotalSeconds: > 0 }).ToArray(),
             Generator = clip.Generator is null ? null : Adjust(clip.Generator),
             SuspendedGenerators = clip.SuspendedGenerators?.Select(Adjust).ToArray(),
             SuspendedRigs = clip.SuspendedRigs?.Select(r => r with
@@ -498,7 +498,7 @@ public static partial class TimelineEdit
                 c.Start < -EPSILON || c.Duration <= 0 || c.Speed <= 0 || c.SourceIn < -EPSILON ||
                 c.LocalOffset < -EPSILON || c.LocalDuration is { } local &&
                 (!double.IsFinite(local) || c.LocalOffset + c.Duration > local + EPSILON) ||
-                c.ExtendSource && (c.SourceDuration is not > 0 ||
+                c.ExtendSource && (c.SourceDuration is not { TotalSeconds: > 0 } ||
                     c.Kind is not (ClipKind.Video or ClipKind.Audio or ClipKind.Midi or ClipKind.Composition)) ||
                 c.SourceDuration is { } length && (!double.IsFinite(length) || !c.ExtendSource && c.SourceTime(c.End) > length + EPSILON))
             {

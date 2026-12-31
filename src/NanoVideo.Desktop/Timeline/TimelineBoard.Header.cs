@@ -90,8 +90,14 @@ internal sealed partial class TimelineBoard
             context.FillRectangle(buttonActive, new(left + 17, middle - 9, 18, 18), 3);
         }
         TimelinePaint.Icon(context, kind, left + 26, middle, audio ? TimelinePaint.Accent : tint, 16);
-        TimelinePaint.Label(context, track.Name, left + 39, middle, ActionsLeft(track) - left - 41,
+        var grip = TrackGrip(row);
+        DrawGrip(context, grip);
+        TimelinePaint.Label(context, track.Name, left + 39, middle, grip.Left - left - 41,
             selected ? TimelinePaint.Accent : TimelinePaint.Text);
+        if (track.Id == PingedId)
+        {
+            context.DrawRectangle(null, TimelinePaint.Playhead, new Rect(2, top + 1, HEADER - 4, row.Height - 3), 3);
+        }
         void Action(int index, string icon, bool active)
         {
             var x = ACTIONS_LEFT + index * BUTTON_WIDTH + BUTTON_WIDTH / 2;

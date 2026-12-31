@@ -36,6 +36,7 @@ internal sealed partial class StudioController
     private CancellationTokenSource? frameLifetime;
     private StudioTaskHandle? loading;
     private StudioTaskHandle? exporting;
+    // The render thread reads this value atomically via Volatile.Read(ref double).
     private double position;
     private bool scrubbing;
     private CancellationTokenSource? seeking;
@@ -433,7 +434,7 @@ internal sealed partial class StudioController
         return Task.CompletedTask;
     }
 
-    private void PauseTimeline(double? target = null)
+    private void PauseTimeline(VideoTime? target = null)
     {
         player.Pause();
         playbackTimer.Stop();
@@ -443,7 +444,7 @@ internal sealed partial class StudioController
         UpdatePosition(stopped);
     }
 
-    private void Seek(double time)
+    private void Seek(VideoTime time)
     {
         if (player.IsPlaying || priming)
         {

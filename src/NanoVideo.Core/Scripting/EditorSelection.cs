@@ -1,8 +1,9 @@
+using NanoVideo.Core.Projects;
 using System.Collections.Immutable;
 
 namespace NanoVideo.Core.Scripting;
 
-public sealed record EditorSelection(Guid? TrackId = null, ImmutableArray<Guid> ClipIds = default, double Time = 0)
+public sealed record EditorSelection(Guid? TrackId = null, ImmutableArray<Guid> ClipIds = default, VideoTime Time = default)
 {
     public ImmutableArray<Guid> ClipIds { get; init; } = ClipIds.IsDefault ? [] : ClipIds;
 

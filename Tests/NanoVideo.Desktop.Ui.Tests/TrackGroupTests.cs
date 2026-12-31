@@ -187,7 +187,9 @@ public sealed class TrackGroupTests
             var original = studio.Document;
             var fields = panel.GetLogicalDescendants().OfType<TextBox>().ToArray();
             var apply = panel.Children.OfType<Button>().Single(button => Equals(button.Content, "应用属性")).Command!;
-            Assert.Equal(["0.5", "0.5", "300", "0"], fields[3..7].Select(box => box.Text));
+            Assert.Equal(["0.5", "0.5", "300"], fields[3..6].Select(box => box.Text));
+            var switchTime = Assert.IsType<VideoTimeDrawer>(fields[6]);
+            Assert.Equal("00:00:00.000", switchTime.Text);
             fields[1].Text = "1.25";
             fields[2].Text = "#FF011233";
             foreach (var invalid in new[] { "NaN", "Infinity", "1e90", "-20" })
@@ -198,11 +200,11 @@ public sealed class TrackGroupTests
                 Assert.Single(window.OwnedWindows).Close(1);
             }
             fields[5].Text = "342.5";
-            fields[6].Text = "-1";
+            switchTime.Text = "-1";
             apply.Execute(null);
             Assert.Same(original, studio.Document);
             Assert.Single(window.OwnedWindows).Close(1);
-            fields[6].Text = "2.75";
+            switchTime.Text = "00:00:02.750";
             var style = fields.Single(box => box.Name == "NoteStyle");
             style.Text = """{"Bands":0}""";
             apply.Execute(null);

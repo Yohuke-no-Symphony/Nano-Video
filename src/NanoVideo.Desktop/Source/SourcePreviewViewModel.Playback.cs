@@ -39,9 +39,9 @@ internal sealed partial class SourcePreviewViewModel
         }
     }
 
-    public void Seek(double time) => Seek(time, false);
+    public void Seek(VideoTime time) => Seek(time, false);
 
-    internal void Scrub(double time) => Seek(time, true);
+    internal void Scrub(VideoTime time) => Seek(time, true);
 
     internal void EndScrub()
     {
@@ -55,7 +55,7 @@ internal sealed partial class SourcePreviewViewModel
         }
     }
 
-    private void Seek(double time, bool dragging)
+    private void Seek(VideoTime time, bool dragging)
     {
         if (Player is not { } current || !double.IsFinite(time))
         {
@@ -115,8 +115,8 @@ internal sealed partial class SourcePreviewViewModel
         }
         scrubbing = false;
         Starting?.Invoke();
-        var start = selectionOnly ? range.In : Position >= Duration ? 0 : Position;
-        var end = selectionOnly ? range.Out : Duration;
+        VideoTime start = selectionOnly ? range.In : Position >= Duration ? 0 : Position;
+        VideoTime end = selectionOnly ? range.Out : Duration;
         playSelection = selectionOnly;
         Error = "";
         var token = session.Token;
@@ -143,12 +143,12 @@ internal sealed partial class SourcePreviewViewModel
     {
         if (Playing && Player is { } source && session is { } lifetime)
         {
-            var end = playSelection ? Selection!.Out : Duration;
+            VideoTime end = playSelection ? Selection!.Out : Duration;
             _ = ResumeAsync(source, end, lifetime.Token);
         }
     }
 
-    private async Task ResumeAsync(SourcePlayer source, double end, CancellationToken token)
+    private async Task ResumeAsync(SourcePlayer source, VideoTime end, CancellationToken token)
     {
         try
         {
@@ -193,7 +193,7 @@ internal sealed partial class SourcePreviewViewModel
         Present(source.PositionSeconds);
     }
 
-    private void Present(double time)
+    private void Present(VideoTime time)
     {
         Position = Math.Clamp(time, 0, Duration);
         OnPropertyChanged(nameof(CurrentTime));

@@ -95,6 +95,11 @@ internal sealed partial class StudioController
     private static bool UsesOnlyMaterial(EffectInstance effect) =>
         effect.Material is not null && effect.Role != EffectRole.VisualEffect;
 
+    private static bool SupportsTextTiming(EffectInstance effect, GraphAsset? graph) =>
+        effect.Bindings.ContainsKey("TextTiming") || effect.Material is not null || effect.Role == EffectRole.ShaderGraph ||
+        graph?.Graph.Nodes.Any(n => n.Kind.StartsWith("TextCue", StringComparison.Ordinal) ||
+            n.Kind is "TextTiming" or "Shader" or "ApplyMaterial" or "Code" or "Draw" or "Subgraph") == true;
+
     private void InspectEffect(Track track, Clip? clip, EffectInstance effect, Transition? transition, GraphAsset? graph)
     {
         void Update(Func<EffectInstance, EffectInstance> change) =>
@@ -124,31 +129,25 @@ internal sealed partial class StudioController
         }
         if (transition is not null)
         {
-            SequenceNumber(UiLanguage.Resource("SequenceTransitionDuration"), transition.Duration, value => SequenceEditor.Commit(s =>
+            SequenceTime(UiLanguage.Resource("SequenceTransitionDuration"), transition.Duration, value => SequenceEditor.Commit(s =>
                 TimelineEdit.SetTransition(s, transition.LeftId, transition.RightId, value, effect, SequenceEditor.Ripple)), panel: effects);
         }
         else if (effect.Role is EffectRole.Entrance or EffectRole.Exit)
         {
-            SequenceNumber(UiLanguage.Resource("SequenceTransitionDuration"), effect.Duration ?? 0,
+            SequenceTime(UiLanguage.Resource("SequenceTransitionDuration"), effect.Duration ?? 0,
                 value => Update(current => current with { Duration = value }), panel: effects);
         }
         else if (clip?.Generator?.Id != effect.Id)
         {
-            SequenceNumber(UiLanguage.Resource("SequenceLocal"), effect.Start, value => Update(current => current with { Start = value }), panel: effects);
+            SequenceTime(UiLanguage.Resource("SequenceLocal"), effect.Start, value => Update(current => current with { Start = value }), panel: effects);
             var duration = effect.Duration ?? Math.Max(0, (clip?.Duration ?? SequenceEditor.End) - effect.Start);
-            SequenceNumber(UiLanguage.Resource("SequenceDuration"), duration, value => Update(current => current with { Duration = value }), panel: effects);
+            SequenceTime(UiLanguage.Resource("SequenceDuration"), duration, value => Update(current => current with { Duration = value }), panel: effects);
         }
         InspectDeclaredFields();
-        var supportsTiming = effect.Material is not null || effect.Role == EffectRole.ShaderGraph ||
-            graph?.Graph.Nodes.Any(n => n.Kind.StartsWith("TextCue", StringComparison.Ordinal) ||
-                n.Kind is "TextTiming" or "Shader" or "ApplyMaterial" or "Code" or "Draw" or "Subgraph") == true;
-        if (effect.Bindings.ContainsKey("TextTiming") || supportsTiming && Document.Sequence.Tracks.Any(ComponentObjects.IsTextTrack))
+        if (SupportsTextTiming(effect, graph))
         {
-            var tracks = Document.Sequence.Tracks.Where(ComponentObjects.IsTextTrack);
-            var sources = tracks.Select(t => (t.Id, $"{UiLanguage.Get("SequenceTrack")} · {t.Name}"))
-                .Concat(tracks.SelectMany(t => t.Clips.Where(ComponentObjects.IsTextClip)
-                    .Select(c => (c.Id, $"{UiLanguage.Get("SequenceClip")} · {t.Name} / {c.Name} ({c.Start:0.###}s)"))));
-            InspectBinding(effect, UiLanguage.Resource("TextTimingSource"), "TextTiming", sources);
+            InspectBinding(effect, UiLanguage.Resource("TextTimingSource"), "TextTiming",
+                ComponentObjectChoices(ComponentObjectKind.TextTiming), objectField: true);
         }
 
         void InspectDeclaredFields()
@@ -272,12 +271,14 @@ internal sealed partial class StudioController
             if (sources is not null)
             {
                 var title = NodeLabels.TitleId(node) is { } id ? UiLanguage.Resource(id) : node.Label;
-                InspectBinding(effect, title, node.Id.ToString("N"), sources, node.AssetId, node.Kind is "Midi" or "Audio" or "Image");
+                InspectBinding(effect, title, node.Id.ToString("N"), sources, node.AssetId,
+                    node.Kind is "Midi" or "Audio" or "Image" or "LayerProperties");
             }
         }
         if (graph.Kind is GraphKind.Generator or GraphKind.Filter)
         {
-            InspectBinding(effect, UiLanguage.Resource("SequenceAnchor"), "Anchor", BindingChoices(AssetKind.Image, false));
+            InspectBinding(effect, UiLanguage.Resource("SequenceAnchor"), "Anchor", BindingChoices(AssetKind.Image, false),
+                objectField: true);
         }
     }
 
@@ -287,7 +288,7 @@ internal sealed partial class StudioController
         var trackLabel = UiLanguage.Get("SequenceTrack");
         var clipLabel = UiLanguage.Get("SequenceClip");
         var assetLabel = UiLanguage.Get("Assets");
-        foreach (var track in tracks)
+        foreach (var track in tracks.Where(t => t.Clips.Any(clip => SourceCompatibility.Accepts(input, clip))))
         {
             yield return (track.Id, $"{trackLabel} · {track.Name}");
         }
@@ -295,7 +296,7 @@ internal sealed partial class StudioController
         {
             foreach (var clip in track.Clips.Where(c => SourceCompatibility.Accepts(input, c)))
             {
-                yield return (clip.Id, $"{clipLabel} · {track.Name} / {clip.Name} ({clip.Start:0.###}s)");
+                yield return (clip.Id, $"{clipLabel} · {track.Name} / {clip.Name}");
             }
         }
         if (!includeAssets)
@@ -309,7 +310,7 @@ internal sealed partial class StudioController
     }
 
     private void InspectBinding(EffectInstance effect, UiLabel title, string key,
-        IEnumerable<(Guid Id, string Name)> choices, Guid? fallback = null, bool acceptsAssets = false,
+        IEnumerable<(Guid Id, string Name)> choices, Guid? fallback = null, bool objectField = false,
         GraphAsset? blackboard = null)
     {
         var sources = choices.ToList();
@@ -336,7 +337,7 @@ internal sealed partial class StudioController
             ItemsSource = sources.Select(item => item.Name).ToArray(),
             SelectedIndex = selected, HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        if (acceptsAssets)
+        if (objectField)
         {
             var target = DescribeReference(Document, effect.Id, $"Bindings.{key}");
             var options = sources.Select(source => source.Id == Guid.Empty ? (Guid?)null : source.Id).ToArray();
@@ -361,7 +362,10 @@ internal sealed partial class StudioController
             }
             var row = new InspectorRow(title, picker);
             effects.Children.Add(row);
-            VariableBinding(row, effect.Id, key);
+            if (target.AcceptedTypes.Any(type => type is not ("Track" or "Clip")))
+            {
+                VariableBinding(row, effect.Id, key);
+            }
             return;
         }
         field.SelectionChanged += (_, _) =>

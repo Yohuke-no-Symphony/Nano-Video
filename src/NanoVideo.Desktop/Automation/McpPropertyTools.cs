@@ -58,7 +58,7 @@ internal static partial class McpPropertyTools
     {
         var seconds = target.TimelineSeconds(key.Time);
         var rate = target.Root.FrameRate;
-        var time = timeDomain switch
+        double time = timeDomain switch
         {
             "seconds" => seconds,
             "frame" => seconds * rate.Numerator / rate.Denominator,

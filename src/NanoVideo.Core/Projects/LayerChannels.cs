@@ -148,7 +148,7 @@ public static class LayerChannels
         _ => clip
     };
 
-    public static Clip At(Clip clip, double seconds)
+    public static Clip At(Clip clip, VideoTime seconds)
     {
         foreach (var curve in clip.Curves)
         {

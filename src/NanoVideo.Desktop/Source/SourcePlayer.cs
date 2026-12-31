@@ -22,7 +22,7 @@ internal sealed partial class SourcePlayer : IDisposable
     private AudioMix? audition;
     private int disposed;
 
-    private SourcePlayer(ProjectFile file, ProjectAsset asset, string path, double duration,
+    private SourcePlayer(ProjectFile file, ProjectAsset asset, string path, VideoTime duration,
         VideoSource? video = null, VideoFrame? image = null, EventScore? score = null)
     {
         this.path = path;
@@ -41,14 +41,14 @@ internal sealed partial class SourcePlayer : IDisposable
     }
 
     public ProjectAsset Asset { get; }
-    public double DurationSeconds { get; }
+    public VideoTime DurationSeconds { get; }
     public int Width => video?.Width ?? image?.Width ?? 0;
     public int Height => video?.Height ?? image?.Height ?? 0;
     public bool HasAudio => Asset.Kind == AssetKind.Audio || video is { HasAudio: true } && Asset.ImportSettings?.VideoAudio != false;
-    public double AudioOffsetSeconds => video?.Info.AudioOffsetSeconds ?? 0;
+    public VideoTime AudioOffsetSeconds => video?.Info.AudioOffsetSeconds ?? 0;
     internal ScorePerformance? Performance { get; }
     public EventScore? Score => Performance?.Score;
-    public double PositionSeconds => playback.PositionSeconds;
+    public VideoTime PositionSeconds => playback.PositionSeconds;
     public bool IsPlaying => playback.IsPlaying;
     public string? Error => playback.Error;
 
@@ -85,7 +85,7 @@ internal sealed partial class SourcePlayer : IDisposable
         }
     }
 
-    public async Task<VideoFrame?> GetFrameAsync(double seconds, CancellationToken token, PreviewRender? preview = null)
+    public async Task<VideoFrame?> GetFrameAsync(VideoTime seconds, CancellationToken token, PreviewRender? preview = null)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         token.ThrowIfCancellationRequested();
@@ -99,7 +99,7 @@ internal sealed partial class SourcePlayer : IDisposable
             : await video.GetFrameAsync(time, token).ConfigureAwait(false);
     }
 
-    public Task<double> StepAsync(double seconds, int direction, CancellationToken token)
+    public Task<VideoTime> StepAsync(VideoTime seconds, int direction, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         token.ThrowIfCancellationRequested();
@@ -116,10 +116,10 @@ internal sealed partial class SourcePlayer : IDisposable
             ? 1d / AudioMix.SAMPLE_RATE
             : (double)rate.Denominator / rate.Numerator;
         var position = (Math.Round(time / step) + direction) * step;
-        return Task.FromResult(Math.Clamp(position, 0, DurationSeconds));
+        return Task.FromResult(VideoTime.Clamp(position, 0, DurationSeconds));
     }
 
-    public async Task PlayAsync(double start, double end, bool muted, CancellationToken token)
+    public async Task PlayAsync(VideoTime start, VideoTime end, bool muted, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         token.ThrowIfCancellationRequested();
@@ -158,7 +158,7 @@ internal sealed partial class SourcePlayer : IDisposable
 
     public void Pause() => playback.Pause();
 
-    public void Seek(double seconds)
+    public void Seek(VideoTime seconds)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (!playback.IsPlaying)

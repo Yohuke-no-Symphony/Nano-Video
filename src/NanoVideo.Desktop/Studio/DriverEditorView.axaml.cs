@@ -5,7 +5,7 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class DriverEditorView : UserControl
 {
-    internal DriverEditorView(DriverEditorViewModel model, PropertyDriver original, int count)
+    internal DriverEditorView(DriverEditorViewModel model, PropertyDriver original, int count, FrameRate? rate)
     {
         InitializeComponent();
         DataContext = model;
@@ -17,8 +17,8 @@ internal sealed partial class DriverEditorView : UserControl
         DriverInput.Configure("DriverInput", 2, new(mapping.InputMin, mapping.InputMax), range: true);
         OutputLow.Configure("DriverLow", count, mapping.OutputMin);
         OutputHigh.Configure("DriverHigh", count, mapping.OutputMax);
-        DriverAttack.Configure("DriverAttack", 1, mapping.Attack * 1000);
-        DriverRelease.Configure("DriverRelease", 1, mapping.Release * 1000);
+        DriverAttack.ConfigureTime("DriverAttack", rate, mapping.Attack);
+        DriverRelease.ConfigureTime("DriverRelease", rate, mapping.Release);
         model.PropertyChanged += (_, _) => Error.IsVisible = false;
     }
 }

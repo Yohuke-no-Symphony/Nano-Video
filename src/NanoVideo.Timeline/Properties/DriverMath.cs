@@ -31,11 +31,11 @@ internal static class DriverMath
         var previous = double.NegativeInfinity;
         foreach (var key in mapping.Curve)
         {
-            if (key is null || !key.IsValid || key.IsVector || key.Time <= previous)
+            if (key is null || !key.IsValid || key.IsVector || key.Position <= previous)
             {
                 return false;
             }
-            previous = key.Time;
+            previous = key.Position;
         }
         return true;
     }
@@ -60,7 +60,7 @@ internal static class DriverMath
         {
             var sample = Channel(input, axis, count);
             var position = Math.Clamp((sample - mapping.InputMin) / (mapping.InputMax - mapping.InputMin), 0, 1);
-            var amount = curve?.Evaluate(position) ?? position;
+            var amount = curve?.EvaluatePosition(position) ?? position;
             return (1 - amount) * Channel(mapping.OutputMin, axis, count) + amount * Channel(mapping.OutputMax, axis, count);
         }
         return new(MapChannel(0), count > 1 ? MapChannel(1) : 0, count > 2 ? MapChannel(2) : 0,

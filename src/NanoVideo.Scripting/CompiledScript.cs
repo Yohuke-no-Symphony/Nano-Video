@@ -135,6 +135,9 @@ internal sealed class CompiledScript : IDisposable
             var value = legacy(request.Frame, request.Energy);
             switch (value)
             {
+                case VideoTime time:
+                    numbers["value"] = time.TotalSeconds;
+                    break;
                 case byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal:
                     numbers["value"] = Convert.ToDouble(value, CultureInfo.InvariantCulture);
                     break;
@@ -187,7 +190,8 @@ internal sealed class CompiledScript : IDisposable
                 {
                     return ScriptResult.Failure("VM1004", LanguageCatalog.Format("ScriptInputOutsideRange", port.Name));
                 }
-                properties[port.Id].SetValue(instance, input);
+                properties[port.Id].SetValue(instance, port.ValueType == typeof(VideoTime).FullName
+                    ? (object)VideoTime.FromSeconds(input) : input);
             }
             evaluate.Invoke(instance, [request.Frame]);
             foreach (var port in analysis.Ports.Where(port => port.IsOutput))
@@ -196,6 +200,10 @@ internal sealed class CompiledScript : IDisposable
                 if (value is double number)
                 {
                     numbers[port.Id] = number;
+                }
+                else if (value is VideoTime time)
+                {
+                    numbers[port.Id] = time.TotalSeconds;
                 }
                 else if (value is Vector2 vector)
                 {
@@ -296,6 +304,7 @@ internal sealed class CompiledScript : IDisposable
             var value = properties[port.Id].GetValue(instance) switch
             {
                 double number => new PropertyValue(number),
+                VideoTime time => new PropertyValue(time.TotalSeconds),
                 Vector2 vector => new PropertyValue(vector),
                 Vector3 triple => new PropertyValue(triple),
                 uint color => ComponentColor.Unpack(color),
@@ -366,6 +375,8 @@ internal sealed class CompiledScript : IDisposable
                 "Color" => ComponentColor.Pack(parameters[port.Id]),
                 "Vector2" => parameters[port.Id].Vector,
                 "Vector3" => parameters[port.Id].Vector3,
+                "Number" when port.ValueType == typeof(VideoTime).FullName =>
+                    (object)VideoTime.FromSeconds(parameters[port.Id].Scalar),
                 _ => parameters[port.Id].Scalar
             };
             properties[port.Id].SetValue(instance, argument);

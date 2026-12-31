@@ -137,9 +137,9 @@ public sealed class McpComponentStackTests
                 new { op = "content_replace", clipId = host.Id, kind = "movie", assetId = shortMovie.Id, detachAudio = true }
             ]);
             Assert.NotEqual(history.GetProperty("editId").GetGuid(), replaced.GetProperty("editId").GetGuid());
-            Assert.Equal(.25, Current().SourceIn);
+            Assert.Equal(.25, Current().SourceIn.TotalSeconds);
             Assert.Equal(1, Current().Start);
-            Assert.Equal(2.5, Current().Duration);
+            Assert.Equal(2.5, Current().Duration.TotalSeconds);
             Assert.True(Current().ExtendSource);
             Assert.False(Current().HasSound);
             Assert.Equal(motion.Id, Assert.Single(Current().Effects).Id);
@@ -198,7 +198,7 @@ public sealed class McpComponentStackTests
         Assert.False(Current().ContentDisabled);
         Assert.Equal(names.GetProperty("other").GetGuid(), Current().Effects[1].Id);
         Assert.False(Current().Effects[2].Enabled);
-        Assert.Equal(.5, Current().Effects[2].Start);
+        Assert.Equal(.5, Current().Effects[2].Start.TotalSeconds);
         var detail = await app.InvokeAsync("get_clip", new { timelineId, clipId });
         Assert.Equal(6, detail.GetProperty("componentStack").GetArrayLength());
         var menu = await app.InvokeAsync("list_component_types", new { timelineId, hostId = clipId });

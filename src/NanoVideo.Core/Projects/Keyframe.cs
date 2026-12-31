@@ -3,14 +3,14 @@ using System.Text.Json.Serialization;
 namespace NanoVideo.Core.Projects;
 
 [method: JsonConstructor]
-public sealed record Keyframe(double Time, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Value)
+public sealed record Keyframe(VideoTime Time, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Value)
 {
-    public Keyframe(double time, Vector2 vector) : this(time, 0)
+    public Keyframe(VideoTime time, Vector2 vector) : this(time, 0)
     {
         Vector = vector;
     }
 
-    public Keyframe(double time, Vector3 vector) : this(time, 0)
+    public Keyframe(VideoTime time, Vector3 vector) : this(time, 0)
     {
         Vector3Value = vector;
     }
@@ -23,6 +23,10 @@ public sealed record Keyframe(double Time, [property: JsonIgnore(Condition = Jso
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Vector3? Vector3Value { get; init; }
 
+    // Normalized curves use the same on-disk abscissa without a video clock.
+    [JsonIgnore]
+    public double Position => Time.TotalSeconds;
+
     [JsonIgnore]
     public int Channels => Vector3Value.HasValue ? 3 : VectorValue.HasValue ? 2 : 1;
 
@@ -33,7 +37,7 @@ public sealed record Keyframe(double Time, [property: JsonIgnore(Condition = Jso
     public PropertyValue NumericValue => Vector3Value is { } vector ? new(vector) :
         VectorValue is { } pair ? new(pair) : new(Value);
 
-    public static Keyframe FromValue(double time, PropertyValue value) => value.Count switch
+    public static Keyframe FromValue(VideoTime time, PropertyValue value) => value.Count switch
     {
         1 => new(time, value.Scalar),
         2 => new(time, value.Vector),

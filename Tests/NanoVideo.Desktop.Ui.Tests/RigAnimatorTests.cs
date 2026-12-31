@@ -249,9 +249,9 @@ public sealed class RigAnimatorTests : IDisposable
         var view = Show(studio, vm);
         Assert.Equal(duration, vm.Duration);
         Assert.Equal(layer.Weight, vm.Weight);
-        Assert.Equal(first.Offset, vm.Offset);
+        Assert.Equal(first.Offset.TotalSeconds, vm.Offset);
         Assert.Equal(first.Speed, vm.Speed);
-        Assert.Equal(layer.Transitions[0].At, vm.At);
+        Assert.Equal(layer.Transitions[0].At.TotalSeconds, vm.At);
         Assert.Equal(layer.Transitions[0].Fade, vm.Fade);
         Assert.False(vm.CanUndo);
         var key = "motion:" + animator.Id.ToString("N");

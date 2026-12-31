@@ -35,7 +35,7 @@ public static class LayerClips
         return clip with { Mask = mask };
     }
 
-    public static Clip Create(ProjectDocument document, ClipKind kind, string name, double start, double duration, string? text = null)
+    public static Clip Create(ProjectDocument document, ClipKind kind, string name, VideoTime start, VideoTime duration, string? text = null)
     {
         if (kind is not (ClipKind.Shape or ClipKind.Text or ClipKind.Adjustment or ClipKind.Empty))
         {

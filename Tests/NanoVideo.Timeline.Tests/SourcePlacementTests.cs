@@ -151,8 +151,8 @@ public sealed class SourcePlacementTests
         var cut = Assert.Single(track.Transitions);
         var left = track.Clips.Single(c => c.Id == cut.LeftId);
         var right = track.Clips.Single(c => c.Id == cut.RightId);
-        Assert.Equal(rightStart, right.Start);
-        Assert.Equal(expectedEnd, left.End);
+        Assert.Equal(rightStart, right.Start.TotalSeconds);
+        Assert.Equal(expectedEnd, left.End.TotalSeconds);
         Assert.Equal(lake.SourceTime(lake.End - 1), left.SourceTime(left.End - 1));
         Assert.Equal(2, left.End - right.Start);
         Assert.Equal(sequence.Tracks[0].Transitions[0].Effect.Id, cut.Effect.Id);

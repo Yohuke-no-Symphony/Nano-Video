@@ -39,8 +39,8 @@ public static class DriverBake
         CanRestore(sequence, address) ? Set(sequence, address, Editable(sequence, address), []) : sequence;
 
     /// <summary>Uses sampled results over a half-open interval and samples the endpoint as the final interpolation anchor.</summary>
-    public static TimelineSequence Apply(TimelineSequence sequence, PropertyReference address, double localStart,
-        double localEnd, double samplesPerSecond, Func<double, PropertyValue> sampleAtLocalSeconds)
+    public static TimelineSequence Apply(TimelineSequence sequence, PropertyReference address, VideoTime localStart,
+        VideoTime localEnd, double samplesPerSecond, Func<double, PropertyValue> sampleAtLocalSeconds)
     {
         ArgumentNullException.ThrowIfNull(sampleAtLocalSeconds);
         return ApplyAsync(sequence, address, localStart, localEnd, samplesPerSecond,
@@ -48,7 +48,7 @@ public static class DriverBake
     }
 
     public static async ValueTask<TimelineSequence> ApplyAsync(TimelineSequence sequence, PropertyReference address,
-        double localStart, double localEnd, double samplesPerSecond,
+        VideoTime localStart, VideoTime localEnd, double samplesPerSecond,
         Func<double, CancellationToken, ValueTask<PropertyValue>> sampleAtLocalSeconds, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(sampleAtLocalSeconds);
@@ -106,14 +106,14 @@ public static class DriverBake
         }
         return Set(sequence, address, owner, layers.OrderBy(layer => layer.Range.In).ToArray());
 
-        async ValueTask<PropertyValue> Sample(double time)
+        async ValueTask<PropertyValue> Sample(VideoTime time)
         {
             token.ThrowIfCancellationRequested();
             var result = await sampleAtLocalSeconds(time, token).ConfigureAwait(false);
             return result.IsValid ? result : throw Invalid();
         }
 
-        async ValueTask Add(double time)
+        async ValueTask Add(VideoTime time)
         {
             var value = await Sample(time).ConfigureAwait(false);
             if (value.Count != first.Count)
@@ -127,13 +127,13 @@ public static class DriverBake
         }
     }
 
-    public static TimelineSequence SetKey(TimelineSequence sequence, PropertyReference address, double localTime,
+    public static TimelineSequence SetKey(TimelineSequence sequence, PropertyReference address, VideoTime localTime,
         PropertyValue value) => EditKey(sequence, address, localTime, value);
 
-    public static TimelineSequence RemoveKey(TimelineSequence sequence, PropertyReference address, double localTime) =>
+    public static TimelineSequence RemoveKey(TimelineSequence sequence, PropertyReference address, VideoTime localTime) =>
         EditKey(sequence, address, localTime, null);
 
-    private static TimelineSequence EditKey(TimelineSequence sequence, PropertyReference address, double time,
+    private static TimelineSequence EditKey(TimelineSequence sequence, PropertyReference address, VideoTime time,
         PropertyValue? value)
     {
         var owner = Editable(sequence, address);
@@ -170,7 +170,7 @@ public static class DriverBake
         return Set(sequence, address, owner, edited);
     }
 
-    private static PropertyBake Slice(PropertyBake original, double start, double end)
+    private static PropertyBake Slice(PropertyBake original, VideoTime start, VideoTime end)
     {
         // Use curve splitting to restore derivatives at cut points so overlapping conversions preserve easing outside the selection.
         var bounds = new AnimationCurve(string.Empty, [new(start, 0), new(end, 0)]);

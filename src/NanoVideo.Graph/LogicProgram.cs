@@ -19,7 +19,7 @@ public sealed class LogicProgram
     public IReadOnlyList<NodePort> Outputs { get; }
     public IReadOnlyList<VisualNode> Nodes { get; }
 
-    public PropertyValue Evaluate(string output, FrameContext frame, double duration,
+    public PropertyValue Evaluate(string output, FrameContext frame, VideoTime duration,
         Func<VisualNode, PropertyValue> input, Func<VisualNode, double[]?> events,
         CancellationToken token = default, double? eventWindow = null)
     {

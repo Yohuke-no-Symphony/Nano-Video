@@ -173,7 +173,7 @@ internal static class TimelineGestureProbe
         var started = 0;
         var finished = 0;
         var edits = 0;
-        var seeks = new List<double>();
+        var seeks = new List<VideoTime>();
         model.Configure(document, 24);
         model.SetPosition(10);
         editor.Show(document);

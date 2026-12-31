@@ -267,7 +267,7 @@ public sealed class VfxInspectorTests
         Assert.Equal(2, settings.Triggered);
         Assert.True(settings.KillOnCollision);
         Assert.Equal(.3, settings.Restitution);
-        Assert.Equal(.26, settings.TrailSeconds);
+        Assert.Equal(.26, settings.TrailSeconds.TotalSeconds);
         Assert.Equal(0xFF4466BBu, settings.Color);
         Assert.Equal(0x11445566u, settings.EndColor);
         Assert.Equal(["mask", "texture"], current.Graph.Connections.Where(edge => edge.From == image.Id)

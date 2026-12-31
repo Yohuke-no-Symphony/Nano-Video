@@ -41,6 +41,10 @@ internal sealed partial class TimelineBoard
 
     private AssetTreeDrop? ResolveDrop(DragEventArgs e)
     {
+        if (e.DataTransfer.Contains(TimelineObjectDrag.Format))
+        {
+            return null;
+        }
         var p = e.GetPosition(this);
         hover = Row(p);
         var track = hover?.Track;

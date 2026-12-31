@@ -42,7 +42,7 @@ public sealed class LocalCaseTests
                 Assert.Equal(reference.Size, result.Size);
                 var fps = timeline.FrameRate.Numerator / (double)timeline.FrameRate.Denominator;
                 var last = (long)Math.Ceiling(reference.Duration * fps) - 1;
-                var seconds = new List<double> { 0, 8, 40 };
+                var seconds = new List<VideoTime> { 0, 8, 40 };
                 foreach (var track in timeline.Sequence.Tracks)
                 {
                     foreach (var cut in track.Transitions)
@@ -123,7 +123,7 @@ public sealed class LocalCaseTests
         }
     }
 
-    private static IEnumerable<(Guid, ClipKind, Guid?, double, double, double, double)> Clips(ProjectFile file) =>
+    private static IEnumerable<(Guid, ClipKind, Guid?, VideoTime, VideoTime, VideoTime, double)> Clips(ProjectFile file) =>
         file.Document.Sequence.Tracks.SelectMany(t => t.Clips)
             .Select(c => (c.Id, c.Kind, c.AssetId, c.Start, c.Duration, c.SourceIn, c.Speed));
 

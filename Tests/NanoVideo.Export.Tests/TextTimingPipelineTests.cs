@@ -53,7 +53,7 @@ public sealed class TextTimingPipelineTests : IDisposable
         var saved = ProjectStore.Persist(source with { Document = parent });
         var reopened = ProjectStore.Open(saved.Path);
         var nested = reopened.Document.Sequence.Tracks.Single().Clips.Single();
-        Assert.Equal(.25, nested.SourceIn);
+        Assert.Equal(.25, nested.SourceIn.TotalSeconds);
         Assert.Equal(2, nested.Speed);
         // Keep the same intermediate surface on both sides to include identical alpha compositing.
         var original = reopened with { Document = reopened.Document with { Sequence = untrimmed } };

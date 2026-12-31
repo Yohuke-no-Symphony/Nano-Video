@@ -50,16 +50,16 @@ public static class TextTiming
         var last = double.NegativeInfinity;
         foreach (var key in curve.Keys)
         {
-            if (key is not { IsValid: true } || key.Channels != channels || key.Time is < 0 or > 1 || key.Time <= last)
+            if (key is not { IsValid: true } || key.Channels != channels || key.Position is < 0 or > 1 || key.Position <= last)
             {
                 return false;
             }
-            last = key.Time;
+            last = key.Position;
         }
         return true;
     }
 
-    public static TextLayer Set(TextLayer layer, int start, int end, double from, double to)
+    public static TextLayer Set(TextLayer layer, int start, int end, VideoTime from, VideoTime to)
     {
         var before = layer.Timing.Where(cue => cue.End <= start);
         var after = layer.Timing.Where(cue => cue.Start >= end);

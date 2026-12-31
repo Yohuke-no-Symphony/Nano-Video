@@ -171,7 +171,7 @@ internal sealed partial class GraphCanvas
             {
                 Label(context, field.Label, field.LabelBounds.X + 2, area.Center.Y, 14, muted, 12);
             }
-            var display = ReferenceEquals(field, numberField) && numberText is not null ? numberText : field.Display;
+            var display = ReferenceEquals(field, numberField) && numberText is not null ? field.Format(numberText) : field.Display;
             var padding = field.CompactPort is not null ? 4 : 6;
             Label(context, display, area.X + padding, area.Center.Y, area.Width - (field.IsOperation ? 26 : 2 * padding - 1),
                 field.IsPort ? numbers : text, 12);

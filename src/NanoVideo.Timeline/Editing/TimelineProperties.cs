@@ -213,7 +213,7 @@ public static class TimelineProperties
         });
     }
 
-    public static AnimationCurve[] SetNumericKey(AnimationCurve[] curves, string property, double time, PropertyValue value)
+    public static AnimationCurve[] SetNumericKey(AnimationCurve[] curves, string property, VideoTime time, PropertyValue value)
     {
         var curve = curves.FirstOrDefault(c => c.Property == property && c.Keys.Length > 0);
         if (!value.IsValid || !NumericLayout.For(value.Count).CanAnimate || curve is not null && value.Count != curve.Channels)

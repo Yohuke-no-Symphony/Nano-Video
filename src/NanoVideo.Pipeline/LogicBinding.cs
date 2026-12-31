@@ -35,7 +35,7 @@ internal sealed class LogicBinding
             if (node.Kind == "OnMarker")
             {
                 triggers[node.Id] = document.Sequence.Markers.Where(m => source.Length == 0 || source.Contains(m.Id))
-                    .Select(m => m.Start).Order().ToArray();
+                    .Select(m => m.Start.TotalSeconds).Order().ToArray();
             }
             else if (source.Length > 0)
             {
@@ -52,7 +52,7 @@ internal sealed class LogicBinding
         if (controller.TrackId is not { } id)
         {
             var shift = controller.AssetId.HasValue ? offsets.GetValueOrDefault(controller.AssetId.Value) : 0;
-            return controller.Beats?.Points.Select(t => t + shift).ToArray() ?? [];
+            return controller.Beats?.Points.Select(t => (t + shift).TotalSeconds).ToArray() ?? [];
         }
         return document.Sequence.Tracks.Where(track => document.Sequence.Hierarchy(track).Any(t => t.Id == id))
             .SelectMany(track => track.Clips).Where(c => c.AssetId.HasValue).SelectMany(c =>
@@ -60,7 +60,7 @@ internal sealed class LogicBinding
                 var asset = c.AssetId!.Value;
                 var offset = offsets.GetValueOrDefault(asset);
                 return (controller.BeatsFor(asset)?.Points ?? []).Select(t => c.Start + (t + offset - c.SourceIn) / c.Speed)
-                    .Where(t => t >= c.Start && t < c.End);
+                    .Where(t => t >= c.Start && t < c.End).Select(t => t.TotalSeconds);
             }).Order().ToArray();
     }
 
@@ -95,7 +95,7 @@ internal sealed class LogicBinding
         return results;
     }
 
-    public bool Active(double time) => program is not null && time < clip.End && effect.ActiveAt(time - clip.Start);
+    public bool Active(VideoTime time) => program is not null && time < clip.End && effect.ActiveAt(time - clip.Start);
 
     public PropertyValue Read(PropertyFrame properties, string output, FrameContext? context, CancellationToken token, double? eventWindow)
     {
@@ -109,7 +109,7 @@ internal sealed class LogicBinding
             node => properties.Read(effect.Id, node.Id.ToString("N")), node => triggers.GetValueOrDefault(node.Id), token, eventWindow);
     }
 
-    private FrameContext ContextAt(double time)
+    private FrameContext ContextAt(VideoTime time)
     {
         var local = time - range.Start;
         var animation = range.RestartAnimation ? local : time;

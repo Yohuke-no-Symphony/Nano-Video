@@ -5,12 +5,12 @@ namespace NanoVideo.Pipeline;
 
 internal sealed class MusicNotes
 {
-    private readonly double[] times;
+    private readonly VideoTime[] times;
     private readonly int[] active;
 
     internal MusicNotes(EventScore score, IReadOnlyList<int>? channels, MusicController controller, CancellationToken token)
     {
-        var edges = new List<(double Time, int Index)>();
+        var edges = new List<(VideoTime Time, int Index)>();
         for (var i = 0; i < score.Notes.Length; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -26,8 +26,8 @@ internal sealed class MusicNotes
         }
         edges.Sort();
         // For simultaneous notes, choose the highest velocity and break ties by the latest onset. All outputs use that same note.
-        var sounding = new SortedSet<(float Velocity, double Start, int Index)>();
-        var changes = new List<double>();
+        var sounding = new SortedSet<(float Velocity, VideoTime Start, int Index)>();
+        var changes = new List<VideoTime>();
         var indices = new List<int>();
         var position = 0;
         while (position < edges.Count)
@@ -60,7 +60,7 @@ internal sealed class MusicNotes
         active = [.. indices];
     }
 
-    internal int At(double time)
+    internal int At(VideoTime time)
     {
         var index = Array.BinarySearch(times, time);
         if (index < 0)

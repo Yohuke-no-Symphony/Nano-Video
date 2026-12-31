@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -25,7 +26,7 @@ internal sealed class SourceScopeMarkers : Control
         InvalidateVisual();
     }
 
-    public void SetPlayhead(double time, double start, double end)
+    public void SetPlayhead(VideoTime time, VideoTime start, VideoTime end)
     {
         this.time = time;
         this.start = start;

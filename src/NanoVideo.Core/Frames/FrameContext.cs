@@ -17,25 +17,25 @@ public sealed record FrameContext(long FrameIndex, FrameRate FrameRate)
     public BlackboardSnapshot Blackboard { get; init; } = BlackboardSnapshot.Empty;
     public FrameChapter Chapter { get; init; } = new(-1, "", 0, 0);
     public FrameAnchor Anchor { get; init; } = new(.5f, .5f);
-    public double ClipSeconds { get; init; }
-    public double ClipSourceSeconds { get; init; }
+    public VideoTime ClipSeconds { get; init; }
+    public VideoTime ClipSourceSeconds { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public TextTimingSnapshot? Text { get; init; }
     public int CanvasWidth { get; init; }
     public int CanvasHeight { get; init; }
 
-    public double? AnimationSeconds { get; init; }
-    public double? LocalSeconds { get; init; }
-    public double? MediaSeconds { get; init; }
-    public double TimelineSeconds => LocalSeconds ?? TimeSeconds;
-    public double SourceSeconds => MediaSeconds ?? TimeSeconds;
+    public VideoTime? AnimationSeconds { get; init; }
+    public VideoTime? LocalSeconds { get; init; }
+    public VideoTime? MediaSeconds { get; init; }
+    public VideoTime TimelineSeconds => LocalSeconds ?? TimeSeconds;
+    public VideoTime SourceSeconds => MediaSeconds ?? TimeSeconds;
     public double TimelineProgress { get; init; }
     public double SourceProgress { get; init; }
 
-    public double TimeSeconds => AnimationSeconds ?? FrameIndex * (double)FrameRate.Denominator / FrameRate.Numerator;
+    public VideoTime TimeSeconds => AnimationSeconds ?? VideoTime.FromFrames(FrameIndex, FrameRate);
 
-    public double EndSeconds => AnimationSeconds.HasValue
-        ? TimeSeconds + (double)FrameRate.Denominator / FrameRate.Numerator
+    public VideoTime EndSeconds => AnimationSeconds.HasValue
+        ? TimeSeconds + VideoTime.FromFrames(1, FrameRate)
         : (FrameIndex + 1d) * FrameRate.Denominator / FrameRate.Numerator;
 
     public double RandomValue(int seed, int stream = 0)

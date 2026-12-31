@@ -94,18 +94,18 @@ internal sealed class McpEditArguments(JsonElement data, IReadOnlyDictionary<str
 
     public Guid? MaybeId(string key) => Has(key) && Get(key).ValueKind != JsonValueKind.Null ? Id(key) : null;
 
-    public double Time(string key, FrameRate rate, double? origin = null, Clip? source = null)
+    public VideoTime Time(string key, FrameRate rate, VideoTime? origin = null, Clip? source = null)
     {
         var time = Object(key);
         if (time.Data.EnumerateObject().Count() != 1)
         {
             throw McpInputs.Invalid(key);
         }
-        double seconds;
+        VideoTime seconds;
         if (time.Has("frame") && time.Get("frame") is { ValueKind: JsonValueKind.Number } number &&
             number.TryGetInt64(out var frame))
         {
-            seconds = frame * (double)rate.Denominator / rate.Numerator;
+            seconds = VideoTime.FromFrames(frame, rate);
         }
         else if (time.Has("seconds"))
         {

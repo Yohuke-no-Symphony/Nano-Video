@@ -76,10 +76,10 @@ public sealed class ClipTransferTests
         var original = new TimelineSequence { Tracks = [track, other] };
         var destinations = new Dictionary<Guid, Guid> { [a.Id] = other.Id, [b.Id] = other.Id };
         var moved = TimelineEdit.Move(original, destinations, ripple ? 1 : 7, ripple);
-        Assert.Equal(sourceStart, Assert.Single(moved.Tracks[0].Clips).Start);
+        Assert.Equal(sourceStart, Assert.Single(moved.Tracks[0].Clips).Start.TotalSeconds);
         Assert.Empty(moved.Tracks[0].Transitions);
         var destination = moved.Tracks[1];
-        Assert.Equal(destinationStart, destination.Clips.Single(item => item.Id == other.Clips[0].Id).Start);
+        Assert.Equal(destinationStart, destination.Clips.Single(item => item.Id == other.Clips[0].Id).Start.TotalSeconds);
         Assert.Equal(track.Transitions, destination.Transitions);
         Assert.Equal(3, destination.Clips.Single(item => item.Id == b.Id).Start -
             destination.Clips.Single(item => item.Id == a.Id).Start);
