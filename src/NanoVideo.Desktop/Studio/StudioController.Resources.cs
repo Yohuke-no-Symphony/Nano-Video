@@ -123,8 +123,13 @@ internal sealed partial class StudioController
             CreateRig();
             return;
         }
+        if (command is "NewRigAnimation" or "NewRigAnimator")
+        {
+            await CreateRigMotionAsync(id, command == "NewRigAnimator");
+            return;
+        }
         if (id is { } rigId && Document.Resources.FirstOrDefault(r => r.Id == rigId && !r.Missing) is { } rig &&
-            RigResources.Recognizes(rig.Extension))
+            RigResources.Recognizes(rig))
         {
             if (rig.Extension == ".nvrig")
             {
@@ -137,6 +142,10 @@ internal sealed partial class StudioController
                     OpenRig(rig);
                 }
             }
+            else if (command == "EditMotion" || command == "Open" && RigResources.IsAnimator(rig))
+            {
+                OpenRigAnimator(rig);
+            }
             else if (command == "Open")
             {
                 PreviewRigResource(rig);
@@ -145,6 +154,10 @@ internal sealed partial class StudioController
                 Document.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.Id == clipId && c.Rig is not null))
             {
                 await BindRigResourceAsync(clipId, id, rig.Extension == ".nvpose");
+            }
+            else if (command == "Apply")
+            {
+                throw new InvalidOperationException(UiLanguage.Get("RigAnimator.NeedClip"));
             }
             return;
         }

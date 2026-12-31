@@ -19,7 +19,9 @@ internal sealed partial class StudioController
     private readonly Dictionary<Guid, RigAsset> closingRigs = [];
     private bool rigClosePrompt;
     private bool HasRigDraft => rigEditors.Values.Any(editor => editor.Dirty &&
-        (!closing || !ReferenceEquals(editor.Draft, closingRigs.GetValueOrDefault(editor.Draft.Id))));
+        (!closing || !ReferenceEquals(editor.Draft, closingRigs.GetValueOrDefault(editor.Draft.Id)))) ||
+        motionEditors.Values.Any(editor => editor.Dirty &&
+            (!closing || !ReferenceEquals(editor.Draft, closingMotions.GetValueOrDefault(editor.Draft.Id))));
 
     internal IReadOnlyDictionary<Guid, RigEditorViewModel> RigEditors => rigEditors;
 
@@ -31,6 +33,10 @@ internal sealed partial class StudioController
         {
             owner.Remember(RigKey(id), RigEditorState.Capture(model));
         }
+        foreach (var (id, model) in motionEditors)
+        {
+            owner.Remember(MotionKey(id), RigAnimatorState.Capture(model));
+        }
     }
 
     private void InitializeRigs()
@@ -38,6 +44,11 @@ internal sealed partial class StudioController
         void Clear()
         {
             closingRigs.Clear();
+            closingMotions.Clear();
+            foreach (var id in motionEditors.Keys.ToArray())
+            {
+                Window.Workbench.CloseEditor(MotionKey(id), force: true);
+            }
             foreach (var id in rigEditors.Keys.ToArray())
             {
                 Window.Workbench.CloseEditor(RigKey(id), force: true);
@@ -53,7 +64,12 @@ internal sealed partial class StudioController
             {
                 _ = RunAsync(() => ResourceCommandAsync("Open", resource.Id));
             }
-            if (rigEditors.Count > 0)
+            foreach (var resource in Document.Resources.Where(r => RigResources.IsMotion(r) && !r.Missing &&
+                ids.Contains(MotionKey(r.Id))))
+            {
+                _ = RunAsync(() => ResourceCommandAsync("EditMotion", resource.Id));
+            }
+            if (rigEditors.Count > 0 || motionEditors.Count > 0)
             {
                 Window.Workbench.RestoreEditors();
             }
@@ -75,6 +91,19 @@ internal sealed partial class StudioController
                 await ResourceCommandAsync("NewRig", null);
             }
         }), () => _ = RunAsync(() => ResourceCommandAsync("NewRig", null))));
+        commands.Add((UiLanguage.Get("RigAnimator.Title"), () => _ = RunAsync(async () =>
+        {
+            var selected = Document.Resources.FirstOrDefault(r => r.Id == ActiveAssetId && RigResources.IsMotion(r) && !r.Missing)
+                ?? Document.Resources.FirstOrDefault(r => RigResources.IsAnimator(r) && !r.Missing);
+            if (selected is not null)
+            {
+                OpenRigAnimator(selected);
+            }
+            else
+            {
+                await CreateRigMotionAsync(null, true);
+            }
+        }), () => _ = RunAsync(() => CreateRigMotionAsync(null, true))));
     }
 
     private void CreateRig()
@@ -96,7 +125,7 @@ internal sealed partial class StudioController
         var id = pose?.RigId ?? animation!.RigId;
         var source = Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing) ?? throw RigBinding.Invalid(id);
         OpenRig(source);
-        rigEditors[id].PreviewResource(resource.Name, pose, animation);
+        rigEditors[id].PreviewResource(resource, pose, animation);
     }
 
     internal void OpenRig(ProjectResource resource)
@@ -112,7 +141,8 @@ internal sealed partial class StudioController
             var asset = RigResources.Read<RigAsset>(resource);
             _ = new RigBinding(asset);
             var model = new RigEditorViewModel(asset,
-                () => Document.Assets.Where(image => image.Kind == AssetKind.Image).ToArray(), Image, Apply);
+                () => Document.Assets.Where(image => image.Kind == AssetKind.Image).ToArray(), Image, Apply,
+                motion => _ = RunAsync(() => ResourceCommandAsync("EditMotion", motion)));
             RigEditorState.Restore(model, owner.Recall(key, "closed:" + key));
             rigEditors.Add(id, model);
             Changed += Refresh;
@@ -162,6 +192,7 @@ internal sealed partial class StudioController
             var current = Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing);
             if (current?.Source == resource.Source)
             {
+                vm.RefreshPreview(Document);
                 return;
             }
             if (vm.Dirty || current is null)
@@ -262,7 +293,7 @@ internal sealed partial class StudioController
 
         // Standalone poses and motions must still be reusable even when no clip currently plays them.
         Dictionary<Guid, string[]> foreignChannels = [];
-        foreach (var resource in document.Resources.Where(r => !r.Missing && r.Extension is ".nvpose" or ".nvanim"))
+        foreach (var resource in document.Resources.Where(r => !r.Missing && (r.Extension == ".nvpose" || RigResources.IsMotion(r))))
         {
             Guid source;
             string[] channels;
@@ -276,9 +307,9 @@ internal sealed partial class StudioController
                 }
                 else
                 {
-                    var motion = RigResources.Read<RigAnimation>(resource);
+                    var motion = RigMotionDraft.Read(resource);
                     source = motion.RigId;
-                    channels = motion.Curves.Select(c => c.Property).ToArray();
+                    channels = motion.Channels(document).ToArray();
                 }
             }
             catch (InvalidDataException)
@@ -349,6 +380,7 @@ internal sealed partial class StudioController
     private async Task<bool> PrepareRigCloseAsync(UnsavedPolicy policy, Window owner)
     {
         closingRigs.Clear();
+        closingMotions.Clear();
         foreach (var editor in rigEditors.Values.Where(e => e.Dirty).ToArray())
         {
             if (policy == UnsavedPolicy.Discard)
@@ -361,7 +393,7 @@ internal sealed partial class StudioController
                 return false;
             }
         }
-        return true;
+        return await PrepareMotionCloseAsync(policy, owner);
     }
 
     private void InspectSuspendedRigs(Clip clip, bool locked, Action<RigContent> replace)
@@ -424,6 +456,8 @@ internal sealed partial class StudioController
                 c with { Rig = c.Rig! with { Loop = enabled } })),
             () => _ = RunAsync(() => CaptureRig(clip.Id, false)),
             () => _ = RunAsync(() => CaptureRig(clip.Id, true)),
+            command => _ = RunAsync(() => ResourceCommandAsync(command,
+                command == "EditMotion" ? instance.AnimationId : instance.RigId)),
             channels.Select(c => c.Label).ToArray(), active, ShowChannel);
         ShowChannel(active);
         panel.DataContext = vm;
@@ -466,7 +500,7 @@ internal sealed partial class StudioController
                 throw new InvalidOperationException(UiLanguage.Get("Rig.NoCurves"));
             }
             CreateResource(UiLanguage.Get("Rig.Motion"), ".nvanim",
-                id => JsonSerializer.Serialize(new RigAnimation(id, rig.RigId, clip.Duration, [.. curves]), resourceJson));
+                id => RigResources.Write(new RigAnimation(id, rig.RigId, clip.Duration, [.. curves])));
         }
         return Task.CompletedTask;
     }
@@ -480,13 +514,14 @@ internal sealed partial class StudioController
         if (resourceId is { } id)
         {
             var snapshot = pose ? RigResources.Get<RigPose>(source, id) : null;
-            var animation = pose ? null : RigResources.Get<RigAnimation>(source, id);
+            var animation = pose ? null : RigMotionDraft.Read(source.Resources.FirstOrDefault(r => r.Id == id)
+                ?? throw RigBinding.Invalid(id));
             var from = snapshot?.RigId ?? animation!.RigId;
             if (from != instance.RigId)
             {
                 var origin = RigResources.Get<RigAsset>(source, from);
                 var target = RigResources.Get<RigAsset>(source, instance.RigId);
-                var properties = snapshot?.Values.Keys.AsEnumerable() ?? animation!.Curves.Select(c => c.Property);
+                var properties = snapshot?.Values.Keys.AsEnumerable() ?? animation!.Channels(source);
                 var review = new RigMappingViewModel(origin, target, properties, instance.Mapping);
                 if (!await new RigMappingDialog(review).ShowDialog<bool>(Window))
                 {

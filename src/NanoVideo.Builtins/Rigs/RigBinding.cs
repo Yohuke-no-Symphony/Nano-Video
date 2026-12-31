@@ -111,9 +111,13 @@ public sealed class RigBinding
     }
 
     public RigFrame Evaluate(RigInstance instance, double sourceTime, RigPose? pose = null, RigAnimation? animation = null)
+        => Evaluate(instance, sourceTime, pose, animation, null);
+
+    internal RigFrame Evaluate(RigInstance instance, double sourceTime, RigPose? pose, RigAnimation? animation,
+        RigLayerMixer? mixer)
     {
         if (instance.RigId != Asset.Id || instance.Overrides is null || instance.Mapping is null ||
-            instance.PoseId != pose?.Id || instance.AnimationId != animation?.Id || !double.IsFinite(sourceTime))
+            instance.PoseId != pose?.Id || instance.AnimationId != (animation?.Id ?? mixer?.Animator.Id) || !double.IsFinite(sourceTime))
         {
             throw Invalid(instance.RigId);
         }
@@ -162,6 +166,7 @@ public sealed class RigBinding
                 Set(curve.Property, curve.EvaluateValue(time), animation.RigId);
             }
         }
+        mixer?.Apply(instance, sourceTime, values, defaults);
         foreach (var (key, value) in instance.Overrides)
         {
             Set(key, value, Asset.Id);

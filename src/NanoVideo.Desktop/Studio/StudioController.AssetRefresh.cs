@@ -75,7 +75,7 @@ internal sealed partial class StudioController
 
     private static bool IsScript(string path) => Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".hlsl";
     private static bool IsDocument(string path) => Path.GetExtension(path).ToLowerInvariant() is
-        ".nvproj" or ".nvasset" or ".asmdef" or ".asmref" or ".nvtimeline" or ".nvgraph" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim";
+        ".nvproj" or ".nvasset" or ".asmdef" or ".asmref" or ".nvtimeline" or ".nvgraph" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim" or ".nvcontroller";
 
     internal async Task InspectAssetsAsync(bool onActivation = false)
     {

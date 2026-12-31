@@ -23,13 +23,16 @@ public sealed record ProjectResource(Guid Id, string Path, string Source = "")
     public string Extension => System.IO.Path.GetExtension(Path).ToLowerInvariant();
 
     [JsonIgnore]
-    public bool IsText => Extension is ".nvasset" or ".asmdef" or ".asmref" or ".axaml" or ".hlsli" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim";
+    public bool IsText => IsTextExtension(Extension);
 
     [JsonIgnore]
     public bool IsFont => IsFontExtension(Extension);
 
     [JsonIgnore]
     public bool IsTextAsset => Extension is ".json" or ".csv" or ".txt" or ".tsv" or ".xml" or ".yaml" or ".yml" or ".md";
+
+    public static bool IsTextExtension(string extension) => extension.ToLowerInvariant() is
+        ".nvasset" or ".asmdef" or ".asmref" or ".axaml" or ".hlsli" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim" or ".nvcontroller";
 
     public static bool IsDataExtension(string extension) => extension.ToLowerInvariant() is ".json" or ".csv" or ".txt" or ".bin" or ".tsv" or ".xml" or ".dat";
 

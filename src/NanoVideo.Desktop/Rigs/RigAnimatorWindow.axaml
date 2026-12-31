@@ -1,0 +1,157 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench" xmlns:r="using:NanoVideo.Desktop.Rigs"
+             x:Class="NanoVideo.Desktop.Rigs.RigAnimatorWindow" x:DataType="r:RigAnimatorViewModel"
+             Background="{DynamicResource WorkbenchBackground}">
+  <UserControl.Styles>
+    <Style Selector="Button">
+      <Setter Property="Padding" Value="7,3"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="FormatString" Value="0.####"/>
+      <Setter Property="Increment" Value="0.05"/>
+    </Style>
+    <Style Selector="WrapPanel">
+      <Setter Property="ItemSpacing" Value="5"/>
+      <Setter Property="LineSpacing" Value="3"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" Margin="6" RowSpacing="5">
+    <WrapPanel>
+      <Button Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" Content="{DynamicResource NV.Undo}"/>
+      <Button Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" Content="{DynamicResource NV.Redo}"/>
+      <Button Command="{Binding DiscardCommand}" IsEnabled="{Binding Dirty}" Content="{DynamicResource NV.Discard}"/>
+      <Button Name="MotionSave" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" Classes="primary" Content="{DynamicResource NV.Save}"/>
+      <Button Command="{Binding AssignCommand}" IsEnabled="{Binding CanAssign}" Content="{DynamicResource NV.ProjectApply}"/>
+    </WrapPanel>
+    <Grid Grid.Row="1" Name="Split" ColumnDefinitions="*,4,1.05*" ColumnSpacing="4" RowSpacing="4">
+      <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="3">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBlock Text="{Binding RigName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          <CheckBox Grid.Column="1" Content="{DynamicResource NV.Rig.Bone}" IsChecked="{Binding Skeleton, Mode=TwoWay}"/>
+        </Grid>
+        <r:RigAnimatorPreview Grid.Row="1" Name="MotionPreview"/>
+        <TextBlock Grid.Row="2" Text="{Binding ActiveStates}" IsVisible="{Binding IsController}" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding ActiveStates}" Foreground="{DynamicResource WorkbenchAccent}"/>
+        <Slider Name="MotionTime" Grid.Row="3" Minimum="0" Maximum="{Binding Duration}" Value="{Binding PreviewTime, Mode=TwoWay}"
+                AutomationProperties.Name="{DynamicResource NV.SequenceLocal}"/>
+        <Grid Grid.Row="4" ColumnDefinitions="Auto,*" ColumnSpacing="6">
+          <Button Name="Play" Content="{DynamicResource NV.Play}"/>
+          <NumericUpDown Grid.Column="1" Minimum="0" Maximum="{Binding DurationInput}" Value="{Binding PreviewTimeInput, Mode=TwoWay}"
+                         AutomationProperties.Name="{DynamicResource NV.SequenceLocal}"/>
+        </Grid>
+      </Grid>
+      <GridSplitter Name="Divider" Grid.Column="1" ResizeDirection="Columns"/>
+      <ScrollViewer Name="Details" Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="5" Margin="0,0,6,0">
+          <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}">
+            <NumericUpDown Minimum="0.001" Value="{Binding DurationInput, Mode=TwoWay}"/>
+          </w:InspectorRow>
+          <StackPanel IsVisible="{Binding IsController}" Spacing="5">
+            <w:InspectorSection Title="{DynamicResource NV.RigAnimator.Layer}" IsExpanded="True">
+              <StackPanel Spacing="4">
+                <ListBox Name="MotionLayers" ItemsSource="{Binding LayerNames}" AutoScrollToSelectedItem="False"
+                         SelectedItem="{Binding SelectedLayer, Mode=OneWay}" SelectionChanged="SelectItem" MaxHeight="118"/>
+                <WrapPanel>
+                  <Button Name="AddMotionLayer" Content="{DynamicResource NV.RigAnimator.AddLayer}" Command="{Binding AddLayerCommand}" IsEnabled="{Binding CanAddState}"/>
+                  <Button Content="{DynamicResource NV.InspectorMoveUp}" Command="{Binding MoveUpCommand}" IsEnabled="{Binding CanMoveUp}"/>
+                  <Button Content="{DynamicResource NV.InspectorMoveDown}" Command="{Binding MoveDownCommand}" IsEnabled="{Binding CanMoveDown}"/>
+                  <Button Content="{DynamicResource NV.Remove}" Command="{Binding RemoveLayerCommand}" IsEnabled="{Binding CanRemoveLayer}"/>
+                </WrapPanel>
+                <w:InspectorRow Title="{DynamicResource NV.SequenceName}">
+                  <TextBox Text="{Binding LayerName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/>
+                </w:InspectorRow>
+                <w:InspectorRow Title="{DynamicResource NV.Rig.Amount}">
+                  <NumericUpDown Name="MotionWeight" Minimum="0" Maximum="1" Value="{Binding WeightInput, Mode=TwoWay}"/>
+                </w:InspectorRow>
+                <WrapPanel>
+                  <CheckBox Content="{DynamicResource NV.RigAnimator.Additive}" IsChecked="{Binding Additive, Mode=TwoWay}"/>
+                  <CheckBox Content="{DynamicResource NV.RigAnimator.Muted}" IsChecked="{Binding Muted, Mode=TwoWay}"/>
+                </WrapPanel>
+              </StackPanel>
+            </w:InspectorSection>
+            <w:InspectorSection Title="{DynamicResource NV.RigAnimator.State}" IsExpanded="True">
+              <StackPanel Spacing="4">
+                <w:InspectorRow Title="{DynamicResource NV.RigAnimator.Entry}">
+                  <ComboBox Name="EntryState" ItemsSource="{Binding StateNames}" SelectedItem="{Binding SelectedEntry, Mode=OneWay}" SelectionChanged="SelectItem"/>
+                </w:InspectorRow>
+                <ListBox Name="MotionStates" MaxHeight="110" ItemsSource="{Binding StateNames}" AutoScrollToSelectedItem="False"
+                         SelectedItem="{Binding SelectedState, Mode=OneWay}" SelectionChanged="SelectItem"/>
+                <WrapPanel>
+                  <Button Name="AddMotionState" Content="{DynamicResource NV.RigAnimator.AddState}" Command="{Binding AddStateCommand}" IsEnabled="{Binding CanAddState}"/>
+                  <Button Content="{DynamicResource NV.Remove}" Command="{Binding RemoveStateCommand}" IsEnabled="{Binding CanRemoveState}"/>
+                </WrapPanel>
+                <w:InspectorRow Title="{DynamicResource NV.SequenceName}">
+                  <TextBox Text="{Binding StateName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/>
+                </w:InspectorRow>
+                <w:InspectorRow Title="{DynamicResource NV.Rig.Motion}">
+                  <ComboBox Name="MotionAsset" ItemsSource="{Binding MotionNames}" SelectedItem="{Binding SelectedMotion, Mode=OneWay}" SelectionChanged="SelectItem"/>
+                </w:InspectorRow>
+                <WrapPanel>
+                  <Button Content="{DynamicResource NV.RigAnimator.NewAction}" Command="{Binding NewActionCommand}"/>
+                  <Button Content="{DynamicResource NV.RigAnimator.EditAction}" Command="{Binding EditActionCommand}" IsEnabled="{Binding CanEditAction}"/>
+                </WrapPanel>
+                <w:InspectorRow Title="{DynamicResource NV.SequenceSpeed}">
+                  <NumericUpDown Minimum="0.001" Value="{Binding SpeedInput, Mode=TwoWay}"/>
+                </w:InspectorRow>
+                <w:InspectorRow Title="{DynamicResource NV.Rig.In}">
+                  <NumericUpDown Minimum="0" Value="{Binding OffsetInput, Mode=TwoWay}"/>
+                </w:InspectorRow>
+                <WrapPanel>
+                  <CheckBox Content="{DynamicResource NV.Rig.Loop}" IsChecked="{Binding Loop, Mode=TwoWay}"/>
+                  <CheckBox Content="{DynamicResource NV.RigAnimator.Sync}" IsChecked="{Binding SyncToSource, Mode=TwoWay}"/>
+                </WrapPanel>
+              </StackPanel>
+            </w:InspectorSection>
+            <w:InspectorSection Title="{DynamicResource NV.RigAnimator.Transition}" IsExpanded="True">
+              <StackPanel Spacing="4">
+                <ListBox Name="MotionTransitions" MaxHeight="110" ItemsSource="{Binding TransitionNames}" AutoScrollToSelectedItem="False"
+                         SelectedItem="{Binding SelectedTransition, Mode=OneWay}" SelectionChanged="SelectItem" IsVisible="{Binding HasTransition}"/>
+                <WrapPanel>
+                  <Button Name="AddMotionTransition" Content="{DynamicResource NV.RigAnimator.AddTransition}" Command="{Binding AddTransitionCommand}" IsEnabled="{Binding CanRemoveState}"/>
+                  <Button Content="{DynamicResource NV.Remove}" Command="{Binding RemoveTransitionCommand}" IsEnabled="{Binding HasTransition}"/>
+                </WrapPanel>
+                <StackPanel IsVisible="{Binding HasTransition}" Spacing="4">
+                  <w:InspectorRow Title="{DynamicResource NV.RigAnimator.From}">
+                    <ComboBox Name="MotionFrom" ItemsSource="{Binding FromNames}" SelectedItem="{Binding SelectedFrom, Mode=OneWay}" SelectionChanged="SelectItem"/>
+                  </w:InspectorRow>
+                  <w:InspectorRow Title="{DynamicResource NV.RigAnimator.To}">
+                    <ComboBox Name="MotionTo" ItemsSource="{Binding StateNames}" SelectedItem="{Binding SelectedTo, Mode=OneWay}" SelectionChanged="SelectItem"/>
+                  </w:InspectorRow>
+                  <w:InspectorRow Title="{DynamicResource NV.RigAnimator.At}">
+                    <NumericUpDown Name="MotionAt" Minimum="0" Value="{Binding AtInput, Mode=TwoWay}"/>
+                  </w:InspectorRow>
+                  <w:InspectorRow Title="{DynamicResource NV.RigAnimator.Fade}">
+                    <NumericUpDown Name="MotionFade" Minimum="0" Value="{Binding FadeInput, Mode=TwoWay}"/>
+                  </w:InspectorRow>
+                </StackPanel>
+              </StackPanel>
+            </w:InspectorSection>
+          </StackPanel>
+          <w:InspectorSection Title="{DynamicResource NV.SequenceKey}" IsExpanded="True" IsVisible="{Binding !IsController}">
+            <StackPanel Spacing="4">
+              <ComboBox Name="MotionChannel" ItemsSource="{Binding ChannelNames}" SelectedIndex="{Binding ChannelIndex, Mode=TwoWay}"/>
+              <ListBox MaxHeight="168" ItemsSource="{Binding KeyNames}" SelectedIndex="{Binding KeyIndex, Mode=TwoWay}"/>
+              <w:InspectorRow Title="{DynamicResource NV.SequenceValue}">
+                <Grid>
+                  <NumericUpDown IsVisible="{Binding !IsVector}" Value="{Binding KeyXInput, Mode=TwoWay}" Increment="1" AutomationProperties.Name="{DynamicResource NV.SequenceValue}"/>
+                  <w:VectorEditor IsVisible="{Binding IsVector}" X="{Binding KeyX, Mode=TwoWay}" Y="{Binding KeyY, Mode=TwoWay}"/>
+                </Grid>
+              </w:InspectorRow>
+              <w:InspectorRow Title="{DynamicResource NV.SequenceInterpolation}">
+                <ComboBox ItemsSource="{Binding InterpolationNames}" SelectedIndex="{Binding InterpolationIndex, Mode=TwoWay}"/>
+              </w:InspectorRow>
+              <WrapPanel>
+                <Button Name="MotionSetKey" Content="{DynamicResource NV.RigAnimator.SetKey}" Command="{Binding SetKeyCommand}"/>
+                <Button Content="{DynamicResource NV.Remove}" Command="{Binding DeleteKeyCommand}" IsEnabled="{Binding HasKey}"/>
+              </WrapPanel>
+            </StackPanel>
+          </w:InspectorSection>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+    <TextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchAccent}"/>
+  </Grid>
+</UserControl>

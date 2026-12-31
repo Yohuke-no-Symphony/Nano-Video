@@ -79,6 +79,19 @@ public sealed class LocateSource
 
 逐帧节点每次求值都会创建实例。反复使用同一份配置时，可以在组件准备阶段读取，或用 `ConditionalWeakTable<AssetReader, T>` 按当前目录实例缓存解析结果。切换工程或资源版本后，新的读取器会取得对应的新配置。只用路径或 GUID 作为全局缓存键会把旧内容带到新版本。
 
+### 角色动作与状态机
+
+[动作与状态机](rig-animation.zh-CN.md)都登记为 `AssetType.DataAsset`，通过 `AssetInfo.DataType` 区分 `RigAnimation.TYPE_ID` 和 `RigAnimator.TYPE_ID`。用 `t:DataAsset` 查两类文件，用 `t:RigAnimator` 查状态机或用 `ext:nvanim` 查动作。`t:file` 和 `t:Resource` 仍包含这些文件。
+
+| 目标 | 调用 |
+| --- | --- |
+| 查找并读取状态机 | `db.FindAssets<RigAnimator>()` 后调用 `db.LoadAsset<RigAnimator>(id)` |
+| 读取状态引用的动作，兼容旧版文件 | `db.LoadAsset<RigAnimation>(state.AnimationId)` |
+| 读取类型、数据和可选图标 | `db.LoadAsset<DataAssetDocument>(id)` |
+| 查看原始文件文本 | `db.LoadAsset<ProjectResource>(id)?.Source` |
+
+动作与状态机类型位于 `NanoVideo.Core.Projects`，资产目录与 `DataAssetDocument` 位于 `NanoVideo.Core.Assets`。按类型读取会自动识别旧版直接 JSON 与新版封装。状态机的直接依赖包含源角色和每个状态使用的动作。
+
 ## 在组件和检查器里复用绑定
 
 下面两段分别保存为 `Assets/ImageWidth.cs` 和 `Assets/ImageWidthInspector.cs`。给组件的「图片」输入绑定工程图片。组件按 GUID 查询尺寸，检查器按钮用同一个 GUID 定位。字段查找使用声明中的 ID `source`。

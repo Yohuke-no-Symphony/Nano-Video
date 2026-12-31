@@ -79,6 +79,19 @@ Here `db` means the `AssetDatabase` from any entry point. Logical paths start wi
 
 Frame nodes create an instance at each evaluation. Read recurring configuration during component preparation or cache parsed data per reader with `ConditionalWeakTable<AssetReader, T>`. A project or asset version change gives the new reader its own configuration. Global caches keyed by path or GUID alone can reuse stale content.
 
+### Character motions and controllers
+
+Both [character motion formats](rig-animation.md) appear as `AssetType.DataAsset`. Check `AssetInfo.DataType` to distinguish `RigAnimation.TYPE_ID` from `RigAnimator.TYPE_ID`. Use `t:DataAsset` for both, `t:RigAnimator` for controllers or `ext:nvanim` for motions. The `t:file` and `t:Resource` filters still include these files.
+
+| Goal | Call |
+| --- | --- |
+| Find and load a controller | `db.FindAssets<RigAnimator>()`, then `db.LoadAsset<RigAnimator>(id)` |
+| Read a state's motion, including legacy files | `db.LoadAsset<RigAnimation>(state.AnimationId)` |
+| Read the type, data and optional icon | `db.LoadAsset<DataAssetDocument>(id)` |
+| Inspect the original source text | `db.LoadAsset<ProjectResource>(id)?.Source` |
+
+Use `NanoVideo.Core.Projects` for the motion types and `NanoVideo.Core.Assets` for the catalog and `DataAssetDocument`. Loading by type handles both direct legacy JSON and the current wrapper. A controller's direct dependencies include its source rig and the motions from every state.
+
 ## Share bindings between components and inspectors
 
 Save these files as `Assets/ImageWidth.cs` and `Assets/ImageWidthInspector.cs`. Bind a project image to the image input. The component queries dimensions by GUID and the Inspector button highlights the same GUID. Field lookup uses the declared ID `source`.

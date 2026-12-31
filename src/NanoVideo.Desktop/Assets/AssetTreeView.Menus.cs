@@ -82,6 +82,8 @@ public sealed partial class AssetTreeView
         ], asset: true);
         yield return Resource("NewMaterial", "ProjectMaterial", "Material");
         yield return Resource("NewRig", "Rig.New", "Rig");
+        yield return Resource("NewRigAnimation", "RigAnimator.NewAction", "RigAnimation");
+        yield return Resource("NewRigAnimator", "RigAnimator.New", "RigAnimator");
         yield return Resource("NewStyle", "ProjectTextStyle", "TextStyle");
         yield return Submenu("Shader", "ProjectShader",
         [
@@ -203,6 +205,17 @@ public sealed partial class AssetTreeView
             if (!row.Missing && row.Type == "Rig")
             {
                 ActionItem("Plus", "Rig.Insert", () => ResourceCommandRequested?.Invoke("InsertRig", row.Id));
+                Resource("RigAnimation", "RigAnimator.NewAction", "NewRigAnimation", true);
+                Resource("RigAnimator", "RigAnimator.New", "NewRigAnimator", true);
+            }
+            if (!row.Missing && row.Resource is { } motion && (RigResources.IsMotion(motion) || motion.Extension == ".nvpose"))
+            {
+                if (RigResources.IsAnimation(motion))
+                {
+                    Resource("Edit", "RigAnimator.EditAction", "EditMotion", true);
+                    Resource("RigAnimator", "RigAnimator.New", "NewRigAnimator", true);
+                }
+                Resource("Check", "ProjectApply", "Apply", true);
             }
             if (row.Script || row.Type == "Include")
             {

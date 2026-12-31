@@ -216,11 +216,6 @@ public sealed class AssetReader
         {
             return new TextAsset(ReadAllText(id)) as T;
         }
-        if (typeof(T) == typeof(DataAssetDocument) || typeof(DataAsset).IsAssignableFrom(typeof(T)))
-        {
-            var document = DataAssetDocument.Parse(ReadAllText(id));
-            return typeof(T) == typeof(DataAssetDocument) ? document as T : document?.Read<T>();
-        }
         if (typeof(T) == typeof(AssetInfo))
         {
             return item as T;
@@ -236,6 +231,26 @@ public sealed class AssetReader
         if (typeof(T) == typeof(MaterialAsset) || typeof(T) == typeof(TextStyleAsset))
         {
             return ReadJson<T>(id);
+        }
+        if (typeof(T) == typeof(DataAssetDocument) || IsDataAsset(typeof(T)) ||
+            typeof(T) == typeof(RigAnimation) || typeof(T) == typeof(RigAnimator))
+        {
+            var text = ReadAllText(id);
+            DataAssetDocument? document;
+            if (item.DataType is RigAnimation.TYPE_ID or RigAnimator.TYPE_ID)
+            {
+                document = RigMotionData.Read(text, item.DataType);
+                if (!document.Data.TryGetProperty(nameof(RigAnimation.Id), out var key) ||
+                    key.ValueKind != JsonValueKind.String || !key.TryGetGuid(out var embedded) || embedded != id)
+                {
+                    throw new InvalidDataException(LanguageCatalog.Get("AssetRelinkTypeMismatch"));
+                }
+            }
+            else
+            {
+                document = DataAssetDocument.Parse(text);
+            }
+            return typeof(T) == typeof(DataAssetDocument) ? document as T : document?.Read<T>();
         }
         using var stream = new AssetReadStream(this, id, AssetReadKind.Typed);
         return JsonSerializer.Deserialize<T>(stream, json);
@@ -261,14 +276,21 @@ public sealed class AssetReader
         {
             return item.DataType is not null;
         }
-        if (typeof(DataAsset).IsAssignableFrom(target))
+        if (target == typeof(RigAnimation) || target == typeof(RigAnimator))
+        {
+            var type = target == typeof(RigAnimation) ? RigAnimation.TYPE_ID : RigAnimator.TYPE_ID;
+            return item.Type == AssetType.DataAsset && item.DataType == type;
+        }
+        if (IsDataAsset(target))
         {
             var id = target == typeof(EventScoreAsset) ? EventScoreAsset.TYPE_ID :
-                target.GetCustomAttributes(false).OfType<IDataAssetType>().FirstOrDefault()?.Id ?? target.FullName;
-            return item.DataType is not null && item.DataType == id;
+                target.GetCustomAttributes(typeof(IDataAssetType), false).OfType<IDataAssetType>().FirstOrDefault()?.Id ?? target.FullName;
+            return item.DataType is not (null or RigAnimation.TYPE_ID or RigAnimator.TYPE_ID) && item.DataType == id;
         }
         return Supports(item.Type, target);
     }
+
+    private static bool IsDataAsset(Type type) => !type.IsAbstract && typeof(DataAsset).IsAssignableFrom(type);
 
     public static bool Supports(AssetType type, Type target)
     {
@@ -279,8 +301,6 @@ public sealed class AssetReader
         return type switch
         {
             AssetType.TextAsset => target == typeof(TextAsset) || target == typeof(ProjectResource),
-            AssetType.DataAsset => target == typeof(DataAssetDocument) || typeof(DataAsset).IsAssignableFrom(target) ||
-                target == typeof(ProjectResource),
             AssetType.Folder => target == typeof(AssetFolder),
             AssetType.Timeline => target == typeof(TimelineDocument),
             AssetType.Graph => target == typeof(GraphAsset),
@@ -288,6 +308,8 @@ public sealed class AssetReader
             AssetType.Image or AssetType.Audio or AssetType.Video or AssetType.Midi =>
                 target == typeof(ProjectAsset) || target == typeof(AssetMediaInfo),
             AssetType.Material => target == typeof(MaterialAsset) || target == typeof(ProjectResource),
+            AssetType.DataAsset => target == typeof(ProjectResource) || target == typeof(DataAssetDocument) ||
+                target == typeof(RigAnimation) || target == typeof(RigAnimator) || IsDataAsset(target),
             AssetType.TextStyle => target == typeof(TextStyleAsset) || target == typeof(ProjectResource),
             _ => target == typeof(ProjectResource)
         };

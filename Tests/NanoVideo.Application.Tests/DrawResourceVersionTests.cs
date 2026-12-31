@@ -256,6 +256,24 @@ public sealed class DrawResourceVersionTests : IDisposable
         Assert.Equal(data.Id, Assert.Single(ResourceReferences.DrawDependencies(project.Document, project.Document.Scripts[0].Id)));
     }
 
+    [Fact]
+    public void TypedMotionSearchExcludesOtherDataAssetsFromFrozenScriptDependencies()
+    {
+        var action = new RigAnimation(Guid.NewGuid(), Guid.NewGuid(), 1, []);
+        var motion = new ProjectResource(action.Id, "Assets/Run.nvanim", RigResources.Write(action));
+        var controller = new ProjectResource(Guid.NewGuid(), "Assets/Unused.nvcontroller", "{}");
+        var project = Project("""
+            var db = frame.AssetDatabase;
+            foreach (var id in db.FindAssets<NanoVideo.Core.Projects.RigAnimation>())
+            {
+                _ = db.LoadAsset<NanoVideo.Core.Projects.RigAnimation>(id);
+            }
+            return new DrawCommand(0, 0, 1, 1, 1);
+            """, [motion, controller]);
+        var matches = ResourceReferences.DrawDependencies(project.Document, project.Document.Scripts[0].Id);
+        Assert.Equal(action.Id, Assert.Single(matches));
+    }
+
     private ProjectFile Project(string source, ProjectResource[] resources)
     {
         var live = new ScriptAsset(Guid.NewGuid(), "Draw", "Live", source, []);

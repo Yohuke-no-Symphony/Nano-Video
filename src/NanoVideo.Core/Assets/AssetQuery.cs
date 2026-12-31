@@ -71,12 +71,14 @@ public sealed class AssetQuery
 
     private static bool Is(AssetInfo item, string type) => type.Length > 0 &&
         (Equal(item.Type.ToString(), type) || Equal(item.Extension.TrimStart('.'), type) ||
-         Equal(item.GraphKind?.ToString(), type) || type.ToLowerInvariant() switch
+         Equal(item.GraphKind?.ToString(), type) || Equal(item.DataType, type) ||
+         item.DataType is { } dataType && Equal(dataType[(dataType.LastIndexOf('.') + 1)..], type) ||
+         type.ToLowerInvariant() switch
          {
              "media" => item.Type is AssetType.Audio or AssetType.Video or AssetType.Image or AssetType.Midi,
              "missing" => item.Missing || item.MissingReference,
              "include" => item.Type == AssetType.ShaderInclude,
-             "file" => item.Type is AssetType.Resource or AssetType.TextAsset or AssetType.DataAsset,
+             "file" or "resource" => item.Type is AssetType.Resource or AssetType.TextAsset or AssetType.DataAsset,
              "dataasset" => item.DataType is not null,
              "subasset" => item.ParentAssetId is not null,
              "object" => true,

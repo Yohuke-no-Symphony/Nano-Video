@@ -67,6 +67,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         ".nvrig" => "Rig",
         ".nvpose" => "RigPose",
         ".nvanim" => "RigAnimation",
+        ".nvcontroller" => "RigAnimator",
         ".hlsli" => "Include",
         _ when ProjectResource.IsFontExtension(extension) => "Font",
         _ => "File"
@@ -76,6 +77,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         type.Equals(Type, StringComparison.OrdinalIgnoreCase) ||
         type.Equals(Extension.TrimStart('.'), StringComparison.OrdinalIgnoreCase) ||
         type.Equals(Kind?.ToString(), StringComparison.OrdinalIgnoreCase) ||
+        type.Equals("DataAsset", StringComparison.OrdinalIgnoreCase) && Type is "RigAnimation" or "RigAnimator" ||
         type.Equals("media", StringComparison.OrdinalIgnoreCase) && Asset is not null ||
         type.Equals("missing", StringComparison.OrdinalIgnoreCase) && HasWarning;
 

@@ -15,6 +15,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     private readonly Func<RigAsset, Task<bool>> apply;
     private readonly Func<ProjectAsset[]> images;
     private readonly Func<Guid, SKImage> load;
+    private readonly Action<Guid> editMotion;
     private readonly Dictionary<Guid, SKImage> textures = [];
     private RigAsset baseline;
     private RigAsset? dragging;
@@ -22,6 +23,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     private RigInstance? previousTest;
     private RigPose? previewPose;
     private RigAnimation? previewMotion;
+    private ProjectResource? previewResource;
     private double previewTime;
     private int boneIndex;
     private int slotIndex;
@@ -31,12 +33,13 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     private bool refreshing;
 
     public RigEditorViewModel(RigAsset asset, Func<ProjectAsset[]> images, Func<Guid, SKImage> load,
-        Func<RigAsset, Task<bool>> apply)
+        Func<RigAsset, Task<bool>> apply, Action<Guid> editMotion)
     {
         Draft = baseline = asset;
         this.images = images;
         this.load = load;
         this.apply = apply;
+        this.editMotion = editMotion;
         test = new(asset.Id);
         RefreshImages();
     }
@@ -52,6 +55,15 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     public bool HasPreview => TestMode && (previewPose is not null || previewMotion is not null);
     public string PreviewName { get; private set; } = "";
     public bool HasMotion => previewMotion is not null;
+
+    [RelayCommand]
+    private void EditMotion()
+    {
+        if (previewMotion is not null)
+        {
+            editMotion(previewMotion.Id);
+        }
+    }
     public double PreviewDuration => previewMotion?.Duration ?? 1;
     public double PreviewTime
     {
@@ -65,10 +77,11 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
         }
     }
 
-    public void PreviewResource(string name, RigPose? pose, RigAnimation? animation)
+    public void PreviewResource(ProjectResource resource, RigPose? pose, RigAnimation? animation)
     {
         mode = 4;
-        PreviewName = name;
+        previewResource = resource;
+        PreviewName = resource.Name;
         previewTime = 0;
         previewPose = pose;
         previewMotion = animation;
@@ -76,9 +89,42 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
         Update();
     }
 
+    public void RefreshPreview(ProjectDocument document)
+    {
+        if (previewResource is not { } previous)
+        {
+            return;
+        }
+        var current = document.Resources.FirstOrDefault(r => r.Id == previous.Id && !r.Missing);
+        if (current == previous)
+        {
+            return;
+        }
+        try
+        {
+            var pose = current is { Extension: ".nvpose" } ? RigResources.Read<RigPose>(current) : null;
+            var motion = current is not null && RigResources.IsAnimation(current) ? RigResources.Read<RigAnimation>(current) : null;
+            if (current is null || (pose?.RigId ?? motion?.RigId) != Draft.Id)
+            {
+                throw RigBinding.Invalid(previous.Name);
+            }
+            previewResource = current;
+            previewPose = pose;
+            previewMotion = motion;
+            previewTime = Math.Min(previewTime, PreviewDuration);
+            PreviewName = current.Name;
+            Update();
+        }
+        catch (InvalidDataException ex)
+        {
+            Status = ex.Message;
+        }
+    }
+
     private void ClearTest()
     {
         test = new(Draft.Id);
+        previewResource = null;
         previewMotion = null;
         previewPose = null;
         previewTime = 0;

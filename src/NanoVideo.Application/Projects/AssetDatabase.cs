@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
@@ -179,14 +180,23 @@ public static partial class AssetDatabase
         return file with { Document = file.Document with { Resources = resources } };
     }
 
+    internal static string? RigDataType(string extension) => extension switch
+    {
+        ".nvanim" => RigAnimation.TYPE_ID,
+        ".nvcontroller" => RigAnimator.TYPE_ID,
+        _ => null
+    };
+
     internal static Guid? EmbeddedId(string extension, string source)
     {
-        if (extension is ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim")
+        if (extension is ".nvmat" or ".nvstyle" || RigResources.Recognizes(extension))
         {
             try
             {
-                using var json = JsonDocument.Parse(source);
-                if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("Id", out var id) &&
+                var type = RigDataType(extension);
+                using var json = type is null ? JsonDocument.Parse(source) : null;
+                var content = type is null ? json!.RootElement : RigMotionData.Read(source, type).Data;
+                if (content.ValueKind == JsonValueKind.Object && content.TryGetProperty("Id", out var id) &&
                     id.ValueKind == JsonValueKind.String && id.TryGetGuid(out var value))
                 {
                     return value;

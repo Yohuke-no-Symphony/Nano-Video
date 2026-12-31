@@ -6,7 +6,7 @@ namespace NanoVideo.Desktop.Rigs;
 
 internal sealed class RigInspectorViewModel(ProjectDocument document, RigInstance instance, bool autoKey, Action open,
     Action<bool> changeKey, Action<Guid?> pose, Action<Guid?> animation, Action<bool> loop, Action capture, Action extract,
-    string[] labels, int active, Action<int> showChannel)
+    Action<string> motionCommand, string[] labels, int active, Action<int> showChannel)
 {
     private readonly RigChoice[] poses = Choices(document, ".nvpose", instance.PoseId);
     private readonly RigChoice[] motions = Choices(document, ".nvanim", instance.AnimationId);
@@ -15,12 +15,17 @@ internal sealed class RigInspectorViewModel(ProjectDocument document, RigInstanc
     public RelayCommand Open { get; } = new(open);
     public RelayCommand Capture { get; } = new(capture);
     public RelayCommand Extract { get; } = new(extract);
+    public RelayCommand NewController { get; } = new(() => motionCommand("NewRigAnimator"));
+    public RelayCommand EditMotion { get; } = new(() => motionCommand("EditMotion"));
+    public bool CanEditMotion { get; } = document.Resources.Any(r =>
+        !r.Missing && r.Id == instance.AnimationId && RigResources.IsMotion(r));
 
     public string[] ChannelLabels { get; } = labels;
 
     private static RigChoice[] Choices(ProjectDocument document, string extension, Guid? selected)
     {
-        var options = document.Resources.Where(r => r.Extension == extension && !r.Missing)
+        var options = document.Resources.Where(r => !r.Missing &&
+            (extension == ".nvanim" ? RigResources.IsMotion(r) : r.Extension == extension))
             .Select(r => new RigChoice(r.Id, r.Name)).ToList();
         if (selected is { } id && options.All(option => option.Id != id))
         {

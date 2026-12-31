@@ -173,6 +173,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Rig" => MaterialIconKind.Bone,
             "RigPose" => MaterialIconKind.Human,
             "RigAnimation" => MaterialIconKind.AnimationOutline,
+            "RigAnimator" => MaterialIconKind.TransitConnectionVariant,
             "Midi" => MaterialIconKind.Piano,
             "TextLayer" => MaterialIconKind.FormatText,
             "TextStyle" => MaterialIconKind.FormatColorText,

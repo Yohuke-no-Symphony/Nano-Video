@@ -170,7 +170,17 @@ internal static class VersionScope
             {
                 throw Missing(resource?.Path ?? id.ToString());
             }
-            else if (activeTextures is not null && resource.Extension is ".nvpose" or ".nvanim")
+            else if (activeTextures is not null && RigResources.IsAnimator(resource))
+            {
+                // The target rig is already selected by its clip. Keep every state action, including later transitions.
+                var animator = RigResources.Read<RigAnimator>(resource);
+                foreach (var state in animator.Layers.SelectMany(layer => layer.States))
+                {
+                    Include(state.AnimationId);
+                }
+                continue;
+            }
+            else if (activeTextures is not null && (resource.Extension == ".nvpose" || RigResources.IsAnimation(resource)))
             {
                 // Playback maps the stored channels onto the clip's own rig, already included by TimelineResources.
                 // Only editable snapshots need the source rig and its artwork for future remapping.

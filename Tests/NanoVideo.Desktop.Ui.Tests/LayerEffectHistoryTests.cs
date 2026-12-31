@@ -55,9 +55,11 @@ public sealed class LayerEffectHistoryTests
             Assert.True(model.CanSave, model.Status);
             var id = model.Plan!.Asset.Id;
             dialog.Close(true);
+            var users = Action("LayerEffectUsers");
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             wait.CancelAfter(TimeSpan.FromSeconds(10));
-            while (studio.Document.Graphs.All(item => item.Id != id))
+            // The document is committed before the composer resumes and opens the graph in the editor.
+            while (studio.Document.Graphs.All(item => item.Id != id) || !users.IsEffectivelyEnabled)
             {
                 await Task.Delay(10, wait.Token);
             }
@@ -68,7 +70,8 @@ public sealed class LayerEffectHistoryTests
             Assert.True(File.Exists(Path.Combine(studio.File!.DirectoryPath, asset.Path)));
             Assert.Equal(before.Sequence, studio.Document.Sequence);
             Assert.NotNull(studio.HistoryCheckpoint(null, true));
-            Action("LayerEffectUsers").Command!.Execute(null);
+            Assert.Equal(asset.Graph.Nodes.Select(node => node.Id), studio.CurrentGraph.Nodes.Select(node => node.Id));
+            users.Command!.Execute(null);
             Dispatcher.UIThread.RunJobs();
             var list = Assert.Single(window.OwnedWindows, owned => owned.Title == UiLanguage.Get("LayerEffectUsers"));
             var count = UiLanguage.Format("LayerEffectCount", asset.Name, 0);

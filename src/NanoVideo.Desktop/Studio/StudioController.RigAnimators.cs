@@ -1,0 +1,180 @@
+using Avalonia.Controls;
+using Avalonia.Threading;
+using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Rigs;
+using NanoVideo.Desktop.Startup;
+using NanoVideo.Desktop.Workbench;
+using SkiaSharp;
+using static NanoVideo.Desktop.Studio.StudioUi;
+
+namespace NanoVideo.Desktop.Studio;
+
+internal sealed partial class StudioController
+{
+    private readonly Dictionary<Guid, RigAnimatorViewModel> motionEditors = [];
+    private readonly Dictionary<Guid, RigMotionDraft> closingMotions = [];
+
+    internal IReadOnlyDictionary<Guid, RigAnimatorViewModel> MotionEditors => motionEditors;
+    private static string MotionKey(Guid id) => "motion:" + id.ToString("N");
+
+    private async Task CreateRigMotionAsync(Guid? context, bool controller)
+    {
+        var document = Document;
+        var roles = document.Resources.Where(r => r.Extension == ".nvrig" && !r.Missing).ToArray();
+        var selected = document.Resources.FirstOrDefault(r => r.Id == (context ?? ActiveAssetId) && !r.Missing);
+        var motion = selected is not null && RigResources.IsAnimation(selected) ? RigResources.Read<RigAnimation>(selected) : null;
+        var id = motion?.RigId ?? (selected?.Extension == ".nvrig" ? selected.Id :
+            document.Sequence.Tracks.SelectMany(t => t.Clips).FirstOrDefault(c => c.Id == SequenceEditor.Selection.ClipId)?.Rig?.RigId);
+        var role = roles.FirstOrDefault(r => r.Id == id);
+        if (role is null && roles.Length == 1)
+        {
+            role = roles[0];
+        }
+        if (role is null)
+        {
+            if (roles.Length == 0)
+            {
+                throw new InvalidOperationException(UiLanguage.Get("RigAnimator.NeedRig"));
+            }
+            var choose = new PickerDialog(UiLanguage.Get("RigAnimator.PickRig"), roles.Select(r => r.Path).ToArray(), "Apply");
+            if (!await choose.ShowDialog<bool>(Window) || choose.Picker.SelectedIndex < 0)
+            {
+                return;
+            }
+            role = roles[choose.Picker.SelectedIndex];
+        }
+        if (!ReferenceEquals(document, Document))
+        {
+            throw ReferenceChanged();
+        }
+        _ = new RigBinding(RigResources.Read<RigAsset>(role));
+        ProjectResource NewAnimation() => CreateResource(UiLanguage.Get("Rig.Motion"), ".nvanim",
+            key => RigResources.Write(new RigAnimation(key, role.Id, 1, [])));
+        if (!controller)
+        {
+            OpenRigAnimator(NewAnimation());
+            return;
+        }
+        var action = motion is not null ? selected! : RigMotionDraft.Available(document, role.Id).FirstOrDefault() ?? NewAnimation();
+        var clip = RigResources.Read<RigAnimation>(action);
+        var layer = RigAnimatorViewModel.CreateLayer(1, action.Id);
+        OpenRigAnimator(CreateResource(UiLanguage.Get("RigAnimator.Title"), ".nvcontroller",
+            key => RigResources.Write(new RigAnimator(key, role.Id, clip.Duration, [layer]))));
+    }
+
+    private void OpenRigAnimator(ProjectResource resource)
+    {
+        var id = resource.Id;
+        var key = MotionKey(id);
+        var titleKey = RigResources.IsAnimator(resource) ? "RigAnimator.Title" : "Rig.Motion";
+        var title = $"{UiLanguage.Get(titleKey)} · {Path.GetFileNameWithoutExtension(resource.Name)}";
+        var project = ProjectId;
+        var owner = workspace;
+        Window.Workbench.OpenEditor(key, title, () =>
+        {
+            var vm = new RigAnimatorViewModel(resource, () => Document, LoadRigImage, Save,
+                (command, asset) => _ = RunAsync(() => ResourceCommandAsync(command, asset)));
+            RigAnimatorState.Restore(vm, owner.Recall(key, "closed:" + key));
+            motionEditors.Add(id, vm);
+            Changed += Refresh;
+            return new RigAnimatorWindow { DataContext = vm };
+        }, () =>
+        {
+            if (!motionEditors.TryGetValue(id, out var vm) || !vm.Dirty)
+            {
+                return true;
+            }
+            if (!rigClosePrompt)
+            {
+                rigClosePrompt = true;
+                Dispatcher.UIThread.Post(() => _ = RunAsync(async () =>
+                {
+                    try
+                    {
+                        if (await ResolveMotionAsync(vm, Window) && project == ProjectId)
+                        {
+                            Window.Workbench.CloseEditor(key, force: true);
+                        }
+                    }
+                    finally
+                    {
+                        rigClosePrompt = false;
+                    }
+                }));
+            }
+            return false;
+        }, () =>
+        {
+            Changed -= Refresh;
+            if (motionEditors.Remove(id, out var vm))
+            {
+                owner.Remember(key, null);
+                owner.Remember("closed:" + key, RigAnimatorState.Capture(vm));
+                vm.Dispose();
+            }
+        });
+
+        void Refresh()
+        {
+            if (ProjectId == project && motionEditors.TryGetValue(id, out var editor))
+            {
+                editor.Refresh();
+            }
+        }
+
+        void Save(ProjectResource current)
+        {
+            if (ProjectId != project || Operations.IsEditingRestricted)
+            {
+                throw ReferenceChanged();
+            }
+            SaveResource(current);
+        }
+    }
+
+    private SKImage LoadRigImage(Guid imageId)
+    {
+        var image = Document.Assets.FirstOrDefault(a => a.Id == imageId && a.Kind == AssetKind.Image);
+        if (File is null || image is null)
+        {
+            throw RigBinding.Invalid(imageId);
+        }
+        return SKImage.FromEncodedData(AssetCatalog.Resolve(File, image)) ?? throw RigBinding.Invalid(image.Name);
+    }
+
+    private async Task<bool> ResolveMotionAsync(RigAnimatorViewModel vm, Window owner, bool deferDiscard = false)
+    {
+        var choice = await Choose(owner, UiLanguage.Get(vm.IsController ? "RigAnimator.Title" : "Rig.Motion"),
+            UiLanguage.Format("RigAnimator.Close", Document.Resources.FirstOrDefault(r => r.Id == vm.Draft.Id)?.Name ?? vm.Draft.Id.ToString()),
+            UiLanguage.Get("Save"), UiLanguage.Get("Discard"), UiLanguage.Get("Cancel"));
+        if (choice == 1)
+        {
+            vm.Save();
+            return !vm.Dirty;
+        }
+        if (choice == 2 && deferDiscard)
+        {
+            closingMotions[vm.Draft.Id] = vm.Draft;
+        }
+        return choice == 2;
+    }
+
+    private async Task<bool> PrepareMotionCloseAsync(UnsavedPolicy policy, Window owner)
+    {
+        foreach (var editor in motionEditors.Values.Where(e => e.Dirty).ToArray())
+        {
+            if (policy == UnsavedPolicy.Discard)
+            {
+                closingMotions[editor.Draft.Id] = editor.Draft;
+            }
+            else if (policy != UnsavedPolicy.Ask || !await ResolveMotionAsync(editor, owner, deferDiscard: true))
+            {
+                closingRigs.Clear();
+                closingMotions.Clear();
+                return false;
+            }
+        }
+        return true;
+    }
+}

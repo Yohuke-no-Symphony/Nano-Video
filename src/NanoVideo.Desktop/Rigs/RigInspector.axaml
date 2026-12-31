@@ -12,6 +12,10 @@
     <wb:InspectorRow Title="{DynamicResource NV.Rig.Motion}">
       <ComboBox ItemsSource="{Binding MotionNames}" SelectedIndex="{Binding MotionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
     </wb:InspectorRow>
+    <WrapPanel>
+      <Button Content="{DynamicResource NV.RigAnimator.New}" Command="{Binding NewController}"/>
+      <Button Content="{DynamicResource NV.Edit}" Command="{Binding EditMotion}" IsEnabled="{Binding CanEditMotion}"/>
+    </WrapPanel>
     <wb:InspectorRow Title="{DynamicResource NV.Rig.Channel}">
       <ComboBox Name="RigChannel" ItemsSource="{Binding ChannelLabels}" SelectedIndex="{Binding ChannelIndex, Mode=TwoWay}"
                 HorizontalAlignment="Stretch"/>

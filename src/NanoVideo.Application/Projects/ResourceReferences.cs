@@ -38,7 +38,7 @@ public static class ResourceReferences
         {
             return DataReferences.Enumerate(resource);
         }
-        if (resource is { Missing: false } && RigResources.Recognizes(resource.Extension))
+        if (resource is { Missing: false } && RigResources.Recognizes(resource))
         {
             try
             {

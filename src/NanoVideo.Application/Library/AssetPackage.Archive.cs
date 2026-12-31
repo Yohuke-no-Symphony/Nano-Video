@@ -89,6 +89,17 @@ public sealed partial class AssetPackage
                 manifest = JsonSerializer.Deserialize<AssetPackageManifest>(entry) ?? throw Invalid(MANIFEST);
             }
             ValidateManifest(manifest);
+            // Older packages catalogued standalone actions as Resource. Upgrade both included files and external
+            // requirements before matching them against the current catalog. Keep the payload and digest untouched.
+            static bool LegacyAction(string kind, string name) => kind == nameof(AssetType.Resource) &&
+                name.EndsWith(".nvanim", StringComparison.OrdinalIgnoreCase);
+            manifest = manifest with
+            {
+                Files = manifest.Files.Select(item => LegacyAction(item.Kind, item.Path)
+                    ? item with { Kind = nameof(AssetType.DataAsset) } : item).ToArray(),
+                External = manifest.External.Select(item => LegacyAction(item.Kind, item.Path)
+                    ? item with { Kind = nameof(AssetType.DataAsset) } : item).ToArray()
+            };
             var document = ReadFiles(archive, manifest, token);
             var history = ProjectVersions.ValidateBases(archive, document.Timelines, token);
             if (archive.Entries.Count != 1 + history.Entries + manifest.Files.Count(file => file.Kind != FOLDER))
@@ -170,7 +181,8 @@ public sealed partial class AssetPackage
                     media.Kind.ToString() == file.Kind && media.Kind == AssetCatalog.CandidateKind(file.Path):
                     assets.Add(media);
                     break;
-                case AssetType.Resource when RigResources.Recognizes(extension):
+                case AssetType.DataAsset when AssetDatabase.RigDataType(extension) is not null:
+                case AssetType.Resource when RigResources.Recognizes(extension) && AssetDatabase.RigDataType(extension) is null:
                 case AssetType.Material when extension == ".nvmat":
                 case AssetType.TextStyle when extension == ".nvstyle":
                     if (AssetDatabase.EmbeddedId(extension, Text()) != file.Id)

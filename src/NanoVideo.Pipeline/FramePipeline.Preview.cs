@@ -307,8 +307,8 @@ internal sealed partial class FramePipeline
             {
                 continue;
             }
-            if (clip.Rig is { } rig && edited.Rig is { } nextRig &&
-                rig.RigId == nextRig.RigId && rig.PoseId == nextRig.PoseId && rig.AnimationId == nextRig.AnimationId)
+            if (clip.Rig is not null && edited.Rig is { } nextRig &&
+                rigs.TryGetValue(clip.Id, out var playback) && playback.CanReuse(nextRig))
             {
                 clip = clip with { Rig = nextRig };
             }

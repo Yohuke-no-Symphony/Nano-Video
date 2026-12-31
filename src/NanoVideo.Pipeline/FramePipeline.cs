@@ -102,7 +102,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     internal RigPlayback? RigFor(ProjectDocument document, Clip clip)
     {
         if (clip.Rig is { } instance && document.Resources == authored.Resources && rigs.TryGetValue(clip.Id, out var rig) &&
-            instance.RigId == rig.Binding.Asset.Id && instance.PoseId == rig.Pose?.Id && instance.AnimationId == rig.Animation?.Id)
+            rig.CanReuse(instance))
         {
             return rig;
         }
@@ -161,10 +161,23 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             }
             var referenced = ProjectReferences.PlaybackMedia(document, CompiledNodes);
             Dictionary<Guid, RigBinding> bindings = [];
+            Dictionary<(Guid Rig, Guid? Pose, Guid? Motion), RigPlayback> playbacks = [];
             foreach (var clip in document.Sequence.Tracks.SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Rig && !c.ContentDisabled))
             {
                 var rig = clip.Rig ?? throw RigBinding.Invalid(clip.Name);
-                var playback = new RigPlayback(document, rig, bindings.GetValueOrDefault(rig.RigId));
+                var key = (rig.RigId, rig.PoseId, rig.AnimationId);
+                if (rig.Mapping is not { Count: 0 } || !playbacks.TryGetValue(key, out var playback))
+                {
+                    playback = new RigPlayback(document, rig, bindings.GetValueOrDefault(rig.RigId));
+                    if (rig.Mapping is { Count: 0 })
+                    {
+                        playbacks.Add(key, playback);
+                    }
+                }
+                else
+                {
+                    _ = playback.Evaluate(rig, 0);
+                }
                 if (bindings.TryAdd(rig.RigId, playback.Binding))
                 {
                     var available = document.Assets.Where(a => a.Kind == AssetKind.Image).Select(a => a.Id).ToHashSet();

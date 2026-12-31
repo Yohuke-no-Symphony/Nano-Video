@@ -107,22 +107,38 @@ public sealed class ProjectSelectionCopy
         {
             return DataReferences.Rewrite(original.Source, map);
         }
-        if (!RigResources.Recognizes(original.Extension) && original.Extension is not (".nvstyle" or ".nvmat"))
+        if (!RigResources.Recognizes(original) && original.Extension is not (".nvstyle" or ".nvmat"))
         {
             return original.Source;
         }
         // Preserve unknown fields. Treat GUID-shaped font names, keywords and other user input as ordinary data.
-        var root = JsonNode.Parse(original.Source)!.AsObject();
+        var document = JsonNode.Parse(original.Source)!.AsObject();
+        var root = RigResources.IsMotion(original) && document.ContainsKey("TypeId")
+            ? document["Data"] as JsonObject ?? throw new InvalidDataException(original.Path) : document;
         root["Id"] = map(original.Id);
-        if (RigResources.Recognizes(original.Extension))
+        if (RigResources.Recognizes(original))
         {
             Remap(root["RigId"]);
-            foreach (var slot in root["Slots"]?.AsArray() ?? [])
+            if (RigResources.IsAnimator(original))
             {
-                Remap(slot?["ImageId"]);
-                foreach (var image in slot?["Alternatives"]?.AsArray().ToArray() ?? [])
+                foreach (var layer in root["Layers"]?.AsArray() ?? [])
                 {
-                    Remap(image);
+                    foreach (var state in layer?["States"]?.AsArray() ?? [])
+                    {
+                        // State, layer and transition IDs are local to the controller. Only actions are project files.
+                        Remap(state?["AnimationId"]);
+                    }
+                }
+            }
+            if (original.Extension == ".nvrig" && root["Slots"] is JsonArray slots)
+            {
+                foreach (var slot in slots)
+                {
+                    Remap(slot?["ImageId"]);
+                    foreach (var image in slot?["Alternatives"]?.AsArray().ToArray() ?? [])
+                    {
+                        Remap(image);
+                    }
                 }
             }
         }
@@ -148,7 +164,7 @@ public sealed class ProjectSelectionCopy
                 }
             }
         }
-        return root.ToJsonString(new() { WriteIndented = true });
+        return document.ToJsonString(new() { WriteIndented = true });
 
         void Remap(JsonNode? node)
         {

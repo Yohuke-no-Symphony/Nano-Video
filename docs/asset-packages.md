@@ -13,6 +13,8 @@ Use a `.nvpackage` file to send selected assets and dependencies to another Nano
 
 A package can carry timelines, graphs, audio, video, images, MIDI and event scores, fonts, text styles, materials, C#, HLSL, `.hlsli` files and other project resources. Media includes its named subclips. A graph referencing a built-in preset requires that preset in the destination engine. To customize and ship its implementation, copy the preset into the project first and make sure its users reference the project copy.
 
+For a [layered character](rig-animation.md), include the controller and the motions referenced by all states, including muted layers. A copy remaps project GUIDs while preserving local layer and state IDs. An older package can list a `.nvanim` as `Resource`. Import recognizes it as a motion. When replacing an external dependency, match motions with motions and controllers with controllers.
+
 ## Import and resolve conflicts
 
 In the destination project, choose **File → Import asset package…** or drop a single package. Import other media separately. In the preview, check target paths, existing users affected by updates and missing dependencies. Clear unwanted entries, then review the operation on each row.

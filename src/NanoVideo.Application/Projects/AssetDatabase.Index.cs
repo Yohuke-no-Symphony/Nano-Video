@@ -158,8 +158,10 @@ public static partial class AssetDatabase
         }
         foreach (var item in document.Resources)
         {
+            var dataType = RigDataType(item.Extension);
             var type = item.Extension switch
             {
+                _ when dataType is not null => AssetType.DataAsset,
                 ".nvmat" => AssetType.Material,
                 ".nvstyle" => AssetType.TextStyle,
                 ".hlsli" => AssetType.ShaderInclude,
@@ -172,7 +174,7 @@ public static partial class AssetDatabase
             result[^1] = result[^1] with
             {
                 ParentAssetId = item.Origin?.ParentId, LocalKey = item.Origin?.Key, IsMainOutput = item.Origin?.Main == true,
-                DataType = type == AssetType.DataAsset ? DataAssetDocument.Parse(item.Source)?.TypeId : null
+                DataType = item.Extension == ".nvasset" ? DataAssetDocument.Parse(item.Source)?.TypeId : dataType
             };
         }
         return [.. result.OrderBy(item => item.Path ?? $"{item.Folder}/{item.Name}",
