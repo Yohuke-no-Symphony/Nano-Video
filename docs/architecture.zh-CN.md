@@ -84,6 +84,7 @@
 
 - `SourcePreviewViewModel` 和 `SourcePlayer` 拥有独立的素材选择、播放时钟、解码器和播放头。`SourceViewState` 在本机按工程路径与素材 ID 保存浏览状态。命名选段写入工程。放入时间线时将范围和所选音画通道转换为片段，剪辑不依赖选段日后的改名或删除。
 - `PropertyFrame` 计算一个时刻的手动值、动画、驱动列表与结果键。管线提供 `MusicSignals` 和可信脚本的输出。嵌套合成每次按片段路径收集已求出的值。`CompositionFrameResults` 供检查器只读查询，不在 UI 刷新时重跑脚本。实时组件和编辑工具分别通过帧求值和显式命令进入工作进程。`EditorToolPlan` 检查版本、选区和引用，再将预览过的修改提交为一次历史操作。
+- `TimelineBlackboardEditor` 编辑每条时间线独立的变量和绑定地址。`BlackboardResolver` 在求值副本上应用绑定，保留源动画和驱动。`CompositionGraph.Resolve` 提供实例默认值，帧管线按父层片段时钟采样动画输入。`CompositionAudio` 把嵌套音量曲线映射到混音时钟。脚本工作进程通过 `FrameContext.Blackboard` 读取当前实例。
 - `CompositionVariants` 按上次来源、当前变体和新来源合并，`ProjectVersions` 管理基线与输出所需的内容。`VersionScope` 限定当前作品的依赖。Application 使用 `Microsoft.CodeAnalysis.CSharp` 对活动 Draw 脚本做静态资源分析，不加载或调用工程程序集。Pipeline 在准备当前输出时解析有效 Pass 与实例纹理，检查脚本授权和编译结果。
 - `PlaybackTicker` 负责唤醒工作台。音频设备给出播放时间，`PreviewCadence` 把时间划分为显示时窗，再按有理数帧率从绝对窗号求源帧号。60 fps 时间线以 24 fps 预览时依次取第 0、2、5、7 帧。检查器与预览共用这条映射。暂停和定位用时间线帧率。导出按任务指定的帧率求值，选段末帧由 `FrameRate.CountFrames` 确定。
 - `PreviewScheduler` 决定预取、丢弃过期的待办请求和追帧位置。起播时至多准备一批 3 帧，音频时钟开始后，全清顺播可以再准备一批，最多向前看 100 ms、6 帧。限帧时仍只准备一批。`PlaybackFrames` 在合成回调中按音频时钟选择画面，镜像和主视图共享不可变的 `SKPicture`。切换帧率或定位后旧队列失效。在途回调借用的画面保留到绘制完成。

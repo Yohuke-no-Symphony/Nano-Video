@@ -70,7 +70,10 @@ internal sealed partial class StudioController
             var field = source is null ? null : CompositionProperties.Published(source.Sequence)
                 .FirstOrDefault(parameter => parameter.Address == edit.Address);
             var name = source?.Name ?? item.CompositionId.ToString("N")[..8];
-            var label = field?.Name ?? edit.Address.Target.Property;
+            var label = item.IsInput
+                ? source?.Sequence.Blackboard.Variables.FirstOrDefault(v => v.Id == edit.Address.Target.ObjectId)?.Name
+                : field?.Name;
+            label ??= edit.Address.Target.Property;
             var value = edit.Text ?? document.Assets.FirstOrDefault(asset => asset.Id == edit.AssetId)?.Name ??
                 edit.Value?.ToString() ?? edit.Offset?.ToString() ?? edit.Id.ToString("N")[..8];
             return $"{name} / {label} · {value}";
@@ -127,7 +130,7 @@ internal sealed partial class StudioController
                 return;
             }
             var item = saved[stored.SelectedIndex];
-            var matching = fields.Where(field => AcceptsOverride(document, field, item.Edit)).ToArray();
+            var matching = item.IsInput ? [] : fields.Where(field => AcceptsOverride(document, field, item.Edit)).ToArray();
             restore.IsEnabled = !locked && item.CompositionId == clip.CompositionId &&
                 matching.Any(field => field.Address == item.Edit.Address);
             choices = matching.Where(field => !restore.IsEnabled || field.Address != item.Edit.Address).ToArray();

@@ -2,7 +2,7 @@
 
 English · [简体中文](mcp-tools.zh-CN.md)
 
-First [connect and register a local client](mcp.md). This version has 47 tools and 43 `apply_edits` operations. For other versions use `tools/list` and the target desktop's `capabilities`. JSON examples show `tools/call` arguments or their `operations` array. Substitute IDs, revisions and paths from your session.
+First [connect and register a local client](mcp.md). This version has 48 tools and 49 `apply_edits` operations. For other versions use `tools/list` and the target desktop's `capabilities`. JSON examples show `tools/call` arguments or their `operations` array. Substitute IDs, revisions and paths from your session.
 
 ## Edit two title lines together
 
@@ -67,7 +67,8 @@ Pass `projectId` to these tools. Paged queries default to 100 results and accept
 | `get_asset_selection` | Current Project panel `assetIds`, `activeAssetId` and `activeFolderId` | No |
 | `list_references` | One of `assetId`, `resourceId`, `timelineId`, `graphId`, `componentId` or `effectId` for direct and nested references including built-in graphs, component attachments and drivers | Yes |
 | `list_timelines` | Timeline files, active state, precompositions and variant relationships | Yes |
-| `get_timeline` | `timelineId` for canvas, rate, track hierarchy, markers and export configuration | No |
+| `get_timeline` | `timelineId` for canvas, rate, track hierarchy, markers, alignment marker ID and export configuration | No |
+| `get_timeline_blackboard` | `timelineId` for ordered variables, defaults, visibility, public field names and binding addresses | No |
 | `list_clips` | `timelineId`, optionally `trackId` and intersecting seconds `[start, end)` | Yes |
 | `get_clip` | `timelineId` and `clipId` for source range, transitions, effects, components and links. `componentStack` gives content type, stage, instance ID and dependency state | No |
 | `list_component_types` | Built-ins and static C# declarations. Pass `timelineId` with `hostId` for host-specific `canAttach` and reasons | Yes |
@@ -96,7 +97,7 @@ Navigation requires `projectId`, latest `expectedRevision` and fresh `requestId`
 
 `apply_edits`, `get_history`, `undo` and `redo` require `scope`. Use `{"kind":"timeline","timelineId":"…"}` for timelines and `{"kind":"project"}` for shared assets, graphs and structural changes. Keep batches within one production and separate project operations. Any failed step prevents the entire commit. Errors give zero-based `operationIndex`, `op`, `ids` and `reason` for diagnosis. Creation operations such as adding tracks, inserting clips or attaching components can supply a non-UUID `tempId`. Subsequent batch operations can substitute that string for the object ID. Read committed IDs from `tempIds`.
 
-### 43 batch operations
+### 49 batch operations
 
 | Category | `operations[].op` | Checks |
 | --- | --- | --- |
@@ -108,7 +109,8 @@ Navigation requires `projectId`, latest `expectedRevision` and fresh `requestId`
 | Masks | `mask_set` | Pass `clipId` and `enabled`. `true` creates or reenables an Inspector-disabled mask and `false` deletes it. Set `kind` to `rectangle`, `ellipse` or `path` when enabling. Use `inverted` to invert and `property_set` for size, position and feathering |
 | Suspended generators | `generator_discard` | Pass `clipId` and `generatorId` to discard. Restore with `content_replace` |
 | Text | `text_set` | Change `text` on `clipId` only. Use `property_set` with an instance path for a single precomposition instance |
-| Markers | `marker_set`, `marker_remove` | Address by `markerId`. New markers take name and start, range markers also duration. Check chapter position conflicts |
+| Markers | `marker_set`, `marker_remove` | Address by `markerId`. New markers take name and start, range markers also duration. Use `alignment=true` on a point to select the timeline's alignment marker. Clear it with `alignment=false` |
+| Blackboard | `variable_add`, `variable_update`, `variable_remove`, `variable_bind`, `variable_unbind`, `variable_reset` | Edit the definition in the source timeline. Reset inputs in the parent timeline by composition `clipId` |
 | Transitions | `transition_apply`, `transition_set`, `transition_remove` | Automatic placement uses `clipId`, `time` and `graphId`. Specify cuts with `leftId` and `rightId`. Pass `duration` for a two-clip transition and verify existing transitions by `transitionId` |
 | Effects | `effect_attach`, `effect_reorder`, `effect_remove` | Pass `hostId`. Attach with `graphId` or `materialId`, reorder with `effectId` and `destinationId`, remove by instance ID |
 | Components | `component_attach`, `component_set`, `component_rebind`, `component_reorder`, `component_remove` | Pass `hostId`. Attach a built-in `type`, existing `graphId` or `scriptId`. Other operations use `componentId`, plus `destinationId` for reorder. Attachment grants no execution rights |
@@ -120,6 +122,25 @@ Navigation requires `projectId`, latest `expectedRevision` and fresh `requestId`
 | Edges | `edge_connect`, `edge_disconnect` | Describe edges with `from`, `output`, `to` and `input`. To replace occupied inputs supply `replace=true` and the complete old edge as `expected`. Disconnect requires an exact match |
 
 Read `operation` from `list_component_types` first. `Transform` exists automatically and uses `property_set`. Primary content shares the `ContentComponent` slot. Check `canReplace` before `content_replace`. Masks use `mask_set`. Ordinary effects and C# components use `component_attach`. `node_update.values` accepts three- and four-channel arrays on handwritten shader and subgraph nodes. Disconnect occupied ports before writing.
+
+### Reuse a timeline as an overlay
+
+Insert the child on an upper track with `clip_insert`, `kind="composition"` and `compositionId`. Set `streams="videoOnly"` for a silent overlay. The default includes sound. To align a point in the child with a cut, read the child's `alignmentMarkerId` and matching marker from `get_timeline`. Use `start = cutSeconds - (marker.start - range.start - sourceInSeconds) / speed`. Check that the point falls inside the trimmed clip and the calculated start is nonnegative.
+
+On the child timeline, add a variable from an Inspector field and reuse it on another target. Replace both example IDs with actual text clip IDs.
+
+```json
+[
+  { "op": "variable_add", "name": "Caption", "tempId": "title", "objectId": "106d7476-6fea-46ca-9246-9e224dca2cc6", "field": "Content" },
+  { "op": "variable_bind", "variableId": "title", "objectId": "87ce8daa-d8da-47db-aa2c-cd148d77f92c", "field": "Content" }
+]
+```
+
+- To declare a variable without a target, supply `name`, `kind` and a default. Use `value` for `number`, `vector2`, `vector3`, `vector4`, `color` (unsigned ARGB), `boolean` and `enum` (supply `choices` and a name or zero-based index). Use `text` for `string`, or `assetId` for `font` and `asset`. For assets also specify `assetKind` as `image`, `video`, `audio` or `midi`. Variables are public by default.
+- Pass `variableId` to `variable_update` to change the name, default, `isPublic` or zero-based `index`. Type changes require a matching default. Remove uses before deleting or changing types. A bound property reports `boundVariableId` and is read-only. Use `variable_unbind` with the original `objectId`, `field` and any `instancePath` to recover the original edit.
+- In the parent timeline, use the composition clip ID as `objectId` and copy `field` from `get_timeline_blackboard.variables` for a public variable. Read `get_properties` for the current override, key and driver support. Apply `property_set`, `key_set` or `binding_set` directly to that clip. For deeper nesting, bind each intermediate input to a public variable in its own timeline. `property_set` with `mode="inherit"` and no value restores a single manual default. `variable_reset` with `clipId` clears all input values, keys, drivers, bakes and parent bindings for that instance while preserving its other components.
+
+Replacing the composition keeps its inputs in `get_clip.suspendedOverrides` with `isInput=true`. To restore them, use `content_replace` with the original `compositionId`. Only regular property overrides support `override_restore`.
 
 ### Text, position animation and transitions
 

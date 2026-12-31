@@ -47,6 +47,10 @@ internal sealed partial class McpEditBatch
                 {
                     throw McpInputs.Invalid("syncLock");
                 }
+                if (input.Has("volume"))
+                {
+                    new McpPropertyTarget(document, row.Id, []).CheckUnbound(nameof(Track.Volume));
+                }
                 sequence = TimelineProperties.ChangeTrack(sequence, row.Id, t => t with
                 {
                     Name = input.Optional("name") ?? t.Name,
@@ -115,6 +119,10 @@ internal sealed partial class McpEditBatch
                 var clip = row.Clips.Single(c => c.Id == id);
                 if (op == "mask_set")
                 {
+                    if (input.Has("inverted"))
+                    {
+                        new McpPropertyTarget(document, id, []).CheckUnbound("Inverted");
+                    }
                     var enabled = input.Flag("enabled");
                     if (!enabled && (input.Has("kind") || input.Has("inverted")))
                     {
@@ -180,6 +188,7 @@ internal sealed partial class McpEditBatch
                     {
                         throw new McpFailure("invalid_reference", "Select a text clip.", new { clipId = id });
                     }
+                    new McpPropertyTarget(document, id, []).CheckUnbound(nameof(TextLayer.Content));
                     var value = input.String("text");
                     if (text.Content != value)
                     {
@@ -215,7 +224,16 @@ internal sealed partial class McpEditBatch
                     Color = input.Has("color") ? input.Get("color").GetUInt32() : current?.Color ?? 0xFF73D8C1
                 };
                 sequence = TimelineProperties.SetMarker(sequence, marker);
-                results.Add(new { op, markerId = Register(input, marker.Id), marker.Start, marker.Duration });
+                if (input.Has("alignment"))
+                {
+                    var alignment = input.Flag("alignment");
+                    if (alignment || sequence.AlignmentMarkerId == marker.Id)
+                    {
+                        sequence = TimelineProperties.SetAlignmentMarker(sequence, alignment ? marker.Id : null);
+                    }
+                }
+                results.Add(new { op, markerId = Register(input, marker.Id), marker.Start, marker.Duration,
+                    alignment = sequence.AlignmentMarkerId == marker.Id });
                 break;
             }
             case "marker_remove":
@@ -358,9 +376,17 @@ internal sealed partial class McpEditBatch
             var source = input.Id("compositionId");
             var line = document.Timelines.SingleOrDefault(t => t.Id == source) ?? throw Missing("compositionId", source);
             var end = line.Range.Duration(new TimelineEngine(line.Sequence).Duration);
-            return new(Guid.NewGuid(), name ?? line.Name, kind, start, duration ?? end - sourceIn)
+            var speed = input.Has("speed") ? input.Number("speed") : 1;
+            var streams = input.Has("streams") ? input.Kind<SourceStreams>("streams") : SourceStreams.All;
+            if (speed <= 0 || sourceIn < 0 || sourceIn >= end || streams == SourceStreams.AudioOnly)
             {
-                CompositionId = line.Id, SourceIn = sourceIn, SourceDuration = end
+                throw new McpFailure("invalid_reference", "Invalid source range, speed or stream for this timeline.",
+                    new { compositionId = source });
+            }
+            return new(Guid.NewGuid(), name ?? line.Name, kind, start, duration ?? (end - sourceIn) / speed)
+            {
+                CompositionId = line.Id, SourceIn = sourceIn, SourceDuration = end, Speed = speed,
+                IncludeAudio = streams != SourceStreams.VideoOnly
             };
         }
         var span = duration ?? throw McpInputs.Invalid("duration");

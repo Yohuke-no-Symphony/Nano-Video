@@ -19,10 +19,11 @@ internal sealed partial class StudioController
         }
         void Change(Func<Clip, Clip> edit) => SequenceEditor.Commit(sequence =>
             TimelineProperties.ChangeClip(sequence, clip.Id, edit));
-        void Swatch(UiLabel title, uint color, Action<uint> set)
+        void Swatch(string key, UiLabel title, uint color, Action<uint> set)
         {
             var field = InspectorRow.ColorValue($"#{color:X8}");
-            SequenceText(title, field.Text!, value => set(Color.Parse(value).ToUInt32()), input: field);
+            var grid = SequenceText(title, field.Text!, value => set(Color.Parse(value).ToUInt32()), input: field);
+            VariableBinding(grid, clip.Id, key);
         }
         var box = clip.Box ?? new LayerBox(Document.Width, Document.Height, ImageFit.Cover);
         if (clip.Shape is { } shape)
@@ -34,24 +35,28 @@ internal sealed partial class StudioController
                 Points = LayerClips.InitialPoints(shape.Points, box.Width, box.Height),
                 StrokeWidth = kind == VectorKind.Path ? Math.Max(1, shape.StrokeWidth) : shape.StrokeWidth
             }));
-            Swatch(UiLanguage.Resource("LayerFill"), shape.Fill, value => Shape(shape with { Fill = value }));
+            Swatch(nameof(shape.Fill), UiLanguage.Resource("LayerFill"), shape.Fill, value => Shape(shape with { Fill = value }));
             SequenceFlag(UiLanguage.Resource("LayerGradientOn"), shape.GradientEnd.HasValue,
                 value => Shape(shape with { GradientEnd = value ? shape.Fill : null }));
             if (shape.GradientEnd is { } end)
             {
-                Swatch(UiLanguage.Resource("LayerGradient"), end, value => Shape(shape with { GradientEnd = value }));
-                SequenceFlag(UiLanguage.Resource("LayerRadial"), shape.Radial, value => Shape(shape with { Radial = value }));
+                Swatch(nameof(shape.GradientEnd), UiLanguage.Resource("LayerGradient"), end, value => Shape(shape with { GradientEnd = value }));
+                VariableBinding(SequenceFlag(UiLanguage.Resource("LayerRadial"), shape.Radial, value => Shape(shape with { Radial = value })),
+                    clip.Id, nameof(shape.Radial));
             }
-            Swatch(UiLanguage.Resource("LayerStroke"), shape.Stroke, value => Shape(shape with { Stroke = value }));
+            Swatch(nameof(shape.Stroke), UiLanguage.Resource("LayerStroke"), shape.Stroke, value => Shape(shape with { Stroke = value }));
             if (shape.Kind == VectorKind.Path)
             {
-                SequenceFlag(UiLanguage.Resource("LayerClosed"), shape.Closed, value => Shape(shape with { Closed = value }));
+                VariableBinding(SequenceFlag(UiLanguage.Resource("LayerClosed"), shape.Closed, value => Shape(shape with { Closed = value })),
+                    clip.Id, nameof(shape.Closed));
                 PointControls(clip, false, shape.Points, box.Width, box.Height);
             }
         }
         if (clip.Kind is ClipKind.Image or ClipKind.Video)
         {
-            SequenceChoice(UiLanguage.Resource("LayerImageFit"), box.Fit, "ImageFit", fit => Change(c => c with { Box = box with { Fit = fit } }));
+            var fitRow = SequenceChoice(UiLanguage.Resource("LayerImageFit"), box.Fit, "ImageFit",
+                fit => Change(c => c with { Box = box with { Fit = fit } }));
+            VariableBinding(fitRow, clip.Id, nameof(LayerBox.Fit));
         }
         foreach (var key in LayerChannels.Properties(clip))
         {
@@ -72,8 +77,8 @@ internal sealed partial class StudioController
         {
             SequenceChoice(UiLanguage.Resource("LayerMaskKind"), mask.Kind, "Vector",
                 kind => Change(c => LayerClips.SetMask(Document, c, true, kind)));
-            SequenceFlag(UiLanguage.Resource("LayerMaskInvert"), mask.Inverted,
-                value => Change(c => LayerClips.SetMask(Document, c, true, inverted: value)));
+            VariableBinding(SequenceFlag(UiLanguage.Resource("LayerMaskInvert"), mask.Inverted,
+                value => Change(c => LayerClips.SetMask(Document, c, true, inverted: value))), clip.Id, nameof(mask.Inverted));
             if (mask.Kind == VectorKind.Path)
             {
                 PointControls(clip, true, mask.Points, mask.Width, mask.Height);

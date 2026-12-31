@@ -31,6 +31,30 @@ internal sealed record EditorProposal(string Icon, string Title, string Detail, 
             var clip = clips[id];
             yield return new("Edit", clip.Name, $"{clip.Text?.Content}  →  {text}", clip.Start, clip.Duration);
         }
+        var variables = document.Sequence.Blackboard.Variables.ToDictionary(variable => variable.Id);
+        foreach (var edit in changes.BlackboardEdits)
+        {
+            var clip = clips.GetValueOrDefault(edit.ClipId ?? edit.Address?.Target.ObjectId ?? Guid.Empty);
+            var input = edit.ClipId.HasValue ? document.Timelines.FirstOrDefault(t => t.Id == clip?.CompositionId)?
+                .Sequence.Blackboard.Variables.FirstOrDefault(variable => variable.Id == edit.VariableId) : null;
+            var variable = edit.Variable ?? input ?? variables.GetValueOrDefault(edit.VariableId);
+            var title = variable?.Name ?? edit.VariableId.ToString("N");
+            if (edit.Variable is not null)
+            {
+                variables[edit.VariableId] = edit.Variable;
+            }
+            var value = edit.Variable?.DefaultValue ?? edit.Value;
+            var details = edit.Address is { } address ? (clip?.Name ?? names.GetValueOrDefault(address.Target.ObjectId) ??
+                address.Target.ObjectId.ToString("N")) + " · " + address.Target.Property :
+                value?.Text ?? value?.Value?.ToString() ?? value?.AssetId?.ToString("N");
+            if (edit.ClipId.HasValue)
+            {
+                title = clip?.Name + " · " + title;
+            }
+            var operation = UiLanguage.Get("EditorBlackboard" + edit.Operation);
+            yield return new("Edit", title, details is null ? operation : operation + " · " + details,
+                clip?.Start, clip?.Duration ?? 0);
+        }
         foreach (var (target, driver) in changes.Bindings)
         {
             var clip = clips.GetValueOrDefault(target.ObjectId);

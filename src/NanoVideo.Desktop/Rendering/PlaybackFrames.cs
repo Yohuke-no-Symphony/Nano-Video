@@ -14,8 +14,9 @@ internal sealed class PlaybackFrames
     private double drawDeviation;
     private long generation;
 
-    internal static Task<SKPicture> PrepareAsync(PreviewRequest request) =>
-        request.Pipeline.RecordPreviewAsync(request.Frame, request.Token, request.Profile, request.NextSourceFrame);
+    internal static Task<SKPicture> PrepareAsync(PreviewRequest request, bool transparent = false) =>
+        request.Pipeline.RecordPreviewAsync(request.Frame, request.Token, request.Profile, request.NextSourceFrame,
+            transparent: transparent);
 
     private double DrawLead => Math.Max(0, drawSeconds - 2 * drawDeviation);
 

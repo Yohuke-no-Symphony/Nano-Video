@@ -326,7 +326,7 @@ internal sealed partial class StudioController
                 var cadence = PreviewCadence.Create(fps, wasPlaying ? transport.PreviewFrameRate : 0,
                     playback.Document.Range.Start, loaded.Duration);
                 var frame = new FrameContext(cadence.SourceFrame(cadence.SlotAt(position)), fps);
-                var render = await loaded.EvaluatePreviewAsync(frame, token, null);
+                var render = await loaded.EvaluatePreviewAsync(frame, token, null, transparent: true);
                 lifetime.ThrowIfCancellationRequested();
                 token.ThrowIfCancellationRequested();
                 if (!wasPlaying)
@@ -376,11 +376,7 @@ internal sealed partial class StudioController
         playbackTimeline = Document.TimelineId;
         previous?.Dispose();
         transport.Configure(Document, loaded.Duration, beatSources: loaded.BeatTracks);
-        if (restoreRange is { } view && view.Duration == loaded.Duration &&
-            view.ContentDuration == transport.Range.ContentDuration)
-        {
-            transport.Range = view;
-        }
+        var savedRange = restoreRange;
         restoreRange = null;
         ShowTracks(loaded);
         var empty = loaded.Duration <= 0;
@@ -397,6 +393,12 @@ internal sealed partial class StudioController
         else
         {
             UpdatePosition(position);
+            // A parent view may have been scrolled away from its playhead deliberately.
+            if (savedRange is { } view && view.Duration == loaded.Duration &&
+                view.ContentDuration == transport.Range.ContentDuration)
+            {
+                transport.Range = view;
+            }
         }
         if (CompilationStatus is { Length: > 0 } detail)
         {

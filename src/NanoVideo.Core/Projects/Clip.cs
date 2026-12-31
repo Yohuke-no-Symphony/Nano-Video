@@ -113,6 +113,7 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
             }
         }
     }
+    public Dictionary<Guid, BlackboardValue> BlackboardInputs { get; init; } = [];
     public CompositionOverride[] PropertyOverrides { get; init; } = [];
     public Dictionary<Guid, string> TextOverrides { get; init; } = [];
     public Dictionary<Guid, Guid> ImageOverrides { get; init; } = [];

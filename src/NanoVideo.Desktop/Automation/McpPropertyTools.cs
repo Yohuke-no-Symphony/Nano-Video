@@ -38,7 +38,7 @@ internal static partial class McpPropertyTools
             }
             return Task.FromResult(call.Page(new[] { DescribeAsset(studio, document, id, "AssetId") }, "properties"));
         }
-        var target = new McpPropertyTarget(document, args);
+        var target = new McpPropertyTarget(call.Name == "get_properties" ? BlackboardResolver.Apply(document) : document, args);
         if (call.Name == "list_keyframes")
         {
             var field = target.Field(studio, args.Text("field"));
@@ -95,7 +95,7 @@ internal static partial class McpPropertyTools
                 {
                     continue;
                 }
-                var reason = LockedReason(target);
+                var reason = LockedReason(target, port.Id);
                 var overridden = script.Fields?.Values.ContainsKey(port.Id) == true ||
                     script.Fields?.Lists.ContainsKey(port.Id) == true || script.Series.ContainsKey(port.Id);
                 object manual = port.Type switch
@@ -108,7 +108,7 @@ internal static partial class McpPropertyTools
                 yield return new
                 {
                     objectId = id, target.InstancePath, field = port.Id, label = port.Name, type = port.Type.ToLowerInvariant(),
-                    manual, port.Choices, isOverride = overridden, isInherited = !overridden, inheritedFrom = script.ScriptId,
+                    manual, port.Choices, boundVariableId = target.BoundVariable(port.Id), isOverride = overridden, isInherited = !overridden, inheritedFrom = script.ScriptId,
                     writable = reason is null, readOnlyReason = reason, animatable = false, drivable = false
                 };
             }
@@ -124,6 +124,24 @@ internal static partial class McpPropertyTools
             }
             if (field.AssetKind.HasValue || field.ProjectFont)
             {
+                if (field.Variable is { } input)
+                {
+                    if ((filter is null || filter == key) && seen.Add(key))
+                    {
+                        var blocked = LockedReason(target, key);
+                        var isOverride = target.Clip!.BlackboardInputs.ContainsKey(input.Id);
+                        yield return new
+                        {
+                            objectId = id, target.InstancePath, field = key, field.Label, type = "asset", field.AssetId,
+                            variableId = input.Id, variableKind = input.Kind, boundVariableId = target.BoundVariable(key),
+                            acceptedTypes = new[] { field.ProjectFont ? "Font" : field.AssetKind.ToString() },
+                            defaultValue = VariableValue(input.DefaultValue), inheritedFrom = target.Clip.CompositionId,
+                            isOverride, isInherited = !isOverride, writable = blocked is null, canOverride = blocked is null,
+                            readOnlyReason = blocked, animatable = false, drivable = false
+                        };
+                    }
+                    continue;
+                }
                 var raw = target.IsMaterial(key) ? "Textures." + key : target.Effect is not null ? "Bindings." + key : key;
                 if (filter is not null && filter != raw && filter != key)
                 {
@@ -159,11 +177,13 @@ internal static partial class McpPropertyTools
             }
             var (source, overridden) = Origin(target, key);
             var localOverride = target.Outer is null ? null : CompositionProperties.Local(target.Outer, target.Address(key));
-            var reason = LockedReason(target);
+            var reason = LockedReason(target, key);
             yield return new
             {
                 objectId = id, target.InstancePath, field = key, field.Label, type = TypeName(field), minimum, maximum, unit,
-                semantic = field.Layout?.Semantic, axes = field.Layout?.Axes,
+                semantic = field.Layout?.Semantic, axes = field.Layout?.Axes, field.Choices,
+                variableId = field.Variable?.Id, variableKind = field.Variable?.Kind, boundVariableId = target.BoundVariable(key),
+                defaultValue = field.Variable is { } variable ? VariableValue(variable.DefaultValue) : null,
                 manual = field.Value is { } value ? Channels(value) : field.Text, writable = reason is null, readOnlyReason = reason,
                 inheritedFrom = source, isOverride = overridden, isInherited = source.HasValue && !overridden,
                 canOverride = source.HasValue && reason is null, field.Animatable, field.Drivable, keyCount = field.Keys.Length,
@@ -220,6 +240,10 @@ internal static partial class McpPropertyTools
     private static object Sample(McpPropertyTarget target, CompositionField field, PropertyFrame frame, double local)
     {
         var time = target.Position(local);
+        if (target.BoundVariable(field.Address.Target.Property) is { } variableId)
+        {
+            return new { time, value = field.Value is { } input ? Channels(input) : field.Text, source = "timeline_variable", variableId };
+        }
         if (field.Value is not { } manual)
         {
             return new { time, value = field.Text, source = "manual" };
@@ -244,6 +268,10 @@ internal static partial class McpPropertyTools
         {
             return (outer.CompositionId, CompositionProperties.Local(outer, target.Address(key))?.HasValue == true);
         }
+        if (target.Clip is { CompositionId: { } child } clip && TimelineBlackboard.TryGetId(key, out var id))
+        {
+            return (child, clip.BlackboardInputs.ContainsKey(id));
+        }
         if (target.Effect is { } effect)
         {
             if (target.Parameter(key) is not null)
@@ -265,10 +293,12 @@ internal static partial class McpPropertyTools
         return (null, false);
     }
 
-    private static string? LockedReason(McpPropertyTarget? target) => target switch
+    private static string? LockedReason(McpPropertyTarget? target, string? key = null) => target switch
     {
         { Locked: true } => "track_locked",
         { Component: not null, Outer: not null } => "nested_component",
+        { Outer: not null } when key is not null && TimelineBlackboard.TryGetId(key, out _) => "nested_input",
+        not null when key is not null && target.BoundVariable(key) is not null => "timeline_variable",
         _ => null
     };
 

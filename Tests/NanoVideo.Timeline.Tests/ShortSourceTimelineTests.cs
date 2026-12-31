@@ -5,6 +5,38 @@ namespace NanoVideo.Timeline.Tests;
 public sealed class ShortSourceTimelineTests
 {
     [Fact]
+    public void ReplacementSuspendsOnlyInputStateAndRestoresTheMatchingSource()
+    {
+        var variable = new TimelineVariable(Guid.NewGuid(), "Speed", BlackboardKind.Number, new() { Value = .6 });
+        var id = Guid.NewGuid();
+        var key = TimelineBlackboard.Key(id);
+        var clip = new Clip(Guid.NewGuid(), "Overlay", ClipKind.Composition, 0, 2)
+        {
+            CompositionId = Guid.NewGuid(), BlackboardInputs = new() { [id] = new() { Value = .4 } },
+            Curves = [new("Opacity", [new(0, .1)]), new(key, [new(0, .5)])],
+            Drivers = new() { [key] = [new(Guid.NewGuid(), DriverOperation.Add)] }
+        };
+        var timeline = Sequence(clip) with
+        {
+            Blackboard = new() { Variables = [variable], Bindings = [new(variable.Id, new(new(clip.Id, key)))] }
+        };
+        var replaced = ClipComponents.ReplaceContent(timeline, clip.Id, new CompositionContent { CompositionId = Guid.NewGuid() });
+        var other = ClipComponents.GetClip(replaced, clip.Id);
+        Assert.Empty(other.BlackboardInputs);
+        Assert.Empty(other.Drivers);
+        Assert.Empty(replaced.Blackboard.Bindings);
+        Assert.Equal("Opacity", Assert.Single(other.Curves).Property);
+        Assert.True(Assert.Single(other.SuspendedOverrides!).IsInput);
+        var back = ClipComponents.ReplaceContent(replaced, clip.Id, new CompositionContent { CompositionId = clip.CompositionId });
+        var restored = ClipComponents.GetClip(back, clip.Id);
+        Assert.Null(restored.SuspendedOverrides);
+        Assert.Equal(clip.BlackboardInputs, restored.BlackboardInputs);
+        Assert.Equal(clip.Curves, restored.Curves);
+        Assert.Equal(clip.Drivers, restored.Drivers);
+        Assert.Equal(timeline.Blackboard.Bindings, back.Blackboard.Bindings);
+    }
+
+    [Fact]
     public void ReplacingTrimmedVideoPreservesValidTimingAndOnlyExtendsTheShortReplacement()
     {
         var clip = new Clip(Guid.NewGuid(), "Video", ClipKind.Video, 0, 4)

@@ -8,6 +8,7 @@ internal sealed partial class McpDesktopAutomation
     {
         Register("get_properties", McpAccess.Read, "Inspect one object and optional field. Use timelineId with instancePath " +
             "for nested clip instances, omit timelineId for shared resources, or use graphId for a node. " +
+            "For public inputs use the composition clip ID and field from get_timeline_blackboard. " +
             "time accepts frame, seconds, localSeconds or sourceSeconds. Never runs scripts.",
             PageSchema("""
                 {"objectId":{"type":"string"},"timelineId":{"type":"string"},"graphId":{"type":"string"},

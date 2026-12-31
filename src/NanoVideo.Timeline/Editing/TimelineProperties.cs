@@ -30,7 +30,11 @@ public static class TimelineProperties
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceCannotRemoveTrack"));
         }
-        return sequence with { Tracks = sequence.Tracks.Where(t => t.Id != id).ToArray() };
+        return sequence with
+        {
+            Tracks = sequence.Tracks.Where(t => t.Id != id).ToArray(),
+            Blackboard = sequence.Blackboard.WithoutOwners(new HashSet<Guid> { id })
+        };
     }
 
     public static TimelineSequence ChangeTrack(TimelineSequence sequence, Guid id, Func<Track, Track> change)
@@ -95,6 +99,15 @@ public static class TimelineProperties
         return result;
     }
 
+    public static TimelineSequence SetAlignmentMarker(TimelineSequence sequence, Guid? id)
+    {
+        if (id.HasValue && !sequence.Markers.Any(marker => marker.Id == id && marker.Kind == MarkerKind.Point))
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("SequenceInvalidMarker"));
+        }
+        return sequence.AlignmentMarkerId == id ? sequence : sequence with { AlignmentMarkerId = id };
+    }
+
     public static TimelineSequence RemoveMarker(TimelineSequence sequence, Guid id)
     {
         if (!sequence.Markers.Any(marker => marker.Id == id))
@@ -105,7 +118,11 @@ public static class TimelineProperties
         {
             throw new InvalidOperationException(LanguageCatalog.Get("SequenceMarkerBound"));
         }
-        return sequence with { Markers = sequence.Markers.Where(marker => marker.Id != id).ToArray() };
+        return sequence with
+        {
+            Markers = sequence.Markers.Where(marker => marker.Id != id).ToArray(),
+            AlignmentMarkerId = sequence.AlignmentMarkerId == id ? null : sequence.AlignmentMarkerId
+        };
     }
 
     public static TimelineSequence SetMarker(TimelineSequence sequence, TimelineMarker marker)
@@ -124,7 +141,9 @@ public static class TimelineProperties
         }
         return sequence with
         {
-            Markers = sequence.Markers.Where(m => m.Id != marker.Id).Append(marker).OrderBy(m => m.Start).ToArray()
+            Markers = sequence.Markers.Where(m => m.Id != marker.Id).Append(marker).OrderBy(m => m.Start).ToArray(),
+            AlignmentMarkerId = marker.Kind != MarkerKind.Point && sequence.AlignmentMarkerId == marker.Id
+                ? null : sequence.AlignmentMarkerId
         };
     }
 

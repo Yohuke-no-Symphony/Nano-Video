@@ -40,8 +40,10 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
+        var nestingOnly = args is [_, "--native-nesting" or "--headless-nesting"];
+        var blackboardOnly = args is [_, "--native-blackboard" or "--headless-blackboard"];
         var outputOnly = args is [_, "--native-output" or "--headless-output"];
-        var headless = args is [_, "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example" or "--headless-cards"];
+        var headless = args is [_, "--headless-blackboard" or "--headless-nesting" or "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example" or "--headless-cards"];
         var exampleOnly = args is [_, "--native-example" or "--headless-example"];
         var cardsOnly = args is [_, "--native-cards" or "--headless-cards"];
         var stackOnly = args is [_, "--native-stack" or "--headless-stack"];
@@ -49,9 +51,9 @@ internal static class NativeWorkbenchProbe
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
+        if (args.Length != 1 && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-nesting、--native-blackboard、--native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -63,7 +65,8 @@ internal static class NativeWorkbenchProbe
         using var timeout = new CancellationTokenSource(budget);
         try
         {
-            var project = cardsOnly ? PrepareCards(folder.FullName) :
+            var project = blackboardOnly ? PrepareBlackboard(folder.FullName) :
+                nestingOnly ? PrepareNesting(folder.FullName) : cardsOnly ? PrepareCards(folder.FullName) :
                 outputOnly ? PrepareOutput(folder.FullName) : stackOnly ? PrepareStack(folder.FullName) :
                 componentOnly ? PrepareComponents(folder.FullName) : Prepare(folder.FullName);
             var app = AppBuilder.Configure<App>();
@@ -88,6 +91,23 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (nestingOnly)
+                    {
+                        studio.PreviewRequested += sample => sample.Presented = backend =>
+                            Console.WriteLine($"Preview frame {sample.Index} · {backend}");
+                        studio.Attach(project);
+                        await CaptureNesting(studio, host, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
+                    if (blackboardOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureBlackboard(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (outputOnly)
                     {
                         studio.Attach(project);
@@ -430,6 +450,187 @@ internal static class NativeWorkbenchProbe
         await Task.Delay(180, token);
         await ShowStack();
         Save(tool.DockHost, output, "cards-narrow.png");
+    }
+
+    private static ProjectFile PrepareNesting(string folder)
+    {
+        var point = new TimelineMarker(Guid.NewGuid(), "切点", 1, MarkerKind.Point);
+        var ribbon = new Clip(Guid.NewGuid(), "彩带", ClipKind.Shape, 0, 2)
+        {
+            Shape = new() { Fill = 0xE737D6AE, GradientEnd = 0x904387F6, Radius = 24 },
+            Transform = new() { Rotation = 20 }, Box = new(225, 810),
+            Curves = [new("Position", [new(0, new Vector2(-740, 0)), new(2, new Vector2(740, 0))])]
+        };
+        var file = ProjectCreationService.Create(folder, new ProjectDocument("彩带转场", 960, 540, new(30))
+        {
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "彩带", TrackKind.Standard) { Clips = [ribbon] }],
+                Markers = [point], AlignmentMarkerId = point.Id
+            }
+        });
+        var nested = file.Document;
+        foreach (var name in new[] { "节目包装", "主视频" })
+        {
+            var clip = new Clip(Guid.NewGuid(), nested.TimelineName, ClipKind.Composition, 0, 2)
+            {
+                CompositionId = nested.TimelineId, SourceDuration = 2
+            };
+            nested = TimelineFiles.Create(nested, name) with
+            {
+                Sequence = new() { Tracks = [new(Guid.NewGuid(), "转场", TrackKind.Standard) { Clips = [clip] }] }
+            };
+        }
+        return ProjectStore.Persist(file with { Document = nested });
+    }
+
+    private static async Task CaptureNesting(StudioController studio, StudioHost host, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+        var timeline = (TimelinePanel)tools[WorkbenchPanel.Timeline]!;
+        var preview = (PreviewPanel)tools[WorkbenchPanel.Preview]!;
+        var transport = (PlaybackViewModel)timeline.DataContext!;
+        var editor = transport.Editor;
+        window.ShowPanel(WorkbenchPanel.Preview);
+        await host.Tasks.DrainAsync(token);
+        await WaitForPreview(timeline, token);
+        // A usable timeline can precede the first layout of the docked preview toolbar.
+        while (!preview.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                   .Any(button => button.Name == "PreviewTransparencyGrid" && button.IsEffectivelyVisible))
+        {
+            await Task.Delay(40, token);
+        }
+        var grid = preview.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+            .Single(button => button.Name == "PreviewTransparencyGrid");
+        var root = studio.Document.TimelineId;
+        UiLanguage.Use("zh-CN");
+        for (var depth = 0; depth <= 2; depth++)
+        {
+            await host.Tasks.DrainAsync(token);
+            await WaitForPreview(timeline, token);
+            Assert.Equal(depth, editor.Ancestors.Length);
+            transport.Seek(1);
+            if (depth == 0)
+            {
+                grid.IsChecked = true;
+            }
+            Assert.True(transport.TransparencyGrid);
+            if (depth == 2)
+            {
+                break;
+            }
+            var track = editor.Sequence.Tracks.Single();
+            var clip = track.Clips.Single();
+            editor.Select(new(track.Id, clip.Id));
+            await Task.Delay(260, token);
+            Save(window, output, $"nesting-{depth}.png");
+            editor.EnterComposition(clip.CompositionId!.Value);
+        }
+        foreach (var locale in new[] { "ja-JP", "en-US", "zh-CN" })
+        {
+            UiLanguage.Use(locale);
+            editor.Select(new(MarkerId: editor.Sequence.AlignmentMarkerId));
+            await Task.Delay(260, token);
+            Assert.Equal(2, timeline.GetVisualDescendants().OfType<Button>().Count(item => item.Name == "CompositionParent"));
+            Save(window, output, $"nesting-marker-{locale}.png");
+        }
+        grid.IsChecked = false;
+        await Task.Delay(160, token);
+        Save(window, output, "nesting-background.png");
+        editor.ReturnToComposition(root);
+        await host.Tasks.DrainAsync(token);
+        await WaitForPreview(timeline, token);
+        Assert.Equal(root, studio.Document.TimelineId);
+        Assert.Equal(1, transport.Position);
+        Assert.Equal(editor.Sequence.Tracks[0].Clips[0].Id, editor.Selection.ClipId);
+        Assert.False(studio.Modified);
+    }
+
+    private static ProjectFile PrepareBlackboard(string folder)
+    {
+        var title = new Clip(Guid.NewGuid(), "Main title", ClipKind.Text, 0, 3) { Text = new("Cut") };
+        var value = new TimelineVariable(Guid.NewGuid(), "Intensity", BlackboardKind.Number, new() { Value = .85 });
+        var color = new TimelineVariable(Guid.NewGuid(), "Ink", BlackboardKind.Color, new() { Value = 0xBE74DFBE });
+        var offset = new TimelineVariable(Guid.NewGuid(), "Position", BlackboardKind.Vector2, new() { Value = new(24, 12) });
+        var label = new TimelineVariable(Guid.NewGuid(), "Title", BlackboardKind.String, new() { Text = "Sequence" });
+        var source = ProjectCreationService.Create(folder, new ProjectDocument("Transition", 1280, 720, new(30))
+        {
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "Text", TrackKind.Standard) { Clips = [title] }],
+                Blackboard = new()
+                {
+                    Variables = [value, color, offset, label],
+                    Bindings =
+                    [
+                        new(value.Id, new(new(title.Id, "Opacity"))),
+                        new(color.Id, new(new(title.Id, "Color"))),
+                        new(offset.Id, new(new(title.Id, "Position"))),
+                        new(label.Id, new(new(title.Id, "Content")))
+                    ]
+                }
+            }
+        });
+        var clip = new Clip(Guid.NewGuid(), "Transition", ClipKind.Composition, 0, 3)
+        {
+            CompositionId = source.Document.TimelineId, BlackboardInputs = new() { [value.Id] = new() { Value = .72 } }
+        };
+        var global = new TimelineVariable(Guid.NewGuid(), "Caption", BlackboardKind.String, new() { Text = "Meet again" });
+        var parent = TimelineFiles.Create(source.Document, "Programme") with
+        {
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "Opening", TrackKind.Standard) { Clips = [clip] }],
+                Blackboard = new()
+                {
+                    Variables = [global], Bindings = [new(global.Id, new(new(clip.Id, TimelineBlackboard.Key(label.Id))))]
+                }
+            }
+        };
+        return ProjectStore.Persist(source with { Document = parent });
+    }
+
+    private static async Task CaptureBlackboard(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var tool = window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties);
+        tool.DockHost.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        var inspector = (ScrollViewer)tool.Body.Content!;
+        var timeline = (TimelinePanel)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Timeline).Body.Content!;
+        var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
+        var parentId = studio.Document.TimelineId;
+        var track = studio.Document.Sequence.Tracks.Single();
+        var clip = track.Clips.Single();
+        var childId = clip.CompositionId!.Value;
+        foreach (var locale in new[] { "ja-JP", "en-US", "zh-CN" })
+        {
+            UiLanguage.Use(locale);
+            Assert.True(await studio.SwitchTimelineAsync(childId));
+            editor.ClearSelection();
+            window.ShowPanel(WorkbenchPanel.Properties);
+            await Task.Delay(160, token);
+            var section = inspector.GetVisualDescendants().OfType<InspectorSection>().Single(s => s.Name == "TimelineBlackboard");
+            section.IsExpanded = true;
+            section.BringIntoView();
+            await Task.Delay(130, token);
+            var variables = section.GetVisualDescendants().OfType<TextBox>().Where(box => box.Name == "TimelineVariableName").ToArray();
+            Assert.Equal(4, variables.Length);
+            Assert.All(variables, item => Assert.True(item.Bounds.Width >= 30));
+            Save(tool.DockHost, output, $"blackboard-{locale}.png");
+            Assert.True(await studio.SwitchTimelineAsync(parentId));
+            editor.Select(new(track.Id, clip.Id));
+            window.ShowPanel(WorkbenchPanel.Properties);
+            await Task.Delay(180, token);
+            var cards = inspector.GetVisualDescendants().OfType<InspectorCard>().ToArray();
+            cards.Single(card => card.Slot == "Transform").IsExpanded = false;
+            var inputs = cards.Single(card => card.Slot == "Content");
+            inputs.IsExpanded = true;
+            inputs.BringIntoView();
+            await Task.Delay(120, token);
+            Assert.Single(inputs.GetVisualDescendants().OfType<Button>(), b => b.Name == "BoundVariable");
+            Save(tool.DockHost, output, $"public-inputs-{locale}.png");
+        }
     }
 
     private static ProjectFile PrepareStack(string folder)

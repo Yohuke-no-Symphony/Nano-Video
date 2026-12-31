@@ -60,6 +60,9 @@ internal static class McpPropertyRules
         ? field["Textures.".Length..] : field.StartsWith("Bindings.", StringComparison.Ordinal)
             ? field["Bindings.".Length..] : field;
 
+    public static object? VariableValue(BlackboardValue value) =>
+        value.Value is { } number ? Channels(number) : value.Text is not null ? value.Text : value.AssetId;
+
     public static object Channels(PropertyValue value) =>
         value.Count == 1 ? value.X : Enumerable.Range(0, value.Count).Select(i => value[i]).ToArray();
 

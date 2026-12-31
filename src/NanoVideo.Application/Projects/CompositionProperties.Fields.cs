@@ -126,6 +126,10 @@ public static partial class CompositionProperties
             yield return Number(nameof(transform.Rotation), transform.Rotation);
             yield return Number(nameof(transform.Anchor), transform.Anchor);
             yield return Number(nameof(transform.Opacity), transform.Opacity);
+            yield return Field(nameof(ClipTransform.BlendMode)) with
+            {
+                Choices = Enum.GetNames<BlendMode>(), Value = (int)transform.BlendMode
+            };
         }
         if (clip is null || clip.HasSound)
         {
@@ -134,6 +138,17 @@ public static partial class CompositionProperties
         if (clip is null)
         {
             yield break;
+        }
+        foreach (var input in TimelineBlackboardEditor.InputFields(document, clip))
+        {
+            yield return input with { Address = new(input.Address.Target, path), Owner = owner };
+        }
+        if (clip.Box is not null || clip.Kind is ClipKind.Image or ClipKind.Video)
+        {
+            yield return Field(nameof(LayerBox.Fit)) with
+            {
+                Choices = Enum.GetNames<ImageFit>(), Value = (int)(clip.Box?.Fit ?? ImageFit.Cover)
+            };
         }
         if (AssetType(clip) is { } type)
         {
@@ -154,7 +169,8 @@ public static partial class CompositionProperties
                 var value = property.GetValue(resolved);
                 yield return Field(name) with
                 {
-                    Value = new PropertyValue(Convert.ToDouble(value)), Toggle = value is bool, Color = value is uint
+                    Value = new PropertyValue(Convert.ToDouble(value)), Toggle = value is bool, Color = value is uint,
+                    Choices = property.PropertyType.IsEnum ? Enum.GetNames(property.PropertyType) : []
                 };
             }
         }
@@ -276,7 +292,10 @@ public static partial class CompositionProperties
                 yield return property.Value is { } value ? Number(key, property.Label, value) :
                     Field(key, property.Label) with
                     {
-                        AssetKind = AssetKind.Image, AlternativeAssetKind = AssetKind.Video, AssetId = property.AssetId
+                        AssetKind = document.Assets.FirstOrDefault(a => a.Id == property.AssetId)?.Kind ?? AssetKind.Image,
+                        AlternativeAssetKind = document.Assets.Any(a => a.Id == property.AssetId && a.Kind == AssetKind.Video)
+                            ? AssetKind.Image : AssetKind.Video,
+                        AssetId = property.AssetId
                     };
             }
             if (effect.Role != EffectRole.VisualEffect)

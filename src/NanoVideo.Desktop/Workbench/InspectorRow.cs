@@ -13,12 +13,16 @@ internal sealed class InspectorRow : UserControl
     private readonly Grid grid;
     private readonly Control value;
     private readonly double minimum;
+    private readonly bool stacked;
+    private bool bound;
+    private Button? variableAction;
     private readonly VectorEditor? axes;
     private Control editor;
 
     public InspectorRow(UiLabel title, Control value, UiLabel? tip = null, NumericDragLabel? drag = null, bool vector = false,
-        int vectorWidth = 2, double minimumEditorWidth = 0)
+        int vectorWidth = 2, double minimumEditorWidth = 0, bool stacked = false)
     {
+        this.stacked = stacked;
         this.value = editor = value;
         caption = drag ?? new TextBlock();
         caption.FontSize = 12;
@@ -40,9 +44,45 @@ internal sealed class InspectorRow : UserControl
         minimum = minimumEditorWidth > 0 ? minimumEditorWidth : vector ? vectorWidth * 62 : 0;
     }
 
+    internal void VariableAction(Button action, Control? boundValue)
+    {
+        variableAction = action;
+        action.HorizontalAlignment = HorizontalAlignment.Right;
+        action.VerticalAlignment = VerticalAlignment.Center;
+        action.MinWidth = 20;
+        action.MinHeight = 20;
+        action.Padding = new(1);
+        grid.Children.Add(action);
+        if (boundValue is not null)
+        {
+            bound = true;
+            grid.Children.Remove(editor);
+            if (caption is NumericDragLabel)
+            {
+                caption.IsEnabled = false;
+            }
+            editor = boundValue;
+            Grid.SetColumn(editor, 1);
+            grid.Children.Add(editor);
+        }
+        else
+        {
+            void Refresh() => action.IsVisible = IsPointerOver || IsKeyboardFocusWithin;
+            PointerEntered += (_, _) => Refresh();
+            PointerExited += (_, _) => Refresh();
+            GotFocus += (_, _) => Refresh();
+            LostFocus += (_, _) => Refresh();
+            Refresh();
+        }
+    }
+
     // The optional reset button shares editor space with other actions and must preserve the label column width.
     internal void AddAction(Control action)
     {
+        if (bound)
+        {
+            return;
+        }
         if (editor is not Grid fields || editor is VectorEditor)
         {
             grid.Children.Remove(value);
@@ -74,9 +114,11 @@ internal sealed class InspectorRow : UserControl
     protected override Size MeasureOverride(Size availableSize)
     {
         var width = availableSize.Width;
+        var actionWidth = variableAction?.IsVisible == true ? 22 : 0;
+        var margin = new Thickness(0, 0, actionWidth, 0);
         var fields = editor as Grid;
         var input = fields?.Children.FirstOrDefault();
-        if (double.IsFinite(width) && (editor != value || minimum > 0 || axes is not null ||
+        if (double.IsFinite(width) && (stacked || editor != value || minimum > 0 || axes is not null ||
             value is AssetReferencePicker or TextBox or ComboBox || input is TextBox or TextBlock or AssetReferencePicker))
         {
             var actions = 0d;
@@ -100,7 +142,7 @@ internal sealed class InspectorRow : UserControl
                 }
             }
             var required = (axes?.MinimumLineWidth ?? Math.Max(minimum, input?.MinWidth ?? 0)) + actions;
-            var stack = width < 210 || (width - GAP) * .70 < required;
+            var stack = stacked || width < 210 || (width - GAP) * .70 < required;
             var separate = actions > 0 && width < required;
             if (input is not null && fields is not null && fields != axes && (separate || fields.RowDefinitions.Count == 2))
             {
@@ -114,12 +156,20 @@ internal sealed class InspectorRow : UserControl
             axes?.StackAxes(width < axes.MinimumLineWidth);
             var shareTitle = separate && width >= actions + 60;
             caption.VerticalAlignment = shareTitle ? VerticalAlignment.Top : VerticalAlignment.Center;
-            caption.Margin = shareTitle ? new Thickness(0, 5, actions + GAP, 0) : default;
+            if (shareTitle)
+            {
+                margin = new Thickness(0, 5, actions + GAP + actionWidth, 0);
+            }
+            if (variableAction is not null)
+            {
+                Grid.SetColumnSpan(variableAction, stack && !shareTitle ? 2 : 1);
+            }
             Grid.SetColumnSpan(caption, stack ? 2 : 1);
             Grid.SetColumn(editor, stack ? 0 : 1);
             Grid.SetColumnSpan(editor, stack ? 2 : 1);
             Grid.SetRow(editor, stack && !shareTitle ? 1 : 0);
         }
+        caption.Margin = margin;
         return base.MeasureOverride(availableSize);
     }
 

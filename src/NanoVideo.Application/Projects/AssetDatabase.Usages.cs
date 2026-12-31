@@ -12,6 +12,13 @@ public static partial class AssetDatabase
         {
             yield return new(timeline.Id, timeline.Id, "variantSource", variant.SourceId);
         }
+        foreach (var variable in timeline.Sequence.Blackboard.Variables)
+        {
+            if (variable.DefaultValue.AssetId is { } asset)
+            {
+                yield return new(timeline.Id, timeline.Id, TimelineBlackboard.Key(variable.Id), asset);
+            }
+        }
         foreach (var controller in timeline.Sequence.Controllers)
         {
             if (controller.AssetId is { } asset)
@@ -101,6 +108,13 @@ public static partial class AssetDatabase
                 foreach (var reference in ResourceReferences.TextReferences(text))
                 {
                     yield return Use(clip.Id, reference.Field, reference.Id);
+                }
+            }
+            foreach (var (id, input) in clip.BlackboardInputs)
+            {
+                if (input.AssetId is { } assetId)
+                {
+                    yield return Use(clip.Id, TimelineBlackboard.Key(id), assetId);
                 }
             }
             foreach (var image in clip.ImageOverrides.Values)

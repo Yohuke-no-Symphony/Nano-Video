@@ -65,6 +65,10 @@ internal sealed partial class EditorToolPlan
             }
             sequence = TimelineEdit.InsertRange(sequence, group.Key, clips);
         }
+        foreach (var edit in changes.BlackboardEdits)
+        {
+            sequence = EditBlackboard(document with { Sequence = sequence }, edit);
+        }
         if (changes.TextChanges.Length > 0)
         {
             var replacements = changes.TextChanges.ToDictionary(edit => edit.ClipId, edit => edit.Text);
@@ -81,7 +85,8 @@ internal sealed partial class EditorToolPlan
                     {
                         return clip;
                     }
-                    if (clip.Kind != ClipKind.Text || clip.Text is not { } text)
+                    if (clip.Kind != ClipKind.Text || clip.Text is not { } text ||
+                        sequence.Blackboard.Bound(new(clip.Id, nameof(TextLayer.Content))) is not null)
                     {
                         throw Invalid(clip.Id);
                     }
@@ -112,7 +117,9 @@ internal sealed partial class EditorToolPlan
             .Concat(ProjectReferences.Drivers(sequence).Select(driver => driver.Id))
             .Concat(ProjectReferences.Components(sequence).Select(component => component.Id)).ToHashSet();
         foreach (var id in changes.AddTracks.Select(add => add.Id).Concat(changes.AddClips.Select(add => add.Clip.Id))
-            .Concat(changes.Bindings.Select(add => add.Driver.Id)))
+            .Concat(changes.Bindings.Select(add => add.Driver.Id))
+            .Concat(changes.BlackboardEdits.Where(edit => edit.Operation == EditorBlackboardOperation.Add)
+                .Select(edit => edit.VariableId)))
         {
             if (reserved.Contains(id))
             {

@@ -122,7 +122,7 @@ internal sealed partial class TimelineBoard : Control
             var x = Pixel(tick);
             var y = hover is null ? Math.Max(0, bottom) : Top(hover);
             var h = hover?.Height ?? 36;
-            var previewDuration = gesture == TimelineGesture.Move ? dragged?.Duration : sourceDrop?.Duration;
+            var previewDuration = gesture == TimelineGesture.Move ? dragged?.Duration : sourceDrop?.Duration ?? compositionDropDuration;
             if (previewDuration is { } duration)
             {
                 var start = Math.Max(HEADER, x);
@@ -133,8 +133,20 @@ internal sealed partial class TimelineBoard : Control
                     context.FillRectangle(pen.Brush!, new(start, y + 3, end - start, h - 6), 3);
                 }
             }
-            context.DrawLine(pen, new(x, y), new(x, y + h));
-            var label = resourceDropHint ?? TimelineRange.Format(tick - editor.Origin, microseconds: Units < .001);
+            if (alignmentOffset is { } marker)
+            {
+                DrawAlignment(context, tick + marker, y + 3);
+            }
+            if (alignmentGuide is { } aligned)
+            {
+                x = Pixel(aligned);
+                context.DrawLine(pen, new(x, 0), new(x, Bounds.Height));
+            }
+            else
+            {
+                context.DrawLine(pen, new(x, y), new(x, y + h));
+            }
+            var label = resourceDropHint ?? TimelineRange.Format((alignmentGuide ?? tick) - editor.Origin, microseconds: Units < .001);
             if (sourceDrop is not null)
             {
                 label += " – " + TimelineRange.Format(tick + sourceDrop.Duration - editor.Origin, microseconds: Units < .001);
@@ -253,6 +265,10 @@ internal sealed partial class TimelineBoard : Control
                     TimelinePaint.Icon(context, "EffectStack", captionEnd - 14, center, TimelinePaint.Text);
                 }
             }
+            if (editor.AlignmentPoint(clip) is { } point)
+            {
+                DrawAlignment(context, clip.Start + point.Offset, box.Top);
+            }
             if (incoming is not null && titleLeft > HEADER)
             {
                 var transitionLeft = DrawingEdge(left);
@@ -262,6 +278,17 @@ internal sealed partial class TimelineBoard : Control
                     editor.Selection.TransitionId == incoming.Id);
             }
         }
+    }
+
+    private void DrawAlignment(DrawingContext context, double time, double top)
+    {
+        var x = Pixel(time);
+        if (x < HEADER || x > Bounds.Width)
+        {
+            return;
+        }
+        context.DrawLine(TimelinePaint.Active, new(x, top + 4), new(x, top + 14));
+        TimelinePaint.Diamond(context, new(x, top + 4), true);
     }
 
     private void DrawEffect(DrawingContext context, TimelineRow row)

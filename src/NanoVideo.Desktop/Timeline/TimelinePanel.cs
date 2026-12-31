@@ -18,6 +18,13 @@ internal sealed class TimelinePanel : UserControl
     private readonly TimelineBoard board;
     private readonly MarkerStrip markers;
     private readonly TimelineSummary summary = new();
+    private readonly ScrollBar scroll;
+
+    internal double ScrollOffset
+    {
+        get => scroll.Value;
+        set => scroll.Value = Math.Clamp(value, 0, scroll.Maximum);
+    }
 
     public TimelinePanel(PlaybackViewModel model)
     {
@@ -34,6 +41,7 @@ internal sealed class TimelinePanel : UserControl
         var zoomOut = Button("ZoomOut", "ShrinkTimeline", () => model.Zoom(.5));
         fit.Name = "TimelineFit";
         zoomIn.Name = "TimelineZoomIn";
+        summary.ReturnRequested += editor.ReturnToComposition;
         var gear = Button("Settings", "CurrentTimelineSettings", editor.Settings);
         gear.Name = "TimelineSettings";
         var ripple = Toggle(editor, "Ripple", "SequenceRipple", () => editor.Ripple, value => editor.Ripple = value);
@@ -60,7 +68,7 @@ internal sealed class TimelinePanel : UserControl
             Orientation = Orientation.Horizontal, Margin = new(5, 0), Spacing = 3,
             VerticalAlignment = VerticalAlignment.Center, Children = { add, marker, split, overwrite, heading }
         };
-        var scroll = new ScrollBar
+        scroll = new ScrollBar
         {
             Orientation = Orientation.Vertical, Width = 12, SmallChange = TimelineTrackView.DEFAULT_HEIGHT
         };
@@ -89,8 +97,9 @@ internal sealed class TimelinePanel : UserControl
         void Layout()
         {
             var width = Bounds.Width;
-            summary.IsVisible = width >= 850 && model.HasTimeline;
-            summary.MaxWidth = Math.Clamp(width - 750, 0, 330);
+            var nested = editor.Ancestors.Length > 0;
+            summary.IsVisible = width >= (nested ? 285 : 850) && model.HasTimeline;
+            summary.MaxWidth = Math.Clamp(width - 750, nested ? 30 : 0, 330);
             gear.IsVisible = width >= 353;
             snap.IsVisible = ripple.IsVisible = width >= 485;
             zoomOut.IsVisible = fit.IsVisible = width >= 230;
@@ -103,7 +112,7 @@ internal sealed class TimelinePanel : UserControl
             area.RowDefinitions[1].Height = new GridLength(minimal ? 0 : 23);
             area.RowDefinitions[2].Height = new GridLength(markers.IsVisible ? 22 : 0);
             heading.Text = $"{UiLanguage.Get("SequenceTrack")}   {editor.Sequence.Tracks.Length}";
-            summary.ShowProject(editor.Document);
+            summary.ShowProject(editor.Document, editor.Ancestors);
             scroll.ViewportSize = board.Bounds.Height;
             scroll.LargeChange = Math.Max(TimelineTrackView.DEFAULT_HEIGHT, board.Bounds.Height);
             scroll.Maximum = Math.Max(0, board.ContentHeight - board.Bounds.Height);

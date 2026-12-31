@@ -64,6 +64,6 @@ internal sealed partial class StudioController
             token.ThrowIfCancellationRequested();
             return Task.FromResult(first.Render);
         }
-        return request.Pipeline.EvaluatePreviewAsync(request.Frame, token, request.Profile);
+        return request.Pipeline.EvaluatePreviewAsync(request.Frame, token, request.Profile, transparent: true);
     }
 }

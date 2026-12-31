@@ -69,6 +69,10 @@ internal sealed class PropertyOwner(Track track, Clip? clip, EffectInstance? eff
         }
         if (effect is null)
         {
+            if (clip is not null && TimelineBlackboard.TryGetId(property, out var variableId))
+            {
+                return clip.BlackboardInputs.GetValueOrDefault(variableId)?.Value;
+            }
             return null;
         }
         if (channels is null or 2 && effect.VectorParameters.TryGetValue(property, out var vector))

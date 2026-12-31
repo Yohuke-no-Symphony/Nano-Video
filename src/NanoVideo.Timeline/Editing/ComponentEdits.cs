@@ -48,8 +48,9 @@ public static class ComponentEdits
     public static TimelineSequence Remove(TimelineSequence sequence, Guid owner, Guid id)
     {
         EnsureUnused(sequence, id);
-        return Edit(sequence, owner, list => list.Any(c => c.Id == id)
+        var changed = Edit(sequence, owner, list => list.Any(c => c.Id == id)
             ? list.Where(c => c.Id != id).ToArray() : throw Missing());
+        return changed with { Blackboard = changed.Blackboard.WithoutOwners(new HashSet<Guid> { id }) };
     }
 
     internal static IEnumerable<PropertyDriver> References(TimelineSequence sequence, Guid id) =>

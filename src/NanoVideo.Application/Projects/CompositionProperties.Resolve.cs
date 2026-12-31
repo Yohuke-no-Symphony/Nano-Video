@@ -167,6 +167,7 @@ public static partial class CompositionProperties
         }
         return edit.Address.Target.Property switch
         {
+            nameof(transform.BlendMode) => transform with { BlendMode = (BlendMode)(int)value.Scalar },
             nameof(transform.Position) => transform with { Position = value.Vector },
             nameof(transform.Scale) => transform with { Scale = value.Vector },
             nameof(transform.Anchor) => transform with { Anchor = value.Vector },
@@ -179,6 +180,11 @@ public static partial class CompositionProperties
     private static Clip UpdateLayer(ProjectDocument source, Clip clip, CompositionOverride edit)
     {
         var name = edit.Address.Target.Property;
+        if (clip.CompositionId.HasValue && TimelineBlackboard.TryGetId(name, out var input) && edit.HasValue)
+        {
+            var item = new BlackboardValue { Value = edit.Value, Text = edit.Text, AssetId = edit.AssetId ?? edit.FontAssetId };
+            return clip with { BlackboardInputs = new(clip.BlackboardInputs) { [input] = item } };
+        }
         if (name == nameof(TextLayer.Content) && clip.Text is { } text && edit.Text is { } content)
         {
             return clip with { Text = TextStyles.Replace(text, content) };
@@ -222,6 +228,10 @@ public static partial class CompositionProperties
         }
         return name switch
         {
+            nameof(LayerBox.Fit) => clip with
+            {
+                Box = (clip.Box ?? new LayerBox(source.Width, source.Height)) with { Fit = (ImageFit)(int)value.Scalar }
+            },
             nameof(Clip.Volume) => clip with { Volume = Math.Max(0, value.Scalar) },
             nameof(Clip.Focus) => clip with { Focus = value.Vector },
             nameof(ShapeLayer.Fill) when clip.Shape is { } shape => clip with { Shape = shape with { Fill = (uint)value.Scalar } },

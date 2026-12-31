@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
@@ -183,6 +184,13 @@ internal sealed partial class StudioController
             foreach (var clip in track.Clips.Where(c => c.HasPicture))
             {
                 var owner = $"{track.Name} / {clip.Name}";
+                if (clip.Kind == ClipKind.Composition)
+                {
+                    foreach (var input in TimelineBlackboardEditor.InputFields(Document, clip).Where(f => f.Drivable))
+                    {
+                        yield return new($"{owner} · {input.Label}", input.Value!.Value.Count, input.Address.Target);
+                    }
+                }
                 foreach (var source in Channels(owner, clip.Id, clip))
                 {
                     yield return source;

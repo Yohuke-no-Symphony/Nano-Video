@@ -10,12 +10,13 @@ public sealed record EditorChangeSet(long Revision, Guid TimelineId)
     public static EditorChangeSet Empty(EditorSnapshot snapshot) => new(snapshot.Revision, snapshot.TimelineId);
 
     public EditorAssetEdit[] AssetEdits { get; init; } = [];
+    public EditorBlackboardEdit[] BlackboardEdits { get; init; } = [];
 
     [JsonIgnore]
     public bool IsEmpty => AssetEdits.Length == 0 && !HasTimelineChanges;
 
     [JsonIgnore]
-    public bool HasTimelineChanges => AddTracks.Length + AddClips.Length + TextChanges.Length + Bindings.Length != 0;
+    public bool HasTimelineChanges => AddTracks.Length + AddClips.Length + TextChanges.Length + Bindings.Length + BlackboardEdits.Length != 0;
 
     public EditorTrackAddition[] AddTracks { get; init; } = [];
     public EditorClipAddition[] AddClips { get; init; } = [];
@@ -27,6 +28,7 @@ public sealed record EditorChangeSet(long Revision, Guid TimelineId)
     {
         if (Revision != snapshot.Revision || TimelineId != snapshot.TimelineId ||
             AddTracks is null || AddClips is null || TextChanges is null || Bindings is null || AssetEdits is null ||
+            BlackboardEdits is null || BlackboardEdits.Any(edit => edit is null || !edit.Allowed()) ||
             AssetEdits.Length > 0 && (HasTimelineChanges || AssetEdits.Any(edit =>
                 edit is null || !Enum.IsDefined(edit.Operation) || edit.Id == Guid.Empty)))
         {
@@ -37,9 +39,11 @@ public sealed record EditorChangeSet(long Revision, Guid TimelineId)
         ids.UnionWith(snapshot.Markers.Select(marker => marker.Id));
         ids.UnionWith(snapshot.Assets.Select(asset => asset.Id));
         ids.UnionWith(snapshot.Controllers.Select(controller => controller.Id));
+        ids.UnionWith(snapshot.Variables.Select(variable => variable.Id));
         ids.Add(Guid.Empty);
         var changedText = new HashSet<Guid>();
-        return AddTracks.All(track => track is not null && ids.Add(track.Id) && !string.IsNullOrWhiteSpace(track.Name) &&
+        return BlackboardEdits.Where(edit => edit.Operation == EditorBlackboardOperation.Add).All(edit => ids.Add(edit.VariableId)) &&
+            AddTracks.All(track => track is not null && ids.Add(track.Id) && !string.IsNullOrWhiteSpace(track.Name) &&
                 Enum.IsDefined(track.Kind) && track.ParentId != Guid.Empty && track.ParentId != track.Id) &&
             AddClips.All(add => add?.Clip is { } clip && ids.Add(clip.Id) && add.Allowed()) &&
             TextChanges.All(change => change is { Text: not null } && change.ClipId != Guid.Empty && changedText.Add(change.ClipId)) &&

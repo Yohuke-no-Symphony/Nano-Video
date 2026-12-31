@@ -1,3 +1,4 @@
+using NanoVideo.Application.Projects;
 using NanoVideo.Pipeline;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -13,6 +14,7 @@ internal sealed partial class TimelineEditorViewModel
     private static readonly Dictionary<Guid, GraphAsset> presets = GraphPresets.All.ToDictionary(g => g.Id);
     private readonly HashSet<Guid> expanded = [];
     private readonly HashSet<Guid> closedGroups = [];
+    private readonly HashSet<(Guid Timeline, Guid Clip)> inputChannels = [];
     private readonly HashSet<Guid> trackChannels = [];
     private readonly List<TimelineRow> rows = [];
     private readonly HashSet<Guid> selectedClips = [];
@@ -185,6 +187,7 @@ internal sealed partial class TimelineEditorViewModel
         trackChannels.Clear();
         selectedClips.Clear();
         copied = [];
+        copiedBoard = null;
         copiedKeys = [];
         Selection = default;
         Pipeline = null;
@@ -377,11 +380,22 @@ internal sealed partial class TimelineEditorViewModel
         Rebuild();
     }
 
-    public bool ChannelsOpen(TimelineRow row) => row.Effect is { } effect ? expanded.Contains(effect.Id) :
+    public bool ChannelsOpen(TimelineRow row) => row.InputGroup || row.Input is not null
+        ? inputChannels.Contains((Document.TimelineId, row.HostId)) : row.Effect is { } effect ? expanded.Contains(effect.Id) :
         row.Clip is { } clip ? expanded.Contains(clip.Id) : trackChannels.Contains(row.Track.Id);
 
     public void ToggleChannels(TimelineRow row)
     {
+        if (row.InputGroup || row.Input is not null)
+        {
+            var key = (Document.TimelineId, row.HostId);
+            if (!inputChannels.Add(key))
+            {
+                inputChannels.Remove(key);
+            }
+            Rebuild();
+            return;
+        }
         if (row.Effect is not null || row.Clip is not null)
         {
             ToggleExpanded(row.Effect?.Id ?? row.HostId);
@@ -416,9 +430,16 @@ internal sealed partial class TimelineEditorViewModel
         }
         var y = 0d;
         void Add(Track track, int depth, bool locked, Clip? clip = null, EffectInstance? effect = null,
-            string? property = null, string? label = null, Transition? transition = null)
+            string? property = null, string? label = null, Transition? transition = null,
+            CompositionField? input = null, bool inputGroup = false, HashSet<string>? inputKeys = null)
         {
-            var row = new TimelineRow(track, depth, y, locked, clip, effect, property, label, transition);
+            var owner = effect?.Id ?? clip?.Id ?? track.Id;
+            var bound = property is not null && Sequence.Blackboard.Bindings.Any(b =>
+                b.Address.InstancePath.Length == 0 && b.Address.Target == new PropertyReference(owner, property));
+            var row = new TimelineRow(track, depth, y, locked || bound, clip, effect, property, label, transition)
+            {
+                Input = input, InputGroup = inputGroup
+            };
             if (row.IsTrack && spans.TryGetValue(track.Id, out var span))
             {
                 row = row with { SpanStart = span.Start, SpanEnd = span.End };
@@ -439,7 +460,8 @@ internal sealed partial class TimelineEditorViewModel
                     CanExpand = effect is null || effect.Material is not null ||
                         ComponentCatalog.Get(effect.Role).Parameters.Length != 0 ||
                         Graph(effect.GraphId) is { } graph && Parameters(graph).Any(),
-                    SummaryKeys = ChannelsOpen(row) ? [] : row.Curves.SelectMany(c => c.Keys)
+                    SummaryKeys = ChannelsOpen(row) ? [] : row.Curves
+                        .Where(c => inputKeys is null || inputKeys.Contains(c.Property) == inputGroup).SelectMany(c => c.Keys)
                         .Select(k => k.Time).Where(time => time >= 0 && time <= row.Duration(End)).Distinct().Order().ToArray()
                 };
             }
@@ -514,7 +536,10 @@ internal sealed partial class TimelineEditorViewModel
             {
                 var picture = clip?.HasPicture ?? t.Kind == TrackKind.Group;
                 var sound = clip?.HasSound ?? true;
-                Add(t, depth, locked, clip, label: UiLanguage.Get(picture ? "SequenceTransform" : "ChannelVolume"));
+                var inputs = clip?.Kind == ClipKind.Composition
+                    ? TimelineBlackboardEditor.InputFields(Document, clip).Where(field => field.Animatable).ToArray() : [];
+                var keys = inputs.Length == 0 ? null : inputs.Select(input => input.Address.Target.Property).ToHashSet();
+                Add(t, depth, locked, clip, label: UiLanguage.Get(picture ? "SequenceTransform" : "ChannelVolume"), inputKeys: keys);
                 if (clip is null ? trackChannels.Contains(t.Id) : expanded.Contains(clip.Id))
                 {
                     IEnumerable<string> properties = picture ? TransformChannels.Properties : [];
@@ -529,6 +554,18 @@ internal sealed partial class TimelineEditorViewModel
                     foreach (var property in properties)
                     {
                         Add(t, depth + 1, locked, clip, property: property, label: UiLanguage.Get("Channel" + property));
+                    }
+                }
+                if (keys is not null && clip is not null)
+                {
+                    Add(t, depth, locked, clip, label: UiLanguage.Get("CompositionParameters"), inputGroup: true, inputKeys: keys);
+                    if (inputChannels.Contains((Document.TimelineId, clip.Id)))
+                    {
+                        foreach (var input in inputs)
+                        {
+                            Add(t, depth + 1, locked, clip, property: input.Address.Target.Property,
+                                label: input.Variable!.Name, input: input);
+                        }
                     }
                 }
             }

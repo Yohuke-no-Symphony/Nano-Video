@@ -55,7 +55,15 @@ internal sealed class MarkerStrip : Control
             }
             if (marker.Kind == MarkerKind.Point)
             {
-                context.DrawEllipse(color, selected ? TimelinePaint.Active : null, new Point(x, 11), 4, 4);
+                if (editor.Sequence.AlignmentMarkerId == marker.Id)
+                {
+                    context.DrawLine(new Pen(color, 1.5), new(x, 7), new(x, 20));
+                    TimelinePaint.Diamond(context, new(x, 7), selected);
+                }
+                else
+                {
+                    context.DrawEllipse(color, selected ? TimelinePaint.Active : null, new Point(x, 11), 4, 4);
+                }
             }
             else
             {

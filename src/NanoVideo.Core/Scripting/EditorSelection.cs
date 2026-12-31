@@ -17,9 +17,12 @@ public sealed record EditorSelection(Guid? TrackId = null, ImmutableArray<Guid> 
             AssetIds.Distinct().Count() != AssetIds.Length ||
             snapshot.Width <= 0 || snapshot.Height <= 0 || snapshot.FrameRate is null ||
             snapshot.Tracks.IsDefault || snapshot.Clips.IsDefault || snapshot.Markers.IsDefault ||
-            snapshot.Assets.IsDefault || snapshot.Controllers.IsDefault ||
+            snapshot.Assets.IsDefault || snapshot.Controllers.IsDefault || snapshot.Variables.IsDefault ||
+            snapshot.VariableBindings.IsDefault || snapshot.Variables.Any(v => v is null) ||
+            snapshot.VariableBindings.Any(b => b?.Address is null) ||
             snapshot.Tracks.Any(track => track is null || track.Id == Guid.Empty || !Enum.IsDefined(track.Kind)) ||
             snapshot.Clips.Any(clip => clip is null || clip.Id == Guid.Empty || !Enum.IsDefined(clip.Kind) ||
+                clip.Inputs.IsDefault || clip.BlackboardInputs is null ||
                 !double.IsFinite(clip.Start) || !double.IsFinite(clip.Duration) || clip.Start < 0 || clip.Duration <= 0) ||
             snapshot.Markers.Any(marker => marker is null || !Enum.IsDefined(marker.Kind) ||
                 !double.IsFinite(marker.Start) || !double.IsFinite(marker.Duration) || marker.Start < 0 || marker.Duration < 0) ||

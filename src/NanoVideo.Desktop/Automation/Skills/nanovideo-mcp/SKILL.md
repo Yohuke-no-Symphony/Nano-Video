@@ -48,6 +48,12 @@ Read `get_asset_selection` to see the current selection. Use `ping_asset` to bri
 3. Check `affectedIds` and `results`. A failed operation reports a zero-based `operationIndex`. To commit a reviewed change, set `dryRun=false`, use a new request UUID and keep the reviewed revision. Read the actual IDs from the committed response. A later batch cannot use a previous batch's temporary names.
 4. Read `get_history` with the same scope before undoing. If the top entry differs from the intended `editId`, preserve the intervening changes. Use `project_save` for an authorized save of the project.
 
+## Reuse a timeline
+
+- For a transparent overlay, insert a composition clip on an upper track with `clip_insert`, `kind=composition` and the child `compositionId`. Set `streams=videoOnly` to omit its audio. Read the child's `get_timeline.alignmentMarkerId`, range and markers to align the visible point with the cut. Set `marker_set` with `alignment=true` to designate a point in the child.
+- Read `get_timeline_blackboard` with the child timeline ID. Edit definitions in child scope with `variable_add`, `variable_update` or `variable_remove`. Use `variable_bind` or `variable_unbind` for a target's `objectId`, `field` and optional `instancePath`. A field with `boundVariableId` is controlled by its variable.
+- For one use, read `get_properties` with the parent timeline ID, composition clip ID as `objectId` and the public variable's exact `field`. Use `property_set`, `key_set` or `binding_set` according to field capabilities. Restore a single manual value with `mode=inherit`. Use `variable_reset` and `clipId` only to clear every input override, animation, driver, bake and parent binding on the selected clip.
+
 ## Edit clip components and graphs
 
 1. Read `get_clip.componentStack` and call `list_component_types` with `timelineId` and `hostId`. Check `operation`, `canAttach`, `canReplace`, required content, graph kind and stage. Use `property_set` for Transform and `mask_set` for the optional mask. Use `clip_empty_add` for an empty container and `content_replace` to change its source without changing the clip ID. Check disabled dependencies, audio and suspended edits before committing.
@@ -57,6 +63,7 @@ Read `get_asset_selection` to see the current selection. Use `ping_asset` to bri
 
 ## Choose the correct target
 
+- For suspended inputs with `isInput=true`, use `content_replace` with the original `compositionId` to restore the inputs automatically.
 - Read `get_clip` with `includeOverrideTargets=true` to find suspended overrides and compatible destinations. Use `override_restore` with the saved `overrideId` for the original destination or pass a listed `objectId`, `field` and `instancePath` to rebind. To restore an entry from `suspendedGenerators`, pass its ID as `generatorId` to `content_replace` with `kind=generator`. Use `override_discard` or `generator_discard` only when the user wants to remove that saved edit.
 - For a nested instance, pass the ordered outer-to-inner clip IDs as `instancePath`. Use `get_properties` to discover fields and writable types. A texture override uses `property_set`, the effect's `objectId`, the exact field name and the project's `assetId`. Restore with `mode=inherit` and no value. Change a shared definition only in a separate project scope using `mode=shared`.
 - Query `list_keyframes` before changing keys. Use `oldTime` to target an existing key. Vector channels share time. Set `component=x` or `component=y` to change one channel. For graph rewiring, check `list_connection_targets`, then pass the exact old endpoints as `expected` with `replace=true`.

@@ -11,6 +11,57 @@ public sealed class AssetPackageTimelineTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-package-timelines-");
     private string Archive => Path.Combine(root.FullName, "Selection.nvpackage");
 
+    [Fact]
+    public void CopyingNestedBoardsRelocatesDefaultMediaAndInstanceReferences()
+    {
+        var image = Path.Combine(root.FullName, "variable.png");
+        File.WriteAllBytes(image, [0, 1, 2, 3]);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, image);
+        var texture = new TimelineVariable(Guid.NewGuid(), "Texture", BlackboardKind.Asset, new() { AssetId = asset.Id })
+        {
+            AssetKind = AssetKind.Image
+        };
+        var child = FixtureMedia.Create(root.FullName, ProjectDocument.CreateDefault("Overlay") with
+        {
+            Assets = [asset], Sequence = new() { Blackboard = new() { Variables = [texture] } }
+        });
+        var instance = new Clip(Guid.NewGuid(), "Transition", ClipKind.Composition, 0, 2)
+        {
+            CompositionId = child.Document.TimelineId,
+            BlackboardInputs = new() { [texture.Id] = texture.DefaultValue }
+        };
+        var variable = texture with { Id = Guid.NewGuid(), Name = "Poster" };
+        var main = TimelineFiles.Create(child.Document, "Show") with
+        {
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "Overlay", TrackKind.Standard) { Clips = [instance] }],
+                Blackboard = new()
+                {
+                    Variables = [variable], Bindings = [new(variable.Id, new(new(instance.Id, TimelineBlackboard.Key(texture.Id))))]
+                }
+            }
+        };
+        var file = ProjectStore.Persist(child with { Document = main });
+        Assert.True(ProjectReferences.UsesAsset(main, asset.Id));
+        var manifest = AssetPackage.Export(file, [main.TimelineId], Archive);
+        Assert.Contains(manifest.Files, f => f.Id == asset.Id);
+        Directory.Delete(file.DirectoryPath, true);
+        var review = AssetPackage.Open(Archive).Review(Create("Consumer"));
+        using var plan = review.Prepare(review.Items.ToDictionary(i => i.Id, _ => AssetImportAction.Copy));
+        var result = ProjectStore.Open(plan.Commit().Path).Document;
+        var imported = result.Timelines.Single(t => t.Id == plan.ImportedAssets[main.TimelineId]);
+        var clip = imported.Sequence.Tracks[0].Clips[0];
+        var source = result.Timelines.Single(t => t.Id == clip.CompositionId);
+        var input = Assert.Single(source.Sequence.Blackboard.Variables);
+        Assert.NotEqual(texture.Id, input.Id);
+        var copy = plan.ImportedAssets[asset.Id];
+        Assert.NotEqual(asset.Id, copy);
+        Assert.Equal(copy, input.DefaultValue.AssetId);
+        Assert.Equal(copy, clip.BlackboardInputs[input.Id].AssetId);
+        Assert.Equal(copy, imported.Sequence.Blackboard.Bound(new(clip.Id, TimelineBlackboard.Key(input.Id)))?.DefaultValue.AssetId);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

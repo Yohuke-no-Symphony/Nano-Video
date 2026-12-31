@@ -17,6 +17,7 @@ internal sealed partial class FramePipeline
 
     private FrameContext Describe(FrameContext frame, TimelineEngine current) => frame with
     {
+        Blackboard = current.Blackboard,
         CanvasWidth = Size.Width,
         CanvasHeight = Size.Height,
         Chapter = current.ChapterAt(frame.SourceSeconds) is { } chapter

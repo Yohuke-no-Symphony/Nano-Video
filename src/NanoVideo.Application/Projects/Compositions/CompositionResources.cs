@@ -74,6 +74,7 @@ public static partial class CompositionResources
         {
             Tracks = parent.Sequence.Tracks.Select(t => t.Id == track.Id ? updated : t).ToArray()
         };
+        outer = RemapInputs(outer, instance.Id, source.Sequence.Blackboard, target.Sequence.Blackboard);
         return Review(parent, copied with { Sequence = outer }, target, track.Id, instance);
     }
 
@@ -89,6 +90,7 @@ public static partial class CompositionResources
         var nodes = graphs.SelectMany(g => g.Graph.Nodes).ToArray();
         var shared = sequences.SelectMany(ProjectReferences.Media)
             .Concat(instance.ImageOverrides.Values)
+            .Concat(instance.BlackboardInputs.Values.Select(v => v.AssetId).OfType<Guid>())
             .Concat(instance.PropertyOverrides.Select(p => p.AssetId).OfType<Guid>())
             .Concat(instance.PropertyOverrides.Select(p => p.FontAssetId).OfType<Guid>())
             .Concat(graphs.Select(g => g.Id)).Concat(timelines.Select(t => t.Id))

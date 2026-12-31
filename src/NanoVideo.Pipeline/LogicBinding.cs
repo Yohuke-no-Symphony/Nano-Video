@@ -64,7 +64,8 @@ internal sealed class LogicBinding
             }).Order().ToArray();
     }
 
-    internal static Dictionary<Guid, LogicBinding> Compile(ProjectDocument document, TimelineEngine? timeline = null)
+    internal static Dictionary<Guid, LogicBinding> Compile(ProjectDocument document, TimelineEngine? timeline = null,
+        IReadOnlyDictionary<Guid, LogicBinding>? sameGraphs = null)
     {
         Dictionary<Guid, LogicBinding> results = [];
         Dictionary<Guid, LogicProgram> programs = [];
@@ -76,10 +77,15 @@ internal sealed class LogicBinding
                 if (effect.Enabled && effect.UsesGraph && !effect.MissingDependency &&
                     !programs.TryGetValue(effect.GraphId, out program))
                 {
-                    var graph = document.Graphs.FirstOrDefault(g => g.Id == effect.GraphId &&
-                        g.Kind == ComponentCatalog.Get(effect.Role).Graph)
-                        ?? throw new InvalidDataException(LanguageCatalog.Format("PipelineMissingEffect", effect.GraphId));
-                    program = LogicGraphs.Compile(graph, document.Graphs);
+                    // Sampling an animated input changes values and clocks, never the compiled graph definition.
+                    program = sameGraphs?.GetValueOrDefault(effect.Id)?.program;
+                    if (program is null)
+                    {
+                        var graph = document.Graphs.FirstOrDefault(g => g.Id == effect.GraphId &&
+                            g.Kind == ComponentCatalog.Get(effect.Role).Graph)
+                            ?? throw new InvalidDataException(LanguageCatalog.Format("PipelineMissingEffect", effect.GraphId));
+                        program = LogicGraphs.Compile(graph, document.Graphs);
+                    }
                     programs.Add(effect.GraphId, program);
                 }
                 timeline ??= new(document.Sequence);

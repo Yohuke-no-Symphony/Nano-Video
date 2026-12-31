@@ -7,9 +7,36 @@ namespace NanoVideo.Desktop.Rendering;
 
 internal sealed class SkiaFrameView : Control
 {
+    private static readonly IBrush background = Brush.Parse("#0F1217");
+    private static readonly DrawingBrush checker = new()
+    {
+        TileMode = TileMode.Tile,
+        DestinationRect = new(0, 0, 16, 16, RelativeUnit.Absolute),
+        Drawing = new DrawingGroup
+        {
+            Children =
+            {
+                new GeometryDrawing { Brush = Brush.Parse("#2C3035"), Geometry = Geometry.Parse("M0,0 H16 V16 H0 Z") },
+                new GeometryDrawing { Brush = Brush.Parse("#3C4046"), Geometry = Geometry.Parse("M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z") }
+            }
+        }
+    };
     private Action<SKCanvas, GRContext?>? renderFrame;
     private SKSizeI size;
     private event Action? presented;
+
+    internal bool? TransparencyGrid
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                RefreshFrame();
+            }
+        }
+    }
 
     internal int GpuCacheMiB
     {
@@ -46,6 +73,7 @@ internal sealed class SkiaFrameView : Control
             mirror.size = size;
             mirror.renderFrame = renderFrame;
             mirror.GpuCacheMiB = GpuCacheMiB;
+            mirror.TransparencyGrid = TransparencyGrid;
             mirror.InvalidateVisual();
         }
         mirror.AttachedToVisualTree += (_, _) =>
@@ -69,6 +97,13 @@ internal sealed class SkiaFrameView : Control
             return;
         }
 
+        // Keep the backdrop outside recorded commands and Metal textures so toggling it reuses the same frame.
+        if (TransparencyGrid is { } grid && size.Width > 0 && size.Height > 0)
+        {
+            var scale = Math.Min(Bounds.Width / size.Width, Bounds.Height / size.Height);
+            var bounds = new Rect(Bounds.Size).CenterRect(new Rect(0, 0, size.Width * scale, size.Height * scale));
+            context.FillRectangle(grid ? checker : background, bounds);
+        }
         context.Custom(new SkiaFrameOperation(new(Bounds.Size), size, GpuCacheMiB, renderFrame));
     }
 }

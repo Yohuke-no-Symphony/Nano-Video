@@ -14,6 +14,9 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed partial class TimelineBoard
 {
     private SourceSelection? sourceDrop;
+    private double? compositionDropDuration;
+    private double? alignmentGuide;
+    private double? alignmentOffset;
     private string? resourceDropHint;
 
     private (Clip Left, Clip Right)? CutAt(Track track, double time)
@@ -43,6 +46,7 @@ internal sealed partial class TimelineBoard
         var track = hover?.Track;
         var time = At(p);
         sourceDrop = null;
+        alignmentGuide = alignmentOffset = compositionDropDuration = null;
         resourceDropHint = null;
         componentTarget = null;
         var rows = AssetTreeView.DraggedRows(e);
@@ -107,6 +111,13 @@ internal sealed partial class TimelineBoard
             try
             {
                 var duration = editor.CompositionDuration(composition);
+                compositionDropDuration = duration;
+                if (editor.AlignmentPoint(composition) is { } alignment)
+                {
+                    alignmentOffset = alignment.Offset;
+                    guide = editor.SnapComposition(time, duration, alignment.Offset, 7 * Units,
+                        e.KeyModifiers.HasFlag(KeyModifiers.Alt), null, out alignmentGuide);
+                }
                 return duration > 0 && CanInsert(duration) ? new(null, null, [], CompositionId: row.Id) : null;
             }
             catch (InvalidDataException)

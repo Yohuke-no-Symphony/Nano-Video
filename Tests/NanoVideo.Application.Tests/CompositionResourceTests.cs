@@ -6,6 +6,63 @@ namespace NanoVideo.Application.Tests;
 
 public sealed class CompositionResourceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExtractAndDetachPreserveSharedControlsAndInstanceAutomation(bool deep)
+    {
+        var first = Layer(0, 1);
+        var second = Layer(1, 1);
+        var sibling = Layer(2, 1);
+        var row = Row(first, second, sibling);
+        var doc = Document(row);
+        var amount = new TimelineVariable(Guid.NewGuid(), "Amount", BlackboardKind.Number, new() { Value = .35 })
+        {
+            IsPublic = false
+        };
+        doc = doc with
+        {
+            Sequence = doc.Sequence with
+            {
+                Blackboard = new()
+                {
+                    Variables = [amount],
+                    Bindings = row.Clips.Select(c => new TimelineVariableBinding(amount.Id, new(new(c.Id, "Opacity")))).ToArray()
+                }
+            }
+        };
+        var extracted = CompositionResources.Extract(doc, [first.Id, second.Id], row.Id, "Overlay");
+        var parent = extracted.Document;
+        var board = parent.Sequence.Blackboard;
+        Assert.Equal(2, board.Bindings.Length);
+        Assert.Equal(amount, board.Bound(new(sibling.Id, "Opacity")));
+        var instance = parent.Sequence.Tracks[0].Clips[0];
+        var control = Assert.Single(TimelineBlackboardEditor.InputFields(parent, instance));
+        Assert.Equal(amount.Id, board.Bound(control.Address.Target)?.Id);
+        var key = control.Address.Target.Property;
+        instance = instance with
+        {
+            Curves = [new(key, [new(0, .7)])], Drivers = new() { [key] = [new(Guid.NewGuid(), DriverOperation.Add)] }
+        };
+        parent = parent with
+        {
+            Sequence = parent.Sequence with
+            {
+                Tracks = [parent.Sequence.Tracks[0] with { Clips = [instance, sibling] }]
+            }
+        };
+        var detached = CompositionResources.Detach(parent, instance.Id, "Copy", deep: deep).Document;
+        var changed = detached.Sequence.Tracks[0].Clips[0];
+        var input = Assert.Single(TimelineBlackboardEditor.InputFields(detached, changed));
+        Assert.NotEqual(key, input.Address.Target.Property);
+        Assert.Equal(.7, Assert.Single(input.Keys).Value);
+        Assert.Single(input.Drivers);
+        Assert.Equal(amount.Id, detached.Sequence.Blackboard.Bound(input.Address.Target)?.Id);
+        var resolved = BlackboardResolver.Apply(detached);
+        var child = CompositionGraph.Resolve(resolved, resolved.Sequence.Tracks[0].Clips[0]);
+        Assert.All(child.Sequence.Tracks[0].Clips, c => Assert.Equal(.35, c.Transform.Opacity));
+    }
+
     [Fact]
     public void ExtractionPreservesTheParentAndWritesAnEditableRealFileWithInternalTransitions()
     {

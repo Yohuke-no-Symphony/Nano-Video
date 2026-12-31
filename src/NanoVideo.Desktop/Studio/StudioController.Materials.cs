@@ -398,7 +398,17 @@ internal sealed partial class StudioController
                     };
                     var picker = ReferencePicker(reference, [(null, first), .. items.Select(a => ((Guid?)a.Id, a.Name))],
                         local ? ownId : null, "InspectorTexture");
-                    panel.Children.Add(new InspectorRow(title, picker));
+                    var texture = new InspectorRow(title, picker);
+                    panel.Children.Add(texture);
+                    if (effect is not null && !conflict)
+                    {
+                        var kind = items.FirstOrDefault(a => a.Id == current)?.Kind ?? AssetKind.Image;
+                        VariableBinding(texture, effect.Id, name, new(new(new(effect.Id, name)), title)
+                        {
+                            Label = title, AssetKind = kind, AssetId = current,
+                            AlternativeAssetKind = kind == AssetKind.Image ? AssetKind.Video : AssetKind.Image
+                        });
+                    }
                     continue;
                 }
                 if (property.Type == "SamplerState")
@@ -512,6 +522,26 @@ internal sealed partial class StudioController
                             copy[index] = (float)v;
                             Write(copy);
                         }, panel: panel);
+                    }
+                }
+                if (effect is not null && !conflict && property.IsNumeric &&
+                    (data.Length == 4 || data.Length == 1 && property.Widget is "enum" or "toggle" or "bool"))
+                {
+                    var input = new CompositionField(new(new(effect.Id, name)), title)
+                    {
+                        Label = title, Value = PropertyValue.From(data), Toggle = property.Widget is "toggle" or "bool",
+                        Choices = property.Widget == "enum" ? property.Options : [],
+                        Layout = property.Widget == "color" ? NumericLayout.Color : NumericLayout.For(data.Length),
+                        Drivers = effect.Drivers.GetValueOrDefault(name, [])
+                    };
+                    if (panel.Children.FirstOrDefault() is InspectorRow first && VariableBinding(first, effect.Id, name, input))
+                    {
+                        while (panel.Children.Count > 1)
+                        {
+                            panel.Children.RemoveAt(1);
+                        }
+                        fieldRow.Actions.IsVisible = false;
+                        continue;
                     }
                 }
                 if (row is not null && !conflict && data.Length == 4 && property.IsNumeric)

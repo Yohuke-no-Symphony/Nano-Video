@@ -33,6 +33,18 @@ On expanded property rows, start a marquee in an empty area to select keys acros
 - **Manage links** lets you link style, animation and effects separately. Unlinking preserves the current look. Choose an independent copy of a precomposition to edit its internal design separately.
 - Compositions cannot contain themselves directly or indirectly. Main timeline export samples children with the outer clip's source in point and speed. Transparent areas reveal layers below.
 
+## Share values with a timeline blackboard
+
+Select the timeline and expand **Blackboard** under the canvas settings. Pin this Inspector to keep the list visible while working with a selected clip in another Inspector. Use **+** to add an entry, drag its handle to reorder it, set its default and use the eye to choose whether parent instances can see it. Use the entry menu to locate references. Names are unique within a timeline. Renaming preserves bindings by ID.
+
+For example, create a color from the fill row of a ribbon and bind a second ribbon to the same entry. Use the variable menu on a compatible row, or drag the entry from a pinned Inspector. The variable supplies the whole value. The original manual value, keys, drivers and bakes stay in the source. Unbinding reactivates them. Release dependent bindings and instance edits before deleting an entry or changing its type.
+
+Pasting clips into another timeline copies the controls they use. If a name is taken, the copy gets a numeric suffix. Extracting bound clips into a composition creates public inputs linked to the original variables.
+
+Each instance starts from the child defaults. Override an input, reset its value to inherit again, or bind it to a variable on the parent. Publish the parent variable to pass it up another level. Scalar, two-axis and three-axis numeric inputs accept keyframes on the parent clip's clock and numeric drivers. Four-channel numeric inputs support drivers. Inputs used only for volume accept constants and keyframes, matching the sample mixer. Colors retain alpha. Other choices include text, switches, enumerations, media and project fonts. Enum choices and asset types must match their targets.
+
+Resetting the whole input group also removes its keys, drivers, bakes and parent bindings. Replacing the source temporarily suspends the old inputs. Putting the original source back restores them unless you discarded them. [MCP](mcp-tools.md) and [C# editor tools](inspector-api.md) use the same declarations.
+
 ## Save processing steps as an effect
 
 **Extract from a layer.** Right-click a visual clip and select **Extract as effect**. For the starlight layer in the programming edition of Night Voyage, keep the component, opacity driver, star trail filter and starlight material. Manual keys stay on the layer unless you select properties to move. Preview and save with **Link original layer**. A new `.nvgraph` and one instance replace the selected steps. Media, trimming, masks, position and other unselected items stay. Choose **Save effect only** to keep the original processing steps too.

@@ -315,6 +315,7 @@ internal sealed partial class StudioController
                 if (clip.HasPicture && clip.CompositionId is { } childId &&
                     Document.Timelines.FirstOrDefault(t => t.Id == childId) is { } child)
                 {
+                    InspectTimelineInputs(track, clip);
                     InspectInstanceFields(clip, child);
                 }
                 if (clip.Text is not null)

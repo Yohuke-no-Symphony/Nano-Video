@@ -85,6 +85,16 @@ internal sealed class PreviewPanel : UserControl
             new[] { PreviewQuality.Full, PreviewQuality.Half, PreviewQuality.Quarter, PreviewQuality.Auto }, model.SelectQuality);
         var rates = new MenuFlyout();
         var frameRate = Selector("PreviewFrameRate", rates, PreviewFrameRates.Choices, model.SelectPreviewFrameRate);
+        var grid = new ToggleButton
+        {
+            Name = "PreviewTransparencyGrid", IsChecked = model.TransparencyGrid, Classes = { "tool" },
+            Height = 28, Width = 28, MinWidth = 0, Padding = new(5), VerticalAlignment = VerticalAlignment.Center,
+            Content = new WorkbenchIcon { Kind = "SourceGrid", Width = 16, Height = 16 }
+        };
+        UiLanguage.Bind(grid, Avalonia.Automation.AutomationProperties.NameProperty, "SourceAlpha");
+        UiLanguage.Bind(grid, ToolTip.TipProperty, "SourceAlpha");
+        grid.IsCheckedChanged += (_, _) => model.TransparencyGrid = grid.IsChecked == true;
+        view.TransparencyGrid = model.TransparencyGrid;
         var simplify = new ToggleButton
         {
             Name = "SimplifiedPreview", IsChecked = model.SimplifiedPreview, Classes = { "tool" },
@@ -106,7 +116,7 @@ internal sealed class PreviewPanel : UserControl
         var tools = new StackPanel
         {
             Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 1,
-            Children = { frameRate, text, shape, quality, simplify, minus, scale, plus, fit }
+            Children = { frameRate, text, shape, quality, simplify, grid, minus, scale, plus, fit }
         };
         var bar = new TransportBar(model, true, tools);
         Grid.SetRow(bar, 1);
@@ -202,6 +212,11 @@ internal sealed class PreviewPanel : UserControl
             {
                 RefreshFrameRate();
             }
+            if (e.PropertyName == nameof(model.TransparencyGrid))
+            {
+                grid.IsChecked = model.TransparencyGrid;
+                view.TransparencyGrid = model.TransparencyGrid;
+            }
             if (e.PropertyName == nameof(model.Dimensions))
             {
                 Reset();
@@ -219,7 +234,8 @@ internal sealed class PreviewPanel : UserControl
             text.IsVisible = shape.IsVisible = width >= 475;
             minus.IsVisible = plus.IsVisible = width >= 385;
             scale.IsVisible = width >= 555;
-            simplify.IsVisible = width >= 215;
+            grid.IsVisible = width >= 215;
+            simplify.IsVisible = width >= 245;
             RefreshFrameRate();
             Apply();
         };

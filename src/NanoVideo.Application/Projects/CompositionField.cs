@@ -5,6 +5,8 @@ namespace NanoVideo.Application.Projects;
 /// <summary>Snapshot of source properties for the inspector. Owner and Label are for display only.</summary>
 public sealed record CompositionField(CompositionAddress Address, string Owner)
 {
+    public TimelineVariable? Variable { get; init; }
+    public string[] Choices { get; init; } = [];
     public string? Label { get; init; }
     public PropertyValue? Value { get; init; }
     public string? Text { get; init; }

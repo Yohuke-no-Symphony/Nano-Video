@@ -4,6 +4,8 @@ namespace NanoVideo.Core.Projects;
 
 public sealed record TimelineSequence
 {
+    public TimelineBlackboard Blackboard { get; init; } = new();
+    public Guid? AlignmentMarkerId { get; init; }
     public CompositionParameter[] Parameters { get; init; } = [];
     public Track[] Tracks { get; init; } = [];
     public TimelineMarker[] Markers { get; init; } = [];

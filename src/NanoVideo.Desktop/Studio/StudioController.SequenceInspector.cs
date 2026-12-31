@@ -56,7 +56,7 @@ internal sealed partial class StudioController
             }
             InspectHostComponents(track, clip);
         }
-        if (locked)
+        if (locked || selection.KeyTime.HasValue && SequenceEditor.Channel(selection) is { Locked: true })
         {
             foreach (var child in properties.Children.Skip(first))
             {
@@ -87,6 +87,19 @@ internal sealed partial class StudioController
             Kind = kind, Duration = kind == MarkerKind.Region ? Math.Max(marker.Duration, 1) : 0
         }));
         SequenceNumber(UiLanguage.Resource("SequenceStart"), marker.Start, value => Update(marker with { Start = value }));
+        if (marker.Kind == MarkerKind.Point)
+        {
+            var label = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            UiLanguage.Bind(label, TextBlock.TextProperty, "CompositionAlignmentMarker");
+            var alignment = new CheckBox
+            {
+                Name = "CompositionAlignmentMarker", Content = label, IsChecked = Document.Sequence.AlignmentMarkerId == marker.Id
+            };
+            UiLanguage.Bind(alignment, Avalonia.Automation.AutomationProperties.NameProperty, "CompositionAlignmentMarker");
+            alignment.Click += (_, _) => SequenceEditor.Commit(sequence =>
+                TimelineProperties.SetAlignmentMarker(sequence, alignment.IsChecked == true ? marker.Id : null));
+            properties.Children.Add(alignment);
+        }
         if (marker.Kind == MarkerKind.Region)
         {
             SequenceNumber(UiLanguage.Resource("SequenceDuration"), marker.Duration, value => Update(marker with { Duration = value }));
@@ -131,8 +144,9 @@ internal sealed partial class StudioController
         }
         if (clip.Kind is ClipKind.Image or ClipKind.Video)
         {
-            SequenceVector(UiLanguage.Resource("SequenceFocus"), clip.Focus,
+            var focus = SequenceVector(UiLanguage.Resource("SequenceFocus"), clip.Focus,
                 v => Update(clip with { Focus = new(Math.Clamp(v.X, 0, 1), Math.Clamp(v.Y, 0, 1)) }), "SequenceFocus");
+            VariableBinding(focus, clip.Id, nameof(Clip.Focus));
         }
     }
 
@@ -148,9 +162,10 @@ internal sealed partial class StudioController
             }
         });
         var transform = clip?.Transform ?? track.Transform;
-        SequenceChoice(UiLanguage.Resource("SequenceBlend"), transform.BlendMode, "Blend", mode => SequenceEditor.Commit(s =>
+        var blend = SequenceChoice(UiLanguage.Resource("SequenceBlend"), transform.BlendMode, "Blend", mode => SequenceEditor.Commit(s =>
             clip is null ? TimelineProperties.ChangeTrack(s, track.Id, t => t with { Transform = transform with { BlendMode = mode } })
                 : TimelineProperties.ChangeClip(s, clip.Id, c => c with { Transform = transform with { BlendMode = mode } })));
+        VariableBinding(blend, clip?.Id ?? track.Id, nameof(ClipTransform.BlendMode));
     }
 
     private void InspectKey(TimelineRow row, Keyframe key)
@@ -169,7 +184,7 @@ internal sealed partial class StudioController
         {
             title = TimelineEditorViewModel.ParameterLabel(graph, parameter);
         }
-        else if (row.Effect is null && row.Property is not null)
+        else if (row.Effect is null && row.Input is null && row.Property is not null)
         {
             title = UiLanguage.Resource("Channel" + row.Property);
         }
@@ -196,7 +211,7 @@ internal sealed partial class StudioController
         void Write<T>(T value, bool insert, Action<TimelineRow, T, bool> change)
         {
             // Writing an instance keyframe also selects it. Keep the active tab so parameter editing can continue.
-            editingEffectInput = row.Effect is not null;
+            editingEffectInput = row.Effect is not null || row.Input is not null;
             try
             {
                 change(row, value, insert);
@@ -223,7 +238,8 @@ internal sealed partial class StudioController
             grid = SequenceNumber(title, SampleNumber(), number => Write(number, false, SequenceEditor.SetChannel),
                 number => Write(number, true, SequenceEditor.SetChannel), panel, row.Curve is null ? null : SampleNumber);
         }
-        if (row.Effect is not null || row.Property != nameof(Clip.Volume))
+        var bound = VariableBinding(grid, row.Effect?.Id ?? row.HostId, row.Property!, row.Input);
+        if (!bound && row.Input?.Drivable != false && (row.Effect is not null || row.Property != nameof(Clip.Volume)))
         {
             AttachDrivers(row, title, grid, panel ?? properties);
         }
@@ -344,7 +360,7 @@ internal sealed partial class StudioController
         return row;
     }
 
-    private void SequenceChoice<T>(UiLabel title, T value, string prefix, Action<T> set) where T : struct, Enum
+    private InspectorRow SequenceChoice<T>(UiLabel title, T value, string prefix, Action<T> set) where T : struct, Enum
     {
         var choices = Enum.GetValues<T>();
         var field = new ComboBox
@@ -359,6 +375,8 @@ internal sealed partial class StudioController
                 set(choices[field.SelectedIndex]);
             }
         };
-        properties.Children.Add(new InspectorRow(title, field));
+        var row = new InspectorRow(title, field);
+        properties.Children.Add(row);
+        return row;
     }
 }

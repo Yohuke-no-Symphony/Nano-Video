@@ -42,9 +42,14 @@ internal sealed partial class McpEditBatch
         }
         var target = new McpPropertyTarget(document, input);
         target.CheckWritable();
+        target.CheckUnbound(key);
         if (target.Outer is { } outer)
         {
             affected.Add(outer.Id);
+        }
+        if (TimelineBlackboard.TryGetId(key, out _) && target.Outer is not null)
+        {
+            throw new McpFailure("read_only", "Use the composition clip's own timeline to edit a public input.");
         }
         if (op is "key_set" or "key_move" or "key_remove")
         {
@@ -77,6 +82,14 @@ internal sealed partial class McpEditBatch
         if (op == "property_set" && new[] { "value", "text", "assetId" }.Count(input.Has) != (inherit ? 0 : 1))
         {
             throw McpInputs.Invalid("value");
+        }
+        if (TimelineBlackboard.TryGetId(key, out _))
+        {
+            if (op != "property_set" || raw != key || target.Field(call.Studio, key).Variable is not { } variable)
+            {
+                throw McpInputs.Invalid("field");
+            }
+            return SetVariableInput(target, input, variable, inherit);
         }
         if (input.Has("assetId") || raw != key || inherit && target.Fields(call.Studio)
             .Any(field => field.Address.Target.Property == key && (field.ProjectFont || field.AssetKind.HasValue)))

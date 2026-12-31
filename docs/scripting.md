@@ -155,6 +155,10 @@ Chapters run from their marker to the next chapter or full timeline end. Use the
 
 Canvas origin is upper left, positive right and down. For glow set `DrawCommand.Gradient` to a `RadialGradient`. The center is position 0 and the edges along either half-axis are 1. Color and position arrays must have equal lengths of at least two. Positions increase strictly within 0–1. Drawing width and height must be positive. `Additive = true` adds light spots on the current canvas. Default blending uses ordinary alpha. See [Spectrum glow](script-projects.md) and [2D drawing](drawing.md).
 
+## Read the current timeline instance
+
+`frame.Blackboard` is a read-only snapshot of the current instance after its parent inputs have been evaluated. It contains the current timeline's private and public entries. A child sees only values passed into its own inputs. Typed methods such as `TryGetNumber`, `TryGetColor`, `TryGetVector2` and `TryGetString` accept a name or a GUID. A missing entry or a type mismatch returns false. Read again on each frame for animated values. Use [editor tools](inspector-api.md) for reviewed changes to project data.
+
 ## Repeatable evaluation and lighting
 
 `frame.RandomValue(seed, stream)` returns the same sample for the same frame number and two integer arguments, useful for independent particles or per-frame flicker. Roslyn warns with `VM2004` for common uses of the system clock, unseeded `Random` and mutable static fields. This warning cannot prove repeatability of arbitrary code across execution orders.

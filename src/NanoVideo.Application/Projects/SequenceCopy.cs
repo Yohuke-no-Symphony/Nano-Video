@@ -33,8 +33,13 @@ internal static class SequenceCopy
         {
             local.TryAdd(id, preserveIds ? id : Guid.NewGuid());
         }
+        string Input(string key) => TimelineBlackboard.RemapKey(key, local);
         PropertyReference Source(PropertyReference address)
         {
+            if (TimelineBlackboard.TryGetId(address.Property, out _))
+            {
+                return address with { Property = Input(address.Property) };
+            }
             var graph = effects.GetValueOrDefault(address.ObjectId)?.GraphId ?? effectGraphs?.GetValueOrDefault(address.ObjectId);
             return graph is { } id && id != Guid.Empty && portId is not null
                 ? address with { Property = portId(id, address.Property) } : address;
@@ -56,8 +61,8 @@ internal static class SequenceCopy
             return mapped;
         }
 
-        static AnimationCurve[] Curves(AnimationCurve[] curves) =>
-            curves.Select(curve => curve with { Keys = [.. curve.Keys] }).ToArray();
+        AnimationCurve[] Curves(AnimationCurve[] curves) =>
+            curves.Select(curve => curve with { Property = Input(curve.Property), Keys = [.. curve.Keys] }).ToArray();
 
         TextStyle Style(TextStyle style) => style with
         {
@@ -93,6 +98,18 @@ internal static class SequenceCopy
 
         return source with
         {
+            AlignmentMarkerId = source.AlignmentMarkerId is { } marker ? Resolve(marker) : null,
+            Blackboard = new()
+            {
+                Variables = source.Blackboard.Variables.Select(v => v with
+                {
+                    Id = Resolve(v.Id), DefaultValue = v.DefaultValue.Copy(Resolve), Choices = [.. v.Choices]
+                }).ToArray(),
+                Bindings = source.Blackboard.Bindings.Select(b => b with
+                {
+                    VariableId = Resolve(b.VariableId), Address = b.Address.Copy(local, Source)
+                }).ToArray()
+            },
             Parameters = source.Parameters.Select(parameter => parameter with
             {
                 Id = preserveIds ? parameter.Id : Guid.NewGuid(),
@@ -126,20 +143,24 @@ internal static class SequenceCopy
                     QueueSourceId = clip.QueueSourceId is { } queue ? Resolve(queue) : null,
                     Text = clip.Text is { } text ? Text(text) : null,
                     CompositionId = clip.CompositionId is { } child ? Resolve(child) : null,
+                    BlackboardInputs = clip.BlackboardInputs.ToDictionary(p => Resolve(p.Key), p => p.Value.Copy(Resolve)),
                     TextOverrides = clip.TextOverrides.ToDictionary(p => Resolve(p.Key), p => p.Value),
                     ImageOverrides = clip.ImageOverrides.ToDictionary(p => Resolve(p.Key), p => Resolve(p.Value)),
                     PropertyOverrides = clip.PropertyOverrides.Select(p => p.Copy(local, Source, Resolve, preserveIds)).ToArray(),
                     SuspendedOverrides = clip.SuspendedOverrides?.Select(item => item with
                     {
                         CompositionId = Resolve(item.CompositionId),
+                        ParentVariableId = item.ParentVariableId is { } parent ? Resolve(parent) : null,
+                        InputBakes = item.InputBakes is { } bakes ? PropertyBake.Copy(
+                            new Dictionary<string, PropertyBake[]> { [item.Edit.Address.Target.Property] = bakes }, Input).Values.Single() : null,
                         Edit = item.Edit.Copy(local, Source, Resolve, preserveIds)
                     }).ToArray(),
                     StyleLink = Link(clip.StyleLink), AnimationLink = Link(clip.AnimationLink), EffectsLink = Link(clip.EffectsLink),
                     Shape = clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
                     Mask = clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
                     Curves = Curves(clip.Curves),
-                    Drivers = PropertyDriver.Remap(clip.Drivers, local, preserveIds, mapSource: Source),
-                    Bakes = PropertyBake.Copy(clip.Bakes),
+                    Drivers = PropertyDriver.Remap(clip.Drivers, local, preserveIds, Input, Source),
+                    Bakes = PropertyBake.Copy(clip.Bakes, Input),
                     Generator = clip.Generator is { } generator ? Effect(generator) : null,
                     SuspendedGenerators = clip.SuspendedGenerators?.Select(Effect).ToArray(),
                     Effects = clip.Effects.Select(Effect).ToArray()

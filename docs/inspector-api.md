@@ -168,6 +168,42 @@ MCP `get_properties` returns field paths, manual values, enum candidates and wri
 
 `move` requires `id` and a zero-based target `index`. `remove` needs only `id`. List `mode: "inherit"` resets manual inputs on existing elements while preserving order, keys and bindings. Edit nested precompositions through published parameters. Locked tracks, type errors or invalid paths reject the entire batch.
 
+## Timeline variables and composition inputs
+
+Bind a component input by its full stable path, including list element IDs. A bound field follows the timeline variable. Its original value, keys and drivers become active again when you unbind it. Use [MCP blackboard commands](mcp-tools.md#reuse-a-timeline-as-an-overlay) to inspect or edit these bindings.
+
+A running component reads its current composition instance through `FrameContext.Blackboard`. For example, `frame.Blackboard.TryGetNumber("Gain", out var gain)` returns false for a missing or differently typed entry. The typed readers also accept a variable GUID, which survives renaming. Use `TryGetAsset` to obtain the project ID for a media or font input.
+
+Editor tools receive `EditorSnapshot.Variables`, `VariableBindings` and `AlignmentMarkerId`. Each composition clip exposes its public declarations through `EditorClip.Inputs` and manual overrides through `BlackboardInputs`. Save the following example as `SetCaption.cs`. It proposes a caption for each selected instance that exposes a string called Caption. Review the proposed changes before applying them.
+
+```csharp
+using System;
+using System.Linq;
+using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
+using NanoVideo.Scripting;
+
+[EditorTool("Titles/Set caption")]
+public sealed class SetCaption
+{
+    public EditorChangeSet Plan(EditorSnapshot snapshot, EditorSelection selection)
+    {
+        var changes = snapshot.CreateChangeSet();
+        foreach (var clip in snapshot.Clips.Where(c => selection.ClipIds.Contains(c.Id)))
+        {
+            var input = clip.Inputs.FirstOrDefault(v => v.Name == "Caption" && v.Kind == BlackboardKind.String);
+            if (input is not null)
+            {
+                changes.Blackboard.SetInput(clip.Id, input.Id, new() { Text = "Opening" });
+            }
+        }
+        return changes.Build();
+    }
+}
+```
+
+`changes.Blackboard` supports `Add`, `Update`, `Remove`, `Bind`, `Unbind` and `SetInput`. Use a `TimelineVariable` with a fresh GUID when adding a definition. Pass its ID and a `CompositionAddress` to bind one or more compatible targets. Pass `null` to `SetInput` to inherit a default. The host validates each ordered operation in `EditorChangeSet.BlackboardEdits` and applies a confirmed proposal to one timeline history. Submit asset operations separately.
+
 ## Authorization, refresh and recovery
 
 - Static analysis reads declarations only. Layouts and buttons run in a dedicated worker separate from preview and export. Project code still has the user's file and network privileges. Review its source first.

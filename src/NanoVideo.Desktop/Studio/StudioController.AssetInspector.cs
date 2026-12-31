@@ -151,6 +151,10 @@ internal sealed partial class StudioController
             {
                 Field("InspectorSize", $"{timeline.Width} × {timeline.Height}");
                 Field("FrameRateLabel", $"{VideoFormats.FormatRate(timeline.FrameRate)} fps");
+                foreach (var input in sequence.Blackboard.Variables.Where(item => item.IsPublic))
+                {
+                    properties.Children.Add(new InspectorRow(input.Name, VariablePreview(input)));
+                }
                 properties.Children.Add(OpenTimelineEditor(timeline.Id));
             }
             Field("InspectorTrackStats", $"{sequence.Tracks.Length} / {sequence.Markers.Length}");

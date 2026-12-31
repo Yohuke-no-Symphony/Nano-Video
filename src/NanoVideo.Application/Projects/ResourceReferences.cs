@@ -65,6 +65,12 @@ public static class ResourceReferences
 
     internal static IEnumerable<Guid> TimelineResources(TimelineSequence sequence, bool includeMaterialTextures = true)
     {
+        foreach (var reference in sequence.Blackboard.Variables.Select(v => v.DefaultValue.AssetId)
+            .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.BlackboardInputs.Values)
+                .Select(value => value.AssetId)).OfType<Guid>())
+        {
+            yield return reference;
+        }
         foreach (var component in ProjectReferences.Components(sequence))
         {
             yield return component.ScriptId;

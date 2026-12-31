@@ -204,6 +204,7 @@ public static partial class TimelineEdit
             foreach (var split in splits)
             {
                 sequence = ClipBindings.Split(sequence, split.Original, split.Additional);
+                sequence = CopyBlackboardBindings(sequence, split.Objects);
             }
         }
         return removed.Count > 0 ? ClipBindings.Remove(sequence, removed) : sequence;

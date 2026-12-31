@@ -201,7 +201,7 @@ internal static class VersionScope
         var materials = new List<MaterialInstance>();
         var media = new HashSet<Guid>();
         var pending = new Queue<TimelineSequence>();
-        pending.Enqueue(document.Sequence);
+        pending.Enqueue(BlackboardResolver.Apply(document).Sequence);
         while (pending.TryDequeue(out var sequence))
         {
             token.ThrowIfCancellationRequested();
@@ -210,6 +210,10 @@ internal static class VersionScope
             {
                 var id = clip.CompositionId!.Value;
                 var child = sources[id];
+                if (child.Blackboard.Variables.Length != 0)
+                {
+                    child = BlackboardResolver.Apply(document with { Sequence = child }, clip.BlackboardInputs).Sequence;
+                }
                 var edits = clip.PropertyOverrides.Where(edit => edit.AssetId.HasValue).ToArray();
                 if (edits.Length > 0)
                 {
@@ -227,7 +231,7 @@ internal static class VersionScope
                 {
                     pending.Enqueue(CompositionProperties.Resolve(document with { Sequence = child }, edits).Sequence);
                 }
-                else if (defaults.Add(id))
+                else if (clip.BlackboardInputs.Count > 0 || defaults.Add(id))
                 {
                     pending.Enqueue(child);
                 }

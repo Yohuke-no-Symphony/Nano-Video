@@ -1,3 +1,4 @@
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Desktop.Timeline;
@@ -6,12 +7,14 @@ internal sealed record TimelineRow(Track Track, int Depth, double Top, bool Lock
     EffectInstance? Effect = null, string? Property = null, string? Label = null, Transition? Transition = null)
 {
     public const int GUIDE_DEPTH = 4;
+    public CompositionField? Input { get; init; }
+    public bool InputGroup { get; init; }
     public bool CanExpand { get; init; }
     public int Branches { get; init; }
     public double[] SummaryKeys { get; init; } = [];
     public PropertyValue? DefaultVector { get; init; }
-    public NumericLayout Layout(int count) => Effect is null && Clip is not null && Property == LayerChannels.LAYOUT_SIZE
-        ? NumericLayout.Size : NumericLayout.For(count);
+    public NumericLayout Layout(int count) => Input?.Layout ?? (Effect is null && Clip is not null && Property == LayerChannels.LAYOUT_SIZE
+        ? NumericLayout.Size : NumericLayout.For(count));
     public double DefaultValue { get; init; }
     public double SpanStart { get; init; }
     public double SpanEnd { get; init; }

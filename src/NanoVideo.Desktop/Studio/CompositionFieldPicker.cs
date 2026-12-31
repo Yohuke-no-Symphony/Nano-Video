@@ -65,6 +65,10 @@ internal sealed class CompositionFieldPicker : UserControl
         var id = key switch
         {
             "AssetId" => "Project" + field.AssetKind,
+            "BlendMode" => "SequenceBlend",
+            "Fit" => "LayerImageFit",
+            "Alignment" => "BoardHorizontal",
+            "VerticalAlignment" => "BoardVertical",
             "FontAssetId" => "StyleProjectFont",
             "GradientEnd" => "LayerGradient",
             "Inverted" => "LayerMaskInvert",

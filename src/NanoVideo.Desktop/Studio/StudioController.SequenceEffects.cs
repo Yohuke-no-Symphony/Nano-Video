@@ -347,7 +347,9 @@ internal sealed partial class StudioController
                     () => Change(item => EffectInputs.ClearBinding(blackboard, item, input)),
                     !target.Locked && (!effect.Bindings.ContainsKey(key) || current != Guid.Empty)));
             }
-            effects.Children.Add(new InspectorRow(title, picker));
+            var row = new InspectorRow(title, picker);
+            effects.Children.Add(row);
+            VariableBinding(row, effect.Id, key);
             return;
         }
         field.SelectionChanged += (_, _) =>

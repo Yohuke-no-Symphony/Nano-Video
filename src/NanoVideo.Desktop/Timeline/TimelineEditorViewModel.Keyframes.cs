@@ -31,6 +31,7 @@ internal sealed partial class TimelineEditorViewModel
             copiedKeys = KeyframeBatch.Copy(Sequence, selected.Select(item => item.Address), End);
             copiedChannels = selected;
             copied = [];
+            copiedBoard = null;
             copiedTransitions = [];
         }
         catch (InvalidOperationException error)

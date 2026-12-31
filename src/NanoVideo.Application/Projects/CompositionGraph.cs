@@ -48,6 +48,7 @@ public static class CompositionGraph
                 throw new InvalidDataException(LanguageCatalog.Format("CompositionCircularReference",
                     string.Join(" → ", path.Append(name))));
             }
+            TimelineBlackboardEditor.Validate(sequence);
             path.Add(name);
             foreach (var clip in sequence.Tracks.SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Composition))
             {
@@ -83,7 +84,7 @@ public static class CompositionGraph
         var result = TimelineFiles.Activate(document, id);
         if (instance.TextOverrides.Count == 0 && instance.ImageOverrides.Count == 0)
         {
-            return CompositionProperties.Resolve(result, instance.PropertyOverrides);
+            return BlackboardResolver.Apply(CompositionProperties.Resolve(result, instance.PropertyOverrides), instance.BlackboardInputs);
         }
         Clip Apply(Clip field)
         {
@@ -110,7 +111,7 @@ public static class CompositionGraph
                 Tracks = result.Sequence.Tracks.Select(track => track with { Clips = track.Clips.Select(Apply).ToArray() }).ToArray()
             }
         };
-        return CompositionProperties.Resolve(legacy, instance.PropertyOverrides);
+        return BlackboardResolver.Apply(CompositionProperties.Resolve(legacy, instance.PropertyOverrides), instance.BlackboardInputs);
     }
 
     /// <summary>Creates independent editable assets for newly pasted clips while preserving clip positions and IDs.</summary>
@@ -126,6 +127,11 @@ public static class CompositionGraph
             .Where(t => selected.Contains(t.LeftId) && selected.Contains(t.RightId)).ToArray();
         var source = new TimelineSequence
         {
+            Blackboard = new()
+            {
+                Bindings = document.Sequence.Blackboard.Bindings.Where(b =>
+                    selected.Contains(b.Address.InstancePath.FirstOrDefault(b.Address.Target.ObjectId))).ToArray()
+            },
             Tracks = [new(Guid.NewGuid(), "", TrackKind.Standard) { Clips = clips, Transitions = transitions }]
         };
         var copied = CompositionCopy.Duplicate(document, source, true, out var copy);
@@ -135,6 +141,11 @@ public static class CompositionGraph
         {
             Sequence = document.Sequence with
             {
+                Blackboard = document.Sequence.Blackboard with
+                {
+                    Bindings = document.Sequence.Blackboard.Bindings.Except(source.Blackboard.Bindings)
+                        .Concat(copy.Blackboard.Bindings).ToArray()
+                },
                 Tracks = document.Sequence.Tracks.Select(track => track with
                 {
                     Clips = track.Clips.Select(clip => replacements.GetValueOrDefault(clip.Id, clip)).ToArray(),
@@ -149,6 +160,7 @@ public static class CompositionGraph
     /// <summary>Maps timing and volume levels for active audio in nested compositions and sends the result to the standard clip mixer.</summary>
     public static ProjectDocument MixDocument(ProjectDocument document)
     {
+        document = BlackboardResolver.Apply(document);
         if (!document.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.Kind == ClipKind.Composition))
         {
             return document;

@@ -130,6 +130,10 @@ internal sealed partial class McpEditBatch(McpCall call)
 
     private ProjectDocument Execute(ProjectDocument document, McpEditArguments input, string op, int operationIndex)
     {
+        if (op is "variable_add" or "variable_update" or "variable_remove" or "variable_bind" or "variable_unbind" or "variable_reset")
+        {
+            return timelineId.HasValue ? EditBlackboard(document, input, op) : throw Mixed();
+        }
         if (op is "track_add" or "track_update" or "track_move" or "track_remove" or "timeline_configure" or
             "clip_insert" or "clip_move" or "clip_trim" or "clip_split" or "clip_delete" or "text_set" or
             "clip_empty_add" or "content_replace" or "mask_set" or "marker_set" or "marker_remove" or "transition_set" or
@@ -171,6 +175,11 @@ internal sealed partial class McpEditBatch(McpCall call)
         Compare(before.Tracks.SelectMany(TimelineProperties.Instances), after.Tracks.SelectMany(TimelineProperties.Instances), e => e.Id);
         Compare(ProjectReferences.Components(before), ProjectReferences.Components(after), component => component.Id);
         Compare(before.Markers, after.Markers, m => m.Id);
+        Compare(before.Blackboard.Variables, after.Blackboard.Variables, v => v.Id);
+        if (before.AlignmentMarkerId != after.AlignmentMarkerId && before.AlignmentMarkerId is { } oldMarker)
+        {
+            affected.Add(oldMarker);
+        }
         void Compare<T>(IEnumerable<T> prior, IEnumerable<T> next, Func<T, Guid> identify)
         {
             var references = prior.ToDictionary(identify);

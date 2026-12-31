@@ -25,6 +25,9 @@ internal sealed partial class McpDesktopAutomation
             PageSchema("{}"), QueryProjectAsync);
         Register("get_timeline", McpAccess.Read, "Read a timeline's canvas, frame rate, track tree, markers and export settings without activating it.",
             Schema("""{"timelineId":{"type":"string"}}""", "timelineId"), QueryProjectAsync);
+        Register("get_timeline_blackboard", McpAccess.Read,
+            "Read timeline variables, typed defaults, target addresses and the alignment marker without activating the timeline.",
+            Schema("""{"timelineId":{"type":"string"}}""", "timelineId"), QueryProjectAsync);
         Register("list_clips", McpAccess.Read, "Page clips on a timeline, optionally by track and overlapping interval [start, end) in seconds.",
             PageSchema("""
             {
@@ -113,12 +116,30 @@ internal sealed partial class McpDesktopAutomation
         var timeline = document.Timelines.SingleOrDefault(item => item.Id == id) ??
             throw new McpFailure("invalid_reference", "Unknown timelineId.", new { timelineId = id });
         var sequence = timeline.Sequence;
+        if (call.Name == "get_timeline_blackboard")
+        {
+            return new
+            {
+                timelineId = id, sequence.AlignmentMarkerId,
+                variables = sequence.Blackboard.Variables.Select(variable => new
+                {
+                    variableId = variable.Id, variable.Name, variable.Kind, variable.IsPublic, variable.AssetKind,
+                    variable.Choices, field = TimelineBlackboard.Key(variable.Id),
+                    defaultValue = McpPropertyRules.VariableValue(variable.DefaultValue)
+                }).ToArray(),
+                bindings = sequence.Blackboard.Bindings.Select(binding => new
+                {
+                    binding.VariableId, binding.Address.Target.ObjectId,
+                    field = binding.Address.Target.Property, binding.Address.InstancePath
+                }).ToArray()
+            };
+        }
         if (call.Name == "get_timeline")
         {
             return new
             {
                 timelineId = timeline.Id, timeline.Name, timeline.Path, timeline.Width, timeline.Height, timeline.FrameRate,
-                timeline.Range, timeline.Export, sequence.Markers, sequence.Parameters,
+                timeline.Range, timeline.Export, sequence.Markers, sequence.AlignmentMarkerId, sequence.Parameters,
                 active = document.TimelineId == id, variantSourceId = timeline.Variant?.SourceId,
                 tracks = sequence.Tracks.Select(track => new
                 {
@@ -178,6 +199,10 @@ internal sealed partial class McpDesktopAutomation
                 clip.Box, clip.Mask, clip.Generator, clip.Effects, clip.Components, clip.Volume, clip.Muted, clip.FadeIn, clip.FadeOut,
                 clip.RenderQueue, clip.QueueSourceId, clip.Focus, clip.Drivers, clip.StyleLink, clip.AnimationLink, clip.EffectsLink,
                 clip.ImageOverrides, clip.TextOverrides, clip.PropertyOverrides, clip.FieldName,
+                inputOverrides = clip.BlackboardInputs.Select(pair => new
+                {
+                    variableId = pair.Key, field = TimelineBlackboard.Key(pair.Key), value = McpPropertyRules.VariableValue(pair.Value)
+                }).ToArray(),
                 suspendedGenerators = clip.SuspendedGenerators ?? [],
                 suspendedOverrides = McpComponentTools.Suspended(document, clip, targets),
                 effectiveLock = TimelineProperties.IsLocked(sequence, track),

@@ -64,6 +64,9 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     private PreviewQuality quality = PreviewQuality.Full;
 
     [ObservableProperty]
+    private bool transparencyGrid;
+
+    [ObservableProperty]
     private bool simplifiedPreview;
 
     [ObservableProperty]

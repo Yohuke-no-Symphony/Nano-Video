@@ -49,11 +49,16 @@ public static partial class ProjectReferences
         sequence.Tracks.Select(t => t.Id)
             .Concat(sequence.Tracks.SelectMany(t => t.Clips).Select(c => c.Id))
             .Concat(sequence.Markers.Select(m => m.Id))
+            .Concat(sequence.Blackboard.Variables.Select(v => v.Id))
             .Concat(sequence.Controllers.Select(c => c.Id))
             .Concat(Components(sequence).Select(component => component.Id));
 
     // Editing and copying protect recoverable resources. Rendering collects only active overrides.
     public static IEnumerable<Guid> Media(TimelineSequence sequence) => Media(sequence, true)
+        .Concat(sequence.Blackboard.Variables.Where(v => v.Kind == BlackboardKind.Asset)
+            .Select(v => v.DefaultValue.AssetId).OfType<Guid>())
+        .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.BlackboardInputs.Values)
+            .Select(input => input.AssetId).OfType<Guid>())
         .Concat(Suspended(sequence).Select(item => item.Edit.AssetId).OfType<Guid>())
         .Concat(SuspendedGenerators(sequence).SelectMany(effect => effect.BindingSources()).Except(LocalSources(sequence)));
 

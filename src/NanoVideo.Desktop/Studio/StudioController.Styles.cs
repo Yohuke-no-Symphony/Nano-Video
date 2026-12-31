@@ -248,6 +248,7 @@ internal sealed partial class StudioController
             UiLanguage.Bind(reset, AutomationProperties.NameProperty, () => StyleRestoreLabel(name));
             return reset;
         }
+        bool Bind(Control row, string name) => clip is not null && asset is null && !local && VariableBinding(row, clip.Id, name);
         void ResetNumber(Grid grid, string name)
         {
             if (Overridden(name))
@@ -331,7 +332,9 @@ internal sealed partial class StudioController
                     SequenceEditor.ChangeText(clip.Id, field.Text ?? "");
                 }
             };
-            styles.Children.Add(field);
+            var textRow = new InspectorRow(UiLanguage.Resource("LayerContent"), field);
+            styles.Children.Add(textRow);
+            VariableBinding(textRow, clip.Id, nameof(TextLayer.Content));
         }
         if (asset is null)
         {
@@ -398,7 +401,7 @@ internal sealed partial class StudioController
             }, row is null ? null : v => SequenceEditor.SetChannel(row, v, true), panel,
                 row?.Curve is null || mixed.Contains(name) ? null : Sample, mixed.Contains(name));
             ResetNumber(grid, name);
-            if (row is not null)
+            if (!Bind(grid, name) && row is not null)
             {
                 AttachTextDrivers(row, grid, panel);
             }
@@ -414,6 +417,7 @@ internal sealed partial class StudioController
             var grid = SequenceText(UiLanguage.Resource("Style" + name), input.Text!, v => Change(update(Color.Parse(v).ToUInt32()), name),
                 input: input, panel: character);
             ResetNumber(grid, name);
+            Bind(grid, name);
         }
         Section("TextLayer", UiLanguage.Resource("StyleTypography"), panel: styles);
         styles.Children.Add(fonts);
@@ -421,13 +425,23 @@ internal sealed partial class StudioController
         {
             var reset = Reset(field);
             formatActions.Add(field, reset);
-            formats.Add("Style" + field, () => mixed.Contains(field) ? null : read(current), v => Change(update(v), field), reset);
+            var control = formats.Add("Style" + field, () => mixed.Contains(field) ? null : read(current), v => Change(update(v), field), reset);
+            if (clip is not null && asset is null && Document.Sequence.Blackboard.Bound(new(clip.Id, field)) is not null)
+            {
+                control.IsEnabled = reset.IsEnabled = false;
+            }
         }
         Format(nameof(current.Bold), s => s.Bold, v => current with { Bold = v });
         Format(nameof(current.Italic), s => s.Italic, v => current with { Italic = v });
         Format(nameof(current.Underline), s => s.Underline, v => current with { Underline = v });
         Format(nameof(current.Strike), s => s.Strike, v => current with { Strike = v });
-        styles.Children.Add(new InspectorRow(UiLanguage.Resource("StyleFormat"), formats));
+        var formatRow = new InspectorRow(UiLanguage.Resource("StyleFormat"), formats);
+        styles.Children.Add(formatRow);
+        if (clip is not null && asset is null && !local)
+        {
+            VariableGroup(formatRow, styles, clip.Id, (nameof(current.Bold), "StyleBold"), (nameof(current.Italic), "StyleItalic"),
+                (nameof(current.Underline), "StyleUnderline"), (nameof(current.Strike), "StyleStrike"));
+        }
         styles.Children.Add(character);
         void RefreshFont()
         {
@@ -454,12 +468,14 @@ internal sealed partial class StudioController
                 fontRow.AddAction(Reset(nameof(TextStyle.FontAssetId)));
             }
             fonts.Children.Add(fontRow);
+            Bind(fontRow, nameof(TextStyle.FontAssetId));
             if (!mixed.Contains(nameof(TextStyle.FontAssetId)))
             {
                 var face = SequenceNumber(UiLanguage.Resource("StyleFaceIndex"), current.FaceIndex,
                     value => Change(current with { FontAssetId = font, FaceIndex = RequireFontFace(Document, font, value) },
                         nameof(TextStyle.FontAssetId), nameof(TextStyle.FaceIndex)), panel: fonts,
                     mixed: mixed.Contains(nameof(TextStyle.FaceIndex)));
+                Bind(face, nameof(TextStyle.FaceIndex));
                 if (overridesFont)
                 {
                     var reset = Reset(nameof(TextStyle.FontAssetId));
@@ -471,6 +487,7 @@ internal sealed partial class StudioController
                 value => Change(current with { Weight = (int)Math.Clamp(value, 1, 1000) }, nameof(TextStyle.Weight)),
                 panel: fonts, mixed: mixed.Contains(nameof(TextStyle.Weight)));
             ResetNumber(weight, nameof(TextStyle.Weight));
+            Bind(weight, nameof(TextStyle.Weight));
         }
         void RefreshCharacters()
         {
@@ -503,7 +520,7 @@ internal sealed partial class StudioController
                 }, "ShadowOffset",
                 shadow is null ? null : v => SequenceEditor.SetVectorChannel(shadow, v, true), character, shadow?.Curve is null ? null : SampleShadow);
             ResetNumber(shadowGrid, nameof(TextStyle.ShadowOffset));
-            if (shadow is not null)
+            if (!Bind(shadowGrid, nameof(TextStyle.ShadowOffset)) && shadow is not null)
             {
                 AttachTextDrivers(shadow, shadowGrid, character);
             }
@@ -514,21 +531,33 @@ internal sealed partial class StudioController
         Section("Layers", UiLanguage.Resource("StyleWholeParagraph"), panel: styles);
         int? anchor = mixed.Overlaps([nameof(current.Alignment), nameof(current.VerticalAlignment)])
             ? null : current.VerticalAlignment * 3 + (int)current.Alignment;
+        var horizontal = clip is not null && asset is null && Document.Sequence.Blackboard.Bound(new(clip.Id, nameof(current.Alignment))) is not null;
+        var vertical = clip is not null && asset is null && Document.Sequence.Blackboard.Bound(new(clip.Id, nameof(current.VerticalAlignment))) is not null;
         var align = new TextAnchorPicker(anchor, index => Change(current with
         {
-            Alignment = (ParagraphAlign)(index % 3), VerticalAlignment = index / 3
-        }, nameof(current.Alignment), nameof(current.VerticalAlignment)));
+            Alignment = horizontal ? current.Alignment : (ParagraphAlign)(index % 3),
+            VerticalAlignment = vertical ? current.VerticalAlignment : index / 3
+        }, nameof(current.Alignment), nameof(current.VerticalAlignment))) { IsEnabled = !horizontal || !vertical };
         var anchorRow = new InspectorRow(UiLanguage.Resource("ChannelAnchor"), align, UiLanguage.Resource("StyleWholeOnly"));
         anchorRow.AddAction(Reset(nameof(TextStyle.Alignment)));
         styles.Children.Add(anchorRow);
+        if (clip is not null && asset is null)
+        {
+            VariableGroup(anchorRow, styles, clip.Id, (nameof(current.Alignment), "BoardHorizontal"),
+                (nameof(current.VerticalAlignment), "BoardVertical"));
+        }
         Number("MarginLeft", current.MarginLeft, v => current with { MarginLeft = v }, styles);
         Number("MarginRight", current.MarginRight, v => current with { MarginRight = v }, styles);
         Number("MarginVertical", current.MarginVertical, v => current with { MarginVertical = v }, styles);
         Number("LineHeight", current.LineHeight, v => current with { LineHeight = Math.Clamp(v, .5, 5) }, styles);
-        SelectOption(styles, UiLanguage.Resource("StyleWrap"), [UiLanguage.Get("StyleManual"), UiLanguage.Get("StyleNatural"), UiLanguage.Get("StyleGrapheme")],
-            current.WrapMode, i => Change(current with { WrapMode = i }, "WrapMode")).AddAction(Reset(nameof(TextStyle.WrapMode)));
-        SequenceFlag(UiLanguage.Resource("StyleShrink"), current.ShrinkToFit,
-            value => Change(current with { ShrinkToFit = value }, "ShrinkToFit"), styles).AddAction(Reset(nameof(TextStyle.ShrinkToFit)));
+        var wrap = SelectOption(styles, UiLanguage.Resource("StyleWrap"), [UiLanguage.Get("StyleManual"), UiLanguage.Get("StyleNatural"), UiLanguage.Get("StyleGrapheme")],
+            current.WrapMode, i => Change(current with { WrapMode = i }, "WrapMode"));
+        wrap.AddAction(Reset(nameof(TextStyle.WrapMode)));
+        Bind(wrap, nameof(TextStyle.WrapMode));
+        var shrink = SequenceFlag(UiLanguage.Resource("StyleShrink"), current.ShrinkToFit,
+            value => Change(current with { ShrinkToFit = value }, "ShrinkToFit"), styles);
+        shrink.AddAction(Reset(nameof(TextStyle.ShrinkToFit)));
+        Bind(shrink, nameof(TextStyle.ShrinkToFit));
         Section("Screen", UiLanguage.Resource("StyleResolution"), panel: styles);
         Number(nameof(current.ReferenceWidth), current.ReferenceWidth, v => current with { ReferenceWidth = Math.Max(0, v) }, styles);
         Number(nameof(current.ReferenceHeight), current.ReferenceHeight, v => current with { ReferenceHeight = Math.Max(0, v) }, styles);

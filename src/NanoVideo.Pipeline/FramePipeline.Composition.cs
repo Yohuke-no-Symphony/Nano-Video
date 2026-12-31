@@ -20,15 +20,18 @@ internal sealed partial class FramePipeline
     public Task<Action<SKCanvas>> EvaluateExportAsync(FrameContext frame, bool transparent, CancellationToken token) =>
         EvaluateAsync(frame, token, transparent, null);
 
-    public async Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token,
-        PreviewRender? request)
+    public Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token, PreviewRender? request) =>
+        EvaluatePreviewAsync(frame, token, request, transparent: false);
+
+    internal async Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token,
+        PreviewRender? request, bool transparent)
     {
         if (!CanScalePreview)
         {
             request?.UseOriginal();
         }
         requestedPings.Value = AssetPingRequested is null ? null : [];
-        var render = await EvaluateAsync(frame, token, false, preview, request,
+        var render = await EvaluateAsync(frame, token, transparent, preview, request,
             compositions.Count == 0 ? null : PublishInstances).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         PublishPings();
@@ -36,7 +39,7 @@ internal sealed partial class FramePipeline
     }
 
     internal async Task<SKPicture> RecordPreviewAsync(FrameContext frame, CancellationToken token, PreviewRender? request,
-        long? nextSourceFrame = null, CancellationToken? seek = null)
+        long? nextSourceFrame = null, CancellationToken? seek = null, bool transparent = false)
     {
         using var lease = lifetime.Enter(token);
         // Wait for all parallel draws to finish before returning source pixels that Skia has yet to retain.
@@ -55,7 +58,7 @@ internal sealed partial class FramePipeline
         }
         using var recorder = new SKPictureRecorder();
         var canvas = recorder.BeginRecording(SKRect.Create(Size.Width, Size.Height));
-        var render = await EvaluateAsync(frame, token, false, preview, request,
+        var render = await EvaluateAsync(frame, token, transparent, preview, request,
             compositions.Count == 0 ? null : PublishInstances, canvas).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         seek?.ThrowIfCancellationRequested();
@@ -278,7 +281,7 @@ internal sealed partial class FramePipeline
         }
         else if (layer.Kind == ClipKind.Composition)
         {
-            draw = await ComposeTimelineAsync(clip, layer.Box, token, instances).ConfigureAwait(false);
+            draw = await ComposeTimelineAsync(clip, layer.Box, sample.Properties, token, instances).ConfigureAwait(false);
         }
         else if (layer.Text is { } text)
         {

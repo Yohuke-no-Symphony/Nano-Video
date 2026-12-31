@@ -120,6 +120,7 @@ public static partial class CompositionResources
 
         var outer = sequence with { Tracks = [.. outside] };
         EnsureIsolated(parent, inner, outer, moved, roots[0].Name);
+        (inner, outer) = ExtractBindings(inner, outer, instance.Id);
         // Absolute source times keep layer curves, speed changes, trims and track-level envelopes aligned.
         // The child range supplies the offset once, including when the instance is mixed as nested audio.
         var target = file with

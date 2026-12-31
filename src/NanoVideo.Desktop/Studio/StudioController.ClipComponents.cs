@@ -121,8 +121,13 @@ internal sealed partial class StudioController
                 ReplacePrimaryContent(clip, preserveSound, source, duration);
             }
         }
-        properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSource"),
-            PrimarySourcePicker(document, clip, locked, Replace)));
+        var sourceRow = new InspectorRow(UiLanguage.Resource("InspectorSource"),
+            PrimarySourcePicker(document, clip, locked, Replace));
+        properties.Children.Add(sourceRow);
+        if (clip.Kind is ClipKind.Video or ClipKind.Audio or ClipKind.Image or ClipKind.Midi)
+        {
+            VariableBinding(sourceRow, clip.Id, nameof(Clip.AssetId));
+        }
         if (clip.ExtendSource)
         {
             properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ComponentShortSource")));

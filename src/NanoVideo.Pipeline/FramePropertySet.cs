@@ -20,13 +20,24 @@ internal sealed class FramePropertySet
 
     public FramePropertySet(ProjectDocument document, IReadOnlyDictionary<Guid, MaterialAsset>? materials = null,
         IReadOnlyDictionary<Guid, MaterialProgram>? compiled = null, Func<DriverSignal, PropertyValue?>? music = null,
-        TimelineEngine? timeline = null)
+        TimelineEngine? timeline = null, FramePropertySet? sameGraphs = null)
     {
         this.music = music;
         Sequence = document.Sequence;
-        logic = LogicBinding.Compile(document, timeline);
+        logic = LogicBinding.Compile(document, timeline, sameGraphs?.logic);
         foreach (var clip in Sequence.Tracks.SelectMany(t => t.Clips))
         {
+            if (clip.CompositionId is { } id && document.Timelines.FirstOrDefault(t => t.Id == id) is { } child)
+            {
+                foreach (var input in child.Sequence.Blackboard.Variables)
+                {
+                    if (input.IsPublic && input.Numeric &&
+                        clip.BlackboardInputs.GetValueOrDefault(input.Id, input.DefaultValue).Value is { } number)
+                    {
+                        values[new(clip.Id, TimelineBlackboard.Key(input.Id))] = number;
+                    }
+                }
+            }
             if (!LayerChannels.HasLayout(clip) && clip.Mask is null)
             {
                 continue;

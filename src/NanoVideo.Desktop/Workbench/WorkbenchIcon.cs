@@ -163,6 +163,7 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Move" => MaterialIconKind.FolderMoveOutline,
             "Warning" => MaterialIconKind.AlertOutline,
             "Link" => MaterialIconKind.Link,
+            "Variable" => MaterialIconKind.Variable,
             "Refresh" => MaterialIconKind.Refresh,
             "Pause" => MaterialIconKind.Pause,
             "Stop" => MaterialIconKind.Stop,

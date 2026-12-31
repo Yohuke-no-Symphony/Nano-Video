@@ -135,6 +135,7 @@ internal sealed partial class PublishedMcpProbe
                 $"Codex discovery yielded {names.Length} tools. Error flags: {summary}.");
             Assert.Contains("list_component_types", names);
             Assert.Equal(48, names.Length);
+            Assert.Contains("get_timeline_blackboard", names);
             Record($"Codex app-server (stdio) discovered all {names.Length} NanoVideo tools via mcpServerStatus/list. No model turn started.");
             server.StandardInput.Close();
             await server.WaitForExitAsync(cancel);

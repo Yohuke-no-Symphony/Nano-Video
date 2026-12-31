@@ -124,8 +124,8 @@ internal sealed partial class StudioController
                 var started = playback ? Stopwatch.GetTimestamp() : 0;
                 var picture = request.InteractiveSeek
                     ? await Task.Run(() => request.Pipeline.RecordPreviewAsync(request.Frame, token, request.Profile,
-                        seek: seek?.Token ?? token), token)
-                    : playback ? await Task.Run(() => PlaybackFrames.PrepareAsync(request), token) : null;
+                        seek: seek?.Token ?? token, transparent: true), token)
+                    : playback ? await Task.Run(() => PlaybackFrames.PrepareAsync(request, transparent: true), token) : null;
                 var render = picture is null ? await EvaluatePreviewAsync(request, seek?.Token ?? token) : null;
                 if (request.Generation != previewGeneration || token.IsCancellationRequested ||
                     seek?.IsCancellationRequested == true || playback && !player.IsPlaying && !priming)

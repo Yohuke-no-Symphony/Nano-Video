@@ -317,6 +317,33 @@ public sealed class InspectorApiTests
     }
 
     [AvaloniaFact]
+    public async Task SafeModeBindsTypedComponentFieldsByStableInputPathWithoutExecutingTheScript()
+    {
+        await using var app = new McpStudioFixture(Example());
+        var timelineId = app.Studio.Document.TimelineId;
+        var objectId = app.Studio.Document.Sequence.Tracks[0].Clips[0].Components[0].Id;
+        var item = Guid.NewGuid();
+        var path = $"items/{item:N}/tag";
+        await app.ApplyAsync([
+            new { op = "property_set", objectId, field = "items", value = new { action = "insert", id = item } },
+            new { op = "variable_add", objectId, field = "visible", name = "Enabled", value = false },
+            new { op = "variable_add", objectId, field = "mode", name = "Ease", value = "Slow" },
+            new { op = "variable_add", objectId, field = path, name = "Tag", text = "Variable" }
+        ]);
+        var read = await app.InvokeAsync("get_properties", new { timelineId, objectId });
+        var fields = read.GetProperty("properties").EnumerateArray().ToDictionary(row => row.GetProperty("field").GetString()!);
+        Assert.False(fields["visible"].GetProperty("manual").GetBoolean());
+        Assert.Equal("Slow", fields["mode"].GetProperty("manual").GetString());
+        Assert.Equal("Variable", fields[path].GetProperty("manual").GetString());
+        Assert.False(fields[path].GetProperty("writable").GetBoolean());
+        var failure = await Assert.ThrowsAsync<McpFailure>(() => app.ApplyAsync([
+            new { op = "property_set", objectId, field = path, text = "Direct" }
+        ]));
+        Assert.Equal("read_only", failure.Code);
+        Assert.False(app.Studio.OutputTrusted);
+    }
+
+    [AvaloniaFact]
     public async Task SafeModeEditsListAndTypedFieldsViaMcpAndPreservesStableAddresses()
     {
         await using var app = new McpStudioFixture(Example());

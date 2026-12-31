@@ -162,7 +162,8 @@ public static partial class TimelineEdit
         Paste(sequence, rows, transitions, start, out _, ripple, overwrite);
 
     public static TimelineSequence Paste(TimelineSequence sequence, IEnumerable<(Guid TrackId, Clip[] Clips)> rows,
-        IEnumerable<Transition> transitions, double start, out Guid[] created, bool ripple = false, bool overwrite = false)
+        IEnumerable<Transition> transitions, double start, out Guid[] created, bool ripple = false, bool overwrite = false,
+        TimelineBlackboard? clipboard = null)
     {
         var items = rows.SelectMany(row => row.Clips.Select(clip => (row.TrackId, Clip: clip))).ToArray();
         var ids = items.ToDictionary(item => item.Clip.Id, _ => Guid.NewGuid());
@@ -196,6 +197,12 @@ public static partial class TimelineEdit
         {
             objects.Add(cut.Effect.Id, Guid.NewGuid());
         }
+        if (clipboard is not null)
+        {
+            var suspended = items.SelectMany(item => item.Clip.SuspendedOverrides ?? [])
+                .Select(item => item.ParentVariableId).OfType<Guid>();
+            sequence = PasteVariables(sequence, clipboard, objects, suspended);
+        }
         var delta = start - items.Min(item => item.Clip.Start);
         var links = items.SelectMany(item => new[] { item.Clip.StyleLink, item.Clip.AnimationLink, item.Clip.EffectsLink })
             .OfType<Guid>().GroupBy(id => id).Where(group => group.Count() > 1)
@@ -218,9 +225,13 @@ public static partial class TimelineEdit
             Components = item.Clip.Components.Select(component => component.Copy(id => objects.GetValueOrDefault(id, id))).ToArray(),
             StyleLink = Link(item.Clip.StyleLink), AnimationLink = Link(item.Clip.AnimationLink),
             EffectsLink = Link(item.Clip.EffectsLink), TextOverrides = new(item.Clip.TextOverrides),
-            ImageOverrides = new(item.Clip.ImageOverrides),
+            ImageOverrides = new(item.Clip.ImageOverrides), BlackboardInputs = new(item.Clip.BlackboardInputs),
             PropertyOverrides = item.Clip.PropertyOverrides.Select(p => p.Copy()).ToArray(),
-            SuspendedOverrides = item.Clip.SuspendedOverrides?.Select(p => p with { Edit = p.Edit.Copy() }).ToArray(),
+            SuspendedOverrides = item.Clip.SuspendedOverrides?.Select(p => p with
+            {
+                Edit = p.Edit.Copy(objects),
+                ParentVariableId = p.ParentVariableId is { } parent ? objects.GetValueOrDefault(parent, parent) : null
+            }).ToArray(),
             Shape = item.Clip.Shape is { } shape ? shape with { Points = [.. shape.Points] } : null,
             Mask = item.Clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
             Generator = item.Clip.Generator is null ? null : Clone(item.Clip.Generator),
@@ -233,7 +244,54 @@ public static partial class TimelineEdit
         {
             Id = Guid.NewGuid(), LeftId = ids[cut.LeftId], RightId = ids[cut.RightId], Effect = Clone(cut.Effect)
         });
-        return Place(sequence, copies, cuts, ripple, overwrite);
+        var pasted = Place(sequence, copies, cuts, ripple, overwrite);
+        return CopyBlackboardBindings(pasted, objects, clipboard ?? sequence.Blackboard);
+    }
+
+    private static TimelineSequence PasteVariables(TimelineSequence sequence, TimelineBlackboard clipboard,
+        Dictionary<Guid, Guid> objects, IEnumerable<Guid> suspended)
+    {
+        var board = sequence.Blackboard;
+        var used = clipboard.Bindings.Where(b => objects.ContainsKey(b.Address.InstancePath.FirstOrDefault(b.Address.Target.ObjectId)))
+            .Select(b => b.VariableId).Concat(suspended).ToHashSet();
+        used.ExceptWith(board.Variables.Select(v => v.Id));
+        if (used.Count == 0)
+        {
+            return sequence;
+        }
+        // Never attach to an unrelated variable just because another timeline uses the same name.
+        var names = board.Variables.Select(v => v.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var variables = board.Variables.ToList();
+        foreach (var variable in clipboard.Variables.Where(v => used.Contains(v.Id)))
+        {
+            var name = variable.Name;
+            for (var suffix = 2; !names.Add(name.Trim()); suffix++)
+            {
+                name = $"{variable.Name} {suffix}";
+            }
+            var copy = variable with { Id = Guid.NewGuid(), Name = name, Choices = [.. variable.Choices] };
+            objects.Add(variable.Id, copy.Id);
+            variables.Add(copy);
+        }
+        return sequence with { Blackboard = board with { Variables = [.. variables] } };
+    }
+
+    private static TimelineSequence CopyBlackboardBindings(TimelineSequence sequence, IReadOnlyDictionary<Guid, Guid> objects,
+        TimelineBlackboard? original = null)
+    {
+        var board = sequence.Blackboard;
+        var copied = (original ?? board).Bindings.Where(b =>
+        {
+            var id = b.Address.InstancePath.FirstOrDefault(b.Address.Target.ObjectId);
+            return objects.TryGetValue(id, out var copy) && copy != id;
+        }).Select(b => b with
+        {
+            Address = b.Address.Copy(objects), VariableId = objects.GetValueOrDefault(b.VariableId, b.VariableId)
+        }).ToArray();
+        return copied.Length == 0 ? sequence : sequence with
+        {
+            Blackboard = board with { Bindings = [.. board.Bindings, .. copied] }
+        };
     }
 
     /// <summary>Matches destination tracks by clip ID and preserves internal transitions, effect instances and their references when moving a group.</summary>

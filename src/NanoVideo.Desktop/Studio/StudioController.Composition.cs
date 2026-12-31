@@ -12,8 +12,6 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private readonly Stack<(Guid Parent, Guid Child)> compositionPath = [];
-
     private async Task InsertCompositionAsync()
     {
         if (File is null)
@@ -44,31 +42,45 @@ internal sealed partial class StudioController
 
     private async Task EnterCompositionAsync(Guid id)
     {
-        var parent = Document.TimelineId;
-        await SwitchTimelineAsync(id);
-        if (Document.TimelineId == id)
+        if (!Document.Sequence.Tracks.Any(track => track.Clips.Any(clip => clip.CompositionId == id)))
         {
-            compositionPath.Push((parent, id));
+            return;
         }
+        var project = ProjectId;
+        var path = SequenceEditor.Ancestors;
+        var visit = SequenceEditor.CaptureVisit(tracks.ScrollOffset);
+        if (await SwitchTimelineAsync(id) && project == ProjectId)
+        {
+            SequenceEditor.SetAncestors([.. path, visit]);
+        }
+    }
+
+    private async Task ReturnToCompositionAsync(Guid id)
+    {
+        var path = SequenceEditor.Ancestors;
+        var index = Array.FindIndex(path, visit => visit.TimelineId == id);
+        var project = ProjectId;
+        if (index < 0 || !await SwitchTimelineAsync(id) || project != ProjectId)
+        {
+            return;
+        }
+        SequenceEditor.SetAncestors(path[..index]);
+        SequenceEditor.RestoreVisit(path[index]);
+        tracks.ScrollOffset = path[index].ScrollOffset;
     }
 
     private async Task ParentCompositionAsync()
     {
-        if (compositionPath.TryPeek(out var top) && top.Child == Document.TimelineId &&
-            Document.Timelines.Any(t => t.Id == top.Parent))
+        if (SequenceEditor.Ancestors.LastOrDefault() is { } parent)
         {
-            await SwitchTimelineAsync(top.Parent);
-            if (Document.TimelineId == top.Parent)
-            {
-                compositionPath.Pop();
-            }
+            await ReturnToCompositionAsync(parent.TimelineId);
             return;
         }
-        var parent = Document.Timelines.FirstOrDefault(t => t.Sequence.Tracks.SelectMany(track => track.Clips)
+        var source = Document.Timelines.FirstOrDefault(t => t.Sequence.Tracks.SelectMany(track => track.Clips)
             .Any(c => c.CompositionId == Document.TimelineId));
-        if (parent is not null)
+        if (source is not null)
         {
-            await SwitchTimelineAsync(parent.Id);
+            await SwitchTimelineAsync(source.Id);
         }
     }
 
@@ -93,13 +105,17 @@ internal sealed partial class StudioController
             var advanced = instanceFields.TryGetValue(host, out var path) && path.InstancePath.FirstOrDefault() == clip.Id;
             AddInspectorMenu(header, "Properties", advanced ? "CompositionParameters" : "CompositionFields",
                 () => ShowInstanceFields(clip, pin, advanced ? null : new(new(Guid.Empty, ""))), !locked);
-            if (clip.TextOverrides.Count + clip.ImageOverrides.Count + clip.PropertyOverrides.Length > 0)
+            if (clip.TextOverrides.Count + clip.ImageOverrides.Count + clip.PropertyOverrides.Length > 0 ||
+                TimelineBlackboardEditor.HasInputOverrides(Document.Sequence, clip))
             {
                 AddInspectorMenu(header, "Refresh", "CompositionReset", () => SequenceEditor.Commit(sequence =>
-                    TimelineProperties.ChangeClip(sequence, clip.Id, current => current with
+                {
+                    var reset = TimelineBlackboardEditor.ResetInputs(Document with { Sequence = sequence }, clip.Id);
+                    return TimelineProperties.ChangeClip(reset, clip.Id, current => current with
                     {
                         TextOverrides = [], ImageOverrides = [], PropertyOverrides = []
-                    })), !locked);
+                    });
+                }), !locked);
             }
         }
         if (clip is null ? SequenceEditor.CanExtractTrack(track) : clip.Kind != ClipKind.Midi)

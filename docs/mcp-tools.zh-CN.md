@@ -2,7 +2,7 @@
 
 [English](mcp-tools.md) · 简体中文
 
-先完成[本机连接和客户端注册](mcp.zh-CN.md)。当前版本提供 47 个工具，`apply_edits` 包含 43 种操作。连接其他版本时，以 `tools/list` 和目标桌面的 `capabilities` 为准。以下 JSON 使用 `tools/call` 的 `arguments` 或其中的 `operations` 数组，示例 ID、修订号和路径需换成当前会话返回的值。
+先完成[本机连接和客户端注册](mcp.zh-CN.md)。当前版本提供 48 个工具，`apply_edits` 包含 49 种操作。连接其他版本时，以 `tools/list` 和目标桌面的 `capabilities` 为准。以下 JSON 使用 `tools/call` 的 `arguments` 或其中的 `operations` 数组，示例 ID、修订号和路径需换成当前会话返回的值。
 
 ## 一次改两行标题
 
@@ -67,7 +67,8 @@
 | `get_asset_selection` | 查询项目面板当前的 `assetIds`、`activeAssetId` 和 `activeFolderId` | 否 |
 | `list_references` | 传一个 `assetId`、`resourceId`、`timelineId`、`graphId`、`componentId` 或 `effectId` 查询直接与嵌套引用，包括内置图、组件挂载及属性驱动 | 是 |
 | `list_timelines` | 时间线文件、活动状态、预合成与变体关系 | 是 |
-| `get_timeline` | 传 `timelineId`，查询画布、帧率、轨道层级、标记和导出配置 | 否 |
+| `get_timeline` | 传 `timelineId`，查询画布、帧率、轨道层级、标记、对齐标记 ID 和导出配置 | 否 |
+| `get_timeline_blackboard` | 传 `timelineId`，查询有序变量、默认值、公开状态、外层字段名和绑定地址 | 否 |
 | `list_clips` | 传 `timelineId`，可按 `trackId` 和秒数区间 `[start, end)` 查询有交集的片段 | 是 |
 | `get_clip` | 传 `timelineId` 和 `clipId`，读取源范围、转场、效果、组件和关联。`componentStack` 标明内容类型、执行阶段、实例 ID 和依赖状态 | 否 |
 | `list_component_types` | 查询内置组件和 C# 静态声明。成对传入 `timelineId` 和 `hostId` 时返回该宿主上的 `canAttach` 和原因 | 是 |
@@ -96,7 +97,7 @@
 
 `apply_edits`、`get_history`、`undo`、`redo` 都要求 `scope`。时间线使用 `{"kind":"timeline","timelineId":"…"}`。共享资源、图和结构变化使用 `{"kind":"project"}`。同一批次不可跨作品或混入工程操作。任一步失败，整批不提交。错误详情中的 `operationIndex` 从 0 开始，`op`、`ids` 和 `reason` 可用于定位对象。建轨、插入片段、附加组件等创建操作可传非 UUID 的 `tempId`，后续同批操作直接用这个字符串代替对象 ID。提交后从 `tempIds` 获取正式标识。
 
-### 43 种批量操作
+### 49 种批量操作
 
 | 类型 | `operations[].op` | 核对事项 |
 | --- | --- | --- |
@@ -109,6 +110,7 @@
 | 挂起的生成器 | `generator_discard` | 传 `clipId` 和 `generatorId` 丢弃指定生成器。要恢复它则调用 `content_replace`。 |
 | 文字 | `text_set` | 只更新指定 `clipId` 的 `text`。修改预合成中的某个实例用 `property_set` 和实例路径。 |
 | 标记 | `marker_set`、`marker_remove` | 用 `markerId` 寻址。新建标记给出名称和起点，范围标记还需时长。检查章节位置冲突。 |
+| 黑板 | `variable_add`、`variable_update`、`variable_remove`、`variable_bind`、`variable_unbind`、`variable_reset` | 在源时间线编辑变量定义。在父时间线按预合成 `clipId` 重置实例输入。 |
 | 过渡 | `transition_apply`、`transition_set`、`transition_remove` | 自动落点用 `clipId`、`time`、`graphId`。明确指定切点时用 `leftId`、`rightId`。设置双片段转场时传 `duration`，已有转场可按 `transitionId` 复核。 |
 | 效果 | `effect_attach`、`effect_reorder`、`effect_remove` | 传 `hostId`，挂接用 `graphId` 或 `materialId`。重排传 `effectId` 和 `destinationId`，删除按实例 ID。 |
 | 组件 | `component_attach`、`component_set`、`component_rebind`、`component_reorder`、`component_remove` | 传 `hostId`，挂接时选择内置 `type`、已有 `graphId` 或 `scriptId`。其余操作用 `componentId` 寻址，重排还需 `destinationId`。挂接不授予执行权限。 |
@@ -120,6 +122,25 @@
 | 连线 | `edge_connect`、`edge_disconnect` | 一条边由 `from`、`output`、`to`、`input` 四个字段描述。替换已占用输入时传 `replace=true` 和完整旧边 `expected`。断开必须精确匹配。 |
 
 先查看 `list_component_types` 的 `operation`。`Transform` 自动存在，使用 `property_set`。主内容共享 `ContentComponent` 名额，检查 `canReplace` 后用 `content_replace`。蒙版使用 `mask_set`，普通特效与 C# 组件使用 `component_attach`。`node_update.values` 支持手写着色器和子图节点的三、四通道数值数组。端口已有连线时先解除占用。
+
+### 把时间线作为叠加层复用
+
+在上方轨道调用 `clip_insert`，传入 `kind="composition"` 和子时间线的 `compositionId`。默认包含声音。只要画面时传 `streams="videoOnly"`。在子时间线用 `marker_set` 给一个点标记设 `alignment=true`，传 `false` 可取消。用 `get_timeline` 返回的 `alignmentMarkerId` 查找对应点。需要让它对齐父时间线的切点时，按 `start = cutSeconds - (marker.start - range.start - sourceInSeconds) / speed` 计算起点。确认标记在裁切后的片段内，且起点不小于零。
+
+下面在子时间线用第一个文字片段的检查器字段创建变量，再让它控制另一个片段。请将示例 ID 换成实际文字片段的 ID。
+
+```json
+[
+  { "op": "variable_add", "name": "Caption", "tempId": "title", "objectId": "106d7476-6fea-46ca-9246-9e224dca2cc6", "field": "Content" },
+  { "op": "variable_bind", "variableId": "title", "objectId": "87ce8daa-d8da-47db-aa2c-cd148d77f92c", "field": "Content" }
+]
+```
+
+- 也可用 `name`、`kind` 和默认值直接声明变量。数值 `number`、向量 `vector2`、`vector3`、`vector4`、颜色 `color`（无符号 ARGB）、开关 `boolean` 和枚举 `enum` 使用 `value`。枚举还需传 `choices`，值为选项名或从零开始的序号。字符串 `string` 使用 `text`，字体 `font` 和素材 `asset` 使用 `assetId`。素材还要用 `assetKind` 说明 `image`、`video`、`audio` 或 `midi`。变量默认公开。
+- 向 `variable_update` 传 `variableId` 可修改名称、默认值、公开状态 `isPublic` 和从零开始的位置 `index`。改类型时同时传匹配的默认值。删除或改类型前先解除使用。已绑定属性返回 `boundVariableId`，直接写入会被拒绝。用 `variable_unbind` 和原来的 `objectId`、`field` 及适用的 `instancePath` 解绑，可恢复原编辑。
+- 在父时间线用预合成片段 ID 作为 `objectId`，使用 `get_timeline_blackboard.variables` 返回的公开变量 `field`。先用 `get_properties` 核对覆盖值、关键帧和驱动支持，再向该片段应用 `property_set`、`key_set` 或 `binding_set`。多层嵌套时，在中间时间线将子输入绑定到本层公开变量，逐层传值。用 `property_set` 和 `mode="inherit"`，省略值，即可让单个手动值恢复继承。向 `variable_reset` 传 `clipId` 可清除此实例全部输入值、关键帧、驱动、烘焙和父级绑定，保留其他组件。
+
+更换预合成后，`get_clip.suspendedOverrides` 中标有 `isInput=true` 的条目保存原输入。用 `content_replace` 切回原 `compositionId` 即可恢复。只有普通属性覆盖可以调用 `override_restore`。
 
 ### 文字、位移动画与过渡
 

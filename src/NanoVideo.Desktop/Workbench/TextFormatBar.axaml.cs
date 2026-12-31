@@ -15,7 +15,7 @@ internal sealed partial class TextFormatBar : UserControl
         InitializeComponent();
     }
 
-    public void Add(string key, Func<bool?> read, Action<bool> change, Button? revert = null)
+    public ToggleButton Add(string key, Func<bool?> read, Action<bool> change, Button? revert = null)
     {
         var button = new ToggleButton
         {
@@ -28,12 +28,13 @@ internal sealed partial class TextFormatBar : UserControl
         if (revert is null)
         {
             Formats.Children.Add(button);
-            return;
+            return button;
         }
         revert.Width = 18;
         revert.Height = 22;
         Grid.SetColumn(revert, 1);
         Formats.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), Children = { button, revert } });
+        return button;
     }
 
     public void Refresh()

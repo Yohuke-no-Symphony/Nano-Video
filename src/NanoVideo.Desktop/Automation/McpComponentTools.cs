@@ -116,11 +116,14 @@ internal static class McpComponentTools
         {
             var edit = saved.Edit;
             var address = edit.Address;
-            var compatible = targets?.Where(field => StudioController.AcceptsOverride(document, field, edit)).ToArray();
+            var compatible = targets?.Where(field => !saved.IsInput &&
+                StudioController.AcceptsOverride(document, field, edit)).ToArray();
             yield return new
             {
-                overrideId = edit.Id, saved.CompositionId, saved.Legacy, edit, address.Target.ObjectId,
-                field = address.Target.Property, instancePath = Path(address),
+                overrideId = edit.Id, saved.CompositionId, saved.Legacy, saved.IsInput, saved.ParentVariableId,
+                saved.InputBakes, edit, objectId = saved.IsInput ? clip.Id : address.Target.ObjectId,
+                variableId = saved.IsInput ? address.Target.ObjectId : (Guid?)null,
+                field = address.Target.Property, instancePath = saved.IsInput ? [] : Path(address),
                 canRestore = compatible?.Any(field => saved.CompositionId == clip.CompositionId && field.Address == address),
                 compatibleTargets = compatible?.Select(field => new
                 {

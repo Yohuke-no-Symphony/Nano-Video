@@ -235,6 +235,12 @@ internal sealed partial class TimelineBoard
             gesture = TimelineGesture.SelectClips;
             return;
         }
+        if (clicks == 2 && clip.CompositionId is { } child)
+        {
+            editor.Select(new(track.Id, clip.Id));
+            editor.EnterComposition(child);
+            return;
+        }
         if (clicks == 2 && clip.Generator is { } generator)
         {
             editor.Select(new(track.Id, clip.Id));
@@ -301,12 +307,19 @@ internal sealed partial class TimelineBoard
             _ => pressTime
         };
         var bypass = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
-        var target = editor.SnapTime(initial + delta, 7 * Units, bypass, dragged?.Id);
-        if (gesture == TimelineGesture.Move && dragged is { } clip)
+        double target;
+        if (gesture == TimelineGesture.Move && dragged is { } nested && editor.AlignmentPoint(nested) is { } alignment)
         {
-            var end = editor.SnapTime(clip.End + delta, 7 * Units, bypass, clip.Id);
-            if (Math.Abs(target - initial - delta) < 1e-9)
+            alignmentOffset = alignment.Offset;
+            target = editor.SnapComposition(initial + delta, nested.Duration, alignment.Offset, 7 * Units,
+                bypass, nested.Id, out alignmentGuide);
+        }
+        else
+        {
+            target = editor.SnapTime(initial + delta, 7 * Units, bypass, dragged?.Id);
+            if (gesture == TimelineGesture.Move && dragged is { } clip && Math.Abs(target - initial - delta) < 1e-9)
             {
+                var end = editor.SnapTime(clip.End + delta, 7 * Units, bypass, clip.Id);
                 target = Math.Max(0, end - clip.Duration);
             }
         }
@@ -553,6 +566,21 @@ internal sealed partial class TimelineBoard
                 cursor = StandardCursorType.SizeAll;
             }
         }
+        if (row is { IsTrack: true } && p.X >= HEADER)
+        {
+            var at = At(p);
+            var clips = row.Track.Clips;
+            for (var i = FirstEndingAtOrAfter(clips, at - 6 * Units); i < clips.Length && clips[i].Start <= at + 6 * Units; i++)
+            {
+                var candidate = clips[i];
+                if (editor.AlignmentPoint(candidate) is { } point && Math.Abs(at - candidate.Start - point.Offset) <= 6 * Units)
+                {
+                    tip = UiLanguage.Format("CompositionAlignmentTip", point.Marker.Name,
+                        TimelineRange.Format(candidate.Start + point.Offset - editor.Origin, microseconds: Units < .001));
+                    break;
+                }
+            }
+        }
         if (currentCursor != cursor)
         {
             currentCursor = cursor;
@@ -685,6 +713,7 @@ internal sealed partial class TimelineBoard
         selectionBox = null;
         origin = hover = null;
         guide = reorderY = null;
+        alignmentGuide = alignmentOffset = compositionDropDuration = null;
         sourceDrop = null;
         resourceDropHint = null;
         componentTarget = null;

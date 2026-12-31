@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Pipeline;
 using NanoVideo.Scripting;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -93,6 +94,12 @@ internal sealed partial class StudioController
             }
         }
         panel.Children.Add(controls);
+        if (input.Children.FirstOrDefault() is InspectorRow property &&
+            ComponentBlackboard.Field(component, field) is { } target &&
+            VariableBinding(property, component.Id, field.Id, target))
+        {
+            return;
+        }
         if (field.Presets is { } presets)
         {
             var row = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
@@ -160,17 +167,6 @@ internal sealed partial class StudioController
             editor = new Grid { ColumnDefinitions = new("*,Auto"), Children = { text, apply } };
         }
         AutomationProperties.SetAutomationId(editor, "ComponentInput-" + field.Id);
-        if (field.HorizontalGroup is not null)
-        {
-            var title = InspectorRow.Description(field.DisplayName);
-            title.Classes.Add("dim");
-            AutomationProperties.SetName(editor, field.DisplayName);
-            editor.HorizontalAlignment = HorizontalAlignment.Stretch;
-            panel.Children.Add(new StackPanel { Spacing = 3, Children = { title, editor } });
-        }
-        else
-        {
-            panel.Children.Add(new InspectorRow(field.DisplayName, editor));
-        }
+        panel.Children.Add(new InspectorRow(field.DisplayName, editor, stacked: field.HorizontalGroup is not null));
     }
 }

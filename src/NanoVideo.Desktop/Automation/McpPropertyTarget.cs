@@ -4,12 +4,14 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Graph;
+using NanoVideo.Pipeline;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Automation;
 
 internal sealed class McpPropertyTarget
 {
+    private readonly List<TimelineBlackboard> boards = [];
     private readonly double offset;
     private readonly double rate = 1;
 
@@ -37,6 +39,7 @@ internal sealed class McpPropertyTarget
         ObjectId = objectId;
         InstancePath = instancePath;
         var document = root;
+        boards.Add(document.Sequence.Blackboard);
         foreach (var clipId in InstancePath)
         {
             var track = document.Sequence.Tracks.SingleOrDefault(t => t.Clips.Any(c => c.Id == clipId))
@@ -45,6 +48,7 @@ internal sealed class McpPropertyTarget
             var instance = track.Clips.Single(c => c.Id == clipId);
             Outer ??= instance;
             document = CompositionGraph.Resolve(document, instance);
+            boards.Add(document.Sequence.Blackboard);
             offset = instance.SourceTime(offset) + document.Range.Start;
             rate *= instance.Speed;
             if (!double.IsFinite(rate) || rate <= 0 || !double.IsFinite(offset))
@@ -122,6 +126,50 @@ internal sealed class McpPropertyTarget
         }
     }
 
+    public string BindingKey(string key) => Component is not null && key.StartsWith("Objects.", StringComparison.Ordinal)
+        ? key["Objects.".Length..] : McpPropertyRules.FieldKey(key);
+
+    public Guid? BoundVariable(string key)
+    {
+        var reference = new PropertyReference(ObjectId, BindingKey(key));
+        for (var i = 0; i < boards.Count; i++)
+        {
+            foreach (var binding in boards[i].Bindings)
+            {
+                if (binding.Address.Target == reference &&
+                    binding.Address.InstancePath.AsSpan().SequenceEqual(InstancePath.AsSpan(i)))
+                {
+                    return binding.VariableId;
+                }
+            }
+        }
+        return null;
+    }
+
+    public void CheckUnbound(string key)
+    {
+        if (BoundVariable(key) is { } id)
+        {
+            throw new McpFailure("read_only", "This property is controlled by a timeline variable. Edit its input or unbind it.",
+                new { ObjectId, InstancePath, field = key, variableId = id });
+        }
+    }
+
+    public CompositionField BindingField(StudioController studio, CompositionAddress address)
+    {
+        var key = address.Target.Property;
+        if (Component is { } component)
+        {
+            var port = studio.ComponentDescriptor(component.ScriptId).ExpandInputs(component).SingleOrDefault(p => p.Id == key);
+            if (port is null || ComponentBlackboard.Field(component, port) is not { } item)
+            {
+                throw McpInputs.Invalid("field");
+            }
+            return item with { Address = address };
+        }
+        return Field(studio, key) with { Address = address };
+    }
+
     public double TimelineSeconds(double local) => (Start + local - offset) / rate;
 
     public double LocalTime(McpEditArguments args, string key)
@@ -172,16 +220,8 @@ internal sealed class McpPropertyTarget
             return studio.CompositionFields(Document, objectId: ObjectId);
         }
         var schema = studio.ComponentDescriptor(component.ScriptId);
-        return schema.ExpandInputs(component).Where(p => p.ComponentDefault.HasValue).Select(port =>
-        {
-            var value = component.Parameters.GetValueOrDefault(port.Id, port.ComponentDefault!.Value);
-            return new CompositionField(new(new(ObjectId, port.Id)), schema.TypeName)
-            {
-                Value = value, Label = port.Name, Animatable = NumericLayout.For(value.Count).CanAnimate,
-                Layout = port.Type == "Color" ? NumericLayout.Color : NumericLayout.For(value.Count),
-                Keys = component.Curves.FirstOrDefault(c => c.Property == port.Id)?.Keys ?? []
-            };
-        });
+        return schema.ExpandInputs(component).Where(p => p.ComponentDefault.HasValue)
+            .Select(port => ComponentBlackboard.Field(component, port)!).Select(item => item with { Owner = schema.TypeName });
     }
 
     public CompositionField Field(StudioController studio, string field) =>

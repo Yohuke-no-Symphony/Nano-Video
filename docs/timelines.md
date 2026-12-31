@@ -22,6 +22,17 @@ Take two ten-second videos at normal speed. A spans 0–10 seconds and B origina
 - Ripple editing shifts subsequent clips on that track. With ripple off only the right clip adjusts. Other tracks and timeline markers keep position. Select the transition and press Delete or set duration to 0 to restore end-to-end placement. Bypass keeps the overlap and cuts directly at midpoint.
 - Total duration uses the latest end among visible picture and audible audio clips. MIDI, markers and muted stems alone never extend output. With 20 seconds of music and 18 seconds of picture, music continues for two seconds over canvas background if no other layers are visible. Add picture, extend an image clip or adjust the range.
 
+## Overlay a transition timeline
+
+1. Build the overlay on its own timeline. Keep empty areas transparent and enable the checkerboard in Preview to inspect them. The grid is local to the view. An opaque background layer in the source will cover the footage underneath.
+2. Optionally add a point marker at the frame that should cover the cut. In the marker Inspector turn on **Use as nesting alignment point**. There is one alignment point per source timeline. Removing the marker or changing its kind clears the assignment.
+3. Drag the `.nvtimeline` asset onto an upper standard track. Move the interior guide near the cut, another snap point or the playhead. The closest eligible point wins, with the interior point winning ties. Hold Alt to bypass snapping. Without an alignment point, place and trim the clip as usual. The two shots can remain adjacent.
+4. Double-click the instance to edit the shared source. Follow the path back to a parent to recover the instance selection and timeline view. For a change confined to this occurrence, edit **Exposed parameters** in the main content card or add components to the outer clip. Its transform, mask, materials, effects and scripts belong to that instance.
+
+The guide appears at `clip.Start + (marker.Start - child.Range.Start - clip.SourceIn) / clip.Speed`. A trimmed-out marker produces no guide. Changing the source marker does not move previously placed clips. Sound follows the parent mix, including muting, volume and fades. Use a picture-only clip or mute the instance for a silent overlay.
+
+The child is composited with alpha in preview and output. To carry transparency into an intermediate movie, choose MOV with ProRes 4444 or 4444 XQ and enable Alpha. Hide any opaque footage below the overlay if the exported movie itself must contain transparency. See [working with blackboards](motion.md) and [export](export.md).
+
 ## Navigate the timeline
 
 The minimap above the ruler doubles as a horizontal scrollbar. Colored bars represent track clips and a yellow line marks playback. Drag the teal rectangle to pan, use side handles to zoom or click outside it to reposition. These actions preserve playhead and selection.

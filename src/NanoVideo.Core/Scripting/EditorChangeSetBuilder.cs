@@ -4,5 +4,10 @@ public sealed class EditorChangeSetBuilder(EditorSnapshot snapshot)
 {
     public EditorAssetEdits Assets { get; } = new();
 
-    public EditorChangeSet Build() => EditorChangeSet.Empty(snapshot) with { AssetEdits = Assets.Snapshot() };
+    public EditorBlackboardEdits Blackboard { get; } = new();
+
+    public EditorChangeSet Build() => EditorChangeSet.Empty(snapshot) with
+    {
+        AssetEdits = Assets.Snapshot(), BlackboardEdits = Blackboard.Snapshot()
+    };
 }

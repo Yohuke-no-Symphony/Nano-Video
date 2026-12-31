@@ -34,7 +34,7 @@ public static class ClipComponents
         });
         var track = changed.Tracks.FirstOrDefault(t => t.Id == hostId);
         rules?.Validate(track is not null ? track : GetClip(changed, hostId));
-        return changed;
+        return changed with { Blackboard = changed.Blackboard.WithoutOwners(new HashSet<Guid> { id }) };
     }
 
     public static EffectRole? EdgeAt(Clip clip, double time, double tolerance)
@@ -110,7 +110,8 @@ public static class ClipComponents
             sequence = TimelineEdit.DetachAudio(sequence, hostId);
         }
         var track = sequence.Tracks.First(t => t.Clips.Any(c => c.Id == hostId));
-        return TimelineProperties.ChangeTrack(sequence, track.Id, current =>
+        var board = sequence.Blackboard;
+        var result = TimelineProperties.ChangeTrack(sequence, track.Id, current =>
         {
             var clip = current.Clips.First(c => c.Id == hostId);
             var kind = next?.Kind ?? ClipKind.Empty;
@@ -176,12 +177,17 @@ public static class ClipComponents
                     ]
                 };
             }
+            if (clip.CompositionId != replacement.CompositionId)
+            {
+                (replacement, board) = CompositionInputEdits.Replace(clip.CompositionId, replacement, board);
+            }
             if (scripts is not null && replacement.Components.Length != 0)
             {
                 replacement = new ScriptComponentRules(scripts).DeactivateMissing(replacement);
             }
             return current with { Clips = current.Clips.Select(c => c.Id == original.Id ? replacement : c).ToArray() };
         });
+        return result with { Blackboard = board };
     }
 
     private static bool HasGeneratorEdits(TimelineSequence sequence, EffectInstance effect) =>
@@ -247,7 +253,7 @@ public static class ClipComponents
             var layer = address.Target.ObjectId;
             var text = address.Target.Property == nameof(TextLayer.Content);
             var media = address.Target.Property == nameof(Clip.AssetId);
-            if (clip.CompositionId is not { } source || target is null && source != item.CompositionId ||
+            if (item.IsInput || clip.CompositionId is not { } source || target is null && source != item.CompositionId ||
                 clip.PropertyOverrides.Any(edit => edit.Address == address) ||
                 address.InstancePath.Length == 0 &&
                 (text && clip.TextOverrides.ContainsKey(layer) || media && clip.ImageOverrides.ContainsKey(layer)))

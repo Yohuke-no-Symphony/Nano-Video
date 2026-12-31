@@ -14,6 +14,7 @@ public sealed record FrameContext(long FrameIndex, FrameRate FrameRate)
     /// <summary>Requests an asset highlight in interactive preview. History playback and offline rendering leave the workbench unchanged.</summary>
     public void PingObject(Guid id) => Ping?.Invoke(id);
 
+    public BlackboardSnapshot Blackboard { get; init; } = BlackboardSnapshot.Empty;
     public FrameChapter Chapter { get; init; } = new(-1, "", 0, 0);
     public FrameAnchor Anchor { get; init; } = new(.5f, .5f);
     public double ClipSeconds { get; init; }

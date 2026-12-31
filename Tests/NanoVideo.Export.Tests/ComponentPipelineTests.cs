@@ -106,6 +106,52 @@ public sealed class ComponentPipelineTests
     }
 
     [Fact]
+    public async Task ComponentWorkerReadsEachInstancesBlackboardByIdAndName()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-board-worker-");
+        try
+        {
+            var variable = new TimelineVariable(Guid.NewGuid(), "Label", BlackboardKind.String, new() { Text = "Source" });
+            var source = Document();
+            var code = PULSE.Replace("Debug.Log(inputs.InstanceId);", $$"""
+                if (frame.Blackboard.TryGetString("Label", out var name) &&
+                    frame.Blackboard.TryGetString(new System.Guid("{{variable.Id}}"), out var value) && name == value)
+                {
+                    Debug.Log(name);
+                }
+                """);
+            source = source with
+            {
+                Scripts = [source.Scripts[0] with { Source = code }],
+                Sequence = source.Sequence with { Blackboard = new() { Variables = [variable] } }
+            };
+            var file = ProjectCreationService.Create(directory.FullName, source);
+            var first = new Clip(Guid.NewGuid(), "A", ClipKind.Composition, 0, 1)
+            {
+                CompositionId = file.Document.TimelineId,
+                BlackboardInputs = new() { [variable.Id] = new() { Text = "Override" } }
+            };
+            var second = first with { Id = Guid.NewGuid(), Start = 1, BlackboardInputs = [] };
+            var parent = TimelineFiles.Create(file.Document, "Parent") with
+            {
+                Sequence = new() { Tracks = [new(Guid.NewGuid(), "Scenes", TrackKind.Standard) { Clips = [first, second] }] }
+            };
+            using var renderer = await FramePipeline.LoadAsync(file with { Document = parent }, default, true);
+            var logs = new List<ScriptLog>();
+            renderer.ScriptLogged += logs.Add;
+            foreach (var index in new[] { 30, 90, 30 })
+            {
+                await renderer.EvaluateAsync(new(index, parent.FrameRate), default);
+            }
+            Assert.Equal(["Override", "Source", "Override"], logs.Select(log => log.Message));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task TwoClipsSharingOneCompiledTimelineKeepIndependentLogLocations()
     {
         var directory = Directory.CreateTempSubdirectory("nv-nested-component-");

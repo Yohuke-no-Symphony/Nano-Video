@@ -155,6 +155,10 @@ float4 PSMain(float4 position : SV_Position) : SV_Target
 
 画布原点在左上角，向右和向下为正。绘制光晕时，用 `DrawCommand.Gradient` 设置 `RadialGradient`。中心对应位置 0，沿宽高两个半轴到达边缘时为 1。颜色与位置数组必须等长，至少两项，位置在 0 到 1 之间严格递增，绘图宽高均须大于零。`Additive = true` 对当前画布使用加法混合，适合叠加光点。默认采用普通透明混合。完整示例见[频谱光晕](script-projects.zh-CN.md)，其他形状见[二维绘图](drawing.zh-CN.md)。
 
+## 读取当前时间线实例
+
+`frame.Blackboard` 是父层输入求值后当前实例的只读快照，包括本时间线的私有和公开变量。父层的值需要通过子层输入传递。`TryGetNumber`、`TryGetColor`、`TryGetVector2`、`TryGetString` 等方法都可按名称或 GUID 读取，变量缺失或类型不匹配时返回 false。要跟随动画，请逐帧读取。修改工程数据请通过[编辑器工具](inspector-api.zh-CN.md)提交变更供审核。
+
 ## 可重复求值与光效
 
 `frame.RandomValue(seed, stream)` 对相同帧号和两个整数参数返回同一份随机样本，适合独立粒子或随帧闪烁。使用系统时钟、未指定种子的 `Random` 或可变静态字段时，Roslyn 会就常见用法提示 `VM2004`。它是警告，无法证明任意代码在所有执行顺序下都能重复。

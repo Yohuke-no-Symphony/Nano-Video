@@ -150,7 +150,16 @@ internal sealed partial class StudioController
             if (Current() && ReferenceAt(picker.SelectedIndex) is { } id &&
                 assets.Model.Find(id) is { Missing: false } row)
             {
-                assets.Model.Activate(row);
+                if (row.Timeline && target.Field == nameof(ClipComponentStack.Content) &&
+                    Document.Sequence.Tracks.Any(track => track.Clips.Any(clip =>
+                        clip.Id == target.ObjectId && clip.CompositionId == id)))
+                {
+                    SequenceEditor.EnterComposition(id);
+                }
+                else
+                {
+                    assets.Model.Activate(row);
+                }
             }
         };
         picker.SelectionChanged += (_, _) =>

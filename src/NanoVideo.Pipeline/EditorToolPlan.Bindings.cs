@@ -47,6 +47,10 @@ internal sealed partial class EditorToolPlan
         var scripts = new Dictionary<Guid, ScriptAnalysis>();
         foreach (var (target, driver) in changes.Bindings)
         {
+            if (sequence.Blackboard.Bound(target) is not null)
+            {
+                throw Invalid(target);
+            }
             var width = Width(target);
             if (driver.Operation == DriverOperation.Clamp)
             {

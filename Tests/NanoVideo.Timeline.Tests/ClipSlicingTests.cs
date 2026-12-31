@@ -21,6 +21,52 @@ public sealed class ClipSlicingTests
     private TimelineSequence Sequence => new() { Tracks = [track with { Clips = [original] }] };
 
     [Fact]
+    public void PastingAcrossTimelinesCreatesOneIndependentControlEvenWhenItsNameIsTaken()
+    {
+        var clip = new Clip(Guid.NewGuid(), "Transition", ClipKind.Shape, 0, 1) { Shape = new() };
+        var second = clip with { Id = Guid.NewGuid(), Start = 1 };
+        var variable = new TimelineVariable(Guid.NewGuid(), "Fade", BlackboardKind.Number, new() { Value = .3 });
+        var source = new TimelineBlackboard
+        {
+            Variables = [variable, variable with { Id = Guid.NewGuid(), Name = "Unused" }],
+            Bindings = [new(variable.Id, new(new(clip.Id, "Opacity"))), new(variable.Id, new(new(second.Id, "Opacity")))]
+        };
+        var target = new Track(Guid.NewGuid(), "Parent", TrackKind.Standard);
+        var destination = new TimelineSequence
+        {
+            Tracks = [target], Blackboard = new() { Variables = [variable with { Id = Guid.NewGuid(), DefaultValue = new() { Value = 1 } }] }
+        };
+        var pasted = TimelineEdit.Paste(destination, [(target.Id, [clip, second])], [], 0, out var ids, clipboard: source);
+        var board = pasted.Blackboard;
+        Assert.Equal(2, board.Variables.Length);
+        var copy = board.Variables[1];
+        Assert.Equal("Fade 2", copy.Name);
+        Assert.NotEqual(variable.Id, copy.Id);
+        Assert.Equal(.3, copy.DefaultValue.Value?.X);
+        Assert.All(ids, id => Assert.Equal(copy.Id, board.Bound(new(id, "Opacity"))?.Id));
+    }
+
+    [Fact]
+    public void SplittingPastingAndDeletingKeepOnlySurvivingBoardTargets()
+    {
+        var clip = new Clip(Guid.NewGuid(), "Overlay", ClipKind.Shape, 0, 2) { Shape = new() };
+        var track = new Track(Guid.NewGuid(), "Video", TrackKind.Standard) { Clips = [clip] };
+        var variable = new TimelineVariable(Guid.NewGuid(), "Amount", BlackboardKind.Number, new() { Value = .5 });
+        var sequence = new TimelineSequence
+        {
+            Tracks = [track],
+            Blackboard = new() { Variables = [variable], Bindings = [new(variable.Id, new(new(clip.Id, "Opacity")))] }
+        };
+        var split = TimelineEdit.Split(sequence, clip.Id, 1);
+        var pasted = TimelineEdit.Paste(split, track.Id, split.Tracks[0].Clips, 2);
+        Assert.Equal(4, pasted.Blackboard.Bindings.Length);
+        Assert.All(pasted.Tracks[0].Clips, c => Assert.Equal(variable, pasted.Blackboard.Bound(new(c.Id, "Opacity"))));
+        var removed = TimelineEdit.Delete(pasted, [clip.Id]);
+        Assert.Null(removed.Blackboard.Bound(new(clip.Id, "Opacity")));
+        Assert.Equal(3, removed.Blackboard.Bindings.Length);
+    }
+
+    [Fact]
     public void SplitAndOverwriteKeepMediaTimeFadeWindowAndCurves()
     {
         var sequence = Sequence;

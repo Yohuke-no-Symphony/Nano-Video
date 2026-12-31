@@ -277,7 +277,23 @@ internal sealed partial class StudioController
         else if ((local?.Value ?? field.Value) is { } value)
         {
             void Set(PropertyValue next) => Edit(p => p with { Value = next });
-            if (field.Color)
+            if (field.Choices.Length != 0)
+            {
+                var choices = new ComboBox
+                {
+                    ItemsSource = field.Choices, SelectedIndex = (int)value.X, HorizontalAlignment = HorizontalAlignment.Stretch
+                };
+                choices.SelectionChanged += (_, _) =>
+                {
+                    if (choices.SelectedIndex >= 0 && choices.SelectedIndex != value.X)
+                    {
+                        Set(choices.SelectedIndex);
+                    }
+                };
+                grid = new() { ColumnDefinitions = new("*"), Children = { choices } };
+                panel.Children.Add(new InspectorRow(title, grid));
+            }
+            else if (field.Color)
             {
                 var color = $"#{(uint)value.Scalar:X8}";
                 grid = SequenceText(title, color, s => Set(Color.Parse(s).ToUInt32()), input: InspectorRow.ColorValue(color), panel: panel);

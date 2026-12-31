@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Media;
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -103,7 +104,15 @@ internal sealed partial class StudioController
         {
             field = SequenceChannels(title, value, Set, key, panel: effects);
         }
-        AttachDrivers(new(track, 0, 0, false, clip, effect, key, title), title, field, effects, value);
+        var inputField = new CompositionField(new(new(effect.Id, key)), title)
+        {
+            Value = value, Label = title, Drivers = effect.Drivers.GetValueOrDefault(key, []),
+            Layout = input.Settings.GetValueOrDefault("Widget", "color") == "color" ? NumericLayout.Color : NumericLayout.XYZW
+        };
+        if (!VariableBinding(field, effect.Id, key, inputField))
+        {
+            AttachDrivers(new(track, 0, 0, false, clip, effect, key, title), title, field, effects, value);
+        }
         var reset = WorkbenchIcon.Button("Refresh", "EffectInputResetAll", () => SequenceEditor.ResetInput(effect.Id, input.Id));
         reset.IsEnabled = effect.OverridesInput(input.Id);
         Grid.SetColumn(reset, field.ColumnDefinitions.Count);

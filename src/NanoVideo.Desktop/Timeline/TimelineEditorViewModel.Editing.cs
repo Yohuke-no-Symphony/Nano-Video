@@ -11,6 +11,7 @@ internal sealed partial class TimelineEditorViewModel
 {
     internal Func<ScriptComponentRules>? ComponentRules { get; set; }
     private Transition[] copiedTransitions = [];
+    private TimelineBlackboard? copiedBoard;
     private readonly Dictionary<TimelineDocument, double> compositionDurations = [];
 
     public static string TrackName(TrackKind kind) => UiLanguage.Get("Sequence" + kind);
@@ -251,17 +252,50 @@ internal sealed partial class TimelineEditorViewModel
         }
     }
 
-    public double SnapTime(double time, double tolerance, bool bypass, Guid? except = null)
+    public double SnapTime(double time, double tolerance, bool bypass, Guid? except = null) =>
+        Math.Max(0, !Snap || bypass ? time : ClosestPoint(time, tolerance, except, 0) ?? time);
+
+    internal double SnapComposition(double start, double duration, double alignment, double tolerance,
+        bool bypass, Guid? except, out double? aligned)
     {
+        start = Math.Max(0, start);
+        aligned = null;
         if (!Snap || bypass)
         {
-            return Math.Max(0, time);
+            return start;
         }
-        var result = time;
+        var result = start;
+        var distance = double.PositiveInfinity;
+        double? point = null;
+        void Consider(double offset, bool marker)
+        {
+            if (ClosestPoint(start + offset, tolerance, except, offset) is not { } target)
+            {
+                return;
+            }
+            var delta = Math.Abs(target - offset - start);
+            if (delta + 1e-10 < distance)
+            {
+                result = target - offset;
+                point = marker ? target : null;
+                distance = delta;
+            }
+        }
+        // Test the interior point first so equidistant edges do not displace it.
+        Consider(alignment, true);
+        Consider(0, false);
+        Consider(duration, false);
+        aligned = point;
+        return result;
+    }
+
+    private double? ClosestPoint(double time, double tolerance, Guid? except, double minimum)
+    {
+        double? result = null;
         void Check(double value)
         {
             var delta = Math.Abs(time - value);
-            if (delta < tolerance)
+            if (value >= minimum && delta < tolerance)
             {
                 tolerance = delta;
                 result = value;
@@ -290,7 +324,7 @@ internal sealed partial class TimelineEditorViewModel
                 Check(point);
             }
         }
-        return Math.Max(0, result);
+        return result;
     }
 
     public void Split(double time)
@@ -410,6 +444,7 @@ internal sealed partial class TimelineEditorViewModel
         {
             copiedKeys = [];
             var rows = sources[first..(last + 1)];
+            copiedBoard = Sequence.Blackboard;
             copied = rows.Select(t => t.Clips.Where(c => selectedClips.Contains(c.Id)).ToArray()).ToArray();
             copiedTransitions = rows.SelectMany(t => t.Transitions)
                 .Where(t => selectedClips.Contains(t.LeftId) && selectedClips.Contains(t.RightId)).ToArray();
@@ -441,7 +476,7 @@ internal sealed partial class TimelineEditorViewModel
             }
             var rows = copied.Select((clips, offset) => (tracks[index + offset].Id, clips));
             var sequence = TimelineEdit.Paste(project.Sequence, rows, copiedTransitions, time, out var ids,
-                Ripple, Overwrite);
+                Ripple, Overwrite, copiedBoard);
             var updated = project with { Sequence = sequence };
             if (!linked)
             {
@@ -525,6 +560,10 @@ internal sealed partial class TimelineEditorViewModel
 
     public double ChannelValue(TimelineRow row)
     {
+        if (row.Input?.Value is { Count: 1 } initial)
+        {
+            return initial.Scalar;
+        }
         if (row.Effect is { } effect)
         {
             if (!TryGraphInput(effect, row.Property, out _))

@@ -23,7 +23,8 @@ internal sealed partial class FramePipeline
         {
             token.ThrowIfCancellationRequested();
             var child = CompositionGraph.Resolve(file.Document, clip);
-            var defaults = clip.TextOverrides.Count == 0 && clip.ImageOverrides.Count == 0 && clip.PropertyOverrides.Length == 0;
+            var defaults = child.Sequence.Blackboard.Variables.Length == 0 && clip.BlackboardInputs.Count == 0 &&
+                clip.TextOverrides.Count == 0 && clip.ImageOverrides.Count == 0 && clip.PropertyOverrides.Length == 0;
             if (defaults && shared.TryGetValue(child.TimelineId, out var existing))
             {
                 compositions.Add(clip.Id, existing);
@@ -40,7 +41,7 @@ internal sealed partial class FramePipeline
         }
     }
 
-    private async ValueTask<Action<SKCanvas>> ComposeTimelineAsync(ClipSample clip, LayerBox? box,
+    private async ValueTask<Action<SKCanvas>> ComposeTimelineAsync(ClipSample clip, LayerBox? box, PropertyFrame? properties,
         CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances)
     {
         var child = compositions[clip.Clip.Id];
@@ -61,7 +62,46 @@ internal sealed partial class FramePipeline
         }
         var index = checked((long)Math.Floor(Math.BitIncrement(seconds * rate.Numerator / rate.Denominator)));
         var context = new FrameContext(index, rate) { AnimationSeconds = seconds };
-        var draw = await child.EvaluateAsync(context, token, true, evaluating.Value?.Children?[child], renderRequest.Value,
+        var snapshot = evaluating.Value?.Children?[child];
+        var sequence = (snapshot?.Engine ?? child.engine).Sequence;
+        var board = sequence.Blackboard;
+        if (board.Variables.Length > 0)
+        {
+            var instance = clip.Clip;
+            var changes = new Dictionary<Guid, BlackboardValue>();
+            foreach (var variable in board.Variables)
+            {
+                if (!variable.IsPublic)
+                {
+                    continue;
+                }
+                var value = instance.BlackboardInputs.GetValueOrDefault(variable.Id, variable.DefaultValue);
+                var key = TimelineBlackboard.Key(variable.Id);
+                if (variable.Numeric && value.Value is { } manual)
+                {
+                    var sampled = properties?.Read(instance.Id, key, manual) ??
+                        AnimationCurve.SampleValue(instance.Curves, key, clip.LocalSeconds, manual);
+                    value = value with { Value = sampled };
+                }
+                if (value != variable.DefaultValue)
+                {
+                    changes[variable.Id] = value;
+                }
+            }
+            if (changes.Count > 0)
+            {
+                // A frame-local snapshot keeps animated overrides out of shared sessions and other concurrent requests.
+                var current = (snapshot?.Authored ?? child.authored) with { Sequence = sequence };
+                var resolved = BlackboardResolver.Apply(current, changes);
+                var updated = new TimelineEngine(resolved.Sequence);
+                var inputs = updated.HasDrivers || ProjectReferences.Components(resolved.Sequence).Any()
+                    ? new FramePropertySet(resolved, child.materials, child.materialPasses, child.MusicAt, updated,
+                        snapshot?.Properties ?? child.propertySet) : null;
+                snapshot = new(updated, resolved.Sequence.Markers, inputs, snapshot?.Programs ?? child.programs,
+                    snapshot?.Children, current);
+            }
+        }
+        var draw = await child.EvaluateAsync(context, token, true, snapshot, renderRequest.Value,
             instances is null ? null : result => instances[clip.Clip.Id] = result).ConfigureAwait(false);
         box ??= new(Size.Width, Size.Height);
         var placement = LayerLayout.Place(Size, box, child.Size);

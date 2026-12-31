@@ -44,7 +44,8 @@ public sealed class McpDesktopRoundTripTests
                 var tools = await client.ListToolsAsync(cancellationToken: token);
                 var expected = api.Definitions.Select(tool => tool.Name).Append("get_creation_requirements").Append("list_projects");
                 Assert.Equal(expected.Order(), tools.Select(tool => tool.Name).Order());
-                Assert.Equal(47, tools.Count);
+                Assert.Equal(48, tools.Count);
+                Assert.Contains(tools, tool => tool.Name == "get_timeline_blackboard");
                 Assert.DoesNotContain(tools, tool => tool.Name == "collect_media");
                 Assert.Contains(tools, tool => tool.Name == "list_component_types");
                 Assert.Contains(tools, tool => tool.Name == "read_asset");
@@ -79,6 +80,8 @@ public sealed class McpDesktopRoundTripTests
                 var path = created.GetProperty("path").GetString()!;
                 Assert.Equal(studio.ProjectId, projectId);
                 Assert.Empty(second.Sessions);
+                var board = await Call("get_timeline_blackboard", new { projectId, timelineId });
+                Assert.Empty(board.GetProperty("variables").EnumerateArray());
                 var scope = new { kind = "timeline", timelineId };
                 var inserted = await Call("apply_edits", new
                 {

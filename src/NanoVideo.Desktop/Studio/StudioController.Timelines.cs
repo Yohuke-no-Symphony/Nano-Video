@@ -25,6 +25,8 @@ internal sealed partial class StudioController
         Menu("Visual", "CompositionExtract", ExtractCompositionAsync);
         Menu("Visual", "ParentComposition", ParentCompositionAsync);
         InitializeSequenceEditor();
+        SequenceEditor.EnterCompositionRequested += id => _ = RunAsync(() => EnterCompositionAsync(id));
+        SequenceEditor.ReturnToCompositionRequested += id => _ = RunAsync(() => ReturnToCompositionAsync(id));
         assets.Model.TimelineRequested += id => _ = RunAsync(() => SwitchTimelineAsync(id));
         assets.NewTimelineRequested += id => _ = RunAsync(() => NewTimelineAsync(id));
         assets.InsertGraphRequested += id => _ = RunAsync(() =>
@@ -35,7 +37,7 @@ internal sealed partial class StudioController
         Opened += () =>
         {
             timelineViews.Clear();
-            compositionPath.Clear();
+            SequenceEditor.SetAncestors([]);
             restoreRange = null;
             playbackTimeline = Guid.Empty;
         };
@@ -67,7 +69,11 @@ internal sealed partial class StudioController
         playbackTimer.Stop();
         CancelPreview();
         transport.Playing = false;
-        timelineViews[Document.TimelineId] = (position, transport.Range, history);
+        if (next.TimelineId != Document.TimelineId)
+        {
+            SequenceEditor.SetAncestors([]);
+        }
+        timelineViews[Document.TimelineId] = (position, restoreRange ?? transport.Range, history);
         var previous = timelineViews.GetValueOrDefault(next.TimelineId);
         position = previous.Position;
         restoreRange = previous.Range;
@@ -173,6 +179,7 @@ internal sealed partial class StudioController
             }, null, timelineAction: "CurrentTimelineSettings");
         });
         panel.Children.Add(view);
+        InspectTimelineBlackboard(panel);
     }
 
     private Button OpenTimelineEditor(Guid id)

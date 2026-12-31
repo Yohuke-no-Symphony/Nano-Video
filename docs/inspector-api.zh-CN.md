@@ -168,6 +168,42 @@ MCP 的 `get_properties` 返回字段路径、手动值、枚举候选和可写�
 
 `move` 要求 `id` 与从零开始的目标 `index`。`remove` 只需要 `id`。列表的 `mode: "inherit"` 会重置现有元素的手动输入，保留顺序、关键帧和绑定。嵌套预合成通过公开参数修改。锁轨、类型错误或无效路径会拒绝整批操作。
 
+## 时间线变量与预合成输入
+
+绑定脚本组件输入时，使用包含列表元素 ID 的完整稳定路径。绑定后该字段跟随时间线变量，解除绑定会重新启用原值、关键帧和驱动。可用 [MCP 黑板命令](mcp-tools.zh-CN.md#把时间线作为叠加层复用) 查询和编辑绑定。
+
+组件运行时通过 `FrameContext.Blackboard` 读取当前实例的值。例如 `frame.Blackboard.TryGetNumber("Gain", out var gain)` 在变量不存在或类型不匹配时返回 `false`。各类型的读取方法也接受变量 GUID，改名后仍能使用。用 `TryGetAsset` 获取媒体或字体在工程内的资源 ID。
+
+编辑器工具读取 `EditorSnapshot.Variables`、`VariableBindings` 和 `AlignmentMarkerId`。预合成片段的 `EditorClip.Inputs` 列出公开定义，`BlackboardInputs` 存放手动覆盖值。下面的 `SetCaption.cs` 对选中的实例查找名为 Caption 的字符串输入，为匹配的实例生成标题修改提案。核对预览后再应用。
+
+```csharp
+using System;
+using System.Linq;
+using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
+using NanoVideo.Scripting;
+
+[EditorTool("Titles/Set caption")]
+public sealed class SetCaption
+{
+    public EditorChangeSet Plan(EditorSnapshot snapshot, EditorSelection selection)
+    {
+        var changes = snapshot.CreateChangeSet();
+        foreach (var clip in snapshot.Clips.Where(c => selection.ClipIds.Contains(c.Id)))
+        {
+            var input = clip.Inputs.FirstOrDefault(v => v.Name == "Caption" && v.Kind == BlackboardKind.String);
+            if (input is not null)
+            {
+                changes.Blackboard.SetInput(clip.Id, input.Id, new() { Text = "Opening" });
+            }
+        }
+        return changes.Build();
+    }
+}
+```
+
+`changes.Blackboard` 提供 `Add`、`Update`、`Remove`、`Bind`、`Unbind` 和 `SetInput`。创建变量时使用带新 GUID 的 `TimelineVariable`。用变量 ID 和 `CompositionAddress` 可把同一个变量绑定到多个兼容字段。向 `SetInput` 传 `null` 可以恢复默认值。宿主按顺序校验 `EditorChangeSet.BlackboardEdits`，确认后的修改进入同一条时间线的撤销历史。资源文件操作需单独提交。
+
 ## 授权、刷新和恢复
 
 - 静态分析只读取声明。控件布局与按钮在专用工作进程执行，与预览和导出分开。工程代码仍拥有当前用户的文件和网络权限，请先审查来源。

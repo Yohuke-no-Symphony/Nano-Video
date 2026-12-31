@@ -53,10 +53,12 @@ internal static partial class McpPropertyTools
         McpPropertyTarget? target = null, Guid? graphId = null, Guid[]? affectedIds = null)
     {
         var source = Reference(studio, document, id, field, target, graphId);
-        var reason = source.Locked ? "track_locked" : LockedReason(target);
+        var key = FieldKey(field);
+        var reason = source.Locked ? "track_locked" : LockedReason(target, key);
         return new
         {
             objectId = id, graphId, instancePath = target?.InstancePath, field, type = "asset", source.AssetId, source.AcceptedTypes,
+            boundVariableId = target?.BoundVariable(key),
             source.RequiresAudio, source.TimelineSourceKind, source.CanClear, source.InheritedFrom, source.IsOverride, source.IsInherited,
             writable = reason is null, canOverride = reason is null && source.InheritedFrom.HasValue, readOnlyReason = reason, affectedIds
         };

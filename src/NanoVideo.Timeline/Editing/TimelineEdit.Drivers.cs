@@ -35,7 +35,7 @@ public static partial class TimelineEdit
                 throw new InvalidOperationException(LanguageCatalog.Get("TimelineSourceInUse"));
             }
         }
-        return after;
+        return after with { Blackboard = after.Blackboard.WithoutOwners(removed) };
     }
 
     private static Dictionary<string, PropertyDriver[]> RetimeDrivers(Dictionary<string, PropertyDriver[]> drivers,

@@ -1,3 +1,4 @@
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Graph;
 using NanoVideo.Timeline;
@@ -32,7 +33,11 @@ internal sealed partial class TimelineEditorViewModel
         {
             expanded.Add(row.Track.Id);
         }
-        if (row.Effect is null && row.Clip is null)
+        if (row.Input is not null)
+        {
+            inputChannels.Add((Document.TimelineId, row.HostId));
+        }
+        else if (row.Effect is null && row.Clip is null)
         {
             trackChannels.Add(row.Track.Id);
         }
@@ -57,6 +62,11 @@ internal sealed partial class TimelineEditorViewModel
             return;
         }
         var property = row.Property!;
+        if (row.Input?.Variable is { } variable)
+        {
+            Commit(s => TimelineBlackboardEditor.SetInput(Document with { Sequence = s }, row.HostId, variable.Id, new() { Value = value }));
+            return;
+        }
         if (row.Effect is { } effect)
         {
             if (!TryGraphInput(effect, property, out var inputId))

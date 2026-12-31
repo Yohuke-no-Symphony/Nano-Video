@@ -12,7 +12,7 @@ internal sealed partial class McpEditBatch
     {
         var kind = ContentKind(input);
         var media = kind is ClipKind.Image or ClipKind.Video or ClipKind.Audio or ClipKind.Midi;
-        if (input.Has("assetId") != media || input.Has("streams") && !media ||
+        if (input.Has("assetId") != media || input.Has("streams") && !media && kind != ClipKind.Composition ||
             (input.Has("graphId") || input.Has("generatorId")) != (kind == ClipKind.Effect) ||
             input.Has("graphId") && input.Has("generatorId") ||
             input.Has("compositionId") != (kind == ClipKind.Composition) ||
@@ -20,6 +20,11 @@ internal sealed partial class McpEditBatch
             (input.Has("sourceInSeconds") || input.Has("speed")) && !media && kind != ClipKind.Composition)
         {
             throw McpInputs.Invalid("kind");
+        }
+        if (clip.Text is not null || clip.AssetId.HasValue)
+        {
+            new McpPropertyTarget(document, clip.Id, []).CheckUnbound(
+                clip.Text is not null ? nameof(TextLayer.Content) : nameof(Clip.AssetId));
         }
         var source = NewClip(document, input, clip);
         var sequence = ClipComponents.ReplaceContent(document.Sequence, clip.Id, source.ComponentStack.Content,
@@ -62,6 +67,11 @@ internal sealed partial class McpEditBatch
             results.Add(new { op, clipId = clip.Id, overrideId = id });
             return ClipComponents.DiscardOverride(document.Sequence, clip.Id, id);
         }
+        if (saved.IsInput)
+        {
+            throw new McpFailure("invalid_reference", "Use content_replace with the original compositionId to restore its inputs.",
+                new { overrideId = id, saved.CompositionId });
+        }
         var rebind = input.Has("objectId") || input.Has("field") || input.Has("instancePath");
         var address = saved.Edit.Address;
         if (rebind)
@@ -84,6 +94,7 @@ internal sealed partial class McpEditBatch
         var instancePath = new[] { clip.Id }.Concat(address.InstancePath).ToArray();
         var target = new McpPropertyTarget(document, address.Target.ObjectId, instancePath);
         target.CheckWritable();
+        target.CheckUnbound(address.Target.Property);
         var sequence = ClipComponents.RestoreOverride(document.Sequence, clip.Id, id, rebind ? address : null);
         var instance = ClipComponents.GetClip(sequence, clip.Id);
         var context = CompositionProperties.Context(CompositionGraph.Resolve(document, instance), address);

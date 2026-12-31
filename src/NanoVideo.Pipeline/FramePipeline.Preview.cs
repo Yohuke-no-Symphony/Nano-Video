@@ -87,13 +87,17 @@ internal sealed partial class FramePipeline
         snapshot = null!;
         var loaded = file.Document;
         var original = next;
-        next = LayerEffectRuntime.Expand(next);
-        if (!CanReuseMusic(loaded.Sequence, next.Sequence))
+        var before = BlackboardResolver.Apply(authored).Sequence;
+        var after = BlackboardResolver.Apply(next);
+        next = LayerEffectRuntime.Expand(after);
+        if (!CanReuseMusic(loaded.Sequence, next.Sequence) ||
+            Mix.HasAudio && before.Blackboard.Bindings != after.Sequence.Blackboard.Bindings &&
+            !before.Blackboard.Bindings.Where(AffectsVolume).SequenceEqual(after.Sequence.Blackboard.Bindings.Where(AffectsVolume)))
         {
             return false;
         }
-        if (authored.Sequence.Tracks.Length != original.Sequence.Tracks.Length ||
-            authored.Sequence.Tracks.Zip(original.Sequence.Tracks).Any(p => !CanReuseTrack(p.First, p.Second, draft)))
+        if (before.Tracks.Length != after.Sequence.Tracks.Length ||
+            before.Tracks.Zip(after.Sequence.Tracks).Any(p => !CanReuseTrack(p.First, p.Second, draft)))
         {
             return false;
         }
@@ -119,8 +123,13 @@ internal sealed partial class FramePipeline
             foreach (var clip in next.Sequence.Tracks.SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Composition))
             {
                 var child = compositions[clip.Id];
-                if (children.ContainsKey(child))
+                if (children.TryGetValue(child, out var shared))
                 {
+                    // A new public input needs independent sessions for clips that previously shared a definition.
+                    if (shared.Engine.Sequence.Blackboard.Variables.Length != 0)
+                    {
+                        return false;
+                    }
                     continue;
                 }
                 var document = CompositionGraph.Resolve(next, clip);
@@ -147,7 +156,7 @@ internal sealed partial class FramePipeline
         {
             return current;
         }
-        var expanded = document.Sequence == file.Document.Sequence ? document : LayerEffectRuntime.Expand(document);
+        var expanded = document.Sequence == file.Document.Sequence ? document : LayerEffectRuntime.Expand(BlackboardResolver.Apply(document));
         return new(expanded, materials, materialPasses, MusicAt);
     }
 
@@ -232,7 +241,45 @@ internal sealed partial class FramePipeline
                 Fields = p.Second.Fields, Series = p.Second.Series
             } == p.Second);
 
-    private static bool CanReuseTrack(Track original, Track next, bool draft)
+    private bool AffectsVolume(TimelineVariableBinding binding)
+    {
+        var address = binding.Address;
+        if (address.Target.Property == nameof(Clip.Volume))
+        {
+            return true;
+        }
+        if (!TimelineBlackboard.TryGetId(address.Target.Property, out var id))
+        {
+            return false;
+        }
+        var owner = this;
+        foreach (var instance in address.InstancePath)
+        {
+            if (!owner.compositions.TryGetValue(instance, out var nested))
+            {
+                return false;
+            }
+            owner = nested;
+        }
+        return owner.compositions.TryGetValue(address.Target.ObjectId, out var child) && child.VolumeInput(id);
+    }
+
+    private bool VolumeInput(Guid id) => Mix.HasAudio &&
+        authored.Sequence.Blackboard.Bindings.Any(b => b.VariableId == id && AffectsVolume(b));
+
+    private bool SameInputVolume(Clip clip, Clip edited)
+    {
+        if (!Mix.HasAudio || !clip.HasSound || clip.Curves == edited.Curves ||
+            !compositions.TryGetValue(clip.Id, out var child))
+        {
+            return true;
+        }
+        // The mix is prepared separately from frame snapshots. Changes to visual inputs can still reuse it.
+        bool Volume(AnimationCurve curve) => TimelineBlackboard.TryGetId(curve.Property, out var id) && child.VolumeInput(id);
+        return clip.Curves.Where(Volume).SequenceEqual(edited.Curves.Where(Volume));
+    }
+
+    private bool CanReuseTrack(Track original, Track next, bool draft)
     {
         if (original == next)
         {
@@ -262,13 +309,14 @@ internal sealed partial class FramePipeline
             }
             var visual = clip with
             {
+                BlackboardInputs = edited.BlackboardInputs,
                 Transform = edited.Transform, Curves = edited.Curves, Box = edited.Box, Mask = edited.Mask,
                 Text = edited.Text, Shape = edited.Shape, Focus = edited.Focus, Drivers = edited.Drivers, Bakes = edited.Bakes,
                 Effects = edited.Effects, Generator = edited.Generator, Components = edited.Components,
                 Duration = draft ? edited.Duration : clip.Duration, Speed = draft ? edited.Speed : clip.Speed,
                 Start = draft || clip.Kind is ClipKind.Text or ClipKind.Shape or ClipKind.Image ? edited.Start : clip.Start
             };
-            if (visual != edited || !SameVolume(clip.Curves, edited.Curves) ||
+            if (visual != edited || !SameVolume(clip.Curves, edited.Curves) || !SameInputVolume(clip, edited) ||
                 !SameComponents(clip.Components, edited.Components) ||
                 !SameEffects(clip.Effects, edited.Effects) || !SameEffect(clip.Generator, edited.Generator))
             {

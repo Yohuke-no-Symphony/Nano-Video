@@ -120,7 +120,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             var root = file;
             scriptAssets = new(() => ScriptAssetsSession.Create(root, token));
         }
-        var document = LayerEffectRuntime.Expand(authored);
+        var document = LayerEffectRuntime.Expand(BlackboardResolver.Apply(authored));
         file = file with { Document = document };
         if (!trusted && ScriptSources.Enumerate(document).Any())
         {

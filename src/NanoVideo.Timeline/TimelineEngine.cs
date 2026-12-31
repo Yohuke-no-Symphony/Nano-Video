@@ -11,6 +11,7 @@ public sealed class TimelineEngine
     public TimelineEngine(TimelineSequence sequence)
     {
         Sequence = sequence;
+        Blackboard = BlackboardSnapshot.From(sequence.Blackboard);
         HasDrivers = PropertyBindings.HasDrivers(sequence);
         var audible = sequence.AudibleTracks().Select(t => t.Id).ToHashSet();
         layers = sequence.Tracks.Select(t => new TrackIndex(t, sequence.Hierarchy(t).All(parent => parent.Visible)))
@@ -25,6 +26,7 @@ public sealed class TimelineEngine
 
     public double Duration { get; }
     public TimelineSequence Sequence { get; }
+    public BlackboardSnapshot Blackboard { get; }
     public bool HasDrivers { get; }
 
     public TimelineSample AtFrame(long frame, FrameRate rate) => At(frame * (double)rate.Denominator / rate.Numerator);
