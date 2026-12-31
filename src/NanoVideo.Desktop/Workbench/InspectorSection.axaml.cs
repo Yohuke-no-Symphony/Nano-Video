@@ -1,37 +1,45 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Metadata;
 
 namespace NanoVideo.Desktop.Workbench;
 
-internal sealed partial class InspectorSection : UserControl
+public sealed partial class InspectorSection : UserControl
 {
     public static readonly StyledProperty<string> TitleProperty =
         AvaloniaProperty.Register<InspectorSection, string>(nameof(Title), "");
+    public static readonly StyledProperty<Control?> BodyProperty =
+        AvaloniaProperty.Register<InspectorSection, Control?>(nameof(Body));
+    public static readonly StyledProperty<bool> IsExpandedProperty =
+        AvaloniaProperty.Register<InspectorSection, bool>(nameof(IsExpanded), defaultBindingMode: BindingMode.TwoWay);
 
     public InspectorSection()
     {
         InitializeComponent();
         InspectorSectionToggle.IsCheckedChanged += (_, _) =>
-        {
-            Refresh();
-            ExpansionChanged?.Invoke(IsExpanded);
-        };
+            SetCurrentValue(IsExpandedProperty, InspectorSectionToggle.IsChecked == true);
         InspectorSectionToggle.KeyDown += (_, e) =>
         {
             if (e.Key is Key.Left or Key.Right)
             {
-                IsExpanded = e.Key == Key.Right;
+                SetCurrentValue(IsExpandedProperty, e.Key == Key.Right);
                 e.Handled = true;
             }
         };
         Refresh();
     }
 
-    public InspectorSection(UiLabel title, Control body, UiLabel? summary = null, bool expanded = false,
+    internal InspectorSection(UiLabel title, Control body, UiLabel? summary = null, bool expanded = false,
         Control? action = null) : this()
+    {
+        Body = body;
+        Configure(title, summary, expanded, action);
+    }
+
+    internal void Configure(UiLabel title, UiLabel? summary, bool expanded, Control? action)
     {
         title.Bind(this, TitleProperty);
         summary?.Bind(InspectorSectionSummary, TextBlock.TextProperty);
@@ -46,7 +54,6 @@ internal sealed partial class InspectorSection : UserControl
             title.Bind(Caption, ToolTip.TipProperty);
             summary?.Bind(InspectorSectionSummary, ToolTip.TipProperty);
         }
-        Body = body;
         IsExpanded = expanded;
     }
 
@@ -59,17 +66,32 @@ internal sealed partial class InspectorSection : UserControl
     [Content]
     public Control? Body
     {
-        get => (Control?)BodyHost.Content;
-        set => BodyHost.Content = value;
+        get => GetValue(BodyProperty);
+        set => SetValue(BodyProperty, value);
     }
 
     public bool IsExpanded
     {
-        get => InspectorSectionToggle.IsChecked == true;
-        set => InspectorSectionToggle.IsChecked = value;
+        get => GetValue(IsExpandedProperty);
+        set => SetValue(IsExpandedProperty, value);
     }
 
     public event Action<bool>? ExpansionChanged;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == BodyProperty)
+        {
+            BodyHost.Content = Body;
+        }
+        else if (change.Property == IsExpandedProperty)
+        {
+            InspectorSectionToggle.IsChecked = IsExpanded;
+            Refresh();
+            ExpansionChanged?.Invoke(IsExpanded);
+        }
+    }
 
     private void Refresh()
     {

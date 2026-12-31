@@ -17,7 +17,7 @@ public sealed record ProjectResource(Guid Id, string Path, string Source = "")
     public string Extension => System.IO.Path.GetExtension(Path).ToLowerInvariant();
 
     [JsonIgnore]
-    public bool IsText => Extension is ".hlsli" or ".nvmat" or ".nvstyle";
+    public bool IsText => Extension is ".axaml" or ".hlsli" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim";
 
     [JsonIgnore]
     public bool IsFont => IsFontExtension(Extension);

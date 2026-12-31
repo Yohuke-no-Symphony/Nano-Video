@@ -1,0 +1,6 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.CanvasSizeEditor">
+  <w:VectorEditor x:Name="Axes" Step="2" UseTextDrafts="True"/>
+</UserControl>

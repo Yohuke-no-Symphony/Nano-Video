@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NanoVideo.Desktop.Studio.DriverValueEditor">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Channel">
+      <TextBox HorizontalAlignment="Stretch"/>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid>
+    <UniformGrid x:Name="Row" Rows="1"/>
+    <ContentControl x:Name="VectorHost" HorizontalContentAlignment="Stretch"/>
+  </Grid>
+</UserControl>

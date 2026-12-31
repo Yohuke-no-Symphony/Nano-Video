@@ -247,14 +247,11 @@ internal sealed partial class StudioHost
 
     private static Task<bool> ConfirmOfflineAsync(Window owner, ProjectOpenPlan plan)
     {
-        var paths = new ListBox
-        {
-            ItemsSource = plan.Missing.Select(a => StudioUi.Label(AssetCatalog.Resolve(plan.File, a))).ToArray(),
-            MaxHeight = 260
-        };
-        var actions = StudioUi.Row();
-        var dialog = StudioUi.Dialog(UiLanguage.Get("MissingProjectMedia"),
-            StudioUi.Column(StudioUi.Label(UiLanguage.Get("MissingProjectMediaHint")), paths, actions), 570);
+        var body = new ReviewView(UiLanguage.Resource("MissingProjectMediaHint"));
+        body.Paths.ItemsSource = plan.Missing.Select(item => AssetCatalog.Resolve(plan.File, item)).ToArray();
+        body.Paths.IsVisible = true;
+        var actions = body.Actions;
+        var dialog = StudioUi.Dialog(UiLanguage.Get("MissingProjectMedia"), body, 570);
         actions.Children.Add(StudioUi.Button(UiLanguage.Get("OpenAnyway"), () => dialog.Close(true), true));
         actions.Children.Add(StudioUi.Button(UiLanguage.Get("Cancel"), () => dialog.Close(false)));
         return dialog.ShowDialog<bool>(owner);

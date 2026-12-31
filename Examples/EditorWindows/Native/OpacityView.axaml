@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Guides"
+             x:Class="Guides.OpacityView" x:DataType="local:OpacityViewModel">
+    <StackPanel Spacing="4">
+        <ContentControl Content="{Binding Field}" HorizontalContentAlignment="Stretch"/>
+        <Button Content="50 %" Command="{Binding Half}"/>
+    </StackPanel>
+</UserControl>

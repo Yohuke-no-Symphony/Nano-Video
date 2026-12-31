@@ -50,8 +50,16 @@ public static class CompositionGraph
             }
             TimelineBlackboardEditor.Validate(sequence);
             path.Add(name);
-            foreach (var clip in sequence.Tracks.SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Composition))
+            foreach (var clip in sequence.Tracks.SelectMany(t => t.Clips))
             {
+                if (clip.Text is { } text && !TextTiming.Valid(text))
+                {
+                    throw new InvalidDataException($"{name} → {clip.Name} · {LanguageCatalog.Get("TextTimingConflict")}");
+                }
+                if (clip.Kind != ClipKind.Composition)
+                {
+                    continue;
+                }
                 if (clip.CompositionId is not { } child || !timelines.TryGetValue(child, out var timeline))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("CompositionMissingReference",

@@ -9,7 +9,9 @@ public static partial class ProjectReferences
     {
         var sequence = document.Sequence;
         var local = Drivers(sequence).Concat(Components(sequence).SelectMany(component => component.Music.Values))
-            .Concat(SuspendedGenerators(sequence).SelectMany(effect => effect.Drivers.Values).SelectMany(group => group));
+            .Concat(SuspendedGenerators(sequence).SelectMany(effect => effect.Drivers.Values).SelectMany(group => group))
+            .Concat(sequence.Tracks.SelectMany(t => t.Clips).SelectMany(c => c.SuspendedRigs ?? [])
+                .SelectMany(r => r.Drivers.Values).SelectMany(group => group));
         foreach (var driver in local.Where(driver => driver.ControllerId.HasValue))
         {
             yield return driver;

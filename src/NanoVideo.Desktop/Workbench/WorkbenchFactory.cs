@@ -17,6 +17,8 @@ internal sealed class WorkbenchFactory : Factory
         HostWindowLocator = new Dictionary<string, Func<IHostWindow?>> { [nameof(IDockWindow)] = createHost };
     }
 
+    internal IReadOnlyDictionary<string, WorkbenchTool> Editors { get; init; } = new Dictionary<string, WorkbenchTool>();
+
     public override IToolDock CreateToolDock()
     {
         var tabs = base.CreateToolDock();
@@ -57,7 +59,15 @@ internal sealed class WorkbenchFactory : Factory
         {
             var tabs = CreateToolDock();
             tabs.VisibleDockables = CreateList<IDockable>(node.Tabs.Select(panel => (IDockable)tools[panel]).ToArray());
-            tabs.ActiveDockable = node.Selected is { } selected ? tools[selected] : tabs.VisibleDockables.FirstOrDefault();
+            foreach (var tab in node.Editors.OrderBy(item => item.Index))
+            {
+                tabs.VisibleDockables.Insert(Math.Min(tab.Index, tabs.VisibleDockables.Count), Editors[tab.Id]);
+                if (tab.Active)
+                {
+                    tabs.ActiveDockable = Editors[tab.Id];
+                }
+            }
+            tabs.ActiveDockable ??= node.Selected is { } selected ? tools[selected] : tabs.VisibleDockables.FirstOrDefault();
             result = tabs;
         }
         else
@@ -89,18 +99,20 @@ internal sealed class WorkbenchFactory : Factory
         var share = double.IsFinite(dock.Proportion) && dock.Proportion > 0 ? dock.Proportion : 1;
         if (dock is IToolDock)
         {
-            var tabs = (dock.VisibleDockables ?? []).OfType<WorkbenchTool>().Where(tool => !tool.IsPinnedInspector)
-                .Select(tool => tool.Panel).ToArray();
+            var visible = (dock.VisibleDockables ?? []).OfType<WorkbenchTool>().Where(tool => !tool.IsPinnedInspector).ToArray();
+            var tabs = visible.Where(tool => tool.EditorId is null).Select(tool => tool.Panel).ToArray();
             return new()
             {
                 Share = share,
                 Tabs = tabs,
-                Selected = dock.ActiveDockable is WorkbenchTool active && tabs.Contains(active.Panel) ? active.Panel : null
+                Editors = visible.Select((tool, index) => tool.EditorId is { } id
+                    ? new EditorTab(id, index, dock.ActiveDockable == tool) : null).OfType<EditorTab>().ToArray(),
+                Selected = dock.ActiveDockable is WorkbenchTool { EditorId: null } active && tabs.Contains(active.Panel) ? active.Panel : null
             };
         }
 
         var children = (dock.VisibleDockables ?? []).OfType<IDock>().Select(Capture)
-            .Where(node => node.Tabs.Length + node.Children.Length > 0).ToArray();
+            .Where(node => node.Tabs.Length + node.Editors.Length + node.Children.Length > 0).ToArray();
         if (children.Length == 1)
         {
             return children[0] with { Share = share };

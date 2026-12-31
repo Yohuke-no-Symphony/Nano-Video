@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -21,7 +22,8 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private readonly GraphEditorView editor = new();
-    private readonly StackPanel mainProperties = new() { Margin = new Thickness(12), Spacing = 6 };
+    private readonly ScrollViewer mainInspectorPage = WorkbenchTemplates.InspectorPage();
+    private StackPanel mainProperties => (StackPanel)mainInspectorPage.Content!;
     private StackPanel properties => cardFields ?? buildingInspector?.Fields ?? mainProperties;
     private Guid? selectedNode;
     private Guid? committingNodeField;
@@ -37,7 +39,7 @@ internal sealed partial class StudioController
         InitializeSubgraphs();
         InitializeBlackboard();
         Window.SetPanel(WorkbenchPanel.Graph, editor);
-        Window.SetPanel(WorkbenchPanel.Properties, InspectorScroll(mainProperties, null));
+        Window.SetPanel(WorkbenchPanel.Properties, InspectorScroll(mainInspectorPage, null));
         editor.NumberFallback = NumberFallback;
         editor.NumberDragStarted += BeginNumberDrag;
         editor.PreviewRequested += PreviewGraph;
@@ -281,59 +283,62 @@ internal sealed partial class StudioController
             });
         }
 
-        var name = new NodeNameEditor(node.Label, NodeLabels.TitleId(node));
-        var gain = new TextBox { Text = node.Gain.ToString(CultureInfo.CurrentCulture) };
-        var color = InspectorRow.ColorValue($"#{node.Color:X8}");
-        var title = UiLanguage.Resource(NodeLabels.KindId(node.Kind));
-        Section("Properties", title,
-            WorkbenchIcon.Button("Close", "ClearSelection", editor.ClearSelection));
-        properties.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceName"), name.Input));
-        var interfaceType = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        var initialValue = new TextBox();
-        var defaultVector = node.Ports.FirstOrDefault()?.VectorDefaultValue ?? default;
-        var initialX = new TextBox { Text = defaultVector.X.ToString("R", CultureInfo.InvariantCulture) };
-        var initialY = new TextBox { Text = defaultVector.Y.ToString("R", CultureInfo.InvariantCulture) };
-        if (node.Kind is "SetVariable" or "GetVariable")
+        var types = node.Kind switch
         {
-            interfaceType.ItemsSource = editor.InputTypes.Where(LogicGraphs.Types.Contains).ToArray();
-            interfaceType.SelectedItem = node.Ports[0].Type;
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphPortType"), interfaceType));
+            "SetVariable" or "GetVariable" => editor.InputTypes.Where(LogicGraphs.Types.Contains).ToArray(),
+            "GraphInput" => editor.InputTypes,
+            "GraphOutput" => GraphModes.OutputTypes(editor.Canvas.Mode),
+            _ => Array.Empty<string>()
+        };
+        var draft = new NodeInspectorDraft(node, types);
+        InspectorRow NodeField(string field)
+        {
+            var row = WorkbenchTemplates.NodeField(draft, field);
+            properties.Children.Add(row);
+            return row;
         }
-        if (node.Kind is "GraphInput" or "GraphOutput")
+        NumericDragLabel Number(string field, double step)
         {
-            interfaceType.ItemsSource = node.Kind == "GraphInput" ? editor.InputTypes : GraphModes.OutputTypes(editor.Canvas.Mode);
-            interfaceType.IsEnabled = !node.Settings.ContainsKey("Role");
-            interfaceType.SelectedItem = node.Ports[0].Type;
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphPortType"), interfaceType));
-            if (node.Kind == "GraphInput")
+            var row = NodeField(field);
+            return row.EnableDrag((TextBox)row.Editor!, step);
+        }
+
+        Section("Properties", UiLanguage.Resource(NodeLabels.KindId(node.Kind)),
+            WorkbenchIcon.Button("Close", "ClearSelection", editor.ClearSelection));
+        var name = WorkbenchTemplates.NodeField(draft, "Name");
+        name.AttachedToVisualTree += (_, _) =>
+        {
+            UiLanguage.Changed += draft.RefreshNames;
+            draft.RefreshNames();
+        };
+        name.DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= draft.RefreshNames;
+        properties.Children.Add(name);
+        if (node.Kind is "GraphInput" or "GraphOutput" or "SetVariable" or "GetVariable")
+        {
+            NodeField("PortType");
+        }
+        if (node.Kind == "GraphInput")
+        {
+            var drag = Number("Number", .01);
+            var defaults = (VectorEditor)NodeField("DefaultVector").Editor!;
+            Drag(drag, (n, v) => n with { Ports = [n.Ports[0] with { DefaultValue = v }] });
+            void Component(NumericDragLabel axis, int index) => Drag(axis, (n, v) =>
             {
-                initialValue.Text = (node.Ports[0].DefaultValue ?? 0).ToString("R", CultureInfo.InvariantCulture);
-                var label = UiLanguage.Resource("GraphDefaultNumber");
-                var drag = new NumericDragLabel(initialValue, .01);
-                var defaults = new VectorEditor(initialX, initialY, .01);
-                var row = new InspectorRow(label, initialValue, drag: drag);
-                var pair = new InspectorRow(label, defaults);
-                Drag(drag, (n, v) => n with { Ports = [n.Ports[0] with { DefaultValue = v }] });
-                void Component(NumericDragLabel axis, int index) => Drag(axis, (n, v) =>
+                var port = n.Ports[0];
+                var value = (port.VectorDefaultValue ?? default).WithComponent(index, v);
+                return n with { Ports = [port with { VectorDefaultValue = value }] };
+            });
+            Component(defaults.XLabel, 0);
+            Component(defaults.YLabel, 1);
+            void RefreshType() => drag.IsEnabled = defaults.XLabel.IsEnabled = defaults.YLabel.IsEnabled = draft.OriginalType;
+            RefreshType();
+            draft.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(draft.OriginalType))
                 {
-                    var port = n.Ports[0];
-                    var value = (port.VectorDefaultValue ?? default).WithComponent(index, v);
-                    return n with { Ports = [port with { VectorDefaultValue = value }] };
-                });
-                Component(defaults.XLabel, 0);
-                Component(defaults.YLabel, 1);
-                void RefreshType()
-                {
-                    row.IsVisible = interfaceType.SelectedItem is "Number";
-                    pair.IsVisible = interfaceType.SelectedItem is "Vector2";
-                    drag.IsEnabled = defaults.XLabel.IsEnabled = defaults.YLabel.IsEnabled =
-                        Equals(interfaceType.SelectedItem, node.Ports[0].Type);
+                    RefreshType();
                 }
-                RefreshType();
-                interfaceType.SelectionChanged += (_, _) => RefreshType();
-                properties.Children.Add(row);
-                properties.Children.Add(pair);
-            }
+            };
         }
         var draftReference = node;
         Control DraftPicker(ComboBox picker, string field)
@@ -447,7 +452,13 @@ internal sealed partial class StudioController
             var row = new InspectorRow(UiLanguage.Resource("GraphBoundAsset"), DraftPicker(asset, nameof(VisualNode.AssetId)));
             if (node.Kind == "GraphInput")
             {
-                interfaceType.SelectionChanged += (_, _) => row.IsVisible = Equals(interfaceType.SelectedItem, node.Ports[0].Type);
+                draft.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(draft.OriginalType))
+                    {
+                        row.IsVisible = draft.OriginalType;
+                    }
+                };
             }
             properties.Children.Add(row);
         }
@@ -456,27 +467,29 @@ internal sealed partial class StudioController
         if (effect || node.Kind is "Map" or "Spectrum" or "DualSpectrum" or "Energy" or "Waveform" or "Code"
             or "Shader" or "Bars" or "Notes" or "Particles" or "Backdrop")
         {
-            var drag = new NumericDragLabel(gain, .01);
+            var drag = Number("Gain", .01);
             Drag(drag, (n, v) => n with { Gain = v });
             drag.Culture = CultureInfo.CurrentCulture;
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphGain"), gain, drag: drag));
         }
         if (effect || node.Kind is "Shader" or "Bars" or "Notes" or "Particles" or "Backdrop")
         {
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphColor"), color));
+            ColorEditing.ColorField.Attach((TextBox)NodeField("Color").Editor!, true);
         }
-        var variable = new NodeNameEditor(NodeInputs.Name(node), NodeLabels.VariableId(node));
         if (NodeInputs.HasName(node.Kind))
         {
-            properties.Children.Add(new InspectorRow(
-                UiLanguage.Resource(node.Kind is "LoopInput" or "For" ? "GraphLoopName" : "GraphVariableName"), variable.Input));
+            var variable = NodeField("Variable");
+            if (node.Kind is "LoopInput" or "For")
+            {
+                UiLanguage.Bind(variable, InspectorRow.TitleProperty, "GraphLoopName");
+            }
         }
         var backdrop = node.Kind == "Backdrop";
         var options = backdrop ? Backdrop.Modes : NodeInputs.Operations(node.Kind);
-        var operation = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        var secondary = InspectorRow.ColorValue(node.Settings.GetValueOrDefault("SecondaryColor", "#A88CFF"), allowAlpha: false);
+        ComboBox? operation = null;
         if (options.Count > 0)
         {
+            var operationRow = WorkbenchTemplates.NodeOperation();
+            operation = (ComboBox)operationRow.Editor!;
             var selected = backdrop ? node.Settings.GetValueOrDefault("Mode", "Aurora") : NodeInputs.Operation(node);
             foreach (var key in options.Keys)
             {
@@ -489,56 +502,36 @@ internal sealed partial class StudioController
                 }
             }
             var labelId = backdrop ? "GraphBackdrop" : node.Kind == "Remap" ? "GraphCurve" : "NodeOperation";
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource(labelId), operation));
+            UiLanguage.Bind(operationRow, InspectorRow.TitleProperty, labelId);
+            properties.Children.Add(operationRow);
         }
         if (backdrop)
         {
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphSecondaryColor"), secondary));
+            ColorEditing.ColorField.Attach((TextBox)NodeField("Secondary").Editor!, false);
         }
-        var parameters = new Dictionary<string, (TextBox Input, UiLabel Label)>();
-        void AddParameter(string id, UiLabel label, double initial)
+        void ParameterDrag(string id, NumericDragLabel drag)
         {
-            var input = new TextBox
-            {
-                Text = node.Settings.GetValueOrDefault(id, initial.ToString("R", CultureInfo.InvariantCulture))
-            };
-            parameters.Add(id, (input, label));
-            var drag = new NumericDragLabel(input, id == "Speed" ? 1 : .01) { Minimum = id == "Speed" ? .01 : 0 };
+            drag.Minimum = id == "Speed" ? .01 : 0;
+            drag.Maximum = id is "AnchorX" or "AnchorY" ? 1 : double.MaxValue;
             Drag(drag, (n, v) => n with { Settings = new(n.Settings) { [id] = v.ToString("R", CultureInfo.InvariantCulture) } });
-            properties.Children.Add(new InspectorRow(label, input, drag: drag));
         }
-
         if (visual is { Anchor: true })
         {
-            var x = new TextBox { Text = node.Settings.GetValueOrDefault("AnchorX", "0.5") };
-            var y = new TextBox { Text = node.Settings.GetValueOrDefault("AnchorY", "0.5") };
-            var anchor = new VectorEditor(x, y, .005);
-            foreach (var (id, input, drag) in new[] { ("AnchorX", x, anchor.XLabel), ("AnchorY", y, anchor.YLabel) })
-            {
-                parameters.Add(id, (input, UiLanguage.Resource("Channel" + id)));
-                drag.Minimum = 0;
-                drag.Maximum = 1;
-                Drag(drag, (n, v) => n with { Settings = new(n.Settings) { [id] = v.ToString("R", CultureInfo.InvariantCulture) } });
-            }
-            properties.Children.Add(new InspectorRow(UiLanguage.Resource("ChannelAnchor"), anchor));
+            var anchor = (VectorEditor)NodeField("Anchor").Editor!;
+            ParameterDrag("AnchorX", anchor.XLabel);
+            ParameterDrag("AnchorY", anchor.YLabel);
             if (visual.Scroll)
             {
-                AddParameter("Speed", UiLanguage.Resource("GraphSpeed"), 300);
+                ParameterDrag("Speed", Number("Speed", 1));
             }
             if (visual.SwitchLayout)
             {
-                AddParameter("SwitchTime", UiLanguage.Resource("GraphLayoutSwitch"), 0);
+                ParameterDrag("SwitchTime", Number("SwitchTime", .01));
             }
         }
-        TextBox? style = null;
         if (effect)
         {
-            style = new TextBox
-            {
-                Name = "NoteStyle", AcceptsReturn = true, MinHeight = 90, MaxHeight = 240,
-                TextWrapping = TextWrapping.Wrap, Text = node.Settings.GetValueOrDefault(nameof(NoteStyle), "")
-            };
-            properties.Children.Add(new InspectorSection(UiLanguage.Resource("GroupAdvancedStyle"), style));
+            properties.Children.Add(WorkbenchTemplates.NodeStyle(draft));
         }
         if (node.Kind is "Code" or "Draw" or "Shader")
         {
@@ -637,17 +630,28 @@ internal sealed partial class StudioController
             ? ShaderNodeFields(node) : null;
         VisualNode ReadProperties()
         {
-            var scale = ReadNumericProperty(gain.Text, UiLanguage.Get("GraphGain"), true);
+            var scale = ReadNumericProperty(draft.Gain, UiLanguage.Get("GraphGain"), true);
             var settings = new Dictionary<string, string>(node.Settings);
-            foreach (var (id, parameter) in parameters)
+            void Parameter(string id, string text, string label)
             {
-                var value = ReadNumericProperty(parameter.Input.Text, parameter.Label.ToString(), effect);
-                if (effect)
-                {
-                    ValidateEffectParameter(id, value);
-                }
+                var value = ReadNumericProperty(text, UiLanguage.Get(label), effect);
+                ValidateEffectParameter(id, value);
                 settings[id] = value.ToString("R", CultureInfo.InvariantCulture);
             }
+            if (visual is { Anchor: true })
+            {
+                Parameter("AnchorX", draft.AnchorX, "ChannelAnchorX");
+                Parameter("AnchorY", draft.AnchorY, "ChannelAnchorY");
+                if (visual.Scroll)
+                {
+                    Parameter("Speed", draft.Speed, "GraphSpeed");
+                }
+                if (visual.SwitchLayout)
+                {
+                    Parameter("SwitchTime", draft.SwitchTime, "GraphLayoutSwitch");
+                }
+            }
+            var variable = draft.Variable;
             if (NodeInputs.HasName(node.Kind) && variable.Value != NodeInputs.Name(node))
             {
                 ArgumentException.ThrowIfNullOrWhiteSpace(variable.Value, UiLanguage.Get("SequenceName"));
@@ -655,22 +659,22 @@ internal sealed partial class StudioController
             }
             if (options.Count > 0)
             {
-                settings[backdrop ? "Mode" : "Operation"] = (operation.SelectedItem as ComboBoxItem)?.Tag as string
+                settings[backdrop ? "Mode" : "Operation"] = (operation?.SelectedItem as ComboBoxItem)?.Tag as string
                     ?? throw new InvalidDataException(UiLanguage.Get("GraphInvalidOption"));
             }
             if (backdrop)
             {
-                settings["SecondaryColor"] = $"#{Color.Parse(secondary.Text!).ToUInt32() & 0xFFFFFF:X6}";
+                settings["SecondaryColor"] = $"#{Color.Parse(draft.Secondary).ToUInt32() & 0xFFFFFF:X6}";
             }
-            if (style is not null)
+            if (effect)
             {
-                if (string.IsNullOrWhiteSpace(style.Text))
+                if (string.IsNullOrWhiteSpace(draft.Style))
                 {
                     settings.Remove(nameof(NoteStyle));
                 }
                 else
                 {
-                    settings[nameof(NoteStyle)] = style.Text;
+                    settings[nameof(NoteStyle)] = draft.Style;
                     try
                     {
                         _ = NoteStyle.Read(settings);
@@ -704,40 +708,41 @@ internal sealed partial class StudioController
                     updated = NodeInputs.WithChannels(updated, id, input.Text ?? "");
                 }
             }
-            var nodeName = name.Value;
+            var nodeName = draft.Name.Value;
             ArgumentException.ThrowIfNullOrWhiteSpace(nodeName, UiLanguage.Get("GraphNodeName"));
             if (node.Kind is "GraphInput" or "GraphOutput")
             {
-                var type = (string)interfaceType.SelectedItem!;
+                var type = draft.SelectedType!;
                 var value = node.Kind == "GraphInput" && type == "Number"
-                    ? ReadNumericProperty(initialValue.Text, UiLanguage.Get("GraphDefaultNumber"), false) : 0;
+                    ? ReadNumericProperty(draft.DefaultValue, UiLanguage.Get("GraphDefaultNumber"), false) : 0;
                 updated = updated with
                 {
                     Ports = node.Kind == "GraphInput" && type == "Vector2"
                         ? Subgraphs.Port(true, nodeName, type, node.X, node.Y, new Vector2(
-                            ReadNumericProperty(initialX.Text, "X", false), ReadNumericProperty(initialY.Text, "Y", false))).Ports
+                            ReadNumericProperty(draft.DefaultX, "X", false), ReadNumericProperty(draft.DefaultY, "Y", false))).Ports
                         : node.Kind == "GraphInput" ? GraphModes.Input(nodeName, type, node.X, node.Y, value).Ports
                             : GraphModes.Output(nodeName, type, node.X, node.Y).Ports
                 };
             }
             if (node.Kind is "SetVariable" or "GetVariable")
             {
-                updated = NodeInputs.WithVariableType(updated, (string)interfaceType.SelectedItem!);
+                updated = NodeInputs.WithVariableType(updated, draft.SelectedType!);
             }
             return updated with
             {
-                Label = nodeName, Gain = scale, Color = Color.Parse(color.Text!).ToUInt32(),
+                Label = nodeName, Gain = scale, Color = Color.Parse(draft.Color).ToUInt32(),
                 MaterialId = material is null ? node.MaterialId : (material.SelectedItem as ComboBoxItem)?.Tag as Guid?,
                 AssetId = kind.HasValue || node.Kind is "Marker" or "OnMarker" or "VfxMarker" ? (asset.SelectedItem as ComboBoxItem)?.Tag as Guid? : node.AssetId
             };
         }
 
-        properties.Children.Add(Button(UiLanguage.Resource("Properties"), () => _ = RunAsync(() =>
+        draft.Apply = new RelayCommand(() => _ = RunAsync(() =>
         {
             var updated = ReadProperties();
             ReplaceNode(shaderSettings?.Invoke(updated) ?? updated);
             return Task.CompletedTask;
-        }), true));
+        }));
+        properties.Children.Add(WorkbenchTemplates.ApplyNode(draft));
 
         if (node.Kind == "NoteGroups")
         {

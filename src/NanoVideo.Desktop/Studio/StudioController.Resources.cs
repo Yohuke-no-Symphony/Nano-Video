@@ -113,6 +113,36 @@ internal sealed partial class StudioController
             await OpenCodeAsync(include.Id);
             return;
         }
+        if (command == "NewRig")
+        {
+            CreateRig();
+            return;
+        }
+        if (id is { } rigId && Document.Resources.FirstOrDefault(r => r.Id == rigId && !r.Missing) is { } rig &&
+            RigResources.Recognizes(rig.Extension))
+        {
+            if (rig.Extension == ".nvrig")
+            {
+                if (command == "InsertRig")
+                {
+                    SequenceEditor.InsertRig(rig);
+                }
+                else
+                {
+                    OpenRig(rig);
+                }
+            }
+            else if (command == "Open")
+            {
+                PreviewRigResource(rig);
+            }
+            else if (SequenceEditor.Selection.ClipId is { } clipId &&
+                Document.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.Id == clipId && c.Rig is not null))
+            {
+                await BindRigResourceAsync(clipId, id, rig.Extension == ".nvpose");
+            }
+            return;
+        }
         if (command == "NewStyle")
         {
             var style = CurrentStyle();
@@ -290,7 +320,7 @@ internal sealed partial class StudioController
         });
         var current = order.Resolve(track, clip);
         var manual = clip is null ? track.RenderQueue : clip.RenderQueue;
-        var panel = new StackPanel { Spacing = 5 };
+        var panel = WorkbenchTemplates.FieldGroup(compact: true);
         var source = manual.HasValue ? "DriverManual" :
             clip is not null && track.RenderQueue.HasValue ? "QueueTrack" :
             usesMaterial ? "ProjectMaterial" : "MaterialAutomatic";

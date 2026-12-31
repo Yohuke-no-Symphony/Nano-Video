@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:s="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.DriverEditorView" x:DataType="s:DriverEditorViewModel">
+  <StackPanel Spacing="9">
+    <w:InspectorRow Title="{DynamicResource NV.DriverOperation}">
+      <ComboBox x:Name="DriverOperation" ItemsSource="{Binding Operations}" SelectedIndex="{Binding OperationIndex, Mode=TwoWay}"
+                HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverSource}" IsVisible="{Binding !Clamp}">
+      <ComboBox x:Name="DriverSource" HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverChannel}" IsVisible="{Binding HasChannels}">
+      <ComboBox x:Name="DriverChannel" HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverAmount}" IsVisible="{Binding HasAmount}">
+      <s:DriverValueEditor x:Name="DriverAmount"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverWeight}" IsVisible="{Binding Blend}">
+      <s:DriverValueEditor x:Name="DriverWeight"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverLow}" IsVisible="{Binding Clamp}">
+      <s:DriverValueEditor x:Name="DriverLow"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverHigh}" IsVisible="{Binding Clamp}">
+      <s:DriverValueEditor x:Name="DriverHigh"/>
+    </w:InspectorRow>
+    <CheckBox x:Name="Map" Content="{DynamicResource NV.DriverMap}" IsChecked="{Binding Mapping, Mode=TwoWay}" IsVisible="{Binding !Clamp}"/>
+    <w:InspectorRow Title="{DynamicResource NV.DriverInput}" IsVisible="{Binding HasMapping}">
+      <s:DriverValueEditor x:Name="DriverInput"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverOutput}" IsVisible="{Binding HasMapping}">
+      <StackPanel x:Name="DriverOutput" Spacing="9">
+        <s:DriverValueEditor x:Name="OutputLow"/>
+        <s:DriverValueEditor x:Name="OutputHigh"/>
+      </StackPanel>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverResponse}" IsVisible="{Binding HasMapping}">
+      <ComboBox x:Name="DriverResponse" HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverAttack}" IsVisible="{Binding HasEnvelope}">
+      <s:DriverValueEditor x:Name="DriverAttack"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.DriverRelease}" IsVisible="{Binding HasEnvelope}">
+      <s:DriverValueEditor x:Name="DriverRelease"/>
+    </w:InspectorRow>
+    <TextBlock x:Name="Error" Classes="validationError" IsVisible="False"/>
+    <Grid ColumnDefinitions="*,Auto">
+      <Button x:Name="ManageMusic" Content="{DynamicResource NV.MusicSources}" IsVisible="False"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+        <Button x:Name="Cancel" Content="{DynamicResource NV.Cancel}" IsCancel="True"/>
+        <Button x:Name="DriverApply" Classes="primary" Content="{DynamicResource NV.Apply}" IsDefault="True"/>
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

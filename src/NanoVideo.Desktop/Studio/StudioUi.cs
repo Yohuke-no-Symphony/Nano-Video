@@ -38,34 +38,29 @@ internal static class StudioUi
 
     public static StackPanel Row(params Control[] children)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var row = WorkbenchTemplates.FormRow();
         row.Children.AddRange(children);
         return row;
     }
 
     public static StackPanel Column(params Control[] children)
     {
-        var column = new StackPanel { Spacing = 9 };
+        var column = WorkbenchTemplates.FormColumn();
         column.Children.AddRange(children);
         return column;
     }
 
     public static Window Dialog(string title, Control body, double width = 490) =>
-        WindowHeader.Attach(new Window()
-        {
-            Title = title, Content = new Border { Padding = new(20), Child = body },
-            CanResize = false, SizeToContent = SizeToContent.Height, Width = width,
-            Background = Brush.Parse("#1B1D20"), WindowStartupLocation = WindowStartupLocation.CenterOwner
-        });
+        new FormDialog(title, body, width);
 
     public static async Task<int> Choose(Window owner, string title, string message, params string[] labels)
     {
-        var actions = Row();
-        var window = Dialog(title, Column(Label(message), actions));
+        var body = new ReviewView(message);
+        var window = Dialog(title, body);
         for (var i = 0; i < labels.Length; i++)
         {
             var choice = i + 1;
-            actions.Children.Add(Button(labels[i], () => window.Close(choice), i == 0));
+            body.Actions.Children.Add(Button(labels[i], () => window.Close(choice), i == 0));
         }
         return await window.ShowDialog<int>(owner);
     }

@@ -35,7 +35,7 @@ public sealed record EditorClipAddition(Guid TrackId, Clip Clip)
         };
         switch (clip.Kind)
         {
-            case ClipKind.Text when clip.Text is { Content: not null, Runs: not null, Overrides: not null }:
+            case ClipKind.Text when clip.Text is { Content: not null, Runs: not null, Overrides: not null } && TextTiming.Valid(clip.Text):
                 allowed = allowed with { Text = clip.Text };
                 break;
             case ClipKind.Shape when clip.Shape is { Points: not null }:

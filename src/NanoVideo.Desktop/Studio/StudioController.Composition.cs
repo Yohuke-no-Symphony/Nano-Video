@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
@@ -23,20 +24,12 @@ internal sealed partial class StudioController
         {
             throw new InvalidOperationException(UiLanguage.Get("CompositionCreateFirst"));
         }
-        var picker = new ComboBox
-        {
-            ItemsSource = choices.Select(t => t.Name).ToArray(),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            SelectedIndex = 0
-        };
-        var actions = Row();
-        var dialog = Dialog(UiLanguage.Get("InsertComposition"), Column(picker, actions), 375);
-        actions.Children.Add(Button(UiLanguage.Resource("CompositionInsert"), () => dialog.Close(true), true));
-        actions.Children.Add(Button(UiLanguage.Resource("Cancel"), () => dialog.Close(false)));
-        if (await dialog.ShowDialog<bool>(Window) && picker.SelectedIndex >= 0)
+        var dialog = new PickerDialog(UiLanguage.Get("InsertComposition"), choices.Select(t => t.Name).ToArray(),
+            "CompositionInsert", 375);
+        if (await dialog.ShowDialog<bool>(Window) && dialog.Picker.SelectedIndex >= 0)
         {
             var track = Document.Sequence.Tracks.FirstOrDefault(t => t.Id == SequenceEditor.Selection.TrackId);
-            SequenceEditor.PlaceComposition(choices[picker.SelectedIndex], track, SequenceEditor.Now);
+            SequenceEditor.PlaceComposition(choices[dialog.Picker.SelectedIndex], track, SequenceEditor.Now);
         }
     }
 
@@ -144,18 +137,18 @@ internal sealed partial class StudioController
                 .Select(c => (Name: $"{t.Name} / {c.Name}  ·  {c.Start:0.##} s", Clip: c))).ToArray();
         var links = Enum.GetValues<ClipLinkKind>();
         var labels = new[] { UiLanguage.Get("CompositionStyle"), UiLanguage.Get("CompositionAnimation"), UiLanguage.Get("SequenceEffects") };
-        var source = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        var kind = new ComboBox
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = links.Select((item, i) => labels[i] +
-                (ClipLinks.Id(target, item).HasValue ? " · " + UiLanguage.Get("CompositionLinked") : "")).ToArray(),
-            SelectedIndex = 0
-        };
-        var actions = Row();
-        var dialog = Dialog(UiLanguage.Get("CompositionLinkProperties"), Column(kind, source, actions), 430);
-        var connect = Button(UiLanguage.Resource("CompositionLink"), () => dialog.Close(1), true);
-        var disconnect = Button(UiLanguage.Resource("CompositionUnlink"), () => dialog.Close(2));
+        var body = new CompositionLinkView();
+        var source = body.LinkSource;
+        var kind = body.LinkKind;
+        kind.ItemsSource = links.Select((item, i) => labels[i] +
+            (ClipLinks.Id(target, item).HasValue ? " · " + UiLanguage.Get("CompositionLinked") : "")).ToArray();
+        kind.SelectedIndex = 0;
+        var dialog = Dialog(UiLanguage.Get("CompositionLinkProperties"), body, 430);
+        var connect = body.Connect;
+        var disconnect = body.Disconnect;
+        connect.Command = new RelayCommand(() => dialog.Close(1));
+        disconnect.Command = new RelayCommand(() => dialog.Close(2));
+        body.Cancel.Command = new RelayCommand(() => dialog.Close(0));
         void RefreshLinks()
         {
             if (kind.SelectedIndex < 0)
@@ -172,7 +165,6 @@ internal sealed partial class StudioController
         }
         kind.SelectionChanged += (_, _) => RefreshLinks();
         RefreshLinks();
-        actions.Children.AddRange([connect, disconnect, Button(UiLanguage.Resource("Cancel"), () => dialog.Close(0))]);
         var action = await dialog.ShowDialog<int>(Window);
         if (action == 1 && source.SelectedIndex >= 0)
         {

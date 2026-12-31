@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Studio.TimelineVariableHeader">
+  <Grid x:Name="Fields" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="3">
+    <Button x:Name="TimelineVariableHandle" Classes="tool" Padding="1" MinWidth="20"
+            AutomationProperties.Name="{DynamicResource NV.BoardDrag}" ToolTip.Tip="{DynamicResource NV.BoardDrag}">
+      <w:WorkbenchIcon Kind="MoveRange" Width="17" Height="17"/>
+    </Button>
+    <TextBox x:Name="TimelineVariableName" Grid.Column="1" MinWidth="30" FontSize="12"
+             Padding="5,3" AutomationProperties.Name="{DynamicResource NV.GraphVariableName}"/>
+    <TextBlock x:Name="VariableType" Grid.Column="2" Classes="dim" MaxWidth="88" VerticalAlignment="Center" FontSize="12"
+               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #VariableType.Text}"/>
+    <Button x:Name="TimelineVariablePublic" Grid.Column="3" Classes="tool">
+      <w:WorkbenchIcon x:Name="Published" Width="17" Height="17"/>
+    </Button>
+  </Grid>
+</UserControl>

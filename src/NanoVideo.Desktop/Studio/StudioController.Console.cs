@@ -82,7 +82,8 @@ internal sealed partial class StudioController
         using var current = new CancellationTokenSource();
         inspection = current;
         var token = current.Token;
-        var diagnostics = currentVersion?.Errors ?? [];
+        var diagnostics = currentVersion is { } version
+            ? version.Errors.Concat(version.EditorBuild.Diagnostics).Distinct().ToArray() : [];
         try
         {
             await Task.Delay(120, token);

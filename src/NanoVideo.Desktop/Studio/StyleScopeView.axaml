@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Studio.StyleScopeView">
+  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+    <TextBlock x:Name="Range" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+               ToolTip.Tip="{Binding #Range.Text}" Foreground="{DynamicResource WorkbenchText}"/>
+    <Button x:Name="StyleRestoreMenu" Grid.Column="1" Classes="tool">
+      <w:WorkbenchIcon Kind="Undo" Width="16" Height="16"/>
+    </Button>
+    <Button x:Name="StyleRevertAll" Grid.Column="2" Content="{DynamicResource NV.StyleRevertAll}"/>
+  </Grid>
+</UserControl>

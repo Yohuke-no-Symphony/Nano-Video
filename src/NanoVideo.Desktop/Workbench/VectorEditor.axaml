@@ -1,0 +1,11 @@
+<Grid xmlns="https://github.com/avaloniaui"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:w="using:NanoVideo.Desktop.Workbench"
+      x:Class="NanoVideo.Desktop.Workbench.VectorEditor"
+      x:DataType="w:VectorEditor"
+      ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="2">
+  <w:NumericDragLabel x:Name="HorizontalLabel" Classes="axisX" Text="X" TextAlignment="Center" MinWidth="14"/>
+  <TextBox x:Name="HorizontalInput" Grid.Column="1" AutomationProperties.Name="X"/>
+  <w:NumericDragLabel x:Name="VerticalLabel" Grid.Column="2" Classes="axisY" Text="Y" TextAlignment="Center" MinWidth="14"/>
+  <TextBox x:Name="VerticalInput" Grid.Column="3" AutomationProperties.Name="Y"/>
+</Grid>

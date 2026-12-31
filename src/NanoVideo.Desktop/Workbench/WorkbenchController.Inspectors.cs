@@ -48,7 +48,11 @@ internal sealed partial class WorkbenchController
     {
         if (dockable is WorkbenchTool tool)
         {
-            if (tool.IsPinnedInspector)
+            if (tool.EditorId is not null)
+            {
+                ForgetEditor(tool);
+            }
+            else if (tool.IsPinnedInspector)
             {
                 ForgetInspector(tool);
             }

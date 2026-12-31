@@ -1,0 +1,9 @@
+<Window xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Scenes"
+             x:Class="NanoVideo.Desktop.Scenes.TrackGroupWindow" x:DataType="t:TrackGroupViewModel"
+             Title="{DynamicResource NV.TrackGroupTitle}" Width="880" Height="598" MinWidth="724" MinHeight="488"
+             WindowStartupLocation="CenterOwner">
+  <t:TrackGroupView/>
+</Window>

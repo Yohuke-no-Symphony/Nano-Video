@@ -33,9 +33,7 @@ internal sealed class ProjectEditPlan
         {
             throw new InvalidOperationException(LanguageCatalog.Get("ScriptEditorToolStale"));
         }
-        CheckScope(input, candidate, timelineId);
-        ValidateEditedTracks(input.Sequence, candidate.Sequence);
-        var result = Complete(input, candidate);
+        var result = ValidateAndComplete(input, candidate, timelineId);
         after = Freeze(result);
         HasChanges = !JsonElement.DeepEquals(initial, after);
         proposed = HasChanges ? RestoreReferences(selected, input, result, Read(after)) : selected;
@@ -72,6 +70,13 @@ internal sealed class ProjectEditPlan
 
     public static ProjectDocument Select(ProjectDocument document, Guid? timelineId) =>
         timelineId is { } id && id != document.TimelineId ? TimelineFiles.Select(document, id) : document;
+
+    internal static ProjectDocument ValidateAndComplete(ProjectDocument input, ProjectDocument candidate, Guid? timelineId)
+    {
+        CheckScope(input, candidate, timelineId);
+        ValidateEditedTracks(input.Sequence, candidate.Sequence);
+        return Complete(input, candidate);
+    }
 
     private static void ValidateEditedTracks(TimelineSequence previous, TimelineSequence next)
     {

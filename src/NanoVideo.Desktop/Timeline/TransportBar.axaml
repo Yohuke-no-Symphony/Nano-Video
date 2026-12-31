@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Timeline"
+             x:Class="NanoVideo.Desktop.Timeline.TransportBar" x:DataType="t:PlaybackViewModel"
+             Height="34" Background="{DynamicResource WorkbenchSurface}">
+  <UserControl.Content>
+    <Grid x:Name="LayoutGrid" ColumnDefinitions="Auto,Auto,*,Auto" Margin="5,0" ClipToBounds="True">
+      <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+        <Button x:Name="First" Classes="tool" Command="{Binding GoToStart}"
+                ToolTip.Tip="{DynamicResource NV.ToStart}" AutomationProperties.Name="{DynamicResource NV.ToStart}">
+          <w:WorkbenchIcon Kind="ToStart" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="Previous" Classes="tool" Command="{Binding StepBackward}"
+                ToolTip.Tip="{DynamicResource NV.Previous}" AutomationProperties.Name="{DynamicResource NV.Previous}">
+          <w:WorkbenchIcon Kind="Previous" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="PlayButton" Classes="tool" Command="{Binding Toggle}"
+                ToolTip.Tip="{DynamicResource NV.SequencePlay}" AutomationProperties.Name="{DynamicResource NV.SequencePlay}">
+          <w:WorkbenchIcon x:Name="PlayIcon" Kind="Play" Foreground="{DynamicResource WorkbenchAccent}" Width="20" Height="20"/>
+        </Button>
+        <Button x:Name="Next" Classes="tool" Command="{Binding StepForward}"
+                ToolTip.Tip="{DynamicResource NV.Next}" AutomationProperties.Name="{DynamicResource NV.Next}">
+          <w:WorkbenchIcon Kind="Next" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="Last" Classes="tool" Command="{Binding GoToEnd}"
+                ToolTip.Tip="{DynamicResource NV.ToEnd}" AutomationProperties.Name="{DynamicResource NV.ToEnd}">
+          <w:WorkbenchIcon Kind="ToEnd" Width="17" Height="17"/>
+        </Button>
+      </StackPanel>
+      <StackPanel x:Name="TimeFields" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+        <TextBlock x:Name="Clock" Classes="timing clock" Margin="9,0,0,0" Foreground="{DynamicResource WorkbenchAccent}"/>
+        <TextBlock x:Name="LengthLabel" Classes="timing clock"/>
+        <Button x:Name="BeatSource" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.BeatSource}" AutomationProperties.Name="{DynamicResource NV.BeatSource}">
+          <w:WorkbenchIcon Kind="Note" Width="17" Height="17"/>
+        </Button>
+        <TextBlock x:Name="TimelineBeat" Classes="timing" Text="{Binding Beat}"/>
+      </StackPanel>
+      <TextBlock x:Name="Info" Classes="timing" Grid.Column="2" Margin="8,0,6,0"/>
+      <ContentControl x:Name="ToolsHost" Grid.Column="3" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"/>
+    </Grid>
+  </UserControl.Content>
+</UserControl>

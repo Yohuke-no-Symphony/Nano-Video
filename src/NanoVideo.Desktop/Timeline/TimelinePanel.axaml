@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Timeline"
+             x:Class="NanoVideo.Desktop.Timeline.TimelinePanel" x:DataType="t:PlaybackViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <t:TransportBar x:Name="Transport">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="1">
+        <t:TimelineSummary x:Name="Summary"/>
+        <Button x:Name="TimelineSettings" Classes="tool" Command="{Binding Editor.Settings}"
+                ToolTip.Tip="{DynamicResource NV.CurrentTimelineSettings}" AutomationProperties.Name="{DynamicResource NV.CurrentTimelineSettings}">
+          <w:WorkbenchIcon Kind="Settings" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="TimelineRipple" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.SequenceRipple}" AutomationProperties.Name="{DynamicResource NV.SequenceRipple}">
+          <w:WorkbenchIcon Kind="Ripple" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="TimelineMagnet" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.SequenceSnap}" AutomationProperties.Name="{DynamicResource NV.SequenceSnap}">
+          <w:WorkbenchIcon Kind="Magnet" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="TimelineZoomOut" Classes="tool" Command="{Binding ZoomOut}"
+                ToolTip.Tip="{DynamicResource NV.ShrinkTimeline}" AutomationProperties.Name="{DynamicResource NV.ShrinkTimeline}">
+          <w:WorkbenchIcon Kind="ZoomOut" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="TimelineZoomIn" Classes="tool" Command="{Binding ZoomIn}"
+                ToolTip.Tip="{DynamicResource NV.ZoomTimeline}" AutomationProperties.Name="{DynamicResource NV.ZoomTimeline}">
+          <w:WorkbenchIcon Kind="ZoomIn" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="TimelineFit" Classes="tool" Command="{Binding Fit}"
+                ToolTip.Tip="{DynamicResource NV.FitTimeline}" AutomationProperties.Name="{DynamicResource NV.FitTimeline}">
+          <w:WorkbenchIcon Kind="Fit" Width="17" Height="17"/>
+        </Button>
+      </StackPanel>
+    </t:TransportBar>
+    <Grid Grid.Row="1" x:Name="TrackArea" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,23,22,*"
+          Background="{DynamicResource WorkbenchSurface}" ClipToBounds="True">
+      <StackPanel x:Name="TrackHeader" Grid.RowSpan="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="3" Margin="5,0">
+        <Button x:Name="NewTrack" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.SequenceNewTrack}" AutomationProperties.Name="{DynamicResource NV.SequenceNewTrack}">
+          <w:WorkbenchIcon Kind="Add" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="AddMarker" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.SequenceAddMarker}" AutomationProperties.Name="{DynamicResource NV.SequenceAddMarker}">
+          <w:WorkbenchIcon Kind="Marker" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="TimelineSplit" Classes="tool" Command="{Binding SplitAtCursor}"
+                ToolTip.Tip="{DynamicResource NV.SequenceSplit}" AutomationProperties.Name="{DynamicResource NV.SequenceSplit}">
+          <w:WorkbenchIcon Kind="Split" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="TimelineOverwrite" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.SequenceOverwrite}" AutomationProperties.Name="{DynamicResource NV.SequenceOverwrite}">
+          <w:WorkbenchIcon Kind="Layers" Width="17" Height="17"/>
+        </Button>
+        <TextBlock x:Name="TrackCount" Classes="timing"/>
+      </StackPanel>
+      <ContentControl x:Name="MinimapHost" Classes="drawing" Grid.Column="1"/>
+      <ContentControl x:Name="RulerHost" Classes="drawing" Grid.Column="1" Grid.Row="1"/>
+      <ContentControl x:Name="MarkersHost" Classes="drawing" Grid.Column="1" Grid.Row="2"/>
+      <ContentControl x:Name="TracksHost" Classes="drawing" Grid.Row="3" Grid.ColumnSpan="2"/>
+      <ContentControl x:Name="CursorHost" Classes="drawing" Grid.Column="1" Grid.Row="1" Grid.RowSpan="3" IsHitTestVisible="False"/>
+      <ScrollBar x:Name="TrackScroll" Grid.Column="2" Grid.Row="3" Orientation="Vertical" Width="12"/>
+    </Grid>
+  </Grid>
+</UserControl>

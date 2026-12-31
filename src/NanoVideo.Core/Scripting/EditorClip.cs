@@ -5,6 +5,8 @@ namespace NanoVideo.Core.Scripting;
 
 public sealed record EditorClip(Guid Id, Guid TrackId, string Name, ClipKind Kind, double Start, double Duration, string? Text)
 {
+    public ImmutableArray<TextCue> Timing { get; init; } = [];
+    public double LocalOffset { get; init; }
     public Guid? AssetId { get; init; }
     public Guid? CompositionId { get; init; }
     public ImmutableArray<TimelineVariable> Inputs { get; init; } = [];

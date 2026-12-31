@@ -4,7 +4,7 @@ using SkiaSharp;
 namespace NanoVideo.Rendering;
 
 internal sealed record TextCluster(string Content, TextStyle Style, SKFont Font, SKTextBlob? Blob, float Width, int Order,
-    bool RightToLeft)
+    bool RightToLeft, int SourceOffset)
 {
     public float Tracking => (float)Style.Tracking;
     public float Ascent => -Font.Metrics.Ascent;

@@ -19,7 +19,8 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private readonly StackPanel styles = new() { Margin = new(12), Spacing = 6 };
+    private readonly ScrollViewer stylesPage = WorkbenchTemplates.InspectorPage();
+    private StackPanel styles => (StackPanel)stylesPage.Content!;
     private WorkbenchTool StylesTool => Window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Styles);
     private TextSelectionModel textSelection = null!;
     private string sampleText = "NanoVideo  Aa";
@@ -29,7 +30,7 @@ internal sealed partial class StudioController
     private void InitializeStyles()
     {
         textSelection = new(SequenceEditor);
-        Window.SetPanel(WorkbenchPanel.Styles, new ScrollViewer { Content = styles });
+        Window.SetPanel(WorkbenchPanel.Styles, stylesPage);
         SequenceEditor.SelectionChanged += () =>
         {
             textSelection.Start = textSelection.End = 0;
@@ -92,52 +93,10 @@ internal sealed partial class StudioController
         TextPass.Draw(canvas, SKRect.Create(22, 8, size.Width - 44, size.Height - 16), preview, fonts: fonts);
     }
 
-    private Control StyleSample(TextStyle style)
-    {
-        var sample = sampleText;
-        var field = new TextBox
-        {
-            Name = "InspectorStyleSample", Text = sample, TextWrapping = TextWrapping.NoWrap,
-            TextAlignment = TextAlignment.Center, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Opacity = 0
-        };
-        UiLanguage.Bind(field, AutomationProperties.NameProperty, "StyleSample");
-        var result = new Grid { Height = 62, Focusable = true, IsTabStop = false, Children = { field } };
-        void Render()
-        {
-            if (result.Children.Count > 1)
-            {
-                result.Children.RemoveAt(0);
-            }
-            result.Children.Insert(0, PreviewImage((canvas, size) =>
-                DrawStyle(canvas, size, style, sample, styleFonts ??= new(StyleFont)), transparent: true));
-        }
-        Render();
-        field.GotFocus += (_, _) =>
-        {
-            field.Opacity = 1;
-            field.SelectAll();
-        };
-        field.KeyDown += (_, e) =>
-        {
-            if (e.Key is Key.Enter or Key.Escape)
-            {
-                if (e.Key == Key.Escape)
-                {
-                    field.Text = sample;
-                }
-                result.Focus();
-                e.Handled = true;
-            }
-        };
-        field.LostFocus += (_, _) =>
-        {
-            field.Opacity = 0;
-            sampleText = sample = (field.Text ?? "").ReplaceLineEndings(" ");
-            Render();
-        };
-        return result;
-    }
+    private Control StyleSample(TextStyle style) =>
+        new StyleSampleView(sampleText, sample => PreviewImage((canvas, size) =>
+            DrawStyle(canvas, size, style, sample, styleFonts ??= new(StyleFont)), transparent: true),
+            sample => sampleText = sample);
 
     private void EditStyleResource(ProjectResource item) => InspectSharedResource(item);
 
@@ -219,8 +178,8 @@ internal sealed partial class StudioController
             return;
         }
         var formats = new TextFormatBar();
-        var fonts = new StackPanel { Spacing = 6 };
-        var character = new StackPanel { Spacing = 6 };
+        var fonts = WorkbenchTemplates.FieldGroup();
+        var character = WorkbenchTemplates.FieldGroup();
         var paragraphAnimation = new List<Control>();
         var characterAnimation = new List<Control>();
         var local = asset is null && textSelection.Local;
@@ -257,17 +216,15 @@ internal sealed partial class StudioController
             }
         }
         var formatActions = new Dictionary<string, Button>();
-        var range = InspectorRow.Description(single ? UiLanguage.Resource("InspectorWholeText") :
-            UiLanguage.Resource("StyleMultiple", selected.Length));
-        var restore = new Button { Classes = { "tool" }, Name = "StyleRestoreMenu", Content = WorkbenchMenu.Icon("Undo") };
-        var revertAll = Button(UiLanguage.Resource("StyleRevertAll"), () => Restore(null));
-        revertAll.Name = "StyleRevertAll";
+        var scope = new StyleScopeView(() => Restore(null));
+        var range = scope.Range;
+        var restore = scope.StyleRestoreMenu;
+        var revertAll = scope.StyleRevertAll;
         void UpdateScope()
         {
             var label = single ? UiLanguage.Get(local ? "InspectorTextSelection" : "InspectorWholeText")
                 : UiLanguage.Format("StyleMultiple", selected.Length);
             range.SetCurrentValue(TextBlock.TextProperty, label);
-            range.SetCurrentValue(ToolTip.TipProperty, label);
             foreach (var control in paragraphAnimation.Concat(characterAnimation))
             {
                 control.IsVisible = !local;
@@ -284,12 +241,13 @@ internal sealed partial class StudioController
         }
         if (asset is null && clip?.Text is { } layer)
         {
-            var field = new TextBox
-            {
-                Name = "StyleContent", Text = layer.Content, AcceptsReturn = true, MinHeight = 56, MaxHeight = 148,
-                TextWrapping = TextWrapping.Wrap, SelectionStart = Math.Clamp(textSelection.Start, 0, layer.Content.Length),
-                SelectionEnd = Math.Clamp(textSelection.End, 0, layer.Content.Length)
-            };
+            var textRow = WorkbenchTemplates.TextContent();
+            var field = (TextBox)textRow.Editor!;
+            field.Text = layer.Content;
+            field.SelectionStart = Math.Clamp(textSelection.Start, 0, layer.Content.Length);
+            field.SelectionEnd = Math.Clamp(textSelection.End, 0, layer.Content.Length);
+            var timing = new TextTimingViewModel(clip, EditText, SequenceEditor.HasRemovedCues(layer));
+            timing.Select(field.SelectionStart, field.SelectionEnd);
             var resolved = TextStyles.Resolve(layer, Document.Resources);
             (current, mixed, overridden) = textSelection.ReadSelection(resolved);
             if (!local)
@@ -302,6 +260,7 @@ internal sealed partial class StudioController
                 {
                     textSelection.Start = field.SelectionStart;
                     textSelection.End = field.SelectionEnd;
+                    timing.Select(field.SelectionStart, field.SelectionEnd);
                     var next = textSelection.ReadSelection(resolved);
                     var selectedRange = textSelection.Start != textSelection.End;
                     if (!selectedRange)
@@ -332,16 +291,14 @@ internal sealed partial class StudioController
                     SequenceEditor.ChangeText(clip.Id, field.Text ?? "");
                 }
             };
-            var textRow = new InspectorRow(UiLanguage.Resource("LayerContent"), field);
             styles.Children.Add(textRow);
+            styles.Children.Add(new TextTimingView { DataContext = timing });
             VariableBinding(textRow, clip.Id, nameof(TextLayer.Content));
         }
         if (asset is null)
         {
             UpdateScope();
-            Grid.SetColumn(restore, 1);
-            Grid.SetColumn(revertAll, 2);
-            styles.Children.Add(new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 4, Children = { range, restore, revertAll } });
+            styles.Children.Add(scope);
         }
         void Change(TextStyle next, params string[] names)
         {

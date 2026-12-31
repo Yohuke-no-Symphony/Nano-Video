@@ -58,10 +58,11 @@ internal sealed partial class WindowHeader : UserControl
     {
         var body = (Control)window.Content!;
         window.Content = null;
-        var header = new WindowHeader();
-        header.Connect(window);
+        var layout = WorkbenchTemplates.WindowLayout();
+        ((WindowHeader)layout.Children[0]).Connect(window);
         Grid.SetRow(body, 1);
-        window.Content = new Grid { RowDefinitions = new("Auto,*"), Children = { header, body } };
+        layout.Children.Add(body);
+        window.Content = layout;
         // The former native caption did not consume any of the dialog's client area.
         if (double.IsFinite(window.Height))
         {

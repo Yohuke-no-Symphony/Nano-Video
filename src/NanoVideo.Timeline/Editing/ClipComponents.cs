@@ -115,7 +115,7 @@ public static class ClipComponents
         {
             var clip = current.Clips.First(c => c.Id == hostId);
             var kind = next?.Kind ?? ClipKind.Empty;
-            var preserveTrim = clip.Kind == kind && clip.SourceIn < sourceDuration;
+            var preserveTrim = clip.Kind == kind && (kind == ClipKind.Rig || clip.SourceIn < sourceDuration);
             var sourceIn = preserveTrim ? clip.SourceIn : 0;
             var speed = preserveTrim ? clip.Speed : 1;
             var effects = clip.Effects.Select(effect => ComponentCatalog.Get(effect.Role).Compatible(kind)
@@ -160,6 +160,10 @@ public static class ClipComponents
                 Speed = speed,
                 ExtendSource = sourceIn + clip.Duration * speed > sourceDuration
             };
+            if (clip.Rig is not null || replacement.Rig is not null)
+            {
+                replacement = ReplaceRig(clip, replacement);
+            }
             if (clip.CompositionId is { } source && source != replacement.CompositionId &&
                 clip.TextOverrides.Count + clip.ImageOverrides.Count + clip.PropertyOverrides.Length > 0)
             {
@@ -188,6 +192,43 @@ public static class ClipComponents
             return current with { Clips = current.Clips.Select(c => c.Id == original.Id ? replacement : c).ToArray() };
         });
         return result with { Blackboard = board };
+    }
+
+    private static Clip ReplaceRig(Clip clip, Clip replacement)
+    {
+        if (clip.Rig?.RigId == replacement.Rig?.RigId)
+        {
+            return replacement with { Rig = clip.Rig };
+        }
+        static Dictionary<string, T> Filter<T>(Dictionary<string, T> properties, bool rig) =>
+            properties.Where(pair => RigChannels.IsChannel(pair.Key) == rig).ToDictionary();
+        var saved = clip.SuspendedRigs?.ToList() ?? [];
+        var prior = saved.FirstOrDefault(r => r.Instance.RigId == replacement.Rig?.RigId);
+        if (prior is not null)
+        {
+            saved.Remove(prior);
+        }
+        if (clip.Rig is { } old)
+        {
+            var curves = clip.Curves.Where(c => RigChannels.IsChannel(c.Property)).ToArray();
+            var drivers = Filter(clip.Drivers, true);
+            var bakes = Filter(clip.Bakes, true);
+            if (curves.Length + drivers.Count + bakes.Count + old.Overrides.Count > 0 || old.PoseId.HasValue ||
+                old.AnimationId.HasValue || old.Loop || clip.SourceIn != 0 || clip.Speed != 1)
+            {
+                saved.Add(new(old, clip.SourceIn, clip.Speed, curves, drivers, bakes));
+            }
+        }
+        return replacement with
+        {
+            Rig = prior?.Instance ?? replacement.Rig,
+            SuspendedRigs = saved.Count == 0 ? null : [.. saved],
+            SourceIn = prior?.SourceIn ?? replacement.SourceIn,
+            Speed = prior?.Speed ?? replacement.Speed,
+            Curves = [.. clip.Curves.Where(c => !RigChannels.IsChannel(c.Property)), .. prior?.Curves ?? []],
+            Drivers = Filter(clip.Drivers, false).Concat(prior?.Drivers ?? []).ToDictionary(),
+            Bakes = Filter(clip.Bakes, false).Concat(prior?.Bakes ?? []).ToDictionary()
+        };
     }
 
     private static bool HasGeneratorEdits(TimelineSequence sequence, EffectInstance effect) =>

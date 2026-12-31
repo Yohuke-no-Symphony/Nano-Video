@@ -12,8 +12,9 @@ internal sealed partial class StudioController
     private void InspectBuiltinEditor(Panel panel, Track track, Clip? clip, EffectInstance? effect, string componentType,
         Action<Panel, string, UiLabel> renderField, Action renderDefault)
     {
-        var catalogue = InspectorVersion?.Build.Inspectors;
-        if (catalogue is null || !catalogue.HasRegistrations || !trust.IsTrusted || InspectorVersion?.Success != true)
+        var catalogue = InspectorVersion?.AvailableEditors.Inspectors;
+        var active = catalogue?.HasRegistrations == true && trust.IsTrusted && InspectorVersion?.Success == true;
+        if (!active && !host.Extensions.HasInspectors)
         {
             renderDefault();
             return;
@@ -38,7 +39,8 @@ internal sealed partial class StudioController
             }
         }
         var binding = InspectorBinding.ForBuiltin(target, owner, effect?.Id ?? owner, parameters, values, UiLanguage.Get);
-        if (catalogue.Editor(target) is null && !binding.Fields.Any(port => catalogue.Drawer(target, port) is not null))
+        if (!host.Extensions.Handles(binding) && (!active || catalogue!.Editor(target) is null &&
+            !binding.Fields.Any(port => catalogue.Drawer(target, port) is not null)))
         {
             renderDefault();
             return;

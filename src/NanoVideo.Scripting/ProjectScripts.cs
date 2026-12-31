@@ -102,6 +102,10 @@ public sealed partial class ProjectScripts
         {
             Artifact = cached;
             Inspectors = new(cached.Build.Inspectors);
+            foreach (var window in cached.Build.Windows)
+            {
+                windows.Add(window.Id, window);
+            }
             FromCache = true;
             diagnostics.AddRange(cached.Build.Diagnostics);
             for (var i = 0; i < Scripts.Length; i++)
@@ -165,6 +169,11 @@ public sealed partial class ProjectScripts
                 if (symbol is null)
                 {
                     continue;
+                }
+                foreach (var window in symbol.GetAttributes().Where(attribute =>
+                    ScriptCompilation.Matches<EditorWindowMenuAttribute>(attribute.AttributeClass)))
+                {
+                    RegisterWindow(asset, tree, declaration, symbol, window);
                 }
                 var markers = symbol.GetAttributes().Where(ScriptCompilation.IsEntry).ToArray();
                 foreach (var editor in symbol.GetAttributes().Where(attribute =>
@@ -249,7 +258,7 @@ public sealed partial class ProjectScripts
                     editorTools.GetValueOrDefault(asset.Id)?.MenuPath));
             }
         }
-        Artifact = new(new(key, entries, Diagnostics) { Inspectors = [.. registrations] }, image.ToArray(), symbols.ToArray());
+        Artifact = new(new(key, entries, Diagnostics) { Inspectors = [.. registrations], Windows = [.. windows.Values] }, image.ToArray(), symbols.ToArray());
         if (Success)
         {
             ScriptCache.Store(Artifact);

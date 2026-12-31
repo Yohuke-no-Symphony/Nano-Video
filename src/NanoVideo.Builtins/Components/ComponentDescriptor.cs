@@ -18,7 +18,7 @@ public sealed record ComponentDescriptor(EffectRole Role, string LabelId, Compon
 
     public bool Compatible(ClipKind kind) =>
         (!Requires.HasValue || kind == Requires) && (Role != EffectRole.ContentMaterial ||
-            kind is ClipKind.Text or ClipKind.Image or ClipKind.Video or ClipKind.Shape or ClipKind.Composition or ClipKind.Effect);
+            kind is ClipKind.Text or ClipKind.Image or ClipKind.Video or ClipKind.Shape or ClipKind.Composition or ClipKind.Effect or ClipKind.Rig);
 
     public EffectInstance Create(Guid id, Guid graphId = default)
     {

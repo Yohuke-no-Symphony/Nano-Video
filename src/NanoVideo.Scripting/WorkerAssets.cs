@@ -15,9 +15,15 @@ internal sealed class WorkerAssets(TextReader input, TextWriter output)
     private long sequence;
     private readonly Dictionary<(Guid Id, AssetReadKind Kind), AssetReadResult> metadata = [];
     private AssetReader reader = AssetReader.Empty;
+    private EditorSnapshot? windowSnapshot;
 
     public ScriptResult Execute(ScriptRequest request, CompiledProject? project, CompiledScript? current)
     {
+        if (request.Window is not null)
+        {
+            windowSnapshot = request.Editor ?? windowSnapshot ?? throw new InvalidDataException(nameof(EditorSnapshot));
+            request = request with { Editor = windowSnapshot };
+        }
         if (request.AssetRevision is not { } version)
         {
             return Run(request);

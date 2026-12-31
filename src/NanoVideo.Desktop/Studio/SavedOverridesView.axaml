@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Studio.SavedOverridesView">
+  <StackPanel Spacing="9">
+    <w:InspectorRow Title="{DynamicResource NV.CompositionSuspendedOverrides}" MinimumEditorWidth="124">
+      <ComboBox x:Name="SuspendedCompositionOverrides" HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+    <w:InspectorRow x:Name="TargetRow" Title="{DynamicResource NV.CompositionOverrideTarget}" MinimumEditorWidth="124">
+      <ComboBox x:Name="CompositionOverrideTarget" HorizontalAlignment="Stretch" PlaceholderText="{DynamicResource NV.CompositionOverrideTarget}"/>
+    </w:InspectorRow>
+    <WrapPanel>
+      <Button x:Name="RestoreCompositionOverride" Content="{DynamicResource NV.CompositionRestoreOverride}" Padding="10,5" FontSize="12"/>
+      <Button x:Name="RebindCompositionOverride" Content="{DynamicResource NV.VariantRebind}" Padding="10,5" FontSize="12"/>
+      <Button x:Name="DiscardCompositionOverride" Classes="tool" ToolTip.Tip="{DynamicResource NV.CompositionRemoveOverride}"
+              AutomationProperties.Name="{DynamicResource NV.CompositionRemoveOverride}">
+        <w:WorkbenchIcon Kind="Trash" Width="17" Height="17"/>
+      </Button>
+    </WrapPanel>
+  </StackPanel>
+</UserControl>

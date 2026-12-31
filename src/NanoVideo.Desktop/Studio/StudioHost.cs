@@ -20,6 +20,7 @@ internal sealed partial class StudioHost
     {
         AudioLibrary = new(Tasks);
         DirectoryPath = directory;
+        Extensions = new(directory);
         settingsPath = Path.Combine(directory, "settings.json");
         try
         {
@@ -40,6 +41,7 @@ internal sealed partial class StudioHost
 
     public TimelineAudioLibrary AudioLibrary { get; }
     public string DirectoryPath { get; }
+    internal Extensions.DesktopExtensions Extensions { get; }
     public IStudioTaskService Tasks { get; } = new StudioTaskService();
     public UserSettings Settings { get; private set; }
     public string? SettingsError { get; }
@@ -155,6 +157,7 @@ internal sealed partial class StudioHost
             {
                 await session.CommitCloseAsync();
             }
+            Extensions.Dispose();
             return true;
         }
         finally

@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.VisualTree;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Desktop.Editors;
 using NanoVideo.Scripting;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -14,6 +15,7 @@ internal sealed partial class StudioController
     private ScriptWorkerClient? inspectorWorker;
     internal long InspectorRequests { get; private set; }
     private string? inspectorBuild;
+    private readonly Dictionary<(Guid Source, string Target, string? Field, string Path), ProjectResource[]> inspectorViews = [];
     private readonly HashSet<(Guid Id, string Type)> defaultForms = [];
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PinnedInspector,
         HashSet<(Guid Id, string Type)>> pinnedForms = new();
@@ -44,12 +46,16 @@ internal sealed partial class StudioController
         InspectorButton[] buttons, Action<Panel, ScriptPort, InspectorFieldLayout?> draw,
         Action<InspectorRequest, InspectorPresentation> commit)
     {
-        var project = InspectorVersion?.Build;
+        var project = InspectorVersion?.AvailableEditors;
         var id = binding.Inputs.InstanceId;
         var pin = buildingInspector;
         var standardForms = pin is null ? defaultForms : pinnedForms.GetOrCreateValue(pin);
         var generation = trust.Generation;
         var revision = projectRevision;
+        if (TryNativeInspector(panel, binding, component, draw, commit))
+        {
+            return;
+        }
         if (project?.Success != true || !trust.IsTrusted)
         {
             LayoutFields(panel, component, binding.Fields, draw, builtinId: id);
@@ -106,7 +112,7 @@ internal sealed partial class StudioController
         panel.Children.Add(root);
 
         bool Current(int ticket) => ticket == lifetime && root.IsAttachedToVisualTree() && trust.IsTrusted &&
-            trust.Generation == generation && InspectorVersion?.Build.CacheKey == project.CacheKey && projectRevision == revision;
+            trust.Generation == generation && InspectorVersion?.AvailableEditors.CacheKey == project.CacheKey && projectRevision == revision;
 
         async Task<InspectorPresentation?> Run(InspectorRequest request, int ticket)
         {
@@ -135,10 +141,11 @@ internal sealed partial class StudioController
             return result;
         }
 
-        void Command(Panel container, InspectorRequest request, string label, Dictionary<string, InspectorControl> layout)
+        void Command(Panel container, InspectorRequest request, string label, Dictionary<string, InspectorControl> layout, Button? slot = null)
         {
-            Button button = null!;
-            button = Button(label, () => _ = RunAsync(async () =>
+            var button = slot ?? new Button();
+            button.Content = label;
+            button.Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => _ = RunAsync(async () =>
             {
                 var ticket = lifetime;
                 if (!button.IsAttachedToVisualTree() || !button.IsEffectivelyEnabled)
@@ -172,7 +179,10 @@ internal sealed partial class StudioController
                 }
             }));
             AutomationProperties.SetAutomationId(button, "InspectorAction-" + request.Action);
-            container.Children.Add(button);
+            if (slot is null)
+            {
+                container.Children.Add(button);
+            }
         }
 
         async Task Refresh(string? error = null)
@@ -182,6 +192,7 @@ internal sealed partial class StudioController
             var layout = new Dictionary<string, InspectorControl>();
             var order = new List<string>();
             var actions = new List<(InspectorRequest Request, string Label)>();
+            var templates = new Dictionary<string, (EditorTemplate View, Control Root)>();
             if (!standard)
             {
                 try
@@ -192,6 +203,31 @@ internal sealed partial class StudioController
                         if (result is null)
                         {
                             return;
+                        }
+                        if (request.Registration is { View: { } source } registration)
+                        {
+                            var path = project.Scripts.Single(script => script.Id == registration.SourceId).Path!;
+                            var address = (registration.SourceId, registration.Target, request.Field, source);
+                            void Load(ProjectResource[] resources)
+                            {
+                                var template = new EditorTemplate(resources);
+                                var body = template.Load(path, source);
+                                template.Validate(key => binding.Fields.Any(field => field.Id == key) &&
+                                    (request.Field is null || request.Field == key),
+                                    (key, control) => control is Button && result.Controls.Any(item => item.IsButton && item.Key == key));
+                                templates.Add(request.Field ?? "", (template, body));
+                            }
+                            try
+                            {
+                                var resources = Document.Resources.Where(item => item.Extension == ".axaml").ToArray();
+                                Load(resources);
+                                inspectorViews[address] = resources;
+                            }
+                            catch (InvalidDataException invalid) when (inspectorViews.TryGetValue(address, out var saved))
+                            {
+                                Load(saved);
+                                error = invalid.Message;
+                            }
                         }
                         foreach (var control in result.Controls)
                         {
@@ -224,15 +260,12 @@ internal sealed partial class StudioController
                     layout.Clear();
                     order.Clear();
                     actions.Clear();
+                    templates.Clear();
                 }
             }
             if (!Current(ticket))
             {
                 return;
-            }
-            if (error is not null)
-            {
-                standardForms.Add((id, binding.Target));
             }
             if (toggle is not null)
             {
@@ -248,10 +281,34 @@ internal sealed partial class StudioController
                 {
                     foreach (var action in groups[key])
                     {
-                        Command(container, action.Request, action.Label, layout);
+                        var slot = templates.GetValueOrDefault(key ?? "").View?.Find(action.Request.Action!) as Button;
+                        Command(container, action.Request, action.Label, layout, slot);
                     }
                 }
-                LayoutFields(root, component, binding.Fields, draw, new(layout, order, DrawCommands), id);
+                var form = new InspectorFieldLayout(layout, order, DrawCommands);
+                void DrawField(Panel body, ScriptPort field, InspectorFieldLayout? options)
+                {
+                    if (templates.TryGetValue(field.Id, out var drawer))
+                    {
+                        body.Children.Add(drawer.Root);
+                        if (drawer.View.Fields.Contains(field.Id))
+                        {
+                            body = drawer.View.Field(field.Id);
+                        }
+                    }
+                    draw(body, field, options);
+                }
+                var remaining = binding.Fields;
+                if (templates.TryGetValue("", out var custom))
+                {
+                    root.Children.Add(custom.Root);
+                    foreach (var field in binding.Fields.Where(field => custom.View.Fields.Contains(field.Id)))
+                    {
+                        LayoutFields(custom.View.Field(field.Id), component, [field], DrawField, form, id, binding.Fields);
+                    }
+                    remaining = binding.Fields.Where(field => !custom.View.Fields.Contains(field.Id)).ToArray();
+                }
+                LayoutFields(root, component, remaining, DrawField, form, id, binding.Fields);
                 if (error is not null)
                 {
                     root.Children.Add(InspectorRow.Description(error));
@@ -274,7 +331,7 @@ internal sealed partial class StudioController
     }
 
     private void LayoutFields(Panel panel, ScriptComponent? component, ScriptPort[] fields,
-        Action<Panel, ScriptPort, InspectorFieldLayout?> draw, InspectorFieldLayout? form = null, Guid builtinId = default)
+        Action<Panel, ScriptPort, InspectorFieldLayout?> draw, InspectorFieldLayout? form = null, Guid builtinId = default, ScriptPort[]? allFields = null)
     {
         var layout = form?.Controls;
         if (form?.Order is { Count: > 0 } order && fields.Length > 1)
@@ -292,7 +349,7 @@ internal sealed partial class StudioController
                 Name = item.Label ?? field.Name, Group = item.Group ?? field.Group,
                 HorizontalGroup = item.HorizontalGroup ?? field.HorizontalGroup
             };
-        }).Where(field => component is null || ComponentValues.Matches(component, field.ShowIf, fields));
+        }).Where(field => component is null || ComponentValues.Matches(component, field.ShowIf, allFields ?? fields));
         foreach (var group in rows.GroupBy(port => port.Group))
         {
             if (group.Key is { Length: > 0 } name)
@@ -316,7 +373,7 @@ internal sealed partial class StudioController
                 {
                     if (!horizontal.TryGetValue(line, out var row))
                     {
-                        row = new Grid { ColumnSpacing = 6 };
+                        row = WorkbenchTemplates.HorizontalGroup();
                         horizontal.Add(line, row);
                         body.Children.Add(row);
                     }
@@ -327,7 +384,7 @@ internal sealed partial class StudioController
                     parent = cell;
                 }
                 if (layout?.GetValueOrDefault(field.Id)?.ReadOnly == true ||
-                    component is not null && !ComponentValues.Matches(component, field.EnableIf, fields))
+                    component is not null && !ComponentValues.Matches(component, field.EnableIf, allFields ?? fields))
                 {
                     var disabled = Column();
                     disabled.IsEnabled = false;

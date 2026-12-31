@@ -246,8 +246,7 @@ internal sealed partial class StudioController
         var scalar = vector is null ? new NumericDragLabel(boxes[0], step) { IsEnabled = boxes[0].IsEnabled } : null;
         var apply = WorkbenchIcon.Button("Check", "Apply", Submit);
         apply.IsVisible = false;
-        var tools = new Grid { ColumnDefinitions = new("*,Auto"), Children = { (Control?)vector ?? boxes[0], apply } };
-        Grid.SetColumn(apply, 1);
+        var tools = WorkbenchTemplates.Field((Control?)vector ?? boxes[0], apply);
         properties.Children.Add(new InspectorRow(title, tools, drag: scalar, vector: vector is not null, vectorWidth: boxes.Length));
         for (var index = 0; index < boxes.Length; index++)
         {

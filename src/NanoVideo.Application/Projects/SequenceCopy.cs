@@ -141,6 +141,13 @@ internal static class SequenceCopy
                     InspectorOrder = ComponentOrderKey.Remap(clip.InspectorOrder, local),
                     Components = clip.Components.Select(component => component.Copy(Resolve, preserveIds)).ToArray(),
                     QueueSourceId = clip.QueueSourceId is { } queue ? Resolve(queue) : null,
+                    Rig = clip.Rig?.Remap(Resolve),
+                    SuspendedRigs = clip.SuspendedRigs?.Select(r => r with
+                    {
+                        Instance = r.Instance.Remap(Resolve), Curves = Curves(r.Curves),
+                        Drivers = PropertyDriver.Remap(r.Drivers, local, preserveIds, Input, Source),
+                        Bakes = PropertyBake.Copy(r.Bakes, Input)
+                    }).ToArray(),
                     Text = clip.Text is { } text ? Text(text) : null,
                     CompositionId = clip.CompositionId is { } child ? Resolve(child) : null,
                     BlackboardInputs = clip.BlackboardInputs.ToDictionary(p => Resolve(p.Key), p => p.Value.Copy(Resolve)),

@@ -60,7 +60,7 @@ internal sealed partial class StudioController
         }
         foreach (var key in LayerChannels.Properties(clip))
         {
-            if (key.StartsWith("Mask", StringComparison.Ordinal) ||
+            if (RigChannels.IsChannel(key) || key.StartsWith("Mask", StringComparison.Ordinal) ||
                 clip.Text is not null && key is not ("Reveal" or "Rise" or LayerChannels.LAYOUT_SIZE))
             {
                 continue;

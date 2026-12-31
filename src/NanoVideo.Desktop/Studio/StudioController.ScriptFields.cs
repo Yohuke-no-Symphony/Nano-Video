@@ -89,8 +89,7 @@ internal sealed partial class StudioController
             }
             else
             {
-                Grid.SetColumn(reset, 1);
-                controls = new Grid { ColumnDefinitions = new("*,Auto"), Children = { input, reset } };
+                controls = WorkbenchTemplates.Field(input, reset);
             }
         }
         panel.Children.Add(controls);
@@ -102,7 +101,7 @@ internal sealed partial class StudioController
         }
         if (field.Presets is { } presets)
         {
-            var row = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
+            var row = WorkbenchTemplates.Presets();
             foreach (var preset in presets)
             {
                 var button = Button(preset.Label, () => change(c => ComponentValues.Set(c, field, preset.Value)));
@@ -163,8 +162,7 @@ internal sealed partial class StudioController
                     args.Handled = true;
                 }
             };
-            Grid.SetColumn(apply, 1);
-            editor = new Grid { ColumnDefinitions = new("*,Auto"), Children = { text, apply } };
+            editor = WorkbenchTemplates.Field(text, apply);
         }
         AutomationProperties.SetAutomationId(editor, "ComponentInput-" + field.Id);
         panel.Children.Add(new InspectorRow(field.DisplayName, editor, stacked: field.HorizontalGroup is not null));

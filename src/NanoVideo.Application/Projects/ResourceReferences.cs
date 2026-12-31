@@ -13,7 +13,7 @@ public static class ResourceReferences
             source.Contains("@resource-folder", StringComparison.Ordinal);
 
         return document.FrozenAssets is not null ||
-            document.Scripts.Any(script => !script.Missing && script.Kind != "Shader" && Uses(script.Source)) ||
+            document.Scripts.Any(script => !script.Missing && !script.IsEditorOnly && script.Kind != "Shader" && Uses(script.Source)) ||
             document.Graphs.SelectMany(graph => graph.Graph.Nodes).Concat(document.Graph?.Nodes ?? [])
                 .Any(node => node is { Kind: "Code" or "Draw", ScriptId: null } && Uses(node.Source));
     }
@@ -34,11 +34,27 @@ public static class ResourceReferences
     public static IEnumerable<Guid> Dependencies(ProjectDocument document, Guid resourceId)
     {
         var resource = document.Resources.FirstOrDefault(item => item.Id == resourceId);
+        if (resource is { Missing: false } && RigResources.Recognizes(resource.Extension))
+        {
+            try
+            {
+                return RigResources.Dependencies(resource).ToArray();
+            }
+            catch (InvalidDataException)
+            {
+                // Keep unrelated assets editable. Active playback validates the complete binding.
+                return [];
+            }
+        }
         if (resource is { Missing: false, Extension: ".nvmat" or ".nvstyle" })
         {
             return Parse(resource);
         }
         var script = document.Scripts.FirstOrDefault(s => s.Id == resourceId);
+        if (resource?.Extension == ".axaml" || script is { Kind: not "Shader" })
+        {
+            return EditorViews.Dependencies(document, resource, script);
+        }
         if (script?.Kind == "Shader" || resource?.Extension == ".hlsli")
         {
             var path = script?.Path ?? resource?.Path;
@@ -79,6 +95,20 @@ public static class ResourceReferences
         {
             foreach (var clip in track.Clips)
             {
+                if (clip.Rig is { } rig && (includeMaterialTextures || !clip.ContentDisabled))
+                {
+                    foreach (var id in rig.References())
+                    {
+                        yield return id;
+                    }
+                }
+                if (includeMaterialTextures)
+                {
+                    foreach (var id in (clip.SuspendedRigs ?? []).SelectMany(r => r.Instance.References()))
+                    {
+                        yield return id;
+                    }
+                }
                 foreach (var edit in clip.PropertyOverrides)
                 {
                     if (edit.FontAssetId is { } resource)

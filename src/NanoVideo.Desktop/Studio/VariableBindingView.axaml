@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:s="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.VariableBindingView">
+  <StackPanel Spacing="9">
+    <w:InspectorRow Title="{DynamicResource NV.GraphVariableName}">
+      <TextBox x:Name="NewBoundVariableName"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.SequenceType}">
+      <TextBlock x:Name="VariableType" Foreground="{DynamicResource WorkbenchText}" TextTrimming="CharacterEllipsis"
+                 VerticalAlignment="Center" FontSize="12" ToolTip.Tip="{Binding #VariableType.Text}"/>
+    </w:InspectorRow>
+    <TextBlock x:Name="PauseNotice" Text="{DynamicResource NV.BoardPause}" TextWrapping="Wrap"/>
+    <StackPanel x:Name="ValueHost" Spacing="9" IsVisible="False"/>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="ConfirmVariableBinding" Content="{DynamicResource NV.BoardCreateBind}" Classes="primary" IsDefault="True"/>
+      <Button x:Name="Cancel" Content="{DynamicResource NV.Cancel}" IsCancel="True"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

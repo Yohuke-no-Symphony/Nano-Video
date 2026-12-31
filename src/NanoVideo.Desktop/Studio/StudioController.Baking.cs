@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
@@ -60,12 +61,13 @@ internal sealed partial class StudioController
 
     internal static Window BakeDialog(UiLabel title, int count, double duration, double rate)
     {
-        var range = new DriverValueEditor("DriverBakeRange", 2, new(0, duration)) { Name = "BakeRange" };
-        var frequency = new DriverValueEditor("DriverBakeFrequency", 1, rate) { Name = "BakeFrequency" };
-        var error = BakeError();
-        var body = Column(Label(UiLanguage.Resource("DriverBakeNote", title, count)),
-            new InspectorRow(UiLanguage.Resource("DriverBakeRange"), range),
-            new InspectorRow(UiLanguage.Resource("DriverBakeFrequency"), frequency), error);
+        var body = new BakeRangeView();
+        UiLanguage.Bind(body.Note, TextBlock.TextProperty, "DriverBakeNote", title, count);
+        var range = body.BakeRange;
+        range.Configure("DriverBakeRange", 2, new(0, duration), range: true);
+        var frequency = body.BakeFrequency;
+        frequency.Configure("DriverBakeFrequency", 1, rate);
+        var error = body.Error;
         var dialog = Dialog(UiLanguage.Get("DriverBake"), body);
         void Submit()
         {
@@ -86,12 +88,8 @@ internal sealed partial class StudioController
                 error.IsVisible = true;
             }
         }
-        var cancel = Button(UiLanguage.Resource("Cancel"), dialog.Close);
-        cancel.IsCancel = true;
-        var confirm = Button(UiLanguage.Resource("DriverBake"), Submit, true);
-        confirm.Name = "BakeApply";
-        confirm.IsDefault = true;
-        body.Children.Add(Row(cancel, confirm));
+        body.Cancel.Command = new RelayCommand(dialog.Close);
+        body.BakeApply.Command = new RelayCommand(Submit);
         return dialog;
     }
 
@@ -112,22 +110,17 @@ internal sealed partial class StudioController
     internal static Window BakedKeysDialog(UiLabel title, TimelineSequence sequence, PropertyReference address, double time)
     {
         var layers = DriverBake.Get(sequence, address);
-        var ranges = new ComboBox
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = layers.Select(b => UiLanguage.Format("DriverKeys", b.Range.In, b.Range.Out,
-                b.Channels[0].Keys.Length)).ToArray()
-        };
-        var keys = new ComboBox { Name = "BakeKeys", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var at = new DriverValueEditor("DriverKeyAt", 1, time) { Name = "BakeKeyAt" };
+        var body = new BakeKeyView();
+        var ranges = body.Ranges;
+        ranges.ItemsSource = layers.Select(b => UiLanguage.Format("DriverKeys", b.Range.In, b.Range.Out,
+            b.Channels[0].Keys.Length)).ToArray();
+        var keys = body.BakeKeys;
+        var at = body.BakeKeyAt;
+        at.Configure("DriverKeyAt", 1, time);
         var first = layers[0];
-        var value = new DriverValueEditor("DriverAmount", first.Channels.Length, first.Evaluate(first.Range.In))
-        {
-            Name = "BakeKeyValue"
-        };
-        var error = BakeError();
-        var body = Column(ranges, keys, new InspectorRow(UiLanguage.Resource("DriverKeyAt"), at),
-            new InspectorRow(UiLanguage.Resource("DriverAmount"), value), error);
+        var value = body.BakeKeyValue;
+        value.Configure("DriverAmount", first.Channels.Length, first.Evaluate(first.Range.In));
+        var error = body.Error;
         var dialog = Dialog(UiLanguage.Format("DriverNotice", title, UiLanguage.Get("DriverBaked")), body);
         void Submit(bool remove)
         {
@@ -149,14 +142,10 @@ internal sealed partial class StudioController
                 error.IsVisible = true;
             }
         }
-        var cancel = Button(UiLanguage.Resource("Cancel"), dialog.Close);
-        cancel.IsCancel = true;
-        var update = Button(UiLanguage.Resource("DriverKeyEdit"), () => Submit(false), true);
-        update.Name = "BakeKeyApply";
-        update.IsDefault = true;
-        var delete = Button(UiLanguage.Resource("DriverKeyRemove"), () => Submit(true));
-        delete.Name = "BakeKeyRemove";
-        body.Children.Add(Row(cancel, delete, update));
+        body.Cancel.Command = new RelayCommand(dialog.Close);
+        body.BakeKeyApply.Command = new RelayCommand(() => Submit(false));
+        var delete = body.BakeKeyRemove;
+        delete.Command = new RelayCommand(() => Submit(true));
         keys.SelectionChanged += (_, _) =>
         {
             if (keys.SelectedItem is Keyframe frame && ranges.SelectedIndex >= 0)
@@ -181,11 +170,6 @@ internal sealed partial class StudioController
             Math.Abs(Math.Clamp(time, layers[i].Range.In, layers[i].Range.Out) - time));
         return dialog;
     }
-
-    private static TextBlock BakeError() => new()
-    {
-        TextWrapping = TextWrapping.Wrap, IsVisible = false, Foreground = Brush.Parse("#E5AC74")
-    };
 
     private async Task RestoreDriversAsync(PropertyReference address)
     {

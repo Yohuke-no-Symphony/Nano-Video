@@ -15,16 +15,6 @@
     <wb:FrameworkMenuIconConverter x:Key="FrameworkMenuIcon" />
     <wb:DockPanelClipConverter x:Key="DockPanelClip" Radius="10" />
   </Styles.Resources>
-  <Style Selector="wb|InspectorRow.variableDrop">
-    <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
-  </Style>
-  <Style Selector="StackPanel.variableDrop">
-    <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
-  </Style>
-  <Style Selector="wb|InspectorSection#InspectorPreview">
-    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
-  </Style>
   <Style Selector="wb|WorkbenchIcon.asset">
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
     <Style Selector="^[Kind=Folder], ^[Kind=FolderOpen], ^[Kind=FolderAdd], ^[Kind=Presets]">
@@ -321,4 +311,8 @@
     <Setter Property="Foreground" Value="#D2DCF0" />
     <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
   </Style>
+  <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Inspector.Styles.axaml"/>
+  <StyleInclude Source="avares://NanoVideo.Desktop/Timeline/Playback.Styles.axaml"/>
+  <StyleInclude Source="avares://NanoVideo.Desktop/NodeEditor/Graph.Styles.axaml"/>
+  <StyleInclude Source="avares://NanoVideo.Desktop/CodeEditing/Code.Styles.axaml"/>
 </Styles>

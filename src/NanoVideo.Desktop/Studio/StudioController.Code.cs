@@ -37,6 +37,7 @@ internal sealed partial class StudioController
         {
             ReleaseInspectorWorker();
             defaultForms.Clear();
+            inspectorViews.Clear();
             pinnedForms.Clear();
             pinnedSections.Clear();
             currentVersion = workingVersion = null;
@@ -105,8 +106,8 @@ internal sealed partial class StudioController
                 RefreshGraph();
             }
         }
-        code.Project = currentVersion?.Build;
-        if (inspectorBuild != InspectorVersion?.Build.CacheKey)
+        code.Project = currentVersion?.EditorBuild;
+        if (inspectorBuild != InspectorVersion?.AvailableEditors.CacheKey)
         {
             ReleaseInspectorWorker();
         }
@@ -176,8 +177,10 @@ internal sealed partial class StudioController
         {
             return;
         }
+        StopEditorWindows();
         trust.Grant(result == 3);
         RefreshCode();
+        RefreshEditorWindows();
         await ReloadAsync();
     }
 

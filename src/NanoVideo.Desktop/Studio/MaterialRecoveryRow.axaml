@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.MaterialRecoveryRow">
+  <StackPanel Spacing="3">
+    <TextBlock x:Name="Title" FontSize="12" Foreground="{DynamicResource WorkbenchText}"
+               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #Title.Text}"/>
+    <Grid x:Name="Fields" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3">
+      <TextBlock x:Name="Status" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}"/>
+      <ComboBox x:Name="MaterialRebindTarget" HorizontalAlignment="Stretch" FontSize="12"/>
+      <Button x:Name="MaterialRebind" Classes="tool" Grid.Column="1"
+              ToolTip.Tip="{DynamicResource NV.MaterialRebind}" AutomationProperties.Name="{DynamicResource NV.MaterialRebind}">
+        <w:WorkbenchIcon Kind="Relink" Width="17" Height="17"/>
+      </Button>
+      <Button x:Name="MaterialRemoveSaved" Classes="tool" Grid.Column="2"
+              ToolTip.Tip="{DynamicResource NV.MaterialRemoveSaved}" AutomationProperties.Name="{DynamicResource NV.MaterialRemoveSaved}">
+        <w:WorkbenchIcon Kind="Trash" Width="17" Height="17"/>
+      </Button>
+    </Grid>
+  </StackPanel>
+</UserControl>

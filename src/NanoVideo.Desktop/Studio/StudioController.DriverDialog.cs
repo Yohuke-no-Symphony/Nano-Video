@@ -1,6 +1,5 @@
 using Avalonia.Controls;
-using Avalonia.Layout;
-using Avalonia.Media;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using static NanoVideo.Desktop.Studio.StudioUi;
@@ -13,24 +12,10 @@ internal sealed partial class StudioController
         int count, Action<PropertyDriver> commit, Func<Window, Guid?, Task<DriverSource[]>>? manageMusic = null)
     {
         var original = previous ?? new PropertyDriver(Guid.NewGuid(), DriverOperation.Add);
-        var body = Column();
+        var model = new DriverEditorViewModel(original);
+        var view = new DriverEditorView(model, original, count);
         var mode = previous is null ? "DriverAddStep" : "DriverEdit";
-        var window = Dialog(UiLanguage.Format("DriverNotice", title, UiLanguage.Get(mode)), body);
-        InspectorRow Field(string key, Control input)
-        {
-            var row = new InspectorRow(UiLanguage.Resource(key), input);
-            input.Name = key;
-            input.HorizontalAlignment = HorizontalAlignment.Stretch;
-            body.Children.Add(row);
-            return row;
-        }
-        var operations = Enum.GetValues<DriverOperation>();
-        var operation = new ComboBox
-        {
-            ItemsSource = operations.Select(op => UiLanguage.Get("Driver" + op)).ToArray(),
-            SelectedIndex = Array.IndexOf(operations, original.Operation)
-        };
-        Field("DriverOperation", operation);
+        var window = Dialog(UiLanguage.Format("DriverNotice", title, UiLanguage.Get(mode)), view);
         var choices = new List<DriverSource> { new(UiLanguage.Get("DriverConstant"), 1) };
         choices.AddRange(sources);
         var first = choices.FindIndex(s => s.Matches(original));
@@ -39,63 +24,19 @@ internal sealed partial class StudioController
             first = choices.Count;
             choices.Add(new(UiLanguage.Get("MusicMissing"), count, original.Source, original.ControllerId, original.Output));
         }
-        var source = new ComboBox { ItemsSource = choices.ToArray(), SelectedIndex = first };
-        var from = Field("DriverSource", source);
-        var channel = new ComboBox();
-        var part = Field("DriverChannel", channel);
-        var value = new DriverValueEditor("DriverAmount", count, original.Value);
-        var amount = Field("DriverAmount", value);
-        var weight = new DriverValueEditor("DriverWeight", 1, original.Weight);
-        var blend = Field("DriverWeight", weight);
-        var minimum = new DriverValueEditor("DriverLow", count, original.Minimum);
-        var maximum = new DriverValueEditor("DriverHigh", count, original.Maximum);
-        var low = Field("DriverLow", minimum);
-        var high = Field("DriverHigh", maximum);
+        var source = view.DriverSource;
+        source.ItemsSource = choices.ToArray();
+        source.SelectedIndex = first;
+        var channel = view.DriverChannel;
         var mapping = original.Mapping ?? new();
-        var convert = new CheckBox { Content = UiLanguage.Get("DriverMap"), IsChecked = original.Mapping is not null };
-        body.Children.Add(convert);
-        var input = new DriverValueEditor("DriverInput", 2, new(mapping.InputMin, mapping.InputMax));
-        var range = Field("DriverInput", input);
-        var outputLow = new DriverValueEditor("DriverLow", count, mapping.OutputMin);
-        var outputHigh = new DriverValueEditor("DriverHigh", count, mapping.OutputMax);
-        var output = Field("DriverOutput", Column(outputLow, outputHigh));
         var selectedCurve = DriverResponse.Find(mapping.Curve);
         var presets = DriverResponse.Presets;
-        var response = new ComboBox
-        {
-            ItemsSource = (selectedCurve == presets.Length ? presets.Append("DriverCustom") : presets)
-                .Select(key => UiLanguage.Get(key)).ToArray(),
-            SelectedIndex = selectedCurve
-        };
-        var curve = Field("DriverResponse", response);
-        var attack = new DriverValueEditor("DriverAttack", 1, mapping.Attack * 1000);
-        var release = new DriverValueEditor("DriverRelease", 1, mapping.Release * 1000);
-        var rise = Field("DriverAttack", attack);
-        var fall = Field("DriverRelease", release);
-        var error = Label("", 12);
-        error.IsVisible = false;
-        error.Foreground = Brush.Parse("#E5AC74");
-
+        view.DriverResponse.ItemsSource = (selectedCurve == presets.Length ? presets.Append("DriverCustom") : presets)
+            .Select(key => UiLanguage.Get(key)).ToArray();
+        view.DriverResponse.SelectedIndex = selectedCurve;
+        var error = view.Error;
         DriverSource Current() => (DriverSource)source.SelectedItem!;
-        void Refresh()
-        {
-            if (operation.SelectedIndex < 0 || source.SelectedIndex < 0)
-            {
-                return;
-            }
-            var op = operations[operation.SelectedIndex];
-            var limit = op == DriverOperation.Clamp;
-            var choice = Current();
-            low.IsVisible = high.IsVisible = limit;
-            blend.IsVisible = op == DriverOperation.Blend;
-            from.IsVisible = !limit;
-            amount.IsVisible = !limit && choice.Constant;
-            part.IsVisible = !limit && choice.Channels > 1;
-            convert.IsVisible = !limit;
-            range.IsVisible = output.IsVisible = curve.IsVisible = !limit && convert.IsChecked == true;
-            rise.IsVisible = fall.IsVisible = range.IsVisible && choice.IsMusic;
-            error.IsVisible = false;
-        }
+
         void ChooseSource()
         {
             if (source.SelectedIndex < 0)
@@ -113,27 +54,25 @@ internal sealed partial class StudioController
             channel.ItemsSource = names;
             channel.SelectedIndex = selected.Matches(original) && original.Channel is { } index && index < channels
                 ? index + (all ? 1 : 0) : 0;
-            Refresh();
+            model.Source = selected;
         }
-        operation.SelectionChanged += (_, _) => Refresh();
         source.SelectionChanged += (_, _) => ChooseSource();
-        convert.IsCheckedChanged += (_, _) => Refresh();
         ChooseSource();
 
         void Apply()
         {
             try
             {
-                var op = operations[operation.SelectedIndex];
+                var op = model.Operation;
                 var selected = op == DriverOperation.Clamp ? choices[0] : Current();
                 var limit = op == DriverOperation.Clamp;
-                var min = limit ? minimum.Read() : original.Minimum;
-                var max = limit ? maximum.Read() : original.Maximum;
-                var ratio = op == DriverOperation.Blend ? weight.Read().X : original.Weight;
-                var mapped = convert.IsVisible && convert.IsChecked == true;
-                var bounds = mapped ? input.Read() : default;
-                var attackSeconds = rise.IsVisible ? attack.Read().Scalar / 1000 : 0;
-                var releaseSeconds = fall.IsVisible ? release.Read().Scalar / 1000 : 0;
+                var min = limit ? view.DriverLow.Read() : original.Minimum;
+                var max = limit ? view.DriverHigh.Read() : original.Maximum;
+                var ratio = op == DriverOperation.Blend ? view.DriverWeight.Read().X : original.Weight;
+                var mapped = model.HasMapping;
+                var bounds = mapped ? view.DriverInput.Read() : default;
+                var attackSeconds = model.HasEnvelope ? view.DriverAttack.Read().Scalar / 1000 : 0;
+                var releaseSeconds = model.HasEnvelope ? view.DriverRelease.Read().Scalar / 1000 : 0;
                 if (attackSeconds < 0 || releaseSeconds < 0 ||
                     limit && Enumerable.Range(0, count).Any(i => min[i] > max[i]) ||
                     op == DriverOperation.Blend && ratio is < 0 or > 1 || mapped && bounds.X == bounds.Y)
@@ -146,12 +85,12 @@ internal sealed partial class StudioController
                     Operation = op, Minimum = min, Maximum = max, Weight = ratio,
                     Source = selected.Address, ControllerId = selected.ControllerId, Output = selected.Output,
                     Channel = selected.Channels > 1 && axis >= 0 ? axis : null,
-                    Value = selected.Constant && !limit ? value.Read() : original.Value,
+                    Value = selected.Constant && !limit ? view.DriverAmount.Read() : original.Value,
                     Mapping = !mapped ? null : mapping with
                     {
-                        InputMin = bounds.X, InputMax = bounds.Y, OutputMin = outputLow.Read(), OutputMax = outputHigh.Read(),
+                        InputMin = bounds.X, InputMax = bounds.Y, OutputMin = view.OutputLow.Read(), OutputMax = view.OutputHigh.Read(),
                         Attack = attackSeconds, Release = releaseSeconds,
-                        Curve = DriverResponse.Curve(response.SelectedIndex, mapping.Curve)
+                        Curve = DriverResponse.Curve(view.DriverResponse.SelectedIndex, mapping.Curve)
                     }
                 });
                 window.Close();
@@ -162,19 +101,12 @@ internal sealed partial class StudioController
                 error.IsVisible = true;
             }
         }
-        var cancel = Button(UiLanguage.Resource("Cancel"), window.Close);
-        cancel.IsCancel = true;
-        var save = Button(UiLanguage.Resource("Apply"), Apply, true);
-        save.Name = "DriverApply";
-        save.IsDefault = true;
-        var buttons = Row(cancel, save);
-        var actions = new Grid { ColumnDefinitions = new("*,Auto"), Children = { buttons } };
-        Grid.SetColumn(buttons, 1);
+        view.Cancel.Command = new RelayCommand(window.Close);
+        view.DriverApply.Command = new RelayCommand(Apply);
         if (manageMusic is not null)
         {
-            var music = Button(UiLanguage.Resource("MusicSources"), () => _ = OpenSources());
-            music.Name = "ManageMusic";
-            actions.Children.Add(music);
+            view.ManageMusic.IsVisible = true;
+            view.ManageMusic.Command = new RelayCommand(() => _ = OpenSources());
             async Task OpenSources()
             {
                 var choice = Current();
@@ -196,8 +128,6 @@ internal sealed partial class StudioController
                 }
             }
         }
-        body.Children.Add(error);
-        body.Children.Add(actions);
         return window;
     }
 }

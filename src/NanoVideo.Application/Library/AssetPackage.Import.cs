@@ -58,7 +58,8 @@ public sealed partial class AssetPackage
                 }
             }
             var folders = package.Folders.Where(item => written.ContainsKey(item.Id)).Select(item =>
-                new AssetFolder(ids[item.Id], item.ParentId is { } parent ? mapped.Id(parent) : AssetFolders.Root,
+                new AssetFolder(ids[item.Id], item.ParentId is { } parent && parent != AssetFolders.Root
+                        ? mapped.Id(parent) : AssetDisk.Folder(target, destinations[item.Id]),
                     Path.GetFileName(destinations[item.Id]))).ToArray();
             var media = package.Assets.Where(item => written.ContainsKey(item.Id)).Select(item => item with
             {
@@ -115,7 +116,8 @@ public sealed partial class AssetPackage
                     KeyValuePair.Create(item.Id, AssetDisk.Folder(next, item.Path)))),
                 Subclips = Merge(next.Subclips, subclips, item => item.Id)
             };
-            var headers = Manifest.External.Where(item => item.Kind == nameof(AssetType.ShaderInclude))
+            var headers = Manifest.External.Where(item => item.Kind == nameof(AssetType.ShaderInclude) ||
+                    item.Path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
                 .Select(item => new ProjectResource(mapped.Id(item.Id), item.Path));
             var origin = package with { Resources = [.. package.Resources, .. headers] };
             var relocated = ShaderIncludes.Relocate(origin, next, written);
@@ -163,11 +165,16 @@ public sealed partial class AssetPackage
             {
                 script = ScriptCopy.Isolate(script, scope);
             }
-            return script with
+            var imported = script with
             {
                 Id = ids[item.Id], Path = paths[item.Path!],
                 SourceHash = target.Scripts.FirstOrDefault(previous => previous.Id == ids[item.Id])?.SourceHash
             };
+            if (item.IsEditorOnly && !imported.IsEditorOnly)
+            {
+                throw Conflict(imported.Path!);
+            }
+            return imported;
         }).ToArray();
     }
 

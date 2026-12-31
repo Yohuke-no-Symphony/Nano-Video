@@ -32,8 +32,7 @@ internal sealed partial class TextFormatBar : UserControl
         }
         revert.Width = 18;
         revert.Height = 22;
-        Grid.SetColumn(revert, 1);
-        Formats.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), Children = { button, revert } });
+        Formats.Children.Add(WorkbenchTemplates.Field(button, revert));
         return button;
     }
 

@@ -276,6 +276,15 @@ internal sealed partial class PlaybackViewModel : ObservableObject
         Range = Range.Zoom(factor, anchor ?? Math.Clamp(Position, Range.Start, Range.Start + Range.Span));
     }
 
+    public void GoToStart() => Seek(0);
+    public void GoToEnd() => Seek(Range.Duration);
+    public void StepBackward() => Step(-1);
+    public void StepForward() => Step(1);
+    public void ZoomIn() => Zoom(2);
+    public void ZoomOut() => Zoom(.5);
+    public void SplitAtCursor() => Editor.Split(Editor.Now);
+    public void InsertTextLayer() => Editor.InsertLayer(ClipKind.Text);
+    public void InsertShapeLayer() => Editor.InsertLayer(ClipKind.Shape);
     public void Fit() => Range = Range.Fit();
     public void Seek(double time) => SeekRequested?.Invoke(Math.Clamp(time, 0, Range.Duration));
     public void Toggle() => ToggleRequested?.Invoke();

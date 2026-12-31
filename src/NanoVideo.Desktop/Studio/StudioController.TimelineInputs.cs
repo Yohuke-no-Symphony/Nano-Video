@@ -34,7 +34,7 @@ internal sealed partial class StudioController
         void Number(PropertyValue value) => set(new() { Value = value });
         Grid Add(Control editor)
         {
-            var grid = new Grid { ColumnDefinitions = new("*"), Children = { editor } };
+            var grid = WorkbenchTemplates.Field(editor);
             panel.Children.Add(new InspectorRow(title, grid));
             return grid;
         }

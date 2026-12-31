@@ -2,6 +2,8 @@
 
 English · [简体中文](components.zh-CN.md)
 
+For layered artwork and reusable motion, see [Animate a layered 2D character](rig-animation.md).
+
 ## Animate a title with particles
 
 1. Create text in the timeline. Select the clip and key its base transform position twice to set a path for the whole title.

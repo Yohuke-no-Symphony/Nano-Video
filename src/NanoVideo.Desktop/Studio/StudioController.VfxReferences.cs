@@ -21,12 +21,9 @@ internal sealed partial class StudioController
         }
         var label = InspectorRow.Description(new UiLabel(() => NodeLabels.Title(source)));
         var locate = WorkbenchIcon.Button("Open", "OpenGraph", () => FocusVfxNode(graph, source));
-        Grid.SetColumn(locate, 1);
-        var value = new Grid
-        {
-            Name = "VfxConnected_" + wire.Input.Replace('.', '_'), Tag = source.Id,
-            ColumnDefinitions = new("*,Auto"), Children = { label, locate }
-        };
+        var value = WorkbenchTemplates.Field(label, locate);
+        value.Name = "VfxConnected_" + wire.Input.Replace('.', '_');
+        value.Tag = source.Id;
         properties.Children.Add(new InspectorRow(title, value, UiLanguage.Resource("GraphConnected")));
     }
 

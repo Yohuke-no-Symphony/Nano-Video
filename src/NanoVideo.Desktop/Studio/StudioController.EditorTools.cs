@@ -25,18 +25,11 @@ internal sealed partial class StudioController
             await Choose(Window, UiLanguage.Get("EditorToolNew"), UiLanguage.Get("EditorToolEmpty"), UiLanguage.Get("Ok"));
             return;
         }
-        var picker = new ComboBox
+        var dialog = new PickerDialog(UiLanguage.Get("EditorToolNew"), tools.Select(tool => tool.MenuPath).ToArray(),
+            "EditorToolRun", cancelFirst: true);
+        if (await dialog.ShowDialog<bool>(Window) && dialog.Picker.SelectedIndex >= 0)
         {
-            ItemsSource = tools.Select(tool => tool.MenuPath).ToArray(), SelectedIndex = 0,
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var actions = Row();
-        var dialog = Dialog(UiLanguage.Get("EditorToolNew"), Column(picker, actions));
-        actions.Children.Add(Button(UiLanguage.Resource("Cancel"), dialog.Close));
-        actions.Children.Add(Button(UiLanguage.Resource("EditorToolRun"), () => dialog.Close(true), true));
-        if (await dialog.ShowDialog<bool>(Window) && picker.SelectedIndex >= 0)
-        {
-            await RunEditorToolAsync(tools[picker.SelectedIndex].ScriptId);
+            await RunEditorToolAsync(tools[dialog.Picker.SelectedIndex].ScriptId);
         }
     }
 

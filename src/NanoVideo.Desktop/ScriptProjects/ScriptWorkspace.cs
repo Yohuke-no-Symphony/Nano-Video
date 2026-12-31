@@ -96,7 +96,7 @@ public static class ScriptWorkspace
             entries.AppendLine($"    <{tag} Include=\"{name}\" Link=\"{links.PathFor(script)}\" />");
             sync.AddSource(name, script);
         }
-        foreach (var fileItem in file.Document.Resources.Where(r => !r.Missing && r.Extension == ".hlsli").OrderBy(r => r.Id))
+        foreach (var fileItem in file.Document.Resources.Where(r => !r.Missing && r.Extension is ".hlsli" or ".axaml").OrderBy(r => r.Id))
         {
             var path = SecurityElement.Escape(fileItem.Path.Replace("%", "%25").Replace("$", "%24")
                 .Replace("@", "%40").Replace(";", "%3B").Replace("*", "%2A").Replace("?", "%3F"));

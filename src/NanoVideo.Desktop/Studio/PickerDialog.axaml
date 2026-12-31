@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NanoVideo.Desktop.Studio.PickerDialog" x:Name="PickerWindow"
+        CanResize="False" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <StackPanel Spacing="9" Margin="20">
+    <ComboBox x:Name="Picker" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding #PickerWindow.Title}"/>
+    <StackPanel x:Name="Actions" Orientation="Horizontal" Spacing="6">
+      <Button x:Name="Accept" Classes="primary"/>
+      <Button x:Name="Cancel" IsCancel="True" Content="{DynamicResource NV.Cancel}"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

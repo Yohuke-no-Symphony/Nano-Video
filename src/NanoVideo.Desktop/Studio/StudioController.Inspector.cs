@@ -18,19 +18,7 @@ internal sealed partial class StudioController
     private void Section(string icon, UiLabel title, Control? action = null, Panel? panel = null)
     {
         panel ??= properties;
-        var heading = WorkbenchIcon.Caption(icon, title);
-        heading.Children.OfType<TextBlock>().Single().FontWeight = FontWeight.SemiBold;
-        var top = new Grid { ColumnDefinitions = new("*,Auto"), Children = { heading }, MinHeight = 23 };
-        if (action is not null)
-        {
-            Grid.SetColumn(action, 1);
-            top.Children.Add(action);
-        }
-        panel.Children.Add(new Border
-        {
-            BorderThickness = new(0, panel.Children.Count == 0 ? 0 : 1, 0, 0),
-            BorderBrush = Brush.Parse("#363A3E"), Margin = new(0, 3, 0, 0), Padding = new(0, 4, 0, 0), Child = top
-        });
+        panel.Children.Add(new InspectorHeading(icon, title, action, panel.Children.Count == 0));
     }
 
     private void ProjectOverview()

@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Timeline"
+             x:Class="NanoVideo.Desktop.Timeline.TimelineSummary" x:DataType="t:PlaybackViewModel">
+  <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+    <StackPanel x:Name="Parents" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"/>
+    <TextBlock x:Name="TimelineName" Classes="timing" MaxWidth="125"/>
+    <TextBlock x:Name="RangeLabel" Classes="timing" MaxWidth="210"/>
+  </StackPanel>
+</UserControl>

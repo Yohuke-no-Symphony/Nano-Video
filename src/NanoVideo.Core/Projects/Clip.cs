@@ -62,6 +62,23 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
             }
         }
     }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RigInstance? Rig
+    {
+        get => (ComponentStack.Content as RigContent)?.Instance;
+        init
+        {
+            if (ComponentStack.Content is RigContent source)
+            {
+                ComponentStack = ComponentStack with { Content = source with { Instance = value } };
+            }
+            else if (value is not null)
+            {
+                throw new ArgumentException(nameof(Rig));
+            }
+        }
+    }
+
     public TextLayer? Text
     {
         get => (ComponentStack.Content as TextContent)?.Text;
@@ -121,6 +138,8 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public SuspendedCompositionOverride[]? SuspendedOverrides { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EffectInstance[]? SuspendedGenerators { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SuspendedRig[]? SuspendedRigs { get; init; }
     public string? FieldName { get; init; }
     public Guid? StyleLink { get; init; }
     public Guid? AnimationLink { get; init; }
@@ -146,7 +165,7 @@ public sealed record Clip(Guid Id, string Name, ClipKind Kind, double Start, dou
     public bool HasSound => !ContentDisabled && (Kind == ClipKind.Audio || (Kind is ClipKind.Video or ClipKind.Composition && IncludeAudio));
     [JsonIgnore]
     public bool HasPicture => (!ContentDisabled && Kind is ClipKind.Video or ClipKind.Image or ClipKind.Effect or ClipKind.Text
-        or ClipKind.Shape or ClipKind.Composition or ClipKind.Adjustment) ||
+        or ClipKind.Shape or ClipKind.Composition or ClipKind.Adjustment or ClipKind.Rig) ||
         Effects.Any(e => e.Role == EffectRole.VisualEffect && e.Enabled && !e.MissingDependency && e.UsesGraph);
     public EffectInstance? Generator
     {

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -19,11 +20,12 @@ internal sealed partial class StudioController
         var document = Document;
         var instance = LayerEffectApplication.Create(document, asset);
         var ports = asset.Definition!.Ports.Where(port => port.Kind != LayerEffectPortKind.Value).ToArray();
-        var fields = Column();
-        var actions = Row();
-        var scroll = new ScrollViewer { Content = fields, MaxHeight = 410 };
-        var dialog = Dialog(asset.Name, Column(scroll, actions));
-        var accept = Button(UiLanguage.Resource("Ok"), () => dialog.Close(true), true);
+        var body = new EffectInputsView();
+        var fields = body.Fields;
+        var dialog = Dialog(asset.Name, body);
+        var accept = body.Accept;
+        accept.Command = new RelayCommand(() => dialog.Close(true));
+        body.Cancel.Command = new RelayCommand(() => dialog.Close(false));
         bool Ready() => ports.All(port => instance.Bindings.ContainsKey(port.Id.ToString("N")));
         foreach (var port in ports)
         {
@@ -63,9 +65,7 @@ internal sealed partial class StudioController
         {
             return instance;
         }
-        accept.IsDefault = true;
         accept.IsEnabled = Ready();
-        actions.Children.AddRange([accept, Button(UiLanguage.Resource("Cancel"), () => dialog.Close(false))]);
         return await dialog.ShowDialog<bool>(Window) && ProjectId == project && revision == Revision &&
             !closing && document == Document && Ready() ? instance : null;
     }

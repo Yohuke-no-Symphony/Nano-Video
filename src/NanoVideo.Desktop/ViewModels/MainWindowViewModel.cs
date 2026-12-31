@@ -10,6 +10,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
         this.project = project;
     }
 
+    public QuickActionViewModel SaveAction { get; } = new();
+    public QuickActionViewModel UndoAction { get; } = new();
+    public QuickActionViewModel RedoAction { get; } = new();
+    public QuickActionViewModel ExportAction { get; } = new();
+
+    internal QuickActionViewModel? QuickAction(string id) => id switch
+    {
+        "Save" => SaveAction,
+        "Undo" => UndoAction,
+        "Redo" => RedoAction,
+        "Export" => ExportAction,
+        _ => null
+    };
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
     [NotifyPropertyChangedFor(nameof(CanvasSizeText))]

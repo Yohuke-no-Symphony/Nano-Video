@@ -7,6 +7,14 @@
         Title="{Binding Title}" WindowStartupLocation="CenterOwner"
         Width="850" Height="514" MinWidth="732" MinHeight="390">
   <Window.Resources>
+    <DataTemplate x:Key="TemplateGroup">
+      <wb:InspectorSection>
+        <StackPanel Spacing="4" Margin="8,0,0,0"/>
+      </wb:InspectorSection>
+    </DataTemplate>
+    <DataTemplate x:Key="TemplateList" x:DataType="local:ProjectTemplateGroup">
+      <ListBox ItemsSource="{Binding Choices}" SelectionChanged="OnChoiceSelected"/>
+    </DataTemplate>
     <DataTemplate x:Key="TemplateChoice" x:DataType="local:ProjectChoice">
       <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8" ToolTip.Tip="{Binding Name}">
         <wb:WorkbenchIcon Kind="{Binding Icon}" VerticalAlignment="Center" />

@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:assets="using:NanoVideo.Desktop.Assets"
+             x:Class="NanoVideo.Desktop.Workbench.AssetReferencePicker">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Choice" x:DataType="x:String">
+      <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid x:Name="LayoutGrid" ColumnDefinitions="*,Auto">
+    <Button x:Name="AssetPreviewField" Padding="8,3" MinWidth="0" HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch" AutomationProperties.HelpText="{DynamicResource NV.InspectorLocate}">
+      <Grid x:Name="FieldContent" ColumnDefinitions="Auto,*">
+        <Border x:Name="Preview" CornerRadius="3" ClipToBounds="True" IsVisible="False" DataContext="{x:Null}" x:DataType="assets:AssetChoice">
+          <Panel>
+            <w:WorkbenchIcon x:Name="AssetIcon" Classes="asset" Kind="{Binding Icon}"/>
+            <assets:AssetThumbnail x:Name="Thumbnail" Stretch="Uniform" DecodeWidth="96"/>
+          </Panel>
+        </Border>
+        <TextBlock x:Name="Caption" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      </Grid>
+    </Button>
+    <Button x:Name="BrowseAsset" Grid.Column="1" Classes="tool" Padding="2"
+            ToolTip.Tip="{DynamicResource NV.InspectorSelectAsset}" AutomationProperties.Name="{DynamicResource NV.InspectorSelectAsset}">
+      <PathIcon Width="14" Height="14" Data="M 7,0 A 7,7 0 1 0 7,14 A 7,7 0 1 0 7,0 M 7,1.6 A 5.4,5.4 0 1 0 7,12.4 A 5.4,5.4 0 1 0 7,1.6 M 7,5 A 2,2 0 1 0 7,9 A 2,2 0 1 0 7,5"/>
+    </Button>
+    <Border x:Name="AssetDropHint" Grid.ColumnSpan="2" IsVisible="False" IsHitTestVisible="False" Padding="6,2"
+            BorderThickness="1" CornerRadius="4" Background="#182426">
+      <TextBlock x:Name="Hint" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </Border>
+  </Grid>
+</UserControl>

@@ -545,7 +545,7 @@ internal sealed partial class TimelineEditorViewModel
                     IEnumerable<string> properties = picture ? TransformChannels.Properties : [];
                     if (clip is not null)
                     {
-                        properties = properties.Concat(LayerChannels.Properties(clip));
+                        properties = properties.Concat(LayerChannels.Properties(clip).Where(p => !RigChannels.IsChannel(p)));
                     }
                     if (sound)
                     {
@@ -554,6 +554,13 @@ internal sealed partial class TimelineEditorViewModel
                     foreach (var property in properties)
                     {
                         Add(t, depth + 1, locked, clip, property: property, label: UiLanguage.Get("Channel" + property));
+                    }
+                    if (clip?.Rig is not null)
+                    {
+                        foreach (var (key, label) in RigRows(clip))
+                        {
+                            Add(t, depth + 1, locked, clip, property: key, label: label);
+                        }
                     }
                 }
                 if (keys is not null && clip is not null)

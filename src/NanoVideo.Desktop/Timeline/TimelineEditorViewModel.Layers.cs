@@ -6,6 +6,11 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class TimelineEditorViewModel
 {
+    private WeakReference<TextLayer>? textWithRemovedCues;
+
+    internal bool HasRemovedCues(TextLayer text) =>
+        textWithRemovedCues is not null && textWithRemovedCues.TryGetTarget(out var edited) && ReferenceEquals(edited, text);
+
     public void InsertLayer(ClipKind kind, Guid? targetId = null, double? at = null)
     {
         if (kind is not (ClipKind.Shape or ClipKind.Text or ClipKind.Adjustment or ClipKind.Empty))
@@ -38,8 +43,16 @@ internal sealed partial class TimelineEditorViewModel
 
     public void ChangeText(Guid id, string content)
     {
-        Commit(sequence => TimelineProperties.ChangeClip(sequence, id, old => old.Text is { } text
-            ? old with { Text = TextStyles.Replace(text, content) } : old));
+        Commit(sequence => TimelineProperties.ChangeClip(sequence, id, old =>
+        {
+            if (old.Text is not { } text)
+            {
+                return old;
+            }
+            var next = TextStyles.Replace(text, content);
+            textWithRemovedCues = next.Timing.Length < text.Timing.Length ? new(next) : null;
+            return old with { Text = next };
+        }));
     }
 
     public void ChangePoints(Guid id, bool mask, BezierPoint[] points, bool previewOnly = false)

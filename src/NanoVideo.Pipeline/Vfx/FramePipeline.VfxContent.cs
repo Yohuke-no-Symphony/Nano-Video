@@ -26,15 +26,16 @@ internal sealed partial class FramePipeline
         var local = seconds - source.Start;
         var sample = new TimelineSample(seconds, [], null) { Properties = properties };
         var layer = sample.Layer(source, local);
+        var timing = ComponentMotion.Timing(layer, local);
         var motion = ComponentMotion.Text(layer, local, properties);
         // Cache only local outlines. Map sample points directly for translation and rotation. Rasterize again for glyph deformation or mask changes.
-        if (state.ContentMask is null || state.Painted != layer || motion is not null)
+        if (state.ContentMask is null || state.Painted != layer || motion is not null || timing is not null)
         {
             var bounds = ContentBounds(layer);
             Action<SKCanvas> draw;
             if (layer.Text is { } text)
             {
-                draw = canvas => TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts);
+                draw = canvas => TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts, timing: timing);
             }
             else if (layer.Shape is { } shape)
             {

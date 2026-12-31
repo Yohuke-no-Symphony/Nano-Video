@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Workbench;
@@ -6,7 +7,7 @@ using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.CodeEditing;
 
-internal sealed class CodeDocument
+internal sealed class CodeDocument : ObservableObject
 {
     private static readonly string[] shaderKeywords =
     [
@@ -16,7 +17,23 @@ internal sealed class CodeDocument
         "length", "normalize", "dot", "smoothstep", "step", "frac", "exp", "min", "max"
     ];
 
-    internal VisualNode? Node { get; private set; }
+    private VisualNode? node;
+
+    internal VisualNode? Node
+    {
+        get => node;
+        private set
+        {
+            if (SetProperty(ref node, value))
+            {
+                OnPropertyChanged(nameof(IsActive));
+                OnPropertyChanged(nameof(Language));
+            }
+        }
+    }
+
+    public bool IsActive => Node is not null;
+    public string Language => IsShader ? "HLSL" : "C#";
     internal ProjectScripts? Project { get; set; }
     internal string Source { get; set; } = "";
     internal bool IsShader => Node?.Kind == "Shader";

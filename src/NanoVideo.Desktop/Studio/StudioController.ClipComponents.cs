@@ -124,6 +124,10 @@ internal sealed partial class StudioController
         var sourceRow = new InspectorRow(UiLanguage.Resource("InspectorSource"),
             PrimarySourcePicker(document, clip, locked, Replace));
         properties.Children.Add(sourceRow);
+        if (clip.Rig is { } rig)
+        {
+            InspectRig(track, clip, rig, locked);
+        }
         if (clip.Kind is ClipKind.Video or ClipKind.Audio or ClipKind.Image or ClipKind.Midi)
         {
             VariableBinding(sourceRow, clip.Id, nameof(Clip.AssetId));
@@ -134,6 +138,7 @@ internal sealed partial class StudioController
         }
         properties.Children.Add(preserveSound);
         InspectSuspendedGenerators(clip, locked, source => Replace(source));
+        InspectSuspendedRigs(clip, locked, source => Replace(source));
         InspectSuspendedOverrides(clip, locked);
         if (clip.ContentMaterial is null && ComponentCatalog.Get(EffectRole.ContentMaterial).Compatible(clip.Kind))
         {
@@ -160,9 +165,9 @@ internal sealed partial class StudioController
     {
         var compositions = CompositionGraph.Candidates(document);
         var generators = document.Graphs.Where(graph => graph.Kind == GraphKind.Generator && graph.HasTimelineOutput).ToArray();
-        var selected = clip.AssetId ?? clip.CompositionId ?? clip.Generator?.GraphId;
+        var selected = clip.AssetId ?? clip.CompositionId ?? clip.Generator?.GraphId ?? clip.Rig?.RigId;
         var target = new AssetReferenceField(clip.Id, nameof(ClipComponentStack.Content),
-            ["Image", "Video", "Audio", "Midi", "Timeline", "Graph"], selected, true) { Locked = locked };
+            ["Image", "Video", "Audio", "Midi", "Timeline", "Graph", "Rig"], selected, true) { Locked = locked };
         var name = clip.Kind switch
         {
             ClipKind.Image or ClipKind.Video or ClipKind.Audio or ClipKind.Midi => "InspectorClipSource",
@@ -174,6 +179,7 @@ internal sealed partial class StudioController
             .. document.Assets.Select(asset => ((Guid?)asset.Id, asset.Name)),
             .. compositions.Select(timeline => ((Guid?)timeline.Id, timeline.Name)),
             .. generators.Select(graph => ((Guid?)graph.Id, graph.Name)),
+            .. document.Resources.Where(r => r.Extension == ".nvrig" && !r.Missing).Select(r => ((Guid?)r.Id, r.Name)),
             (null, UiLanguage.Get("ComponentAssetEmpty"))
         ];
         var builtins = builtinContent.Select(entry => new BuiltinChoice(entry.Kind.ToString(),
@@ -194,6 +200,10 @@ internal sealed partial class StudioController
                 if (id is null)
                 {
                     replace(null, null);
+                }
+                else if (document.Resources.FirstOrDefault(r => r.Id == id && r.Extension == ".nvrig") is { } rig)
+                {
+                    replace(new RigContent { Instance = new(rig.Id) }, null);
                 }
                 else if (compositions.FirstOrDefault(item => item.Id == id) is { } child)
                 {

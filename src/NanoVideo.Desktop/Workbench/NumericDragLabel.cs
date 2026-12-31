@@ -18,7 +18,7 @@ internal sealed class NumericDragLabel : TextBlock
         set => SetValue(InputProperty, value);
     }
 
-    private readonly double step;
+    internal double Step { get; set; }
     private IPointer? pointer;
     private TopLevel? root;
     private string? original;
@@ -37,7 +37,7 @@ internal sealed class NumericDragLabel : TextBlock
 
     private NumericDragLabel(double step)
     {
-        this.step = step;
+        Step = step;
         Background = Brushes.Transparent;
         Cursor = new(StandardCursorType.SizeWestEast);
         Focusable = true;
@@ -46,7 +46,7 @@ internal sealed class NumericDragLabel : TextBlock
         Padding = new(0, 5);
         MinWidth = 16;
         FontSize = 12;
-        Foreground = Brush.Parse("#AEB6BC");
+        Classes.Add("numericDrag");
     }
 
     protected override Type StyleKeyOverride => typeof(TextBlock);
@@ -100,10 +100,10 @@ internal sealed class NumericDragLabel : TextBlock
             return;
         }
         var delta = e.GetPosition(root).X - origin;
-        var value = initial + delta * step;
+        var value = initial + delta * Step;
         if (SnapToStep && delta != 0)
         {
-            value = Math.Round(value / step) * step;
+            value = Math.Round(value / Step) * Step;
         }
         value = Math.Clamp(value, Minimum, Maximum);
         if (value != current)
@@ -156,6 +156,8 @@ internal sealed class NumericDragLabel : TextBlock
             Finish(false);
         }
     }
+
+    internal void CancelDrag() => Finish(false);
 
     private void Finish(bool commit)
     {

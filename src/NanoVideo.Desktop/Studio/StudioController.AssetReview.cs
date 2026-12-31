@@ -13,11 +13,10 @@ internal sealed partial class StudioController
     {
         var plan = await Task.Run(() => new EditorAssetPlan(file, changes.AssetEdits));
         checkCurrent();
-        var actions = Row();
-        var summary = new ScrollViewer { Content = Label(plan.Summary), MaxHeight = 440 };
-        var dialog = Dialog(title, Column(summary, actions), 620);
-        actions.Children.Add(Button(UiLanguage.Resource("Cancel"), dialog.Close));
-        actions.Children.Add(Button(UiLanguage.Resource("EditorToolApply"), () => dialog.Close(true), true));
+        var body = new ReviewView(summary: plan.Summary, maxHeight: 440);
+        var dialog = Dialog(title, body, 620);
+        body.Actions.Children.Add(Button(UiLanguage.Resource("Cancel"), dialog.Close));
+        body.Actions.Children.Add(Button(UiLanguage.Resource("EditorToolApply"), () => dialog.Close(true), true));
         if (!await dialog.ShowDialog<bool>(Window))
         {
             return false;

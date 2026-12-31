@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Timeline"
+             xmlns:tasks="using:NanoVideo.Desktop.Tasks"
+             x:Class="NanoVideo.Desktop.Timeline.PreviewPanel" x:DataType="t:PlaybackViewModel">
+  <Grid RowDefinitions="*,Auto" ClipToBounds="True">
+    <Grid x:Name="PreviewViewport" Background="#111315" ClipToBounds="True">
+      <StackPanel VerticalAlignment="Center" Spacing="10">
+        <TextBlock x:Name="Hint" Classes="timing" HorizontalAlignment="Center" MaxWidth="440" Margin="10,0"/>
+        <tasks:TaskProgressView x:Name="Progress" DataContext="{x:Null}" MaxWidth="280" Margin="16,0" IsHitTestVisible="False"/>
+        <Button x:Name="RetryPreview" Command="{Binding RetryPreview}" IsVisible="{Binding CanRetryPreview}"
+                HorizontalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+            <w:WorkbenchIcon Kind="Refresh" Width="16" Height="16"/>
+            <TextBlock FontSize="12" VerticalAlignment="Center" Text="{DynamicResource NV.Tasks.RetryPreview}"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <t:CanvasTextEditor x:Name="CanvasEditor"/>
+      <Border x:Name="PreviewFidelity" IsHitTestVisible="False" IsVisible="False" CornerRadius="4"
+              HorizontalAlignment="Left" VerticalAlignment="Top" Background="#D029323F" Padding="7,3" Margin="8">
+        <TextBlock x:Name="Indicator" Foreground="White" FontSize="11"/>
+      </Border>
+    </Grid>
+    <t:TransportBar x:Name="Transport" Grid.Row="1">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="1">
+        <Button x:Name="PreviewFrameRate" Classes="flat selector" AutomationProperties.Name="{DynamicResource NV.PreviewFrameRate}"/>
+        <Button x:Name="AddTextLayer" Classes="tool" Command="{Binding InsertTextLayer}"
+                ToolTip.Tip="{DynamicResource NV.NewTextLayer}" AutomationProperties.Name="{DynamicResource NV.NewTextLayer}">
+          <w:WorkbenchIcon Kind="TextLayer" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="AddShapeLayer" Classes="tool" Command="{Binding InsertShapeLayer}"
+                ToolTip.Tip="{DynamicResource NV.NewShapeLayer}" AutomationProperties.Name="{DynamicResource NV.NewShapeLayer}">
+          <w:WorkbenchIcon Kind="ShapeLayer" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="QualityButton" Classes="flat selector" AutomationProperties.Name="{DynamicResource NV.PreviewQuality}"/>
+        <ToggleButton x:Name="SimplifiedPreview" Classes="tool" IsChecked="{Binding SimplifiedPreview, Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.SimplifiedPreview}" ToolTip.Tip="{DynamicResource NV.SimplifiedPreviewTip}">
+          <w:WorkbenchIcon Kind="SimplifiedPreview" Width="16" Height="16"/>
+        </ToggleButton>
+        <ToggleButton x:Name="PreviewTransparencyGrid" Classes="tool" IsChecked="{Binding TransparencyGrid, Mode=TwoWay}"
+                      AutomationProperties.Name="{DynamicResource NV.SourceAlpha}" ToolTip.Tip="{DynamicResource NV.SourceAlpha}">
+          <w:WorkbenchIcon Kind="SourceGrid" Width="16" Height="16"/>
+        </ToggleButton>
+        <Button x:Name="PreviewZoomOut" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.ShrinkPreview}" AutomationProperties.Name="{DynamicResource NV.ShrinkPreview}">
+          <w:WorkbenchIcon Kind="Minus" Width="17" Height="17"/>
+        </Button>
+        <TextBlock x:Name="PreviewScale" Classes="timing" Width="46" TextAlignment="Center" Text="{DynamicResource NV.SequenceFit}"/>
+        <Button x:Name="PreviewZoomIn" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.ZoomPreview}" AutomationProperties.Name="{DynamicResource NV.ZoomPreview}">
+          <w:WorkbenchIcon Kind="Plus" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="PreviewFit" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.FitPreview}" AutomationProperties.Name="{DynamicResource NV.FitPreview}">
+          <w:WorkbenchIcon Kind="Fit" Width="17" Height="17"/>
+        </Button>
+      </StackPanel>
+    </t:TransportBar>
+  </Grid>
+</UserControl>

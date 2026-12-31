@@ -1,0 +1,189 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:n="using:NanoVideo.Desktop.NodeEditor"
+                    xmlns:w="using:NanoVideo.Desktop.Workbench">
+  <DataTemplate x:Key="Workbench.InspectorPage">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="12" Spacing="6"/>
+    </ScrollViewer>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.EditorFallback">
+    <ScrollViewer>
+      <StackPanel Spacing="6"/>
+    </ScrollViewer>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.WindowLayout">
+    <Grid RowDefinitions="Auto,*">
+      <w:WindowHeader/>
+    </Grid>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.FormRow">
+    <StackPanel Orientation="Horizontal" Spacing="6"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.FormColumn">
+    <StackPanel Spacing="9"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.AddKey" x:DataType="w:InspectorValue">
+    <Button Grid.Column="2" Classes="tool" Command="{Binding AddKey}"
+            ToolTip.Tip="{DynamicResource NV.SequenceAddKey}" AutomationProperties.Name="{DynamicResource NV.SequenceAddKey}">
+      <w:WorkbenchIcon Kind="Keyframe" Height="17" Width="17"/>
+    </Button>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.Toggle" x:DataType="w:InspectorToggle">
+    <CheckBox IsChecked="{Binding Checked, Mode=TwoWay}"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.MarkerAlignment" x:DataType="w:InspectorToggle">
+    <CheckBox x:Name="CompositionAlignmentMarker" AutomationProperties.Name="{DynamicResource NV.CompositionAlignmentMarker}"
+              IsChecked="{Binding Checked, Mode=TwoWay}">
+      <TextBlock Text="{DynamicResource NV.CompositionAlignmentMarker}" TextWrapping="Wrap"/>
+    </CheckBox>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.ClipSpeed" x:DataType="w:InspectorValue">
+    <w:InspectorRow TitleKey="SequenceSpeed"><w:InspectorEntry/></w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.RigSource" x:DataType="w:InspectorValue">
+    <w:InspectorRow TitleKey="Rig.In"><w:InspectorEntry/></w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.TrackInspector" x:DataType="w:TrackInspectorFields">
+    <StackPanel Spacing="6">
+      <w:InspectorRow TitleKey="SequenceName"><w:InspectorEntry DataContext="{Binding Name}"/></w:InspectorRow>
+      <w:InspectorRow TitleKey="SequenceLock"><CheckBox IsChecked="{Binding Locked.Checked, Mode=TwoWay}"/></w:InspectorRow>
+      <w:InspectorRow TitleKey="SequenceVisible"><CheckBox IsChecked="{Binding Visible.Checked, Mode=TwoWay}"/></w:InspectorRow>
+      <w:InspectorRow TitleKey="SequenceMute"><CheckBox IsChecked="{Binding Muted.Checked, Mode=TwoWay}"/></w:InspectorRow>
+      <w:InspectorRow TitleKey="SequenceSolo"><CheckBox IsChecked="{Binding Solo.Checked, Mode=TwoWay}"/></w:InspectorRow>
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.ClipInspector" x:DataType="w:ClipInspectorFields">
+    <StackPanel Spacing="6">
+      <w:InspectorRow TitleKey="SequenceName"><w:InspectorEntry DataContext="{Binding Name}"/></w:InspectorRow>
+      <w:InspectorRow TitleKey="SequenceStart"><w:InspectorEntry DataContext="{Binding Start}"/></w:InspectorRow>
+      <w:InspectorRow TitleKey="SequenceDuration"><w:InspectorEntry DataContext="{Binding Duration}"/></w:InspectorRow>
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.SoundInspector" x:DataType="w:SoundInspectorFields">
+    <StackPanel Spacing="6">
+      <w:InspectorRow TitleKey="SequenceMute"><CheckBox IsChecked="{Binding Muted.Checked, Mode=TwoWay}"/></w:InspectorRow>
+      <w:InspectorRow TitleKey="SequenceFadeIn"><w:InspectorEntry DataContext="{Binding FadeIn}"/></w:InspectorRow>
+      <w:InspectorRow TitleKey="SequenceFadeOut"><w:InspectorEntry DataContext="{Binding FadeOut}"/></w:InspectorRow>
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeLabel" x:DataType="n:NodeLabelDraft">
+    <TextBox Text="{Binding Text, Mode=TwoWay}"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeName" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="SequenceName">
+      <TextBox Text="{Binding Name.Text, Mode=TwoWay}"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodePortType" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphPortType">
+      <ComboBox ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType, Mode=TwoWay}"
+                IsEnabled="{Binding CanChangeType}" HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeNumber" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphDefaultNumber" IsVisible="{Binding Number}">
+      <TextBox Text="{Binding DefaultValue, Mode=TwoWay}"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeDefaultVector" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphDefaultNumber" IsVisible="{Binding Vector}">
+      <w:VectorEditor Step="0.01" UseTextDrafts="True" DraftX="{Binding DefaultX}" DraftY="{Binding DefaultY}"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeGain" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphGain">
+      <TextBox Text="{Binding Gain, Mode=TwoWay}"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeColor" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphColor">
+      <TextBox Text="{Binding Color, Mode=TwoWay}" MinWidth="0" Padding="4,3"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeSecondary" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphSecondaryColor">
+      <TextBox Text="{Binding Secondary, Mode=TwoWay}" MinWidth="0" Padding="4,3"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeVariable" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphVariableName">
+      <TextBox Text="{Binding Variable.Text, Mode=TwoWay}"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeAnchor" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="ChannelAnchor">
+      <w:VectorEditor Step="0.005" UseTextDrafts="True" DraftX="{Binding AnchorX}" DraftY="{Binding AnchorY}"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeSpeed" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphSpeed">
+      <TextBox Text="{Binding Speed, Mode=TwoWay}"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeSwitchTime" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorRow TitleKey="GraphLayoutSwitch">
+      <TextBox Text="{Binding SwitchTime, Mode=TwoWay}"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeStyle" x:DataType="n:NodeInspectorDraft">
+    <w:InspectorSection Title="{DynamicResource NV.GroupAdvancedStyle}">
+      <TextBox x:Name="NoteStyle" Text="{Binding Style, Mode=TwoWay}" AcceptsReturn="True"
+               MinHeight="90" MaxHeight="240" TextWrapping="Wrap"/>
+    </w:InspectorSection>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.NodeOperation">
+    <w:InspectorRow>
+      <ComboBox HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.ApplyNode" x:DataType="n:NodeInspectorDraft">
+    <Button Classes="primary" Command="{Binding Apply}" Content="{Binding ApplyLabel}"
+            HorizontalContentAlignment="Center" Padding="10,5" FontSize="12"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.TextContent">
+    <w:InspectorRow TitleKey="LayerContent">
+      <TextBox x:Name="StyleContent" AcceptsReturn="True" MinHeight="56" MaxHeight="148" TextWrapping="Wrap"/>
+    </w:InspectorRow>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.ColorSwatch">
+    <Button Classes="tool" Width="26" Height="24" MinHeight="0" Margin="2,0,0,0" ToolTip.Tip="{DynamicResource NV.ColorChoose}">
+      <Border Width="18" Height="18" CornerRadius="3" ClipToBounds="True">
+        <Panel>
+          <Grid ColumnDefinitions="*,*" RowDefinitions="*,*" Background="LightGray">
+            <Border Background="Gray"/>
+            <Border Grid.Row="1" Grid.Column="1" Background="Gray"/>
+          </Grid>
+          <Border Background="{Binding $parent[Button].Tag}"/>
+        </Panel>
+      </Border>
+    </Button>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.Field">
+    <Grid ColumnDefinitions="*"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.FieldWithAction">
+    <Grid ColumnDefinitions="*,Auto"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.AnimatedField">
+    <Grid ColumnDefinitions="*,Auto,Auto"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.DrivenField">
+    <Grid ColumnDefinitions="*,28"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.FieldGroup">
+    <StackPanel Spacing="6"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.CompactFieldGroup">
+    <StackPanel Spacing="5"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.ConnectionList">
+    <StackPanel Spacing="3"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.HorizontalGroup">
+    <Grid ColumnSpacing="6"/>
+  </DataTemplate>
+  <DataTemplate x:Key="Workbench.Presets">
+    <WrapPanel ItemSpacing="4" LineSpacing="4"/>
+  </DataTemplate>
+</ResourceDictionary>

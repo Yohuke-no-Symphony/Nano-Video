@@ -16,18 +16,19 @@ public sealed record EditorChangeSet(long Revision, Guid TimelineId)
     public bool IsEmpty => AssetEdits.Length == 0 && !HasTimelineChanges;
 
     [JsonIgnore]
-    public bool HasTimelineChanges => AddTracks.Length + AddClips.Length + TextChanges.Length + Bindings.Length + BlackboardEdits.Length != 0;
+    public bool HasTimelineChanges => AddTracks.Length + AddClips.Length + TextChanges.Length + TimingChanges.Length + Bindings.Length + BlackboardEdits.Length != 0;
 
     public EditorTrackAddition[] AddTracks { get; init; } = [];
     public EditorClipAddition[] AddClips { get; init; } = [];
     public EditorTextChange[] TextChanges { get; init; } = [];
+    public EditorTimingChange[] TimingChanges { get; init; } = [];
     public EditorBinding[] Bindings { get; init; } = [];
 
     /// <summary>Validates the edit allowlist and data structure. The host must also check live dependencies, locks, conflicts and project constraints before applying edits.</summary>
     public bool IsValidFor(EditorSnapshot snapshot)
     {
         if (Revision != snapshot.Revision || TimelineId != snapshot.TimelineId ||
-            AddTracks is null || AddClips is null || TextChanges is null || Bindings is null || AssetEdits is null ||
+            AddTracks is null || AddClips is null || TextChanges is null || TimingChanges is null || Bindings is null || AssetEdits is null ||
             BlackboardEdits is null || BlackboardEdits.Any(edit => edit is null || !edit.Allowed()) ||
             AssetEdits.Length > 0 && (HasTimelineChanges || AssetEdits.Any(edit =>
                 edit is null || !Enum.IsDefined(edit.Operation) || edit.Id == Guid.Empty)))
@@ -42,11 +43,14 @@ public sealed record EditorChangeSet(long Revision, Guid TimelineId)
         ids.UnionWith(snapshot.Variables.Select(variable => variable.Id));
         ids.Add(Guid.Empty);
         var changedText = new HashSet<Guid>();
+        var changedTiming = new HashSet<Guid>();
         return BlackboardEdits.Where(edit => edit.Operation == EditorBlackboardOperation.Add).All(edit => ids.Add(edit.VariableId)) &&
             AddTracks.All(track => track is not null && ids.Add(track.Id) && !string.IsNullOrWhiteSpace(track.Name) &&
                 Enum.IsDefined(track.Kind) && track.ParentId != Guid.Empty && track.ParentId != track.Id) &&
             AddClips.All(add => add?.Clip is { } clip && ids.Add(clip.Id) && add.Allowed()) &&
             TextChanges.All(change => change is { Text: not null } && change.ClipId != Guid.Empty && changedText.Add(change.ClipId)) &&
+            TimingChanges.All(change => change is { Timing: not null } && change.ClipId != Guid.Empty &&
+                changedTiming.Add(change.ClipId) && change.Timing.All(cue => cue is not null)) &&
             Bindings.All(binding => binding?.Driver is { } driver && ids.Add(driver.Id) && Address(binding.Target) && Allowed(driver));
     }
 

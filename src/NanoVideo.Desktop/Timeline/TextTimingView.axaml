@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NanoVideo.Desktop.Timeline"
+             x:Class="NanoVideo.Desktop.Timeline.TextTimingView"
+             x:DataType="local:TextTimingViewModel"
+             x:ClassModifier="internal"
+             IsVisible="{Binding Visible}">
+  <UserControl.Styles>
+    <Style Selector="NumericUpDown">
+      <Setter Property="FormatString" Value="0.000#########################"/>
+      <Setter Property="Increment" Value="0.01"/>
+      <Setter Property="Minimum" Value="0"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="7,4"/>
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="4">
+    <TextBlock x:Name="CueRemoved" Text="{DynamicResource NV.TextTimingRemoved}" Classes="validationError"
+               IsVisible="{Binding Removed}"/>
+    <StackPanel Spacing="4" IsVisible="{Binding Active}">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+        <TextBlock Text="{DynamicResource NV.TextTiming}" VerticalAlignment="Center" FontSize="12"/>
+        <TextBlock Grid.Column="1" Text="{Binding Selected}" ToolTip.Tip="{Binding Selected}" MaxLines="1"
+                   Foreground="{DynamicResource WorkbenchMuted}" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
+      </Grid>
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+        <NumericUpDown x:Name="CueStart" Value="{Binding From, Mode=TwoWay}"
+                       AutomationProperties.Name="{DynamicResource NV.TextCueStart}" ToolTip.Tip="{DynamicResource NV.TextCueStart}"/>
+        <NumericUpDown x:Name="CueEnd" Grid.Column="1" Value="{Binding To, Mode=TwoWay}"
+                       AutomationProperties.Name="{DynamicResource NV.TextCueEnd}" ToolTip.Tip="{DynamicResource NV.TextCueEnd}"/>
+      </Grid>
+      <WrapPanel ItemSpacing="4" LineSpacing="4">
+        <Button x:Name="CueSet" Content="{DynamicResource NV.TextCueSet}" Command="{Binding SetCommand}"/>
+        <Button x:Name="CueSplit" Content="{DynamicResource NV.TextCueSplit}" Command="{Binding SplitCommand}"/>
+        <Button x:Name="CueClear" Content="{DynamicResource NV.TextCueClear}" Command="{Binding ClearCommand}"/>
+      </WrapPanel>
+      <TextBlock x:Name="CueError" Text="{Binding Error}" Classes="validationError" IsVisible="{Binding HasError}"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

@@ -76,6 +76,7 @@ public sealed partial class AssetTreeView
             Create("Layers", "LayerEffectCreate", () => NewLayerEffectRequested?.Invoke())
         ], asset: true);
         yield return Resource("NewMaterial", "ProjectMaterial", "Material");
+        yield return Resource("NewRig", "Rig.New", "Rig");
         yield return Resource("NewStyle", "ProjectTextStyle", "TextStyle");
         yield return Submenu("Shader", "ProjectShader",
         [
@@ -188,6 +189,10 @@ public sealed partial class AssetTreeView
                 }
             }
             ActionItem("Open", OpenLabel(row), () => Model.Activate(row), !row.Missing, UiLanguage.Get("Missing"));
+            if (!row.Missing && row.Type == "Rig")
+            {
+                ActionItem("Plus", "Rig.Insert", () => ResourceCommandRequested?.Invoke("InsertRig", row.Id));
+            }
             if (row.Script || row.Type == "Include")
             {
                 menu.Items.Add(Submenu("OpenWindow", "ProjectOpenWith",

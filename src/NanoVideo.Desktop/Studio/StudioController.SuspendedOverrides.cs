@@ -1,11 +1,9 @@
-using Avalonia.Controls;
-using Avalonia.Layout;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Timeline;
-using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -19,22 +17,20 @@ internal sealed partial class StudioController
         }
         var document = Document;
         var graphs = document.Graphs.Where(graph => graph.Kind == GraphKind.Generator).ToDictionary(graph => graph.Id);
-        var choice = new ComboBox
-        {
-            Name = "SuspendedGenerators", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = saved.Select(item =>
-                $"{graphs.GetValueOrDefault(item.GraphId)?.Name ?? UiLanguage.Get("SequenceMissing")} · {item.Id.ToString("N")[..8]}").ToArray(),
-            SelectedIndex = 0
-        };
-        var restore = Button(UiLanguage.Resource("CompositionRestoreOverride"), () =>
+        var panel = new SavedGeneratorView { IsEnabled = !locked };
+        var choice = panel.SuspendedGenerators;
+        choice.ItemsSource = saved.Select(item =>
+            $"{graphs.GetValueOrDefault(item.GraphId)?.Name ?? UiLanguage.Get("SequenceMissing")} · {item.Id.ToString("N")[..8]}").ToArray();
+        choice.SelectedIndex = 0;
+        var restore = panel.RestoreGenerator;
+        restore.Command = new RelayCommand(() =>
         {
             if (choice.SelectedIndex >= 0 && graphs.ContainsKey(saved[choice.SelectedIndex].GraphId))
             {
                 replace(new GeneratorContent { Generator = saved[choice.SelectedIndex] });
             }
         });
-        restore.Name = "RestoreGenerator";
-        var discard = WorkbenchIcon.Button("Trash", "CompositionRemoveOverride", () =>
+        panel.DiscardGenerator.Command = new RelayCommand(() =>
         {
             if (!locked && ReferenceEquals(document, Document) && choice.SelectedIndex >= 0)
             {
@@ -42,14 +38,10 @@ internal sealed partial class StudioController
                 SequenceEditor.Commit(sequence => ClipComponents.DiscardGenerator(sequence, clip.Id, id));
             }
         });
-        discard.Name = "DiscardGenerator";
         void Update() => restore.IsEnabled = !locked && choice.SelectedIndex >= 0 &&
             graphs.ContainsKey(saved[choice.SelectedIndex].GraphId);
         choice.SelectionChanged += (_, _) => Update();
         Update();
-        var panel = Column(new InspectorRow(UiLanguage.Resource("ComponentSavedGenerator"), choice, vector: true),
-            Row(restore, discard));
-        panel.IsEnabled = !locked;
         properties.Children.Add(panel);
     }
 
@@ -79,16 +71,11 @@ internal sealed partial class StudioController
             return $"{name} / {label} · {value}";
         }
 
-        var stored = new ComboBox
-        {
-            Name = "SuspendedCompositionOverrides", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = saved.Select(Description).ToArray(), SelectedIndex = 0
-        };
-        var target = new ComboBox
-        {
-            Name = "CompositionOverrideTarget", HorizontalAlignment = HorizontalAlignment.Stretch,
-            PlaceholderText = UiLanguage.Get("CompositionOverrideTarget")
-        };
+        var panel = new SavedOverridesView { IsEnabled = !locked };
+        var stored = panel.SuspendedCompositionOverrides;
+        stored.ItemsSource = saved.Select(Description).ToArray();
+        stored.SelectedIndex = 0;
+        var target = panel.CompositionOverrideTarget;
         CompositionField[] choices = [];
         void Apply(bool original)
         {
@@ -109,11 +96,11 @@ internal sealed partial class StudioController
             });
         }
 
-        var restore = Button(UiLanguage.Resource("CompositionRestoreOverride"), () => Apply(true));
-        restore.Name = "RestoreCompositionOverride";
-        var bind = Button(UiLanguage.Resource("VariantRebind"), () => Apply(false));
-        bind.Name = "RebindCompositionOverride";
-        var remove = WorkbenchIcon.Button("Trash", "CompositionRemoveOverride", () =>
+        var restore = panel.RestoreCompositionOverride;
+        restore.Command = new RelayCommand(() => Apply(true));
+        var bind = panel.RebindCompositionOverride;
+        bind.Command = new RelayCommand(() => Apply(false));
+        panel.DiscardCompositionOverride.Command = new RelayCommand(() =>
         {
             if (!locked && ReferenceEquals(document, Document) && stored.SelectedIndex >= 0)
             {
@@ -121,8 +108,6 @@ internal sealed partial class StudioController
                 SequenceEditor.Commit(sequence => ClipComponents.DiscardOverride(sequence, clip.Id, edit.Id));
             }
         });
-        remove.Name = "DiscardCompositionOverride";
-        var row = new InspectorRow(UiLanguage.Resource("CompositionOverrideTarget"), target, vector: true);
         void Update()
         {
             if (stored.SelectedIndex < 0)
@@ -138,15 +123,11 @@ internal sealed partial class StudioController
                 $"{index + 1} · {field.Owner} / {CompositionFieldPicker.Label(field)}").ToArray();
             target.SelectedIndex = -1;
             bind.IsEnabled = false;
-            row.IsVisible = bind.IsVisible = choices.Length > 0;
+            panel.TargetRow.IsVisible = bind.IsVisible = choices.Length > 0;
         }
         stored.SelectionChanged += (_, _) => Update();
         target.SelectionChanged += (_, _) => bind.IsEnabled = !locked && target.SelectedIndex >= 0;
         Update();
-        var buttons = new WrapPanel { Children = { restore, bind, remove } };
-        var panel = Column(new InspectorRow(UiLanguage.Resource("CompositionSuspendedOverrides"), stored, vector: true),
-            row, buttons);
-        panel.IsEnabled = !locked;
         properties.Children.Add(panel);
     }
 

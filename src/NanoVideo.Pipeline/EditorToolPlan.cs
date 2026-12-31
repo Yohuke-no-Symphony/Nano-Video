@@ -35,9 +35,14 @@ internal sealed partial class EditorToolPlan
 
     public ProjectDocument Apply(ProjectDocument live, long revision) => plan.Apply(live, revision);
 
+    // A transient frame needs to share unchanged resources with its live pipeline. Only the host's immutable
+    // edits run here. The separate review and commit path still freezes and rechecks every proposal.
+    internal static ProjectDocument PreviewVisuals(ProjectDocument document, long revision, EditorChangeSet changes) =>
+        ProjectEditPlan.ValidateAndComplete(document, Build(document, revision, changes), document.TimelineId);
+
     private static ProjectDocument Build(ProjectDocument document, long revision, EditorChangeSet changes)
     {
-        if (!changes.IsValidFor(EditorSnapshot.From(document, revision)))
+        if (changes is null || !changes.IsValidFor(EditorSnapshot.From(document, revision)))
         {
             throw new InvalidDataException(LanguageCatalog.Get("ScriptEditorToolResult"));
         }
@@ -69,19 +74,22 @@ internal sealed partial class EditorToolPlan
         {
             sequence = EditBlackboard(document with { Sequence = sequence }, edit);
         }
-        if (changes.TextChanges.Length > 0)
+        if (changes.TextChanges.Length > 0 || changes.TimingChanges.Length > 0)
         {
+            var timing = changes.TimingChanges.ToDictionary(edit => edit.ClipId, edit => edit.Timing);
             var replacements = changes.TextChanges.ToDictionary(edit => edit.ClipId, edit => edit.Text);
             foreach (var track in sequence.Tracks)
             {
-                if (!track.Clips.Any(clip => replacements.ContainsKey(clip.Id)))
+                if (!track.Clips.Any(clip => replacements.ContainsKey(clip.Id) || timing.ContainsKey(clip.Id)))
                 {
                     continue;
                 }
                 RequireEditable(sequence, track);
                 var clips = track.Clips.Select(clip =>
                 {
-                    if (!replacements.Remove(clip.Id, out var value))
+                    replacements.Remove(clip.Id, out var value);
+                    timing.Remove(clip.Id, out var cues);
+                    if (value is null && cues is null)
                     {
                         return clip;
                     }
@@ -90,14 +98,23 @@ internal sealed partial class EditorToolPlan
                     {
                         throw Invalid(clip.Id);
                     }
-                    return text.Content == value ? clip : clip with { Text = TextStyles.Replace(text, value) };
+                    var next = value is null || text.Content == value ? text : TextStyles.Replace(text, value);
+                    if (cues is not null && !next.Timing.SequenceEqual(cues))
+                    {
+                        next = next with { Timing = cues };
+                        if (!TextTiming.Valid(next))
+                        {
+                            throw new InvalidOperationException(LanguageCatalog.Get("TextTimingConflict"));
+                        }
+                    }
+                    return next == text ? clip : clip with { Text = next };
                 }).ToArray();
                 if (!track.Clips.SequenceEqual(clips))
                 {
                     sequence = TimelineProperties.ChangeTrack(sequence, track.Id, old => old with { Clips = clips });
                 }
             }
-            if (replacements.Count != 0)
+            if (replacements.Count != 0 || timing.Count != 0)
             {
                 throw new InvalidOperationException(LanguageCatalog.Get("SequenceMissingClip"));
             }

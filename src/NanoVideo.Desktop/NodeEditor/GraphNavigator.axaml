@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.NodeEditor"
+             x:Class="NanoVideo.Desktop.NodeEditor.GraphNavigator" x:DataType="t:GraphEditorViewModel" IsVisible="False">
+  <UserControl.Resources>
+    <DataTemplate x:Key="GraphTree">
+      <ScrollViewer MaxHeight="380" MinWidth="228" MaxWidth="490" HorizontalScrollBarVisibility="Auto"/>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid ColumnDefinitions="Auto,*" Background="{DynamicResource WorkbenchBackground}">
+    <StackPanel Margin="5,0" Orientation="Horizontal">
+      <Button x:Name="GraphTreeButton" Classes="flat" ToolTip.Tip="{DynamicResource NV.GraphTree}"
+              AutomationProperties.Name="{DynamicResource NV.GraphTree}">
+        <w:WorkbenchIcon Kind="Graph" Width="16" Height="16"/>
+      </Button>
+      <Button x:Name="GraphUp" Classes="tool"
+              ToolTip.Tip="{DynamicResource NV.GoParent}" AutomationProperties.Name="{DynamicResource NV.GoParent}">
+        <w:WorkbenchIcon Kind="Undo" Width="17" Height="17"/>
+      </Button>
+    </StackPanel>
+    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="Trail" Orientation="Horizontal" Spacing="2"/>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

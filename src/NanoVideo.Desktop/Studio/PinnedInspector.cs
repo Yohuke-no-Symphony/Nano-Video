@@ -13,6 +13,7 @@ internal sealed class PinnedInspector(TimelineEditorViewModel editor, TimelineSe
     public string Title { get; set; } = title;
     public TextSelectionModel Text { get; } = new(editor, selection.ClipId ?? Guid.Empty);
     internal HashSet<(Guid Id, string Slot)> Collapsed { get; } = [];
-    public StackPanel Fields { get; } = new() { Margin = new(12), Spacing = 6 };
+    public ScrollViewer Page { get; } = WorkbenchTemplates.InspectorPage();
+    public StackPanel Fields => (StackPanel)Page.Content!;
     public WorkbenchTool Tool { get; set; } = null!;
 }

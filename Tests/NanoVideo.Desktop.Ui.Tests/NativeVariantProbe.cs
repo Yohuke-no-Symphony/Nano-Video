@@ -22,7 +22,8 @@ internal static class NativeVariantProbe
     [STAThread]
     public static int Main(string[] args)
     {
-        var inspectors = args is [_, "--inspectors" or "--inspector-api" or "--headless-inspectors"];
+        var inspectors = args is [_, "--editor-windows" or "--inspectors" or "--inspector-api" or "--headless-inspectors"]
+            or [_, "--editor-windows", _];
         if (args.Length != 1 && !inspectors)
         {
             Console.Error.WriteLine("Specify the screenshot directory.");
@@ -49,6 +50,12 @@ internal static class NativeVariantProbe
             {
                 try
                 {
+                    if (args is [_, "--editor-windows", ..])
+                    {
+                        await NativeEditorWindowProbe.Capture(root.FullName, output, stop.Token, args.ElementAtOrDefault(2));
+                        exit = 0;
+                        return;
+                    }
                     if (inspectors)
                     {
                         await CaptureInspectors(root.FullName, output, stop.Token, args[1] == "--inspector-api");

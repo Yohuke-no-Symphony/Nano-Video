@@ -72,7 +72,7 @@ internal static class VersionExport
                 throw new InvalidDataException(LanguageCatalog.Format("VersionWrongTimeline", versionId));
             }
             CheckTrust(snapshot.File.Document);
-            var scripts = snapshot.File.Document.Scripts;
+            var scripts = snapshot.File.Document.Scripts.Where(script => !script.IsEditorOnly).ToArray();
             if (scripts.Any(script => script.Kind != "Shader"))
             {
                 var compiled = await Task.Run(() => ProjectScripts.Compile(scripts, token), token).ConfigureAwait(false);

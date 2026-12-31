@@ -6,6 +6,7 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed class WorkbenchTool : Tool, IDeferredContentPresentation
 {
+    private readonly ToolLayout layout = new();
     private bool previewExpanded = true;
 
     public WorkbenchTool(WorkbenchPanel panel)
@@ -19,34 +20,20 @@ internal sealed class WorkbenchTool : Tool, IDeferredContentPresentation
         CanDockAsDocument = false;
         if (panel is WorkbenchPanel.Properties or WorkbenchPanel.Styles)
         {
-            Grid.SetRow(Footer, 1);
-            Grid.SetRow(Preview, 2);
-            DockHost.Child = new Grid { RowDefinitions = new("*,Auto,Auto"), Children = { Body, Footer, Preview } };
             DockHost.SizeChanged += (_, _) => SizePreview();
-        }
-        else
-        {
-            DockHost.Child = Body;
         }
     }
 
     public WorkbenchPanel Panel { get; }
+    internal string? EditorId { get; init; }
+    internal Func<bool>? AcceptClose { get; init; }
+    internal Action? Closed { get; init; }
     public bool IsPinnedInspector { get; init; }
     public bool DeferContentPresentation => false;
-    internal ContentControl Footer { get; } = new()
-    {
-        HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
-    };
-    public Border DockHost { get; } = new();
-    public ContentControl Body { get; } = new()
-    {
-        HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-        VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Stretch
-    };
-    internal ContentControl Preview { get; } = new()
-    {
-        HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
-    };
+    internal ContentControl Footer => layout.Footer;
+    public Border DockHost => layout;
+    public ContentControl Body => layout.Body;
+    internal ContentControl Preview => layout.Preview;
 
     internal void ShowPreview(Control content, UiLabel? summary = null)
     {

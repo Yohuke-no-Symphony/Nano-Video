@@ -231,28 +231,17 @@ internal sealed partial class StudioController
         {
             index++;
         }
-        var name = new TextBox { Text = $"{label} {index}" };
-        var actions = Row();
         var title = extract ? UiLanguage.Get("GraphExtractTitle") : UiLanguage.Format("GraphNewTitle", label);
-        var dialog = Dialog(title, Column(Label(UiLanguage.Get("GraphFileName")), name, actions), 360);
-        var accept = Button(UiLanguage.Get("Ok"), () => dialog.Close(true), true);
-        accept.IsDefault = true;
-        actions.Children.Add(accept);
-        actions.Children.Add(Button(UiLanguage.Get("Cancel"), () => dialog.Close(false)));
-        dialog.Opened += (_, _) =>
-        {
-            name.Focus();
-            name.SelectAll();
-        };
+        var dialog = new NameDialog(title, $"{label} {index}", 360, intro: UiLanguage.Resource("GraphFileName"));
         if (await dialog.ShowDialog<bool>(Window))
         {
             if (extract)
             {
-                ExtractSubgraph(name.Text ?? "");
+                ExtractSubgraph(dialog.Model.Text ?? "");
             }
             else
             {
-                var graph = Locate(EffectGraphs.Create(kind, GraphName(name.Text ?? "")));
+                var graph = Locate(EffectGraphs.Create(kind, GraphName(dialog.Model.Text ?? "")));
                 if (componentId.HasValue)
                 {
                     var next = ScriptAssets.Normalize(Document with { Graphs = [.. Document.Graphs, graph] });

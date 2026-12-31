@@ -3,6 +3,7 @@ using NanoVideo.Core;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Graph;
+using NanoVideo.Rendering;
 
 namespace NanoVideo.Pipeline;
 
@@ -30,6 +31,8 @@ public sealed class EngineModules
     }
 
     public static EngineModules LoadDefaults() => defaults.Value;
+
+    public RigRenderer Rigs { get; } = new();
 
     public IReadOnlyDictionary<string, string> Nodes { get; }
     public IReadOnlyList<ComponentDescriptor> Components { get; }

@@ -131,18 +131,10 @@ internal sealed partial class StudioController
             var variable = variables[index];
             var block = Column();
             block.Spacing = 3;
-            var handle = WorkbenchIcon.Button("MoveRange", "BoardDrag", () => FocusVariable(block, variable.Id));
-            handle.Name = "TimelineVariableHandle";
-            handle.Tag = variable.Id;
-            handle.Padding = new(1);
-            handle.MinWidth = 20;
-            TimelineVariableDrag.Source(handle, variable);
-            var name = new TextBox
-            {
-                Name = "TimelineVariableName", Text = variable.Name, Tag = variable.Id,
-                MinWidth = 30, FontSize = 12, Padding = new(5, 3)
-            };
-            UiLanguage.Bind(name, AutomationProperties.NameProperty, "GraphVariableName");
+            var menu = new InspectorMenu("TimelineVariableMenu");
+            var header = new TimelineVariableHeader(variable, VariableType(variable.Kind, variable.AssetKind),
+                () => FocusVariable(block, variable.Id), () => Update(variable with { IsPublic = !variable.IsPublic }), menu.Trigger);
+            var name = header.TimelineVariableName;
             void Update(TimelineVariable next, int? to = null)
             {
                 if (CanEditVariable(snapshot, block) && (variable != next || to is not null && to != position))
@@ -176,15 +168,6 @@ internal sealed partial class StudioController
                 }
             };
             name.LostFocus += (_, _) => Rename();
-            var type = InspectorRow.Description(VariableType(variable.Kind, variable.AssetKind));
-            type.MaxWidth = 88;
-            type.Classes.Add("dim");
-            var publish = WorkbenchIcon.Button(variable.IsPublic ? "Eye" : "EyeOff",
-                variable.IsPublic ? "BoardPublic" : "BoardInternal",
-                () => Update(variable with { IsPublic = !variable.IsPublic }));
-            publish.Name = "TimelineVariablePublic";
-            publish.Tag = variable.Id;
-            var menu = new InspectorMenu("TimelineVariableMenu");
             menu.Add("Edit", "Rename", () => FocusVariable(block, variable.Id));
             menu.Add("Copy", "BoardDuplicate", () => Create(variable with
             {
@@ -213,15 +196,6 @@ internal sealed partial class StudioController
                     SequenceEditor.Commit(_ => TimelineBlackboardEditor.Remove(Document, variable.Id));
                 }
             });
-            var header = new Grid
-            {
-                ColumnDefinitions = new("Auto,*,Auto,Auto,Auto"), ColumnSpacing = 3,
-                Children = { handle, name, type, publish, menu.Trigger }
-            };
-            for (var column = 1; column < header.Children.Count; column++)
-            {
-                Grid.SetColumn(header.Children[column], column);
-            }
             block.Children.Add(header);
             TimelineVariableDrag.Target(block, DragDropEffects.Move, v => v.Id != variable.Id &&
                 CanEditVariable(snapshot, block) && variables.Any(item => ReferenceEquals(v, item)), (v, after) =>

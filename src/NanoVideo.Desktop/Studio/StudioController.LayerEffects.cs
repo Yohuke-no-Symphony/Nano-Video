@@ -21,10 +21,9 @@ internal sealed partial class StudioController
         }
         var paths = GraphInputReferences.InstancePaths(Document, graph.Id);
         var title = UiLanguage.Format("LayerEffectCount", graph.Name, paths.Length);
-        var list = new ScrollViewer { MaxHeight = 400, Content = Label(string.Join(Environment.NewLine, paths)) };
-        var actions = Row();
-        var dialog = Dialog(UiLanguage.Get("LayerEffectUsers"), Column(Label(title), list, actions));
-        actions.Children.Add(Button(UiLanguage.Resource("Ok"), () => dialog.Close(), true));
+        var body = new ReviewView(title, string.Join(Environment.NewLine, paths));
+        var dialog = Dialog(UiLanguage.Get("LayerEffectUsers"), body);
+        body.Actions.Children.Add(Button(UiLanguage.Resource("Ok"), () => dialog.Close(), true));
         await dialog.ShowDialog(Window);
     }
 

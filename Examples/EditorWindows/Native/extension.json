@@ -1,0 +1,9 @@
+{
+  "Id": "sample.guides",
+  "Version": "1.0",
+  "ApiVersion": 1,
+  "AvaloniaVersion": "12.1.6",
+  "Assembly": "Guides.dll",
+  "EntryType": "Guides.Extension",
+  "Dependencies": []
+}

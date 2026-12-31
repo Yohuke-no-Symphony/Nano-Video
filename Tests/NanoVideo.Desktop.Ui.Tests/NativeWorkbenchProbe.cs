@@ -40,10 +40,11 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
+        var rigOnly = args is [_, "--native-rig" or "--headless-rig"];
         var nestingOnly = args is [_, "--native-nesting" or "--headless-nesting"];
         var blackboardOnly = args is [_, "--native-blackboard" or "--headless-blackboard"];
         var outputOnly = args is [_, "--native-output" or "--headless-output"];
-        var headless = args is [_, "--headless-blackboard" or "--headless-nesting" or "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example" or "--headless-cards"];
+        var headless = args is [_, "--headless-rig" or "--headless-blackboard" or "--headless-nesting" or "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example" or "--headless-cards"];
         var exampleOnly = args is [_, "--native-example" or "--headless-example"];
         var cardsOnly = args is [_, "--native-cards" or "--headless-cards"];
         var stackOnly = args is [_, "--native-stack" or "--headless-stack"];
@@ -51,9 +52,9 @@ internal static class NativeWorkbenchProbe
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
+        if (args.Length != 1 && !rigOnly && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-nesting、--native-blackboard、--native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-rig、--native-nesting、--native-blackboard、--native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -65,7 +66,8 @@ internal static class NativeWorkbenchProbe
         using var timeout = new CancellationTokenSource(budget);
         try
         {
-            var project = blackboardOnly ? PrepareBlackboard(folder.FullName) :
+            var project = rigOnly ? RigEditorFixture.Create(folder.FullName) :
+                blackboardOnly ? PrepareBlackboard(folder.FullName) :
                 nestingOnly ? PrepareNesting(folder.FullName) : cardsOnly ? PrepareCards(folder.FullName) :
                 outputOnly ? PrepareOutput(folder.FullName) : stackOnly ? PrepareStack(folder.FullName) :
                 componentOnly ? PrepareComponents(folder.FullName) : Prepare(folder.FullName);
@@ -91,6 +93,14 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (rigOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureRig(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (nestingOnly)
                     {
                         studio.PreviewRequested += sample => sample.Presented = backend =>
@@ -208,6 +218,40 @@ internal static class NativeWorkbenchProbe
         {
             folder.Delete(true);
         }
+    }
+
+    private static async Task CaptureRig(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        var rig = studio.Document.Resources.Single(r => r.Extension == ".nvrig");
+        var key = "rig:" + rig.Id.ToString("N");
+        foreach (var (locale, mode) in new[] { ("en-US", 1), ("ja-JP", 2), ("zh-CN", 4) })
+        {
+            UiLanguage.Use(locale);
+            studio.OpenRig(rig);
+            var model = studio.RigEditors[rig.Id];
+            model.BoneIndex = 1;
+            model.Mode = mode;
+            await Task.Delay(250, token);
+            var tool = window.Workbench.Editors[key];
+            if (model.Dirty || model.Binding is null || model.Textures.Count != 1)
+            {
+                throw new InvalidOperationException($"Invalid editor state in {locale} · {model.Status}");
+            }
+            Save(tool.DockHost, output, $"rig-{locale}.png");
+        }
+        window.Workbench.FloatEditor(key);
+        await Task.Delay(200, token);
+        Save(window.Workbench.Editors[key].DockHost, output, "rig-floating.png");
+        window.Workbench.DockEditor(key);
+        window.Workbench.CloseEditor(key);
+        await studio.ResourceCommandAsync("InsertRig", rig.Id);
+        window.ShowPanel(WorkbenchPanel.Preview);
+        await Task.Delay(350, token);
+        var properties = (ScrollViewer)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties).Body.Content!;
+        properties.ScrollToEnd();
+        await Task.Delay(100, token);
+        Save(window, output, "rig-inspector.png");
     }
 
     private static async Task CaptureExample(StudioController studio, StudioHost host, string output, CancellationToken token)

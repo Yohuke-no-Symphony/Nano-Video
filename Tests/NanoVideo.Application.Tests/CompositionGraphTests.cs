@@ -132,6 +132,58 @@ public sealed class CompositionGraphTests
     }
 
     [Fact]
+    public void IndependentTimelineCopiesKeepEditorWindowsAndInspectorsInTheirOriginalScope()
+    {
+        var runtime = new ScriptAsset(Guid.NewGuid(), "Code", "Lamp",
+            "namespace Show; public class Lamp { public double Gain => Levels.Default; }", [])
+        {
+            Path = "Assets/Lamp.cs"
+        };
+        var helper = new ScriptAsset(Guid.NewGuid(), "Code", "Levels",
+            "namespace Show; public static class Levels { public const double Default = .5; }", [])
+        {
+            Path = "Assets/Levels.cs"
+        };
+        var window = new ScriptAsset(Guid.NewGuid(), "Code", "Guides",
+            """
+            using NanoVideo.Scripting;
+            [EditorWindowMenu("Tools/Guides", Id = "Guides")]
+            public sealed class Guides : EditorWindow
+            {
+                public override void CreateGUI(EditorWindowContext ui) { }
+            }
+            """, [])
+        {
+            Path = "Assets/Editor/Guides.cs"
+        };
+        var inspector = new ScriptAsset(Guid.NewGuid(), "Code", "LampView",
+            """
+            using NanoVideo.Scripting;
+            [CustomEditor(typeof(Show.Lamp))]
+            public sealed class LampView : IInspectorEditor
+            {
+                public void Build(InspectorContext ui) { }
+            }
+            """, [])
+        {
+            Path = "Assets/Editor/LampView.cs"
+        };
+        var clip = new Clip(Guid.NewGuid(), "Lamp", ClipKind.Shape, 0, 4)
+        {
+            Shape = new(), Components = [new(Guid.NewGuid(), runtime.Id)]
+        };
+        var document = Parent(Row(clip), Instance()) with { Scripts = [runtime, helper, window, inspector] };
+        var copy = TimelineFiles.Create(document, "Copy", document.TimelineId);
+        var child = CompositionGraph.Resolve(copy, copy.Sequence.Tracks.Single().Clips.Single());
+        var component = Assert.Single(child.Sequence.Tracks.Single().Clips.Single().Components);
+        Assert.NotEqual(runtime.Id, component.ScriptId);
+        Assert.Contains(copy.Scripts, s => s.Id == component.ScriptId && !s.IsEditorOnly);
+        Assert.Equal(2, copy.Scripts.Count(s => s.Source.Contains("class Levels", StringComparison.Ordinal)));
+        Assert.Equal(window.Id, Assert.Single(copy.Scripts, s => s.Source.Contains("EditorWindowMenu", StringComparison.Ordinal)).Id);
+        Assert.Equal(inspector.Id, Assert.Single(copy.Scripts, s => s.Source.Contains("CustomEditor", StringComparison.Ordinal)).Id);
+    }
+
+    [Fact]
     public void NestedMixUsesSourceInSpeedAndChildRangeExactlyOncePerInstance()
     {
         var instance = Instance() with { Start = 3, Speed = 2, Duration = 2, SourceIn = 1 };

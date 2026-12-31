@@ -1,0 +1,102 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench">
+  <Style Selector="wb|InspectorRow TextBlock.fieldCaption, TextBlock.numericDrag">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+  </Style>
+  <Style Selector="wb|VectorEditor > TextBox">
+    <Setter Property="MinWidth" Value="28"/>
+    <Setter Property="Padding" Value="4,3"/>
+    <Setter Property="FontSize" Value="12"/>
+  </Style>
+  <Style Selector="wb|VectorEditor > TextBlock.axisX">
+    <Setter Property="Foreground" Value="#F19B91"/>
+  </Style>
+  <Style Selector="wb|VectorEditor > TextBlock.axisY">
+    <Setter Property="Foreground" Value="#8AD5BF"/>
+  </Style>
+  <Style Selector="wb|VectorEditor > TextBlock.axisZ">
+    <Setter Property="Foreground" Value="#91B8F5"/>
+  </Style>
+  <Style Selector="wb|VectorEditor > TextBlock.axisW">
+    <Setter Property="Foreground" Value="#C5A1FF"/>
+  </Style>
+  <Style Selector="wb|InspectorRow.variableDrop">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
+  </Style>
+  <Style Selector="StackPanel.variableDrop">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
+  </Style>
+  <Style Selector="wb|InspectorSection#InspectorPreview">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
+  </Style>
+  <Style Selector="wb|InspectorCard CheckBox.componentSwitch">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid Background="Transparent">
+          <Border Name="Box" Width="15" Height="15" CornerRadius="3" BorderThickness="1"
+                  BorderBrush="#96A7AA" Background="#22000000">
+            <PathIcon Name="Mark" Width="10" Height="8" Foreground="#102D28" IsVisible="False"
+                      Data="M0,4 L1.4,2.6 L4,5.2 L9.2,0 L10.6,1.4 L4,8 Z"/>
+          </Border>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="wb|InspectorCard CheckBox.componentSwitch:checked /template/ Border#Box">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchAccent}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+  </Style>
+  <Style Selector="wb|InspectorCard CheckBox.componentSwitch:checked /template/ PathIcon#Mark">
+    <Setter Property="IsVisible" Value="True"/>
+  </Style>
+  <Style Selector="wb|InspectorCard CheckBox.componentSwitch:pointerover /template/ Border#Box, wb|InspectorCard CheckBox.componentSwitch:focus-visible /template/ Border#Box">
+    <Setter Property="BorderBrush" Value="White"/>
+  </Style>
+  <Style Selector="wb|InspectorCard CheckBox.componentSwitch:disabled /template/ Border#Box">
+    <Setter Property="Opacity" Value=".5"/>
+  </Style>
+  <Style Selector="wb|InspectorCard ToggleButton#Fold">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border x:Name="Hit" Background="Transparent" CornerRadius="4">
+          <ContentPresenter Name="Label" Content="{TemplateBinding Content}"
+                            VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="wb|InspectorCard ToggleButton#Fold:pointerover /template/ Border#Hit">
+    <Setter Property="Background" Value="#12FFFFFF"/>
+  </Style>
+  <Style Selector="wb|InspectorCard ToggleButton#Fold:focus-visible /template/ Border#Hit">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style Selector="wb|InspectorSection ToggleButton#InspectorSectionToggle">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="Bar" Padding="4,5,4,4" Background="Transparent" BorderThickness="0,0,0,1">
+          <ContentPresenter Name="SectionLabel" Content="{TemplateBinding Content}"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="wb|InspectorSection ToggleButton#InspectorSectionToggle:checked /template/ Border#Bar">
+    <Setter Property="BorderBrush" Value="#373D40"/>
+  </Style>
+  <Style Selector="wb|InspectorSection ToggleButton#InspectorSectionToggle:pointerover /template/ Border#Bar">
+    <Setter Property="Background" Value="#282E31"/>
+  </Style>
+  <Style Selector="wb|InspectorSection ToggleButton#InspectorSectionToggle:focus-visible /template/ Border#Bar">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+  </Style>
+  <Style Selector="TextBlock.validationError">
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="#E5AC74"/>
+  </Style>
+</Styles>

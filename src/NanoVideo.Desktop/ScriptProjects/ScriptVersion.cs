@@ -10,6 +10,34 @@ namespace NanoVideo.Desktop.ScriptProjects;
 
 internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagnostic[] Errors, ProjectScripts Build)
 {
+    internal ProjectScripts EditorBuild { get; init; } = Build;
+    internal ProjectScripts AvailableEditors { get; init; } = Build;
+
+    internal ProjectScripts BuildForWindow(string id) =>
+        AvailableEditors.Windows.ContainsKey(id) ? AvailableEditors : EditorBuild;
+
+    private static ProjectScripts IsolateFailures(ProjectScripts editor, ProjectScripts runtime, CancellationToken token)
+    {
+        // Reporting uses the complete compilation. Retain independent editors when a broken helper and its dependents
+        // cannot load. Never discard runtime dependencies to make an editor compile.
+        if (editor.Success || !runtime.Success)
+        {
+            return editor;
+        }
+        var candidate = editor;
+        while (!candidate.Success)
+        {
+            var invalid = candidate.Diagnostics.Where(item => item.IsError).Select(item => item.ScriptId).ToHashSet();
+            var remaining = candidate.Scripts.Where(script => !script.IsEditorOnly || !invalid.Contains(script.Id)).ToArray();
+            if (remaining.Length == candidate.Scripts.Length || remaining.Length == runtime.Scripts.Length)
+            {
+                return runtime;
+            }
+            candidate = ProjectScripts.Compile(remaining, token);
+        }
+        return candidate;
+    }
+
     internal ProjectResource[] Includes { get; init; } = [];
     private ShaderVariant[] Variants { get; init; } = [];
     private Dictionary<ScriptDiagnostic, Guid> Owners { get; init; } = new(ReferenceEqualityComparer.Instance);
@@ -122,9 +150,12 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
     internal static ScriptVersion Compile(ScriptAsset[] scripts, CancellationToken token = default, ProjectResource[]? resources = null,
         IReadOnlyList<GraphAsset>? graphs = null)
     {
-        var build = ProjectScripts.Compile(scripts, token);
+        var editor = ProjectScripts.Compile(scripts, token);
+        var build = scripts.Any(script => script.IsEditorOnly)
+            ? ProjectScripts.Compile(scripts.Where(script => !script.IsEditorOnly), token) : editor;
         var errors = build.Diagnostics.ToList();
-        var result = build.Scripts.ToArray();
+        var runtime = build.Scripts.ToDictionary(script => script.Id);
+        var result = editor.Scripts.Select(script => runtime.GetValueOrDefault(script.Id, script)).ToArray();
         var variants = ShaderVariant.Collect(resources ?? []);
         var functions = Functions(graphs ?? []);
         Dictionary<ScriptDiagnostic, Guid> owners = new(ReferenceEqualityComparer.Instance);
@@ -177,6 +208,7 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
         CheckFunctions(shaderGraphs, result, resources ?? [], variants, errors, owners, token);
         return new(result, errors.ToArray(), build)
         {
+            EditorBuild = editor, AvailableEditors = IsolateFailures(editor, build, token),
             Includes = resources?.Where(r => r.Extension == ".hlsli").ToArray() ?? [],
             Variants = variants, FunctionSources = functions, ShaderDefinitions = shaderGraphs,
             Owners = owners
@@ -198,7 +230,8 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
                     Widget = port.Widget
                 }).ToArray()
             : asset.MenuPath is null ? [] : Build.Analysis(id).Ports;
-        return new(ports, Errors.OrderByDescending(d => d.ScriptId == id).ToArray(), false);
+        var diagnostics = asset.IsEditorOnly ? EditorBuild.Diagnostics : Errors;
+        return new(ports, diagnostics.OrderByDescending(d => d.ScriptId == id).ToArray(), false);
     }
 
     internal bool Matches(ScriptAsset[] scripts, ProjectResource[]? resources = null,

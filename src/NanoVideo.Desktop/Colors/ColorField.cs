@@ -17,26 +17,7 @@ internal static class ColorField
 
     internal static void Attach(TextBox input, bool allowAlpha)
     {
-        var sample = new Border();
-        var pattern = new Grid
-        {
-            ColumnDefinitions = new("*,*"), RowDefinitions = new("*,*"), Background = Brushes.LightGray
-        };
-        var corner = new Border { Background = Brushes.Gray };
-        Grid.SetRow(corner, 1);
-        Grid.SetColumn(corner, 1);
-        pattern.Children.Add(new Border { Background = Brushes.Gray });
-        pattern.Children.Add(corner);
-        var picker = new Button
-        {
-            Classes = { "tool" }, Width = 26, Height = 24, MinHeight = 0, Margin = new(2, 0, 0, 0),
-            Content = new Border
-            {
-                Width = 18, Height = 18, CornerRadius = new(3), ClipToBounds = true,
-                Child = new Panel { Children = { pattern, sample } }
-            }
-        };
-        UiLanguage.Bind(picker, ToolTip.TipProperty, "ColorChoose");
+        var picker = WorkbenchTemplates.ColorSwatch();
         UiLanguage.Bind(picker, AutomationProperties.NameProperty, allowAlpha ? "ColorChoosePrimary" : "ColorChooseSecondary");
         input.InnerLeftContent = picker;
         var lastValid = Color.FromRgb(255, 255, 255);
@@ -45,11 +26,11 @@ internal static class ColorField
             if (Color.TryParse(input.Text, out var color))
             {
                 lastValid = allowAlpha ? color : Color.FromRgb(color.R, color.G, color.B);
-                sample.Background = new SolidColorBrush(lastValid);
+                picker.Tag = new SolidColorBrush(lastValid);
             }
             else
             {
-                sample.Background = null;
+                picker.Tag = null;
             }
         }
 

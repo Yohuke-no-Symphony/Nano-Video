@@ -1,0 +1,7 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NanoVideo.Desktop.Studio.FormDialog"
+        CanResize="False" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WorkbenchBackground}">
+  <Border x:Name="Body" Padding="20"/>
+</Window>

@@ -79,7 +79,7 @@ internal sealed partial class StudioController
                     var endpoints = graph.Graph.Connections.Where(edge => port.IsOutput
                         ? edge.From == node.Id && names.Contains(edge.Output)
                         : edge.To == node.Id && names.Contains(edge.Input));
-                    var links = new StackPanel { Spacing = 3 };
+                    var links = WorkbenchTemplates.ConnectionList();
                     foreach (var edge in endpoints)
                     {
                         var other = graph.Graph.Nodes.FirstOrDefault(n => n.Id == (port.IsOutput ? edge.To : edge.From));

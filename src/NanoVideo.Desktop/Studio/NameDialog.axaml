@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="using:NanoVideo.Desktop.Studio"
+        x:Class="NanoVideo.Desktop.Studio.NameDialog" x:DataType="s:NameDialogViewModel"
+        CanResize="False" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <StackPanel Spacing="9" Margin="20">
+    <TextBlock x:Name="Intro" IsVisible="False" TextWrapping="Wrap"/>
+    <TextBox x:Name="Input" Text="{Binding Text, Mode=TwoWay}" AutomationProperties.Name="{Binding $parent[Window].Title}"/>
+    <TextBlock x:Name="Detail" IsVisible="False" TextWrapping="Wrap"/>
+    <CheckBox x:Name="Option" IsVisible="False" IsChecked="{Binding OptionEnabled, Mode=TwoWay}"/>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="Accept" Classes="primary" IsDefault="True" IsEnabled="{Binding CanAccept}"/>
+      <Button x:Name="Cancel" IsCancel="True" Content="{DynamicResource NV.Cancel}"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

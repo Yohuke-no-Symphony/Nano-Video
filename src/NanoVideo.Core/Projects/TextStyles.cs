@@ -255,7 +255,7 @@ public static class TextStyles
     public static TextLayer Replace(TextLayer layer, string value)
     {
         var old = layer.Content;
-        if (layer.Runs.Length == 0 || old == value)
+        if (layer.Runs.Length == 0 && layer.Timing.Length == 0 || old == value)
         {
             return layer with { Content = value };
         }
@@ -289,6 +289,6 @@ public static class TextStyles
                 runs.Add(run with { Start = start, End = end });
             }
         }
-        return layer with { Content = value, Runs = [.. runs] };
+        return layer with { Content = value, Runs = [.. runs], Timing = TextTiming.Remap(layer, value, prefix, suffix) };
     }
 }

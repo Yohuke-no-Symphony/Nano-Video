@@ -148,7 +148,7 @@ public sealed class AssetTreeTests
             Render(window);
             var menu = Assert.IsType<MenuFlyout>(action.Flyout);
             Assert.True(menu.IsOpen);
-            Assert.Equal(["文件夹…", "时间轴", "节点图", "材质", "文字样式", "HLSL 着色器", "C# 脚本"],
+            Assert.Equal(["文件夹…", "时间轴", "节点图", "材质", "2D 角色", "文字样式", "HLSL 着色器", "C# 脚本"],
                 menu.Items.OfType<MenuItem>().Select(item => item.Header));
             menu.Hide();
         }

@@ -2,51 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:w="using:NanoVideo.Desktop.Workbench"
              x:Class="NanoVideo.Desktop.Workbench.InspectorCard">
-  <UserControl.Styles>
-    <Style Selector="CheckBox.componentSwitch">
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Grid Background="Transparent">
-            <Border Name="Box" Width="15" Height="15" CornerRadius="3" BorderThickness="1"
-                    BorderBrush="#96A7AA" Background="#22000000">
-              <PathIcon Name="Mark" Width="10" Height="8" Foreground="#102D28" IsVisible="False"
-                        Data="M0,4 L1.4,2.6 L4,5.2 L9.2,0 L10.6,1.4 L4,8 Z"/>
-            </Border>
-          </Grid>
-        </ControlTemplate>
-      </Setter>
-    </Style>
-    <Style Selector="CheckBox.componentSwitch:checked /template/ Border#Box">
-      <Setter Property="Background" Value="{DynamicResource WorkbenchAccent}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
-    </Style>
-    <Style Selector="CheckBox.componentSwitch:checked /template/ PathIcon#Mark">
-      <Setter Property="IsVisible" Value="True"/>
-    </Style>
-    <Style Selector="CheckBox.componentSwitch:pointerover /template/ Border#Box, CheckBox.componentSwitch:focus-visible /template/ Border#Box">
-      <Setter Property="BorderBrush" Value="White"/>
-    </Style>
-    <Style Selector="CheckBox.componentSwitch:disabled /template/ Border#Box">
-      <Setter Property="Opacity" Value=".5"/>
-    </Style>
-    <Style Selector="ToggleButton#Fold">
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border x:Name="Hit" Background="Transparent" CornerRadius="4">
-            <ContentPresenter Name="Label" Content="{TemplateBinding Content}"
-                              VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"/>
-          </Border>
-        </ControlTemplate>
-      </Setter>
-    </Style>
-    <Style Selector="ToggleButton#Fold:pointerover /template/ Border#Hit">
-      <Setter Property="Background" Value="#12FFFFFF"/>
-    </Style>
-    <Style Selector="ToggleButton#Fold:focus-visible /template/ Border#Hit">
-      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-    </Style>
-  </UserControl.Styles>
   <Grid>
     <Border x:Name="Frame" CornerRadius="7" ClipToBounds="True" Background="#202528" BorderBrush="#353D40" BorderThickness="1">
       <StackPanel>

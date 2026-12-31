@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench" xmlns:r="using:NanoVideo.Desktop.Rigs"
+             x:Class="NanoVideo.Desktop.Rigs.RigTarget" x:DataType="r:RigTargetViewModel">
+  <wb:InspectorRow Title="{Binding Title}">
+    <Grid ColumnDefinitions="*,Auto">
+      <wb:VectorEditor X="{Binding Value.X,Mode=OneWay}" Y="{Binding Value.Y,Mode=OneWay}"
+                       PreviewCommand="{Binding Preview}" CommitCommand="{Binding Commit}" CancelCommand="{Binding Cancel}"/>
+      <Button Classes="tool" Content="◇" Grid.Column="1" Command="{Binding Key}" AutomationProperties.Name="{DynamicResource NV.Rig.Target}"/>
+    </Grid>
+  </wb:InspectorRow>
+</UserControl>

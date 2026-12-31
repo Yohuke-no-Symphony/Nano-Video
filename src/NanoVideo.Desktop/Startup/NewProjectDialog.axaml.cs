@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
@@ -82,14 +83,15 @@ public sealed partial class NewProjectDialog : Window
         var resource = "TemplateCategory." + path.Replace('/', '.');
         UiLabel title = UiLanguage.Packs[0].Strings.ContainsKey(resource)
             ? UiLanguage.Resource(resource) : path[(path.LastIndexOf('/') + 1)..];
-        var body = new StackPanel { Spacing = 4, Margin = new Thickness(8, 0, 0, 0) };
-        var section = new InspectorSection(title, body);
+        var section = (InspectorSection)((IDataTemplate)Resources["TemplateGroup"]!).Build(group)!;
+        var body = (StackPanel)section.Body!;
+        title.Bind(section, InspectorSection.TitleProperty);
         sections.Add(path, section);
         if (group.Choices.Length > 0)
         {
-            var list = new ListBox { ItemsSource = group.Choices };
+            var list = (ListBox)((IDataTemplate)Resources["TemplateList"]!).Build(group)!;
+            list.DataContext = group;
             title.Bind(list, AutomationProperties.NameProperty);
-            list.SelectionChanged += OnChoiceSelected;
             body.Children.Add(list);
             lists.Add(path, list);
         }

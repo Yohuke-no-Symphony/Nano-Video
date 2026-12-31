@@ -22,7 +22,14 @@ internal sealed partial class WorkbenchController : IDisposable
     {
         this.owner = owner;
         this.register = register;
-        factory = new(tools, CreateWindow);
+        factory = new(tools, CreateWindow) { Editors = editors };
+        factory.DockableClosing += (_, e) =>
+        {
+            if (e.Dockable is WorkbenchTool tool && tool.AcceptClose?.Invoke() == false)
+            {
+                e.Cancel = true;
+            }
+        };
         factory.ActiveDockableChanged += (_, e) =>
         {
             if (e.HostWindow is FloatingWorkbenchWindow host && e.Dockable is WorkbenchTool active)
@@ -168,16 +175,20 @@ internal sealed partial class WorkbenchController : IDisposable
             throw new InvalidDataException(UiLanguage.Get("InvalidLayoutPanels"));
         }
 
-        layout = layout.MigrateInspector();
+        requestedLayout = layout = layout.MigrateInspector();
         var pinned = inspectors.ToArray();
         inspectors.Clear();
         ReleaseLayout();
-        root = factory.CreateRoot(layout.Main);
+        root = factory.CreateRoot(layout.Main.Resolve(editors) ?? new());
         foreach (var item in layout.Floating)
         {
+            if (item.Content.Resolve(editors) is not { } content)
+            {
+                continue;
+            }
             var bounds = Fit(item);
             var window = factory.CreateDockWindow();
-            window.Layout = factory.CreateRoot(item.Content);
+            window.Layout = factory.CreateRoot(content);
             window.Layout.Window = window;
             window.Title = WorkbenchFactory.All(window.Layout).OfType<WorkbenchTool>().FirstOrDefault()?.Title ?? "NanoVideo";
             window.X = bounds.X;
@@ -191,6 +202,10 @@ internal sealed partial class WorkbenchController : IDisposable
         if (owner.IsVisible)
         {
             PresentFloating();
+        }
+        foreach (var tool in editors.Values.Where(tool => tool.Owner is null))
+        {
+            AttachEditor(tool);
         }
         foreach (var inspector in pinned)
         {
@@ -222,6 +237,10 @@ internal sealed partial class WorkbenchController : IDisposable
     public void Dispose()
     {
         owner.Opened -= OwnerOpened;
+        foreach (var tool in editors.Values.ToArray())
+        {
+            ForgetEditor(tool);
+        }
         foreach (var inspector in inspectors.ToArray())
         {
             ForgetInspector(inspector);
@@ -237,7 +256,7 @@ internal sealed partial class WorkbenchController : IDisposable
             host.Close();
         }
         originalTabs.Clear();
-        foreach (var tool in tools.Values)
+        foreach (var tool in tools.Values.Concat(editors.Values))
         {
             tool.OriginalOwner = null;
             tool.Owner = null;
@@ -329,16 +348,21 @@ internal sealed partial class WorkbenchController : IDisposable
         }
     }
 
-    private void OnFloatingClosing(FloatingWorkbenchWindow host)
+    private bool OnFloatingClosing(FloatingWorkbenchWindow host)
     {
         if (host.Window is not { } model)
         {
-            return;
+            return true;
         }
         var inspectorChanged = false;
         if (model.Layout is { } layout)
         {
-            foreach (var tool in WorkbenchFactory.All(layout).OfType<WorkbenchTool>().ToArray())
+            var closing = WorkbenchFactory.All(layout).OfType<WorkbenchTool>().ToArray();
+            if (Host.Layout is not null && closing.Any(tool => tool.AcceptClose?.Invoke() == false))
+            {
+                return false;
+            }
+            foreach (var tool in closing)
             {
                 inspectorChanged |= tool.Panel == WorkbenchPanel.Styles;
                 if (tool.Owner is IDock dock)
@@ -348,6 +372,10 @@ internal sealed partial class WorkbenchController : IDisposable
                 tool.Owner = null;
                 tool.OriginalOwner = null;
                 ForgetInspector(tool);
+                if (Host.Layout is not null)
+                {
+                    ForgetEditor(tool);
+                }
             }
         }
         root.Windows?.Remove(model);
@@ -355,5 +383,6 @@ internal sealed partial class WorkbenchController : IDisposable
         {
             InspectorLayoutChanged?.Invoke();
         }
+        return true;
     }
 }

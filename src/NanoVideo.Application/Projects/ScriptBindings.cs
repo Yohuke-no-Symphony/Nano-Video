@@ -28,7 +28,10 @@ internal static class ScriptBindings
     {
         var ids = roots.Select(s => s.Id).ToHashSet();
         var scopes = roots.Select(ScriptCopy.Scope).ToHashSet();
+        // Editor code may depend on runtime helpers. A runtime copy must never promote a project tool to runtime code.
+        var includeEditors = roots.Any(s => s.IsEditorOnly);
         var available = scripts.Where(s => ids.Contains(s.Id) || s.Kind != "Shader" && !s.IsNode &&
+            (includeEditors || !s.IsEditorOnly) &&
             (assigned is null ? !s.Missing : !assigned.Contains(s.Id)) && !ScriptClassSource.IsGenerated(s.Source)).ToArray();
         var local = available.Where(s => scopes.Contains(ScriptCopy.Scope(s))).ToArray();
         return local.Length != available.Length && local.Any(HasExternalName) ? available : local;

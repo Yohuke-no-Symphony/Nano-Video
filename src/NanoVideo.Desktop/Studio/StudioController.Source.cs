@@ -206,22 +206,11 @@ internal sealed partial class StudioController
         }
         var suggested = creating ? UiLanguage.Format("SourceNewName", SourceMonitor.Subclips.Length + 1) :
             action == "SourceRename" ? active!.Name : $"{active!.Name} 2";
-        var name = new TextBox { Text = suggested };
-        var actions = Row();
         var audio = Document.Assets.First(a => a.Id == selection.AssetId).Kind == AssetKind.Audio;
         string Time(double seconds) => TimelineRange.Format(seconds, microseconds: audio);
         var range = UiLanguage.Format("SourceRange", Time(selection.In), Time(selection.Out), Time(selection.Duration));
-        var dialog = Dialog(UiLanguage.Get(action), Column(name, Label(range), actions), 380);
-        var accept = Button(UiLanguage.Resource("Ok"), () => dialog.Close(true), true);
-        accept.IsDefault = true;
-        name.TextChanged += (_, _) => accept.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
-        actions.Children.AddRange([accept, Button(UiLanguage.Resource("Cancel"), () => dialog.Close(false))]);
-        dialog.Opened += (_, _) =>
-        {
-            name.Focus();
-            name.SelectAll();
-        };
-        if (!await dialog.ShowDialog<bool>(Window) || name.Text?.Trim() is not { Length: > 0 } value ||
+        var dialog = new NameDialog(UiLanguage.Get(action), suggested, 380, detail: range, requireText: true);
+        if (!await dialog.ShowDialog<bool>(Window) || dialog.Model.Text?.Trim() is not { Length: > 0 } value ||
             file.Path != File?.Path || (creating ? SourceMonitor.Selection != selection : !Document.Subclips.Contains(active!)))
         {
             return;

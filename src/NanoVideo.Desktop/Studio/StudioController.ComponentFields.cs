@@ -149,7 +149,7 @@ internal sealed partial class StudioController
         }
         if (port.Type == "Number" && component.Music.GetValueOrDefault(port.Id) is { Enabled: true })
         {
-            var bound = new Grid { ColumnDefinitions = new("*,28"), Children = { LiveValue(component.Id, port.Id, true) } };
+            var bound = WorkbenchTemplates.DrivenField(LiveValue(component.Id, port.Id, true));
             AutomationProperties.SetAutomationId(bound, $"ComponentInput-{port.Id}");
             panel.Children.Add(new InspectorRow(port.DisplayName, bound));
             ComponentMusic(panel, bound, component, port, change);

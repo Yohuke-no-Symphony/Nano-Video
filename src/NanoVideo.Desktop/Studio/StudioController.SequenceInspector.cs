@@ -89,16 +89,8 @@ internal sealed partial class StudioController
         SequenceNumber(UiLanguage.Resource("SequenceStart"), marker.Start, value => Update(marker with { Start = value }));
         if (marker.Kind == MarkerKind.Point)
         {
-            var label = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            UiLanguage.Bind(label, TextBlock.TextProperty, "CompositionAlignmentMarker");
-            var alignment = new CheckBox
-            {
-                Name = "CompositionAlignmentMarker", Content = label, IsChecked = Document.Sequence.AlignmentMarkerId == marker.Id
-            };
-            UiLanguage.Bind(alignment, Avalonia.Automation.AutomationProperties.NameProperty, "CompositionAlignmentMarker");
-            alignment.Click += (_, _) => SequenceEditor.Commit(sequence =>
-                TimelineProperties.SetAlignmentMarker(sequence, alignment.IsChecked == true ? marker.Id : null));
-            properties.Children.Add(alignment);
+            properties.Children.Add(WorkbenchTemplates.MarkerAlignment(new(Document.Sequence.AlignmentMarkerId == marker.Id,
+                value => SequenceEditor.Commit(sequence => TimelineProperties.SetAlignmentMarker(sequence, value ? marker.Id : null)))));
         }
         if (marker.Kind == MarkerKind.Region)
         {
@@ -112,11 +104,12 @@ internal sealed partial class StudioController
     {
         void Update(Track changed) => SequenceEditor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, _ => changed));
         Section("Layers", UiLanguage.Resource("Sequence" + track.Kind), DeleteSelection("SequenceDeleteTrack"));
-        SequenceText(UiLanguage.Resource("SequenceName"), track.Name, value => Update(track with { Name = value }));
-        SequenceFlag(UiLanguage.Resource("SequenceLock"), track.Locked, value => Update(track with { Locked = value }));
-        SequenceFlag(UiLanguage.Resource("SequenceVisible"), track.Visible, value => Update(track with { Visible = value }));
-        SequenceFlag(UiLanguage.Resource("SequenceMute"), track.Muted, value => Update(track with { Muted = value }));
-        SequenceFlag(UiLanguage.Resource("SequenceSolo"), track.Solo, value => Update(track with { Solo = value }));
+        properties.Children.Add(WorkbenchTemplates.TrackInspector(new(
+            TextValue(track.Name, value => Update(track with { Name = value })),
+            new(track.Locked, value => Update(track with { Locked = value })),
+            new(track.Visible, value => Update(track with { Visible = value })),
+            new(track.Muted, value => Update(track with { Muted = value })),
+            new(track.Solo, value => Update(track with { Solo = value })))));
         InspectChannel(new(track, 0, 0, false, Property: nameof(Track.Volume)), UiLanguage.Resource("ChannelVolume"));
     }
 
@@ -124,22 +117,29 @@ internal sealed partial class StudioController
     {
         void Update(Clip changed) => SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, _ => changed));
         Section("Timeline", UiLanguage.Resource("SequenceClip"), DeleteSelection("SequenceDeleteClip"));
-        SequenceText(UiLanguage.Resource("SequenceName"), clip.Name, value => Update(clip with { Name = value }));
-        SequenceNumber(UiLanguage.Resource("SequenceStart"), clip.Start, value => SequenceEditor.Commit(s =>
-            TimelineEdit.Move(s, clip.Id, track.Id, value, SequenceEditor.Ripple, SequenceEditor.Overwrite)));
-        SequenceNumber(UiLanguage.Resource("SequenceDuration"), clip.Duration, value => SequenceEditor.Commit(s =>
-            TimelineEdit.Resize(s, clip.Id, clip.Start, value, false, SequenceEditor.Ripple, SequenceEditor.Overwrite)));
-        if (clip.Kind is ClipKind.Audio or ClipKind.Video or ClipKind.Midi or ClipKind.Composition)
+        AddSequenceFields(WorkbenchTemplates.ClipInspector(new(
+            TextValue(clip.Name, value => Update(clip with { Name = value })),
+            NumberValue("SequenceStart", clip.Start, value => SequenceEditor.Commit(s =>
+                TimelineEdit.Move(s, clip.Id, track.Id, value, SequenceEditor.Ripple, SequenceEditor.Overwrite))),
+            NumberValue("SequenceDuration", clip.Duration, value => SequenceEditor.Commit(s =>
+                TimelineEdit.Resize(s, clip.Id, clip.Start, value, false, SequenceEditor.Ripple, SequenceEditor.Overwrite))))));
+        if (clip.Kind is ClipKind.Audio or ClipKind.Video or ClipKind.Midi or ClipKind.Composition or ClipKind.Rig)
         {
-            SequenceNumber(UiLanguage.Resource("SequenceSpeed"), clip.Speed, value => SequenceEditor.Commit(s =>
+            AddSequenceNumber(WorkbenchTemplates.ClipSpeed(NumberValue("SequenceSpeed", clip.Speed, value => SequenceEditor.Commit(s =>
                 TimelineEdit.Resize(s, clip.Id, clip.Start, clip.Duration * clip.Speed / value, true,
-                    SequenceEditor.Ripple, SequenceEditor.Overwrite)));
+                    SequenceEditor.Ripple, SequenceEditor.Overwrite)))));
+        }
+        if (clip.Rig is not null)
+        {
+            AddSequenceNumber(WorkbenchTemplates.RigSource(NumberValue("Rig.In", clip.SourceIn,
+                value => Update(clip with { SourceIn = Math.Max(0, value) }))));
         }
         if (clip.HasSound)
         {
-            SequenceFlag(UiLanguage.Resource("SequenceMute"), clip.Muted, value => Update(clip with { Muted = value }));
-            SequenceNumber(UiLanguage.Resource("SequenceFadeIn"), clip.FadeIn, value => Update(clip with { FadeIn = value }));
-            SequenceNumber(UiLanguage.Resource("SequenceFadeOut"), clip.FadeOut, value => Update(clip with { FadeOut = value }));
+            AddSequenceFields(WorkbenchTemplates.SoundInspector(new(
+                new(clip.Muted, value => Update(clip with { Muted = value })),
+                NumberValue("SequenceFadeIn", clip.FadeIn, value => Update(clip with { FadeIn = value })),
+                NumberValue("SequenceFadeOut", clip.FadeOut, value => Update(clip with { FadeOut = value })))));
             InspectChannel(new(track, 0, 0, false, clip, Property: nameof(Clip.Volume)), UiLanguage.Resource("ChannelVolume"));
         }
         if (clip.Kind is ClipKind.Image or ClipKind.Video)
@@ -184,7 +184,7 @@ internal sealed partial class StudioController
         {
             title = TimelineEditorViewModel.ParameterLabel(graph, parameter);
         }
-        else if (row.Effect is null && row.Input is null && row.Property is not null)
+        else if (row.Effect is null && row.Input is null && row.Property is not null && !RigChannels.IsChannel(row.Property))
         {
             title = UiLanguage.Resource("Channel" + row.Property);
         }
@@ -271,20 +271,50 @@ internal sealed partial class StudioController
     private Grid SequenceNumber(UiLabel title, double value, Action<double> set, Action<double>? key = null,
         Panel? panel = null, Func<double>? sample = null, bool mixed = false)
     {
+        var model = NumberValue(title.Value, value, set, key, mixed);
+        return AddEntry(title, model, panel, sample);
+    }
+
+    private void AddSequenceFields(StackPanel group)
+    {
+        properties.Children.Add(group);
+        foreach (var row in group.Children.OfType<InspectorRow>())
+        {
+            if (row.Editor is InspectorEntry { DataContext: InspectorValue { Number: not null } model } entry)
+            {
+                EnableNumberDrag(row, entry, model);
+            }
+        }
+    }
+
+    private void AddSequenceNumber(InspectorRow row)
+    {
+        properties.Children.Add(row);
+        EnableNumberDrag(row, (InspectorEntry)row.Editor!, (InspectorValue)row.DataContext!);
+    }
+
+    private void EnableNumberDrag(InspectorRow row, InspectorEntry entry, InspectorValue model)
+    {
+        var drag = row.EnableDrag(entry.Input, model.Step);
+        if (model.MixedValue is { } initial)
+        {
+            UiLanguage.Bind(entry.Input, TextBox.PlaceholderTextProperty, "VectorMixed");
+            drag.Fallback = () => initial;
+        }
+        drag.Minimum = model.Minimum;
+        drag.Maximum = model.Maximum;
+        BindSequenceDrag(drag, model.Number!);
+    }
+
+    private InspectorValue NumberValue(string label, double value, Action<double> set, Action<double>? key = null,
+        bool mixed = false)
+    {
         static double Read(string text) => double.TryParse(text, out var result) && double.IsFinite(result) ? result :
             throw new InvalidOperationException(UiLanguage.Get("SequenceInvalidNumber"));
-        var input = new TextBox { Text = value.ToString("R"), MinWidth = 36, FontSize = 12, Padding = new(5, 3) };
-        var drag = new NumericDragLabel(input, Increment(title.Value));
-        if (mixed)
-        {
-            input.Text = "";
-            input.PlaceholderText = UiLanguage.Get("VectorMixed");
-            drag.Fallback = () => value;
-        }
-        (drag.Minimum, drag.Maximum) = title.Value switch
+        (double minimum, double maximum) = label switch
         {
             "ChannelOpacity" or "ChannelReveal" or "ChannelStrokeEnd" => (0, 1),
-            "ChannelVolume" or "SequenceStart" or "SequenceLocal" or "SequenceFadeIn" or "SequenceFadeOut"
+            "ChannelVolume" or "SequenceStart" or "Rig.In" or "SequenceLocal" or "SequenceFadeIn" or "SequenceFadeOut"
                 or "SequenceTransitionDuration" => (0, double.MaxValue),
             "SequenceSpeed" or "SequenceDuration" => (Math.Min(value, .01), double.MaxValue),
             "LayerContentWidth" or "LayerContentHeight" => (1, double.MaxValue),
@@ -299,63 +329,49 @@ internal sealed partial class StudioController
             "ChannelMaskFeather" => (0, 256),
             _ => (double.MinValue, double.MaxValue)
         };
-        BindSequenceDrag(drag, set);
-        return SequenceText(title, input.Text, text => set(Read(text)), key is null ? null : text => key(Read(text)), input, panel, drag, sample);
+        return new InspectorValue(mixed ? "" : value.ToString("R"),
+            text => SubmitValue(text, s => set(Read(s))), () => dragDocument is not null,
+            key is null ? null : text => SubmitValue(text, s => key(Read(s))))
+        {
+            Number = set, Step = Increment(label), Minimum = minimum, Maximum = maximum, MixedValue = mixed ? value : null
+        };
     }
 
-    private Grid SequenceText(UiLabel title, string value, Action<string> set, Action<string>? key = null, TextBox? input = null, Panel? panel = null,
-        NumericDragLabel? drag = null, Func<double>? sample = null)
+    private void SubmitValue(string text, Action<string> change) => _ = RunAsync(() =>
     {
-        input ??= new TextBox { Text = value, MinWidth = 36, FontSize = 12, Padding = new(5, 3) };
+        change(text);
+        return Task.CompletedTask;
+    });
+
+    private InspectorValue TextValue(string value, Action<string> set, Action<string>? key = null) =>
+        new(value, text => SubmitValue(text, set), () => dragDocument is not null,
+            key is null ? null : text => SubmitValue(text, key));
+
+    private Grid SequenceText(UiLabel title, string value, Action<string> set, Action<string>? key = null, TextBox? input = null, Panel? panel = null,
+        NumericDragLabel? drag = null, Func<double>? sample = null) =>
+        AddEntry(title, TextValue(value, set, key), panel, sample, input, drag);
+
+    private Grid AddEntry(UiLabel title, InspectorValue value, Panel? panel, Func<double>? sample,
+        TextBox? input = null, NumericDragLabel? drag = null)
+    {
+        var entry = new InspectorEntry(value, input);
+        var row = new InspectorRow(title, entry, drag: drag,
+            minimumEditorWidth: entry.Input.InnerLeftContent is null ? 0 : 116);
         if (sample is not null)
         {
-            FollowPlayhead(input, () =>
-            {
-                if (input.Text == value)
-                {
-                    input.Text = value = sample().ToString("R");
-                }
-            });
+            FollowPlayhead(entry.Input, () => value.Refresh(sample));
         }
-        void Submit(Action<string> change) => _ = RunAsync(() =>
+        if (value.Number is not null)
         {
-            change(input.Text?.Trim() ?? "");
-            return Task.CompletedTask;
-        });
-        var apply = WorkbenchIcon.Button("Check", "Apply", () => Submit(set));
-        apply.IsVisible = false;
-        input.TextChanged += (_, _) => apply.IsVisible = dragDocument is null && input.Text != value;
-        input.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                Submit(set);
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                input.Text = value;
-                e.Handled = true;
-            }
-        };
-        var grid = new Grid { ColumnDefinitions = new("*,Auto,Auto"), Children = { input, apply } };
-        Grid.SetColumn(apply, 1);
-        if (key is not null)
-        {
-            var add = WorkbenchIcon.Button("Keyframe", "SequenceAddKey", () => Submit(key));
-            Grid.SetColumn(add, 2);
-            grid.Children.Add(add);
+            EnableNumberDrag(row, entry, value);
         }
-        (panel ?? properties).Children.Add(new InspectorRow(title, grid, drag: drag,
-            minimumEditorWidth: input.InnerLeftContent is null ? 0 : 116));
-        return grid;
+        (panel ?? properties).Children.Add(row);
+        return entry;
     }
 
     private InspectorRow SequenceFlag(UiLabel title, bool value, Action<bool> set, Panel? panel = null)
     {
-        var field = new CheckBox { IsChecked = value };
-        field.Click += (_, _) => set(field.IsChecked == true);
-        var row = new InspectorRow(title, field);
+        var row = new InspectorRow(title, WorkbenchTemplates.Toggle(new(value, set)));
         (panel ?? properties).Children.Add(row);
         return row;
     }

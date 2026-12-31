@@ -1,0 +1,12 @@
+<StackPanel xmlns="https://github.com/avaloniaui"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:nv="using:NanoVideo" Margin="10" Spacing="8">
+    <StackPanel.Styles>
+        <StyleInclude Source="Guides.Styles.axaml"/>
+    </StackPanel.Styles>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <nv:VectorEditor x:Name="offset" Step="0.1"/>
+        <Button Grid.Column="1" Classes="local" Command="{Binding reset}"/>
+    </Grid>
+    <nv:Canvas x:Name="guides"/>
+</StackPanel>

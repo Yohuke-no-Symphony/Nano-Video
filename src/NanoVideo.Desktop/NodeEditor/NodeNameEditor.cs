@@ -5,38 +5,23 @@ namespace NanoVideo.Desktop.NodeEditor;
 
 internal sealed class NodeNameEditor
 {
-    private readonly string original;
-    private string displayed;
+    private readonly NodeLabelDraft draft;
 
     public NodeNameEditor(string name, string? labelId)
     {
-        original = name;
-        displayed = labelId is null ? name : UiLanguage.Get(labelId);
-        Input.Text = displayed;
-        if (labelId is null)
+        draft = new(name, labelId);
+        Input = WorkbenchTemplates.NodeLabel(draft);
+        if (labelId is not null)
         {
-            return;
-        }
-
-        void Refresh()
-        {
-            if (Input.Text == displayed)
+            Input.AttachedToVisualTree += (_, _) =>
             {
-                displayed = UiLanguage.Get(labelId);
-                Input.Text = displayed;
-            }
+                UiLanguage.Changed += draft.Refresh;
+                draft.Refresh();
+            };
+            Input.DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= draft.Refresh;
         }
-
-        Input.AttachedToVisualTree += (_, _) =>
-        {
-            UiLanguage.Changed += Refresh;
-            Refresh();
-        };
-        Input.DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= Refresh;
     }
 
-    public TextBox Input { get; } = new();
-
-    // Applying an unrelated property must not save a translated default as a custom name.
-    public string Value => Input.Text == displayed ? original : Input.Text ?? "";
+    public TextBox Input { get; }
+    public string Value => draft.Value;
 }

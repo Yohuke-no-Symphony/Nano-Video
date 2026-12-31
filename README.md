@@ -25,6 +25,9 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 
 ## Features
 
+- **[2D skeletal animation](docs/rig-animation.md).** Create a character in the Project panel. Double-click it to edit meshes, weights and two-bone IK in a dockable window. Reuse poses and motions across shots.
+- **[Timed text](docs/materials-and-styles.md#give-words-their-own-timing).** Select a span of text and give it its own timing and animation. Particles emitted from the text outline follow its motion.
+- **[Editor windows](docs/editor-windows.md).** Build tools and custom inspectors in project C# and AXAML. Tools that require custom Avalonia controls can be installed and authorized as separate desktop extensions.
 - **Motion design.** Edit text and Bézier paths, animate masks and strokes, then expose editable properties on each instance of a [nested composition](docs/motion.md). Standard paste makes an independent copy. Linked paste shares the design. Create a variant to inherit structural changes.
 - **Editing and transitions.** Mark a range in the source monitor, save it and place it on a new layer, insert it or overwrite a shot. Trim, move and retime clips. Pick from 30 transitions. Expand clips and track groups to animate position, scale, opacity or effect parameters with keyframes.
 - **Audio and MIDI.** [Mix multiple audio tracks](docs/tracks.md) and choose a separate source for each analyzer. Mark sections and chapters, or follow tempo and time signature changes in a MIDI file.

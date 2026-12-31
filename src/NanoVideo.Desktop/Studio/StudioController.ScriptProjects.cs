@@ -14,7 +14,7 @@ internal sealed partial class StudioController
     private string[] projectIncludes = [];
 
     private static string[] Includes(ProjectDocument project) =>
-        project.Resources.Where(r => r.Extension == ".hlsli" && !r.Missing).Select(r => r.Path).Order().ToArray();
+        project.Resources.Where(r => r.Extension is ".hlsli" or ".axaml" && !r.Missing).Select(r => r.Path).Order().ToArray();
 
     private void InitializeScriptProjects()
     {
@@ -51,6 +51,8 @@ internal sealed partial class StudioController
             // Compilation failure exits before pipeline creation. Clear the old frame and the previous inspector first.
             tracks.Clear();
             trust.Revoke();
+            StopEditorWindows();
+            inspectorViews.Clear();
             ReleaseInspectorWorker();
             InspectSelection();
             RefreshPinnedInspectors();

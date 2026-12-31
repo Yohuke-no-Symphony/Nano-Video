@@ -206,7 +206,7 @@ internal sealed class AssetScan
                 continue;
             }
             var extension = Path.GetExtension(path).ToLowerInvariant();
-            var revision = extension is ".cs" or ".hlsl" or ".hlsli" or ".nvmat" or ".nvstyle"
+            var revision = extension is ".axaml" or ".cs" or ".hlsl" or ".hlsli" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim"
                 ? ScriptFiles.Hash(ReadSource(path)) : AssetDisk.Stamp(path);
             files.Add((relative, extension + revision));
         }

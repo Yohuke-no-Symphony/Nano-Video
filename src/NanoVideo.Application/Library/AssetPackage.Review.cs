@@ -138,6 +138,13 @@ public sealed partial class AssetPackage
             }
             var folder = item.Kind == FOLDER;
             var parent = folders[Parent(item.Path)];
+            // Renaming an incoming Editor directory to an adjacent sibling would turn tooling into runtime code.
+            if (folder && item.Path.Equals(ScriptAsset.EDITOR_DIRECTORY, StringComparison.OrdinalIgnoreCase) &&
+                existing.FirstOrDefault(entry => entry.Type == AssetType.Folder &&
+                    string.Equals(entry.Path, item.Path, StringComparison.OrdinalIgnoreCase))?.Path is { } editor)
+            {
+                parent = editor;
+            }
             var path = action is AssetImportAction.Copy or AssetImportAction.Import
                 ? AssetDisk.AvailablePath(target.DirectoryPath, parent, Path.GetFileName(item.Path), folder,
                     relative => reserved.Add(relative.Normalize()), listing)

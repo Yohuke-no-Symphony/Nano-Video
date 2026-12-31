@@ -199,6 +199,11 @@ public static partial class ProjectReferences
         var clips = document.Sequence.Tracks.SelectMany(track => track.Clips).ToArray();
         var ids = clips.Select(clip => clip.AssetId).OfType<Guid>()
             .Concat(clips.SelectMany(clip => clip.ImageOverrides.Values)).ToHashSet();
+        foreach (var id in clips.Where(c => !c.ContentDisabled && c.Kind == ClipKind.Rig)
+            .Select(c => c.Rig?.RigId ?? throw RigBinding.Invalid(c.Name)).Distinct())
+        {
+            ids.UnionWith(RigResources.Get<RigAsset>(document, id).Images());
+        }
         foreach (var (instance, node) in Inputs(document, false, compiledNodes))
         {
             if (SourceResolver.InputKind(node).HasValue)

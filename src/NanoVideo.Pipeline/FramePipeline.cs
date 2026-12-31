@@ -18,6 +18,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private readonly Dictionary<Guid, DualWindowSpectrum> spectra = [];
     private readonly Dictionary<Guid, AudioSource> tracks = [];
     private readonly Dictionary<Guid, SKImage> images = [];
+    private readonly Dictionary<Guid, RigPlayback> rigs = [];
     private readonly Dictionary<Guid, VideoSource> videos = [];
     private readonly Dictionary<(Guid Graph, Guid Node), RuntimeEffectPass> passes = [];
     private readonly Dictionary<(Guid Graph, Guid Node), ScriptWorkerClient> workers = [];
@@ -97,6 +98,16 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     public bool SupportsConcurrentFrames => componentWorker is null && passes.Count == 0 && materialPasses.Count == 0 &&
         workers.Count == 0 && videos.Count == 0 && vfxPrograms.Count == 0 &&
         compositions.Values.All(child => child.SupportsConcurrentFrames);
+    internal RigPlayback? RigFor(ProjectDocument document, Clip clip)
+    {
+        if (clip.Rig is { } instance && document.Resources == authored.Resources && rigs.TryGetValue(clip.Id, out var rig) &&
+            instance.RigId == rig.Binding.Asset.Id && instance.PoseId == rig.Pose?.Id && instance.AnimationId == rig.Animation?.Id)
+        {
+            return rig;
+        }
+        return null;
+    }
+
     public SKSizeI Size => new(file.Document.Width, file.Document.Height);
     public double Duration => file.Document.Range.Duration(SourceDuration);
     private double AnimationDuration => file.Document.Range.RestartAnimation ? Duration : SourceDuration;
@@ -148,6 +159,24 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 throw new InvalidDataException(missing);
             }
             var referenced = ProjectReferences.PlaybackMedia(document, CompiledNodes);
+            Dictionary<Guid, RigBinding> bindings = [];
+            foreach (var clip in document.Sequence.Tracks.SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Rig && !c.ContentDisabled))
+            {
+                var rig = clip.Rig ?? throw RigBinding.Invalid(clip.Name);
+                var playback = new RigPlayback(document, rig, bindings.GetValueOrDefault(rig.RigId));
+                if (bindings.TryAdd(rig.RigId, playback.Binding))
+                {
+                    var available = document.Assets.Where(a => a.Kind == AssetKind.Image).Select(a => a.Id).ToHashSet();
+                    foreach (var id in playback.Binding.Asset.Images())
+                    {
+                        if (!available.Contains(id))
+                        {
+                            throw RigBinding.Invalid($"{clip.Name} · {id}");
+                        }
+                    }
+                }
+                pipeline.rigs.Add(clip.Id, playback);
+            }
             pipeline.LoadShaderGraphs(referenced);
             var instances = ProjectReferences.Effects(document.Sequence).Where(e => e.Enabled)
                 .Select(e => e.Material).OfType<MaterialInstance>().Concat(nodes.Select(n => n.Node.MaterialId).OfType<Guid>().Select(id => new MaterialInstance(id)));
@@ -165,7 +194,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 pipeline.music = await MusicSignals.LoadAsync(file, inputs, token).ConfigureAwait(false);
                 pipeline.propertySet = new(document, pipeline.materials, pipeline.materialPasses, pipeline.MusicAt, pipeline.engine);
             }
-            var compiled = ProjectScripts.Compile(document.Scripts, token);
+            var compiled = ProjectScripts.Compile(document.Scripts.Where(script => !script.IsEditorOnly), token);
             if (!compiled.Success)
             {
                 throw new InvalidDataException(compiled.Message);

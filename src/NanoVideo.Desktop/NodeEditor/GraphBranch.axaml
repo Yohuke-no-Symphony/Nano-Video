@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.NodeEditor.GraphBranch">
+  <StackPanel>
+    <StackPanel x:Name="TitleBar" Orientation="Horizontal">
+      <Button x:Name="ExpandButton" Classes="menu-entry" Width="28" Padding="0">
+        <w:WorkbenchIcon x:Name="Arrow" Kind="ChevronRight" Width="16" Height="16"/>
+      </Button>
+    </StackPanel>
+    <StackPanel x:Name="Items" Margin="18,0,0,0" IsVisible="False"/>
+  </StackPanel>
+</UserControl>

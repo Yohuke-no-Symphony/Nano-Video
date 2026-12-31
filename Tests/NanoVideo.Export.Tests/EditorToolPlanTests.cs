@@ -12,6 +12,39 @@ public sealed class EditorToolPlanTests
     private const long REVISION = 9;
 
     [Fact]
+    public void TransientPreviewSharesResourcesButCannotCommitOrBypassValidation()
+    {
+        var original = Document() with
+        {
+            Resources = [new(Guid.NewGuid(), "Assets/Layout.axaml", "<UserControl/>")],
+            Scripts = [new(Guid.NewGuid(), "Code", "Tool", "public class Tool {}", []) { Path = "Assets/Editor/Tool.cs" }]
+        };
+        var track = original.Sequence.Tracks[0];
+        var clip = track.Clips[0];
+        var changes = Changes(original) with { TextChanges = [new(clip.Id, "Draft")] };
+        var preview = EditorToolPlan.PreviewVisuals(original, REVISION, changes);
+        Assert.Same(original.Resources, preview.Resources);
+        Assert.Same(original.Scripts, preview.Scripts);
+        Assert.Equal("Draft", preview.Sequence.Tracks[0].Clips[0].Text!.Content);
+        Assert.Equal("Original", original.Sequence.Tracks[0].Clips[0].Text!.Content);
+
+        var locked = original with { Sequence = original.Sequence with { Tracks = [track with { Locked = true }] } };
+        Assert.Throws<InvalidOperationException>(() => EditorToolPlan.PreviewVisuals(locked, REVISION, changes));
+        Assert.Throws<InvalidDataException>(() => EditorToolPlan.PreviewVisuals(original, REVISION + 1, changes));
+        Assert.Throws<InvalidDataException>(() => EditorToolPlan.PreviewVisuals(original, REVISION,
+            changes with { TimelineId = Guid.NewGuid() }));
+        Assert.Throws<InvalidOperationException>(() => EditorToolPlan.PreviewVisuals(original, REVISION,
+            changes with { TimingChanges = [new(clip.Id, [new(0, 10, 0, 1)])] }));
+
+        var commit = changes with { TextChanges = [new(clip.Id, "Committed")] };
+        var saved = EditorToolPlan.Preview(original, REVISION, commit).Apply(original, REVISION);
+        Assert.Equal("Committed", saved.Sequence.Tracks[0].Clips[0].Text!.Content);
+        Assert.Equal("Draft", preview.Sequence.Tracks[0].Clips[0].Text!.Content);
+        Assert.Equal("Original", original.Sequence.Tracks[0].Clips[0].Text!.Content);
+        Assert.Empty(clip.Text!.Timing);
+    }
+
+    [Fact]
     public async Task ChapterToolPreviewsTwelveTitlesAndAppliesAsOneUndoableChange()
     {
         var script = new ScriptAsset(Guid.NewGuid(), "Code", "ChapterTitles",
@@ -52,6 +85,71 @@ public sealed class EditorToolPlanTests
     }
 
     [Fact]
+    public void TextAndTimingShareOneIsolatedUndoAndUseTheReplacementContent()
+    {
+        var document = Document();
+        var clip = document.Sequence.Tracks[0].Clips[0];
+        TextCue[] timing = [new(0, 2, .075, .3), new(2, 2, .625, 1.875)];
+        var changes = Changes(document) with
+        {
+            TextChanges = [new(clip.Id, "e\u0301🎵")],
+            TimingChanges = [new(clip.Id, timing)]
+        };
+        var plan = EditorToolPlan.Preview(document, REVISION, changes);
+        timing[0] = new(0, 2, 0, 1);
+        var applied = plan.Apply(document, REVISION);
+        var snapshot = EditorSnapshot.From(applied, REVISION + 1);
+        var edited = Assert.Single(snapshot.Clips);
+        Assert.Equal("e\u0301🎵", edited.Text);
+        Assert.Equal(.075, edited.Timing[0].StartSeconds);
+        Assert.Equal(.625, edited.Timing[1].StartSeconds);
+        var history = new ProjectHistory();
+        history.Record(document);
+        var before = history.Undo(applied);
+        Assert.Equal("Original", before.Sequence.Tracks[0].Clips[0].Text!.Content);
+        Assert.Empty(before.Sequence.Tracks[0].Clips[0].Text!.Timing);
+        var after = history.Redo(before);
+        Assert.Equal(edited.Timing.ToArray(), after.Sequence.Tracks[0].Clips[0].Text!.Timing);
+        after.Sequence.Tracks[0].Clips[0].Text!.Timing[0] = new(0, 2, 0, .1);
+        Assert.Equal(.075, edited.Timing[0].StartSeconds);
+    }
+
+    [Fact]
+    public void InvalidTimingNeverAppliesPartialContentOrEntersNestedTimelines()
+    {
+        var document = Document();
+        var clip = document.Sequence.Tracks[0].Clips[0];
+        var duplicate = new EditorTimingChange(clip.Id, [new(0, 2, 0, 1)]);
+        Assert.Throws<InvalidDataException>(() => EditorToolPlan.Preview(document, REVISION,
+            Changes(document) with { TimingChanges = [duplicate, duplicate] }));
+        Assert.Throws<InvalidOperationException>(() => EditorToolPlan.Preview(document, REVISION,
+            Changes(document) with { TimingChanges = [new(Guid.NewGuid(), [])] }));
+        TextCue[][] invalid =
+        [
+            [new(0, 1, 0, .3)],
+            [new(0, 2, 0, .5), new(2, 1, .4, .75)],
+            [new(0, 2, 0, .5) { Motion = 1 }]
+        ];
+        foreach (var timing in invalid)
+        {
+            var changes = Changes(document) with
+            {
+                TextChanges = [new(clip.Id, "🎵a")],
+                TimingChanges = [new(clip.Id, timing)]
+            };
+            Assert.Throws<InvalidOperationException>(() => EditorToolPlan.Preview(document, REVISION, changes));
+            var malformed = clip with { Text = new("🎵a") { Timing = timing } };
+            var child = new TimelineDocument(Guid.NewGuid(), "Bad timing", "Assets/Bad.nvtimeline", 100, 100, new(30))
+            {
+                Sequence = new() { Tracks = [document.Sequence.Tracks[0] with { Clips = [malformed] }] }
+            };
+            Assert.Throws<InvalidDataException>(() => CompositionGraph.Validate(document with { Timelines = [child] }));
+        }
+        Assert.Equal("Original", clip.Text!.Content);
+        Assert.Empty(clip.Text.Timing);
+    }
+
+    [Fact]
     public void ApplyingRequiresTheSameDocumentRevisionAndUnmodifiedNestedData()
     {
         var document = Document();
@@ -85,6 +183,7 @@ public sealed class EditorToolPlanTests
             changes with { AddTracks = [new(Guid.NewGuid(), "Child", ParentId: parent.Id)] },
             changes with { AddClips = [new(track.Id, Title("Later", 4))] },
             changes with { TextChanges = [new(title.Id, "Modified")] },
+            changes with { TimingChanges = [new(title.Id, [new(0, 1, 0, .125)])] },
             changes with { Bindings = [Opacity(title.Id)] }
         ];
         foreach (var change in illegal)

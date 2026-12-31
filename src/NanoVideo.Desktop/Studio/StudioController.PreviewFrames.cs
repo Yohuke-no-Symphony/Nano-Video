@@ -39,6 +39,7 @@ internal sealed partial class StudioController
         }
         position = Math.Clamp(time, 0, current.Duration);
         transport.SetPosition(position);
+        RefreshWindowViews();
         var cadence = PreviewCadence.Create(Document.FrameRate, predict ? transport.PreviewFrameRate : 0,
             Document.Range.Start, current.Duration);
         if (scheduler.Configure(cadence, predict))

@@ -14,6 +14,7 @@ public abstract record ContentComponent : ClipComponent
     public static ContentComponent? Create(ClipKind kind) => kind switch
     {
         ClipKind.Empty => null,
+        ClipKind.Rig => new RigContent(),
         ClipKind.Text => new TextContent(),
         ClipKind.Shape => new ShapeContent(),
         ClipKind.Image => new ImageContent(),

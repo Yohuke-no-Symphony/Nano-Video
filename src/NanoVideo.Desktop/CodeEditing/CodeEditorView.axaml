@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.CodeEditing"
+             xmlns:edit="using:AvaloniaEdit"
+             x:Class="NanoVideo.Desktop.CodeEditing.CodeEditorView" x:DataType="t:CodeDocument"
+             Background="{DynamicResource WorkbenchBackground}">
+  <Grid>
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource WorkbenchSurface}" IsVisible="{Binding IsActive}">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,3" ColumnSpacing="6">
+        <Border Padding="6,2" Background="#233C38" CornerRadius="4" VerticalAlignment="Center">
+          <TextBlock Classes="codeLabel" Text="{Binding Language}" Foreground="{DynamicResource WorkbenchAccent}"/>
+        </Border>
+        <TextBlock x:Name="ScriptTitle" Grid.Column="1" Classes="codeLabel" Foreground="{DynamicResource WorkbenchText}"/>
+        <Button x:Name="TogglePorts" Grid.Column="2" Classes="tool" ToolTip.Tip="{DynamicResource NV.CodeEditPortsTip}"
+                AutomationProperties.Name="{DynamicResource NV.CodeEditPorts}">
+          <w:WorkbenchIcon Kind="Properties"/>
+        </Button>
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ClipToBounds="True">
+        <edit:TextEditor x:Name="ScriptSource" ShowLineNumbers="True" WordWrap="False"
+                         FontSize="13" FontFamily="Menlo,Consolas,monospace" Foreground="{DynamicResource WorkbenchText}"
+                         Background="{DynamicResource WorkbenchBackground}" LineNumbersForeground="#758489" LineNumbersMargin="8,0,10,0"/>
+        <t:CodePortPanel x:Name="Ports" Grid.Column="1" IsVisible="False"/>
+      </Grid>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="8,0" ColumnSpacing="5">
+        <Button x:Name="CodeDiagnostics" Background="Transparent" HorizontalAlignment="Stretch" Padding="2,0"
+                HorizontalContentAlignment="Left" BorderThickness="0" Classes="codeAction">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+            <w:WorkbenchIcon x:Name="DiagnosticIcon" Kind="Clock" Width="14" Height="14" Foreground="{DynamicResource WorkbenchMuted}"/>
+            <TextBlock x:Name="DiagnosticText" Grid.Column="1" Classes="codeLabel"/>
+          </Grid>
+        </Button>
+        <Button x:Name="NextDiagnostic" Grid.Column="1" Classes="tool" IsVisible="False"
+                ToolTip.Tip="{DynamicResource NV.CodeNextDiagnosticTip}" AutomationProperties.Name="{DynamicResource NV.CodeNextDiagnostic}">
+          <w:WorkbenchIcon Kind="ChevronRight" Width="16" Height="16"/>
+        </Button>
+        <TextBlock x:Name="CursorPosition" Grid.Column="2" Classes="codeLabel"/>
+      </Grid>
+    </Grid>
+    <StackPanel Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,0" IsVisible="{Binding !IsActive}">
+      <TextBlock x:Name="StartHint" Classes="codeLabel" Text="{DynamicResource NV.CodeStartHint}" TextWrapping="Wrap" TextAlignment="Center"/>
+      <Button x:Name="OpenNodeGraph" Classes="flat" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <w:WorkbenchIcon Kind="Graph" Width="16" Height="16"/>
+          <TextBlock Text="{DynamicResource NV.OpenNodeGraph}" FontSize="12" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+    </StackPanel>
+  </Grid>
+</UserControl>

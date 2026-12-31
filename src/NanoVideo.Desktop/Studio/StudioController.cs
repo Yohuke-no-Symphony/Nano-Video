@@ -57,6 +57,7 @@ internal sealed partial class StudioController
         Menu("File", "AssetPackageExport", () => ExportAssetPackageAsync());
         InitializeHistory();
         Menu("Edit", "ProjectSettings", ProjectSettingsAsync);
+        Menu("Edit", "DesktopExtensions", () => new Extensions.ExtensionsWindow().Show(Window, host.Extensions));
         Menu("Edit", "Settings", SettingsAsync);
         Menu("Assets", "Import", ImportAsync, Key.I);
         Menu("Assets", "Refresh", RefreshAssetsAsync);
@@ -70,6 +71,9 @@ internal sealed partial class StudioController
         InitializeTimelineAssets();
         InitializeStyles();
         InitializeConsole();
+        InitializeEditorWindows();
+        InitializeRigs();
+        InitializeExtensions();
         Window.AddMenuCommand("Help", "About", new RelayCommand(() => AboutWindow.Open(Window)));
         ApplySettings();
         host.SettingsChanged += ApplySettings;
@@ -125,7 +129,7 @@ internal sealed partial class StudioController
     private void RestrictEditing(bool restricted)
     {
         // Pins are separate tools, even when docked.
-        foreach (var tool in Window.Workbench.Tools.Concat(Window.Workbench.Inspectors))
+        foreach (var tool in Window.Workbench.Tools.Concat(Window.Workbench.Inspectors).Concat(Window.Workbench.Editors.Values))
         {
             tool.Body.IsEnabled = tool.Footer.IsEnabled = tool.Preview.IsEnabled = !restricted && !closing;
         }
@@ -160,6 +164,7 @@ internal sealed partial class StudioController
     {
         file = TimelineFiles.Prepare(file);
         file = file with { Document = ScriptAssets.Normalize(file.Document) };
+        SaveEditorWorkspace();
         history = new();
         saved = backedUp = file.Document;
         saveTime = backupTime = DateTime.UtcNow;

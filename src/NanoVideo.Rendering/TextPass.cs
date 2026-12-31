@@ -35,7 +35,8 @@ public static class TextPass
 
     /// <summary>Lay out the full paragraph before changing individual glyph visibility so the remaining text stays in place.</summary>
     public static void Draw(SKCanvas canvas, SKRect box, TextLayer text, Func<Guid, string?>? fontPath = null,
-        SKSize? frameSize = null, Func<int, GlyphTransform>? motion = null, FontResolver? fonts = null)
+        SKSize? frameSize = null, Func<int, GlyphTransform>? motion = null, FontResolver? fonts = null,
+        Func<int, GlyphTransform>? timing = null)
     {
         if (text.Reveal <= 0 || box.IsEmpty || string.IsNullOrEmpty(text.Content))
         {
@@ -108,6 +109,12 @@ public static class TextPass
                 {
                     var opacity = (float)(fraction * fraction * (3 - 2 * fraction));
                     var pose = motion?.Invoke(glyph.Order) ?? GlyphTransform.Identity;
+                    if (timing is not null)
+                    {
+                        var cue = timing(glyph.SourceOffset);
+                        pose = new(pose.Offset + cue.Offset, pose.Rotation + cue.Rotation, pose.Scale * cue.Scale,
+                            pose.Opacity * cue.Opacity);
+                    }
                     positions.Add((glyph, x, baseline + (float)text.Rise * (1 - opacity),
                         opacity * (float)pose.Opacity, pose));
                 }

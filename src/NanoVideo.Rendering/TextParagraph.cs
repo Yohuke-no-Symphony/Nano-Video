@@ -19,6 +19,7 @@ internal sealed class TextParagraph(FontResolver resolver, Guid? defaultFont = n
         TextStyle? previous = null;
         TextFont? font = null;
         bool? direction = null;
+        var source = new List<int>();
         while (elements.MoveNext())
         {
             var offset = elements.ElementIndex;
@@ -37,13 +38,18 @@ internal sealed class TextParagraph(FontResolver resolver, Guid? defaultFont = n
             }
             if (newline)
             {
-                clusters.Add(new("\n", style, next.Font, null, 0, clusters.Count, false));
+                clusters.Add(new("\n", style, next.Font, null, 0, clusters.Count, false, offset));
                 continue;
             }
             previous = style;
             font = next;
             direction ??= rtl;
-            run.Append(value == "\t" ? "    " : value);
+            var expanded = value == "\t" ? "    " : value;
+            run.Append(expanded);
+            for (var i = 0; i < expanded.Length; i++)
+            {
+                source.Add(offset);
+            }
         }
         Flush();
 
@@ -53,7 +59,8 @@ internal sealed class TextParagraph(FontResolver resolver, Guid? defaultFont = n
             {
                 return;
             }
-            ShapeRun(run.ToString(), font!, previous!);
+            ShapeRun(run.ToString(), font!, previous!, source);
+            source.Clear();
             run.Clear();
             direction = null;
         }
@@ -127,7 +134,7 @@ internal sealed class TextParagraph(FontResolver resolver, Guid? defaultFont = n
         }
     }
 
-    private void ShapeRun(string text, TextFont font, TextStyle style)
+    private void ShapeRun(string text, TextFont font, TextStyle style, List<int> source)
     {
         using var buffer = new HarfBuzzSharp.Buffer();
         buffer.AddUtf16(text);
@@ -161,7 +168,7 @@ internal sealed class TextParagraph(FontResolver resolver, Guid? defaultFont = n
             using var builder = new SKTextBlobBuilder();
             builder.AddPositionedRun(glyphs, font.Font, points);
             var content = text[offsets[logical]..(logical + 1 == offsets.Length ? text.Length : offsets[logical + 1])];
-            clusters.Add(new(content, style, font.Font, builder.Build(), width, start + logical, rtl));
+            clusters.Add(new(content, style, font.Font, builder.Build(), width, start + logical, rtl, source[(int)cluster]));
             x += width;
             index = end;
         }

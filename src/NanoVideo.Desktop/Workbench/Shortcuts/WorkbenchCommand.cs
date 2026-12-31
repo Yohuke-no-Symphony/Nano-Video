@@ -32,6 +32,7 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
         "InsertComposition" => "Layers",
         "ParentComposition" or "TimelineSettings" or "CompositionExtract" => "Timeline",
         "ProjectSettings" => "Properties",
+        "DesktopExtensions" => "Code",
         _ => null
     };
 }

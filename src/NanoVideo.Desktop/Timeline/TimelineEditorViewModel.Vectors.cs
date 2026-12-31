@@ -68,7 +68,7 @@ internal sealed partial class TimelineEditorViewModel
         }
         if (LayerChannels.IsVector(row.Property) && row.Clip is { } clip)
         {
-            return LayerChannels.VectorValue(clip, row.Property!, Document);
+            return RigValue(clip, row.Property!) ?? LayerChannels.VectorValue(clip, row.Property!, Document);
         }
         return TransformChannels.IsVector(row.Property)
             ? new PropertyValue(TransformChannels.VectorValue(row.Clip?.Transform ?? row.Track.Transform, row.Property!)) : null;

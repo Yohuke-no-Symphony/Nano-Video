@@ -74,14 +74,26 @@ public sealed class ProjectSelectionCopy
 
     internal static string RemapSource(ProjectResource original, Func<Guid, Guid> map)
     {
-        if (original.Extension is not (".nvstyle" or ".nvmat"))
+        if (!RigResources.Recognizes(original.Extension) && original.Extension is not (".nvstyle" or ".nvmat"))
         {
             return original.Source;
         }
         // Preserve unknown fields. Treat GUID-shaped font names, keywords and other user input as ordinary data.
         var root = JsonNode.Parse(original.Source)!.AsObject();
         root["Id"] = map(original.Id);
-        if (original.Extension == ".nvstyle")
+        if (RigResources.Recognizes(original.Extension))
+        {
+            Remap(root["RigId"]);
+            foreach (var slot in root["Slots"]?.AsArray() ?? [])
+            {
+                Remap(slot?["ImageId"]);
+                foreach (var image in slot?["Alternatives"]?.AsArray().ToArray() ?? [])
+                {
+                    Remap(image);
+                }
+            }
+        }
+        else if (original.Extension == ".nvstyle")
         {
             Remap(root["Style"]?["FontAssetId"]);
         }

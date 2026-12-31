@@ -161,7 +161,7 @@ internal sealed partial class StudioController
             if (SequenceEditor.SelectedClips.Count > 1 && textSelection.Clips.Length == SequenceEditor.SelectedClips.Count &&
                 SequenceEditor.SelectedKeys.Count <= 1 && !Window.Workbench.IsVisible(WorkbenchPanel.Styles))
             {
-                var typography = new StackPanel { Spacing = 6 };
+                var typography = WorkbenchTemplates.FieldGroup();
                 BuildStyles(null, typography, null);
                 mainProperties.Children.Add(typography);
             }
@@ -349,7 +349,7 @@ internal sealed partial class StudioController
             pin.Text.Start = textSelection.Start;
             pin.Text.End = textSelection.End;
         }
-        var scroll = InspectorScroll(pin.Fields, pin);
+        var scroll = InspectorScroll(pin.Page, pin);
         void Focus()
         {
             projectScope = pin.ResourceId.HasValue && pin.ResourceId != Document.TimelineId;

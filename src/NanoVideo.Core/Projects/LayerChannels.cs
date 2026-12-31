@@ -6,15 +6,22 @@ public static class LayerChannels
     public const string LAYOUT_SIZE = "LayoutSize";
 
     public static bool HasLayout(Clip clip) => clip.Kind is ClipKind.Image or ClipKind.Video or
-        ClipKind.Text or ClipKind.Shape or ClipKind.Composition;
+        ClipKind.Text or ClipKind.Shape or ClipKind.Composition or ClipKind.Rig;
 
-    public static bool IsVector(string? property) => property is LAYOUT_SIZE or "MaskOffset" or "ShadowOffset";
+    public static bool IsVector(string? property) => RigChannels.IsVector(property) || property is LAYOUT_SIZE or "MaskOffset" or "ShadowOffset";
 
     public static IEnumerable<string> Properties(Clip clip)
     {
         if (HasLayout(clip))
         {
             yield return LAYOUT_SIZE;
+        }
+        if (clip.Rig is { } rig)
+        {
+            foreach (var key in rig.Overrides.Keys.Concat(clip.Curves.Select(c => c.Property)).Where(RigChannels.IsChannel).Distinct())
+            {
+                yield return key;
+            }
         }
         if (clip.Text is not null)
         {
@@ -46,12 +53,13 @@ public static class LayerChannels
     }
 
     public static bool Supports(string property) =>
-        property is LAYOUT_SIZE or "LineHeight" or "FillBlur" or "OutlineWidth" or "OutlineBlur" or "ShadowBlur" or "ShadowOffset"
+        RigChannels.IsChannel(property) || property is LAYOUT_SIZE or "LineHeight" or "FillBlur" or "OutlineWidth" or "OutlineBlur" or "ShadowBlur" or "ShadowOffset"
             or "FontSize" or "Tracking" or "Reveal" or "Rise" or "StrokeWidth" or "StrokeEnd" or "Radius"
             or "Glow" or "MaskOffset" or "MaskOffsetX" or "MaskOffsetY" or "MaskWidth" or "MaskHeight" or "MaskFeather";
 
     public static Vector2 VectorValue(Clip clip, string property, ProjectDocument? document = null) => property switch
     {
+        _ when RigChannels.IsVector(property) => clip.Rig?.Overrides.GetValueOrDefault(property) is { Count: 2 } pair ? pair.Vector : default,
         LAYOUT_SIZE when clip.Box is { } box => new(box.Width, box.Height),
         LAYOUT_SIZE when document is not null => new(document.Width, document.Height),
         "ShadowOffset" => clip.Text?.ShadowOffset ?? default,
@@ -61,6 +69,7 @@ public static class LayerChannels
 
     public static Clip With(Clip clip, string property, Vector2 value) => property switch
     {
+        _ when RigChannels.IsVector(property) && clip.Rig is { } rig => clip with { Rig = rig.With(property, value) },
         LAYOUT_SIZE when HasLayout(clip) => clip with
         {
             Box = new(Math.Max(1, value.X), Math.Max(1, value.Y), clip.Box?.Fit ?? ImageFit.Cover)
@@ -75,6 +84,7 @@ public static class LayerChannels
 
     public static double Value(Clip clip, string property) => property switch
     {
+        _ when RigChannels.IsChannel(property) => clip.Rig?.Overrides.GetValueOrDefault(property).X ?? 0,
         "FontSize" => clip.Text?.FontSize ?? 0,
         "LineHeight" => clip.Text?.LineHeight ?? 0,
         "FillBlur" => clip.Text?.FillBlur ?? 0,
@@ -98,6 +108,7 @@ public static class LayerChannels
 
     public static Clip With(Clip clip, string property, double value) => property switch
     {
+        _ when RigChannels.IsChannel(property) && clip.Rig is { } rig => clip with { Rig = rig.With(property, value) },
         "LineHeight" when clip.Text is { } item =>
             clip with { Text = TextStyles.Change(item, item with { LineHeight = Math.Clamp(value, .5, 5) }, [property]) },
         "FillBlur" when clip.Text is { } item =>

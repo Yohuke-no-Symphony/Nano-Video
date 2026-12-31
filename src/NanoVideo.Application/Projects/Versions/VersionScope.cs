@@ -102,8 +102,8 @@ internal static class VersionScope
         {
             Include(id);
         }
-        // All project C# files share one compilation. Helper classes may be absent from node and component reference tables.
-        foreach (var script in document.Scripts.Where(script => script.Kind != "Shader"))
+        // All runtime C# files share one compilation. Helper classes may be absent from node and component reference tables.
+        foreach (var script in document.Scripts.Where(script => !script.IsEditorOnly && script.Kind != "Shader"))
         {
             Include(script.Id);
         }
@@ -158,6 +158,12 @@ internal static class VersionScope
             {
                 throw Missing(resource?.Path ?? id.ToString());
             }
+            else if (activeTextures is not null && resource.Extension is ".nvpose" or ".nvanim")
+            {
+                // Playback maps the stored channels onto the clip's own rig, already included by TimelineResources.
+                // Only editable snapshots need the source rig and its artwork for future remapping.
+                continue;
+            }
             else if (resource.Extension == ".nvmat")
             {
                 // General reference checks include disabled passes. Export depends only on shaders enabled by the current keywords.
@@ -168,6 +174,15 @@ internal static class VersionScope
                 foreach (var dependency in material.ActiveShaders().Concat(textures))
                 {
                     Include(dependency);
+                }
+                continue;
+            }
+            if (scripts.TryGetValue(id, out var runtime) && runtime.Kind != "Shader")
+            {
+                // Editor templates on runtime classes belong to the editable project, never to a render snapshot.
+                if (runtime.IsEditorOnly)
+                {
+                    throw Missing(runtime.Path!);
                 }
                 continue;
             }

@@ -1,0 +1,11 @@
+<Grid xmlns="https://github.com/avaloniaui"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:w="using:NanoVideo.Desktop.Workbench"
+      x:Class="NanoVideo.Desktop.Workbench.InspectorEntry" x:DataType="w:InspectorValue"
+      ColumnDefinitions="*,Auto,Auto">
+  <TextBox x:Name="Draft" MinWidth="36" FontSize="12" Padding="5,3" Text="{Binding Text, Mode=TwoWay}"/>
+  <Button Grid.Column="1" Classes="tool" Command="{Binding Apply}" IsVisible="{Binding Changed}"
+          ToolTip.Tip="{DynamicResource NV.Apply}" AutomationProperties.Name="{DynamicResource NV.Apply}">
+    <w:WorkbenchIcon Kind="Check" Width="17" Height="17"/>
+  </Button>
+</Grid>

@@ -142,7 +142,7 @@ internal sealed partial class StudioController
         void InspectDeclaredFields()
         {
             // Even without numeric parameters, a role editor can expose actions for this instance.
-            if (descriptor.Parameters.Length == 0 && InspectorVersion?.Build.Inspectors.HasRegistrations != true)
+            if (descriptor.Parameters.Length == 0 && InspectorVersion?.AvailableEditors.Inspectors.HasRegistrations != true)
             {
                 return;
             }

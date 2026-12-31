@@ -15,6 +15,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
 {
     private readonly AssetReader? runtimeAssets;
     private AssetReader? sentAssets;
+    private EditorSnapshot? sentWindowSnapshot;
     private long assetRevision;
     private long assetReadSequence;
 
@@ -319,6 +320,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             worker = StartWorker();
             sentRevision = -1;
             sentAssets = null;
+            sentWindowSnapshot = null;
             assetReadSequence = 0;
         }
 
@@ -338,6 +340,12 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
                 Directory = changed ? assets.Directory : null,
                 AssetRevision = changed ? ++assetRevision : assetRevision
             };
+        }
+        // The immutable snapshot can span hundreds of layers. Reuse it only within this live worker and build.
+        var editor = request.Editor;
+        if (request.Window is not null && request.Artifact is null && ReferenceEquals(editor, sentWindowSnapshot))
+        {
+            request = request with { Editor = null };
         }
         var json = JsonSerializer.Serialize(request);
         await worker.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
@@ -400,13 +408,14 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             }
             if (result.EditorActions is null ||
                 result.EditorActions.Any(action => action is null || assets is null || !action.ValidFor(assets, result.Changes) ||
-                    request.Editor is null && action.Kind != EditorActionKind.Ping) ||
+                    editor is null && action.Kind != EditorActionKind.Ping) ||
                 result.Inspector is { } inspector && (inspector.EditorActions is null ||
                     inspector.EditorActions.Any(action => action is null || assets is null || !action.ValidFor(assets))))
             {
                 throw new JsonException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
             }
             sentAssets = assets;
+            sentWindowSnapshot = result.Success && request.Window is not null ? editor : null;
             if (message.NextComponent is { } next)
             {
                 if (!result.Success || completed is null || request.Following is not { } following ||

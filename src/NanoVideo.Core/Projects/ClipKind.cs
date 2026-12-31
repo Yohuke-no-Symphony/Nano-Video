@@ -11,5 +11,6 @@ public enum ClipKind
     Shape,
     Composition,
     Adjustment,
-    Empty
+    Empty,
+    Rig
 }

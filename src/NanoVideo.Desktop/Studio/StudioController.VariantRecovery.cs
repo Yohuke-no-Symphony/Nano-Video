@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Avalonia.Controls;
-using Avalonia.Layout;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Variants;
@@ -23,17 +23,14 @@ internal sealed partial class StudioController
         {
             return;
         }
-        var changes = new ComboBox
-        {
-            Name = "RetainedEdits", ItemsSource = edits.Select(EditName).ToArray(),
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var targets = new ComboBox { Name = "RetainedTargets", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var actions = Row();
-        var dialog = Dialog(UiLanguage.Get("VariantRecover").TrimEnd('…'), Column(Label(current.Name, 15), changes,
-            Label(UiLanguage.Resource("VariantTarget")), targets, actions), 450);
-        actions.Children.AddRange([Button(UiLanguage.Resource("Restore"), () => dialog.Close(true), true),
-            Button(UiLanguage.Resource("Cancel"), () => dialog.Close(false))]);
+        var body = new VariantRecoveryView();
+        var dialog = Dialog(UiLanguage.Get("VariantRecover").TrimEnd('…'), body, 450);
+        body.TitleText.Text = current.Name;
+        body.Restore.Command = new RelayCommand(() => dialog.Close(true));
+        body.Cancel.Command = new RelayCommand(() => dialog.Close(false));
+        var changes = body.RetainedEdits;
+        changes.ItemsSource = edits.Select(EditName).ToArray();
+        var targets = body.RetainedTargets;
         changes.SelectionChanged += (_, _) =>
         {
             var entries = new List<VariantTarget> { new(Guid.Empty, UiLanguage.Get("VariantOriginalTarget")) };

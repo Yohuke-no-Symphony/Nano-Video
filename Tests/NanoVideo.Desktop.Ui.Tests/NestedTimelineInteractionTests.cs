@@ -212,10 +212,15 @@ public sealed class NestedTimelineInteractionTests
             using var visible = Capture(window);
             var field = picker.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "AssetPreviewField");
             var point = field.TranslatePoint(new Rect(field.Bounds.Size).Center, window)!.Value;
-            Click(window, point);
+            // Keep both presses within the platform double-click interval, even with queued preview frames.
+            window.MouseMove(point);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
             Assert.True(assets.Model.Find(child.Document.TimelineId)!.IsPinged);
             Assert.Equal(parent.TimelineId, studio.Document.TimelineId);
-            Click(window, point);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
             await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
             Assert.Equal(child.Document.TimelineId, studio.Document.TimelineId);
             Assert.Equal(parent.TimelineId, Assert.Single(editor.Ancestors).TimelineId);

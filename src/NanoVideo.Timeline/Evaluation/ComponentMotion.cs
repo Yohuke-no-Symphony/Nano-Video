@@ -43,6 +43,44 @@ public static class ComponentMotion
         };
     }
 
+    /// <summary>Samples cue curves by logical UTF-16 offset, independently of visual order and line layout.</summary>
+    public static Func<int, GlyphTransform>? Timing(Clip clip, double local)
+    {
+        if (clip.Text is not { Timing.Length: > 0 } text)
+        {
+            return null;
+        }
+        var time = (local + clip.LocalOffset) * clip.Speed;
+        return offset =>
+        {
+            var first = 0;
+            var last = text.Timing.Length;
+            while (first < last)
+            {
+                var mid = first + (last - first) / 2;
+                if (text.Timing[mid].End <= offset)
+                {
+                    first = mid + 1;
+                }
+                else
+                {
+                    last = mid;
+                }
+            }
+            if (first >= text.Timing.Length || text.Timing[first].Start > offset)
+            {
+                return GlyphTransform.Identity;
+            }
+            var cue = text.Timing[first];
+            var progress = Math.Clamp((time - cue.StartSeconds) / (cue.EndSeconds - cue.StartSeconds), 0, 1);
+            var curves = text.CueMotions.Length > 0 ? text.CueMotions[cue.Motion] : [];
+            return new(AnimationCurve.SampleVector(curves, nameof(GlyphTransform.Offset), progress, default),
+                AnimationCurve.Sample(curves, nameof(GlyphTransform.Rotation), progress, 0),
+                AnimationCurve.SampleVector(curves, nameof(GlyphTransform.Scale), progress, new(1, 1)),
+                Math.Clamp(AnimationCurve.Sample(curves, nameof(GlyphTransform.Opacity), progress, progress * 4), 0, 1));
+        };
+    }
+
     private static MotionSample Sample(EffectInstance effect, double local, PropertyFrame? frame)
     {
         var time = local - effect.Start;

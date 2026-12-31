@@ -28,7 +28,27 @@
       <wb:WindowHeader.ActionContent>
         <StackPanel Orientation="Horizontal" Spacing="6">
           <StackPanel x:Name="QuickActions" Orientation="Horizontal" Spacing="3"
-                      VerticalAlignment="Center" />
+                      VerticalAlignment="Center">
+            <Button Classes="tool" Command="{Binding SaveAction.Command}"
+                    AutomationProperties.Name="{Binding SaveAction.Label}" ToolTip.Tip="{Binding SaveAction.Tip}">
+              <wb:WorkbenchIcon Kind="Save"/>
+            </Button>
+            <Button Classes="tool" Command="{Binding UndoAction.Command}"
+                    AutomationProperties.Name="{Binding UndoAction.Label}" ToolTip.Tip="{Binding UndoAction.Tip}">
+              <wb:WorkbenchIcon Kind="Undo"/>
+            </Button>
+            <Button Classes="tool" Command="{Binding RedoAction.Command}"
+                    AutomationProperties.Name="{Binding RedoAction.Label}" ToolTip.Tip="{Binding RedoAction.Tip}">
+              <wb:WorkbenchIcon Kind="Redo"/>
+            </Button>
+            <Button Classes="primary" Margin="7,0,0,0" Command="{Binding ExportAction.Command}"
+                    AutomationProperties.Name="{Binding ExportAction.Label}" ToolTip.Tip="{Binding ExportAction.Tip}">
+              <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                <wb:WorkbenchIcon Kind="Export" Width="16" Height="16" VerticalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource NV.ExportLabel}" VerticalAlignment="Center" FontSize="12"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
           <tasks:TaskCenterView x:Name="TaskCenter" VerticalAlignment="Center" />
         </StackPanel>
       </wb:WindowHeader.ActionContent>

@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench" xmlns:r="using:NanoVideo.Desktop.Rigs"
+             x:Class="NanoVideo.Desktop.Rigs.RigInspector" x:DataType="r:RigInspectorViewModel">
+  <StackPanel Spacing="4">
+    <WrapPanel>
+      <Button Content="{DynamicResource NV.Rig.Open}" Command="{Binding Open}" Name="RigOpen"/>
+      <CheckBox Content="{DynamicResource NV.Rig.AutoKey}" IsChecked="{Binding AutoKey, Mode=TwoWay}"/>
+    </WrapPanel>
+    <wb:InspectorRow Title="{DynamicResource NV.Rig.Pose}">
+      <ComboBox ItemsSource="{Binding PoseNames}" SelectedIndex="{Binding PoseIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+    </wb:InspectorRow>
+    <wb:InspectorRow Title="{DynamicResource NV.Rig.Motion}">
+      <ComboBox ItemsSource="{Binding MotionNames}" SelectedIndex="{Binding MotionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+    </wb:InspectorRow>
+    <wb:InspectorRow Title="{DynamicResource NV.Rig.Channel}">
+      <ComboBox Name="RigChannel" ItemsSource="{Binding ChannelLabels}" SelectedIndex="{Binding ChannelIndex, Mode=TwoWay}"
+                HorizontalAlignment="Stretch"/>
+    </wb:InspectorRow>
+    <StackPanel Name="ChannelField"/>
+    <CheckBox Content="{DynamicResource NV.Rig.Loop}" IsChecked="{Binding Loop, Mode=TwoWay}"/>
+    <WrapPanel>
+      <Button Content="{DynamicResource NV.Rig.StorePose}" Command="{Binding Capture}"/>
+      <Button Content="{DynamicResource NV.Rig.Extract}" Command="{Binding Extract}"/>
+    </WrapPanel>
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,30 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:t="using:NanoVideo.Desktop.Timeline">
+  <Style Selector="t|TimelinePanel TextBlock.timing, t|PreviewPanel TextBlock.timing">
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style Selector="t|TransportBar TextBlock.clock">
+    <Setter Property="FontFamily" Value="Menlo, Consolas, monospace"/>
+  </Style>
+  <Style Selector="t|TimelinePanel ContentControl.drawing">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+  </Style>
+  <Style Selector="t|PreviewPanel Button.selector">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Padding" Value="5,0"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="t|PreviewPanel ToggleButton.tool">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Width" Value="28"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Padding" Value="5"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+</Styles>

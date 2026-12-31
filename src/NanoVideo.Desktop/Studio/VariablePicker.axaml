@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NanoVideo.Desktop.Studio.VariablePicker" Width="246">
+  <StackPanel x:Name="Actions" Spacing="3">
+    <TextBox x:Name="VariableSearch" PlaceholderText="{DynamicResource NV.BoardSearch}"
+             AutomationProperties.Name="{DynamicResource NV.BoardSearch}"/>
+    <ScrollViewer MaxHeight="232">
+      <StackPanel x:Name="Choices" Spacing="2"/>
+    </ScrollViewer>
+  </StackPanel>
+</UserControl>

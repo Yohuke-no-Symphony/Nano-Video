@@ -127,7 +127,6 @@ internal sealed partial class StudioController
     {
         void Save(Keyframe[]? updated) => ChangeInstance(clip, address, p => p with { Keys = updated });
         var title = InspectorRow.Description(UiLanguage.Resource("CompositionCurve", keys.Length));
-        var controls = new Grid { ColumnDefinitions = new("*,Auto"), Children = { title } };
         var add = WorkbenchIcon.Button("Keyframe", "SequenceAddKey", () =>
         {
             var time = clock.Local(SequenceEditor.Now);
@@ -145,8 +144,7 @@ internal sealed partial class StudioController
             Save(keys.Append(key).OrderBy(k => k.Time).ToArray());
         });
         add.Name = "CompositionAddKey";
-        Grid.SetColumn(add, 1);
-        controls.Children.Add(add);
+        var controls = WorkbenchTemplates.Field(title, add);
         if (local.Keys is not null)
         {
             AddRestore(controls, "CompositionResetCurve", () => Save(null));
@@ -164,9 +162,8 @@ internal sealed partial class StudioController
         };
         var remove = WorkbenchIcon.Button("Trash", "SequenceDeleteKey", () =>
             Save(keys.Where((_, i) => i != picker.SelectedIndex).ToArray()));
-        Grid.SetColumn(remove, 1);
-        panel.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), Children = { picker, remove } });
-        var body = new StackPanel { Spacing = 5 };
+        panel.Children.Add(WorkbenchTemplates.Field(picker, remove));
+        var body = WorkbenchTemplates.FieldGroup(compact: true);
         panel.Children.Add(body);
         void Select()
         {

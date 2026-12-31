@@ -6,6 +6,24 @@ namespace NanoVideo.Rendering.Tests;
 public sealed class TextPassTests
 {
     [Fact]
+    public void CueOffsetsFollowSourceAcrossNewlinesTabsAndCombiningMarks()
+    {
+        using var bitmap = new SKBitmap(400, 200);
+        using var canvas = new SKCanvas(bitmap);
+        var offsets = new List<int>();
+        TextPass.Draw(canvas, new(0, 0, 400, 200), new("a\u0301\r\n\tBC") { FontSize = 28 }, timing: offset =>
+        {
+            offsets.Add(offset);
+            return GlyphTransform.Identity with { Opacity = offset == 6 ? 1 : 0 };
+        });
+        Assert.Contains(0, offsets);
+        Assert.Contains(5, offsets);
+        Assert.Contains(6, offsets);
+        Assert.DoesNotContain(1, offsets);
+        Assert.True(Bounds(bitmap).Width > 0);
+    }
+
+    [Fact]
     public void ProjectVariableFontsUseTheRequestedWeightAndIgnoreSystemNames()
     {
         var layer = new TextLayer("片头 Aa") { FontAssetId = DefaultFonts.SansId, FontSize = 42 };

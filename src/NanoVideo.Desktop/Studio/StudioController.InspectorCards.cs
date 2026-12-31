@@ -20,8 +20,9 @@ internal sealed partial class StudioController
 
     private WorkbenchTool MainInspector => Window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Properties);
 
-    private ScrollViewer InspectorScroll(StackPanel fields, PinnedInspector? pin)
+    private ScrollViewer InspectorScroll(ScrollViewer scroll, PinnedInspector? pin)
     {
+        var fields = (StackPanel)scroll.Content!;
         fields.Children.CollectionChanged += (_, _) =>
         {
             if (fields.Children.Count == 0)
@@ -30,10 +31,6 @@ internal sealed partial class StudioController
                 tool.Footer.Content = null;
                 tool.Preview.Content = null;
             }
-        };
-        var scroll = new ScrollViewer
-        {
-            Content = fields, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
         };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         var step = 0d;
@@ -320,7 +317,8 @@ internal sealed partial class StudioController
                 }
                 if (clip.Text is not null)
                 {
-                    var typography = new StackPanel { Name = "InspectorTypography", Spacing = 6 };
+                    var typography = WorkbenchTemplates.FieldGroup();
+                    typography.Name = "InspectorTypography";
                     properties.Children.Add(typography);
                     BuildStyles(buildingInspector, typography, null);
                 }

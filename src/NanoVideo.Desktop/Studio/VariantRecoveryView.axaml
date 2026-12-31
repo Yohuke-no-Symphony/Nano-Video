@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NanoVideo.Desktop.Studio.VariantRecoveryView">
+  <StackPanel Spacing="9">
+    <TextBlock x:Name="TitleText" FontSize="15" TextWrapping="Wrap"/>
+    <ComboBox x:Name="RetainedEdits" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding #TitleText.Text}"/>
+    <TextBlock Text="{DynamicResource NV.VariantTarget}"/>
+    <ComboBox x:Name="RetainedTargets" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource NV.VariantTarget}"/>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="Restore" Classes="primary" Content="{DynamicResource NV.Restore}"/>
+      <Button x:Name="Cancel" IsCancel="True" Content="{DynamicResource NV.Cancel}"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

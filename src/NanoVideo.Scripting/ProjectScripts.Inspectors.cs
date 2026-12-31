@@ -100,6 +100,7 @@ public sealed partial class ProjectScripts
         }
         registrations.Add(new(asset.Id, symbol.ToDisplayString(), target, drawer, field, inherit, attributeType)
         {
+            View = attribute.NamedArguments.FirstOrDefault(pair => pair.Key == "View").Value.Value as string,
             Executable = executable
         });
     }

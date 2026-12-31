@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(NanoVideoVariantProbe)' == 'true' and '$(NanoVideoNativeCheck)' != 'true' and '$(NanoVideoPlaybackProbe)' != 'true'">
     <Compile Include="NativeVariantProbe.cs" />
+    <Compile Include="NativeEditorWindowProbe.cs" />
     <Compile Include="NativeInspectorExample.cs" />
     <EmbeddedResource Include="../../docs/inspector-api.md" LogicalName="InspectorApi.md" />
     <Compile Include="ComponentProbeProject.cs" />
@@ -20,7 +21,9 @@
     <Compile Include="VariantReviewProject.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(NanoVideoVariantProbe)' != 'true'">
+    <EmbeddedResource Include="../../Examples/EditorWindows/Project/Assets/Editor/*" LogicalName="EditorSample.%(Filename)%(Extension)" />
     <Compile Remove="NativeVariantProbe.cs" />
+    <Compile Remove="NativeEditorWindowProbe.cs" />
     <Compile Remove="NativeInspectorExample.cs" />
   </ItemGroup>
   <PropertyGroup Condition="'$(NanoVideoNativeCheck)' == 'true'">
@@ -32,6 +35,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(NanoVideoNativeCheck)' == 'true'">
     <Compile Include="NativeWorkbenchProbe.cs" />
+    <Compile Include="RigEditorFixture.cs" />
     <Compile Include="SourceTestAudio.cs" />
     <Compile Include="WindowHeaderAssertions.cs" />
   </ItemGroup>
@@ -110,6 +114,9 @@
   </ItemGroup>
   <ItemGroup Condition="'$(NanoVideoTimelineProbe)' != 'true'">
     <Compile Remove="TimelineGestureProbe.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EnableDefaultCompileItems)' == 'false'">
+    <AvaloniaXaml Remove="ExampleExtensionView.axaml" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

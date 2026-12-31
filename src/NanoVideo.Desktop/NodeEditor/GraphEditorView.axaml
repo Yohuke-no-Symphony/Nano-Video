@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.NodeEditor"
+             x:Class="NanoVideo.Desktop.NodeEditor.GraphEditorView" x:DataType="t:GraphEditorViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <ScrollViewer Background="{DynamicResource WorkbenchSurface}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+      <StackPanel Orientation="Horizontal" Spacing="2" Margin="5,3">
+        <ToggleButton x:Name="BlackboardToggle" Classes="flat" ToolTip.Tip="{DynamicResource NV.Blackboard}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <w:WorkbenchIcon Kind="Properties" Width="16" Height="16"/>
+            <TextBlock Text="{DynamicResource NV.Blackboard}" FontSize="12" VerticalAlignment="Center"/>
+          </StackPanel>
+        </ToggleButton>
+        <ComboBox x:Name="ShaderStageFilter" MinWidth="96" IsVisible="False" VerticalAlignment="Center"
+                  ToolTip.Tip="{DynamicResource NV.ShaderStageFilter}" SelectedIndex="0">
+          <ComboBoxItem Content="{DynamicResource NV.ShaderStageAll}"/>
+          <ComboBoxItem Content="{DynamicResource NV.ShaderStageVertex}"/>
+          <ComboBoxItem Content="{DynamicResource NV.ShaderStagePixel}"/>
+          <ComboBoxItem Content="{DynamicResource NV.ShaderStageCompute}"/>
+          <ComboBoxItem Content="{DynamicResource NV.GraphOutput}"/>
+        </ComboBox>
+        <Button x:Name="AddNodeButton" Classes="flat" Foreground="{DynamicResource WorkbenchAccent}" ToolTip.Tip="{DynamicResource NV.GraphPaletteTip}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <w:WorkbenchIcon Kind="Plus" Width="16" Height="16"/>
+            <TextBlock Text="{DynamicResource NV.AddNode}" FontSize="12" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Border Classes="divider"/>
+        <Button x:Name="Group" Classes="tool" Command="{Binding ToggleGroup}"
+                ToolTip.Tip="{DynamicResource NV.GroupNodes}" AutomationProperties.Name="{DynamicResource NV.GroupNodes}">
+          <w:WorkbenchIcon Kind="Group" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="Ungroup" Classes="tool" Command="{Binding Ungroup}"
+                ToolTip.Tip="{DynamicResource NV.UngroupNodes}" AutomationProperties.Name="{DynamicResource NV.UngroupNodes}">
+          <w:WorkbenchIcon Kind="Ungroup" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="Duplicate" Classes="tool" Command="{Binding Duplicate}"
+                ToolTip.Tip="{DynamicResource NV.CopyNodes}" AutomationProperties.Name="{DynamicResource NV.CopyNodes}">
+          <w:WorkbenchIcon Kind="Copy" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="RemoveNode" Classes="tool" Command="{Binding Delete}"
+                ToolTip.Tip="{DynamicResource NV.RemoveNodes}" AutomationProperties.Name="{DynamicResource NV.RemoveNodes}">
+          <w:WorkbenchIcon Kind="Trash" Width="17" Height="17"/>
+        </Button>
+        <Border Classes="divider"/>
+        <Button x:Name="LayerEffectCreate" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.LayerEffectCreate}" AutomationProperties.Name="{DynamicResource NV.LayerEffectCreate}">
+          <w:WorkbenchIcon Kind="Effect" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="ExtractGraph" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.ExtractGraph}" AutomationProperties.Name="{DynamicResource NV.ExtractGraph}">
+          <w:WorkbenchIcon Kind="Graph" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="LayerEffectUsers" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.LayerEffectUsers}" AutomationProperties.Name="{DynamicResource NV.LayerEffectUsers}">
+          <w:WorkbenchIcon Kind="Link" Width="17" Height="17"/>
+        </Button>
+        <Border Classes="divider"/>
+        <Button x:Name="FitNodes" Classes="tool"
+                ToolTip.Tip="{DynamicResource NV.FitNodes}" AutomationProperties.Name="{DynamicResource NV.FitNodes}">
+          <w:WorkbenchIcon Kind="Fit" Width="17" Height="17"/>
+        </Button>
+        <Button x:Name="ScaleButton" Classes="flat" MinWidth="48" Content="100%" ToolTip.Tip="{DynamicResource NV.GraphResetZoom}"/>
+      </StackPanel>
+    </ScrollViewer>
+    <t:GraphNavigator x:Name="Navigation" Grid.Row="1"/>
+    <TextBlock x:Name="Diagnostics" Grid.Row="2" Foreground="#FF9993" FontSize="12" Margin="10,3" TextTrimming="CharacterEllipsis"/>
+    <Grid x:Name="Surface" Grid.Row="3" ColumnDefinitions="Auto,*">
+      <t:GraphBlackboardView x:Name="BlackboardView" Width="256" IsVisible="{Binding #BlackboardToggle.IsChecked}"/>
+    </Grid>
+  </Grid>
+</UserControl>

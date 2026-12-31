@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Guides"
+             x:Class="Guides.GuideView" x:DataType="local:GuideViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.heading">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+        </Style>
+    </UserControl.Styles>
+    <Grid Margin="14" RowDefinitions="Auto,Auto,*" ColumnDefinitions="*,Auto" RowSpacing="10">
+        <TextBlock Classes="heading" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+        <CheckBox Grid.Column="1" Content="Selected clips only" IsChecked="{Binding SelectedOnly, Mode=TwoWay}"/>
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Summary}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource WorkbenchMuted}"/>
+        <ListBox Grid.Row="2" Grid.ColumnSpan="2" ItemsSource="{Binding Clips}"/>
+    </Grid>
+</UserControl>

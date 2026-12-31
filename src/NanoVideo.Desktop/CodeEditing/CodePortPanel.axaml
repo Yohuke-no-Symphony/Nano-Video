@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.CodeEditing"
+             x:Class="NanoVideo.Desktop.CodeEditing.CodePortPanel" x:DataType="t:CodeDocument"
+             Width="238" Background="{DynamicResource WorkbenchSurface}">
+  <ScrollViewer>
+    <StackPanel Margin="10" Spacing="8">
+      <Button x:Name="ExpandBody" Classes="codeAction" Content="{DynamicResource NV.PortExpandBody}"/>
+      <StackPanel x:Name="ControlsGroup" Spacing="6">
+        <Grid x:Name="AddPorts" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="4" RowSpacing="4">
+          <Button x:Name="AddNumberInput" Grid.Column="0" Grid.Row="0" Classes="codeAction addPort"
+                  Content="{DynamicResource NV.PortAddNumberInput}"/>
+          <Button x:Name="AddNumberOutput" Grid.Column="1" Grid.Row="0" Classes="codeAction addPort"
+                  Content="{DynamicResource NV.PortAddNumberOutput}"/>
+          <Button x:Name="AddVectorInput" Grid.Column="0" Grid.Row="1" Classes="codeAction addPort"
+                  Content="{DynamicResource NV.PortAddVectorInput}"/>
+          <Button x:Name="AddVectorOutput" Grid.Column="1" Grid.Row="1" Classes="codeAction addPort"
+                  Content="{DynamicResource NV.PortAddVectorOutput}"/>
+          <Button x:Name="AddVector3Input" Grid.Column="0" Grid.Row="2" Classes="codeAction addPort"
+                  Content="{DynamicResource NV.PortAddVector3Input}"/>
+          <Button x:Name="AddVector3Output" Grid.Column="1" Grid.Row="2" Classes="codeAction addPort"
+                  Content="{DynamicResource NV.PortAddVector3Output}"/>
+          <Button x:Name="AddSeriesInput" Grid.Column="0" Grid.Row="3" Classes="codeAction addPort"
+                  Content="{DynamicResource NV.PortAddSeriesInput}" ToolTip.Tip="{DynamicResource NV.PortSeriesTip}"/>
+          <Button x:Name="AddLayerOutput" Grid.Column="1" Grid.Row="3" Classes="codeAction addPort"
+                  Content="{DynamicResource NV.PortAddLayerOutput}"/>
+        </Grid>
+        <Button x:Name="AddVectorUniform" Classes="codeAction addPort" Content="{DynamicResource NV.PortAddVectorInput}"/>
+        <ComboBox x:Name="ScriptPorts" FontSize="12" MinHeight="26" Height="30" HorizontalAlignment="Stretch" Padding="7,2">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Classes="codeLabel" Text="{Binding}" ToolTip.Tip="{Binding}" Foreground="{DynamicResource WorkbenchText}"/>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock x:Name="PortId" Classes="codeLabel"/>
+        <TextBox x:Name="PortLabel" PlaceholderText="{DynamicResource NV.SequenceName}" ToolTip.Tip="{DynamicResource NV.SequenceName}"/>
+        <ContentControl x:Name="VectorSlot" HorizontalContentAlignment="Stretch"/>
+        <Grid x:Name="Limits" ColumnDefinitions="*,*,*" ColumnSpacing="4">
+          <TextBox x:Name="PortDefault" PlaceholderText="{DynamicResource NV.NodeDefault}" ToolTip.Tip="{DynamicResource NV.NodeDefault}"/>
+          <TextBox x:Name="PortMinimum" Grid.Column="1" PlaceholderText="{DynamicResource NV.PortMinimum}" ToolTip.Tip="{DynamicResource NV.PortMinimum}"/>
+          <TextBox x:Name="PortMaximum" Grid.Column="2" PlaceholderText="{DynamicResource NV.PortMaximum}" ToolTip.Tip="{DynamicResource NV.PortMaximum}"/>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <Button x:Name="WritePort" Classes="codeAction primary" Content="{DynamicResource NV.PortWrite}"/>
+          <Button x:Name="RemovePort" Grid.Column="1" Classes="codeAction" Content="{DynamicResource NV.Remove}"/>
+        </Grid>
+      </StackPanel>
+      <TextBlock x:Name="ValidationError" Classes="codeLabel" IsVisible="False" Foreground="#FF948D" TextWrapping="Wrap" TextTrimming="None"/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

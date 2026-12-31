@@ -34,16 +34,16 @@ internal sealed record WorkbenchLayout(LayoutNode Main, DetachedLayout[] Floatin
         var removed = keepProperties ? WorkbenchPanel.Effects : Properties;
         LayoutNode? Migrate(LayoutNode node)
         {
-            if (node.Tabs.Length > 0)
+            if (node.Tabs.Length + node.Editors.Length > 0)
             {
                 var tabs = node.Tabs.Where(tab => tab != removed)
                     .Select(tab => tab == WorkbenchPanel.Effects ? Properties : tab).ToArray();
-                if (tabs.Length == 0)
+                if (tabs.Length + node.Editors.Length == 0)
                 {
                     return null;
                 }
                 var selected = node.Selected == WorkbenchPanel.Effects
-                    ? tabs.Contains(Properties) ? Properties : tabs[0]
+                    ? tabs.Contains(Properties) ? Properties : tabs.Cast<WorkbenchPanel?>().FirstOrDefault()
                     : node.Selected;
                 return node with { Tabs = tabs, Selected = selected };
             }
@@ -64,10 +64,25 @@ internal sealed record WorkbenchLayout(LayoutNode Main, DetachedLayout[] Floatin
             node.Children.SelectMany(Nodes).Prepend(node);
     }
 
+    internal IEnumerable<string> EditorIds => Main.EditorIds.Concat(Floating.SelectMany(item => item.Content.EditorIds));
+
+    internal WorkbenchLayout WithoutEditors()
+    {
+        if (!EditorIds.Any())
+        {
+            return this;
+        }
+        var none = new Dictionary<string, WorkbenchTool>();
+        var windows = Floating.Select(window => window.Content.Resolve(none) is { } content
+            ? window with { Content = content } : null).OfType<DetachedLayout>();
+        return new(Main.Resolve(none) ?? new(), [.. windows]);
+    }
+
     public bool IsValid()
     {
         var seen = new HashSet<WorkbenchPanel>();
-        return Main is not null && Main.IsValid(seen) && Floating is not null
-            && Floating.All(window => window is not null && window.IsValid(seen));
+        var editorIds = new HashSet<string>(StringComparer.Ordinal);
+        return Main is not null && Main.IsValid(seen, editorIds) && Floating is not null
+            && Floating.All(window => window is not null && window.IsValid(seen, editorIds));
     }
 }

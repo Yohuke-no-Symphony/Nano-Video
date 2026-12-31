@@ -16,6 +16,9 @@ internal sealed record ScriptRequest(string Source, FrameContext Frame, double E
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ComponentCall[]? Following { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EditorWindowRequest? Window { get; init; }
+
     [JsonIgnore]
     internal AssetReader? Assets { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -1,5 +1,5 @@
 using Avalonia.Controls;
-using Avalonia.Layout;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Variants;
@@ -21,35 +21,29 @@ internal sealed partial class StudioController
         var source = TimelineFiles.Capture(Document).Timelines.Single(item => item.Id == sourceId);
         var folder = AssetDisk.Folder(Document, source.Path);
         var text = UiLanguage.Format("VariantName", source.Name);
-        var name = new TextBox { Name = "VariantName", Text = text };
-        for (var i = 2; Document.Timelines.Any(t => t.Name == name.Text); i++)
+        var initial = text;
+        for (var i = 2; Document.Timelines.Any(t => t.Name == initial); i++)
         {
-            name.Text = $"{text} {i}";
+            initial = $"{text} {i}";
         }
-        var portrait = new CheckBox
-        {
-            Name = "VariantPortrait", IsVisible = source.Width > source.Height,
-            Content = $"{UiLanguage.Get("VariantPortrait")}   {source.Height} × {source.Width}"
-        };
-        var actions = Row();
-        var dialog = Dialog(UiLanguage.Get("VariantCreate").TrimEnd('…'),
-            Column(Label(UiLanguage.Resource("VariantCreateHint", source.Name)), name, portrait, actions), 448);
-        var create = Button(UiLanguage.Resource("Create"), () => dialog.Close(true), true);
-        create.IsDefault = true;
-        actions.Children.AddRange([create, Button(UiLanguage.Resource("Cancel"), () => dialog.Close(false))]);
+        var model = new NameDialogViewModel { Text = initial };
+        var body = new VariantCreateView(model, source);
+        var dialog = Dialog(UiLanguage.Get("VariantCreate").TrimEnd('…'), body, 448);
+        body.Create.Command = new RelayCommand(() => dialog.Close(true));
+        body.Cancel.Command = new RelayCommand(() => dialog.Close(false));
         dialog.Opened += (_, _) =>
         {
-            name.Focus();
-            name.SelectAll();
+            body.VariantName.Focus();
+            body.VariantName.SelectAll();
         };
         if (!await dialog.ShowDialog<bool>(Window))
         {
             return;
         }
         CheckVariantFile(file);
-        var title = name.Text?.Trim() ?? "";
+        var title = model.Text?.Trim() ?? "";
         var directory = AssetFolders.RelativePath(Document, folder);
-        var vertical = portrait.IsChecked == true;
+        var vertical = model.OptionEnabled;
         var next = await Operations.RunAsync("VariantCreate", context => Task.Run(async () =>
         {
             var token = context.CancellationToken;
@@ -80,17 +74,10 @@ internal sealed partial class StudioController
             await ReviewVariantAsync(active?.Id ?? items[0].Id);
             return;
         }
-        var picker = new ComboBox
-        {
-            ItemsSource = items.Select(t => t.Name).ToArray(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var actions = Row();
-        var dialog = Dialog(UiLanguage.Get("VariantChoose"), Column(picker, actions));
-        actions.Children.AddRange([Button(UiLanguage.Resource("VariantReview"), () => dialog.Close(true), true),
-            Button(UiLanguage.Resource("Cancel"), () => dialog.Close(false))]);
+        var dialog = new PickerDialog(UiLanguage.Get("VariantChoose"), items.Select(t => t.Name).ToArray(), "VariantReview");
         if (await dialog.ShowDialog<bool>(Window))
         {
-            await ReviewVariantAsync(items[picker.SelectedIndex].Id);
+            await ReviewVariantAsync(items[dialog.Picker.SelectedIndex].Id);
         }
     }
 

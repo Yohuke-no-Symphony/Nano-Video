@@ -4,9 +4,9 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed record DetachedLayout(LayoutNode Content, double X, double Y, double Width, double Height, double Scale)
 {
-    public bool IsValid(HashSet<WorkbenchPanel> seen)
+    public bool IsValid(HashSet<WorkbenchPanel> seen, HashSet<string> editorIds)
     {
-        return Content is not null && Content.IsValid(seen) &&
+        return Content is not null && Content.IsValid(seen, editorIds) &&
                double.IsFinite(X) && double.IsFinite(Y) && double.IsFinite(Width) && Width > 0 &&
                double.IsFinite(Height) && Height > 0 && double.IsFinite(Scale) && Scale > 0;
     }

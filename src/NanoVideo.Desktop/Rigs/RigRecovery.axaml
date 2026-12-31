@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench" xmlns:r="using:NanoVideo.Desktop.Rigs"
+             x:Class="NanoVideo.Desktop.Rigs.RigRecovery" x:DataType="r:RigRecoveryViewModel">
+  <StackPanel Spacing="4">
+    <wb:InspectorRow Title="{DynamicResource NV.Rig.Saved}">
+      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </wb:InspectorRow>
+    <WrapPanel ItemSpacing="4">
+      <Button Name="RestoreRig" Content="{DynamicResource NV.CompositionRestoreOverride}" Command="{Binding Restore}"/>
+      <Button Name="DiscardRig" Content="{DynamicResource NV.CompositionRemoveOverride}" Command="{Binding Discard}"/>
+    </WrapPanel>
+  </StackPanel>
+</UserControl>

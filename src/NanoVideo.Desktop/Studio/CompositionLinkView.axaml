@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:s="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.CompositionLinkView">
+  <StackPanel Spacing="9">
+    <ComboBox x:Name="LinkKind" HorizontalAlignment="Stretch"/>
+    <ComboBox x:Name="LinkSource" HorizontalAlignment="Stretch"/>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="Connect" Content="{DynamicResource NV.CompositionLink}" Classes="primary"/>
+      <Button x:Name="Disconnect" Content="{DynamicResource NV.CompositionUnlink}"/>
+      <Button x:Name="Cancel" Content="{DynamicResource NV.Cancel}" IsCancel="True"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

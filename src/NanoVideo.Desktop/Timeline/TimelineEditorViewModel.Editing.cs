@@ -579,7 +579,7 @@ internal sealed partial class TimelineEditorViewModel
         }
         if (row.Clip is { } clip && LayerChannels.Supports(row.Property!))
         {
-            return LayerChannels.Value(clip, row.Property!);
+            return RigValue(clip, row.Property!)?.Scalar ?? LayerChannels.Value(clip, row.Property!);
         }
         return TransformChannels.Value(row.Clip?.Transform ?? row.Track.Transform, row.Property!);
     }

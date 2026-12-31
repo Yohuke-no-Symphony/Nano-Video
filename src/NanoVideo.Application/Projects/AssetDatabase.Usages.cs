@@ -110,6 +110,20 @@ public static partial class AssetDatabase
                     yield return Use(clip.Id, reference.Field, reference.Id);
                 }
             }
+            if (clip.Rig is { } rig)
+            {
+                foreach (var reference in rig.References())
+                {
+                    yield return Use(clip.Id, "rig", reference);
+                }
+            }
+            foreach (var saved in clip.SuspendedRigs ?? [])
+            {
+                foreach (var reference in saved.Instance.References())
+                {
+                    yield return Use(clip.Id, "rig", reference) with { Suspended = true };
+                }
+            }
             foreach (var (id, input) in clip.BlackboardInputs)
             {
                 if (input.AssetId is { } assetId)

@@ -17,6 +17,18 @@ NanoVideo uses Noto Sans SC by default and also offers Noto Serif SC. The first 
 
 Clips, precompositions, templates, built-in effects and script drawing commands share the same font resolver. Missing characters try bundled Sans SC, then Serif SC. Console identifies missing references, invalid faces and unsupported characters. Preview can use a fallback while you repair a broken reference. Export verifies the frozen files and fails on unresolved references, invalid faces or characters still missing.
 
+## Give words their own timing
+
+Select a single text clip and select a range in its body field. The text timing controls in Styles and Inspector show the selected text and its start and end in seconds. Both values refer to the untrimmed text source. The same controls work in a pinned Inspector.
+
+1. Set the two times and choose **Set / merge**. Touching an existing group includes the entire group. A merge keeps the first group's motion. Leave a time gap to hold the preceding pose.
+2. Place the caret between two characters in a group and choose **Split at caret**. The two durations follow the number of complete text elements on each side. Edit the resulting times to match a nonuniform rhythm.
+3. **Clear** removes timing from the selected groups and keeps their text. Use Undo to restore them. A text edit preserves ranges it can still identify. If a replacement erases a boundary between groups, the panel reports the lost timing.
+
+Each `TextCue` in `TextLayer.Timing` addresses a UTF-16 start and length. Ranges must end on grapheme boundaries, be ordered and have positive, nonoverlapping durations. An editor window can read `EditorClip.Timing` and submit `EditorTimingChange` entries in `EditorChangeSet.TimingChanges`. If the same edit replaces the text, the ranges refer to the new string. See [Editor windows](editor-windows.md).
+
+The default fade takes the first quarter of the cue. For custom animation, `TextCue.Motion` selects a zero-based group in `TextLayer.CueMotions`. Key times run from 0 to 1 within the cue. Use vector curves for `Offset` and `Scale`, and scalar curves for `Rotation` in degrees and `Opacity`. End poses hold outside the interval. Untimed text keeps its ordinary layout and effects. Shaped clusters, including ligatures, sample their logical source offset. Body rendering and text-outline particles share this motion. Splitting, trimming and stretching a clip preserve the original cue seconds.
+
 ## Drag references from Project
 
 Select an object in Inspector, then drag a file from Project onto a field. Inspector keeps the original object visible while hovering. Release after checking feedback or move out to cancel. Right-click an assigned field and locate the object in Project. To compare objects, pin one in a new Inspector and select another. Dropping into the pinned window changes only its object.

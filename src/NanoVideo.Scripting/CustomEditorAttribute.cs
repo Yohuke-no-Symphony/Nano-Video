@@ -6,6 +6,8 @@ namespace NanoVideo.Scripting;
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class CustomEditorAttribute(Type inspectedType, bool editorForChildClasses = false) : Attribute
 {
+    public string? View { get; set; }
+
     public CustomEditorAttribute(EffectRole role) : this(typeof(EffectInstance))
     {
         Role = role;

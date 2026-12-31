@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NanoVideo.Desktop.Editors"
+             x:Class="NanoVideo.Desktop.Editors.EditorWindowPane"
+             x:DataType="local:EditorWindowSession" x:CompileBindings="True">
+    <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="8,4" IsVisible="{Binding HasError}">
+            <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="{DynamicResource NV.Settings.McpRetry}" Command="{Binding Retry}"/>
+        </Grid>
+        <ContentControl Grid.Row="1" Content="{Binding Content}" HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"/>
+    </Grid>
+</UserControl>

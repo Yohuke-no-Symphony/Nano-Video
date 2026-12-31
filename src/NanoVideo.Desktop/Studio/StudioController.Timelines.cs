@@ -109,32 +109,15 @@ internal sealed partial class StudioController
         {
             index++;
         }
-        var name = new TextBox
-        {
-            Text = original is null ? UiLanguage.Format("NewTimelineName", index) :
-                UiLanguage.Format("CopyTimelineName", original.Name)
-        };
-        var actions = Row();
-        var linked = new CheckBox
-        {
-            IsVisible = original is not null,
-            Content = UiLanguage.Get("CompositionLinkCopy")
-        };
-        var dialog = Dialog(UiLanguage.Get(original is null ? "NewTimelineLabel" : "CopyTimeline"),
-            Column(Label(UiLanguage.Get("TimelineName")), name, linked, actions), 375);
-        var accept = Button(UiLanguage.Get("Create"), () => dialog.Close(true), true);
-        accept.IsDefault = true;
-        actions.Children.AddRange([accept, Button(UiLanguage.Get("Cancel"), () => dialog.Close(false))]);
-        dialog.Opened += (_, _) =>
-        {
-            name.Focus();
-            name.SelectAll();
-        };
+        var initial = original is null ? UiLanguage.Format("NewTimelineName", index) :
+            UiLanguage.Format("CopyTimelineName", original.Name);
+        var dialog = new NameDialog(UiLanguage.Get(original is null ? "NewTimelineLabel" : "CopyTimeline"), initial, 375,
+            "Create", UiLanguage.Resource("TimelineName"), option: original is null ? (UiLabel?)null : UiLanguage.Resource("CompositionLinkCopy"));
         if (await dialog.ShowDialog<bool>(Window))
         {
             var folder = assets.Model.CurrentFolder;
-            var next = TimelineFiles.Create(Document, name.Text?.Trim() ?? "", copy,
-                AssetFolders.RelativePath(Document, folder), linked.IsChecked == true);
+            var next = TimelineFiles.Create(Document, dialog.Model.Text?.Trim() ?? "", copy,
+                AssetFolders.RelativePath(Document, folder), dialog.Model.OptionEnabled);
             await CommitStructureAsync(next, original is null ? "NewTimeline" : "DuplicateTimeline");
             ActivateTimeline(TimelineFiles.Select(Document, next.TimelineId));
         }

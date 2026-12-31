@@ -16,7 +16,7 @@ internal sealed partial class StudioController
     public Guid ProjectId { get; private set; }
     public long Revision { get; private set; }
     public bool Modified => model.Modified;
-    public bool HasDraft => code.HasUnappliedChanges || dragDocument is not null;
+    public bool HasDraft => code.HasUnappliedChanges || dragDocument is not null || HasRigDraft;
     public bool Closing => closing;
     internal bool HasPendingRefresh => pendingDocuments || pendingRefresh || pendingScripts;
     internal bool CanFinishClose => closing && closingProjectId == ProjectId && closingRevision == Revision &&
@@ -51,12 +51,9 @@ internal sealed partial class StudioController
 
     private void OnClosing(object? sender, WindowClosingEventArgs args)
     {
-        if (confirmed)
+        if (confirmed || !closing && !host.Exiting && !Modified && !HasDraft && !HasPendingWork())
         {
-            return;
-        }
-        if (!closing && !host.Exiting && !Modified && !HasDraft && !HasPendingWork())
-        {
+            SaveEditorWorkspace();
             return;
         }
         args.Cancel = true;
@@ -93,6 +90,10 @@ internal sealed partial class StudioController
     internal async Task<bool> PrepareCloseAsync(UnsavedPolicy policy, Window? owner = null)
     {
         if (closing)
+        {
+            return false;
+        }
+        if (!await PrepareRigCloseAsync(policy, owner ?? Window))
         {
             return false;
         }
@@ -164,6 +165,7 @@ internal sealed partial class StudioController
 
     internal void CancelClose()
     {
+        closingRigs.Clear();
         closing = false;
         RestrictEditing(Operations.IsEditingRestricted);
     }

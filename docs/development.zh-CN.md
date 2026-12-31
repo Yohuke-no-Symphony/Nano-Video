@@ -1,6 +1,6 @@
 # NanoVideo 开发者指南
 
-[English](development.md) · 简体中文 · [模块与引用](architecture.zh-CN.md) · [资产包](asset-packages.zh-CN.md)
+[English](development.md) · 简体中文 · [模块与引用](architecture.zh-CN.md) · [资产包](asset-packages.zh-CN.md) · [工作台面板](workbench-panels.zh-CN.md)
 
 ## 先确定改动属于哪一层
 

@@ -33,7 +33,7 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
         var active = draw.DistinctBy(node => node.ScriptId ?? node.Id).ToArray();
         var ids = active.Select(node => node.ScriptId ?? node.Id).ToHashSet();
         ids.UnionWith(components);
-        var scripts = document.Scripts.Where(s => !s.Missing && s.Kind != "Shader")
+        var scripts = document.Scripts.Where(s => !s.IsEditorOnly && !s.Missing && s.Kind != "Shader")
             .Concat(active.Where(n => n.ScriptId is null).Select(n => new ScriptAsset(n.Id, n.Kind, n.Label, n.Source, n.Ports)))
             .DistinctBy(s => s.Id).ToArray();
         var (compilation, trees) = Parse(scripts, token);

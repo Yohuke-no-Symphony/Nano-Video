@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NanoVideo.Desktop.Extensions"
+        x:Class="NanoVideo.Desktop.Extensions.ExtensionsWindow"
+        x:DataType="local:ExtensionsViewModel"
+        Width="610" Height="380" MinWidth="490" MinHeight="300"
+        WindowStartupLocation="CenterOwner" Title="{DynamicResource NV.DesktopExtensions}">
+    <Grid Margin="16" RowDefinitions="*,Auto,Auto" RowSpacing="12">
+        <ListBox ItemsSource="{Binding Installed}" SelectedItem="{Binding Selected,Mode=TwoWay}" />
+        <TextBlock Grid.Row="1" TextWrapping="Wrap" Text="{Binding Description}" />
+        <StackPanel Grid.Row="2" Spacing="8" Orientation="Horizontal">
+            <Button Content="{DynamicResource NV.DesktopExtensionInstall}" Command="{Binding Install}" />
+            <Button Content="{DynamicResource NV.DesktopExtensionEnable}" Command="{Binding Enable}"/>
+            <Button Content="{DynamicResource NV.DesktopExtensionDisable}" Command="{Binding Disable}"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -307,6 +307,11 @@ internal sealed partial class FramePipeline
             {
                 continue;
             }
+            if (clip.Rig is { } rig && edited.Rig is { } nextRig &&
+                rig.RigId == nextRig.RigId && rig.PoseId == nextRig.PoseId && rig.AnimationId == nextRig.AnimationId)
+            {
+                clip = clip with { Rig = nextRig };
+            }
             var visual = clip with
             {
                 BlackboardInputs = edited.BlackboardInputs,

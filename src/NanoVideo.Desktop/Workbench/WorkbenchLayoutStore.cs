@@ -121,7 +121,7 @@ internal sealed class WorkbenchLayoutStore
         memory = presets;
     }
 
-    private static T? Read<T>(string? path) where T : class
+    internal static T? Read<T>(string? path) where T : class
     {
         if (!File.Exists(path))
         {
@@ -139,7 +139,7 @@ internal sealed class WorkbenchLayoutStore
         }
     }
 
-    private static void Write<T>(string path, T value)
+    internal static void Write<T>(string path, T value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = $"{path}.{Guid.NewGuid():N}.tmp";

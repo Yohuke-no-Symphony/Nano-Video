@@ -36,6 +36,7 @@ public sealed record EditorSnapshot(long Revision, Guid TimelineId, string Timel
             return new(clip.Id, track.Id, clip.Name, clip.Kind, clip.Start, clip.Duration, clip.Text?.Content)
             {
                 AssetId = clip.AssetId, CompositionId = clip.CompositionId, SourceIn = clip.SourceIn, Speed = clip.Speed,
+                Timing = clip.Text is { } text ? [.. text.Timing] : [], LocalOffset = clip.LocalOffset,
                 Inputs = inputs,
                 BlackboardInputs = inputs.Where(v => clip.BlackboardInputs.ContainsKey(v.Id))
                     .ToImmutableDictionary(v => v.Id, v => clip.BlackboardInputs[v.Id])

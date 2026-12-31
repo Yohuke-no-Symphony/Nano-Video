@@ -167,6 +167,7 @@ public sealed partial class AssetPackage
                     media.Kind.ToString() == file.Kind && media.Kind == AssetCatalog.CandidateKind(file.Path):
                     assets.Add(media);
                     break;
+                case AssetType.Resource when RigResources.Recognizes(extension):
                 case AssetType.Material when extension == ".nvmat":
                 case AssetType.TextStyle when extension == ".nvstyle":
                     if (AssetDatabase.EmbeddedId(extension, Text()) != file.Id)
@@ -175,6 +176,7 @@ public sealed partial class AssetPackage
                     }
                     resources.Add(resource with { Source = Text() });
                     break;
+                case AssetType.Resource when extension == ".axaml":
                 case AssetType.ShaderInclude when extension == ".hlsli":
                     resources.Add(resource with { Source = Text() });
                     break;
@@ -218,7 +220,7 @@ public sealed partial class AssetPackage
 
     private static bool OtherResource(string extension)
     {
-        if (extension is ".nvtimeline" or ".nvgraph" or ".cs" or ".hlsl" or ".hlsli" or ".nvmat" or ".nvstyle" ||
+        if (RigResources.Recognizes(extension) || extension is ".nvtimeline" or ".nvgraph" or ".cs" or ".hlsl" or ".hlsli" or ".nvmat" or ".nvstyle" ||
             ProjectResource.IsFontExtension(extension))
         {
             return false;

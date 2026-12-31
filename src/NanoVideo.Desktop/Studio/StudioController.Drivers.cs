@@ -132,7 +132,9 @@ internal sealed partial class StudioController
             foreach (var key in keys)
             {
                 var vector = TransformChannels.IsVector(key) || LayerChannels.IsVector(key);
-                yield return new($"{owner} · {UiLanguage.Get("Channel" + key)}", vector ? 2 : 1, new(id, key));
+                var title = RigChannels.IsChannel(key) ? UiLanguage.Get("Rig." + key[37..]) + " · " + key[4..12] :
+                    UiLanguage.Get("Channel" + key);
+                yield return new($"{owner} · {title}", vector ? 2 : 1, new(id, key));
             }
         }
         IEnumerable<DriverSource> Inputs(string owner, EffectInstance effect)

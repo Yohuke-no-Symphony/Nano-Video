@@ -90,17 +90,17 @@ internal sealed partial class StudioController
         var paths = GraphInputReferences.Inspect(snapshot, graph, input.Id);
         var available = GraphBlackboard.Inputs(GraphData)
             .Where(item => item.Id != input.Id && item.Ports[0].Type == input.Ports[0].Type).ToArray();
-        var target = new ComboBox
-        {
-            ItemsSource = available.Select(item => item.Label).ToArray(), SelectedIndex = 0,
-            IsVisible = available.Length > 0, HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        var actions = Row();
-        var instruction = UiLanguage.Resource(available.Length > 0 ? "EffectRebindHelp" : "EffectRebindNoTarget");
-        var window = Dialog(UiLanguage.Get("EffectRebind"),
-            Column(Label(UiLanguage.Format("BlackboardInUse", input.Label)),
-                new ScrollViewer { MaxHeight = 200, Content = Label(string.Join(Environment.NewLine, paths)) },
-                Label(instruction), target, actions));
+        var body = new ReviewView(UiLanguage.Resource("BlackboardInUse", input.Label),
+            string.Join(Environment.NewLine, paths), 200);
+        var target = body.Target;
+        target.ItemsSource = available.Select(item => item.Label).ToArray();
+        target.SelectedIndex = 0;
+        target.IsVisible = available.Length > 0;
+        UiLanguage.Bind(body.Instruction, TextBlock.TextProperty,
+            available.Length > 0 ? "EffectRebindHelp" : "EffectRebindNoTarget");
+        body.Instruction.IsVisible = true;
+        var actions = body.Actions;
+        var window = Dialog(UiLanguage.Get("EffectRebind"), body);
         if (available.Length > 0)
         {
             actions.Children.Add(Button(UiLanguage.Resource("EffectRebind"), () => window.Close(true), true));

@@ -283,10 +283,17 @@ internal sealed partial class FramePipeline
         {
             draw = await ComposeTimelineAsync(clip, layer.Box, sample.Properties, token, instances).ConfigureAwait(false);
         }
+        else if (layer.Rig is { } instance)
+        {
+            var rig = rigs[layer.Id];
+            var pose = rig.Evaluate(instance, clip.SourceSeconds);
+            draw = canvas => modules.Rigs.Draw(canvas, bounds, rig.Binding, pose, images);
+        }
         else if (layer.Text is { } text)
         {
+            var timing = ComponentMotion.Timing(layer, clip.LocalSeconds);
             var motion = ComponentMotion.Text(layer, clip.LocalSeconds, sample.Properties);
-            draw = canvas => TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts);
+            draw = canvas => TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts, timing: timing);
         }
         else if (layer.Shape is { } shape)
         {

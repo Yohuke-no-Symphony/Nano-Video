@@ -236,6 +236,12 @@ public static partial class TimelineEdit
             Mask = item.Clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
             Generator = item.Clip.Generator is null ? null : Clone(item.Clip.Generator),
             SuspendedGenerators = item.Clip.SuspendedGenerators?.Select(Clone).ToArray(),
+            Rig = item.Clip.Rig?.Remap(id => id),
+            SuspendedRigs = item.Clip.SuspendedRigs?.Select(r => r with
+            {
+                Instance = r.Instance.Remap(id => id), Curves = Curves(r.Curves),
+                Drivers = PropertyDriver.Remap(r.Drivers, objects), Bakes = PropertyBake.Copy(r.Bakes)
+            }).ToArray(),
             Drivers = PropertyDriver.Remap(item.Clip.Drivers, objects),
             Bakes = PropertyBake.Copy(item.Clip.Bakes),
             Effects = item.Clip.Effects.Select(Clone).ToArray(), Curves = Curves(item.Clip.Curves)
@@ -391,7 +397,7 @@ public static partial class TimelineEdit
         }
         var factor = stretch ? duration / clip.Duration : 1;
         var trim = stretch ? 0 : start - clip.Start;
-        var bound = clip.Kind is ClipKind.Video or ClipKind.Audio or ClipKind.Midi or ClipKind.Composition;
+        var bound = clip.Kind is ClipKind.Video or ClipKind.Audio or ClipKind.Midi or ClipKind.Composition or ClipKind.Rig;
         var offset = (clip.LocalOffset + trim) * factor;
         var length = Math.Max((clip.LocalDuration ?? clip.Duration) * factor, offset + duration);
         AnimationCurve[] Curves(AnimationCurve[] curves, double shift) =>
@@ -451,6 +457,12 @@ public static partial class TimelineEdit
             Effects = clip.Effects.Select(Adjust).Where(e => e.Start < duration && e.Duration is null or > 0).ToArray(),
             Generator = clip.Generator is null ? null : Adjust(clip.Generator),
             SuspendedGenerators = clip.SuspendedGenerators?.Select(Adjust).ToArray(),
+            SuspendedRigs = clip.SuspendedRigs?.Select(r => r with
+            {
+                SourceIn = Math.Max(0, r.SourceIn + trim * r.Speed), Speed = r.Speed / factor,
+                Curves = Curves(r.Curves, trim), Drivers = RetimeDrivers(r.Drivers, trim, factor),
+                Bakes = PropertyBake.Copy(r.Bakes, shift: trim, factor: factor)
+            }).ToArray(),
             LocalOffset = Math.Max(0, offset), LocalDuration = Math.Max(duration, length),
             FadeIn = clip.FadeIn * factor, FadeOut = clip.FadeOut * factor
         };
@@ -476,6 +488,10 @@ public static partial class TimelineEdit
         for (var i = 0; i < clips.Length; i++)
         {
             var c = clips[i];
+            if (c.Text is { } text && !TextTiming.Valid(text))
+            {
+                throw new InvalidOperationException(LanguageCatalog.Get("TextTimingConflict"));
+            }
             if (track.Kind != TrackKind.Standard || !double.IsFinite(c.End + c.SourceIn + c.Speed + c.LocalOffset) ||
                 c.Start < -EPSILON || c.Duration <= 0 || c.Speed <= 0 || c.SourceIn < -EPSILON ||
                 c.LocalOffset < -EPSILON || c.LocalDuration is { } local &&

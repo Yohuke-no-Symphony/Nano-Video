@@ -32,6 +32,12 @@
 
 扩展步骤见[开发者指南](development.zh-CN.md)，跨工程依赖及变体基线见[资产包](asset-packages.zh-CN.md)。所有媒体先导入 `Assets/`。工程内共享引用、时间线关联副本和变体仍可用。
 
+### 角色、文字与编辑器的职责
+
+`Core` 保存角色、姿势、动作和文字时序。`Builtins` 求解[角色绑定](rig-animation.zh-CN.md)，`Pipeline` 解析各实例的依赖，并将变形后的三角形交给 `Rendering` 绘制。正文和 VFX 在排版后共用[字形时序与变换](materials-and-styles.zh-CN.md#单独设置字词时序)。独立复制合成时会复制运行时辅助代码，继续使用工程已有的编辑工具注册。
+
+`Desktop` 管理[工作台控件](workbench-panels.zh-CN.md)、停靠和原生扩展的生命周期。工程[编辑器窗口和检查器](editor-windows.zh-CN.md)通过脚本 Worker 交换视图状态与编辑请求，宿主按当前修订校验修改。渲染快照排除编辑器专用工具。原生扩展单独安装，与工程脚本分别授权。
+
 ## 本地化
 
 [Localization](../src/NanoVideo.Localization) 将三份语言包复制到输出目录的 `i18n`。各模块通过 `LanguageCatalog` 按 ID 读取文案，桌面端通过 `UiLanguage` 更新 Avalonia 资源，脚本和导出进程接收调用方的语言 ID。添加文案时同步维护三份 JSON，并保持格式参数一致。

@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -79,35 +80,29 @@ internal sealed partial class StudioController
             var animation = binding is null && (target.Keys.Length > 0 || target.Drivers.Any(d => d.Enabled));
             if (create)
             {
-                var name = new TextBox { Name = "NewBoundVariableName", Text = variable.Name };
-                var actions = Row();
-                var body = Column(new InspectorRow(UiLanguage.Resource("GraphVariableName"), name),
-                    new InspectorRow(UiLanguage.Resource("SequenceType"), VariableType(variable.Kind, variable.AssetKind)));
-                if (animation)
-                {
-                    body.Children.Add(Label(UiLanguage.Resource("BoardPause")));
-                }
-                body.Children.Add(actions);
+                var body = new VariableBindingView();
+                var name = body.NewBoundVariableName;
+                name.Text = variable.Name;
+                body.VariableType.Text = VariableType(variable.Kind, variable.AssetKind);
+                body.PauseNotice.IsVisible = animation;
                 var dialog = Dialog(UiLanguage.Get("BoardCreateBind"), body, 380);
-                var ok = Button(UiLanguage.Resource("BoardCreateBind"), () => dialog.Close(true), true);
-                ok.Name = "ConfirmVariableBinding";
-                ok.IsDefault = true;
+                var ok = body.ConfirmVariableBinding;
+                ok.Command = new RelayCommand(() => dialog.Close(true));
+                body.Cancel.Command = new RelayCommand(() => dialog.Close(false));
                 void ValidateName() => ok.IsEnabled = !string.IsNullOrWhiteSpace(name.Text) &&
                     (variable.Kind is not (BlackboardKind.Asset or BlackboardKind.Font) || variable.DefaultValue.AssetId.HasValue) &&
                     !board.Variables.Any(item => string.Equals(item.Name, name.Text?.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (variable.Kind is BlackboardKind.Asset or BlackboardKind.Font && !variable.DefaultValue.AssetId.HasValue)
                 {
-                    body.Children.Remove(actions);
-                    EditVariableValue(body, UiLanguage.Resource("NodeDefault"), variable, variable.DefaultValue, value =>
+                    body.ValueHost.IsVisible = true;
+                    EditVariableValue(body.ValueHost, UiLanguage.Resource("NodeDefault"), variable, variable.DefaultValue, value =>
                     {
                         variable = variable with { DefaultValue = value };
                         ValidateName();
                     });
-                    body.Children.Add(actions);
                 }
                 name.TextChanged += (_, _) => ValidateName();
                 ValidateName();
-                actions.Children.AddRange([ok, Button(UiLanguage.Resource("Cancel"), () => dialog.Close(false))]);
                 dialog.Opened += (_, _) =>
                 {
                     name.Focus();
@@ -198,12 +193,10 @@ internal sealed partial class StudioController
         action.Flyout = popup;
         popup.Opening += (_, _) =>
         {
-            var search = new TextBox { Name = "VariableSearch", PlaceholderText = UiLanguage.Get("BoardSearch") };
-            var choices = Column();
-            choices.Spacing = 2;
-            var body = Column(search, new ScrollViewer { MaxHeight = 232, Content = choices });
-            body.Width = 246;
-            body.Spacing = 3;
+            var picker = new VariablePicker();
+            var search = picker.VariableSearch;
+            var choices = picker.Choices;
+            var body = picker.Actions;
             Button Option(string name, string label, Action select)
             {
                 var item = Button(label, () =>
@@ -240,7 +233,7 @@ internal sealed partial class StudioController
             {
                 body.Children.Add(Option("UnbindTimelineVariable", UiLanguage.Get("BoardUnbind"), Unbind));
             }
-            popup.Content = body;
+            popup.Content = picker;
             Dispatcher.UIThread.Post(() => search.Focus(), DispatcherPriority.Loaded);
         };
         var menu = new ContextMenu();
@@ -274,8 +267,7 @@ internal sealed partial class StudioController
         locate.Click += (_, _) => Locate();
         var remove = WorkbenchIcon.Button("Close", "BoardUnbind", Unbind);
         remove.Name = "UnbindTimelineVariable";
-        Grid.SetColumn(remove, 1);
-        row.VariableAction(action, new Grid { ColumnDefinitions = new("*,Auto"), Children = { locate, remove } });
+        row.VariableAction(action, WorkbenchTemplates.Field(locate, remove));
         return true;
     }
 }

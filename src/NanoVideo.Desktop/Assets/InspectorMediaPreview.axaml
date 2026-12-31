@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Assets"
+             x:Class="NanoVideo.Desktop.Assets.InspectorMediaPreview">
+  <Grid>
+    <Image x:Name="Frame" Stretch="Uniform" IsVisible="False"/>
+    <ContentControl x:Name="ScopeHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsHitTestVisible="False"/>
+    <TextBlock x:Name="Status" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"
+               Foreground="{DynamicResource WorkbenchText}" ToolTip.Tip="{Binding #Status.Text}" IsVisible="False"/>
+  </Grid>
+</UserControl>

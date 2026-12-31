@@ -87,20 +87,10 @@ internal sealed partial class StudioController
     private async Task RenameTrackAsync(Guid id)
     {
         var track = Document.Sequence.Tracks.Single(t => t.Id == id);
-        var name = new TextBox { Text = track.Name };
-        var actions = Row();
-        var dialog = Dialog(UiLanguage.Get("SequenceRename"), Column(name, actions), 355);
-        var accept = Button(UiLanguage.Get("Ok"), () => dialog.Close(true), true);
-        accept.IsDefault = true;
-        actions.Children.AddRange([accept, Button(UiLanguage.Get("Cancel"), () => dialog.Close(false))]);
-        dialog.Opened += (_, _) =>
-        {
-            name.Focus();
-            name.SelectAll();
-        };
+        var dialog = new NameDialog(UiLanguage.Get("SequenceRename"), track.Name, 355);
         if (await dialog.ShowDialog<bool>(Window))
         {
-            SequenceEditor.Commit(s => TimelineProperties.ChangeTrack(s, id, t => t with { Name = name.Text?.Trim() ?? "" }));
+            SequenceEditor.Commit(s => TimelineProperties.ChangeTrack(s, id, t => t with { Name = dialog.Model.Text?.Trim() ?? "" }));
         }
     }
 

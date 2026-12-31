@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NanoVideo.Desktop.Studio.StyleSampleView" Height="62" Focusable="True" IsTabStop="False">
+  <Grid>
+    <ContentControl x:Name="Sample" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+    <TextBox x:Name="InspectorStyleSample" TextWrapping="NoWrap" TextAlignment="Center" VerticalContentAlignment="Center"
+             AutomationProperties.Name="{DynamicResource NV.StyleSample}" Opacity="0"/>
+  </Grid>
+</UserControl>

@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:s="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.EffectInputsView">
+  <StackPanel Spacing="9">
+    <ScrollViewer MaxHeight="410">
+      <StackPanel x:Name="Fields" Spacing="9"/>
+    </ScrollViewer>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="Accept" Content="{DynamicResource NV.Ok}" Classes="primary" IsDefault="True"/>
+      <Button x:Name="Cancel" Content="{DynamicResource NV.Cancel}" IsCancel="True"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

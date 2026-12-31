@@ -1,0 +1,9 @@
+<Styles xmlns="https://github.com/avaloniaui">
+    <Style Selector="Button.local">
+        <Setter Property="Padding" Value="10,4"/>
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+    </Style>
+    <Style Selector="Button.local:pointerover">
+        <Setter Property="Opacity" Value="0.9"/>
+    </Style>
+</Styles>

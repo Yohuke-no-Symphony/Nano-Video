@@ -6,11 +6,17 @@ namespace NanoVideo.Core.Projects;
 
 public sealed record ScriptAsset(Guid Id, string Kind, string Label, string Source, NodePort[] Ports)
 {
+    public const string EDITOR_DIRECTORY = "Assets/Editor";
+
     public string? Path { get; init; }
     public string? MenuPath { get; init; }
     public string? TypeName { get; init; }
     public string? SourceHash { get; init; }
     public bool Missing { get; init; }
+
+    [JsonIgnore]
+    public bool IsEditorOnly => Kind != "Shader" && Path?.Replace('\\', '/').StartsWith(EDITOR_DIRECTORY + "/",
+        StringComparison.OrdinalIgnoreCase) == true;
 
     [JsonIgnore]
     public bool IsNode => !Missing && (Kind == "Shader" || !string.IsNullOrWhiteSpace(MenuPath) ||

@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.CompositionFieldPicker">
+  <StackPanel Spacing="5">
+    <w:InspectorRow Title="{DynamicResource NV.CompositionOwner}">
+      <ComboBox x:Name="CompositionOwner" HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+    <w:InspectorRow Title="{DynamicResource NV.CompositionProperty}">
+      <ComboBox x:Name="CompositionProperty" HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+  </StackPanel>
+</UserControl>

@@ -6,6 +6,9 @@ namespace NanoVideo.Scripting;
 
 public sealed record ScriptResult(double? Value, DrawCommand[] Commands, ScriptDiagnostic[] Diagnostics)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public EditorWindowFrame? Window { get; init; }
+
     public EditorAction[] EditorActions { get; init; } = [];
     public bool Success => !Diagnostics.Any(item => item.IsError);
     public string? Compilation { get; init; }

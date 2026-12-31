@@ -154,14 +154,7 @@ internal sealed partial class StudioController
                 }
             };
         }
-        var grid = new Grid { ColumnDefinitions = new("*,Auto,Auto"), Children = { vector, apply } };
-        Grid.SetColumn(apply, 1);
-        if (key is not null)
-        {
-            var add = WorkbenchIcon.Button("Keyframe", "SequenceAddKey", () => Submit(key));
-            Grid.SetColumn(add, 2);
-            grid.Children.Add(add);
-        }
+        var grid = WorkbenchTemplates.AnimatedField(vector, apply, key is null ? null : () => Submit(key));
         (panel ?? properties).Children.Add(new InspectorRow(title, grid, vector: true, vectorWidth: value.Count));
         return grid;
     }

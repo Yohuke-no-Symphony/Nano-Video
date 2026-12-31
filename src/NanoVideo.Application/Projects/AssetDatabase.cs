@@ -169,7 +169,7 @@ public static partial class AssetDatabase
 
     internal static Guid? EmbeddedId(string extension, string source)
     {
-        if (extension is ".nvmat" or ".nvstyle")
+        if (extension is ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim")
         {
             try
             {

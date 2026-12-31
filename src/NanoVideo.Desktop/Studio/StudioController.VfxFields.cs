@@ -39,11 +39,7 @@ internal sealed partial class StudioController
         }));
         apply.IsVisible = false;
         picker.SelectionChanged += (_, _) => apply.IsVisible = picker.SelectedIndex >= 0 && picker.SelectedIndex != original;
-        Grid.SetColumn(apply, 1);
-        properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphPortType"), new Grid
-        {
-            ColumnDefinitions = new("*,Auto"), Children = { picker, apply }
-        }));
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("GraphPortType"), WorkbenchTemplates.Field(picker, apply)));
     }
 
     private void VfxPublicInput(GraphAsset graph, VisualNode node, bool readOnly)

@@ -30,6 +30,7 @@ public static class ShaderIncludes
     public static ProjectDocument Relocate(ProjectDocument previous, ProjectDocument current,
         IReadOnlyDictionary<Guid, Guid>? copies = null)
     {
+        current = EditorViews.Relocate(previous, current, copies);
         var owners = copies?.ToDictionary(pair => pair.Value, pair => pair.Key);
         var paths = current.Resources.Where(item => item.Extension == ".hlsli").ToDictionary(item => item.Id, item => item.Path);
         var includes = previous.Resources.Where(item => item.Extension == ".hlsli")

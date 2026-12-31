@@ -6,6 +6,8 @@ namespace NanoVideo.Scripting;
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public sealed class PropertyDrawerAttribute : Attribute
 {
+    public string? View { get; set; }
+
     public PropertyDrawerAttribute(Type target, bool includeDerived = false)
     {
         Target = target;

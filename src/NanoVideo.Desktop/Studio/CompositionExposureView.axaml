@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:s="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.CompositionExposureView">
+  <StackPanel Spacing="9">
+    <ContentControl x:Name="Picker" HorizontalContentAlignment="Stretch"/>
+    <w:InspectorRow x:Name="NameRow" Title="{DynamicResource NV.CompositionFieldName}">
+      <TextBox x:Name="CompositionFieldName"/>
+    </w:InspectorRow>
+    <w:InspectorRow x:Name="MissingRow" Title="{DynamicResource NV.CompositionMissingParameters}" IsVisible="False">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <ComboBox x:Name="CompositionMissingParameters" HorizontalAlignment="Stretch"/>
+        <Button x:Name="CompositionUnpublishMissing" Grid.Column="1" Content="{DynamicResource NV.CompositionUnpublish}"/>
+      </Grid>
+    </w:InspectorRow>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="Apply" Content="{DynamicResource NV.Apply}" Classes="primary" IsDefault="True"/>
+      <Button x:Name="Remove" Content="{DynamicResource NV.CompositionUnpublish}"/>
+      <Button x:Name="Cancel" Content="{DynamicResource NV.Cancel}" IsCancel="True"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

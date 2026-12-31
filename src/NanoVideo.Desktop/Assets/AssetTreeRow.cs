@@ -61,6 +61,9 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     {
         ".nvmat" => "Material",
         ".nvstyle" => "TextStyle",
+        ".nvrig" => "Rig",
+        ".nvpose" => "RigPose",
+        ".nvanim" => "RigAnimation",
         ".hlsli" => "Include",
         _ when ProjectResource.IsFontExtension(extension) => "Font",
         _ => "File"

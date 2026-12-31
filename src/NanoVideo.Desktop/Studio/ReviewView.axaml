@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="NanoVideo.Desktop.Studio.ReviewView">
+  <StackPanel Spacing="9">
+    <TextBlock x:Name="Message" TextWrapping="Wrap" IsVisible="False"/>
+    <ScrollViewer x:Name="Details" MaxHeight="400" IsVisible="False">
+      <TextBlock x:Name="Summary" TextWrapping="Wrap"/>
+    </ScrollViewer>
+    <ListBox x:Name="Paths" MaxHeight="260" IsVisible="False">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock x:Name="Instruction" TextWrapping="Wrap" IsVisible="False"/>
+    <ComboBox x:Name="Target" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="{Binding #Instruction.Text}"/>
+    <StackPanel x:Name="Actions" Orientation="Horizontal" Spacing="6"/>
+  </StackPanel>
+</UserControl>

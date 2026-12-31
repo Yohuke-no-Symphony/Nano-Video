@@ -30,7 +30,7 @@ internal static class ScriptSources
 
     internal static IEnumerable<string> Enumerate(ProjectDocument document)
     {
-        return document.Scripts.Where(s => s.Kind != "Shader" || !bundledShaders.Contains(s.Source))
+        return document.Scripts.Where(s => !s.IsEditorOnly && (s.Kind != "Shader" || !bundledShaders.Contains(s.Source)))
             .Select(s => s.Source).Concat(document.Graphs.SelectMany(g => Enumerate(g.Graph)))
             .Concat(Enumerate(document.Graph)).Distinct();
     }

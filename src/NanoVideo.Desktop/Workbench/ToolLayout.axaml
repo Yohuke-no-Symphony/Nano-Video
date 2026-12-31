@@ -1,0 +1,10 @@
+<Border xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:w="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Workbench.ToolLayout" x:DataType="w:WorkbenchTool">
+  <Grid RowDefinitions="*,Auto,Auto">
+    <ContentControl x:Name="Body" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+    <ContentControl x:Name="Footer" Grid.Row="1" HorizontalContentAlignment="Stretch"/>
+    <ContentControl x:Name="Preview" Grid.Row="2" HorizontalContentAlignment="Stretch"/>
+  </Grid>
+</Border>

@@ -159,7 +159,7 @@ internal sealed partial class StudioController
                         InspectorRow.Description(UiLanguage.Resource("MaterialUnmatchedTitle")), clear)));
                 }
             }
-            var advanced = new StackPanel { Spacing = 5 };
+            var advanced = WorkbenchTemplates.FieldGroup(compact: true);
             properties.Children.Add(new InspectorSection(UiLanguage.Resource("MaterialAdvanced"), advanced));
             SequenceText("VS", stage.VertexEntry ?? "", v => Stage(stage with { VertexEntry = v.Length > 0 ? v : null }), panel: advanced);
             SequenceText("PS", stage.PixelEntry, v => Stage(stage with { PixelEntry = v }), panel: advanced);

@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.NodeEditor"
+             x:Class="NanoVideo.Desktop.NodeEditor.NodePalette" x:DataType="t:NodePaletteEntry" Width="252">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Choice" x:DataType="t:NodePaletteEntry">
+      <Button Classes="menu-entry" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+          <w:WorkbenchIcon Kind="{Binding Icon}" Width="16" Height="16"/>
+          <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" VerticalAlignment="Center"/>
+          <w:WorkbenchIcon Grid.Column="2" Kind="ChevronRight" IsVisible="{Binding IsCategory}" Width="16" Height="16"/>
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
+  <StackPanel Spacing="5">
+    <TextBox x:Name="SearchBox" PlaceholderText="{DynamicResource NV.NodePaletteSearch}">
+      <TextBox.InnerLeftContent>
+        <w:WorkbenchIcon Kind="Search" Margin="8,0,0,0" Width="16" Height="16" IsHitTestVisible="False"/>
+      </TextBox.InnerLeftContent>
+    </TextBox>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="GoBack" Classes="tool"
+              ToolTip.Tip="{DynamicResource NV.GoStart}" AutomationProperties.Name="{DynamicResource NV.GoStart}">
+        <w:WorkbenchIcon Kind="Undo" Width="17" Height="17"/>
+      </Button>
+      <TextBlock x:Name="Heading" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    </StackPanel>
+    <ScrollViewer x:Name="Scroll" MaxHeight="292" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="Rows" Spacing="1"/>
+    </ScrollViewer>
+  </StackPanel>
+</UserControl>

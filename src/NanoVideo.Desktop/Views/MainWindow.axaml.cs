@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Desktop.ViewModels;
 
 namespace NanoVideo.Desktop.Views;
 
@@ -15,7 +16,6 @@ public sealed partial class MainWindow : Window
     private readonly List<WorkbenchCommand> commands = [];
     private readonly Dictionary<string, MenuItem> groups = [];
     private readonly Dictionary<string, MenuItem> items = [];
-    private readonly Dictionary<string, Button> quickButtons = [];
     private IReadOnlyDictionary<string, string>? overrides;
     internal IReadOnlyList<WorkbenchCommand> Commands => commands;
     private bool canSaveSession = true;
@@ -90,19 +90,6 @@ public sealed partial class MainWindow : Window
         }
         group.Items.Add(item);
         items.Add(id, item);
-        if (id is "Save" or "Undo" or "Redo" or "Export")
-        {
-            var export = id == "Export";
-            var button = new Button
-            {
-                Command = command,
-                Content = new WorkbenchIcon { Kind = id },
-                Classes = { export ? "primary" : "tool" },
-                Margin = export ? new Thickness(7, 0, 0, 0) : default
-            };
-            quickButtons[id] = button;
-            QuickActions.Children.Add(button);
-        }
         SetShortcuts(overrides);
     }
 
@@ -110,11 +97,7 @@ public sealed partial class MainWindow : Window
     {
         var item = items[id];
         item.Header = label;
-        if (quickButtons.TryGetValue(id, out var button))
-        {
-            ToolTip.SetTip(button, $"{label}  {ShortcutMap.Display(item.InputGesture)}".Trim());
-            Avalonia.Automation.AutomationProperties.SetName(button, label);
-        }
+        (DataContext as MainWindowViewModel)?.QuickAction(id)?.Refresh(item.Command, label, item.InputGesture);
     }
 
     internal void SetShortcuts(IReadOnlyDictionary<string, string>? bindings)
@@ -127,15 +110,7 @@ public sealed partial class MainWindow : Window
             var item = items[action.Id];
             item.Header = action.Label;
             item.InputGesture = active[action.Id];
-            if (quickButtons.TryGetValue(action.Id, out var button))
-            {
-                if (action.Id == "Export")
-                {
-                    button.Content = WorkbenchIcon.Caption("Export", "ExportLabel");
-                }
-                ToolTip.SetTip(button, $"{action.Label.TrimEnd('…')}  {ShortcutMap.Display(item.InputGesture)}".Trim());
-                Avalonia.Automation.AutomationProperties.SetName(button, action.Label);
-            }
+            (DataContext as MainWindowViewModel)?.QuickAction(action.Id)?.Refresh(item.Command, action.Label, item.InputGesture);
         }
     }
 
@@ -175,7 +150,7 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                store.SaveSession(Workbench.Capture());
+                store.SaveSession(Workbench.Capture().WithoutEditors());
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {

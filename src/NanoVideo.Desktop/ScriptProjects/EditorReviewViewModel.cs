@@ -36,7 +36,7 @@ internal sealed partial class EditorReviewViewModel : ObservableObject, IAsyncDi
         }
         Add("EditorToolChanged", changes.AddTracks.Length);
         Add("EditorAddedClips", changes.AddClips.Length);
-        Add("EditorEditedText", changes.TextChanges.Length);
+        Add("EditorEditedText", changes.TextChanges.Length + changes.TimingChanges.Length);
         Add("EditorAddedBindings", changes.Bindings.Length);
         Add("EditorBlackboardChanged", changes.BlackboardEdits.Length);
         Add("EditorToolKeys", changes.AddClips.Sum(item => item.Clip.Curves.Sum(curve => curve.Keys.Length)));

@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.LayoutNameDialog" x:Name="Dialog"
+             Width="360" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock Text="{Binding #Dialog.Title}" FontWeight="Medium" TextWrapping="Wrap"/>
+    <TextBox x:Name="Input" PlaceholderText="{DynamicResource NV.LayoutName}"/>
+    <TextBlock x:Name="Status" Foreground="Salmon" IsVisible="False" TextWrapping="Wrap"/>
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="Cancel" Content="{DynamicResource NV.Cancel}" IsCancel="True"/>
+      <Button x:Name="Accept" Content="{DynamicResource NV.Ok}" Classes="primary" IsDefault="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

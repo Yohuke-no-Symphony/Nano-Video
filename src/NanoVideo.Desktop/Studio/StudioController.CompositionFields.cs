@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -64,14 +65,14 @@ internal sealed partial class StudioController
         var selected = instanceFields.TryGetValue(host, out var entry) && entry.InstancePath.FirstOrDefault() == target &&
             known.Contains(entry) ? entry : current.FirstOrDefault(f => f.Address.Target.Property is "Content" or "AssetId")?.Address ??
                 current.FirstOrDefault()?.Address ?? fields.FirstOrDefault()?.Address;
-        var name = new TextBox { Name = "CompositionFieldName" };
-        var actions = Row();
-        var content = Column();
+        var content = new CompositionExposureView();
+        var name = content.CompositionFieldName;
         var dialog = Dialog(UiLanguage.Get("CompositionExpose"), content);
-        var apply = Button(UiLanguage.Resource("Apply"), () => dialog.Close(1), true);
-        apply.IsDefault = true;
-        var remove = Button(UiLanguage.Resource("CompositionUnpublish"), () => dialog.Close(2));
-        actions.Children.AddRange([apply, remove, Button(UiLanguage.Resource("Cancel"), () => dialog.Close(0))]);
+        var apply = content.Apply;
+        var remove = content.Remove;
+        apply.Command = new RelayCommand(() => dialog.Close(1));
+        remove.Command = new RelayCommand(() => dialog.Close(2));
+        content.Cancel.Command = new RelayCommand(() => dialog.Close(0));
         void Select(CompositionField field)
         {
             selected = field.Address;
@@ -82,25 +83,22 @@ internal sealed partial class StudioController
         name.TextChanged += (_, _) => apply.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
         if (fields.Length > 0)
         {
-            content.Children.Add(new CompositionFieldPicker(fields, selected, Select));
-            content.Children.Add(new InspectorRow(UiLanguage.Resource("CompositionFieldName"), name));
+            content.Picker.Content = new CompositionFieldPicker(fields, selected, Select);
         }
         else
         {
+            content.Picker.IsVisible = content.NameRow.IsVisible = false;
             apply.IsVisible = false;
             apply.IsDefault = false;
             remove.IsVisible = false;
         }
         if (missing.Length > 0)
         {
-            var lost = new ComboBox
-            {
-                Name = "CompositionMissingParameters",
-                ItemsSource = missing.Select(p => p.Name).ToArray(),
-                SelectedIndex = 0,
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
-            var unpublish = Button(UiLanguage.Resource("CompositionUnpublish"), () =>
+            content.MissingRow.IsVisible = true;
+            var lost = content.CompositionMissingParameters;
+            lost.ItemsSource = missing.Select(p => p.Name).ToArray();
+            lost.SelectedIndex = 0;
+            content.CompositionUnpublishMissing.Command = new RelayCommand(() =>
             {
                 if (lost.SelectedIndex >= 0)
                 {
@@ -108,12 +106,7 @@ internal sealed partial class StudioController
                     dialog.Close(2);
                 }
             });
-            unpublish.Name = "CompositionUnpublishMissing";
-            Grid.SetColumn(unpublish, 1);
-            var group = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 6, Children = { lost, unpublish } };
-            content.Children.Add(new InspectorRow(UiLanguage.Resource("CompositionMissingParameters"), group));
         }
-        content.Children.Add(actions);
         var action = await dialog.ShowDialog<int>(Window);
         if (action is 1 or 2 && selected is not null && sequence == Document.Sequence)
         {
@@ -188,7 +181,8 @@ internal sealed partial class StudioController
             host.Children.Add(InspectorRow.Description(UiLanguage.Resource("CompositionMissingProperty")));
             return;
         }
-        var body = new StackPanel { Name = "CompositionFieldEditor", Spacing = 5 };
+        var body = WorkbenchTemplates.FieldGroup(compact: true);
+        body.Name = "CompositionFieldEditor";
         var preferred = selection! with { InstancePath = selection!.InstancePath[1..] };
         if (preferred.Target.ObjectId == Guid.Empty)
         {
@@ -265,7 +259,7 @@ internal sealed partial class StudioController
             };
             var picker = ReferencePicker(target, options, current,
                 field.ProjectFont ? "CompositionProjectFont" : "CompositionAsset");
-            grid = new() { ColumnDefinitions = new("*"), Children = { picker } };
+            grid = WorkbenchTemplates.Field(picker);
             panel.Children.Add(new InspectorRow(title, grid));
         }
         else if (field.Text is { } text)
@@ -290,7 +284,7 @@ internal sealed partial class StudioController
                         Set(choices.SelectedIndex);
                     }
                 };
-                grid = new() { ColumnDefinitions = new("*"), Children = { choices } };
+                grid = WorkbenchTemplates.Field(choices);
                 panel.Children.Add(new InspectorRow(title, grid));
             }
             else if (field.Color)
@@ -302,7 +296,7 @@ internal sealed partial class StudioController
             {
                 var flag = new CheckBox { IsChecked = value.X != 0 };
                 flag.Click += (_, _) => Set(flag.IsChecked == true ? 1 : 0);
-                grid = new() { ColumnDefinitions = new("*"), Children = { flag } };
+                grid = WorkbenchTemplates.Field(flag);
                 panel.Children.Add(new InspectorRow(title, grid));
             }
             else
@@ -344,8 +338,7 @@ internal sealed partial class StudioController
             set(fields.Read());
             return Task.CompletedTask;
         }));
-        Grid.SetColumn(apply, 1);
-        var grid = new Grid { ColumnDefinitions = new("*,Auto"), Children = { fields, apply } };
+        var grid = WorkbenchTemplates.Field(fields, apply);
         panel.Children.Add(new InspectorRow(title, grid, vector: true));
         return grid;
     }

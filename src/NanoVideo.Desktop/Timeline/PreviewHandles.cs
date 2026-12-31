@@ -16,6 +16,9 @@ internal sealed class PreviewHandles : Control
     private int handle;
     private Matrix view = Matrix.Identity;
     private PathHandles? path;
+    private RigHandles? rig;
+    private string? rigKey;
+    private PropertyValue? rigValue;
     private int vertex = -1;
     private bool previewQueued;
     private bool previewed;
@@ -67,6 +70,7 @@ internal sealed class PreviewHandles : Control
         context.DrawEllipse(TimelinePaint.Accent, TimelinePaint.Edge, handles[4], 5, 5);
         context.DrawEllipse(null, TimelinePaint.Active, shape.Parent.Transform(shape.Pivot), 5, 5);
         (path ?? PathHandles.Resolve(shape))?.Draw(context);
+        RigHandles.Resolve(shape, playback.Editor.Pipeline)?.Draw(context);
     }
 
     private PreviewOutline? Pick(Point point)
@@ -103,6 +107,21 @@ internal sealed class PreviewHandles : Control
         var outline = Outline;
         var controls = outline is null ? null : PathHandles.Resolve(outline);
         vertex = controls?.Hit(pressed) ?? -1;
+        var joints = outline is null ? null : RigHandles.Resolve(outline, playback.Editor.Pipeline);
+        if (vertex < 0 && outline is not null && joints?.Hit(pressed) is { } propertyKey)
+        {
+            Focus();
+            var row = new TimelineRow(outline.Track, 0, 0, false, outline.Clip, Property: propertyKey);
+            playback.Editor.RevealChannel(row);
+            playback.Editor.Select(row.Selection);
+            drag = outline;
+            rig = joints;
+            rigKey = propertyKey;
+            pointer = e.Pointer;
+            pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
         if (vertex < 0 && (outline is null || outline.Hit(pressed) is -1 or 5))
         {
             outline = Pick(pressed) ?? outline;
@@ -147,7 +166,11 @@ internal sealed class PreviewHandles : Control
         {
             return;
         }
-        if (path is not null)
+        if (rig is not null && rigKey is not null)
+        {
+            rigValue = rig.Drag(rigKey, e.GetPosition(this));
+        }
+        else if (path is not null)
         {
             path = path.Drag(vertex, e.GetPosition(this));
         }
@@ -179,7 +202,11 @@ internal sealed class PreviewHandles : Control
             return;
         }
         previewed |= previewOnly;
-        if (path is not null && source.Clip is { } clip)
+        if (rigValue is { } edited && rigKey is { } key && source.Clip is { } actor)
+        {
+            playback.Editor.ChangeRig(actor, key, edited, source.Time, previewOnly);
+        }
+        else if (path is not null && source.Clip is { } clip)
         {
             playback.Editor.ChangePoints(clip.Id, path.Mask, path.Points, previewOnly);
         }
@@ -220,6 +247,10 @@ internal sealed class PreviewHandles : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         pointer = null;
+        if (rig is not null)
+        {
+            playback.Editor.ClearRigPreview();
+        }
         if (previewed && drag?.Project == playback.Editor.Document)
         {
             playback.Editor.RestorePreview();
@@ -228,6 +259,9 @@ internal sealed class PreviewHandles : Control
         drag = null;
         pending = null;
         path = null;
+        rig = null;
+        rigKey = null;
+        rigValue = null;
         vertex = -1;
         InvalidateVisual();
     }

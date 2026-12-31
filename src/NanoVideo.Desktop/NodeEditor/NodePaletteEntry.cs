@@ -7,6 +7,7 @@ namespace NanoVideo.Desktop.NodeEditor;
 
 internal sealed record NodePaletteEntry(string Title, string Icon, string? Kind, string? Operation, NodePaletteEntry[] Children)
 {
+    public bool IsCategory => Kind is null;
     public ScriptAsset? Script { get; init; }
     public GraphAsset? Definition { get; init; }
 

@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoVideo.Desktop.Studio"
+             x:Class="NanoVideo.Desktop.Studio.VariantCreateView" x:DataType="s:NameDialogViewModel">
+  <StackPanel Spacing="9">
+    <TextBlock x:Name="Intro" TextWrapping="Wrap"/>
+    <TextBox x:Name="VariantName" Text="{Binding Text, Mode=TwoWay}"/>
+    <CheckBox x:Name="VariantPortrait" IsChecked="{Binding OptionEnabled, Mode=TwoWay}"/>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="Create" Classes="primary" Content="{DynamicResource NV.Create}" IsDefault="True"/>
+      <Button x:Name="Cancel" IsCancel="True" Content="{DynamicResource NV.Cancel}"/>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

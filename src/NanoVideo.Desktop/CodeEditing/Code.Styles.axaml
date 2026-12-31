@@ -1,0 +1,23 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:c="using:NanoVideo.Desktop.CodeEditing">
+  <Style Selector="c|CodeEditorView TextBlock.codeLabel, c|CodePortPanel TextBlock.codeLabel">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style Selector="c|CodeEditorView Button.codeAction, c|CodePortPanel Button.codeAction">
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="9,0"/>
+    <Setter Property="CornerRadius" Value="4"/>
+  </Style>
+  <Style Selector="c|CodePortPanel Button.addPort">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+  </Style>
+  <Style Selector="c|CodePortPanel TextBox">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="5,2"/>
+  </Style>
+</Styles>

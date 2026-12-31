@@ -16,6 +16,10 @@ internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDispos
         {
             return new(null, [], artifact.Build.Diagnostics);
         }
+        if (request.Window is { } input && request.Editor is { } snapshot && request.Selection is { } selected)
+        {
+            return DrawWindow(id, input, snapshot, selected);
+        }
         if (request.Inspector is { } inspector && artifact.Build.Files.ContainsKey(id))
         {
             return Inspect(id, inspector, request.Frame.AssetDatabase);
@@ -63,6 +67,8 @@ internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDispos
             }
         }
         nodes.Clear();
+        window?.Dispose();
+        window = null;
         assembly = null;
         context.Unload();
         if (errors is not null)

@@ -1,6 +1,6 @@
 # NanoVideo developer guide
 
-English · [简体中文](development.zh-CN.md) · [Module dependencies](architecture.md) · [Asset packages](asset-packages.md)
+English · [简体中文](development.zh-CN.md) · [Module dependencies](architecture.md) · [Asset packages](asset-packages.md) · [Workbench panels](workbench-panels.md)
 
 ## Choose the layer first
 

@@ -3,6 +3,13 @@
              x:Class="NanoVideo.Desktop.App"
              Name="NanoVideo"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://NanoVideo.Desktop/Workbench/WorkbenchTemplates.axaml"/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>

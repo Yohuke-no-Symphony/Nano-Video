@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Studio.SavedGeneratorView">
+  <StackPanel Spacing="9">
+    <w:InspectorRow Title="{DynamicResource NV.ComponentSavedGenerator}" MinimumEditorWidth="124">
+      <ComboBox x:Name="SuspendedGenerators" HorizontalAlignment="Stretch"/>
+    </w:InspectorRow>
+    <StackPanel Orientation="Horizontal" Spacing="6">
+      <Button x:Name="RestoreGenerator" Content="{DynamicResource NV.CompositionRestoreOverride}" Padding="10,5" FontSize="12"/>
+      <Button x:Name="DiscardGenerator" Classes="tool" ToolTip.Tip="{DynamicResource NV.CompositionRemoveOverride}"
+              AutomationProperties.Name="{DynamicResource NV.CompositionRemoveOverride}">
+        <w:WorkbenchIcon Kind="Trash" Width="17" Height="17"/>
+      </Button>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

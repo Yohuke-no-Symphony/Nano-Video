@@ -4,5 +4,6 @@ namespace NanoVideo.Scripting;
 public sealed record InspectorRegistration(Guid SourceId, string Editor, string Target,
     bool Drawer, string? Field, bool Inherit, bool Attribute)
 {
+    public string? View { get; init; }
     public bool Executable { get; init; }
 }
