@@ -106,7 +106,7 @@
         <r:RigStateGraph Grid.Row="1" Name="StateGraph" IsVisible="{Binding !EditingBlend}"/>
         <w:DeferredPanel Name="BlendPanel" Active="{Binding EditingBlend}" Grid.RowSpan="2">
           <DataTemplate x:DataType="r:RigAnimatorViewModel">
-            <Grid RowDefinitions="Auto,*,Auto">
+            <Grid RowDefinitions="Auto,*">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" Background="{DynamicResource WorkbenchSurface}" ColumnSpacing="4">
                 <Button Name="ParentBlend" Classes="tool" Command="{Binding ParentBlendCommand}"
                         ToolTip.Tip="{DynamicResource NV.Animator.Parent}" AutomationProperties.Name="{DynamicResource NV.Animator.Parent}">
@@ -123,8 +123,6 @@
                 <r:RigBlendGraph Count="{Binding BlendCount}" Name="TreeGraph"/>
               </ScrollViewer>
               <r:RigBlendCanvas Grid.Row="1" Name="Samples" IsVisible="{Binding ShowSamples}"/>
-              <TextBlock Grid.Row="2" Text="{Binding BlendHint}" IsVisible="{Binding !!BlendHint}" Margin="6,3"
-                         Foreground="{DynamicResource WorkbenchWarning}" TextWrapping="Wrap"/>
             </Grid>
           </DataTemplate>
         </w:DeferredPanel>

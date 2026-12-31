@@ -3,7 +3,7 @@
              x:Class="NanoVideo.Desktop.Rigs.RigMotionPanel" x:DataType="r:RigAnimatorViewModel"
              Background="{DynamicResource WorkbenchBackground}">
   <UserControl.Content>
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,*">
       <Grid ColumnDefinitions="Auto,*,Auto" Background="{DynamicResource WorkbenchSurface}" Margin="0,0,0,3">
         <StackPanel Orientation="Horizontal">
           <Button Classes="tool" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{DynamicResource NV.Undo}" AutomationProperties.Name="{DynamicResource NV.Undo}"><w:WorkbenchIcon Kind="Undo" Width="16" Height="16"/></Button>
@@ -17,8 +17,6 @@
         </StackPanel>
       </Grid>
       <Decorator Name="EditorHost" Grid.Row="1"/>
-      <TextBlock Grid.Row="2" Text="{Binding Status}" IsVisible="{Binding !!Status}" TextWrapping="Wrap"
-                 Foreground="{DynamicResource WorkbenchAccent}" Margin="6,3"/>
     </Grid>
   </UserControl.Content>
 </UserControl>

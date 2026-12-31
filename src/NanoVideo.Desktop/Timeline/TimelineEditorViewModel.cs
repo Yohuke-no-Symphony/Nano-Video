@@ -37,6 +37,7 @@ internal sealed partial class TimelineEditorViewModel
     }
 
     public event Action<ProjectDocument>? Edited;
+    public event Action<string>? EditRejected;
     public event Action<ProjectDocument>? PreviewRequested;
     public event Action? LayoutChanged;
     public event Action? ModeChanged;
@@ -679,7 +680,10 @@ internal sealed partial class TimelineEditorViewModel
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ArgumentException)
         {
-            playback.Status = ex.Message;
+            if (!previewOnly && !previewingField)
+            {
+                EditRejected?.Invoke(ex.Message);
+            }
         }
     }
 }

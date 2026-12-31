@@ -36,7 +36,7 @@ internal sealed partial class RigAnimatorViewModel
     public string ChildCommandLabel => UiLanguage.Get(ChildIsTree ? "Animator.EditBlend" : "Animator.ConvertBlend");
     public string ChildTitle => $"{UiLanguage.Get(ChildIsTree ? "Animator.Blend" : "Rig.Motion")}  ·  {ChildIndex + 1}";
     public bool NeedsBlendParameter => !Parameters.Any(p => p.Kind is RigParameterKind.Float or RigParameterKind.Int);
-    public string BlendHint
+    private string BlendHint
     {
         get
         {

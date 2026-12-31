@@ -213,7 +213,7 @@ internal sealed partial class StudioController
             var index = Array.FindIndex(clips, clip => clip.Id == selected.ClipId);
             if (index < 0 || index + 1 >= clips.Length)
             {
-                transport.Status = UiLanguage.Get("ProjectTransitionTarget");
+                LogTimelineWarning(UiLanguage.Get("ProjectTransitionTarget"));
                 return;
             }
             SequenceEditor.Drop(track!.Id, clips[index + 1].Start,
@@ -223,7 +223,7 @@ internal sealed partial class StudioController
         if (row.Kind == GraphKind.Filter && track?.Kind != TrackKind.Group &&
             track?.Clips.Any(clip => clip.Id == selected.ClipId && clip.HasPicture) != true)
         {
-            transport.Status = UiLanguage.Get("ProjectFilterTarget");
+            LogTimelineWarning(UiLanguage.Get("ProjectFilterTarget"));
             return;
         }
         if (row.Kind is GraphKind.Vfx or GraphKind.Property or GraphKind.Shader or GraphKind.Script)
@@ -238,7 +238,7 @@ internal sealed partial class StudioController
             }
             else
             {
-                transport.Status = UiLanguage.Get("ComponentTarget");
+                LogTimelineWarning(UiLanguage.Get("ComponentTarget"));
             }
             return;
         }

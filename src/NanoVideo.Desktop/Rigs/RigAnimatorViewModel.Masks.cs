@@ -319,8 +319,7 @@ internal sealed partial class RigAnimatorViewModel
         }
         catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            Status = error.Message;
-            OnPropertyChanged(nameof(Status));
+            feedback.Report("Error", error.Message);
         }
     }
 

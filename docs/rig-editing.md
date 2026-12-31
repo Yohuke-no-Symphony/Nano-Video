@@ -8,6 +8,8 @@ A pose (`.nvpose`) stores fixed channel values, such as a hand position. A motio
 
 Use the top tabs to switch between Bone, Mesh, Weights, Constraints and Test pose. Choose tools above the canvas on the left and toggle artwork, wireframe and diagnostics on the right. The Inspector shows settings for the current mode. Expand **Layer slots** in Bone, Mesh or Weights to change images and alternatives. Drag the divider between the two lists to change their heights.
 
+If you try to reorder bones across parents or move a key onto another key, click the warning at the bottom of the workbench to open **Console → History**. Floating editors send their messages to the same workbench.
+
 ## Set up the draw order
 
 1. Select a bone and drag a project image onto the slot’s image field or click its circle to choose one. Use the checkmark to replace the base image, or **+** beside the alternatives to add the candidate there. Use **+** above the slots to add a new layer. Lower rows draw over higher rows. Make the instrument, torso, hands and hair separate layers when they must move independently.
@@ -22,6 +24,8 @@ Release the pointer to finish a rotation. Each drag adds one undo step. In a doc
 **Free transform** moves a joint when dragged at the base and adjusts length and rotation at the tip. **Move**, **Rotation** and **Scale** constrain the operation to one property. Scale changes bone length. In **Constraints**, select a child to add a two-bone IK constraint. In **Test pose**, move an IK target or rotate a free bone to inspect the deformation. Reset to the bind pose to clear temporary overrides.
 
 Use **Weights** to paint within the selected layer. Choose a bone and enable the heatmap. Blue shows weak influence and red shows strong influence. Choose **Add**, **Erase** or **Smooth** above the canvas, then drag with the left button. The selected tool stays active until you choose another. **Smooth** blends neighboring weights inside the brush radius. The **Whole mesh** commands affect every vertex in the selected slot. Locked influences retain their share during normalization. If all other weights are locked, the selected weight can only fill the remaining space. Unlock at least one more influence to redistribute the weight.
+
+In the **Brush** section on the right, drag the **Strength** label horizontally or type a value from 0 to 1 and press Enter. The default is 0.25. The effect is strongest at the center and fades toward the edge. Repeated passes accumulate, so try 0.05 for fine adjustments. To set an exact value for one vertex, edit **Weight** under **Weights**.
 
 | Overlay | What to inspect |
 | --- | --- |

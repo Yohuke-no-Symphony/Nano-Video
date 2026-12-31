@@ -21,6 +21,13 @@ internal sealed partial class StudioController
     private void InitializeSource()
     {
         sourceView = new(new(host.DirectoryPath));
+        SourceMonitor.Feedback += (asset, level, message, stack) =>
+        {
+            if (!closing)
+            {
+                LogEditorMessage(level, "Preview", message, asset.Id, path: asset.Path, stack: stack);
+            }
+        };
         SourceMonitor.Quality = transport.Quality;
         transport.QualityChanged += () => SourceMonitor.Quality = transport.Quality;
         Window.SetPanel(WorkbenchPanel.Source, sourceView);

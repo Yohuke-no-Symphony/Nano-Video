@@ -25,6 +25,29 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class SourceMonitorTests
 {
     [AvaloniaFact]
+    public Task MissingSourceLogsTheAssetWithoutCoveringTheMonitor() =>
+        WithStudio(1590, async (studio, _, _, audio) =>
+        {
+            var path = AssetCatalog.Resolve(studio.File!, audio);
+            File.Move(path, path + ".missing");
+            await studio.OpenSourceAsync(audio);
+            File.Move(path + ".missing", path);
+            Render(studio.Window);
+            var view = Tool<SourcePreviewView>(studio, WorkbenchPanel.Source);
+            var console = studio.ConsoleModel;
+            console.ShowHistory = true;
+            var entry = Assert.Single(console.Rows, row => row.AssetId == audio.Id);
+            Assert.True(entry.Error);
+            Assert.Equal(audio.Path, entry.Path);
+            Assert.Equal(1, entry.Count);
+            Assert.Contains(audio.Name, entry.Message);
+            Assert.True(view.Model.Empty);
+            Assert.False(view.Resume.IsEffectivelyVisible);
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(),
+                block => block.IsEffectivelyVisible && block.Text == entry.Message);
+        });
+
+    [AvaloniaFact]
     public Task ReferenceClickPingsAndDoubleClickOpensTheSourceOnce() =>
         WithStudio(1590, async (studio, program, image, _) =>
         {
@@ -338,7 +361,22 @@ public sealed class SourceMonitorTests
             Assert.Equal(1, model.Duration);
             Assert.Equal(late, model.Unavailable);
             Assert.Null(model.Selection);
-            model.ResumeRange();
+            var view = Tool<SourcePreviewView>(studio, WorkbenchPanel.Source);
+            Render(studio.Window);
+            Assert.True(view.Resume.IsEffectivelyVisible);
+            Assert.True(view.Resume.IsEffectivelyEnabled);
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(),
+                block => block.IsEffectivelyVisible && block.Text == model.Error);
+            model.Select(late);
+            studio.ConsoleModel.ShowHistory = true;
+            var warning = Assert.Single(studio.ConsoleModel.Rows,
+                row => row.AssetId == audio.Id && row.Message == model.Error);
+            Assert.True(warning.Warning);
+            Assert.Equal(1, warning.Count);
+            view.Resume.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(studio.Window);
+            Assert.False(view.Resume.IsEffectivelyVisible);
+            Assert.True(view.NewLayer.IsEffectivelyEnabled);
             Assert.Equal(new SourceSelection(audio.Id, 0, 1), model.Selection);
             var moved = Path.Combine(Path.GetDirectoryName(studio.File!.DirectoryPath)!, "away.wav");
             File.Move(path, moved);

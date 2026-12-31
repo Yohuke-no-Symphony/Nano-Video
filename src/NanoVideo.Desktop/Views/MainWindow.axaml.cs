@@ -19,6 +19,8 @@ public sealed partial class MainWindow : Window
     private IReadOnlyDictionary<string, string>? overrides;
     internal IReadOnlyList<WorkbenchCommand> Commands => commands;
     private bool canSaveSession = true;
+    private Exception? initialLayoutError;
+    private Action<Exception>? reportLayoutError;
 
     public MainWindow()
     {
@@ -32,7 +34,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             canSaveSession = false;
-            ReportError(ex);
+            initialLayoutError = ex;
         }
 
         shortcuts.Attach(this);
@@ -253,7 +255,6 @@ public sealed partial class MainWindow : Window
         {
             Workbench.Apply(WorkbenchLayout.Studio);
             canSaveSession = true;
-            LayoutStatus.IsVisible = false;
         }));
     }
 
@@ -278,7 +279,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            ReportError(ex);
+            reportLayoutError?.Invoke(ex);
         }
         personal.IsEnabled = personal.Items.Count > 0;
     }
@@ -289,11 +290,14 @@ public sealed partial class MainWindow : Window
         _ = dialog.ShowDialog(this);
     }
 
-    private void ReportError(Exception ex)
+    internal void ConnectLayoutLog(Action<Exception> report)
     {
-        LayoutStatus.Text = ex.Message;
-        LayoutStatus.IsVisible = true;
-        ToolTip.SetTip(LayoutStatus, ex.Message);
+        reportLayoutError = report;
+        if (initialLayoutError is { } error)
+        {
+            initialLayoutError = null;
+            report(error);
+        }
     }
 
     private static MenuItem MenuEntry(string key, string icon, Action? action = null)

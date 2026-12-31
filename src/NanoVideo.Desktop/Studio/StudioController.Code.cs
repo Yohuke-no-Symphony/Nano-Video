@@ -325,12 +325,13 @@ internal sealed partial class StudioController
 
     private async Task OpenCodeAsync(Guid? id, int line = 0, int column = 0, bool? external = null)
     {
+        var project = ProjectId;
         var scriptId = GraphData.Nodes.FirstOrDefault(n => n.Id == id)?.ScriptId ?? id;
         if (EditableScript(scriptId) is not { } script)
         {
             throw new InvalidOperationException(UiLanguage.Get("ScriptSelectNode"));
         }
-        if (editing != scriptId && !await CanDiscardCode())
+        if (editing != scriptId && !await CanDiscardCode() || project != ProjectId || closing)
         {
             return;
         }
@@ -343,7 +344,12 @@ internal sealed partial class StudioController
             }
             catch (Exception error)
             {
-                transport.Status = UiLanguage.Format("ScriptExternalFallback", error.Message);
+                if (project != ProjectId || closing)
+                {
+                    return;
+                }
+                LogEditorMessage("Warning", "Script", UiLanguage.Format("ScriptExternalFallback", error.Message),
+                    assetId: script.Id, path: script.Path, stack: error.StackTrace);
             }
         }
         editing = scriptId;

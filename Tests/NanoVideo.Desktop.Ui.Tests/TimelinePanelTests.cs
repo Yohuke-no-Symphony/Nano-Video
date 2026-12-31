@@ -530,10 +530,13 @@ public sealed class TimelinePanelTests
             Assert.Equal(1.7, editor.Sequence.Markers.Last().Duration, 6);
             editor.Commit(s => TimelineProperties.ChangeTrack(s, track.Id, t => t with { Locked = true }));
             var snapshot = editor.Sequence;
+            var rejections = new List<string>();
+            editor.EditRejected += rejections.Add;
             Click(window, AtBoard(2));
             window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
             Assert.Same(snapshot, editor.Sequence);
-            Assert.NotEqual("", model.Status);
+            Assert.NotEmpty(Assert.Single(rejections));
+            Assert.Empty(model.Status);
         }
         finally
         {

@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Diagnostics;
 using NanoVideo.Desktop.Workbench;
 using SkiaSharp;
 
@@ -13,6 +14,8 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
     private readonly Func<Guid, SKImage> loadImage;
     private readonly Action<ProjectResource> save;
     private readonly Action<string, Guid> invoke;
+    private readonly EditorFeedback feedback;
+    private readonly EditorFeedback blendFeedback;
     private readonly Dictionary<Guid, SKImage> textures = [];
     private readonly Stack<RigMotionDraft> undo = [];
     private readonly Stack<RigMotionDraft> redo = [];
@@ -30,13 +33,15 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
     private double previewTime;
 
     public RigAnimatorViewModel(ProjectResource resource, Func<ProjectDocument> project, Func<Guid, SKImage> loadImage,
-        Action<ProjectResource> save, Action<string, Guid> invoke)
+        Action<ProjectResource> save, Action<string, Guid> invoke, Action<string, string>? log = null)
     {
         source = resource;
         this.project = project;
         this.loadImage = loadImage;
         this.save = save;
         this.invoke = invoke;
+        feedback = new(log);
+        blendFeedback = new(log);
         document = project();
         Draft = baseline = RigMotionDraft.Read(resource);
         instance = new(Draft.RigId) { AnimationId = Draft.Id };
@@ -71,7 +76,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
     public string RigName => boundRig is null ? Draft.RigId.ToString() : AssetNames.Display(boundRig, ShowFileExtensions);
     private string MotionName(Guid id) => available.FirstOrDefault(a => a.Id == id) is { } resource
         ? AssetNames.Display(resource, ShowFileExtensions) : UiLanguage.Get("Missing");
-    public string Status { get; private set; } = "";
+    public string Status => feedback.Status;
     public RigBinding? Binding => playback?.Binding;
     public RigFrame? Frame { get; private set; }
     public IReadOnlyDictionary<Guid, SKImage> Textures => textures;
@@ -236,8 +241,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            Status = ex.Message;
-            OnPropertyChanged(nameof(Status));
+            feedback.Report("Error", ex.Message);
         }
         finally
         {
@@ -293,9 +297,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
             }
             catch (InvalidDataException ex)
             {
-                Update();
-                Status = ex.Message;
-                OnPropertyChanged(nameof(Status));
+                Update(sourceError: ex.Message);
                 return;
             }
         }
@@ -330,13 +332,14 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
         }
     }
 
-    private void Update(bool refreshDependencies = false)
+    private void Update(bool refreshDependencies = false, string? sourceError = null)
     {
         if (refreshing)
         {
             return;
         }
         refreshing = true;
+        string? issue = null;
         try
         {
             previewTime = Math.Clamp(previewTime, 0, Duration);
@@ -345,7 +348,6 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
             var previousBinding = playback?.Binding;
             playback = null;
             Frame = null;
-            Status = "";
             if (refreshDependencies)
             {
                 LoadMasks();
@@ -378,14 +380,11 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            Status = ex.Message;
+            issue = ex.Message;
         }
         finally
         {
-            if (conflict)
-            {
-                Status = UiLanguage.Get("RigAnimator.Conflict");
-            }
+            feedback.SetIssue(sourceError ?? (conflict ? UiLanguage.Get("RigAnimator.Conflict") : issue));
             OnPropertyChanged(string.Empty);
             NotifyLayerSelection();
             NotifyKey();

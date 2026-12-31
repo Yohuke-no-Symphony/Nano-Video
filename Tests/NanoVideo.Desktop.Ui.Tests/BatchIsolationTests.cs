@@ -78,6 +78,32 @@ public sealed class BatchIsolationTests
         });
 
     [AvaloniaFact]
+    public Task InvalidKeyDragReportsOnlyTheRejectedReleaseToTheConsole() =>
+        Verify((studio, _, editor) =>
+        {
+            var original = studio.Document;
+            var track = original.Sequence.Tracks[0];
+            var key = new TimelineSelection(track.Id, track.Clips[0].Id, Property: "Opacity", KeyTime: .5);
+            editor.SelectMany([key], true, false);
+            var console = studio.ConsoleModel;
+            console.ShowHistory = true;
+            console.Collapse = false;
+            console.Clear.Execute(null);
+            foreach (var delta in new[] { .6, .7, .8 })
+            {
+                Assert.Null(editor.MoveSelectedKeys(original.Sequence, key, delta, new(.5 + delta, .8), true));
+            }
+            Assert.Empty(console.Rows);
+            editor.ReportRejectedKeyMove();
+            var entry = Assert.Single(console.Rows);
+            Assert.True(entry.Warning);
+            Assert.Equal("Timeline", entry.Origin);
+            Assert.Equal(original.TimelineId, entry.TimelineId);
+            Assert.Equal(UiLanguage.Get("SequenceInvalidKeyframe"), entry.Message);
+            Assert.Same(original, studio.Document);
+        });
+
+    [AvaloniaFact]
     public Task DragPreviewProducesOneEditAndUndoOfTheNextBatchKeepsManualKeyTimes() =>
         Verify((studio, _, editor) =>
         {

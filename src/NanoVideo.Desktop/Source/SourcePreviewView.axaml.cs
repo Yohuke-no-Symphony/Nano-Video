@@ -42,7 +42,13 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
         Scope.SeekRequested += Model.Scrub;
         Scope.ScrubCompleted += Model.EndScrub;
         Scope.RangeRequested += Model.SetView;
-        Scope.Failed += message => Model.Error = message;
+        Scope.Failed += message =>
+        {
+            if (Model.Asset is { } asset)
+            {
+                Model.ReportFailure(asset, message);
+            }
+        };
         SizeChanged += (_, _) => LayoutTools();
         PictureHost.SizeChanged += (_, _) => SizeGrid();
         ViewportPan.AttachScroll(PictureScroll);
@@ -226,13 +232,17 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
         dragStart = null;
         Model.Pause();
         e.Handled = true;
+        var source = Model.Player;
         try
         {
             await SourceDrag.StartAsync(pressed, asset, selection with { Streams = dragStreams ?? selection.Streams });
         }
         catch (Exception error) when (error is InvalidOperationException or IOException)
         {
-            Model.Error = error.Message;
+            if (source == Model.Player)
+            {
+                Model.ReportFailure(asset, error.Message, error.StackTrace);
+            }
         }
     }
 
@@ -338,7 +348,6 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
     private void Place(object? sender, RoutedEventArgs e) => PlacementRequested?.Invoke(SourcePlacement.Place);
     private void Insert(object? sender, RoutedEventArgs e) => PlacementRequested?.Invoke(SourcePlacement.Insert);
     private void Overwrite(object? sender, RoutedEventArgs e) => PlacementRequested?.Invoke(SourcePlacement.Overwrite);
-    private void Dismiss(object? sender, RoutedEventArgs e) => Model.Error = "";
     private void ResumeRange(object? sender, RoutedEventArgs e) => Model.ResumeRange();
 
     public void Dispose()

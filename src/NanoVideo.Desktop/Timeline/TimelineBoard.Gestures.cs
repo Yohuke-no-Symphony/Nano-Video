@@ -623,6 +623,10 @@ internal sealed partial class TimelineBoard
             {
                 FinishSelection(p);
             }
+            else if (baseline == editor.Sequence && gesture == TimelineGesture.Key && invalid)
+            {
+                editor.ReportRejectedKeyMove();
+            }
             else if (baseline == editor.Sequence && origin is not null && !invalid && ((Vector)(p - pressed)).Length >= 3)
             {
                 ApplyGesture(p, origin, e.KeyModifiers.HasFlag(KeyModifiers.Control));

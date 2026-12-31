@@ -155,7 +155,13 @@ public sealed class InspectorWorkbenchTests
             editor.Select(new(track.Id, clip.Id));
             Render(window);
             var original = studio.Document;
+            Assert.Equal(DragDropEffects.None, Drop(main.Body, Row(node), preview: true));
+            Assert.Equal(DragDropEffects.None, Drop(main.Body, Row(node), preview: true));
             Assert.Equal(DragDropEffects.None, Drop(main.Body, Row(node)));
+            studio.ConsoleModel.ShowHistory = true;
+            var warning = Assert.Single(studio.ConsoleModel.Rows, entry => entry.AssetId == node.Id && entry.Warning);
+            Assert.Equal(1, warning.Count);
+            Assert.Equal(UiLanguage.Get("InspectorScriptEntry"), warning.Message);
             var otherProject = new AssetTreeRow(script.Id, "Pulse", null) { ScriptKind = "Code" };
             Assert.Equal(DragDropEffects.None, Drop(main.Body, otherProject));
             Assert.Equal(DragDropEffects.Copy, Drop(main.Footer, Row(script), preview: true));
@@ -353,7 +359,13 @@ public sealed class InspectorWorkbenchTests
             Assert.False(toggle.IsChecked);
             toggle.IsChecked = true;
             toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Contains(nameof(TextContent), playback.Status, StringComparison.Ordinal);
+            var rejection = studio.ConsoleModel.Latest;
+            Assert.NotNull(rejection);
+            Assert.True(rejection.Warning);
+            Assert.Equal("Timeline", rejection.Origin);
+            Assert.Equal(before.TimelineId, rejection.TimelineId);
+            Assert.Contains(nameof(TextContent), rejection.Message, StringComparison.Ordinal);
+            Assert.Empty(playback.Status);
             Render(window);
             Assert.False(toggle.IsChecked);
             Assert.Same(before, studio.Document);

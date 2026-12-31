@@ -7,6 +7,7 @@ internal sealed partial class TimelineEditorViewModel
 {
     private KeyframeSample[] copiedKeys = [];
     private TimelineSelection[] copiedChannels = [];
+    private string? keyMoveError;
 
     public bool HasCopiedKeys => copiedKeys.Length > 0;
 
@@ -36,7 +37,7 @@ internal sealed partial class TimelineEditorViewModel
         }
         catch (InvalidOperationException error)
         {
-            playback.Status = error.Message;
+            EditRejected?.Invoke(error.Message);
         }
     }
 
@@ -54,6 +55,7 @@ internal sealed partial class TimelineEditorViewModel
     public TimelineSequence? MoveSelectedKeys(TimelineSequence source, TimelineSelection anchor, double delta,
         Keyframe replacement, bool preview)
     {
+        keyMoveError = null;
         if (Sequence != source || !selectedKeys.Contains(anchor))
         {
             return null;
@@ -83,8 +85,25 @@ internal sealed partial class TimelineEditorViewModel
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException or InvalidDataException)
         {
-            playback.Status = error.Message;
+            if (preview)
+            {
+                keyMoveError = error.Message;
+            }
+            else
+            {
+                EditRejected?.Invoke(error.Message);
+            }
             return null;
+        }
+    }
+
+    internal void ReportRejectedKeyMove()
+    {
+        // A rejected drag skips the final edit. Report only its last preview, on release.
+        if (keyMoveError is { } message)
+        {
+            keyMoveError = null;
+            EditRejected?.Invoke(message);
         }
     }
 }

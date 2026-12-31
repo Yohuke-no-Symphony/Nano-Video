@@ -8,6 +8,14 @@ internal sealed partial class StudioController
     private void InitializeLibrary()
     {
         var library = new LibraryView(host.DirectoryPath, Operations);
+        Opened += () => library.ProjectId = ProjectId;
+        library.Failed += (error, path) =>
+        {
+            if (!closing)
+            {
+                LogEditorMessage("Error", "Asset", error.Message, path: path, stack: error.StackTrace);
+            }
+        };
         Window.SetPanel(WorkbenchPanel.Library, library);
         library.AttachDropTarget(editor);
         InitializeAssetDrops();

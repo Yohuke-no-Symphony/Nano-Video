@@ -26,6 +26,7 @@ internal sealed partial class SourceScope : Control, IDisposable
     private bool queued;
     private int columns;
     private bool disposed;
+    private string? analysisError;
     private IPointer? scrubber;
 
     public SourceScope()
@@ -58,6 +59,7 @@ internal sealed partial class SourceScope : Control, IDisposable
             return;
         }
         this.player = player;
+        analysisError = null;
         var duration = player?.DurationSeconds ?? 0;
         range = new(duration, 0, duration);
         markers.SetPlayhead(0, 0, duration);
@@ -138,6 +140,7 @@ internal sealed partial class SourceScope : Control, IDisposable
                 spectrogram = CreateSpectrogram(pixels, data.Minimum.Length);
             }
             audio = data;
+            analysisError = null;
             InvalidateVisual();
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -145,8 +148,9 @@ internal sealed partial class SourceScope : Control, IDisposable
         }
         catch (Exception error)
         {
-            if (!stop.IsCancellationRequested)
+            if (!stop.IsCancellationRequested && analysisError != error.Message)
             {
+                analysisError = error.Message;
                 Failed?.Invoke(error.Message);
             }
         }

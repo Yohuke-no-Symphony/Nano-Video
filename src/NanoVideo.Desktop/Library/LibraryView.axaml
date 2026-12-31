@@ -33,7 +33,7 @@
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
     </Style>
   </UserControl.Styles>
-  <Grid Margin="6" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="5" IsEnabled="{Binding !Busy}">
+  <Grid Margin="6" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="5" IsEnabled="{Binding !Busy}">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
       <TextBox x:Name="Search" Text="{Binding Filter, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.LibrarySearch}" Padding="5,3"
                AutomationProperties.Name="{DynamicResource NV.LibrarySearchTip}">
@@ -99,9 +99,7 @@
     </ListBox>
     <TextBlock x:Name="EmptyHint" Grid.Row="3" IsVisible="{Binding Empty}" VerticalAlignment="Center"
                Text="{DynamicResource NV.LibraryNoMatches}" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" />
-    <TextBlock Grid.Row="4" Text="{Binding Message}" ToolTip.Tip="{Binding Message}" TextWrapping="Wrap" FontSize="12"
-               MaxLines="3" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasMessage}" Foreground="#FFB580" />
-    <Grid Grid.Row="5" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="4">
       <Button x:Name="UseButton" Classes="primary" Content="{Binding UseLabel}" Click="OnUse" IsEnabled="{Binding CanUse}"
               HorizontalAlignment="Stretch" Padding="4,3" ToolTip.Tip="{DynamicResource NV.LibraryUseTip}" />
       <Button x:Name="DeleteButton" Grid.Column="1" Classes="tool" Click="OnDelete" IsEnabled="{Binding CanDelete}"

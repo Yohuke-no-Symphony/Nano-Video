@@ -128,7 +128,8 @@
           <Button Classes="tool" Click="PlayRange" ToolTip.Tip="{DynamicResource NV.SourcePlayRange}"><wb:WorkbenchIcon Kind="SourcePlayRange"/></Button>
         </StackPanel>
       </Grid>
-      <Grid x:Name="Placement" Grid.Row="3" Margin="6,4,6,6" ColumnDefinitions="*,Auto" ColumnSpacing="4" IsEnabled="{Binding CanUseRange}">
+      <Grid x:Name="Placement" Grid.Row="3" Margin="6,4,6,6" ColumnDefinitions="*,Auto" ColumnSpacing="4"
+            IsVisible="{Binding !HasUnavailable}" IsEnabled="{Binding CanUseRange}">
         <StackPanel Orientation="Horizontal" Spacing="2">
           <Button x:Name="DragRange" Classes="tool" Classes.active="{Binding Both}" Click="UseAll" Cursor="Hand" ToolTip.Tip="{DynamicResource NV.SourceUse}">
             <Grid>
@@ -159,16 +160,10 @@
           </StackPanel>
         </StackPanel>
       </Grid>
+      <Button Grid.Row="3" Classes="action" x:Name="Resume" Click="ResumeRange"
+              IsVisible="{Binding HasUnavailable}" Margin="6,4,6,6" HorizontalAlignment="Right"
+              Content="{DynamicResource NV.SourceResumeRange}" AutomationProperties.HelpText="{Binding Error}"/>
     </Grid>
     <ProgressBar IsIndeterminate="True" IsVisible="{Binding Loading}" Height="2" VerticalAlignment="Top"/>
-    <Border IsVisible="{Binding HasError}" VerticalAlignment="Center" Margin="8" Background="#EC232529" CornerRadius="4">
-      <Grid ColumnDefinitions="*,Auto" Margin="8,4">
-        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#F7BC88"/>
-        <Button Grid.Column="1" Classes="tool" Click="Dismiss" IsVisible="{Binding !HasUnavailable}"
-                ToolTip.Tip="{DynamicResource NV.Close}"><wb:WorkbenchIcon Kind="Close"/></Button>
-        <Button Grid.Column="1" Classes="action" x:Name="Resume" IsVisible="{Binding HasUnavailable}" Click="ResumeRange"
-                Content="{DynamicResource NV.SourceResumeRange}"/>
-      </Grid>
-    </Border>
   </Grid>
 </UserControl>

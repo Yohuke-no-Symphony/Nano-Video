@@ -20,6 +20,7 @@ using NanoVideo.Desktop.Library;
 using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
+using NanoVideo.Desktop.Rigs;
 using NanoVideo.Desktop.Scenes;
 using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Source;
@@ -355,6 +356,25 @@ internal static class NativeWorkbenchProbe
                 throw new InvalidOperationException($"Invalid editor state in {locale} · {model.Status}");
             }
             Save(tool.DockHost, output, $"rig-{locale}.png");
+            if (locale == "zh-CN")
+            {
+                model.Mode = 2;
+                window.UpdateLayout();
+                var canvas = tool.DockHost.GetVisualDescendants().OfType<RigCanvas>().Single();
+                var size = canvas.Bounds.Size;
+                model.ReorderNodes(false, 1, 0);
+                window.UpdateLayout();
+                var warning = UiLanguage.Get("RigEditor.Siblings");
+                if (studio.ConsoleModel.Latest is not { Warning: true } entry || entry.AssetId != rig.Id ||
+                    entry.Message != warning || !window.ConsoleStatus.IsVisible || ToolTip.GetTip(canvas) is not null ||
+                    size.Width <= 0 || size.Height <= 0 || canvas.Bounds.Size != size ||
+                    tool.DockHost.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == warning))
+                {
+                    throw new InvalidOperationException("The rig editor did not route the reorder warning to the workbench console.");
+                }
+                Save(window, output, "rig-weight-log.png");
+                model.Mode = mode;
+            }
         }
         window.Workbench.FloatEditor(key);
         await WaitForEditor(floating: true);

@@ -52,6 +52,36 @@ public sealed class ConsoleTests
     }
 
     [AvaloniaFact]
+    public async Task FailedIdeSyncLogsOnceUntilTheProjectRecoversAndHasNoTimelineTarget()
+    {
+        await using var fixture = new McpStudioFixture();
+        var studio = fixture.Studio;
+        await fixture.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        var file = studio.File!;
+        var path = ScriptWorkspace.ProjectPath(file);
+        var original = File.ReadAllBytes(path);
+        var console = studio.ConsoleModel;
+        console.ShowHistory = true;
+        console.Collapse = false;
+        var message = UiLanguage.Format("ScriptExternalChange", path);
+        File.AppendAllText(path, "<!-- local edit -->");
+        studio.Edit(studio.Document with { ScriptNamespace = "Test.One" });
+        studio.Edit(studio.Document with { ScriptNamespace = "Test.Two" });
+        var entry = Assert.Single(console.Rows, row => row.Message == message);
+        Assert.True(entry.Error);
+        Assert.Equal("Script", entry.Origin);
+        Assert.Equal(studio.Document.Name, entry.ProjectName);
+        Assert.EndsWith("<!-- local edit -->", File.ReadAllText(path));
+        await studio.LocateConsoleAsync(entry);
+        Assert.False(console.CanReturn);
+        File.WriteAllBytes(path, original);
+        studio.Edit(studio.Document with { ScriptNamespace = "Test.Three" });
+        File.AppendAllText(path, "<!-- another edit -->");
+        studio.Edit(studio.Document with { ScriptNamespace = "Test.Four" });
+        Assert.Equal(2, console.Rows.Count(row => row.Message == message));
+    }
+
+    [AvaloniaFact]
     public void StatusShowsTheLatestEntryAndOpensItsConsoleTabAtMinimumWidth()
     {
         var root = Directory.CreateTempSubdirectory("nv-console-status-");

@@ -283,6 +283,16 @@ public sealed class RigAnimatorTests : IDisposable
         var vm = Assert.Single(studio.MotionEditors).Value;
         var key = "motion:" + vm.Draft.Id.ToString("N");
         var bench = studio.Window.Workbench;
+        var view = Show<RigAnimatorWindow>(studio, vm);
+        var console = studio.ConsoleModel;
+        console.ShowHistory = true;
+        console.Collapse = false;
+        int Reports(string message)
+        {
+            studio.FlushConsole();
+            return console.Rows.Count(row => row.AssetId == vm.Draft.Id && row.Message.Contains(message, StringComparison.Ordinal));
+        }
+
         vm.AddState();
         vm.PreviewTime = .2;
         vm.AddTransition();
@@ -290,8 +300,20 @@ public sealed class RigAnimatorTests : IDisposable
         vm.PreviewTime = .3;
         vm.AddTransition();
         Assert.False(vm.CanSave);
-        Assert.Contains(UiLanguage.Get("RigAnimator.InvalidTime"), vm.Status);
+        var overlap = UiLanguage.Get("RigAnimator.InvalidTime");
+        Assert.Contains(overlap, vm.Status);
+        Assert.Equal(1, Reports(overlap));
+        studio.Window.UpdateLayout();
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), text =>
+            text.IsEffectivelyVisible && text.Text?.Contains(overlap, StringComparison.Ordinal) == true);
+        vm.At = .35;
+        Assert.Equal(1, Reports(overlap));
         vm.At = .8;
+        Assert.True(vm.CanSave, vm.Status);
+        vm.Undo();
+        Assert.False(vm.CanSave);
+        Assert.Equal(2, Reports(overlap));
+        vm.Redo();
         Assert.True(vm.CanSave, vm.Status);
         vm.RemoveTransition();
         vm.InitialStateIndex = 1;
@@ -319,6 +341,7 @@ public sealed class RigAnimatorTests : IDisposable
         });
         Assert.Same(draft, vm.Draft);
         Assert.False(vm.CanSave);
+        Assert.Equal(1, Reports(UiLanguage.Get("RigAnimator.Conflict")));
         vm.Save();
         Assert.True(vm.Dirty);
         vm.Discard();

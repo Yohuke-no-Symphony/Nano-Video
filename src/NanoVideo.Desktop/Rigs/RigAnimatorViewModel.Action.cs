@@ -366,8 +366,7 @@ internal sealed partial class RigAnimatorViewModel
             {
                 if (keys[i].Time - keys[i - 1].Time <= 1e-8)
                 {
-                    Status = UiLanguage.Get("SequenceDuplicateKeyframe");
-                    OnPropertyChanged(nameof(Status));
+                    feedback.Report("Warning", UiLanguage.Get("SequenceDuplicateKeyframe"));
                     return;
                 }
             }

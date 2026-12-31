@@ -147,23 +147,40 @@ internal sealed partial class StudioController
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            model.ScriptProjectError = error.Message;
+            ReportScriptProjectError(error);
             return document;
         }
     }
 
     private async Task SyncScriptProjectAsync(ProjectFile file)
     {
+        var project = ProjectId;
         try
         {
             await Task.Run(() => ScriptWorkspace.UpdateProject(file));
+            if (project != ProjectId)
+            {
+                return;
+            }
             projectScripts = file.Document.Scripts;
             projectNamespace = file.Document.ScriptNamespace;
             model.ScriptProjectError = null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            if (project == ProjectId)
+            {
+                ReportScriptProjectError(error);
+            }
+        }
+    }
+
+    private void ReportScriptProjectError(Exception error)
+    {
+        if (model.ScriptProjectError != error.Message)
+        {
             model.ScriptProjectError = error.Message;
+            LogEditorMessage("Error", "Script", error.Message, stack: error.StackTrace);
         }
     }
 
@@ -201,7 +218,7 @@ internal sealed partial class StudioController
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            model.ScriptProjectError = error.Message;
+            ReportScriptProjectError(error);
         }
     }
 }

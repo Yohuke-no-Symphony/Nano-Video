@@ -131,7 +131,10 @@ internal sealed partial class StudioController
             catch (Exception error) when (error is InvalidOperationException or IOException or InvalidDataException or
                 ArgumentException or JsonException or UnauthorizedAccessException)
             {
-                transport.Status = error.Message;
+                var failure = error is IOException or JsonException or UnauthorizedAccessException;
+                LogEditorMessage(failure ? "Error" : "Warning", "Asset", error.Message,
+                    assetId: original.Resources.Any(item => item.Id == target.ObjectId) ? target.ObjectId : null,
+                    stack: failure ? error.StackTrace : null);
                 return false;
             }
         }

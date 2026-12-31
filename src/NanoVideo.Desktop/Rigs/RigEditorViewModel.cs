@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Diagnostics;
 using NanoVideo.Desktop.Workbench;
 using SkiaSharp;
 
@@ -19,6 +20,8 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
     private readonly Func<ProjectAsset[]> images;
     private readonly Func<Guid, SKImage> load;
     private readonly Action<Guid> editMotion;
+    private readonly EditorFeedback feedback;
+    private readonly EditorFeedback sourceFeedback;
     private readonly Dictionary<Guid, SKImage> textures = [];
     private RigAsset baseline;
     private RigAsset? dragging;
@@ -37,7 +40,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
     private bool refreshing;
 
     public RigEditorViewModel(RigAsset asset, Func<ProjectAsset[]> images, Func<Guid, SKImage> load,
-        Func<RigAsset, Task<bool>> apply, Action<Guid> editMotion)
+        Func<RigAsset, Task<bool>> apply, Action<Guid> editMotion, Action<string, string>? log = null)
     {
         Binding = new RigBinding(asset);
         Draft = baseline = asset;
@@ -45,6 +48,8 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
         this.load = load;
         this.apply = apply;
         this.editMotion = editMotion;
+        feedback = new(log);
+        sourceFeedback = new(log);
         test = new(asset.Id);
         RefreshImages();
     }
@@ -114,11 +119,13 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
     {
         if (previewResource is not { } previous)
         {
+            sourceFeedback.SetIssue(null);
             return;
         }
         var current = document.Resources.FirstOrDefault(r => r.Id == previous.Id && !r.Missing);
         if (current == previous)
         {
+            sourceFeedback.SetIssue(null);
             return;
         }
         try
@@ -133,11 +140,12 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
             previewPose = pose;
             previewMotion = motion;
             previewTime = Math.Min(previewTime, PreviewDuration);
+            sourceFeedback.SetIssue(null);
             Update();
         }
         catch (InvalidDataException ex)
         {
-            Status = ex.Message;
+            ReportSourceIssue(ex.Message);
         }
     }
 
@@ -178,11 +186,9 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
     public string[] Alternatives { get; private set; } = [];
     public event Action? Redraw;
 
-    public string Status
-    {
-        get;
-        set => SetProperty(ref field, value);
-    } = "";
+    public string Status => sourceFeedback.Status.Length > 0 ? sourceFeedback.Status : feedback.Status;
+
+    public void ReportSourceIssue(string message) => sourceFeedback.SetIssue(message);
 
     public double Zoom
     {
@@ -247,10 +253,6 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
         {
             if (SetProperty(ref field, value))
             {
-                if (triangle.Count > 0)
-                {
-                    Status = "";
-                }
                 triangle.Clear();
             }
         }
@@ -386,7 +388,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
             var parent = value == 0 ? null : Draft.Bones[value - 1];
             if (parent is not null && Ancestors(parent).Append(parent.Id).Contains(Bone.Id))
             {
-                Status = UiLanguage.Get("Rig.Cycle");
+                feedback.Report("Warning", UiLanguage.Get("Rig.Cycle"));
                 OnPropertyChanged();
                 return;
             }
@@ -564,7 +566,6 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
             {
                 imageCandidate = null;
             }
-            Status = "";
             foreach (var id in Draft.Images())
             {
                 if (!textures.ContainsKey(id))
@@ -576,16 +577,13 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
             var frame = TestMode ? binding.Evaluate(test, previewTime, previewPose, previewMotion) : binding.Bind;
             Binding = binding;
             Frame = frame;
-            if (frame.Unreachable.Length > 0)
-            {
-                Status = UiLanguage.Get("Rig.Unreachable");
-            }
+            feedback.SetIssue(frame.Unreachable.Length > 0 ? UiLanguage.Get("Rig.Unreachable") : null, "Warning");
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             Binding = null;
             Frame = null;
-            Status = ex.Message;
+            feedback.SetIssue(ex.Message);
         }
         finally
         {
@@ -606,6 +604,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
     public void Reload(RigAsset asset)
     {
         Binding = new RigBinding(asset);
+        sourceFeedback.SetIssue(null);
         Draft = baseline = asset;
         imageCandidate = null;
         dragging = null;
@@ -772,7 +771,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException)
         {
-            Status = e.Message;
+            feedback.Report("Error", e.Message);
         }
     }
 

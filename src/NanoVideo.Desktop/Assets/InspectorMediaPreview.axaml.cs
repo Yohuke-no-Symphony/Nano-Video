@@ -18,6 +18,7 @@ internal sealed partial class InspectorMediaPreview : UserControl
     private SourcePlayer? source;
     private SourceScope? scope;
     private WriteableBitmap? bitmap;
+    internal event Action<string, string?>? Failed;
 
     public InspectorMediaPreview(ProjectFile file, ProjectAsset asset, HardwareMode mode)
     {
@@ -94,7 +95,7 @@ internal sealed partial class InspectorMediaPreview : UserControl
             else
             {
                 scope = new SourceScope { IsHitTestVisible = false };
-                scope.Failed += message => Metadata.Children.Add(InspectorRow.Description(message));
+                scope.Failed += message => Failed?.Invoke(message, null);
                 ScopeHost.Content = scope;
                 scope.Show(player);
                 source = player;
@@ -107,7 +108,8 @@ internal sealed partial class InspectorMediaPreview : UserControl
         {
             if (request == pending)
             {
-                Status.Text = error.Message;
+                Failed?.Invoke(error.Message, error.StackTrace);
+                UiLanguage.Bind(Status, TextBlock.TextProperty, "InspectorNoPreview");
                 Status.IsVisible = true;
             }
         }

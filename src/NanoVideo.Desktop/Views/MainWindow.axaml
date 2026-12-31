@@ -57,7 +57,7 @@
     <Border Grid.Row="1" x:Name="DockArea" Padding="6" ClipToBounds="True" />
     <Border Grid.Row="2" Padding="12,0" Background="{DynamicResource WorkbenchSurface}"
             BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
         <Path IsVisible="{Binding !#ConsoleStatus.IsVisible}" Data="M1 1 H8 L12 5 V15 H1 Z M8 1 V5 H12 M4 8 H9 M4 11 H8"
               Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.2" StrokeJoin="Round"
               Width="13" Height="16" VerticalAlignment="Center" />
@@ -73,17 +73,10 @@
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
           </Grid>
         </Button>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" MaxWidth="360" ClipToBounds="True">
-          <TextBlock Text="{Binding ScriptProjectError}" ToolTip.Tip="{Binding ScriptProjectError}"
-                     IsVisible="{Binding ScriptProjectError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                     MaxWidth="330" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="#F4BD77" VerticalAlignment="Center" />
-          <TextBlock x:Name="LayoutStatus" IsVisible="False" MaxWidth="280" FontSize="12"
-                     TextTrimming="CharacterEllipsis" Foreground="#F4BD77" VerticalAlignment="Center" />
-        </StackPanel>
-        <TextBlock Grid.Column="3" x:Name="CanvasSize" Text="{Binding CanvasSizeText}"
+        <TextBlock Grid.Column="2" x:Name="CanvasSize" Text="{Binding CanvasSizeText}"
                    FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
-        <Border Grid.Column="4" Background="#43474C" Width="1" Height="12" />
-        <TextBlock Grid.Column="5" x:Name="FrameRate" Text="{Binding FrameRateText}"
+        <Border Grid.Column="3" Background="#43474C" Width="1" Height="12" />
+        <TextBlock Grid.Column="4" x:Name="FrameRate" Text="{Binding FrameRateText}"
                    FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
       </Grid>
     </Border>

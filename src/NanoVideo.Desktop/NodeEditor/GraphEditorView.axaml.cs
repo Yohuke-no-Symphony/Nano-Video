@@ -209,8 +209,5 @@ public sealed partial class GraphEditorView : UserControl
         ExtractGraph.IsEnabled = Duplicate.IsEnabled && !editor.Graph.Nodes.Any(node =>
             editor.Selected.Contains(node.Id) && !GraphModes.CanExtract(Canvas.Mode, node.Kind));
         RemoveNode.IsEnabled = Duplicate.IsEnabled || editor.SelectedWire is not null;
-        Diagnostics.IsVisible = editor.Inspection.Errors.Count != 0;
-        Diagnostics.Text = editor.Inspection.Errors.FirstOrDefault();
-        ToolTip.SetTip(Diagnostics, Diagnostics.IsVisible ? string.Join(Environment.NewLine, editor.Inspection.Errors) : null);
     }
 }

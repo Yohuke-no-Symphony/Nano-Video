@@ -418,6 +418,7 @@ internal sealed partial class RigAnimatorViewModel
 
     private void NotifyLayerSelection()
     {
+        blendFeedback.SetIssue(EditingBlend ? BlendHint : null, "Warning");
         OnPropertyChanged(nameof(LayerIndex));
         OnPropertyChanged(nameof(StateIndex));
         OnPropertyChanged(nameof(SelectedNodeIndex));

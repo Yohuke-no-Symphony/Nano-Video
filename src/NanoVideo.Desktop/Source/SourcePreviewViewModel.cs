@@ -35,13 +35,13 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     public event Action? SourceChanged;
     public event Action? RangeChanged;
     public event Action? PlayheadChanged;
+    public event Action<ProjectAsset, string, string, string?>? Feedback;
 
     public SourcePlayer? Player { get; private set; }
     public ProjectAsset? Asset => opening ?? Player?.Asset;
     public VideoTime Duration => Player?.DurationSeconds ?? 0;
     public bool HasSource => Player is not null;
-    public bool Empty => !HasSource && !Loading && Error.Length == 0;
-    public bool HasError => Error.Length != 0;
+    public bool Empty => !HasSource && !Loading;
     public string Name => Asset?.Name ?? UiLanguage.Get("Panel.Source");
     public bool HasPicture => Player?.Asset.Kind is AssetKind.Image or AssetKind.Video;
     public bool HasScope => Player?.HasAudio == true || Player?.Score is not null;
@@ -76,8 +76,17 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Empty))]
     private bool loading;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Empty), nameof(HasError))]
-    private string error = "";
+    public string Error { get; private set => SetProperty(ref field, value); } = "";
+
+    internal void ReportFailure(ProjectAsset asset, string message, string? stack = null)
+    {
+        // Playback and waveform failures must not replace the reason for a disabled selection.
+        if (!HasUnavailable)
+        {
+            Error = message;
+        }
+        Feedback?.Invoke(asset, "Error", message, stack);
+    }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PlayIcon))]
     private bool playing;
@@ -138,7 +147,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         Clear();
         if (revision.Size < 0)
         {
-            Error = $"{asset.Name} · {UiLanguage.Get("Missing")}";
+            ReportFailure(asset, $"{asset.Name} · {UiLanguage.Get("Missing")}");
             return;
         }
         Loading = true;
@@ -193,7 +202,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         {
             if (!token.IsCancellationRequested)
             {
-                Error = ex.Message;
+                ReportFailure(asset, ex.Message, ex.StackTrace);
             }
         }
         finally
@@ -233,10 +242,15 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
         Pause();
         if (SubclipEntry.UnavailableReason(item, player.Asset, Duration, HasAudio, false) is { } reason)
         {
+            var changed = Unavailable != item;
             Active = null;
             Unavailable = item;
             Error = UiLanguage.Format("SourceRangeUnavailable", item.Name, UiLanguage.Get(reason));
             RefreshSelection();
+            if (changed)
+            {
+                Feedback?.Invoke(player.Asset, "Warning", Error, null);
+            }
             return;
         }
         Error = "";

@@ -43,10 +43,6 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog, StudioTas
     private LibraryEntry? current;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasMessage))]
-    private string message = "";
-
-    [ObservableProperty]
     private bool busy;
 
     [ObservableProperty]
@@ -57,7 +53,6 @@ internal sealed partial class LibraryViewModel(LibraryCatalog catalog, StudioTas
     private bool canSaveGroup;
 
     public bool CanDelete => Current is { BuiltIn: false };
-    public bool HasMessage => !string.IsNullOrEmpty(Message);
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUse))]
     private bool hasEditableGraph;

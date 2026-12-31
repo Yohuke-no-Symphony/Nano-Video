@@ -224,7 +224,7 @@ internal sealed partial class StudioController
                     }
                     else
                     {
-                        transport.Status = UiLanguage.Get("BoardInvalidChoices");
+                        LogTimelineWarning(UiLanguage.Get("BoardInvalidChoices"));
                     }
                 }, panel: block);
             }

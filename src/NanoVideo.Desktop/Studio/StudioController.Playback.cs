@@ -10,6 +10,7 @@ using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rendering;
+using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Export;
@@ -43,6 +44,7 @@ internal sealed partial class StudioController
     private readonly DispatcherTimer seekHint = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private bool resume;
     private bool waitingForFirstFrame;
+    private (ScriptVersion Version, bool Fallback)? reportedCompilation;
 
     private void InitializePlayback()
     {
@@ -127,13 +129,16 @@ internal sealed partial class StudioController
             {
                 playbackTimer.Stop();
                 transport.Playing = false;
-                var error = player.Error;
-                transport.Status = error ?? "";
+                if (player.Error is { Length: > 0 } error)
+                {
+                    LogEditorMessage("Error", "Preview", error, timelineId: Document.TimelineId);
+                }
             }
             UpdatePosition(time, transport.Playing);
         };
         Opened += () =>
         {
+            reportedCompilation = null;
             position = 0;
             display.Reset();
             transport.Configure(Document, 0, true);
@@ -210,11 +215,24 @@ internal sealed partial class StudioController
         {
             return;
         }
+        // A single failed build can survive many edits and preview reloads.
+        if (previewFailure is null && currentVersion is { } failed && CompilationStatus is { } message)
+        {
+            var fallback = KeepRunningVersion;
+            if (reportedCompilation is not { } previous || !ReferenceEquals(previous.Version, failed) || previous.Fallback != fallback)
+            {
+                reportedCompilation = (failed, fallback);
+                LogEditorMessage(fallback ? "Warning" : "Error", "Script", message, timelineId: Document.TimelineId);
+            }
+        }
+        else
+        {
+            reportedCompilation = null;
+        }
         // A load in progress owns the next pipeline, even while the previous frame remains visible.
         if (KeepRunningVersion && pipeline is not null && playbackTimeline == Document.TimelineId &&
             loading is not { Completion.IsCompleted: false })
         {
-            transport.Status = CompilationStatus ?? UiLanguage.Get("UsingLastBuild");
             return;
         }
         var wasPlaying = (player.IsPlaying || priming) && playbackTimeline == Document.TimelineId;
@@ -231,7 +249,6 @@ internal sealed partial class StudioController
         waitingForFirstFrame = pipeline is null || waitingForFirstFrame;
         if (!TryPlaybackFile(file, out var playback, out var status))
         {
-            transport.Status = status;
             if (waitingForFirstFrame)
             {
                 transport.EmptyPreview = status;
@@ -266,7 +283,6 @@ internal sealed partial class StudioController
                 preview.Present(new(Document.Width, Document.Height), (_, _) => { });
                 if (ex is OperationCanceledException)
                 {
-                    transport.Status = "";
                     transport.SetPreviewHint("Tasks.Cancelled");
                     transport.CanRetryPreview = true;
                 }
@@ -274,7 +290,6 @@ internal sealed partial class StudioController
                 {
                     ReportFailure("Preview", ex, Document.TimelineId);
                     transport.EmptyPreview = ex.Message;
-                    transport.Status = ex.Message;
                     transport.CanRetryPreview = true;
                 }
             }
@@ -368,7 +383,6 @@ internal sealed partial class StudioController
             {
                 UpdatePosition(position);
             }
-            transport.Status = CompilationStatus ?? failure.Message;
             return;
         }
         var previous = pipeline;
@@ -391,7 +405,6 @@ internal sealed partial class StudioController
         transport.SetAnalysis(null);
         transport.SetPreviewHint(empty ? "ImportForPreview" : waitingForFirstFrame ? "PreparingFrame" : null);
         scheduler.Invalidate();
-        transport.Status = "";
         if (wasPlaying && transport.CanPlay)
         {
             await TogglePlayback();
@@ -405,10 +418,6 @@ internal sealed partial class StudioController
             {
                 transport.Range = view;
             }
-        }
-        if (CompilationStatus is { Length: > 0 } detail)
-        {
-            transport.Status = detail;
         }
     }
 
@@ -425,7 +434,6 @@ internal sealed partial class StudioController
         else
         {
             SourceMonitor.Pause();
-            transport.Status = "";
             // Prepare a short window before starting the device clock so startup costs do not delay the entire playback.
             priming = true;
             transport.Playing = true;

@@ -144,7 +144,7 @@ internal sealed partial class RigEditorViewModel
         if (Draft.Bones.Length <= 1 || Draft.Bones.Any(b => b.ParentId == id) || HasIk ||
             Draft.Slots.Any(s => s.Mesh.Vertices.Any(v => v.Weights.Any(w => w.BoneId == id && w.Weight > 0))))
         {
-            Status = UiLanguage.Get("Rig.BoneInUse");
+            feedback.Report("Warning", UiLanguage.Get("Rig.BoneInUse"));
             return;
         }
         var slots = Draft.Slots.Select(s => s with { Mesh = s.Mesh with
@@ -239,7 +239,7 @@ internal sealed partial class RigEditorViewModel
             }
             catch (OverflowException)
             {
-                Status = UiLanguage.Format("Rig.Invalid", nameof(RigMesh));
+                feedback.Report("Warning", UiLanguage.Format("Rig.Invalid", nameof(RigMesh)));
             }
         }
     }
@@ -265,7 +265,7 @@ internal sealed partial class RigEditorViewModel
             }
             catch (InvalidDataException ex)
             {
-                Status = ex.Message;
+                feedback.Report("Error", ex.Message);
             }
         }
     }
@@ -345,7 +345,7 @@ internal sealed partial class RigEditorViewModel
             else if (MeshTool == RigMeshTool.Face)
             {
                 triangle.Add(vertex);
-                Status = string.Join(" → ", triangle);
+                feedback.Report("Info", $"{UiLanguage.Get("Rig.Vertex")} · {string.Join(" → ", triangle)}");
                 if (triangle.Count == 3)
                 {
                     var indices = triangle.ToArray();
@@ -356,7 +356,7 @@ internal sealed partial class RigEditorViewModel
         }
         catch (InvalidDataException ex)
         {
-            Status = ex.Message;
+            feedback.Report("Warning", ex.Message);
         }
     }
 

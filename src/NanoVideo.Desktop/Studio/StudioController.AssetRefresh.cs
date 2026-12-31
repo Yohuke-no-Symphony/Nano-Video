@@ -14,6 +14,7 @@ internal sealed partial class StudioController
     private readonly DispatcherTimer assetTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Dictionary<string, (long Size, long Modified)> observedFiles = [];
     private Task assetInspection = Task.CompletedTask;
+    private string? inspectionFailure;
     private bool pendingDocuments;
     private bool pendingRefresh;
     private bool pendingScripts;
@@ -23,6 +24,7 @@ internal sealed partial class StudioController
         assets.RefreshRequested += () => _ = RunAsync(RefreshAssetsAsync);
         Opened += () =>
         {
+            inspectionFailure = null;
             pendingRefresh = pendingDocuments = pendingScripts = false;
             assetTimer.Start();
         };
@@ -97,6 +99,8 @@ internal sealed partial class StudioController
 
     private async Task InspectChangesAsync(ProjectFile current, bool onActivation)
     {
+        var project = ProjectId;
+        string? failure = null;
         try
         {
             var previous = observedFiles;
@@ -109,13 +113,14 @@ internal sealed partial class StudioController
             var changed = ChangedPaths(previous, next).ToArray();
             if (changed.Length > 0)
             {
+                var alreadyPending = pendingRefresh || !host.Settings.AutoRefreshAssets && pendingScripts;
                 pendingScripts |= changed.Any(IsScript);
                 pendingRefresh |= changed.Any(path => !IsScript(path));
                 pendingDocuments |= changed.Any(IsDocument);
                 observedFiles = next;
-                if (pendingRefresh || !host.Settings.AutoRefreshAssets)
+                if (!alreadyPending && (pendingRefresh || !host.Settings.AutoRefreshAssets))
                 {
-                    transport.Status = UiLanguage.Get("AssetRefreshPending");
+                    LogEditorMessage("Info", "Asset", UiLanguage.Get("AssetRefreshPending"));
                 }
                 if (!onActivation)
                 {
@@ -149,7 +154,18 @@ internal sealed partial class StudioController
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
             or System.Text.Json.JsonException or ArgumentException)
         {
-            transport.Status = error.Message;
+            failure = error.Message;
+            if (project == ProjectId && !closing && failure != inspectionFailure)
+            {
+                LogEditorMessage("Error", "Asset", failure, stack: error.StackTrace);
+            }
+        }
+        finally
+        {
+            if (project == ProjectId)
+            {
+                inspectionFailure = failure;
+            }
         }
     }
 

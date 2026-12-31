@@ -106,8 +106,11 @@ internal sealed partial class PlaybackViewModel : ObservableObject
     [ObservableProperty]
     private bool playing;
 
-    [ObservableProperty]
-    private string status = "";
+    public string Status
+    {
+        get;
+        private set => SetProperty(ref field, value);
+    } = "";
 
     [ObservableProperty]
     private string beat = "";
@@ -152,6 +155,10 @@ internal sealed partial class PlaybackViewModel : ObservableObject
         {
             task.PropertyChanged += RefreshAnalysis;
             UpdateAnalysisStatus(task);
+        }
+        else
+        {
+            Status = "";
         }
     }
 

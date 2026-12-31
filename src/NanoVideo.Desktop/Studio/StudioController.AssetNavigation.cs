@@ -169,7 +169,10 @@ internal sealed partial class StudioController
             };
             if (!success)
             {
-                transport.Status = UiLanguage.Get("Console.Unavailable");
+                if (!Closing && project == ProjectId && generation == trust.Generation)
+                {
+                    LogEditorMessage("Warning", "EditorTool", UiLanguage.Get("Console.Unavailable"));
+                }
                 return;
             }
         }

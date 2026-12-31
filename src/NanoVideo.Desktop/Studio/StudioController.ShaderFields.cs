@@ -45,7 +45,7 @@ internal sealed partial class StudioController
             }
             catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException)
             {
-                transport.Status = ex.Message;
+                LogEditorMessage("Warning", "Shader", ex.Message);
             }
             if (ReferenceEquals(Document, before))
             {

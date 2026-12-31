@@ -108,7 +108,7 @@ internal sealed partial class RigEditorViewModel
         {
             collapsed.ExceptWith(Ancestors(Bone));
         }
-        if (dragging is not null || !ReferenceEquals(Binding?.Asset, Draft) || Frame is not { } frame || before != collapsed.Count)
+        if (dragging is not null || !ReferenceEquals(Binding?.Asset, Draft) || Frame is null || before != collapsed.Count)
         {
             Update();
             return;
@@ -118,7 +118,6 @@ internal sealed partial class RigEditorViewModel
         try
         {
             Keep(selectedBones, Bone.Id, Draft.Bones.Select(b => b.Id));
-            Status = frame.Unreachable.Length > 0 ? UiLanguage.Get("Rig.Unreachable") : "";
             OnPropertyChanged(string.Empty);
             OnPropertyChanged(nameof(SelectedParent));
         }
@@ -280,7 +279,7 @@ internal sealed partial class RigEditorViewModel
             var parent = Draft.Bones.First(b => b.Id == nodes[from].Id).ParentId;
             if (Draft.Bones.Any(b => moving.Contains(b.Id) && b.ParentId != parent))
             {
-                Status = UiLanguage.Get("RigEditor.Siblings");
+                feedback.Report("Warning", UiLanguage.Get("RigEditor.Siblings"));
                 return;
             }
             var target = Draft.Bones.First(b => b.Id == anchor);
@@ -290,7 +289,7 @@ internal sealed partial class RigEditorViewModel
             }
             if (target.ParentId != parent || moving.Contains(target.Id))
             {
-                Status = UiLanguage.Get("RigEditor.Siblings");
+                feedback.Report("Warning", UiLanguage.Get("RigEditor.Siblings"));
                 return;
             }
             anchor = target.Id;

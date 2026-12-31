@@ -273,7 +273,8 @@ public sealed class LibraryTests : IDisposable
             {
                 await Task.Delay(10, timeout.Token);
             }
-            Assert.Empty(model.Message);
+            studio.ConsoleModel.ShowHistory = true;
+            Assert.DoesNotContain(studio.ConsoleModel.Rows, row => row.Error && row.Path == entry.Path);
             Assert.Empty(window.OwnedWindows);
             Assert.Empty(host.Settings.Recent);
             Assert.Equal(source.Path, studio.File!.Path);
@@ -297,6 +298,47 @@ public sealed class LibraryTests : IDisposable
         {
             studio.Attach(source);
             window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DeletedTemplateReportsOneErrorToTheOwningWorkbench()
+    {
+        var host = new StudioHost(root.FullName);
+        var source = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Source"));
+        var catalog = new LibraryCatalog(root.FullName);
+        var template = catalog.SaveTemplate("Template", source);
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, host);
+        studio.Attach(source);
+        try
+        {
+            window.Show();
+            window.ShowPanel(WorkbenchPanel.Library);
+            Dispatcher.UIThread.RunJobs();
+            var view = Assert.IsType<LibraryView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Library).Body.Content);
+            var model = Assert.IsType<LibraryViewModel>(view.DataContext);
+            model.Current = model.Visible.Single(item => item == template);
+            catalog.Delete(template);
+            view.UseButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (model.Busy)
+            {
+                await Task.Delay(10, timeout.Token);
+            }
+            var console = studio.ConsoleModel;
+            console.ShowHistory = true;
+            var entry = Assert.Single(console.Rows, row => row.Path == template.Path);
+            Assert.True(entry.Error);
+            Assert.Equal(1, entry.Count);
+            Assert.Equal(UiLanguage.Get("LibraryMissingEntry"), entry.Message);
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == entry.Message);
+            Assert.Empty(window.OwnedWindows);
+        }
+        finally
+        {
+            window.Close();
+            await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
         }
     }
 

@@ -49,6 +49,9 @@ public sealed partial class LibraryView : UserControl
         DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= model.RefreshLabels;
     }
 
+    internal Guid ProjectId { get; set; }
+    internal event Action<Exception, string?>? Failed;
+
     internal Func<Task<bool>>? ConfirmCode
     {
         set => model.ConfirmCode = value;
@@ -165,18 +168,18 @@ public sealed partial class LibraryView : UserControl
             {
                 await model.DeleteAsync(current);
             }
-        });
+        }, path: current.Path);
     }
 
-    private async Task RunAsync(Func<Task> action, bool disableControls = true)
+    private async Task RunAsync(Func<Task> action, bool disableControls = true, string? path = null)
     {
         if (model.Busy)
         {
             return;
         }
 
+        var project = ProjectId;
         model.Busy = disableControls;
-        model.Message = "";
         try
         {
             await action();
@@ -187,7 +190,10 @@ public sealed partial class LibraryView : UserControl
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
             or JsonException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
-            model.Message = ex.Message;
+            if (project == ProjectId)
+            {
+                Failed?.Invoke(ex, path);
+            }
         }
         finally
         {
@@ -205,7 +211,7 @@ public sealed partial class LibraryView : UserControl
         {
             editor?.Canvas.Fit();
         }
-    });
+    }, path: entry.Path);
 
     private static LibraryEntry? FindEntry(object? source)
     {
@@ -237,7 +243,7 @@ public sealed partial class LibraryView : UserControl
             item.Set(nativeFormat, entry.Name);
             transfer.Add(item);
             await DragDrop.DoDragDropAsync(start, transfer, DragDropEffects.Copy);
-        }, disableControls: false);
+        }, disableControls: false, path: entry.Path);
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)

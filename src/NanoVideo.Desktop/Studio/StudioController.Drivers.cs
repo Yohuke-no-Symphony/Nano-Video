@@ -67,7 +67,7 @@ internal sealed partial class StudioController
             }
             catch (Exception error) when (error is InvalidDataException or InvalidOperationException or ArgumentException)
             {
-                transport.Status = error.Message;
+                LogTimelineWarning(error.Message);
             }
         }
         void Remember(bool open)

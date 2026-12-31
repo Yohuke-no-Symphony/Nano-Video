@@ -294,7 +294,6 @@ internal sealed partial class StudioController
             scheduler.Reset();
             playbackFrames.Clear();
         }
-        transport.Status = error.Message;
         if (waitingForFirstFrame)
         {
             transport.EmptyPreview = error.Message;

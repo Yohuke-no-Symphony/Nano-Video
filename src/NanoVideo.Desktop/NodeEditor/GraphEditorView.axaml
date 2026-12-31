@@ -3,7 +3,7 @@
              xmlns:w="using:NanoVideo.Desktop.Workbench"
              xmlns:t="using:NanoVideo.Desktop.NodeEditor"
              x:Class="NanoVideo.Desktop.NodeEditor.GraphEditorView" x:DataType="t:GraphEditorViewModel">
-  <Grid RowDefinitions="Auto,Auto,Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*">
     <ScrollViewer Background="{DynamicResource WorkbenchSurface}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
       <StackPanel Orientation="Horizontal" Spacing="2" Margin="5,3">
         <ToggleButton x:Name="BlackboardToggle" Classes="flat" ToolTip.Tip="{DynamicResource NV.Blackboard}">
@@ -65,8 +65,7 @@
       </StackPanel>
     </ScrollViewer>
     <t:GraphNavigator x:Name="Navigation" Grid.Row="1"/>
-    <TextBlock x:Name="Diagnostics" Grid.Row="2" Foreground="#FF9993" FontSize="12" Margin="10,3" TextTrimming="CharacterEllipsis"/>
-    <Grid x:Name="Surface" Grid.Row="3" ColumnDefinitions="Auto,*">
+    <Grid x:Name="Surface" Grid.Row="2" ColumnDefinitions="Auto,*">
       <t:GraphBlackboardView x:Name="BlackboardView" Width="256" IsVisible="{Binding #BlackboardToggle.IsChecked}"/>
     </Grid>
   </Grid>

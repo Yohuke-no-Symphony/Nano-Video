@@ -114,6 +114,43 @@ public sealed class RigEditingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task RejectedBoneReordersLogEachAttemptWithoutChangingTheDraft()
+    {
+        await using var app = Open();
+        var studio = app.Studio;
+        var rig = studio.Document.Resources.Single(r => r.Extension == ".nvrig");
+        studio.OpenRig(rig);
+        var vm = studio.RigEditors[rig.Id];
+        vm.Mode = 2;
+        vm.BoneIndex = 1;
+        var draft = vm.Draft;
+        var window = studio.Window;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var view = Assert.Single(window.GetVisualDescendants().OfType<RigEditorWindow>());
+        var bones = view.FindControl<ReorderList>("RigBones")!;
+        Assert.Equal(1, bones.SelectedIndex);
+        Assert.True(bones.ContainerFromIndex(1)!.Focus());
+        var console = studio.ConsoleModel;
+        console.ShowHistory = true;
+        console.Collapse = false;
+        var message = UiLanguage.Get("RigEditor.Siblings");
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            window.KeyPress(Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp, null);
+            window.KeyRelease(Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp, null);
+            studio.FlushConsole();
+            window.UpdateLayout();
+            var warnings = console.Rows.Where(row => row.AssetId == rig.Id && row.Message == message).ToArray();
+            Assert.Equal(attempt, warnings.Length);
+            Assert.All(warnings, row => Assert.True(row.Warning));
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == message);
+            Assert.Same(draft, vm.Draft);
+            Assert.False(vm.CanUndo);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task WeightBrushButtonsChooseOneToolAndCanvasStrokesUseItWithoutModifiers()
     {
         await using var app = Open();

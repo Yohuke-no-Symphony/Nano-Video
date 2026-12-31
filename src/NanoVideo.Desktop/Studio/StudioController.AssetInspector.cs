@@ -131,6 +131,14 @@ internal sealed partial class StudioController
         void ShowMediaPreview(ProjectFile project, ProjectAsset asset)
         {
             var preview = new InspectorMediaPreview(project, asset, host.Settings.PreviewDecodeMode);
+            var session = ProjectId;
+            preview.Failed += (message, stack) =>
+            {
+                if (session == ProjectId && !closing)
+                {
+                    LogEditorMessage("Error", "Preview", message, asset.Id, path: asset.Path, stack: stack);
+                }
+            };
             properties.Children.Add(preview.Metadata);
             (buildingInspector?.Tool ?? MainInspector).ShowPreview(preview);
         }

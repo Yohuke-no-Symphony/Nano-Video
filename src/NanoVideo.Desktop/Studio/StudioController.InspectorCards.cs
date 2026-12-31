@@ -71,9 +71,11 @@ internal sealed partial class StudioController
     private void ConnectInspector(WorkbenchTool tool, PinnedInspector? pin)
     {
         var page = tool.DockHost;
+        string? rejection = null;
         DragDrop.SetAllowDrop(page, true);
         page.AddHandler(DragDrop.DragOverEvent, Drop);
         page.AddHandler(DragDrop.DropEvent, Drop);
+        page.AddHandler(DragDrop.DragLeaveEvent, (_, _) => rejection = null, RoutingStrategies.Bubble, true);
         void Drop(object? sender, DragEventArgs e)
         {
             if (e.Handled || e.Source is Visual target && target.FindAncestorOfType<AssetReferencePicker>(includeSelf: true) is not null)
@@ -94,9 +96,15 @@ internal sealed partial class StudioController
                 ScriptRules.AttachmentError(Document.Sequence, selection.ClipId ?? selection.TrackId!.Value, row.Id);
             if (reason is not null)
             {
-                transport.Status = reason;
+                // Rejected drags may never send a Drop event. Report once when the pointer enters.
+                if (rejection != reason)
+                {
+                    LogEditorMessage("Warning", "Timeline", reason, assetId: row.Id, timelineId: Document.TimelineId);
+                }
+                rejection = e.RoutedEvent == DragDrop.DropEvent ? null : reason;
                 return;
             }
+            rejection = null;
             e.DragEffects = DragDropEffects.Copy;
             if (e.RoutedEvent == DragDrop.DropEvent)
             {
@@ -208,7 +216,7 @@ internal sealed partial class StudioController
             }
             finally
             {
-                // TimelineEditor reports validation failures through Status without throwing.
+                // A rejected edit leaves the document untouched without throwing.
                 if (ReferenceEquals(original, Document))
                 {
                     check.IsChecked = enabled;

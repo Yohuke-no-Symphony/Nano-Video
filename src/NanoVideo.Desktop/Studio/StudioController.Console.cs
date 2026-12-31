@@ -25,6 +25,30 @@ internal sealed partial class StudioController
 
     internal ConsoleViewModel ConsoleModel => console.Model;
 
+    private void LogEditorMessage(string level, string origin, string message, Guid? assetId = null,
+        Guid? timelineId = null, string? path = null, string? stack = null)
+    {
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            FlushConsole(new(level, origin, message, path, assetId == Guid.Empty ? null : assetId,
+                timelineId == Guid.Empty ? null : timelineId, Stack: stack ?? "",
+                Time: DateTime.Now, ProjectName: Document.Name));
+        }
+    }
+
+    private Action<string, string> ResourceLog(ProjectResource resource)
+    {
+        var project = ProjectId;
+        return (level, message) =>
+        {
+            if (project == ProjectId && !closing)
+            {
+                var current = Document.Resources.FirstOrDefault(item => item.Id == resource.Id);
+                LogEditorMessage(level, "Asset", message, resource.Id, path: current?.Path ?? resource.Path);
+            }
+        };
+    }
+
     private void InitializeConsole()
     {
         Window.SetPanel(WorkbenchPanel.Console, console);
@@ -45,6 +69,7 @@ internal sealed partial class StudioController
             consoleSession++;
             consoleBookmarks.Clear();
             console.Model.Reset();
+            Window.ConnectLayoutLog(error => LogEditorMessage("Error", "EditorTool", error.Message, stack: error.StackTrace));
         };
         consoleTimer.Tick += (_, _) => FlushConsole();
         consoleTimer.Start();
@@ -160,6 +185,11 @@ internal sealed partial class StudioController
 
     internal async Task LocateConsoleAsync(ConsoleEntry entry, string target = "Default")
     {
+        if (target == "Default" && entry.AssetId is null && entry.GraphId is null && entry.TimelineId is null &&
+            entry.TrackId is null && entry.EffectId is null && entry.Frame is null)
+        {
+            return;
+        }
         if (target == "Default" && entry.Origin == "Composition" && entry.TimelineId is { } variant)
         {
             if (entry.Level == "Info")
@@ -179,7 +209,7 @@ internal sealed partial class StudioController
             consoleBookmarks.Push(bookmark);
             console.Model.CanReturn = true;
         }
-        void Unavailable() => transport.Status = UiLanguage.Get("Console.Unavailable");
+        void Unavailable() => LogEditorMessage("Warning", "EditorTool", UiLanguage.Get("Console.Unavailable"));
         if (target == "Default")
         {
             target = entry.AssetId.HasValue && (entry.Line > 0 || !entry.TimelineId.HasValue) ? "Asset" :
@@ -355,12 +385,12 @@ internal sealed partial class StudioController
             }
             else
             {
-                transport.Status = UiLanguage.Get("Console.Unavailable");
+                LogEditorMessage("Warning", "EditorTool", UiLanguage.Get("Console.Unavailable"));
             }
         }
         else
         {
-            transport.Status = UiLanguage.Get("Console.Unavailable");
+            LogEditorMessage("Warning", "EditorTool", UiLanguage.Get("Console.Unavailable"));
         }
         consoleBookmarks.Pop();
         console.Model.CanReturn = consoleBookmarks.Count > 0;

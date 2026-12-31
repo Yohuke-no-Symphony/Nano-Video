@@ -12,6 +12,7 @@ internal sealed partial class SourcePreviewViewModel
     private bool haveStill;
     private bool playSelection;
     private bool scrubbing;
+    private string? renderError;
     private readonly AdaptivePreview adaptive = new();
     private PreviewQuality quality = PreviewQuality.Full;
 
@@ -91,9 +92,9 @@ internal sealed partial class SourcePreviewViewModel
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            if (!token.IsCancellationRequested)
+            if (!token.IsCancellationRequested && stepRequest == id)
             {
-                Error = ex.Message;
+                ReportFailure(current.Asset, ex.Message, ex.StackTrace);
             }
         }
     }
@@ -134,7 +135,7 @@ internal sealed partial class SourcePreviewViewModel
         {
             if (!token.IsCancellationRequested)
             {
-                Error = ex.Message;
+                ReportFailure(current.Asset, ex.Message, ex.StackTrace);
             }
         }
     }
@@ -159,7 +160,7 @@ internal sealed partial class SourcePreviewViewModel
             if (!token.IsCancellationRequested)
             {
                 Pause();
-                Error = ex.Message;
+                ReportFailure(source.Asset, ex.Message, ex.StackTrace);
             }
         }
     }
@@ -187,7 +188,7 @@ internal sealed partial class SourcePreviewViewModel
             Playing = false;
             if (source.Error is { } error)
             {
-                Error = error;
+                ReportFailure(source.Asset, error);
             }
         }
         Present(source.PositionSeconds);
@@ -230,6 +231,7 @@ internal sealed partial class SourcePreviewViewModel
                     divisor == adaptive.Select(quality, true, false, Scale == 0 && IsVideo)))
                 {
                     FrameReady?.Invoke(frame);
+                    renderError = null;
                     if (Playing && IsVideo && Scale == 0 && quality == PreviewQuality.Auto)
                     {
                         adaptive.Observe(divisor, Stopwatch.GetElapsedTime(start).TotalSeconds, timer.Interval.TotalSeconds);
@@ -243,7 +245,11 @@ internal sealed partial class SourcePreviewViewModel
         {
             if (!token.IsCancellationRequested)
             {
-                Error = ex.Message;
+                if (renderError != ex.Message)
+                {
+                    renderError = ex.Message;
+                    ReportFailure(source.Asset, ex.Message, ex.StackTrace);
+                }
                 Pause();
             }
         }
@@ -267,6 +273,7 @@ internal sealed partial class SourcePreviewViewModel
         session?.Dispose();
         session = null;
         rendering = null;
+        renderError = null;
         opening = null;
         stateFile = null;
         Player = null;

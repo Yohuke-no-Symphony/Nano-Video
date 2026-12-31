@@ -193,7 +193,7 @@ For projects with [editor AXAML](editor-windows.md), the workbench also supplies
 | Compilation failure | Locate file, line and column in Console or editor diagnostics. The erroneous draft is already on disk. C# rebuilds affected assemblies and their consumers. HLSL failures block dependent timelines only. Trusted preview can use a previous successful build when available. Fix errors affecting the target before export |
 | Workbench and IDE both changed | Back up both versions outside the project. Merge manually, align editor and disk, then refresh. External conflicts detected during save or undo stop writes |
 | Missing file | Restore the original path and refresh. Missing helpers can break compilation across the project |
-| Manually edited IDE project | The workbench keeps changes and reports them in the status bar. Source refresh still works. Choose Code → Regenerate IDE Project Files. After confirmation the workbench creates timestamped `.bak` copies of existing `.sln` and `.csproj`, then rebuilds them |
+| Manually edited IDE project | The workbench keeps changes and reports the sync failure in Console → History. Source refresh still works. Choose Code → Regenerate IDE Project Files. After confirmation the workbench creates timestamped `.bak` copies of existing `.sln` and `.csproj`, then rebuilds them |
 
 Open unfamiliar projects in safe mode and inspect all scripts first. Trust and Open grants access for this session only. Remembering trust locally records the project path and covers future IDE or Git changes. Workers have current user file and network permissions. Recheck origins on external script import. Clear authorization via Code → Stop and Revoke Trust.
 

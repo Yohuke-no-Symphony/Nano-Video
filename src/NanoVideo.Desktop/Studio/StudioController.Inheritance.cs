@@ -103,7 +103,7 @@ internal sealed partial class StudioController
                 ApplyStructure(TimelineFiles.Capture(file.Document), refresh.Document, "VariantUpdateAction", retained: retained);
                 projectScope = scope;
                 UpdateHistoryLabels();
-                transport.Status = UiLanguage.Format("VariantUpdates", refresh.Updated.Length);
+                LogEditorMessage("Info", "Composition", UiLanguage.Format("VariantUpdates", refresh.Updated.Length));
                 return true;
             }
             else

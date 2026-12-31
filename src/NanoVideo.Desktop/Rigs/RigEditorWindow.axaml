@@ -31,7 +31,7 @@
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,*,Auto" ClipToBounds="True">
+  <Grid RowDefinitions="Auto,*" ClipToBounds="True">
     <Border Background="{DynamicResource WorkbenchSurface}" Padding="4,2">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
         <TabStrip Name="RigMode" SelectedIndex="{Binding Mode, Mode=TwoWay}" VerticalAlignment="Center">
@@ -251,6 +251,5 @@
         </StackPanel>
       </ScrollViewer>
     </Grid>
-    <TextBlock Grid.Row="2" Text="{Binding Status}" IsVisible="{Binding !!Status}" Margin="6,3" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchAccent}"/>
   </Grid>
 </UserControl>

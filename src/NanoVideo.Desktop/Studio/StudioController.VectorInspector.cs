@@ -38,19 +38,30 @@ internal sealed partial class StudioController
     private void BindSequenceDrag(NumericDragLabel drag, Action<double> set)
     {
         drag.Started = BeginNumberDrag;
-        drag.Preview = value =>
+        drag.Preview = value => Apply(value, true);
+        drag.Canceled = () => FinishNumberDrag(null);
+        drag.Completed = value => FinishNumberDrag(() => Apply(value, false));
+        void Apply(double value, bool preview)
         {
             try
             {
-                SequenceEditor.PreviewField(() => set(value));
+                if (preview)
+                {
+                    SequenceEditor.PreviewField(() => set(value));
+                }
+                else
+                {
+                    set(value);
+                }
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException)
             {
-                transport.Status = ex.Message;
+                if (!preview)
+                {
+                    LogTimelineWarning(ex.Message);
+                }
             }
-        };
-        drag.Canceled = () => FinishNumberDrag(null);
-        drag.Completed = value => FinishNumberDrag(() => set(value));
+        }
     }
 
     private Grid SequenceVector(UiLabel title, Vector2 value, Action<Vector2> set, string property,

@@ -161,10 +161,6 @@ internal sealed partial class StudioController
                 {
                     FlushConsole(new("Error", "Asset", error, ProjectName: Document.Name));
                 }
-                if (result.Errors.Count > 0)
-                {
-                    transport.Status = result.Errors[0];
-                }
                 var updated = result.Apply(Document);
                 if (updated != Document)
                 {

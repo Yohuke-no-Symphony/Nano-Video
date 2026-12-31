@@ -49,7 +49,8 @@ internal sealed partial class StudioController
         {
             return false;
         }
-        ReportFailure("Preview", failure, Document.TimelineId);
+        LogEditorMessage("Error", "Preview", CompilationStatus ?? failure.Message,
+            timelineId: Document.TimelineId, stack: failure.StackTrace);
         return true;
     }
 

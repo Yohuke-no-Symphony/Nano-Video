@@ -101,7 +101,7 @@ internal sealed partial class StudioController
         OpenRigPanel(resource, key, () =>
         {
             var vm = new RigAnimatorViewModel(resource, () => Document, LoadRigImage, Save,
-                (command, asset) => _ = RunAsync(() => ResourceCommandAsync(command, asset)));
+                (command, asset) => _ = RunAsync(() => ResourceCommandAsync(command, asset)), ResourceLog(resource));
             vm.ShowFileExtensions = host.Settings.ShowFileExtensions;
             vm.CreateMask = mask => CreateResource(UiLanguage.Get("Animator.Mask"), ".nvasset",
                 key => RigResources.Write(mask with { Id = key }));

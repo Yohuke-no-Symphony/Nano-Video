@@ -128,7 +128,7 @@ internal sealed partial class StudioController
             var asset = RigResources.Read<RigAsset>(resource);
             var model = new RigEditorViewModel(asset,
                 () => Document.Assets.Where(image => image.Kind == AssetKind.Image).ToArray(), Image, Apply,
-                motion => _ = RunAsync(() => ResourceCommandAsync("EditMotion", motion)));
+                motion => _ = RunAsync(() => ResourceCommandAsync("EditMotion", motion)), ResourceLog(resource));
             model.ShowFileExtensions = host.Settings.ShowFileExtensions;
             RigEditorState.Restore(model, owner.Recall(key, "closed:" + key));
             rigEditors.Add(id, model);
@@ -170,7 +170,7 @@ internal sealed partial class StudioController
             }
             if (vm.Dirty || current is null)
             {
-                vm.Status = UiLanguage.Get("InspectorReferenceGone");
+                vm.ReportSourceIssue(UiLanguage.Get("InspectorReferenceGone"));
                 return;
             }
             try
@@ -180,7 +180,7 @@ internal sealed partial class StudioController
             }
             catch (InvalidDataException ex)
             {
-                vm.Status = ex.Message;
+                vm.ReportSourceIssue(ex.Message);
             }
         }
 

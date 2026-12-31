@@ -20,9 +20,13 @@ internal sealed partial class StudioController
 
     private TimelineEditorViewModel SequenceEditor => transport.Editor;
 
+    private void LogTimelineWarning(string message) =>
+        LogEditorMessage("Warning", "Timeline", message, timelineId: Document.TimelineId);
+
     private void InitializeSequenceEditor()
     {
         SequenceEditor.Edited += Edit;
+        SequenceEditor.EditRejected += LogTimelineWarning;
         SequenceEditor.ComponentRules = () => ScriptRules;
         SequenceEditor.CanApplyResource = row => assets.Model.Find(row.Id) == row && !row.Missing && !row.ReadOnly &&
             row.Resource is { } resource && Document.Resources.Contains(resource) &&
