@@ -10,6 +10,10 @@ internal sealed class ConsoleViewModel : ObservableObject
     internal const int HISTORY_CAPACITY = 10000;
     private readonly Queue<ConsoleEntry> history = [];
     private ConsoleEntry[] issues = [];
+    private Dictionary<ConsoleEntry, long> issueOrder = [];
+    private long sequence;
+    private (ConsoleEntry? Entry, long Order) latestIssue;
+    private (ConsoleEntry? Entry, long Order) latestLog;
     private string query = "";
     private bool showHistory;
     private bool errors = true;
@@ -26,7 +30,10 @@ internal sealed class ConsoleViewModel : ObservableObject
         Clear = new RelayCommand(ClearHistory);
     }
 
+    private bool LatestFromHistory => latestLog.Order > latestIssue.Order;
+
     public IRelayCommand Clear { get; }
+    public ConsoleEntry? Latest => LatestFromHistory ? latestLog.Entry : latestIssue.Entry;
     public IReadOnlyList<ConsoleEntry> Rows { get; private set; } = [];
     public string IssuesTitle => $"{UiLanguage.Get("Console.Issues")}  {issues.Length}";
     public string HistoryTitle => $"{UiLanguage.Get("Console.History")}  {history.Count}";
@@ -105,8 +112,22 @@ internal sealed class ConsoleViewModel : ObservableObject
 
     internal void SetIssues(Guid timeline, ConsoleEntry[] entries)
     {
+        // A rescan must not move unchanged findings ahead of more recent logs.
+        var current = new Dictionary<ConsoleEntry, long>(entries.Length);
+        latestIssue = default;
+        foreach (var entry in entries)
+        {
+            var order = issueOrder.TryGetValue(entry, out var original) ? original : ++sequence;
+            current[entry] = order;
+            if (order > latestIssue.Order)
+            {
+                latestIssue = (entry, order);
+            }
+        }
+        issueOrder = current;
         issues = entries;
         active = timeline;
+        OnPropertyChanged(nameof(Latest));
         Refresh();
     }
 
@@ -115,11 +136,13 @@ internal sealed class ConsoleViewModel : ObservableObject
         foreach (var item in entries)
         {
             history.Enqueue(item);
+            latestLog = (item, ++sequence);
             if (history.Count > HISTORY_CAPACITY)
             {
                 history.Dequeue();
             }
         }
+        OnPropertyChanged(nameof(Latest));
         if (ShowHistory)
         {
             Refresh();
@@ -130,14 +153,26 @@ internal sealed class ConsoleViewModel : ObservableObject
         }
     }
 
+    internal void SelectLatest()
+    {
+        if (Latest is not { } entry)
+        {
+            return;
+        }
+        ShowHistory = LatestFromHistory;
+        Selected = Rows.LastOrDefault(row => row == entry || row.Count > 1 && (row with { Count = 1 }) == entry);
+    }
+
     internal void Reset()
     {
         CanReturn = false;
         issues = [];
-        history.Clear();
+        issueOrder.Clear();
+        latestIssue = default;
+        sequence = 0;
         Selected = null;
         ShowHistory = false;
-        Refresh();
+        ClearHistory();
     }
 
     private void Update<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
@@ -151,6 +186,8 @@ internal sealed class ConsoleViewModel : ObservableObject
     private void ClearHistory()
     {
         history.Clear();
+        latestLog = default;
+        OnPropertyChanged(nameof(Latest));
         Refresh();
     }
 

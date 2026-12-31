@@ -159,7 +159,7 @@ internal sealed partial class StudioController
                 }
                 foreach (var error in result.Errors)
                 {
-                    console.Model.Append([new("Error", "Asset", error, ProjectName: Document.Name)]);
+                    FlushConsole(new("Error", "Asset", error, ProjectName: Document.Name));
                 }
                 if (result.Errors.Count > 0)
                 {

@@ -3,7 +3,8 @@
              xmlns:local="using:NanoVideo.Desktop.Diagnostics"
              xmlns:wb="using:NanoVideo.Desktop.Workbench"
              x:Class="NanoVideo.Desktop.Diagnostics.ConsoleView"
-             x:DataType="local:ConsoleViewModel">
+             x:DataType="local:ConsoleViewModel"
+             Container.Sizing="Width">
   <UserControl.Styles>
     <Style Selector="ListBoxItem">
       <Setter Property="Padding" Value="8,3" />
@@ -11,22 +12,25 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-      <Setter Property="Background" Value="#27413E" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
     </Style>
     <Style Selector="TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <Style Selector="wb|WorkbenchIcon">
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="#9ABBE0" />
-    </Style>
-    <Style Selector="wb|WorkbenchIcon.warning">
-      <Setter Property="Foreground" Value="#EABA7C" />
-    </Style>
-    <Style Selector="wb|WorkbenchIcon.error">
-      <Setter Property="Foreground" Value="#FF8880" />
+    <Style Selector="ToggleButton.level">
+      <Setter Property="ContentTemplate">
+        <DataTemplate x:DataType="x:String">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <wb:WorkbenchIcon Classes="console" Kind="{Binding $parent[ToggleButton].Tag}" />
+            <TextBlock Text="{Binding .}" />
+          </StackPanel>
+        </DataTemplate>
+      </Setter>
+      <Style Selector="^:unchecked wb|WorkbenchIcon">
+        <Setter Property="Opacity" Value="0.5" />
+      </Style>
     </Style>
     <Style Selector="ToggleButton, Button">
       <Setter Property="FontSize" Value="12" />
@@ -35,20 +39,28 @@
       <Setter Property="Margin" Value="1,2" />
     </Style>
     <Style Selector="ToggleButton:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="#284841" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
     </Style>
+    <ContainerQuery Query="max-width:900">
+      <Style Selector="ToggleButton">
+        <Setter Property="Padding" Value="4,2" />
+      </Style>
+      <Style Selector="WrapPanel.history TextBox">
+        <Setter Property="MaxWidth" Value="156" />
+      </Style>
+    </ContainerQuery>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource WorkbenchBackground}">
-    <WrapPanel Margin="5,2">
+    <WrapPanel x:Name="Toolbar" Classes.history="{Binding ShowHistory}" Margin="5,2">
       <Button Classes="tool" IsVisible="{Binding CanReturn}" Click="OnReturn" ToolTip.Tip="{DynamicResource NV.Console.Return}" AutomationProperties.Name="{DynamicResource NV.Console.Return}">
         <wb:WorkbenchIcon Kind="Undo" />
       </Button>
       <ToggleButton x:Name="Issues" IsChecked="{Binding ShowIssues, Mode=OneWay}" Click="OnIssues" Content="{Binding IssuesTitle}" />
       <ToggleButton x:Name="History" IsChecked="{Binding ShowHistory, Mode=OneWay}" Click="OnHistory" Content="{Binding HistoryTitle}" />
-      <ToggleButton IsChecked="{Binding Errors, Mode=TwoWay}" Content="{DynamicResource NV.Console.Errors}" Margin="9,2,1,2" />
-      <ToggleButton IsChecked="{Binding Warnings, Mode=TwoWay}" Content="{DynamicResource NV.Console.Warnings}" />
-      <ToggleButton IsChecked="{Binding Messages, Mode=TwoWay}" Content="{DynamicResource NV.Console.Messages}" />
+      <ToggleButton Classes="level" Tag="CloseCircle" IsChecked="{Binding Errors, Mode=TwoWay}" Content="{DynamicResource NV.Console.Errors}" Margin="9,2,1,2" />
+      <ToggleButton Classes="level" Tag="Alert" IsChecked="{Binding Warnings, Mode=TwoWay}" Content="{DynamicResource NV.Console.Warnings}" />
+      <ToggleButton Classes="level" Tag="Information" IsChecked="{Binding Messages, Mode=TwoWay}" Content="{DynamicResource NV.Console.Messages}" />
       <ToggleButton IsChecked="{Binding ActiveOnly, Mode=TwoWay}" Content="{DynamicResource NV.Console.Active}" />
       <ToggleButton IsChecked="{Binding Collapse, Mode=TwoWay}" Content="{DynamicResource NV.Console.Collapse}" IsVisible="{Binding ShowHistory}" />
       <Button Classes="tool" IsVisible="{Binding ShowHistory}" Command="{Binding Clear}" ToolTip.Tip="{DynamicResource NV.Tasks.Clear}" AutomationProperties.Name="{DynamicResource NV.Tasks.Clear}">
@@ -57,24 +69,27 @@
       <Button Classes="tool" Click="OnRefresh" ToolTip.Tip="{DynamicResource NV.Refresh}" AutomationProperties.Name="{DynamicResource NV.Refresh}">
         <wb:WorkbenchIcon Kind="Refresh" />
       </Button>
-      <TextBox Text="{Binding Query, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.Console.Search}" Width="196" Height="25" MinHeight="25" Margin="5,2" Padding="6,2" FontSize="12" />
+      <TextBox Text="{Binding Query, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.Console.Search}"
+               ToolTip.Tip="{DynamicResource NV.Console.Search}" Width="196" Height="25" MinHeight="25" Margin="5,2" Padding="6,2" FontSize="12" />
     </WrapPanel>
     <ListBox x:Name="MessagesList" Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+             MinHeight="34" AutoScrollToSelectedItem="True"
              DoubleTapped="OnDoubleTapped" KeyDown="OnKeyDown" Background="Transparent" BorderThickness="0"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="local:ConsoleEntry">
           <Grid ColumnDefinitions="18,Auto,*,Auto" ColumnSpacing="8">
-            <wb:WorkbenchIcon Kind="{Binding Icon}" Classes.warning="{Binding Warning}" Classes.error="{Binding Error}" />
-            <TextBlock Grid.Column="1" Text="{Binding Source}" Foreground="#92A8A4" />
+            <wb:WorkbenchIcon Classes="console" Kind="{Binding Icon}" />
+            <TextBlock Grid.Column="1" Text="{Binding Source}" Foreground="{DynamicResource WorkbenchMuted}" />
             <TextBlock Grid.Column="2" Text="{Binding Title}" MaxLines="1" />
-            <TextBlock Grid.Column="3" Text="{Binding Location}" MaxWidth="260" Foreground="#A4ADB3" />
+            <TextBlock Grid.Column="3" Text="{Binding Location}" MaxWidth="260" Foreground="{DynamicResource WorkbenchMuted}" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Grid.Row="1" Text="{Binding EmptyTitle}" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Foreground="#8E999F" IsHitTestVisible="False" />
-    <Border Grid.Row="2" IsVisible="{Binding HasDetails}" BorderBrush="#42494E" BorderThickness="0,1,0,0" Padding="7,3">
+    <TextBlock Grid.Row="1" Text="{Binding EmptyTitle}" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" IsHitTestVisible="False" />
+    <Border x:Name="Details" Grid.Row="2" IsVisible="{Binding HasDetails}" BorderBrush="{DynamicResource WorkbenchBorder}"
+            BorderThickness="0,1,0,0" Padding="7,3" ClipToBounds="True">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
         <ScrollViewer MaxHeight="92">
           <SelectableTextBlock Text="{Binding Selected.Details}" FontSize="12" TextWrapping="Wrap" />

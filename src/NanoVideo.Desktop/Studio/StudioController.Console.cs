@@ -28,6 +28,12 @@ internal sealed partial class StudioController
     private void InitializeConsole()
     {
         Window.SetPanel(WorkbenchPanel.Console, console);
+        Window.ConsoleStatus.DataContext = console.Model;
+        Window.ConsoleStatus.Click += (_, _) =>
+        {
+            Window.ShowPanel(WorkbenchPanel.Console);
+            console.Model.SelectLatest();
+        };
         console.Locate += (item, target) => _ = RunAsync(() => LocateConsoleAsync(item, target));
         console.RefreshRequested += QueueInspection;
         console.ReturnRequested += () => _ = RunAsync(ReturnFromConsoleAsync);
@@ -40,25 +46,7 @@ internal sealed partial class StudioController
             consoleBookmarks.Clear();
             console.Model.Reset();
         };
-        consoleTimer.Tick += (_, _) =>
-        {
-            if (!consolePending.Reader.TryPeek(out _))
-            {
-                return;
-            }
-            var batch = new List<ConsoleEntry>();
-            while (batch.Count < ConsoleViewModel.HISTORY_CAPACITY && consolePending.Reader.TryRead(out var item))
-            {
-                if (item.Session == consoleSession)
-                {
-                    batch.Add(item.Entry);
-                }
-            }
-            if (batch.Count > 0)
-            {
-                console.Model.Append(batch);
-            }
-        };
+        consoleTimer.Tick += (_, _) => FlushConsole();
         consoleTimer.Start();
         Window.Closed += (_, _) =>
         {
@@ -68,6 +56,31 @@ internal sealed partial class StudioController
             inspection?.Cancel();
             consolePending.Writer.TryComplete();
         };
+    }
+
+    internal void FlushConsole(ConsoleEntry? finalEntry = null)
+    {
+        if (finalEntry is null && !consolePending.Reader.TryPeek(out _))
+        {
+            return;
+        }
+        var batch = new List<ConsoleEntry>();
+        while (batch.Count < ConsoleViewModel.HISTORY_CAPACITY && consolePending.Reader.TryRead(out var item))
+        {
+            if (item.Session == consoleSession)
+            {
+                batch.Add(item.Entry);
+            }
+        }
+        // Keep buffered script output ahead of the operation's failure in the same UI update.
+        if (finalEntry is not null)
+        {
+            batch.Add(finalEntry);
+        }
+        if (batch.Count > 0)
+        {
+            console.Model.Append(batch);
+        }
     }
 
     private void QueueInspection() => _ = RefreshDiagnosticsAsync();
@@ -94,6 +107,7 @@ internal sealed partial class StudioController
             var entries = await Task.Run(() => new ProjectDiagnostics(file).Inspect(diagnostics, token), token);
             if (!token.IsCancellationRequested)
             {
+                FlushConsole();
                 console.Model.SetIssues(file.Document.TimelineId, [.. entries, .. VariantIssues(file.Document)]);
             }
         }
@@ -104,6 +118,7 @@ internal sealed partial class StudioController
         {
             if (!token.IsCancellationRequested)
             {
+                FlushConsole();
                 console.Model.SetIssues(file.Document.TimelineId, [new("Error", "Asset", error.Message)]);
             }
         }
@@ -139,8 +154,8 @@ internal sealed partial class StudioController
 
     private void ReportFailure(string origin, Exception error, Guid timeline)
     {
-        console.Model.Append([new("Error", origin, error.Message, TimelineId: timeline,
-            Stack: error.StackTrace ?? "", Time: DateTime.Now)]);
+        FlushConsole(new("Error", origin, error.Message, TimelineId: timeline,
+            Stack: error.StackTrace ?? "", Time: DateTime.Now));
     }
 
     internal async Task LocateConsoleAsync(ConsoleEntry entry, string target = "Default")

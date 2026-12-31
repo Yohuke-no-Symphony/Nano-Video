@@ -581,8 +581,8 @@ internal sealed partial class StudioController
                 {
                     if (session == consoleSession)
                     {
-                        console.Model.Append([new("Warning", "Export", UiLanguage.Format("VersionRetentionFailed", error.Message),
-                            TimelineId: snapshot.Document.TimelineId, Time: DateTime.Now)]);
+                        FlushConsole(new("Warning", "Export", UiLanguage.Format("VersionRetentionFailed", error.Message),
+                            TimelineId: snapshot.Document.TimelineId, Time: DateTime.Now));
                     }
                 }
             }

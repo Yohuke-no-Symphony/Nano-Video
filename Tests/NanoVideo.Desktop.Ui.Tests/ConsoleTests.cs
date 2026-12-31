@@ -23,6 +23,142 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class ConsoleTests
 {
     [Fact]
+    public void LatestTracksNewFindingsAndLogsAcrossRescansAndFilters()
+    {
+        var model = new ConsoleViewModel();
+        var timeline = Guid.NewGuid();
+        var warning = new ConsoleEntry("Warning", "Asset", "missing");
+        var error = new ConsoleEntry("Error", "Script", "CS0103");
+        var log = new ConsoleEntry("Log", "Preview", "ready");
+        model.SetIssues(timeline, [warning]);
+        Assert.Equal(warning, model.Latest);
+        model.Append([log]);
+        model.SetIssues(timeline, [warning with { }]);
+        model.Messages = false;
+        model.Query = "no matches";
+        Assert.Empty(model.Rows);
+        Assert.Equal(log, model.Latest);
+        model.SetIssues(timeline, [error, warning]);
+        Assert.Equal(error, model.Latest);
+        model.SetIssues(timeline, [warning]);
+        Assert.Equal(log, model.Latest);
+        model.Clear.Execute(null);
+        Assert.Equal(warning, model.Latest);
+        model.SetIssues(timeline, []);
+        Assert.Null(model.Latest);
+        model.Append([log]);
+        model.Reset();
+        Assert.Null(model.Latest);
+    }
+
+    [AvaloniaFact]
+    public void StatusShowsTheLatestEntryAndOpensItsConsoleTabAtMinimumWidth()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-console-status-");
+        var window = App.CreateMainWindow();
+        var studio = new StudioController(window, new(root.FullName));
+        var model = studio.ConsoleModel;
+        try
+        {
+            window.Width = window.MinWidth;
+            window.Height = 620;
+            window.Show();
+            using var initial = window.CaptureRenderedFrame();
+            var status = window.ConsoleStatus;
+            Assert.False(status.IsVisible);
+            var issue = new ConsoleEntry("Warning", "Asset", "Missing font");
+            model.SetIssues(Guid.NewGuid(), [issue]);
+            window.UpdateLayout();
+            var icon = Assert.Single(status.GetVisualDescendants().OfType<WorkbenchIcon>());
+            var text = Assert.Single(status.GetVisualDescendants().OfType<TextBlock>());
+            Assert.Equal(issue.Icon, icon.Kind);
+            Assert.Equal(issue.Message, text.Text);
+            var log = studio.OutputLog(Guid.NewGuid(), null);
+            log(new("Log", "starting", null, 0, 0, "", null));
+            studio.FlushConsole();
+            Assert.Equal("starting", text.Text);
+            Assert.Equal("Information", icon.Kind);
+            log(new("Log", "preparing", null, 0, 0, "", null));
+            var failure = new ConsoleEntry("Error", "Export", new string('x', 300) + "\nnext line");
+            studio.FlushConsole(failure);
+            studio.FlushConsole();
+            window.UpdateLayout();
+            Assert.True(status.IsVisible);
+            Assert.Equal(failure.Icon, icon.Kind);
+            Assert.Equal(failure.Message, text.Text);
+            Assert.Equal(failure.Message, ToolTip.GetTip(status));
+            Assert.True(status.Bounds.Width > 0 && status.Bounds.Right < window.CanvasSize.Bounds.Left);
+            Assert.True(window.FrameRate.Bounds.Right <= window.ClientSize.Width);
+            status.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var opened = window.CaptureRenderedFrame();
+            Assert.True(model.ShowHistory);
+            Assert.Equal(["starting", "preparing", failure.Message], model.Rows.Select(row => row.Message));
+            Assert.Equal(failure, model.Selected);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ConsoleView>());
+            Assert.True(view.MessagesList.Bounds.Height >= 25);
+            Assert.True(view.MessagesList.Bounds.Bottom <= view.Details.Bounds.Top);
+            Assert.True(view.Details.Bounds.Bottom <= view.Bounds.Height);
+            model.Append([failure]);
+            status.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(2, model.Selected?.Count);
+            model.Clear.Execute(null);
+            status.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(model.ShowIssues);
+            Assert.Equal(issue, model.Selected);
+            model.Reset();
+            Assert.False(status.IsVisible);
+            Assert.True(window.ProjectName.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void LevelFiltersAndRowsUseTheSameThreeDistinctIcons()
+    {
+        var view = new ConsoleView();
+        var window = new Window { Width = 860, Height = 240, Content = view };
+        var entries = new ConsoleEntry[]
+        {
+            new("Error", "Script", "CS0103"),
+            new("Warning", "Shader", "unused"),
+            new("Info", "Composition", "pending")
+        };
+        view.Model.SetIssues(Guid.NewGuid(), entries);
+        try
+        {
+            window.Show();
+            using var frame = window.CaptureRenderedFrame();
+            var shapes = new HashSet<string>();
+            foreach (var (entry, key) in entries.Zip(new[] { "Console.Errors", "Console.Warnings", "Console.Messages" }))
+            {
+                var filter = view.GetVisualDescendants().OfType<ToggleButton>()
+                    .Single(button => Equals(button.Content, UiLanguage.Get(key)));
+                var icon = Assert.Single(filter.GetVisualDescendants().OfType<WorkbenchIcon>());
+                var row = view.GetVisualDescendants().OfType<ListBoxItem>().Single(item => Equals(item.DataContext, entry));
+                var rowIcon = Assert.Single(row.GetVisualDescendants().OfType<WorkbenchIcon>());
+                Assert.Equal(entry.Icon, icon.Kind);
+                Assert.Equal(icon.Kind, rowIcon.Kind);
+                Assert.Equal(icon.Foreground, rowIcon.Foreground);
+                Assert.True(shapes.Add(WorkbenchIcon.PathData(icon.Kind)));
+                filter.IsChecked = false;
+                Assert.DoesNotContain(entry, view.Model.Rows);
+                Assert.True(icon.Opacity < 1);
+                filter.IsChecked = true;
+                Assert.Equal(1, icon.Opacity);
+                window.UpdateLayout();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     public void ThirtySixThousandLogsKeepTheNewestHistoryAndDistinctInstances()
     {
         var model = new ConsoleViewModel();
@@ -38,6 +174,7 @@ public sealed class ConsoleTests
                     EffectId: index % 2 == 0 ? first : second, Line: 12, Frame: index)));
         }
         Assert.Equal(problem, Assert.Single(model.Rows));
+        Assert.Equal(35999, model.Latest?.Frame);
         model.ShowHistory = true;
         Assert.Equal(2, model.Rows.Count);
         Assert.Equal(ConsoleViewModel.HISTORY_CAPACITY, model.Rows.Sum(row => row.Count));

@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wb="using:NanoVideo.Desktop.Workbench"
         xmlns:vm="using:NanoVideo.Desktop.ViewModels"
+        xmlns:diagnostics="using:NanoVideo.Desktop.Diagnostics"
         xmlns:tasks="using:NanoVideo.Desktop.Tasks"
         x:Class="NanoVideo.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -57,11 +58,21 @@
     <Border Grid.Row="2" Padding="12,0" Background="{DynamicResource WorkbenchSurface}"
             BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
-        <Path Data="M1 1 H8 L12 5 V15 H1 Z M8 1 V5 H12 M4 8 H9 M4 11 H8"
+        <Path IsVisible="{Binding !#ConsoleStatus.IsVisible}" Data="M1 1 H8 L12 5 V15 H1 Z M8 1 V5 H12 M4 8 H9 M4 11 H8"
               Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.2" StrokeJoin="Round"
               Width="13" Height="16" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" x:Name="ProjectName" Text="{Binding Project.Name}" FontSize="12"
+        <TextBlock Grid.Column="1" x:Name="ProjectName" IsVisible="{Binding !#ConsoleStatus.IsVisible}" Text="{Binding Project.Name}" FontSize="12"
                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <Button Grid.ColumnSpan="2" x:Name="ConsoleStatus" Classes="flat" x:DataType="diagnostics:ConsoleViewModel"
+                DataContext="{x:Null}" IsVisible="{Binding Latest, FallbackValue=False, Converter={x:Static ObjectConverters.IsNotNull}}"
+                MinHeight="0" Height="25" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                AutomationProperties.Name="{DynamicResource NV.Panel.Console}" ToolTip.Tip="{Binding Latest.Message}">
+          <Grid ColumnDefinitions="16,*" ColumnSpacing="7">
+            <wb:WorkbenchIcon Classes="console" Kind="{Binding Latest.Icon}" />
+            <TextBlock Grid.Column="1" Text="{Binding Latest.Message}" FontSize="12" MaxLines="1"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" MaxWidth="360" ClipToBounds="True">
           <TextBlock Text="{Binding ScriptProjectError}" ToolTip.Tip="{Binding ScriptProjectError}"
                      IsVisible="{Binding ScriptProjectError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"

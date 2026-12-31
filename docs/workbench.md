@@ -36,6 +36,8 @@ Expand a property's driver controls to enable, adjust and reorder drivers indivi
 
 ## Locate problems from Console
 
+The bottom bar shows the latest new issue or log entry, even when Console is closed or filtered. Hover to read the full message. Click to open the corresponding Console tab and select the entry if it matches the current filters. When no entries remain, the bar shows the project name.
+
 In View → Console, Current Issues tracks project and source changes, removing resolved problems. Runtime Logs keeps the latest 10,000 preview and export messages for this project session including [script output](scripting.md). Filter by errors, warnings and information, restrict to the current timeline, search files, messages or stacks, or collapse duplicates. Clearing logs preserves current issues.
 
 Select a record for details. Available references enable navigation to source, project asset, graph or timeline. Timeline navigation switches to the owner, expands parent groups and selects the clip or instance. Records with frame numbers also move the playhead. Open compilation errors at script or include line and column. See [External editors](script-projects.md). Use Return to Previous View after navigation to restore composition, selection and playhead.

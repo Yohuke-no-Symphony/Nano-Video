@@ -11,7 +11,13 @@ internal sealed partial class ConsoleView : UserControl
     {
         InitializeComponent();
         DataContext = Model;
+        SizeChanged += (_, _) => SizeDetails();
+        Toolbar.SizeChanged += (_, _) => SizeDetails();
     }
+
+    // Keep one complete row visible when the toolbar wraps in a short dock.
+    private void SizeDetails() =>
+        Details.MaxHeight = Math.Max(0, Bounds.Height - Toolbar.DesiredSize.Height - MessagesList.MinHeight);
 
     internal ConsoleViewModel Model { get; } = new();
     internal event Action<ConsoleEntry, string>? Locate;

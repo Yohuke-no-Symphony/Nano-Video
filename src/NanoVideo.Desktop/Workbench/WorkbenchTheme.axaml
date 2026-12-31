@@ -35,6 +35,8 @@
           <SolidColorBrush x:Key="WorkbenchAxisZ" Color="#91B8F5" />
           <SolidColorBrush x:Key="WorkbenchAxisW" Color="#C5A1FF" />
           <SolidColorBrush x:Key="WorkbenchWarning" Color="#E5AC74" />
+          <SolidColorBrush x:Key="WorkbenchError" Color="#FF8880" />
+          <SolidColorBrush x:Key="WorkbenchInfo" Color="#91C5F5" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="WorkbenchBackground" Color="#F6F7F9" />
@@ -65,6 +67,8 @@
           <SolidColorBrush x:Key="WorkbenchAxisZ" Color="#26599F" />
           <SolidColorBrush x:Key="WorkbenchAxisW" Color="#6736AA" />
           <SolidColorBrush x:Key="WorkbenchWarning" Color="#98430F" />
+          <SolidColorBrush x:Key="WorkbenchError" Color="#BA282D" />
+          <SolidColorBrush x:Key="WorkbenchInfo" Color="#1665A4" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <x:Double x:Key="EditorToolSize">28</x:Double>
@@ -164,6 +168,16 @@
   <Style Selector=".editorPanel CheckBox">
     <Setter Property="FontSize" Value="12"/>
     <Setter Property="MinHeight" Value="{DynamicResource EditorToolSize}"/>
+  </Style>
+  <Style Selector="wb|WorkbenchIcon.console">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchInfo}" />
+    <Style Selector="^[Kind=Alert]">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}" />
+    </Style>
+    <Style Selector="^[Kind=CloseCircle]">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchError}" />
+    </Style>
   </Style>
   <Style Selector="wb|WorkbenchIcon.asset">
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />

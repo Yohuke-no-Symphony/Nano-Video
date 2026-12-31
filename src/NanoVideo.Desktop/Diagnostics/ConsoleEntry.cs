@@ -11,7 +11,7 @@ internal sealed record ConsoleEntry(string Level, string Origin, string Message,
 {
     public bool Error => Level == "Error";
     public bool Warning => Level == "Warning";
-    public string Icon => Warning || Error ? "Warning" : "About";
+    public string Icon => Error ? "CloseCircle" : Warning ? "Alert" : "Information";
     public string Title => Count == 1 ? Message : $"×{Count}  {Message}";
     public string Location => Line > 0 ? $"{Path} ({Line},{Column})" : Path ?? "";
     public string Source => UiLanguage.Get("Console." + Origin);
