@@ -140,6 +140,25 @@ public sealed class PreviewSchedulerTests
     }
 
     [Fact]
+    public void FullScrubReusesTheSameExactFrameAndChangesDirectionWithoutAQualityReset()
+    {
+        var scheduler = new PreviewScheduler();
+        scheduler.Configure(PreviewCadence.Create(new(60), 0, 0, 4), false);
+        var forward = scheduler.Select(119d / 60, PreviewQuality.Full, true, false, 0, out _)!.Value;
+        var reverse = scheduler.Select(73d / 60, PreviewQuality.Full, true, false, 0, out _)!.Value;
+        Assert.Equal(119, forward.SourceFrame);
+        Assert.Equal(73, reverse.SourceFrame);
+        Assert.True(reverse.Exact);
+        Assert.False(reverse.Invalidate);
+        Assert.False(reverse.Simplified);
+        Assert.Equal(1, reverse.OutputDivisor);
+        Assert.Null(scheduler.Select(73d / 60, PreviewQuality.Full, false, false, 0, out _));
+        var release = scheduler.Select(.5, PreviewQuality.Full, false, false, 0, out _)!.Value;
+        Assert.Equal(30, release.SourceFrame);
+        Assert.True(release.CancelSeek);
+    }
+
+    [Fact]
     public void AnUpperLimitDoesNotInventFramesOrAccumulateNtscRoundingErrors()
     {
         var slow = new FrameRate(30000, 1001);

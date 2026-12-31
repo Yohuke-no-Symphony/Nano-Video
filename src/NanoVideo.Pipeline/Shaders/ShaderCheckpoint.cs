@@ -13,7 +13,8 @@ internal sealed class ShaderCheckpoint : IDisposable
         {
             foreach (var (key, history) in histories)
             {
-                var snapshot = history.Capture();
+                // ShaderPlayback restores strictly before the requested frame, including reverse seeks.
+                var snapshot = history.CaptureForNextFrame();
                 Entries.Add(key, snapshot);
                 ByteCount += snapshot.ByteCount;
             }

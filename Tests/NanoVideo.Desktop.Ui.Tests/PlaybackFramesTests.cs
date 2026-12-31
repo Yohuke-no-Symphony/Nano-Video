@@ -71,6 +71,52 @@ public sealed class PlaybackFramesTests : IDisposable
     }
 
     [Fact]
+    public async Task ResumeOwnsOnlyTheMatchingFullScrubRecordingAfterTheQueueIsCleared()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var clip = new Clip(Guid.NewGuid(), "Shape", ClipKind.Shape, 0, 3) { Shape = new() };
+        var track = new Track(Guid.NewGuid(), "Layer", TrackKind.Standard) { Clips = [clip] };
+        var document = new ProjectDocument("Scrub", 8, 8, new(60)) { Sequence = new() { Tracks = [track] } };
+        using var pipeline = await FramePipeline.LoadAsync(ProjectCreationService.Create(folder.FullName, document), token);
+        var frames = new PlaybackFrames();
+        var full = new PreviewRender { Exact = true, ReplayedFrames = 4 };
+        var active = new PreviewRequest(pipeline, new(119, document.FrameRate), token, 5, full, null, 0, false)
+        {
+            InteractiveSeek = true
+        };
+        using var recorder = new SKPictureRecorder();
+        recorder.BeginRecording(SKRect.Create(8, 8)).Clear(SKColors.Teal);
+        frames.Enqueue(active, recorder.EndRecording(), 119d / 60);
+        var sample = new PreviewSample(119, new());
+        var next = new PreviewRequest(pipeline, active.Frame, token, 6, sample.Render, sample, 1, false)
+        {
+            ResumeFrom = 5, Slot = new(47, new(24))
+        };
+        try
+        {
+            Assert.Null(frames.CopyScrubFrame(next with { ResumeFrom = 4 }));
+            Assert.Null(frames.CopyScrubFrame(next with { Frame = new(117, document.FrameRate) }));
+            Assert.Null(frames.CopyScrubFrame(next with { Profile = new(4) }));
+            Assert.Null(frames.CopyScrubFrame(next with { Profile = new() { Simplified = true } }));
+            Assert.Null(frames.CopyScrubFrame(next with { Token = new(true) }));
+            Assert.False(sample.ReusedScrub);
+            using var copy = frames.CopyScrubFrame(next);
+            Assert.NotNull(copy);
+            frames.Clear();
+            using var bitmap = new SKBitmap(8, 8);
+            using var canvas = new SKCanvas(bitmap);
+            canvas.DrawPicture(copy);
+            Assert.Equal(SKColors.Teal, bitmap.GetPixel(4, 4));
+            Assert.True(sample.ReusedScrub);
+            Assert.Same(full, sample.Render);
+        }
+        finally
+        {
+            frames.Clear();
+        }
+    }
+
+    [Fact]
     public async Task GapHoldsLastDueFrameAndOldGenerationsCannotPresent()
     {
         var token = TestContext.Current.CancellationToken;

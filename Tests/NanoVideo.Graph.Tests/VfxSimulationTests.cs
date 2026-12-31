@@ -77,6 +77,36 @@ public sealed class VfxSimulationTests
     }
 
     [Fact]
+    public void ScrubAndFollowingFrameRetainMaskedParticlesTrailsAndFractionalEmission()
+    {
+        var settings = new VfxSettings
+        {
+            Shape = VfxShape.Mask, EmitterMask = new VfxMask(2, 2, [0, 255, 128, 0]),
+            Burst = 13, Rate = 57.5, Lifetime = 1.2, LifetimeSpread = .4, Seed = 7,
+            TrailSeconds = .17, Velocity = new(.23, -.12), Wind = new(.01, .01)
+        };
+        var scrub = new VfxSimulation();
+        foreach (var index in new[] { 119, 73, 73, 74, 6, 7, 139, 140 })
+        {
+            var reference = new VfxSimulation();
+            for (var frame = 0; frame <= index; frame++)
+            {
+                reference.Seek(frame / 60d, _ => settings);
+            }
+            var displayed = scrub.Seek(index / 60d, _ => settings);
+            Assert.NotEmpty(displayed.Particles);
+            Assert.NotEmpty(displayed.Trails);
+            var expected = reference.Capture();
+            var actual = scrub.Capture();
+            Assert.Equal(expected.Tick, actual.Tick);
+            Assert.Equal(expected.Emitted, actual.Emitted);
+            Assert.Equal(expected.RateRemainder, actual.RateRemainder);
+            Assert.Equal(expected.Particles, actual.Particles);
+            Assert.Equal(expected.Trails, actual.Trails);
+        }
+    }
+
+    [Fact]
     public void FastParticleCannotCrossASinglePixelObstacle()
     {
         var mask = new byte[101 * 3];

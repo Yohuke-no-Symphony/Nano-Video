@@ -5,8 +5,23 @@ using SkiaSharp;
 
 namespace NanoVideo.Pipeline;
 
-internal sealed class PreviewVideoFrames(long budget = 64L * 1024 * 1024)
+internal sealed class PreviewVideoFrames
 {
+    private readonly long budget;
+    private readonly VideoFrameNeighborhood? neighbors;
+
+    internal PreviewVideoFrames(long budget = 64L * 1024 * 1024, bool cacheNeighbors = false)
+    {
+        // Reserve disjoint space before seeking. A canceled decoder may already have stored
+        // several intervals without returning a BGRA frame to trigger managed eviction.
+        var nativeBytes = cacheNeighbors ? Math.Clamp(budget - 64L * 1024 * 1024, 0, budget / 4 * 3) : 0;
+        this.budget = budget - nativeBytes;
+        neighbors = nativeBytes > 0 ? new(nativeBytes) : null;
+    }
+
+    internal long NeighborHits => neighbors?.Hits ?? 0;
+    internal long NeighborBytes => neighbors?.Bytes ?? 0;
+
     private const int CACHE_FRAMES = 256;
     private readonly LinkedList<(VideoSource Source, string? Backend, int Divisor, VideoFrameStorage Storage, double End)> recent = [];
     private long bytes;
@@ -62,9 +77,10 @@ internal sealed class PreviewVideoFrames(long budget = 64L * 1024 * 1024)
     }
 
     internal async Task<VideoFrameStorage> AcquireOriginalAsync(VideoSource source, double seconds,
-        PreviewRender? request, CancellationToken token)
+        PreviewRender? request, CancellationToken token, CancellationToken superseded = default)
     {
         token.ThrowIfCancellationRequested();
+        superseded.ThrowIfCancellationRequested();
         if (Find(source, seconds, 1) is { } hit)
         {
             if (request is not null)
@@ -75,9 +91,9 @@ internal sealed class PreviewVideoFrames(long budget = 64L * 1024 * 1024)
         }
         if ((long)source.Width * source.Height * 4 > budget)
         {
-            return await source.AcquireFrameAsync(seconds, token).ConfigureAwait(false);
+            return await source.AcquireFrameAsync(seconds, token, superseded).ConfigureAwait(false);
         }
-        var (original, end) = await source.AcquireWindowAsync(seconds, token).ConfigureAwait(false);
+        var (original, end) = await source.AcquireWindowAsync(seconds, token, superseded, neighbors).ConfigureAwait(false);
         Remember(source, 1, original, end);
         return original;
     }
@@ -135,6 +151,7 @@ internal sealed class PreviewVideoFrames(long budget = 64L * 1024 * 1024)
             }
             recent.Clear();
             imported.Clear();
+            neighbors?.Dispose();
             bytes = 0;
         }
     }

@@ -1,17 +1,19 @@
 namespace NanoVideo.Rendering;
 
-/// <summary>Retains the current frame and the previous frame needed to recompute it. Resources remain on the original device and subsequent writes use copy-on-write.</summary>
+/// <summary>Retains feedback on the original device with copy-on-write. Only a full snapshot also keeps the previous frame for redrawing.</summary>
 public sealed class ShaderSnapshot : IDisposable
 {
-    internal ShaderSnapshot(ShaderStorage storage, long? frameIndex, ShaderBackend? backend)
+    internal ShaderSnapshot(ShaderStorage storage, long? frameIndex, ShaderBackend? backend, bool nextFrameOnly)
     {
-        Storage = ShaderStorage.Create(storage);
+        Storage = ShaderStorage.Create(storage, nextFrameOnly);
+        NextFrameOnly = nextFrameOnly;
         FrameIndex = frameIndex;
         Backend = backend;
         ByteCount = ShaderNative.HistoryBytes(Storage);
     }
 
     public long? FrameIndex { get; }
+    public bool NextFrameOnly { get; }
     public long ByteCount { get; }
     public ShaderBackend? Backend { get; }
     internal ShaderStorage Storage { get; }

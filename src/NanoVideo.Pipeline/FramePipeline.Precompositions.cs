@@ -50,6 +50,7 @@ internal sealed partial class FramePipeline
         child.requestedPings.Value = requestedPings.Value;
         var recording = previewRecording.Value;
         child.previewRecording.Value = recording?.ForChild();
+        child.exportRecording.Value = exportRecording.Value?.ForChild();
         var seconds = clip.SourceSeconds;
         var rate = child.file.Document.FrameRate;
         if (clip.Clip.ExtendSource && seconds >= child.Duration && child.Duration > 0)

@@ -14,6 +14,8 @@ Dragging external media to Project copies it into project `Assets/` and register
 
 `MediaProbe.ReadAsync` reads duration, stream types and rotated display dimensions, excluding embedded covers in audio files. `VideoSource.GetFrameAsync` takes mapped source time and selects decoded frames by presentation timestamp. Variable-rate video holds the preceding frame between timestamps. Sequential playback reuses the decoder. Uncached backward seeks and distant jumps decode again from a keyframe. The default 64 MiB cache holds at least two frames to establish display intervals. Closing cancels in-flight requests and releases native sessions and caches.
 
+The native window read returns the next distinct presentation timestamp with the selected frame. Only the last image at a repeated timestamp owns the interval. Older libraries can still determine the boundary with a second read. During scrubbing, a session can reuse exact source intervals and already downloaded color planes. Native surfaces are retained only for supported decoder pools. A superseded read leaves the session open and the next read seeks again. Hard cancellation closes the session.
+
 Preview and export share the frame API and get decoder modes from local and timeline settings respectively. Each asset chooses its own backend.
 
 | Mode | Frame behavior |

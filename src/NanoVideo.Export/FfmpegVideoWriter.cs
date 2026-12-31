@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Localization;
 using NanoVideo.Media.Interop;
 using NanoVideo.Core.Frames;
@@ -14,14 +15,16 @@ public static class FfmpegVideoWriter
         ProjectDocument document, VideoTime duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
         IProgress<double>? progress = null, CancellationToken token = default, VideoExportOptions? options = null,
         int parallelism = 1) =>
-        ExportVerifiedAsync(executable, destination, audio, document, duration, render, progress, token, options, parallelism);
+        ExportVerifiedAsync(executable, destination, audio, document, duration, render, progress, token, options,
+            new(parallelism));
 
     internal static async Task<ExportReport> ExportVerifiedAsync(string executable, string destination, string? audio,
         ProjectDocument document, VideoTime duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
-        IProgress<double>? progress, CancellationToken token, VideoExportOptions? options, int parallelism)
+        IProgress<double>? progress, CancellationToken token, VideoExportOptions? options, ExportBufferPlan plan,
+        ExportProfile? profile = null)
     {
         token.ThrowIfCancellationRequested();
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(parallelism);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(plan.Parallelism);
         options ??= new();
         var output = new FileInfo(Path.GetFullPath(destination));
         var source = audio == null ? null : new FileInfo(Path.GetFullPath(audio));
@@ -50,14 +53,24 @@ public static class FfmpegVideoWriter
         var temporary = Path.Combine(scratch.FullName, "result" + settings.Container.Extension());
         try
         {
+            var start = profile is null ? 0 : Stopwatch.GetTimestamp();
             var prepared = await PreparedAudio.CreateAsync(executable, probe, scratch.FullName, source?.FullName,
                 document.Range, duration, options.Mix, settings, token).ConfigureAwait(false);
+            if (profile is not null)
+            {
+                profile.Audio = Stopwatch.GetElapsedTime(start);
+            }
             var metadata = ChapterMetadata.Build(chapters, prepared.Duration);
             var count = FrameCount(document.Range.Start, prepared.Duration, document.FrameRate);
             await EncodeAsync(scratch.FullName, temporary, prepared.FilePath, document, count, options, settings, metadata,
-                render, progress, parallelism, token).ConfigureAwait(false);
+                render, progress, plan, token, profile).ConfigureAwait(false);
+            start = profile is null ? 0 : Stopwatch.GetTimestamp();
             await ExportProbe.VerifyAsync(probe, temporary, document, settings, count, prepared, metadata, token)
                 .ConfigureAwait(false);
+            if (profile is not null)
+            {
+                profile.Verify = Stopwatch.GetElapsedTime(start);
+            }
             source?.Refresh();
             output.Refresh();
             if (source != null && (!source.Exists || (source.Length, source.LastWriteTimeUtc) != sourceVersion))
@@ -87,12 +100,14 @@ public static class FfmpegVideoWriter
     private static async Task EncodeAsync(string folder, string temporary, string? audio, ProjectDocument document,
         long count, VideoExportOptions options, VideoExportSettings settings, ChapterMetadata[] chapters,
         Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render, IProgress<double>? progress,
-        int parallelism, CancellationToken token)
+        ExportBufferPlan plan, CancellationToken token, ExportProfile? profile)
     {
         token.ThrowIfCancellationRequested();
         var stride = checked(document.Width * 4);
         var frameSize = checked(stride * document.Height);
+        var capacity = checked(frameSize + plan.PaddingBytes);
         var rate = document.FrameRate;
+        var start = profile is null ? 0 : Stopwatch.GetTimestamp();
         using var encoder = VideoEncoderHandle.Open(Path.Combine(folder, "video.nut"), document.Width,
             document.Height, rate.Numerator, rate.Denominator, (int)settings.Codec, (int)settings.EncodeMode,
             (int)settings.Container, (int)settings.RateControl, settings.Quality, settings.VideoBitrate, settings.Speed, settings.Alpha);
@@ -103,15 +118,23 @@ public static class FfmpegVideoWriter
         {
             encoder.AddChapter(chapter.Start, chapter.End, chapter.Title);
         }
+        if (profile is not null)
+        {
+            profile.Encoder = encoder.Backend;
+            profile.Open = Stopwatch.GetElapsedTime(start);
+            start = Stopwatch.GetTimestamp();
+        }
         var i = 0L;
-        await foreach (var bytes in OrderedFrames.Render(rate, count, parallelism, render, token).ConfigureAwait(false))
+        await foreach (var bytes in OrderedFrames.Render(rate, count, plan, render, token).ConfigureAwait(false))
         {
             token.ThrowIfCancellationRequested();
-            if (bytes.Length != frameSize)
+            if (bytes.Length != capacity)
             {
                 throw new InvalidDataException(LanguageCatalog.Get("ExportFrameSizeMismatch"));
             }
+            var write = profile is null ? 0 : Stopwatch.GetTimestamp();
             encoder.Write(bytes.Span, stride, i);
+            profile?.Written(write);
             if (i % 12 == 0)
             {
                 progress?.Report((double)i / count);
@@ -119,7 +142,16 @@ public static class FfmpegVideoWriter
             i++;
         }
         token.ThrowIfCancellationRequested();
+        if (profile is not null)
+        {
+            profile.Frames = Stopwatch.GetElapsedTime(start);
+            start = Stopwatch.GetTimestamp();
+        }
         encoder.Complete(temporary, audio);
+        if (profile is not null)
+        {
+            profile.Mux = Stopwatch.GetElapsedTime(start);
+        }
     }
 
     private static string ProbePath(string executable)

@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using NanoVideo.Localization;
 using NanoVideo.Pipeline;
 using System.Runtime.InteropServices;
 using SkiaSharp;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Frames;
 using NanoVideo.Media;
 
 namespace NanoVideo.Export.Worker;
@@ -24,9 +26,15 @@ internal static class OfflineRenderer
                 Document = TimelineFiles.Capture(snapshot.Document with { FrameRate = settings.FrameRate, Range = settings.Range })
             };
         }
+        var profile = frameIndex.HasValue ? null : ExportProfile.OpenForWorker();
+        var loadStart = profile is null ? 0 : Stopwatch.GetTimestamp();
         using IExportSession pipeline = await FramePipeline.LoadAsync(snapshot, token, trusted, progress,
             settings.DecodeMode, progress.Decoder,
             fontIssue: issue => throw new InvalidDataException(issue.Message), animatorRate: animatorRate).ConfigureAwait(false);
+        if (profile is not null)
+        {
+            profile.Load = Stopwatch.GetElapsedTime(loadStart);
+        }
         pipeline.ScriptLogged += progress.ScriptLogged;
         var size = pipeline.Size;
         var range = snapshot.Document.Range;
@@ -73,30 +81,86 @@ internal static class OfflineRenderer
                 ? new(AudioMix.SAMPLE_RATE, (stream, cancellation) => mix.WriteAsync(stream, range.Start, pipeline.Duration, cancellation))
                 : null, progress.Encoder, settings);
         var budget = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 32;
-        var parallelism = pipeline.SupportsConcurrentFrames
-            ? (int)Math.Clamp(budget / info.BytesSize, 1, Math.Clamp(Environment.ProcessorCount / 2, 1, 6))
-            : 1;
-        var buffers = Enumerable.Range(0, parallelism)
-            .Select(_ => GC.AllocateUninitializedArray<byte>(info.BytesSize, pinned: true)).ToArray();
-        return await FfmpegVideoWriter.ExportVerifiedAsync(MediaTools.Resolve("ffmpeg"), output, original,
-            snapshot.Document, pipeline.Duration, async (frame, cancellation) =>
+        var deferred = profile is not null && Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_DEFERRED") == "1";
+        var record = !deferred && !settings.Alpha && geometry.Width == size.Width && geometry.Height == size.Height &&
+            pipeline.SupportsRecordedExport && (profile is null || Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_DIRECT") != "1");
+        var plan = ExportBufferPlan.ForWorker(info.BytesSize, pipeline.SupportsConcurrentFrames, budget,
+            Environment.ProcessorCount,
+            allowOverlap: profile is null || Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_SERIAL") != "1",
+            allowPadding: profile is null || Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_TIGHT") != "1",
+            allowRecording: record);
+        var buffers = plan.Allocate(info.BytesSize);
+        var render = plan.RasterParallelism > 1
+            ? OrderedFrames.FromRecordings<SKPicture>(RecordAsync, Rasterize)
+            : RenderAsync;
+        var report = await FfmpegVideoWriter.ExportVerifiedAsync(MediaTools.Resolve("ffmpeg"), output, original,
+            snapshot.Document, pipeline.Duration, render, progress, token, options, plan, profile).ConfigureAwait(false);
+        profile?.Save(plan);
+        return report;
+
+        SKSurface Surface(byte[] buffer) =>
+            SKSurface.Create(info, Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0), info.RowBytes)
+                ?? throw new InvalidOperationException(LanguageCatalog.Get("ExportSurfaceInitFailed"));
+
+        async Task<SKPicture> RecordAsync(FrameContext frame, CancellationToken cancellation)
+        {
+            using var recorder = new SKPictureRecorder();
+            var canvas = recorder.BeginRecording(SKRect.Create(info.Width, info.Height));
+            await DrawAsync(frame, canvas, cancellation).ConfigureAwait(false);
+            return recorder.EndRecording();
+        }
+
+        ReadOnlyMemory<byte> Rasterize(FrameContext frame, SKPicture picture)
+        {
+            var start = profile is null ? 0 : Stopwatch.GetTimestamp();
+            var buffer = buffers[frame.FrameIndex % buffers.Length];
+            using var surface = Surface(buffer);
+            surface.Canvas.DrawPicture(picture);
+            profile?.Rasterized(start);
+            return buffer;
+        }
+
+        async Task<ReadOnlyMemory<byte>> RenderAsync(FrameContext frame, CancellationToken cancellation)
+        {
+            var buffer = buffers[frame.FrameIndex % buffers.Length];
+            using var surface = Surface(buffer);
+            await DrawAsync(frame, surface.Canvas, cancellation).ConfigureAwait(false);
+            if (settings.Alpha)
             {
-                var buffer = buffers[frame.FrameIndex % parallelism];
-                using var surface = SKSurface.Create(info, Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0), info.RowBytes)
-                    ?? throw new InvalidOperationException(LanguageCatalog.Get("ExportSurfaceInitFailed"));
+                var start = profile is null ? 0 : Stopwatch.GetTimestamp();
+                Unpremultiply(buffer.AsSpan(0, info.BytesSize));
+                profile?.ConvertedAlpha(start);
+            }
+            return buffer;
+        }
+
+        async Task DrawAsync(FrameContext frame, SKCanvas canvas, CancellationToken cancellation)
+        {
+            var start = profile is null ? 0 : Stopwatch.GetTimestamp();
+            canvas.Clear(settings.Alpha ? SKColors.Transparent : SKColors.Black);
+            canvas.Translate((float)placement.X, (float)placement.Y);
+            canvas.Scale((float)(placement.Width / size.Width), (float)(placement.Height / size.Height));
+            canvas.ClipRect(SKRect.Create(size.Width, size.Height));
+            long evaluated;
+            if (deferred)
+            {
                 var draw = await pipeline.EvaluateExportAsync(frame, settings.Alpha, cancellation).ConfigureAwait(false);
-                var canvas = surface.Canvas;
-                canvas.Clear(settings.Alpha ? SKColors.Transparent : SKColors.Black);
-                canvas.Translate((float)placement.X, (float)placement.Y);
-                canvas.Scale((float)(placement.Width / size.Width), (float)(placement.Height / size.Height));
-                canvas.ClipRect(SKRect.Create(size.Width, size.Height));
+                evaluated = Stopwatch.GetTimestamp();
                 draw(canvas);
-                if (settings.Alpha)
+            }
+            else
+            {
+                var timings = profile is null ? null : new PreviewRender { Exact = true };
+                await pipeline.DrawExportAsync(frame, settings.Alpha, canvas, cancellation, timings).ConfigureAwait(false);
+                evaluated = timings?.ExportDrawStarted ?? 0;
+                if (timings is not null)
                 {
-                    Unpremultiply(buffer);
+                    profile!.IncludeStages(timings.Video, timings.Script, timings.Simulation, timings.Shader,
+                        timings.Transfers.UploadedBytes, timings.Transfers.ReadbackBytes, timings.Transfers.FenceWait);
                 }
-                return buffer;
-            }, progress, token, options, parallelism).ConfigureAwait(false);
+            }
+            profile?.Rendered(start, evaluated);
+        }
     }
 
     // Blending and scaling require premultiplied channels. The ProRes encoder expects straight RGB.

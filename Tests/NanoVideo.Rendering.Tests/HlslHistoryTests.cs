@@ -146,7 +146,11 @@ public sealed class HlslHistoryTests
         Check(a, 4, 1);
         Check(a, 5, 2);
         using var saved = a.Capture();
+        using var continuation = a.CaptureForNextFrame();
         Assert.Equal(5, saved.FrameIndex);
+        Assert.False(saved.NextFrameOnly);
+        Assert.True(continuation.NextFrameOnly);
+        Assert.Equal(saved.ByteCount, 2 * continuation.ByteCount);
         Assert.True(saved.ByteCount >= (19 * 3 + 7 * 3 * 4) * sizeof(float) * 2);
         Check(b, 5, 1);
         Check(null, 5, 1);
@@ -169,6 +173,26 @@ public sealed class HlslHistoryTests
         b.Restore(saved);
         saved.Dispose();
         Check(b, 6, 3);
+
+        // Restoring a continuation after later writes must preserve both the buffer and the texture.
+        a.Restore(continuation);
+        continuation.Dispose();
+        Assert.Throws<InvalidOperationException>(() => Check(a, 5, 2));
+        Assert.Throws<InvalidOperationException>(() => Check(a, 7, 4));
+        using var pending = a.Capture();
+        Assert.True(pending.NextFrameOnly);
+        Check(a, 6, 3);
+        Check(a, 6, 3);
+        Check(a, 7, 4);
+        b.Restore(pending);
+        Assert.Throws<InvalidOperationException>(() => Check(b, 5, 2));
+        Check(b, 6, 3);
+        using var restored = b.Capture();
+        Assert.False(restored.NextFrameOnly);
+        Assert.Equal(saved.ByteCount, restored.ByteCount);
+        b.Restore(pending);
+        b.Reset();
+        Check(b, 5, 1);
     }
 
     private static void CheckCheckpointEviction(ShaderBackend backend)
@@ -209,6 +233,7 @@ public sealed class HlslHistoryTests
         Check(live, 0);
         Check(live, 1);
         using var pinned = live.Capture();
+        using var continuation = live.CaptureForNextFrame();
         Check(live, 2);
         Check(live, 3);
         for (var index = 4; index < 20; index += 2)
@@ -222,6 +247,14 @@ public sealed class HlslHistoryTests
         fork.Restore(pinned);
         Check(fork, 1);
         Check(fork, 2);
+        // The original pool no longer exists. A failed submission must leave the restored state intact.
+        fork.Restore(continuation);
+        Assert.Throws<InvalidOperationException>(() =>
+            program.Advance(new(8, 3), new(2, new(60)), null, null, values, textures, fork));
+        Assert.Equal(1, fork.FrameIndex);
+        Assert.Throws<InvalidOperationException>(() => Check(fork, 1));
+        Check(fork, 2);
+        Check(fork, 3);
     }
 
     private static void CheckWarmupChain(ShaderBackend backend)

@@ -8,10 +8,12 @@ internal static partial class ShaderNative
     private const string INPUT_STAGING = "nv_hlsl_input_staging";
     private const string TRANSFERS = "nv_hlsl_image_transfers";
     private const string VERSIONED_IMAGE = "nv_hlsl_set_image_versioned";
+    private const string HISTORY_CHECKPOINT = "nv_hlsl_history_checkpoint";
     private static readonly Lazy<nint> rendering = new(() => Open(LIBRARY));
     private static readonly Lazy<bool> hasStaging = new(() => NativeLibrary.TryGetExport(rendering.Value, INPUT_STAGING, out _));
     private static readonly Lazy<bool> hasTransfers = new(() => NativeLibrary.TryGetExport(rendering.Value, TRANSFERS, out _));
     private static readonly Lazy<bool> hasImageVersions = new(() => NativeLibrary.TryGetExport(rendering.Value, VERSIONED_IMAGE, out _));
+    private static readonly Lazy<bool> hasHistoryCheckpoint = new(() => NativeLibrary.TryGetExport(rendering.Value, HISTORY_CHECKPOINT, out _));
     private static readonly Lazy<nint> compiler = new(() => Load("dxcompiler", "DxcCreateInstance"));
     private static readonly Lazy<nint> cpu = new(() => Load("vk_swiftshader", "vkGetInstanceProcAddr"));
     private static readonly Lazy<nint> gpu = new(() => Load(OperatingSystem.IsMacOS() ? "MoltenVK" : "vulkan-1",
@@ -27,6 +29,7 @@ internal static partial class ShaderNative
     internal static bool HasInputStaging => hasStaging.Value;
     internal static bool HasTransfers => hasTransfers.Value;
     internal static bool HasImageVersions => hasImageVersions.Value;
+    internal static bool HasHistoryCheckpoint => hasHistoryCheckpoint.Value;
     internal static nint Driver(ShaderBackend backend) => backend == ShaderBackend.Cpu ? cpu.Value : gpu.Value;
 
     private static nint Load(string name, string entry, bool system = false)
@@ -93,6 +96,9 @@ internal static partial class ShaderNative
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_history_clone")]
     internal static partial ShaderStorage CloneHistory(ShaderStorage history);
+
+    [LibraryImport(LIBRARY, EntryPoint = HISTORY_CHECKPOINT)]
+    internal static partial ShaderStorage CheckpointHistory(ShaderStorage history);
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_history_destroy")]
     internal static partial void DestroyHistory(nint history);

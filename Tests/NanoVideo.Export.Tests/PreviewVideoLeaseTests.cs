@@ -78,6 +78,21 @@ public sealed class PreviewVideoLeaseTests : IDisposable
             Timelines = [main, middle, child], Assets = [asset]
         });
         using var pipeline = await FramePipeline.LoadAsync(file, default, decodeMode: HardwareMode.Cpu);
+        using var output = await FramePipeline.LoadAsync(file, default, decodeMode: HardwareMode.Cpu);
+        Assert.False(output.SupportsRecordedExport);
+        using var direct = new SKBitmap(64, 64);
+        using var deferred = new SKBitmap(64, 64);
+        using var target = new SKCanvas(direct);
+        using var baseline = new SKCanvas(deferred);
+        foreach (var index in new[] { 1, 4, 5, 6, 20, 3, 4, 5 })
+        {
+            target.Clear(SKColors.Transparent);
+            baseline.Clear(SKColors.Transparent);
+            var draw = await pipeline.EvaluateExportAsync(new(index, main.FrameRate), true, default);
+            draw(baseline);
+            await output.DrawExportAsync(new(index, main.FrameRate), true, target, default);
+            Assert.Equal(deferred.Bytes, direct.Bytes);
+        }
         var paused = await pipeline.EvaluateAsync(new(1, main.FrameRate), default);
         using var first = await pipeline.RecordPreviewAsync(new(3, main.FrameRate), default, null, 7);
         var red = Draw(canvas => canvas.DrawPicture(first));

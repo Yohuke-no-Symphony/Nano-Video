@@ -15,9 +15,29 @@ internal sealed class PlaybackFrames
     private double drawDeviation;
     private long generation;
 
-    internal static Task<SKPicture> PrepareAsync(PreviewRequest request, bool transparent = false) =>
+    internal static Task<SKPicture> PrepareAsync(PreviewRequest request, bool transparent = false,
+        CancellationToken? seek = null) =>
         request.Pipeline.RecordPreviewAsync(request.Frame, request.Token, request.Profile, request.NextSourceFrame,
-            transparent: transparent);
+            seek: seek, transparent: transparent);
+
+    internal SKPicture? CopyScrubFrame(PreviewRequest next)
+    {
+        lock (gate)
+        {
+            if (active is null || next.ResumeFrom is not { } previous ||
+                next.Profile is { OutputDivisor: not 1 } or { Simplified: true } ||
+                !active.Request.MatchesFullScrub(next.Pipeline, next.Frame, previous, next.Token))
+            {
+                return null;
+            }
+            // The new queue owns an independent reference to the immutable drawing commands.
+            var size = next.Pipeline.Size;
+            using var recorder = new SKPictureRecorder();
+            recorder.BeginRecording(SKRect.Create(size.Width, size.Height)).DrawPicture(active.Picture);
+            next.Sample?.AdoptScrub(active.Request.Profile);
+            return recorder.EndRecording();
+        }
+    }
 
     private double DrawLead => Math.Max(0, drawSeconds - 2 * drawDeviation);
 

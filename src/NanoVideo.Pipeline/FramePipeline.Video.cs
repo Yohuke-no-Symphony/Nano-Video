@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Media;
 using NanoVideo.Timeline;
@@ -7,10 +8,71 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
+    private readonly Dictionary<VideoSource, string> reportedDecoders = [];
+
+    internal (long Conversions, long Seeks, long Canceled, long Hits, long Bytes) VideoActivity =>
+        (videos.Values.Sum(v => v.ConvertedFrames), videos.Values.Sum(v => v.RandomSeeks),
+            videos.Values.Sum(v => v.SupersededReads), scrubFrames.NeighborHits, scrubFrames.NeighborBytes);
+
+    private Task? PrepareScrubVideo(TimelineEngine timeline, VideoTime time, PreviewRender? profile, CancellationToken token)
+    {
+        if (videos.Count == 0 || previewRecording.Value is not { Work: { } work, Seek: { } seek })
+        {
+            return null;
+        }
+        // Source time is a property of the clip, independent of animated transforms. Never
+        // speculate across shared decoders, transitions, adjustment inputs or shader bindings.
+        var tracks = timeline.At(time, null).Tracks;
+        if (tracks.Any(track => track.Clips.Any(item => item.Clip.Kind == ClipKind.Adjustment)))
+        {
+            return null;
+        }
+        foreach (var track in tracks)
+        {
+            if (!track.PictureVisible || track.Track.ParentId is not null || !CanOmitHistoryLayer(track) ||
+                !track.Clips[0].Clip.HasPicture ||
+                track.Clips[0].Clip is not { Kind: ClipKind.Video, ContentDisabled: false, AssetId: { } id } || !videos.TryGetValue(id, out var source) ||
+                timeline.Sequence.Tracks.SelectMany(t => t.Clips).Count(c => c.AssetId == id) != 1 ||
+                materials.Values.Any(m => m.Textures.ContainsValue(id)) ||
+                ProjectReferences.Effects(timeline.Sequence).Any(e =>
+                    e.Material?.Textures.ContainsValue(id) == true || e.BindingSources().Contains(id)))
+            {
+                continue;
+            }
+            var seconds = track.Clips[0].SourceSeconds;
+            if (seconds >= 0 && seconds < source.DurationSeconds)
+            {
+                return work.PendingVideo = PrepareAsync(source, seconds);
+            }
+        }
+        return null;
+
+        async Task PrepareAsync(VideoSource video, double seconds)
+        {
+            var started = profile is null ? 0 : Stopwatch.GetTimestamp();
+            try
+            {
+                var frame = await seek.Frames.AcquireOriginalAsync(video, seconds, null, token, seek.Token)
+                    .ConfigureAwait(false);
+                frame.Release();
+            }
+            catch (Exception error) when (error is OperationCanceledException or InvalidDataException or IOException)
+            {
+                // Retry on demand. Speculation must not make an unused input mandatory.
+            }
+            finally
+            {
+                if (profile is not null)
+                {
+                    profile.ScrubPrefetch = Stopwatch.GetElapsedTime(started);
+                }
+            }
+        }
+    }
+
     private async Task<VideoFrameStorage> ReadFrameAsync(Guid id, VideoSource video, double seconds, CancellationToken token,
         bool allowScale = true, double? next = null)
     {
-        var previous = video.Backend;
         var profile = renderRequest.Value;
         var started = profile is null ? 0 : Stopwatch.GetTimestamp();
         VideoFrameStorage frame;
@@ -21,9 +83,19 @@ internal sealed partial class FramePipeline
         else if (previewRecording.Value is { VideoLease: { } lease } preview)
         {
             frame = preview.Seek is { } seek
-                ? await seek.Frames.AcquireOriginalAsync(video, seconds, profile, token).ConfigureAwait(false)
+                ? await seek.Frames.AcquireOriginalAsync(video, seconds, profile, token,
+                    preview.Work is not null && shaderFrame.Value is null ? seek.Token : default).ConfigureAwait(false)
                 : await video.AcquireFrameAsync(seconds, token).ConfigureAwait(false);
             lease.Hold(frame);
+        }
+        else if (exportRecording.Value is { VideoLease: { } output } export)
+        {
+            frame = await video.AcquireFrameAsync(seconds, token).ConfigureAwait(false);
+            output.Hold(frame);
+            if (export.NextSeconds.HasValue)
+            {
+                export.TrackVideo(video, next);
+            }
         }
         else
         {
@@ -35,7 +107,8 @@ internal sealed partial class FramePipeline
             profile.Video += Stopwatch.GetElapsedTime(started);
             profile.Decoder = video.Backend;
         }
-        if (previewRecording.Value is { Seek: null } recording && profile is not { Divisor: > 1 })
+        if (previewRecording.Value is { } recording && (recording.Seek is null || recording.NextSeconds.HasValue) &&
+            profile is not { Divisor: > 1 })
         {
             if (recording.NextSeconds.HasValue)
             {
@@ -46,8 +119,9 @@ internal sealed partial class FramePipeline
                 _ = ReadAheadAsync(video, seconds, window: true);
             }
         }
-        if (decoderSelected is not null && video.Backend is { } backend && backend != previous)
+        if (decoderSelected is not null && video.Backend is { } backend && reportedDecoders.GetValueOrDefault(video) != backend)
         {
+            reportedDecoders[video] = backend;
             var asset = file.Document.Assets.First(item => item.Id == id);
             decoderSelected(asset.Name, backend, video.FallbackReason);
         }
@@ -56,7 +130,7 @@ internal sealed partial class FramePipeline
 
     private double? NextVideoTime(ClipSample clip, TimelineSample sample, VideoSource video)
     {
-        if (previewRecording.Value?.NextSeconds is not { } next || next >= clip.Clip.End ||
+        if ((previewRecording.Value ?? exportRecording.Value)?.NextSeconds is not { } next || next >= clip.Clip.End ||
             pictureRequest.Value is not null)
         {
             return null;

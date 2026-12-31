@@ -25,6 +25,24 @@ internal static partial class PlaybackProbe
         return ProjectCreationService.Create(root, document, original);
     }
 
+    private static ProjectFile AddParticleStress(ProjectFile project)
+    {
+        var document = project.Document;
+        var sequence = document.Sequence;
+        var duration = sequence.Tracks.SelectMany(t => t.Clips).Max(c => c.End);
+        var particles = new Track(Guid.NewGuid(), "Particle stress", TrackKind.Standard)
+        {
+            Clips = [new Clip(Guid.NewGuid(), "Stars", ClipKind.Empty, 0, duration)
+            {
+                Effects = [new(Guid.NewGuid(), VfxPresets.All[2].Id) { Role = EffectRole.VisualEffect }]
+            }]
+        };
+        return project with
+        {
+            Document = document with { Sequence = sequence with { Tracks = [particles, .. sequence.Tracks] } }
+        };
+    }
+
     private const string COMPONENT = """
         using NanoVideo.Core.Frames;
         using NanoVideo.Core.Scripting;

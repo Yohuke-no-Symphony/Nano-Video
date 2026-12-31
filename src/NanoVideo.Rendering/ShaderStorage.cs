@@ -4,9 +4,11 @@ namespace NanoVideo.Rendering;
 
 internal sealed class ShaderStorage() : SafeHandleZeroOrMinusOneIsInvalid(true)
 {
-    public static ShaderStorage Create(ShaderStorage? copy = null)
+    public static ShaderStorage Create(ShaderStorage? copy = null, bool nextFrameOnly = false)
     {
-        var result = copy is null ? ShaderNative.CreateHistory() : ShaderNative.CloneHistory(copy);
+        var result = copy is null ? ShaderNative.CreateHistory() :
+            nextFrameOnly && ShaderNative.HasHistoryCheckpoint ? ShaderNative.CheckpointHistory(copy) :
+            ShaderNative.CloneHistory(copy);
         if (result.IsInvalid)
         {
             throw new OutOfMemoryException();

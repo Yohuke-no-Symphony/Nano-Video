@@ -22,6 +22,30 @@ public sealed class VideoSourceTests
     }
 
     [Fact]
+    public async Task RandomWindowsKeepOnlyRequestedPixelsUntilSequentialPrefetch()
+    {
+        using var input = new AudioFixture();
+        var path = await CreateSixtyFpsVideoAsync(input);
+        using var source = await VideoSource.OpenAsync(path, cacheBytes: 0);
+        var frameBytes = source.Width * source.Height * 4L;
+        var window = await source.GetFrameWindowAsync(2.002);
+        Assert.Equal(2, window.Frame.Seconds);
+        Assert.Equal(121 / 60d, window.EndSeconds, 10);
+        Assert.Equal(frameBytes, source.CachedBytes);
+        Assert.Equal(1, source.ConvertedFrames);
+        Assert.Same(window.Frame, await source.GetFrameAsync(2.01));
+        Assert.Equal(frameBytes, source.CachedBytes);
+
+        await source.PrefetchAsync(2, true, default);
+        Assert.Equal(2 * frameBytes, source.CachedBytes);
+        var neighbor = await source.GetFrameWindowAsync(window.EndSeconds);
+        Assert.Equal(window.EndSeconds, neighbor.Frame.Seconds);
+        Assert.Equal(122 / 60d, neighbor.EndSeconds, 10);
+        Assert.Same(window.Frame, await source.GetFrameAsync(2.01));
+        Assert.Equal(2, source.ConvertedFrames);
+    }
+
+    [Fact]
     public async Task CatchingUpRecyclesBothSidesOfThePreviousPresentationWindow()
     {
         using var input = new AudioFixture();

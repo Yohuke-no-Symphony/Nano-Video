@@ -16,13 +16,16 @@ internal static partial class PlaybackProbe
     private const int MOVE_DELAY_MS = 8;
 
     private static async Task MeasureScrubRangeAsync(MainWindow window, StudioController studio, ProjectFile project,
-        double sourceEnd, bool waitForGpu, CancellationToken token)
+        double sourceEnd, bool full, int rounds, bool waitForGpu, CancellationToken token)
     {
         var panel = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
         var model = (PlaybackViewModel)panel.DataContext!;
-        model.SelectPreviewFrameRate(24);
-        model.SelectQuality(PreviewQuality.Quarter);
-        model.SimplifiedPreview = true;
+        var quality = full ? PreviewQuality.Full : PreviewQuality.Quarter;
+        var cap = full ? 0 : 24;
+        var divisor = PausedDivisor(quality);
+        model.SelectPreviewFrameRate(cap);
+        model.SelectQuality(quality);
+        model.SimplifiedPreview = !full;
         var samples = new List<PreviewSample>();
         void Observe(PreviewSample sample)
         {
@@ -43,7 +46,7 @@ internal static partial class PlaybackProbe
                 throw new ArgumentOutOfRangeException(nameof(sourceEnd), $"Choose a source time in [{start + 1}, {start + duration}].");
             }
             var target = project.Document.FrameRate.FrameAt(end, start, duration);
-            VerifyTimeline(studio, model, project, duration, 24, PreviewQuality.Quarter);
+            VerifyTimeline(studio, model, project, duration, cap, quality);
             samples.Clear();
             var cold = Stopwatch.GetTimestamp();
             model.BeginScrub();
@@ -52,13 +55,21 @@ internal static partial class PlaybackProbe
             var firstRelease = Stopwatch.GetTimestamp();
             var from = samples.Count;
             model.EndScrub();
-            var settled = await WaitForScrubFrameAsync(model, samples, from, target, token);
+            var settled = full && samples.Count == from ? first :
+                await WaitForScrubFrameAsync(model, samples, from, target, token);
+            if (full && !FullDetail(settled))
+            {
+                throw new InvalidOperationException("The settled frame lost detail.");
+            }
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 phase = "first-jump", sourceStart = start.TotalSeconds, sourceEnd, localFrame = target,
+                width = project.Document.Width, height = project.Document.Height,
+                tracks = project.Document.Sequence.Tracks.Length,
                 timelineFps = FPS, previewFps = model.PreviewFrameRate, quality = model.Quality.ToString(),
                 simplified = first.Render.Simplified, outputDivisor = first.Render.OutputDivisor,
-                firstDrawMs = Milliseconds(cold, first.Completed), releaseMs = Milliseconds(firstRelease, settled.Completed),
+                firstDrawMs = Milliseconds(cold, first.Completed), releaseMs = Math.Max(0, Milliseconds(firstRelease, settled.Completed)),
+                sameFrameReused = first == settled,
                 simulationMs = first.Render.Simulation.TotalMilliseconds, textMs = first.Render.Text.TotalMilliseconds,
                 workerStarts = pipeline.ComponentWorkerStarts, backend = first.Render.Backend?.ToString()
             }));
@@ -68,18 +79,22 @@ internal static partial class PlaybackProbe
             var releaseTimes = new List<double>();
             var restarts = 0L;
             var emptyRounds = 0;
-            for (var round = 1; round <= SCRUB_ROUNDS; round++)
+            for (var round = 1; round <= rounds; round++)
             {
                 samples.Clear();
                 var workers = pipeline.ComponentWorkerStarts;
+                var activity = pipeline.VideoActivity;
                 var requests = pipeline.ComponentRequestCount;
                 var started = Stopwatch.GetTimestamp();
+                // Vary full-resolution landings so repeated releases do not always hit the same cached image.
+                var landing = full ? end * (1 - (round * 17 % 31) / 100d) : end;
+                var releaseFrame = project.Document.FrameRate.FrameAt(landing, start, duration);
                 model.BeginScrub();
                 for (var i = 1; i <= SCRUB_MOVES; i++)
                 {
                     // Travel to the in point and back, with no wait between the last move and release.
                     var fraction = Math.Abs(i - SCRUB_MOVES / 2) / (SCRUB_MOVES / 2d);
-                    model.Seek(end * fraction);
+                    model.Seek(i == SCRUB_MOVES ? landing : end * fraction);
                     if (i < SCRUB_MOVES)
                     {
                         await Task.Delay(MOVE_DELAY_MS, token);
@@ -89,16 +104,18 @@ internal static partial class PlaybackProbe
                 var released = Stopwatch.GetTimestamp();
                 var releaseIndex = samples.Count;
                 model.EndScrub();
-                var last = await WaitForScrubFrameAsync(model, samples, releaseIndex, target, token);
+                // Full detail can reuse the in-flight last seek. Do not count an earlier visit to this frame.
+                var fromRelease = full ? samples.FindLastIndex(s => s.Index == releaseFrame) : releaseIndex;
+                var last = await WaitForScrubFrameAsync(model, samples, Math.Max(0, fromRelease), releaseFrame, token);
                 await Task.Delay(80, token);
-                if (model.Position != end || model.Playing || model.PreviewDivisor != 4 || last.Render.OutputDivisor != 4 ||
+                if (model.Position != landing || model.Playing || model.PreviewDivisor != divisor || last.Render.OutputDivisor != divisor ||
                     last.Render.Simplified || !last.Render.Exact ||
                     last.Render.ProxyHits != 0 || last.Render.ProxyMisses != 0 || samples.MaxBy(s => s.Completed) != last)
                 {
                     throw new InvalidOperationException($"Round {round} did not settle on the exact release target.");
                 }
                 var shown = samples.Where(s => s.Completed > 0 && s.Completed < released).OrderBy(s => s.Completed).ToArray();
-                if (shown.Any(s => !s.Render.Simplified || s.Render.OutputDivisor != 4))
+                if (shown.Any(s => full ? !FullDetail(s) : !s.Render.Simplified || s.Render.OutputDivisor != 4))
                 {
                     throw new InvalidOperationException("A drag frame used the wrong preview settings.");
                 }
@@ -111,7 +128,7 @@ internal static partial class PlaybackProbe
                 var longest = Array.IndexOf(intervals, gaps[^1]);
                 var duringGap = samples.Take(releaseIndex)
                     .Where(s => s.Submitted > times[longest] && s.Submitted <= times[longest + 1]).ToArray();
-                releaseTimes.Add(Milliseconds(released, last.Completed));
+                releaseTimes.Add(Math.Max(0, Milliseconds(released, last.Completed)));
                 restarts += duringMoves;
                 if (shown.Length == 0)
                 {
@@ -123,6 +140,10 @@ internal static partial class PlaybackProbe
                     elapsedMs = Milliseconds(started, released), requested = releaseIndex,
                     submitted = samples.Take(releaseIndex).Count(s => s.Submitted > 0 && s.Submitted < released),
                     drawn = shown.Length, maxGapMs = gaps[^1], releaseMs = releaseTimes[^1],
+                    coalesced = samples.Take(releaseIndex).Count(s => s.Started == 0),
+                    releaseTiming = ReleaseTiming(last, released),
+                    videoMs = Distribution(shown.Select(s => s.Render.Video.TotalMilliseconds)),
+                    replays = Distribution(shown.Select(s => (double)s.Render.ReplayedFrames)),
                     firstGapMs = intervals[0], lastGapMs = intervals[^1],
                     longestGap = new
                     {
@@ -141,6 +162,11 @@ internal static partial class PlaybackProbe
                     inputToDrawMs = Distribution(shown.Select(s => Milliseconds(s.Requested, s.Completed))),
                     preparationMs = Distribution(shown.Select(s => Milliseconds(s.Requested, s.Submitted))),
                     renderMs = Distribution(shown.Select(s => Milliseconds(s.DrawStarted, s.Completed))),
+                    videoConversions = pipeline.VideoActivity.Conversions - activity.Conversions,
+                    randomSeeks = pipeline.VideoActivity.Seeks - activity.Seeks,
+                    canceledReads = pipeline.VideoActivity.Canceled - activity.Canceled,
+                    neighborHits = pipeline.VideoActivity.Hits - activity.Hits,
+                    neighborBytes = pipeline.VideoActivity.Bytes,
                     componentRequests = pipeline.ComponentRequestCount - requests,
                     workerStartsDuringMove = duringMoves, workerStartsThroughRelease = pipeline.ComponentWorkerStarts - workers,
                     releaseIndex = last.Index, outputDivisor = last.Render.OutputDivisor,
@@ -149,11 +175,15 @@ internal static partial class PlaybackProbe
             }
             Console.WriteLine(JsonSerializer.Serialize(new
             {
-                phase = "drag-summary", waitForGpu, sampledPeakBytes = sampledPeak, rounds = SCRUB_ROUNDS, emptyRounds, workerStartsDuringMove = restarts,
+                phase = "drag-summary", waitForGpu, sampledPeakBytes = sampledPeak, rounds, full, emptyRounds, workerStartsDuringMove = restarts,
                 medianMaxGapMs = Median(gaps), medianReleaseMs = Median(releaseTimes),
+                maxGapMs = Distribution(gaps), releaseMs = Distribution(releaseTimes),
                 scope = "UI-thread transport seeks. Distinct window draw completions, including both edge gaps."
             }));
-            await VerifyRangeQualityAsync(panel, model, samples, end, target, token);
+            if (!full)
+            {
+                await VerifyRangeQualityAsync(panel, model, samples, end, target, token);
+            }
             if (emptyRounds != 0 || restarts != 0)
             {
                 throw new InvalidOperationException("No intermediate frames or a component worker restarted during movement.");
@@ -164,6 +194,23 @@ internal static partial class PlaybackProbe
             studio.PreviewRequested -= Observe;
         }
     }
+
+    private static bool FullDetail(PreviewSample sample) =>
+        sample.Render is { OutputDivisor: 1, Divisor: 1, Simplified: false, Exact: true, ProxyHits: 0, ProxyMisses: 0 };
+
+    private static object ReleaseTiming(PreviewSample sample, long released) => new
+    {
+        waitForPreviousMs = Math.Max(0, Milliseconds(released, sample.Started)),
+        evaluationMs = Milliseconds(sample.Started, sample.Submitted),
+        dispatchMs = Milliseconds(sample.Submitted, sample.DrawStarted),
+        drawMs = Milliseconds(sample.DrawStarted, sample.DrawFinished),
+        gpuMs = Milliseconds(sample.DrawFinished, sample.Completed),
+        prefetchMs = sample.Render.ScrubPrefetch.TotalMilliseconds, videoMs = sample.Render.Video.TotalMilliseconds,
+        scriptMs = sample.Render.Script.TotalMilliseconds,
+        simulationMs = sample.Render.Simulation.TotalMilliseconds,
+        shaderMs = sample.Render.Shader.TotalMilliseconds,
+        sample.Render.ReplayedFrames, sample.Render.CheckpointBytes, sample.Render.ScrubHits
+    };
 
     private static object SummarizeTransfers(PreviewSample[] shown) => new
     {

@@ -34,7 +34,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private readonly RenderOrder order;
     private readonly LayerSurfacePool surfaces;
     private readonly PreviewVideoFrames proxies = new();
-    private readonly PreviewVideoFrames scrubFrames = new(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 64);
+    private readonly PreviewVideoFrames scrubFrames = new(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 64, cacheNeighbors: true);
     private bool requiresOriginal;
     internal bool CanScalePreview { get; private set; }
     private readonly Dictionary<Guid, FlowProgram<Action<SKCanvas>>> programs = [];
@@ -99,6 +99,11 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     public bool SupportsConcurrentFrames => componentWorker is null && passes.Count == 0 && materialPasses.Count == 0 &&
         workers.Count == 0 && videos.Count == 0 && vfxPrograms.Count == 0 &&
         compositions.Values.All(child => child.SupportsConcurrentFrames);
+
+    // Keep feedback on its isolated surface and avoid pinning multiple decoder frames across recordings.
+    public bool SupportsRecordedExport => !HasShaderHistory && videos.Count == 0 &&
+        compositions.Values.All(child => child.SupportsRecordedExport);
+
     internal RigPlayback? RigFor(ProjectDocument document, Clip clip)
     {
         if (clip.Rig is { } instance && document.Resources == authored.Resources && rigs.TryGetValue(clip.Id, out var rig) &&

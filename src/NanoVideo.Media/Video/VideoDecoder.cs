@@ -13,7 +13,8 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
     internal string? Backend => native?.Backend;
     internal string? FallbackReason => native?.FallbackReason;
 
-    internal Task<(VideoFrame? Frame, bool Skipped)> NextAsync(double? seek, double upperBound, CancellationToken token)
+    internal Task<(VideoFrame? Frame, bool Skipped, double? End, bool Hit)> NextAsync(double? seek, double upperBound,
+        CancellationToken token, CancellationToken superseded, VideoFrameNeighborhood? neighbors)
     {
         return Task.Run(() =>
         {
@@ -29,12 +30,23 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
                 }
             }
             var pixels = RentPixels();
-            var skipped = false;
-            var seconds = seek is null
-                ? native.ReadForward(pixels, info.Width, info.Height, upperBound, out skipped)
-                : native.Read(pixels, info.Width, info.Height, seek);
-            token.ThrowIfCancellationRequested();
-            return (seconds.HasValue ? new VideoFrame(info.Width, info.Height, seconds.Value, pixels) : null, skipped);
+            try
+            {
+                var seconds = native.ReadWindow(pixels, info.Width, info.Height, seek, upperBound, neighbors?.Frames,
+                    out var skipped, out var end, out var hit, superseded);
+                token.ThrowIfCancellationRequested();
+                if (!seconds.HasValue)
+                {
+                    Recycle(pixels);
+                    return ((VideoFrame?)null, skipped, end, false);
+                }
+                return (new VideoFrame(info.Width, info.Height, seconds.Value, pixels), skipped, end, hit);
+            }
+            catch
+            {
+                Recycle(pixels);
+                throw;
+            }
         }, token);
     }
 

@@ -23,6 +23,7 @@ internal sealed class PreviewRender
     internal bool Exact { get; init; }
     internal int OutputDivisor { get; }
     internal int Divisor { get; private set; }
+    internal long ExportDrawStarted { get; set; }
     internal int ProxyHits { get; set; }
     internal int ProxyMisses { get; set; }
     internal int ScrubHits { get; set; }
@@ -30,6 +31,7 @@ internal sealed class PreviewRender
     internal long OmittedHistoryLayers { get; set; }
     internal long CheckpointBytes { get; set; }
     internal TimeSpan Video { get; set; }
+    internal TimeSpan ScrubPrefetch { get; set; }
     internal TimeSpan Simulation { get; set; }
     internal TimeSpan Text => TimeSpan.FromTicks(Interlocked.Read(ref textTicks));
     internal void IncludeText(long start) => Interlocked.Add(ref textTicks, Stopwatch.GetElapsedTime(start).Ticks);

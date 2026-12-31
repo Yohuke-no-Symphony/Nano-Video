@@ -42,7 +42,7 @@ internal sealed partial class FramePipeline
     }
 
     private async Task<Action<SKCanvas>> ReplayShadersAsync(FrameContext frame, CancellationToken token, bool transparent,
-        FramePreview? snapshot, PreviewRender? request, Action<CompositionFrameResults>? capture, SKCanvas? recording)
+        FramePreview? snapshot, PreviewRender? request, Action<CompositionFrameResults>? capture, SKCanvas? recording, SKCanvas? output)
     {
         await playbackGate.WaitAsync(token).ConfigureAwait(false);
         try
@@ -55,7 +55,7 @@ internal sealed partial class FramePipeline
                 shaderInstances.Add(path, playback);
             }
             var mapped = file.Document.Range.Map(frame, SourceDuration);
-            playback.Prepare(snapshot, mapped, request?.Simplified == true);
+            playback.Prepare(snapshot, mapped, request?.Simplified == true, transparent);
             if (playback.Context == frame && playback.Picture is { } cached)
             {
                 if (playback.Results is { } results)
@@ -94,6 +94,9 @@ internal sealed partial class FramePipeline
                     request.ReplayedFrames += mapped.FrameIndex - index;
                     request.CheckpointBytes = shaderCheckpoints.RetainedBytes;
                 }
+                var video = scrubTarget.HasValue && request is null or { Simplified: false, OutputDivisor: 1 }
+                    ? PrepareScrubVideo(snapshot?.Engine ?? engine, mapped.SourceSeconds, request, token)
+                    : null;
                 var rate = frame.FrameRate;
                 // If the selection retains animation time, warm up on the original clock. Resample media, scripts, drivers, nested compositions and keyframes on every historical frame.
                 var pings = requestedPings.Value;
@@ -107,13 +110,21 @@ internal sealed partial class FramePipeline
                         AnimationSeconds = frame.AnimationSeconds - delta * (double)rate.Denominator / rate.Numerator
                     };
                     // Complete still reads feedback inputs. Release them one step at a time so long seeks do not retain the entire video.
-                    using var warmup = RecordingPreview ? new PreviewVideoLease() : null;
+                    using var warmup = RecordingPreview || exportRecording.Value is not null ? new PreviewVideoLease() : null;
                     await ComposeFrameAsync(earlier, token, transparent, snapshot, request, null, warmup)
                         .ConfigureAwait(false);
                     playback.Complete(index, token, scrubTarget);
                     // Honor supersession only after a full root step. Closing still discards partial history.
                     if (recording is not null &&
                         previewRecording.Value is { Work: not null, Seek.Token.IsCancellationRequested: true })
+                    {
+                        return emptyLayer;
+                    }
+                }
+                if (video is not null)
+                {
+                    await video.ConfigureAwait(false);
+                    if (previewRecording.Value?.Seek?.Token.IsCancellationRequested == true)
                     {
                         return emptyLayer;
                     }
@@ -138,12 +149,24 @@ internal sealed partial class FramePipeline
                     }
                     return emptyLayer;
                 }
-                // Deferred draws can occur after the next frame has evaluated. Capture only the final immutable pixels and skip canvas creation during replay.
+                // Keep the same isolated, platform-native surface for immediate and deferred draws.
+                // Drawing straight into the encoder's BGRA surface can change blend rounding.
+                if (output is not null && request is not null)
+                {
+                    request.ExportDrawStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                }
                 using var surface = SKSurface.Create(new SKImageInfo(Size.Width, Size.Height))
                     ?? throw new InvalidOperationException(NanoVideo.Localization.LanguageCatalog.Get("PipelineShaderInput"));
                 surface.Canvas.Clear(SKColors.Transparent);
                 draw(surface.Canvas);
                 playback.Complete(index, token, scrubTarget);
+                if (output is not null)
+                {
+                    using var snapshotImage = surface.Snapshot();
+                    output.DrawImage(snapshotImage, 0, 0);
+                    playback.ForgetPicture();
+                    return emptyLayer;
+                }
                 var image = surface.Snapshot();
                 void Picture(SKCanvas canvas)
                 {

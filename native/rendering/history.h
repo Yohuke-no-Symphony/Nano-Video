@@ -183,11 +183,13 @@ namespace nv
             Resources previous;
             std::string error;
             std::shared_ptr<StoragePool> pool;
+            std::weak_ptr<StoragePool> checkpointPool;
 
             History() = default;
 
-            // Copies retain exactly the captured state, never the live session's idle storage.
-            History(const History& source) : current(source.current), previous(source.previous), error(source.error)
+            // Only a restored continuation may reconnect to an active pool. Snapshots never own idle storage.
+            History(const History& source) : current(source.current), previous(source.previous), error(source.error),
+                pool(source.checkpointPool.lock())
             {
             }
 

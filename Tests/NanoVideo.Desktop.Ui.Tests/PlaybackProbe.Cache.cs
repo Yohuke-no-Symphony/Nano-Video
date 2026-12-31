@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Desktop.Rendering;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Views;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Pipeline;
@@ -15,7 +16,7 @@ internal static partial class PlaybackProbe
     // Verify pixels separately. Replay the same recording twice and exclude readback and comparison from playback timing.
     private static async Task CompareCacheAsync(MainWindow window, ProjectFile file, CancellationToken token)
     {
-        var panel = window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body;
+        var panel = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
         var view = panel.GetVisualDescendants().OfType<SkiaFrameView>().Single();
         using var pipeline = await FramePipeline.LoadAsync(file, token, true);
         var size = pipeline.Size;

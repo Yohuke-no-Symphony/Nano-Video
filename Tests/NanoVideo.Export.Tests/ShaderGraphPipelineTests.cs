@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Playback;
@@ -206,6 +207,138 @@ public sealed class ShaderGraphPipelineTests
     public void ScrubCheckpointsAllowRoomForReversePlayback(long interval, long bytes, long budget, long stride)
     {
         Assert.Equal(stride, ShaderPlayback.ScrubStride(interval, bytes, budget));
+    }
+
+    [Theory]
+    [InlineData(true, 16, 16)]
+    [InlineData(false, 16, 16)]
+    [InlineData(true, 31, 19)]
+    public async Task ImmediateExportPreservesIsolatedFeedbackAndAdvancesOnce(bool transparent, int width, int height)
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-export-history-");
+        try
+        {
+            var source = Document(true);
+            var layers = new[] { 0x7F3698CDu, 0xA3598CD1u }.Select(color =>
+                new Track(Guid.NewGuid(), "Tint", TrackKind.Standard)
+                {
+                    Clips = [new Clip(Guid.NewGuid(), "Overlay", ClipKind.Shape, 0, 3)
+                    {
+                        Shape = new() { Fill = color }, Transform = new() { Opacity = .71 }
+                    }]
+                });
+            var document = source with
+            {
+                Range = new(1), Sequence = source.Sequence with { Tracks = [.. layers, .. source.Sequence.Tracks] }
+            };
+            var file = ProjectCreationService.Create(directory.FullName, document);
+            using var reference = await FramePipeline.LoadAsync(file, default, true);
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+            Assert.False(pipeline.SupportsRecordedExport);
+            var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using (var canvas = SKSurface.Create(info))
+            {
+                var initial = new FrameContext(0, document.FrameRate);
+                await Assert.ThrowsAsync<ArgumentException>(() =>
+                    pipeline.DrawExportAsync(initial, transparent, canvas.Canvas, default, new(4)));
+                await Assert.ThrowsAsync<ArgumentException>(() =>
+                    pipeline.DrawExportAsync(initial, transparent, canvas.Canvas, default, new() { Simplified = true }));
+                await pipeline.EvaluateExportAsync(initial, !transparent, default);
+            }
+            foreach (var index in new[] { 0, 1, 2, 1, 2 })
+            {
+                var frame = new FrameContext(index, document.FrameRate);
+                using var expected = new SKBitmap(info);
+                using var target = new SKBitmap(info);
+                using var baseline = SKSurface.Create(info, expected.GetPixels());
+                using var current = SKSurface.Create(info, target.GetPixels());
+                foreach (var surface in new[] { baseline, current })
+                {
+                    surface.Canvas.Clear(transparent ? SKColors.Transparent : SKColors.Black);
+                    surface.Canvas.Scale(width / 16f, height / 16f);
+                    surface.Canvas.ClipRect(SKRect.Create(16, 16));
+                }
+                var draw = await reference.EvaluateExportAsync(frame, transparent, default);
+                draw(baseline.Canvas);
+                var profile = new PreviewRender { Exact = true };
+                await pipeline.DrawExportAsync(frame, transparent, current.Canvas, default, profile);
+                Assert.Equal(expected.Bytes, target.Bytes);
+                if (index == 2)
+                {
+                    Assert.Equal(0, profile.ReplayedFrames);
+                }
+            }
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task ReverseSeekUsesSingleFrameCheckpointsAndMatchesSequentialFeedbackAndParticlePixels()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-restore-history-");
+        try
+        {
+            var source = Document(true);
+            var particles = new Track(Guid.NewGuid(), "Particles", TrackKind.Standard)
+            {
+                Clips = [new Clip(Guid.NewGuid(), "Stars", ClipKind.Empty, 0, 3)
+                {
+                    Effects = [new(Guid.NewGuid(), VfxPresets.All[2].Id) { Role = EffectRole.VisualEffect }]
+                }]
+            };
+            var document = source with
+            {
+                Width = 160, Height = 90, FrameRate = new(60),
+                Sequence = source.Sequence with { Tracks = [particles, .. source.Sequence.Tracks] }
+            };
+            var file = ProjectCreationService.Create(directory.FullName, document);
+            var frameBytes = (long)document.Width * document.Height * 4 * sizeof(float);
+            using var cache = new ComponentHistory<ShaderPlayback, ShaderCheckpoint>(8 * frameBytes);
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true, shaderCache: cache);
+            using var reference = await FramePipeline.LoadAsync(file, default, true);
+            var expected = new List<SKColor[]>();
+            for (var index = 0; index <= 17; index++)
+            {
+                expected.Add(Pixels(await reference.EvaluateAsync(new(index, document.FrameRate), default)));
+            }
+            var background = file with { Document = document with { Sequence = source.Sequence } };
+            using var withoutParticles = await FramePipeline.LoadAsync(background, default, true);
+            Assert.NotEqual(expected[16], Pixels(await withoutParticles.EvaluateAsync(new(16, document.FrameRate), default)));
+            using var initial = await pipeline.RecordPreviewAsync(new(58, document.FrameRate), default, new() { Exact = true },
+                seek: CancellationToken.None);
+            // Four snapshots fit in half the budget. Seeking to 16 can resume at 15, but drawing 15 itself needs an older state.
+            await Check(16, 0);
+            await Check(16, 0);
+            await Check(17, 0);
+            await Check(15, 14);
+            await Check(16, 0);
+            Assert.Equal(4, cache.Count);
+            Assert.Equal(4 * frameBytes, cache.RetainedBytes);
+
+            async Task Check(int index, int replayed)
+            {
+                var profile = new PreviewRender { Exact = true };
+                using var picture = await pipeline.RecordPreviewAsync(new(index, document.FrameRate), default, profile,
+                    seek: CancellationToken.None);
+                Assert.Equal(expected[index], Pixels(canvas => canvas.DrawPicture(picture)));
+                Assert.Equal(replayed, profile.ReplayedFrames);
+            }
+
+            SKColor[] Pixels(Action<SKCanvas> draw)
+            {
+                using var bitmap = new SKBitmap(document.Width, document.Height);
+                using var canvas = new SKCanvas(bitmap);
+                draw(canvas);
+                return bitmap.Pixels;
+            }
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
     }
 
     [Theory]

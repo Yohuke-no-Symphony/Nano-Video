@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted for NanoVideo from AegiNext shared/media_core.cpp at dc09609d4965.
 #include "media_core.h"
+#include "frame_neighborhood.h"
 #include "hardware_decode_policy.h"
 #include "color_resolution.h"
 #include "nv_media.h"
@@ -67,6 +68,9 @@ DecoderSession::DecoderSession(DecodeOptions options) : options_(options)
 DecoderSession::~DecoderSession() { CloseAttempt(); }
 void DecoderSession::CloseAttempt() noexcept
 {
+    if (auto cache = neighborhood_.lock()) { cache->Forget(this); }
+    neighborhood_.reset();
+    neighborTarget_.reset();
     pendingFrame_.reset();
     latestDisplayTiming_ = pendingDisplayTiming_ = outputDisplayTiming_ = {};
     scratch_.reset();
@@ -352,12 +356,49 @@ FramePointer DecoderSession::ReadFrame()
 {
     return ReadOutput(AV_NOPTS_VALUE);
 }
-FramePointer DecoderSession::ReadForward(int64_t timestamp, bool &skipped)
+void DecoderSession::SelectNeighborhood(const std::shared_ptr<FrameNeighborhood> &cache, double target, int64_t origin)
+{
+    if (!cache)
+    {
+        neighborTarget_.reset();
+        return;
+    }
+    const auto previous = neighborhood_.lock();
+    if (previous && previous != cache) { previous->Forget(this); }
+    reverseStep_ = previous == cache && neighborTarget_ ? std::max(0.0, *neighborTarget_ - target) : 0;
+    neighborTarget_ = target;
+    neighborOrigin_ = origin;
+    neighborhood_ = cache;
+}
+double DecoderSession::DisplaySeconds(DisplayTiming timing, int64_t origin) const
+{
+    if (timing.value == AV_NOPTS_VALUE || timing.timeBase.den <= 0)
+    { throw CoreError(ErrorCode::DisplayTimingUnavailable, "Missing display timestamp"); }
+    const auto ticks = av_rescale_q(timing.value, timing.timeBase, timeBase_);
+    return (static_cast<double>(ticks) - origin) * timeBase_.num / timeBase_.den;
+}
+FramePointer DecoderSession::TakeNeighbor(double target, std::optional<uint64_t> epoch, double &start, double &end)
+{
+    CheckReady();
+    CheckSeekEpoch(epoch);
+    if (requiresSeek_ || colorContext_.hdrEvidence || colorContext_.unsupportedColorMetadata) { return {}; }
+    const auto cache = neighborhood_.lock();
+    if (!cache) { return {}; }
+    auto frame = cache->Take(this, target, start, end);
+    if (frame && hardwareAttempt_ && frame->format == AV_PIX_FMT_VIDEOTOOLBOX)
+    {
+        frame = Download(std::move(frame));
+    }
+    CheckSeekEpoch(epoch);
+    if (frame) { cache->RememberOutput(this, *frame, start, end); }
+    return frame;
+}
+FramePointer DecoderSession::ReadForward(int64_t timestamp, bool &skipped, std::optional<uint64_t> epoch)
 {
     if (timestamp == AV_NOPTS_VALUE)
     { throw CoreError(ErrorCode::InvalidArgument, "Missing forward timestamp."); }
     skipped = false;
-    return ReadOutput(timestamp, std::nullopt, &skipped);
+    return ReadOutput(timestamp, epoch, &skipped);
 }
 FramePointer DecoderSession::ReadFrameForSeek(int64_t timestamp)
 {
@@ -387,6 +428,7 @@ FramePointer DecoderSession::ReadSelected(int64_t timestamp, std::optional<uint6
     if (timing.value == AV_NOPTS_VALUE)
     { throw CoreError(ErrorCode::DisplayTimingUnavailable, "Seek frame has no usable display timing evidence."); }
     colorContext_.hdrEvidence |= HasHdrEvidence(frame.get());
+    const auto cache = neighborTarget_ ? neighborhood_.lock() : nullptr;
     while (true)
     {
         // Only the last image at the same PTS owns a non-empty display interval.
@@ -409,6 +451,13 @@ FramePointer DecoderSession::ReadSelected(int64_t timestamp, std::optional<uint6
             return frame;
         }
         colorContext_.hdrEvidence |= HasHdrEvidence(next.get());
+        // Only the final image at each distinct PTS owns a display interval.
+        if (cache && order > 0 && !colorContext_.hdrEvidence && !colorContext_.unsupportedColorMetadata &&
+            timing.evidence == DISPLAY_ORIGINAL_PTS && nextTiming.evidence == DISPLAY_ORIGINAL_PTS)
+        {
+            cache->Remember(this, std::move(frame), DisplaySeconds(timing, neighborOrigin_),
+                DisplaySeconds(nextTiming, neighborOrigin_), *neighborTarget_, reverseStep_);
+        }
         if (skipped && order > 0) { *skipped = true; }
         frame = std::move(next);
         timing = nextTiming;
@@ -443,6 +492,16 @@ FramePointer DecoderSession::ReadOutput(int64_t timestamp, std::optional<uint64_
         if (frame)
         {
             colorContext_.hdrEvidence |= HasHdrEvidence(frame.get());
+            if (neighborTarget_ && !colorContext_.hdrEvidence && !colorContext_.unsupportedColorMetadata &&
+                outputDisplayTiming_.evidence == DISPLAY_ORIGINAL_PTS &&
+                pendingDisplayTiming_.evidence == DISPLAY_ORIGINAL_PTS)
+            {
+                if (const auto cache = neighborhood_.lock())
+                {
+                    cache->RememberOutput(this, *frame, DisplaySeconds(outputDisplayTiming_, neighborOrigin_),
+                        DisplaySeconds(pendingDisplayTiming_, neighborOrigin_));
+                }
+            }
             ++info_.deliveredFrames;
         }
         return frame;

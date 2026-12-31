@@ -1,9 +1,11 @@
 #include "nv_decode.h"
 #include "color_resolution.h"
+#include "frame_neighborhood.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 extern "C"
 {
@@ -14,6 +16,7 @@ extern "C"
 namespace
 {
 using namespace nanovideo::media;
+using Neighborhood = std::shared_ptr<FrameNeighborhood>;
 
 void require(bool condition, const char *message)
 {
@@ -53,7 +56,7 @@ struct VideoReader
     SwsContext *scaler = nullptr;
     FramePointer converted;
 
-    FramePointer read(double seconds, int *skipped)
+    FramePointer read(double seconds, int *skipped, std::optional<uint64_t> epoch)
     {
         if (seconds == -1) { return session.ReadFrame(); }
         const auto base = session.StreamTimeBase();
@@ -72,12 +75,12 @@ struct VideoReader
         if (skipped)
         {
             bool gap = false;
-            auto frame = session.ReadForward(timestamp, gap);
+            auto frame = session.ReadForward(timestamp, gap, epoch);
             *skipped = gap ? 1 : 0;
             return frame;
         }
         session.Seek(timestamp);
-        return session.ReadFrameForSeek(timestamp);
+        return epoch ? session.ReadFrameForSeek(timestamp, *epoch) : session.ReadFrameForSeek(timestamp);
     }
 
     void convert(AVFrame *source, uint8_t *pixels, int width, int height)
@@ -177,7 +180,9 @@ int nv_decode_open(void *session, const char *path, int stream, int rotation, ch
 }
 
 static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint32_t length,
-    int width, int height, double *seconds, int *backend, int *skipped, char *message, uint32_t capacity)
+    int width, int height, double *seconds, int *backend, int *skipped, char *message, uint32_t capacity,
+    double *end_seconds = nullptr, std::optional<uint64_t> epoch = std::nullopt,
+    const Neighborhood &cache = {}, double upper_bound = 0, int *hit = nullptr)
 {
     return boundary(message, capacity, session ? &static_cast<VideoReader *>(session)->session.Info() : nullptr, [&]
     {
@@ -185,14 +190,25 @@ static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint3
             static_cast<uint64_t>(width) * height * 4 <= length && std::isfinite(seek_seconds) &&
             ((!skipped && seek_seconds == -1) || seek_seconds >= 0), "Invalid read arguments or undersized BGRA buffer");
         auto &reader = *static_cast<VideoReader *>(session);
-        auto frame = reader.read(seek_seconds, skipped);
-        if (!frame) { return NV_DECODE_EOF; }
-        const auto timing = reader.session.OutputDisplayTiming();
-        if (timing.value == AV_NOPTS_VALUE || timing.timeBase.den <= 0)
-        { throw CoreError(ErrorCode::DisplayTimingUnavailable, "Missing display timestamp"); }
-        const auto base = reader.session.StreamTimeBase();
-        const auto ticks = av_rescale_q(timing.value, timing.timeBase, base);
-        *seconds = (static_cast<double>(ticks) - reader.origin) * base.num / base.den;
+        reader.session.SelectNeighborhood(cache, upper_bound, reader.origin);
+        FramePointer frame;
+        if (cache)
+        {
+            frame = reader.session.TakeNeighbor(upper_bound, epoch, *seconds, *end_seconds);
+            *hit = frame ? 1 : 0;
+        }
+        if (!frame)
+        {
+            frame = reader.read(seek_seconds, skipped, epoch);
+            if (!frame) { return NV_DECODE_EOF; }
+            *seconds = reader.session.DisplaySeconds(reader.session.OutputDisplayTiming(), reader.origin);
+            if (end_seconds)
+            {
+                const auto next = reader.session.PendingDisplayTiming();
+                *end_seconds = next.value == AV_NOPTS_VALUE ? std::numeric_limits<double>::infinity()
+                    : reader.session.DisplaySeconds(next, reader.origin);
+            }
+        }
         reader.convert(frame.get(), pixels, width, height);
         const auto &info = reader.session.Info();
         *backend = static_cast<int>(info.activeBackend);
@@ -217,6 +233,56 @@ int nv_decode_forward(void *session, double target_seconds, uint8_t *pixels, uin
     }
     *skipped = 0;
     return read_frame(session, target_seconds, pixels, length, width, height, seconds, backend, skipped, message, capacity);
+}
+
+int nv_decode_window(void *session, double target_seconds, int seek, uint64_t epoch,
+    uint8_t *pixels, uint32_t length, int width, int height, double *seconds, double *end_seconds,
+    int *backend, int *skipped, char *message, uint32_t capacity)
+{
+    return nv_decode_window_cached(session, target_seconds, seek, epoch, pixels, length, width, height, seconds,
+        end_seconds, backend, skipped, message, capacity, nullptr, target_seconds, nullptr);
+}
+
+void *nv_decode_neighbors_create(uint64_t budget)
+{
+    if (!budget) { return nullptr; }
+    try { return new Neighborhood(std::make_shared<FrameNeighborhood>(budget)); }
+    catch (...) { return nullptr; }
+}
+
+void nv_decode_neighbors_destroy(void *cache)
+{
+    delete static_cast<Neighborhood *>(cache);
+}
+
+void nv_decode_neighbors_usage(void *cache, uint64_t *bytes, uint64_t *stored, uint64_t *hits)
+{
+    if (cache && bytes && stored && hits)
+    {
+        (*static_cast<Neighborhood *>(cache))->Usage(*bytes, *stored, *hits);
+    }
+}
+
+int nv_decode_window_cached(void *session, double target_seconds, int seek, uint64_t epoch,
+    uint8_t *pixels, uint32_t length, int width, int height, double *seconds, double *end_seconds,
+    int *backend, int *skipped, char *message, uint32_t capacity, void *cache, double upper_bound, int *hit)
+{
+    if (!end_seconds || !skipped || target_seconds < 0 || (seek != 0 && seek != 1) ||
+        (cache && (!hit || !std::isfinite(upper_bound) || upper_bound < 0)))
+    {
+        report(message, capacity, "Invalid presentation window arguments");
+        return NV_DECODE_INVALID;
+    }
+    *skipped = 0;
+    if (hit) { *hit = 0; }
+    return read_frame(session, target_seconds, pixels, length, width, height, seconds, backend,
+        seek ? nullptr : skipped, message, capacity, end_seconds, epoch,
+        cache ? *static_cast<Neighborhood *>(cache) : Neighborhood{}, upper_bound, hit);
+}
+
+void nv_decode_set_seek_epoch(void *session, uint64_t epoch)
+{
+    if (session) { static_cast<VideoReader *>(session)->session.SetSeekEpoch(epoch); }
 }
 
 void nv_decode_cancel(void *session)

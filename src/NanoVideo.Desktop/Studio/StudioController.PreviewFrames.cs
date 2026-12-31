@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Pipeline;
@@ -11,7 +12,7 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private bool presenting;
-    private long? activeScrubGeneration;
+    private PreviewRequest? activeScrub;
     private long presentedGeneration = -1;
     internal event Action<PreviewSample>? PreviewRequested;
 
@@ -38,7 +39,8 @@ internal sealed partial class StudioController
         UpdatePosition(now, transport.Playing);
     }
 
-    private void UpdatePosition(VideoTime time, bool predict = false, double recoverySeconds = 0)
+    private void UpdatePosition(VideoTime time, bool predict = false, double recoverySeconds = 0,
+        bool resumeScrub = false)
     {
         if (pipeline is not { } current)
         {
@@ -49,10 +51,14 @@ internal sealed partial class StudioController
         RefreshWindowViews();
         var cadence = PreviewCadence.Create(Document.FrameRate, predict ? transport.PreviewFrameRate : 0,
             Document.Range.Start, current.Duration);
+        var previousGeneration = previewGeneration;
         if (scheduler.Configure(cadence, predict))
         {
             previewGeneration++;
-            playbackFrames.Clear();
+            if (!resumeScrub)
+            {
+                playbackFrames.Clear();
+            }
         }
         var next = scheduler.Select(position, transport.Quality, scrubbing, transport.ShouldSimplify(scrubbing),
             recoverySeconds, out var dueChanged, priming);
@@ -73,25 +79,43 @@ internal sealed partial class StudioController
             previewGeneration++;
         }
         var interactive = scrubbing && !predict && dragDocument is null && preparedPreview is null;
-        // Coalesce pending targets within a drag so the current frame can reach the screen.
-        if (plan.CancelSeek && (!interactive || activeScrubGeneration != previewGeneration))
+        var token = frameLifetime?.Token ?? default;
+        var full = plan is { OutputDivisor: 1, Simplified: false };
+        // With a playback cap the current slot can start before the released source frame.
+        // Keep the exact landing in that slot and follow the normal cadence from the next one.
+        var sourceFrame = resumeScrub && full && cadence.Limited
+            ? cadence.Timeline.FrameAt(position, cadence.Start, cadence.Duration) : plan.SourceFrame;
+        var frame = new FrameContext(sourceFrame, cadence.Timeline);
+        var reuse = (interactive || resumeScrub) && full &&
+            seeking is { IsCancellationRequested: false } && !plan.Invalidate &&
+            activeScrub is { } active && active.MatchesFullScrub(current, frame, previousGeneration, token);
+        UpdateBeat();
+        if (interactive && reuse)
+        {
+            // The playhead returned to the exact in-flight frame. Drop the pending detour.
+            scheduler.Pending = null;
+            return;
+        }
+        if (!reuse && (resumeScrub || previousGeneration != previewGeneration ||
+            plan.CancelSeek && (!interactive || activeScrub?.Generation != previewGeneration)))
         {
             seeking?.Cancel();
         }
-        UpdateBeat();
         PreviewSample? sample = null;
         var profile = plan.OutputDivisor == 1 && !plan.Simplified && PreviewRequested is null
             ? null : new PreviewRender(plan.OutputDivisor) { Simplified = plan.Simplified, Exact = plan.Exact };
         if (PreviewRequested is { } observe)
         {
-            sample = new(plan.SourceFrame, profile!);
+            sample = new(sourceFrame, profile!);
             observe(sample);
         }
-        scheduler.Pending = new(current, new(plan.SourceFrame, cadence.Timeline), frameLifetime?.Token ?? default,
+        scheduler.Pending = new(current, frame, token,
             previewGeneration, profile, sample, predict ? Stopwatch.GetTimestamp() : 0, plan.Adaptive)
         {
             Slot = plan.Slot,
             InteractiveSeek = interactive,
+            ResumeFrom = resumeScrub && full ? previousGeneration : null,
+            ReuseActiveScrub = reuse,
             NextSourceFrame = cadence.NextSourceFrame(plan.Slot.Index)
         };
         if (presenting)
@@ -115,10 +139,15 @@ internal sealed partial class StudioController
         while (scheduler.Pending is { } request)
         {
             scheduler.Pending = null;
+            if (request.Sample is { } sample)
+            {
+                sample.Started = Stopwatch.GetTimestamp();
+            }
             var token = request.Token;
-            using var seek = !transport.Playing ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
+            using var seek = !transport.Playing || request.ResumeFrom.HasValue
+                ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
             seeking = seek;
-            activeScrubGeneration = request.InteractiveSeek ? request.Generation : null;
+            activeScrub = request.InteractiveSeek ? request : null;
             if (seek is not null && !waitingForFirstFrame && !seekHint.IsEnabled)
             {
                 seekHint.Start();
@@ -127,9 +156,24 @@ internal sealed partial class StudioController
             {
                 var playback = request.Requested != 0;
                 var started = playback ? Stopwatch.GetTimestamp() : 0;
-                var picture = playback
-                    ? await Task.Run(() => PlaybackFrames.PrepareAsync(request, transparent: true), token)
+                var picture = request.ResumeFrom.HasValue ? playbackFrames.CopyScrubFrame(request) : null;
+                picture ??= playback
+                    ? await Task.Run(() => PlaybackFrames.PrepareAsync(request, transparent: true, seek: seek?.Token), token)
                     : await RecordStoppedFrameAsync(request, seek?.Token ?? token);
+                if (!playback && scheduler.Pending is { ReuseActiveScrub: true } resumed)
+                {
+                    // Only the playback clock and queue generation changed on release. Adopt the
+                    // finished recording into the new slot before refilling the audio lead.
+                    scheduler.Pending = null;
+                    resumed.Sample?.AdoptScrub(request.Profile);
+                    request = resumed with { Profile = request.Profile };
+                    playback = true;
+                    started = resumed.Requested;
+                    if (request.Sample is { } adopted)
+                    {
+                        adopted.Started = started;
+                    }
+                }
                 if (request.Generation != previewGeneration || token.IsCancellationRequested ||
                     seek?.IsCancellationRequested == true || playback && !player.IsPlaying && !priming)
                 {
@@ -156,7 +200,7 @@ internal sealed partial class StudioController
             }
             finally
             {
-                activeScrubGeneration = null;
+                activeScrub = null;
                 seeking = null;
             }
         }

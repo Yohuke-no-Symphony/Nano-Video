@@ -12,6 +12,7 @@ internal sealed partial class FramePipeline
     private static readonly Action<SKCanvas> emptyLayer = _ => { };
     private readonly AsyncLocal<PreviewRender?> renderRequest = new();
     private readonly AsyncLocal<PreviewRecording?> previewRecording = new();
+    private readonly AsyncLocal<PreviewRecording?> exportRecording = new();
     private bool RecordingPreview => previewRecording.Value is not null;
     internal bool SimplifiedPreview => renderRequest.Value?.Simplified == true;
 
@@ -20,6 +21,29 @@ internal sealed partial class FramePipeline
 
     public Task<Action<SKCanvas>> EvaluateExportAsync(FrameContext frame, bool transparent, CancellationToken token) =>
         EvaluateAsync(frame, token, transparent, null);
+
+    public async Task DrawExportAsync(FrameContext frame, bool transparent, SKCanvas canvas, CancellationToken token,
+        PreviewRender? timings = null)
+    {
+        if (timings is { OutputDivisor: not 1 } or { Simplified: true })
+        {
+            throw new ArgumentException(nameof(timings));
+        }
+        using var lifetimeLease = lifetime.Enter(token);
+        using var video = new PreviewVideoLease();
+        await using var work = new PreviewWork(Size, lifetimeLease.Token);
+        var rate = frame.FrameRate;
+        var next = file.Document.Range.Start + (frame.FrameIndex + 1) * (double)rate.Denominator / rate.Numerator;
+        exportRecording.Value = new(work, nextSeconds: next, videoLease: video);
+        var draw = await EvaluateAsync(frame, lifetimeLease.Token, transparent, null, timings,
+            output: canvas).ConfigureAwait(false);
+        lifetimeLease.Token.ThrowIfCancellationRequested();
+        if (timings is { ExportDrawStarted: 0 })
+        {
+            timings.ExportDrawStarted = Stopwatch.GetTimestamp();
+        }
+        draw(canvas);
+    }
 
     public Task<Action<SKCanvas>> EvaluatePreviewAsync(FrameContext frame, CancellationToken token, PreviewRender? request) =>
         EvaluatePreviewAsync(frame, token, request, transparent: false);
@@ -71,7 +95,7 @@ internal sealed partial class FramePipeline
 
     private async Task<Action<SKCanvas>> EvaluateAsync(FrameContext frame, CancellationToken token, bool transparent,
         FramePreview? snapshot, PreviewRender? request = null, Action<CompositionFrameResults>? capture = null,
-        SKCanvas? recording = null)
+        SKCanvas? recording = null, SKCanvas? output = null)
     {
         using var lease = lifetime.Enter(token);
         if (!HasShaderHistory)
@@ -93,7 +117,7 @@ internal sealed partial class FramePipeline
         }
         // Keep feedback pixels independent of the presentation scale, including dynamically bound passes.
         request?.UseOriginal();
-        var picture = await ReplayShadersAsync(frame, lease.Token, transparent, snapshot, request, capture, recording)
+        var picture = await ReplayShadersAsync(frame, lease.Token, transparent, snapshot, request, capture, recording, output)
             .ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         return picture;
@@ -108,7 +132,14 @@ internal sealed partial class FramePipeline
         var historyOnly = warmup is not null && previewRecording.Value?.Work is not null;
         if (warmup is not null)
         {
-            previewRecording.Value = new(isWarmup: true, videoLease: warmup, seek: previewRecording.Value?.Seek);
+            if (exportRecording.Value is not null)
+            {
+                exportRecording.Value = new(isWarmup: true, videoLease: warmup);
+            }
+            else
+            {
+                previewRecording.Value = new(isWarmup: true, videoLease: warmup, seek: previewRecording.Value?.Seek);
+            }
         }
         frame = file.Document.Range.Map(frame, SourceDuration);
         evaluating.Value = snapshot;
@@ -121,7 +152,7 @@ internal sealed partial class FramePipeline
         var sample = current.At(frame.SourceSeconds, properties);
         Dictionary<Guid, CompositionFrameResults>? children = capture is not null && compositions.Count > 0 ? [] : null;
         var result = await ComposeTracks(frame, sample, token, children, historyOnly).ConfigureAwait(false);
-        if (previewRecording.Value?.VideoTargets is { } targets)
+        if ((previewRecording.Value ?? exportRecording.Value)?.VideoTargets is { } targets)
         {
             PrefetchVideos(targets);
         }
@@ -326,7 +357,7 @@ internal sealed partial class FramePipeline
                 var allowLossy = divisor > 1 && renderRequest.Value?.Exact != true;
                 var crop = layer.Box?.Fit == ImageFit.Cover;
                 draw = canvas => DrawPlacedImage(canvas, image, placement, crop, divisor, allowLossy);
-                if (RecordingPreview)
+                if (RecordingPreview || exportRecording.Value is not null)
                 {
                     draw = new ImageLayer(draw, new(image, placement, crop, divisor, allowLossy)).Draw;
                 }
@@ -336,7 +367,7 @@ internal sealed partial class FramePipeline
                 VideoTime time = layer.ExtendSource ? Math.Min(clip.SourceSeconds, Math.BitDecrement(video.DurationSeconds)) : clip.SourceSeconds;
                 var next = NextVideoTime(clip, sample, video);
                 var decoded = await ReadFrameAsync(id, video, time, token, next: next).ConfigureAwait(false);
-                if (RecordingPreview && layer.Box is null && decoded.Frame.Width == Size.Width &&
+                if ((RecordingPreview || exportRecording.Value is not null) && layer.Box is null && decoded.Frame.Width == Size.Width &&
                     decoded.Frame.Height == Size.Height)
                 {
                     draw = new VideoLayer(decoded).Draw;

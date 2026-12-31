@@ -15,6 +15,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     private FrameRate? rate;
     private double phase;
     private bool simplified;
+    private bool transparent;
     private long checkpointBytes;
 
     internal FrameContext? Context { get; private set; }
@@ -22,17 +23,18 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     internal SKPicture? Recorded { get; private set; }
     internal CompositionFrameResults? Results { get; private set; }
 
-    public void Prepare(FramePreview? snapshot, FrameContext mapped, bool reduced)
+    public void Prepare(FramePreview? snapshot, FrameContext mapped, bool reduced, bool alpha)
     {
         var fraction = mapped.TimeSeconds - mapped.FrameIndex * (double)mapped.FrameRate.Denominator / mapped.FrameRate.Numerator;
         if (!ReferenceEquals(revision, snapshot) || rate != mapped.FrameRate || Math.Abs(fraction - phase) > 1e-8 ||
-            simplified != reduced)
+            simplified != reduced || transparent != alpha)
         {
             Clear();
             revision = snapshot;
             rate = mapped.FrameRate;
             phase = fraction;
             simplified = reduced;
+            transparent = alpha;
         }
     }
 
@@ -57,17 +59,29 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         {
             return frame + 1;
         }
-        DiscardLive();
-        if (saved is { } snapshotAt)
+        if (saved is not { } snapshotAt)
         {
-            foreach (var (key, snapshot) in snapshotAt.State.Entries)
-            {
-                var history = new ShaderHistory();
-                histories.Add(key, history);
-                history.Restore(snapshot);
-            }
+            DiscardLive();
+            return Math.Min(target, 0);
         }
-        return Math.Min(target, checkpoint + 1);
+        // Restoring a matching history before releasing its live storage lets it reuse the existing device pool.
+        ClearFrame();
+        var entries = snapshotAt.State.Entries;
+        foreach (var key in histories.Keys.Where(key => !entries.ContainsKey(key)).ToArray())
+        {
+            histories[key].Dispose();
+            histories.Remove(key);
+        }
+        foreach (var (key, snapshot) in entries)
+        {
+            if (!histories.TryGetValue(key, out var history))
+            {
+                history = new();
+                histories.Add(key, history);
+            }
+            history.Restore(snapshot);
+        }
+        return snapshotAt.Tick + 1;
     }
 
     public Action<SKCanvas> Bind(ShaderCall call, long frame, Action<SKCanvas?, ShaderHistory?> run)
@@ -159,14 +173,24 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
             history.Dispose();
         }
         histories.Clear();
+        ClearFrame();
+    }
+
+    private void ClearFrame()
+    {
         pending.Clear();
         invocations.Clear();
+        last = null;
+        ForgetPicture();
+    }
+
+    public void ForgetPicture()
+    {
         Context = null;
         Results = null;
         Picture = null;
         Recorded?.Dispose();
         Recorded = null;
-        last = null;
     }
 
     private void Clear()

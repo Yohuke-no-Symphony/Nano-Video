@@ -511,6 +511,22 @@ NV_API nv::History* nv_hlsl_history_clone(const nv::History* source)
     }
 }
 
+NV_API nv::History* nv_hlsl_history_checkpoint(const nv::History* source)
+{
+    try
+    {
+        // A continuation reads only current. Keep the same storage pinned for copy-on-write.
+        auto checkpoint = std::make_unique<nv::History>();
+        checkpoint->current = source->current;
+        checkpoint->checkpointPool = source->pool;
+        return checkpoint.release();
+    }
+    catch (const std::exception&)
+    {
+        return nullptr;
+    }
+}
+
 NV_API void nv_hlsl_history_destroy(nv::History* history)
 {
     delete history;

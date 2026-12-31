@@ -12,6 +12,14 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     public long Requested { get; } = Stopwatch.GetTimestamp();
     internal TimeSpan PausedAtRequest { get; } = GC.GetTotalPauseDuration();
     internal int CollectionsAtRequest { get; } = GC.CollectionCount(GC.MaxGeneration);
+    internal long Started { get; set; }
+    internal bool ReusedScrub { get; private set; }
+
+    internal void AdoptScrub(PreviewRender? source)
+    {
+        ReusedScrub = true;
+        Render = source ?? Render;
+    }
     public long Submitted { get; private set; }
     public long DrawStarted { get; private set; }
     internal long LastDrawStarted { get; private set; }
@@ -19,7 +27,7 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     internal double? LastSelectionSeconds { get; private set; }
     public long DrawFinished { get; private set; }
     internal bool WaitForGpu { get; set; } = true;
-    public PreviewRender Render { get; } = render;
+    public PreviewRender Render { get; private set; } = render;
     public Action<GRContext?, Action<SKCanvas>>? Inspect { get; set; }
     public Action<string>? Presented { get; set; }
     public double AudioSeconds { get; private set; }

@@ -316,6 +316,85 @@ public sealed class PreviewQualityTests : IDisposable
         Assert.Equal(bytes, original.Bgra);
     }
 
+    [Fact]
+    public async Task ImmediateMaterialInputPreservesPremultipliedVideoAndTransparentEdges()
+    {
+        var path = Path.Combine(root.FullName, "source.mov");
+        await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+            "color=0x6B9ED3@0.5:size=256x128:duration=0.2,format=yuva444p10le",
+            "-c:v", "prores_ks", "-profile:v", "4", "-alpha_bits", "16", path);
+        var asset = FixtureMedia.Import(root.FullName, path);
+        var shader = Guid.NewGuid();
+        var material = new MaterialAsset(Guid.NewGuid(), shader);
+        var clip = new Clip(Guid.NewGuid(), "Video", ClipKind.Video, 0, .2)
+        {
+            AssetId = asset.Id, IncludeAudio = false,
+            Effects = [new(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) }]
+        };
+        var file = Create(Document(clip) with
+        {
+            Width = 256, Height = 128, Assets = [asset],
+            Scripts = [new(shader, "Shader", "Copy", """
+                Texture2D<float4> inputLayer;
+                float4 PSMain(float4 pos : SV_Position) : SV_Target
+                {
+                    return inputLayer.Load(int3(pos.xy, 0));
+                }
+                """, []) { Path = "Assets/Copy.hlsl" }],
+            Resources = [new(material.Id, "Assets/Copy.nvmat", JsonSerializer.Serialize(material))]
+        });
+        using var pipeline = await FramePipeline.LoadAsync(file, default, true, decodeMode: HardwareMode.Cpu);
+        using var reference = await FramePipeline.LoadAsync(file, default, true, decodeMode: HardwareMode.Cpu);
+        var info = new SKImageInfo(256, 128, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var expected = new SKBitmap(info);
+        using var actual = new SKBitmap(info);
+        using var target = new SKCanvas(actual);
+        using var baseline = new SKCanvas(expected);
+        for (var i = 0; i < 2; i++)
+        {
+            var context = new FrameContext(i, file.Document.FrameRate);
+            target.Clear(SKColors.Transparent);
+            baseline.Clear(SKColors.Transparent);
+            var deferred = await reference.EvaluateExportAsync(context, true, default);
+            deferred(baseline);
+            await pipeline.DrawExportAsync(context, true, target, default);
+            Assert.InRange(expected.GetPixel(0, 0).Alpha, (byte)125, (byte)130);
+            Assert.Equal(expected.Bytes, actual.Bytes);
+        }
+    }
+
+    [Fact]
+    public async Task CanceledScrubDoesNotConsumeCachedPixelsOrInvalidateTheNextOriginal()
+    {
+        var path = await CreateVariableRateVideoAsync();
+        using var source = await VideoSource.OpenAsync(path, default, 0, HardwareMode.Cpu);
+        var originals = new PreviewVideoFrames(1024 * 1024, cacheNeighbors: true);
+        using var held = new PreviewVideoLease();
+        try
+        {
+            var stored = await originals.AcquireOriginalAsync(source, .3, null, default);
+            held.Hold(stored);
+            using var stop = new CancellationTokenSource();
+            stop.Cancel();
+            var profile = new PreviewRender();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                originals.AcquireOriginalAsync(source, .89, profile, default, stop.Token));
+            Assert.Equal(0, profile.ScrubHits);
+            var next = await originals.AcquireOriginalAsync(source, .9, profile, default);
+            held.Hold(next);
+            Assert.NotSame(stored, next);
+            var previous = await originals.AcquireOriginalAsync(source, .89, profile, default);
+            held.Hold(previous);
+            Assert.Same(stored, previous);
+            Assert.Equal(1, profile.ScrubHits);
+            Assert.InRange(originals.NeighborBytes, 0, 256 * 1024);
+        }
+        finally
+        {
+            originals.Clear();
+        }
+    }
+
     private async Task<string> CreateVariableRateVideoAsync()
     {
         var path = Path.Combine(root.FullName, "vfr.mkv");

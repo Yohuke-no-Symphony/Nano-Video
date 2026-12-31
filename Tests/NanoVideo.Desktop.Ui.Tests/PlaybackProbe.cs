@@ -26,15 +26,20 @@ internal static partial class PlaybackProbe
     {
         var previewFps = 0;
         var sourceEnd = 0d;
-        var rangeProbe = args is ["--trusted-case", "--scrub-range", _] or ["--trusted-case", "--scrub-range", _, "--no-wait"] &&
-            double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out sourceEnd) && double.IsFinite(sourceEnd);
-        if (!rangeProbe && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache" or "--scrub"]) &&
+        var rounds = args.Contains("--full") ? 30 : SCRUB_ROUNDS;
+        var scrub = args is ["--trusted-case", "--scrub", ..] &&
+            args.Skip(2).All(option => option is "--no-wait" or "--resume");
+        var rangeProbe = args is ["--trusted-case" or "--uhd", "--scrub-range", _, ..] &&
+            double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out sourceEnd) && double.IsFinite(sourceEnd) &&
+            args.Skip(3).All(arg => arg is "--full" or "--no-wait" or "--particles" ||
+                arg.StartsWith("--rounds=", StringComparison.Ordinal) && int.TryParse(arg.AsSpan(9), out rounds) && rounds > 0);
+        if (!rangeProbe && !scrub && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
             (!TryReadFrameRate(args, out previewFps) ||
                 args.Any(arg => !arg.StartsWith("--fps=", StringComparison.Ordinal) && arg is not ("--quick" or
                     "--export" or "--half" or "--quarter" or "--full" or "--auto" or "--uhd" or "--long" or
                     "--no-wait" or "--trusted-case" or "--sequential"))))
         {
-            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub|--scrub-range <sourceSeconds> [--no-wait]] | --quality-check | --quality-menu <directory>");
+            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--no-wait] | --quality-check | --quality-menu <directory>");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -55,6 +60,10 @@ internal static partial class PlaybackProbe
             var external = args.Contains("--trusted-case");
             var project = external ? CopyReviewedCase(root.FullName, seconds) :
                 Prepare(root.FullName, args.Contains("--uhd") ? 3 : 0, Math.Max(32, seconds + 2));
+            if (rangeProbe && args.Contains("--particles"))
+            {
+                project = AddParticleStress(project);
+            }
             var local = Directory.CreateDirectory(Path.Combine(root.FullName, "local")).FullName;
             // Grant trust only to generated probes or explicitly reviewed copies in temporary settings. Preserve workbench preferences.
             var trust = new ScriptTrust();
@@ -96,11 +105,13 @@ internal static partial class PlaybackProbe
                     }
                     else if (rangeProbe)
                     {
-                        await MeasureScrubRangeAsync(window, studio, project, sourceEnd, !args.Contains("--no-wait"), timeout.Token);
+                        await MeasureScrubRangeAsync(window, studio, project, sourceEnd, args.Contains("--full"),
+                            rounds, !args.Contains("--no-wait"), timeout.Token);
                     }
-                    else if (args is ["--trusted-case", "--scrub"])
+                    else if (scrub)
                     {
-                        await MeasureScrubbingAsync(window, studio, project, timeout.Token);
+                        await MeasureScrubbingAsync(window, studio, project, !args.Contains("--no-wait"),
+                            args.Contains("--resume"), timeout.Token);
                     }
                     else
                     {

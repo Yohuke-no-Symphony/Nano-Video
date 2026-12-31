@@ -102,7 +102,7 @@ internal sealed partial class StudioController
         transport.ScrubFinished += () =>
         {
             scrubbing = false;
-            if (activeScrubGeneration.HasValue && (resume || scheduler.Pending is not null))
+            if (!resume && activeScrub.HasValue && scheduler.Pending is not null)
             {
                 // Prioritize the release target and preserve completed simulation steps.
                 seeking?.Cancel();
@@ -110,7 +110,7 @@ internal sealed partial class StudioController
             // The scheduler also compares fidelity, so releasing on the same frame can retire a proxy.
             if (resume)
             {
-                _ = RunAsync(TogglePlayback);
+                _ = RunAsync(() => TogglePlayback(resumeScrub: true));
             }
             else if (frameLifetime is not null)
             {
@@ -421,7 +421,9 @@ internal sealed partial class StudioController
         }
     }
 
-    private Task TogglePlayback()
+    private Task TogglePlayback() => TogglePlayback(resumeScrub: false);
+
+    private Task TogglePlayback(bool resumeScrub)
     {
         if (pipeline is null || !transport.CanPlay)
         {
@@ -437,7 +439,7 @@ internal sealed partial class StudioController
             // Prepare a short window before starting the device clock so startup costs do not delay the entire playback.
             priming = true;
             transport.Playing = true;
-            UpdatePosition(position >= pipeline.Duration ? 0 : position, true);
+            UpdatePosition(position >= pipeline.Duration ? 0 : position, true, resumeScrub: resumeScrub);
         }
         return Task.CompletedTask;
     }

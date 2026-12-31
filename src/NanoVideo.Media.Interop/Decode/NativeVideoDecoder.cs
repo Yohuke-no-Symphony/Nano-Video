@@ -8,7 +8,9 @@ namespace NanoVideo.Media.Interop;
 public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const int CAPACITY = 1024;
+    private const int SEEK_SUPERSEDED = 10;
     private readonly string path;
+    private ulong seekEpoch;
 
     public NativeVideoDecoder(string path, int mode) : base(true)
     {
@@ -37,6 +39,47 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
     public double? ReadForward(Span<byte> bgra, int width, int height, double target, out bool skipped) =>
         ReadCore(bgra, width, height, target, true, out skipped);
 
+    /// <summary>Read a display interval. The end is positive infinity at EOF or null for an older runtime.
+    /// A superseded selection must be followed by a seek on this session.</summary>
+    public double? ReadWindow(Span<byte> bgra, int width, int height, double? seek, double upperBound,
+        NativeVideoNeighborhood? neighbors, out bool skipped, out double? end, out bool hit,
+        CancellationToken superseded = default)
+    {
+        superseded.ThrowIfCancellationRequested();
+        hit = false;
+        var target = seek ?? upperBound;
+        if (!NativeMethods.HasDecodeWindow)
+        {
+            end = null;
+            return ReadCore(bgra, width, height, target, !seek.HasValue, out skipped);
+        }
+        var epoch = Volatile.Read(ref seekEpoch);
+        using var registration = superseded.Register(static state =>
+        {
+            var decoder = (NativeVideoDecoder)state!;
+            NativeMethods.DecodeSetSeekEpoch(decoder, Interlocked.Increment(ref decoder.seekEpoch));
+        }, this);
+        var message = stackalloc byte[CAPACITY];
+        fixed (byte* pixels = bgra)
+        {
+            var reused = 0;
+            var result = neighbors is { IsInvalid: false, IsClosed: false }
+                ? NativeMethods.DecodeWindowCached(this, target, seek.HasValue ? 1 : 0, epoch, pixels, (uint)bgra.Length,
+                    width, height, out var seconds, out var next, out var backend, out var gap, message, CAPACITY,
+                    neighbors, upperBound, out reused)
+                : NativeMethods.DecodeWindow(this, target, seek.HasValue ? 1 : 0, epoch, pixels, (uint)bgra.Length,
+                    width, height, out seconds, out next, out backend, out gap, message, CAPACITY);
+            if (result == SEEK_SUPERSEDED)
+            {
+                superseded.ThrowIfCancellationRequested();
+            }
+            skipped = gap != 0;
+            hit = reused != 0;
+            end = result == 0 ? next : null;
+            return FinishRead(result, seconds, backend, message);
+        }
+    }
+
     private double? ReadCore(Span<byte> bgra, int width, int height, double target, bool forward, out bool skipped)
     {
         var message = stackalloc byte[CAPACITY];
@@ -49,25 +92,30 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
                 : NativeMethods.DecodeRead(this, target, pixels, (uint)bgra.Length, width, height,
                     out seconds, out backend, message, CAPACITY);
             skipped = gap != 0;
-            if (result == 1)
-            {
-                return null;
-            }
-            Check(result, message);
-            Backend ??= backend switch
-            {
-                0 => "CPU",
-                1 => "VideoToolbox",
-                2 => "D3D11VA",
-                3 => "Vulkan",
-                _ => throw new InvalidDataException(LanguageCatalog.Get("MediaUnknownDecoder"))
-            };
-            if (*message != 0)
-            {
-                FallbackReason ??= Marshal.PtrToStringUTF8((nint)message);
-            }
-            return seconds;
+            return FinishRead(result, seconds, backend, message);
         }
+    }
+
+    private double? FinishRead(int result, double seconds, int backend, byte* message)
+    {
+        if (result == 1)
+        {
+            return null;
+        }
+        Check(result, message);
+        Backend ??= backend switch
+        {
+            0 => "CPU",
+            1 => "VideoToolbox",
+            2 => "D3D11VA",
+            3 => "Vulkan",
+            _ => throw new InvalidDataException(LanguageCatalog.Get("MediaUnknownDecoder"))
+        };
+        if (*message != 0)
+        {
+            FallbackReason ??= Marshal.PtrToStringUTF8((nint)message);
+        }
+        return seconds;
     }
 
     /// <summary>Interrupt pending I/O. Create a new session before further reads.</summary>

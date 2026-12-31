@@ -61,6 +61,7 @@ struct DecoderSessionInfo
 struct SourceColorContext { bool hdrEvidence = false; AVPixelFormat sourcePixelFormat = AV_PIX_FMT_NONE; bool unsupportedColorMetadata = false; };
 struct FrameDeleter { void operator()(AVFrame *frame) const noexcept { av_frame_free(&frame); } };
 using FramePointer = std::unique_ptr<AVFrame, FrameDeleter>;
+class FrameNeighborhood;
 void ValidateBackend();
 class DecoderSession final
 {
@@ -71,7 +72,7 @@ public:
     DecoderSession &operator=(const DecoderSession &) = delete;
     void Open(const char *path, int32_t streamIndex);
     FramePointer ReadFrame();
-    FramePointer ReadForward(int64_t timestamp, bool &skipped);
+    FramePointer ReadForward(int64_t timestamp, bool &skipped, std::optional<uint64_t> epoch = std::nullopt);
     FramePointer ReadFrameForSeek(int64_t timestamp);
     FramePointer ReadFrameForSeek(int64_t timestamp, uint64_t epoch);
     void SetSeekEpoch(uint64_t epoch) noexcept;
@@ -82,6 +83,10 @@ public:
     const DecoderSessionInfo &Info() const noexcept { return info_; }
     SourceColorContext ColorContext() const noexcept { return colorContext_; }
     DisplayTiming OutputDisplayTiming() const noexcept { return outputDisplayTiming_; }
+    DisplayTiming PendingDisplayTiming() const noexcept { return pendingDisplayTiming_; }
+    void SelectNeighborhood(const std::shared_ptr<FrameNeighborhood> &cache, double target, int64_t origin);
+    FramePointer TakeNeighbor(double target, std::optional<uint64_t> epoch, double &start, double &end);
+    double DisplaySeconds(DisplayTiming timing, int64_t origin) const;
 private:
     friend struct DecoderSessionTestAccess;
     static int Interrupt(void *opaque) noexcept;
@@ -120,6 +125,10 @@ private:
     void *videoToolbox_ = nullptr;
     FramePointer scratch_;
     FramePointer pendingFrame_;
+    std::weak_ptr<FrameNeighborhood> neighborhood_;
+    std::optional<double> neighborTarget_;
+    double reverseStep_ = 0;
+    int64_t neighborOrigin_ = 0;
     DisplayTimingTracker displayTimingTracker_;
     DisplayTiming latestDisplayTiming_{};
     DisplayTiming pendingDisplayTiming_{};

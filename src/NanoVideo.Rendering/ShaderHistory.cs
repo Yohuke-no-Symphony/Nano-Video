@@ -10,6 +10,7 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
     private readonly Lock gate = new();
     private ShaderStorage storage = ShaderStorage.Create();
     private long? frame;
+    private bool nextFrameOnly;
 
     public long? FrameIndex
     {
@@ -25,12 +26,17 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
     public ShaderBackend? Backend { get; private set; }
     public string? FallbackReason { get; private set; }
 
-    public ShaderSnapshot Capture()
+    public ShaderSnapshot Capture() => Capture(false);
+
+    /// <summary>Retains the state needed to resume at the following frame. Redrawing the saved index requires a full snapshot.</summary>
+    public ShaderSnapshot CaptureForNextFrame() => Capture(true);
+
+    private ShaderSnapshot Capture(bool continuation)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(storage.IsClosed, this);
-            return new(storage, frame, Backend);
+            return new(storage, frame, Backend, nextFrameOnly || continuation);
         }
     }
 
@@ -51,6 +57,7 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
             storage.Dispose();
             storage = next;
             frame = snapshot?.FrameIndex;
+            nextFrameOnly = snapshot?.NextFrameOnly == true;
             Backend = snapshot?.Backend;
             FallbackReason = null;
         }
@@ -62,7 +69,7 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(storage.IsClosed, this);
-            if (retain && frame is { } last && index != last && (last == long.MaxValue || index != last + 1))
+            if (retain && frame is { } last && (index == last ? nextFrameOnly : last == long.MaxValue || index != last + 1))
             {
                 throw new InvalidOperationException(LanguageCatalog.Format("ShaderHistorySeek", last, index));
             }
@@ -96,6 +103,7 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
                     throw new InvalidOperationException($"{selected} HLSL: {ShaderNative.Error(storage)}");
                 }
                 frame = retain ? index : null;
+                nextFrameOnly = false;
                 Backend = selected;
                 if (target is not { } info)
                 {

@@ -214,7 +214,7 @@ internal sealed partial class FramePipeline
                 throw new InvalidDataException($"Texture2D {name}: {id}");
             }
         }
-        if (previewRecording.Value?.Work is { Available: true } work && program.UsesInput && !program.UsesInputB && !program.UsesTextMap &&
+        if ((previewRecording.Value ?? exportRecording.Value)?.Work is { Available: true } work && program.UsesInput && !program.UsesInputB && !program.UsesTextMap &&
             !program.UsesHistory && input.Target is ImageLayer or VideoLayer && decoded.Count == 0 && pictures.Count == 0)
         {
             // Independent inputs read no other layers. Keep timing local to each task to preserve the start time of other passes on the main thread.

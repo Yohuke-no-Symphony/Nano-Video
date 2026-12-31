@@ -6,6 +6,13 @@ namespace NanoVideo.Media.Tests;
 
 public sealed class NativeVideoTests
 {
+    private static async Task<VideoFrameWindow> WindowAsync(VideoSource source, double seconds,
+        VideoFrameNeighborhood neighbors)
+    {
+        var (current, end) = await source.AcquireWindowAsync(seconds, default, neighbors: neighbors);
+        return new(current.Publish(), end);
+    }
+
     [Fact]
     public async Task EqualTimestampsUseLastImageForPlaybackSeekAndPrefetchedWindows()
     {
@@ -42,6 +49,59 @@ public sealed class NativeVideoTests
         Assert.Equal(pairs[3].Bgra, (await source.GetFrameAsync(.1)).Bgra);
         Assert.Equal(pairs[7].Bgra, (await source.GetFrameAsync(.3)).Bgra);
         Assert.Equal(pairs[3].Bgra, (await source.GetFrameAsync(.1)).Bgra);
+
+        using var neighbors = new VideoFrameNeighborhood(1024 * 1024);
+        using var scrub = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
+        await WindowAsync(scrub, 0, neighbors);
+        var high = await WindowAsync(scrub, .3, neighbors);
+        Assert.Equal(pairs[7].Bgra, high.Frame.Bgra);
+        var reverse = await WindowAsync(scrub, .15, neighbors);
+        Assert.Equal(1, neighbors.Hits);
+        Assert.Equal(.2, reverse.EndSeconds.TotalSeconds);
+        Assert.Equal(pairs[3].Bgra, reverse.Frame.Bgra);
+        Assert.Same(high.Frame, await scrub.GetFrameAsync(.3));
+        Assert.Equal(pairs[9].Bgra, (await scrub.GetFrameAsync(.4)).Bgra);
+    }
+
+    [Fact]
+    public async Task ReverseWindowsRespectSourceIdentityByteBudgetAndDecoderLifetime()
+    {
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "window-cache.mkv");
+        await EncodeAsync("-f", "lavfi", "-i", "testsrc2=size=96x64:rate=30:duration=2",
+            "-c:v", "ffv1", "-g", "30", path);
+        const int BUDGET = 128 * 1024;
+        using var neighbors = new VideoFrameNeighborhood(BUDGET);
+        using var first = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
+        using var second = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
+        await WindowAsync(first, 0, neighbors);
+        await WindowAsync(first, .8, neighbors);
+        Assert.InRange(neighbors.Bytes, 1, BUDGET);
+        var expected = await WindowAsync(second, .78, neighbors);
+        Assert.Equal(0, neighbors.Hits);
+        Assert.InRange(neighbors.Bytes, 1, BUDGET);
+        second.Dispose();
+        Assert.Equal(0, (await first.GetFrameAsync(0)).Seconds);
+        var latest = await WindowAsync(first, .8, neighbors);
+        var before = first.RandomSeeks;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            first.AcquireWindowAsync(.78, default, new(true), neighbors));
+        var actual = await WindowAsync(first, .78, neighbors);
+        Assert.Equal(1, neighbors.Hits);
+        Assert.Equal(before, first.RandomSeeks);
+        Assert.Equal(expected.Frame.Bgra, actual.Frame.Bgra);
+        Assert.Equal(expected.Frame.Seconds, actual.Frame.Seconds);
+        Assert.Equal(expected.EndSeconds, actual.EndSeconds);
+        Assert.Same(latest.Frame, await first.GetFrameAsync(.8));
+        first.Dispose();
+        Assert.Equal(0, neighbors.Bytes);
+
+        using var tiny = new VideoFrameNeighborhood(1);
+        using var third = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
+        await WindowAsync(third, .8, tiny);
+        Assert.Equal(expected.Frame.Bgra, (await WindowAsync(third, .78, tiny)).Frame.Bgra);
+        Assert.Equal(0, tiny.StoredFrames);
+        Assert.Equal(0, tiny.Bytes);
     }
 
     [Fact]
@@ -65,6 +125,15 @@ public sealed class NativeVideoTests
             expected.Add(new(width, height, time, pixels.ToArray()));
         }
         Assert.Equal(40, expected.Count);
+        using var neighbors = new VideoFrameNeighborhood(1024 * 1024);
+        using var scrub = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
+        await WindowAsync(scrub, 0, neighbors);
+        var following = await WindowAsync(scrub, 1.7, neighbors);
+        var gapFrame = await WindowAsync(scrub, 1.6999, neighbors);
+        Assert.Equal(1, neighbors.Hits);
+        Assert.Equal(expected[9].Bgra, gapFrame.Frame.Bgra);
+        Assert.Equal(following.Frame.Seconds, gapFrame.EndSeconds);
+        Assert.Same(following.Frame, await scrub.GetFrameAsync(1.7));
         (double At, int Index, bool Gap)[] targets =
         [
             (0, 0, false), (.1, 1, false), (Math.BitDecrement(.7), 6, true), (.75, 7, false), (1.25, 9, true),
@@ -167,6 +236,38 @@ public sealed class NativeVideoTests
             Assert.True(frame.Bgra[^2] > 220);
         }
         Assert.InRange(source.CachedBytes, 1, 2 * 64 * 96 * 4);
+    }
+
+    [Theory]
+    [InlineData(HardwareMode.Cpu)]
+    [InlineData(HardwareMode.Auto)]
+    public async Task ReturningToASelectedIntervalReusesNativePlanesWithoutMovingTheDecoder(HardwareMode mode)
+    {
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "repeat.mp4");
+        await EncodeAsync("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+            "-c:v", "libx264", "-g", "30", "-pix_fmt", "yuv420p", path);
+        const int BUDGET = 32 * 1024 * 1024;
+        using var neighbors = new VideoFrameNeighborhood(BUDGET);
+        using var video = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: mode);
+        using var reference = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: mode);
+        var first = await WindowAsync(video, .4, neighbors);
+        await WindowAsync(video, 1, neighbors);
+        await WindowAsync(video, 1.3, neighbors);
+        var seeks = video.RandomSeeks;
+        var hits = neighbors.Hits;
+        foreach (var time in new[] { .41, .4, .43 })
+        {
+            var actual = await WindowAsync(video, time, neighbors);
+            Assert.Equal(first.Frame.Seconds, actual.Frame.Seconds);
+            Assert.Equal(first.EndSeconds, actual.EndSeconds);
+            Assert.Equal(first.Frame.Bgra, actual.Frame.Bgra);
+        }
+        Assert.Equal(seeks, video.RandomSeeks);
+        Assert.Equal(hits + 3, neighbors.Hits);
+        Assert.InRange(neighbors.Bytes, 1, BUDGET);
+        var next = await WindowAsync(video, 1.34, neighbors);
+        Assert.Equal((await reference.GetFrameAsync(1.34)).Bgra, next.Frame.Bgra);
     }
 
     [Fact]
