@@ -148,7 +148,7 @@ if (ui.Event is { Kind: "rowAction", Target: "layers", RowKey: "body" })
     ui.Snapshot.Editor.PingObject(imageId);
 }
 selected = ui.ReorderRows("layers",
-    [new EditorListRow("body", "身体", "基础图层", "Image", visible, "定位")],
+    [new EditorListRow("body", "Body", "Base layer", "Image", visible, "Locate")],
     selected, dropExtensions: [".png"]);
 ```
 
