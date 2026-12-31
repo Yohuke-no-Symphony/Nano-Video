@@ -35,6 +35,24 @@ pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
 
 脚本测试在系统临时目录验证版本规则、缓存摘要、参数冲突、发布合并和清单校验。发现 makensis 时也会编译空载荷测试安装器。测试不会修改产品仓库的标签或分支。
 
+## Debug 运行检查
+
+使用当前仓库 `global.json` 选择的 SDK。移动仓库或更新依赖锁定文件后重新检查环境。`-CheckEnvironment` 只检查前置条件。仅修改托管代码时可复用匹配的原生产物。完整 Debug 构建与测试使用 `pwsh -NoProfile -File ./scripts/build.ps1 -Configuration Debug`。排查 Rider 或测试宿主的启动问题时，按需依次执行下列命令，先处理最早的失败。
+
+```sh
+dotnet --version
+pwsh -NoProfile -File ./build-native.ps1 -CheckEnvironment
+pwsh -NoProfile -File ./build-native.ps1 -Configuration Debug
+dotnet restore NanoVideo.sln
+dotnet build NanoVideo.sln -c Debug --no-restore
+dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Debug --no-build --filter "FullyQualifiedName~ImportRefreshTests"
+dotnet run --project src/NanoVideo.Desktop -c Debug --no-build
+```
+
+1. CTest 完成后，等待原生脚本部署文件并完成 ABI 探测。核对 `artifacts/native/<RID>/Debug/native-manifest.json`、媒体和渲染库，以及带平台扩展名的 `tools/ffmpeg` 和 `tools/ffprobe`。
+2. 检查桌面应用或测试宿主的**实际启动目录**。托管构建按 RID 与配置复制原生文件，修复原生产物后要重新构建使用方。桌面应用还需要导出工作进程、`mcp/` 下的代理程序与 `i18n/` 下的翻译文件。
+3. 编译服务器卡住时，给托管构建加 `-m:1 -p:UseSharedCompilation=false` 重试。单独记录测试宿主或套接字启动失败和断言失败。发布包里的工程脚本构建失败时，检查[内置 SDK](#内置脚本-sdk)、安装目录的 `compiler-sdk.json` 和离线探针。即使 PATH 上有其他 SDK，安装包自身的 SDK 损坏也应明确报错。
+
 ## 本机便携包
 
 ```powershell

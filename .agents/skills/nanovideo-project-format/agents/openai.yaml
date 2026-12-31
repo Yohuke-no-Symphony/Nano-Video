@@ -1,0 +1,6 @@
+interface:
+  display_name: "NanoVideo Project Format"
+  short_description: "Check release tags and project format compatibility"
+  default_prompt: "Use $nanovideo-project-format to review a NanoVideo serialization change."
+policy:
+  allow_implicit_invocation: true

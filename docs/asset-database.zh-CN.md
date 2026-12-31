@@ -69,6 +69,18 @@ public sealed class LocateSource
 
 `FindAssets` 返回 `Guid[]`。名称匹配忽略大小写，支持双引号短语和上级目录名称。多个正向 `t:` 条件取并集，其他条件同时匹配。可组合 `ext:json`、`path:Assets/Data`、`guid:<GUID>`、`ref:<GUID>`，用 `-` 排除匹配项。`ref:` 查直接依赖指定目标的对象。`t:missing` 包含本体缺失或直接引用缺失。`t:audio` 按文件类型筛选，判断视频是否带声音请读取 `HasAudio`。
 
+### 定位生成的子资产
+
+以 `Assets/Theme.mid` 为例，用 `db.AssetPathToGUID(path)` 查询源文件 ID，再用 `db.GetSubAssets(parentId)` 展开子资产。内置事件谱的 `LocalKey == "score"`。按默认设置导入后，可用 `db.TryLoadAsset<EventScoreAsset>(path, out var score)` 读取这份谱面。
+
+| 目的 | 查询方式 |
+| --- | --- |
+| 显示文件与全部产物 | `db.LoadAllAssetsAtPath(path)` 先返回源文件，再列出子资产。 |
+| 查找主对象 | `db.GetMainAssetAtPath(path)` 返回标有 `IsMainOutput` 的产物，未指定时返回源文件。按路径查询指定类型时优先使用类型匹配的主产物。 |
+| 绑定多个同类型产物中的一个 | 按 `ParentAssetId` 和 `LocalKey` 找到子资产，再保存 `db.GetReference<T>(child.Id)`。`db.GUIDToAssetPath(child.Id)` 返回父资产路径，单靠路径无法区分这些子资产。 |
+
+重新导入后，用保存的 ID 再次查询。修改显示名会沿用原 ID，修改产物的键会生成新 ID。详见[导入流程](development.zh-CN.md#资产导入与脚本构建)和[读写往返测试](../Tests/NanoVideo.Export.Tests/ProjectImportTests.cs)。
+
 ## 读取内容
 
 - **类型化对象**。用 `db.LoadAsset<MaterialAsset>(id)`、`db.LoadAssetAtPath<TextStyleAsset>(path)` 或 `db.TryLoadAsset<ScriptAsset>(id, out var script)`。可按 `AssetInfo`、`AssetFolder`、`ProjectAsset`、`AssetMediaInfo`、`TimelineDocument`、`GraphAsset`、`ScriptAsset`、`MaterialAsset`、`TextStyleAsset`、`ProjectResource` 读取匹配的对象。修改返回的对象不会写回工程。

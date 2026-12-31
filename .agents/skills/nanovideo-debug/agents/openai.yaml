@@ -1,0 +1,3 @@
+interface:
+  display_name: "NanoVideo Debug"
+  short_description: "Prepare dependencies and build NanoVideo in Debug"

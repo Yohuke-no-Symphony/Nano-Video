@@ -8,6 +8,20 @@
 
 [App.axaml](../src/NanoVideo.Desktop/App.axaml) 加载模板字典与 [WorkbenchTheme.axaml](../src/NanoVideo.Desktop/Workbench/WorkbenchTheme.axaml)。主题引入 [Inspector.Styles.axaml](../src/NanoVideo.Desktop/Workbench/Inspector.Styles.axaml)、[Playback.Styles.axaml](../src/NanoVideo.Desktop/Timeline/Playback.Styles.axaml)、[Graph.Styles.axaml](../src/NanoVideo.Desktop/NodeEditor/Graph.Styles.axaml) 和 [Code.Styles.axaml](../src/NanoVideo.Desktop/CodeEditing/Code.Styles.axaml)。首选项使用 [SettingsStyles.axaml](../src/NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml)。样式选择器按控件类型或样式类限定范围，通过 `DynamicResource` 使用 `WorkbenchMuted`、`WorkbenchAccent` 等主题画刷。单个面板的覆盖样式和资源放在该面板根节点。翻译标签和自动化名称使用 `NV.*` 资源或 `UiLanguage.Bind`。
 
+## 共用控件
+
+沿命令或选择追踪到控制器、视图模型和实际宿主，包含固定与浮动检查器。校验与撤销沿用已有编辑流程。复用控件通过具名根节点绑定自身属性，让内容继承调用方的数据上下文。
+
+| 需求 | 控件与行为 |
+| --- | --- |
+| 折叠一组字段 | [InspectorSection](../src/NanoVideo.Desktop/Workbench/InspectorSection.axaml) 可用于 AXAML 和动态面板。整行标题独立切换本节，方向键 ← 收起、→ 展开，保留草稿与焦点反馈。外部需要持久化时订阅 `ExpansionChanged`。无关操作放在切换区域外。 |
+| 编辑组件 | [InspectorCard](../src/NanoVideo.Desktop/Workbench/InspectorCard.axaml) 承载组件实例的启用状态和操作。排序后保留实例身份与展开状态。用 `InspectorRow` 排列标签、字段和操作。 |
+| 编辑画布尺寸 | [CanvasSizeEditor](../src/NanoVideo.Desktop/Workbench/CanvasSizeEditor.axaml) 复用向量编辑器。将 `PixelWidth`、`PixelHeight` 双向绑定到文本草稿。各语言均显示 X、Y，保留宽高的无障碍名称。交换与预设放在字段旁，拖动尺寸每步两像素。 |
+| 编辑动画值 | 参考 [VectorInspector](../src/NanoVideo.Desktop/Studio/StudioController.VectorInspector.cs) 和 `NumericDragLabel`，保留精度、轴顺序和字段各自的范围。无效草稿不能写入模型或产生撤销记录。 |
+| 新增偏好设置或菜单 | 用 [SettingsSection](../src/NanoVideo.Desktop/Workbench/Preferences/SettingsSection.axaml) 提供可用键盘访问的帮助，标准对话框用 `WindowHeader.Attach`，菜单命令用 `WorkbenchMenu` 和 `WorkbenchIcon`。 |
+
+沿用宿主的紧凑尺寸与 `tool`、`flat`、`primary` 样式类。检查悬停、选中、焦点和禁用状态。纯图标控件提供本地化提示和自动化名称。用户命名保持原样。用三种语言验证窄窗口布局。
+
 ### 编译型桌面视图中的向量字段
 
 下例采用 [RigTarget](../src/NanoVideo.Desktop/Rigs/RigTarget.axaml) 的写法，不可变坐标和编辑事务由 ViewModel 管理。
@@ -70,6 +84,9 @@ probe=Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo
 dotnet "$probe" "$(mktemp -d)"
 dotnet "$probe" "$(mktemp -d)" --native-stack
 dotnet "$probe" "$(mktemp -d)" --headless-stack
+dotnet "$probe" "$(mktemp -d)" --headless-imports
+dotnet "$probe" "$(mktemp -d)" --native-imports
+dotnet "$probe" "$(mktemp -d)" --native-output
 ```
 
 比较两个版本时保持构建模式、运行时、探针模式、测试数据与显示缩放一致，记录每版耗时、峰值驻留内存和截图。重复测量后再判断性能变化。默认原生探针抽查三种语言，stack 模式检查组件面板。跨显示器移动、物理键盘快捷键、输入法和其他操作系统需单独验收。

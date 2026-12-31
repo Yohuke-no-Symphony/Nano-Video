@@ -70,6 +70,10 @@ Read `get_asset_selection` to see the current selection. Use `ping_asset` to bri
 - Keep `import_media`, `relink_media`, `timeline_create` and `timeline_duplicate` separate from clip edits. Preview disk changes with `dryRun`. Import copies external files into Assets. Relinking replaces the project copy and preserves its ID. Timeline creation or duplication can save the whole project.
 - Use `render_frame` with a zero-based index relative to the export range and a fresh absolute PNG path. Use `export_video` for MP4. For an earlier version, select its full `versionId` from `list_output_versions`. Check `verified`, frame count, resolution and warnings. A retention warning after publication does not require a second export.
 
+## Find the matching documentation
+
+For tool arguments and supported edits, use the live tool schemas. In a matching NanoVideo source checkout, start at `docs/development.md` and follow **Automate a running editor** for MCP or **Asset import and script builds** for import settings, MIDI children, DataAsset types and project scripts. If a requested operation has no advertised tool, explain the limitation and the relevant editor action. Leave generated files and import receipts to NanoVideo.
+
 ## Recover safely
 
 After `result_unknown`, inspect the project, jobs and output files before considering another mutation. After `revision_conflict` or `history_conflict`, rediscover the change and review its impact. For `recovery_required`, report the recovery directory, committed, restored and remaining paths. Preserve both the recovery material and the current files. Leave reconciliation to the user and avoid writing over that batch.

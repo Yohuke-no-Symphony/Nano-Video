@@ -35,6 +35,24 @@ pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
 
 Script tests verify version rules, cache digests, argument conflicts, release merging and manifest validation in system temporary storage. With makensis available they also compile an empty-payload test installer. Product repository tags and branches remain untouched.
 
+## Debug runtime checks
+
+Use the checkout SDK selected by `global.json`. Check the environment after moving a checkout or changing a lock file. `-CheckEnvironment` only validates prerequisites. On a prepared host, reuse matching native outputs for managed edits. For the full Debug build and test run, use `pwsh -NoProfile -File ./scripts/build.ps1 -Configuration Debug`. To isolate a failure in Rider or a test host, run the relevant steps below in order and stop at the first failure.
+
+```sh
+dotnet --version
+pwsh -NoProfile -File ./build-native.ps1 -CheckEnvironment
+pwsh -NoProfile -File ./build-native.ps1 -Configuration Debug
+dotnet restore NanoVideo.sln
+dotnet build NanoVideo.sln -c Debug --no-restore
+dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Debug --no-build --filter "FullyQualifiedName~ImportRefreshTests"
+dotnet run --project src/NanoVideo.Desktop -c Debug --no-build
+```
+
+1. Wait for the native script to finish staging and probing the ABI after CTest. Check `artifacts/native/<RID>/Debug/native-manifest.json`, the media and rendering libraries, and both `tools/ffmpeg` and `tools/ffprobe` with platform extensions.
+2. Check the **launch directory** of the desktop or test host. The managed build copies native files by RID and configuration. Rebuild the target after repairing native output. The desktop also needs the export worker, the broker under `mcp/` and translations in `i18n/`.
+3. For compiler server stalls retry the managed build with `-m:1 -p:UseSharedCompilation=false`. Distinguish failures to start a test host or open its socket from assertion failures. For packaged project-script failures inspect the [private SDK](#private-script-sdk), the installed `compiler-sdk.json` and the offline probe. A damaged package must surface its own SDK error even when another SDK is on PATH.
+
 ## Local portable package
 
 ```powershell

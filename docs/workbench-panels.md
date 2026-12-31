@@ -8,6 +8,20 @@ Desktop views use compiled Avalonia markup. Set `x:DataType` on the view or item
 
 [App.axaml](../src/NanoVideo.Desktop/App.axaml) loads the template dictionary and [WorkbenchTheme.axaml](../src/NanoVideo.Desktop/Workbench/WorkbenchTheme.axaml). The theme includes [Inspector.Styles.axaml](../src/NanoVideo.Desktop/Workbench/Inspector.Styles.axaml), [Playback.Styles.axaml](../src/NanoVideo.Desktop/Timeline/Playback.Styles.axaml), [Graph.Styles.axaml](../src/NanoVideo.Desktop/NodeEditor/Graph.Styles.axaml) and [Code.Styles.axaml](../src/NanoVideo.Desktop/CodeEditing/Code.Styles.axaml). Preferences use [SettingsStyles.axaml](../src/NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml). Use a selector scoped by control type or class and request theme brushes with `DynamicResource`, for example `WorkbenchMuted` and `WorkbenchAccent`. Put view-specific overrides on that root's styles or resources. Use `NV.*` resources or `UiLanguage.Bind` for translated labels and automation names.
 
+## Shared controls
+
+Trace the command or selection through the controller, view model and actual host, including pinned and floating inspectors. Keep validation and undo in the existing editing path. Bind local control properties through a named root so content inherits the caller's data context.
+
+| Need | Control and behavior |
+| --- | --- |
+| Fold a group of fields | [InspectorSection](../src/NanoVideo.Desktop/Workbench/InspectorSection.axaml) works in AXAML and dynamic panels. The full header toggles one section. The left arrow key collapses it and the right arrow key expands it. Preserve drafts and focus feedback. Use `ExpansionChanged` for caller-owned persistence. Keep unrelated actions outside the toggle. |
+| Edit a component | [InspectorCard](../src/NanoVideo.Desktop/Workbench/InspectorCard.axaml) keeps enable state and actions with the component instance. Preserve its identity and expansion across reordering. Use `InspectorRow` for labels, fields and actions. |
+| Edit a canvas size | [CanvasSizeEditor](../src/NanoVideo.Desktop/Workbench/CanvasSizeEditor.axaml) wraps the shared vector editor. Bind `PixelWidth` and `PixelHeight` two-way to text drafts. Show X and Y in every locale, retain accessible width and height names, and put swap and preset actions beside the field. Canvas drags step by two pixels. |
+| Edit an animated value | Follow [VectorInspector](../src/NanoVideo.Desktop/Studio/StudioController.VectorInspector.cs) and `NumericDragLabel`. Preserve precision, axis order and field-specific bounds. An invalid draft must leave the model and undo history intact. |
+| Add a preference or menu | Use [SettingsSection](../src/NanoVideo.Desktop/Workbench/Preferences/SettingsSection.axaml) with keyboard-accessible help, `WindowHeader.Attach` for standard dialogs, and `WorkbenchMenu` with `WorkbenchIcon` for commands. |
+
+Match the host's compact sizing and existing `tool`, `flat` and `primary` classes. Check hover, selection, focus and disabled states. Give icon-only controls a localized tooltip and automation name. Keep user names literal. Test narrow layouts in all three languages.
+
 ### A vector field in a compiled desktop view
 
 The following fragment follows the pattern in [RigTarget](../src/NanoVideo.Desktop/Rigs/RigTarget.axaml). The view model owns the immutable point and the edit transaction.
@@ -70,6 +84,9 @@ probe=Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo
 dotnet "$probe" "$(mktemp -d)"
 dotnet "$probe" "$(mktemp -d)" --native-stack
 dotnet "$probe" "$(mktemp -d)" --headless-stack
+dotnet "$probe" "$(mktemp -d)" --headless-imports
+dotnet "$probe" "$(mktemp -d)" --native-imports
+dotnet "$probe" "$(mktemp -d)" --native-output
 ```
 
 Use the same build mode, runtime, probe mode, fixture and display scale for comparisons. Record elapsed time, peak resident memory and screenshots for each revision. Compare repeated runs before drawing performance conclusions. The default native path samples the three locales. The stack modes exercise the component inspector. Check cross-monitor moves, physical keyboard shortcuts, input methods and other operating systems separately.

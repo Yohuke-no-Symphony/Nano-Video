@@ -102,13 +102,15 @@ A project has one resource root, `Assets/`. Organize folders by scene, sequence 
 | `.nvproj` | Format v1 manifest, asset references, named subclips and active timeline ID |
 | `.nvtimeline` | Tracks, groups, clips, effects, transitions, keyframes, markers, canvas, frame rate and range |
 | `.nvgraph` | A generator, filter or transition. Graphs with compatible nodes and ports can be nested directly. |
+| `.nvasset` | A typed DataAsset such as an editable event score or a shared configuration |
 | `.cs` | C# nodes, real-time components, editor tools and shared classes |
+| `.asmdef` and `.asmref` | Script assembly definitions and folder assignments |
 | `.hlsl` and `.hlsli` | Shader entry points and shared includes |
 | `.nvmat` | A material with shader references, passes, values and textures |
 | `.nvstyle` | Optional shared text style with local clip and character overrides |
 | `.ttf`, `.otf`, `.ttc`, `.otc` | Font or font collection referenced by ID and face index |
 | `.nvpackage` | Selected files, folders, dependencies and variant relationships for transfer across projects |
-| `.meta` | A file or folder's stable ID and type |
+| `.meta` | Stable file or folder ID, type and applicable import settings |
 | `.sln` and `.csproj` | IDE files generated beside the manifest |
 
 Use the Project panel to move files or create independent copies. If you move files outside NanoVideo, move their adjacent `.meta` files too. Keep those files under version control. This release reads and writes v1 only. Keep a separate copy of projects from incompatible releases.
@@ -120,6 +122,8 @@ Choose **Create → C# script** in any folder. Open an editable effect graph or 
 **Script permissions.** Open unfamiliar projects in safe mode and review the source first. The script worker can access your files and network. Trust saved on this device also covers later edits made outside the app. Revoke it under **Code → Stop and revoke trust**.
 
 **Compatibility.** The project format remains v1. Keep a copy before using new features. Earlier builds cannot run reusable layer definitions and may drop their fields when saving. Use the original copy if you roll back.
+
+Select images, audio, video or MIDI in the Project panel to adjust [import settings](docs/media.md#media-import-settings). Expand a MIDI file to find its read-only event score. Adjust the parent and reimport, or extract an independent `.nvasset` to edit notes. Ordinary JSON stays a text asset. See [data assets, custom importers and menus](docs/asset-scripts.md) and the [pipeline developer guide](docs/development.md#asset-import-and-script-builds).
 
 ## Command line
 

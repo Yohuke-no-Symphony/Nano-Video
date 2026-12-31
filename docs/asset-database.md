@@ -69,6 +69,18 @@ Here `db` means the `AssetDatabase` from any entry point. Logical paths start wi
 
 `FindAssets` returns `Guid[]`. Name matching ignores case and supports double-quoted phrases and parent directory names. Positive `t:` filters form a union. All other conditions must match. Combine `ext:json`, `path:Assets/Data`, `guid:<GUID>` and `ref:<GUID>`, prefixing exclusions with `-`. `ref:` finds direct dependents. `t:missing` includes missing assets and objects with missing direct references. `t:audio` filters by file type. Check `HasAudio` for video soundtracks.
 
+### Resolve a generated child
+
+For `Assets/Theme.mid`, use `db.AssetPathToGUID(path)` for the source ID. Expand it with `db.GetSubAssets(parentId)`. The built-in event score has `LocalKey == "score"`. To read that score in the default import, use `db.TryLoadAsset<EventScoreAsset>(path, out var score)`.
+
+| Intent | Lookup |
+| --- | --- |
+| Show the file and all its outputs | `db.LoadAllAssetsAtPath(path)` returns the source first, then its children. |
+| Find the selected main object | `db.GetMainAssetAtPath(path)` returns the output marked `IsMainOutput`, otherwise the source. Typed lookups by path prefer a compatible main output. |
+| Bind one of several outputs of the same type | Find the child by `ParentAssetId` and `LocalKey`, then store `db.GetReference<T>(child.Id)`. `db.GUIDToAssetPath(child.Id)` returns the parent path, so a path alone cannot identify that child. |
+
+After reimport, look up the stored ID again. A display-name change keeps it. A changed output key creates a new ID. See the [import lifecycle](development.md#asset-import-and-script-builds) and [round-trip tests](../Tests/NanoVideo.Export.Tests/ProjectImportTests.cs).
+
 ## Read content
 
 - **Typed objects** use `db.LoadAsset<MaterialAsset>(id)`, `db.LoadAssetAtPath<TextStyleAsset>(path)` or `db.TryLoadAsset<ScriptAsset>(id, out var script)`. Supported types include `AssetInfo`, `AssetFolder`, `ProjectAsset`, `AssetMediaInfo`, `TimelineDocument`, `GraphAsset`, `ScriptAsset`, `MaterialAsset`, `TextStyleAsset` and `ProjectResource`. Mutating returned objects leaves the project unchanged.

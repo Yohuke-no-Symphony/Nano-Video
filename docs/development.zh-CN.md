@@ -2,6 +2,20 @@
 
 [English](development.md) · 简体中文 · [模块与引用](architecture.zh-CN.md) · [资产包](asset-packages.zh-CN.md) · [工作台面板](workbench-panels.zh-CN.md)
 
+## 按任务查找开发文档
+
+| 任务 | 从哪里开始 | 交付前核对 |
+| --- | --- | --- |
+| 修改工程文件或引用 | [格式基线](#工程格式基线)、[资产查询](asset-database.zh-CN.md) | [跨工程传递](#跨工程传递)、重开与恢复 |
+| 新增导入器、DataAsset、图标或 MenuItem | [编写示例](asset-scripts.zh-CN.md)、[导入管线](#资产导入与脚本构建) | [检查器 API](inspector-api.zh-CN.md)、重新导入与撤销 |
+| 改动媒体设置或 MIDI 事件 | [导入设置](media.zh-CN.md#媒体导入设置)、[导入管线](#资产导入与脚本构建) | 交互预览、暂停定位与独立导出 |
+| 修改编译或 IDE 支持 | [程序集定义](script-projects.zh-CN.md#程序集定义与引用)、[脚本工作进程](scripting.zh-CN.md) | [随包 SDK](publishing.zh-CN.md#内置脚本-sdk) 与离线探针 |
+| 构建或排查 Debug 运行环境 | [环境准备](publishing.zh-CN.md#首次准备开发环境)、[Debug 运行检查](publishing.zh-CN.md#debug-运行检查) | 从实际启动目录核对运行库 |
+| 实现或审查桌面界面 | [共用控件](workbench-panels.zh-CN.md#共用控件)、[面板测试](workbench-panels.zh-CN.md#验证命令) | 无头测试与原生窗口交互 |
+| 自动化操作运行中的编辑器 | [桌面 MCP](mcp.zh-CN.md)、[工具约定](mcp-tools.zh-CN.md) | 核对当前修订号与任务结果 |
+
+工作流程统一维护在表中链接的文档里。开发技能 [nanovideo-project-format](../.agents/skills/nanovideo-project-format/SKILL.md)、[nanovideo-debug](../.agents/skills/nanovideo-debug/SKILL.md) 和 [nanovideo-ui](../.agents/skills/nanovideo-ui/SKILL.md) 指向本指南。重命名章节时同步更新入口。
+
 ## 先确定改动属于哪一层
 
 以新增一类音符图层为例。先定义输入、参数和分类，再提供绘制实现。编辑器和渲染会话读取同一份描述。日后替换画法时，已有工程里的节点标识和端口仍然有效。
@@ -21,11 +35,56 @@
 5. 用 [IFrameSession](../src/NanoVideo.Rendering/Sessions/IFrameSession.cs) 做精确求值。`FrameSessionLifetime.Enter` 返回的租约须在请求结束时释放。关闭时取消在途工作，最后一个租约归还后释放资源。交互预览的限帧、缓存和降采样策略不能改变暂停定位和离线输出。
 6. 解析图时优先使用工程内定义，再查内置图。冻结输出或保存版本时，`VersionScope` 固定引用的内置转场和 VFX 图。对照重开、历史版本和独立 Worker 的同帧结果。随包着色器按完整源码识别，编辑过的代码仍要检查授权。工程脚本编译失败时，预览可以继续使用上次成功版本，导出必须报告错误。
 
+## 工程格式基线
+
+修改序列化数据前，将 [ProjectDocument.CURRENT_VERSION](../src/NanoVideo.Core/Projects/ProjectDocument.cs)、读取逻辑和测试样本与当前分支最近可达的发布版本比较。按[发布规则](publishing.zh-CN.md#版本和安装包)筛选四段数字标签，包含测试版。历史或标签不完整时，先核实发布基线再决定能否取消兼容。
+
+```sh
+git rev-parse --is-shallow-repository
+git tag --merged HEAD --list 'rel/beta/*' 'rel/stable/*'
+```
+
+首次发布前以 v1 为基线。实验工程与随包资源直接更新，用户原件保留。兼容性新增沿用当前格式号。若已发布格式需要不兼容变更，同一开发周期内的迁移合并到一个新格式号。应用版本、工作进程协议和可重建缓存独立编号。验证读写往返、快照恢复、模板、节点组、命令行和工作进程输入。
+
 ## 工程只引用已导入的素材
 
 - 外部文件路径只用于当前读取和复制。文件选择、拖放、模板、另存、替换和 MCP 都要走同一导入规则。通过 `AssetCatalog`、`AssetCopy` 和 `MediaBindingPlan` 写入工程。素材位于 `Assets/` 内时原位登记或复用 GUID。路径校验同时检查相对路径、目录边界和符号链接。
 - 持久化时保存相对路径和 GUID，并维护文件、目录及对应的 `.meta`。替换缺件保留原 GUID。不要重新引入媒体外链、收集命令或隐藏的外部回退路径。工程内的关联副本、共享图和变体依然有效。
 - 直接修改案例工程和生成器。当前工程清单使用 v1。不要为旧案例加入升级逻辑。验证时移走原件，重开工程，检查历史版本、变体刷新和独立导出。个人素材、绝对路径和脚本信任设置留在本机。
+
+## 资产导入与脚本构建
+
+### 从源文件追踪到成片
+
+1. [资产刷新](../src/NanoVideo.Desktop/Studio/StudioController.AssetRefresh.cs)调用 `ProjectWritePlan.PrepareRefresh`。[AssetScan](../src/NanoVideo.Application/Projects/AssetScan.cs) 核对源文件、GUID、媒体设置与自定义导入参数。同一工程的工作台显示[索引进度](../src/NanoVideo.Desktop/Tasks/RefreshOverlay.axaml)并暂停编辑。提交前允许取消，应用计划前复查当前文件和未应用的代码草稿。
+2. [导入调度](../src/NanoVideo.Desktop/Studio/StudioController.Imports.cs)在后台准备素材，允许取消。对子资产执行重新导入会定位到父资产。新请求取代旧任务。合并结果时保留期间发生的无关编辑，切换工程或信任状态后丢弃旧结果。脚本编译有独立的进度指示。
+3. [MediaImporter](../src/NanoVideo.Pipeline/Import/MediaImporter.cs) 准备多级图像、可选的视频代理、音频与 MIDI 事件。交互代理只供预览使用。用暂停帧和实际导出检查图片尺寸、采样与透明边缘，用成片混音检查声道选择、增益与重采样。默认值见[媒体导入设置](media.zh-CN.md#媒体导入设置)。
+4. [ProjectImports](../src/NanoVideo.Pipeline/Import/ProjectImports.cs) 运行受信任工程的 C# 导入器，并生成 MIDI 事件谱。导入记录存放在 `caches/imported/`，列出产物和依赖。复用时要检查源文件、参数、导入器 ID 与版本、脚本构建和已声明依赖的哈希。[ImportBatch.Apply](../src/NanoVideo.Pipeline/Import/ImportBatch.cs) 按父资产整组替换成功的结果。失败时保留上次产物并报告诊断。`Assets/.nvimport-*` 是不可变产物。通过修改父资产或导入器重新生成。
+5. [AssetCatalog.ResolvePlayback](../src/NanoVideo.Application/Projects/AssetCatalog.cs) 可选择同类主产物供播放使用，文件操作仍读取原件。[VersionExport.FreezeAsync](../src/NanoVideo.Pipeline/Versions/VersionExport.cs) 在当前工程导出入队前刷新产物，检查失败项是否影响引用的子资产。导入器更新后，历史导出仍使用该版本冻结的产物。
+
+### 保持资产引用稳定
+
+- **MIDI** 文件（`.mid` 或 `.midi`）自动生成只读的 `EventScoreAsset`，局部键固定为 `score`。在父资产上筛选轨道或通道、移调或调整力度，保留速度图、拍号和源分组身份。手工编排时，先提取为独立可编辑的 `.nvasset`，再将使用方的引用改到该副本。副本独立于后续导入。普通 `.json` 是 `TextAsset`，MIDI 无需配套 JSON。
+- 生成**自定义产物**时，按[导入器示例](asset-scripts.zh-CN.md#导入自定义后缀)注册新后缀，或用 `Preprocess = true` 处理已有格式。声明依赖，为媒体或数据子资产分配键，再选择主对象。[AssetOrigin](../src/NanoVideo.Core/Projects/AssetOrigin.cs) 根据父 GUID 和局部键生成子资产 ID。改显示名时保持两者稳定。用 `GetSubAssets` 和类型化引用[定位子资产](asset-database.zh-CN.md#定位生成的子资产)。通过资产包创建独立副本后验证引用重映射。
+- 开发**配置和命令**时，给运行时 `DataAsset` 分配稳定的类型与字段 ID，将编辑器代码放在编辑器程序集。类型图标、实例覆盖、校验、排序和快捷键见[调色板与菜单示例](asset-scripts.zh-CN.md)。联查[数据编辑](../src/NanoVideo.Desktop/Studio/StudioController.DataAssets.cs)、[图标解析](../src/NanoVideo.Desktop/Assets/AssetIcons.cs)和[菜单分发](../src/NanoVideo.Desktop/Studio/StudioController.ScriptMenus.cs)。验证项目树、网格、创建菜单、引用选择器和检查器。
+
+### 排查脚本构建
+
+[ProjectScripts.CompileProject](../src/NanoVideo.Scripting/ProjectScripts.Assemblies.cs) 按程序集组织源码快照，解析显式引用的库并等待依赖。独立程序集可并行编译。缓存命中时复用 DLL、Portable PDB 和注册信息。未命中时启动[编译进程](../src/NanoVideo.Scripting/ScriptCompilerProcess.cs)，由 [ScriptSdk](../src/NanoVideo.Scripting/ScriptSdk.cs) 使用宿主提供的输入和引用调用 MSBuild。生成的 IDE 解决方案用于编辑，在其中添加 NuGet 引用不会改变正式构建。
+
+打包时下载与目标主机匹配的完整 SDK 并校验摘要。[离线探针](publishing.zh-CN.md#内置脚本-sdk)会在 PATH 为空的环境中编译并执行一个新工程。冷构建包含进程启动开销。分别测量首次构建、重复构建和只改一个叶子程序集的耗时，结合 `FromCache` 与 `RebuiltAssemblies` 判断时间花在哪里。授权后，[执行进程](../src/NanoVideo.Scripting/ScriptWorkerClient.cs)加载已编译的代码。受信任工程的预览可沿用上次成功版本，直到候选版本完成准备和当前帧求值。导出前修复影响目标的错误。运行时快照排除仅编辑器程序集。
+
+### 运行专项测试
+
+先准备对应配置的原生运行库，按改动选择下列测试组。涉及界面时继续执行[工作台验证](workbench-panels.zh-CN.md#验证命令)。
+
+```sh
+dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~ImportMetadataTests
+dotnet test Tests/NanoVideo.Media.Tests -c Release --filter FullyQualifiedName~MediaImportAudioTests
+dotnet test Tests/NanoVideo.Scripting.Tests -c Release --filter "FullyQualifiedName~ScriptAssemblyTests|FullyQualifiedName~ScriptExtensionTests"
+dotnet test Tests/NanoVideo.Export.Tests -c Release --filter "FullyQualifiedName~MediaImportTests|FullyQualifiedName~ProjectImportTests|FullyQualifiedName~ScriptedAssetPackageTests|FullyQualifiedName~VersionExportTests"
+dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter "FullyQualifiedName~DataAssetUiTests|FullyQualifiedName~ImportRefreshTests|FullyQualifiedName~IdeSyncTests"
+```
 
 ## 跨工程传递
 
