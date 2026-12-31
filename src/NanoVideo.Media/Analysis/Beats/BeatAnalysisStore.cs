@@ -8,7 +8,7 @@ public sealed class BeatAnalysisStore(string projectDirectory, MediaImportSettin
 {
     private const int VERSION = 1;
     private readonly TimelineAnalysisStore audio = new(projectDirectory, settings);
-    private readonly string root = Path.Combine(Path.GetFullPath(projectDirectory), "caches", "beats");
+    private readonly string root = ProjectCache.Resolve(projectDirectory, "beats");
 
     public Task<BeatMap> AnalyzeAsync(string path, CancellationToken token = default) =>
         AnalyzeAsync(path, new BeatAnalysisOptions(), token);

@@ -25,7 +25,7 @@ internal static class Program
             }
             try
             {
-                Console.WriteLine(ScriptWorkspace.Export(ProjectStore.Open(args[1])));
+                Console.WriteLine(ScriptWorkspace.Export(ProjectOpenPlan.Read(args[1]).Complete(refresh: false)));
                 return 0;
             }
             catch (Exception ex)
@@ -58,7 +58,8 @@ internal static class Program
             {
                 var timer = System.Diagnostics.Stopwatch.StartNew();
                 var progress = new ExportProgress(timer);
-                VideoExport.RunAsync(ProjectStore.Open(path), output, cancel.Token, progress, trusted: trusted, versionId: version,
+                var file = ProjectOpenPlan.Read(path, cancel.Token, null).Complete(refresh: false);
+                VideoExport.RunAsync(file, output, cancel.Token, progress, trusted: trusted, versionId: version,
                         diagnostic: value => Console.Error.WriteLine(
                             $"{value.Kind}  {value.Source}  {value.Backend}  {value.Message}".TrimEnd()))
                     .GetAwaiter().GetResult();

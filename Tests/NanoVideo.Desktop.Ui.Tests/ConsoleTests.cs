@@ -122,7 +122,8 @@ public sealed class ConsoleTests
             Assert.True(studio.KeepRunningVersion);
             Assert.True(studio.TryPlaybackFile(studio.File!, out var fallback, out _));
             Assert.Equal(script.Source, Assert.Single(fallback.Document.Scripts).Source);
-            var cached = ProjectScripts.Compile(fallback.Document.Scripts, TestContext.Current.CancellationToken);
+            var cached = ProjectScripts.CompileProject(fallback.Document.Scripts, fallback.Document.Resources, null,
+                true, TestContext.Current.CancellationToken, fallback.CacheProjectDirectory);
             Assert.Equal(previous.Build.CacheKey, cached.CacheKey);
             Assert.True(cached.FromCache);
             model.Append([new("Warning", "Preview", "old frame", AssetId: script.Id, Line: 3),

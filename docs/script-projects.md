@@ -182,7 +182,7 @@ The IDE solution uses a separate SDK project per assembly and matching project r
 3. Moving scripts in Project preserves IDs and adjusts relative HLSL `#include` paths. External moves require moving the matching `.meta` and updating relative paths yourself. Without `.meta`, source digests can recover identity only with a unique old-to-new path match.
 4. For manual refresh select Manual under Asset Refresh in Edit → Preferences → General. Press Ctrl+R (⌘R on macOS), choose Assets → Refresh Assets or click refresh in Project.
 
-`.csproj` lists compilation files explicitly and references `NanoVideo.Core.dll`, `NanoVideo.Builtins.dll` and `NanoVideo.Scripting.dll` under `lib/`. `.hlsl` and `.hlsli` open with the solution as `None` items handled by NanoVideo's [shader backend](hlsl.md). NuGet dependencies manually added in the IDE do not load automatically.
+`.csproj` lists compilation files explicitly and references `NanoVideo.Core.dll`, `NanoVideo.Builtins.dll` and `NanoVideo.Scripting.dll` under `Caches/ide/lib/`. The IDE sync manifest, build output and intermediate files live under `Caches/ide/`. When upgrading, NanoVideo moves the sync state and removes old reference copies only if their hashes still match and no other project might share them. Existing root-level `bin/` and `obj/` directories are left intact. `.hlsl` and `.hlsli` open with the solution as `None` items handled by NanoVideo's [shader backend](hlsl.md). NuGet dependencies manually added in the IDE do not load automatically.
 
 ## Diagnostics, conflicts and trust
 

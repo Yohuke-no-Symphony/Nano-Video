@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Xml.Linq;
 using Avalonia.Headless.XUnit;
 using NanoVideo.Application.Projects;
@@ -43,14 +44,14 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Equal(4, links.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Contains("振幅/混合/C# 绘制.cs", links);
         Assert.EndsWith(".hlsl", (string)Assert.Single(project.Descendants("None")).Attribute("Include")!);
-        Assert.True(File.Exists(Path.Combine(root, "lib", "NanoVideo.Core.dll")));
-        Assert.True(File.Exists(Path.Combine(root, "lib", "NanoVideo.Builtins.dll")));
+        Assert.True(File.Exists(Path.Combine(root, "Caches", "ide", "lib", "NanoVideo.Core.dll")));
+        Assert.True(File.Exists(Path.Combine(root, "Caches", "ide", "lib", "NanoVideo.Builtins.dll")));
         Assert.Contains(project.Descendants("Reference"), item => (string?)item.Attribute("Include") == "NanoVideo.Builtins");
-        Assert.True(File.Exists(Path.Combine(root, "lib", "NanoVideo.Scripting.dll")));
+        Assert.True(File.Exists(Path.Combine(root, "Caches", "ide", "lib", "NanoVideo.Scripting.dll")));
         Assert.Empty(ScriptWorkspace.ReadChanges(file));
         File.WriteAllText(Path.Combine(root, "other.cs"), "this file is deliberately not in the project");
         await BuildAsync(path);
-        Assert.True(File.Exists(Path.Combine(root, "bin", "Release", "net10.0", "NanoVideo.Project.dll")));
+        Assert.True(File.Exists(Path.Combine(root, "Caches", "ide", "bin", "Release", "net10.0", "NanoVideo.Project.dll")));
     }
 
     [Fact]
@@ -103,11 +104,88 @@ public sealed class ScriptProjectTests : IDisposable
         var script = new ScriptAsset(id, "Code", "DefaultComponents", source, NodeCatalog.Create("Code", 0, 0).Ports);
         var file = ProjectCreationService.Create(folder.FullName,
             ProjectDocument.CreateDefault("Command Line") with { Scripts = [script] });
+        Directory.CreateDirectory(Path.Combine(file.DirectoryPath, "caches", "audio"));
         await RunDotnetAsync(file.DirectoryPath, typeof(ScriptWorkspace).Assembly.Location, "--script-project", file.Path);
 
         var project = ScriptWorkspace.ProjectPath(file);
-        Assert.True(File.Exists(Path.Combine(file.DirectoryPath, "lib", "NanoVideo.Builtins.dll")));
+        Assert.Contains("Caches", Directory.GetDirectories(file.DirectoryPath).Select(Path.GetFileName));
+        Assert.True(File.Exists(Path.Combine(file.DirectoryPath, "Caches", "ide", "lib", "NanoVideo.Builtins.dll")));
         await BuildAsync(project);
+    }
+
+    [Fact]
+    public void ClearingIdeCacheRebuildsReferencesAndSyncStateWithoutLosingManualEdits()
+    {
+        var file = Project("Managed");
+        var path = ScriptWorkspace.UpdateProject(file);
+        var cache = Path.Combine(folder.FullName, "Caches");
+        var manifest = Path.Combine(cache, "ide", "Managed.csproj.sync.json");
+        var reference = Path.Combine(cache, "ide", "lib", "NanoVideo.Core.dll");
+        Assert.True(File.Exists(manifest));
+        Assert.True(File.Exists(reference));
+        Directory.Delete(cache, true);
+
+        file = file with { Document = file.Document with { ScriptNamespace = "Changed" } };
+        ScriptWorkspace.UpdateProject(file);
+        Assert.Equal("Changed", XDocument.Load(path).Descendants("RootNamespace").Single().Value);
+        Assert.True(File.Exists(manifest));
+        Assert.True(File.Exists(reference));
+        File.WriteAllBytes(reference, [0]);
+        File.WriteAllText(manifest, "{");
+        ScriptWorkspace.UpdateProject(file);
+        Assert.Equal(File.ReadAllBytes(typeof(ProjectDocument).Assembly.Location), File.ReadAllBytes(reference));
+        Assert.NotEmpty(JsonSerializer.Deserialize<Dictionary<string, ScriptBaseline>>(File.ReadAllBytes(manifest))!);
+
+        Directory.Delete(cache, true);
+        File.AppendAllText(path, "<!-- custom -->");
+        Assert.Throws<IOException>(() => ScriptWorkspace.UpdateProject(file));
+        Assert.EndsWith("<!-- custom -->", File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MigratesOnlyVerifiedLegacyWorkspaceFiles(bool shared)
+    {
+        var file = Project("Migration");
+        var project = ScriptWorkspace.ProjectPath(file);
+        File.WriteAllText(project, "<Project />");
+        var lib = Directory.CreateDirectory(Path.Combine(folder.FullName, "lib")).FullName;
+        var previous = Path.Combine(folder.FullName, ".Migration.csproj.sync.json");
+        var baseline = new Dictionary<string, ScriptBaseline>
+        {
+            ["Migration.csproj"] = new(WorkspaceFile.Hash(File.ReadAllBytes(project)), null)
+        };
+        foreach (var assembly in ScriptLanguage.ReferenceAssemblies)
+        {
+            var name = assembly.GetName().Name + ".dll";
+            var bytes = File.ReadAllBytes(assembly.Location);
+            baseline["lib/" + name] = new(WorkspaceFile.Hash(bytes), null);
+            File.WriteAllBytes(Path.Combine(lib, name), bytes);
+        }
+        File.WriteAllBytes(previous, JsonSerializer.SerializeToUtf8Bytes(baseline));
+        var changed = Path.Combine(lib, "NanoVideo.Scripting.dll");
+        File.WriteAllText(changed, "custom build");
+        File.WriteAllText(Path.Combine(lib, "Other.dll"), "user");
+        if (shared)
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "Other.csproj"), "<Project />");
+        }
+        File.WriteAllText(project, "<Project /><!-- custom -->");
+        Assert.Throws<IOException>(() => ScriptWorkspace.UpdateProject(file));
+        Assert.True(File.Exists(previous));
+        Assert.EndsWith("<!-- custom -->", File.ReadAllText(project));
+        Assert.True(File.Exists(Path.Combine(lib, "NanoVideo.Core.dll")));
+        File.WriteAllText(project, "<Project />");
+
+        ScriptWorkspace.UpdateProject(file);
+        Assert.False(File.Exists(previous));
+        Assert.Equal(shared, File.Exists(Path.Combine(lib, "NanoVideo.Core.dll")));
+        Assert.Equal("user", File.ReadAllText(Path.Combine(lib, "Other.dll")));
+        Assert.Equal("custom build", File.ReadAllText(changed));
+        Assert.Contains("Caches/ide/lib/NanoVideo.Core.dll", File.ReadAllText(project));
+        Assert.True(File.Exists(Path.Combine(folder.FullName, "Caches", "ide", "Migration.csproj.sync.json")));
+        ScriptWorkspace.UpdateProject(file);
     }
 
     [Fact]
@@ -303,8 +381,16 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Null(LastScriptBuild.Load(folder.FullName, project with { Document = project.Document with { Scripts = [] } }));
     }
 
-    private static Task BuildAsync(string path) =>
-        RunDotnetAsync(Path.GetDirectoryName(path)!, "build", path, "-c", "Release", "--disable-build-servers", "--nologo", "-p:NuGetAudit=false");
+    private static async Task BuildAsync(string path)
+    {
+        var root = Path.GetDirectoryName(path)!;
+        await RunDotnetAsync(root, "build", path, "-c", "Release", "--disable-build-servers", "--nologo", "-p:NuGetAudit=false");
+        Assert.True(Directory.Exists(Path.Combine(root, "Caches", "ide", "obj")));
+        Assert.False(Directory.Exists(Path.Combine(root, "obj")));
+        Assert.False(Directory.Exists(Path.Combine(root, "bin")));
+        Assert.False(Directory.Exists(Path.Combine(root, "lib")));
+        Assert.Empty(Directory.GetFiles(root, "*.sync.json"));
+    }
 
     private static async Task RunDotnetAsync(string root, params string[] arguments)
     {
@@ -493,7 +579,7 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Equal("外部文件", File.ReadAllText(path));
         File.Delete(path);
         ScriptWorkspace.Export(file);
-        var state = Path.Combine(root, ".nanovideo-sync.json");
+        var state = Path.Combine(root, "Caches", "ide", "NanoVideo.Scripts.csproj.sync.json");
         File.WriteAllText(state, "{}");
         Assert.Throws<InvalidDataException>(() => ScriptWorkspace.Export(file));
         Assert.Equal("{}", File.ReadAllText(state));
@@ -522,9 +608,9 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(other));
         Directory.Delete(root);
         Directory.CreateDirectory(root);
-        var lib = Path.Combine(root, "lib");
+        var lib = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Caches", "ide")).FullName, "lib");
         Directory.CreateSymbolicLink(lib, other);
-        Assert.Throws<IOException>(() => ScriptWorkspace.Export(file));
+        Assert.Throws<InvalidDataException>(() => ScriptWorkspace.Export(file));
         Assert.Empty(Directory.EnumerateFileSystemEntries(other));
         Directory.Delete(lib);
         ScriptWorkspace.Export(file);

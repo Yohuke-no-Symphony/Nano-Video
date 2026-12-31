@@ -57,7 +57,8 @@ internal static class VersionExport
             return project;
         }
         var build = editor ? await Task.Run(() => ProjectScripts.CompileProject(document.Scripts, document.Resources,
-            item => File.ReadAllBytes(AssetDisk.Resolve(project.DirectoryPath, item.Path)), false, token), token)
+            item => File.ReadAllBytes(AssetDisk.Resolve(project.DirectoryPath, item.Path)), false, token,
+            project.CacheProjectDirectory), token)
             .ConfigureAwait(false) : null;
         if (!midi && build?.Importers.Count is not > 0)
         {
@@ -110,7 +111,8 @@ internal static class VersionExport
             {
                 var compiled = await Task.Run(() => ProjectScripts.CompileProject(scripts,
                     snapshot.File.Document.Resources,
-                    resource => File.ReadAllBytes(AssetDisk.Resolve(snapshot.File.DirectoryPath, resource.Path)), true, token),
+                    resource => File.ReadAllBytes(AssetDisk.Resolve(snapshot.File.DirectoryPath, resource.Path)), true, token,
+                    snapshot.File.CacheProjectDirectory),
                     token).ConfigureAwait(false);
                 if (!compiled.Success)
                 {

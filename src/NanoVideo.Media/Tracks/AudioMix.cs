@@ -92,7 +92,7 @@ public sealed class AudioMix : IDisposable
     public static async Task<AudioMix> AuditionAsync(string directory, ProjectAsset asset, string path,
         double duration, double offset, CancellationToken token)
     {
-        var cache = new AudioSourceCache(Path.Combine(directory, "caches", "audio"));
+        var cache = new AudioSourceCache(ProjectCache.Resolve(directory, "audio"));
         var pcm = await cache.LoadPcmAsync(path, true, token, asset.ImportSettings).ConfigureAwait(false);
         var clip = new Clip(Guid.NewGuid(), asset.Name, ClipKind.Audio, 0, duration) { AssetId = asset.Id };
         return new([new MixVoice(clip, [], pcm, null, offset)], [pcm]);

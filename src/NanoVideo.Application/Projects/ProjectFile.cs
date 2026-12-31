@@ -28,7 +28,7 @@ public sealed record ProjectFile(string Path, ProjectDocument Document)
             return this;
         }
         AssetDisk.CheckPath(owner.FullName, Path);
-        AssetDisk.CheckPath(owner.FullName, System.IO.Path.Combine(owner.FullName, "caches"));
+        _ = ProjectCache.Resolve(owner.FullName);
         return new(this, owner.FullName);
     }
 }

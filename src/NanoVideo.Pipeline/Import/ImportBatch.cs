@@ -6,9 +6,12 @@ namespace NanoVideo.Pipeline;
 public sealed class ImportBatch
 {
     internal Dictionary<Guid, ImportReceipt> Results { get; } = [];
+    internal Dictionary<string, (string Stamp, string Hash)> MediaHashes { get; } = [];
     internal HashSet<Guid> FailedSources { get; } = [];
     internal List<string> Failures { get; } = [];
     public IReadOnlyList<string> Errors => Failures;
+    public int RebuiltAssets { get; internal set; }
+    public int ReusedAssets { get; internal set; }
     public int CacheHits { get; internal set; }
 
     public ProjectDocument Apply(ProjectDocument document)

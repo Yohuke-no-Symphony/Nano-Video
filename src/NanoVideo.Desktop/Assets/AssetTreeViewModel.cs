@@ -220,7 +220,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             Add(new(resource.Id, resource.Name, resource.Origin?.ParentId ?? parent)
             {
                 CustomIcon = data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId)),
-                ReadOnly = resource.Origin is not null, Resource = resource, Missing = resource.Missing, FilePath = Full(resource.Path), Details = resource.Path
+                ReadOnly = resource.Origin is not null, Resource = resource, Missing = resource.Missing, Details = resource.Path,
+                FilePath = file is not null && resource.Origin is not null
+                    ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : Full(resource.Path)
             });
         }
         var parents = folders.Values.SelectMany(row => row.Children).Where(row => !row.IsFolder).ToDictionary(row => row.Id);

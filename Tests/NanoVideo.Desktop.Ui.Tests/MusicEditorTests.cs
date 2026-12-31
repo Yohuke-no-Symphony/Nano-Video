@@ -283,7 +283,7 @@ public sealed class MusicEditorTests : IDisposable
         editor.Asset = importedA;
         await editor.Pending;
         Assert.Equal(.8, editor.Beats.Points[1].TotalSeconds);
-        Assert.Equal(2, Directory.GetFiles(Path.Combine(root.FullName, "caches", "audio"), "*.f32").Length);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(root.FullName, "Caches", "audio"), "*.f32").Length);
     }
 
     [AvaloniaTheory]

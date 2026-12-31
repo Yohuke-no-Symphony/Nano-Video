@@ -147,7 +147,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             decoderSelected = decoderSelected,
             animatorRate = animatorRate ?? document.FrameRate
         };
-        var cache = new AudioSourceCache(Path.Combine(file.CacheProjectDirectory, "caches", "audio"));
+        var cache = new AudioSourceCache(ProjectCache.Resolve(file.CacheProjectDirectory, "audio"));
         try
         {
             var nodes = pipeline.programs.SelectMany(p => p.Value.Nodes.Select(node => (Graph: p.Key, Node: node)))
@@ -212,7 +212,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             }
             var compiled = scriptBuild is { Success: true } && scriptBuild.MatchesRuntime(document)
                 ? scriptBuild : ProjectScripts.CompileProject(document.Scripts, document.Resources, resource =>
-                    File.ReadAllBytes(AssetDisk.Resolve(file.DirectoryPath, resource.Path)), true, token);
+                    File.ReadAllBytes(AssetDisk.Resolve(file.DirectoryPath, resource.Path)), true, token, file.CacheProjectDirectory);
             if (!compiled.Success)
             {
                 throw new InvalidDataException(compiled.Message);

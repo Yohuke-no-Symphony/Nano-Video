@@ -200,6 +200,7 @@ internal sealed partial class StudioController
                 {
                     model.Project = next;
                     File = file with { Document = next };
+                    ScheduleImports();
                 }
                 else
                 {

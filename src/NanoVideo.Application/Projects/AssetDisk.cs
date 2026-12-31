@@ -33,14 +33,29 @@ public static class AssetDisk
         {
             throw new InvalidDataException(LanguageCatalog.Format("ProjectInvalidFileLocation", relative));
         }
+        // The manifest and packages keep stable logical names. Only this reserved flat namespace maps to cache objects.
+        if (IsImportOutput(relative))
+        {
+            if (relative.AsSpan("Assets/".Length).Contains('/'))
+            {
+                throw new InvalidDataException(LanguageCatalog.Format("ProjectInvalidFileLocation", relative));
+            }
+            return ProjectCache.Resolve(directory, "imported", "objects", Path.GetFileName(relative));
+        }
         var path = Path.GetFullPath(relative, directory);
         CheckPath(directory, path);
         return path;
     }
 
     public static string AvailablePath(string directory, string folder, string name, bool isFolder = false,
-        Func<string, bool>? reserve = null) =>
-        AvailablePath(directory, folder, name, isFolder, reserve, null);
+        Func<string, bool>? reserve = null)
+    {
+        if (IsImportOutput($"{folder}/{name}"))
+        {
+            throw AssetMetadata.Invalid(name);
+        }
+        return AvailablePath(directory, folder, name, isFolder, reserve, null);
+    }
 
     internal static string AvailablePath(string directory, string folder, string name, bool isFolder,
         Func<string, bool>? reserve, Dictionary<string, HashSet<string>>? listing)

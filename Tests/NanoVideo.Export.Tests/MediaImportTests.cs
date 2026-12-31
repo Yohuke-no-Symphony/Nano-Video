@@ -33,7 +33,7 @@ public sealed class MediaImportTests : IDisposable
         });
         var original = AssetCatalog.Resolve(file, asset);
         await MediaImporter.PrepareAsync(root.FullName, asset, original, default);
-        var directory = Path.Combine(root.FullName, "caches", "imports");
+        var directory = Path.Combine(root.FullName, "Caches", "imports");
         Assert.NotEmpty(Directory.GetFiles(directory, "*.webp"));
         Assert.Equal(2, Directory.GetFiles(directory, "*.bgra").Length);
         Assert.Single(Directory.GetFiles(directory, "*.thumb"));
@@ -123,8 +123,8 @@ public sealed class MediaImportTests : IDisposable
         using var canvas = new SKCanvas(pixels);
         render(canvas);
         Assert.Equal(SKColors.Red, pixels.GetPixel(16, 8));
-        Assert.False(Directory.Exists(Path.Combine(frozen.File.DirectoryPath, "caches", "imports")));
-        Assert.Equal(2, Directory.GetFiles(Path.Combine(file.DirectoryPath, "caches", "imports"), "*.bgra").Length);
+        Assert.False(Directory.Exists(Path.Combine(frozen.File.DirectoryPath, "Caches", "imports")));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(file.DirectoryPath, "Caches", "imports"), "*.bgra").Length);
     }
 
     [Fact]

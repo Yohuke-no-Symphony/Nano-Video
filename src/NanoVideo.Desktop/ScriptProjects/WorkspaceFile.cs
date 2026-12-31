@@ -8,7 +8,7 @@ internal sealed record WorkspaceFile(string Path, byte[] Data, string? PreviousH
 {
     private static readonly UTF8Encoding utf8 = new(false, true);
 
-    internal static string Hash(byte[] data) => Convert.ToHexString(SHA256.HashData(data));
+    internal static string Hash(ReadOnlySpan<byte> data) => Convert.ToHexString(SHA256.HashData(data));
     internal static string Hash(string text) => Hash(utf8.GetBytes(text));
 
     internal static string Decode(byte[] data)

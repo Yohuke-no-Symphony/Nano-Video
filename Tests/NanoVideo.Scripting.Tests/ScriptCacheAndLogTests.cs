@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Xunit.Abstractions;
 using NanoVideo.Core.Frames;
@@ -32,6 +33,128 @@ public sealed class ScriptCacheAndLogTests(ITestOutputHelper output)
             public static void Record(long frame) => Debug.LogWarning(frame);
         }
         """;
+
+    [Fact]
+    public async Task ProjectArtifactsAreLocalVerifiedAndRebuiltAfterDeletion()
+    {
+        var root = Directory.CreateTempSubdirectory("NanoVideo-ScriptCache-");
+        try
+        {
+            var file = new ScriptAsset(Guid.NewGuid(), "Code", "Helper", HELPER, []) { Path = "Assets/Helper.cs" };
+            ProjectScripts Build() => ProjectScripts.CompileProject([file], [], null, true, projectDirectory: root.FullName);
+            var first = Build();
+            Assert.True(first.Success, first.Message);
+            Assert.False(first.FromCache);
+            var cache = Path.Combine(root.FullName, "Caches", "ScriptAssemblies");
+            var directory = Path.Combine(cache, first.CacheKey);
+            var symbols = Path.Combine(directory, "Project.pdb");
+            Assert.Equal(symbols, first.DebugSymbolsFor(file.Id));
+            Assert.Equal(symbols, first.DebugSymbolsPath);
+            Assert.False(Directory.Exists(Path.Combine(UserDataDirectory.Current, "ScriptCache", first.CacheKey)));
+
+            var encoded = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(file));
+            var probe = $$"""
+                var script = System.Text.Json.JsonSerializer.Deserialize<NanoVideo.Core.Projects.ScriptAsset>(
+                    System.Convert.FromBase64String("{{encoded}}"));
+                var build = NanoVideo.Scripting.ProjectScripts.CompileProject([script], [], null, true,
+                    projectDirectory: {{JsonSerializer.Serialize(root.FullName)}});
+                return build.FromCache && build.CacheKey == "{{first.CacheKey}}" ? 1 : 0;
+                """;
+            await using var worker = new ScriptWorkerClient();
+            var result = await worker.ExecuteAsync(probe, new(0, new(60)), TimeSpan.FromSeconds(15));
+            Assert.True(result.Success, string.Join(", ", result.Diagnostics.Select(d => d.Message)));
+            Assert.Equal(1, result.Value);
+
+            var dll = Path.Combine(directory, "Project.dll");
+            var original = File.ReadAllBytes(dll);
+            File.WriteAllBytes(dll, [1, 2, 3]);
+            // A checksum supplied by the project cannot authenticate a replacement DLL.
+            using var checksum = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var name in new[] { "analysis.json", "Project.dll", "Project.pdb" })
+            {
+                checksum.AppendData(SHA256.HashData(File.ReadAllBytes(Path.Combine(directory, name))));
+            }
+            File.WriteAllBytes(Path.Combine(directory, "checksum"), checksum.GetHashAndReset());
+            Assert.False(Build().FromCache);
+            Assert.Equal(original, File.ReadAllBytes(dll));
+            Assert.True(Build().FromCache);
+            Directory.Delete(cache, recursive: true);
+            Assert.Null(first.DebugSymbolsFor(file.Id));
+            Assert.False(Build().FromCache);
+            Assert.True(Build().FromCache);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void PruningOnlyRemovesVerifiedObsoleteProjectAssemblies()
+    {
+        var root = Directory.CreateTempSubdirectory("NanoVideo-Prune-");
+        try
+        {
+            var kept = new ScriptAsset(Guid.NewGuid(), "Code", "Helper", HELPER, []) { Path = "Assets/Helper.cs" };
+            var removed = new ScriptAsset(Guid.NewGuid(), "Code", "Star", STAR, []) { Path = "Assets/Star.cs" };
+            ProjectScripts Build(params ScriptAsset[] scripts) =>
+                ProjectScripts.CompileProject(scripts, [], null, true, projectDirectory: root.FullName);
+            var old = Build(kept, removed);
+            var current = Build(kept);
+            Assert.True(old.Success && current.Success);
+            var deleted = new HashSet<Guid> { removed.Id };
+            var oldDirectory = Path.GetDirectoryName(old.DebugSymbolsPath!)!;
+            var extra = Path.Combine(oldDirectory, "unrelated.txt");
+            File.WriteAllText(extra, "keep");
+            Assert.Equal(0, ProjectScripts.PruneDeletedScripts(root.FullName, deleted));
+            Assert.Equal("keep", File.ReadAllText(extra));
+            File.Delete(extra);
+            var checksum = Path.Combine(oldDirectory, "checksum");
+            var valid = File.ReadAllBytes(checksum);
+            File.WriteAllBytes(checksum, [0]);
+            Assert.Equal(0, ProjectScripts.PruneDeletedScripts(root.FullName, deleted));
+            Assert.True(File.Exists(old.DebugSymbolsPath));
+            File.WriteAllBytes(checksum, valid);
+            Assert.Equal(1, ProjectScripts.PruneDeletedScripts(root.FullName, deleted));
+            Assert.False(Directory.Exists(oldDirectory));
+            Assert.True(File.Exists(current.DebugSymbolsPath));
+            Assert.True(Build(kept).FromCache);
+            Assert.Equal(0, ProjectScripts.PruneDeletedScripts(root.FullName, deleted));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void LinkedScriptCacheCannotRedirectCompiledOutputs()
+    {
+        var root = Directory.CreateTempSubdirectory("NanoVideo-ScriptCache-");
+        try
+        {
+            var cache = root.CreateSubdirectory("Caches");
+            var other = root.CreateSubdirectory("Other");
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(cache.FullName, "ScriptAssemblies"), other.FullName);
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+            {
+                return;
+            }
+            var file = new ScriptAsset(Guid.NewGuid(), "Code", "Helper", HELPER, []) { Path = "Assets/Helper.cs" };
+            var build = ProjectScripts.CompileProject([file], [], null, true, projectDirectory: root.FullName);
+            Assert.True(build.Success, build.Message);
+            Assert.False(build.FromCache);
+            Assert.Null(build.DebugSymbolsFor(file.Id));
+            Assert.Empty(other.EnumerateFileSystemInfos());
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
 
     [Fact]
     public async Task RepeatedBuildsAndAnotherProcessReadTheSameArtifactsAndWorkerKeepsOneAssembly()

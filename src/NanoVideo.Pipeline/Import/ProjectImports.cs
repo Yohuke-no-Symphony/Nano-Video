@@ -17,9 +17,10 @@ public static class ProjectImports
 
     public static async Task<ImportBatch> PrepareAsync(ProjectFile file, ProjectScripts? scripts, bool trusted,
         CancellationToken token, Action<double, int, string>? progress = null, IReadOnlySet<Guid>? force = null,
-        Action<ScriptLog>? log = null, bool warmMedia = true)
+        Action<ScriptLog>? log = null, bool warmMedia = true, ImportBatch? previous = null)
     {
         var batch = new ImportBatch();
+        var prepared = new HashSet<Guid>();
         var extensions = new Dictionary<string, ImporterSchema>(StringComparer.OrdinalIgnoreCase);
         await using var worker = new ScriptWorkerClient();
         if (trusted && scripts is { Success: true, Importers.Count: > 0 })
@@ -35,7 +36,8 @@ public static class ProjectImports
         }
         var document = file.Document;
         var sources = document.Assets.Where(a => a.Origin is null).ToDictionary(a => a.Id);
-        var inputs = sources.Values.Select(a => (a.Id, a.Path, a.ImportProfile))
+        var inputs = sources.Values.Where(a => Path.GetExtension(a.Path).ToLowerInvariant() is ".mid" or ".midi" ||
+                extensions.ContainsKey(Path.GetExtension(a.Path))).Select(a => (a.Id, a.Path, a.ImportProfile))
             .Concat(document.Resources.Where(r => r.Origin is null && !r.Missing && extensions.ContainsKey(r.Extension))
                 .Select(r => (r.Id, r.Path, r.ImportProfile))).ToArray();
         var lazyReader = new Lazy<AssetReader>(() => AssetDatabase.Open(file, token: token));
@@ -50,32 +52,24 @@ public static class ProjectImports
             progress?.Invoke(index, inputs.Length, relative);
             try
             {
+                var forced = force?.Contains(id) == true || force?.Contains(AssetFolders.Root) == true;
                 var path = AssetDisk.Resolve(file.DirectoryPath, relative);
                 if (!File.Exists(path))
                 {
                     continue;
                 }
                 var stamp = AssetDisk.Stamp(path);
-                if (source is not null && warmMedia && !midi && importer is null)
-                {
-                    await MediaImporter.PrepareAsync(file.DirectoryPath, source, path, token, force?.Contains(id) == true).ConfigureAwait(false);
-                }
-                if (!midi && importer is null)
-                {
-                    continue;
-                }
                 var reader = lazyReader.Value;
                 var recipe = Digest(JsonSerializer.SerializeToUtf8Bytes(new
                 {
-                    Format = 2, id, relative, Hash = reader.GetAssetDependencyHash(id), profile, source?.ImportSettings,
+                    Format = 3, id, relative, Hash = InputHash(file, reader, id),
                     importer?.Id, importer?.Version, Build = importer is null ? null : scripts!.CacheKey
                 }));
-                var receipt = Path.Combine(file.DirectoryPath, "caches", "imported", $"{id:N}", recipe + ".json");
-                AssetDisk.CheckPath(file.DirectoryPath, receipt);
+                var receipt = ProjectCache.Resolve(file.DirectoryPath, "imported", $"{id:N}", recipe + ".json");
                 var retain = importer is null && (!trusted || scripts is { Success: false }) &&
                     (document.Assets.Any(a => a.Origin?.ParentId == id && a.Origin.Key != SCORE_KEY) ||
                      document.Resources.Any(r => r.Origin?.ParentId == id));
-                if (!retain && force?.Contains(id) != true && Restore(file, id, receipt, recipe, reader, token) is { } cached)
+                if (!retain && !forced && Restore(file, id, receipt, recipe, reader, force, token) is { } cached)
                 {
                     batch.Results.Add(id, cached);
                     batch.CacheHits++;
@@ -86,7 +80,8 @@ public static class ProjectImports
                 Dictionary<Guid, string> dependencies = [];
                 if (midi && source is not null)
                 {
-                    score = await MediaImporter.ReadScoreAsync(file.DirectoryPath, source, path, token, force?.Contains(id) == true).ConfigureAwait(false);
+                    score = await MediaImporter.ReadScoreAsync(file.DirectoryPath, source, path, token, forced).ConfigureAwait(false);
+                    prepared.Add(id);
                     outputs.Add(new(SCORE_KEY, "EventScore", false, DataAssetDocument.From(score, EventScoreAsset.TYPE_ID), null, null));
                 }
                 if (importer is not null)
@@ -104,20 +99,23 @@ public static class ProjectImports
                     }
                     foreach (var dependency in imported.Dependencies.Append(importer.ScriptId).Distinct())
                     {
-                        dependencies[dependency] = reader.GetAssetDependencyHash(dependency);
+                        dependencies[dependency] = InputHash(file, reader, dependency);
                     }
                     outputs.AddRange(imported.Objects);
                 }
                 if (importer is not null && source is not null && warmMedia && !midi && !outputs.Any(item => item.IsMain))
                 {
-                    await MediaImporter.PrepareAsync(file.DirectoryPath, source, path, token, force?.Contains(id) == true)
+                    await MediaImporter.PrepareAsync(file.DirectoryPath, source, path, token, forced)
                         .ConfigureAwait(false);
+                    prepared.Add(id);
                 }
                 if (stamp != AssetDisk.Stamp(path))
                 {
                     throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", relative));
                 }
-                var output = await PublishAsync(file, id, outputs, recipe, dependencies, token).ConfigureAwait(false);
+                var output = await PublishAsync(file, id, outputs, recipe, dependencies, forced, token)
+                    .ConfigureAwait(false);
+                prepared.UnionWith(output.Assets.Select(asset => asset.Id));
                 if (retain)
                 {
                     // Preserve scripted siblings while project code is unavailable.
@@ -129,7 +127,6 @@ public static class ProjectImports
                 }
                 else
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(receipt)!);
                     await WriteAtomicAsync(receipt, JsonSerializer.SerializeToUtf8Bytes(output with
                     {
                         Resources = output.Resources.Select(r => r with { Source = "" }).ToArray()
@@ -143,12 +140,19 @@ public static class ProjectImports
                 batch.Failures.Add($"{relative} · {ex.Message}");
             }
         }
-        progress?.Invoke(inputs.Length, inputs.Length, "");
+        if (warmMedia)
+        {
+            await AssetImportStore.UpdateAsync(file, batch, previous, force, prepared, progress, token).ConfigureAwait(false);
+        }
+        else
+        {
+            progress?.Invoke(inputs.Length, inputs.Length, "");
+        }
         return batch;
     }
 
     private static async Task<ImportReceipt> PublishAsync(ProjectFile file, Guid id, List<ImportedObject> outputs,
-        string recipe, Dictionary<Guid, string> dependencies, CancellationToken token)
+        string recipe, Dictionary<Guid, string> dependencies, bool force, CancellationToken token)
     {
         List<ProjectAsset> media = [];
         List<ProjectResource> data = [];
@@ -192,15 +196,28 @@ public static class ProjectImports
                 {
                     Origin = origin, Fingerprint = AssetDisk.Stamp(path), Icon = output.Data?.Icon
                 };
-                await MediaImporter.PrepareAsync(file.DirectoryPath, asset, path, token).ConfigureAwait(false);
+                await MediaImporter.PrepareAsync(file.DirectoryPath, asset, path, token, force).ConfigureAwait(false);
                 media.Add(asset);
             }
         }
         return new(recipe, dependencies, [.. media], [.. data]);
     }
 
+    private static string InputHash(ProjectFile file, AssetReader reader, Guid id)
+    {
+        var info = reader.GetAssetInfo(id) ?? throw new InvalidDataException();
+        var asset = file.Document.Assets.FirstOrDefault(a => a.Id == id);
+        var resource = file.Document.Resources.FirstOrDefault(r => r.Id == id);
+        return AssetImportRecord.Digest(new
+        {
+            // Save may flush the already effective settings to .meta after a successful import.
+            Hash = reader.GetAssetDependencyHash(id), info.Path, info.Type,
+            asset?.ImportSettings, Profile = asset?.ImportProfile ?? resource?.ImportProfile
+        });
+    }
+
     private static ImportReceipt? Restore(ProjectFile file, Guid parent, string path, string recipe, AssetReader reader,
-        CancellationToken token)
+        IReadOnlySet<Guid>? force, CancellationToken token)
     {
         if (!File.Exists(path))
         {
@@ -210,8 +227,11 @@ public static class ProjectImports
         {
             var result = JsonSerializer.Deserialize<ImportReceipt>(File.ReadAllBytes(path));
             if (result is not { Dependencies: not null, Assets: not null, Resources: not null } || result.Recipe != recipe ||
-                result.Dependencies.Any(d => reader.GetAssetInfo(d.Key) is not { Missing: false } ||
-                    reader.GetAssetDependencyHash(d.Key) != d.Value))
+                result.Assets.Any(a => a is null || string.IsNullOrEmpty(a.Path) || a.Origin?.Dependencies is null) ||
+                result.Resources.Any(r => r is null || string.IsNullOrEmpty(r.Path) || r.Origin?.Dependencies is null) ||
+                result.Dependencies.Any(d => force?.Contains(d.Key) == true ||
+                    reader.GetAssetInfo(d.Key) is not { Missing: false } ||
+                    InputHash(file, reader, d.Key) != d.Value))
             {
                 return null;
             }
@@ -249,8 +269,9 @@ public static class ProjectImports
         return Convert.ToHexString(SHA256.HashDataAsync(stream, token).AsTask().GetAwaiter().GetResult()) == hash;
     }
 
-    private static async Task WriteAtomicAsync(string path, byte[] bytes, CancellationToken token)
+    internal static async Task WriteAtomicAsync(string path, byte[] bytes, CancellationToken token)
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {

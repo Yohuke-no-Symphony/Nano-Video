@@ -97,13 +97,13 @@ public sealed class AssemblyInspectorTests
             var file = new ProjectFile(Path.Combine(folder.FullName, "Modules.nvproj"), document);
             var bytes = File.ReadAllBytes(typeof(AssemblyInspectorTests).Assembly.Location);
             var version = ScriptVersion.Compile(document.Scripts, TestContext.Current.CancellationToken,
-                resources: document.Resources, libraryReader: _ => bytes);
+                resources: document.Resources, projectDirectory: file.DirectoryPath, libraryReader: _ => bytes);
             Assert.True(version.Success, version.Build.Message);
             LastScriptBuild.Save(folder.FullName, file, version);
             var restored = Assert.IsType<ScriptVersion>(LastScriptBuild.Load(folder.FullName, file));
             Assert.Equal(version.Build.CacheKey, restored.Build.CacheKey);
             Assert.True(restored.Build.FromCache);
-            var cached = Assert.Single(Directory.EnumerateFiles(folder.FullName, "*.dll", SearchOption.AllDirectories));
+            var cached = Assert.Single(Directory.EnumerateFiles(Path.Combine(folder.FullName, "script-versions", "libraries"), "*.dll"));
             File.WriteAllBytes(cached, [0]);
             Assert.Null(LastScriptBuild.Load(folder.FullName, file));
         }

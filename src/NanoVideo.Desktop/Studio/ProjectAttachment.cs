@@ -33,7 +33,7 @@ internal sealed record ProjectAttachment(ProjectFile File, ScriptVersion? Build,
             document = build.ApplyDescriptors(document);
         }
         var index = AssetTreeIndex.Create(document, (completed, total, path) =>
-            context.ReportProgress(new("Tasks.ResolveReferences", completed, total, path)));
+            context.ReportProgress(new("Tasks.ResolveReferences", completed, total, path)), file.DirectoryPath);
         return attachment with { File = file with { Document = document }, Build = build, Index = index };
     }
 }

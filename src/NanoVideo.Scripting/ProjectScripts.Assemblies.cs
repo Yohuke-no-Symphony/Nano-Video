@@ -29,8 +29,15 @@ public sealed partial class ProjectScripts
 
     public string[] RebuiltAssemblies { get; } = [];
 
+    /// <summary>Reclaims verified local builds containing source IDs removed from a complete project.</summary>
+    public static int PruneDeletedScripts(string projectDirectory, IReadOnlySet<Guid> deleted, CancellationToken token = default)
+    {
+        return deleted.Count == 0 ? 0 : new ScriptCache(projectDirectory).Prune(deleted, token);
+    }
+
     public static ProjectScripts CompileProject(IEnumerable<ScriptAsset> scripts, IEnumerable<ProjectResource> resources,
-        Func<ProjectResource, byte[]>? readLibrary, bool runtimeOnly, CancellationToken token = default)
+        Func<ProjectResource, byte[]>? readLibrary, bool runtimeOnly, CancellationToken token = default,
+        string? projectDirectory = null, IReadOnlySet<Guid>? force = null)
     {
         token.ThrowIfCancellationRequested();
         var sources = scripts.ToArray();
@@ -50,8 +57,9 @@ public sealed partial class ProjectScripts
             {
                 throw new InvalidDataException(LanguageCatalog.Format("AssemblyInvalid", ".dll"));
             }
-            var builds = BuildAsync(plan, libraries, token).GetAwaiter().GetResult();
-            return new(sources, builds, libraries.Values, null) { assemblyInputs = inputs };
+            var cache = new ScriptCache(projectDirectory);
+            var builds = BuildAsync(plan, libraries, cache, force, token).GetAwaiter().GetResult();
+            return new(sources, builds, libraries.Values, null) { assemblyInputs = inputs, cache = cache };
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or
             InvalidDataException or BadImageFormatException or Win32Exception)
@@ -84,17 +92,26 @@ public sealed partial class ProjectScripts
     }
 
     private static async Task<ScriptAssemblyResult[]> BuildAsync(ScriptAssemblyGroup[] groups,
-        Dictionary<Guid, ScriptModule> libraries, CancellationToken token)
+        Dictionary<Guid, ScriptModule> libraries, ScriptCache cache, IReadOnlySet<Guid>? force, CancellationToken token)
     {
         using var slots = new SemaphoreSlim(Math.Max(1, Environment.ProcessorCount / 2));
         var tasks = new Dictionary<string, Task<ScriptAssemblyResult>>(StringComparer.OrdinalIgnoreCase);
+        var rebuild = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in groups)
         {
-            tasks.Add(group.Name, CompileAsync(group, group.References.Select(name => tasks[name]).ToArray()));
+            // The plan orders every dependency before its consumers, including implicit default references.
+            var forced = force is { Count: > 0 } && (group.Scripts.Any(s => force.Contains(s.Id)) ||
+                force.Overlaps(group.DefinitionIds) || group.Libraries.Any(r => force.Contains(r.Id)) ||
+                group.References.Any(rebuild.Contains));
+            if (forced)
+            {
+                rebuild.Add(group.Name);
+            }
+            tasks.Add(group.Name, CompileAsync(group, group.References.Select(name => tasks[name]).ToArray(), forced));
         }
         return await Task.WhenAll(tasks.Values).ConfigureAwait(false);
 
-        async Task<ScriptAssemblyResult> CompileAsync(ScriptAssemblyGroup group, Task<ScriptAssemblyResult>[] dependencies)
+        async Task<ScriptAssemblyResult> CompileAsync(ScriptAssemblyGroup group, Task<ScriptAssemblyResult>[] dependencies, bool forced)
         {
             var required = await Task.WhenAll(dependencies).ConfigureAwait(false);
             var references = required.Select(r => new ScriptModule(r.Request.Name, r.Request.Key, r.Artifact.Image, []))
@@ -107,7 +124,7 @@ public sealed partial class ProjectScripts
                 // The dependency already reports the actionable error, so skip its consumers.
                 return new(request, new(new(key, [], []), [], []), false);
             }
-            if (ScriptCache.Read(key) is { } existing)
+            if (!forced && cache.Read(key) is { } existing)
             {
                 return new(request, existing, true);
             }
@@ -118,7 +135,7 @@ public sealed partial class ProjectScripts
                 token.ThrowIfCancellationRequested();
                 if (artifact.Image.Length != 0 && !artifact.Build.Diagnostics.Any(d => d.IsError))
                 {
-                    ScriptCache.Store(artifact);
+                    cache.Store(artifact);
                 }
                 return new(request, artifact, false);
             }

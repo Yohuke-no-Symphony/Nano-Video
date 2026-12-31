@@ -113,11 +113,12 @@ internal sealed partial class StudioController
                 await Task.Run(() =>
                 {
                     var build = ProjectScripts.CompileProject(after.Scripts, after.Resources,
-                        plan.ReadProposedBinary, false, token);
+                        plan.ReadProposedBinary, false, token, file.CacheProjectDirectory);
                     if (!build.Success)
                     {
                         var previous = ProjectScripts.CompileProject(before.Scripts, before.Resources,
-                            r => System.IO.File.ReadAllBytes(AssetDisk.Resolve(file.DirectoryPath, r.Path)), false, token)
+                            r => System.IO.File.ReadAllBytes(AssetDisk.Resolve(file.DirectoryPath, r.Path)), false, token,
+                            file.CacheProjectDirectory)
                             .Diagnostics.ToHashSet();
                         if (build.Diagnostics.Any(item => item.IsError && !previous.Contains(item)))
                         {

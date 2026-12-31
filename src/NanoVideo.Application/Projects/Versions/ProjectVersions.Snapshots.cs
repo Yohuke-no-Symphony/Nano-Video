@@ -44,7 +44,7 @@ public sealed partial class ProjectVersions
         try
         {
             var inputs = new HashSet<string>(StringComparer.Ordinal) { project.Path };
-            inputs.UnionWith(project.Document.Assets.Select(asset => Path.GetFullPath(asset.Path, project.DirectoryPath)));
+            inputs.UnionWith(project.Document.Assets.Select(asset => AssetCatalog.Resolve(project, asset)));
             foreach (var item in VersionSource.Enumerate(document))
             {
                 token.ThrowIfCancellationRequested();
@@ -59,7 +59,7 @@ public sealed partial class ProjectVersions
                 var relative = item.Path;
                 var destination = AssetDisk.Resolve(directory, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                inputs.Add(Path.GetFullPath(item.Path, project.DirectoryPath));
+                inputs.Add(AssetDisk.Resolve(project.DirectoryPath, item.Path));
                 if (stored is null)
                 {
                     await item.SaveAsync(project.DirectoryPath, destination, project.Document, token).ConfigureAwait(false);

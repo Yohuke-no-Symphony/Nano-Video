@@ -29,8 +29,16 @@ public sealed class ProjectOpenPlan
         {
             throw new IOException(LanguageCatalog.Get("OpenProjectChanged"));
         }
-        return refresh && File.Document.TimelineFiles.Length != 0
-            ? AssetDatabase.Refresh(File, reloadDocuments: true, metadataCreated: null, progress) : File;
+        var restored = ProjectCacheUpgrade.Apply(File);
+        if (File.Document.TimelineFiles.Length == 0)
+        {
+            return File;
+        }
+        if (refresh)
+        {
+            return AssetDatabase.Refresh(File, reloadDocuments: true, metadataCreated: null, progress);
+        }
+        return restored ? AssetDatabase.Load(File, default, progress) : File;
     }
 
     private static ProjectAsset[] MissingMedia(ProjectFile file) =>

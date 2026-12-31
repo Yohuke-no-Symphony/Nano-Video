@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using NanoVideo.Localization;
-using NanoVideo.Application.Projects;
+using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Pipeline;
 
@@ -21,8 +21,7 @@ internal sealed class MediaCache
         source = file.FullName;
         length = file.Length;
         modified = file.LastWriteTimeUtc;
-        prefix = Path.Combine(projectDirectory, "caches", "imports", key);
-        AssetDisk.CheckPath(projectDirectory, prefix);
+        prefix = ProjectCache.Resolve(projectDirectory, "imports", key);
     }
 
     public static async Task<MediaCache> OpenAsync(string directory, string path, string recipe, CancellationToken token,

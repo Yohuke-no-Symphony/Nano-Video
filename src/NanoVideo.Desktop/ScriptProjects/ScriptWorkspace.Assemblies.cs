@@ -24,10 +24,6 @@ public static partial class ScriptWorkspace
         {
             groups = [.. groups, new(ScriptAssemblyPlan.DEFAULT_NAME, false, [], [], [])];
         }
-        foreach (var assembly in ScriptLanguage.ReferenceAssemblies)
-        {
-            sync.AddReference(assembly);
-        }
         var entries = new StringBuilder();
         var configurations = new StringBuilder();
         var root = Path.GetFileNameWithoutExtension(project);
@@ -51,11 +47,6 @@ public static partial class ScriptWorkspace
                     items.Add(new XElement("None", new XAttribute("Include", EscapePath(path))));
                 }
             }
-            foreach (var reference in ScriptLanguage.ReferenceAssemblies)
-            {
-                var id = reference.GetName().Name!;
-                items.Add(new XElement("Reference", new XAttribute("Include", id), new XAttribute("HintPath", $"lib/{id}.dll")));
-            }
             foreach (var reference in group.References)
             {
                 items.Add(new XElement("ProjectReference", new XAttribute("Include", EscapePath(ProjectName(reference))),
@@ -67,17 +58,7 @@ public static partial class ScriptWorkspace
                 items.Add(new XElement("Reference", new XAttribute("Include", EscapePath(Path.GetFileNameWithoutExtension(library.Name))),
                     new XAttribute("HintPath", EscapePath(library.Path))));
             }
-            // The generated projects share a directory. Set intermediate paths before SDK props are imported.
-            var body = new XElement("Project",
-                new XElement("PropertyGroup", new XElement("BaseIntermediateOutputPath", $"obj/{group.Name}/")),
-                new XElement("Import", new XAttribute("Project", "Sdk.props"), new XAttribute("Sdk", "Microsoft.NET.Sdk")),
-                new XElement("PropertyGroup",
-                    new XElement("AssemblyName", group.Name), new XElement("TargetFramework", "net10.0"),
-                    new XElement("LangVersion", "14.0"), new XElement("RootNamespace", document.ScriptNamespace),
-                    new XElement("EnableDefaultItems", false), new XElement("ImplicitUsings", "disable"),
-                    new XElement("DisableTransitiveProjectReferences", true), new XElement("Nullable", "disable")),
-                items, new XElement("Import", new XAttribute("Project", "Sdk.targets"), new XAttribute("Sdk", "Microsoft.NET.Sdk")));
-            sync.AddProject(name, body.ToString());
+            sync.AddProject(name, ProjectXml(document, group.Name, items));
             var guid = new Guid(Convert.FromHexString(WorkspaceFile.Hash(name)[..32])).ToString("B").ToUpperInvariant();
             entries.AppendLine($"Project(\"{{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}}\") = \"{group.Name}\", \"{name}\", \"{guid}\"")
                 .AppendLine("EndProject");
@@ -101,6 +82,29 @@ public static partial class ScriptWorkspace
             """);
         sync.Commit();
         return project;
+    }
+
+    private static string ProjectXml(ProjectDocument document, string assembly, XElement items)
+    {
+        foreach (var reference in ScriptLanguage.ReferenceAssemblies)
+        {
+            var id = reference.GetName().Name!;
+            items.Add(new XElement("Reference", new XAttribute("Include", id),
+                new XAttribute("HintPath", WorkspaceSync.ReferencePath(id))));
+        }
+
+        // Set both paths before SDK props choose the NuGet extensions directory.
+        return new XElement("Project",
+            new XElement("PropertyGroup",
+                new XElement("BaseIntermediateOutputPath", $"{WorkspaceSync.CACHE_PATH}/obj/{assembly}/"),
+                new XElement("BaseOutputPath", $"{WorkspaceSync.CACHE_PATH}/bin/")),
+            new XElement("Import", new XAttribute("Project", "Sdk.props"), new XAttribute("Sdk", "Microsoft.NET.Sdk")),
+            new XElement("PropertyGroup",
+                new XElement("AssemblyName", assembly), new XElement("TargetFramework", "net10.0"),
+                new XElement("LangVersion", "14.0"), new XElement("RootNamespace", document.ScriptNamespace),
+                new XElement("EnableDefaultItems", false), new XElement("ImplicitUsings", "disable"),
+                new XElement("DisableTransitiveProjectReferences", true), new XElement("Nullable", "disable")),
+            items, new XElement("Import", new XAttribute("Project", "Sdk.targets"), new XAttribute("Sdk", "Microsoft.NET.Sdk"))).ToString();
     }
 
     private static string EscapePath(string path)

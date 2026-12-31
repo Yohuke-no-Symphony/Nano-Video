@@ -1,5 +1,5 @@
 using System.Text;
-using System.Security;
+using System.Xml.Linq;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
@@ -75,12 +75,16 @@ public static partial class ScriptWorkspace
         }
         var project = ProjectPath(file);
         var sync = new WorkspaceSync(project, direct, regenerate);
+        foreach (var assembly in ScriptLanguage.ReferenceAssemblies)
+        {
+            sync.AddReference(assembly);
+        }
         if (direct && file.Document.Resources.Any(r => r.Extension is ".asmdef" or ".asmref"))
         {
             return WriteAssemblies(file, project, sync);
         }
         var links = direct ? null : new ScriptLinks(file.Document);
-        var entries = new StringBuilder();
+        var items = new XElement("ItemGroup");
         foreach (var script in file.Document.Scripts.OrderBy(item => item.Id))
         {
             var tag = script.Kind == "Shader" ? "None" : "Compile";
@@ -91,43 +95,18 @@ public static partial class ScriptWorkspace
                     continue;
                 }
                 _ = ScriptFiles.Resolve(file, script.Path);
-                var include = SecurityElement.Escape(script.Path.Replace("%", "%25").Replace("$", "%24")
-                    .Replace("@", "%40").Replace(";", "%3B").Replace("*", "%2A").Replace("?", "%3F"));
-                entries.AppendLine($"    <{tag} Include=\"{include}\" />");
+                items.Add(new XElement(tag, new XAttribute("Include", EscapePath(script.Path))));
                 continue;
             }
             var name = Name(script);
-            entries.AppendLine($"    <{tag} Include=\"{name}\" Link=\"{links.PathFor(script)}\" />");
+            items.Add(new XElement(tag, new XAttribute("Include", name), new XAttribute("Link", links.PathFor(script))));
             sync.AddSource(name, script);
         }
         foreach (var fileItem in file.Document.Resources.Where(r => !r.Missing && r.Extension is ".hlsli" or ".axaml").OrderBy(r => r.Id))
         {
-            var path = SecurityElement.Escape(fileItem.Path.Replace("%", "%25").Replace("$", "%24")
-                .Replace("@", "%40").Replace(";", "%3B").Replace("*", "%2A").Replace("?", "%3F"));
-            entries.AppendLine($"    <None Include=\"{path}\" />");
+            items.Add(new XElement("None", new XAttribute("Include", EscapePath(fileItem.Path))));
         }
-        var references = new StringBuilder();
-        foreach (var assembly in ScriptLanguage.ReferenceAssemblies)
-        {
-            sync.AddReference(assembly);
-            var name = SecurityElement.Escape(assembly.GetName().Name);
-            references.AppendLine($"    <Reference Include=\"{name}\" HintPath=\"lib/{name}.dll\" />");
-        }
-        sync.AddProject($$"""
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
-                <AssemblyName>NanoVideo.Project</AssemblyName>
-                <LangVersion>14.0</LangVersion>
-                <RootNamespace>{{SecurityElement.Escape(file.Document.ScriptNamespace)}}</RootNamespace>
-                <EnableDefaultItems>false</EnableDefaultItems>
-                <ImplicitUsings>disable</ImplicitUsings>
-                <Nullable>disable</Nullable>
-              </PropertyGroup>
-              <ItemGroup>
-            {{references}}{{entries}}  </ItemGroup>
-            </Project>
-            """);
+        sync.AddProject(Path.GetFileName(project), ProjectXml(file.Document, ScriptAssemblyPlan.DEFAULT_NAME, items));
         var solutionName = Path.GetFileNameWithoutExtension(project);
         var projectId = new Guid(Convert.FromHexString(WorkspaceFile.Hash(solutionName)[..32])).ToString("B").ToUpperInvariant();
         sync.AddSolution($$"""

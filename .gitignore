@@ -21,7 +21,7 @@ Thumbs.db
 /References/
 *.nvproj
 backup/
-caches/
+[Cc]aches/
 output/
 *.wav
 *.aiff

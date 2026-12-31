@@ -305,7 +305,7 @@ public sealed partial class AssetTreeView
             }
         }
 
-        if (rows.Length > 0 && rows.All(item => !item.Missing && (item.Asset is not null || item.Resource is not null)))
+        if (rows.Length > 0 && rows.All(item => item.Origin is not null || !item.ReadOnly && !item.Missing))
         {
             ActionItem("Refresh", "Asset.Reimport", () => ReimportRequested?.Invoke(rows.Select(item => item.Id).ToArray()));
         }
@@ -362,13 +362,9 @@ public sealed partial class AssetTreeView
                 }
                 ActionItem("Copy", "ProjectCopyPath", () => _ = CopyPathAsync(referenced),
                     referenced.All(item => item.FilePath is not null));
-                if (row is { Missing: false } && (row.Script || row.Type == "Include"))
+                if (row is { Missing: false, Script: true })
                 {
-                    ActionItem("Refresh", "ProjectReload", () => RefreshRequested?.Invoke());
-                    if (row.Script)
-                    {
-                        ActionItem("Export", "ExportScriptItem", () => ExportScriptRequested?.Invoke(row.Id));
-                    }
+                    ActionItem("Export", "ExportScriptItem", () => ExportScriptRequested?.Invoke(row.Id));
                 }
             }
         }

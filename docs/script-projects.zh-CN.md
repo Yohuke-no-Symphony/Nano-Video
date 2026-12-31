@@ -182,7 +182,7 @@ IDE 解决方案按程序集生成独立的 SDK 工程和相应的项目引用�
 3. 在「项目」面板移动脚本会保留标识，并调整 HLSL 的相对 `#include` 路径。在外部移动时请连同旁边的 `.meta` 一起移动，并自行更新相对路径。缺少 `.meta` 时，只有新旧路径能唯一匹配源码摘要，才可据此找回脚本标识。
 4. 要手动控制刷新，在「编辑 → 偏好设置 → 常规」中将「资产刷新」设为「手动刷新」。按 Ctrl+R（macOS 用 ⌘R）、选择「素材 → 刷新资产」或点击「项目」面板刷新按钮即可读取改动。
 
-`.csproj` 显式列出参与编译的文件，引用 `lib/` 下的 `NanoVideo.Core.dll`、`NanoVideo.Builtins.dll` 和 `NanoVideo.Scripting.dll`。`.hlsl` 和 `.hlsli` 作为 `None` 项随解决方案打开，由 NanoVideo 的[着色器后端](hlsl.zh-CN.md)处理。手动添加到 IDE 工程的 NuGet 依赖不会自动加载。
+`.csproj` 显式列出参与编译的文件，引用 `Caches/ide/lib/` 下的 `NanoVideo.Core.dll`、`NanoVideo.Builtins.dll` 和 `NanoVideo.Scripting.dll`。同步清单、IDE 编译产物和中间文件都放在 `Caches/ide/`。升级时会迁移同步状态，仅当旧引用的哈希与记录相符且没有其他工程可能共用时才清理对应的副本。原有根目录下的 `bin/` 和 `obj/` 保持不变。`.hlsl` 和 `.hlsli` 作为 `None` 项随解决方案打开，由 NanoVideo 的[着色器后端](hlsl.zh-CN.md)处理。手动添加到 IDE 工程的 NuGet 依赖不会自动加载。
 
 ## 诊断、冲突和信任
 

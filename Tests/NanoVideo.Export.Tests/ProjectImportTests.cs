@@ -12,6 +12,42 @@ public sealed class ProjectImportTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
 
     [Fact]
+    public async Task ImportedScoreLivesInProjectCacheAndRebuildsAfterClearingIt()
+    {
+        var file = Create();
+        var assets = Path.Combine(file.DirectoryPath, "Assets");
+        var source = Path.Combine(assets, "Example.mid");
+        var original = Convert.FromHexString("4D546864000000060000000101E04D54726B0000000D00903C648360803C0000FF2F00");
+        File.WriteAllBytes(source, original);
+        file = AssetDatabase.Refresh(file);
+        var parent = Assert.Single(file.Document.Assets);
+        var first = await ProjectImports.PrepareAsync(file, null, false, default);
+        Assert.Empty(first.Errors);
+        file = ProjectStore.Persist(file with { Document = first.Apply(file.Document) });
+        var child = Assert.Single(file.Document.Assets, item => item.Origin is not null);
+        var cache = Path.Combine(file.DirectoryPath, "Caches");
+        Assert.Empty(Directory.GetFiles(assets, ".nvimport-*"));
+        Assert.Contains("Caches", Directory.GetDirectories(file.DirectoryPath).Select(Path.GetFileName));
+        var output = AssetCatalog.Resolve(file, child);
+        Assert.StartsWith(cache + Path.DirectorySeparatorChar, output);
+        Assert.True(File.Exists(output));
+
+        Directory.Delete(cache, recursive: true);
+        var plan = ProjectOpenPlan.Read(file.Path);
+        Assert.Empty(plan.Missing);
+        var reopened = plan.Complete(true);
+        var rebuilt = await ProjectImports.PrepareAsync(reopened, null, false, default);
+        Assert.Empty(rebuilt.Errors);
+        Assert.Equal(0, rebuilt.CacheHits);
+        Assert.True(File.Exists(output));
+        var reader = AssetDatabase.Open(reopened with { Document = rebuilt.Apply(reopened.Document) });
+        Assert.Equal(child.Id, Assert.Single(reader.GetSubAssets(parent.Id)).Id);
+        Assert.Equal(60, Assert.Single(reader.LoadAsset<EventScoreAsset>(child.Id)!.Notes).Pitch);
+        Assert.Equal(original, File.ReadAllBytes(source));
+        Assert.Empty(Directory.GetFiles(assets, ".nvimport-*"));
+    }
+
+    [Fact]
     public async Task MidiExposesReadableStableChildAndRecoversDamagedCache()
     {
         var file = Create();

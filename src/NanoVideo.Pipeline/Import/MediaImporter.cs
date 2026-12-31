@@ -51,7 +51,7 @@ public static class MediaImporter
 
         async Task WarmAudioAsync()
         {
-            var cache = new AudioSourceCache(Path.Combine(projectDirectory, "caches", "audio"), force);
+            var cache = new AudioSourceCache(ProjectCache.Resolve(projectDirectory, "audio"), force);
             using var analysis = await cache.LoadAsync(path, token, settings).ConfigureAwait(false);
             // A processed mono cache is derived from the same processed stereo source.
             if (!force || !settings.ProcessesAudio)

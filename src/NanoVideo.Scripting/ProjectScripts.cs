@@ -23,18 +23,13 @@ public sealed partial class ProjectScripts
     partial void RestoreExtensions(ScriptBuild build);
 
     internal ScriptArtifact Artifact { get; }
+    private ScriptCache? cache;
     public string CacheKey => Artifact.Build.Key;
-    public string? DebugSymbolsPath => SymbolsPath(CacheKey);
+    public string? DebugSymbolsPath => cache?.SymbolsPath(CacheKey);
 
     public string? DebugSymbolsFor(Guid scriptId) =>
         Artifact.Build.Assemblies.TryGetValue(scriptId, out var owner) && AssemblyKeys.TryGetValue(owner, out var key)
-            ? SymbolsPath(key) : null;
-
-    private static string? SymbolsPath(string key)
-    {
-        var path = ScriptCache.DirectoryPath is { } root ? Path.Combine(root, key, "Project.pdb") : null;
-        return File.Exists(path) ? path : null;
-    }
+            ? cache?.SymbolsPath(key) : null;
 
     public bool FromCache { get; }
 

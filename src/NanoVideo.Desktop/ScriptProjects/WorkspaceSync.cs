@@ -8,10 +8,17 @@ namespace NanoVideo.Desktop.ScriptProjects;
 
 internal sealed class WorkspaceSync
 {
+    private const string IDE = "ide";
+    internal const string CACHE_PATH = ProjectCache.FOLDER_NAME + "/" + IDE;
+
     private readonly string project;
     private readonly string folder;
     private readonly string manifest;
     private readonly string? previousHash;
+    private readonly string? legacyManifest;
+    private readonly string? legacyHash;
+    private readonly Dictionary<string, string> legacyReferences = [];
+    private readonly HashSet<string> projects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptBaseline> baseline;
     private readonly List<WorkspaceFile> pending = [];
 
@@ -22,17 +29,26 @@ internal sealed class WorkspaceSync
         this.regenerate = regenerate;
         this.project = project;
         folder = Path.GetDirectoryName(project)!;
-        manifest = Path.Combine(folder, direct
-            ? $".{Path.GetFileName(project)}.sync.json" : ".nanovideo-sync.json");
         WorkspaceFile.RejectLink(folder);
-        WorkspaceFile.RejectLink(Path.Combine(folder, "lib"));
         WorkspaceFile.RejectLink(project);
-        if (WorkspaceFile.Read(manifest) is not { } data)
+        manifest = ProjectCache.Resolve(folder, IDE, $"{Path.GetFileName(project)}.sync.json");
+        var data = WorkspaceFile.Read(manifest);
+        if (data is null)
         {
-            baseline = [];
-            return;
+            var legacy = Path.Combine(folder, direct ? $".{Path.GetFileName(project)}.sync.json" : ".nanovideo-sync.json");
+            data = WorkspaceFile.Read(legacy);
+            if (data is null)
+            {
+                baseline = [];
+                return;
+            }
+            legacyManifest = legacy;
+            legacyHash = WorkspaceFile.Hash(data);
         }
-        previousHash = WorkspaceFile.Hash(data);
+        else
+        {
+            previousHash = WorkspaceFile.Hash(data);
+        }
         try
         {
             baseline = JsonSerializer.Deserialize<Dictionary<string, ScriptBaseline>>(data)
@@ -43,12 +59,17 @@ internal sealed class WorkspaceSync
                 baseline.Any(item => item.Value is null || !IsHash(item.Value.FileHash) ||
                     Path.GetExtension(item.Key) is ".cs" or ".hlsl" && !IsHash(item.Value.SourceHash)))
             {
-                throw new InvalidDataException(UiLanguage.Format("ScriptSyncIncomplete", manifest));
+                throw new InvalidDataException(UiLanguage.Format("ScriptSyncIncomplete", legacyManifest ?? manifest));
             }
+        }
+        catch (Exception error) when (direct && legacyManifest is null && error is JsonException or InvalidDataException)
+        {
+            // Direct projects can identify unmodified generated files without the cache. Snippet exports need their source baseline.
+            baseline = [];
         }
         catch (JsonException error)
         {
-            throw new InvalidDataException(UiLanguage.Format("ScriptSyncCorrupt", manifest), error);
+            throw new InvalidDataException(UiLanguage.Format("ScriptSyncCorrupt", legacyManifest ?? manifest), error);
         }
     }
 
@@ -113,21 +134,33 @@ internal sealed class WorkspaceSync
         Add(name, Encoding.UTF8.GetBytes(ScriptSource.Encode(script)), current, sourceHash);
     }
 
+    internal static string ReferencePath(string assemblyName) => $"{CACHE_PATH}/lib/{assemblyName}.dll";
+
     internal void AddReference(Assembly assembly)
     {
-        var name = $"lib/{assembly.GetName().Name}.dll";
-        Add(name, File.ReadAllBytes(assembly.Location), WorkspaceFile.Read(Path.Combine(folder, name)));
+        var data = File.ReadAllBytes(assembly.Location);
+        var file = assembly.GetName().Name + ".dll";
+        var name = $"lib/{file}";
+        if (legacyManifest is not null && baseline.TryGetValue(name, out var last))
+        {
+            legacyReferences[file] = last.FileHash;
+        }
+        var path = ProjectCache.Resolve(folder, IDE, "lib", file);
+        var actual = WorkspaceFile.Read(path) is { } bytes ? WorkspaceFile.Hash(bytes) : null;
+        var hash = WorkspaceFile.Hash(data);
+        if (actual != hash)
+        {
+            pending.Add(new(path, data, actual));
+        }
+        baseline[name] = new(hash, null);
     }
 
     internal void AddSolution(string text)
     {
         var path = Path.ChangeExtension(project, ".sln");
         WorkspaceFile.RejectLink(path);
-        Add(Path.GetFileName(path), Encoding.UTF8.GetBytes(text), WorkspaceFile.Read(path));
+        AddGenerated(Path.GetFileName(path), text, WorkspaceFile.Read(path));
     }
-
-    internal void AddProject(string text) =>
-        Add(Path.GetFileName(project), Encoding.UTF8.GetBytes(text), WorkspaceFile.Read(project));
 
     internal void AddProject(string name, string text)
     {
@@ -137,7 +170,25 @@ internal sealed class WorkspaceSync
         {
             File.Copy(path, path + $".{DateTime.UtcNow:yyyyMMddHHmmssfffffff}.bak");
         }
-        Add(name, Encoding.UTF8.GetBytes(text), previous);
+        projects.Add(name);
+        AddGenerated(name, text, previous);
+    }
+
+    // Clearing Caches may coincide with source additions or renames. Only replace an intact generated file.
+    private void AddGenerated(string name, string text, byte[]? current)
+    {
+        var projectFile = Path.GetExtension(name) == ".csproj";
+        string Signature(string hash) => projectFile ? $"\n<!-- NanoVideo {hash} -->" : $"\n# NanoVideo {hash}";
+        if (current is not null && !baseline.ContainsKey(name))
+        {
+            var offset = Array.LastIndexOf(current, (byte)'\n');
+            if (offset > 0 && current.AsSpan(offset).SequenceEqual(
+                Encoding.UTF8.GetBytes(Signature(WorkspaceFile.Hash(current.AsSpan(0, offset))))))
+            {
+                baseline[name] = new(WorkspaceFile.Hash(current), null);
+            }
+        }
+        Add(name, Encoding.UTF8.GetBytes(text + Signature(WorkspaceFile.Hash(text))), current);
     }
 
     private void Add(string name, byte[] data, byte[]? current, string? sourceHash = null)
@@ -170,11 +221,40 @@ internal sealed class WorkspaceSync
             return;
         }
         WorkspaceFile.RejectLink(folder);
-        Directory.CreateDirectory(Path.Combine(folder, "lib"));
+        Directory.CreateDirectory(ProjectCache.Resolve(folder, IDE, "lib"));
         foreach (var item in pending)
         {
             WorkspaceFile.RejectLink(folder);
+            _ = ProjectCache.Resolve(folder, IDE, "lib");
             item.Commit();
+        }
+        if (legacyManifest is not null && WorkspaceFile.Read(legacyManifest) is { } previous && WorkspaceFile.Hash(previous) == legacyHash)
+        {
+            File.Delete(legacyManifest);
+            RemoveLegacyReferences();
+        }
+    }
+
+    private void RemoveLegacyReferences()
+    {
+        var lib = Path.Combine(folder, "lib");
+        if (legacyReferences.Count == 0 || !Directory.Exists(lib) || new DirectoryInfo(lib).LinkTarget is not null ||
+            Directory.EnumerateFiles(folder).Any(path => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+                && !projects.Contains(Path.GetFileName(path))))
+        {
+            return;
+        }
+        foreach (var (file, hash) in legacyReferences)
+        {
+            var path = Path.Combine(lib, file);
+            if (new FileInfo(path).LinkTarget is null && WorkspaceFile.Read(path) is { } data && WorkspaceFile.Hash(data) == hash)
+            {
+                File.Delete(path);
+            }
+        }
+        if (!Directory.EnumerateFileSystemEntries(lib).Any())
+        {
+            Directory.Delete(lib);
         }
     }
 

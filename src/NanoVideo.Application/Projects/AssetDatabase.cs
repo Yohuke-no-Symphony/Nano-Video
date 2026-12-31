@@ -48,7 +48,7 @@ public static partial class AssetDatabase
         var document = file.Document;
         var entries = new Dictionary<string, AssetMetadata>(StringComparer.OrdinalIgnoreCase);
         var ids = new HashSet<Guid> { Guid.Empty, AssetFolders.Root };
-        void Register(string? relative, Guid id, string kind, string? extension = null)
+        void Register(string? relative, Guid id, string kind, string? extension = null, AssetOrigin? origin = null)
         {
             if (!ids.Add(id))
             {
@@ -59,7 +59,8 @@ public static partial class AssetDatabase
                 return;
             }
             var path = AssetDisk.Resolve(file.DirectoryPath, relative);
-            if (!entries.TryAdd(relative, new(id, kind)) || extension is not null &&
+            if (AssetDisk.IsImportOutput(relative) != (origin is not null) ||
+                !entries.TryAdd(relative, new(id, kind)) || extension is not null &&
                 !Path.GetExtension(relative).Equals(extension, StringComparison.OrdinalIgnoreCase))
             {
                 throw AssetMetadata.Invalid(relative);
@@ -76,7 +77,7 @@ public static partial class AssetDatabase
         }
         foreach (var item in document.Assets)
         {
-            Register(item.Path, item.Id, "Media");
+            Register(item.Path, item.Id, "Media", origin: item.Origin);
             entries[item.Path] = new(item.Id, "Media") { ImportProfile = item.ImportProfile, ImportSettings = item.ImportSettings };
         }
         foreach (var script in document.Scripts)
@@ -89,7 +90,7 @@ public static partial class AssetDatabase
             {
                 throw AssetMetadata.Invalid(resource.Path);
             }
-            Register(resource.Path, resource.Id, "Resource");
+            Register(resource.Path, resource.Id, "Resource", resource.Origin is null ? null : ".nvasset", resource.Origin);
             entries[resource.Path] = new(resource.Id, "Resource") { ImportProfile = resource.ImportProfile };
         }
         if (document.Timelines.Length == 0)
@@ -123,12 +124,9 @@ public static partial class AssetDatabase
         return plan.Commit();
     }
 
-    internal static ProjectFile SaveResources(ProjectFile file, ProjectWritePlan? plan)
+    internal static ProjectFile SaveResources(ProjectFile file, ProjectWritePlan plan)
     {
-        if (plan is not null)
-        {
-            file = plan.StageFonts(file);
-        }
+        file = plan.StageFonts(file);
         var resources = file.Document.Resources.ToArray();
         var writes = new List<(string Path, string Source, string? Previous)>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -148,7 +146,7 @@ public static partial class AssetDatabase
             AssetMetadata.Check(file.DirectoryPath, path, item.Id, "Resource");
             if (!item.IsText)
             {
-                var binary = plan?.StagedBinary(path) ?? path;
+                var binary = plan.StagedBinary(path) ?? path;
                 resources[i] = item with { Missing = !File.Exists(binary), Revision = File.Exists(binary) ? AssetDisk.Stamp(binary) : null };
                 continue;
             }
@@ -160,7 +158,7 @@ public static partial class AssetDatabase
             {
                 throw AssetMetadata.Invalid(item.Path);
             }
-            _ = plan?.Watch(path);
+            _ = plan.Watch(path);
             var actual = ReadHash(path);
             var expected = ScriptFiles.Hash(item.Source);
             if (actual != expected)
@@ -169,13 +167,13 @@ public static partial class AssetDatabase
                 {
                     throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", item.Path));
                 }
-                writes.Add((item.Path, item.Source, actual));
+                writes.Add((path, item.Source, actual));
             }
             resources[i] = item with { Revision = expected };
         }
         foreach (var (path, source, previous) in writes)
         {
-            ScriptFiles.Write(file, path, source, previous, plan);
+            plan.WriteText(path, source, previous);
         }
         foreach (var item in resources.Where(r => !r.Missing && r.Origin is null))
         {

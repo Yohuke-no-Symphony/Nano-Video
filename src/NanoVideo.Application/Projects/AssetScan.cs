@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
@@ -7,6 +9,8 @@ namespace NanoVideo.Application.Projects;
 // Collect verifiable stable IDs during the scan. Write missing .meta files only after every file passes validation.
 internal sealed class AssetScan
 {
+    // A reference is reusable only after a successful typed read. Never retain mutable graphs or sequences here.
+    private static readonly ConditionalWeakTable<FileReference, Type> parsed = new();
     private readonly ProjectFile file;
     private readonly Dictionary<string, AssetMetadata> known;
     private readonly Dictionary<Guid, string> kinds;
@@ -17,6 +21,7 @@ internal sealed class AssetScan
     private readonly Dictionary<Guid, ProjectResource> resources;
     private readonly Dictionary<Guid, TimelineDocument> timelines;
     private readonly Dictionary<Guid, GraphAsset> graphs;
+    private readonly Dictionary<Guid, FileReference> references = [];
     private readonly HashSet<Guid> scanned = [];
     private readonly HashSet<string> paths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, AssetMetadata> metadata = new(StringComparer.OrdinalIgnoreCase);
@@ -73,6 +78,13 @@ internal sealed class AssetScan
             }
         }
         FindMoves();
+        if (!reloadDocuments)
+        {
+            foreach (var reference in document.TimelineFiles.Concat(document.GraphFiles))
+            {
+                references.TryAdd(reference.Id, reference);
+            }
+        }
         var count = 0;
         foreach (var relative in paths.Order(StringComparer.Ordinal))
         {
@@ -91,7 +103,7 @@ internal sealed class AssetScan
             var name = Path.GetFileNameWithoutExtension(path);
             if (extension == ".nvtimeline")
             {
-                var timeline = JsonFile.Read<TimelineDocument>(path);
+                var timeline = ReadDocument(relative, path, timelines, t => t.Id, reloadDocuments);
                 var id = Identify(relative, "Timeline", timeline.Id);
                 if (!opening || kinds.ContainsKey(id))
                 {
@@ -101,7 +113,7 @@ internal sealed class AssetScan
             }
             else if (extension == ".nvgraph")
             {
-                var graph = JsonFile.Read<GraphAsset>(path);
+                var graph = ReadDocument(relative, path, graphs, g => g.Id, reloadDocuments);
                 var id = Identify(relative, "Graph", graph.Id);
                 if (!opening || kinds.ContainsKey(id))
                 {
@@ -139,13 +151,56 @@ internal sealed class AssetScan
         foreach (var resource in resources.Values.Where(r => r.Origin is not null).ToArray())
         {
             var path = AssetDisk.Resolve(file.DirectoryPath, resource.Path);
-            if (File.Exists(path))
+            if (!File.Exists(path))
             {
-                scanned.Add(resource.Id);
-                resources[resource.Id] = resource with { Source = resource.IsText ? ReadSource(path) : "", Missing = false };
+                continue;
             }
+            // An invalid generated document is a cache miss. Never feed its bytes to the project parser.
+            var bytes = File.ReadAllBytes(path);
+            if (resource.Revision is not null &&
+                Convert.ToHexString(SHA256.HashData(bytes)) != resource.Revision)
+            {
+                continue;
+            }
+            scanned.Add(resource.Id);
+            resources[resource.Id] = resource with { Source = ScriptFiles.utf8.GetString(bytes), Missing = false };
         }
         return Finish(opening, reloadDocuments);
+    }
+
+    private T ReadDocument<T>(string relative, string path, Dictionary<Guid, T> current, Func<T, Guid> key,
+        bool reloadDocuments) where T : class
+    {
+        using var input = File.OpenRead(path);
+        // Non-reloading scans preserve edits and only need the embedded ID to validate the index and sidecar.
+        if (!reloadDocuments && known.TryGetValue(relative, out var item) &&
+            current.TryGetValue(item.Id, out var edited) && references.TryGetValue(item.Id, out var reference) &&
+            parsed.TryGetValue(reference, out var type) && type == typeof(T))
+        {
+            if (reference.Revision == Convert.ToHexString(SHA256.HashData(input)))
+            {
+                return edited;
+            }
+            input.Position = 0;
+        }
+
+        // Index exactly the bytes consumed by the parser, even if the file is replaced during the scan.
+        using var hash = SHA256.Create();
+        using var stream = new CryptoStream(input, hash, CryptoStreamMode.Read);
+        var value = JsonFile.Read<T>(stream);
+        var id = key(value);
+        var revision = Convert.ToHexString(hash.Hash!);
+        if (reloadDocuments)
+        {
+            var loaded = new FileReference(id, relative) { Revision = revision };
+            references[id] = loaded;
+            parsed.Add(loaded, typeof(T));
+        }
+        else if (references.TryGetValue(id, out var saved) && saved.Revision == revision)
+        {
+            parsed.TryAdd(saved, typeof(T));
+        }
+        return value;
     }
 
     private ProjectFile Finish(bool opening, bool reloadDocuments)
@@ -171,7 +226,11 @@ internal sealed class AssetScan
                 Graphs = graphs.Values.Where(g => scanned.Contains(g.Id))
                     .OrderBy(g => graphOrder.GetValueOrDefault(g.Id, int.MaxValue)).ToArray()
             }, active);
-            document = TimelineFiles.Index(file with { Document = document }).Document;
+            document = document with
+            {
+                TimelineFiles = document.Timelines.Select(t => references[t.Id]).ToArray(),
+                GraphFiles = document.Graphs.Select(g => references[g.Id]).ToArray()
+            };
         }
         else
         {

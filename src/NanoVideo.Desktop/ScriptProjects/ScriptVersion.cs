@@ -17,7 +17,7 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
         AvailableEditors.Windows.ContainsKey(id) ? AvailableEditors : EditorBuild;
 
     private static ProjectScripts IsolateFailures(ProjectScripts editor, ProjectScripts runtime, CancellationToken token,
-        ProjectResource[] inputs, Func<ProjectResource, byte[]> readLibrary)
+        ProjectResource[] inputs, Func<ProjectResource, byte[]> readLibrary, string? projectDirectory)
     {
         // Reporting uses the complete compilation. Retain independent editors when a broken helper and its dependents
         // cannot load. Never discard runtime dependencies to make an editor compile.
@@ -35,7 +35,7 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
             {
                 return runtime;
             }
-            candidate = ProjectScripts.CompileProject(remaining, inputs, readLibrary, false, token);
+            candidate = ProjectScripts.CompileProject(remaining, inputs, readLibrary, false, token, projectDirectory);
         }
         return candidate;
     }
@@ -167,7 +167,8 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
     }
 
     internal static ScriptVersion Compile(ScriptAsset[] scripts, CancellationToken token = default, ProjectResource[]? resources = null,
-        IReadOnlyList<GraphAsset>? graphs = null, string? projectDirectory = null, Func<ProjectResource, byte[]>? libraryReader = null)
+        IReadOnlyList<GraphAsset>? graphs = null, string? projectDirectory = null, Func<ProjectResource, byte[]>? libraryReader = null,
+        IReadOnlySet<Guid>? force = null)
     {
         var inputs = resources?.Where(ScriptAssemblyPlan.IsInput).ToArray() ?? [];
         // Resolve a managed input once. An external write between the two passes must not split editor and runtime builds.
@@ -182,9 +183,13 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
             }
             return image;
         }
-        var editor = ProjectScripts.CompileProject(scripts, inputs, ReadLibrary, false, token);
-        var build = scripts.Any(script => script.IsEditorOnly) || inputs.Length != 0
-            ? ProjectScripts.CompileProject(scripts, inputs, ReadLibrary, true, token) : editor;
+        var editor = ProjectScripts.CompileProject(scripts, inputs, ReadLibrary, false, token, projectDirectory, force);
+        var hasEditorScripts = scripts.Any(script => script.IsEditorOnly);
+        // Assembly definitions separate editor groups. Without them the default group can contain
+        // editor scripts, so its runtime-only counterpart has a distinct set of sources to rebuild.
+        var runtimeForce = !editor.Success || hasEditorScripts && !inputs.Any(r => r.Extension == ".asmdef") ? force : null;
+        var build = hasEditorScripts || inputs.Length != 0
+            ? ProjectScripts.CompileProject(scripts, inputs, ReadLibrary, true, token, projectDirectory, runtimeForce) : editor;
         var errors = build.Diagnostics.ToList();
         var runtime = build.Scripts.ToDictionary(script => script.Id);
         var result = editor.Scripts.Select(script => runtime.GetValueOrDefault(script.Id, script)).ToArray();
@@ -240,7 +245,7 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
         CheckFunctions(shaderGraphs, result, resources ?? [], variants, errors, owners, token);
         return new(result, errors.ToArray(), build)
         {
-            EditorBuild = editor, AvailableEditors = IsolateFailures(editor, build, token, inputs, ReadLibrary),
+            EditorBuild = editor, AvailableEditors = IsolateFailures(editor, build, token, inputs, ReadLibrary, projectDirectory),
             AssemblyInputs = inputs, LibraryImages = images,
             Includes = resources?.Where(r => r.Extension == ".hlsli").ToArray() ?? [],
             Variants = variants, FunctionSources = functions, ShaderDefinitions = shaderGraphs,

@@ -118,9 +118,11 @@ public sealed class VersionExportTests : IDisposable
         file = file with { Document = imports.Apply(file.Document) };
         Assert.Equal(SKColors.Red, await CenterAsync(file));
         var saved = await new ProjectVersions(file).SaveAsync("accepted");
+        Directory.Delete(Path.Combine(file.DirectoryPath, "Caches"), recursive: true);
         file = file with { Document = file.Document with { Scripts = [script with { Source = Code(SKColors.Blue) }] } };
         using var current = await VersionExport.FreezeAsync(file, true);
         using var historical = await VersionExport.FreezeAsync(file, false, saved.Id);
+        Directory.Delete(Path.Combine(file.DirectoryPath, "Caches"), recursive: true);
         Assert.Empty(current.File.Document.Scripts);
         Assert.Equal(SKColors.Blue, await CenterAsync(current.File));
         Assert.Equal(SKColors.Red, await CenterAsync(historical.File));
@@ -262,7 +264,15 @@ public sealed class VersionExportTests : IDisposable
         Assert.Empty(Directory.GetDirectories(Path.Combine(root.FullName, "versions", "queue")));
         using var approved = await VersionExport.FreezeAsync(clean, true, old.Id);
         Assert.Equal(old.Id, approved.VersionId);
+        var cache = Path.Combine(clean.DirectoryPath, "Caches", "ScriptAssemblies");
+        var dll = Assert.Single(Directory.EnumerateFiles(cache, "*.dll", SearchOption.AllDirectories));
+        var snapshotCache = Path.Combine(approved.File.DirectoryPath, "Caches", "ScriptAssemblies");
+        Assert.False(Directory.Exists(snapshotCache));
         await Assert.ThrowsAsync<InvalidOperationException>(() => FramePipeline.LoadAsync(approved.File, default));
+        Directory.Delete(cache, recursive: true);
+        using var pipeline = await FramePipeline.LoadAsync(approved.File, default, trusted: true);
+        Assert.True(File.Exists(dll));
+        Assert.False(Directory.Exists(snapshotCache));
         using var current = await VersionExport.FreezeAsync(clean, false);
         Assert.Empty(current.File.Document.Scripts);
     }

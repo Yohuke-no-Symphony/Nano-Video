@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Pipeline;
 using NanoVideo.Scripting;
@@ -14,6 +15,7 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private ProjectDocument? importedInputs;
+    private ImportBatch? completedImports;
     private CancellationTokenSource? importRun;
     private string? importerBuild;
     private long importTrust;
@@ -25,22 +27,75 @@ internal sealed partial class StudioController
         {
             importRun?.Cancel();
             importedInputs = null;
+            completedImports = null;
         };
         Changed += ScheduleImports;
         Persisted += ScheduleImports;
         Window.Closed += (_, _) => importRun?.Cancel();
         assets.ReimportRequested += ReimportAssets;
-        Menu("Assets", "Asset.ReimportAll", () =>
-        {
-            ReimportAssets(Document.Assets.Select(a => a.Id).Concat(Document.Resources.Select(r => r.Id)));
-            return Task.CompletedTask;
-        });
+        Menu("Assets", "Asset.ReimportAll", () => ReimportAssetsAsync([AssetFolders.Root]));
     }
 
     private void ScheduleImports() => QueueImports(null);
 
-    private void ReimportAssets(IEnumerable<Guid> ids) =>
-        QueueImports(ids.Select(id => assets.Model.Find(id)?.Origin?.ParentId ?? id).ToHashSet());
+    private void ReimportAssets(IEnumerable<Guid> ids) => _ = RunAsync(() => ReimportAssetsAsync(ids.ToArray()));
+
+    private async Task ReimportAssetsAsync(Guid[] ids)
+    {
+        if (File is not { } file || closing)
+        {
+            return;
+        }
+        var project = ProjectId;
+        // A manual request can arrive before the next file poll, including with automatic refresh disabled.
+        if (!model.Modified && !code.HasUnappliedChanges)
+        {
+            var previous = observedFiles;
+            var changed = pendingRefresh || pendingScripts || await Operations.RunAsync("Tasks.CheckAssets",
+                context => Task.Run(() => ChangedPaths(previous, Observe(file)).Any(), context.CancellationToken),
+                restrictEditing: false, keepHistory: false);
+            if (changed && project == ProjectId && !closing && !model.Modified && !code.HasUnappliedChanges)
+            {
+                await RefreshAssetsAsync();
+            }
+        }
+        await compilation;
+        if (project != ProjectId || closing)
+        {
+            return;
+        }
+        if (ids.Contains(AssetFolders.Root) && File is { } current)
+        {
+            // Serialize IDE writes with saves, then release the project before preparing large media.
+            await Operations.RunAsync("Tasks.SyncScripts", _ => project == ProjectId && File is { } latest
+                ? SyncScriptProjectAsync(latest) : Task.CompletedTask, restrictEditing: false, keepHistory: false,
+                resource: current.Path);
+            if (project != ProjectId || closing)
+            {
+                return;
+            }
+        }
+        var force = ids.Select(assets.Model.Find).OfType<AssetTreeRow>()
+            .SelectMany(row => row.DescendantsAndSelf()).Select(row => row.Origin?.ParentId ?? row.Id).ToHashSet();
+        if (force.Count > 0)
+        {
+            QueueImports(force);
+            await importing;
+        }
+    }
+
+    // Observe disk revisions and import settings. Drafts, generated ports and keyframe drags must not restart preparation.
+    private static bool SameImportInputs(ProjectDocument previous, ProjectDocument next) =>
+        Same(previous.Assets, next.Assets) && Same(previous.Folders, next.Folders) &&
+        Same(previous.TimelineFiles, next.TimelineFiles) && Same(previous.GraphFiles, next.GraphFiles) &&
+        SameSource(previous.Scripts, next.Scripts, item => (item.Id, item.Path, item.SourceHash, item.Missing)) &&
+        SameSource(previous.Resources, next.Resources, item =>
+            (item.Id, item.Path, item.Revision, item.Missing, item.ImportProfile, item.Origin));
+
+    private static bool Same<T>(T[] previous, T[] next) => previous == next || previous.SequenceEqual(next);
+
+    private static bool SameSource<T, TKey>(T[] previous, T[] next, Func<T, TKey> key) =>
+        previous == next || previous.Length == next.Length && previous.Select(key).SequenceEqual(next.Select(key));
 
     private void QueueImports(HashSet<Guid>? force)
     {
@@ -53,36 +108,54 @@ internal sealed partial class StudioController
         var key = trusted && scripts?.Importers.Count > 0 ? scripts.CacheKey : null;
         var doc = file.Document;
         if (force is null && importedInputs is { } previous && importerBuild == key && importTrust == trust.Generation &&
-            (previous.Assets == doc.Assets || previous.Assets.SequenceEqual(doc.Assets)) &&
-            (previous.Resources == doc.Resources || previous.Resources.SequenceEqual(doc.Resources)))
+            SameImportInputs(previous, doc))
         {
             return;
         }
         importRun?.Cancel();
+        var prior = importedInputs is not null && force is null ? completedImports : null;
+        completedImports = null;
         importedInputs = doc;
         importerBuild = key;
-        importTrust = trust.Generation;
-        if (!doc.Assets.Any(a => a.Origin is null) && key is null)
-        {
-            return;
-        }
+        var generation = importTrust = trust.Generation;
+        var all = force?.Contains(AssetFolders.Root) == true;
+        var compile = force is not null && ScriptVersion.RequiresCompilation(doc) &&
+            (all || doc.Scripts.Any(s => force.Contains(s.Id)) ||
+             doc.Resources.Any(r => force.Contains(r.Id) && (ScriptAssemblyPlan.IsInput(r) || r.Extension == ".hlsli")));
         var cancellation = importRun = new();
         var project = ProjectId;
         importing = RunAsync(async () =>
         {
             try
             {
-                var result = await Operations.RunAsync("Tasks.PrepareAssets", context =>
+                ScriptVersion? rebuilt = null;
+                var result = await Operations.RunAsync("Tasks.PrepareAssets", async context =>
                 {
+                    var token = context.CancellationToken;
+                    if (compile)
+                    {
+                        context.ReportProgress(new("Tasks.CompileScripts"));
+                        rebuilt = await Task.Run(() => ScriptVersion.Compile(doc.Scripts, token, doc.Resources, doc.Graphs,
+                            file.DirectoryPath, force: force), token);
+                        token.ThrowIfCancellationRequested();
+                        scripts = trusted && rebuilt.Blocks(doc) && workingVersion is not null
+                            ? workingVersion.AvailableEditors : rebuilt.AvailableEditors;
+                    }
                     var log = LogSink("Asset", context.Id);
-                    return Task.Run(() => ProjectImports.PrepareAsync(file, scripts, trusted, context.CancellationToken,
+                    return await Task.Run(() => ProjectImports.PrepareAsync(file, scripts, trusted, token,
                         (completed, total, path) => context.ReportProgress(new("Tasks.ReadMedia", completed, total, path)),
-                        force, log), context.CancellationToken);
+                        force, log, previous: prior), token);
                 }, restrictEditing: false, canCancel: true, keepHistory: force is not null, cancellationToken: cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
-                if (project != ProjectId || closing || File is null || importTrust != trust.Generation)
+                if (project != ProjectId || closing || File is null || generation != trust.Generation)
                 {
                     return;
+                }
+                completedImports = result;
+                if (rebuilt is not null && rebuilt.Matches(Document.Scripts, Document.Resources, Document.Graphs))
+                {
+                    currentVersion = rebuilt;
+                    importerBuild = trusted && scripts?.Importers.Count > 0 ? scripts.CacheKey : null;
                 }
                 foreach (var error in result.Errors)
                 {
@@ -98,6 +171,12 @@ internal sealed partial class StudioController
                     historyNeedsRebase = true;
                     importedInputs = updated;
                     Apply(updated, switching: true);
+                }
+                else if (rebuilt is not null && currentVersion == rebuilt)
+                {
+                    Changed?.Invoke();
+                    host.NotifySessionChanged();
+                    _ = ReloadAsync();
                 }
             }
             finally

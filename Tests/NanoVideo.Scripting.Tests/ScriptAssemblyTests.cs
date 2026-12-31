@@ -78,6 +78,42 @@ public sealed class ScriptAssemblyTests
     }
 
     [Fact]
+    public void ForcedImportsRecompileOwnersAndTransitiveConsumersOnly()
+    {
+        var root = Directory.CreateTempSubdirectory("NanoVideo-Force-");
+        try
+        {
+            var shared = new ProjectResource(Guid.NewGuid(), "Assets/Base/Shared.asmdef", """{"name":"Shared"}""");
+            var alias = new ProjectResource(Guid.NewGuid(), "Assets/Other/Base.asmref", $$"""{"reference":"GUID:{{shared.Id:N}}"}""");
+            var effect = new ProjectResource(Guid.NewGuid(), "Assets/Effect/Effect.asmdef", """{"name":"Effect","references":["Shared"]}""");
+            var consumer = new ProjectResource(Guid.NewGuid(), "Assets/Consumer/Consumer.asmdef", """{"name":"Consumer","references":["Effect"]}""");
+            var other = new ProjectResource(Guid.NewGuid(), "Assets/Independent/Other.asmdef", """{"name":"Other"}""");
+            var helper = Source("Other/Helper.cs", "public static class Helper { public static double Value => 17; }");
+            var node = Source("Effect/Sample.cs", NODE);
+            var view = Source("Consumer/View.cs", "public class View {}");
+            var independent = Source("Independent/Unused.cs", "public class Unused {}");
+            ProjectScripts Build(params Guid[] ids) => ProjectScripts.CompileProject([helper, node, view, independent],
+                [shared, alias, effect, consumer, other], null, true, projectDirectory: root.FullName, force: ids.ToHashSet());
+            var initial = Build();
+            Assert.True(initial.Success, initial.Message);
+            Assert.True(Build().FromCache);
+            Assert.True(Build(Guid.NewGuid()).FromCache);
+            foreach (var id in new[] { helper.Id, shared.Id, alias.Id })
+            {
+                var rebuilt = Build(id);
+                Assert.Equal(initial.CacheKey, rebuilt.CacheKey);
+                Assert.Equal(["Shared", "Effect", "Consumer"], rebuilt.RebuiltAssemblies);
+            }
+            Assert.Equal(["Effect", "Consumer"], Build(node.Id).RebuiltAssemblies);
+            Assert.True(Build().FromCache);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public void DetectsInvalidReferencesCyclesAndEditorDependenciesWithoutCompilation()
     {
         ScriptAsset[] scripts = [Source("A/a.cs", "public class A {}"), Source("B/b.cs", "public class B {}")];
@@ -109,6 +145,9 @@ public sealed class ScriptAssemblyTests
         ];
         var compiled = ProjectScripts.CompileProject([node], inputs, _ => bytes, true);
         Assert.True(compiled.Success, compiled.Message);
+        var reimport = ProjectScripts.CompileProject([node], inputs, _ => bytes, true, force: new HashSet<Guid> { inputs[0].Id });
+        Assert.Equal(["Use"], reimport.RebuiltAssemblies);
+        Assert.Equal(compiled.CacheKey, reimport.CacheKey);
         var damaged = ProjectScripts.CompileProject([node], inputs, _ => [1, 2, 3], true);
         Assert.False(damaged.Success);
         await using var worker = new ScriptWorkerClient();

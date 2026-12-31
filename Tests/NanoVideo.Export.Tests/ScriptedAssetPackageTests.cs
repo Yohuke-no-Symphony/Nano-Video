@@ -88,7 +88,11 @@ public sealed class ScriptedAssetPackageTests : IDisposable
             Assert.Equal(new AssetOrigin(input.Id, child.LocalKey!, "").StableId(), child.Id);
             Assert.False(child.Missing);
             Assert.False(child.MissingReference);
-            Assert.False(File.Exists(Path.Combine(file.DirectoryPath, child.Path!) + ".meta"));
+            var path = AssetDisk.Resolve(file.DirectoryPath, child.Path!);
+            Assert.StartsWith(Path.Combine(file.DirectoryPath, "Caches") + Path.DirectorySeparatorChar, path);
+            Assert.True(File.Exists(path));
+            Assert.False(File.Exists(path + ".meta"));
+            Assert.False(File.Exists(Path.Combine(file.DirectoryPath, child.Path!)));
             Assert.Contains(input.Id, reader.GetDependencies(child.Id));
             Assert.Contains(image.Id, reader.GetDependencies(child.Id));
         }
@@ -188,6 +192,22 @@ public sealed class ScriptedAssetPackageTests : IDisposable
         Assert.Equal(newImage.ToString(), standalone.Icon);
         Assert.Equal(newImage.ToString(), reader.LoadAsset<DataAssetDocument>(plan.ImportedAssets[notes.Id])!.Icon);
         Assert.Equal(original.ToString(), reader.LoadAsset<DataAssetDocument>(notes.Id)!.Icon);
+    }
+
+    [Fact]
+    public async Task DamagedGeneratedDataDoesNotBlockOpeningAndReimporting()
+    {
+        var source = await SourceAsync();
+        var image = source.Document.Assets.Single(asset => asset.Kind == AssetKind.Image).Id;
+        var data = Assert.Single(source.Document.Resources, item => item.Origin is not null);
+        File.WriteAllBytes(AssetDisk.Resolve(source.DirectoryPath, data.Path), [0xff, 0xff]);
+        var file = ProjectOpenPlan.Read(source.Path).Complete(true);
+        Assert.True(file.Document.Resources.Single(item => item.Id == data.Id).Missing);
+        var build = ProjectScripts.Compile(file.Document.Scripts);
+        var import = await ProjectImports.PrepareAsync(file, build, true, default, warmMedia: false);
+        Assert.Empty(import.Errors);
+        Assert.Equal(0, import.CacheHits);
+        Check(file with { Document = import.Apply(file.Document) }, image);
     }
 
     [Fact]

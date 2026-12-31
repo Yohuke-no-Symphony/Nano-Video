@@ -61,11 +61,11 @@ public sealed class MusicSignalsTests
         Assert.True(At(signals, slow, 1.1) > At(signals, fast, 1.1));
         var frame = new PropertyFrame(sequence, 1.125, signal: signals.Sample);
         Assert.InRange(frame.Transform(follower.Id).Rotation, 59.9, 60.1);
-        Assert.False(Directory.Exists(Path.Combine(input.DirectoryPath, "caches", "timeline-audio")));
+        Assert.False(Directory.Exists(Path.Combine(input.DirectoryPath, "Caches", "timeline-audio")));
         var times = Enumerable.Range(0, 200).Select(i => i / 100d).ToArray();
         var expected = times.Select(t => At(signals, slow, t)).ToArray();
         File.Delete(FixtureMedia.Resolve(file, asset));
-        Directory.Delete(Path.Combine(input.DirectoryPath, "caches"), true);
+        Directory.Delete(Path.Combine(input.DirectoryPath, "Caches"), true);
         Parallel.ForEach(Enumerable.Range(0, times.Length).Reverse(), i =>
         {
             Assert.Equal(expected[i], At(signals, slow, times[i]));
@@ -92,7 +92,7 @@ public sealed class MusicSignalsTests
         Assert.Equal(0, At(signals, peak, 1.8));
         using var shared = await new TimelineAnalysisStore(input.DirectoryPath).OpenAsync(input.Path);
         Assert.False((await shared.ReadAsync(0, true)).WasBuilt);
-        Assert.Single(Directory.GetFiles(Path.Combine(input.DirectoryPath, "caches", "audio"), "*.f32"));
+        Assert.Single(Directory.GetFiles(Path.Combine(input.DirectoryPath, "Caches", "audio"), "*.f32"));
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class MusicSignalsTests
         Assert.Equal(0, At(signals, pulse, 1.2));
         Assert.Equal(.5, At(signals, phase, 1), 8);
         Assert.Null(signals.Sample(new(new(track.Id, "rotation"), pulse with { ControllerId = Guid.NewGuid() }, 2, 2)));
-        Assert.False(Directory.Exists(Path.Combine(input.DirectoryPath, "caches")));
+        Assert.False(Directory.Exists(Path.Combine(input.DirectoryPath, "Caches")));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => MusicSignals.LoadAsync(file, new CancellationToken(true)));
     }
 

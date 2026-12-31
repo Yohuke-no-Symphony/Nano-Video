@@ -25,7 +25,7 @@ public sealed class MediaImportAudioTests
             Assets = [asset],
             Sequence = new() { Tracks = [new(Guid.NewGuid(), "Test", TrackKind.Standard) { Clips = [clip] }] }
         };
-        var root = Path.Combine(input.DirectoryPath, "caches", "audio");
+        var root = Path.Combine(input.DirectoryPath, "Caches", "audio");
         var cache = new AudioSourceCache(root);
         using var dry = await cache.LoadAsync(input.Path);
         using var processed = await cache.LoadAsync(input.Path, settings: settings);
@@ -64,7 +64,7 @@ public sealed class MediaImportAudioTests
             header.Write(96000);
         }
         var settings = new MediaImportSettings { Resampling = ResampleQuality.High };
-        var root = Path.Combine(input.DirectoryPath, "caches");
+        var root = Path.Combine(input.DirectoryPath, "Caches");
         var cache = new AudioSourceCache(Path.Combine(root, "audio"));
         using var processed = await cache.LoadAsync(input.Path, settings: settings);
         Assert.Equal(2, processed.DurationSeconds, 4);

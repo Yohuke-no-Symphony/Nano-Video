@@ -89,7 +89,7 @@ public sealed class TimelineAudioRenderingTests : IDisposable
         var window = new Window { Width = TimelineBoard.HEADER + 1200, Height = 350, Content = board };
         var view = new TimelineAudioView(library, editor, Guid.NewGuid(), board.InvalidateVisual);
         var tracks = file.Document.Sequence.Tracks;
-        var root = Path.Combine(directory.FullName, "caches", "timeline-audio");
+        var root = Path.Combine(directory.FullName, "Caches", "timeline-audio");
         string[] Blocks() => Directory.Exists(root) ? Directory.GetFiles(root, "*.block", SearchOption.AllDirectories) : [];
         try
         {
@@ -208,7 +208,7 @@ public sealed class TimelineAudioRenderingTests : IDisposable
             await tasks.DrainScopeAsync(first.ScopeId, token);
             gate.SetResult();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var root = Path.Combine(directory.FullName, "caches", "timeline-audio");
+            var root = Path.Combine(directory.FullName, "Caches", "timeline-audio");
             while (!Directory.Exists(root) || !Directory.EnumerateFiles(root, "*.block", SearchOption.AllDirectories).Any())
             {
                 await Task.Delay(10, timeout.Token);
@@ -241,7 +241,7 @@ public sealed class TimelineAudioRenderingTests : IDisposable
         var board = new TimelineBoard(editor);
         var window = new Window { Width = 850, Height = 205, Content = board };
         var view = new TimelineAudioView(new(tasks), editor, Guid.NewGuid(), board.InvalidateVisual);
-        var root = Path.Combine(directory.FullName, "caches", "timeline-audio");
+        var root = Path.Combine(directory.FullName, "Caches", "timeline-audio");
         var id = file.Document.Sequence.Tracks[0].Id;
         File.WriteAllText(root, "occupied");
         try

@@ -83,7 +83,7 @@ public sealed class CrossTemplateTests
         File.Delete(events);
         var moved = Path.Combine(fixture.DirectoryPath, "迁移后");
         Directory.Move(file.DirectoryPath, moved);
-        var cache = Path.Combine(moved, "caches");
+        var cache = Path.Combine(moved, "Caches");
         Assert.NotEmpty(Directory.EnumerateFiles(cache, "*", SearchOption.AllDirectories));
         Directory.Delete(cache, true);
         var reopened = ProjectStore.Open(Path.Combine(moved, Path.GetFileName(file.Path)));

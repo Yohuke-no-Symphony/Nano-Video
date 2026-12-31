@@ -37,7 +37,7 @@ Select one source or multiple sources of the same type in Project. In the Inspec
 | Video | Sound is on by default and uses the same PCM preload policy. Enable a proxy to store independently decodable WebP frames at a chosen short-edge resolution and quality from 1 to 100. The index keeps source frame intervals, rotation and alpha. Reduced-resolution interaction can read the proxy. Full-resolution preview, frame stepping and export read the original. A missing or damaged proxy falls back to the original. |
 | MIDI | In the Inspector, track and channel numbers start at one. Zero selects all. Transpose in semitones and multiply velocity. The generated `.nvasset` event score retains source track identities, channels, markers, tempo and meter changes. Extract a separate score to edit it. A plain `.json` file is text. |
 
-The project stores thumbnails, BGRA pixels, proxy frames and score data in `caches/imports/`, keyed by source content, relevant settings and format version. Queued exports share the project cache and select entries using their own frozen inputs. Closing the project and removing derived files frees space. Rebuilding long video proxies can take time.
+The project stores thumbnails, BGRA pixels, proxy frames and score data in `Caches/imports/`, keyed by source content, relevant settings and format version. Queued exports share the project cache and select entries using their own frozen inputs. Closing the project and removing derived files frees space. Rebuilding long video proxies can take time.
 
 ## Timeline mixing
 
@@ -59,7 +59,7 @@ Connecting the Dual-Window Spectrum node makes preview and export wait for whole
 
 `DualWindowSpectrum` queries native sample rate through `ffprobe` and reads stereo at that rate via the native decoder. Adjacent frames share a sample block. Rational frame rate positions each frame's 8192- and 2048-point Hann windows. macOS prefers Accelerate double-precision complex transforms. Other platforms or native plan failures use managed FFT. Both combine left and right channel power, normalize by each band's 99.6th percentile over the track and calculate envelopes in chronological order.
 
-Native decoding uses v3 PCM keys and v2 spectrum keys. Audio processing settings are part of the content identity. Older results regenerate on next analysis. `caches/audio/` separately stores mono analysis data and stereo mix sources, reusable across clips of the same asset. Complete dual-window results go in `caches/spectrum/` keyed by content, frame rate and algorithm version. Hits are verified before reading. Cancelling leaves no usable partial result. Changed audio, rate or failed verification triggers recalculation.
+Native decoding uses v3 PCM keys and v2 spectrum keys. Audio processing settings are part of the content identity. Older results regenerate on next analysis. `Caches/audio/` separately stores mono analysis data and stereo mix sources, reusable across clips of the same asset. Complete dual-window results go in `Caches/spectrum/` keyed by content, frame rate and algorithm version. Hits are verified before reading. Cancelling leaves no usable partial result. Changed audio, rate or failed verification triggers recalculation.
 
 ## Playback clock
 
@@ -94,10 +94,10 @@ Video sessions, color parsing, hardware readback, audio decoding and system audi
 
 ## Timeline audio analysis cache
 
-Project `caches/audio/` stores decoded PCM and `caches/timeline-audio/` stores waveform and spectrum data by content and decoder configuration. After preview pipeline readiness, the timeline automatically prepares waveforms for clips with audio. Spectra generate when first selecting a spectrum mode. First decode prepares complete stereo PCM. Later work prioritizes visible ranges and fills other areas in the background. Identical content is shared across clips, timelines and windows in one project.
+Project `Caches/audio/` stores decoded PCM and `Caches/timeline-audio/` stores waveform and spectrum data by content and decoder configuration. After preview pipeline readiness, the timeline automatically prepares waveforms for clips with audio. Spectra generate when first selecting a spectrum mode. First decode prepares complete stereo PCM. Later work prioritizes visible ranges and fills other areas in the background. Identical content is shared across clips, timelines and windows in one project.
 
 - Waveforms store combined minima and maxima every 256 frames on a 48 kHz stereo grid. Zooming reads local PCM directly, transitioning from an envelope to two sample curves.
 - Spectra compute a column every 256 frames, about 5.33 ms. Low, middle and high frequencies use 8192-, 2048- and 1024-point Hann windows, blending power near 500 Hz and 3 kHz. Combining channel power preserves opposite-phase content. The 256 logarithmic rows cover 20 Hz–20 kHz with brightness from −96 to 0 dB. Column spacing differs from analysis window width.
 - Each block covers up to 262144 sample frames, about 5.46 seconds. Every four columns combine into another level to preserve transient peaks when zoomed out. Each cache has algorithm-version directories and blocks containing indices and checksums. Both analyses together use about 238 MB per hour plus 1.38 GB stereo float PCM, depending on filesystem and existing caches.
 
-Cancellation preserves completed blocks. A red dashed line indicates failure or cancellation. Retry audio analysis from the track header. Damaged blocks rebuild on read. After closing, remove `caches/timeline-audio/` separately to free space. It rebuilds on demand. Preserve original media. The dual-window spectrum effect independently uses `caches/spectrum/`.
+Cancellation preserves completed blocks. A red dashed line indicates failure or cancellation. Retry audio analysis from the track header. Damaged blocks rebuild on read. After closing, remove `Caches/timeline-audio/` separately to free space. It rebuilds on demand. Preserve original media. The dual-window spectrum effect independently uses `Caches/spectrum/`.

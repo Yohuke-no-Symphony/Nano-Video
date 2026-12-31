@@ -18,6 +18,11 @@ public static class JsonFile
     public static T Read<T>(string path)
     {
         using var file = File.OpenRead(path);
+        return Read<T>(file);
+    }
+
+    internal static T Read<T>(Stream file)
+    {
         return JsonSerializer.Deserialize<T>(file, options)
             ?? throw new InvalidDataException(LanguageCatalog.Get("ProjectEmptyFile"));
     }

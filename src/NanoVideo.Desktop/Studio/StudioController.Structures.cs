@@ -49,7 +49,9 @@ internal sealed partial class StudioController
         var folders = after.Folders.Where(f => before.Folders.All(old => old.Id != f.Id))
             .Select(f => AssetFolders.RelativePath(after, f.Id));
         string Resolve(string relative) => AssetDisk.Resolve(file.DirectoryPath, relative);
-        var addedFiles = added.Select(Resolve).Where(path => !System.IO.File.Exists(path)).ToArray();
+        // Import outputs can be shared by multiple revisions. Undo only owns the newly added sources.
+        var addedFiles = added.Where(path => !AssetDisk.IsImportOutput(path)).Select(Resolve)
+            .Where(path => !System.IO.File.Exists(path)).ToArray();
         var addedFolders = folders.Select(Resolve).Where(path => !Directory.Exists(path)).ToArray();
         token.ThrowIfCancellationRequested();
         enterCommit();

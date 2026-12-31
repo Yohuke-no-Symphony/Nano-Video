@@ -59,8 +59,9 @@ git tag --merged HEAD --list 'rel/beta/*' 'rel/stable/*'
 1. [资产刷新](../src/NanoVideo.Desktop/Studio/StudioController.AssetRefresh.cs)调用 `ProjectWritePlan.PrepareRefresh`。[AssetScan](../src/NanoVideo.Application/Projects/AssetScan.cs) 核对源文件、GUID、媒体设置与自定义导入参数。同一工程的工作台显示[索引进度](../src/NanoVideo.Desktop/Tasks/RefreshOverlay.axaml)并暂停编辑。提交前允许取消，应用计划前复查当前文件和未应用的代码草稿。
 2. [导入调度](../src/NanoVideo.Desktop/Studio/StudioController.Imports.cs)在后台准备素材，允许取消。对子资产执行重新导入会定位到父资产。新请求取代旧任务。合并结果时保留期间发生的无关编辑，切换工程或信任状态后丢弃旧结果。脚本编译有独立的进度指示。
 3. [MediaImporter](../src/NanoVideo.Pipeline/Import/MediaImporter.cs) 准备多级图像、可选的视频代理、音频与 MIDI 事件。交互代理只供预览使用。用暂停帧和实际导出检查图片尺寸、采样与透明边缘，用成片混音检查声道选择、增益与重采样。默认值见[媒体导入设置](media.zh-CN.md#媒体导入设置)。
-4. [ProjectImports](../src/NanoVideo.Pipeline/Import/ProjectImports.cs) 运行受信任工程的 C# 导入器，并生成 MIDI 事件谱。导入记录存放在 `caches/imported/`，列出产物和依赖。复用时要检查源文件、参数、导入器 ID 与版本、脚本构建和已声明依赖的哈希。[ImportBatch.Apply](../src/NanoVideo.Pipeline/Import/ImportBatch.cs) 按父资产整组替换成功的结果。失败时保留上次产物并报告诊断。`Assets/.nvimport-*` 是不可变产物。通过修改父资产或导入器重新生成。
-5. [AssetCatalog.ResolvePlayback](../src/NanoVideo.Application/Projects/AssetCatalog.cs) 可选择同类主产物供播放使用，文件操作仍读取原件。[VersionExport.FreezeAsync](../src/NanoVideo.Pipeline/Versions/VersionExport.cs) 在当前工程导出入队前刷新产物，检查失败项是否影响引用的子资产。导入器更新后，历史导出仍使用该版本冻结的产物。
+4. [ProjectImports](../src/NanoVideo.Pipeline/Import/ProjectImports.cs) 运行受信任工程的 C# 导入器，并生成 MIDI 事件谱。导入记录存放在 `Caches/imported/`，列出产物和依赖。复用时要检查源文件、参数、导入器 ID 与版本、脚本构建和已声明依赖的哈希。[ImportBatch.Apply](../src/NanoVideo.Pipeline/Import/ImportBatch.cs) 按父资产整组替换成功的结果。失败时保留上次产物并报告诊断。通过 `AssetDisk.Resolve` 将保留的 `Assets/.nvimport-*` 逻辑路径映射到 `Caches/imported/objects/` 下的不可变文件。通过修改父资产或导入器重新生成。
+5. [AssetImportStore](../src/NanoVideo.Pipeline/Import/AssetImportStore.cs) 在 `Caches/AssetDatabase/` 中按资产 GUID 保存导入记录，核对源文件和 `.meta` 哈希、导入设置、导入器版本和产物。记录更新时，直接与间接依赖它的记录都会更新，支持循环引用。[AssetImportIndex](../src/NanoVideo.Pipeline/Import/AssetImportIndex.cs) 在打开工程时复用输入一致的编辑引用。导出和资产包检查独立解析各自的输入。只有完整扫描成功后才清理已删除资产的记录和非共享产物。
+6. [AssetCatalog.ResolvePlayback](../src/NanoVideo.Application/Projects/AssetCatalog.cs) 可选择同类主产物供播放使用，文件操作仍读取原件。[VersionExport.FreezeAsync](../src/NanoVideo.Pipeline/Versions/VersionExport.cs) 在当前工程导出入队前刷新产物，检查失败项是否影响引用的子资产。导入器更新后，历史导出仍使用该版本冻结的产物。
 
 ### 保持资产引用稳定
 
@@ -70,7 +71,7 @@ git tag --merged HEAD --list 'rel/beta/*' 'rel/stable/*'
 
 ### 排查脚本构建
 
-[ProjectScripts.CompileProject](../src/NanoVideo.Scripting/ProjectScripts.Assemblies.cs) 按程序集组织源码快照，解析显式引用的库并等待依赖。独立程序集可并行编译。缓存命中时复用 DLL、Portable PDB 和注册信息。未命中时启动[编译进程](../src/NanoVideo.Scripting/ScriptCompilerProcess.cs)，由 [ScriptSdk](../src/NanoVideo.Scripting/ScriptSdk.cs) 使用宿主提供的输入和引用调用 MSBuild。生成的 IDE 解决方案用于编辑，在其中添加 NuGet 引用不会改变正式构建。
+[ProjectScripts.CompileProject](../src/NanoVideo.Scripting/ProjectScripts.Assemblies.cs) 按程序集组织源码快照，解析显式引用的库并等待依赖。独立程序集可并行编译。缓存命中时复用 `Caches/ScriptAssemblies/` 中的 DLL、Portable PDB 和注册信息。排队导出时使用 `ProjectFile.CacheProjectDirectory` 传入所属工程目录。未命中时启动[编译进程](../src/NanoVideo.Scripting/ScriptCompilerProcess.cs)，由 [ScriptSdk](../src/NanoVideo.Scripting/ScriptSdk.cs) 使用宿主提供的输入和引用调用 MSBuild。生成的 IDE 解决方案用于编辑，在其中添加 NuGet 引用不会改变正式构建。
 
 打包时下载与目标主机匹配的完整 SDK 并校验摘要。[离线探针](publishing.zh-CN.md#内置脚本-sdk)会在 PATH 为空的环境中编译并执行一个新工程。冷构建包含进程启动开销。分别测量首次构建、重复构建和只改一个叶子程序集的耗时，结合 `FromCache` 与 `RebuiltAssemblies` 判断时间花在哪里。授权后，[执行进程](../src/NanoVideo.Scripting/ScriptWorkerClient.cs)加载已编译的代码。受信任工程的预览可沿用上次成功版本，直到候选版本完成准备和当前帧求值。导出前修复影响目标的错误。运行时快照排除仅编辑器程序集。
 
