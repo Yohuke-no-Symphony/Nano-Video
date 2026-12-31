@@ -64,9 +64,10 @@ internal static partial class AssetOperations
             {
                 Path = Adjust(old.Graphs.FirstOrDefault(g => g.Id == item.Id)?.Path, item.Path)
             }).ToArray(),
-            Resources = next.Resources.Select(item => item with
+            Resources = next.Resources.Select(item =>
             {
-                Path = Adjust(old.Resources.FirstOrDefault(r => r.Id == item.Id)?.Path, item.Path)
+                var path = Adjust(old.Resources.FirstOrDefault(r => r.Id == item.Id)?.Path, item.Path);
+                return path == item.Path ? item : item with { Path = path };
             }).ToArray(),
             Scripts = next.Scripts.Select(script =>
             {
@@ -94,6 +95,15 @@ internal static partial class AssetOperations
                 }
                 return asset with { Path = $"{folder}/{name}", Alias = rename ? null : asset.Alias };
             }).ToArray()
+        };
+        // Keep the script analysis and resource dependency caches when only the surrounding folders changed.
+        next = next with
+        {
+            Scripts = old.Scripts.SequenceEqual(next.Scripts) ? old.Scripts : next.Scripts,
+            Resources = old.Resources.SequenceEqual(next.Resources) ? old.Resources : next.Resources,
+            Assets = old.Assets.SequenceEqual(next.Assets) ? old.Assets : next.Assets,
+            Timelines = old.Timelines.SequenceEqual(next.Timelines) ? old.Timelines : next.Timelines,
+            Graphs = old.Graphs.SequenceEqual(next.Graphs) ? old.Graphs : next.Graphs
         };
         var targets = Files(next).ToDictionary();
         var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -210,6 +220,12 @@ internal static partial class AssetOperations
     internal static ProjectDocument UpdateIncludes(ProjectFile file, ProjectDocument next, AssetFileEdit transaction,
         IReadOnlyDictionary<Guid, Guid>? copies = null)
     {
+        if (copies is null && file.Document.Scripts == next.Scripts &&
+            file.Document.Resources.Where(IsInclude).SequenceEqual(next.Resources.Where(IsInclude)))
+        {
+            return next;
+        }
+        static bool IsInclude(ProjectResource resource) => resource.Extension is ".hlsli" or ".axaml";
         var updated = ShaderIncludes.Relocate(file.Document, next, copies);
         if (ReferenceEquals(updated, next))
         {

@@ -56,6 +56,68 @@ internal sealed partial class FramePipeline
         return current?.Drivers?.GetValueOrDefault(address.Target);
     }
 
+    // Catalog-only changes can keep the displayed frame, queued frames and audio clock intact.
+    internal bool CanKeepPreview(ProjectDocument next) =>
+        !lifetime.IsClosing && preview is not { Draft: true } && !scriptUsesDirectory && SameResources(next, keepFrame: true);
+
+    private static bool UnusedChanges(ProjectDocument current, ProjectDocument next)
+    {
+        if (current.Resources != next.Resources &&
+            !current.Resources.Where(AssetDatabase.IsScriptInput).SequenceEqual(next.Resources.Where(AssetDatabase.IsScriptInput)))
+        {
+            return false;
+        }
+        HashSet<Guid> changed = [];
+        Collect(current.Assets, next.Assets, item => item.Id);
+        Collect(current.Resources, next.Resources, item => item.Id);
+        Collect(current.Graphs, next.Graphs, item => item.Id);
+        if (changed.Count == 0)
+        {
+            return true;
+        }
+        // The timeline refers to the source even when playback uses a generated main output.
+        foreach (var asset in current.Assets.Concat(next.Assets))
+        {
+            if (asset.Origin is { Main: true } origin && changed.Contains(asset.Id))
+            {
+                changed.Add(origin.ParentId);
+            }
+        }
+        var active = new TimelineDocument(next.TimelineId, next.TimelineName, "", next.Width, next.Height, next.FrameRate)
+        {
+            Sequence = next.Sequence
+        };
+        var timelines = next.Timelines.Where(item => item.Id != next.TimelineId).Prepend(active);
+        if (timelines.SelectMany(AssetDatabase.TimelineUsages).Any(usage => changed.Contains(usage.AssetId)) ||
+            next.Graph?.Nodes.Any(node => changed.Contains(node.AssetId ?? Guid.Empty) ||
+                changed.Contains(node.GraphId ?? Guid.Empty) || changed.Contains(node.MaterialId ?? Guid.Empty)) == true)
+        {
+            return false;
+        }
+        var owners = next.Resources.Select(item => item.Id).Concat(next.Graphs.Select(item => item.Id))
+            .Concat(next.Scripts.Where(item => !item.IsEditorOnly).Select(item => item.Id));
+        // References inside the edit (e.g. a new style and its imported font) do not make it reachable.
+        return !owners.Any(id => !changed.Contains(id) && AssetDatabase.Dependencies(next, id).Any(changed.Contains));
+
+        void Collect<T>(T[] before, T[] after, Func<T, Guid> key) where T : class
+        {
+            if (before == after || before.SequenceEqual(after))
+            {
+                return;
+            }
+            var previous = before.ToDictionary(key);
+            foreach (var item in after)
+            {
+                var id = key(item);
+                if (!previous.Remove(id, out var old) || !item.Equals(old))
+                {
+                    changed.Add(id);
+                }
+            }
+            changed.UnionWith(previous.Keys);
+        }
+    }
+
     public bool TryUpdateVisuals(ProjectDocument next, bool draft = false)
     {
         try
@@ -67,7 +129,7 @@ internal sealed partial class FramePipeline
             {
                 return false;
             }
-            if (!SameResources(authored, next) || !TrySnapshot(next, draft, out var snapshot))
+            if (!SameResources(next) || !TrySnapshot(next, draft, out var snapshot))
             {
                 return false;
             }
@@ -133,7 +195,7 @@ internal sealed partial class FramePipeline
                     continue;
                 }
                 var document = CompositionGraph.Resolve(next, clip);
-                if (!SameResources(child.authored, document) || !child.TrySnapshot(document, draft, out var nested))
+                if (!child.SameResources(document) || !child.TrySnapshot(document, draft, out var nested))
                 {
                     return false;
                 }
@@ -142,7 +204,7 @@ internal sealed partial class FramePipeline
         }
         snapshot = new(updated, next.Sequence.Markers,
             updated.HasDrivers || ProjectReferences.Components(next.Sequence).Any()
-                ? new FramePropertySet(next, materials, materialPasses, MusicAt, updated) : null, resolved, children, original);
+                ? new FramePropertySet(next, materials, materialPasses, MusicAt, updated) : null, resolved, children, original, draft);
         return true;
     }
 
@@ -160,16 +222,39 @@ internal sealed partial class FramePipeline
         return new(expanded, materials, materialPasses, MusicAt);
     }
 
-    private static bool SameResources(ProjectDocument loaded, ProjectDocument next)
+    private bool SameResources(ProjectDocument next, bool keepFrame = false)
     {
+        // Visual edits must compare against the original loaded resources, even after a new unused asset
+        // appeared in an intermediate preview. Its first binding needs fresh decoders, fonts or materials.
+        var loaded = keepFrame ? preview?.Authored ?? authored : authored;
+        if (keepFrame && (loaded.Sequence != next.Sequence || !loaded.Timelines.SequenceEqual(next.Timelines)))
+        {
+            return false;
+        }
         // Saving regenerates the index. Check each precomposition against the timeline it references.
         var indexed = loaded with
         {
             Sequence = next.Sequence, Timelines = next.Timelines, TimelineFiles = next.TimelineFiles,
+            Folders = next.Folders, AssetFolderIds = next.AssetFolderIds, ScriptFolderIds = next.ScriptFolderIds,
+            Resources = next.Resources,
             GraphFiles = next.GraphFiles, Assets = next.Assets, Scripts = next.Scripts, Graphs = next.Graphs
         };
-        return indexed == next && loaded.Assets.SequenceEqual(next.Assets) &&
-            loaded.Scripts.SequenceEqual(next.Scripts) && CompatibleGraphs(loaded.Graphs, next.Graphs);
+        if (indexed != next || !loaded.Scripts.SequenceEqual(next.Scripts))
+        {
+            return false;
+        }
+        if (scriptUsesDirectory)
+        {
+            return loaded.Folders == next.Folders && loaded.AssetFolderIds == next.AssetFolderIds &&
+                loaded.ScriptFolderIds == next.ScriptFolderIds && loaded.Resources == next.Resources &&
+                loaded.Assets.SequenceEqual(next.Assets) && loaded.Graphs.SequenceEqual(next.Graphs);
+        }
+        if (loaded.Resources == next.Resources && loaded.Assets.SequenceEqual(next.Assets) &&
+            (keepFrame ? loaded.Graphs.SequenceEqual(next.Graphs) : CompatibleGraphs(loaded.Graphs, next.Graphs)))
+        {
+            return true;
+        }
+        return (loaded.Graphs == next.Graphs || !ResourceReferences.UsesAssetDirectory(next)) && UnusedChanges(loaded, next);
     }
 
     private static bool CompatibleGraphs(GraphAsset[] original, GraphAsset[] edited)

@@ -107,14 +107,18 @@ internal sealed partial class StudioController
         var trusted = trust.IsTrusted;
         var key = trusted && scripts?.Importers.Count > 0 ? scripts.CacheKey : null;
         var doc = file.Document;
-        if (force is null && importedInputs is { } previous && importerBuild == key && importTrust == trust.Generation &&
-            SameImportInputs(previous, doc))
+        var incremental = force is null && importedInputs is not null && importerBuild == key && importTrust == trust.Generation;
+        if (incremental && SameImportInputs(importedInputs!, doc))
         {
             return;
         }
         importRun?.Cancel();
-        var prior = importedInputs is not null && force is null ? completedImports : null;
-        completedImports = null;
+        // Consecutive edits may cancel an unfinished index update. Reuse the last complete media stamps.
+        if (!incremental)
+        {
+            completedImports = null;
+        }
+        var prior = completedImports;
         importedInputs = doc;
         importerBuild = key;
         var generation = importTrust = trust.Generation;
@@ -129,7 +133,8 @@ internal sealed partial class StudioController
             try
             {
                 ScriptVersion? rebuilt = null;
-                var result = await Operations.RunAsync("Tasks.PrepareAssets", async context =>
+                var task = incremental ? "Tasks.IndexAssets" : "Tasks.PrepareAssets";
+                var result = await Operations.RunAsync(task, async context =>
                 {
                     var token = context.CancellationToken;
                     if (compile)
@@ -166,7 +171,7 @@ internal sealed partial class StudioController
                 {
                     historyNeedsRebase = true;
                     importedInputs = updated;
-                    Apply(updated, switching: true);
+                    Apply(updated, reusePreview: incremental, switching: true);
                 }
                 else if (rebuilt is not null && currentVersion == rebuilt)
                 {

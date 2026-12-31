@@ -24,7 +24,7 @@ internal sealed partial class StudioController
         checkCurrent();
         var (document, historyFiles) = plan.Apply();
         RecordProject(file.Document, document, "HistoryBatch", historyFiles);
-        Apply(document);
+        Apply(document, reusePreview: true);
         RememberAssetState();
         return true;
     }

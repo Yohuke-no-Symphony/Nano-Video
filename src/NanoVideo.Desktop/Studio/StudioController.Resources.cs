@@ -177,8 +177,8 @@ internal sealed partial class StudioController
         if (command == "NewStyle")
         {
             var style = CurrentStyle();
-            var created = CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle", key => SerializeStyle(key, style));
-            EditStyleResource(created);
+            CreateResource(UiLanguage.Get("ProjectTextStyle"), ".nvstyle", key => SerializeStyle(key, style));
+            Window.ShowPanel(WorkbenchPanel.Properties);
             return;
         }
         if (command == "NewMaterial")
@@ -187,9 +187,9 @@ internal sealed partial class StudioController
                 Document.Scripts.FirstOrDefault(s => !s.Missing && s.Kind == "Shader");
             var graph = Document.Graphs.FirstOrDefault(g => g.Kind == GraphKind.Shader && g.HasTimelineOutput && g.Id == id) ??
                 (shader is null ? Document.Graphs.FirstOrDefault(g => g.Kind == GraphKind.Shader && g.HasTimelineOutput) : null);
-            var created = CreateResource(graph?.Name ?? shader?.Label ?? UiLanguage.Get("ProjectMaterial"), ".nvmat",
+            CreateResource(graph?.Name ?? shader?.Label ?? UiLanguage.Get("ProjectMaterial"), ".nvmat",
                 key => JsonSerializer.Serialize(new MaterialAsset(key, graph?.Id ?? shader?.Id ?? Guid.Empty), resourceJson));
-            InspectMaterial(created);
+            Window.ShowPanel(WorkbenchPanel.Properties);
             return;
         }
         if (command is "External" or "Internal" || EditableScript(id) is not null)

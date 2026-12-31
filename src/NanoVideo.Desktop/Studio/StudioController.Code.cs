@@ -162,9 +162,24 @@ internal sealed partial class StudioController
                 context.EnterCommit();
                 compiling = null;
                 compilingInputs = null;
+                var previous = currentVersion;
                 currentVersion = result;
                 Changed?.Invoke();
                 host.NotifySessionChanged();
+                // Checking a new material variant can produce another build with identical running code.
+                // Only carry forward a version that has already passed its first frame.
+                if (result.Success && previous is { Success: true } && previous.Build.CacheKey == result.Build.CacheKey &&
+                    !HasBlockingError && ReferenceEquals(currentVersion, result) &&
+                    (ReferenceEquals(previous, workingVersion) || ReferenceEquals(result, workingVersion) || !trust.IsTrusted) &&
+                    pipeline is not null && frameLifetime is not null && loading is not { Completion.IsCompleted: false } &&
+                    pipeline.CanKeepPreview(Document))
+                {
+                    if (ReferenceEquals(previous, workingVersion) && File is { } file)
+                    {
+                        RememberVersion(file, result);
+                    }
+                    return;
+                }
                 _ = ReloadAsync();
             }, restrictEditing: false, canCancel: true, keepHistory: false, cancellationToken: pending.Token);
         }

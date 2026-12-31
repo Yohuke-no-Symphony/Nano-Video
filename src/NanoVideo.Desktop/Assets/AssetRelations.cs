@@ -32,8 +32,7 @@ internal static class AssetRelations
             return;
         }
         if (ids.Contains(old.TimelineId) || next.Timelines.Any(t => t.Variant is { } v && ids.Contains(v.SourceId)) ||
-            ids.Any(id => ProjectReferences.UsesAsset(next, id) ||
-            ProjectReferences.UsesGraph(next, id) || ResourceReferences.IsReferenced(next, id)) ||
+            ids.Any(id => ProjectReferences.UsesAsset(next, id) || ProjectReferences.UsesGraph(next, id)) ||
             old.Resources.Where(item => item.Extension == ".hlsli").Select(item => item.Id)
                 .Concat(old.Scripts.Where(item => item.Kind == "Shader").Select(item => item.Id))
                 .Any(owner => !ids.Contains(owner) && ResourceReferences.Dependencies(old, owner).Any(ids.Contains)) ||

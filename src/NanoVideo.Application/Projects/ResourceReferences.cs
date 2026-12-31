@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using NanoVideo.Core.Graph;
@@ -7,6 +8,9 @@ namespace NanoVideo.Application.Projects;
 
 public static class ResourceReferences
 {
+    // Rig validation deserializes meshes and animation keys. Keep only the IDs for this immutable resource revision.
+    private static readonly ConditionalWeakTable<ProjectResource, IReadOnlyList<Guid>> rigDependencies = new();
+
     public static bool UsesAssetDirectory(ProjectDocument document)
     {
         static bool Uses(string source) => source.Contains("AssetDatabase", StringComparison.Ordinal) ||
@@ -42,7 +46,7 @@ public static class ResourceReferences
         {
             try
             {
-                return RigResources.Dependencies(resource).ToArray();
+                return rigDependencies.GetValue(resource, static item => Array.AsReadOnly(RigResources.Dependencies(item).ToArray()));
             }
             catch (InvalidDataException)
             {

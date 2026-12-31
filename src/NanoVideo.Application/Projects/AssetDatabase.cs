@@ -193,10 +193,11 @@ public static partial class AssetDatabase
             {
                 throw AssetMetadata.Invalid(item.Path);
             }
-            _ = plan.Watch(path);
-            var actual = ReadHash(path);
+            var diskRevision = plan.Watch(path);
             var source = SubAssetStorage.Pack(item, children[item.Id]);
             var expected = ScriptFiles.Hash(source);
+            // Watch already hashed the file. Only decode it when the encoding or content may differ.
+            var actual = diskRevision == expected ? diskRevision : ReadHash(path);
             if (actual != expected)
             {
                 if (actual != item.Revision && (actual is not null || File.Exists(file.Path)))
@@ -205,7 +206,10 @@ public static partial class AssetDatabase
                 }
                 writes.Add((path, source, actual));
             }
-            resources[i] = item with { Revision = expected };
+            if (item.Revision != expected)
+            {
+                resources[i] = item with { Revision = expected };
+            }
         }
         foreach (var (path, source, previous) in writes)
         {

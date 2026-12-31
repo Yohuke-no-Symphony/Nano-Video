@@ -177,6 +177,10 @@ internal sealed partial class StudioController
         {
             snapshot = FallbackDocument(snapshot);
         }
+        if (dragDocument is null && pipeline.CanKeepPreview(snapshot))
+        {
+            return true;
+        }
         if (!pipeline.TryUpdateVisuals(snapshot, dragDocument is not null))
         {
             return false;

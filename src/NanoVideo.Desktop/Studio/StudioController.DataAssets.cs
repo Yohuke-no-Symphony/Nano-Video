@@ -112,7 +112,7 @@ internal sealed partial class StudioController
         var plan = new EditorAssetPlan(file, [edit]);
         var (document, historyFiles) = plan.Apply();
         RecordProject(file.Document, document, "HistoryBatch", historyFiles);
-        Apply(document);
+        Apply(document, reusePreview: true);
         RememberAssetState();
     }
 
