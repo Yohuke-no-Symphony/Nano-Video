@@ -19,6 +19,7 @@ internal sealed class AssetScan
     private readonly Dictionary<Guid, ProjectAsset> assets;
     private readonly Dictionary<Guid, ScriptAsset> scripts;
     private readonly Dictionary<Guid, ProjectResource> resources;
+    private readonly ILookup<Guid, ProjectResource> members;
     private readonly Dictionary<Guid, TimelineDocument> timelines;
     private readonly Dictionary<Guid, GraphAsset> graphs;
     private readonly Dictionary<Guid, FileReference> references = [];
@@ -38,7 +39,8 @@ internal sealed class AssetScan
         kinds = known.Values.ToDictionary(item => item.Id, item => item.Kind);
         assets = document.Assets.ToDictionary(item => item.Id);
         scripts = document.Scripts.ToDictionary(item => item.Id);
-        resources = document.Resources.ToDictionary(item => item.Id);
+        resources = document.Resources.Where(item => item.SubAsset is null).ToDictionary(item => item.Id);
+        members = document.Resources.Where(r => r.SubAsset is not null).ToLookup(r => r.SubAsset!.ParentId);
         timelines = document.Timelines.ToDictionary(item => item.Id);
         graphs = document.Graphs.ToDictionary(item => item.Id);
     }
@@ -164,6 +166,13 @@ internal sealed class AssetScan
             }
             scanned.Add(resource.Id);
             resources[resource.Id] = resource with { Source = ScriptFiles.utf8.GetString(bytes), Missing = false };
+        }
+        foreach (var group in members.Where(group => !scanned.Contains(group.Key)))
+        {
+            foreach (var child in group)
+            {
+                resources.TryAdd(child.Id, child);
+            }
         }
         return Finish(opening, reloadDocuments);
     }
@@ -351,20 +360,36 @@ internal sealed class AssetScan
             return;
         }
         var revision = resource.IsText ? ScriptFiles.Hash(source) : AssetDisk.Stamp(path);
+        ProjectResource[]? preserved = null;
         if (!opening && resource.IsText && resources.GetValueOrDefault(id) is { Missing: false, Revision: { } previous } old)
         {
             if (previous == revision)
             {
                 source = old.Source;
+                preserved = members[id].Select(child => child with { Path = $"{relative}/{child.Name}" }).ToArray();
             }
-            else if (ScriptFiles.Hash(old.Source) != previous && source != old.Source)
+            else
             {
-                throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", relative));
+                var packed = SubAssetStorage.Pack(old, members[id]);
+                if (ScriptFiles.Hash(packed) != previous && source != packed)
+                {
+                    throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", relative));
+                }
             }
         }
         var profile = (opening || reloadDocuments || !resources.ContainsKey(id)) && metadata.TryGetValue(relative, out var settings)
             ? settings.ImportProfile : resources.GetValueOrDefault(id)?.ImportProfile;
-        resources[id] = resource with { Id = id, Source = source, Revision = revision, ImportProfile = profile };
+        var parent = resource with { Id = id, Source = source, Revision = revision, ImportProfile = profile };
+        ProjectResource[] group = preserved is null ? SubAssetStorage.Unpack(parent) : [parent, .. preserved];
+        resources[id] = group[0];
+        foreach (var child in group.Skip(1))
+        {
+            if (!scanned.Add(child.Id) || owners.ContainsKey(child.Id) || kinds.ContainsKey(child.Id) ||
+                child.Id == AssetFolders.Root || !resources.TryAdd(child.Id, child))
+            {
+                throw AssetMetadata.Invalid(child.Path);
+            }
+        }
     }
 
     private string ReadSource(string path)

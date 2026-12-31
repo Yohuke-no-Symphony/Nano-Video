@@ -14,7 +14,7 @@ public sealed partial class ProjectWritePlan
         var paths = document.Timelines.Select(t => t.Path)
             .Concat(document.Graphs.Select(g => g.Path))
             .Concat(document.Scripts.Select(s => s.Path))
-            .Concat(document.Resources.Select(r => r.Path))
+            .Concat(document.Resources.Where(r => r.SubAsset is null).Select(r => r.Path))
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .SelectMany(path => new[] { path!, path + ".meta" });
         CheckRecovery(file.DirectoryPath, paths.Prepend(file.Path));

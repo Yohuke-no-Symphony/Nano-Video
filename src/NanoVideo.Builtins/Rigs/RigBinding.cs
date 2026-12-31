@@ -144,12 +144,12 @@ public sealed class RigBinding
         }
         if (animation is not null)
         {
-            if (!double.IsFinite(animation.Duration) || animation.Duration <= 0 || animation.Curves is null)
+            if (!double.IsFinite(animation.Duration) || animation.Duration < 0 || animation.Curves is null)
             {
                 throw Invalid(animation.Id);
             }
             var time = Math.Clamp(sourceTime, 0, animation.Duration);
-            if (instance.Loop)
+            if (instance.Loop && animation.Duration > 0)
             {
                 time = sourceTime % animation.Duration;
                 if (time < 0)
@@ -159,7 +159,8 @@ public sealed class RigBinding
             }
             foreach (var curve in animation.Curves)
             {
-                if (curve?.Keys is not { Length: > 0 })
+                if (curve?.Keys is not { Length: > 0 } ||
+                    animation.Duration == 0 && (curve.Keys.Length != 1 || curve.Keys[0] is null || curve.Keys[0].Time != 0))
                 {
                     throw Invalid(animation.Id);
                 }

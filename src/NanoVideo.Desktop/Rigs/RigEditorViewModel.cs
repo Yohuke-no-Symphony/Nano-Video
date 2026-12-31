@@ -63,6 +63,18 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
     public bool CanUndo => TestMode ? testUndo.Count != 0 : undo.Count != 0;
     public bool CanRedo => TestMode ? testRedo.Count != 0 : redo.Count != 0;
     public bool HasPreview => TestMode && (previewPose is not null || previewMotion is not null);
+    internal ProjectResource? Resource
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(DraftName));
+            }
+        }
+    }
+    public string DraftName => Resource is null ? "" : AssetNames.Display(Resource, ShowFileExtensions);
     public string PreviewName => previewResource is null ? "" : AssetNames.Display(previewResource, ShowFileExtensions);
     public bool ShowFileExtensions
     {
@@ -74,23 +86,25 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
                 var selected = AlternativeIndex;
                 RefreshImageNames();
                 RefreshAlternatives();
+                OnPropertyChanged(nameof(DraftName));
                 OnPropertyChanged(nameof(PreviewName));
                 OnPropertyChanged(nameof(ImageIndex));
                 AlternativeIndex = selected;
             }
         }
     } = true;
-    public bool HasMotion => previewMotion is not null;
+    public bool HasMotion => PreviewDuration > 0;
+    public bool CanEditMotion => previewResource is { } item && RigResources.IsAnimation(item);
 
     [RelayCommand]
     private void EditMotion()
     {
-        if (previewMotion is not null)
+        if (CanEditMotion)
         {
-            editMotion(previewMotion.Id);
+            editMotion(previewResource!.Id);
         }
     }
-    public double PreviewDuration => previewMotion?.Duration ?? 1;
+    public double PreviewDuration => previewMotion?.Duration ?? 0;
     public double PreviewTime
     {
         get => previewTime;
@@ -130,11 +144,17 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
         }
         try
         {
-            var pose = current is { Extension: ".nvpose" } ? RigResources.Read<RigPose>(current) : null;
-            var motion = current is not null && RigResources.IsAnimation(current) ? RigResources.Read<RigAnimation>(current) : null;
+            var pose = current is not null && RigResources.IsPose(current) ? RigResources.Read<RigPose>(current) : null;
+            var motion = current is not null && pose is null && RigResources.IsAnimation(current) ? RigResources.Read<RigAnimation>(current) : null;
             if (current is null || (pose?.RigId ?? motion?.RigId) != Draft.Id)
             {
                 throw RigBinding.Invalid(previous.Name);
+            }
+            if (test.PoseId != pose?.Id || test.AnimationId != motion?.Id)
+            {
+                PreviewResource(current, pose, motion);
+                sourceFeedback.SetIssue(null);
+                return;
             }
             previewResource = current;
             previewPose = pose;

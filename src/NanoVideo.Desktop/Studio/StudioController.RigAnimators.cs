@@ -50,7 +50,7 @@ internal sealed partial class StudioController
         }
         _ = new RigBinding(RigResources.Read<RigAsset>(role));
         ProjectResource NewAnimation() => CreateResource(UiLanguage.Get("Rig.Motion"), ".nvanim",
-            key => RigResources.Write(new RigAnimation(key, role.Id, 1, [])));
+            key => RigResources.Write(new RigAnimation(key, role.Id, 1, [])), role.Id);
         if (!controller)
         {
             OpenRigAnimator(NewAnimation());
@@ -60,14 +60,16 @@ internal sealed partial class StudioController
         var clip = RigResources.Read<RigAnimation>(action);
         var layer = RigAnimatorViewModel.CreateLayer(1, action.Id);
         OpenRigAnimator(CreateResource(UiLanguage.Get("RigAnimator.Title"), ".nvcontroller",
-            key => RigResources.Write(new RigAnimator(key, role.Id, clip.Duration, [layer]))));
+            key => RigResources.Write(new RigAnimator(key, role.Id, clip.Duration > 0 ? clip.Duration : 1, [layer]))));
     }
 
-    private string RigEditorTitle(ProjectResource resource)
+    private string RigEditorTitle(ProjectResource resource, bool includeFile = false)
     {
         var key = resource.Extension == ".nvrig" ? "Rig.Title" :
             RigResources.IsAnimator(resource) ? "RigAnimator.Title" : "Rig.Motion";
-        return $"{UiLanguage.Get(key)} · {AssetNames.Display(resource, host.Settings.ShowFileExtensions)}";
+        var title = UiLanguage.Get(key);
+        return includeFile || RigResources.IsAnimation(resource)
+            ? $"{title} · {AssetNames.Display(resource, host.Settings.ShowFileExtensions)}" : title;
     }
 
     private void RefreshRigFileNames()
@@ -92,6 +94,21 @@ internal sealed partial class StudioController
         }
     }
 
+    private void OpenRigMask(ProjectResource mask)
+    {
+        if (assets.Model.Find(mask.Id) is { } row && MaskControllers(row).FirstOrDefault()?.Resource is { } resource)
+        {
+            OpenRigAnimator(resource);
+            var editor = motionEditors[resource.Id];
+            var layers = editor.Draft.Controller!.Layers;
+            editor.LayerIndex = Array.FindIndex(layers, layer => layer.MaskId == mask.Id);
+            editor.SelectLayer();
+            editor.ShowMask = true;
+            return;
+        }
+        SelectAssets([mask.Id]);
+    }
+
     private void OpenRigAnimator(ProjectResource resource)
     {
         var id = resource.Id;
@@ -104,7 +121,7 @@ internal sealed partial class StudioController
                 (command, asset) => _ = RunAsync(() => ResourceCommandAsync(command, asset)), ResourceLog(resource));
             vm.ShowFileExtensions = host.Settings.ShowFileExtensions;
             vm.CreateMask = mask => CreateResource(UiLanguage.Get("Animator.Mask"), ".nvasset",
-                key => RigResources.Write(mask with { Id = key }));
+                key => RigResources.Write(mask with { Id = key }), id);
             vm.SaveTogether = changes =>
             {
                 if (ProjectId != project || Operations.IsEditingRestricted)
@@ -134,7 +151,13 @@ internal sealed partial class StudioController
         {
             if (ProjectId == project && motionEditors.TryGetValue(id, out var editor))
             {
+                var previous = editor.DraftName;
                 editor.Refresh();
+                if (!editor.IsController && previous != editor.DraftName &&
+                    Window.Workbench.Editors.TryGetValue(key, out var tab))
+                {
+                    tab.Title = $"{UiLanguage.Get("Rig.Motion")} · {editor.DraftName}";
+                }
             }
         }
 

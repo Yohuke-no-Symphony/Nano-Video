@@ -13,12 +13,12 @@ public sealed partial class AssetPackage
 {
     public static AssetPackageManifest Export(ProjectFile source, IEnumerable<Guid> roots, string path,
         bool includeDependencies = true, bool overwrite = false, CancellationToken token = default,
-        Action? enterCommit = null)
+        Action? enterCommit = null, bool expandMembers = true)
     {
         path = Path.GetFullPath(path);
         CheckExtension(path);
         source = Normalize(source);
-        var items = SelectFiles(source, roots, includeDependencies, token);
+        var items = SelectFiles(source, roots, includeDependencies, token, expandMembers: expandMembers);
         var document = source.Document;
         var catalog = AssetDatabase.DescribeAssets(document).ToDictionary(item => item.Id);
         var ids = items.Select(item => item.Id).ToHashSet();
@@ -52,7 +52,7 @@ public sealed partial class AssetPackage
                     var asset = media.TryGetValue(item.Id, out var content) ? content with { Fingerprint = null, OffsetSeconds = 0 } : null;
                     var resource = document.Resources.FirstOrDefault(r => r.Id == item.Id);
                     files.Add(new(item.Id, item.Path, item.Kind, item.Dependencies, item.IsRoot, item.Length, digest,
-                        script, asset, resource?.Origin, resource?.ImportProfile));
+                        script, asset, resource?.Origin, resource?.ImportProfile, resource?.SubAsset));
                 }
                 new ProjectVersions(source).ExportBases(archive, document.Timelines.Where(t => ids.Contains(t.Id)), token);
                 manifest = new(VERSION, [.. files], external,
@@ -128,7 +128,10 @@ public sealed partial class AssetPackage
         {
             token.ThrowIfCancellationRequested();
             var extension = Path.GetExtension(file.Path).ToLowerInvariant();
-            var resource = new ProjectResource(file.Id, file.Path) { Origin = file.Origin, ImportProfile = file.ImportProfile };
+            var resource = new ProjectResource(file.Id, file.Path)
+            {
+                Origin = file.Origin, ImportProfile = file.ImportProfile, SubAsset = file.SubAsset
+            };
             var type = Enum.Parse<AssetType>(file.Kind);
             if (type == AssetType.Folder)
             {
@@ -190,7 +193,12 @@ public sealed partial class AssetPackage
                     {
                         throw Invalid(file.Path);
                     }
-                    resources.Add(resource with { Source = Text() });
+                    resource = resource with { Source = Text() };
+                    if (SubAssetStorage.Unpack(resource) is not [var parentResource] || parentResource != resource)
+                    {
+                        throw Invalid(file.Path);
+                    }
+                    resources.Add(resource);
                     break;
                 case AssetType.DataAsset when extension == ".nvasset":
                 case AssetType.Resource when extension is ".axaml" or ".asmdef" or ".asmref":
@@ -282,6 +290,9 @@ public sealed partial class AssetPackage
             }
         }
         var folders = manifest.Files.Where(file => file.Kind == FOLDER).ToDictionary(file => file.Path, file => file.Id);
+        var containers = manifest.Files.Where(file => file.SubAsset is null && file.Kind != FOLDER)
+            .Select(file => (file.Id, file.Path)).Concat(manifest.External.Where(item => item.Kind != FOLDER)
+                .Select(item => (item.Id, item.Path))).ToDictionary(item => item.Id, item => item.Path);
         ids.Remove(Guid.Empty);
         ids.Remove(AssetFolders.Root);
         foreach (var file in manifest.Files)
@@ -297,8 +308,21 @@ public sealed partial class AssetPackage
             {
                 throw Invalid(file.Path);
             }
-            if (file.Dependencies.Any(id => !ids.Contains(id) || id == file.Id) ||
-                parent != "Assets" && (!folders.TryGetValue(parent, out var folder) || !file.Dependencies.Contains(folder)))
+            if (file.Dependencies.Any(id => !ids.Contains(id) || id == file.Id))
+            {
+                throw Invalid(file.Path);
+            }
+            if (file.SubAsset is { } member)
+            {
+                if (file.Kind != nameof(AssetType.DataAsset) || !file.Dependencies.Contains(member.ParentId) ||
+                    !containers.TryGetValue(member.ParentId, out var container))
+                {
+                    throw Invalid(file.Path);
+                }
+                SubAssetStorage.Validate(new(member.ParentId, container),
+                    new(file.Id, file.Path) { SubAsset = member, Origin = origin });
+            }
+            else if (parent != "Assets" && (!folders.TryGetValue(parent, out var folder) || !file.Dependencies.Contains(folder)))
             {
                 throw Invalid(file.Path);
             }

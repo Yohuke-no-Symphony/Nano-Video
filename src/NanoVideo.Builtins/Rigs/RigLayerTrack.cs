@@ -275,8 +275,8 @@ internal sealed class RigLayerTrack
             }
         }
         var fade = sample.Fade is { } active && clock < sample.Entry + active.Duration ? active : null;
-        return new(layer.Id, sample.Path.Select(p => p.Id).ToArray(),
-            sample.Elapsed(clock) / sampler.Duration(sample.State, inputs))
+        var duration = sampler.Duration(sample.State, inputs);
+        return new(layer.Id, sample.Path.Select(p => p.Id).ToArray(), duration > 0 ? sample.Elapsed(clock) / duration : 0)
         {
             Exited = sample.ExitDepth >= 0,
             FromPath = fade?.From.Path.Select(p => p.Id).ToArray() ?? [],

@@ -12,6 +12,7 @@ internal sealed partial class RigAnimatorViewModel
     private readonly Dictionary<Guid, double> overrides = [];
     private readonly Dictionary<Guid, SortedSet<double>> pulses = [];
     private readonly HashSet<Guid> boundParameters = [];
+    private bool boundAsPose;
     private (Guid Active, Track[] Tracks, TimelineDocument[] Timelines)? bindingInputs;
 
     public RigParameter[] Parameters => Draft.Controller?.Parameters ?? [];
@@ -92,12 +93,19 @@ internal sealed partial class RigAnimatorViewModel
 
     private bool IsBound(Guid id)
     {
+        RefreshBindings();
+        return boundParameters.Contains(id);
+    }
+
+    private void RefreshBindings()
+    {
         var current = project();
         var inputs = BindingInputs(current);
         if (bindingInputs != inputs)
         {
             // Parameter selection and draft edits can query this repeatedly without changing any clips.
             boundParameters.Clear();
+            boundAsPose = false;
             foreach (var sequence in ProjectReferences.Sequences(current))
             {
                 foreach (var clip in sequence.Tracks.SelectMany(track => track.Clips))
@@ -111,10 +119,10 @@ internal sealed partial class RigAnimatorViewModel
             }
             bindingInputs = inputs;
         }
-        return boundParameters.Contains(id);
 
         void Add(RigInstance? rig)
         {
+            boundAsPose |= rig?.PoseId == Draft.Id;
             if (rig?.AnimationId == Draft.Id)
             {
                 foreach (var binding in rig.Parameters)

@@ -176,7 +176,7 @@ public sealed partial class AssetTreeView
         data.Add(item);
         try
         {
-            await DragDrop.DoDragDropAsync(pressed, data, row.ReadOnly ? DragDropEffects.Copy :
+            await DragDrop.DoDragDropAsync(pressed, data, dragging.Any(item => !item.Movable) ? DragDropEffects.Copy :
                 DragDropEffects.Move | DragDropEffects.Copy);
         }
         finally
@@ -208,7 +208,7 @@ public sealed partial class AssetTreeView
     {
         var hit = list.InputHitTest(e.GetPosition(list)) as Visual;
         var row = RowAt(hit);
-        var target = row is { IsFolder: true } ? row : row?.ParentId is { } parent ? Model.Find(parent) : Model.CurrentDirectory;
+        var target = row is null ? Model.CurrentDirectory : Model.Find(Model.FolderFor(row));
         return target is { ReadOnly: false } && DraggedRows(e).All(item => Model.Find(item.Id) == item && Model.CanMove(item, target.Id))
             ? target : null;
     }

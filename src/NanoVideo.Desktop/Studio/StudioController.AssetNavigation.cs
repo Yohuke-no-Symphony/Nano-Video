@@ -137,7 +137,7 @@ internal sealed partial class StudioController
             Window.ShowPanel(WorkbenchPanel.Assets);
             assets.Model.Navigate(id);
         }
-        else if (row.Type is "Material" or "TextStyle" or "Font")
+        else if (row.IsRigMask || row.Type is "Material" or "TextStyle" or "Font" or "Rig" or "RigPose" or "RigAnimation" or "RigAnimator")
         {
             await ResourceCommandAsync("Open", id);
         }

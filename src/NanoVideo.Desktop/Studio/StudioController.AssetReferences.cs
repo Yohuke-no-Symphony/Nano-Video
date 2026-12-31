@@ -72,7 +72,7 @@ internal sealed partial class StudioController
         "Material" => ".nvmat",
         "Timeline" => ".nvtimeline",
         "Rig" => ".nvrig",
-        "RigPose" => ".nvpose",
+        "RigPose" => UiLanguage.Get("Rig.Pose"),
         "RigAnimation" => ".nvanim",
         "RigAnimator" => ".nvcontroller",
         "Graph" => ".nvgraph",
@@ -116,8 +116,11 @@ internal sealed partial class StudioController
         // Rig files are catalogued as Resource or DataAsset but have distinct picker types.
         var resourceType = item.Type is ProjectAssetType.Resource or ProjectAssetType.DataAsset && item.Path is { } resourcePath
             ? AssetTreeRow.ResourceType(Path.GetExtension(resourcePath).ToLowerInvariant()) : null;
+        var resource = item.ParentAssetId.HasValue || field.AcceptedTypes.Contains("RigPose")
+            ? document.Resources.FirstOrDefault(entry => entry.Id == item.Id) : null;
         if (!field.AcceptedTypes.Contains(type) && (item.DataType is null || !field.AcceptedTypes.Contains(item.DataType)) &&
-            (resourceType is null || !field.AcceptedTypes.Contains(resourceType)))
+            (resourceType is null || !field.AcceptedTypes.Contains(resourceType)) &&
+            !(resource is not null && field.AcceptedTypes.Contains("RigPose") && RigResources.IsPose(resource)))
         {
             return WrongAsset(field.AcceptedTypes).Message;
         }
@@ -127,8 +130,9 @@ internal sealed partial class StudioController
         {
             return null;
         }
-        var location = File is { } file && item.Path is { } relative ? AssetDisk.Resolve(file.DirectoryPath, relative) :
-            item.Path ?? (item.Type == ProjectAssetType.Font ? DefaultFonts.PathFor(item.Id) : null);
+        var physicalPath = resource?.PhysicalPath ?? item.Path;
+        var location = File is { } file && physicalPath is { } relative ? AssetDisk.Resolve(file.DirectoryPath, relative) :
+            physicalPath ?? (item.Type == ProjectAssetType.Font ? DefaultFonts.PathFor(item.Id) : null);
         if (location is { Length: > 0 } path)
         {
             if (!System.IO.File.Exists(path))

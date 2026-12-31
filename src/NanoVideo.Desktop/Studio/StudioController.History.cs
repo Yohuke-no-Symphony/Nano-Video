@@ -188,7 +188,7 @@ internal sealed partial class StudioController
             }
             else if (entry.Files is { } imported && File is { } file)
             {
-                imported.Restore(file with { Document = target }, undo);
+                target = imported.Restore(file with { Document = target }, undo, current).Document;
             }
             else
             {
@@ -240,10 +240,10 @@ internal sealed partial class StudioController
         {
             return target;
         }
-        if (AssetOperations.Restore(file, target, generatedAssets, undo))
+        if (AssetOperations.Restore(file, target, generatedAssets, undo) is { } restoredFiles)
         {
             RememberAssetState();
-            return target;
+            return restoredFiles;
         }
         if (current.TimelineId == target.TimelineId &&
             target.Scripts.Any(s => current.Scripts.Any(now =>
@@ -252,7 +252,7 @@ internal sealed partial class StudioController
             target = ScriptFiles.ForRestore(current, target);
             target = ScriptFiles.Save(file with { Document = target }).Document;
         }
-        if (target.Resources.Any(resource => resource.IsText &&
+        if (AssetOperations.MembersChanged(current, target) || target.Resources.Any(resource => resource.IsText &&
             current.Resources.Any(now => now.Id == resource.Id && now.Path == resource.Path && now.Source != resource.Source)))
         {
             var restored = target.Resources.Select(resource =>

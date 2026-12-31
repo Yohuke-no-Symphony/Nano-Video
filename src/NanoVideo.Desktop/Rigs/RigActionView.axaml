@@ -49,7 +49,7 @@
         <ScrollViewer Name="Details" Grid.Column="4" HorizontalScrollBarVisibility="Disabled" Padding="{DynamicResource EditorScrollInset}">
           <StackPanel Spacing="4" Margin="4">
             <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}">
-              <w:TimeEditor FrameRate="{Binding FrameRate}" Name="DurationEditor" Minimum="0.001" Value="{Binding ActionDuration}"/>
+              <w:TimeEditor FrameRate="{Binding FrameRate}" Name="DurationEditor" Minimum="0" IsEnabled="{Binding CanChangeDuration}" Value="{Binding ActionDuration}"/>
             </w:InspectorRow>
             <w:InspectorSection Title="{DynamicResource NV.SequenceKey}" IsExpanded="True">
               <StackPanel Name="KeyFields" Spacing="3">
@@ -94,13 +94,15 @@
           <WrapPanel ItemSpacing="8" LineSpacing="4">
             <StackPanel Name="RecordTools" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
               <ToggleButton Classes="rigTool" Name="MotionRecord" Content="{DynamicResource NV.RigAction.Record}" IsChecked="{Binding Recording, Mode=TwoWay}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsEnabled="{Binding HasDuration}">
               <Button Classes="tool" Command="{Binding KeyBackCommand}" ToolTip.Tip="{DynamicResource NV.RigAction.PreviousKey}" AutomationProperties.Name="{DynamicResource NV.RigAction.PreviousKey}"><w:WorkbenchIcon Kind="ToStart"/></Button>
               <Button Classes="tool" Command="{Binding FrameBackCommand}" ToolTip.Tip="{DynamicResource NV.Previous}" AutomationProperties.Name="{DynamicResource NV.Previous}"><w:WorkbenchIcon Kind="Previous"/></Button>
               <Button Name="Play" Classes="tool" ToolTip.Tip="{DynamicResource NV.SequencePlay}" AutomationProperties.Name="{DynamicResource NV.SequencePlay}"><w:WorkbenchIcon Name="PlayIcon" Kind="Play" Foreground="{DynamicResource WorkbenchAccent}"/></Button>
               <Button Classes="tool" Command="{Binding FrameForwardCommand}" ToolTip.Tip="{DynamicResource NV.Next}" AutomationProperties.Name="{DynamicResource NV.Next}"><w:WorkbenchIcon Kind="Next"/></Button>
               <Button Classes="tool" Command="{Binding KeyForwardCommand}" ToolTip.Tip="{DynamicResource NV.RigAction.NextKey}" AutomationProperties.Name="{DynamicResource NV.RigAction.NextKey}"><w:WorkbenchIcon Kind="ToEnd"/></Button>
             </StackPanel>
-            <StackPanel Name="TimeTools" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <StackPanel Name="TimeTools" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsEnabled="{Binding HasDuration}">
               <w:TimeEditor FrameRate="{Binding FrameRate}" Width="154" Minimum="0" Maximum="{Binding Duration}" Step="{Binding FrameStep}" Value="{Binding PreviewTime}" AutomationProperties.Name="{DynamicResource NV.SequenceLocal}"/>
               <ToggleButton Classes="rigTool" IsChecked="{Binding LoopPlayback, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.Rig.Loop}" AutomationProperties.Name="{DynamicResource NV.Rig.Loop}"><w:WorkbenchIcon Kind="Loop"/></ToggleButton>
               <w:ScalarEditor Width="64" Minimum="0.01" Step="0.05" Value="{Binding PlaybackRate}" ToolTip.Tip="{DynamicResource NV.SequenceSpeed}" AutomationProperties.Name="{DynamicResource NV.SequenceSpeed}"/>
@@ -115,7 +117,7 @@
               <Button Classes="tool" Command="{Binding PasteKeysCommand}" ToolTip.Tip="{DynamicResource NV.StringTextFlyoutPasteText}" AutomationProperties.Name="{DynamicResource NV.StringTextFlyoutPasteText}"><w:WorkbenchIcon Kind="Paste"/></Button>
               <Button Classes="tool" Command="{Binding DeleteSelectionCommand}" ToolTip.Tip="{DynamicResource NV.Remove}" AutomationProperties.Name="{DynamicResource NV.Remove}"><w:WorkbenchIcon Kind="Trash"/></Button>
             </StackPanel>
-            <StackPanel Name="ZoomTools" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <StackPanel Name="ZoomTools" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsEnabled="{Binding HasDuration}">
               <Button Classes="tool" Name="ZoomOut" ToolTip.Tip="{DynamicResource NV.ShrinkTimeline}" AutomationProperties.Name="{DynamicResource NV.ShrinkTimeline}"><w:WorkbenchIcon Kind="ZoomOut"/></Button>
               <Button Classes="tool" Name="ZoomIn" ToolTip.Tip="{DynamicResource NV.ZoomTimeline}" AutomationProperties.Name="{DynamicResource NV.ZoomTimeline}"><w:WorkbenchIcon Kind="ZoomIn"/></Button>
               <Button Classes="tool" Name="Fit" ToolTip.Tip="{DynamicResource NV.FitTimeline}" AutomationProperties.Name="{DynamicResource NV.FitTimeline}"><w:WorkbenchIcon Kind="Fit"/></Button>

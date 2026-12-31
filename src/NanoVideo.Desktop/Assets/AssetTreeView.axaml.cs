@@ -33,6 +33,7 @@ public sealed partial class AssetTreeView : UserControl
     internal event Action<Guid>? InsertScriptRequested;
     internal event Action<string, Guid?>? ResourceCommandRequested;
     internal Func<Guid, bool> IsComponent { get; set; } = _ => false;
+    internal Func<AssetTreeRow, bool> CanOpen { get; set; } = row => !row.Missing;
     internal Func<bool> CanAttachComponent { get; set; } = () => false;
     internal Func<Guid, bool> IsEditorTool { get; set; } = _ => false;
     internal Func<bool> CanRunTool { get; set; } = () => false;
@@ -58,6 +59,16 @@ public sealed partial class AssetTreeView : UserControl
         DataContext = Model;
         InitializeComponent();
         InitializeDrag();
+        // The tile panel consumes horizontal arrows before the bubbling list handler.
+        Tree.AddHandler(KeyDownEvent, (sender, e) =>
+        {
+            if (e.KeyModifiers == KeyModifiers.None && e.Key is Key.Left or Key.Right &&
+                Tree.SelectedItems!.Count == 1 && Tree.SelectedItem is AssetTreeRow row &&
+                (row.HasOutputs || e.Key == Key.Left && row.ParentAssetId.HasValue))
+            {
+                OnTreeKeyDown(sender, e);
+            }
+        }, RoutingStrategies.Tunnel);
         Model.Rebuilding += () =>
         {
             rebuilding = true;
@@ -105,9 +116,13 @@ public sealed partial class AssetTreeView : UserControl
             {
                 PreviewRequested?.Invoke(asset, null);
             }
-            else if (row.Type is "Rig" or "RigPose" or "RigAnimation" or "RigAnimator" or "Material" or "Include" or "Font" or "TextStyle")
+            else if (row.IsRigMask || row.Type is "Rig" or "RigPose" or "RigAnimation" or "RigAnimator" or "Material" or "Include" or "Font" or "TextStyle")
             {
                 ResourceCommandRequested?.Invoke("Open", row.Id);
+            }
+            else if (row.Resource?.SubAsset is not null)
+            {
+                InspectionRequested?.Invoke([row]);
             }
             else if (row.Type != "File")
             {
@@ -321,18 +336,19 @@ public sealed partial class AssetTreeView : UserControl
 
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
-        if (sender == Tree && Model.Thumbnails && e.Key is Key.Left or Key.Right)
+        var rows = sender == Folders && Folders.SelectedItem is AssetTreeRow folder ? [folder] : Rows();
+        var row = rows.Length == 1 ? rows[0] : null;
+        if (sender == Tree && Model.Thumbnails && e.Key is Key.Left or Key.Right &&
+            row?.HasOutputs != true && !(e.Key == Key.Left && row?.ParentAssetId is not null))
         {
             return;
         }
-        var rows = sender == Folders && Folders.SelectedItem is AssetTreeRow folder ? [folder] : Rows();
-        var row = rows.Length == 1 ? rows[0] : null;
         if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
         {
             switch (e.Key)
             {
                 case Key.C when CanCopy(rows):
-                case Key.X when Editable(rows):
+                case Key.X when rows.Length > 0 && rows.All(item => item.Movable):
                     Copy(rows, e.Key == Key.X);
                     break;
                 case Key.V when Model.CanCreateFolder:
@@ -356,12 +372,25 @@ public sealed partial class AssetTreeView : UserControl
                 case Key.Enter when row is not null:
                     Model.Activate(row);
                     break;
-                case Key.Right when row is { IsFolder: true, Expanded: false }:
-                case Key.Left when row is { IsFolder: true, Expanded: true }:
+                case Key.Right when row is { Expanded: false } && (row.IsFolder || row.HasOutputs):
+                case Key.Left when row is { Expanded: true } && (row.IsFolder || row.HasOutputs):
                     Model.Toggle(row);
+                    if (row.HasOutputs)
+                    {
+                        FocusSelection();
+                    }
+                    break;
+                case Key.Right when row is { HasOutputs: true } &&
+                    Model.Visible.FirstOrDefault(item => item.ParentId == row.Id) is { } child:
+                    Model.Selected = child;
+                    FocusSelection();
                     break;
                 case Key.Left:
                     Model.SelectParent();
+                    if (row?.ParentAssetId is not null)
+                    {
+                        FocusSelection();
+                    }
                     break;
                 case Key.F2 when row?.Editable == true:
                     _ = NameAsync(row);
@@ -427,7 +456,8 @@ public sealed partial class AssetTreeView : UserControl
         }
         else
         {
-            CopyRequested?.Invoke(rows, rows[0].ReadOnly ? Model.CurrentFolder : rows[0].ParentId!.Value);
+            CopyRequested?.Invoke(rows, rows[0].ReadOnly ? Model.CurrentFolder :
+                rows[0].IsFolder ? rows[0].ParentId!.Value : Model.FolderFor(rows[0]));
         }
     }
 

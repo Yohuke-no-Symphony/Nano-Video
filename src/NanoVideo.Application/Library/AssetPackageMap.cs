@@ -168,7 +168,8 @@ internal sealed class AssetPackageMap
             Scripts = source.Scripts.Select(item => item with { Id = Id(item.Id) }).ToArray(),
             Resources = source.Resources.Select(item => item with
             {
-                Id = Id(item.Id), Source = copies.ResourceSource(item)
+                Id = Id(item.Id), Source = copies.ResourceSource(item),
+                SubAsset = ProjectSelectionCopy.RemapMember(item, item.Path, Id)
             }).ToArray(),
             Subclips = source.Subclips.Select(item => item with
             {

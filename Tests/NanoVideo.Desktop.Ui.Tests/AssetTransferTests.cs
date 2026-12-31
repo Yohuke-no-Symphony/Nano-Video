@@ -1,5 +1,8 @@
+using System.Text.Json;
+using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 using NanoVideo.Desktop.Assets;
 
 namespace NanoVideo.Desktop.Ui.Tests;
@@ -43,6 +46,148 @@ public sealed class AssetTransferTests : IDisposable
         Assert.Equal("external", File.ReadAllText(orphan));
         Assert.Equal("audio", File.ReadAllText(audio));
         Assert.Equal("notes", File.ReadAllText(note));
+    }
+
+    private ProjectFile CreateRig()
+    {
+        var rig = new RigAsset(Guid.NewGuid(), 320, 180) { Bones = [new(Guid.NewGuid(), "Bone", default, 15)] };
+        var owner = new ProjectResource(rig.Id, "Assets/Body.nvrig", JsonSerializer.Serialize(rig));
+        var animation = new RigAnimation(Guid.NewGuid(), rig.Id, 1, []);
+        var mask = new RigMask(Guid.NewGuid(), rig.Id);
+        var state = new RigState(Guid.NewGuid(), "Walk", animation.Id);
+        var layer = new RigAnimationLayer(Guid.NewGuid(), "Face", state.Id, [state], []) { MaskId = mask.Id };
+        var controller = new RigAnimator(Guid.NewGuid(), rig.Id, 1, [layer]);
+        var animator = new ProjectResource(controller.Id, "Assets/Move.nvcontroller", RigResources.Write(controller));
+        return ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Copy") with
+        {
+            Resources =
+            [
+                owner, SubAssetStorage.Attach(owner, new(animation.Id, "Walk.nvanim", RigResources.Write(animation))),
+                animator, SubAssetStorage.Attach(animator, new(mask.Id, "Face.nvasset", RigResources.Write(mask)))
+            ]
+        });
+    }
+
+    [Fact]
+    public void CopyingControllersCopiesPrivateMasksAndKeepsUnselectedRigDataShared()
+    {
+        var file = CreateRig();
+        var model = new AssetTreeViewModel();
+        model.SetContext(file.Document, file);
+        var original = RigResources.Read<RigAnimator>(file.Document.Resources.Single(RigResources.IsAnimator));
+        using var transfer = new AssetTransfer(file);
+        var document = transfer.Copy([model.Find(original.Id)!], AssetFolders.Root, TestContext.Current.CancellationToken);
+        var path = Assert.Single(transfer.CreatedPaths);
+        Assert.EndsWith("Move 2.nvcontroller", path);
+        var next = ProjectStore.Open(ProjectStore.Persist(file with { Document = document }).Path).Document;
+        transfer.Accept();
+        var copy = RigResources.Get<RigAnimator>(next, transfer.FirstId!.Value);
+        Assert.Equal(original.RigId, copy.RigId);
+        Assert.Equal(original.Layers.Single().States.Single().AnimationId, copy.Layers.Single().States.Single().AnimationId);
+        Assert.NotEqual(original.Layers.Single().MaskId, copy.Layers.Single().MaskId);
+        var mask = next.Resources.Single(item => item.Id == copy.Layers.Single().MaskId);
+        Assert.Equal(new AssetMember(copy.Id, "Face.nvasset"), mask.SubAsset);
+        Assert.Equal(mask.Id, RigResources.Read<RigMask>(mask).Id);
+        Assert.Equal("Assets/Move 2.nvcontroller/Face.nvasset", mask.Path);
+    }
+
+    [Fact]
+    public void CopiedActionStaysInItsContainerAndRollsBackOnCancelUndoAndRedo()
+    {
+        var file = CreateRig();
+        var model = new AssetTreeViewModel();
+        model.SetContext(file.Document, file);
+        var original = file.Document.Resources.Single(RigResources.IsAnimation);
+        var row = model.Find(original.Id)!;
+        var path = Path.Combine(file.DirectoryPath, original.PhysicalPath);
+        var initial = File.ReadAllBytes(path);
+        using (var cancelled = new AssetTransfer(file))
+        {
+            cancelled.Copy([row], AssetFolders.Root, TestContext.Current.CancellationToken);
+            Assert.Empty(cancelled.CreatedPaths);
+            Assert.Contains("Walk 2.nvanim", File.ReadAllText(path));
+        }
+        Assert.Equal(initial, File.ReadAllBytes(path));
+        using var transfer = new AssetTransfer(file);
+        var next = transfer.Copy([row], AssetFolders.Root, TestContext.Current.CancellationToken);
+        var history = new ImportedFiles(file, transfer.CreatedPaths, transfer.CreatedDirectories);
+        transfer.Accept();
+        var member = next.Resources.Single(item => item.Id == transfer.FirstId);
+        Assert.Equal("Assets/Body.nvrig/Walk 2.nvanim", member.Path);
+        Assert.Equal(original.SubAsset!.ParentId, member.SubAsset!.ParentId);
+        Assert.Equal(member.Id, RigResources.Read<RigAnimation>(member).Id);
+        var copied = File.ReadAllBytes(path);
+        var restored = history.Restore(file, true, next);
+        Assert.Equal(initial, File.ReadAllBytes(path));
+        var redone = history.Restore(file with { Document = next }, false, restored.Document);
+        Assert.Equal(copied, File.ReadAllBytes(path));
+        Assert.False(TimelineFiles.HasExternalChanges(redone));
+        var reopened = ProjectStore.Open(ProjectStore.Persist(redone).Path);
+        Assert.Equal(2, reopened.Document.Resources.Count(RigResources.IsAnimation));
+    }
+
+    [Fact]
+    public void ScriptProposalsCopyMoveAndDeleteAnEntireControllerWithoutDetachingItsMask()
+    {
+        var file = CreateRig();
+        var original = file.Document.Resources.Single(RigResources.IsAnimator);
+        var path = Path.Combine(file.DirectoryPath, original.Path);
+        var baseline = File.ReadAllBytes(path);
+        var sourceRig = RigResources.Read<RigAnimator>(original).RigId;
+        var copy = new EditorAssetPlan(file,
+        [
+            new(EditorAssetOperation.Copy, original.Id, "Assets/B.nvcontroller"),
+            new(EditorAssetOperation.Copy, sourceRig, "Assets/B.nvrig")
+        ]);
+        var (copied, _) = copy.Apply();
+        var clone = copied.Resources.Single(item => item.Path == "Assets/B.nvcontroller");
+        var duplicate = RigResources.Read<RigAnimator>(clone);
+        var copiedRig = copied.Resources.Single(item => item.Path == "Assets/B.nvrig");
+        Assert.Equal(copiedRig.Id, duplicate.RigId);
+        Assert.Equal(copied.Resources.Single(item => item.SubAsset?.ParentId == copiedRig.Id).Id,
+            duplicate.Layers.Single().States.Single().AnimationId);
+        var mask = copied.Resources.Single(item => item.SubAsset?.ParentId == clone.Id);
+        Assert.Equal(mask.Id, duplicate.Layers.Single().MaskId);
+        Assert.Equal(copiedRig.Id, RigResources.Read<RigMask>(mask).RigId);
+        Assert.NotEqual(RigResources.Read<RigAnimator>(original).Layers.Single().MaskId, mask.Id);
+        Assert.Equal(mask.Id, RigResources.Read<RigMask>(mask).Id);
+        Assert.False(TimelineFiles.HasExternalChanges(file with { Document = copied }));
+        var move = new EditorAssetPlan(file with { Document = copied },
+            [new(EditorAssetOperation.Move, clone.Id, "Assets/C.nvcontroller")]);
+        var (moved, _) = move.Apply();
+        Assert.Equal("Assets/C.nvcontroller/Face.nvasset", moved.Resources.Single(item => item.Id == mask.Id).Path);
+        var checkpoint = ProjectStore.Persist(file with { Document = moved });
+        var remove = new EditorAssetPlan(checkpoint, [new(EditorAssetOperation.Delete, clone.Id)]);
+        var (removed, history) = remove.Apply();
+        Assert.DoesNotContain(removed.Resources, item => item.Id == clone.Id || item.Id == mask.Id);
+        Assert.False(File.Exists(Path.Combine(file.DirectoryPath, "Assets/C.nvcontroller")));
+        history.Restore(checkpoint, true, removed);
+        var reopened = ProjectStore.Open(checkpoint.Path);
+        Assert.Equal(mask.Id, RigResources.Get<RigAnimator>(reopened.Document, clone.Id).Layers.Single().MaskId);
+        Assert.Equal(baseline, File.ReadAllBytes(path));
+        Assert.Throws<InvalidDataException>(() => new EditorAssetPlan(reopened, [new(EditorAssetOperation.Delete, copiedRig.Id)]));
+    }
+
+    [Fact]
+    public void ExportReviewRetainsTheSelectedMemberAndItsParentWithoutSelectingSiblings()
+    {
+        var file = CreateRig();
+        var original = file.Document.Resources.Single(RigResources.IsAnimation);
+        var parent = file.Document.Resources.Single(item => item.Id == original.SubAsset!.ParentId);
+        var other = new RigAnimation(Guid.NewGuid(), parent.Id, 1, []);
+        var sibling = SubAssetStorage.Attach(parent, new(other.Id, "Idle.nvanim", RigResources.Write(other)));
+        file = ProjectStore.Persist(file with
+        {
+            Document = file.Document with { Resources = [.. file.Document.Resources, sibling] }
+        });
+        var token = TestContext.Current.CancellationToken;
+        var model = new AssetPackageViewModel(AssetPackage.Browse(file, token), [original.Id]);
+        Assert.Equal([parent.Id, original.Id], model.Selection);
+        var path = Path.Combine(root.FullName, "Walk.nvpackage");
+        var manifest = AssetPackage.Export(file, model.Selection, path, includeDependencies: false, token: token, expandMembers: false);
+        Assert.Equal([parent.Id, original.Id], manifest.Files.Select(item => item.Id));
+        model.Dependencies = false;
+        Assert.Equal([original.Id], model.Selection);
     }
 
     public void Dispose() => root.Delete(true);

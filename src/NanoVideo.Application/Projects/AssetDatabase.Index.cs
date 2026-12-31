@@ -24,6 +24,7 @@ public static partial class AssetDatabase
         var document = CaptureCurrent(file.Document);
         var items = DescribeAssets(document);
         var media = document.Assets.ToDictionary(item => item.Id);
+        var owners = document.Resources.Where(r => r.SubAsset is not null).ToDictionary(r => r.Id, r => r.PhysicalPath);
         var files = document.TimelineFiles.Concat(document.GraphFiles)
             .Where(reference => reference.Revision is not null).Select(reference => reference.Id)
             .Concat(document.Scripts.Where(script => script.SourceHash is not null).Select(script => script.Id))
@@ -45,7 +46,7 @@ public static partial class AssetDatabase
             {
                 continue;
             }
-            var path = item.Path is null ? null : AssetDisk.Resolve(file.DirectoryPath, item.Path);
+            var path = item.Path is null ? null : AssetDisk.Resolve(file.DirectoryPath, owners.GetValueOrDefault(item.Id, item.Path));
             // New graphs and timelines have no disk baseline. Read their in-memory copies until the first save.
             if (item.Missing || path is not null && (media.ContainsKey(item.Id) || files.Contains(item.Id)) && !File.Exists(path))
             {
@@ -170,10 +171,13 @@ public static partial class AssetDatabase
                 _ when item.IsFont => AssetType.Font,
                 _ => AssetType.Resource
             };
-            Add(item.Id, item.Name, type, item.Path, missing: item.Missing);
+            Add(item.Id, item.Name, type, item.PhysicalPath, missing: item.Missing);
             result[^1] = result[^1] with
             {
-                ParentAssetId = item.Origin?.ParentId, LocalKey = item.Origin?.Key, IsMainOutput = item.Origin?.Main == true,
+                Path = item.Path,
+                ParentAssetId = item.SubAsset?.ParentId ?? item.Origin?.ParentId,
+                LocalKey = item.SubAsset is null ? item.Origin?.Key : item.Id.ToString("N"),
+                IsMainOutput = item.Origin?.Main == true,
                 DataType = item.Extension == ".nvasset" ? DataAssetDocument.Parse(item.Source)?.TypeId : dataType
             };
         }

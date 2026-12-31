@@ -135,6 +135,7 @@ public static class ProjectStore
         {
             throw new InvalidDataException(LanguageCatalog.Get("ProjectUnsupportedOverwrite"));
         }
+        file = plan.UpgradePoses(file);
         file = file with { Document = AssetFolders.IncludePaths(TimelineFiles.PrepareSave(file, plan)) };
         AssetDatabase.ValidateIndex(file);
         file = AssetDisk.Materialize(file, plan);

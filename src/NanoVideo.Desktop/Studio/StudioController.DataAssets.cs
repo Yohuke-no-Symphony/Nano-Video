@@ -103,6 +103,12 @@ internal sealed partial class StudioController
         {
             throw new InvalidOperationException(UiLanguage.Get("CompositionChanged"));
         }
+        if (edit is { Operation: EditorAssetOperation.SaveText, Text: { } text } &&
+            file.Document.Resources.FirstOrDefault(r => r.Id == edit.Id) is { SubAsset: not null } member)
+        {
+            SaveResource(member with { Source = text });
+            return;
+        }
         var plan = new EditorAssetPlan(file, [edit]);
         var (document, historyFiles) = plan.Apply();
         RecordProject(file.Document, document, "HistoryBatch", historyFiles);
@@ -121,6 +127,10 @@ internal sealed partial class StudioController
             return false;
         }
         var source = ReadDataAsset(file, row);
+        if (row.IsRigMask)
+        {
+            InspectRigMask(row, RigResources.Read<RigMask>(row.Resource!));
+        }
         var body = Column();
         body.Spacing = 5;
         body.IsEnabled = row.Origin is null && !row.ReadOnly;
@@ -141,6 +151,10 @@ internal sealed partial class StudioController
             [(null, UiLanguage.Get("InspectorNoAsset")), .. images.Select(item => ((Guid?)item.Id, item.Name))],
             imageId, "DataAssetIcon", selected => Save(source with { Icon = selected?.ToString() }));
         body.Children.Add(new InspectorRow(UiLanguage.Resource("AssetImages"), iconPicker));
+        if (row.IsRigMask)
+        {
+            return true;
+        }
         if (source.TypeId == EventScoreAsset.TYPE_ID)
         {
             var score = source.Read<EventScoreAsset>();

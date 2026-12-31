@@ -35,12 +35,15 @@ public sealed record AssetPackageReference(Guid Id, string Path, string Kind, Gr
 
     internal bool CanReplace(AssetPackageReference required) =>
         Kind == required.Kind && GraphKind == required.GraphKind && ScriptKind == required.ScriptKind &&
-        (Kind != nameof(AssetType.DataAsset) || System.IO.Path.GetExtension(Path)
+        (!required.MatchExtension || System.IO.Path.GetExtension(Path)
             .Equals(System.IO.Path.GetExtension(required.Path), StringComparison.OrdinalIgnoreCase)) &&
         !required.Ports.Except(Ports).Any();
 
+    private bool MatchExtension => Kind == nameof(AssetType.DataAsset) ||
+        Path.EndsWith(".nvrig", StringComparison.OrdinalIgnoreCase);
+
     public bool Accepts(ProjectDocument target, Guid id) =>
-        Kind == nameof(AssetType.DataAsset)
+        MatchExtension
             ? target.Resources.Any(item => item.Id == id && item.Extension.Equals(System.IO.Path.GetExtension(Path),
                 StringComparison.OrdinalIgnoreCase))
             : Describe(target, id, Path, Kind).CanReplace(this);

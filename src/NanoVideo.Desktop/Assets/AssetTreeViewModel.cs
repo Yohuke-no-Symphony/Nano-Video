@@ -113,8 +113,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public string? SelectionTitle => SelectionCount > 1
         ? UiLanguage.Format("ProjectSelectionCount", SelectionCount) : DetailRow?.DisplayName;
     public bool CanBrowseReferences => DetailRow is { ReferencedBy.Count: > 0 } or { Dependencies.Count: > 0 };
-    public Guid CurrentFolder => Selected is { ReadOnly: false } row ? row.IsFolder ? row.Id : row.ParentId!.Value :
+    public Guid CurrentFolder => Selected is { ReadOnly: false } row ? FolderFor(row) :
         CurrentDirectory is { ReadOnly: false } folder ? folder.Id : AssetFolders.Root;
+    internal Guid FolderFor(AssetTreeRow row) => row.IsFolder ? row.Id :
+        (row.ParentAssetId is { } parent ? Find(parent)?.ParentId : row.ParentId) ?? AssetFolders.Root;
     public Guid ScriptFolder => CurrentFolder;
     public AssetTreeRow? Find(Guid id) => index.GetValueOrDefault(id);
     internal IReadOnlyCollection<AssetInfo> IndexedAssets => descriptions.Values;
@@ -180,12 +182,12 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             folders[folder.ParentId!.Value].Children.Add(folder);
         }
-        var generated = new List<AssetTreeRow>();
+        var members = new List<AssetTreeRow>();
         void Add(AssetTreeRow row)
         {
-            if (row.Origin is not null)
+            if (row.ParentAssetId.HasValue)
             {
-                generated.Add(row);
+                members.Add(row);
             }
             else
             {
@@ -243,19 +245,20 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
         foreach (var resource in current.Resources)
         {
-            var parent = FolderForPath(resource.Path);
+            var parent = resource.SubAsset?.ParentId ?? resource.Origin?.ParentId ?? FolderForPath(resource.Path);
             var data = resource.Extension == ".nvasset" ? DataAssetDocument.Parse(resource.Source) : null;
-            Add(new(resource.Id, resource.Name, resource.Origin?.ParentId ?? parent)
+            Add(new(resource.Id, resource.Name, parent)
             {
+                IsRigMask = data?.TypeId == RigMask.TYPE_ID,
                 CustomIcon = data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId),
                     data.TypeId == RigMask.TYPE_ID ? "RigMask" : "DataAsset"),
                 ReadOnly = resource.Origin is not null, Resource = resource, Missing = resource.Missing, Details = resource.Path,
                 FilePath = file is not null && resource.Origin is not null
-                    ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : Full(resource.Path)
+                    ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : Full(resource.PhysicalPath)
             });
         }
         var parents = folders.Values.SelectMany(row => row.Children).Where(row => !row.IsFolder).ToDictionary(row => row.Id);
-        foreach (var output in generated)
+        foreach (var output in members)
         {
             if (parents.TryGetValue(output.ParentId!.Value, out var parent))
             {
@@ -373,7 +376,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     {
         if (Selected is { } row)
         {
-            location = row.IsFolder ? row.Id : (row.Origin is null ? row.ParentId : Find(row.Origin.ParentId)?.ParentId) ?? AssetFolders.Root;
+            location = FolderFor(row);
         }
         Rebuild();
     }
@@ -473,6 +476,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             }
             if (TwoColumns)
             {
+                if (Searching && row.HasOutputs && accepted && !row.Expanded)
+                {
+                    rows.RemoveRange(start + 1, rows.Count - start - 1);
+                }
                 return;
             }
             if (!accepted && rows.Count == start + 1)
@@ -524,7 +531,18 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public void SelectParent()
     {
-        if (TwoColumns && CurrentDirectory?.ParentId is { } parent)
+        if (Selected?.ParentAssetId is { } owner)
+        {
+            if (Find(owner) is { } row && Visible.Contains(row))
+            {
+                Selected = row;
+            }
+            else
+            {
+                SelectResource(owner);
+            }
+        }
+        else if (TwoColumns && CurrentDirectory?.ParentId is { } parent)
         {
             Navigate(parent);
         }
@@ -563,7 +581,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     public bool CanMove(AssetTreeRow row, Guid destination)
     {
-        if (!row.Editable || row.ParentId == destination || !folders.ContainsKey(destination))
+        if (!row.Movable || row.ParentId == destination || !folders.ContainsKey(destination))
         {
             return false;
         }
@@ -643,9 +661,13 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     private ProjectDocument ChangeFile(ProjectDocument current, AssetTreeRow row, Guid destination, string name)
     {
-        var folder = AssetFolders.RelativePath(current, destination);
-        if (row.Resource is not null)
+        var folder = row.Resource?.SubAsset is not null ? row.Resource.PhysicalPath : AssetFolders.RelativePath(current, destination);
+        if (row.Resource is { } resource)
         {
+            if (current.Resources.FirstOrDefault(item => item.Id == row.Id) != resource)
+            {
+                throw new IOException(UiLanguage.Format("ProjectFileExternalChanges", resource.Path));
+            }
             if (name.Length == 0 || name is "." or ".." || name.IndexOfAny(['/', '\\']) >= 0 ||
                 name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
@@ -660,9 +682,15 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             {
                 throw new InvalidDataException(UiLanguage.Get("AssetFileExists"));
             }
+            var renamed = resource with
+            {
+                Path = target,
+                SubAsset = resource.SubAsset is { } member ? member with { Name = name } : null
+            };
             return current with
             {
-                Resources = current.Resources.Select(item => item.Id == row.Id ? item with { Path = target } : item).ToArray()
+                Resources = current.Resources.Select(item => item.Id == row.Id ? renamed :
+                    item.SubAsset?.ParentId == row.Id ? item with { Path = $"{target}/{item.Name}" } : item).ToArray()
             };
         }
         var path = TimelineFiles.RelativeName(folder, name, row.Graph ? ".nvgraph" : ".nvtimeline");
@@ -708,7 +736,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             EditRequested?.Invoke(AssetFolders.Delete(document, row.Id));
         }
-        else if (row is { Editable: true, References: 0, ActiveTimeline: false })
+        else if (row.Editable && RemovalBlock([row]) is null)
         {
             EditRequested?.Invoke(RemoveSelection([row]));
         }

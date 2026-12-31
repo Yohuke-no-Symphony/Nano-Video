@@ -22,7 +22,9 @@ Right-click the rig and choose **Insert character**. Select the clip and drag a 
 
 Expand the clip's channels on the timeline or select a **Rig channel** in the main content Inspector. Use **Image index** zero for the base image and one onward for alternatives. Use step interpolation for discrete switches. Opacity and IK weight range from zero to one. A slot can appear between other character layers. To put an independent foreground object over part of a character, place it on a higher timeline track.
 
-In **Content ⋯**, **Save current pose** captures the evaluated controls. **Extract animation** saves the clip's local rig curves and constant overrides over its duration. Double-click either asset in the Project panel to preview it in the rig editor. Double-click the clip’s **Animation** reference to edit a motion or controller directly. Scrub the animation slider or reset to the bind pose. Select a pose or animation on another clip to reuse it. For a different rig, the mapping window proposes stable IDs or unambiguous names within each type. Assign a distinct target for every referenced bone, constraint and slot. The mapping preserves numeric values in rig pixels and angles, so check the result when proportions differ.
+In **Content ⋯**, **Save current pose** captures the evaluated controls as a zero-duration motion. **Extract animation** saves the clip's local rig curves and constant overrides over its duration. Both commands create `.nvanim` sub-assets. Expand the character in the Project panel and double-click a motion to preview it in the rig editor. Scrub a timed motion or choose **Edit** to change its keys. Double-click the clip's **Animation** reference to edit a motion or controller directly.
+
+Use **Pose** to set the starting values for another clip. The picker lists only static poses. **Animation** also accepts timed motions and controllers. For example, assign a resting pose to **Pose** and a wave to **Animation**. The wave changes the keyed channels while the other channels keep their resting values. For a different rig, the mapping window proposes stable IDs or unambiguous names within each type. Assign a distinct target for every referenced bone, constraint and slot. The mapping preserves numeric values in rig pixels and angles, so check the result when proportions differ.
 
 The evaluation order is bind defaults, pose, motion or controller, instance overrides, clip keys and bound property edits. IK solves after those controls are sampled. If a shared motion seems to have no effect, check the clip for overrides and keys on the same channel. Changing primary content saves edited rig channels, timing and references so they can be restored or discarded from the Inspector.
 
@@ -40,6 +42,8 @@ Each layer selects its own state. Layers mix from top to bottom in list order. A
 
 ## Understand time and transitions
 
+- **Static poses** have a duration of zero. Record or edit a single key at time zero on each channel. Playback and looping always sample those values. To animate a pose, set a positive duration. If any clip uses it as its base pose, including a suspended character, change that reference first. To return to zero duration, remove all keys away from time zero.
+- **Controllers** keep their own positive duration. A controller created from a static pose starts at one second. A static state reports normalized time zero. A normalized exit time adds no wait and a fade measured in source cycles takes zero seconds. Use a fade in seconds for a gradual transition from a pose.
 - **Clip time** determines source time in seconds as `SourceIn + (timeline time − clip start) × Speed`. Trimming the left edge or splitting advances the source in point. Stretching changes playback speed and rescales local curves. **Loop animation** on the clip wraps at the duration of its motion or controller. Otherwise playback holds the end value.
 - **Timed transitions** run on the controller clock `t`. A transition takes effect if **From** matches the current state or is **Any state**. The controller skips unmatched transitions. Each layer requires strictly increasing start times and nonoverlapping blends that finish within the controller duration. A zero-length blend switches immediately. Longer transitions ease between the two motions. You can seek directly to any time.
 - **State time** normally starts on entry, so the motion samples at `Offset + (t − entry time) × Speed`. **Sync to source time** uses `Offset + t × Speed`. For a state entered at 1 second with a motion in point of 0.1 seconds and speed 1.5, the sample at 1.5 seconds is 0.85 seconds into the motion, or 2.35 seconds with sync enabled. The state's **Loop animation** setting then determines whether the sample wraps at the motion's duration or holds the end value.
@@ -87,29 +91,37 @@ A clip's playback session replays parameter samples from checkpoints on the auth
 
 ## Blend trees and masks
 
-A state may use one motion, a nested state machine or a blend tree. Simple 1D interpolates between neighboring thresholds. Simple Directional 2D uses the two surrounding directions and an optional center. Freeform Directional 2D supports multiple speeds in the same direction. Freeform Cartesian 2D uses distances in the parameter plane. Direct reads one weight per child with optional normalization. Children can contain more trees. Phase sync uses a common cycle derived from weighted durations and child speeds. With sync disabled, each child advances at its own speed. Offsets use seconds.
+A state may use one motion, a nested state machine or a blend tree. Simple 1D interpolates between neighboring thresholds. Simple Directional 2D uses the two surrounding directions and an optional center. Freeform Directional 2D supports multiple speeds in the same direction. Freeform Cartesian 2D uses distances in the parameter plane. Direct reads one weight per child with optional normalization. Children can contain more trees. Phase sync calculates the common cycle from the durations, weights and speeds of timed children. Static children contribute to the pose without changing the cycle length. With sync disabled, each child advances at its own speed. Offsets use seconds.
 
 The strongest motion selects each image, rotations follow the short arc, and unanimated channels retain their earlier values. Use a shared mask to weight bones, slots, IK constraints and individual channels from 0 to 1. Descendants inherit the nearest marked bone. A channel setting takes priority over the group weight. The applied influence is the product of the layer weight, resolved mask weight and the contribution of motions that animate that channel.
 
 ## Data and rendering
 
+Expand a character (`.nvrig`) to see its motions and poses. A controller (`.nvcontroller`) remains a separate file and stores new masks created in its editor. When grouping existing assets, a mask used by a single controller belongs to that controller, even when several of its layers share the mask. A mask shared across controllers or currently unused belongs to its source character. Standalone motion and mask files remain readable.
+
+Each parent file stores its children in a top-level `SubAssets` array. Each entry contains an independent GUID in `Id`, its filename in `Name`, the complete JSON asset in `Content` and an optional `ImportProfile`. A name such as `Rest.nvanim` identifies a child inside the file. The parent and its `.meta` file move together. Each child keeps its own GUID when the parent moves.
+
 | Asset | Contents |
 | --- | --- |
 | `.nvrig` | A `RigAsset` with canvas dimensions, bones, slots and constraints. A vertex has a bind-space position, normalized texture coordinates, opacity and bone weights. Three indices form a face. |
-| `.nvpose` | A `RigPose` with its source rig ID and a channel-to-value map. |
-| `.nvanim` | A `RigAnimation` with its source rig ID, duration in seconds and typed animation curves. Multiple states or clips can reuse the same motion. |
+| `.nvanim` | A `RigAnimation` with its source rig ID, duration in seconds and typed animation curves. A duration of zero identifies a pose. Multiple states or clips can reuse the same motion. |
+| `.nvpose` (legacy) | A `RigPose` with a source rig ID and a channel-to-value map. Saving the project converts each available standalone pose to a zero-duration `.nvanim`, keeps its GUID and backs up the old file and metadata under `backup/`. |
 | `.nvcontroller` | A `RigAnimator` with source rig ID, duration, parameters, ordered layers, nested graphs, node positions, transitions, blend trees and references to motions and masks. Older layers default to Timed. |
 | `.nvasset` | `NanoVideo.RigMask` stores the rig ID, default weight, object weights and per-channel overrides. Multiple layers and controllers can share the same mask. |
 
 New motions and controllers share the [DataAssetDocument](../src/NanoVideo.Core/Assets/DataAssetDocument.cs) structure. Their `TypeId` values are `NanoVideo.RigAnimation` and `NanoVideo.RigAnimator`, respectively. The `Data` field holds the contents listed above and `Icon` is optional. Legacy `.nvanim` files containing the motion object directly remain readable. Saving an edited motion writes the new structure. Scripts can use the [asset database](asset-database.md) to read both formats by type.
 
-Use `RigChannels` to form keys from local IDs. Bone position and rotation are relative offsets. Target coordinates are absolute in the rig canvas. `RigInstance.AnimationId` can reference a motion or a controller. Retargeting a controller to another character maps the channels used across every layer and state.
+Use `RigChannels` to form keys from local IDs. Bone position and rotation are relative offsets. Target coordinates are absolute in the rig canvas. `RigInstance.PoseId` selects the static base pose. `RigInstance.AnimationId` can reference a motion or a controller. Retargeting a controller to another character maps the channels used across every layer and state.
 
-Enable **Include dependencies** when transferring character clips in an [asset package](asset-packages.md). Editable versions retain the original character and its base and alternative images. Render snapshots keep the masks and motions required by all states and collect textures from the character actually bound to the clip. Repair missing motions even if the affected state occurs after the current frame.
+Enable **Include dependencies** when transferring character clips in an [asset package](asset-packages.md). Selecting one motion with its dependencies includes the source rig and required assets, leaving sibling motions out. Copying a controller with its own masks gives the copies new GUIDs while allowing the existing rig and motions to be reused.
+
+Editable versions retain the original character and its base and alternative images. Render snapshots keep the masks and motions required by all states and collect textures from the character actually bound to the clip. Repair missing motions even if the affected state occurs after the current frame.
 
 The rendering path samples each instance from source time, runs forward transforms and ordered IK constraints, and blends the transformed positions of each vertex. Skia draws textured triangles on raster and GPU surfaces. Mesh indices above 65535 use expanded vertices. The composed layer then follows the ordinary mask, material, effects and transform path.
 
 ## Verification
+
+`RigStaticMotionTests` and `RigStaticActionTests` cover conversion, static sampling, phase sync, pose references and key editing. `EditableSubAssetTests` and `SubAssetPackageTests` cover saving, recovery, versions and partial transfers.
 
 `RigConditionalMotionTests`, `RigParameterPipelineTests` and `RigParameterEditorTests` cover nested transitions, masks, parameter bindings, replay and output rates. `RigAnimatorAssetTests`, `RigAnimatorTests` and `RigAnimatorPipelineTests` cover legacy and current motion formats, controller editing, package remapping, out-of-order seeking and export. `RigPipelineTests`, `RigEditorTests` and `RigSurfaceTests` cover rig binding, UI interactions and raster output. On a Mac, set `NANOVIDEO_TEST_METAL=1` to include the Metal comparison. Build the desktop UI test project with `-p:NanoVideoNativeCheck=true` and run the probe with an empty output directory and `--native-rig` to capture the editor and Inspector.
 

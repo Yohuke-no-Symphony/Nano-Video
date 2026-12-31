@@ -52,7 +52,7 @@ public static class AssetFolders
             }
             return current;
         }
-        foreach (var relative in document.Resources.Where(r => !r.Missing).Select(r => r.Path)
+        foreach (var relative in document.Resources.Where(r => !r.Missing && r.SubAsset is null).Select(r => r.Path)
             .Concat(document.Timelines.Select(t => t.Path)).Concat(document.Graphs.Select(g => g.Path))
             .Concat(extraPaths ?? []))
         {
@@ -80,7 +80,7 @@ public static class AssetFolders
     public static Guid FolderOf(ProjectDocument document, ScriptAsset script) =>
         document.ScriptFolderIds.GetValueOrDefault(script.Id, Root);
 
-    public static Guid FolderOf(ProjectDocument document, ProjectResource resource) => AssetDisk.Folder(document, resource.Path);
+    public static Guid FolderOf(ProjectDocument document, ProjectResource resource) => AssetDisk.Folder(document, resource.PhysicalPath);
 
     public static string DisplayName(ProjectDocument document, ProjectAsset asset) => asset.Name;
 

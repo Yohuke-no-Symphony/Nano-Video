@@ -69,6 +69,10 @@ Here `db` means the `AssetDatabase` from any entry point. Logical paths start wi
 
 `FindAssets` returns `Guid[]`. Name matching ignores case and supports double-quoted phrases and parent directory names. Positive `t:` filters form a union. All other conditions must match. Combine `ext:json`, `path:Assets/Data`, `guid:<GUID>` and `ref:<GUID>`, prefixing exclusions with `-`. `ref:` finds direct dependents. `t:missing` includes missing assets and objects with missing direct references. `t:audio` filters by file type. Check `HasAudio` for video soundtracks.
 
+### Find editable rig assets
+
+Expand a `.nvrig` or `.nvcontroller` in Project. Each editable child has its own GUID and a logical name with an extension. Query `db.GetSubAssets(parentId)` or `db.FindAssets("t:subasset ext:nvanim")`. Use `db.LoadAsset<RigAnimation>(id)` for a motion or a fixed pose. Keep the GUID when binding an individual child. The physical file returned by `db.GUIDToAssetPath(id)` belongs to its parent. Moving or renaming the parent preserves these references.
+
 ### Resolve a generated child
 
 For `Assets/Theme.mid`, use `db.AssetPathToGUID(path)` for the source ID. Expand it with `db.GetSubAssets(parentId)`. The built-in event score has `LocalKey == "score"`. To read that score in the default import, use `db.TryLoadAsset<EventScoreAsset>(path, out var score)`.

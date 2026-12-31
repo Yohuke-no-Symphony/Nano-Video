@@ -36,9 +36,16 @@ public sealed class RigAnimatorTests : IDisposable
         var motion = studio.Document.Resources.Single(RigResources.IsAnimation);
         var row = project.Model.Find(motion.Id)!;
         var tab = studio.Window.Workbench.Editors["motion:" + vm.Draft.Id.ToString("N")];
+        var controller = studio.Document.Resources.Single(r => r.Id == vm.Draft.Id);
+        var panel = view.GetVisualDescendants().OfType<RigMotionPanel>().Single();
+        var fileName = panel.FindControl<TextBlock>("ControllerFileName")!;
+        var rigName = panel.FindControl<TextBlock>("BoundRigName")!;
         var draft = vm.Draft;
         Assert.Equal(motion.Name, label.Text);
-        Assert.EndsWith(".nvcontroller", tab.Title);
+        Assert.Equal(UiLanguage.Get("RigAnimator.Title"), tab.Title);
+        Assert.Equal(controller.Name, fileName.Text);
+        Assert.Equal(controller.Name, ToolTip.GetTip(fileName));
+        Assert.Equal(rig.Name, rigName.Text);
         var dialog = new PreferencesWindow(app.Host);
         try
         {
@@ -56,7 +63,9 @@ public sealed class RigAnimatorTests : IDisposable
             Assert.Equal(Path.GetFileNameWithoutExtension(motion.Name), row.DisplayName);
             Assert.Equal(row.DisplayName, label.Text);
             Assert.Equal(Path.GetFileNameWithoutExtension(rig.Name), vm.RigName);
-            Assert.DoesNotContain(".nvcontroller", tab.Title);
+            Assert.Equal(UiLanguage.Get("RigAnimator.Title"), tab.Title);
+            Assert.Equal(Path.GetFileNameWithoutExtension(controller.Name), fileName.Text);
+            Assert.Equal(vm.RigName, rigName.Text);
             Assert.True(row.MatchesName(motion.Name));
             Assert.Equal(motion.Name, row.Name);
             Assert.Equal(motion.Id, vm.State!.AnimationId);
@@ -65,6 +74,7 @@ public sealed class RigAnimatorTests : IDisposable
             Assert.Equal(motion.Name, label.Text);
             Assert.Equal(motion.Name, row.DisplayName);
             Assert.Equal(rig.Name, vm.RigName);
+            Assert.Equal(controller.Name, fileName.Text);
         }
         finally
         {
@@ -85,10 +95,12 @@ public sealed class RigAnimatorTests : IDisposable
         editor.PreviewResource(motion, null, RigResources.Read<RigAnimation>(motion));
         var frame = editor.Frame;
         Assert.NotNull(frame);
+        Assert.Equal(rig.Name, editor.DraftName);
         Assert.Equal(motion.Name, editor.PreviewName);
         Assert.Equal("Ribbon.png", Assert.Single(editor.ImageNames));
 
         app.Host.Configure(app.Host.Settings with { ShowFileExtensions = false });
+        Assert.Equal(Path.GetFileNameWithoutExtension(rig.Name), editor.DraftName);
         Assert.Equal(Path.GetFileNameWithoutExtension(motion.Name), editor.PreviewName);
         Assert.Equal("Ribbon", Assert.Single(editor.ImageNames));
         Assert.Equal(0, editor.ImageIndex);
@@ -96,6 +108,7 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.False(editor.Dirty);
 
         app.Host.Configure(app.Host.Settings with { ShowFileExtensions = true });
+        Assert.Equal(rig.Name, editor.DraftName);
         Assert.Equal(motion.Name, editor.PreviewName);
         Assert.Equal("Ribbon.png", Assert.Single(editor.ImageNames));
     }

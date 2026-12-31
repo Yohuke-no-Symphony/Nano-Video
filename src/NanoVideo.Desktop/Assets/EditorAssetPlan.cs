@@ -26,6 +26,12 @@ internal sealed class EditorAssetPlan
         }
         original = file;
         var document = file.Document;
+        var members = document.Resources.Where(item => item.SubAsset is not null).ToLookup(item => item.SubAsset!.ParentId);
+        // Resolve all copied IDs before rewriting references, even if a controller precedes its rig in the batch.
+        var mapped = edits.Where(edit => edit is { Operation: EditorAssetOperation.Copy })
+            .SelectMany(edit => members[edit.Id].Select(item => item.Id).Append(edit.Id))
+            .Distinct().ToDictionary(id => id, _ => Guid.NewGuid());
+        var copies = new Lazy<ProjectSelectionCopy>(() => new(file.Document, mapped));
         var folders = AssetFolders.All(document).ToDictionary(folder => AssetFolders.RelativePath(document, folder.Id),
             folder => folder.Id, StringComparer.OrdinalIgnoreCase);
         var catalog = AssetDatabase.DescribeAssets(document);
@@ -44,7 +50,7 @@ internal sealed class EditorAssetPlan
             }
             var create = edit.Operation is EditorAssetOperation.CreateText or EditorAssetOperation.CreateFolder;
             var source = create ? null : file.Document.Resources.SingleOrDefault(item => item.Id == edit.Id &&
-                !item.Missing && item.Origin is null);
+                !item.Missing && item.Origin is null && item.SubAsset is null);
             var score = edit.Operation == EditorAssetOperation.SaveText ? file.Document.Assets.SingleOrDefault(item =>
                 item.Id == edit.Id && item.Kind == AssetKind.Midi && item.Origin is null &&
                 item.Path.EndsWith(".nvasset", StringComparison.OrdinalIgnoreCase)) : null;
@@ -87,7 +93,9 @@ internal sealed class EditorAssetPlan
                 document = document with { Folders = [.. document.Folders, new(edit.Id, folderId, Path.GetFileName(path))] };
                 continue;
             }
-            var resource = new ProjectResource(edit.Operation == EditorAssetOperation.Copy ? Guid.NewGuid() : edit.Id, path);
+            var resource = new ProjectResource(edit.Operation == EditorAssetOperation.Copy ? mapped[edit.Id] : edit.Id, path);
+            var children = members[edit.Id].ToArray();
+            string? previous = null;
             if (!resource.IsText && !resource.IsFont && !ProjectResource.IsDataExtension(resource.Extension))
             {
                 throw Invalid();
@@ -111,7 +119,8 @@ internal sealed class EditorAssetPlan
                 }
                 originals[full] = Digest(full);
                 originals[full + ".meta"] = Digest(full + ".meta");
-                if (source.IsText && File.ReadAllText(full) != source.Source ||
+                previous = source.IsText ? SubAssetStorage.Pack(source, children) : null;
+                if (source.IsText && File.ReadAllText(full) != previous ||
                     !source.IsText && source.Revision is not null && source.Revision != Stamp(full))
                 {
                     throw Changed(full);
@@ -121,7 +130,11 @@ internal sealed class EditorAssetPlan
                     removed.Add(full);
                     if (score is null)
                     {
-                        document = document with { Resources = document.Resources.Where(item => item.Id != source.Id).ToArray() };
+                        document = document with
+                        {
+                            Resources = document.Resources.Where(item => item.Id != source.Id && item.SubAsset?.ParentId != source.Id)
+                                .ToArray()
+                        };
                     }
                 }
             }
@@ -178,9 +191,17 @@ internal sealed class EditorAssetPlan
             }
             else if (source is { IsText: true })
             {
-                text = edit.Operation == EditorAssetOperation.Copy
-                    ? new ProjectSelectionCopy(file.Document, new Dictionary<Guid, Guid> { [source.Id] = resource.Id }).ResourceSource(source)
-                    : source.Source;
+                if (edit.Operation == EditorAssetOperation.Copy)
+                {
+                    resource = copies.Value.Resource(source, path);
+                    children = children.Select(item => copies.Value.Resource(item, $"{path}/{item.Name}")).ToArray();
+                }
+                else
+                {
+                    resource = source with { Path = path };
+                    children = children.Select(item => item with { Path = $"{path}/{item.Name}" }).ToArray();
+                }
+                text = resource.Source;
             }
             else if (source is null || edit.Operation is not (EditorAssetOperation.Move or EditorAssetOperation.Copy))
             {
@@ -189,14 +210,19 @@ internal sealed class EditorAssetPlan
             if (resource.IsText)
             {
                 resource = resource with { Source = text! };
+                text = SubAssetStorage.Pack(resource, children);
+                resource = resource with { Revision = Hash(text) };
             }
             // Keep the original encoding and BOM on moves and copies that need no ID changes.
-            if (source is not null && text == source.Source && edit.Operation is EditorAssetOperation.Move or EditorAssetOperation.Copy)
+            if (source is not null && text == previous && edit.Operation is EditorAssetOperation.Move or EditorAssetOperation.Copy)
             {
                 text = null;
             }
             writes.Add(resource.Id, (path, source?.Path, text));
-            document = document with { Resources = [.. document.Resources, resource] };
+            document = document with
+            {
+                Resources = [.. document.Resources, resource, .. children.Select(item => item with { Revision = Hash(item.Source) })]
+            };
         }
         AssetRelations.CheckRemoval(file.Document, document);
         if (writes.Keys.Any(id => document.Resources.Any(item => item.Id == id && item.Extension == ".hlsli")))
@@ -282,13 +308,8 @@ internal sealed class EditorAssetPlan
         {
             Assets = proposed.Assets.Select(asset => writes.ContainsKey(asset.Id)
                 ? asset with { Fingerprint = Stamp(AssetDisk.Resolve(root, asset.Path)) } : asset).ToArray(),
-            Resources = proposed.Resources.Select(resource => writes.ContainsKey(resource.Id)
-                ? resource with
-                {
-                    Revision = resource.IsText
-                        ? Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(resource.Source)))
-                        : Stamp(AssetDisk.Resolve(root, resource.Path))
-                }
+            Resources = proposed.Resources.Select(resource => !resource.IsText && writes.ContainsKey(resource.Id)
+                ? resource with { Revision = Stamp(AssetDisk.Resolve(root, resource.Path)) }
                 : resource).ToArray()
         };
         var target = original with { Document = document };
@@ -309,6 +330,8 @@ internal sealed class EditorAssetPlan
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));
     }
+
+    private static string Hash(string source) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source)));
 
     private static InvalidDataException Invalid() => new(UiLanguage.Get("ScriptEditorToolResult"));
     private static IOException Changed(string path) => new(UiLanguage.Format("ProjectFileExternalChanges", Path.GetFileName(path)));

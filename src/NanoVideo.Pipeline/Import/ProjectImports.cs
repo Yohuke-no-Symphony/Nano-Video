@@ -38,7 +38,7 @@ public static class ProjectImports
         var sources = document.Assets.Where(a => a.Origin is null).ToDictionary(a => a.Id);
         var inputs = sources.Values.Where(a => Path.GetExtension(a.Path).ToLowerInvariant() is ".mid" or ".midi" ||
                 extensions.ContainsKey(Path.GetExtension(a.Path))).Select(a => (a.Id, a.Path, a.ImportProfile))
-            .Concat(document.Resources.Where(r => r.Origin is null && !r.Missing && extensions.ContainsKey(r.Extension))
+            .Concat(document.Resources.Where(r => r.Origin is null && r.SubAsset is null && !r.Missing && extensions.ContainsKey(r.Extension))
                 .Select(r => (r.Id, r.Path, r.ImportProfile))).ToArray();
         var lazyReader = new Lazy<AssetReader>(() => AssetDatabase.Open(file, token: token));
         for (var index = 0; index < inputs.Length; index++)

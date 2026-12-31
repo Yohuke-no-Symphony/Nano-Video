@@ -269,6 +269,12 @@ public sealed class RigStateGraphTests : IDisposable
         Assert.Single(asset.Layers[0].Transitions[0].Conditions);
         Assert.NotNull(asset.Layers[0].States[0].BlendTree!.Children[2].BlendTree);
         Assert.Equal(second, asset.Layers[0].MaskId);
+        Assert.Equal(vm.Draft.RigId, doc.Resources.Single(r => r.Id == first).SubAsset?.ParentId);
+        Assert.Equal(vm.Draft.Id, doc.Resources.Single(r => r.Id == second).SubAsset?.ParentId);
+        vm.ShowMask = false;
+        await app.Studio.ResourceCommandAsync("Open", second);
+        Assert.True(vm.IsLayer && vm.ShowMask);
+        Assert.Equal(second, vm.Mask?.Id);
     }
 
     [AvaloniaFact]

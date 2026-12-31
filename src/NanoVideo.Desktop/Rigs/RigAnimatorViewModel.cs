@@ -52,7 +52,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
     public RigMotionDraft Draft { get; private set; }
     public bool IsController => Draft.Controller is not null;
     public bool Dirty => Draft != baseline;
-    public bool CanSave => Dirty && !conflict && Frame is not null;
+    public bool CanSave => Dirty && !conflict && Frame is not null && (!HasDuration || CanChangeDuration);
     public bool CanAssign => !Dirty && !conflict && Frame is not null;
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
@@ -82,13 +82,34 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
     public IReadOnlyDictionary<Guid, SKImage> Textures => textures;
     public event Action? Redraw;
 
+    public bool HasDuration => Duration > 0;
+    public bool CanChangeDuration
+    {
+        get
+        {
+            if (baseline.Animation?.Duration != 0)
+            {
+                return true;
+            }
+            // A base pose must remain static while a timeline, including a suspended rig, uses it.
+            RefreshBindings();
+            return !boundAsPose;
+        }
+    }
+
     public double Duration
     {
         get => Draft.Duration;
         set
         {
-            if (!refreshing && value > 0 && double.IsFinite(value) && Duration != value)
+            if (!refreshing && value >= 0 && double.IsFinite(value) && Duration != value)
             {
+                if (value == 0 && (IsController || Draft.Animation!.Curves.Any(c => c.Keys.Any(k => k.Time != 0))) ||
+                    value > 0 && !CanChangeDuration)
+                {
+                    OnPropertyChanged(nameof(ActionDuration));
+                    return;
+                }
                 Edit(Draft.Controller is { } animator
                     ? Draft with { Controller = animator with { Duration = value } }
                     : Draft with { Animation = Draft.Animation! with { Duration = value } });
@@ -267,10 +288,18 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
         var next = project();
         if (!force && next.Resources == document.Resources && next.Assets == document.Assets)
         {
-            if (IsController && BindingInputs(next) != BindingInputs(document))
+            if (BindingInputs(next) != BindingInputs(document))
             {
                 document = next;
-                OnPropertyChanged(nameof(CanRemoveParameter));
+                if (IsController)
+                {
+                    OnPropertyChanged(nameof(CanRemoveParameter));
+                }
+                else if (baseline.Animation?.Duration == 0)
+                {
+                    OnPropertyChanged(nameof(CanChangeDuration));
+                    OnPropertyChanged(nameof(CanSave));
+                }
             }
             return;
         }
@@ -282,6 +311,11 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
         document = next;
         var current = document.Resources.FirstOrDefault(r => r.Id == source.Id && !r.Missing);
         conflict = current is null || current.Source != source.Source;
+        if (current is not null && (current.Path != source.Path || current.Origin != source.Origin || current.SubAsset != source.SubAsset))
+        {
+            // Follow renames without accepting a conflicting source as the new draft baseline.
+            source = source with { Path = current.Path, Origin = current.Origin, SubAsset = current.SubAsset };
+        }
         if (current is not null && conflict && !Dirty)
         {
             try
@@ -396,7 +430,9 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
     private RigPlayback BuildPlayback(RigBinding? previousBinding)
     {
         var rig = document.Resources.FirstOrDefault(r => r.Id == Draft.RigId) ?? throw RigBinding.Invalid(Draft.RigId);
-        var binding = previousBinding is not null && rig == boundRig
+        // Saving a child motion changes the container revision, but leaves the rig's binding intact.
+        var binding = previousBinding is not null && !rig.Missing && rig.Extension == ".nvrig" &&
+            boundRig?.Id == rig.Id && boundRig.Source == rig.Source
             ? previousBinding : new RigBinding(RigResources.Read<RigAsset>(rig));
         boundRig = rig;
         RefreshChannels(binding);

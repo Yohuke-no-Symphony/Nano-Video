@@ -27,6 +27,7 @@ internal sealed partial class StudioController
         assets.ExportAssetPackageRequested += id => _ = RunAsync(() => ExportAssetPackageAsync(id));
         assets.NewLayerEffectRequested += () => _ = RunAsync(() => ShowLayerEffectAsync());
         assets.Model.TypeIcon = type => InspectorVersion?.AvailableEditors.DataAssets.GetValueOrDefault(type)?.Icon;
+        assets.CanOpen = row => !row.Missing && (!row.IsRigMask || MaskControllers(row).Any());
         assets.Model.TwoColumns = host.Settings.ProjectTwoColumns;
         if (host.Settings.ProjectThumbnailSize > 0)
         {

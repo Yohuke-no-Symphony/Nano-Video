@@ -186,7 +186,7 @@ public sealed partial class AssetTreeView
                     ActionItem("Refresh", "ProjectReload", () => RefreshRequested?.Invoke());
                 }
             }
-            ActionItem("Open", OpenLabel(row), () => Model.Activate(row), !row.Missing, UiLanguage.Get("Missing"));
+            ActionItem("Open", OpenLabel(row), () => Model.Activate(row), CanOpen(row), row.Missing ? UiLanguage.Get("Missing") : null);
             if (!row.Missing && row.Origin is not null && (row.Asset is not null || row.Extension == ".nvasset"))
             {
                 ActionItem("Copy", "DataAsset.Extract", () => ExtractAssetRequested?.Invoke(row));
@@ -197,7 +197,7 @@ public sealed partial class AssetTreeView
                 Resource("RigAnimation", "RigAnimator.NewAction", "NewRigAnimation", true);
                 Resource("RigAnimator", "RigAnimator.New", "NewRigAnimator", true);
             }
-            if (!row.Missing && row.Resource is { } motion && (RigResources.IsMotion(motion) || motion.Extension == ".nvpose"))
+            if (!row.Missing && row.Resource is { } motion && (RigResources.IsMotion(motion) || RigResources.IsPose(motion)))
             {
                 if (RigResources.IsAnimation(motion))
                 {
@@ -296,7 +296,8 @@ public sealed partial class AssetTreeView
 
         if (rows.Length > 0 && rows.All(item => item.Origin is not null || !item.ReadOnly && !item.Missing))
         {
-            ActionItem("Refresh", "Asset.Reimport", () => ReimportRequested?.Invoke(rows.Select(item => item.Id).ToArray()));
+            ActionItem("Refresh", "Asset.Reimport", () => ReimportRequested?.Invoke(
+                rows.Select(item => item.Resource?.SubAsset?.ParentId ?? item.Id).Distinct().ToArray()));
         }
         if (rows.Length > 1 && rows.All(item => item.Asset is not null && !item.Missing))
         {
@@ -313,7 +314,7 @@ public sealed partial class AssetTreeView
                 Break();
             }
             var canCopy = CanCopy(rows);
-            ActionItem("Cut", "StringTextFlyoutCutText", () => Copy(rows, true));
+            ActionItem("Cut", "StringTextFlyoutCutText", () => Copy(rows, true), rows.All(item => item.Movable));
             ActionItem("Copy", "StringTextFlyoutCopyText", () => Copy(rows, false), canCopy, UiLanguage.Get("Missing"));
             if (!isFolder && row is not null && clipboard.Length > 0)
             {

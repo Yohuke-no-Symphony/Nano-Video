@@ -48,7 +48,7 @@ public sealed partial class ProjectVersions
             foreach (var item in VersionSource.Enumerate(document))
             {
                 token.ThrowIfCancellationRequested();
-                if (item.Path.Length == 0 && item.Content is not null)
+                if (item.Embedded || item.Path.Length == 0 && item.Content is not null)
                 {
                     if (stored is not null)
                     {

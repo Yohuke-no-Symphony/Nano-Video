@@ -69,6 +69,10 @@ public sealed class LocateSource
 
 `FindAssets` 返回 `Guid[]`。名称匹配忽略大小写，支持双引号短语和上级目录名称。多个正向 `t:` 条件取并集，其他条件同时匹配。可组合 `ext:json`、`path:Assets/Data`、`guid:<GUID>`、`ref:<GUID>`，用 `-` 排除匹配项。`ref:` 查直接依赖指定目标的对象。`t:missing` 包含本体缺失或直接引用缺失。`t:audio` 按文件类型筛选，判断视频是否带声音请读取 `HasAudio`。
 
+### 定位可编辑的骨骼子资产
+
+在「项目」中展开 `.nvrig` 或 `.nvcontroller`。每个子资产都有自己的 GUID 和带扩展名的逻辑名称。通过 `db.GetSubAssets(parentId)` 列出子项，也可以用 `db.FindAssets("t:subasset ext:nvanim")` 查找动画。用 `db.LoadAsset<RigAnimation>(id)` 读取动作或固定姿势。绑定某个子项时请保存它的 GUID。`db.GUIDToAssetPath(id)` 返回父文件的实际路径。移动或重命名父文件后，子项引用保持有效。
+
 ### 定位生成的子资产
 
 以 `Assets/Theme.mid` 为例，用 `db.AssetPathToGUID(path)` 查询源文件 ID，再用 `db.GetSubAssets(parentId)` 展开子资产。内置事件谱的 `LocalKey == "score"`。按默认设置导入后，可用 `db.TryLoadAsset<EventScoreAsset>(path, out var score)` 读取这份谱面。

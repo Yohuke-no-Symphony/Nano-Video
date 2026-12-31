@@ -14,22 +14,30 @@ internal sealed class RigMotionSampler(Dictionary<Guid, RigAnimation> motions)
         var weights = RigBlendWeights.Evaluate(tree, parameters);
         var sum = VideoTime.Zero;
         var total = 0d;
+        var active = false;
         for (var i = 0; i < weights.Length; i++)
         {
             var child = tree.Children[i];
             var weight = weights[i];
             if (weight > 0)
             {
-                sum += weight * Duration(child.AnimationId, child.BlendTree, parameters) / child.Speed;
+                active = true;
+                var duration = Duration(child.AnimationId, child.BlendTree, parameters);
+                // Static poses contribute values, but have no cycle to synchronize.
+                if (duration == 0)
+                {
+                    continue;
+                }
+                sum += weight * duration / child.Speed;
                 total += weight;
             }
         }
-        if (total <= 0)
+        if (!active)
         {
             var first = tree.Children[0];
             return Duration(first.AnimationId, first.BlendTree, parameters) / first.Speed;
         }
-        return sum / total;
+        return total > 0 ? sum / total : VideoTime.Zero;
     }
 
     internal RigPoseMix Sample(RigStateSample sample, VideoTime clock, IReadOnlyDictionary<Guid, double> parameters)
@@ -47,7 +55,7 @@ internal sealed class RigMotionSampler(Dictionary<Guid, RigAnimation> motions)
         if (tree is null)
         {
             var motion = motions[id];
-            var local = loop ? time % motion.Duration : Math.Clamp(time, 0, motion.Duration);
+            var local = loop && motion.Duration > 0 ? time % motion.Duration : Math.Clamp(time, 0, motion.Duration);
             var leaf = new RigPoseMix();
             leaf.Motions.Add(id, 1);
             foreach (var curve in motion.Curves)
@@ -59,7 +67,7 @@ internal sealed class RigMotionSampler(Dictionary<Guid, RigAnimation> motions)
         }
         var weights = RigBlendWeights.Evaluate(tree, parameters);
         var duration = Duration(id, tree, parameters);
-        var phase = (loop ? time % duration : Math.Min(time, duration)) / duration;
+        var phase = duration > 0 ? (loop ? time % duration : Math.Min(time, duration)) / duration : 0;
         for (var i = 0; i < weights.Length; i++)
         {
             if (weights[i] <= 0)

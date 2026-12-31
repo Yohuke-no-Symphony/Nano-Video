@@ -18,6 +18,47 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class AssetPackageWindowTests
 {
     [AvaloniaFact]
+    public async Task ImportingOneActionTracksItsRigForUndoAndRedoWithoutTouchingOtherActions()
+    {
+        await using var fixture = new McpStudioFixture();
+        fixture.Host.Configure(fixture.Host.Settings with { AutoRefreshAssets = false });
+        var studio = fixture.Studio;
+        var token = TestContext.Current.CancellationToken;
+        var source = RigEditorFixture.Create(Path.Combine(fixture.Root, "Source"));
+        var rig = source.Document.Resources.Single(item => item.Extension == ".nvrig");
+        ProjectResource Action(string name)
+        {
+            var id = Guid.NewGuid();
+            return SubAssetStorage.Attach(rig, new(id, name, RigResources.Write(new RigAnimation(id, rig.Id, 3, []))));
+        }
+        var first = Action("Idle.nvanim");
+        var second = Action("Walk.nvanim");
+        var project = source with { Document = source.Document with { Resources = [rig, first, second] } };
+        async Task Import(ProjectResource item)
+        {
+            var path = Path.Combine(fixture.Root, item.Name + ".nvpackage");
+            AssetPackage.Export(project, [item.Id], path, token: token);
+            var review = AssetPackage.Open(path, token).Review(studio.File!, token);
+            await studio.PublishAssetPackageAsync(review, new AssetPackageViewModel(review, false).Choices);
+        }
+        await Import(first);
+        var path = studio.File!.Path;
+        var container = Path.Combine(studio.File.DirectoryPath, rig.Path);
+        var prior = await File.ReadAllBytesAsync(container, token);
+        Assert.DoesNotContain(studio.Document.Resources, item => item.Id == second.Id);
+        await Import(second);
+        var imported = await File.ReadAllBytesAsync(container, token);
+        Assert.Equal(2, ProjectStore.Open(path).Document.Resources.Count(RigResources.IsAnimation));
+        await Execute(studio, "UndoProject");
+        Assert.Equal(prior, await File.ReadAllBytesAsync(container, token));
+        Assert.Equal(first.Id, ProjectStore.Open(path).Document.Resources.Single(RigResources.IsAnimation).Id);
+        await Execute(studio, "RedoProject");
+        Assert.Equal(imported, await File.ReadAllBytesAsync(container, token));
+        Assert.Equal(2, ProjectStore.Open(path).Document.Resources.Count(RigResources.IsAnimation));
+        Assert.False(TimelineFiles.HasExternalChanges(studio.File!));
+    }
+
+    [AvaloniaFact]
     public async Task DropReviewCancelConfirmUpdateAndHistoryUseOnlyTheImportedFiles()
     {
         await using var fixture = new McpStudioFixture();

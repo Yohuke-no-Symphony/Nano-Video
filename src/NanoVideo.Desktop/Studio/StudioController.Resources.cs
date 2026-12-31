@@ -52,6 +52,10 @@ internal sealed partial class StudioController
         var ids = changes.Select(r => r.Id).ToHashSet();
         var resources = Document.Resources.Where(r => !ids.Contains(r.Id)).Concat(changes).ToArray();
         var next = Document with { Resources = resources };
+        foreach (var controller in changes.Where(RigResources.IsAnimator))
+        {
+            next = RigSubAssets.UpdateMaskOwners(next, controller.Id);
+        }
         if (File is { } file)
         {
             next = AssetDatabase.SaveResources(file with { Document = next }).Document;
@@ -60,18 +64,20 @@ internal sealed partial class StudioController
         RememberAssetState();
     }
 
-    private ProjectResource CreateResource(string label, string extension, Func<Guid, string> source)
+    private ProjectResource CreateResource(string label, string extension, Func<Guid, string> source, Guid? parentId = null)
     {
-        var folder = AssetFolders.RelativePath(Document, assets.Model.CurrentFolder);
+        var parent = parentId is { } owner ? Document.Resources.Single(r => r.Id == owner && !r.Missing) : null;
+        var folder = parent?.Path ?? AssetFolders.RelativePath(Document, assets.Model.CurrentFolder);
         var path = $"{folder}/{label}{extension}";
         var number = 1;
         while (Document.Resources.Any(r => r.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) ||
-            File is { } file && System.IO.File.Exists(Path.Combine(file.DirectoryPath, path)))
+            parent is null && File is { } file && System.IO.File.Exists(Path.Combine(file.DirectoryPath, path)))
         {
             path = $"{folder}/{label} {++number}{extension}";
         }
         var id = Guid.NewGuid();
-        SaveResource(new(id, path, source(id)));
+        var resource = new ProjectResource(id, path, source(id));
+        SaveResource(parent is null ? resource : SubAssetStorage.Attach(parent, resource));
         generatedAssets.Add(id);
         assets.SelectResource(id);
         return Document.Resources.Single(r => r.Id == id);
@@ -134,7 +140,11 @@ internal sealed partial class StudioController
         if (id is { } rigId && Document.Resources.FirstOrDefault(r => r.Id == rigId && !r.Missing) is { } rig &&
             RigResources.Recognizes(rig))
         {
-            if (rig.Extension == ".nvrig")
+            if (RigResources.IsMask(rig))
+            {
+                OpenRigMask(rig);
+            }
+            else if (rig.Extension == ".nvrig")
             {
                 if (command == "InsertRig")
                 {
@@ -156,7 +166,7 @@ internal sealed partial class StudioController
             else if (SequenceEditor.Selection.ClipId is { } clipId &&
                 Document.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.Id == clipId && c.Rig is not null))
             {
-                await BindRigResourceAsync(clipId, id, rig.Extension == ".nvpose");
+                await BindRigResourceAsync(clipId, id, RigResources.IsPose(rig));
             }
             else if (command == "Apply")
             {

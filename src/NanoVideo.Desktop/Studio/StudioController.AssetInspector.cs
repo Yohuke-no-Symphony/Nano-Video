@@ -31,8 +31,16 @@ internal sealed partial class StudioController
             Common(row => row.ParentId is { } parent ? assets.Model.Find(parent)?.Name ?? "—" : "—")));
     }
 
-    private static string AssetType(AssetTreeRow row) => row.IsFolder ? UiLanguage.Get("InspectorFolder") :
-        row.Extension is { Length: > 0 } ext ? ext : row.Type;
+    private static string AssetType(AssetTreeRow row) => row switch
+    {
+        { IsFolder: true } => UiLanguage.Get("InspectorFolder"),
+        { IsRigMask: true } => UiLanguage.Get("Animator.Mask"),
+        { Type: "Rig" } => UiLanguage.Get("LayerRig"),
+        { Type: "RigAnimation" } => UiLanguage.Get("Rig.Motion"),
+        { Type: "RigAnimator" } => UiLanguage.Get("RigAnimator.Title"),
+        { Type: "RigPose" } => UiLanguage.Get("Rig.Pose"),
+        _ => row.Extension is { Length: > 0 } ext ? ext : row.Type
+    };
 
     private void AddAssetActions(InspectorHeader header, AssetTreeRow item, PinnedInspector? pin)
     {
@@ -82,7 +90,7 @@ internal sealed partial class StudioController
                 {
                     assets.Model.Activate(row);
                 }
-            });
+            }).IsEnabled = assets.CanOpen(item);
         }
         if (pin is null)
         {
@@ -109,10 +117,47 @@ internal sealed partial class StudioController
         assets.SelectResource(id);
     }
 
+    private IEnumerable<AssetTreeRow> MaskControllers(AssetTreeRow mask)
+    {
+        // An open controller may have assigned or detached the mask since its last save.
+        var drafts = motionEditors.Values.Where(editor => editor.Draft.Controller?.Layers.Any(layer => layer.MaskId == mask.Id) == true)
+            .Select(editor => assets.Model.Find(editor.Draft.Id)).OfType<AssetTreeRow>();
+        return mask.ReferencedBy.Where(row => row.Type == "RigAnimator" && !motionEditors.ContainsKey(row.Id))
+            .Concat(drafts).Where(row => !row.Missing).OrderByDescending(row => row.Id == mask.ParentAssetId);
+    }
+
+    private void InspectRigMask(AssetTreeRow row, RigMask mask)
+    {
+        var rig = assets.Model.Find(mask.RigId);
+        var role = new InspectorRow(UiLanguage.Resource("LayerRig"), rig?.DisplayName ?? UiLanguage.Get("Missing"));
+        if (rig is not null)
+        {
+            role.AddAction(WorkbenchIcon.Button("Reveal", "InspectorLocate", () => TryPingAsset(mask.RigId)));
+        }
+        properties.Children.Add(role);
+        if (rig?.Resource is { Missing: false } source)
+        {
+            var asset = RigResources.Read<RigAsset>(source);
+            var weights = RigMaskWeights.Resolve(mask, asset)!;
+            var active = asset.Bones.Count(bone => weights[RigChannels.Rotation(bone.Id)] > 0 ||
+                weights[RigChannels.Position(bone.Id)] > 0);
+            properties.Children.Add(new InspectorRow(UiLanguage.Resource("Rig.Bone"), $"{active} / {asset.Bones.Length}"));
+        }
+        properties.Children.Add(new InspectorRow(UiLanguage.Resource("Animator.Default"), $"{mask.DefaultWeight:P0}"));
+        var controllers = MaskControllers(row).Select(item => item.DisplayName).ToArray();
+        var reference = new InspectorRow(UiLanguage.Resource("RigAnimator.Title"),
+            controllers.Length == 0 ? UiLanguage.Get("Animator.None") : string.Join(" · ", controllers));
+        var edit = WorkbenchIcon.Button("Edit", "ProjectOpen", () => _ = RunAsync(() => ResourceCommandAsync("Open", row.Id)));
+        edit.Name = "OpenRigMask";
+        edit.IsEnabled = controllers.Length > 0;
+        reference.AddAction(edit);
+        properties.Children.Add(reference);
+    }
+
     private void InspectAsset(AssetTreeRow row)
     {
         void Field(string key, string value) => properties.Children.Add(new InspectorRow(UiLanguage.Resource(key), value));
-        Field("SequenceType", row.Extension == ".nvasset"
+        Field("SequenceType", row.Extension == ".nvasset" && !row.IsRigMask
             ? InspectorTargetName(row).Split('.').Last() : AssetType(row));
         if (row.Missing)
         {
@@ -147,7 +192,7 @@ internal sealed partial class StudioController
             properties.Children.Add(AssemblyInspector(assembly));
             return;
         }
-        if (row.Origin is null)
+        if (row.ParentAssetId is null)
         {
             InspectImporter(row);
         }

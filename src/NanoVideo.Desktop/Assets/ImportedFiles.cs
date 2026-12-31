@@ -117,7 +117,7 @@ internal sealed class ImportedFiles
         }
     }
 
-    public ProjectFile Restore(ProjectFile project, bool undo)
+    public ProjectFile Restore(ProjectFile project, bool undo, ProjectDocument? current = null)
     {
         var directory = project.DirectoryPath;
         foreach (var folder in folders)
@@ -171,6 +171,11 @@ internal sealed class ImportedFiles
         }
         else
         {
+            if (current is not null)
+            {
+                var next = AssetOperations.UpdateMembers(project with { Document = current }, project.Document, transaction);
+                project = project with { Document = next };
+            }
             AssetDatabase.WriteMetadata(project);
         }
         transaction.Commit();

@@ -32,7 +32,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public ProjectResource? Resource { get; init; }
     public string? FilePath { get; init; }
     public string Extension => Timeline ? ".nvtimeline" : Graph ? ".nvgraph" :
-        Script ? ScriptKind == "Shader" ? ".hlsl" : ".cs" : Path.GetExtension(FilePath ?? Name).ToLowerInvariant();
+        Script ? ScriptKind == "Shader" ? ".hlsl" : ".cs" : Resource?.Extension ?? Path.GetExtension(FilePath ?? Name).ToLowerInvariant();
     public string? ScriptKind { get; init; }
     public bool Timeline { get; init; }
     public CompositionVariant? Variant { get; init; }
@@ -45,6 +45,8 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public bool PresetSection => ReadOnly && ParentId is null;
     public bool IsFixed => IsFolder && AssetFolders.IsFixed(Id);
     public bool Editable => !IsFixed && !ReadOnly;
+    public bool Movable => Editable && Resource?.SubAsset is null;
+    public bool IsRigMask { get; init; }
     public bool Copyable => !Missing && (Editable || Graph && PresetId == Id);
     public bool CanInsert { get; init; }
     public int References { get; set; }
@@ -64,8 +66,9 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     private bool columns;
 
     public AssetOrigin? Origin => Asset?.Origin ?? Resource?.Origin;
+    public Guid? ParentAssetId => Resource?.SubAsset?.ParentId ?? Origin?.ParentId;
     public bool HasOutputs => !IsFolder && Children.Count != 0;
-    public double TreeIndent => Columns ? Origin is null ? 0 : 18 : Indent + (ShowExpander ? 0 : 18);
+    public double TreeIndent => Columns ? ParentAssetId.HasValue ? 36 : 0 : Indent + (ShowExpander ? 0 : 18);
     public bool ShowExpander => HasOutputs || !Columns && IsFolder;
     public Func<int, CancellationToken, Task<byte[]>>? Preview { get; init; }
 
@@ -93,6 +96,8 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         type.Equals(Type, StringComparison.OrdinalIgnoreCase) ||
         type.Equals(Extension.TrimStart('.'), StringComparison.OrdinalIgnoreCase) ||
         type.Equals(Kind?.ToString(), StringComparison.OrdinalIgnoreCase) ||
+        type.Equals("RigPose", StringComparison.OrdinalIgnoreCase) && Resource is { } resource && RigResources.IsPose(resource) ||
+        type.Equals("SubAsset", StringComparison.OrdinalIgnoreCase) && ParentAssetId.HasValue ||
         type.Equals("DataAsset", StringComparison.OrdinalIgnoreCase) && Type is "RigAnimation" or "RigAnimator" ||
         type.Equals("media", StringComparison.OrdinalIgnoreCase) && Asset is not null ||
         type.Equals("missing", StringComparison.OrdinalIgnoreCase) && HasWarning;
@@ -107,7 +112,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         {
             return false;
         }
-        var fileName = string.IsNullOrEmpty(FilePath) ? Name + Extension : Path.GetFileName(FilePath);
+        var fileName = Resource?.Name ?? (string.IsNullOrEmpty(FilePath) ? Name + Extension : Path.GetFileName(FilePath));
         return fileName.Contains(term, StringComparison.OrdinalIgnoreCase);
     }
 

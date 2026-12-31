@@ -84,11 +84,21 @@ public static partial class AssetDatabase
         {
             Register(script.Path, script.Id, script.Kind == "Shader" ? "Shader" : "Script", ScriptFiles.Extension(script));
         }
+        var parents = ParentResources(document.Resources);
         foreach (var resource in document.Resources)
         {
             if (string.IsNullOrEmpty(resource.Path) || resource.Extension is ".hlsl" or ".cs" or ".nvgraph" or ".nvtimeline")
             {
                 throw AssetMetadata.Invalid(resource.Path);
+            }
+            if (resource.SubAsset is { } member)
+            {
+                if (!ids.Add(resource.Id) || !parents.TryGetValue(member.ParentId, out var parent))
+                {
+                    throw AssetMetadata.Invalid(resource.Path);
+                }
+                SubAssetStorage.Validate(parent, resource);
+                continue;
             }
             Register(resource.Path, resource.Id, "Resource", resource.Origin is null ? null : ".nvasset", resource.Origin);
             entries[resource.Path] = new(resource.Id, "Resource") { ImportProfile = resource.ImportProfile };
@@ -118,6 +128,19 @@ public static partial class AssetDatabase
         return entries;
     }
 
+    private static Dictionary<Guid, ProjectResource> ParentResources(IEnumerable<ProjectResource> resources)
+    {
+        var parents = new Dictionary<Guid, ProjectResource>();
+        foreach (var resource in resources)
+        {
+            if (resource.SubAsset is null && !parents.TryAdd(resource.Id, resource))
+            {
+                throw AssetMetadata.Invalid(resource.Path);
+            }
+        }
+        return parents;
+    }
+
     public static ProjectFile SaveResources(ProjectFile file)
     {
         using var plan = ProjectWritePlan.PrepareResources(file);
@@ -128,14 +151,15 @@ public static partial class AssetDatabase
     {
         file = plan.StageFonts(file);
         var resources = file.Document.Resources.ToArray();
+        var parents = ParentResources(resources);
+        var children = resources.Where(r => r.SubAsset is not null).ToLookup(r => r.SubAsset!.ParentId);
         var writes = new List<(string Path, string Source, string? Previous)>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ids = new HashSet<Guid> { Guid.Empty, AssetFolders.Root };
         for (var i = 0; i < resources.Length; i++)
         {
             var item = resources[i];
-            var path = AssetDisk.Resolve(file.DirectoryPath, item.Path);
-            if (!names.Add(item.Path) || !ids.Add(item.Id))
+            if (!names.Add(item.Path.Normalize()) || !ids.Add(item.Id))
             {
                 throw AssetMetadata.Invalid(item.Path);
             }
@@ -143,6 +167,17 @@ public static partial class AssetDatabase
             {
                 continue;
             }
+            if (item.SubAsset is { } member)
+            {
+                if (!parents.TryGetValue(member.ParentId, out var parent))
+                {
+                    throw AssetMetadata.Invalid(item.Path);
+                }
+                SubAssetStorage.Validate(parent, item);
+                resources[i] = item with { Revision = ScriptFiles.Hash(item.Source) };
+                continue;
+            }
+            var path = AssetDisk.Resolve(file.DirectoryPath, item.Path);
             AssetMetadata.Check(file.DirectoryPath, path, item.Id, "Resource");
             if (!item.IsText)
             {
@@ -160,14 +195,15 @@ public static partial class AssetDatabase
             }
             _ = plan.Watch(path);
             var actual = ReadHash(path);
-            var expected = ScriptFiles.Hash(item.Source);
+            var source = SubAssetStorage.Pack(item, children[item.Id]);
+            var expected = ScriptFiles.Hash(source);
             if (actual != expected)
             {
                 if (actual != item.Revision && (actual is not null || File.Exists(file.Path)))
                 {
                     throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", item.Path));
                 }
-                writes.Add((path, item.Source, actual));
+                writes.Add((path, source, actual));
             }
             resources[i] = item with { Revision = expected };
         }
@@ -175,7 +211,7 @@ public static partial class AssetDatabase
         {
             plan.WriteText(path, source, previous);
         }
-        foreach (var item in resources.Where(r => !r.Missing && r.Origin is null))
+        foreach (var item in resources.Where(r => !r.Missing && r.Origin is null && r.SubAsset is null))
         {
             AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, item.Path), item.Id, "Resource", plan,
                 new(item.Id, "Resource") { ImportProfile = item.ImportProfile });
@@ -222,7 +258,7 @@ public static partial class AssetDatabase
         ? ScriptFiles.Hash(File.ReadAllText(path, ScriptFiles.utf8)) : null;
 
     internal static bool HasExternalChanges(ProjectFile file) =>
-        file.Document.Resources.Any(r => r.IsText && !r.Missing && r.Revision is not null &&
+        file.Document.Resources.Any(r => r.IsText && !r.Missing && r.SubAsset is null && r.Revision is not null &&
             ReadHash(AssetDisk.Resolve(file.DirectoryPath, r.Path)) != r.Revision);
 
     internal static void CopyBinaryResources(ProjectFile source, string destination, IEnumerable<ProjectResource> resources)

@@ -46,7 +46,7 @@ internal sealed partial class RigActionView : UserControl
             {
                 Stop();
             }
-            else if (Model is { } vm)
+            else if (Model is { HasDuration: true } vm)
             {
                 if (vm.PreviewTime >= vm.Duration)
                 {
@@ -60,7 +60,7 @@ internal sealed partial class RigActionView : UserControl
         };
         timer.Tick += (_, _) =>
         {
-            if (Model is not { IsDisposed: false } vm || !IsEffectivelyVisible || vm.Recording)
+            if (Model is not { IsDisposed: false, HasDuration: true } vm || !IsEffectivelyVisible || vm.Recording)
             {
                 Stop();
                 return;

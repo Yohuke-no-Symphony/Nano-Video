@@ -33,7 +33,7 @@
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*" ClipToBounds="True">
     <Border Background="{DynamicResource WorkbenchSurface}" Padding="4,2">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+      <Grid ColumnDefinitions="2*,*,Auto" ColumnSpacing="4">
         <TabStrip Name="RigMode" SelectedIndex="{Binding Mode, Mode=TwoWay}" VerticalAlignment="Center">
           <TabStrip.ItemsPanel>
             <ItemsPanelTemplate><WrapPanel ItemSpacing="2" LineSpacing="2"/></ItemsPanelTemplate>
@@ -44,7 +44,9 @@
           <TabStripItem Content="{DynamicResource NV.Rig.Constraints}"/>
           <TabStripItem Content="{DynamicResource NV.Rig.Test}"/>
         </TabStrip>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+        <TextBlock Grid.Column="1" Name="RigFileName" Text="{Binding DraftName}" ToolTip.Tip="{Binding DraftName}"
+                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
           <Button Classes="tool" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{DynamicResource NV.Undo}" AutomationProperties.Name="{DynamicResource NV.Undo}"><w:WorkbenchIcon Kind="Undo"/></Button>
           <Button Classes="tool" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{DynamicResource NV.Redo}" AutomationProperties.Name="{DynamicResource NV.Redo}"><w:WorkbenchIcon Kind="Redo"/></Button>
           <Button Classes="tool" Command="{Binding DiscardCommand}" IsEnabled="{Binding Dirty}" ToolTip.Tip="{DynamicResource NV.Discard}" AutomationProperties.Name="{DynamicResource NV.Discard}"><w:WorkbenchIcon Kind="Refresh"/></Button>
@@ -122,7 +124,7 @@
           <Slider Grid.Column="1" IsVisible="{Binding HasMotion}" Minimum="0" Maximum="{Binding PreviewDuration}"
                   Value="{Binding PreviewTime, Mode=TwoWay}" AutomationProperties.Name="{DynamicResource NV.Rig.Motion}"/>
           <TextBlock Grid.Column="2" IsVisible="{Binding HasMotion}" Text="{Binding PreviewTime, StringFormat='{}{0:F3} s'}" VerticalAlignment="Center"/>
-          <Button Grid.Column="3" IsVisible="{Binding HasMotion}" Content="{DynamicResource NV.Edit}" Command="{Binding EditMotionCommand}"/>
+          <Button Grid.Column="3" IsVisible="{Binding CanEditMotion}" Content="{DynamicResource NV.Edit}" Command="{Binding EditMotionCommand}"/>
         </Grid>
       </Grid>
       <w:WorkbenchSplitter Name="DetailDivider" Grid.Column="3" ResizeDirection="Columns"/>

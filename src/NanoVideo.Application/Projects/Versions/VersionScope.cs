@@ -170,6 +170,14 @@ internal static class VersionScope
             {
                 throw Missing(resource?.Path ?? id.ToString());
             }
+            else if (resource.SubAsset is { } member)
+            {
+                Include(member.ParentId);
+                if (activeTextures is not null)
+                {
+                    continue;
+                }
+            }
             else if (activeTextures is not null && RigResources.IsAnimator(resource))
             {
                 // The target rig is already selected by its clip. Keep every state action, including later transitions.

@@ -28,7 +28,8 @@ public sealed class RigSharedWindowTests
         Run("Float");
         Dispatcher.UIThread.RunJobs();
         var floating = Assert.IsType<FloatingWorkbenchWindow>(TopLevel.GetTopLevel(tool.Body));
-        var title = floating.Title;
+        Assert.Equal(UiLanguage.Get("Rig.Title"), floating.Title);
+        Assert.Equal(first.DraftName, Assert.IsType<RigEditorWindow>(tool.Body.Content).FindControl<TextBlock>("RigFileName")!.Text);
 
         await studio.ResourceCommandAsync("NewRig", null);
         Dispatcher.UIThread.RunJobs();
@@ -37,9 +38,12 @@ public sealed class RigSharedWindowTests
         var nextKey = $"rig:{second.Draft.Id:N}";
         Assert.Same(tool, Assert.Single(bench.Editors).Value);
         Assert.Equal(nextKey, tool.EditorId);
-        Assert.Same(second, Assert.IsType<RigEditorWindow>(tool.Body.Content).DataContext);
+        var secondView = Assert.IsType<RigEditorWindow>(tool.Body.Content);
+        Assert.Same(second, secondView.DataContext);
+        Assert.NotEqual(first.DraftName, second.DraftName);
+        Assert.Equal(second.DraftName, secondView.FindControl<TextBlock>("RigFileName")!.Text);
         Assert.Same(floating, TopLevel.GetTopLevel(tool.Body));
-        Assert.NotEqual(title, floating.Title);
+        Assert.Equal(UiLanguage.Get("Rig.Title"), floating.Title);
         Assert.Equal(tool.Title, floating.Title);
         var layout = bench.Capture();
         Assert.DoesNotContain(key, layout.EditorIds);
@@ -53,6 +57,7 @@ public sealed class RigSharedWindowTests
         Assert.Same(tool, bench.Editors[key]);
         var view = Assert.IsType<RigEditorWindow>(tool.Body.Content);
         Assert.Same(first, view.DataContext);
+        Assert.Equal(first.DraftName, view.FindControl<TextBlock>("RigFileName")!.Text);
         Assert.True(view.FindControl<RigCanvas>("RigCanvas")!.Focus());
         window.Commands.Single(command => command.Id == "Undo").Command.Execute(null);
         Assert.Equal(original, first.BoneName);
@@ -89,6 +94,7 @@ public sealed class RigSharedWindowTests
         second.LayerName = "Second layer";
         Assert.False(bench.Editors.ContainsKey(key));
         Assert.Same(tool, bench.Editors[$"motion:{second.Draft.Id:N}"]);
+        Assert.Equal(UiLanguage.Get("RigAnimator.Title"), tool.Title);
         Assert.Same(second, Assert.IsType<RigAnimatorWindow>(tool.Body.Content).DataContext);
 
         var actionId = first.State!.AnimationId;
@@ -96,6 +102,7 @@ public sealed class RigSharedWindowTests
         var action = studio.MotionEditors[actionId];
         var actionTool = bench.Editors[$"motion:{actionId:N}"];
         Assert.Same(action, Assert.IsType<RigActionView>(actionTool.Body.Content).DataContext);
+        Assert.EndsWith(action.DraftName, actionTool.Title);
         await studio.ResourceCommandAsync("Open", first.Draft.Id);
         Assert.Same(tool, bench.Editors[key]);
         Assert.Same(first, Assert.IsType<RigAnimatorWindow>(tool.Body.Content).DataContext);

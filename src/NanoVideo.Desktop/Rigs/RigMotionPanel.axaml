@@ -10,7 +10,13 @@
           <Button Classes="tool" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{DynamicResource NV.Redo}" AutomationProperties.Name="{DynamicResource NV.Redo}"><w:WorkbenchIcon Kind="Redo" Width="16" Height="16"/></Button>
           <Button Classes="tool" Command="{Binding DiscardCommand}" IsEnabled="{Binding Dirty}" ToolTip.Tip="{DynamicResource NV.Discard}" AutomationProperties.Name="{DynamicResource NV.Discard}"><w:WorkbenchIcon Kind="Refresh" Width="16" Height="16"/></Button>
         </StackPanel>
-        <TextBlock Grid.Column="1" Text="{Binding RigName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0"/>
+        <UniformGrid Grid.Column="1" Rows="1" Margin="8,0">
+          <TextBlock Name="ControllerFileName" IsVisible="{Binding IsController}" Text="{Binding DraftName}"
+                     ToolTip.Tip="{Binding DraftName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBlock Name="BoundRigName" Text="{Binding RigName}" ToolTip.Tip="{Binding RigName}"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource WorkbenchMuted}"/>
+        </UniformGrid>
         <StackPanel Grid.Column="2" Orientation="Horizontal">
           <Button Classes="tool" Name="MotionSave" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" ToolTip.Tip="{DynamicResource NV.Save}" AutomationProperties.Name="{DynamicResource NV.Save}"><w:WorkbenchIcon Kind="Save" Width="16" Height="16"/></Button>
           <Button Content="{DynamicResource NV.ProjectApply}" Command="{Binding AssignCommand}" IsEnabled="{Binding CanAssign}"/>

@@ -88,7 +88,7 @@ internal sealed partial class RigActionTimeline
             delta = Math.Abs(point.X - origin.X) < 1 ? 0 : vm.SnapTime(key.Time + seconds) - key.Time;
             shiftY = dragAxis < 0 ? 0 : point.Y - origin.Y;
             delta = vm.PreviewMove(key, delta, dragAxis, -shiftY * unitsPerPixel);
-            shiftX = delta * WidthForTime / range.Span;
+            shiftX = range.Span > 0 ? delta * WidthForTime / range.Span : 0;
         }
         else
         {

@@ -112,13 +112,12 @@ public sealed partial class AssetPackage
                     }
                 };
             });
-            var resources = package.Resources.Where(item => written.ContainsKey(item.Id)).Select(item => item with
-            {
-                Id = ids[item.Id], Path = destinations[item.Id], Source = mapped.HasCopies ? copies.ResourceSource(item) : item.Source,
-                Origin = AssetDisk.IsImportOutput(destinations[item.Id]) ? item.Origin?.Remap(mapped.Id) : null,
-                ImportProfile = ProjectSelectionCopy.RemapProfile(item.ImportProfile, mapped.Id),
-                Revision = target.Resources.FirstOrDefault(previous => previous.Id == ids[item.Id])?.Revision
-            });
+            var resources = package.Resources.Where(item => written.ContainsKey(item.Id)).Select(item =>
+                copies.Resource(item, destinations[item.Id], mapped.HasCopies) with
+                {
+                    Origin = AssetDisk.IsImportOutput(destinations[item.Id]) ? item.Origin?.Remap(mapped.Id) : null,
+                    Revision = target.Resources.FirstOrDefault(previous => previous.Id == ids[item.Id])?.Revision
+                });
             var scripts = ImportScripts(target, written, ids, paths, token);
             var next = target with
             {

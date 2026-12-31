@@ -361,11 +361,15 @@ public sealed class RigEditorTests : IDisposable
         }
         ContentMenu(Inspector(), "Rig.StorePose").Command!.Execute(null);
         await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
-        var pose = studio.Document.Resources.Single(r => r.Extension == ".nvpose");
+        var pose = studio.Document.Resources.Single(RigResources.IsPose);
+        Assert.Equal(".nvanim", pose.Extension);
+        Assert.Equal(resource.Id, pose.SubAsset?.ParentId);
+        Assert.Equal(0, RigResources.Read<RigAnimation>(pose).Duration);
         Assert.Equal(new Vector2(180, 100), RigResources.Read<RigPose>(pose).Values[channel].Vector);
         ContentMenu(Inspector(), "Rig.Extract").Command!.Execute(null);
         await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
-        var motion = studio.Document.Resources.Single(r => r.Extension == ".nvanim");
+        var motion = studio.Document.Resources.Single(r => r.Extension == ".nvanim" && r.Id != pose.Id);
+        Assert.Equal(resource.Id, motion.SubAsset?.ParentId);
         await studio.ResourceCommandAsync("Open", motion.Id);
         var preview = studio.RigEditors[resource.Id];
         Assert.True(preview.HasMotion);

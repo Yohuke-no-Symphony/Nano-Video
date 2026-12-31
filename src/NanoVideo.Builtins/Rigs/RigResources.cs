@@ -5,7 +5,7 @@ using NanoVideo.Core.Assets;
 
 namespace NanoVideo.Core.Projects;
 
-public static class RigResources
+public static partial class RigResources
 {
     private static readonly JsonSerializerOptions options = new() { Converters = { new JsonStringEnumConverter() } };
 
@@ -49,6 +49,20 @@ public static class RigResources
         {
             if (!resource.Missing && !string.IsNullOrWhiteSpace(resource.Source))
             {
+                if (typeof(T) == typeof(RigAnimation) && resource.Extension == ".nvpose")
+                {
+                    return (T)(object)AsAnimation(Read<RigPose>(resource));
+                }
+                if (typeof(T) == typeof(RigPose) && IsAnimation(resource))
+                {
+                    var motion = Read<RigAnimation>(resource);
+                    if (motion.Duration != 0)
+                    {
+                        throw RigBinding.Invalid(resource.Path);
+                    }
+                    var values = motion.Curves.ToDictionary(c => c.Property, c => c.Keys[0].NumericValue);
+                    return (T)(object)new RigPose(motion.Id, motion.RigId, values) { ExtensionData = motion.ExtensionData };
+                }
                 var content = IsMask(resource) ? DataAssetDocument.Parse(resource.Source)!.Read<T>() : IsMotion(resource)
                     ? RigMotionData.Read(resource.Source, IsAnimator(resource) ? RigAnimator.TYPE_ID : RigAnimation.TYPE_ID).Read<T>()
                     : JsonSerializer.Deserialize<T>(resource.Source, options);
@@ -63,7 +77,7 @@ public static class RigResources
                     RigAnimation animation => resource.Extension == ".nvanim" && animation.Id == resource.Id &&
                         animation.RigId != Guid.Empty && ValidAnimation(animation),
                     RigAnimator animator => IsAnimator(resource) && animator.Id == resource.Id && RigValidation.Controller(animator),
-                    RigPose pose => resource.Extension == ".nvpose" && pose.Id == resource.Id && pose.RigId != Guid.Empty && pose.Values is not null,
+                    RigPose pose => resource.Extension == ".nvpose" && pose.Id == resource.Id && ValidPose(pose),
                     _ => false
                 })
                 {
@@ -81,7 +95,7 @@ public static class RigResources
     // Asset previews scrub the source without constructing a timeline playback.
     internal static bool ValidAnimation(RigAnimation animation)
     {
-        if (!double.IsFinite(animation.Duration) || animation.Duration <= 0 || animation.Curves is null)
+        if (!double.IsFinite(animation.Duration) || animation.Duration < 0 || animation.Curves is null)
         {
             return false;
         }
@@ -96,7 +110,8 @@ public static class RigResources
             var channels = RigChannels.IsVector(curve.Property) ? 2 : 1;
             foreach (var key in curve.Keys)
             {
-                if (key is null || !key.IsValid || key.Time <= previous || key.Channels != channels)
+                if (key is null || !key.IsValid || key.Time <= previous || key.Channels != channels ||
+                    animation.Duration == 0 && key.Time != 0)
                 {
                     return false;
                 }

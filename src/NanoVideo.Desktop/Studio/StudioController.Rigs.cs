@@ -108,7 +108,7 @@ internal sealed partial class StudioController
 
     private void PreviewRigResource(ProjectResource resource)
     {
-        var pose = resource.Extension == ".nvpose" ? RigResources.Read<RigPose>(resource) : null;
+        var pose = RigResources.IsPose(resource) ? RigResources.Read<RigPose>(resource) : null;
         var animation = pose is null ? RigResources.Read<RigAnimation>(resource) : null;
         var id = pose?.RigId ?? animation!.RigId;
         var source = Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing) ?? throw RigBinding.Invalid(id);
@@ -130,6 +130,7 @@ internal sealed partial class StudioController
                 () => Document.Assets.Where(image => image.Kind == AssetKind.Image).ToArray(), Image, Apply,
                 motion => _ = RunAsync(() => ResourceCommandAsync("EditMotion", motion)), ResourceLog(resource));
             model.ShowFileExtensions = host.Settings.ShowFileExtensions;
+            model.Resource = resource;
             RigEditorState.Restore(model, owner.Recall(key, "closed:" + key));
             rigEditors.Add(id, model);
             Changed += Refresh;
@@ -163,8 +164,13 @@ internal sealed partial class StudioController
                 return;
             }
             var current = Document.Resources.FirstOrDefault(r => r.Id == id && !r.Missing);
+            if (current is not null)
+            {
+                vm.Resource = current;
+            }
             if (current?.Source == resource.Source)
             {
+                resource = current;
                 vm.RefreshPreview(Document);
                 return;
             }
@@ -217,7 +223,7 @@ internal sealed partial class StudioController
                 }
             }
             var affected = affectedClips.Select(item => item.Title).ToArray();
-            if (affected.Length > 0 && await Choose(Window, RigEditorTitle(resource),
+            if (affected.Length > 0 && await Choose(Window, RigEditorTitle(resource, includeFile: true),
                 UiLanguage.Format("Rig.Affected", affected.Length, string.Join(Environment.NewLine, affected)),
                 UiLanguage.Get("Apply"), UiLanguage.Get("Cancel")) != 1)
             {
@@ -329,7 +335,7 @@ internal sealed partial class StudioController
     private async Task<bool> ResolveRigAsync(RigEditorViewModel vm, Window owner, bool deferDiscard = false)
     {
         var title = Document.Resources.FirstOrDefault(r => r.Id == vm.Draft.Id) is { } resource
-            ? RigEditorTitle(resource) : UiLanguage.Get("Rig.Title");
+            ? RigEditorTitle(resource, includeFile: true) : $"{UiLanguage.Get("Rig.Title")} · {vm.DraftName}";
         switch (await Choose(owner, title, UiLanguage.Get("Rig.Close"),
             UiLanguage.Get("Apply"), UiLanguage.Get("Discard"), UiLanguage.Get("Cancel")))
         {
@@ -415,7 +421,7 @@ internal sealed partial class StudioController
         var choices = new List<(Guid? Id, string Name)> { (null, UiLanguage.Get("ComponentAssetEmpty")) };
         foreach (var resource in document.Resources)
         {
-            if (!resource.Missing && (pose ? resource.Extension == ".nvpose" : RigResources.IsMotion(resource)))
+            if (!resource.Missing && (pose ? RigResources.IsPose(resource) : RigResources.IsMotion(resource)))
             {
                 choices.Add((resource.Id, resource.Name));
             }
@@ -514,8 +520,8 @@ internal sealed partial class StudioController
             var local = Math.Clamp(SequenceEditor.Now - clip.Start, 0, clip.Duration);
             var snapshot = LayerChannels.At(clip, local).Rig!;
             var frame = new RigPlayback(Document, rig).Evaluate(snapshot, clip.SourceTime(clip.Start + local));
-            CreateResource(UiLanguage.Get("Rig.Pose"), ".nvpose",
-                id => JsonSerializer.Serialize(new RigPose(id, rig.RigId, frame.Values), resourceJson));
+            CreateResource(UiLanguage.Get("Rig.Pose"), ".nvanim",
+                id => RigResources.Write(RigResources.AsAnimation(new(id, rig.RigId, frame.Values))), rig.RigId);
         }
         else
         {
@@ -529,7 +535,7 @@ internal sealed partial class StudioController
                 throw new InvalidOperationException(UiLanguage.Get("Rig.NoCurves"));
             }
             CreateResource(UiLanguage.Get("Rig.Motion"), ".nvanim",
-                id => RigResources.Write(new RigAnimation(id, rig.RigId, clip.Duration, [.. curves])));
+                id => RigResources.Write(new RigAnimation(id, rig.RigId, clip.Duration, [.. curves])), rig.RigId);
         }
         return Task.CompletedTask;
     }
