@@ -129,7 +129,7 @@ public sealed class BeatAnalysisTests(ITestOutputHelper output) : IDisposable
         WritePulses(6 * RATE, pulses, 0);
         using var source = await new TimelineAnalysisStore(root.FullName).OpenAsync(PathName);
         var initial = await store.AnalyzeAsync(source, new());
-        var directory = Path.Combine(root.FullName, "Caches", "beats", source.Key);
+        var directory = Path.Combine(root.FullName, "Caches", "Beats", source.Key);
         var file = Assert.Single(Directory.GetFiles(directory, "*.json"));
         File.SetLastWriteTimeUtc(file, new DateTime(2020, 2, 3, 0, 0, 0, DateTimeKind.Utc));
         var stamp = File.GetLastWriteTimeUtc(file);
@@ -137,7 +137,7 @@ public sealed class BeatAnalysisTests(ITestOutputHelper output) : IDisposable
         File.Copy(PathName, copy);
         Assert.Equal(initial.Points, (await store.AnalyzeAsync(copy)).Points);
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(file));
-        Assert.Single(Directory.GetFiles(Path.Combine(root.FullName, "Caches", "audio"), "*.f32"));
+        Assert.Single(Directory.GetFiles(Path.Combine(root.FullName, "Caches", "Audio"), "*.f32"));
         var adjusted = initial.Move(2, 1.1);
         Assert.NotEqual(adjusted.Points, (await store.AnalyzeAsync(copy)).Points);
         var options = new BeatAnalysisOptions(110, 130);

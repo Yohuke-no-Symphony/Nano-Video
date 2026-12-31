@@ -21,7 +21,7 @@ internal sealed class MediaCache
         source = file.FullName;
         length = file.Length;
         modified = file.LastWriteTimeUtc;
-        prefix = ProjectCache.Resolve(projectDirectory, "imports", key);
+        prefix = ProjectCache.Resolve(projectDirectory, ProjectCache.IMPORTS, key);
     }
 
     public static async Task<MediaCache> OpenAsync(string directory, string path, string recipe, CancellationToken token,

@@ -58,7 +58,7 @@ public static partial class ScriptWorkspace
                 items.Add(new XElement("Reference", new XAttribute("Include", EscapePath(Path.GetFileNameWithoutExtension(library.Name))),
                     new XAttribute("HintPath", EscapePath(library.Path))));
             }
-            sync.AddProject(name, ProjectXml(document, group.Name, items));
+            sync.AddProject(name, ProjectXml(document, group.Name, items, sync));
             var guid = new Guid(Convert.FromHexString(WorkspaceFile.Hash(name)[..32])).ToString("B").ToUpperInvariant();
             entries.AppendLine($"Project(\"{{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}}\") = \"{group.Name}\", \"{name}\", \"{guid}\"")
                 .AppendLine("EndProject");
@@ -84,8 +84,12 @@ public static partial class ScriptWorkspace
         return project;
     }
 
-    private static string ProjectXml(ProjectDocument document, string assembly, XElement items)
+    private static string ProjectXml(ProjectDocument document, string assembly, XElement items, WorkspaceSync sync)
     {
+        if (assembly == ScriptAssemblyPlan.DEFAULT_NAME)
+        {
+            items.Add(MarkupReferences(document, sync));
+        }
         foreach (var reference in ScriptLanguage.ReferenceAssemblies)
         {
             var id = reference.GetName().Name!;
@@ -96,8 +100,8 @@ public static partial class ScriptWorkspace
         // Set both paths before SDK props choose the NuGet extensions directory.
         return new XElement("Project",
             new XElement("PropertyGroup",
-                new XElement("BaseIntermediateOutputPath", $"{WorkspaceSync.CACHE_PATH}/obj/{assembly}/"),
-                new XElement("BaseOutputPath", $"{WorkspaceSync.CACHE_PATH}/bin/")),
+                new XElement("BaseIntermediateOutputPath", $"{WorkspaceSync.CACHE_PATH}/{ProjectCache.OBJ}/{assembly}/"),
+                new XElement("BaseOutputPath", $"{WorkspaceSync.CACHE_PATH}/{ProjectCache.BIN}/")),
             new XElement("Import", new XAttribute("Project", "Sdk.props"), new XAttribute("Sdk", "Microsoft.NET.Sdk")),
             new XElement("PropertyGroup",
                 new XElement("AssemblyName", assembly), new XElement("TargetFramework", "net10.0"),

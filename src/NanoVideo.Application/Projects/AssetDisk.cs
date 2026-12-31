@@ -40,7 +40,18 @@ public static class AssetDisk
             {
                 throw new InvalidDataException(LanguageCatalog.Format("ProjectInvalidFileLocation", relative));
             }
-            return ProjectCache.Resolve(directory, "imported", "objects", Path.GetFileName(relative));
+            var name = Path.GetFileName(relative);
+            var output = ProjectCache.Resolve(directory, ProjectCache.IMPORTED, ProjectCache.OBJECTS, name);
+            // Read-only snapshots and the initial open check can precede cache directory migration.
+            if (!File.Exists(output))
+            {
+                var legacy = ProjectCache.Resolve(directory, "imported", "objects", name);
+                if (File.Exists(legacy))
+                {
+                    return legacy;
+                }
+            }
+            return output;
         }
         var path = Path.GetFullPath(relative, directory);
         CheckPath(directory, path);

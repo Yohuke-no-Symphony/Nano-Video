@@ -12,6 +12,34 @@ public sealed class MediaImportTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-media-import-");
 
+    [Theory]
+    [InlineData(0, PreviewPrecision.Full)]
+    [InlineData(32, PreviewPrecision.Compact)]
+    public async Task EditorTextureMatchesTheImportedBaseLevelWithoutPreparingPreviewLevels(int max, PreviewPrecision precision)
+    {
+        var path = Path.Combine(root.FullName, "texture.png");
+        using var pixels = new SKBitmap(127, 65);
+        pixels.Erase(SKColors.Transparent);
+        using (var canvas = new SKCanvas(pixels))
+        using (var paint = new SKPaint { Color = new SKColor(35, 140, 128, 180), IsAntialias = true })
+        {
+            canvas.DrawCircle(60, 32, 30, paint);
+        }
+        using var encoded = pixels.Encode(SKEncodedImageFormat.Png, 100);
+        await File.WriteAllBytesAsync(path, encoded.ToArray());
+        var settings = new MediaImportSettings { MaxImageSize = max, Precision = precision, BleedTransparentEdges = true };
+        using var texture = await ImportedImage.ReadTextureAsync(root.FullName, path, settings, default);
+        var cache = Path.Combine(root.FullName, "Caches", "Imports");
+        Assert.Empty(Directory.GetFiles(cache, "*.webp"));
+        Assert.Equal(max == 0 ? 1 : 2, Directory.GetFiles(cache, "*.bgra").Length);
+        using var full = await ImportedImage.OpenAsync(root.FullName, path, settings, default);
+        Assert.True(full.HasMipmaps);
+        using var actual = texture.PeekPixels();
+        using var expected = full.Image.PeekPixels();
+        Assert.Equal(expected.Info, actual.Info);
+        Assert.True(actual.GetPixelSpan().SequenceEqual(expected.GetPixelSpan()));
+    }
+
     [Fact]
     public async Task PixelCachePreservesOriginalBoundsRepairsDamageAndHonorsOverrides()
     {
@@ -33,7 +61,7 @@ public sealed class MediaImportTests : IDisposable
         });
         var original = AssetCatalog.Resolve(file, asset);
         await MediaImporter.PrepareAsync(root.FullName, asset, original, default);
-        var directory = Path.Combine(root.FullName, "Caches", "imports");
+        var directory = Path.Combine(root.FullName, "Caches", "Imports");
         Assert.NotEmpty(Directory.GetFiles(directory, "*.webp"));
         Assert.Equal(2, Directory.GetFiles(directory, "*.bgra").Length);
         Assert.Single(Directory.GetFiles(directory, "*.thumb"));
@@ -123,8 +151,8 @@ public sealed class MediaImportTests : IDisposable
         using var canvas = new SKCanvas(pixels);
         render(canvas);
         Assert.Equal(SKColors.Red, pixels.GetPixel(16, 8));
-        Assert.False(Directory.Exists(Path.Combine(frozen.File.DirectoryPath, "Caches", "imports")));
-        Assert.Equal(2, Directory.GetFiles(Path.Combine(file.DirectoryPath, "Caches", "imports"), "*.bgra").Length);
+        Assert.False(Directory.Exists(Path.Combine(frozen.File.DirectoryPath, "Caches", "Imports")));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(file.DirectoryPath, "Caches", "Imports"), "*.bgra").Length);
     }
 
     [Fact]

@@ -99,7 +99,7 @@ public sealed class AssetImportCacheTests : IDisposable
         }
         file = AssetDatabase.Refresh(file);
         await Prepare(file);
-        var folder = Path.Combine(file.DirectoryPath, "Caches", "imports");
+        var folder = Path.Combine(file.DirectoryPath, "Caches", "Imports");
         var thumbnail = Assert.Single(Directory.GetFiles(folder, "*.thumb"));
         File.Delete(thumbnail);
         Assert.True((await Prepare(file)).RebuiltAssets > 0);

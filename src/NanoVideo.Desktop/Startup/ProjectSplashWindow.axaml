@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterOwner" WindowDecorations="None" ShowInTaskbar="False"
         CanResize="False" CanMaximize="False" CanMinimize="False"
         Background="{DynamicResource WorkbenchSurface}">
-  <Grid RowDefinitions="232,*">
+  <Grid RowDefinitions="232,*" Background="Transparent" PointerPressed="OnMovePressed">
     <Panel ClipToBounds="True" IsHitTestVisible="False">
       <Panel.Background>
         <LinearGradientBrush StartPoint="0%,0%" EndPoint="95%,100%">

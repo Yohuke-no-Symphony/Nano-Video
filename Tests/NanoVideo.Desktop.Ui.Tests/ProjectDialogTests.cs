@@ -630,7 +630,7 @@ public sealed class ProjectDialogTests : IDisposable
             Assert.Contains(stages, item => item is { Stage: "ComputingSpectrum", Fraction: 1 });
             Assert.Contains(stages, item => item is { Stage: "NormalizingSpectrum", Fraction: null });
             Assert.Contains(stages, item => item is { Stage: "SavingSpectrum", Fraction: null });
-            Assert.Single(Directory.GetFiles(Path.Combine(file.DirectoryPath, "Caches", "spectrum"), "*.spectrum"));
+            Assert.Single(Directory.GetFiles(Path.Combine(file.DirectoryPath, "Caches", "Spectrum"), "*.spectrum"));
             stages.Clear();
             await OpenAsync();
             Assert.Contains(stages, item => item.Stage == "CheckingSpectrum");

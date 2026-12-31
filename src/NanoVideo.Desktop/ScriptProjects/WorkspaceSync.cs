@@ -8,8 +8,7 @@ namespace NanoVideo.Desktop.ScriptProjects;
 
 internal sealed class WorkspaceSync
 {
-    private const string IDE = "ide";
-    internal const string CACHE_PATH = ProjectCache.FOLDER_NAME + "/" + IDE;
+    internal const string CACHE_PATH = ProjectCache.FOLDER_NAME + "/" + ProjectCache.IDE;
 
     private readonly string project;
     private readonly string folder;
@@ -31,7 +30,7 @@ internal sealed class WorkspaceSync
         folder = Path.GetDirectoryName(project)!;
         WorkspaceFile.RejectLink(folder);
         WorkspaceFile.RejectLink(project);
-        manifest = ProjectCache.Resolve(folder, IDE, $"{Path.GetFileName(project)}.sync.json");
+        manifest = ProjectCache.Resolve(folder, ProjectCache.IDE, $"{Path.GetFileName(project)}.sync.json");
         var data = WorkspaceFile.Read(manifest);
         if (data is null)
         {
@@ -134,18 +133,20 @@ internal sealed class WorkspaceSync
         Add(name, Encoding.UTF8.GetBytes(ScriptSource.Encode(script)), current, sourceHash);
     }
 
-    internal static string ReferencePath(string assemblyName) => $"{CACHE_PATH}/lib/{assemblyName}.dll";
+    internal void AddReference(Assembly assembly) =>
+        AddReference(assembly.GetName().Name!, File.ReadAllBytes(assembly.Location));
 
-    internal void AddReference(Assembly assembly)
+    internal static string ReferencePath(string assemblyName) => $"{CACHE_PATH}/{ProjectCache.LIB}/{assemblyName}.dll";
+
+    internal void AddReference(string assemblyName, byte[] data)
     {
-        var data = File.ReadAllBytes(assembly.Location);
-        var file = assembly.GetName().Name + ".dll";
+        var file = assemblyName + ".dll";
         var name = $"lib/{file}";
         if (legacyManifest is not null && baseline.TryGetValue(name, out var last))
         {
             legacyReferences[file] = last.FileHash;
         }
-        var path = ProjectCache.Resolve(folder, IDE, "lib", file);
+        var path = ProjectCache.Resolve(folder, ProjectCache.IDE, ProjectCache.LIB, file);
         var actual = WorkspaceFile.Read(path) is { } bytes ? WorkspaceFile.Hash(bytes) : null;
         var hash = WorkspaceFile.Hash(data);
         if (actual != hash)
@@ -221,11 +222,11 @@ internal sealed class WorkspaceSync
             return;
         }
         WorkspaceFile.RejectLink(folder);
-        Directory.CreateDirectory(ProjectCache.Resolve(folder, IDE, "lib"));
+        Directory.CreateDirectory(ProjectCache.Resolve(folder, ProjectCache.IDE, ProjectCache.LIB));
         foreach (var item in pending)
         {
             WorkspaceFile.RejectLink(folder);
-            _ = ProjectCache.Resolve(folder, IDE, "lib");
+            _ = ProjectCache.Resolve(folder, ProjectCache.IDE, ProjectCache.LIB);
             item.Commit();
         }
         if (legacyManifest is not null && WorkspaceFile.Read(legacyManifest) is { } previous && WorkspaceFile.Hash(previous) == legacyHash)

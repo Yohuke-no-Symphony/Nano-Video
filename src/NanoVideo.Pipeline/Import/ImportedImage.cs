@@ -38,9 +38,18 @@ internal sealed class ImportedImage : IDisposable
     internal static async Task<SKImage> ReadTextureAsync(string directory, string path, MediaImportSettings settings,
         CancellationToken token)
     {
-        using var image = await OpenAsync(directory, path, settings, token).ConfigureAwait(false);
-        using var pixels = image.Image.PeekPixels();
-        return SKImage.FromPixelCopy(pixels.Info, pixels.GetPixels(), pixels.RowBytes);
+        settings.Validate();
+        var cache = await CacheAsync(directory, path, settings, token).ConfigureAwait(false);
+        var original = await ReadOriginalAsync(cache, path, settings, token).ConfigureAwait(false);
+        var target = BaseSize(original, settings.MaxImageSize);
+        if (target.Width == original.Width && target.Height == original.Height)
+        {
+            return original;
+        }
+        using (original)
+        {
+            return await LevelAsync(cache, original, target, settings.Filter, token).ConfigureAwait(false);
+        }
     }
 
     internal static async Task<byte[]> ReadThumbnailAsync(string directory, string path, MediaImportSettings settings,
@@ -59,15 +68,8 @@ internal sealed class ImportedImage : IDisposable
     {
         settings.Validate();
         var cache = await CacheAsync(directory, path, settings, token, force).ConfigureAwait(false);
-        using var codec = SKCodec.Create(path) ?? throw Invalid(path);
-        var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-        var bytes = await cache.ReadAsync("bgra", () => Task.Run(() => Decode(codec, info, settings, token), token), token)
-            .ConfigureAwait(false);
-        if (bytes.LongLength != (long)info.Width * info.Height * 4)
-        {
-            throw Invalid(path);
-        }
-        var result = new ImportedImage(SKImage.FromPixelCopy(info, bytes), settings);
+        var image = await ReadOriginalAsync(cache, path, settings, token).ConfigureAwait(false);
+        var result = new ImportedImage(image, settings);
         try
         {
             await result.BuildLevelsAsync(cache, token).ConfigureAwait(false);
@@ -84,24 +86,45 @@ internal sealed class ImportedImage : IDisposable
         }
     }
 
+    private static async Task<SKImage> ReadOriginalAsync(MediaCache cache, string path, MediaImportSettings settings,
+        CancellationToken token)
+    {
+        using var codec = SKCodec.Create(path) ?? throw Invalid(path);
+        var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var bytes = await cache.ReadAsync("bgra", () => Task.Run(() => Decode(codec, info, settings, token), token), token)
+            .ConfigureAwait(false);
+        if (bytes.LongLength != (long)info.Width * info.Height * 4)
+        {
+            throw Invalid(path);
+        }
+        return SKImage.FromPixelCopy(info, bytes);
+    }
+
+    private static SKSizeI BaseSize(SKImage original, int max)
+    {
+        var size = new SKSizeI(original.Width, original.Height);
+        var side = Math.Max(size.Width, size.Height);
+        if (max <= 0 || max >= side)
+        {
+            return size;
+        }
+        var scale = (double)max / side;
+        return new(Math.Max(1, (int)Math.Round(size.Width * scale)), Math.Max(1, (int)Math.Round(size.Height * scale)));
+    }
+
     private async Task BuildLevelsAsync(MediaCache cache, CancellationToken token)
     {
-        var max = settings.MaxImageSize;
-        var size = LogicalSize;
-        var current = Original;
-        if (max > 0 && max < Math.Max(size.Width, size.Height))
-        {
-            var scale = (double)max / Math.Max(size.Width, size.Height);
-            size = new(Math.Max(1, (int)Math.Round(size.Width * scale)), Math.Max(1, (int)Math.Round(size.Height * scale)));
-            current = await LevelAsync(current, size).ConfigureAwait(false);
-        }
+        var size = BaseSize(Original, settings.MaxImageSize);
+        var current = size == LogicalSize ? Original :
+            await LevelAsync(cache, Original, size, settings.Filter, token).ConfigureAwait(false);
         levels.Add(current);
         if (settings.Mipmaps)
         {
             while (size.Width > 1 || size.Height > 1)
             {
                 size = new(Math.Max(1, size.Width / 2), Math.Max(1, size.Height / 2));
-                current = await LevelAsync(current, size, settings.Precision == PreviewPrecision.Full).ConfigureAwait(false);
+                current = await LevelAsync(cache, current, size, settings.Filter, token,
+                    settings.Precision == PreviewPrecision.Full).ConfigureAwait(false);
                 levels.Add(current);
                 if (settings.Precision == PreviewPrecision.Compact)
                 {
@@ -114,23 +137,24 @@ internal sealed class ImportedImage : IDisposable
                 }
             }
         }
+    }
 
-        async Task<SKImage> LevelAsync(SKImage previous, SKSizeI target, bool persist = true)
+    private static async Task<SKImage> LevelAsync(MediaCache cache, SKImage previous, SKSizeI target,
+        ImageFilter filter, CancellationToken token, bool persist = true)
+    {
+        token.ThrowIfCancellationRequested();
+        byte[] Generate() => Scale(previous, target, filter, token);
+        // Keep exact levels for paused frames but only write compressed preview levels in compact mode.
+        var pixels = persist
+            ? await cache.ReadAsync($"{target.Width}x{target.Height}.bgra", () => Task.FromResult(Generate()), token)
+                .ConfigureAwait(false)
+            : Generate();
+        var info = new SKImageInfo(target.Width, target.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        if (pixels.LongLength != (long)info.Width * info.Height * 4)
         {
-            token.ThrowIfCancellationRequested();
-            byte[] Generate() => Scale(previous, target, settings.Filter, token);
-            // Keep exact levels for paused frames but only write compressed preview levels in compact mode.
-            var pixels = persist
-                ? await cache.ReadAsync($"{target.Width}x{target.Height}.bgra", () => Task.FromResult(Generate()), token)
-                    .ConfigureAwait(false)
-                : Generate();
-            var info = new SKImageInfo(target.Width, target.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-            if (pixels.LongLength != (long)info.Width * info.Height * 4)
-            {
-                throw Invalid("BGRA");
-            }
-            return SKImage.FromPixelCopy(info, pixels);
+            throw Invalid("BGRA");
         }
+        return SKImage.FromPixelCopy(info, pixels);
     }
 
     private static byte[] Decode(SKCodec codec, SKImageInfo info, MediaImportSettings settings, CancellationToken token)

@@ -7,12 +7,23 @@ namespace NanoVideo.Application.Projects;
 internal static class ProjectCacheUpgrade
 {
     private const string LEGACY = "caches";
+    private static readonly (string Previous, string Current)[] folders =
+    [
+        ("audio", ProjectCache.AUDIO), ("beats", ProjectCache.BEATS),
+        ("timeline-audio", ProjectCache.TIMELINE_AUDIO), ("spectrum", ProjectCache.SPECTRUM),
+        ("imports", ProjectCache.IMPORTS), ("imported", ProjectCache.IMPORTED), ("ide", ProjectCache.IDE)
+    ];
 
     internal static bool Apply(ProjectFile file)
     {
         var directory = file.DirectoryPath;
         RenameCache(directory);
-        var restored = false;
+        var cache = ProjectCache.Resolve(directory);
+        var restored = RenameFolders(directory, cache, folders);
+        restored |= RenameFolders(directory, ProjectCache.Resolve(directory, ProjectCache.IMPORTED),
+            [("objects", ProjectCache.OBJECTS)]);
+        RenameFolders(directory, ProjectCache.Resolve(directory, ProjectCache.IDE),
+            [("lib", ProjectCache.LIB), ("bin", ProjectCache.BIN), ("obj", ProjectCache.OBJ)]);
         var children = file.Document.Assets.Select(item => (item.Id, item.Path, item.Origin))
             .Concat(file.Document.Resources.Select(item => (item.Id, item.Path, item.Origin)));
         foreach (var (id, relative, origin) in children)
@@ -63,12 +74,40 @@ internal static class ProjectCacheUpgrade
             return;
         }
         AssetDisk.CheckPath(directory, source);
-        if (Directory.EnumerateFileSystemEntries(source).Any(path => Path.GetFileName(path) is not
-            ("audio" or "timeline-audio" or "spectrum" or "beats" or "imports" or "imported" or "ide" or
-            "ScriptAssemblies" or ".DS_Store" or "Thumbs.db")))
+        if (Directory.EnumerateFileSystemEntries(source).Select(Path.GetFileName).Any(name =>
+            name is not (ProjectCache.SCRIPT_ASSEMBLIES or ProjectCache.ASSET_DATABASE or ".DS_Store" or "Thumbs.db") &&
+            !folders.Any(pair => pair.Previous == name || pair.Current == name)))
         {
             return;
         }
         Directory.Move(source, ProjectCache.Resolve(directory));
+    }
+
+    private static bool RenameFolders(string directory, string parent, (string Previous, string Current)[] changes)
+    {
+        if (!Directory.Exists(parent))
+        {
+            return false;
+        }
+        // Only look at the spelling of directory entries. Directory.Exists can match both spellings.
+        var names = Directory.EnumerateFileSystemEntries(parent).Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        var restored = false;
+        foreach (var (previous, current) in changes)
+        {
+            if (!names.Contains(previous) || names.Contains(current))
+            {
+                continue;
+            }
+            var from = Path.Combine(parent, previous);
+            var to = Path.Combine(parent, current);
+            AssetDisk.CheckPath(directory, from);
+            AssetDisk.CheckPath(directory, to);
+            if (Directory.Exists(from))
+            {
+                Directory.Move(from, to);
+                restored |= current is ProjectCache.IMPORTED or ProjectCache.OBJECTS;
+            }
+        }
+        return restored;
     }
 }

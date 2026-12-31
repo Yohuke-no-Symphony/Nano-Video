@@ -120,6 +120,23 @@ public static class ScriptFiles
 
     public static ProjectFile Refresh(ProjectFile file) => AssetDatabase.Refresh(file, reloadDocuments: false);
 
+    public static bool HasExternalChanges(ProjectFile file)
+    {
+        foreach (var script in file.Document.Scripts)
+        {
+            if (script.Path is null || script.Missing)
+            {
+                continue;
+            }
+            var path = Resolve(file, script.Path);
+            if (!File.Exists(path) || Hash(File.ReadAllText(path, utf8)) != script.SourceHash)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static string Resolve(ProjectFile file, string relative)
     {
         if (!relative.StartsWith(ROOT + "/", StringComparison.Ordinal) || relative.Contains('\\') ||

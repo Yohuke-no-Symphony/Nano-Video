@@ -25,7 +25,7 @@ public sealed class MediaImportAudioTests
             Assets = [asset],
             Sequence = new() { Tracks = [new(Guid.NewGuid(), "Test", TrackKind.Standard) { Clips = [clip] }] }
         };
-        var root = Path.Combine(input.DirectoryPath, "Caches", "audio");
+        var root = Path.Combine(input.DirectoryPath, "Caches", "Audio");
         var cache = new AudioSourceCache(root);
         using var dry = await cache.LoadAsync(input.Path);
         using var processed = await cache.LoadAsync(input.Path, settings: settings);

@@ -56,7 +56,7 @@ internal sealed partial class FramePipeline
         foreach (var input in document.Assets.Where(a => required.Contains(a.Id)))
         {
             spectra[input.Id] = await DualWindowSpectrum.LoadCachedAsync(AssetCatalog.ResolvePlayback(file, input),
-                document.FrameRate, ProjectCache.Resolve(file.CacheProjectDirectory, "spectrum"), progress, token,
+                document.FrameRate, ProjectCache.Resolve(file.CacheProjectDirectory, ProjectCache.SPECTRUM), progress, token,
                 input.ImportSettings, cache)
                 .ConfigureAwait(false);
         }

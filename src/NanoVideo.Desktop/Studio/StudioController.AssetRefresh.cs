@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.ScriptProjects;
@@ -40,8 +41,7 @@ internal sealed partial class StudioController
     {
         var root = Path.Combine(file.DirectoryPath, "Assets");
         var files = new Dictionary<string, (long, long)>();
-        var manifest = new FileInfo(file.Path);
-        files[file.Path] = manifest.Exists ? (manifest.Length, manifest.LastWriteTimeUtc.Ticks) : (-1, 0);
+        files[file.Path] = FileStamp(file.Path);
         if (Directory.Exists(root))
         {
             foreach (var path in Directory.EnumerateFileSystemEntries(root, "*", new EnumerationOptions
@@ -53,11 +53,16 @@ internal sealed partial class StudioController
                 {
                     continue;
                 }
-                var info = new FileInfo(path);
-                files[path] = info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : (-1, 0);
+                files[path] = FileStamp(path);
             }
         }
         return files;
+    }
+
+    private static (long Size, long Modified) FileStamp(string path)
+    {
+        var info = new FileInfo(path);
+        return info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : (-1, 0);
     }
 
     private void RememberAssetState()
@@ -211,7 +216,73 @@ internal sealed partial class StudioController
         }, restrictEditing: false, canCancel: true, keepHistory: false, resource: file.Path);
     }
 
-    internal Task RefreshAssetsAsync() => RefreshAssetsAsync(automatic: false);
+    private static bool IsAssetIndexCurrent(ProjectFile file, IReadOnlyCollection<AssetInfo> assets,
+        Dictionary<string, (long Size, long Modified)> previous)
+    {
+        var next = Observe(file);
+        if (next.Count != previous.Count || next.Any(pair => !previous.TryGetValue(pair.Key, out var stamp) || stamp != pair.Value))
+        {
+            return false;
+        }
+
+        // Opening without auto-refresh observes unregistered files too. Check coverage against the published tree.
+        var count = 0;
+        foreach (var asset in assets)
+        {
+            if (asset.Id == AssetFolders.Root || asset.Path is null || asset.ParentAssetId is not null)
+            {
+                continue;
+            }
+            var path = Path.GetFullPath(asset.Path, file.DirectoryPath);
+            if (!next.ContainsKey(path))
+            {
+                if (asset.Missing)
+                {
+                    continue;
+                }
+                return false;
+            }
+            if (asset.Missing || !next.ContainsKey(path + ".meta"))
+            {
+                return false;
+            }
+            count++;
+        }
+        // A tool can replace a document or script while preserving its length and timestamp.
+        return count == next.Keys.Count(path => path != file.Path && !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
+            && !TimelineFiles.HasExternalChanges(file) && !ScriptFiles.HasExternalChanges(file);
+    }
+
+    private bool NeedsScriptProjectSync(ProjectFile file) => model.ScriptProjectError is not null ||
+        !System.IO.File.Exists(ScriptWorkspace.ProjectPath(file)) || !System.IO.File.Exists(ScriptWorkspace.SolutionPath(file));
+
+    internal async Task RefreshAssetsAsync()
+    {
+        if (File is not { } file)
+        {
+            return;
+        }
+        if (!HasPendingRefresh)
+        {
+            var previous = observedFiles;
+            var indexed = assets.Model.IndexedAssets;
+            var current = await Task.Run(() => IsAssetIndexCurrent(file, indexed, previous));
+            if (!ReferenceEquals(file, File) || closing)
+            {
+                return;
+            }
+            if (current && previous == observedFiles && !HasPendingRefresh)
+            {
+                if (NeedsScriptProjectSync(file))
+                {
+                    await Operations.RunAsync("Tasks.SyncScripts", _ => ReferenceEquals(file, File)
+                        ? SyncScriptProjectAsync(file) : Task.CompletedTask, keepHistory: false);
+                }
+                return;
+            }
+        }
+        await RefreshAssetsAsync(automatic: false);
+    }
 
     private async Task RefreshAssetsAsync(bool automatic)
     {
@@ -291,7 +362,16 @@ internal sealed partial class StudioController
                 return;
             }
             context.EnterCommit();
-            var refreshed = await Task.Run(() => prepared.Commit());
+            var refreshed = await Task.Run(() =>
+            {
+                var result = prepared.Commit();
+                // Merge only our own sidecars. External edits during indexing must remain visible to the next scan.
+                foreach (var path in prepared.Paths)
+                {
+                    snapshot[path] = FileStamp(path);
+                }
+                return result;
+            });
             if (!ReferenceEquals(file, File))
             {
                 return;
@@ -310,8 +390,7 @@ internal sealed partial class StudioController
                 historyNeedsRebase = true;
                 Apply(result);
             }
-            if (model.ScriptProjectError is not null || !System.IO.File.Exists(ScriptWorkspace.ProjectPath(file)) ||
-                !System.IO.File.Exists(ScriptWorkspace.SolutionPath(file)))
+            if (NeedsScriptProjectSync(file))
             {
                 await SyncScriptProjectAsync(File!);
             }

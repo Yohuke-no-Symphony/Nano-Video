@@ -13,7 +13,7 @@ public sealed class TimelineAnalysisTests(ITestOutputHelper output)
     public async Task ReusesStereoAndSourceDigestWithIndependentLeasesAndExactTailSamples()
     {
         using var input = new AudioFixture();
-        var root = Path.Combine(input.DirectoryPath, "Caches", "audio");
+        var root = Path.Combine(input.DirectoryPath, "Caches", "Audio");
         var cache = new AudioSourceCache(root);
         using var mono = await cache.LoadAsync(input.Path);
         var hash = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(input.Path)));
@@ -48,7 +48,7 @@ public sealed class TimelineAnalysisTests(ITestOutputHelper output)
     public async Task RechecksSourceWhenStereoIsMissingAndRejectsStalePreviewIdentity()
     {
         using var input = new AudioFixture();
-        using var mono = await new AudioSourceCache(Path.Combine(input.DirectoryPath, "Caches", "audio"))
+        using var mono = await new AudioSourceCache(Path.Combine(input.DirectoryPath, "Caches", "Audio"))
             .LoadAsync(input.Path);
         var store = new TimelineAnalysisStore(input.DirectoryPath);
         using var silence = new AudioFixture(silent: true);
@@ -259,7 +259,7 @@ public sealed class TimelineAnalysisTests(ITestOutputHelper output)
         // APFS supports sparse writes. On other file systems, test tail seeks without allocating gigabytes of samples.
         long count = OperatingSystem.IsMacOS() ? 2L * 3600 * 48000 : 3L * BLOCK + 77;
         var path = Path.Combine(input.DirectoryPath, $"stereo-48000-v2-sparse.{count * 8}.f32");
-        var directory = Path.Combine(input.DirectoryPath, "Caches", "timeline-audio");
+        var directory = Path.Combine(input.DirectoryPath, "Caches", "TimelineAudio");
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read,
             4096, FileOptions.RandomAccess | FileOptions.DeleteOnClose);
         using (var writer = new BinaryWriter(file, System.Text.Encoding.UTF8, leaveOpen: true))
@@ -328,7 +328,7 @@ public sealed class TimelineAnalysisTests(ITestOutputHelper output)
         var store = new TimelineAnalysisStore(input.DirectoryPath);
         using var source = await store.OpenAsync(input.Path);
         var original = await source.ReadAsync(0, true);
-        var root = Path.Combine(input.DirectoryPath, "Caches", "timeline-audio", source.Key);
+        var root = Path.Combine(input.DirectoryPath, "Caches", "TimelineAudio", source.Key);
         var path = Assert.Single(Directory.GetFiles(root, "*.block", SearchOption.AllDirectories));
         var bytes = await File.ReadAllBytesAsync(path);
         await source.ReadAsync(0, false);
@@ -382,7 +382,7 @@ public sealed class TimelineAnalysisTests(ITestOutputHelper output)
         Assert.Single(blocks, block => block.WasBuilt);
         Assert.True(blocks[0].Data.SequenceEqual(blocks[1].Data));
         Assert.True(blocks[0].Data.SequenceEqual(blocks[2].Data));
-        var root = Path.Combine(input.DirectoryPath, "Caches", "timeline-audio");
+        var root = Path.Combine(input.DirectoryPath, "Caches", "TimelineAudio");
         Assert.Single(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
     }
 

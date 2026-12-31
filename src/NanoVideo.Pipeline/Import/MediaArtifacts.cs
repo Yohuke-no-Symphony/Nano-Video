@@ -34,8 +34,8 @@ internal static class MediaArtifacts
         {
             return;
         }
-        Capture("imports", imports, changed.ToLookup(r => r.SourceHash!));
-        Capture("audio", audio, changed.ToLookup(r => AudioImport.Identity(r.SourceHash!, media[r.Asset.Id].ImportSettings)));
+        Capture(ProjectCache.IMPORTS, imports, changed.ToLookup(r => r.SourceHash!));
+        Capture(ProjectCache.AUDIO, audio, changed.ToLookup(r => AudioImport.Identity(r.SourceHash!, media[r.Asset.Id].ImportSettings)));
 
         void Capture(string folder, Regex pattern, ILookup<string, AssetImportRecord> owners)
         {
@@ -72,6 +72,6 @@ internal static class MediaArtifacts
     }
 
     private static string? Location(string directory, string name) =>
-        imports.IsMatch(name) ? ProjectCache.Resolve(directory, "imports", name) :
-        audio.IsMatch(name) ? ProjectCache.Resolve(directory, "audio", name) : null;
+        imports.IsMatch(name) ? ProjectCache.Resolve(directory, ProjectCache.IMPORTS, name) :
+        audio.IsMatch(name) ? ProjectCache.Resolve(directory, ProjectCache.AUDIO, name) : null;
 }

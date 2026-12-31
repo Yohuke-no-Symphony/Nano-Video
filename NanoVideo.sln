@@ -67,6 +67,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Templates", "src\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Compiler", "src\NanoVideo.Compiler\NanoVideo.Compiler.csproj", "{AF576669-7728-42EA-82E1-B6FA93383A0A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.EditorMarkup", "src\NanoVideo.EditorMarkup\NanoVideo.EditorMarkup.csproj", "{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -437,6 +439,18 @@ Global
 		{AF576669-7728-42EA-82E1-B6FA93383A0A}.Release|x64.Build.0 = Release|Any CPU
 		{AF576669-7728-42EA-82E1-B6FA93383A0A}.Release|x86.ActiveCfg = Release|Any CPU
 		{AF576669-7728-42EA-82E1-B6FA93383A0A}.Release|x86.Build.0 = Release|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Debug|x64.Build.0 = Debug|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Debug|x86.Build.0 = Debug|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Release|Any CPU.Build.0 = Release|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Release|x64.ActiveCfg = Release|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Release|x64.Build.0 = Release|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Release|x86.ActiveCfg = Release|Any CPU
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -472,5 +486,6 @@ Global
 		{E47121D1-B777-45BD-8CBF-5020C6C0631B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{5456D9DF-1890-4D0A-B0A2-4BD097326E86} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{AF576669-7728-42EA-82E1-B6FA93383A0A} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{82A3A4D8-CBFA-4919-B03D-3270BB5EF981} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

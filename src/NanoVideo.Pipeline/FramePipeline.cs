@@ -147,7 +147,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             decoderSelected = decoderSelected,
             animatorRate = animatorRate ?? document.FrameRate
         };
-        var cache = new AudioSourceCache(ProjectCache.Resolve(file.CacheProjectDirectory, "audio"));
+        var cache = new AudioSourceCache(ProjectCache.Resolve(file.CacheProjectDirectory, ProjectCache.AUDIO));
         try
         {
             var nodes = pipeline.programs.SelectMany(p => p.Value.Nodes.Select(node => (Graph: p.Key, Node: node)))

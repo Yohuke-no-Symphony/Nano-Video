@@ -1,5 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -25,7 +28,7 @@ public sealed class DesktopStartupTests : IDisposable
         ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault(name));
 
     [AvaloniaFact]
-    public async Task QueuedSplashCanCancelWithoutOpeningOrChangingRecentProjects()
+    public async Task QueuedSplashAllowsDraggingAndCancellingWithoutOpeningTheProject()
     {
         var host = new StudioHost(root.FullName);
         host.Configure(host.Settings with { MaximumConcurrentTasks = 1 });
@@ -45,8 +48,33 @@ public sealed class DesktopStartupTests : IDisposable
             Assert.Equal("Demo", splash.Model.ProjectName);
             Assert.Equal(UiLanguage.Get("Tasks.Queued"), splash.Model.Stage);
             Assert.True(splash.Model.CanCancel);
-            Assert.True(splash.GetVisualDescendants().OfType<ProgressBar>().Single().IsIndeterminate);
-            splash.Model.CancelCommand.Execute(null);
+            splash.UpdateLayout();
+            var bar = Assert.Single(splash.GetVisualDescendants().OfType<ProgressBar>());
+            Assert.True(bar.IsIndeterminate);
+
+            var handled = false;
+            splash.AddHandler(InputElement.PointerPressedEvent, (_, e) => handled = e.Handled,
+                RoutingStrategies.Bubble, handledEventsToo: true);
+            Point Center(Visual visual) => visual.TranslatePoint(new Rect(visual.Bounds.Size).Center, splash)!.Value;
+            var title = Assert.Single(splash.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == splash.Model.ProjectName);
+            var artwork = Assert.Single(splash.GetVisualDescendants().OfType<Image>());
+            var margin = new Point(4, splash.Bounds.Height - 4);
+            splash.MouseDown(margin, MouseButton.Right);
+            splash.MouseUp(margin, MouseButton.Right);
+            Assert.False(handled);
+            foreach (var point in new[] { new Point(30, 40), Center(artwork), Center(title), Center(bar), margin })
+            {
+                handled = false;
+                splash.MouseDown(point, MouseButton.Left);
+                splash.MouseUp(point, MouseButton.Left);
+                Assert.True(handled, $"Missing move area at {point}");
+                Assert.False(opening.IsCompleted);
+            }
+
+            var cancel = Assert.Single(splash.GetVisualDescendants().OfType<Button>());
+            var buttonCenter = Center(cancel);
+            splash.MouseDown(buttonCenter, MouseButton.Left);
+            splash.MouseUp(buttonCenter, MouseButton.Left);
             await opening.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.False(splash.IsVisible);
             Assert.Empty(home.OwnedWindows);
@@ -257,12 +285,16 @@ public sealed class DesktopStartupTests : IDisposable
         await startup.StartAsync(Project("Busy").Path);
         var studio = Assert.Single(host.Sessions);
         studio.Edit(studio.Document with { Name = "Changed" });
-        await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var job = studio.Operations.RunAsync("Tasks.ImportMedia", async context =>
-            await release.Task.WaitAsync(context.CancellationToken), canCancel: true);
+        var job = studio.Operations.RunAsync("Tasks.ImportMedia", context =>
+        {
+            started.SetResult();
+            return release.Task.WaitAsync(context.CancellationToken);
+        }, canCancel: true);
         try
         {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             var closing = studio.RequestCloseAsync();
             var prompt = Assert.Single(studio.Window.OwnedWindows);
             prompt.Close();

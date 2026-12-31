@@ -2,7 +2,7 @@
 
 English · [简体中文](architecture.zh-CN.md)
 
-`NanoVideo.sln` separates the product from tests in the `src` and `Tests` solution folders. Nineteen product projects target .NET 10. `Pipeline` composes the runtime shared by the hosts. The desktop and command line share project I/O, evaluation and export code.
+`NanoVideo.sln` separates the product from tests in the `src` and `Tests` solution folders. Twenty product projects target .NET 10. `Pipeline` composes the runtime shared by the hosts. The desktop and command line share project I/O, evaluation and export code.
 
 | Project | Direct product references | Responsibilities |
 | --- | --- | --- |
@@ -24,6 +24,7 @@ English · [简体中文](architecture.zh-CN.md)
 | Export.Worker | Core, Application, Media, Pipeline, Export, Rendering | Rendering and encoding in a separate process |
 | Mcp.Protocol | None | Local pipe messages, desktop window and capability descriptions, client and server configuration protocol |
 | Mcp | Mcp.Protocol | Standalone local MCP service for Streamable HTTP, authentication, instance routing and registration |
+| EditorMarkup | None | Reference assembly embedded in Desktop for IDE analysis of project AXAML. Keep the exposed controls and properties in sync with [EditorTemplate](../src/NanoVideo.Desktop/Editors/EditorTemplate.cs) |
 | Desktop | Core, Application, Timeline, Graph, Rendering, Media, Pipeline, Export, Scripting, Mcp.Protocol, Templates | Avalonia workbench, script authorization, playback, project sessions, desktop automation and command-line entry point. The build also produces Export.Worker and Mcp as separate processes |
 
 ## Engine and precompiled modules

@@ -117,6 +117,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         CurrentDirectory is { ReadOnly: false } folder ? folder.Id : AssetFolders.Root;
     public Guid ScriptFolder => CurrentFolder;
     public AssetTreeRow? Find(Guid id) => index.GetValueOrDefault(id);
+    internal IReadOnlyCollection<AssetInfo> IndexedAssets => descriptions.Values;
     public AssetInfo? Describe(Guid id) => descriptions.GetValueOrDefault(id) ?? DefaultFonts.Describe(id);
 
     public void SelectResource(Guid id)

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
@@ -12,6 +13,98 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class AssetCacheImportTests
 {
+    [AvaloniaFact]
+    public async Task RefreshCommandDoesNotIndexUnchangedFilesOrReplaceLocalEdits()
+    {
+        await using var fixture = new McpStudioFixture();
+        var studio = fixture.Studio;
+        await DrainAsync(studio);
+        var tree = Assert.IsType<AssetTreeView>(studio.Window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+        var project = ScriptWorkspace.ProjectPath(studio.File!);
+        File.Delete(project);
+        await CheckAsync();
+        Assert.True(File.Exists(project));
+
+        studio.Edit(studio.Document with { Width = studio.Document.Width + 1 });
+        await DrainAsync(studio);
+        await CheckAsync();
+        Assert.True(studio.Modified);
+
+        async Task CheckAsync()
+        {
+            var file = studio.File!;
+            var row = tree.Model.Find(studio.Document.TimelineId);
+            var revision = studio.Revision;
+            await CommandAsync(studio, "Refresh");
+            await DrainAsync(studio);
+            Assert.DoesNotContain(fixture.Host.Tasks.GetSnapshots(), task => task.Name == "Tasks.RefreshAssets");
+            Assert.Same(file, studio.File);
+            Assert.Same(row, tree.Model.Find(studio.Document.TimelineId));
+            Assert.Equal(revision, studio.Revision);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RefreshFindsUnindexedFilesAndDoesNotRescanItsOwnMetadata()
+    {
+        await using var fixture = new McpStudioFixture();
+        var studio = fixture.Studio;
+        fixture.Host.Configure(fixture.Host.Settings with { AutoRefreshAssets = false });
+        await DrainAsync(studio);
+        var file = studio.File!;
+        var folder = Directory.CreateDirectory(Path.Combine(file.DirectoryPath, "Assets", "Shaders"));
+        var path = Path.Combine(folder.FullName, "external.hlsli");
+        File.WriteAllText(path, "first");
+        studio.Attach(file);
+        await DrainAsync(studio);
+        await CommandAsync(studio, "Refresh");
+        await DrainAsync(studio);
+        Assert.Equal("first", Assert.Single(studio.Document.Resources).Source);
+        Assert.True(File.Exists(path + ".meta"));
+        Assert.True(File.Exists(folder.FullName + ".meta"));
+        var revision = studio.Revision;
+        await CommandAsync(studio, "Refresh");
+        Assert.Equal(revision, studio.Revision);
+        await CommandAsync(studio, "Save");
+
+        var saved = File.GetLastWriteTimeUtc(path);
+        File.WriteAllText(path, "other");
+        File.SetLastWriteTimeUtc(path, saved);
+        await CommandAsync(studio, "Refresh");
+        Assert.Equal("other", Assert.Single(studio.Document.Resources).Source);
+        await CommandAsync(studio, "Save");
+        File.Delete(path);
+        await studio.InspectAssetsAsync();
+        Assert.True(studio.HasPendingRefresh);
+        await CommandAsync(studio, "Refresh");
+        Assert.True(Assert.Single(studio.Document.Resources).Missing);
+        revision = studio.Revision;
+        await CommandAsync(studio, "Refresh");
+        Assert.Equal(revision, studio.Revision);
+    }
+
+    [AvaloniaFact]
+    public async Task RefreshReadsExternalScriptEditsWithUnchangedSizeAndTimestamp()
+    {
+        var script = new ScriptAsset(Guid.NewGuid(), "Code", "Helper", "public class Helper {}", [])
+        {
+            Path = "Assets/Helper.cs"
+        };
+        await using var fixture = new McpStudioFixture(ProjectDocument.CreateDefault("Code") with { Scripts = [script] });
+        var studio = fixture.Studio;
+        fixture.Host.Configure(fixture.Host.Settings with { AutoRefreshAssets = false });
+        await DrainAsync(studio);
+        var path = Path.Combine(studio.File!.DirectoryPath, script.Path);
+        var revision = studio.Revision;
+        await CommandAsync(studio, "Refresh");
+        Assert.Equal(revision, studio.Revision);
+        var saved = File.GetLastWriteTimeUtc(path);
+        File.WriteAllText(path, "public class Edited {}");
+        File.SetLastWriteTimeUtc(path, saved);
+        await CommandAsync(studio, "Refresh");
+        Assert.Equal("public class Edited {}", Assert.Single(studio.Document.Scripts).Source);
+    }
+
     [AvaloniaFact]
     public async Task WithoutMediaOpeningSavingAndRefreshingUpdateDiskRecords()
     {
@@ -93,7 +186,7 @@ public sealed class AssetCacheImportTests
         await DrainAsync(studio);
         Assert.True(File.Exists(Record(studio, script.Id)));
         Assert.True(File.Exists(Record(studio, studio.Document.TimelineId)));
-        Assert.True(File.Exists(Path.Combine(cache, "ide", "lib", "NanoVideo.Core.dll")));
+        Assert.True(File.Exists(Path.Combine(cache, "IDE", "Lib", "NanoVideo.Core.dll")));
         var assembly = Assert.Single(Directory.GetFiles(Path.Combine(cache, "ScriptAssemblies"), "Project.dll", SearchOption.AllDirectories));
         var old = DateTime.UnixEpoch.AddYears(45);
         File.SetLastWriteTimeUtc(assembly, old);

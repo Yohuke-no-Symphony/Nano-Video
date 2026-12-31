@@ -9,7 +9,6 @@ namespace NanoVideo.Scripting;
 // Snapshot exports use the owning project's cache. Standalone compilations have no project to write to.
 internal sealed class ScriptCache
 {
-    private const string ASSEMBLIES = "ScriptAssemblies";
     private static readonly string[] artifactFiles = ["checksum", "analysis.json", "Project.dll", "Project.pdb"];
     private readonly string? projectDirectory;
     private readonly string? userCache;
@@ -31,7 +30,7 @@ internal sealed class ScriptCache
 
     private string Resolve(string key, string name) => projectDirectory is null
         ? Path.Combine(userCache!, key, name)
-        : ProjectCache.Resolve(projectDirectory, ASSEMBLIES, key, name);
+        : ProjectCache.Resolve(projectDirectory, ProjectCache.SCRIPT_ASSEMBLIES, key, name);
 
     internal string? SymbolsPath(string key)
     {
@@ -145,7 +144,7 @@ internal sealed class ScriptCache
         var count = 0;
         try
         {
-            var root = ProjectCache.Resolve(projectDirectory, ASSEMBLIES);
+            var root = ProjectCache.Resolve(projectDirectory, ProjectCache.SCRIPT_ASSEMBLIES);
             if (!Directory.Exists(root))
             {
                 return 0;
@@ -172,7 +171,7 @@ internal sealed class ScriptCache
                     {
                         File.Delete(Resolve(key, name));
                     }
-                    Directory.Delete(ProjectCache.Resolve(projectDirectory, ASSEMBLIES, key));
+                    Directory.Delete(ProjectCache.Resolve(projectDirectory, ProjectCache.SCRIPT_ASSEMBLIES, key));
                     count++;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)

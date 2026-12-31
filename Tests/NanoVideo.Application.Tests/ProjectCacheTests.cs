@@ -34,11 +34,60 @@ public sealed class ProjectCacheTests : IDisposable
         var opened = plan.Complete(true);
         Assert.Contains("Caches", Directory.GetDirectories(directory).Select(Path.GetFileName));
         Assert.DoesNotContain("caches", Directory.GetDirectories(directory).Select(Path.GetFileName));
-        Assert.Equal("pcm", File.ReadAllText(Path.Combine(directory, "Caches", "audio", "samples.f32")));
+        Assert.Contains("Audio", Directory.GetDirectories(Path.Combine(directory, "Caches")).Select(Path.GetFileName));
+        Assert.Equal("pcm", File.ReadAllText(Path.Combine(directory, "Caches", "Audio", "samples.f32")));
         Assert.False(File.Exists(previous));
         Assert.Equal(data, File.ReadAllBytes(AssetCatalog.Resolve(opened, child)));
         Assert.Equal("user", File.ReadAllText(unrelated));
         Assert.Equal("original", File.ReadAllText(Path.Combine(directory, parent.Path)));
+    }
+
+    [Fact]
+    public void ConfirmedOpenNormalizesCacheFoldersOnceAndPreservesGeneratedObjects()
+    {
+        var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Existing"));
+        var cache = Path.Combine(project.DirectoryPath, "Caches");
+        var names = new Dictionary<string, string>
+        {
+            ["imports"] = "Imports", ["imported/objects"] = "Imported/Objects", ["audio"] = "Audio",
+            ["spectrum"] = "Spectrum", ["timeline-audio"] = "TimelineAudio", ["beats"] = "Beats",
+            ["ide/lib"] = "IDE/Lib", ["ide/bin"] = "IDE/Bin", ["ide/obj"] = "IDE/Obj",
+            ["ScriptAssemblies"] = "ScriptAssemblies", ["AssetDatabase"] = "AssetDatabase", ["personal"] = "personal"
+        };
+        foreach (var previous in names.Keys)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(cache, previous));
+            File.WriteAllText(Path.Combine(folder.FullName, "entry"), previous);
+        }
+        var plan = ProjectOpenPlan.Read(project.Path);
+        Assert.Contains("imported", Directory.GetDirectories(cache).Select(Path.GetFileName));
+        plan.Complete(refresh: false);
+        ProjectOpenPlan.Read(project.Path).Complete(refresh: true);
+        foreach (var (previous, current) in names)
+        {
+            var folder = cache;
+            foreach (var segment in current.Split('/'))
+            {
+                Assert.Contains(segment, Directory.GetDirectories(folder).Select(Path.GetFileName));
+                folder = Path.Combine(folder, segment);
+            }
+            Assert.Equal(previous, File.ReadAllText(Path.Combine(folder, "entry")));
+        }
+    }
+
+    [Fact]
+    public void ExistingDestinationIsNotMergedOrReplaced()
+    {
+        var project = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Collision"));
+        var cache = Path.Combine(project.DirectoryPath, "Caches");
+        foreach (var folder in new[] { "timeline-audio", "TimelineAudio" })
+        {
+            Directory.CreateDirectory(Path.Combine(cache, folder));
+            File.WriteAllText(Path.Combine(cache, folder, "entry"), folder);
+        }
+        ProjectOpenPlan.Read(project.Path).Complete(false);
+        Assert.Equal("timeline-audio", File.ReadAllText(Path.Combine(cache, "timeline-audio", "entry")));
+        Assert.Equal("TimelineAudio", File.ReadAllText(Path.Combine(cache, "TimelineAudio", "entry")));
     }
 
     [Fact]
@@ -57,8 +106,8 @@ public sealed class ProjectCacheTests : IDisposable
     public void RelativeProjectNamesResolveCachesWithoutCreatingThem()
     {
         var project = new ProjectFile("Scene.nvproj", ProjectDocument.CreateDefault("Scene"));
-        Assert.Equal(Path.Combine(Environment.CurrentDirectory, "Caches", "audio"),
-            ProjectCache.Resolve(project.CacheProjectDirectory, "audio"));
+        Assert.Equal(Path.Combine(Environment.CurrentDirectory, "Caches", "Audio"),
+            ProjectCache.Resolve(project.CacheProjectDirectory, ProjectCache.AUDIO));
     }
 
     [Fact]
@@ -69,7 +118,7 @@ public sealed class ProjectCacheTests : IDisposable
             return;
         }
         var cache = Directory.CreateDirectory(Path.Combine(root.FullName, "Caches"));
-        Directory.CreateSymbolicLink(Path.Combine(cache.FullName, "imported"), root.FullName);
+        Directory.CreateSymbolicLink(Path.Combine(cache.FullName, "Imported"), root.FullName);
         Assert.Throws<InvalidDataException>(() => AssetDisk.Resolve(root.FullName, "Assets/.nvimport-test.png"));
         File.CreateSymbolicLink(Path.Combine(cache.FullName, "other"), Path.Combine(root.FullName, "target"));
         Assert.Throws<InvalidDataException>(() => ProjectCache.Resolve(root.FullName, "other"));

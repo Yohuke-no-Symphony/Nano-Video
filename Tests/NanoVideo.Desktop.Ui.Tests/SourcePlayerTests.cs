@@ -45,8 +45,8 @@ public sealed class SourcePlayerTests : IDisposable
         Assert.Equal(4.8, source.PositionSeconds.TotalSeconds);
         source.Seek(6);
         Assert.Equal(5, source.PositionSeconds);
-        Assert.NotEmpty(Directory.GetFiles(Path.Combine(root.FullName, "Caches", "imports"), "*.bgra"));
-        Assert.False(Directory.Exists(Path.Combine(root.FullName, "Caches", "audio")));
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(root.FullName, "Caches", "Imports"), "*.bgra"));
+        Assert.False(Directory.Exists(Path.Combine(root.FullName, "Caches", "Audio")));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class SourcePlayerTests : IDisposable
         Assert.True(shared.HasBlock(0, false));
         Assert.True(shared.HasBlock(1, true));
         Assert.False((await shared.ReadAsync(1, true, Token)).WasBuilt);
-        Assert.Single(Directory.GetFiles(Path.Combine(root.FullName, "Caches", "audio"), "*.f32"));
+        Assert.Single(Directory.GetFiles(Path.Combine(root.FullName, "Caches", "Audio"), "*.f32"));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             source.AnalyzeAsync(0, 1, 64, false, new CancellationToken(true)));
         source.Dispose();
@@ -143,7 +143,7 @@ public sealed class SourcePlayerTests : IDisposable
         Assert.Equal(4, reduced.Height);
         Assert.Equal(.3, reduced.Seconds, 6);
         Assert.Equal(16, (await silent.GetFrameAsync(.85, Token))!.Height);
-        var cache = Path.Combine(root.FullName, "Caches", "audio");
+        var cache = Path.Combine(root.FullName, "Caches", "Audio");
         Assert.False(Directory.Exists(cache));
         asset = asset with { ImportSettings = asset.ImportSettings with { VideoAudio = true, Preload = false } };
         await MediaImporter.PrepareAsync(root.FullName, asset, path, Token);

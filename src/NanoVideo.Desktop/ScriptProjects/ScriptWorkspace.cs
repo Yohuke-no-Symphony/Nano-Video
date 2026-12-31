@@ -106,7 +106,7 @@ public static partial class ScriptWorkspace
         {
             items.Add(new XElement("None", new XAttribute("Include", EscapePath(fileItem.Path))));
         }
-        sync.AddProject(Path.GetFileName(project), ProjectXml(file.Document, ScriptAssemblyPlan.DEFAULT_NAME, items));
+        sync.AddProject(Path.GetFileName(project), ProjectXml(file.Document, ScriptAssemblyPlan.DEFAULT_NAME, items, sync));
         var solutionName = Path.GetFileNameWithoutExtension(project);
         var projectId = new Guid(Convert.FromHexString(WorkspaceFile.Hash(solutionName)[..32])).ToString("B").ToUpperInvariant();
         sync.AddSolution($$"""
@@ -129,6 +129,35 @@ public static partial class ScriptWorkspace
             """);
         sync.Commit();
         return project;
+    }
+
+    // EditorTemplate interprets the markup. Only IDEs need CLR types for its tags and properties.
+    private static IEnumerable<XElement> MarkupReferences(ProjectDocument document, WorkspaceSync sync)
+    {
+        if (!document.Resources.Any(resource => !resource.Missing && resource.Extension == ".axaml"))
+        {
+            yield break;
+        }
+        static XElement Reference(string name) => new("Reference", new XAttribute("Include", name),
+            new XAttribute("HintPath", WorkspaceSync.ReferencePath(name)), new XAttribute("Private", "false"),
+            new XAttribute("Condition", "'$(DesignTimeBuild)' == 'true'"));
+
+        const string MARKUP = "NanoVideo.EditorMarkup";
+        using var resource = typeof(ScriptWorkspace).Assembly.GetManifestResourceStream(MARKUP + ".dll")
+            ?? throw new FileNotFoundException(MARKUP + ".dll");
+        using var image = new MemoryStream();
+        resource.CopyTo(image);
+        sync.AddReference(MARKUP, image.ToArray());
+        yield return Reference(MARKUP);
+        foreach (var assembly in new[]
+        {
+            typeof(Avalonia.AvaloniaObject).Assembly,
+            typeof(Avalonia.Data.Binding).Assembly, typeof(Avalonia.Markup.Xaml.Styling.StyleInclude).Assembly
+        })
+        {
+            sync.AddReference(assembly);
+            yield return Reference(assembly.GetName().Name!);
+        }
     }
 
     /// <summary>Read external changes only. The caller applies the result and then exports to establish the next sync baseline.</summary>

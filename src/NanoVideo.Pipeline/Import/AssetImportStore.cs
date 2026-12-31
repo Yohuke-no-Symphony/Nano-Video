@@ -159,7 +159,7 @@ internal static class AssetImportStore
 
     private static void Prune(string directory, Dictionary<Guid, AssetImportRecord> records, CancellationToken token)
     {
-        var root = ProjectCache.Resolve(directory, "AssetDatabase");
+        var root = ProjectCache.Resolve(directory, ProjectCache.ASSET_DATABASE);
         if (!Directory.Exists(root))
         {
             return;
@@ -189,7 +189,7 @@ internal static class AssetImportStore
         {
             token.ThrowIfCancellationRequested();
             var id = old.Asset.Id;
-            var receipts = ProjectCache.Resolve(directory, "imported", $"{id:N}");
+            var receipts = ProjectCache.Resolve(directory, ProjectCache.IMPORTED, $"{id:N}");
             if (Directory.Exists(receipts))
             {
                 foreach (var path in Directory.EnumerateFiles(receipts, "*.json"))

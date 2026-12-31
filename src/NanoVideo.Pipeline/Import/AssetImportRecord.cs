@@ -17,7 +17,7 @@ internal sealed record AssetImportRecord(AssetInfo Asset, string ReferenceKey, G
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
     internal static string Location(string directory, Guid id) =>
-        ProjectCache.Resolve(directory, "AssetDatabase", $"{id:N}.json");
+        ProjectCache.Resolve(directory, ProjectCache.ASSET_DATABASE, $"{id:N}.json");
 
     internal static AssetImportRecord? Read(string directory, Guid id)
     {

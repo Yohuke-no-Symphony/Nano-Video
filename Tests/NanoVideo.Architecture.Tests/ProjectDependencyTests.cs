@@ -8,7 +8,8 @@ public sealed class ProjectDependencyTests
     private static readonly string[] modules =
     [
         "Localization", "Core", "Timeline", "Application", "Media", "Graph", "Scripting", "Rendering", "Export", "Desktop",
-        "Pipeline", "Media.Interop", "Export.Worker", "Mcp.Protocol", "Mcp", "Compiler", "Builtins", "Effects", "Templates"
+        "Pipeline", "Media.Interop", "Export.Worker", "Mcp.Protocol", "Mcp", "Compiler", "Builtins", "Effects", "Templates",
+        "EditorMarkup"
     ];
 
     private static readonly StringComparer pathComparer =
@@ -51,7 +52,7 @@ public sealed class ProjectDependencyTests
             var project = XDocument.Load(path);
             string[] allowed = module switch
             {
-                "Localization" or "Mcp.Protocol" or "Compiler" => [],
+                "Localization" or "Mcp.Protocol" or "Compiler" or "EditorMarkup" => [],
                 "Graph" or "Timeline" or "Application" => ["Core", "Builtins"],
                 "Scripting" => ["Core", "Builtins", "Compiler"],
                 "Effects" => ["Builtins", "Media", "Rendering"],

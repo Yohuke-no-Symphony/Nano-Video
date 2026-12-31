@@ -65,7 +65,7 @@ public static class ProjectImports
                     Format = 3, id, relative, Hash = InputHash(file, reader, id),
                     importer?.Id, importer?.Version, Build = importer is null ? null : scripts!.CacheKey
                 }));
-                var receipt = ProjectCache.Resolve(file.DirectoryPath, "imported", $"{id:N}", recipe + ".json");
+                var receipt = ProjectCache.Resolve(file.DirectoryPath, ProjectCache.IMPORTED, $"{id:N}", recipe + ".json");
                 var retain = importer is null && (!trusted || scripts is { Success: false }) &&
                     (document.Assets.Any(a => a.Origin?.ParentId == id && a.Origin.Key != SCORE_KEY) ||
                      document.Resources.Any(r => r.Origin?.ParentId == id));

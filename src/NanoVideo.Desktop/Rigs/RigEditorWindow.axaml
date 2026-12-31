@@ -116,7 +116,7 @@
             <Button Name="FitCanvas" Classes="tool" ToolTip.Tip="{DynamicResource NV.SequenceFit}" AutomationProperties.Name="{DynamicResource NV.SequenceFit}"><w:WorkbenchIcon Kind="Fit"/></Button>
           </StackPanel>
         </Grid>
-        <r:RigCanvas Name="RigCanvas" Grid.Row="1" ToolTip.Tip="{DynamicResource NV.Rig.CanvasHelp}"/>
+        <r:RigCanvas Name="RigCanvas" Grid.Row="1" AutomationProperties.HelpText="{DynamicResource NV.Rig.CanvasHelp}"/>
         <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" IsVisible="{Binding HasPreview}">
           <TextBlock Text="{Binding PreviewName}" MaxWidth="125" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
           <Slider Grid.Column="1" IsVisible="{Binding HasMotion}" Minimum="0" Maximum="{Binding PreviewDuration}"

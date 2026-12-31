@@ -128,6 +128,7 @@ public sealed class RigEditingTests : IDisposable
         window.UpdateLayout();
         var view = Assert.Single(window.GetVisualDescendants().OfType<RigEditorWindow>());
         var canvas = view.FindControl<RigCanvas>("RigCanvas")!;
+        Assert.Null(ToolTip.GetTip(canvas));
         var tools = view.FindControl<DeferredPanel>("WeightsPanel")!.GetVisualDescendants().OfType<RadioButton>().ToArray();
         Assert.Equal(3, tools.Length);
         Assert.Equal("AddBrush", Assert.Single(tools, tool => tool.IsChecked == true).Name);

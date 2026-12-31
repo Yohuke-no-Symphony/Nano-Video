@@ -24,6 +24,8 @@ For a full project, check all scripts with `ProjectScripts.CompileProject(docume
 
 The `readLibrary` callback reads a declared managed DLL from the same validated asset snapshot as the sources. Supply `null` when no assembly declares binary references. For editor registrations set `runtimeOnly` to `false`. The project stores each DLL, portable PDB, diagnostics and registration metadata in `Caches/ScriptAssemblies/<key>/`. A local user key authenticates the build before reuse. A missing or invalid signature triggers recompilation. Standalone builds without a project directory use the user cache. A valid hit skips parsing and compilation. Input changes invalidate downstream consumers, while unrelated assemblies can build concurrently. The execution worker loads a version's images together into a collectible context after authorization. A worker process is not a security sandbox.
 
+A project can cache several builds of one assembly. Recompiling with a different input key leaves earlier builds available for reuse. After a script is deleted, a successful full asset scan can remove locally verified builds containing its GUID. There is no age or count limit. To reclaim all compiled versions, close the project and remove only `Caches/ScriptAssemblies/`. The next build recompiles from source.
+
 `DebugSymbolsFor(scriptId)` locates the owning assembly's PDB. Trusted preview keeps the last successful source set, assembly definitions and checksummed managed libraries in the user cache. Render snapshots contain only runtime assemblies' inputs. A clean build starts additional processes. A warm build reuses matching DLLs without launching MSBuild.
 
 ## Component preparation and disposal

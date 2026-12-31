@@ -2,7 +2,7 @@
 
 [English](architecture.md) · 简体中文
 
-`NanoVideo.sln` 用 `src` 和 `Tests` 两个解决方案文件夹区分产品与测试。十九个产品项目面向 .NET 10。`Pipeline` 组装各宿主共用的运行模块，桌面与命令行共用工程读写、求值和导出代码。
+`NanoVideo.sln` 用 `src` 和 `Tests` 两个解决方案文件夹区分产品与测试。二十个产品项目面向 .NET 10。`Pipeline` 组装各宿主共用的运行模块，桌面与命令行共用工程读写、求值和导出代码。
 
 | 项目 | 直接引用的产品项目 | 职责 |
 | --- | --- | --- |
@@ -24,6 +24,7 @@
 | Export.Worker | Core、Application、Media、Pipeline、Export、Rendering | 在独立进程中渲染和编码 |
 | Mcp.Protocol | 无 | 本机管道消息、桌面窗口及能力描述、客户端和服务设置协议 |
 | Mcp | Mcp.Protocol | 独立的本机 MCP 服务，负责 Streamable HTTP、认证、实例路由与注册管理 |
+| EditorMarkup | 无 | 嵌入 Desktop 的引用程序集，供 IDE 分析工程 AXAML。控件和属性声明须与 [EditorTemplate](../src/NanoVideo.Desktop/Editors/EditorTemplate.cs) 保持一致 |
 | Desktop | Core、Application、Timeline、Graph、Rendering、Media、Pipeline、Export、Scripting、Mcp.Protocol、Templates | Avalonia 工作台、脚本授权、播放、工程会话、桌面自动化及命令行入口。构建时另生成 Export.Worker 和 Mcp，均为独立进程 |
 
 ## 底层与预编译模块

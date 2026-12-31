@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Only IDEs read these declarations. EditorTemplate owns all construction and validation. -->
+    <ProduceOnlyReferenceAssembly>true</ProduceOnlyReferenceAssembly>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" ExcludeAssets="build;buildTransitive;analyzers" />
+  </ItemGroup>
+</Project>

@@ -6,6 +6,19 @@ namespace NanoVideo.Core.Projects;
 public static class ProjectCache
 {
     public const string FOLDER_NAME = "Caches";
+    public const string AUDIO = "Audio";
+    public const string BEATS = "Beats";
+    public const string TIMELINE_AUDIO = "TimelineAudio";
+    public const string SPECTRUM = "Spectrum";
+    public const string IMPORTS = "Imports";
+    public const string IMPORTED = "Imported";
+    public const string IDE = "IDE";
+    public const string ASSET_DATABASE = "AssetDatabase";
+    public const string SCRIPT_ASSEMBLIES = "ScriptAssemblies";
+    public const string OBJECTS = "Objects";
+    public const string LIB = "Lib";
+    public const string BIN = "Bin";
+    public const string OBJ = "Obj";
 
     public static string Resolve(string projectDirectory, params string[] parts)
     {
